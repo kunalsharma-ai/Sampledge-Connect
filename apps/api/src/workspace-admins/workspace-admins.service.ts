@@ -176,13 +176,13 @@ export class WorkspaceAdminsService {
     if (target?.role === 'owner')
       throw new AppError(
         'VALIDATION_FAILED',
-        'The primary super admin’s role can’t be changed. Hand the primary role to another super admin first.',
+        'The primary Super Admin’s role can’t be changed. Hand the primary role to another Super Admin first.',
         { reason: 'primary' },
       );
     const plain = !target || target.role === 'member' || target.role === 'guest';
     if (req.role === 'member' && plain) return { role: 'member', adminAccess: null };
     if (!tenantCan(ctx, 'admins.delegate'))
-      throw forbidden('Only a super admin, or an admin they allowed to, can give admin roles.');
+      throw forbidden('Only a Super Admin, or an admin they allowed to, can give admin roles.');
     if (target && !this.covers(ctx, target))
       throw forbidden('This person has admin powers you don’t have, so you can’t change them.');
     if (req.role === 'member') return { role: 'member', adminAccess: null };
@@ -193,7 +193,7 @@ export class WorkspaceAdminsService {
       grantedAt: before?.grantedAt ?? new Date(),
     };
     if (req.role === 'super_admin') {
-      if (!this.isFull(ctx)) throw forbidden('Only a super admin can make someone a super admin.');
+      if (!this.isFull(ctx)) throw forbidden('Only a Super Admin can make someone a Super Admin.');
       return { role: 'admin', adminAccess: { level: 'full', permissions: [], ...given } };
     }
     const permissions = [...new Set(req.permissions)];
@@ -244,7 +244,7 @@ export class WorkspaceAdminsService {
           : 'You can’t manage people here.';
     }
     if (ctx.role === 'owner' && target.userId === ctx.userId) return null;
-    if (target.role === 'owner') return 'Nobody else can change the primary super admin’s account.';
+    if (target.role === 'owner') return 'Nobody else can change the primary Super Admin’s account.';
     if (!this.covers(ctx, target)) return 'This person has admin powers you don’t have.';
     return null;
   }
@@ -320,7 +320,7 @@ export class WorkspaceAdminsService {
   }
 
   private assertSuperAdmin(ctx: TenantContext) {
-    if (!this.isFull(ctx)) throw forbidden('Only super admins can change what roles may do.');
+    if (!this.isFull(ctx)) throw forbidden('Only Super Admins can change what roles may do.');
   }
 
   /** What changed, in plain words, for the audit log. */
@@ -407,9 +407,9 @@ export class WorkspaceAdminsService {
    */
   async makePrimary(ctx: TenantContext, userId: string): Promise<SuperAdminsOverview> {
     if (ctx.role !== 'owner')
-      throw forbidden('Only the primary super admin can hand over the primary role.');
+      throw forbidden('Only the primary Super Admin can hand over the primary role.');
     if (userId === ctx.userId)
-      throw new AppError('VALIDATION_FAILED', 'You are already the primary super admin.');
+      throw new AppError('VALIDATION_FAILED', 'You are already the primary Super Admin.');
     const t = this.db.for(ctx.tenantId);
     const [m, u] = await Promise.all([
       t.memberships.findOne({ userId }),
@@ -419,7 +419,7 @@ export class WorkspaceAdminsService {
     if (u.status !== 'active' || m.adminAccess?.level !== 'full')
       throw new AppError(
         'VALIDATION_FAILED',
-        'Make this person a super admin first, then hand over the primary role.',
+        'Make this person a Super Admin first, then hand over the primary role.',
       );
     const now = new Date();
     await t.memberships.updateOne({ userId }, { $set: { role: 'owner', adminAccess: null } });
@@ -442,7 +442,7 @@ export class WorkspaceAdminsService {
         fields: [
           {
             field: 'owner',
-            label: 'Primary super admin',
+            label: 'Primary Super Admin',
             before: 'Previous owner',
             after: u.displayName,
           },

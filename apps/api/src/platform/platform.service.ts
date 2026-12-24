@@ -87,9 +87,9 @@ const SUPPORT_EVENTS = [
 ];
 
 /**
- * The super admin console (docs/super-admin.md): every organization, usage and health,
+ * The SampConnect Console (docs/console-admin.md): every organization, usage and health,
  * and the organization lifecycle. Each mutation is written to the platform audit log and
- * the organization's own log, and pushed live to every platform admin.
+ * the organization's own log, and pushed live to every Console Admin.
  */
 @Injectable()
 export class PlatformService {
@@ -683,7 +683,7 @@ export class PlatformService {
         {
           $set: {
             status: 'suspended',
-            suspension: { at: new Date(), reason, byName: me?.displayName ?? 'Platform admin' },
+            suspension: { at: new Date(), reason, byName: me?.displayName ?? 'Console Admin' },
           },
         },
       );
@@ -815,7 +815,7 @@ export class PlatformService {
     const me = await this.db
       .for(ctx.tenantId)
       .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
-    return me?.displayName ?? 'Console admin';
+    return me?.displayName ?? 'Console Admin';
   }
 
   /**

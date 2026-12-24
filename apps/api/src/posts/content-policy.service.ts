@@ -19,7 +19,7 @@ const TTL_MS = 10_000;
 /**
  * The Content Studio rules (docs/posts.md → Admin controls): formats, limits, file types and
  * sizes, durations, scheduling, stories and retention. Stored in platform_settings `content`,
- * set by platform admins with `content.manage`, enforced by PostsService.
+ * set by Console Admins with `content.manage`, enforced by PostsService.
  */
 @Injectable()
 export class ContentPolicyService {

@@ -339,7 +339,7 @@ export class IntegrationHubService {
       if (ex.length !== excludedUserIds.length)
         throw new AppError('VALIDATION_FAILED', 'Someone in the blocked list isn’t a member');
       if (ex.some((m) => m.role === 'owner'))
-        throw new AppError('VALIDATION_FAILED', 'The primary super admin can’t be blocked.');
+        throw new AppError('VALIDATION_FAILED', 'The primary Super Admin can’t be blocked.');
       if (excludedUserIds.includes(ctx.userId) && ctx.role !== 'owner')
         throw new AppError('VALIDATION_FAILED', 'You can’t block yourself.');
     }

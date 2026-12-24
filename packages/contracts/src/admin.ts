@@ -219,7 +219,7 @@ const LABELS: Record<string, string> = {
   'admin.promoted': 'Made someone an admin',
   'admin.access_changed': 'Changed an admin’s powers',
   'admin.demoted': 'Took someone’s admin role away',
-  'admin.primary_transferred': 'Handed over the primary super admin role',
+  'admin.primary_transferred': 'Handed over the primary Super Admin role',
   'integration.access_changed': 'Changed who can use an integration',
   'integration.personal_connected': 'Connected their own account to an integration',
   'integration.personal_disconnected': 'Disconnected their own account from an integration',

@@ -50,10 +50,10 @@ export function OwnerOnly({
           <Ionicons name="lock-closed-outline" size={26} color={theme.colors.accent} />
         </View>
         <Text variant="title" style={{ textAlign: 'center' }}>
-          Only a super admin, or an admin with this access, can open this
+          Only a Super Admin, or an admin with this access, can open this
         </Text>
         <Text tone="muted" style={{ textAlign: 'center' }}>
-          Ask a super admin if something here needs changing.
+          Ask a Super Admin if something here needs changing.
         </Text>
       </Glass>
     </View>

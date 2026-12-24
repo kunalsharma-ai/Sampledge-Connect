@@ -22,7 +22,7 @@ export class AuditService implements OnModuleDestroy {
     @Optional() private readonly realtime?: RealtimePublisher,
   ) {}
 
-  /** Super admins' Activity screens refresh live; bursts are folded into one event a second. */
+  /** Console Admins' Activity screens refresh live; bursts are folded into one event a second. */
   private notifyPlatform() {
     if (!this.realtime || this.notifyTimer) return;
     this.notifyTimer = setTimeout(() => {

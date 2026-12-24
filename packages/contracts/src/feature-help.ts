@@ -1022,16 +1022,16 @@ export const FEATURE_HELP = [
   },
   {
     id: 'platform',
-    title: 'Super admin console',
+    title: 'Console Admin area',
     category: 'admin',
     audience: 'platform',
-    summary: 'Run the whole platform: every organization, plan and platform admin.',
-    what: 'Platform-wide controls for organizations, plans, suspensions, platform admins and their permissions, with a full audit trail.',
+    summary: 'Run the whole platform: every organization, plan and Console Admin.',
+    what: 'Platform-wide controls for organizations, plans, suspensions, Console Admins and their permissions, with a full audit trail.',
     why: 'Operate SampConnect for all customers from one secure place.',
-    where: { web: 'Super admin in the left navigation.', mobile: 'More > Super admin.' },
+    where: { web: 'Console Admin in the left navigation.', mobile: 'More > Console Admin.' },
     how: [
       'Open Organizations to view, suspend or change an organization’s plan.',
-      'Manage platform admins and what each may do under Permissions.',
+      'Manage Console Admins and what each may do under Permissions.',
       'Review activity and the audit log.',
       'See uptime, response times, errors and use per day under System management.',
     ],
@@ -1051,7 +1051,7 @@ export function featureHelp(id: string): FeatureHelpEntry | undefined {
 export const FEATURE_HELP_AUDIENCE_LABELS: Record<FeatureHelpAudience, string | null> = {
   everyone: null,
   admins: 'For owners and admins',
-  platform: 'For platform admins',
+  platform: 'For Console Admins',
 };
 
 /** Case-insensitive search across titles, summaries and body text, best matches first. */

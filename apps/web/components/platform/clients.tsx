@@ -88,13 +88,13 @@ export function InviteLinkCard({ invite, email }: { invite: OwnerInvite; email: 
 
 const STEPS = [
   { id: 'company', label: 'Company', icon: Building2 },
-  { id: 'owner', label: 'Super admin', icon: UserRound },
+  { id: 'owner', label: 'Console Admin', icon: UserRound },
   { id: 'plan', label: 'Plan & users', icon: CreditCard },
 ] as const;
 
 /**
  * New client: SampConnect's team sells SampConnect, captures the company, owner and plan here,
- * and SampConnect creates the client's workspace and invites the owner (docs/super-admin.md).
+ * and SampConnect creates the client's workspace and invites the owner (docs/console-admin.md).
  */
 export function NewClientDialog({
   open,
@@ -214,7 +214,7 @@ export function NewClientDialog({
           <div className="flex flex-col gap-4" data-testid="new-client-done">
             <div className="grid gap-3 sm:grid-cols-3">
               <Summary label="Workspace" value={done.org.name} note={done.org.slug} />
-              <Summary label="Primary super admin" value={f.ownerName} note={f.ownerEmail} />
+              <Summary label="Primary Super Admin" value={f.ownerName} note={f.ownerEmail} />
               <Summary
                 label="Plan"
                 value={plans.find((p) => p.planId === f.planId)?.name ?? 'No plan yet'}
@@ -384,7 +384,7 @@ export function NewClientDialog({
                 <Field
                   label="Total users"
                   htmlFor="nc-seats"
-                  hint="Everyone together: super admins, admins and members, in any mix they choose."
+                  hint="Everyone together: Super Admins, admins and members, in any mix they choose."
                 >
                   <Input
                     id="nc-seats"
@@ -428,7 +428,7 @@ export function NewClientDialog({
                     onChange={(e) => setF((x) => ({ ...x, sendInvite: e.target.checked }))}
                     className="size-4 accent-[var(--sc-color-accent)]"
                   />
-                  Email the super admin their invitation now
+                  Email the Console Admin their invitation now
                 </label>
               </div>
             )}

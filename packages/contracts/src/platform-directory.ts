@@ -3,7 +3,7 @@ import type { AuditEntry } from './admin.js';
 import type { TenantRole } from './permissions.js';
 
 /**
- * Super admin "Users & identity": every account on the platform, work and personal, with how
+ * Console Admin "Users & identity": every account on the platform, work and personal, with how
  * each person signs in, when they last did, their devices and their activity
  * (docs/entitlements.md → Users & identity). Passwords are never stored readably and are
  * never returned: only whether one is set and when it last changed.

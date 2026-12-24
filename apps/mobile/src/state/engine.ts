@@ -403,7 +403,7 @@ export class ConnectEngine {
     network: { scope: NetworkScope | null };
     /** Platform operators: the report queue or suspensions changed (live, or after a reconnect). */
     moderation: { scope: 'reports' | 'suspensions' | null };
-    /** Platform admins: a console area changed (live), or null after a reconnect: reload. */
+    /** Console Admins: a console area changed (live), or null after a reconnect: reload. */
     platform: { area: PlatformChangedEvent['area'] | null; tenantId?: string };
     safety: SafetyChangedEvent;
     /** Maintenance or announcements changed (docs/maintenance.md). */
@@ -3139,9 +3139,9 @@ export class ConnectEngine {
     return r;
   }
 
-  // ------------------------------------------------------------ Super admins + integrations hub
+  // ------------------------------------------------------------ Console Admins + integrations hub
 
-  /** Reads a workspace admin path (access, super admins, hub, groups, My integrations) and
+  /** Reads a workspace admin path (access, Console Admins, hub, groups, My integrations) and
    * caches it; offline it shows the cached copy. */
   async adminLoad<T>(path: string): Promise<T | undefined> {
     if (this.online) {
@@ -3153,7 +3153,7 @@ export class ConnectEngine {
     return raw ? (JSON.parse(raw) as T) : undefined;
   }
 
-  /** A super admin / integration access change. Needs a connection; every device follows live
+  /** A Console Admin / integration access change. Needs a connection; every device follows live
    * through `tenant:updated` (area `access` or `integrations`). */
   async adminAct<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
     if (!this.online) throw new Error('You’re offline. Admin changes need a connection.');
@@ -4336,7 +4336,7 @@ export class ConnectEngine {
     );
   }
 
-  /** Super admin console: needs the server (idempotent where it matters), never queued. */
+  /** Console Admin area: needs the server (idempotent where it matters), never queued. */
   platform<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,

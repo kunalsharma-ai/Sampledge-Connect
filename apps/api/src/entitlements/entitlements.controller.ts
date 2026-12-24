@@ -81,7 +81,7 @@ export class WorkspaceEntitlementsController {
   }
 }
 
-/** Super admin console: feature catalogue, plan studio, add-ons and overrides. */
+/** Console Admin area: feature catalogue, plan studio, add-ons and overrides. */
 @Controller('v1/platform')
 @UseGuards(AuthGuard)
 export class PlatformEntitlementsController {

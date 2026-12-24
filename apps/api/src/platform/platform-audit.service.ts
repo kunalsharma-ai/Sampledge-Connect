@@ -18,7 +18,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export interface PlatformAuditInput {
-  /** The platform admin, or null for the system (the deletion worker). */
+  /** The Console Admin, or null for the system (the deletion worker). */
   ctx: TenantContext | null;
   action: string;
   /** The organization it affected. */
@@ -33,7 +33,7 @@ export interface PlatformAuditInput {
   orgAction?: string;
 }
 
-/** Append-only log of what super admins do, across organizations. */
+/** Append-only log of what Console Admins do, across organizations. */
 @Injectable()
 export class PlatformAudit {
   private readonly log = new Logger('PlatformAudit');
@@ -56,7 +56,7 @@ export class PlatformAudit {
         actor = {
           tenantId: e.ctx.tenantId,
           userId: e.ctx.userId,
-          name: u?.displayName ?? 'Platform admin',
+          name: u?.displayName ?? 'Console Admin',
           email: u?.email ?? '',
           orgName: t?.name ?? '',
         };

@@ -261,10 +261,10 @@ function RootStack() {
               <Stack.Screen name="admin/moderation" options={{ title: 'Reported content' }} />
               <Stack.Screen name="admin/devices" options={{ title: 'Devices' }} />
               <Stack.Screen name="admin/storage" options={{ title: 'Storage' }} />
-              <Stack.Screen name="platform/index" options={{ title: 'Super admin' }} />
+              <Stack.Screen name="platform/index" options={{ title: 'Console Admin' }} />
               <Stack.Screen name="platform/orgs" options={{ title: 'Organizations' }} />
               <Stack.Screen name="platform/org/[id]" options={{ title: 'Organization' }} />
-              <Stack.Screen name="platform/admins" options={{ title: 'Platform admins' }} />
+              <Stack.Screen name="platform/admins" options={{ title: 'Console Admins' }} />
               <Stack.Screen name="platform/audit" options={{ title: 'Audit log' }} />
               <Stack.Screen name="platform/activity" options={{ title: 'Activity' }} />
               <Stack.Screen name="pinned/[id]" options={{ title: 'Pinned' }} />

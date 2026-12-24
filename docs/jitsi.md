@@ -59,13 +59,13 @@ changed. See [calls.md](calls.md).
 4. In SampConnect: **Integrations → Calls (Jitsi Meet)**: server URL, app ID, app secret, and
    **Use Jitsi Meet for** (every call, or only when LiveKit isn't set up). **Test connection**,
    then **Save**. It applies at once on every device; no restart. Settings are stored encrypted in
-   the database (platform admins can set a default for all organizations, an organization can use
+   the database (Console Admins can set a default for all organizations, an organization can use
    its own server).
 
 **Calls still on LiveKit?** Settings → Test calls says why, under "Jitsi Meet": the server is
 saved but switched off, set to "Only when LiveKit isn't set up", incomplete, or (for personal
 SampConnect Network calls) not set on the platform. Personal calls use the platform's settings
-(Super admin console → Platform integrations → Calls (Jitsi Meet)), not an organization's.
+(Console → Platform integrations → Calls (Jitsi Meet)), not an organization's.
 A new integration now starts with its switch on, so Save uses it straight away.
 
 The public meet.jit.si is refused on purpose: it can't check SampConnect's signed joins (anyone with

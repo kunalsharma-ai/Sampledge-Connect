@@ -288,7 +288,7 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
                   }
                 >
                   {a.primary ? <Crown className="mr-1 inline size-3" /> : null}
-                  {a.primary ? 'Primary super admin' : ORG_ROLE_INFO[a.role].label}
+                  {a.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[a.role].label}
                 </Badge>
                 {can.assignRoles && a.manageable && !off ? (
                   <Button
@@ -371,7 +371,7 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
           canMakePrimary={isPrimary && roleFor.role === 'super_admin' && !roleFor.primary}
           onMakePrimary={async () => {
             await adminApi.makePrimary(roleFor.userId);
-            done(`${roleFor.displayName} is now the primary super admin`);
+            done(`${roleFor.displayName} is now the primary Super Admin`);
           }}
           onClose={() => setRoleFor(null)}
           onSave={async (assign) => {
@@ -509,7 +509,7 @@ function RoleFields({
               role="radio"
               aria-checked={value.role === r}
               disabled={locked}
-              title={locked ? 'Only a super admin can make a super admin' : undefined}
+              title={locked ? 'Only a Console Admin can make a Console Admin' : undefined}
               onClick={() => onChange({ ...value, role: r })}
               data-testid={`pick-${r}`}
               className={cn(
@@ -815,7 +815,7 @@ function AddUserDialog({
             <RoleFields value={v} onChange={setV} groups={groups} />
           ) : (
             <p className="text-meta text-text-subtle">
-              They join as a member. A super admin can give them another role later.
+              They join as a member. A Console Admin can give them another role later.
             </p>
           )}
           {error ? (
@@ -937,7 +937,7 @@ function RoleRulesDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title="What each role can do"
-        description="Day-to-day rules for this organization. Super admins can always do everything. Powers like managing users are given to each admin under Role."
+        description="Day-to-day rules for this organization. Console Admins can always do everything. Powers like managing users are given to each admin under Role."
         className="max-w-2xl"
         bodyClassName="flex max-h-[70vh] flex-col gap-3 overflow-y-auto"
       >

@@ -111,7 +111,7 @@ export function OrgPeopleCard({
             void run(async () => {
               await api.transferOwner(tenantId, newOwner, ownerReason);
               toast({
-                title: `${to?.displayName ?? 'They'} is now the primary super admin; ${owner.displayName} stays a super admin`,
+                title: `${to?.displayName ?? 'They'} is now the primary Super Admin; ${owner.displayName} stays a Super Admin`,
                 tone: 'success',
               });
               setNewOwner('');
@@ -119,7 +119,7 @@ export function OrgPeopleCard({
             });
           }}
         >
-          <Field label="New primary super admin" htmlFor="new-owner">
+          <Field label="New primary Super Admin" htmlFor="new-owner">
             <select
               id="new-owner"
               value={newOwner}
@@ -165,7 +165,7 @@ export function OrgPeopleCard({
             </span>
             <Badge tone={a.role === 'super_admin' ? 'accent' : 'neutral'}>
               {a.primary ? <Crown className="size-3" /> : null}{' '}
-              {a.primary ? 'Primary super admin' : ORG_ROLE_INFO[a.role].label}
+              {a.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[a.role].label}
             </Badge>
             <AccountStateBadge account={a} />
             {canManage ? (

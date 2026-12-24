@@ -4,7 +4,7 @@ import type { IntegrationSettingsService } from '../integration-settings/integra
 /**
  * Social sign-in through the platform's own OpenID Connect server (docs/social-login.md).
  * Platform-wide: one identity server for every space. Stored in the database like every other
- * integration (Super admin → Integrations → Social sign-in), never in env.
+ * integration (Console → Integrations → Social sign-in), never in env.
  */
 export const SOCIAL_PROVIDER_DEF: IntegrationProviderDef = {
   id: 'auth.social',

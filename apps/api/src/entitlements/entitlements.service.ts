@@ -69,7 +69,7 @@ export class EntitlementsService {
 
   // ─── catalogue ────────────────────────────────────────────────────────────
 
-  /** Built-in features with super admin changes, plus custom features. */
+  /** Built-in features with Console Admin changes, plus custom features. */
   async catalogue(): Promise<CatalogueEntry[]> {
     const ver = await this.version();
     if (this.cat && this.cat.ver === ver && Date.now() - this.cat.at < CATALOGUE_MS)

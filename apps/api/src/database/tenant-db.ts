@@ -144,7 +144,7 @@ export class TenantDb {
     };
   }
 
-  /** Help center queries across organizations: only the super admin console's support queue. */
+  /** Help center queries across organizations: only the SampConnect Console's support queue. */
   get supportQueriesAllTenants(): Collection<TenantCollections['support_queries']> {
     return this.db.collection<TenantCollections['support_queries']>('support_queries');
   }
@@ -283,12 +283,12 @@ export class TenantDb {
     return this.db.collection<BillingPlanDoc>('billing_plans');
   }
 
-  /** Global: platform admins and their roles. Only the super admin console uses this. */
+  /** Global: Console Admins and their roles. Only the SampConnect Console uses this. */
   get platformAdmins(): Collection<PlatformAdminDoc> {
     return this.db.collection<PlatformAdminDoc>('platform_admins');
   }
 
-  /** Global: the super admin audit log. */
+  /** Global: the Console Admin audit log. */
   get platformAudit(): Collection<PlatformAuditDoc> {
     return this.db.collection<PlatformAuditDoc>('platform_audit');
   }
@@ -308,7 +308,7 @@ export class TenantDb {
     return this.db.collection<SocialAuthEventDoc>('social_auth_events');
   }
 
-  /** Global: super admin display choices for social sign-in. */
+  /** Global: Console Admin display choices for social sign-in. */
   get socialPrefs(): Collection<SocialPrefsDoc> {
     return this.db.collection<SocialPrefsDoc>('social_prefs');
   }
@@ -323,7 +323,7 @@ export class TenantDb {
     return this.db.collection<FeatureChangeDoc>('feature_changes');
   }
 
-  /** Global: super admin changes to the feature catalogue, and custom features. */
+  /** Global: Console Admin changes to the feature catalogue, and custom features. */
   get featureCatalogue(): Collection<FeatureCatalogueDoc> {
     return this.db.collection<FeatureCatalogueDoc>('feature_catalogue');
   }

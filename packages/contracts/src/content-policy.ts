@@ -17,8 +17,8 @@ import {
 } from './posts.js';
 
 /**
- * Content Studio admin controls (docs/posts.md → Admin controls). Platform admins set them in
- * the super admin console; they're stored in the database (platform_settings `content`) and
+ * Content Studio admin controls (docs/posts.md → Admin controls). Console Admins set them in
+ * the SampConnect Console; they're stored in the database (platform_settings `content`) and
  * enforced by the API. The studio on web and phone reads the same policy to guide people.
  */
 
@@ -197,7 +197,7 @@ export interface PostingRules {
   reason: string | null;
 }
 
-/** Super admin view: the policy plus who last changed it. */
+/** Console Admin view: the policy plus who last changed it. */
 export interface ContentPolicyView {
   policy: ContentPolicy;
   updatedAt: string | null;

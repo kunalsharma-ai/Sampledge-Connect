@@ -551,7 +551,7 @@ function OrgDetail({
               onSaved={load}
             />
             <section className="rounded-xl border border-border bg-surface p-5">
-              <h3 className="text-label text-text">Super admins and admins</h3>
+              <h3 className="text-label text-text">Console Admins and admins</h3>
               <ul className="mt-3 divide-y divide-border">
                 {d.admins.map((p) => (
                   <li key={p.userId} className="flex items-center gap-3 py-2.5">
@@ -559,7 +559,7 @@ function OrgDetail({
                       <span className="block truncate text-label text-text">{p.name}</span>
                       <span className="block truncate text-meta text-text-subtle">{p.email}</span>
                     </span>
-                    <Badge>{p.primary ? 'Primary super admin' : ORG_ROLE_INFO[p.role].label}</Badge>
+                    <Badge>{p.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[p.role].label}</Badge>
                     {p.twoStep ? (
                       <ShieldCheck className="size-4 text-success" aria-label="Two-step on" />
                     ) : null}
@@ -596,7 +596,7 @@ function OrgDetail({
             </section>
           ) : null}
           <section className="rounded-xl border border-border bg-surface p-5">
-            <h3 className="text-label text-text">What console admins did here</h3>
+            <h3 className="text-label text-text">What Console Admins did here</h3>
             {d.history.length ? (
               <ul className="mt-3 divide-y divide-border">
                 {d.history.map((h) => (

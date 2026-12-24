@@ -39,7 +39,7 @@ export function oneTimeCodeMail(p: {
 }): OutgoingMail {
   const what =
     p.purpose === 'setup'
-      ? 'finish setting up the SampConnect Console (first Super admin)'
+      ? 'finish setting up the SampConnect Console (first Console Admin)'
       : 'sign in to the SampConnect Console';
   const spaced = `${p.code.slice(0, 3)} ${p.code.slice(3)}`;
   return {

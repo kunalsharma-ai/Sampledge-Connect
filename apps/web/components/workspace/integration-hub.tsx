@@ -181,7 +181,7 @@ export function IntegrationHubScreen({ online }: { online: boolean }) {
       <main className="flex flex-1 items-center justify-center pb-16 md:pb-0">
         <StateView
           state="permission-denied"
-          description="Ask your primary super admin for integration access."
+          description="Ask your primary Super Admin for integration access."
         />
       </main>
     );
@@ -1083,7 +1083,7 @@ function SampforceWizard({
               <Field
                 label="Company calendar"
                 htmlFor="sf-owner"
-                hint="Meetings with no matching organizer go here. Empty: the primary super admin."
+                hint="Meetings with no matching organizer go here. Empty: the primary Super Admin."
               >
                 <Input
                   id="sf-owner"

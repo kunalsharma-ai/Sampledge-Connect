@@ -89,7 +89,7 @@ export class DirectoryController {
         branding: tenant.branding,
       },
       workspaceId: ctx.workspaceId,
-      /** What your role may do here, as SampConnect allows it (docs/super-admin.md). */
+      /** What your role may do here, as SampConnect allows it (docs/console-admin.md). */
       permissions: ctx.grants ?? [],
       deviceId: ctx.deviceId,
     };

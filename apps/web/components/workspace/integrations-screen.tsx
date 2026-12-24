@@ -81,7 +81,7 @@ export function IntegrationsScreen({
   platform = false,
 }: {
   online: boolean;
-  /** Super admin console: the platform-wide defaults every organization falls back to. */
+  /** Console Admin area: the platform-wide defaults every organization falls back to. */
   platform?: boolean;
 }) {
   const api = useIntegrationsApi(platform ? '/v1/platform/integrations' : undefined);

@@ -149,7 +149,7 @@ type RealtimeEvents = {
   contacts: ContactsChangedEvent;
   /** Platform operators: the SampConnect Network report queue or suspensions changed. */
   moderation: ModerationChangedEvent;
-  /** Platform admins: an area of the super admin console changed (`me`: your own role). */
+  /** Console Admins: an area of the SampConnect Console changed (`me`: your own role). */
   platform: PlatformChangedEvent;
   /** Platform safety (docs/safety.md): your standing changed, or support to show. */
   safety: SafetyChangedEvent;

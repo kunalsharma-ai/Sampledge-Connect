@@ -321,7 +321,7 @@ function OverviewTab({
           icon={Users}
           label="Members"
           value={o.members.active}
-          sub={`${o.members.roles.super_admin} super admin${o.members.roles.super_admin === 1 ? '' : 's'} · ${o.members.roles.admin} admin${o.members.roles.admin === 1 ? '' : 's'}${o.members.deactivated ? ` · ${o.members.deactivated} deactivated` : ''}`}
+          sub={`${o.members.roles.super_admin} Super Admin${o.members.roles.super_admin === 1 ? '' : 's'} · ${o.members.roles.admin} admin${o.members.roles.admin === 1 ? '' : 's'}${o.members.deactivated ? ` · ${o.members.deactivated} deactivated` : ''}`}
         />
         <Stat
           icon={KeyRound}

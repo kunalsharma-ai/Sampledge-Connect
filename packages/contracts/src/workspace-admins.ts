@@ -9,7 +9,7 @@ import {
 /**
  * One hierarchy for every organization (docs/hierarchy.md):
  *
- *   Console admin (SampConnect) → Super admin → Admin → Member
+ *   Console admin (SampConnect) → Console → Admin → Member
  *
  * The console creates an organization and its primary super admin, and sets the subscription,
  * the total number of users and the capabilities. It never decides who has which role: super
@@ -34,10 +34,10 @@ export type OrgStanding = OrgRole | 'guest';
 
 export const ORG_ROLE_INFO: Record<OrgStanding, { label: string; hint: string }> = {
   super_admin: {
-    label: 'Super admin',
+    label: 'Super Admin',
     hint: 'Runs the whole organization: people, roles, apps, settings and reports.',
   },
-  admin: { label: 'Admin', hint: 'Manages only what a super admin gives them.' },
+  admin: { label: 'Admin', hint: 'Manages only what a Super Admin gives them.' },
   member: { label: 'Member', hint: 'Uses the apps and features they were given.' },
   guest: { label: 'Outside guest', hint: 'Not a user here: only sees chats they were added to.' },
 };
@@ -331,7 +331,7 @@ export function adminLabel(a: {
   role: TenantRole;
   adminAccess?: { level: AdminAccessLevel } | null;
 }): string {
-  return a.role === 'owner' ? 'Primary super admin' : ORG_ROLE_INFO[orgRoleOf(a)].label;
+  return a.role === 'owner' ? 'Primary Super Admin' : ORG_ROLE_INFO[orgRoleOf(a)].label;
 }
 
 /** "3 of 5" / "3 (no limit)". */

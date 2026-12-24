@@ -21,7 +21,7 @@ import {
   type PlatformActivityPage,
 } from '@sampledge/contracts';
 
-/** What the super admin console needs from the engine (Engine.platform). */
+/** What the SampConnect Console needs from the engine (Engine.platform). */
 export interface PlatformCaller {
   platform<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -33,7 +33,7 @@ export interface PlatformCaller {
 const enc = encodeURIComponent;
 const o = (id: string) => `/v1/platform/orgs/${enc(id)}`;
 
-/** The super admin console API (docs/super-admin.md); the same routes as the web. */
+/** The SampConnect Console API (docs/console-admin.md); the same routes as the web. */
 export function platformApi(e: PlatformCaller) {
   return {
     me: () => e.platform<PlatformMe>('GET', '/v1/platform/me'),

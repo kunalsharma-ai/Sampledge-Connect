@@ -586,7 +586,7 @@ export class SocialService implements OnModuleInit {
     return { primary: req.primary };
   }
 
-  // ── Super admin → Social sign-in ──────────────────────────────────────────
+  // ── Console → Social sign-in ──────────────────────────────────────────
 
   async overview(ctx: TenantContext, fresh: boolean): Promise<PlatformSocialOverview> {
     await this.operators.assert(ctx, 'integrations.manage');
@@ -675,7 +675,7 @@ export class SocialService implements OnModuleInit {
     return o;
   }
 
-  // ── Super admin → Social sign-in: sign-in log and linked accounts ───────────
+  // ── Console → Social sign-in: sign-in log and linked accounts ───────────
 
   /** Every social sign-in attempt on the platform (kept 180 days), newest first. */
   async platformEvents(

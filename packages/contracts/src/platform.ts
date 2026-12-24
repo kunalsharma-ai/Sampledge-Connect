@@ -4,9 +4,9 @@ import { AssignPlanRequestSchema, type Invoice, type Subscription } from './bill
 import type { OrgStanding } from './workspace-admins.js';
 
 /**
- * Super admin console (docs/super-admin.md): the people who run SampConnect itself, across
- * every organization. Platform admins live in the database with a role; the
- * PLATFORM_ADMIN_EMAILS setting only bootstraps the first super admin.
+ * Console Admin area (docs/console-admin.md): the people who run SampConnect itself, across
+ * every organization. Console Admins live in the database with a role; the
+ * PLATFORM_ADMIN_EMAILS setting only bootstraps the first Console Admin.
  */
 
 export const PLATFORM_ROLES = ['owner', 'admin', 'billing', 'support', 'moderator'] as const;
@@ -55,25 +55,25 @@ const ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermission[]> = {
 
 export const PLATFORM_ROLE_INFO: Record<PlatformRole, { label: string; description: string }> = {
   owner: {
-    label: 'Console admin',
+    label: 'Console Admin',
     description:
-      'Everything in the console, including other console admins and erasing archived clients.',
+      'Everything in the console, including other Console Admins and erasing archived clients.',
   },
   admin: {
-    label: 'Console admin · Operations',
+    label: 'Console Admin · Operations',
     description:
       'Organizations, plans and billing, moderation, platform integrations, the support view and all activity.',
   },
   billing: {
-    label: 'Console admin · Billing',
+    label: 'Console Admin · Billing',
     description: 'The plan catalog, payments and each organization’s plan.',
   },
   support: {
-    label: 'Console admin · Support',
+    label: 'Console Admin · Support',
     description: 'Read-only: organizations, the support view, all activity and the audit log.',
   },
   moderator: {
-    label: 'Console admin · Moderation',
+    label: 'Console Admin · Moderation',
     description:
       'Reported content, suspensions and the Content Studio rules on SampConnect Network.',
   },
@@ -86,7 +86,7 @@ export function platformPermissions(role: PlatformRole): PlatformPermission[] {
   return [...ROLE_PERMISSIONS[role]];
 }
 
-/** GET /v1/platform/me. 403 when you are not a platform admin. */
+/** GET /v1/platform/me. 403 when you are not a Console Admin. */
 export interface PlatformMe {
   role: PlatformRole;
   permissions: PlatformPermission[];
@@ -220,10 +220,10 @@ export interface PlatformOrgPerson {
 export interface PlatformOrgDetail {
   org: PlatformOrg;
   overview: AdminOverview;
-  /** Super admins and admins: who to contact. */
+  /** Console Admins and admins: who to contact. */
   admins: PlatformOrgPerson[];
   invoices: Invoice[];
-  /** What super admins did to this organization, newest first. */
+  /** What Console Admins did to this organization, newest first. */
   history: PlatformAuditEntry[];
   /** Company and owner details captured when SampConnect created this client (null for older ones). */
   client?: import('./platform-clients.js').ClientAccountProfile | null;
@@ -307,7 +307,7 @@ export const ORG_DELETION_GRACE_DAYS = 30;
 /** PUT /v1/platform/orgs/:tenantId/plan */
 export const PlatformAssignPlanSchema = AssignPlanRequestSchema;
 
-// ─── platform admins ────────────────────────────────────────────────────────
+// ─── Console Admins ────────────────────────────────────────────────────────
 
 export interface PlatformAdmin {
   adminId: string;
@@ -325,7 +325,7 @@ export interface PlatformAdmin {
   you: boolean;
 }
 
-/** GET /v1/platform/accounts?q= — work accounts in any organization, to make one a platform admin. */
+/** GET /v1/platform/accounts?q= — work accounts in any organization, to make one a Console Admin. */
 export interface PlatformAccount {
   tenantId: string;
   orgName: string;
@@ -333,7 +333,7 @@ export interface PlatformAccount {
   userId: string;
   name: string;
   email: string;
-  /** Already a platform admin. */
+  /** Already a Console Admin. */
   role: PlatformRole | null;
 }
 
@@ -430,18 +430,18 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.org_deletion_scheduled': 'Scheduled an organization for deletion',
   'platform.org_deletion_cancelled': 'Cancelled an organization’s deletion',
   'platform.org_purged': 'Erased an organization',
-  'platform.org_owner_invited': 'Sent a primary super admin their sign-in link',
+  'platform.org_owner_invited': 'Sent a primary Super Admin their sign-in link',
   'platform.org_signup_policy_changed': 'Changed whether companies can create their own workspace',
   'platform.plan_assigned': 'Changed an organization’s plan',
   'platform.plan_created': 'Added a plan',
   'platform.plan_updated': 'Edited a plan',
   'platform.support_viewed': 'Opened the support view',
   'platform.support_person_viewed': 'Opened a person’s sign-in and activity details',
-  'platform.admin_added': 'Added a platform admin',
-  'platform.admin_role_changed': 'Changed a platform admin’s role',
-  'platform.admin_removed': 'Removed a platform admin',
-  'platform.admin_bootstrapped': 'First super admin set up from server settings',
-  'platform.admin_setup': 'First super admin created on the console setup page',
+  'platform.admin_added': 'Added a Console Admin',
+  'platform.admin_role_changed': 'Changed a Console Admin’s role',
+  'platform.admin_removed': 'Removed a Console Admin',
+  'platform.admin_bootstrapped': 'First Console Admin set up from server settings',
+  'platform.admin_setup': 'First Console Admin created on the console setup page',
   'platform.integration_saved': 'Saved a platform integration',
   'platform.moderation_action': 'Acted on a SampConnect Network report',
   'platform.moderation_restore': 'Restored a suspended Network account or community',
@@ -509,7 +509,7 @@ export const PLATFORM_AUDIT_AREA_PATTERNS: Record<PlatformAuditArea, RegExp> = {
   system: /^platform\.system_/,
 };
 
-/** Realtime, to every platform admin: refetch that area of the console. */
+/** Realtime, to every Console Admin: refetch that area of the console. */
 export interface PlatformChangedEvent {
   area:
     | 'orgs'

@@ -174,7 +174,7 @@ export type ChangeEvent =
     }
   /** Platform operators: the SampConnect Network report queue or suspensions changed. */
   | { type: 'moderation'; scope: 'reports' | 'suspensions' }
-  /** Platform admins: an area of the super admin console changed (`me`: your own role). */
+  /** Console Admins: an area of the SampConnect Console changed (`me`: your own role). */
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
   /** Platform safety (docs/safety.md): your standing changed, or someone asked for help. */
   | { type: 'safety'; kind: 'standing' | 'support'; message?: string }

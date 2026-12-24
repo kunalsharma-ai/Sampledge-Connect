@@ -80,7 +80,7 @@ import { ConsoleAccountTab } from './account-tab';
 
 export { usePlatformRole } from './api';
 
-/** Old links to the in-app "Super admin" page: the console now has its own address. */
+/** Old links to the in-app "Console Admin" page: the console now has its own address. */
 export function ConsoleMoved() {
   React.useEffect(() => {
     window.location.assign('/console');
@@ -169,7 +169,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'partners', label: 'Partner links', needs: 'integrations.manage' },
   { id: 'integration-health', label: 'Workspace integrations', needs: 'orgs.view' },
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
-  { id: 'admins', label: 'Console admins', needs: 'overview.view' },
+  { id: 'admins', label: 'Console Admins', needs: 'overview.view' },
   { id: 'audit', label: 'Audit log', needs: 'audit.view' },
   { id: 'legal', label: 'Legal requests', needs: 'overview.view' },
   { id: 'f-social', label: 'Social features', needs: 'overview.view' },
@@ -227,7 +227,7 @@ const GROUPS: {
   {
     id: 'users',
     label: 'Users & access',
-    hint: 'People, console admins, roles',
+    hint: 'People, Console Admins, roles',
     icon: Fingerprint,
     color: '#8b5cf6',
     tabs: ['users', 'admins'],
@@ -340,7 +340,7 @@ export const day = (iso: string | null) =>
 const n = (v: number) => v.toLocaleString();
 
 /**
- * The super admin console: everything about running SampConnect itself, for platform admins.
+ * The SampConnect Console: everything about running SampConnect itself, for Console Admins.
  * Tabs follow the person's platform role; every list updates live when another admin acts.
  */
 export function PlatformConsole({
@@ -403,7 +403,7 @@ export function PlatformConsole({
             </p>
           </div>
         </div>
-        <nav aria-label="Super admin sections" className="flex-1 overflow-y-auto px-3 pb-3">
+        <nav aria-label="Console Admin sections" className="flex-1 overflow-y-auto px-3 pb-3">
           <ul className="flex flex-col gap-0.5">
             {groups.map((g, i) => {
               const Icon = g.icon;
@@ -859,8 +859,8 @@ function OverviewTab({
         <SystemHealthHistory />
         {me.bootstrap ? (
           <p className="text-meta text-text-subtle">
-            You became the first super admin from the PLATFORM_ADMIN_EMAILS server setting. Add more
-            platform admins in Platform admins; the setting is only used while nobody is a super
+            You became the first Console Admin from the PLATFORM_ADMIN_EMAILS server setting. Add
+            more Console Admins in Console Admins; the setting is only used while nobody is a super
             admin.
           </p>
         ) : null}

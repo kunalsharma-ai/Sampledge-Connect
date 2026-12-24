@@ -110,8 +110,8 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
         <div className="min-w-0 flex-1">
           <h3 className="text-label text-text">Users and integrations</h3>
           <p className="text-meta text-text-subtle">
-            How many people this organization can have in total, in any mix of super admins, admins
-            and members. Its super admins decide who has which role.
+            How many people this organization can have in total, in any mix of Super Admins, admins
+            and members. Its Super Admins decide who has which role.
           </p>
         </div>
         {canEdit ? (

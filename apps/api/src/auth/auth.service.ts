@@ -166,7 +166,7 @@ export class AuthService {
     @Optional() @Inject(APP_CONFIG) private readonly cfg?: AppConfig,
   ) {}
 
-  /** Public: whether /register may create a workspace (docs/super-admin.md → New clients). */
+  /** Public: whether /register may create a workspace (docs/console-admin.md → New clients). */
   async signupOptions(): Promise<SignupOptions> {
     return { workspaceSignup: (await workspaceSignupPolicy(this.db, this.cfg)).open };
   }
@@ -217,7 +217,7 @@ export class AuthService {
 
   /**
    * Creates an organization with its owner, default workspace and #general. Used by sign-up
-   * and by super admins (docs/super-admin.md). `undo` removes it again.
+   * and by Console Admins (docs/console-admin.md). `undo` removes it again.
    */
   async provisionTenant(input: {
     slug: string;
@@ -718,7 +718,7 @@ export class AuthService {
   }
 
   /**
-   * SampConnect (a super admin) makes someone choose a new password: every device is signed out
+   * SampConnect (a Console Admin) makes someone choose a new password: every device is signed out
    * and their next sign-in asks for a new password. Nobody ever sees a password.
    */
   async forcePasswordReset(tenantId: string, userId: string, byName: string, meta: RequestMeta) {

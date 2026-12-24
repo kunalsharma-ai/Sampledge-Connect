@@ -43,7 +43,7 @@ export type AccountActor =
   | { kind: 'workspace'; ctx: TenantContext; ip: string | null };
 
 const PRIMARY_BLOCK =
-  'This is the primary super admin. Name another one first, so the organization is never left without one.';
+  'This is the primary Super Admin. Name another one first, so the organization is never left without one.';
 
 /**
  * Account management for both levels (docs/account-management.md): suspend, lock, deactivate,
@@ -81,7 +81,7 @@ export class AccountManagementService {
     }
     if (a.ctx.tenantId !== tenantId) throw forbidden();
     if (!mayManagePeople(a.ctx, 'members.manage')) throw forbidden('You can’t manage people here.');
-    if (permanent && !this.admins.isFull(a.ctx)) throw forbidden('Only a super admin can do this.');
+    if (permanent && !this.admins.isFull(a.ctx)) throw forbidden('Only a Super Admin can do this.');
   }
 
   /** Why `a` can't act on this person, or null. */
@@ -92,7 +92,7 @@ export class AccountManagementService {
   ): Promise<string | null> {
     if (a.kind === 'console') {
       if (action === 'set_role')
-        return 'Roles are up to the organization: its super admins give them.';
+        return 'Roles are up to the organization: its Super Admins give them.';
       if (m.role === 'owner' && action && ['deactivate', 'archive', 'delete'].includes(action))
         return PRIMARY_BLOCK;
       return null;
@@ -586,13 +586,13 @@ export class AccountManagementService {
     ]);
     if (!u || !m || u.deletedAt) throw notFound('Person');
     if (m.role === 'owner')
-      throw new AppError('VALIDATION_FAILED', 'This person is already the primary super admin.');
+      throw new AppError('VALIDATION_FAILED', 'This person is already the primary Super Admin.');
     if (m.role === 'guest')
-      throw new AppError('VALIDATION_FAILED', 'An outside guest can’t be the primary super admin.');
+      throw new AppError('VALIDATION_FAILED', 'An outside guest can’t be the primary Super Admin.');
     if (u.status !== 'active' || activeHold(u.hold))
       throw new AppError(
         'VALIDATION_FAILED',
-        'Bring this person back before making them the primary super admin.',
+        'Bring this person back before making them the primary Super Admin.',
       );
     const now = new Date();
     await t.memberships.updateOne(
@@ -621,7 +621,7 @@ export class AccountManagementService {
       [
         {
           field: 'owner',
-          label: 'Primary super admin',
+          label: 'Primary Super Admin',
           before: oldName || null,
           after: u.displayName,
         },

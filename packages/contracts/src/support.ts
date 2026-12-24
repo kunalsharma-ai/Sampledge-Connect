@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Help center queries (docs/help-center.md): anyone can ask a question from Help > Ask a
  * question. A query goes to the organization's owners and admins, or straight to SampConnect
- * support (the super admin console); admins can pass one on to SampConnect support. Both sides
+ * support (the SampConnect Console); admins can pass one on to SampConnect support. Both sides
  * reply in a thread and set its status. Every change reaches the asker's devices, the admins
  * and (for SampConnect support) the platform console live (`support:changed`).
  */
@@ -77,7 +77,7 @@ export interface SupportReply {
 export interface SupportQuery {
   queryId: string;
   tenantId: string;
-  /** The organization's name (shown in the super admin console). */
+  /** The organization's name (shown in the SampConnect Console). */
   organizationName?: string;
   requesterId: string;
   requesterName: string;

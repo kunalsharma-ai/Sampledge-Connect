@@ -14,11 +14,11 @@ import { PlatformAudit } from './platform-audit.service.js';
 const CACHE_MS = 10_000;
 
 /**
- * Platform admins: SampConnect Console accounts (reserved console tenant) with a platform role, kept in
- * the `platform_admins` collection and managed in the super admin console.
+ * Console Admins: SampConnect Console accounts (reserved console tenant) with a platform role, kept in
+ * the `platform_admins` collection and managed in the SampConnect Console.
  *
- * PLATFORM_ADMIN_EMAILS only bootstraps the first super admin: while nobody holds the
- * super admin role, a listed account becomes one the first time it is checked. Entries can
+ * PLATFORM_ADMIN_EMAILS only bootstraps the first Console Admin: while nobody holds the
+ * Console Admin role, a listed account becomes one the first time it is checked. Entries can
  * be pinned to an organization as `org-slug:email` (recommended).
  */
 @Injectable()
@@ -59,7 +59,7 @@ export class PlatformAdmins {
     const key = `${ctx.tenantId}:${ctx.userId}`;
     const hit = this.cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit;
-    // Only SampConnect Console accounts are platform admins; workspace accounts never are.
+    // Only SampConnect Console accounts are Console Admins; workspace accounts never are.
     if (ctx.tenantId !== (await this.consoleId())) {
       this.cache.set(key, { role: null, twoStep: false, at: Date.now() });
       return { role: null, twoStep: false };
@@ -138,7 +138,7 @@ export class PlatformAdmins {
     } catch (e) {
       if ((e as { code?: number }).code !== 11000) throw e;
     }
-    this.log.log(`First super admin set up from PLATFORM_ADMIN_EMAILS (${t.slug})`);
+    this.log.log(`First Console Admin set up from PLATFORM_ADMIN_EMAILS (${t.slug})`);
     await this.audit.record({
       ctx: { ...ctx, sessionId: '', deviceId: '', role: 'owner', workspaceId: '' },
       action: 'platform.admin_bootstrapped',

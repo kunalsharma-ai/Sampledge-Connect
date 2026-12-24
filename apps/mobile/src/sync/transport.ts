@@ -655,7 +655,7 @@ export interface ApiTransport {
   auditLog(q: AuditQuery): Promise<AuditPage>;
   inviteMember(req: InviteMemberRequest): Promise<UserSummary>;
   resetMemberMfa(userId: string): Promise<void>;
-  /** A temporary password; they choose their own at next sign-in (docs/super-admin.md). */
+  /** A temporary password; they choose their own at next sign-in (docs/console-admin.md). */
   resetMemberPassword(
     userId: string,
     temporaryPassword: string,
@@ -713,7 +713,7 @@ export interface ApiTransport {
   moderationAct(reportId: string, body: ModerationActionRequest): Promise<ModerationReport>;
   networkSuspensions(): Promise<NetworkSuspensions>;
   restoreSuspension(kind: 'users' | 'communities', id: string): Promise<void>;
-  /** Super admin console (docs/super-admin.md): any route under /v1/platform/, and your own plan. */
+  /** Console Admin area (docs/console-admin.md): any route under /v1/platform/, and your own plan. */
   platformRequest<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,

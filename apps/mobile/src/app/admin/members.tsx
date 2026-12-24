@@ -186,7 +186,7 @@ function UsersScreen() {
         refreshing={false}
         contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 80, gap: space.sm }}
         renderItem={({ item: u }) => {
-          const role = u.primary ? 'Primary super admin' : ORG_ROLE_INFO[u.role].label;
+          const role = u.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[u.role].label;
           const tone =
             u.role === 'super_admin' ? c.accent : u.role === 'admin' ? c.success : c.textMuted;
           return (
@@ -329,7 +329,7 @@ function UserSheet({
                 {u.displayName}
               </Text>
               <Text variant="meta" tone="muted" numberOfLines={2}>
-                {u.primary ? 'Primary super admin' : ORG_ROLE_INFO[u.role].label} ·{' '}
+                {u.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[u.role].label} ·{' '}
                 {ACCOUNT_STATE_INFO[u.state].label}
                 {u.groups.length ? ` · ${u.groups.map((g) => g.name).join(', ')}` : ''}
               </Text>
@@ -491,15 +491,15 @@ function UserSheet({
                 ) : null}
                 {canMakePrimary && !off ? (
                   <Button
-                    title="Make primary super admin"
+                    title="Make primary Super Admin"
                     kind="quiet"
                     icon="star-outline"
                     busy={busy === 'primary'}
                     disabled={!!busy}
                     onPress={() =>
                       confirm(
-                        `Make ${u.displayName} the primary super admin?`,
-                        'They own the organization from now on. You stay a super admin.',
+                        `Make ${u.displayName} the primary Super Admin?`,
+                        'They own the organization from now on. You stay a Super Admin.',
                         () =>
                           void run(
                             'primary',
@@ -508,7 +508,7 @@ function UserSheet({
                                 'POST',
                                 `/v1/admin/super-admins/${encodeURIComponent(u.userId)}/primary`,
                               ),
-                            `${u.displayName} is now the primary super admin.`,
+                            `${u.displayName} is now the primary Super Admin.`,
                           ),
                       )
                     }

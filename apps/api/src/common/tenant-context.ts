@@ -13,11 +13,11 @@ export interface TenantContext {
   workspaceId: string;
   /**
    * What this person's role may do in their organization, as set by SampConnect's super
-   * admins (docs/super-admin.md). Absent only for internal contexts, which use the built-in rules.
+   * admins (docs/console-admin.md). Absent only for internal contexts, which use the built-in rules.
    */
   grants?: readonly TenantPermission[];
   /**
-   * Admin powers a super admin gave this person (docs/hierarchy.md). Empty for everyone else.
+   * Admin powers a Console Admin gave this person (docs/hierarchy.md). Empty for everyone else.
    * An admin of chosen teams only doesn't have their powers over people in here (see `teams`),
    * so every organization-wide check refuses them.
    */

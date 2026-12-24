@@ -35,7 +35,7 @@ import { CATEGORY_ICONS } from './rule-editor';
 /**
  * Feature control centre: every SampConnect feature, by category, with its rollout (live,
  * beta or off everywhere), how plans treat it and how many people used it in 30 days.
- * Super admins add their own features here as SampConnect grows.
+ * Console Admins add their own features here as SampConnect grows.
  */
 export function FeatureCatalogue({
   canEdit,

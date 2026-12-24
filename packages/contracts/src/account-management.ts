@@ -138,7 +138,7 @@ export const DIRECTORY_VIEWS = [
 export type DirectoryView = (typeof DIRECTORY_VIEWS)[number];
 export const DIRECTORY_VIEW_LABELS: Record<DirectoryView, string> = {
   all: 'All users',
-  super_admin: 'Super admins',
+  super_admin: 'Super Admins',
   admin: 'Admins',
   member: 'Members',
   invited: 'Pending invitations',

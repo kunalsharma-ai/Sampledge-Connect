@@ -95,7 +95,7 @@ export function AccountActions({
   extra?: { label: string; what: string; icon: React.ElementType; run: () => void }[];
   account: ManagedAccount;
   api: AccountsApi;
-  /** A super admin in an organization, orgs.delete in the console. */
+  /** A Console Admin in an organization, orgs.delete in the console. */
   canDelete: boolean;
   /** The primary super admin: only signing out, suspending and locking apply until it moves. */
   isOwner?: boolean;
@@ -210,7 +210,7 @@ export function AccountActions({
               ) : null}
               {isOwner ? (
                 <p className="text-meta text-text-muted">
-                  This is the primary super admin. To deactivate or delete them, make another super
+                  This is the primary Super Admin. To deactivate or delete them, make another super
                   admin the primary one first.
                 </p>
               ) : null}

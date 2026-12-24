@@ -19,7 +19,7 @@ import {
 
 /**
  * Streaks & rewards rules (docs/streaks.md → Console). Everything here is set in Console →
- * Streaks & rewards by platform admins, without code. Each save is a new version, so the
+ * Streaks & rewards by Console Admins, without code. Each save is a new version, so the
  * history of the rules stays readable and points already earned never change.
  */
 
@@ -344,7 +344,7 @@ export function fillText(template: string, vars: Record<string, string | number>
 
 /**
  * How a lost streak comes back. activity: do it a few times in one day. points: pay with
- * points. token: use a recovery token earned by long streaks. approval: a platform admin says
+ * points. token: use a recovery token earned by long streaks. approval: a Console Admin says
  * yes in the Console.
  */
 export const RECOVERY_METHODS = ['activity', 'points', 'token', 'approval'] as const;

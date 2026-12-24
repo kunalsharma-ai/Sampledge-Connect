@@ -18,7 +18,7 @@ export function usePlatformApi() {
 }
 
 /**
- * Reload when another platform admin (or you on another device) changes one of these areas,
+ * Reload when another Console Admin (or you on another device) changes one of these areas,
  * and after every reconnect.
  */
 export function usePlatformLive(
@@ -47,7 +47,7 @@ export function usePlatformMe(): PlatformMe | null {
         .me()
         .then(setMe)
         .catch((e: unknown) => {
-          // Offline keeps what we knew; a refusal means you're not (or no longer) a platform admin.
+          // Offline keeps what we knew; a refusal means you're not (or no longer) a Console Admin.
           if (e instanceof TransportError && e.kind === 'api') setMe(null);
         });
     },

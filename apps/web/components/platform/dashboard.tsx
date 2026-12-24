@@ -25,7 +25,7 @@ const METHOD_COLORS: Record<string, string> = {
 };
 
 /**
- * People and growth at the top of the super admin overview: work and personal accounts,
+ * People and growth at the top of the Console Admin overview: work and personal accounts,
  * active people, sign-ups, sign-in methods, plans, feature adoption and the largest workspaces.
  */
 export function PlatformInsights({

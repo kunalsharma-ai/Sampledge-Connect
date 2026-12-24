@@ -129,7 +129,7 @@ function AddMemberScreen() {
               <RoleFields value={role} onChange={setRole} groups={groups} />
             ) : (
               <Text variant="meta" tone="muted">
-                They join as a member. A super admin can give them another role later.
+                They join as a member. A Super Admin can give them another role later.
               </Text>
             )}
           </View>

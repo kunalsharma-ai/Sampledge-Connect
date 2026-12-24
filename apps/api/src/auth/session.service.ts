@@ -450,7 +450,7 @@ export class SessionService {
 
   /**
    * The admin powers this person holds for the whole organization (docs/hierarchy.md): all of
-   * them for a super admin, the chosen ones for an admin. Powers over people that were narrowed
+   * them for a Console Admin, the chosen ones for an admin. Powers over people that were narrowed
    * to certain teams are left out here and only come through `teamPowers`.
    */
   delegated(member: Pick<MemberCache, 'role' | 'adminAccess'>): TenantPermission[] {

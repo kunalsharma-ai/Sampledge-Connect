@@ -183,7 +183,7 @@ export interface MyIdentitiesResponse {
 
 export const SetPrimarySignInSchema = z.object({ primary: z.string().min(1).max(64) });
 
-// ── Super admin → Social sign-in ─────────────────────────────────────────────
+// ── Console → Social sign-in ─────────────────────────────────────────────
 
 export const SocialOverridesSchema = z.object({
   /** Provider ids hidden in SampConnect even though the identity server offers them. */
@@ -219,7 +219,7 @@ export interface PlatformSocialOverview {
   overrides: SocialOverrides;
 }
 
-// ── Super admin → Social sign-in: sign-in log and linked accounts ───────────
+// ── Console → Social sign-in: sign-in log and linked accounts ───────────
 
 export const SOCIAL_EVENT_RESULTS = ['success', 'failure', 'signup', 'linked', 'unlinked'] as const;
 export type SocialEventResult = (typeof SOCIAL_EVENT_RESULTS)[number];

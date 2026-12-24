@@ -28,7 +28,7 @@ import { day, when } from './console';
 import { InviteLinkCard } from './clients';
 import type { CreatedConsoleAdmin } from '@sampledge/contracts';
 
-// ─── platform admins ────────────────────────────────────────────────────────
+// ─── Console Admins ────────────────────────────────────────────────────────
 
 export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
   const api = usePlatformApi();
@@ -65,11 +65,11 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
         <p className="min-w-0 flex-1 text-meta text-text-muted">
           The SampConnect team. Each person has their own console sign-in (separate from any
           workspace), one role, and must use two-step verification. There is always at least one
-          super admin.
+          Console Admin.
         </p>
         {manage ? (
           <Button onClick={() => setAdding(true)}>
-            <UserPlus /> Add console admin
+            <UserPlus /> Add Console Admin
           </Button>
         ) : null}
       </div>
@@ -77,7 +77,7 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
         error ? (
           <StateView state="error" description={error} />
         ) : (
-          <StateView state="loading" title="Loading platform admins" />
+          <StateView state="loading" title="Loading Console Admins" />
         )
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
@@ -131,7 +131,7 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
                   variant="ghost"
                   aria-label={`Remove ${a.name}`}
                   onClick={() =>
-                    run(() => api.removeAdmin(a.adminId), `${a.name} is no longer a platform admin`)
+                    run(() => api.removeAdmin(a.adminId), `${a.name} is no longer a Console Admin`)
                   }
                 >
                   <Trash2 />
@@ -167,7 +167,7 @@ const AREA_LABEL: Record<PlatformAuditArea, string> = {
   organizations: 'Organizations',
   billing: 'Billing',
   moderation: 'Moderation',
-  admins: 'Platform admins',
+  admins: 'Console Admins',
   integrations: 'Integrations',
   support: 'Support',
   permissions: 'Permissions',
@@ -327,7 +327,7 @@ function ConsoleAdminDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => (!o ? (done ? onAdded() : onClose()) : undefined)}>
       <DialogContent
-        title={done ? `${done.admin.name} is invited` : 'Add a console admin'}
+        title={done ? `${done.admin.name} is invited` : 'Add a Console Admin'}
         description={
           done
             ? 'They choose a password from the invitation, then turn on two-step verification at their first sign-in.'

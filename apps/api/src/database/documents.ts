@@ -78,7 +78,7 @@ export interface TenantDoc {
   createdAt: Date;
   /** 'network' marks the one reserved SampConnect Network tenant (docs/network.md). */
   kind?: 'organization' | 'network' | 'console';
-  /** Set by a super admin (docs/super-admin.md); nobody in it can sign in meanwhile. */
+  /** Set by a Console Admin (docs/console-admin.md); nobody in it can sign in meanwhile. */
   suspension?: { at: Date; reason: string; byName: string } | null;
   /** Total users and integrations, set by the console (docs/hierarchy.md). Missing = no limits. */
   limits?: Partial<WorkspaceLimits> | null;
@@ -101,7 +101,7 @@ export interface TenantDoc {
     previousStatus: 'active' | 'suspended';
     purgingAt?: Date | null;
   } | null;
-  /** What admins and members may do here, set by its super admins; absent = the standard. */
+  /** What admins and members may do here, set by its Console Admins; absent = the standard. */
   permissions?: Record<string, string[]> | null;
   /** File sharing rules (see FileSharingPolicySchema); absent = the defaults. */
   fileSharing?: unknown;
@@ -146,7 +146,7 @@ export interface SocialAuthEventDoc {
   device: string | null;
 }
 
-/** Global, one document (`_id: 'social'`): super admin display choices for social sign-in. */
+/** Global, one document (`_id: 'social'`): Console Admin display choices for social sign-in. */
 export interface SocialPrefsDoc {
   _id: 'social';
   hidden: string[];
@@ -261,7 +261,7 @@ export interface HealthDayDoc {
   final: boolean;
 }
 
-/** Global: platform-wide settings kept by super admins (`_id` names the setting). */
+/** Global: platform-wide settings kept by Console Admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
   _id:
     | 'permissions'
@@ -319,7 +319,7 @@ export interface PlatformSettingDoc {
   updatedBy: string | null;
 }
 
-/** Global: a work account with a platform role (docs/super-admin.md). */
+/** Global: a work account with a platform role (docs/console-admin.md). */
 export interface PlatformAdminDoc {
   _id: string;
   tenantId: string;
@@ -331,7 +331,7 @@ export interface PlatformAdminDoc {
   bootstrap?: boolean;
 }
 
-/** Global: what platform admins did, across organizations. */
+/** Global: what Console Admins did, across organizations. */
 export interface PlatformAuditDoc {
   _id: string;
   action: string;
@@ -504,7 +504,7 @@ export interface MembershipDoc extends TenantOwned {
   role: TenantRole;
   createdAt: Date;
   /**
-   * Admin powers (docs/hierarchy.md): `full` = a super admin, `custom` = an admin with just these
+   * Admin powers (docs/hierarchy.md): `full` = a Console Admin, `custom` = an admin with just these
    * powers. Absent for everyone else; `orgRoleOf` turns role + this into the person's role.
    */
   adminAccess?: {
@@ -2504,7 +2504,7 @@ export interface RewardProfileDoc extends TenantOwned {
   tzDays?: string[];
   /** Recovery tokens held. */
   tokens?: number;
-  /** Rewards are paused for this person by a platform admin (streaks still count). */
+  /** Rewards are paused for this person by a Console Admin (streaks still count). */
   suspended?: { reason: string; at: Date; by: string } | null;
   /** Points that expired or were taken back by a correction. */
   lapsed?: number;
@@ -4037,7 +4037,7 @@ export interface PostSaveDoc extends TenantOwned {
 
 // ─── Feature catalogue and entitlements (docs/entitlements.md) ─────────────────
 
-/** Global: a super admin's change to a built-in feature, or a custom feature (`custom`). */
+/** Global: a Console Admin's change to a built-in feature, or a custom feature (`custom`). */
 /** Global: the console's settings for one menu section (docs/feature-allocation.md). */
 export interface SectionLayoutDoc {
   /** The section id, or `<tenantId>/<sectionId>` for one workspace's own menu. */

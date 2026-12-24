@@ -1,12 +1,12 @@
 /**
- * First SampConnect Console admin (docs/super-admin.md → First console admin):
+ * First SampConnect Console admin (docs/console-admin.md → First console admin):
  *
  *   node dist/platform/console-admin-cli.js --email you@company.com --name "Your Name"
  *   (docker: docker compose exec api node dist/platform/console-admin-cli.js --email … --name …)
  *
- * Creates (or promotes) a console account with the Super admin role and prints a one-time
+ * Creates (or promotes) a console account with the Console Admin role and prints a one-time
  * temporary password. Sign in at /console, choose a new password and set up 2-step
- * verification. Add everyone else from the console (Users & identity → Platform admins).
+ * verification. Add everyone else from the console (Users & identity → Console Admins).
  */
 import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';

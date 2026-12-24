@@ -111,7 +111,7 @@ export interface IntegrationView {
 
 /**
  * PUT /v1/admin/integrations/:providerId  (tenant scope; `integrations.manage`)
- * PUT /v1/platform/integrations/:providerId  (platform scope; platform admins)
+ * PUT /v1/platform/integrations/:providerId  (platform scope; Console Admins)
  * Secret fields: a string sets it, null clears it, omitting keeps the stored value.
  */
 export const SaveIntegrationRequestSchema = z.object({

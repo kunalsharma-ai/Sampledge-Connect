@@ -24,7 +24,7 @@ export const cleanRole = (v: RoleDraft): RoleDraft =>
 export const roleIncomplete = (v: RoleDraft) => v.role === 'admin' && v.groupIds?.length === 0;
 
 /**
- * Super admin, admin (with their powers and teams) or member, as on the web. You can only give
+ * Console Admin, admin (with their powers and teams) or member, as on the web. You can only give
  * what you have yourself; the server checks it again (docs/hierarchy.md).
  */
 export function RoleFields({

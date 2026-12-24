@@ -15,7 +15,7 @@ Everyone gets a **Help** entry: in the web sidebar (Work and Network) and the co
 - **Team questions** (owners and admins): every question in the organization. Admins reply, set
   the status, or pass a question on to SampConnect support.
 
-SampConnect support answers in the super admin console, **Support** tab (`support.view`, held by
+SampConnect support answers in the SampConnect Console, **Support** tab (`support.view`, held by
 the owner, admin and support platform roles).
 
 ## Data and API

@@ -425,7 +425,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Admin areas (AI, Integrations, Billing, Branding, Administration, org rules) are the
   // workspace owner's only; the API refuses everyone else too (docs/navigation.md).
   const isOwner = !network && isWorkspaceOwner(session!.user.role);
-  // Super admins and admins see the admin areas they have powers for.
+  // Console Admins and admins see the admin areas they have powers for.
   const loadedAccess = useLoadWorkspaceAccess(!network);
   const access = loadedAccess ?? null;
   const canSee = React.useCallback(

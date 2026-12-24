@@ -3,7 +3,7 @@ import { BILLING_INTERVALS } from './billing.js';
 import type { PlatformOrg } from './platform.js';
 
 /**
- * New clients (docs/super-admin.md → New client). SampConnect's own team sells SampConnect:
+ * New clients (docs/console-admin.md → New client). SampConnect's own team sells SampConnect:
  * they create each client's workspace in the console with the company, owner and plan, and
  * the owner gets an email to set a password and start adding members.
  */

@@ -68,7 +68,7 @@ const qs = (q: Record<string, unknown>) => {
   return p.toString();
 };
 
-/** The super admin console API (docs/super-admin.md). */
+/** The SampConnect Console API (docs/console-admin.md). */
 export function usePlatformApi() {
   const { getAccessToken } = useAuth();
   return React.useMemo(() => {
@@ -77,7 +77,7 @@ export function usePlatformApi() {
     const o = (id: string) => `/v1/platform/orgs/${encodeURIComponent(id)}`;
     return {
       me: () => req<PlatformMe>('GET', '/v1/platform/me'),
-      /** Your platform role or null, without a 403 for everyone who isn't a platform admin. */
+      /** Your platform role or null, without a 403 for everyone who isn't a Console Admin. */
       standing: () => req<{ me: PlatformMe | null }>('GET', '/v1/platform/standing'),
       overview: () => req<PlatformOverview>('GET', '/v1/platform/overview'),
       healthHistory: (range: HealthRange) =>
@@ -220,7 +220,7 @@ export function usePlatformApi() {
 export type PlatformApi = ReturnType<typeof usePlatformApi>;
 
 /**
- * Refetch when another platform admin (or you, on another device) changes this area of the
+ * Refetch when another Console Admin (or you, on another device) changes this area of the
  * console, and after a reconnect.
  */
 export function usePlatformChange(

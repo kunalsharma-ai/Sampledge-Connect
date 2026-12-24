@@ -288,7 +288,7 @@ export default function PlatformOrgScreen() {
                 <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
                   {p.name}
                 </Text>
-                <Pill text={p.primary ? 'Primary super admin' : ORG_ROLE_INFO[p.role].label} />
+                <Pill text={p.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[p.role].label} />
               </View>
               <Text variant="meta" tone="muted" selectable>
                 {p.email}
@@ -355,7 +355,7 @@ export default function PlatformOrgScreen() {
         </Glass>
 
         {d.history.length ? (
-          <Section title="Console admin history">
+          <Section title="Console Admin history">
             {d.history.slice(0, 8).map((h, i) => (
               <View
                 key={h.id}

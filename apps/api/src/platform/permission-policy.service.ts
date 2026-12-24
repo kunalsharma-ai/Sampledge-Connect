@@ -31,7 +31,7 @@ export function cleanPolicy(
   return Object.fromEntries(
     TENANT_ROLES.map((r) => [
       r,
-      // The owner's role is never narrowed: a super admin runs the whole organization.
+      // The owner's role is never narrowed: a Console Admin runs the whole organization.
       r !== 'owner' && Array.isArray(raw[r])
         ? TENANT_PERMISSIONS.filter(
             (p) =>
@@ -53,7 +53,7 @@ export function storedPolicy(
 
 /**
  * What admins and members may do in each organization (docs/hierarchy.md): the rules its own
- * super admins saved, else SampConnect's standard ones. The console can't change them. Cached
+ * Console Admins saved, else SampConnect's standard ones. The console can't change them. Cached
  * in Redis for 30 seconds; a change bumps a version so every API instance picks it up on the
  * next request.
  */
