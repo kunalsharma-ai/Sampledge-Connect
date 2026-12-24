@@ -8,6 +8,8 @@ import {
   DEFAULT_APP_CATEGORIES,
   LaunchAppSchema,
   SEEDED_APPLICATIONS,
+  cleanAppAddress,
+  guideAddresses,
   SaveAppCategorySchema,
   SaveAppPrefsSchema,
   SaveApplicationSchema,
@@ -779,6 +781,140 @@ export class ApplicationsService {
       blocked: rule.blockedUserIds.length,
     });
     return this.adminView(next);
+  }
+
+  /**
+   * SampForce's single sign-on, set up by SampForce itself through the partner API (docs/applications.md → Made by
+   * SampForce). Does what the Connect SampForce wizard does: the SampForce entry gets the callback and start addresses
+   * worked out from SampForce's address and sign-in name, keeps its client ID, and gets a secret the first time (or
+   * when asked). Access rules, health checks and anything else an admin chose stay as they are. Nothing says
+   * Connected until a real sign-in.
+   */
+  async wireSampforce(
+    tenantId: string,
+    ownerUserId: string,
+    req: { websiteUrl: string; workspace: string; issueSecret?: boolean },
+  ): Promise<{ issuer: string; clientId: string; clientSecret: string | null; appId: string }> {
+    const guide = APP_GUIDES.find((g) => g.key === 'sampforce')!;
+    const origin = cleanAppAddress(req.websiteUrl);
+    if (!origin)
+      throw new AppError('VALIDATION_FAILED', 'SampForce’s address is not a web address.');
+    const a = guideAddresses(guide, origin, req.workspace);
+    await this.ensureSeeded(tenantId);
+    const t = this.db.for(tenantId);
+    // The pre-filled entry, or one an admin added for SampForce earlier; a deleted one is made again.
+    const existing =
+      (await t.applications.findOne({ seedKey: 'sampforce' })) ??
+      (await t.applications.findOne({ identifier: 'sampforce', authType: { $ne: 'self' } }));
+    const seed = SEEDED_APPLICATIONS.find((x) => x.seedKey === 'sampforce')!;
+    const now = new Date();
+    const prevEnv = existing?.environments?.production;
+    const env = {
+      websiteUrl: a.websiteUrl,
+      loginUrl: a.loginUrl,
+      apiEndpoint: prevEnv?.apiEndpoint ?? '',
+    };
+    const oidc = {
+      clientId: existing?.oidc?.clientId ?? `sc_${randomBytes(12).toString('hex')}`,
+      secretHash: existing?.oidc?.secretHash ?? null,
+      publicClient: false,
+      redirectUris: [a.redirectUri!],
+      initiateLoginUri: a.initiateLoginUri,
+      postLogoutRedirectUris: existing?.oidc?.postLogoutRedirectUris ?? [],
+      backchannelLogoutUri: existing?.oidc?.backchannelLogoutUri ?? '',
+    };
+    const secret =
+      !oidc.secretHash || req.issueSecret ? `scs_${randomBytes(32).toString('base64url')}` : null;
+    if (secret) oidc.secretHash = sha256(secret);
+    const changed =
+      !existing ||
+      existing.authType !== 'oidc' ||
+      existing.environment !== 'production' ||
+      prevEnv?.websiteUrl !== env.websiteUrl ||
+      existing.oidc?.initiateLoginUri !== oidc.initiateLoginUri ||
+      (existing.oidc?.redirectUris ?? []).join(' ') !== oidc.redirectUris.join(' ') ||
+      !!secret;
+    let id: string;
+    if (!existing) {
+      const cat = await t.app_categories.findOne({ key: seed.category });
+      const doc: ApplicationDoc = {
+        _id: newId(),
+        tenantId,
+        name: seed.name,
+        identifier: (await t.applications.findOne({ identifier: 'sampforce' }))
+          ? await this.uniqueIdentifier(tenantId, seed.name)
+          : 'sampforce',
+        description: seed.description,
+        provider: '',
+        logo: seed.logo,
+        categoryId: cat?._id ?? null,
+        authType: 'oidc',
+        environment: 'production',
+        environments: { production: env },
+        oidc,
+        enabled: true,
+        maintenance: false,
+        isDefault: false,
+        healthChecks: true,
+        health: [],
+        nextHealthAt: now,
+        access: { ...EMPTY_ACCESS },
+        connection: {
+          lastTestAt: null,
+          lastTestOk: null,
+          lastTestDetail: null,
+          lastSignInAt: null,
+          lastError: null,
+        },
+        seedKey: 'sampforce',
+        createdBy: ownerUserId,
+        updatedBy: ownerUserId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await t.applications.insertOne(doc);
+      id = doc._id;
+    } else {
+      id = existing._id;
+      if (changed)
+        await t.applications.updateOne(
+          { _id: id },
+          {
+            $set: {
+              authType: 'oidc',
+              environment: 'production',
+              'environments.production': env,
+              oidc,
+              updatedBy: ownerUserId,
+              updatedAt: now,
+              // New addresses or a new secret must be proven again by a real sign-in.
+              connection: {
+                ...existing.connection,
+                lastTestOk: null,
+                lastTestDetail: null,
+                lastSignInAt: null,
+              },
+              ...(existing.healthChecks !== false ? { nextHealthAt: now } : {}),
+            },
+          },
+        );
+    }
+    if (changed) {
+      const doc = (await t.applications.findOne({ _id: id }))!;
+      const ctx = { tenantId, userId: ownerUserId } as TenantContext;
+      await this.changed(
+        ctx,
+        doc,
+        existing ? 'updated' : 'created',
+        existing ? 'app.updated' : 'app.created',
+        {
+          by: 'sampforce',
+        },
+      );
+      if (secret)
+        await this.changed(ctx, doc, 'secret_created', 'app.secret_created', { by: 'sampforce' });
+    }
+    return { issuer: this.issuer(), clientId: oidc.clientId, clientSecret: secret, appId: id };
   }
 
   /** Creates (or replaces) the client secret. Shown once; only its hash is kept. */

@@ -47,6 +47,7 @@ import { ModuleKeysService } from '../integrations/module-keys.service.js';
 import { RecordsService } from '../integrations/records.service.js';
 import { providerId } from '../integrations/module-settings.service.js';
 import { hashKey } from '../integrations/signing.js';
+import { ApplicationsService } from '../applications/applications.service.js';
 import { SampforceSyncService } from '../calendar/sampforce-sync.service.js';
 import { IntegrationAccessService } from '../integration-hub/integration-access.service.js';
 
@@ -147,6 +148,7 @@ export class PartnerService {
     private readonly calendarSync: SampforceSyncService,
     private readonly access: IntegrationAccessService,
     private readonly conversations: ConversationsService,
+    private readonly apps: ApplicationsService,
   ) {}
 
   private get partners() {
@@ -515,6 +517,11 @@ export class PartnerService {
       req.calendar && product === 'sampforce'
         ? await this.wireCalendar(tenantId, ownerUserId, req.calendar)
         : null;
+    // SampForce's single sign-on entry is SampForce's alone, like the calendar.
+    const sso =
+      req.sso && product === 'sampforce'
+        ? await this.apps.wireSampforce(tenantId, ownerUserId, req.sso)
+        : null;
     const now = (await this.db.tenants.findOne({ _id: tenantId }))!;
     return {
       externalOrgId,
@@ -526,6 +533,7 @@ export class PartnerService {
       ownerUserId,
       moduleKey,
       calendarKey,
+      sso,
     };
   }
 

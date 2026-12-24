@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
+  ApplicationsAdmin,
   LaunchTicket,
   PartnerCredentials,
   PartnerOrgResult,
@@ -263,6 +264,81 @@ describe('calendar sync made by SampForce', () => {
       headers: { authorization: `Bearer ${key}` },
     });
     expect(still.status).toBe(200);
+  });
+});
+
+describe('single sign-on made by SampForce', () => {
+  const token = (clientId: string, secret: string) =>
+    fetch(`${h.url}/oidc/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: 'not-a-real-code',
+        redirect_uri: 'https://sampforce.example.com/api/v1/auth/sso/callback',
+        client_id: clientId,
+        client_secret: secret,
+      }),
+    }).then(async (r) => ((await r.json()) as { error: string }).error);
+
+  it('sets up the SampForce entry with worked-out addresses and answers with the issuer, client ID and secret once', async () => {
+    const sso = { websiteUrl: 'https://sampforce.example.com/', workspace: 'Frequent' };
+    const r = await asPartner<PartnerOrgResult>('PUT', '/v1/partner/orgs/tenant-frequent', {
+      name: 'Frequent Research',
+      owner,
+      sso,
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.sso).toMatchObject({ issuer: expect.stringMatching(/\/oidc$/) });
+    const { clientId, clientSecret, appId } = r.body.sso!;
+    expect(clientSecret).toMatch(/^scs_/);
+    // The secret really authenticates SampForce (the made-up code is what fails, not the client).
+    expect(await token(clientId, clientSecret!)).toBe('invalid_grant');
+    expect(await token(clientId, 'scs_wrong')).toBe('invalid_client');
+
+    // The owner sees it under My Applications, waiting for the first real sign-in, never Connected yet.
+    const launch = await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({ user: { externalUserId: owner.externalUserId }, view: 'embed' }),
+    });
+    const code = ((await launch.json()) as LaunchTicket).code;
+    const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+      body: { code, device: device() },
+    });
+    const list = await api<ApplicationsAdmin>(h, 'GET', '/v1/admin/apps', {
+      token: s.body.accessToken,
+    });
+    const app = list.body.apps.find((a) => a.id === appId)!;
+    expect(app.oidc).toMatchObject({
+      clientId,
+      redirectUris: ['https://sampforce.example.com/api/v1/auth/sso/callback'],
+      initiateLoginUri: 'https://sampforce.example.com/api/v1/auth/sso/start?workspace=frequent',
+    });
+    expect(app.status).not.toBe('connected');
+    expect(list.body.apps.filter((a) => a.seedKey === 'sampforce')).toHaveLength(1);
+
+    // Again: same entry and client ID, no new secret, the old one still works.
+    const again = await asPartner<PartnerOrgResult>('PUT', '/v1/partner/orgs/tenant-frequent', {
+      name: 'Frequent Research',
+      owner,
+      sso,
+    });
+    expect(again.body.sso).toMatchObject({ clientId, appId, clientSecret: null });
+    expect(await token(clientId, clientSecret!)).toBe('invalid_grant');
+
+    // A fresh secret when asked: the old one stops working.
+    const fresh = await asPartner<PartnerOrgResult>('PUT', '/v1/partner/orgs/tenant-frequent', {
+      name: 'Frequent Research',
+      owner,
+      sso: { ...sso, issueSecret: true },
+    });
+    expect(fresh.body.sso?.clientSecret).toMatch(/^scs_/);
+    expect(await token(clientId, clientSecret!)).toBe('invalid_client');
+    expect(await token(clientId, fresh.body.sso!.clientSecret!)).toBe('invalid_grant');
   });
 });
 

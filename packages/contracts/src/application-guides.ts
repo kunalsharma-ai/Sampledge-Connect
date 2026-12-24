@@ -155,12 +155,12 @@ export const APP_GUIDES: AppGuide[] = [
     startPath: '/api/v1/auth/sso/start?workspace={workspace}',
     loginPath: '/login',
     steps: [
-      'Open SampForce as the workspace owner or an administrator.',
-      'Go to Administration, then Security, then Single sign-on (OpenID Connect).',
+      'Easiest: in SampForce a Super Admin opens Integrations, then SampConnect, and presses Connect SampConnect. SampForce sets up this entry, the sign-in name and the secret by itself: nothing to type here.',
+      'By hand instead: open SampForce as a Super Admin and go to Integrations, then SampConnect, then Single sign-on.',
       'Sign-in name: type the same name you entered here.',
       'Paste the Issuer URL, Client ID and Client secret from SampConnect.',
       'Allowed email domains: your company’s domain, or leave it empty.',
-      'Turn on “Turn on single sign-on” and press Save. SampForce checks SampConnect as it saves.',
+      'Turn on single sign-on and press Save. SampForce checks SampConnect as it saves.',
     ],
     details: [
       address('SampForce', 'https://app.sampforce.com'),
@@ -168,18 +168,19 @@ export const APP_GUIDES: AppGuide[] = [
         detail: 'SampForce sign-in name',
         purpose: 'Tells SampForce which client workspace to open. This is the workspace mapping.',
         from: 'you',
-        where: 'SampForce → Administration → Security → Single sign-on → Sign-in name.',
+        where:
+          'SampForce → Integrations → SampConnect → Single sign-on → Sign-in name (filled in by itself when SampForce connects).',
         required: true,
       },
       ...fromSampConnect,
       callback('/api/v1/auth/sso/callback'),
       accounts('SampForce'),
       {
-        detail: 'Role in SampForce (Super, Manager or Executive)',
+        detail: 'Role in SampForce (Super Admin, Admin or Member)',
         purpose: 'What each person sees after signing in.',
         from: 'app_admin',
         where:
-          'Stays in SampForce, on each person’s membership. SampConnect does not change it. For new people SampForce can use “Add people on first sign-in” with a role you choose.',
+          'Stays in SampForce, on each person’s membership. SampConnect does not change it. New people added on first sign-in join as Members.',
         required: true,
       },
       {

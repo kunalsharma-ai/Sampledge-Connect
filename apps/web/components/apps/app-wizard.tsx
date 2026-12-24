@@ -100,10 +100,27 @@ function formOf(guide: AppGuide, app: ApplicationAdmin | null, data: Application
     api: env?.apiEndpoint ?? '',
   };
 }
+/** Are all these (non-empty) addresses on this site? */
+function onSite(origin: string, urls: string[]): boolean {
+  return urls.filter(Boolean).every((u) => {
+    try {
+      return new URL(u).origin === origin;
+    } catch {
+      return false;
+    }
+  });
+}
 /** Did an admin save other addresses than the ones worked out from the app's web address? */
 function changedByHand(guide: AppGuide, app: ApplicationAdmin): boolean {
   const origin = cleanAppAddress(app.environments[app.environment]?.websiteUrl ?? '');
   if (guide.key === 'other' || !origin || !app.oidc) return false;
+  // Saved addresses with no callback, or on another site (a sample such as sampforce.yourcompany.com, or an old
+  // address), were never a choice for this app: work them out again instead of showing them stale.
+  if (
+    !app.oidc.redirectUris.length ||
+    !onSite(origin, [...app.oidc.redirectUris, app.oidc.initiateLoginUri])
+  )
+    return false;
   const a = guideAddresses(guide, origin, guideWorkspaceOf(guide, app.oidc.initiateLoginUri));
   return (
     (!!app.oidc.redirectUris.length && app.oidc.redirectUris.join(' ') !== (a.redirectUri ?? '')) ||
@@ -162,6 +179,14 @@ export function AppWizard({
   const [result, setResult] = React.useState<AppTestResult | null>(null);
   const [opened, setOpened] = React.useState(false);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => (x ? { ...x, [k]: v } : x));
+  // A new web address in step 1: addresses typed for the old one no longer fit, so work them out again.
+  const siteNow = f ? cleanAppAddress(f.address) : null;
+  React.useEffect(() => {
+    if (custom && f && siteNow && !onSite(siteNow, [...f.callback.split(/\s+/), f.start]))
+      setCustom(false);
+    // Only when the address changes, not on every keystroke in the address fields.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteNow]);
   const heading = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => heading.current?.focus(), [step, guide]);
 

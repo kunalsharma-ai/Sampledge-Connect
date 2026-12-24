@@ -47,6 +47,18 @@ replaced after a question. Done comes by itself after the first real sign-in.
 **SampConnect issues the client ID and secret and they are pasted into the app**, not the other way
 round. App API keys and webhooks are not asked for: signing in doesn't use them.
 
+## Made by SampForce (no admin steps)
+
+When a SampForce Super Admin presses **Connect SampConnect**, SampForce's partner call
+(`PUT /v1/partner/orgs/:id` with `sso: { websiteUrl, workspace, issueSecret? }`) does what the
+Connect SampForce wizard does: the organization's SampForce entry gets the callback and start
+addresses worked out from SampForce's address and sign-in name, keeps its client ID, and gets a
+client secret the first time (or when `issueSecret` is sent). The answer carries the issuer, client
+ID and that secret (once); SampForce saves them as its own single sign-on. Access rules and health
+checks an admin chose stay as they are, and the card still says Connected only after a real
+sign-in. People are the same people: provisioning links accounts by email, and single sign-on then
+matches on the SampConnect `sub`.
+
 ## Connection guides (details needed for each app)
 
 `packages/contracts/src/application-guides.ts` holds, for each app: what it supports today, the

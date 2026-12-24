@@ -221,6 +221,23 @@ export const PartnerOrgUpsertSchema = z.object({
       issueKey: z.boolean().default(false),
     })
     .optional(),
+  /**
+   * Single sign-on into SampForce with no admin steps (docs/applications.md → Made by SampForce): SampConnect sets up
+   * the organization's SampForce entry under My Applications (callback and start addresses worked out from the
+   * address and sign-in name, as the Connect SampForce wizard does) and answers with the issuer and client ID, plus a
+   * client secret when one is made (first time, or `issueSecret`). Shown once; only its hash is kept.
+   */
+  sso: z
+    .object({
+      websiteUrl: z.string().trim().url().max(500),
+      workspace: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^[a-z0-9][a-z0-9-]{2,62}$/),
+      issueSecret: z.boolean().default(false),
+    })
+    .optional(),
   status: z.enum(['active', 'suspended']).default('active'),
   /** What the organization's people may use (absent: leave as it is). */
   features: PartnerWorkplaceFeaturesSchema.optional(),
@@ -239,6 +256,8 @@ export interface PartnerOrgResult {
   moduleKey: { connectApiKey: string; signingSecret: string } | null;
   /** Only when `calendar.issueKey` was asked: the calendar API key (shown once) and the address to call. */
   calendarKey: { key: string; apiBaseUrl: string } | null;
+  /** Only when `sso` was asked: where SampForce signs people in, and the secret when one was made in this call. */
+  sso: { issuer: string; clientId: string; clientSecret: string | null; appId: string } | null;
 }
 
 /* ---------- Partner API: people ---------- */
