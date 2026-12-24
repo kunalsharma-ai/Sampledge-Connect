@@ -96,6 +96,8 @@ import { HealthAlertsService } from './health/health-alerts.service.js';
 import { MaintenanceService } from './system/maintenance.service.js';
 import { SystemController } from './system/system.controller.js';
 import { SystemNoticesService } from './system/system-notices.service.js';
+import { SystemConfigController } from './system/system-config.controller.js';
+import { SystemConfigService } from './system/system-config.service.js';
 import { HealthHistoryService } from './health/health-history.service.js';
 import { Metrics } from './health/metrics.js';
 import { AttachmentsController } from './attachments/attachments.controller.js';
@@ -449,6 +451,7 @@ export class AppModule {
         HealthController,
         ClientErrorsController,
         SystemController,
+        SystemConfigController,
         AttachmentsController,
         NotificationsController,
         NotificationPrefsController,
@@ -579,6 +582,7 @@ export class AppModule {
         HealthAlertsService,
         MaintenanceService,
         SystemNoticesService,
+        SystemConfigService,
         AuditService,
         ScanProfileService,
         ScanInsightsBridge,

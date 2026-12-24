@@ -199,6 +199,32 @@ export interface SystemAnnouncementDoc extends Omit<
   createdByName: string | null;
 }
 
+/** Global: a change waiting to be published (docs/configuration.md). `_id` is `<part>:<key>`. */
+export interface ConfigDraftDoc {
+  _id: string;
+  part: 'plans' | 'features' | 'menus';
+  key: string;
+  /** Its name at the time, for when it is deleted meanwhile. */
+  label: string;
+  /** The live setting when it was drafted, and what it should become. */
+  before: unknown;
+  after: unknown;
+  at: Date;
+  byId: string;
+  byName: string | null;
+}
+
+/** Global: the console's settings at one moment (docs/configuration.md). Never secrets. */
+export interface ConfigVersionDoc {
+  _id: string;
+  name: string;
+  reason: import('@sampledge/contracts').ConfigVersionReason;
+  state: import('../system/config-state.js').ConfigState;
+  at: Date;
+  byId: string;
+  byName: string | null;
+}
+
 /** Someone closed an announcement; erased with their organization. */
 export interface AnnouncementDismissalDoc {
   /** `<announcement>:<tenant>:<user>` */

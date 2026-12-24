@@ -44,6 +44,7 @@ only the call media ports (open them in your firewall); see "Networks and ports"
 | [Threat model](docs/threat-model.md)                   | STRIDE analysis, including cross-tenant leakage and offline device compromise |
 | [Deploy](docs/deploy.md)                               | Server setup, secrets, HTTPS, upgrades, backups, scaling                      |
 | [Maintenance](docs/maintenance.md)                     | Maintenance mode and announcements to everyone                                |
+| [Drafts and versions](docs/configuration.md)           | Prepare console changes, preview them as a workspace, publish, go back        |
 | [Monitoring](docs/monitoring.md)                       | Health checks, Prometheus metrics, alerts, logs                               |
 | [Launch readiness](docs/launch-readiness.md)           | Security, performance and accessibility checks with measured results          |
 | [Desktop app](docs/desktop-app.md)                     | Electron app for Windows, macOS and Linux: tray, notifications, build steps   |

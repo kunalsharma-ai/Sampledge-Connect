@@ -3,6 +3,7 @@ import { SectionsEditor } from '../plans/sections-editor';
 import { IntegrationHealthTab } from './integration-health';
 import { SystemHealthHistory } from './system-health';
 import { SystemNoticesTab } from './system-notices';
+import { SystemConfigTab } from './system-config';
 import { HealthAlertsCard, HealthProblems, useHealthAlerts } from './health-alerts';
 import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
@@ -123,6 +124,7 @@ type Tab =
   | 'engagement'
   | 'system'
   | 'notices'
+  | 'config'
   | 'f-social'
   | 'f-communication'
   | 'f-professional'
@@ -146,6 +148,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'storage', label: 'Storage', needs: 'orgs.view' },
   { id: 'system', label: 'System health', needs: 'overview.view' },
   { id: 'notices', label: 'Maintenance & announcements', needs: 'overview.view' },
+  { id: 'config', label: 'Drafts & versions', needs: 'overview.view' },
   { id: 'users', label: 'Users & identity', needs: 'support.view' },
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
   { id: 'permissions', label: 'Permissions', needs: 'orgs.view' },
@@ -306,7 +309,7 @@ const GROUPS: {
     hint: 'Health, maintenance, announcements',
     icon: Server,
     color: '#f59e0b',
-    tabs: ['system', 'notices'],
+    tabs: ['system', 'notices', 'config'],
   },
   {
     id: 'support',
@@ -583,13 +586,22 @@ export function PlatformConsole({
             ) : current === 'permissions' ? (
               <PermissionsTab me={me} online={online} />
             ) : current === 'billing' ? (
-              <PlansAndBilling canEdit={online && platformCan(me.role, 'billing.manage')} />
+              <PlansAndBilling
+                canEdit={online && platformCan(me.role, 'billing.manage')}
+                onOpenDraft={() => open('config')}
+              />
             ) : current === 'integration-health' ? (
               <IntegrationHealthTab />
             ) : current === 'sections' ? (
-              <SectionsEditor canEdit={online && platformCan(me.role, 'billing.manage')} />
+              <SectionsEditor
+                canEdit={online && platformCan(me.role, 'billing.manage')}
+                onOpenDraft={() => open('config')}
+              />
             ) : current === 'features' ? (
-              <FeatureControl canEdit={online && platformCan(me.role, 'billing.manage')} />
+              <FeatureControl
+                canEdit={online && platformCan(me.role, 'billing.manage')}
+                onOpenDraft={() => open('config')}
+              />
             ) : FEATURE_SECTIONS[current] ? (
               <FeatureCatalogue
                 key={current}
@@ -648,6 +660,8 @@ export function PlatformConsole({
               <StorageDefaultsTab canEdit={platformCan(me.role, 'orgs.manage') && online} />
             ) : current === 'signup' ? (
               <SignupTab me={me} online={online} />
+            ) : current === 'config' ? (
+              <SystemConfigTab me={me} online={online} />
             ) : current === 'notices' ? (
               <SystemNoticesTab me={me} online={online} />
             ) : current === 'system' ? (
@@ -672,7 +686,7 @@ export function PlatformConsole({
 type PlansView = 'studio' | 'addons' | 'prices' | 'payments';
 
 /** Plan studio (features and limits), add-ons, prices and seats, and online payments. */
-function PlansAndBilling({ canEdit }: { canEdit: boolean }) {
+function PlansAndBilling({ canEdit, onOpenDraft }: { canEdit: boolean; onOpenDraft: () => void }) {
   const [v, setV] = React.useState<PlansView>('studio');
   const views: { id: PlansView; label: string }[] = [
     { id: 'studio', label: 'Plan studio' },
@@ -705,7 +719,7 @@ function PlansAndBilling({ canEdit }: { canEdit: boolean }) {
         ))}
       </div>
       {v === 'studio' ? (
-        <PlansStudio canEdit={canEdit} />
+        <PlansStudio canEdit={canEdit} onOpenDraft={onOpenDraft} />
       ) : v === 'addons' ? (
         <AddOnsTab canEdit={canEdit} />
       ) : v === 'prices' ? (

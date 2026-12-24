@@ -1,6 +1,9 @@
 'use client';
 import * as React from 'react';
 import type {
+  ConfigDraft,
+  ConfigDraftAdd,
+  ConfigView,
   PlatformIntegrationHealth,
   SaveSectionLayoutRequest,
   SectionLayoutView,
@@ -54,6 +57,10 @@ export function useEntitlementsApi() {
           'GET',
           `/v1/platform/orgs/${e(tenantId)}/allocation-history${before ? `?before=${e(before)}` : ''}`,
         ),
+      /** Drafts and saved versions (docs/configuration.md). */
+      config: () => req<ConfigView>('GET', '/v1/platform/config'),
+      addToDraft: (change: ConfigDraftAdd) =>
+        req<ConfigDraft>('POST', '/v1/platform/config/draft', change),
       features: () => req<CatalogueFeature[]>('GET', '/v1/platform/features'),
       control: () => req<FeatureControlView>('GET', '/v1/platform/feature-control'),
       controlDetail: (key: string) =>

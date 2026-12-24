@@ -20,13 +20,16 @@ import {
   FEATURE_CATEGORY_INFO,
   PLAN_AUDIENCE_INFO,
   formatMoney,
+  type ConfigDraftItem,
   type CatalogueFeature,
   type PlanAudience,
+  type PlanEntitlements,
   type StudioPlan,
 } from '@sampledge/contracts';
 import { Badge, Button, StateView, cn, useToast } from '@sampledge/ui';
 import { errorText, usePlatformChange } from '../platform/api';
 import { useEntitlementsApi } from './api';
+import { DraftNotice, SaveAsDraft, useDraft } from './draft';
 import { RulesBoard, cleanDraft, limitText, type RulesDraft } from './rule-editor';
 
 export const PLAN_COLORS = [
@@ -46,7 +49,14 @@ export const PLAN_COLORS = [
  * locks, limits and choices, or all plans side by side. Prices, seats and trials stay in
  * "Prices, seats and trials" below (the existing plan catalog).
  */
-export function PlansStudio({ canEdit }: { canEdit: boolean }) {
+export function PlansStudio({
+  canEdit,
+  onOpenDraft,
+}: {
+  canEdit: boolean;
+  onOpenDraft?: () => void;
+}) {
+  const drafted = useDraft(canEdit);
   const api = useEntitlementsApi();
   const { toast } = useToast();
   const [plans, setPlans] = React.useState<StudioPlan[] | null>(null);
@@ -170,6 +180,9 @@ export function PlansStudio({ canEdit }: { canEdit: boolean }) {
           plan={current}
           features={features}
           canEdit={canEdit}
+          drafted={drafted.items.find((i) => i.id === `plans:${current.planId}`)}
+          onDrafted={drafted.load}
+          onOpenDraft={onOpenDraft}
           onSaved={(p) => {
             if (p.audience !== audience) setAudience(p.audience);
             setSelected(p.planId);
@@ -280,6 +293,9 @@ function PlanEditor({
   plan,
   features,
   canEdit,
+  drafted,
+  onDrafted,
+  onOpenDraft,
   onSaved,
   onDuplicate,
   onDelete,
@@ -287,6 +303,9 @@ function PlanEditor({
   plan: StudioPlan;
   features: CatalogueFeature[];
   canEdit: boolean;
+  drafted?: ConfigDraftItem;
+  onDrafted: () => void;
+  onOpenDraft?: () => void;
   onSaved: (p: StudioPlan) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -305,16 +324,24 @@ function PlanEditor({
     isDefault !== plan.isDefault ||
     (highlight || null) !== plan.highlight ||
     color !== plan.color;
+  const show = (p: Omit<PlanEntitlements, 'planId'>) => {
+    setRules(p.rules);
+    setAudience(p.audience);
+    setIsDefault(p.isDefault);
+    setHighlight(p.highlight ?? '');
+    setColor(p.color);
+  };
+  const body = () => ({
+    audience,
+    isDefault,
+    highlight: highlight.trim() || null,
+    color,
+    rules: cleanDraft(rules, 'plan'),
+  });
   const save = async () => {
     setSaving(true);
     try {
-      const p = await api.setPlan(plan.planId, {
-        audience,
-        isDefault,
-        highlight: highlight.trim() || null,
-        color,
-        rules: cleanDraft(rules, 'plan'),
-      });
+      const p = await api.setPlan(plan.planId, body());
       toast({ title: `${p.name} saved. Everyone on it has the new rules now.`, tone: 'success' });
       onSaved(p);
     } catch (e) {
@@ -351,6 +378,12 @@ function PlanEditor({
         ) : null}
       </div>
 
+      <DraftNotice
+        className="mb-5"
+        items={drafted ? [drafted] : []}
+        onOpen={onOpenDraft}
+        onEdit={() => show(drafted!.plan!)}
+      />
       <div className="mb-5 grid gap-3 rounded-xl border border-border bg-surface p-4 md:grid-cols-4">
         <div>
           <p className="mb-1.5 text-meta text-text-subtle">Who it’s for</p>
@@ -440,19 +473,13 @@ function PlanEditor({
               </span>
             ) : null}
           </span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setRules(plan.rules);
-              setAudience(plan.audience);
-              setIsDefault(plan.isDefault);
-              setHighlight(plan.highlight ?? '');
-              setColor(plan.color);
-            }}
-          >
+          <Button size="sm" variant="ghost" onClick={() => show(plan)}>
             <Undo2 /> Discard
           </Button>
+          <SaveAsDraft
+            change={() => ({ kind: 'plan', planId: plan.planId, body: body() })}
+            onSaved={() => (show(plan), onDrafted())}
+          />
           <Button size="sm" onClick={save} disabled={saving}>
             <Save /> {saving ? 'Saving…' : 'Save plan'}
           </Button>

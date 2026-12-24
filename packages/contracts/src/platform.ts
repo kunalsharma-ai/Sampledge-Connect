@@ -395,6 +395,12 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.system_announcement_changed': 'Changed an announcement',
   'platform.system_announcement_deleted': 'Deleted an announcement',
   'platform.system_health_alert_taken': 'Took on a health problem',
+  'platform.system_config_drafted': 'Added settings to the draft',
+  'platform.system_config_draft_removed': 'Removed settings from the draft',
+  'platform.system_config_published': 'Published the draft',
+  'platform.system_config_saved': 'Saved a version of the settings',
+  'platform.system_config_restored': 'Restored an earlier version of the settings',
+  'platform.system_config_deleted': 'Deleted a saved version of the settings',
   'platform.org_created': 'Created an organization',
   'platform.org_renamed': 'Renamed an organization',
   'platform.org_limits_changed':
