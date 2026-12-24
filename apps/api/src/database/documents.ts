@@ -144,6 +144,43 @@ export interface SocialPrefsDoc {
   updatedBy: string | null;
 }
 
+/**
+ * Global: what one part of the app (or, for `_platform`, the servers) did in one hour
+ * (docs/monitoring.md → System health in the console). `_id` = `<hour>|<module>`.
+ */
+export interface HealthHourDoc {
+  _id: string;
+  at: Date;
+  module: string;
+  requests?: number;
+  errors?: number;
+  ms?: number;
+  /** Timed requests per time band, by band number. */
+  bands?: Record<string, number>;
+  filesOpened?: number;
+  /** `_platform` only: minutes of the hour a server saved in, and those the cache was away. */
+  up?: Record<string, true>;
+  cacheDown?: Record<string, true>;
+  connections?: number;
+  failedJobs?: Record<string, number>;
+  appErrors?: Record<string, number>;
+}
+
+/** Global: use of SampConnect on one day (UTC), counts only. */
+export interface HealthDayDoc {
+  _id: string;
+  at: Date;
+  people?: number;
+  people30?: number;
+  messages: number;
+  calls: number;
+  games: number;
+  uploads: number;
+  uploadBytes: number;
+  /** Counted after the day ended. */
+  final: boolean;
+}
+
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
   _id: 'permissions' | 'activity' | 'content' | 'signup' | 'storage' | 'game-rewards' | 'safety';

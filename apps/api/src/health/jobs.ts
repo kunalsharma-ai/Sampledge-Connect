@@ -15,6 +15,8 @@ interface JobStats {
 }
 
 const stats = new Map<string, JobStats>();
+/** Failures since the last save (health-history.service.ts). */
+let recentFailures = new Map<string, number>();
 const log = new Logger('Jobs');
 const LOG_EVERY_MS = 60_000;
 
@@ -33,6 +35,7 @@ export async function runJob(job: string, fn: () => Promise<unknown>): Promise<v
     s.lastOkAt = Date.now();
   } catch (e) {
     s.failed++;
+    recentFailures.set(job, (recentFailures.get(job) ?? 0) + 1);
     s.lastFailAt = Date.now();
     if (s.lastFailAt - s.lastLoggedAt >= LOG_EVERY_MS) {
       s.lastLoggedAt = s.lastFailAt;
@@ -59,6 +62,16 @@ export function jobMetrics(esc: (v: string) => string): string[] {
   for (const [job, s] of stats)
     out.push(`sc_background_job_last_success_seconds{job="${esc(job)}"} ${s.lastOkAt / 1000}`);
   return out;
+}
+
+/** Takes the failures counted since the last call; `giveBackFailures` returns them. */
+export function drainFailures(): Map<string, number> {
+  const taken = recentFailures;
+  recentFailures = new Map();
+  return taken;
+}
+export function giveBackFailures(taken: Map<string, number>) {
+  for (const [job, n] of taken) recentFailures.set(job, (recentFailures.get(job) ?? 0) + n);
 }
 
 /** Jobs whose latest pass failed (super admin health, tests). */

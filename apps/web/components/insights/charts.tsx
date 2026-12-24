@@ -330,9 +330,10 @@ export function BarChart({
         {labelIdx.map((i) => (
           <text
             key={i}
-            x={padL + i * slot + slot / 2}
+            // The last label ends at the edge, so a long one isn't cut off.
+            x={i === n - 1 && n > 12 ? width - 4 : padL + i * slot + slot / 2}
             y={height - 6}
-            textAnchor="middle"
+            textAnchor={i === n - 1 && n > 12 ? 'end' : 'middle'}
             className="fill-text-subtle text-[10px]"
           >
             {formatLabel(labels[i] ?? '', i)}

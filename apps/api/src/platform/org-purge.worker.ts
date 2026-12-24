@@ -21,6 +21,8 @@ const GLOBAL = new Set([
   'platform_admins',
   'platform_audit',
   'platform_settings',
+  'platform_health_hours',
+  'platform_health_days',
   'occasion_themes',
   '_migrations',
   'attachment_files.files',

@@ -35,7 +35,9 @@ import {
   type DirectoryPage,
   type DirectoryPersonDetail,
   type DirectoryQuery,
+  type HealthRange,
   type PlatformDashboard,
+  type PlatformHealthHistory,
   type CreateClientRequest,
   type CreatedClient,
   type CreateConsoleAdminRequest,
@@ -70,6 +72,8 @@ export function usePlatformApi() {
       /** Your platform role or null, without a 403 for everyone who isn't a platform admin. */
       standing: () => req<{ me: PlatformMe | null }>('GET', '/v1/platform/standing'),
       overview: () => req<PlatformOverview>('GET', '/v1/platform/overview'),
+      healthHistory: (range: HealthRange) =>
+        req<PlatformHealthHistory>('GET', `/v1/platform/health/history?range=${range}`),
       dashboard: () => req<PlatformDashboard>('GET', '/v1/platform/dashboard'),
       people: (q: DirectoryQuery) => req<DirectoryPage>('GET', `/v1/platform/people?${qs(q)}`),
       person: (tenantId: string, userId: string) =>

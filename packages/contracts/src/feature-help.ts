@@ -1032,6 +1032,7 @@ export const FEATURE_HELP = [
       'Open Organizations to view, suspend or change an organization’s plan.',
       'Manage platform admins and what each may do under Permissions.',
       'Review activity and the audit log.',
+      'See uptime, response times, errors and use per day under System management.',
     ],
     related: ['admin'],
   },

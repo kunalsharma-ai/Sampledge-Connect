@@ -1,6 +1,7 @@
 'use client';
 import { SectionsEditor } from '../plans/sections-editor';
 import { IntegrationHealthTab } from './integration-health';
+import { SystemHealthHistory } from './system-health';
 import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
 import { SeasonsTab } from './seasons-tab';
@@ -823,6 +824,7 @@ function OverviewTab({
             ))}
           </ul>
         </section>
+        <SystemHealthHistory />
         {me.bootstrap ? (
           <p className="text-meta text-text-subtle">
             You became the first super admin from the PLATFORM_ADMIN_EMAILS server setting. Add more

@@ -23,6 +23,7 @@ import { PlatformAdmins } from './platform-admins.js';
 import { PlatformAdminsService } from './platform-admins.service.js';
 import { PlatformAudit } from './platform-audit.service.js';
 import { PlatformService } from './platform.service.js';
+import { HealthHistoryService } from '../health/health-history.service.js';
 import { PlatformControlService } from './platform-control.service.js';
 
 const ip = (req: Request) => req.ip ?? null;
@@ -42,6 +43,7 @@ export class PlatformController {
     private readonly audit: PlatformAudit,
     private readonly billing: BillingService,
     private readonly control: PlatformControlService,
+    private readonly healthHistory: HealthHistoryService,
   ) {}
 
   // What each role may do: the default for every organization, and per organization.
@@ -139,6 +141,12 @@ export class PlatformController {
   @Get('overview')
   overview(@Ctx() ctx: TenantContext) {
     return this.platform.overview(ctx);
+  }
+
+  /** System health over time (docs/monitoring.md): counts and times only. */
+  @Get('health/history')
+  healthOverTime(@Ctx() ctx: TenantContext, @Query() q: unknown) {
+    return this.healthHistory.history(ctx, q);
   }
 
   @Get('orgs')

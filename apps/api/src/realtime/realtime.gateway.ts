@@ -36,6 +36,7 @@ import {
   moderatorsRoom,
   platformRoom,
 } from './rooms.js';
+import { Metrics } from '../health/metrics.js';
 import { NetworkGate } from '../network/network-gate.js';
 import { PlatformAdmins } from '../common/platform-admins.js';
 import { NetworkTenant } from '../network/network-tenant.js';
@@ -92,7 +93,20 @@ export class RealtimeGateway
     private readonly presence: PresenceService,
     private readonly knowledge: KnowledgeSharingService,
     private readonly entitlements: EntitlementsService,
+    private readonly metrics: Metrics,
   ) {}
+
+  /** Counts a chat action over the live connection like a request (docs/monitoring.md). */
+  private async counted<T>(fn: () => Promise<T>): Promise<Ack<T>> {
+    const t0 = performance.now();
+    const ack = await wrap(fn);
+    this.metrics.tally(
+      'chat',
+      (performance.now() - t0) / 1000,
+      !ack.ok && ack.error.code === 'INTERNAL',
+    );
+    return ack;
+  }
 
   afterInit(server: Server) {
     this.server = server;
@@ -226,7 +240,7 @@ export class RealtimeGateway
   onSend(@ConnectedSocket() socket: AppSocket, @MessageBody() body: unknown) {
     // The same rule as the REST route: the live connection is no way around a plan.
     const feature = (body as { loop?: unknown } | null)?.loop ? 'messaging.loop' : 'messaging.chat';
-    return wrap(() =>
+    return this.counted(() =>
       this.entitlements.use(socket.data.ctx, [feature], () =>
         this.messages.send(socket.data.ctx, body),
       ),
@@ -238,7 +252,7 @@ export class RealtimeGateway
     // Taking a reaction back is always possible.
     const features =
       (body as { op?: unknown } | null)?.op === 'remove' ? [] : ['messaging.reactions'];
-    return wrap(() =>
+    return this.counted(() =>
       this.entitlements.use(socket.data.ctx, features, () =>
         this.messages.react(socket.data.ctx, body),
       ),
