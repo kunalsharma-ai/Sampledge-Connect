@@ -2,6 +2,7 @@
 import { SectionsEditor } from '../plans/sections-editor';
 import { IntegrationHealthTab } from './integration-health';
 import { SystemHealthHistory } from './system-health';
+import { PlanExpiryTab } from './plan-expiry-tab';
 import { SystemNoticesTab } from './system-notices';
 import { SystemConfigTab } from './system-config';
 import { HealthAlertsCard, HealthProblems, useHealthAlerts } from './health-alerts';
@@ -106,6 +107,7 @@ type Tab =
   | 'users'
   | 'activity'
   | 'billing'
+  | 'plan-expiry'
   | 'features'
   | 'sections'
   | 'integration-health'
@@ -153,6 +155,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'users', label: 'Users & identity', needs: 'support.view' },
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
+  { id: 'plan-expiry', label: 'Plan expiry', needs: 'billing.manage' },
   { id: 'features', label: 'Feature management', needs: 'overview.view' },
   { id: 'sections', label: 'Sections & menus', needs: 'overview.view' },
   { id: 'support', label: 'Support', needs: 'support.view' },
@@ -241,7 +244,7 @@ const GROUPS: {
     hint: 'Plans, add-ons, prices, payments',
     icon: Wallet,
     color: '#22c55e',
-    tabs: ['billing'],
+    tabs: ['billing', 'plan-expiry'],
   },
   {
     id: 'modules',
@@ -664,6 +667,8 @@ export function PlatformConsole({
               <SignupTab me={me} online={online} />
             ) : current === 'config' ? (
               <SystemConfigTab me={me} online={online} />
+            ) : current === 'plan-expiry' ? (
+              <PlanExpiryTab online={online} />
             ) : current === 'notices' ? (
               <SystemNoticesTab me={me} online={online} />
             ) : current === 'system' ? (

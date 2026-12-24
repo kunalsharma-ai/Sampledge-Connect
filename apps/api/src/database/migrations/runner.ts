@@ -92,6 +92,7 @@ import { consoleControlMigration } from './153-console-control.js';
 import { accountEmailMigration } from './152-account-email.js';
 import { insightsHubMigration } from './150-insights-hub.js';
 import { universalHierarchyMigration } from './151-universal-hierarchy.js';
+import { planExpiryMigration } from './151-plan-expiry.js';
 import { rewardsWalletMigration } from './111-rewards-wallet.js';
 import { gameCompetitionMigration } from './113-game-competition.js';
 import { sweepIndexesMigration } from './114-sweep-indexes.js';
@@ -238,6 +239,8 @@ export const MIGRATIONS: Migration[] = [
   engagementMigration,
   systemConfigMigration,
   insightsHubMigration,
+  // Before 153: it replaces the whole platform_settings rule, 153 adds to whatever is there.
+  planExpiryMigration,
   universalHierarchyMigration,
   accountEmailMigration,
   consoleControlMigration,

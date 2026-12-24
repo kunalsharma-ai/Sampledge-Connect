@@ -131,6 +131,34 @@ export interface TenantDoc {
     editWindowMinutes: number | null;
     historyVisibleTo: 'everyone' | 'moderators';
   } | null;
+  /** Made by a partner (docs/sampforce-partner.md). */
+  partner?: { partnerId: string; name: string; externalOrgId: string } | null;
+  /** SampForce's plan dates for an organization it made (docs/plan-expiry.md); they rule its expiry. */
+  partnerPlan?: {
+    planName: string;
+    endsAt: Date | null;
+    graceEndsAt: Date | null;
+    updatedAt: Date;
+  } | null;
+  /** Plan expiry state and the Console Admin's choices for this organization (docs/plan-expiry.md). */
+  planExpiry?: {
+    override?: import('@sampledge/contracts').PlanExpiryOverride | null;
+    extendedUntil?: Date | null;
+    unlockedUntil?: Date | null;
+    /** What the sweep last recorded, to notice a renewal. */
+    lastStage?: import('@sampledge/contracts').PlanExpiryStage;
+    renewedAt?: Date | null;
+  } | null;
+}
+
+/** One recorded plan expiry stage (docs/plan-expiry.md), unique per organization and key. */
+export interface PlanExpiryEventDoc {
+  _id: string;
+  tenantId: string;
+  key: string;
+  kind: import('@sampledge/contracts').PlanExpiryEventKind;
+  endsAt: Date | null;
+  at: Date;
 }
 
 /**
@@ -295,11 +323,14 @@ export interface PlatformSettingDoc {
     | 'engagement'
     | 'maintenance'
     | 'password_policy'
-    | 'audit_chain';
+    | 'audit_chain'
+    | 'plan-expiry';
   /** password_policy: merged over the defaults on read (docs/console-control.md → Security). */
   passwordPolicy?: Partial<import('@sampledge/contracts').PasswordPolicy> | null;
   /** audit_chain: how far the console's audit log got, so removed last entries show. */
   auditSeq?: number;
+  /** plan-expiry: the Console Admin's default rules (docs/plan-expiry.md); read with parsePlanExpiryRules. */
+  planExpiry?: Partial<import('@sampledge/contracts').PlanExpiryRules> | null;
   /** maintenance: merged over the defaults on read (docs/maintenance.md). */
   maintenance?: Partial<import('@sampledge/contracts').MaintenanceSettings> | null;
   /** health-alerts: merged over the defaults on read (docs/monitoring.md → Health alerts). */

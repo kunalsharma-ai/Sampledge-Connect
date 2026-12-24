@@ -201,3 +201,4 @@ export * from './calendy.js';
 export * from './calendy-view.js';
 export * from './vault.js';
 export * from './partner.js';
+export * from './plan-expiry.js';

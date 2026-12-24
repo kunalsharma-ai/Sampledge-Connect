@@ -46,6 +46,7 @@ import {
 } from '../integrations/module-keys.service.js';
 import { WorkStore } from '../integrations/collections.js';
 import { PartnerService, type PartnerPrincipal } from './partner.service.js';
+import { PlanExpiryService } from '../plan-expiry/plan-expiry.service.js';
 import { PartnerSupportService } from './partner-support.service.js';
 
 type PartnerRequest = Request & { partnerPrincipal?: PartnerPrincipal };
@@ -78,6 +79,7 @@ export class PartnerApiController {
   constructor(
     private readonly partners: PartnerService,
     private readonly support: PartnerSupportService,
+    private readonly planExpiry: PlanExpiryService,
     private readonly rateLimit: RateLimitService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -101,6 +103,17 @@ export class PartnerApiController {
   ) {
     await this.limit(p);
     return this.partners.upsertOrg(p, id, body);
+  }
+
+  /** SampForce's plan dates for one organization (docs/plan-expiry.md → SampForce organizations). */
+  @Put('orgs/:externalOrgId/plan')
+  async setPlan(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Body() body: unknown,
+  ) {
+    await this.limit(p);
+    return this.planExpiry.setPartnerPlan(p.partnerId, id, body);
   }
 
   @Get('orgs/:externalOrgId')
