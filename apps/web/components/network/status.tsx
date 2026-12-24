@@ -65,6 +65,7 @@ import {
 } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { trackStatusComplete } from '@/lib/insights';
 import { API_URL, toApiUrl } from '@/lib/config';
 import { prepareStatusImage } from '@/lib/status-media';
 import { useNet, useNetwork, useStatusFeed } from '@/lib/network';
@@ -471,6 +472,17 @@ export function StatusViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s?.statusId]);
 
+  // Watched to the end: counted once per opening, never for your own (docs/insights.md).
+  const completedId = React.useRef<string | null>(null);
+  const completed = React.useCallback(
+    (statusId: string) => {
+      if (own || completedId.current === statusId) return;
+      completedId.current = statusId;
+      trackStatusComplete(statusId);
+    },
+    [own],
+  );
+
   // The progress bar: a timer for photos and text, the media clock for video and voice.
   React.useEffect(() => {
     if (!s) return;
@@ -490,16 +502,19 @@ export function StatusViewer({
         if (!paused && !waiting) elapsed.current += dt;
         frac = elapsed.current / timedMs(s);
         if (frac >= 1) {
+          completed(s.statusId);
           next();
           return;
         }
       }
+      // Video and voice: the end event can beat the last frame, so nearly the end is the end.
+      if (media && frac >= 0.97) completed(s.statusId);
       if (barRef.current) barRef.current.style.width = `${Math.min(100, frac * 100)}%`;
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [s, paused, next, loadState]);
+  }, [s, paused, next, loadState, completed]);
 
   // Never hang on a file that doesn't arrive: after a while, show it as failed (with Retry).
   React.useEffect(() => {

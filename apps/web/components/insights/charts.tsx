@@ -12,13 +12,14 @@ import { prefersReducedMotion } from '@/lib/motion-pref';
 const nf = new Intl.NumberFormat();
 export const fmtNum = (n: number) => nf.format(Math.round(n * 10) / 10);
 
+/** Chart colours, told apart by colour-blind readers in this order (globals.css). */
 export const SERIES_COLORS = [
-  'var(--sc-color-accent)',
-  'var(--sc-color-accent-2)',
-  'var(--sc-color-success)',
-  'var(--sc-color-warning)',
-  'var(--sc-color-info)',
-  'var(--sc-color-danger)',
+  'var(--sc-viz-1)',
+  'var(--sc-viz-2)',
+  'var(--sc-viz-3)',
+  'var(--sc-viz-4)',
+  'var(--sc-viz-5)',
+  'var(--sc-viz-6)',
 ];
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
@@ -35,9 +36,10 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
 }
 
 function niceMax(n: number) {
-  if (n <= 5) return 5;
-  const p = 10 ** Math.floor(Math.log10(n));
-  return Math.ceil(n / p) * p;
+  // Four steps, each a whole number, so a count's axis never reads 1.3 or 3.8.
+  if (n <= 40) return Math.max(1, Math.ceil(n / 4)) * 4;
+  const p = 10 ** Math.floor(Math.log10(n / 4));
+  return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((x) => x * p * 4 >= n)! * p * 4;
 }
 
 export interface Series {
@@ -56,18 +58,23 @@ export function TrendChart({
   series,
   height = 240,
   formatLabel = (s) => s,
+  formatValue = fmtNum,
+  onPick,
   testId,
 }: {
   labels: string[];
   series: Series[];
   height?: number;
   formatLabel?: (s: string, i: number) => string;
+  formatValue?: (n: number) => string;
+  /** Clicking a point (or Enter on it) opens it. */
+  onPick?: (i: number) => void;
   testId?: string;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = React.useState<number | null>(null);
   const id = React.useId().replace(/:/g, '');
-  const padL = 40;
+  const padL = 48;
   const padR = 12;
   const padT = 12;
   const padB = 26;
@@ -83,12 +90,14 @@ export function TrendChart({
       ? labels.map((_, i) => i)
       : [0, Math.round((n - 1) / 4), Math.round((n - 1) / 2), Math.round((3 * (n - 1)) / 4), n - 1];
 
-  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - r.left;
+  const pointAt = (e: React.MouseEvent<SVGSVGElement>) => {
+    const px = e.clientX - e.currentTarget.getBoundingClientRect().left;
     const i = n === 1 ? 0 : Math.round(((px - padL) / iw) * (n - 1));
-    setHover(Math.max(0, Math.min(n - 1, i)));
+    return Math.max(0, Math.min(n - 1, i));
   };
+  const onMove = (e: React.PointerEvent<SVGSVGElement>) => setHover(pointAt(e));
+  // A finger has no hover: the first tap reads a point, a second on the same one opens it.
+  const reading = React.useRef(false);
 
   return (
     <div ref={ref} className="relative w-full" data-testid={testId}>
@@ -98,13 +107,22 @@ export function TrendChart({
         role="img"
         aria-label={series.map((s) => s.label).join(', ')}
         tabIndex={0}
+        onPointerDown={(e) => {
+          reading.current = e.pointerType === 'touch' && hover !== pointAt(e);
+          setHover(pointAt(e));
+        }}
         onPointerMove={onMove}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') setHover((h) => Math.min(n - 1, (h ?? -1) + 1));
           if (e.key === 'ArrowLeft') setHover((h) => Math.max(0, (h ?? n) - 1));
+          if (e.key === 'Enter' && hover !== null) onPick?.(hover);
         }}
-        className="block touch-none outline-none"
+        onClick={(e) => !reading.current && onPick?.(pointAt(e))}
+        className={cn(
+          'block touch-pan-y rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent',
+          onPick && 'cursor-pointer',
+        )}
       >
         <defs>
           {series.map((s, si) => (
@@ -130,7 +148,7 @@ export function TrendChart({
               textAnchor="end"
               className="fill-text-subtle text-[10px] tabular-nums"
             >
-              {fmtNum(t)}
+              {formatValue(t)}
             </text>
           </g>
         ))}
@@ -156,7 +174,7 @@ export function TrendChart({
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 opacity={s.dashed ? 0.7 : 1}
-                pathLength={1}
+                pathLength={s.dashed ? undefined : 1}
                 className={s.dashed ? undefined : 'sc-insight-draw'}
               />
             </g>
@@ -217,7 +235,7 @@ export function TrendChart({
                 {s.label}
               </span>
               <span className="tabular-nums text-text">
-                {s.values[hover] === undefined ? '–' : fmtNum(s.values[hover]!)}
+                {s.values[hover] === undefined ? '–' : formatValue(s.values[hover]!)}
               </span>
             </p>
           ))}
@@ -247,17 +265,23 @@ export function TrendChart({
   );
 }
 
-/** Grouped (or diverging, with negative values) bars with hover values. */
+/** Bars with hover values: grouped, diverging (negative values) or stacked. */
 export function BarChart({
   labels,
   series,
   height = 220,
   formatLabel = (s) => s,
+  formatValue = fmtNum,
+  stacked = false,
+  onPick,
 }: {
   labels: string[];
   series: Series[];
   height?: number;
   formatLabel?: (s: string, i: number) => string;
+  formatValue?: (n: number) => string;
+  stacked?: boolean;
+  onPick?: (i: number) => void;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = React.useState<number | null>(null);
@@ -266,7 +290,9 @@ export function BarChart({
   const padB = 24;
   const iw = width - padL - 8;
   const ih = height - padT - padB;
-  const all = series.flatMap((s) => s.values);
+  const all = stacked
+    ? labels.map((_, i) => series.reduce((t, s) => t + (s.values[i] ?? 0), 0))
+    : series.flatMap((s) => s.values);
   const maxPos = niceMax(Math.max(1, ...all));
   const minNeg = Math.min(0, ...all);
   const neg = minNeg < 0 ? niceMax(-minNeg) : 0;
@@ -274,7 +300,8 @@ export function BarChart({
   const zero = padT + (maxPos / total) * ih;
   const n = Math.max(1, labels.length);
   const slot = iw / n;
-  const bw = Math.max(2, Math.min(22, (slot * 0.7) / series.length));
+  const across = stacked ? 1 : series.length;
+  const bw = Math.max(2, Math.min(22, (slot * 0.7) / across));
   const labelIdx = n <= 12 ? labels.map((_, i) => i) : [0, Math.floor(n / 2), n - 1];
   return (
     <div ref={ref} className="relative w-full">
@@ -287,7 +314,7 @@ export function BarChart({
       >
         <line x1={padL} x2={width - 8} y1={zero} y2={zero} stroke="var(--sc-color-border-strong)" />
         <text x={padL - 6} y={padT + 8} textAnchor="end" className="fill-text-subtle text-[10px]">
-          {fmtNum(maxPos)}
+          {formatValue(maxPos)}
         </text>
         {neg ? (
           <text
@@ -300,7 +327,13 @@ export function BarChart({
           </text>
         ) : null}
         {labels.map((l, i) => (
-          <g key={l + i} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
+          <g
+            key={l + i}
+            onPointerEnter={() => setHover(i)}
+            onPointerLeave={() => setHover(null)}
+            onClick={() => onPick?.(i)}
+            className={onPick && 'cursor-pointer'}
+          >
             <rect
               x={padL + i * slot}
               y={padT}
@@ -311,14 +344,19 @@ export function BarChart({
             {series.map((s, si) => {
               const v = s.values[i] ?? 0;
               const h = (Math.abs(v) / total) * ih;
-              const bx = padL + i * slot + (slot - bw * series.length) / 2 + si * bw;
+              const bx = padL + i * slot + (slot - bw * across) / 2 + (stacked ? 0 : si * bw);
+              const under = stacked
+                ? (series.slice(0, si).reduce((t, x) => t + (x.values[i] ?? 0), 0) / total) * ih
+                : 0;
+              // A sliver of surface between stacked parts keeps them apart without colour.
+              const gap = stacked && under && h > 3 ? 1.5 : 0;
               return (
                 <rect
                   key={si}
                   x={bx}
-                  y={v >= 0 ? zero - h : zero}
+                  y={v >= 0 ? zero - h - under : zero}
                   width={bw - 1}
-                  height={Math.max(v ? 1.5 : 0, h)}
+                  height={Math.max(v ? 1.5 : 0, h - gap)}
                   rx={Math.min(3, bw / 3)}
                   fill={s.color ?? SERIES_COLORS[si]}
                   className="origin-bottom animate-[sc-fade-in_500ms_ease-out]"
@@ -348,9 +386,15 @@ export function BarChart({
         >
           <p className="mb-1 font-medium text-text">{formatLabel(labels[hover] ?? '', hover)}</p>
           {series.map((s, si) => (
-            <p key={si} className="flex justify-between gap-3 text-text-muted">
-              <span>{s.label}</span>
-              <span className="tabular-nums text-text">{fmtNum(s.values[hover] ?? 0)}</span>
+            <p key={si} className="flex items-center justify-between gap-3 text-text-muted">
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="size-2 rounded-full"
+                  style={{ background: s.color ?? SERIES_COLORS[si] }}
+                />
+                {s.label}
+              </span>
+              <span className="tabular-nums text-text">{formatValue(s.values[hover] ?? 0)}</span>
             </p>
           ))}
         </div>
@@ -464,10 +508,12 @@ export function HBars({
   items,
   color = 'var(--sc-color-accent)',
   suffix,
+  formatValue = fmtNum,
 }: {
   items: { key: string; label: React.ReactNode; value: number; note?: string }[];
   color?: string;
   suffix?: (v: number) => string;
+  formatValue?: (n: number) => string;
 }) {
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
@@ -477,7 +523,7 @@ export function HBars({
           <div className="mb-1 flex items-center justify-between gap-3">
             <span className="min-w-0 truncate text-text">{it.label}</span>
             <span className="shrink-0 tabular-nums text-text-muted">
-              {fmtNum(it.value)}
+              {formatValue(it.value)}
               {suffix ? <span className="ml-1 text-text-subtle">{suffix(it.value)}</span> : null}
               {it.note ? <span className="ml-1 text-text-subtle">{it.note}</span> : null}
             </span>
@@ -528,7 +574,7 @@ export function Sparkline({
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** Weekday × hour activity grid. */
-export function HourHeatmap({ grid }: { grid: number[][] }) {
+export function HourHeatmap({ grid, noun = 'interactions' }: { grid: number[][]; noun?: string }) {
   const max = Math.max(1, ...grid.flat());
   const [hover, setHover] = React.useState<[number, number] | null>(null);
   return (
@@ -560,11 +606,148 @@ export function HourHeatmap({ grid }: { grid: number[][] }) {
           </React.Fragment>
         ))}
       </div>
-      <p className="mt-2 h-4 text-meta text-text-muted" role="status">
+      <p className="mt-2 text-meta text-text-muted" role="status">
         {hover
-          ? `${DAYS[hover[0]]} ${String(hover[1]).padStart(2, '0')}:00–${String(hover[1] + 1).padStart(2, '0')}:00 · ${grid[hover[0]]![hover[1]]} interactions`
-          : ''}
+          ? `${DAYS[hover[0]]} ${String(hover[1]).padStart(2, '0')}:00–${String(hover[1] + 1).padStart(2, '0')}:00 · ${grid[hover[0]]![hover[1]]} ${noun}`
+          : 'Point at a square to read it.'}
       </p>
+    </div>
+  );
+}
+
+/** One square per day, a column per week (up to a year). Clicking a day opens it. */
+export function CalendarGrid({
+  days,
+  noun,
+  onPick,
+}: {
+  days: { day: string; value: number }[];
+  noun: string;
+  onPick?: (day: string) => void;
+}) {
+  const [hover, setHover] = React.useState<string | null>(null);
+  const scroller = React.useRef<HTMLDivElement>(null);
+  // The latest weeks are the ones people look for.
+  React.useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [days.length]);
+  const by = new Map(days.map((d) => [d.day, d.value]));
+  const max = Math.max(1, ...days.map((d) => d.value));
+  const today = new Date().toLocaleDateString('en-CA');
+  const first = days[0]?.day ?? today;
+  const at = (day: string, n: number) =>
+    new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  // At least half a year, so a new account still reads as a calendar.
+  const from = [first, at(today, -181)].sort()[0]!;
+  const start = at(from, -new Date(`${from}T00:00:00Z`).getUTCDay());
+  const cells: string[] = [];
+  for (let d = start; d <= today; d = at(d, 1)) cells.push(d);
+  const weeks = Math.ceil(cells.length / 7);
+  const text = (d: string) =>
+    new Date(`${d}T12:00:00Z`).toLocaleDateString([], {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+  return (
+    <div>
+      <div ref={scroller} className="overflow-x-auto pb-1">
+        <div
+          className="grid grid-flow-col grid-rows-7 gap-[3px]"
+          style={{
+            gridTemplateColumns: `repeat(${weeks}, minmax(11px, 1fr))`,
+            minWidth: weeks * 14,
+          }}
+        >
+          {cells.map((d) => {
+            const v = by.get(d) ?? 0;
+            return (
+              <button
+                key={d}
+                type="button"
+                aria-label={`${text(d)}: ${fmtNum(v)} ${noun}`}
+                tabIndex={v ? 0 : -1}
+                onPointerEnter={() => setHover(d)}
+                onPointerLeave={() => setHover(null)}
+                onFocus={() => setHover(d)}
+                onClick={() => v && onPick?.(d)}
+                className={cn(
+                  'aspect-square max-h-5 rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                  v && onPick ? 'cursor-pointer hover:brightness-110' : 'cursor-default',
+                )}
+                style={{
+                  background: v
+                    ? `color-mix(in oklab, var(--sc-color-accent) ${22 + Math.sqrt(v / max) * 78}%, var(--sc-color-surface-sunken))`
+                    : 'var(--sc-color-surface-sunken)',
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+      <p className="mt-2 text-meta text-text-muted" role="status">
+        {hover
+          ? `${text(hover)} · ${fmtNum(by.get(hover) ?? 0)} ${noun}`
+          : `${text(cells[0]!)} to today`}
+      </p>
+    </div>
+  );
+}
+
+/** A progress ring with whatever belongs in the middle. */
+export function Ring({
+  percent,
+  size = 88,
+  stroke = 9,
+  color = 'var(--sc-color-accent)',
+  label,
+  children,
+}: {
+  percent: number;
+  size?: number;
+  stroke?: number;
+  color?: string;
+  label: string;
+  children?: React.ReactNode;
+}) {
+  const r = (size - stroke) / 2;
+  const p = Math.min(100, Math.max(0, percent));
+  return (
+    <div
+      className="relative shrink-0"
+      style={{ width: size, height: size }}
+      role="img"
+      aria-label={label}
+    >
+      <svg width={size} height={size} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="var(--sc-color-surface-sunken)"
+          strokeWidth={stroke}
+        />
+        {p > 0 ? (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke={color}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            pathLength={100}
+            strokeDasharray={`${p} 100`}
+            className="transition-[stroke-dasharray] duration-700 ease-out"
+          />
+        ) : null}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        {children}
+      </div>
     </div>
   );
 }

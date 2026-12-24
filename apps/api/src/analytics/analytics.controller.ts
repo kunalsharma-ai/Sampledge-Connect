@@ -1,4 +1,5 @@
-import { Controller, Get, Injectable, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Injectable, Query, UseGuards } from '@nestjs/common';
+import type { Redis } from 'ioredis';
 import type { Document } from 'mongodb';
 import {
   AnalyticsQuerySchema,
@@ -8,10 +9,12 @@ import {
   type AnalyticsTotals,
   tenantCan,
 } from '@sampledge/contracts';
+import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { REDIS } from '../redis/redis.module.js';
 import { WorkStore } from '../integrations/collections.js';
 
 const MAX_MS = 5000;
@@ -40,12 +43,27 @@ export class AnalyticsService {
   constructor(
     private readonly db: TenantDb,
     private readonly work: WorkStore,
+    private readonly audit: AuditService,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {}
+
+  /** Who looked at the whole workspace's figures goes in the audit log, once an hour at most. */
+  private async noteView(ctx: TenantContext) {
+    const key = `analytics:seen:${ctx.tenantId}:${ctx.userId}`;
+    const first = await this.redis.set(key, 1, 'EX', 3600, 'NX').catch(() => 'OK');
+    if (first === 'OK')
+      await this.audit.record({
+        tenantId: ctx.tenantId,
+        actorId: ctx.userId,
+        action: 'analytics.workspace_viewed',
+      });
+  }
 
   async get(ctx: TenantContext, raw: unknown): Promise<AnalyticsResponse> {
     const q = parse(AnalyticsQuerySchema, raw);
     if (q.scope === 'org' && !tenantCan(ctx, 'analytics.org'))
       throw forbidden('Organization analytics are for owners and admins');
+    if (q.scope === 'org') await this.noteView(ctx);
     if (!validZone(q.tz)) throw new AppError('VALIDATION_FAILED', 'Unknown time zone');
     const days = RANGE_DAYS[q.range];
     const to = new Date();

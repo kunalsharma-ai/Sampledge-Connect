@@ -85,8 +85,8 @@ const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
   invites: /^\/v1\/network\/invites/,
   /** A community's report queue (moderators). */
   reports: /^\/v1\/network\/communities\/[^/]+\/reports/,
-  /** Your Analytics & Insights. */
-  insights: /^\/v1\/network\/(insights|home)/,
+  /** Your Analytics & Insights. Hub sections are re-read by the screen showing them. */
+  insights: /^\/v1\/network\/(insights(?!\/hub)|home)/,
   /** Posts, the feed and My content (docs/posts.md). */
   posts: /^\/v1\/network\/(posts|home)/,
   /** Your To invite list and who joined from your invites (docs/discovery.md). */

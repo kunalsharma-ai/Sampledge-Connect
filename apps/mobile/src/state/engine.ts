@@ -152,6 +152,9 @@ import {
   type UpdateRichProfile,
   type CardInsights,
   type InsightRange,
+  type ReportConfig,
+  type ReportFormat,
+  type ReportRun,
   type MyCard,
   type PublicCard,
   type ScannedCard,
@@ -4038,8 +4041,8 @@ export class ConnectEngine {
     scopes: readonly NetworkScope[] = NETWORK_SCOPES,
     scope: NetworkScope | null = null,
   ): Promise<void> {
-    // Posts also show in the work space (they belong to the linked network profile).
-    const here = this.inNetwork ? scopes : scopes.filter((s) => s === 'posts');
+    // Posts and insights also show in the work space (they belong to the linked network profile).
+    const here = this.inNetwork ? scopes : scopes.filter((s) => s === 'posts' || s === 'insights');
     if (!here.length) return;
     const keys = await this.store.settingKeys(NET_PREFIX);
     await Promise.allSettled(
@@ -5243,14 +5246,33 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.chatExportAccess(conversationId));
   }
 
-  /** Downloads an Analytics & Insights report; returns the file on this device. */
-  downloadInsightsReport(
-    query: string,
-    format: 'pdf' | 'xlsx' | 'csv',
-    label: string,
+  /** Analytics & Insights changes and reports (`/v1/network/insights/hub/...`): online only. */
+  insightsHub<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    return this.serverAction(() =>
+      this.api.network<T>(method, `/v1/network/insights/hub/${path}`, body),
+    );
+  }
+
+  /** Makes a report on the server, waits for it, and returns the file on this device. */
+  async makeInsightsReport(
+    config: ReportConfig,
+    format: ReportFormat,
+    title: string,
   ): Promise<string> {
-    const name = `SampConnect insights ${label.replace(/[^\w -]+/g, '')}.${format}`;
-    return this.serverAction(() => this.api.insightsReport(`${query}&format=${format}`, name));
+    let run = await this.insightsHub<ReportRun>('POST', 'runs', { config, format, title });
+    for (let i = 0; run.status === 'working'; i++) {
+      if (i > 90) throw new Error('This report is taking too long. Try a shorter period.');
+      await new Promise((r) => setTimeout(r, Math.min(2000, 400 + i * 100)));
+      run = await this.insightsHub<ReportRun>('GET', `runs/${run.runId}`);
+    }
+    if (run.status === 'failed') throw new Error(run.error ?? 'Couldn’t make the report');
+    return this.serverAction(() =>
+      this.api.insightsReportFile(run.runId, run.fileName ?? `analytics-report.${format}`),
+    );
   }
 
   /** Sends what the screen saw (impressions, link clicks...) to Analytics & Insights. */

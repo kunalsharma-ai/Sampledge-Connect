@@ -463,6 +463,12 @@ export class AccountManagementService {
       },
     );
     await t.memberships.deleteMany({ userId });
+    // Their analytics are about them alone (docs/insights.md).
+    await Promise.all([
+      t.insight_days.deleteMany({ userId }),
+      t.insight_goals.deleteMany({ userId }),
+      t.insight_reports.deleteMany({ userId }),
+    ]);
     await this.record(
       a,
       tenantId,

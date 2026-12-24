@@ -21,6 +21,7 @@ import {
   type InsightSubjectType,
   type InsightTotals,
   type InsightsDashboard,
+  type ResolvedPeriod,
 } from '@sampledge/contracts';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -67,6 +68,7 @@ const SESSION_KINDS = new Set<InsightEventKind>([
   'post.impression',
   'post.view',
   'status.view',
+  'status.complete',
   'profile.visit',
 ]);
 
@@ -85,17 +87,17 @@ const FOLLOWER_MILESTONES: [number, InsightAchievement['tier']][] = [
   [100_000, 'platinum'],
 ];
 
-const r1 = (n: number) => Math.round(n * 10) / 10;
-const pct = (a: number, b: number) => (b > 0 ? r1((a / b) * 100) : null);
+export const r1 = (n: number) => Math.round(n * 10) / 10;
+export const pct = (a: number, b: number) => (b > 0 ? r1((a / b) * 100) : null);
 
-type KindSums = Map<string, number>;
-const sum = (m: KindSums, kinds: readonly string[]) =>
+export type KindSums = Map<string, number>;
+export const sum = (m: KindSums, kinds: readonly string[]) =>
   kinds.reduce((t, k) => t + (m.get(k) ?? 0), 0);
 
-const SHARE_KINDS = ['post.share', 'post.repost', 'post.quote', 'status.share'];
-const REACTION_KINDS = ['post.reaction', 'status.reaction'];
-const COMMENT_KINDS = ['post.comment', 'status.comment'];
-const REPLY_KINDS = ['post.reply', 'status.reply'];
+export const SHARE_KINDS = ['post.share', 'post.repost', 'post.quote', 'status.share'];
+export const REACTION_KINDS = ['post.reaction', 'status.reaction'];
+export const COMMENT_KINDS = ['post.comment', 'status.comment'];
+export const REPLY_KINDS = ['post.reply', 'status.reply'];
 
 /**
  * Analytics & Insights: records what happens to each person's profile and content, and
@@ -117,6 +119,12 @@ export class InsightsService implements OnModuleDestroy {
   /** Other features hear about recorded events (Streaks counts comments and replies). */
   onRecorded(fn: (events: InsightEventInput[]) => void) {
     this.listeners.push(fn);
+  }
+
+  private readonly changed: ((ownerId: string) => void)[] = [];
+  /** Told (at most every few seconds per owner) that someone's numbers changed: caches drop. */
+  onChanged(fn: (ownerId: string) => void) {
+    this.changed.push(fn);
   }
 
   /** Shutting down: drop pending live pings (Redis may already be closed). */
@@ -244,6 +252,7 @@ export class InsightsService implements OnModuleDestroy {
       this.pendingEmit.delete(ownerId);
       void (async () => {
         const tenantId = await this.network.id();
+        for (const fn of this.changed) fn(ownerId);
         const e = { scope: 'insights' as const };
         this.realtime.toUser(tenantId, ownerId, 'network:changed', e);
         // The same person signed in with their linked work account sees it live too.
@@ -369,7 +378,7 @@ export class InsightsService implements OnModuleDestroy {
 
   // ─── dashboard ────────────────────────────────────────────────────────────
 
-  private query(input: unknown) {
+  query(input: unknown) {
     const q = parse(InsightsQuerySchema, input);
     if (!isValidZone(q.tz)) throw new AppError('VALIDATION_FAILED', 'Unknown time zone');
     let range;
@@ -382,9 +391,25 @@ export class InsightsService implements OnModuleDestroy {
   }
 
   async dashboard(ctx: TenantContext, input: unknown): Promise<InsightsDashboard> {
-    const { net, ownerId: owner } = await this.ownerFor(ctx);
+    const { net, ownerId } = await this.ownerFor(ctx);
     const { q, range } = this.query(input);
-    const tz = q.tz;
+    return (await this.compute(net, ownerId, q.tz, range)).dashboard;
+  }
+
+  /**
+   * The dashboard plus what the hub's sections build on (docs/insights.md): every event kind per
+   * day, and all content with activity in the period, not only the top of it.
+   */
+  async compute(
+    net: ScopedDb,
+    owner: string,
+    tz: string,
+    range: ResolvedPeriod,
+  ): Promise<{
+    dashboard: InsightsDashboard;
+    byDay: Map<string, KindSums>;
+    content: InsightContent[];
+  }> {
     const spanStart = startOfDayIn(range.compareFrom, tz);
     const curStart = startOfDayIn(range.from, tz);
     const end = startOfDayIn(addDays(range.to, 1), tz);
@@ -632,7 +657,7 @@ export class InsightsService implements OnModuleDestroy {
       end,
     );
 
-    return {
+    const dashboard: InsightsDashboard = {
       tz,
       range,
       generatedAt: new Date().toISOString(),
@@ -668,6 +693,7 @@ export class InsightsService implements OnModuleDestroy {
       achievements,
       records,
     };
+    return { dashboard, byDay, content };
   }
 
   private async audience(
@@ -1224,7 +1250,7 @@ function totalsOf(
   };
 }
 
-function contentOf(
+export function contentOf(
   t: 'post' | 'status',
   id: string,
   m: KindSums,

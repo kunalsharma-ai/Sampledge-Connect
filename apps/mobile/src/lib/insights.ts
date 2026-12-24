@@ -83,6 +83,9 @@ export const trackPostLinkClick = (postId: string) =>
   track({ kind: 'post.link_click', subjectType: 'post', subjectId: postId });
 export const trackShare = (type: 'post' | 'status', id: string) =>
   track({ kind: `${type}.share`, subjectType: type, subjectId: id });
+/** Someone else's status was watched to its end. */
+export const trackStatusComplete = (statusId: string) =>
+  track({ kind: 'status.complete', subjectType: 'status', subjectId: statusId });
 export const trackProfileLink = (ownerId: string, link: ProfileLink, network?: string) =>
   track({
     kind: 'profile.link_click',

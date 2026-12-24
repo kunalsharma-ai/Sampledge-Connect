@@ -25,6 +25,7 @@ export const INSIGHT_EVENT_KINDS = [
   // Status updates
   'status.published',
   'status.view',
+  'status.complete',
   'status.reaction',
   'status.comment',
   'status.reply',
@@ -75,6 +76,7 @@ export const CLIENT_INSIGHT_KINDS = [
   'post.link_click',
   'post.share',
   'status.share',
+  'status.complete',
   'profile.link_click',
 ] as const;
 export type ClientInsightKind = (typeof CLIENT_INSIGHT_KINDS)[number];
@@ -130,6 +132,7 @@ export const INSIGHT_PERIODS = [
   'previous_quarter',
   'last_90_days',
   'last_6_months',
+  'last_12_months',
   'this_year',
   'previous_year',
   'custom',
@@ -149,6 +152,7 @@ export const INSIGHT_PERIOD_LABEL: Record<InsightPeriod, string> = {
   previous_quarter: 'Previous quarter',
   last_90_days: 'Last 90 days',
   last_6_months: 'Last 6 months',
+  last_12_months: 'Last 12 months',
   this_year: 'This year',
   previous_year: 'Previous year',
   custom: 'Custom range',
@@ -199,7 +203,7 @@ export function dayDiff(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 }
 
-function addMonths(day: string, n: number): string {
+export function addMonths(day: string, n: number): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   const first = new Date(Date.UTC(y, m - 1 + n, 1));
   const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
@@ -319,6 +323,9 @@ export function resolvePeriod(
       break;
     case 'last_6_months':
       from = addDays(addMonths(today, -6), 1);
+      break;
+    case 'last_12_months':
+      from = addDays(addMonths(today, -12), 1);
       break;
     case 'this_week': {
       const s = weekStart(today, ws);
