@@ -627,8 +627,6 @@ export function PreviewAuthProvider({
       workspaceId: p.workspaceId,
     };
     const token = async () => p.accessToken;
-    // Asked for when the server refused the token: the preview was ended from elsewhere.
-    const ended = async () => (await onEnd(), null);
     const no = async (): Promise<never> => {
       throw new Error('This is a preview: you can look, but not change anything.');
     };
@@ -640,8 +638,8 @@ export function PreviewAuthProvider({
       space: 'work',
       personal: false,
       getAccessToken: token,
-      renewAccessToken: ended,
-      renewFor: ended,
+      renewAccessToken: token,
+      renewFor: token,
       tokenFor: token,
       otherSlot: null,
       enterNetwork: no,

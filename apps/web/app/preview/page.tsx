@@ -45,7 +45,15 @@ export default function PreviewPage() {
     if (!p) return;
     const left = Date.parse(p.preview.expiresAt) - Date.now();
     const t = setTimeout(() => void end(), Math.max(0, left));
-    return () => clearTimeout(t);
+    const check = setInterval(() => {
+      apiRequest('GET', '/v1/me', { token: p.accessToken }).catch((e) =>
+        e instanceof ApiFailure && e.status === 401 ? end() : undefined,
+      );
+    }, 15_000);
+    return () => {
+      clearTimeout(t);
+      clearInterval(check);
+    };
   }, [p, end]);
 
   if (error)
