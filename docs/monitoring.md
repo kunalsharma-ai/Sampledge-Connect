@@ -34,6 +34,35 @@ scrape_configs:
 | `sc_event_loop_delay_p99_seconds`                                                             | gauge     | Node event loop delay; high = the API is CPU-bound              |
 | `sc_process_resident_memory_bytes`, `sc_process_heap_used_bytes`, `sc_process_uptime_seconds` | gauge     | process health                                                  |
 
+### System health in the console
+
+The metrics above start from zero when a server restarts. Console → System management → System
+health keeps figures over time (24 hours, 7 days, 30 days) without Prometheus:
+
+- **Availability**: minutes in which at least one API server ran and could save to the database.
+- **Requests, failures, response time**, in total and per part of the app (Chat, Calls, Find…),
+  next to the period before. _Failing_: 2% or more failed on our side. _Slow_: 5% took longer
+  than 1.5 seconds. Fewer than 20 requests are too few to judge. The limits are `HEALTH_LIMITS`
+  in `packages/contracts/src/platform-health.ts`; which address belongs to which part is
+  `HEALTH_MODULES` there.
+- **Background jobs that failed, errors on people's screens, most live connections at once.**
+- **Use per day**: active people (day and 30 days), messages, calls, games, uploads and files
+  opened. The console's own accounts are left out.
+
+How it works (`apps/api/src/health/health-history.service.ts`):
+
+- Each API server adds its counts to shared hourly totals twice a minute
+  (`platform_health_hours`, removed after 90 days). While the database is away the counts wait.
+- Every 5 minutes one server counts the day (`platform_health_days`, one small row a day, kept).
+  The last 30 days are filled in after the first start, except active people, which can only be
+  counted while a day runs.
+- Sending a message, reacting and read receipts go over the live connection; they count as Chat.
+- Uploads, downloads and exports count, but aren't timed: they are as slow as the person's
+  connection. AI answers are timed but never called slow.
+- Counts and times only. No names, message text or file names are stored.
+
+`GET /v1/platform/health/history?range=24h|7d|30d` needs the `overview.view` console permission.
+
 ### Background jobs
 
 Every background sweep (reminders, disappearing messages, recordings, retention, campaigns…)

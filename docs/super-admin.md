@@ -304,7 +304,7 @@ verification on (`403` otherwise). New in the console release: `POST clients` (N
 answers before two-step is on (`twoStepRequired: true`). Public: `GET /v1/auth/signup-options`.
 Sign-in: `POST /v1/auth/login` with `console: true`.
 
-`GET me`, `GET overview`, `GET health`, `GET|POST orgs`, `GET|PATCH orgs/:id`,
+`GET me`, `GET overview`, `GET health`, `GET health/history` ([monitoring](monitoring.md)), `GET|POST orgs`, `GET|PATCH orgs/:id`,
 `GET orgs/:id/support`, `POST orgs/:id/suspend`, `POST orgs/:id/reactivate`,
 `POST|DELETE orgs/:id/deletion`, `PUT orgs/:id/plan`, `GET|POST admins`,
 `PATCH|DELETE admins/:id`, `GET accounts?q=`, `GET audit`, `GET|PUT permissions`,
