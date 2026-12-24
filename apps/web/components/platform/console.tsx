@@ -2,6 +2,7 @@
 import { SectionsEditor } from '../plans/sections-editor';
 import { IntegrationHealthTab } from './integration-health';
 import { SystemHealthHistory } from './system-health';
+import { HealthAlertsCard, HealthProblems, useHealthAlerts } from './health-alerts';
 import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
 import { SeasonsTab } from './seasons-tab';
@@ -346,6 +347,12 @@ export function PlatformConsole({
 }) {
   const tabs = TABS.filter((t) => platformCan(me.role, t.needs));
   const [tab, setTab] = React.useState<Tab>('overview');
+  // Links in emails open their section (/console?tab=system).
+  React.useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('tab');
+    if (TABS.some((t) => t.id === wanted)) setTab(wanted as Tab);
+  }, []);
+  const alerts = useHealthAlerts();
   const [orgFocus, setOrgFocus] = React.useState<string | null>(null);
   /** "New client" on the Command centre opens Organizations with the New client form open. */
   const [newClient, setNewClient] = React.useState(false);
@@ -470,7 +477,7 @@ export function PlatformConsole({
             <Menu className="size-4" />
           </button>
           <span
-            className="sc-console-tile size-10"
+            className="sc-console-tile size-10 shrink-0"
             style={{ ['--tile' as string]: group?.color ?? '#10b981' }}
           >
             <GroupIcon className="size-5" />
@@ -482,8 +489,11 @@ export function PlatformConsole({
             <FeatureHelp id="platform" />
           </div>
           <div className="ml-auto flex items-center gap-2">
+            <HealthProblems open={alerts.view?.open ?? []} onOpen={() => open('system')} />
             {!online ? <Badge tone="warning">Offline</Badge> : null}
-            <Badge tone="accent">{PLATFORM_ROLE_INFO[me.role].label}</Badge>
+            <Badge tone="accent" className="hidden sm:inline-flex">
+              {PLATFORM_ROLE_INFO[me.role].label}
+            </Badge>
           </div>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -757,6 +767,7 @@ function OverviewTab({
   if (view === 'system')
     return (
       <div className="flex flex-col gap-6" data-testid="platform-system">
+        <HealthAlertsCard me={me} online={online} />
         <section
           className="rounded-xl border border-border bg-surface p-5"
           data-testid="platform-health"

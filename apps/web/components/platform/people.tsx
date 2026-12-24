@@ -172,6 +172,7 @@ const AREA_LABEL: Record<PlatformAuditArea, string> = {
   support: 'Support',
   permissions: 'Permissions',
   activity: 'Activity',
+  system: 'System',
 };
 
 export function AuditTab({ onOpenOrg }: { onOpenOrg: (tenantId: string) => void }) {

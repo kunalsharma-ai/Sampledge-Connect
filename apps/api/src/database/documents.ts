@@ -166,6 +166,25 @@ export interface HealthHourDoc {
   appErrors?: Record<string, number>;
 }
 
+/** Global: a problem the health alerts found (docs/monitoring.md → Health alerts). */
+export interface HealthAlertDoc {
+  _id: string;
+  /** `<kind>|<part or job>`: at most one open problem each. */
+  key: string;
+  kind: import('@sampledge/contracts').HealthAlertKind;
+  subject: string | null;
+  open: boolean;
+  startedAt: Date;
+  /** Back under the limit since then; it is over after a while of that. */
+  clearSince: Date | null;
+  endedAt: Date | null;
+  value: number;
+  worst: number;
+  limit: number;
+  takenBy: { userId: string; name: string; at: Date } | null;
+  emailed: number | null;
+}
+
 /** Global: use of SampConnect on one day (UTC), counts only. */
 export interface HealthDayDoc {
   _id: string;
@@ -183,7 +202,17 @@ export interface HealthDayDoc {
 
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
-  _id: 'permissions' | 'activity' | 'content' | 'signup' | 'storage' | 'game-rewards' | 'safety';
+  _id:
+    | 'permissions'
+    | 'activity'
+    | 'content'
+    | 'signup'
+    | 'storage'
+    | 'game-rewards'
+    | 'safety'
+    | 'health-alerts';
+  /** health-alerts: merged over the defaults on read (docs/monitoring.md → Health alerts). */
+  healthAlerts?: Partial<import('@sampledge/contracts').HealthAlertSettings> | null;
   /** game-rewards: every version of the game reward rules (docs/games-hub.md → Rewards). */
   gameRewards?: {
     id: string;

@@ -92,6 +92,7 @@ import { ScanInsightsBridge } from './scan-profile/scan-insights.js';
 import { RealtimeGateway } from './realtime/realtime.gateway.js';
 import { HealthController } from './health/health.controller.js';
 import { ClientErrorsController } from './health/client-errors.controller.js';
+import { HealthAlertsService } from './health/health-alerts.service.js';
 import { HealthHistoryService } from './health/health-history.service.js';
 import { Metrics } from './health/metrics.js';
 import { AttachmentsController } from './attachments/attachments.controller.js';
@@ -565,6 +566,7 @@ export class AppModule {
         PlatformDirectoryService,
         { provide: Metrics, useValue: new Metrics() },
         HealthHistoryService,
+        HealthAlertsService,
         AuditService,
         ScanProfileService,
         ScanInsightsBridge,

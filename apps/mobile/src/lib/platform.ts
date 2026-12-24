@@ -110,6 +110,7 @@ export const AUDIT_AREA_TEXT: Record<PlatformAuditArea, string> = {
   support: 'Support',
   permissions: 'Permissions',
   activity: 'Activity',
+  system: 'System',
 };
 
 /** One short line for an organization's state, as shown on its row. */

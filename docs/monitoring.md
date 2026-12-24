@@ -63,6 +63,40 @@ How it works (`apps/api/src/health/health-history.service.ts`):
 
 `GET /v1/platform/health/history?range=24h|7d|30d` needs the `overview.view` console permission.
 
+### Health alerts
+
+Console → System management → Alerts watches those figures every minute, without Prometheus or
+any outside service. A problem shows as a red chip on every console page and is emailed to the
+console admins who are chosen (by default every Super admin and Platform admin).
+
+| Rule                       | Starts at (can be changed)                       |
+| -------------------------- | ------------------------------------------------ |
+| Failing requests           | 5% of a part's requests failed on our side       |
+| Slow answers               | 5% of a part's requests took longer than 3000 ms |
+| Background jobs            | a job failed 3 times                             |
+| Live updates               | the cache (Redis) was away for 3 minutes         |
+| Unavailable                | no server or no database for 5 minutes           |
+| Errors on people's screens | 50 in all apps together                          |
+
+- Rules look at the last 15 minutes (10, 15, 30 or 60) and skip parts with fewer than 30
+  requests. A job that runs once an hour can't fail 3 times in 15 minutes; set the limit to 1
+  to hear about those too.
+- One email when a problem starts and one when it is over: 10 minutes back under the limit.
+  Everything found in the same minute is one email. Back within an hour is the same problem and
+  sends nothing new.
+- **Unavailable** can only be reported once SampConnect is back. For a warning while it is down,
+  point an outside uptime monitor at the addresses under Health checks.
+- Emails need a mail server: Platform configuration → Integrations → Email. "Send me an example"
+  checks it.
+- Changing alerts and "I'm on it" need the `system.manage` permission (Super admin and Platform
+  admin) and are in the console's audit log under System. Everyone with a console role sees them.
+- Code: `apps/api/src/health/health-alerts.service.ts`, rules in
+  `packages/contracts/src/health-alerts.ts`. Problems are kept for 90 days.
+
+An error nobody handled no longer stops the API (`apps/api/src/health/keep-running.ts`): it is
+logged as `Unhandled` and counted as the background job `unhandled`. Before, a short Redis
+interruption could end the process.
+
 ### Background jobs
 
 Every background sweep (reminders, disappearing messages, recordings, retention, campaigns…)

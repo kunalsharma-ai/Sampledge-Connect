@@ -32,12 +32,14 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** Twice a minute, so every minute an API server is up leaves a mark. */
 const SAVE_EVERY_MS = 30_000;
+/** The alerts look at the last minutes, so the same counts also go into 5-minute slots. */
+export const SLOT_MS = 5 * MINUTE;
 const COUNT_EVERY_MS = 5 * MINUTE;
 const USAGE_DAYS = 30;
 /** Days counted afterwards in one go (the first start fills the last 30 days bit by bit). */
 const FILL_PER_PASS = 3;
 /** The document that holds what isn't about one part of the app: uptime, jobs, app errors. */
-const PLATFORM = '_platform';
+export const PLATFORM = '_platform';
 
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 const hourStart = (t: number) => new Date(Math.floor(t / HOUR) * HOUR);
@@ -124,55 +126,68 @@ export class HealthHistoryService implements OnModuleInit, BeforeApplicationShut
   async save(now = Date.now()): Promise<void> {
     const taken = this.metrics.drain();
     const failures = drainFailures();
-    const at = hourStart(now);
-    const id = (module: string) => `${at.toISOString().slice(0, 13)}|${module}`;
     const minute = String(new Date(now).getUTCMinutes());
     const cache = await this.redis.ping().then(
       () => true,
       () => false,
     );
-    const ops: AnyBulkWriteOperation<HealthHourDoc>[] = [...taken.tallies].map(([module, t]) => ({
-      updateOne: {
-        filter: { _id: id(module) },
-        update: {
-          $setOnInsert: { at, module },
-          $inc: {
-            requests: t.requests,
-            errors: t.errors,
-            ms: t.ms,
-            filesOpened: t.filesOpened,
-            ...Object.fromEntries(t.bands.map((n, i) => [`bands.${i}`, n])),
+    const totals = (
+      at: Date,
+      id: (module: string) => string,
+    ): AnyBulkWriteOperation<HealthHourDoc>[] => [
+      ...[...taken.tallies].map(([module, t]) => ({
+        updateOne: {
+          filter: { _id: id(module) },
+          update: {
+            $setOnInsert: { at, module },
+            $inc: {
+              requests: t.requests,
+              errors: t.errors,
+              ms: t.ms,
+              filesOpened: t.filesOpened,
+              ...Object.fromEntries(t.bands.map((n, i) => [`bands.${i}`, n])),
+            },
           },
+          upsert: true,
         },
-        upsert: true,
-      },
-    }));
-    ops.push({
-      updateOne: {
-        filter: { _id: id(PLATFORM) },
-        update: {
-          $setOnInsert: { at, module: PLATFORM },
-          $set: { [`up.${minute}`]: true, ...(cache ? {} : { [`cacheDown.${minute}`]: true }) },
-          $max: { connections: this.gateway.connectedSockets() },
-          $inc: {
-            // Field names can't hold the dots job names have.
-            ...Object.fromEntries(
-              [...failures].map(([job, n]) => [`failedJobs.${job.replace(/\./g, ':')}`, n]),
-            ),
-            ...Object.fromEntries([...taken.appErrors].map(([a, n]) => [`appErrors.${a}`, n])),
+      })),
+      {
+        updateOne: {
+          filter: { _id: id(PLATFORM) },
+          update: {
+            $setOnInsert: { at, module: PLATFORM },
+            $set: { [`up.${minute}`]: true, ...(cache ? {} : { [`cacheDown.${minute}`]: true }) },
+            $max: { connections: this.gateway.connectedSockets() },
+            $inc: {
+              // Field names can't hold the dots job names have.
+              ...Object.fromEntries(
+                [...failures].map(([job, n]) => [`failedJobs.${job.replace(/\./g, ':')}`, n]),
+              ),
+              ...Object.fromEntries([...taken.appErrors].map(([a, n]) => [`appErrors.${a}`, n])),
+            },
           },
+          upsert: true,
         },
-        upsert: true,
       },
-    });
+    ];
+    const hour = hourStart(now);
+    const slot = new Date(Math.floor(now / SLOT_MS) * SLOT_MS);
     try {
-      await this.hours.bulkWrite(ops, { ordered: false });
+      await this.hours.bulkWrite(
+        totals(hour, (m) => `${hour.toISOString().slice(0, 13)}|${m}`),
+        { ordered: false },
+      );
     } catch (e) {
       // The database is away: keep the counts for the next time.
       this.metrics.giveBack(taken);
       giveBackFailures(failures);
       throw e;
     }
+    // Only for the alerts, and gone after a few hours: not worth counting twice when it fails.
+    await this.db.raw.collection<HealthHourDoc>('platform_health_recent').bulkWrite(
+      totals(slot, (m) => `${slot.toISOString().slice(0, 16)}|${m}`),
+      { ordered: false },
+    );
   }
 
   /** Today's figures, yesterday's final ones, and any of the last 30 days nobody counted yet. */
@@ -367,7 +382,7 @@ export class HealthHistoryService implements OnModuleInit, BeforeApplicationShut
   }
 }
 
-const tallyOf = (r: HealthHourDoc): HealthTally => ({
+export const tallyOf = (r: HealthHourDoc): HealthTally => ({
   requests: r.requests ?? 0,
   errors: r.errors ?? 0,
   ms: r.ms ?? 0,
@@ -375,7 +390,10 @@ const tallyOf = (r: HealthHourDoc): HealthTally => ({
   bands: [...BUCKETS.map((_, i) => r.bands?.[i] ?? 0), r.bands?.[BUCKETS.length] ?? 0],
 });
 
-function sumFields(rows: HealthHourDoc[], field: 'failedJobs' | 'appErrors'): [string, number][] {
+export function sumFields(
+  rows: HealthHourDoc[],
+  field: 'failedJobs' | 'appErrors',
+): [string, number][] {
   const sum = new Map<string, number>();
   for (const r of rows)
     for (const [k, n] of Object.entries(r[field] ?? {})) sum.set(k, (sum.get(k) ?? 0) + n);
