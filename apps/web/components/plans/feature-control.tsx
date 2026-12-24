@@ -29,6 +29,7 @@ import {
 import { Badge, Button, StateView, cn, useToast } from '@sampledge/ui';
 import { errorText, usePlatformChange } from '../platform/api';
 import { useEntitlementsApi } from './api';
+import { DraftNotice, useDraft } from './draft';
 import { AddFeatureDialog } from './feature-catalogue';
 import { FeatureBulkDialog } from './feature-bulk-dialog';
 import { FeatureDetailDialog } from './feature-detail-dialog';
@@ -87,7 +88,14 @@ export const selectClass =
  * everyone, for plans or for clients, or open one to change everything about it. Changes reach
  * every workspace on web and phone straight away.
  */
-export function FeatureControl({ canEdit }: { canEdit: boolean }) {
+export function FeatureControl({
+  canEdit,
+  onOpenDraft,
+}: {
+  canEdit: boolean;
+  onOpenDraft?: () => void;
+}) {
+  const drafted = useDraft(canEdit);
   const api = useEntitlementsApi();
   const { toast } = useToast();
   const [view, setView] = React.useState<FeatureControlView | null>(null);
@@ -366,6 +374,10 @@ export function FeatureControl({ canEdit }: { canEdit: boolean }) {
           </Button>
         ) : null}
       </div>
+      <DraftNotice
+        items={drafted.items.filter((i) => i.part === 'features')}
+        onOpen={onOpenDraft}
+      />
       <p className="text-meta text-text-subtle" aria-live="polite">
         {shown.length === view.features.length
           ? `${shown.length} features`
@@ -573,6 +585,11 @@ export function FeatureControl({ canEdit }: { canEdit: boolean }) {
         view={view}
         busy={busy}
         onClose={() => setBulk(false)}
+        onDrafted={() => {
+          drafted.load();
+          setBulk(false);
+          setPicked(new Set());
+        }}
         onApply={async (body, done) => {
           if (!(await run(body, done))) return;
           setBulk(false);

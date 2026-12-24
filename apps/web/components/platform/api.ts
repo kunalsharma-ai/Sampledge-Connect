@@ -40,6 +40,13 @@ import {
   type ConsoleNotices,
   type HealthAlertsView,
   type MaintenanceSettings,
+  type ConfigCompare,
+  type ConfigDraft,
+  type ConfigPreview,
+  type ConfigPreviewQuery,
+  type ConfigView,
+  type PublishConfigRequest,
+  type RestoreConfigRequest,
   type HealthRange,
   type PlatformDashboard,
   type PlatformHealthHistory,
@@ -98,6 +105,31 @@ export function usePlatformApi() {
           'DELETE',
           `/v1/platform/notices/announcements/${encodeURIComponent(id)}`,
         ),
+      /** Drafts, preview, saved versions and rollback (docs/configuration.md). */
+      config: () => req<ConfigView>('GET', '/v1/platform/config'),
+      previewConfig: (q: ConfigPreviewQuery) =>
+        req<ConfigPreview>('GET', `/v1/platform/config/preview?${qs(q)}`),
+      publishDraft: (body: PublishConfigRequest) =>
+        req<ConfigView>('POST', '/v1/platform/config/draft/publish', body),
+      keepDraft: (id: string) =>
+        req<ConfigDraft>('POST', `/v1/platform/config/draft/${encodeURIComponent(id)}/keep`),
+      removeDraft: (id: string | null) =>
+        req<ConfigDraft>(
+          'DELETE',
+          `/v1/platform/config/draft${id ? `/${encodeURIComponent(id)}` : ''}`,
+        ),
+      saveVersion: (name: string) =>
+        req<ConfigView>('POST', '/v1/platform/config/versions', { name }),
+      compareVersion: (id: string) =>
+        req<ConfigCompare>('GET', `/v1/platform/config/versions/${encodeURIComponent(id)}`),
+      restoreVersion: (id: string, body: RestoreConfigRequest) =>
+        req<ConfigView>(
+          'POST',
+          `/v1/platform/config/versions/${encodeURIComponent(id)}/restore`,
+          body,
+        ),
+      deleteVersion: (id: string) =>
+        req<ConfigView>('DELETE', `/v1/platform/config/versions/${encodeURIComponent(id)}`),
       testHealthAlert: () => req<{ sentTo: string }>('POST', '/v1/platform/health/alerts/test'),
       dashboard: () => req<PlatformDashboard>('GET', '/v1/platform/dashboard'),
       people: (q: DirectoryQuery) => req<DirectoryPage>('GET', `/v1/platform/people?${qs(q)}`),

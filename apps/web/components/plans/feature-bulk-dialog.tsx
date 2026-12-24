@@ -14,6 +14,7 @@ import {
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, Field, Input, cn } from '@sampledge/ui';
 import { selectClass } from './feature-control';
+import { SaveAsDraft } from './draft';
 
 type Target = 'everyone' | 'plans' | 'clients';
 /** One choice in the "what should change" list, as the request it makes. */
@@ -86,6 +87,7 @@ export function FeatureBulkDialog({
   view,
   busy,
   onClose,
+  onDrafted,
   onApply,
 }: {
   open: boolean;
@@ -93,6 +95,7 @@ export function FeatureBulkDialog({
   view: FeatureControlView;
   busy: boolean;
   onClose: () => void;
+  onDrafted: () => void;
   onApply: (body: FeatureBulkRequest, done: string) => Promise<void>;
 }) {
   const [target, setTarget] = React.useState<Target>('everyone');
@@ -128,6 +131,18 @@ export function FeatureBulkDialog({
   const what = n === 1 ? features[0]!.label : `${n} features`;
   const ready = !!chosen && (target === 'everyone' || ids.length > 0);
   const limited = target !== 'everyone' && change === 'on';
+
+  const request = (): FeatureBulkRequest => ({
+    keys: features.map((f) => f.key),
+    target: target === 'everyone' ? { kind: 'everyone' } : { kind: target, ids },
+    ...chosen!.body,
+    ...(limited && Number(amount) > 0
+      ? {
+          limits: [{ unit: 'uses', period, amount: Math.floor(Number(amount)), scope }],
+        }
+      : {}),
+    note,
+  });
 
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? null : onClose())}>
@@ -274,27 +289,18 @@ export function FeatureBulkDialog({
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
+            {target === 'clients' ? null : (
+              <SaveAsDraft
+                size="md"
+                disabled={!ready || busy}
+                change={() => ({ kind: 'features', body: request() })}
+                onSaved={onDrafted}
+              />
+            )}
             <Button
               loading={busy}
               disabled={!ready}
-              onClick={() =>
-                void onApply(
-                  {
-                    keys: features.map((f) => f.key),
-                    target: target === 'everyone' ? { kind: 'everyone' } : { kind: target, ids },
-                    ...chosen!.body,
-                    ...(limited && Number(amount) > 0
-                      ? {
-                          limits: [
-                            { unit: 'uses', period, amount: Math.floor(Number(amount)), scope },
-                          ],
-                        }
-                      : {}),
-                    note,
-                  },
-                  `${what} changed`,
-                )
-              }
+              onClick={() => void onApply(request(), `${what} changed`)}
             >
               Apply to {n === 1 ? 'this feature' : `${n} features`}
             </Button>

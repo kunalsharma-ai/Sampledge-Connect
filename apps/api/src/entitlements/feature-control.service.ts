@@ -1,10 +1,13 @@
 import { Injectable } from '@nestjs/common';
+import { z } from 'zod';
 import {
   BUILT_IN_FEATURES,
   FeatureBulkSchema,
+  FeatureInputSchema,
   FeatureOrderSchema,
   featureModule,
   featureModuleLabel,
+  type FeatureBulkRequest,
   type FeatureBulkResult,
   type FeatureClientRow,
   type FeatureControlDetail,
@@ -289,22 +292,7 @@ export class FeatureControlService {
             keys.map((k) => [k, { access: 'on', limits: input.limits!, allow: null }]),
           ) as FeatureRules,
         );
-      const next = (before: Record<string, unknown>): FeatureRules => {
-        const out = { ...before } as FeatureRules;
-        for (const k of keys) {
-          if (input.access === null) {
-            delete out[k];
-            continue;
-          }
-          const was = readRule(before[k]);
-          out[k] = {
-            access: input.access ?? was?.access ?? 'on',
-            limits: input.limits ?? was?.limits ?? [],
-            allow: was?.allow ?? null,
-          } satisfies FeatureRule;
-        }
-        return out;
-      };
+      const next = (before: Record<string, unknown>) => bulkRules(before, input);
       const label = (k: string) => cat.find((f) => f.key === k)?.label ?? k;
       const ids = [...new Set(target.ids)];
       if (target.kind === 'plans') {
@@ -368,32 +356,85 @@ export class FeatureControlService {
       }
     }
 
-    if (log.length) {
-      await logFeatureChanges(this.db, ctx, log);
-      await this.audit.record({
-        ctx,
-        action: 'platform.features_bulk_changed',
-        target: {
-          type: 'features',
-          id: target.kind,
-          label:
-            features.length === 1
-              ? features[0]!.label
-              : `${features.length} features${touched.length === 1 ? `, ${touched[0]}` : ''}`,
-        },
-        metadata: {
-          target: target.kind,
-          appliedTo: touched.slice(0, 50),
-          note: input.note,
-          changes: log
-            .slice(0, 100)
-            .map((c) => ({ feature: c.feature, where: c.scopeName, changes: c.changes })),
-        },
-        ip,
-      });
-      await this.engine.bump(target.kind === 'everyone' ? 'catalogue' : 'plan');
-    }
+    await this.record(ctx, log, {
+      target: target.kind,
+      label:
+        features.length === 1
+          ? features[0]!.label
+          : `${features.length} features${touched.length === 1 ? `, ${touched[0]}` : ''}`,
+      appliedTo: touched,
+      note: input.note,
+      ip,
+    });
     return { changed: log.length, view: await this.view(ctx) };
+  }
+
+  /**
+   * Many features' own settings at once, each with its own values: publishing a draft or going
+   * back to a saved version (docs/configuration.md). The same checks, history and audit as
+   * changing them by hand, and one live update instead of one per feature.
+   */
+  async applySettings(
+    ctx: TenantContext,
+    list: { key: string; settings: FeatureSettingsInput }[],
+    note: string,
+    ip: string | null,
+  ): Promise<void> {
+    await this.operators.assert(ctx, 'billing.manage');
+    const cat = new Map((await this.engine.catalogue()).map((f) => [f.key, f]));
+    const work = list.map(({ key, settings }) => {
+      const f = cat.get(key);
+      if (!f) throw new AppError('VALIDATION_FAILED', `Unknown feature: ${key}`);
+      const next = parse(FeatureSettingsSchema, settings);
+      const now = f as unknown as Record<string, unknown>;
+      const set = Object.fromEntries(
+        Object.entries(next).filter(([k, v]) => v !== undefined && v !== (now[k] ?? null)),
+      );
+      return { f, set, changes: settingChanges(f, set) };
+    });
+    const log: FeatureChangeInput[] = [];
+    for (const { f, set, changes } of work) {
+      if (!changes.length) continue;
+      await this.saveFeature(ctx, f, set);
+      log.push({ feature: f.key, scope: 'feature', scopeId: null, scopeName: null, changes, note });
+    }
+    await this.record(ctx, log, {
+      target: 'everyone',
+      label: log.length === 1 ? cat.get(log[0]!.feature)!.label : `${log.length} features`,
+      appliedTo: [],
+      note,
+      ip,
+    });
+  }
+
+  private async record(
+    ctx: TenantContext,
+    log: FeatureChangeInput[],
+    e: {
+      target: FeatureBulkRequest['target']['kind'];
+      label: string;
+      appliedTo: string[];
+      note: string;
+      ip: string | null;
+    },
+  ) {
+    if (!log.length) return;
+    await logFeatureChanges(this.db, ctx, log);
+    await this.audit.record({
+      ctx,
+      action: 'platform.features_bulk_changed',
+      target: { type: 'features', id: e.target, label: e.label },
+      metadata: {
+        target: e.target,
+        appliedTo: e.appliedTo.slice(0, 50),
+        note: e.note,
+        changes: log
+          .slice(0, 100)
+          .map((c) => ({ feature: c.feature, where: c.scopeName, changes: c.changes })),
+      },
+      ip: e.ip,
+    });
+    await this.engine.bump(e.target === 'everyone' ? 'catalogue' : 'plan');
   }
 
   /** The order of a module's features on the dashboard, in plans and on people's plan pages. */
@@ -438,7 +479,7 @@ export class FeatureControlService {
         $set: { ...set, updatedAt: now, updatedBy: ctx.userId },
         $setOnInsert: {
           custom: !f.builtIn,
-          addOnPrice: null,
+          ...('addOnPrice' in set ? {} : { addOnPrice: null }),
           createdAt: now,
           ...('rollout' in set ? {} : { rollout: 'live' as const }),
         },
@@ -446,6 +487,39 @@ export class FeatureControlService {
       { upsert: true },
     );
   }
+}
+
+const FeatureSettingsSchema = FeatureInputSchema.pick({
+  label: true,
+  description: true,
+  rollout: true,
+  addOnPrice: true,
+  defaultAccess: true,
+  hidden: true,
+  mandatory: true,
+  order: true,
+});
+export type FeatureSettingsInput = z.input<typeof FeatureSettingsSchema>;
+
+/** A plan's or client's rules after the bulk change; limits and choices not given stay. */
+export function bulkRules(
+  before: Record<string, unknown>,
+  input: Pick<FeatureBulkRequest, 'keys' | 'access' | 'limits'>,
+): FeatureRules {
+  const out = { ...before } as FeatureRules;
+  for (const k of input.keys) {
+    if (input.access === null) {
+      delete out[k];
+      continue;
+    }
+    const was = readRule(before[k]);
+    out[k] = {
+      access: input.access ?? was?.access ?? 'on',
+      limits: (input.limits as FeatureRule['limits'] | undefined) ?? was?.limits ?? [],
+      allow: was?.allow ?? null,
+    } satisfies FeatureRule;
+  }
+  return out;
 }
 
 /** One client's result and where it comes from, most decisive first. */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { speedOf } from './test-speed';
 
 interface Reducer {
   process(input: Float32Array, output: Float32Array): void;
@@ -145,14 +146,8 @@ describe('noise reducer (High noise cancellation)', () => {
   });
 
   it('is cheap: 10 s of audio in well under a second', () => {
-    // The fastest of ten one-second pieces: a busy build machine pauses some of them.
     const second = noise(RATE, 0.05);
-    let ms = Infinity;
-    for (let i = 0; i < 10; i++) {
-      const t0 = performance.now();
-      run(second);
-      ms = Math.min(ms, (performance.now() - t0) * 10);
-    }
+    const ms = speedOf(() => run(second)) * 10;
     console.log(`10 s of audio processed in ${ms.toFixed(0)} ms`);
     expect(ms).toBeLessThan(1500);
   });

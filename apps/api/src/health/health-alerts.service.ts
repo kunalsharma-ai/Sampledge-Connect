@@ -132,7 +132,7 @@ export class HealthAlertsService implements OnModuleInit, OnModuleDestroy {
     return this.db.raw.collection<HealthAlertDoc>('platform_health_alerts');
   }
 
-  private async settings(): Promise<HealthAlertSettings> {
+  async settings(): Promise<HealthAlertSettings> {
     const saved = (await this.db.platformSettings.findOne({ _id: 'health-alerts' }))?.healthAlerts;
     const d = DEFAULT_HEALTH_ALERT_SETTINGS;
     return { ...d, ...saved, rules: { ...d.rules, ...saved?.rules } };
