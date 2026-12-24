@@ -4,14 +4,25 @@ A personal, per-person insights dashboard (Instagram, LinkedIn, Facebook and X s
 SampConnect Network profile and content. It is separate from organization **Analytics**
 (docs/analytics.md), which covers workspace messaging.
 
-Available in **both accounts**:
+## Work and Connect
 
-- Personal (network) space: web sidebar _Analytics & Insights_, phone _More → SampConnect Network → Analytics & Insights_.
-- Work space: web sidebar _Analytics & Insights_, phone _More → Discover → Analytics & Insights_. A work
-  session reads the network profile it is linked to, so the numbers are the same in both. A work
-  account that has not joined still sees its messages, calls, tasks, streaks and rewards, with a
-  _Join SampConnect Network_ card where the social figures would be. Social figures are then
-  absent, never zero.
+Kunal (2026-12-24): work figures show only in Work, personal and social ones only in Connect. The
+same hub draws both, once per side of the Work | Connect switch:
+
+| Side     | Where                                                          | Counts                                                          |
+| -------- | -------------------------------------------------------------- | --------------------------------------------------------------- |
+| `work`   | Work → **Work Analytics** → _My work insights_ (web and phone) | The workspace account: messages, calls, meetings, groups, tasks |
+| `social` | Connect → **Insights** (web), Me → Connect → Insights (phone)  | The personal account: posts, followers, stories, streaks, chats |
+
+- Which section and figure belongs to which side is fixed in the catalogue (`HUB_SIDES`,
+  `metricOnSide`, `sideMetrics`…), so server, web, phone and reports cannot disagree.
+- Every request, goal and saved report has a `side` (default for old clients: both, as before).
+  A section asked for on the wrong side answers 404, a goal or report that mixes sides 400, and
+  `side=work` without a workspace account 403.
+- Goals and reports saved before the split show on the side their figures belong to.
+- A work account that has not joined the Network sees a _Join_ card in Connect, and social figures
+  are absent, never zero.
+- The organization's own dashboard is **Work Analytics** (docs/analytics.md), also Work only.
 
 ## The hub (December 2026)
 

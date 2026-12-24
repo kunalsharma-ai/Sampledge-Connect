@@ -3910,6 +3910,8 @@ export interface InsightDayDoc extends TenantOwned {
 export interface InsightGoalDoc extends TenantOwned {
   userId: string;
   metric: import('@sampledge/contracts').HubMetricId;
+  /** Work or personal activity; goals from before the split have none (goalSide). */
+  side?: import('@sampledge/contracts').HubSide;
   title: string;
   target: number;
   startDay: string;

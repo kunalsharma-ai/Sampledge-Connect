@@ -23,10 +23,16 @@ import {
   addMonths,
   dayDiff,
   goalProgress,
+  goalSide,
   goalTitle,
+  hubDataSections,
   hubMetric,
   insightFormatLabel,
   isGroupAdmin,
+  metricOnSide,
+  reportSide,
+  sectionOnSide,
+  sideMetrics,
   startOfDayIn,
   tenantCan,
   todayIn,
@@ -38,6 +44,7 @@ import {
   type HubGroupReport,
   type HubMetricId,
   type HubSectionData,
+  type HubSide,
   type InsightGoal,
   type InsightPolicy,
   type ReportConfig,
@@ -82,13 +89,24 @@ type FactName = 'social' | 'messaging' | 'calls' | 'groups' | 'tasks' | 'progres
 /** The person, and the accounts that are theirs. */
 interface Who {
   ctx: TenantContext;
-  /** Where goals and saved reports live. */
+  /** Where goals and saved reports live, whichever side is being counted. */
   owner: HubAccount;
+  /** Every account of theirs: where goals and reports are looked up. */
+  all: HubAccount[];
+  /** The accounts being counted: one side's, or all when no side was asked for. */
   accounts: HubAccount[];
   network: HubAccount | null;
   work: HubAccount | null;
   policy: InsightPolicy | null;
+  /** Work or Connect (docs/insights.md); null: both together, for older apps. */
+  side: HubSide | null;
+  /** This session is the personal account's. */
+  personal: boolean;
+  /** May see the whole workspace's figures there (its owners and admins). */
+  workAdmin: boolean;
 }
+
+const NOTHING: Fact = { metrics: {}, breakdowns: {}, heatmaps: {} };
 
 /** Which facts and charts make up each section. */
 const SECTION: Record<
@@ -203,6 +221,20 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
 
   // ─── who ──────────────────────────────────────────────────────────────────
 
+  /** One side's accounts only: work and personal activity are never added together. */
+  private async sideOf(ctx: TenantContext, side: HubSide | undefined, tz?: string): Promise<Who> {
+    return this.onSide(await this.who(ctx, tz), side);
+  }
+
+  private onSide(w: Who, side: HubSide | undefined | null): Who {
+    if (!side) return w;
+    if (side === 'work') {
+      if (!w.work) throw forbidden('Work insights need a work account');
+      return { ...w, side, network: null, accounts: [w.work] };
+    }
+    return { ...w, side, work: null, policy: null, accounts: w.network ? [w.network] : [] };
+  }
+
   private async who(ctx: TenantContext, tz = 'UTC'): Promise<Who> {
     const net = await this.network.scoped();
     const netId = await this.network.id();
@@ -215,6 +247,7 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
     );
     let work: HubAccount | null = null;
     let policy: InsightPolicy | null = null;
+    let workAdmin = !isNet && tenantCan(ctx, 'analytics.org');
     const home = isNet
       ? profile?.homeTenantId && profile.homeUserId
         ? { tenantId: profile.homeTenantId, userId: profile.homeUserId }
@@ -230,6 +263,13 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
         t.tenant_settings.findOne({}, { projection: { insightPolicy: 1 } }),
       ]);
       if (user) {
+        if (isNet) {
+          const m = await t.memberships.findOne(
+            { userId: home.userId },
+            { projection: { role: 1 } },
+          );
+          workAdmin = !!m && tenantCan(m.role, 'analytics.org');
+        }
         policy = { ...DEFAULT_INSIGHT_POLICY, ...settings?.insightPolicy };
         work = {
           ...home,
@@ -242,13 +282,18 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
     const network: HubAccount | null = netUser
       ? { tenantId: netId, userId: netUser, network: true, keepFrom: null }
       : null;
+    const all = [network, work].filter((a) => a !== null);
     return {
       ctx,
       owner: network ?? work!,
-      accounts: [network, work].filter((a) => a !== null),
+      all,
+      accounts: all,
       network,
       work,
       policy,
+      side: null,
+      personal: isNet,
+      workAdmin,
     };
   }
 
@@ -256,20 +301,23 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
   private exportBlock(w: Who): string | null {
     if (!w.work || !w.policy || w.policy.exports === 'everyone') return null;
     if (w.policy.exports === 'nobody') return 'Your workspace doesn’t allow analytics downloads';
-    if (w.network?.userId === w.ctx.userId || !tenantCan(w.ctx, 'analytics.org'))
+    // Asked for on its own, the workspace's part goes by the person's role there.
+    if (w.personal && w.side !== 'work' ? true : !w.workAdmin)
       return 'In your workspace, only owners and admins can download analytics';
     return null;
   }
 
-  async access(ctx: TenantContext): Promise<HubAccess> {
-    const w = await this.who(ctx);
-    const personal = w.network?.userId === ctx.userId;
+  async access(ctx: TenantContext, input: unknown = {}): Promise<HubAccess> {
+    const { side } = parse(HubQuerySchema.pick({ side: true }), input);
+    const all = await this.who(ctx);
+    const w = this.onSide(all, side);
+    const { personal } = w;
     const block = this.exportBlock(w);
     return {
-      social: w.network ? 'linked' : 'not_linked',
+      social: all.network ? 'linked' : 'not_linked',
       policy: personal ? null : w.policy,
       // A personal session can always export; the workspace's part is then left out.
-      canExport: !block || personal,
+      canExport: !block || (personal && side !== 'work'),
       exportReason: block,
       canEditPolicy: !personal && ctx.role === 'owner',
       canSeeWorkspace: !personal && tenantCan(ctx, 'analytics.org'),
@@ -338,7 +386,10 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async facts(w: Who, names: readonly FactName[], s: Span, fresh: boolean, ttl?: number) {
-    const list = names.filter((n) => n !== 'social' || w.network);
+    // Streaks and points are personal: they are never part of Work.
+    const list = names.filter((n) =>
+      n === 'social' ? w.network : n === 'progress' ? w.side !== 'work' : w.accounts.length,
+    );
     // Groups build on messaging: let it land in the cache first.
     const out: Partial<Record<FactName, Fact>> = {};
     const first = list.filter((n) => n !== 'groups');
@@ -361,9 +412,10 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
 
   async section(ctx: TenantContext, id: string, input: unknown): Promise<HubSectionData> {
     if (!(HUB_DATA_SECTIONS as string[]).includes(id)) throw notFound('Section');
-    const { fresh, ...rest } = parse(HubQuerySchema, input);
+    const { fresh, side, ...rest } = parse(HubQuerySchema, input);
+    if (side && !sectionOnSide(id as HubDataSectionId, side)) throw notFound('Section');
     const { q, range } = this.insights.query(rest);
-    const w = await this.who(ctx, q.tz);
+    const w = await this.sideOf(ctx, side, q.tz);
     return this.build(w, id as HubDataSectionId, spanOf(range, q.tz), fresh === '1');
   }
 
@@ -386,9 +438,12 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
     if (productivity) list.push(productivity);
 
     const all = Object.assign({}, ...list.map((x) => x.metrics)) as Fact['metrics'];
+    const { side } = w;
     const wanted = new Set<HubMetricId>([
-      ...HUB_SECTION_METRICS[id],
-      ...HUB_METRIC_IDS.filter((m) => hubMetric(m).section === id),
+      ...(side ? sideMetrics(id, side) : HUB_SECTION_METRICS[id]),
+      ...HUB_METRIC_IDS.filter(
+        (m) => hubMetric(m).section === id && (!side || metricOnSide(m, side)),
+      ),
     ]);
     const metrics: HubSectionData['metrics'] = {};
     for (const m of wanted) if (all[m]) metrics[m] = all[m];
@@ -401,6 +456,7 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
     }
     const out: HubSectionData = {
       section: id,
+      ...(side ? { side } : {}),
       tz: s.tz,
       range: s.range,
       generatedAt: new Date().toISOString(),
@@ -413,12 +469,16 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
     if (id === 'overview' || id === 'insights') {
       const found = findingsOf({
         social: f.social ?? null,
-        messaging: f.messaging!,
-        calls: f.calls!,
-        tasks: f.tasks!,
-        progress: f.progress!,
+        messaging: f.messaging ?? NOTHING,
+        calls: f.calls ?? NOTHING,
+        tasks: f.tasks ?? NOTHING,
+        progress: f.progress ?? NOTHING,
         productivity: productivity!,
       });
+      if (side) {
+        found.findings = found.findings.filter((x) => sectionOnSide(x.section, side));
+        found.gaps = found.gaps.filter((x) => sectionOnSide(x.section, side));
+      }
       out.findings = id === 'overview' ? found.findings.slice(0, 3) : found.findings;
       if (id === 'insights') out.gaps = found.gaps;
     }
@@ -430,7 +490,7 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
       out.storyRuns = f.social?.storyRuns ?? [];
     }
     if (id === 'groups') out.groups = f.groups?.groups ?? [];
-    if (id === 'calls') out.meetings = f.calls?.meetings ?? [];
+    if (id === 'calls' && side !== 'social') out.meetings = f.calls?.meetings ?? [];
     if (id === 'streaks') {
       out.streaks = f.progress?.streaks ?? [];
       out.missions = f.progress?.missions ?? [];
@@ -442,7 +502,7 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
   private notes(w: Who, id: HubDataSectionId, s: Span): string[] {
     const out: string[] = [];
     const uses = (n: FactName) => SECTION[id].facts === 'all' || SECTION[id].facts.includes(n);
-    if (!w.network && uses('social'))
+    if (!w.network && w.side !== 'work' && uses('social'))
       out.push('Join SampConnect Network from your work account to add your social figures.');
     if (w.work?.keepFrom && w.work.keepFrom > s.range.compareFrom && uses('messaging'))
       out.push(
@@ -450,6 +510,12 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
       );
     if (w.accounts.length === 2 && uses('messaging'))
       out.push('Your work and personal accounts are counted together.');
+    if (w.side === 'work')
+      out.push(
+        'Only your work account is counted here. Personal and social activity is in Connect.',
+      );
+    if (w.side === 'social')
+      out.push('Only your personal account is counted here. Your work is in Work Analytics.');
     return out;
   }
 
@@ -466,7 +532,15 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async content(ctx: TenantContext, input: unknown): Promise<HubContentPage> {
-    const { sort, type, format, page, fresh, ...rest } = parse(HubContentQuerySchema, input);
+    const {
+      sort,
+      type,
+      format,
+      page,
+      fresh,
+      side: _side,
+      ...rest
+    } = parse(HubContentQuerySchema, input);
     const { q, range } = this.insights.query(rest);
     const w = await this.who(ctx, q.tz);
     this.needNetwork(w);
@@ -677,23 +751,30 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
     return this.db.for(w.owner.tenantId);
   }
 
+  private goalQuery(input: unknown) {
+    const { fresh: _fresh, side, ...rest } = parse(HubQuerySchema, input);
+    return { side, tz: this.insights.query(rest).q.tz };
+  }
+
   async goals(ctx: TenantContext, input: unknown): Promise<{ items: InsightGoal[] }> {
-    const { q } = this.insights.query(input);
-    const w = await this.who(ctx, q.tz);
-    const docs = await this.goalDocs(w);
-    return {
-      items: await this.goalViews(
-        w,
-        docs.map((d) => d.doc),
-        q.tz,
-      ),
-    };
+    const { side, tz } = this.goalQuery(input);
+    const w = await this.who(ctx, tz);
+    const docs = (await this.goalDocs(w))
+      .map((d) => d.doc)
+      .filter((g) => !side || this.sideOfGoal(w, g) === side);
+    return { items: await this.goalViews(w, docs, tz) };
+  }
+
+  /** A goal without a side, in an account without work, is about personal activity. */
+  private sideOfGoal(w: Who, g: Pick<InsightGoalDoc, 'metric' | 'side'>): HubSide {
+    const side = goalSide(g);
+    return side === 'work' && !w.work && metricOnSide(g.metric, 'social') ? 'social' : side;
   }
 
   /** Goals made before a work account joined the Network stay in the work account. */
   private async goalDocs(w: Who) {
     const lists = await Promise.all(
-      w.accounts.map(async (a) =>
+      w.all.map(async (a) =>
         (
           await this.db
             .for(a.tenantId)
@@ -710,16 +791,26 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
     const groups = Map.groupBy(docs, (g) => {
       const stop = g.pausedAt ? localTime(g.pausedAt, tz).day : today;
       const to = [g.endDay, stop].sort()[0]!;
-      return `${g.startDay}|${to < g.startDay ? g.startDay : to}`;
+      return `${g.startDay}|${to < g.startDay ? g.startDay : to}|${this.sideOfGoal(w, g)}`;
     });
     const current = new Map<string, number | null>();
     for (const [key, list] of groups) {
-      const [from, to] = key.split('|') as [string, string];
+      const [from, to, side] = key.split('|') as [string, string, HubSide];
       if (from > today) {
         for (const g of list) current.set(g._id, 0);
         continue;
       }
-      const values = await this.goalValues(w, new Set(list.map((g) => g.metric)), from, to, tz);
+      // Its work account was closed: progress is unknown, not zero.
+      const lost = side === 'work' && !w.work;
+      const values = lost
+        ? {}
+        : await this.goalValues(
+            this.onSide(w, side),
+            new Set(list.map((g) => g.metric)),
+            from,
+            to,
+            tz,
+          );
       for (const g of list) current.set(g._id, values[g.metric] ?? null);
     }
     const out: InsightGoal[] = [];
@@ -745,6 +836,7 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
       };
       out.push({
         goalId: g._id,
+        side: this.sideOfGoal(w, g),
         ...base,
         title: goalTitle(g),
         createdAt: g.createdAt.toISOString(),
@@ -840,21 +932,23 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
     for (const [name, ids] of from2) {
       const want = ids.filter((id) => metrics.has(id));
       if (!want.length) continue;
-      const f = await this.fact(w, name, s, false, name === 'progress' ? CACHE_S : GOAL_CACHE_S);
-      for (const id of want) out[id] = f.metrics[id]?.value ?? null;
+      const ttl = name === 'progress' ? CACHE_S : GOAL_CACHE_S;
+      const f = (await this.facts(w, [name], s, false, ttl))[name];
+      for (const id of want) out[id] = f?.metrics[id]?.value ?? null;
     }
     return out;
   }
 
   private changed(w: Who) {
     const e = { scope: 'insights' as const };
-    for (const a of w.accounts) this.realtime.toUser(a.tenantId, a.userId, 'network:changed', e);
+    for (const a of w.all) this.realtime.toUser(a.tenantId, a.userId, 'network:changed', e);
   }
 
   async addGoal(ctx: TenantContext, body: unknown, input: unknown): Promise<InsightGoal> {
     const g = parse(GoalInputSchema, body);
-    const { q } = this.insights.query(input);
-    const w = await this.who(ctx, q.tz);
+    const { tz } = this.goalQuery(input);
+    const w = await this.who(ctx, tz);
+    if (g.side) this.onSide(w, g.side);
     if ((await this.goalDocs(w)).length >= MAX_GOALS)
       throw new AppError('CONFLICT', `You can have up to ${MAX_GOALS} goals. Delete one first.`);
     const now = new Date();
@@ -869,7 +963,7 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
       updatedAt: now,
     } as never);
     this.changed(w);
-    return this.oneGoal(w, _id, q.tz);
+    return this.oneGoal(w, _id, tz);
   }
 
   private async oneGoal(w: Who, id: string, tz: string): Promise<InsightGoal> {
@@ -885,8 +979,8 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
     input: unknown,
   ): Promise<InsightGoal> {
     const g = parse(GoalInputSchema, body);
-    const { q } = this.insights.query(input);
-    const w = await this.who(ctx, q.tz);
+    const { tz } = this.goalQuery(input);
+    const w = await this.who(ctx, tz);
     const cur = (await this.goalDocs(w)).find((x) => x.doc._id === id);
     if (!cur) throw notFound('Goal');
     await this.db.for(cur.tenantId).insight_goals.updateOne(
@@ -895,7 +989,7 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
       { $set: { ...g, achievedAt: null, updatedAt: new Date() } },
     );
     this.changed(w);
-    return this.oneGoal(w, id, q.tz);
+    return this.oneGoal(w, id, tz);
   }
 
   /** Pausing freezes progress; resuming moves the deadline by the days it was paused. */
@@ -905,8 +999,8 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
     paused: boolean,
     input: unknown,
   ): Promise<InsightGoal> {
-    const { q } = this.insights.query(input);
-    const w = await this.who(ctx, q.tz);
+    const { tz } = this.goalQuery(input);
+    const w = await this.who(ctx, tz);
     const cur = (await this.goalDocs(w)).find((x) => x.doc._id === id);
     if (!cur) throw notFound('Goal');
     const g = cur.doc;
@@ -917,7 +1011,7 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
             pausedAt: null,
             endDay: addDays(
               g.endDay,
-              Math.max(0, dayDiff(localTime(g.pausedAt!, q.tz).day, todayIn(q.tz))),
+              Math.max(0, dayDiff(localTime(g.pausedAt!, tz).day, todayIn(tz))),
             ),
           };
       await this.db
@@ -925,12 +1019,12 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
         .insight_goals.updateOne({ _id: id }, { $set: { ...set, updatedAt: new Date() } });
       this.changed(w);
     }
-    return this.oneGoal(w, id, q.tz);
+    return this.oneGoal(w, id, tz);
   }
 
   async deleteGoal(ctx: TenantContext, id: string): Promise<{ ok: true }> {
     const w = await this.who(ctx);
-    for (const a of w.accounts)
+    for (const a of w.all)
       await this.db.for(a.tenantId).insight_goals.deleteMany({ _id: id, userId: a.userId });
     this.changed(w);
     return { ok: true };
@@ -938,25 +1032,28 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
 
   // ─── saved reports ────────────────────────────────────────────────────────
 
-  async reports(ctx: TenantContext): Promise<{ items: SavedReport[] }> {
+  async reports(ctx: TenantContext, input: unknown = {}): Promise<{ items: SavedReport[] }> {
+    const { side } = parse(HubQuerySchema.pick({ side: true }), input);
     const w = await this.who(ctx);
     const lists = await Promise.all(
-      w.accounts.map((a) =>
+      w.all.map((a) =>
         this.db
           .for(a.tenantId)
           .insight_reports.find({ userId: a.userId }, { sort: { updatedAt: -1 }, limit: 50 })
           .toArray(),
       ),
     );
-    return { items: lists.flat().map(reportView) };
+    const items = lists.flat().map(reportView);
+    return { items: side ? items.filter((x) => reportSide(x.config) === side) : items };
   }
 
   async saveReport(ctx: TenantContext, body: unknown, id?: string): Promise<SavedReport> {
     const b = parse(SaveReportSchema, body);
+    this.checkSections(b.config);
     const w = await this.who(ctx);
     const now = new Date();
     if (id) {
-      for (const a of w.accounts) {
+      for (const a of w.all) {
         const t = this.db.for(a.tenantId);
         const r = await t.insight_reports.updateOne(
           { _id: id, userId: a.userId },
@@ -987,7 +1084,7 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
 
   async deleteReport(ctx: TenantContext, id: string): Promise<{ ok: true }> {
     const w = await this.who(ctx);
-    for (const a of w.accounts)
+    for (const a of w.all)
       await this.db.for(a.tenantId).insight_reports.deleteMany({ _id: id, userId: a.userId });
     this.changed(w);
     return { ok: true };
@@ -995,8 +1092,13 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
 
   // ─── running a report ─────────────────────────────────────────────────────
 
+  private checkSections(c: ReportConfig) {
+    if (c.side && c.sections.some((id) => !hubDataSections(c.side!).includes(id)))
+      throw new AppError('VALIDATION_FAILED', 'This report mixes work and personal sections');
+  }
+
   private async personName(w: Who): Promise<string> {
-    if (w.network) {
+    if (w.network && w.side !== 'work') {
       const p = await this.db
         .for(w.network.tenantId)
         .network_profiles.findOne({ userId: w.network.userId });
@@ -1040,22 +1142,24 @@ export class InsightsHubService implements OnModuleInit, OnApplicationShutdown {
   /** The numbers on screen, for the preview and for printing. */
   async preview(ctx: TenantContext, body: unknown): Promise<ReportPreview> {
     const c = parse(ReportConfigSchema, body);
-    const w = await this.exportable(ctx, c.tz);
+    this.checkSections(c);
+    const w = await this.exportable(ctx, c.tz, c.side);
     return (await this.reportData(w, c, '')).preview;
   }
 
   /** Whose figures may leave in a file: throws, or drops the workspace's part. */
-  private async exportable(ctx: TenantContext, tz: string): Promise<Who> {
-    const w = await this.who(ctx, tz);
+  private async exportable(ctx: TenantContext, tz: string, side?: HubSide): Promise<Who> {
+    const w = await this.sideOf(ctx, side, tz);
     const block = this.exportBlock(w);
     if (!block) return w;
-    if (w.network?.userId !== ctx.userId) throw forbidden(block);
+    if (!w.personal || !w.network) throw forbidden(block);
     return { ...w, work: null, accounts: [w.network], policy: null };
   }
 
   async run(ctx: TenantContext, body: unknown): Promise<ReportRun> {
     const b = parse(RunReportSchema, body);
-    const w = await this.exportable(ctx, b.config.tz);
+    this.checkSections(b.config);
+    const w = await this.exportable(ctx, b.config.tz, b.config.side);
     this.insights.query(b.config); // a wrong date answers now, not later
     await this.limits.consume('documents', `${ctx.tenantId}:${ctx.userId}`);
     const runId = randomUUID();

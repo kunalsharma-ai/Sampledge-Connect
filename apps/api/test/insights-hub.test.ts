@@ -451,6 +451,72 @@ describe('Insights hub', () => {
     expect((await get<{ items: unknown[] }>(owner, `goals?tz=${TZ}`)).body.items).toHaveLength(1);
   });
 
+  it('keeps Work and Connect apart: sections, figures, goals and reports', async () => {
+    const side = (s: Session, id: string, v: string) => section(s, id, `${P}&fresh=1&side=${v}`);
+    // The owner's chats are all at work: none of them count on the Connect side.
+    const work = await side(owner, 'communication', 'work');
+    const social = await side(owner, 'communication', 'social');
+    expect(work.side).toBe('work');
+    expect(work.metrics.messagesSent!.value).toBeGreaterThan(0);
+    expect(social.metrics.messagesSent!.value).toBe(0);
+    // Work has no social figure, streak or point; Connect has no task or meeting.
+    const w = await side(owner, 'overview', 'work');
+    const c = await side(owner, 'overview', 'social');
+    for (const id of ['followers', 'postsPublished', 'streakCurrent', 'pointsTotal'] as const) {
+      expect(w.metrics[id], id).toBeUndefined();
+      expect(c.metrics[id], id).toBeDefined();
+    }
+    for (const id of ['tasksCompleted', 'approvalsDecided', 'meetingsAttended'] as const) {
+      expect(w.metrics[id], id).toBeDefined();
+      expect(c.metrics[id], id).toBeUndefined();
+    }
+    expect((await side(owner, 'calls', 'social')).meetings).toBeUndefined();
+    const status = async (s: Session, id: string, v: string) =>
+      (await get(s, `sections/${id}?${P}&side=${v}`)).status;
+    expect(await status(owner, 'audience', 'work')).toBe(404);
+    expect(await status(owner, 'productivity', 'social')).toBe(404);
+    // The phone asks with the personal account; it is the same person, so the same numbers.
+    const phone = await side(ownerNet, 'communication', 'work');
+    expect(phone.metrics.messagesSent).toEqual(work.metrics.messagesSent);
+    // Without a personal profile, Connect says so and invents nothing.
+    const none = await side(ravi, 'overview', 'social');
+    expect(none.social).toBe('not_linked');
+    expect(none.metrics.followers).toBeUndefined();
+    expect(none.metrics.messagesSent).toBeUndefined();
+
+    // Goals and reports stay on the side they were made on.
+    const make = (path: string, body: unknown) =>
+      api<InsightGoal & SavedReport>(h, 'POST', `/v1/network/insights/hub/${path}`, {
+        token: mia.accessToken,
+        body,
+      });
+    const goal = { metric: 'messagesSent', target: 5, startDay: today, endDay: today };
+    const a = await make(`goals?tz=${TZ}`, { ...goal, side: 'work' });
+    const b = await make(`goals?tz=${TZ}`, { ...goal, side: 'social' });
+    expect(a.body).toMatchObject({ side: 'work', current: 1 });
+    expect(b.body).toMatchObject({ side: 'social', current: 0 });
+    const goals = async (v: string) =>
+      (await get<{ items: InsightGoal[] }>(mia, `goals?tz=${TZ}&side=${v}`)).body.items;
+    expect((await goals('work')).map((g) => g.goalId)).toEqual([a.body.goalId]);
+    expect((await goals('social')).map((g) => g.goalId)).toEqual([b.body.goalId]);
+    expect(
+      (await make(`goals?tz=${TZ}`, { ...goal, metric: 'tasksCompleted', side: 'social' })).status,
+    ).toBe(400);
+    const config = { period: 'last_7_days', tz: TZ, sections: ['communication'] };
+    const saved = await make('reports', { name: 'My week', config: { ...config, side: 'work' } });
+    expect(saved.status).toBe(201);
+    const reports = async (v: string) =>
+      (await get<{ items: SavedReport[] }>(mia, `reports?side=${v}`)).body.items.length;
+    expect(await reports('work')).toBe(1);
+    expect(await reports('social')).toBe(0);
+    const mixed = { ...config, side: 'work', sections: ['communication', 'audience'] };
+    expect((await make('reports', { name: 'Mixed', config: mixed })).status).toBe(400);
+    for (const g of [a, b])
+      await api(h, 'DELETE', `/v1/network/insights/hub/goals/${g.body.goalId}`, {
+        token: mia.accessToken,
+      });
+  });
+
   it('saves report set-ups and makes PDF, Excel and CSV files', async () => {
     const config = {
       ...Object.fromEntries(new URLSearchParams(P)),

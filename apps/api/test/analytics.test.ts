@@ -80,6 +80,36 @@ describe('analytics', () => {
     expect(org.status).toBe(403);
   });
 
+  it('records files, meetings, tasks and approvals per day, and what is still open', async () => {
+    const task = async (body: object) =>
+      (
+        await api<{ taskId: string }>(h, 'POST', '/v1/tasks', {
+          token: owner.accessToken,
+          body: { clientRequestId: uuidv7(), assigneeIds: [ravi.user.userId], ...body },
+        })
+      ).body.taskId;
+    const soon = new Date(Date.now() + 86_400_000).toISOString();
+    const done = await task({ title: 'Send the tracker', dueAt: soon });
+    await task({ title: 'Check quotas', dueAt: soon });
+    const r = await api(h, 'PATCH', `/v1/tasks/${done}`, {
+      token: ravi.accessToken,
+      body: { status: 'done' },
+    });
+    expect(r.status).toBe(200);
+    const org = (await analytics(owner, 'scope=org&range=7d&tz=Asia/Kolkata')).body;
+    expect(org.work).toMatchObject({ tasksDue: 1, tasksOnTime: 1, tasksOpen: 1, tasksOverdue: 0 });
+    // The days add up to the totals.
+    for (const k of ['tasksCreated', 'tasksCompleted', 'filesShared', 'meetings'] as const)
+      expect(
+        org.daily.reduce((s, d) => s + d[k], 0),
+        k,
+      ).toBe(org.totals[k]);
+    expect(org.totals).toMatchObject({ tasksCreated: 2, tasksCompleted: 1 });
+    // The owner was given none of them.
+    const mine = (await analytics(owner, 'scope=me&range=7d')).body;
+    expect(mine.work).toMatchObject({ tasksDue: 0, tasksOpen: 0 });
+  });
+
   it('validates the range and time zone', async () => {
     expect((await analytics(owner, 'range=1y')).status).toBe(400);
     expect((await analytics(owner, 'tz=Mars/Base')).status).toBe(400);

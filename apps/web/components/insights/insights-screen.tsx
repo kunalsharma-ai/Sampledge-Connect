@@ -26,20 +26,20 @@ import {
   Waypoints,
 } from 'lucide-react';
 import {
-  HUB_DATA_SECTIONS,
   HUB_GROUPS,
-  HUB_SECTIONS,
-  HUB_SECTION_METRICS,
   INSIGHT_DEFINITIONS,
   RETENTION_CHOICES,
+  hubDataSections,
   hubMetric,
-  hubSection,
+  hubSections,
+  sideMetrics,
   type HubAccess,
   type HubDataSectionId,
   type HubMetricId,
   type HubMetricValue,
   type HubSectionData,
   type HubSectionId,
+  type HubSide,
   type InsightPolicy,
   type NetworkLinkStatus,
 } from '@sampledge/contracts';
@@ -87,17 +87,20 @@ const ICONS: Record<HubSectionId, React.ComponentType<{ className?: string }>> =
 const isData = (id: HubSectionId): id is HubDataSectionId => id !== 'goals' && id !== 'reports';
 
 /** Remembered for this tab, so a refresh comes back to the same place. */
-const PLACE = 'sampledge.insights.place';
+const placeKey = (side: HubSide) =>
+  side === 'work' ? 'sampledge.insights.place.work' : 'sampledge.insights.place';
 interface Place {
   section: HubSectionId;
   sel: InsightsSelection;
   compare: boolean;
 }
-function savedPlace(): Place {
+function savedPlace(side: HubSide): Place {
   const start: Place = { section: 'overview', sel: { period: 'last_30_days' }, compare: true };
   try {
-    const p = JSON.parse(sessionStorage.getItem(PLACE) ?? 'null') as Place | null;
-    return p && hubSection(p.section) && p.sel?.period ? { ...start, ...p } : start;
+    const p = JSON.parse(sessionStorage.getItem(placeKey(side)) ?? 'null') as Place | null;
+    return p && hubSections(side).some((s) => s.id === p.section) && p.sel?.period
+      ? { ...start, ...p }
+      : start;
   } catch {
     return start;
   }
@@ -106,30 +109,40 @@ function savedPlace(): Place {
 /**
  * Analytics & Insights: a person's own activity in SampConnect, in sections, for any period,
  * compared with the one before. Every number comes from recorded activity (docs/insights.md).
- * A work account sees its chats, calls, tasks and streaks here, and the social figures of the
- * SampConnect Network profile it is linked to.
+ *
+ * Each side of the Work | Connect switch has its own: `work` counts the workspace account only
+ * (chats, calls, meetings, tasks, approvals), `social` the personal account only (followers,
+ * posts, stories, streaks and personal chats). Neither shows the other's figures.
  */
-export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
-  const [{ section, sel, compare }, setPlace] = React.useState(savedPlace);
+export function InsightsScreen({
+  side = 'social',
+  workSpace = false,
+}: {
+  side?: HubSide;
+  workSpace?: boolean;
+}) {
+  const work = side === 'work';
+  const sections = React.useMemo(() => hubSections(side), [side]);
+  const [{ section, sel, compare }, setPlace] = React.useState(() => savedPlace(side));
   const move = React.useCallback((p: Partial<Place>) => setPlace((x) => ({ ...x, ...p })), []);
   React.useEffect(() => {
     try {
-      sessionStorage.setItem(PLACE, JSON.stringify({ section, sel, compare }));
+      sessionStorage.setItem(placeKey(side), JSON.stringify({ section, sel, compare }));
     } catch {
       // private window: only the memory of the place is lost
     }
-  }, [section, sel, compare]);
+  }, [side, section, sel, compare]);
   const [from, setFrom] = React.useState<HubDataSectionId>('overview');
   const [help, setHelp] = React.useState(false);
   const [rules, setRules] = React.useState(false);
   const [metric, setMetric] = React.useState<{ id: HubMetricId; v: HubMetricValue } | null>(null);
-  const access = useHubAccess();
+  const access = useHubAccess(side);
   const { online } = useNetwork();
   const { toast } = useToast();
   const top = React.useRef<HTMLElement>(null);
 
   const dataId = isData(section) ? section : null;
-  const { data: fresh, loading, recount } = useHubSection(dataId, sel);
+  const { data: fresh, loading, recount } = useHubSection(dataId, sel, side);
   // A new period keeps the last figures on screen, dimmed, until its own arrive.
   const [last, setLast] = React.useState<HubSectionData | null>(null);
   React.useEffect(() => {
@@ -150,6 +163,7 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
     () =>
       data
         ? {
+            side,
             range: data.range,
             compare,
             go,
@@ -157,24 +171,31 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
             openMetric: (id: HubMetricId, v: HubMetricValue) => setMetric({ id, v }),
           }
         : null,
-    [data, compare, go, move],
+    [data, side, compare, go, move],
   );
-  const info = hubSection(section)!;
+  const info = sections.find((s) => s.id === section)!;
 
   return (
     <main
       ref={top}
       className="flex min-w-0 flex-1 flex-col overflow-y-auto pb-16 md:pb-0"
-      data-testid="insights-screen"
+      data-testid={work ? 'work-insights-screen' : 'insights-screen'}
     >
       <header className="sc-screen-header sticky top-0 z-20 shrink-0 border-b border-border bg-surface/80 backdrop-blur-xl">
         <div className="mx-auto w-full max-w-[1440px] space-y-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <SectionIcon section="insights" icon={BarChart3} size={40} interactive />
+            <SectionIcon
+              section={work ? 'analytics' : 'insights'}
+              icon={work ? ListChecks : BarChart3}
+              size={40}
+              interactive
+            />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h1 className="truncate font-display text-h3 text-text">Analytics & Insights</h1>
-                <FeatureHelp id="insights" />
+                <h1 className="truncate font-display text-h3 text-text">
+                  {work ? 'My work insights' : 'Analytics & Insights'}
+                </h1>
+                <FeatureHelp id={work ? 'analytics' : 'insights'} />
               </div>
               <p className="truncate text-meta text-text-subtle">
                 {data && isData(section)
@@ -187,7 +208,7 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
                 <CloudOff className="size-3.5" aria-hidden /> Offline
               </Badge>
             ) : null}
-            {access.data?.canEditPolicy ? (
+            {work && access.data?.canEditPolicy ? (
               <Button
                 variant="ghost"
                 size="icon"
@@ -261,13 +282,13 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
             aria-label="Sections"
             className="-mb-1 flex gap-1.5 overflow-x-auto pb-1 xl:hidden scroll-fade-x"
           >
-            {HUB_SECTIONS.map((s) => {
-              const Icon = ICONS[s.id];
+            {sections.map((s) => {
+              const Icon = ICONS[s.id as HubSectionId];
               return (
                 <button
                   key={s.id}
                   aria-current={s.id === section ? 'page' : undefined}
-                  onClick={() => go(s.id)}
+                  onClick={() => go(s.id as HubSectionId)}
                   className={cn(
                     'flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-meta transition',
                     s.id === section
@@ -288,30 +309,32 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
           aria-label="Sections"
           className="sticky top-36 hidden max-h-[calc(100vh-13rem)] w-52 shrink-0 space-y-4 overflow-y-auto xl:block"
         >
-          {HUB_GROUPS.map((g) => (
+          {HUB_GROUPS.filter((g) => sections.some((s) => s.group === g.id)).map((g) => (
             <div key={g.id}>
               <p className="mb-1 px-3 text-meta text-text-subtle">{g.label}</p>
-              {HUB_SECTIONS.filter((s) => s.group === g.id).map((s) => {
-                const Icon = ICONS[s.id];
-                const on = s.id === section;
-                return (
-                  <button
-                    key={s.id}
-                    aria-current={on ? 'page' : undefined}
-                    data-testid={`insights-nav-${s.id}`}
-                    onClick={() => go(s.id)}
-                    className={cn(
-                      'flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-label transition',
-                      on
-                        ? 'bg-accent-soft text-accent'
-                        : 'text-text-muted hover:bg-surface-raised hover:text-text',
-                    )}
-                  >
-                    <Icon className="size-4 shrink-0" />
-                    <span className="truncate">{s.label}</span>
-                  </button>
-                );
-              })}
+              {sections
+                .filter((s) => s.group === g.id)
+                .map((s) => {
+                  const Icon = ICONS[s.id as HubSectionId];
+                  const on = s.id === section;
+                  return (
+                    <button
+                      key={s.id}
+                      aria-current={on ? 'page' : undefined}
+                      data-testid={`insights-nav-${s.id}`}
+                      onClick={() => go(s.id as HubSectionId)}
+                      className={cn(
+                        'flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-label transition',
+                        on
+                          ? 'bg-accent-soft text-accent'
+                          : 'text-text-muted hover:bg-surface-raised hover:text-text',
+                      )}
+                    >
+                      <Icon className="size-4 shrink-0" />
+                      <span className="truncate">{s.label}</span>
+                    </button>
+                  );
+                })}
             </div>
           ))}
         </nav>
@@ -322,9 +345,19 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
             <p className="text-label text-text-muted">{info.blurb}</p>
           </div>
           {section === 'goals' ? (
-            <GoalsSection linked={access.data?.social !== 'not_linked'} online={online} />
+            <GoalsSection
+              side={side}
+              linked={access.data?.social !== 'not_linked'}
+              online={online}
+            />
           ) : section === 'reports' ? (
-            <ReportsSection access={access.data} sel={sel} first={from} online={online} />
+            <ReportsSection
+              side={side}
+              access={access.data}
+              sel={sel}
+              first={from}
+              online={online}
+            />
           ) : nav && data ? (
             <HubContext.Provider value={nav}>
               <div
@@ -366,7 +399,7 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
         </div>
       </div>
 
-      <HowWeCount open={help} section={section} onClose={() => setHelp(false)} />
+      <HowWeCount side={side} open={help} section={section} onClose={() => setHelp(false)} />
       {rules && access.data?.policy ? (
         <RulesDialog policy={access.data.policy} onClose={() => setRules(false)} />
       ) : null}
@@ -412,7 +445,7 @@ function JoinCard({ workSpace }: { workSpace: boolean }) {
         </h2>
         <p className="text-meta text-text-muted">
           {allowed
-            ? 'They belong to a SampConnect Network profile. Join, and they show here and in your personal space. Your chats, calls and streaks are already counted.'
+            ? 'They belong to a SampConnect Network profile. Join, and they show here. Your work figures are in Work Analytics.'
             : (link.data?.reason ?? 'SampConnect Network is turned off for your organization.')}
         </p>
         {error ? <p className="mt-1 text-meta text-danger">{error}</p> : null}
@@ -441,10 +474,12 @@ function JoinCard({ workSpace }: { workSpace: boolean }) {
 }
 
 function HowWeCount({
+  side,
   open,
   section,
   onClose,
 }: {
+  side: HubSide;
   open: boolean;
   section: HubSectionId;
   onClose: () => void;
@@ -453,7 +488,7 @@ function HowWeCount({
   React.useEffect(() => {
     if (open) setPicked(isData(section) ? section : 'overview');
   }, [open, section]);
-  const ids = HUB_SECTION_METRICS[picked];
+  const ids = sideMetrics(picked, side);
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
@@ -466,11 +501,13 @@ function HowWeCount({
           onChange={(e) => setPicked(e.target.value as HubDataSectionId)}
           className="mb-3 h-9 w-full rounded-md border border-border bg-surface-raised px-2 text-label text-text"
         >
-          {HUB_DATA_SECTIONS.map((id) => (
-            <option key={id} value={id}>
-              {hubSection(id)!.label}
-            </option>
-          ))}
+          {hubSections(side)
+            .filter((s) => hubDataSections(side).includes(s.id as HubDataSectionId))
+            .map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
         </select>
         <dl className="max-h-[55vh] space-y-3 overflow-y-auto pr-1">
           {ids.length
@@ -496,7 +533,7 @@ function HowWeCount({
 function RulesDialog({ policy, onClose }: { policy: InsightPolicy; onClose: () => void }) {
   const [p, setP] = React.useState(policy);
   const [busy, setBusy] = React.useState(false);
-  const act = useHubAction();
+  const act = useHubAction('work');
   const { toast } = useToast();
   const select =
     'mt-1 h-10 w-full rounded-md border border-border bg-surface-raised px-3 text-label text-text';

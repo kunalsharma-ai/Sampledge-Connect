@@ -712,22 +712,23 @@ export const FEATURE_HELP = [
   },
   {
     id: 'analytics',
-    title: 'Analytics',
+    title: 'Work Analytics',
     category: 'discover',
     audience: 'everyone',
-    summary: 'See how and when your team communicates.',
-    what: 'Charts of message activity, busiest conversations and times, and response patterns, for you or the whole organization.',
+    summary: 'See how work is going: messages, calls, meetings, files, tasks and approvals.',
+    what: 'The Work side’s own section. Every figure with its change and its history, tasks finished on time, approvals, the busiest conversations and hours, for you or the whole organization. My work insights adds patterns, goals and reports about your own work.',
     why: 'Understand workload and plan better, for example by choosing the best time for announcements.',
     where: {
-      web: 'Analytics in the left navigation.',
-      mobile: 'Not on the phone app yet. Use the web app.',
+      web: 'Work > Work Analytics in the left navigation.',
+      mobile: 'Me > Work > Work Analytics.',
     },
     how: [
-      'Open Analytics and choose a date range.',
-      'Switch between your own view and the organization view (admins).',
-      'Select a conversation or person in the charts to open it.',
+      'Open Work Analytics and choose 7, 30 or 90 days.',
+      'Switch between Organization and Just me (owners and admins).',
+      'Select a card to see that figure day by day.',
+      'Open My work insights for your own goals, patterns and reports.',
     ],
-    related: ['inbox-dashboard'],
+    related: ['insights', 'inbox-dashboard'],
   },
 
   // ── SampConnect Network ───────────────────────────────────────────────────────────────────
@@ -755,12 +756,12 @@ export const FEATURE_HELP = [
     title: 'Analytics & Insights',
     category: 'network',
     audience: 'everyone',
-    summary: 'See how your content, chats, calls, streaks and goals are going, in one place.',
-    what: 'Your personal dashboard in 16 sections: overview, smart insights, posts, audience, content, engagement, stories, networking, messages, calls and meetings, groups, productivity, streaks, rewards, goals and reports. Every figure has its change, its history and how it is counted.',
+    summary: 'See how your posts, followers, stories, streaks and goals are going, in one place.',
+    what: 'Your personal and social dashboard: overview, smart insights, posts, audience, content, engagement, stories, networking, personal messages, calls, groups, streaks, rewards, goals and reports. Work is counted apart, in Work Analytics. Every figure has its change, its history and how it is counted.',
     why: 'Understand what works and where your time goes, without needing other apps. Every number comes from real activity in SampConnect, and no message is read to make one.',
     where: {
-      web: 'Analytics & Insights in the left navigation.',
-      mobile: 'More > Analytics & Insights.',
+      web: 'Connect > Insights in the left navigation.',
+      mobile: 'Me > Connect > Insights.',
     },
     how: [
       'Pick a section, then a period such as 30 days, or your own range.',
@@ -771,9 +772,8 @@ export const FEATURE_HELP = [
     tips: [
       'Visitors, viewers and callers are never named, and small groups of people are not shown.',
       'Group admins can open a report about their own group from the Groups section.',
-      'Workspace owners decide who can download reports and how long summaries are kept.',
     ],
-    related: ['network', 'status-updates', 'network-people'],
+    related: ['analytics', 'network', 'status-updates', 'network-people'],
   },
   {
     id: 'network-people',

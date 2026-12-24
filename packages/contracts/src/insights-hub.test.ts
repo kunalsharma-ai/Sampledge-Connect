@@ -9,7 +9,17 @@ import {
   goalProgress,
   hubChange,
   hubMetric,
+  hubDataSections,
+  hubSections,
+  metricOnSide,
+  reportSide,
+  goalSide,
   rollupSeries,
+  sideClusters,
+  sideMetrics,
+  sideStack,
+  sideTrends,
+  SIDE_LEAD,
 } from './insights-hub.js';
 
 describe('Insights hub catalogue', () => {
@@ -65,6 +75,45 @@ describe('Insights hub catalogue', () => {
     expect(goalProgress({ ...g, pausedAt: '2026-12-03' }, 9, '2026-12-05').status).toBe('paused');
     expect(
       GoalInputSchema.safeParse({ ...g, metric: 'responseTime', pausedAt: undefined }).success,
+    ).toBe(false);
+  });
+
+  it('keeps work figures out of Connect and social figures out of Work', () => {
+    const shown = (side: 'work' | 'social') => [
+      ...SIDE_LEAD[side],
+      ...sideClusters(side).flatMap((c) => c.ids),
+      ...hubDataSections(side).flatMap((id) => [
+        ...sideMetrics(id, side),
+        ...sideTrends(id, side),
+        ...(sideStack(id, side)?.metrics ?? []),
+      ]),
+    ];
+    const work = new Set<string>(shown('work'));
+    const social = new Set<string>(shown('social'));
+    for (const id of ['followers', 'postsPublished', 'storyViews', 'streakCurrent', 'pointsTotal'])
+      expect(work.has(id), id).toBe(false);
+    for (const id of ['tasksCompleted', 'approvalsDecided', 'meetingsAttended', 'meetingSeconds'])
+      expect(social.has(id), id).toBe(false);
+    expect(work.has('tasksCompleted') && work.has('meetingsAttended')).toBe(true);
+    expect(social.has('followers') && social.has('streakCurrent')).toBe(true);
+    // Every link from an overview leads somewhere on the same side.
+    for (const side of ['work', 'social'] as const)
+      for (const c of sideClusters(side))
+        expect(hubSections(side).some((s) => s.id === c.section)).toBe(true);
+    // No figure is lost: each one has a side.
+    for (const id of Object.values(HUB_SECTION_METRICS).flat())
+      expect(metricOnSide(id, 'work') || metricOnSide(id, 'social'), id).toBe(true);
+  });
+
+  it('files older goals and reports under the side they are about', () => {
+    expect(goalSide({ metric: 'tasksCompleted' })).toBe('work');
+    expect(goalSide({ metric: 'followersGained' })).toBe('social');
+    expect(goalSide({ metric: 'messagesSent', side: 'social' })).toBe('social');
+    expect(reportSide({ sections: ['calls', 'productivity'] })).toBe('work');
+    expect(reportSide({ sections: ['calls', 'audience'] })).toBe('social');
+    const g = { target: 5, startDay: '2026-12-01', endDay: '2026-12-10' };
+    expect(
+      GoalInputSchema.safeParse({ ...g, metric: 'tasksCompleted', side: 'social' }).success,
     ).toBe(false);
   });
 });

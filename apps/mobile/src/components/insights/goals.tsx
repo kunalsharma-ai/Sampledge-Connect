@@ -1,5 +1,6 @@
 import {
   GOAL_METRICS,
+  metricOnSide,
   MAX_GOALS,
   addDays,
   goalTitle,
@@ -8,6 +9,7 @@ import {
   type GoalInput,
   type GoalStatus,
   type HubMetricId,
+  type HubSide,
   type InsightGoal,
 } from '@sampledge/contracts';
 import { useState } from 'react';
@@ -36,10 +38,10 @@ const LABEL: Record<GoalStatus, string> = {
 const ORDER: GoalStatus[] = ['active', 'upcoming', 'paused', 'achieved', 'missed'];
 const SOCIAL = new Set(['social', 'audience', 'content', 'engagement', 'stories', 'networking']);
 
-export function GoalsSection({ linked }: { linked: boolean }) {
+export function GoalsSection({ side, linked }: { side: HubSide; linked: boolean }) {
   const { engine } = useWorkspace();
   const tz = `?tz=${encodeURIComponent(localZone())}`;
-  const { data, loading, reload } = useHubNet<{ items: InsightGoal[] }>(`goals${tz}`);
+  const { data, loading, reload } = useHubNet<{ items: InsightGoal[] }>(`goals${tz}&side=${side}`);
   const [edit, setEdit] = useState<InsightGoal | 'new' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +114,7 @@ export function GoalsSection({ linked }: { linked: boolean }) {
       {edit ? (
         <GoalForm
           goal={edit === 'new' ? null : edit}
+          side={side}
           linked={linked}
           busy={busy}
           error={error}
@@ -211,6 +214,7 @@ function GoalCard({
 
 function GoalForm({
   goal,
+  side,
   linked,
   busy,
   error,
@@ -218,6 +222,7 @@ function GoalForm({
   onSave,
 }: {
   goal: InsightGoal | null;
+  side: HubSide;
   linked: boolean;
   busy: boolean;
   error: string | null;
@@ -225,7 +230,10 @@ function GoalForm({
   onSave: (g: GoalInput) => Promise<void>;
 }) {
   const today = new Date().toLocaleDateString('en-CA');
-  const metrics = GOAL_METRICS.filter((m) => linked || !SOCIAL.has(hubMetric(m).section));
+  const metrics = GOAL_METRICS.filter(
+    (m) =>
+      metricOnSide(m, side) && (side === 'work' || linked || !SOCIAL.has(hubMetric(m).section)),
+  );
   const [metric, setMetric] = useState<HubMetricId>(goal?.metric ?? metrics[0]!);
   const [target, setTarget] = useState(String(goal?.target ?? 10));
   const [startDay, setStart] = useState(goal?.startDay ?? today);
@@ -298,7 +306,9 @@ function GoalForm({
         title={goal ? 'Save' : 'Set goal'}
         busy={busy}
         disabled={bad}
-        onPress={() => void onSave({ metric, target: n, startDay, endDay, title: title.trim() })}
+        onPress={() =>
+          void onSave({ metric, target: n, startDay, endDay, title: title.trim(), side })
+        }
       />
     </Sheet>
   );

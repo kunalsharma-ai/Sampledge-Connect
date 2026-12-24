@@ -1,6 +1,8 @@
-# Analytics
+# Work Analytics
 
-The Analytics module shows how SampConnect is used over the last 7, 30 or 90 days.
+Work Analytics shows how work is going over the last 7, 30 or 90 days. It is its own section on the
+**Work** side only (Kunal, 2026-12-24), on the web and the phone, with **My work insights** beside
+it. Personal and social activity is in Connect → Insights (docs/insights.md).
 
 - **Who sees what:** owners and admins switch between **Organization** and **Just me**.
   Everyone else sees their own activity only. `GET /v1/analytics?scope=org` returns 403 for
@@ -15,7 +17,10 @@ The Analytics module shows how SampConnect is used over the last 7, 30 or 90 day
     decision.
   - Each tile compares with the period before.
 - **Charts:**
-  - Messages per day, with a hover tooltip and a table view.
+  - Highlights: busiest day, peak hour, busiest place and active days, only when there are any.
+  - Any figure per day: select its card. The web also has a table with every figure per day.
+  - Tasks created against completed, the share finished on time, and what is open and overdue now.
+  - Approvals: approved, rejected and still waiting.
   - A weekday × hour heatmap in your time zone.
   - Share by channels, groups and direct messages.
   - Busiest conversations and most active people (organization view only).

@@ -3,7 +3,8 @@ import * as React from 'react';
 import { CalendarClock, Pause, Pencil, Play, Plus, Target, Trash2 } from 'lucide-react';
 import {
   GOAL_METRICS,
-  HUB_SECTIONS,
+  hubSections,
+  metricOnSide,
   MAX_GOALS,
   addDays,
   goalTitle,
@@ -12,6 +13,7 @@ import {
   type GoalInput,
   type GoalStatus,
   type HubMetricId,
+  type HubSide,
   type InsightGoal,
 } from '@sampledge/contracts';
 import { Badge, Button, Card, Dialog, DialogContent, Skeleton, cn, useToast } from '@sampledge/ui';
@@ -35,11 +37,19 @@ const ORDER: GoalStatus[] = ['active', 'upcoming', 'paused', 'achieved', 'missed
 const input =
   'h-10 w-full rounded-md border border-border bg-surface-raised px-3 text-label text-text outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
-export function GoalsSection({ linked, online }: { linked: boolean; online: boolean }) {
-  const { data, loading } = useGoals();
+export function GoalsSection({
+  side,
+  linked,
+  online,
+}: {
+  side: HubSide;
+  linked: boolean;
+  online: boolean;
+}) {
+  const { data, loading } = useGoals(side);
   const [edit, setEdit] = React.useState<InsightGoal | 'new' | null>(null);
   const [remove, setRemove] = React.useState<InsightGoal | null>(null);
-  const act = useHubAction();
+  const act = useHubAction(side);
   const { toast } = useToast();
   const [busy, setBusy] = React.useState<string | null>(null);
   const run = async (id: string, fn: () => Promise<unknown>) => {
@@ -114,6 +124,7 @@ export function GoalsSection({ linked, online }: { linked: boolean; online: bool
       )}
       {edit ? (
         <GoalForm
+          side={side}
           goal={edit === 'new' ? null : edit}
           linked={linked}
           onClose={() => setEdit(null)}
@@ -259,7 +270,9 @@ function GoalForm({
   busy,
   onClose,
   onSave,
+  side,
 }: {
+  side: HubSide;
   goal: InsightGoal | null;
   linked: boolean;
   busy: boolean;
@@ -267,7 +280,10 @@ function GoalForm({
   onSave: (g: GoalInput) => Promise<void>;
 }) {
   const today = new Date().toLocaleDateString('en-CA');
-  const metrics = GOAL_METRICS.filter((m) => linked || !SOCIAL.has(hubMetric(m).section));
+  const metrics = GOAL_METRICS.filter(
+    (m) =>
+      metricOnSide(m, side) && (side === 'work' || linked || !SOCIAL.has(hubMetric(m).section)),
+  );
   const [metric, setMetric] = React.useState<HubMetricId>(goal?.metric ?? metrics[0]!);
   const [target, setTarget] = React.useState(String(goal?.target ?? 10));
   const [startDay, setStart] = React.useState(goal?.startDay ?? today);
@@ -291,7 +307,7 @@ function GoalForm({
           data-testid="goal-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!bad) void onSave({ metric, target: n, startDay, endDay, title });
+            if (!bad) void onSave({ metric, target: n, startDay, endDay, title, side });
           }}
         >
           <label className="block space-y-1">
@@ -301,7 +317,7 @@ function GoalForm({
               value={metric}
               onChange={(e) => setMetric(e.target.value as HubMetricId)}
             >
-              {HUB_SECTIONS.map((s) => {
+              {hubSections(side).map((s) => {
                 const list = metrics.filter((m) => hubMetric(m).section === s.id);
                 return list.length ? (
                   <optgroup key={s.id} label={s.label}>

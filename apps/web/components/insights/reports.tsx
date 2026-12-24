@@ -12,8 +12,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  HUB_DATA_SECTIONS,
-  HUB_SECTION_METRICS,
+  hubDataSections,
+  hubSections,
+  metricOnSide,
+  sideMetrics,
   MAX_SAVED_REPORTS,
   hubChange,
   hubMetric,
@@ -22,6 +24,7 @@ import {
   type HubAccess,
   type HubDataSectionId,
   type HubMetricId,
+  type HubSide,
   type ReportConfig,
   type ReportFormat,
   type ReportPreview,
@@ -49,11 +52,13 @@ const input =
   'h-10 w-full rounded-md border border-border bg-surface-raised px-3 text-label text-text outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 export function ReportsSection({
+  side,
   access,
   sel,
   first,
   online,
 }: {
+  side: HubSide;
   access: HubAccess | undefined;
   sel: InsightsSelection;
   /** The section the person came from. */
@@ -68,12 +73,15 @@ export function ReportsSection({
   const [loaded, setLoaded] = React.useState<SavedReport | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [preview, setPreview] = React.useState<ReportPreview | null>(null);
-  const saved = useSavedReports();
-  const act = useHubAction();
-  const make = useReportRun();
+  const saved = useSavedReports(side);
+  const act = useHubAction(side);
+  const make = useReportRun(side);
   const { toast } = useToast();
 
+  const every = hubDataSections(side);
+  const labelOf = (id: HubDataSectionId) => hubSections(side).find((s) => s.id === id)!.label;
   const config: ReportConfig = {
+    side,
     period: period.period,
     ...(period.period === 'custom' ? { from: period.from, to: period.to } : {}),
     tz: localZone(),
@@ -84,8 +92,12 @@ export function ReportsSection({
   };
   const name =
     title.trim() ||
-    (sections.length === 1 ? hubSection(sections[0]!)!.label : 'Analytics & Insights');
-  const available = [...new Set(sections.flatMap((s) => [...HUB_SECTION_METRICS[s]]))];
+    (sections.length === 1
+      ? labelOf(sections[0]!)
+      : side === 'work'
+        ? 'My work insights'
+        : 'Analytics & Insights');
+  const available = [...new Set(sections.flatMap((s) => [...sideMetrics(s, side)]))];
   const blocked = !online || !access?.canExport || !sections.length;
   // Any change makes the shown preview out of date.
   const changed =
@@ -125,8 +137,8 @@ export function ReportsSection({
   const load = (r: SavedReport) => {
     setLoaded(r);
     setTitle(r.name);
-    setSections(r.config.sections);
-    setMetrics(r.config.metrics);
+    setSections(r.config.sections.filter((id) => every.includes(id)));
+    setMetrics(r.config.metrics.filter((id) => metricOnSide(id, side)));
     setPeriod({ period: r.config.period, from: r.config.from, to: r.config.to });
     setCompare(r.config.compare);
     setPreview(null);
@@ -166,33 +178,29 @@ export function ReportsSection({
                   type="button"
                   className="text-meta text-accent hover:underline"
                   onClick={() => {
-                    changed(setSections)(
-                      sections.length === HUB_DATA_SECTIONS.length
-                        ? [first]
-                        : [...HUB_DATA_SECTIONS],
-                    );
+                    changed(setSections)(sections.length === every.length ? [first] : every);
                     setMetrics([]);
                   }}
                 >
-                  {sections.length === HUB_DATA_SECTIONS.length ? 'Only one' : 'Everything'}
+                  {sections.length === every.length ? 'Only one' : 'Everything'}
                 </button>
               </legend>
               <div className="flex flex-wrap gap-2">
-                {HUB_DATA_SECTIONS.map((id) => (
+                {every.map((id) => (
                   <Choice
                     key={id}
                     on={sections.includes(id)}
                     onClick={() => {
                       const next = sections.includes(id)
                         ? sections.filter((x) => x !== id)
-                        : HUB_DATA_SECTIONS.filter((x) => x === id || sections.includes(x));
+                        : every.filter((x) => x === id || sections.includes(x));
                       changed(setSections)(next);
                       setMetrics((m) =>
-                        m.filter((x) => next.some((s) => HUB_SECTION_METRICS[s].includes(x))),
+                        m.filter((x) => next.some((s) => sideMetrics(s, side).includes(x))),
                       );
                     }}
                   >
-                    {hubSection(id)!.label}
+                    {labelOf(id)}
                   </Choice>
                 ))}
               </div>
