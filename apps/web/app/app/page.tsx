@@ -8,6 +8,7 @@ import { SeasonLayer } from '@/components/seasons/season-layer';
 import { Account } from '@/components/workspace/account';
 import { SideTransitionLayer } from '@/components/workspace/side-transition';
 import { TwoStepGate } from '@/components/workspace/two-step-gate';
+import { PlanExpiryGate } from '@/components/workspace/plan-expiry-gate';
 import { useAuth } from '@/lib/auth';
 import { browserSessionEnded } from '@/lib/remember-me';
 import { clearReturnTo, rememberReturnTo } from '@/lib/section-url';
@@ -48,6 +49,8 @@ export default function AppPage() {
         </div>
       ) : null}
       <TwoStepGate />
+      {/* The organization's plan ending (docs/plan-expiry.md): reminders, expired card, welcome back. */}
+      <PlanExpiryGate />
       <WelcomeGreeting />
       {/* Occasion themes (docs/occasion-themes.md): decoration over the whole app, once. */}
       <SeasonLayer />

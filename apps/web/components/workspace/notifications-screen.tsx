@@ -167,6 +167,8 @@ export const NOTIFICATION_KIND: Record<
   knowledge_comment: { icon: LibraryBig, verb: 'commented on' },
   // Sign-in protection (docs/sign-in.md): opens Settings › Sign-in and security.
   security_sign_in: { icon: ShieldAlert, verb: 'signed in on a new device' },
+  // Plan expiry (docs/plan-expiry.md): the preview says which stage.
+  plan_expiry: { icon: CalendarClock, verb: '· your plan' },
   // Vault (docs/vault.md)
   storage_alert: { icon: HardDrive, verb: '· your storage is filling up' },
   vault_backup: { icon: Archive, verb: '· time to back up your Vault' },

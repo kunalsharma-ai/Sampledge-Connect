@@ -27,6 +27,17 @@ Migration 152. Docs: email.md (super-admin.md is now console-admin.md). Tests: a
 Decisions: "Connected" only after a real email was accepted; the link is shown only if email failed.
 Pending: bounce feed; join with the hierarchy branch (call invitations.create after addPerson).
 
+# Progress: Plan expiry (branch claude/project-thread-wlufq3)
+
+Done: contracts plan-expiry.ts (rules, stages, planExpiryOf, what stays open), api/src/plan-expiry
+(service, controller, 5-minute sweep), lock checked in AuthGuard + message:send, migration 151, partner
+`PUT /v1/partner/orgs/{id}/plan`, web PlanExpiryGate (reminder, expired, read-only bar, Welcome back),
+Console tab Plan expiry. Docs: docs/plan-expiry.md. Tests: api/test/plan-expiry.test.ts,
+contracts plan-expiry.test.ts. Screens: /mnt/project-files/sampconnect/plan-expiry/.
+Decisions: only hand-assigned plans with an end date and SampForce dates lock (not Stripe, trials);
+default read only after 7 grace days; support chats (partner support or a chat with a guest) stay open.
+Pending: SampForce side sending plan dates; Expo expired card; real-phone check.
+
 # Progress: Analytics & Insights redesign (branch claude/project-thread-obe4qd)
 
 Done: hub API (/v1/network/insights/hub), 16 sections on web and phone, daily summaries
