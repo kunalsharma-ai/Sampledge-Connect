@@ -124,7 +124,11 @@ export const WORKPLACE_FEATURE_KEYS: Record<
 };
 
 /** How a session opened from a partner behaves: `workplace` (only the organization) or `full` (the whole app). */
-export const LAUNCH_MODES = ['workplace', 'full'] as const;
+/**
+ * `communication`: a workplace session whose screens are only communication: messages, groups, calls, contacts,
+ * meetings and their settings (SampForce, docs/sampforce-partner.md → Communication only).
+ */
+export const LAUNCH_MODES = ['workplace', 'communication', 'full'] as const;
 export type LaunchMode = (typeof LAUNCH_MODES)[number];
 
 /**

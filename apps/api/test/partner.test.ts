@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
   ApplicationsAdmin,
@@ -145,6 +147,46 @@ describe('organizations and people', () => {
       },
     );
     expect(r.body.results[0]).toMatchObject({ outcome: 'linked', userId: org.ownerUserId });
+  });
+
+  it('links an account someone made themselves only once its email is verified', async () => {
+    const c = await MongoClient.connect(h.mongoUrl);
+    const users = c.db(h.dbName).collection('users');
+    const now = new Date();
+    // An account in the organization with a password its maker chose and an address never proved.
+    await users.insertOne({
+      _id: randomUUID(),
+      tenantId: org.tenantId,
+      email: 'selfmade@frequent.test',
+      passwordHash: 'x',
+      displayName: 'Self Made',
+      title: null,
+      status: 'active',
+      createdAt: now,
+    } as never);
+    const person = {
+      externalUserId: 'sf-selfmade',
+      email: 'selfmade@frequent.test',
+      name: 'Self Made',
+    };
+    const first = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      { people: [person] },
+    );
+    expect(first.body.results[0]).toMatchObject({ outcome: 'failed', userId: null });
+    expect(first.body.results[0]!.error).toMatch(/not verified/);
+    await users.updateOne(
+      { tenantId: org.tenantId, email: 'selfmade@frequent.test' },
+      { $set: { emailVerifiedAt: now } },
+    );
+    const second = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      { people: [person] },
+    );
+    expect(second.body.results[0]!.outcome).toBe('linked');
+    await c.close();
   });
 
   it('changes names, titles and roles, and deactivating ends their sessions', async () => {
@@ -365,6 +407,32 @@ describe('launch', () => {
       body: { code: t.code, device: device() },
     });
     expect(twice.status).toBe(401);
+  });
+
+  it('opens a communication-only session (organization only, no Network, games or social) when SampForce asks', async () => {
+    const r = await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({
+        user: { externalUserId: people[5]!.externalUserId },
+        view: 'embed',
+        mode: 'communication',
+      }),
+    });
+    expect(r.status).toBe(201);
+    const t = (await r.json()) as LaunchTicket;
+    expect(t.url).toMatch(/[#&]mode=communication(&|$)/);
+    const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+      body: { code: t.code, device: device() },
+    });
+    expect(s.status).toBe(200);
+    const token = s.body.accessToken;
+    expect((await api(h, 'GET', '/v1/conversations', { token })).status).toBe(200);
+    for (const path of ['/v1/network/link', '/v1/games/teams', '/v1/streaks/me'])
+      expect((await api(h, 'GET', path, { token })).status, path).toBe(403);
   });
 
   it('opens on Calendar & Meetings when SampForce asks for that section, and only on sections it may ask for', async () => {

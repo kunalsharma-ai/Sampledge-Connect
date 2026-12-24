@@ -709,6 +709,15 @@ export class PartnerService {
       // Someone already in this organization with that email: link them (no second account).
       user = await t.users.findOne({ email: person.email });
       if (user) {
+        // Matching email is not proof of ownership (an organization joined through "Link existing
+        // organization" can hold accounts people made themselves). Link only an address proved to
+        // belong to that account; otherwise the person proves it once with Forgot password (which
+        // verifies the address) and the next sync links them.
+        if (!(await this.emailProved(user)))
+          throw new AppError(
+            'CONFLICT',
+            'A SampConnect account with this email exists but the email is not verified yet. Ask the person to verify it in SampConnect (Forgot password), then sync again.',
+          );
         // SampCrew's support guest needs its own account; SampForce's Console guest who is already a member stays one.
         if (
           guest &&
@@ -748,6 +757,29 @@ export class PartnerService {
 
     const r = await this.applyChanges(tenantId, product, user._id, person);
     return done(r, user._id);
+  }
+
+  /**
+   * True when the account's email is proved to be its owner's: opened a link we emailed, signed in
+   * with a provider that vouched for the address, or was made without a password anyone chose
+   * (by this or another partner, or an admin invitation not yet taken).
+   */
+  private async emailProved(user: {
+    _id: string;
+    email: string;
+    emailVerifiedAt?: Date | null;
+    passwordUnset?: boolean;
+  }): Promise<boolean> {
+    if (user.emailVerifiedAt) return true;
+    const email = user.email.toLowerCase();
+    const vouched = await this.db.socialIdentities
+      .find({ userId: user._id, emailVerified: true })
+      .toArray();
+    if (vouched.some((v) => v.email?.toLowerCase() === email)) return true;
+    // Made by a partner (no one knows its password): no person could have claimed the address.
+    if (user.passwordUnset && !(await this.db.socialIdentities.findOne({ userId: user._id })))
+      return true;
+    return false;
   }
 
   private async createPerson(

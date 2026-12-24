@@ -322,7 +322,9 @@ export class LaunchController {
       deviceName:
         req.deviceName ??
         (req.view === 'embed' ? `${moduleName(p.module)} (inside the app)` : moduleName(p.module)),
-      ...(mode === 'workplace' ? { context: 'workplace' as const } : {}),
+      ...(mode === 'workplace' || mode === 'communication'
+        ? { context: 'workplace' as const }
+        : {}),
     };
     await this.redis.set(`launch:x:${code}`, JSON.stringify(pending), 'EX', LAUNCH_TTL_S);
     const web = (this.cfg.PUBLIC_WEB_URL ?? '').replace(/\/+$/, '');

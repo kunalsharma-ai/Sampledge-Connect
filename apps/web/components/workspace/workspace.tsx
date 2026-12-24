@@ -261,7 +261,12 @@ import {
 import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
 import { useUnreadDivider } from '@/lib/unread';
 import { embedCounts, embedded, useEmbedCircle, useEmbedUnread } from '@/lib/embed';
-import { isWorkplace, PERSONAL_MODULES } from '@/lib/workplace';
+import {
+  COMMUNICATION_MODULES,
+  isCommunicationOnly,
+  isWorkplace,
+  PERSONAL_MODULES,
+} from '@/lib/workplace';
 import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sampledge/contracts';
 import { useNotifications } from '@/lib/notifications';
 import { NavRail } from './nav-rail';
@@ -468,6 +473,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (s && theirs && (theirs === 'current' || theirs === (network ? 'network' : 'work')))
       return s as ModuleId;
     if (startPlace.chat && !s) return 'messages';
+    if (isCommunicationOnly()) return 'messages';
     // Work opens on Messages, Social on Home.
     if (getMenuSide() === 'work') return 'messages';
     if (getMenuSide() === 'business') return 'business-inbox';
@@ -509,6 +515,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const myEntitlements = useMyEntitlements({ skipUsage: true });
   // SampCrew's workplace view leaves the personal sections out (the server refuses their routes too).
   const workplace = isWorkplace();
+  // SampForce's communication-only view: chat, groups, calls, contacts, meetings and their settings.
+  const communicationOnly = isCommunicationOnly();
   // Admin switch: with threads off, existing threads stay readable but take no new replies.
   const threadsOn = featureUsable(myEntitlements, 'messaging.threads');
   const orgModules = React.useMemo(
@@ -519,13 +527,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
             (!m.platformOnly || !!platformRole) &&
             canSee(m) &&
             !(workplace && (PERSONAL_MODULES.has(m.id) || sideOf(m.id) === 'social')) &&
+            (!communicationOnly || COMMUNICATION_MODULES.has(m.id)) &&
             (!m.complianceOnly || !!complianceMe) &&
             (!m.business || business.modules.includes(m.business)) &&
             (m.id !== 'business-access' || business.enabled),
         ),
         myEntitlements,
       ),
-    [platformRole, canSee, complianceMe, business, myEntitlements, workplace],
+    [platformRole, canSee, complianceMe, business, myEntitlements, workplace, communicationOnly],
   );
   const networkModules = React.useMemo(
     () => applySections(NETWORK_MODULES, myEntitlements),
@@ -605,7 +614,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (!network && def?.ownerOnly && loadedAccess === undefined) return;
     if (!network && (def?.business || def?.id === 'business-access') && !business.loaded) return;
     replaceNextPlace.current = true;
-    setModule(network ? 'network-home' : 'home');
+    // The communication-only view has no MySpace: anything else falls back to Messages.
+    setModule(network ? 'network-home' : isCommunicationOnly() ? 'messages' : 'home');
   }, [module, navModules, network, platformRole, complianceMe, business.loaded, loadedAccess]);
   // The menu of the open side; tabs and the highlighted entry follow it (Files is a tab of
   // Teams & Channels in Work, its own entry in Social).
