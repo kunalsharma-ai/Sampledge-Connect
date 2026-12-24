@@ -90,7 +90,7 @@ export const HealthAlertSettingsSchema = z.object({
   email: z.boolean(),
   /** Also email when a problem is over. */
   emailWhenOver: z.boolean(),
-  /** Console admins who get the emails; null = every Super admin and Platform admin. */
+  /** Console admins who get the emails; null = every Console Admin and Console Admin. */
   recipients: z.array(z.string().max(64)).max(100).nullable(),
 });
 export type HealthAlertSettings = z.infer<typeof HealthAlertSettingsSchema>;

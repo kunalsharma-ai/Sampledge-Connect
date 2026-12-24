@@ -21,7 +21,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
 import { withSection } from '../../ui/section';
 import { useTenantRole } from '../../state/hooks';
-import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
+import { canAdmin, managesTeams, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
 
 /** Administration home for owners and admins: the organization at a glance. */
 function AdminScreen() {
@@ -64,19 +64,25 @@ function AdminScreen() {
     href: Href;
     hint?: string;
     needs?: TenantPermission[];
+    /** Also for admins of chosen teams. */
+    teams?: boolean;
   }[] = [
     {
-      label: 'Members',
+      label: 'Users',
       icon: 'people-outline',
       href: '/admin/members',
-      needs: ['members.manage', 'members.invite', 'admins.delegate'],
+      needs: ['members.manage', 'members.invite'],
+      teams: true,
     },
-    {
-      label: 'Super admins',
-      icon: 'shield-checkmark-outline',
-      href: '/admin/super-admins' as Href,
-      needs: ['admins.delegate', 'members.manage'],
-    },
+    ...(access?.orgRole === 'super_admin'
+      ? [
+          {
+            label: 'What each role can do',
+            icon: 'shield-checkmark-outline' as const,
+            href: '/admin/role-rules' as Href,
+          },
+        ]
+      : []),
     {
       label: 'Share features',
       icon: 'options-outline',
@@ -148,6 +154,35 @@ function AdminScreen() {
       : []),
   ];
 
+  const menu = (
+    <Glass>
+      {links
+        .filter(
+          (l) => !l.needs || canAdmin(access, role, l.needs) || (l.teams && managesTeams(access)),
+        )
+        .map((l, i) => (
+          <Pressable
+            key={l.label}
+            onPress={() => router.push(l.href)}
+            accessibilityRole="button"
+            style={[
+              styles.link,
+              i > 0 && {
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: c.border,
+              },
+            ]}
+          >
+            <Ionicons name={l.icon} size={20} color={c.accent} />
+            <Text variant="bodyStrong" style={{ flex: 1 }}>
+              {l.label}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
+          </Pressable>
+        ))}
+    </Glass>
+  );
+
   return (
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: 'Administration' }} />
@@ -155,7 +190,10 @@ function AdminScreen() {
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
         refreshControl={<RefreshControl refreshing={loading && !!o} onRefresh={load} />}
       >
-        {!o ? (
+        {!o && error && access ? (
+          // An admin without the reports still has their own areas.
+          menu
+        ) : !o ? (
           <View style={styles.center}>
             {error || blocked ? (
               <Text tone="muted" style={{ textAlign: 'center' }}>
@@ -223,32 +261,9 @@ function AdminScreen() {
                 text={`${o.integrations.connected} integration${o.integrations.connected === 1 ? '' : 's'} connected${o.integrations.failing ? `, ${o.integrations.failing} failing` : ''}`}
                 danger={o.integrations.failing > 0}
               />
-              <Row icon="person-outline" text={roleSummary(o.members.byRole)} />
+              <Row icon="person-outline" text={roleSummary(o.members.roles)} />
             </Glass>
-            <Glass>
-              {links
-                .filter((l) => !l.needs || canAdmin(access, role, l.needs))
-                .map((l, i) => (
-                  <Pressable
-                    key={l.label}
-                    onPress={() => router.push(l.href)}
-                    accessibilityRole="button"
-                    style={[
-                      styles.link,
-                      i > 0 && {
-                        borderTopWidth: StyleSheet.hairlineWidth,
-                        borderTopColor: c.border,
-                      },
-                    ]}
-                  >
-                    <Ionicons name={l.icon} size={20} color={c.accent} />
-                    <Text variant="bodyStrong" style={{ flex: 1 }}>
-                      {l.label}
-                    </Text>
-                    <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
-                  </Pressable>
-                ))}
-            </Glass>
+            {menu}
             {o.security.length ? (
               <View style={{ gap: space.sm }}>
                 <Text variant="overline" tone="subtle">

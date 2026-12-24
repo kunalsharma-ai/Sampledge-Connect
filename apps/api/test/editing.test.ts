@@ -10,7 +10,7 @@ import {
   type PlatformActivityPage,
   type SendMessageAck,
   type Session,
-  type TenantPermissionPolicy,
+  type RolePermissions,
 } from '@sampledge/contracts';
 import { TenantDb } from '../src/database/tenant-db.js';
 import { MessageLifecycleService } from '../src/messages/message-lifecycle.service.js';
@@ -185,20 +185,14 @@ describe('editing rules', () => {
 
   it('lets a super admin take editing away from a role', async () => {
     const tenantId = acme.session.tenant.tenantId;
-    const cur = await as<{ policy: TenantPermissionPolicy }>(
-      superAdmin,
-      'GET',
-      `/v1/platform/orgs/${tenantId}/permissions`,
-    );
-    const policy = {
-      ...cur.body.policy,
-      member: cur.body.policy.member.filter((p) => p !== 'messages.edit'),
+    const cur = await as<RolePermissions>(owner, 'GET', '/v1/admin/role-permissions');
+    const rules = {
+      admin: cur.body.admin,
+      member: cur.body.member.filter((p) => p !== 'messages.edit'),
     };
     const sock = await connect(h, ravi.accessToken);
     const live = nextEvent(sock, 'tenant:updated', (e) => e.area === 'messages');
-    expect(
-      (await as(superAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/permissions`, { policy })).status,
-    ).toBe(200);
+    expect((await as(owner, 'PUT', '/v1/admin/role-permissions', { rules })).status).toBe(200);
     await live;
     sock.disconnect();
     await new Promise((r) => setTimeout(r, 50));
@@ -212,7 +206,7 @@ describe('editing rules', () => {
     // The owner keeps it.
     const o = await send(owner, 'mine');
     expect((await edit(owner, o.messageId, 'mine, edited')).status).toBe(200);
-    await as(superAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/permissions`, { policy: null });
+    await as(owner, 'PUT', '/v1/admin/role-permissions', { rules: null });
   });
 
   it('keeps new permissions on for policies saved before they existed', async () => {

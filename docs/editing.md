@@ -15,7 +15,7 @@ back on the device and the reason is shown.
   first. Deleting a message also erases its history.
 - **Audit.** Each edit writes `message.edited` (who, which message, which version, when) to the
   organization's audit log. The text itself is never copied into the audit log. SampConnect
-  super admins see these entries in Super admin → Activity.
+  Console Admins see these entries in Console → Activity.
 
 ### Rules (Administration → Messages)
 
@@ -31,9 +31,9 @@ organization:
 Changes apply live (`tenant:updated` area `messages`). API: `GET /v1/message-editing`,
 `PUT /v1/admin/message-editing`, `GET /v1/messages/:id/edits`.
 
-### Super admin override
+### Console Admin override
 
-The super admin permission matrix has **Edit their own messages** (`messages.edit`) and **Set
+The Console Admin permission matrix has **Edit their own messages** (`messages.edit`) and **Set
 message editing rules** (`messages.manage`) under Conversations. Taking `messages.edit` away
 from a role stops that role editing in that organization, whatever its own switch says.
 Policies saved before these permissions existed keep the built-in grants (a saved policy now

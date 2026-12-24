@@ -42,7 +42,7 @@ const KEEP = [
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Super admin console → Content: the Content Studio rules for everyone on SampConnect Network
+ * Console → Content: the Content Studio rules for everyone on SampConnect Network
  * (docs/posts.md → Admin controls). Stored in the database and enforced by the API; open
  * studios pick up changes live.
  */
@@ -342,7 +342,7 @@ export function ContentPolicyTab({ me, online }: { me: PlatformMe; online: boole
         </motion.div>
       ) : (
         <p className="text-meta text-text-subtle">
-          Only super admins and moderators can change these.
+          Only Console Admins and moderators can change these.
         </p>
       )}
     </div>

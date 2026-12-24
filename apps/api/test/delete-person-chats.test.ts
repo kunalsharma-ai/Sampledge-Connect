@@ -137,7 +137,7 @@ describe('Delete chats without removing the account', () => {
   it('only the owner or a full super admin, never on themselves or the owner', async () => {
     await as(owner, 'POST', `/v1/admin/people/${sam.user.userId}/actions`, {
       action: 'set_role',
-      role: 'admin',
+      assign: { role: 'admin' },
     });
     const r = await as(sam, 'GET', `/v1/admin/people/${ravi.user.userId}/chats`);
     expect(r.status).toBe(403);

@@ -9,6 +9,7 @@ import { WorkspaceLimitsCard } from './workspace-limits';
 import { WorkspaceBusinessCard } from './business-card';
 import { WorkspaceStorageCard } from './storage-console';
 import {
+  ArchiveRestore,
   ArrowLeft,
   Ban,
   Building2,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   ORG_DELETION_GRACE_DAYS,
+  ORG_ROLE_INFO,
   PLATFORM_ORG_FILTERS,
   SUBSCRIPTION_STATUSES,
   formatMoney,
@@ -51,14 +53,16 @@ import {
 import { errorText, usePlatformApi, usePlatformChange, type PlatformApi } from './api';
 import { day, gb, when } from './console';
 import { CompanyLogo } from '../company-logo';
-import { ActivityTab, OrgPermissions } from './controls';
+import { ActivityTab } from './controls';
 import { UsersTab } from './directory';
 
 const FILTER_LABEL: Record<PlatformOrgFilter, string> = {
   all: 'All',
   active: 'Active',
   suspended: 'Suspended',
-  deleting: 'Being deleted',
+  locked: 'Locked down',
+  terminated: 'Terminated',
+  archived: 'Archived',
 };
 const SUB: Record<
   SubscriptionStatus,
@@ -74,6 +78,7 @@ const SUB: Record<
 export function StatusBadge({ org }: { org: PlatformOrg }) {
   if (org.deletionScheduledFor)
     return <Badge tone="danger">Erased {day(org.deletionScheduledFor)}</Badge>;
+  if (org.archive) return <Badge tone="neutral">Archived {day(org.archive.at)}</Badge>;
   return org.status === 'active' ? (
     <Badge tone="success">Active</Badge>
   ) : (
@@ -192,7 +197,7 @@ export function OrganizationsTab({
                 <th className="px-4 py-2.5 font-medium">Organization</th>
                 <th className="px-3 py-2.5 font-medium">Status</th>
                 <th className="px-3 py-2.5 font-medium">Plan</th>
-                <th className="px-3 py-2.5 text-right font-medium">Members</th>
+                <th className="px-3 py-2.5 text-right font-medium">Users</th>
                 <th className="px-3 py-2.5 text-right font-medium">Storage</th>
                 <th className="px-3 py-2.5 font-medium">Last active</th>
                 <th className="px-4 py-2.5 font-medium">Created</th>
@@ -230,6 +235,9 @@ export function OrganizationsTab({
                   </td>
                   <td className="px-3 py-3 text-right text-label tabular-nums text-text">
                     {o.members}
+                    {o.userCapacity !== null ? (
+                      <span className="text-text-subtle"> / {o.userCapacity}</span>
+                    ) : null}
                   </td>
                   <td className="px-3 py-3 text-right text-meta tabular-nums text-text-muted">
                     {gb(o.storageBytes)}
@@ -297,9 +305,11 @@ function OrgDetail({
   const [d, setD] = React.useState<PlatformOrgDetail | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [view, setView] = React.useState<
-    'summary' | 'members' | 'support' | 'activity' | 'permissions' | 'features'
+    'summary' | 'members' | 'support' | 'activity' | 'features'
   >('summary');
-  const [dialog, setDialog] = React.useState<null | 'rename' | 'suspend' | 'delete'>(null);
+  const [dialog, setDialog] = React.useState<null | 'rename' | 'suspend' | 'archive' | 'erase'>(
+    null,
+  );
   const load = React.useCallback(() => {
     api
       .org(id)
@@ -362,7 +372,7 @@ function OrgDetail({
               <Pencil /> Rename
             </Button>
           ) : null}
-          {manage && !o.deletionScheduledFor ? (
+          {manage && !o.archive ? (
             o.status === 'active' ? (
               <Button size="sm" variant="secondary" onClick={() => setDialog('suspend')}>
                 <Ban /> Suspend
@@ -376,17 +386,44 @@ function OrgDetail({
               </Button>
             )
           ) : null}
-          {canDelete ? (
+          {o.archive && manage ? (
+            <Button
+              size="sm"
+              data-testid="org-restore"
+              onClick={() =>
+                run(() => api.restore(id), `${o.name} is restored. Its people can sign in again`)
+              }
+            >
+              <ArchiveRestore /> Restore
+            </Button>
+          ) : null}
+          {manage && !o.archive ? (
+            <Button
+              size="sm"
+              variant="danger"
+              data-testid="org-delete"
+              onClick={() => setDialog('archive')}
+            >
+              <Trash2 /> Delete
+            </Button>
+          ) : null}
+          {o.archive && canDelete ? (
             o.deletionScheduledFor ? (
               <Button
                 size="sm"
-                onClick={() => run(() => api.cancelDeletion(id), 'Deletion cancelled')}
+                variant="secondary"
+                onClick={() =>
+                  run(
+                    () => api.cancelDeletion(id),
+                    'Permanent deletion cancelled. It stays archived',
+                  )
+                }
               >
-                <RotateCcw /> Cancel deletion
+                <RotateCcw /> Cancel permanent deletion
               </Button>
             ) : (
-              <Button size="sm" variant="danger" onClick={() => setDialog('delete')}>
-                <Trash2 /> Delete
+              <Button size="sm" variant="ghost" onClick={() => setDialog('erase')}>
+                <Trash2 /> Delete permanently
               </Button>
             )
           ) : null}
@@ -395,21 +432,33 @@ function OrgDetail({
 
       {d.client ? <ClientPanel client={d.client} tenantId={id} manage={manage} /> : null}
 
-      {o.status === 'suspended' && o.suspension ? (
-        <div className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-label font-normal text-text">
+      {o.archive ? (
+        <div
+          data-testid="org-archived-note"
+          className={cn(
+            'rounded-lg border px-4 py-3 text-label font-normal text-text',
+            o.deletionScheduledFor
+              ? 'border-danger/40 bg-danger/10'
+              : 'border-border bg-surface-raised',
+          )}
+        >
+          Archived {when(o.archive.at)} by {o.archive.byName}
+          {o.archive.reason ? <>: “{o.archive.reason}”</> : null}. Nobody in it can sign in. All
+          accounts, messages, files and billing history are kept.{' '}
           {o.deletionScheduledFor ? (
             <>
-              Everything in this organization will be erased on{' '}
-              <b>{when(o.deletionScheduledFor)}</b>. Nobody in it can sign in meanwhile. Cancel
-              before then to keep it.
+              Everything is erased for good on <b>{when(o.deletionScheduledFor)}</b> unless you
+              cancel or restore before then.
             </>
           ) : (
-            <>
-              Suspended {when(o.suspension.at)}
-              {o.suspension.byName ? ` by ${o.suspension.byName}` : ''}: “{o.suspension.reason}”.
-              Nobody in it can sign in until it’s reactivated.
-            </>
+            'Restore brings everything back as it was.'
           )}
+        </div>
+      ) : o.status === 'suspended' && o.suspension ? (
+        <div className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-label font-normal text-text">
+          Suspended {when(o.suspension.at)}
+          {o.suspension.byName ? ` by ${o.suspension.byName}` : ''}: “{o.suspension.reason}”. Nobody
+          in it can sign in until it’s reactivated.
         </div>
       ) : null}
 
@@ -417,34 +466,32 @@ function OrgDetail({
         role="tablist"
         className="flex w-fit gap-1 rounded-md border border-border bg-surface p-0.5"
       >
-        {(['summary', 'members', 'features', 'support', 'activity', 'permissions'] as const).map(
-          (v) =>
-            ((v === 'support' || v === 'members') && !platformCan(me.role, 'support.view')) ||
-            (v === 'activity' && !platformCan(me.role, 'activity.view')) ? null : (
-              <button
-                key={v}
-                role="tab"
-                aria-selected={view === v}
-                onClick={() => setView(v)}
-                className={cn(
-                  'h-8 rounded-sm px-3 text-label',
-                  view === v
-                    ? 'bg-surface-raised text-text shadow-sm'
-                    : 'text-text-muted hover:text-text',
-                )}
-              >
+        {(['summary', 'members', 'features', 'support', 'activity'] as const).map((v) =>
+          ((v === 'support' || v === 'members') && !platformCan(me.role, 'support.view')) ||
+          (v === 'activity' && !platformCan(me.role, 'activity.view')) ? null : (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={cn(
+                'h-8 rounded-sm px-3 text-label',
+                view === v
+                  ? 'bg-surface-raised text-text shadow-sm'
+                  : 'text-text-muted hover:text-text',
+              )}
+            >
+              {
                 {
-                  {
-                    summary: 'Summary',
-                    members: 'Owner & members',
-                    features: 'Features & limits',
-                    support: 'Support view',
-                    activity: 'Activity',
-                    permissions: 'Permissions',
-                  }[v]
-                }
-              </button>
-            ),
+                  summary: 'Summary',
+                  members: 'Users',
+                  features: 'Features & limits',
+                  support: 'Support view',
+                  activity: 'Activity',
+                }[v]
+              }
+            </button>
+          ),
         )}
       </div>
 
@@ -474,13 +521,11 @@ function OrgDetail({
         <SupportView id={id} api={api} canReset={platformCan(me.role, 'orgs.manage')} />
       ) : view === 'activity' ? (
         <ActivityTab me={me} online={online} tenantId={id} />
-      ) : view === 'permissions' ? (
-        <OrgPermissions id={id} me={me} online={online} />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat
-              label="Active members"
+              label="Active users"
               value={`${ov.members.active}`}
               note={`${ov.members.deactivated} deactivated`}
             />
@@ -508,7 +553,7 @@ function OrgDetail({
               onSaved={load}
             />
             <section className="rounded-xl border border-border bg-surface p-5">
-              <h3 className="text-label text-text">Owners and admins</h3>
+              <h3 className="text-label text-text">Super Admins and admins</h3>
               <ul className="mt-3 divide-y divide-border">
                 {d.admins.map((p) => (
                   <li key={p.userId} className="flex items-center gap-3 py-2.5">
@@ -516,7 +561,7 @@ function OrgDetail({
                       <span className="block truncate text-label text-text">{p.name}</span>
                       <span className="block truncate text-meta text-text-subtle">{p.email}</span>
                     </span>
-                    <Badge>{p.role === 'owner' ? 'Owner' : 'Admin'}</Badge>
+                    <Badge>{p.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[p.role].label}</Badge>
                     {p.twoStep ? (
                       <ShieldCheck className="size-4 text-success" aria-label="Two-step on" />
                     ) : null}
@@ -553,7 +598,7 @@ function OrgDetail({
             </section>
           ) : null}
           <section className="rounded-xl border border-border bg-surface p-5">
-            <h3 className="text-label text-text">What super admins did here</h3>
+            <h3 className="text-label text-text">What Console Admins did here</h3>
             {d.history.length ? (
               <ul className="mt-3 divide-y divide-border">
                 {d.history.map((h) => (
@@ -583,11 +628,23 @@ function OrgDetail({
         onClose={() => setDialog(null)}
         onSuspend={(r) => run(() => api.suspend(id, r), `${o.name} is suspended`)}
       />
-      <DeleteDialog
-        open={dialog === 'delete'}
+      <ArchiveDialog
+        open={dialog === 'archive'}
         org={o}
         onClose={() => setDialog(null)}
-        onDelete={(slug) => run(() => api.scheduleDeletion(id, slug), 'Deletion scheduled')}
+        onArchive={(r) =>
+          run(() => api.archive(id, r), `${o.name} is archived. Nothing was deleted`)
+        }
+      />
+      <EraseDialog
+        open={dialog === 'erase'}
+        org={o}
+        onClose={() => setDialog(null)}
+        onErase={async (slug, password) => {
+          await api.scheduleDeletion(id, slug, password);
+          toast({ title: `Erased for good in ${ORG_DELETION_GRACE_DAYS} days`, tone: 'success' });
+          load();
+        }}
       />
     </div>
   );
@@ -719,7 +776,11 @@ function PlanCard({
               ))}
             </select>
           </Field>
-          <Field label="Seats" htmlFor="pa-seats">
+          <Field
+            label="Paid seats"
+            htmlFor="pa-seats"
+            hint="For the invoice. Total users is set in Features & limits."
+          >
             <Input
               id="pa-seats"
               type="number"
@@ -829,7 +890,7 @@ function SupportView({ id, api, canReset }: { id: string; api: PlatformApi; canR
                   <span className="block text-label text-text">{m.name}</span>
                   <span className="text-text-subtle">{m.email}</span>
                 </td>
-                <td className="px-3 py-2 capitalize text-text">{m.role}</td>
+                <td className="px-3 py-2 text-text">{ORG_ROLE_INFO[m.role].label}</td>
                 <td className="px-3 py-2">
                   <Badge tone={m.status === 'active' ? 'success' : 'neutral'}>
                     {m.status === 'active' ? 'Active' : 'Deactivated'}
@@ -960,8 +1021,11 @@ function ClientPanel({
     ['Website', c.website],
     ['Tax ID', c.taxId],
     ['Address', c.address],
-    ['Owner', `${c.owner.name} · ${c.owner.email}${c.owner.title ? ` · ${c.owner.title}` : ''}`],
-    ['Owner phone', c.owner.phone],
+    [
+      'Super Admin',
+      `${c.owner.name} · ${c.owner.email}${c.owner.title ? ` · ${c.owner.title}` : ''}`,
+    ],
+    ['Super Admin phone', c.owner.phone],
     [
       'Billing contact',
       [c.billingContact.name, c.billingContact.email, c.billingContact.phone]
@@ -1113,25 +1177,26 @@ function SuspendDialog({
   );
 }
 
-function DeleteDialog({
+/** Delete on a client: it only ever archives. */
+function ArchiveDialog({
   open,
   org,
   onClose,
-  onDelete,
+  onArchive,
 }: {
   open: boolean;
   org: PlatformOrg;
   onClose: () => void;
-  onDelete: (slug: string) => Promise<void>;
+  onArchive: (reason: string) => Promise<void>;
 }) {
-  const [typed, setTyped] = React.useState('');
+  const [reason, setReason] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  React.useEffect(() => setTyped(''), [open]);
+  React.useEffect(() => setReason(''), [open]);
   return (
     <Dialog open={open} onOpenChange={(o) => (!o ? onClose() : undefined)}>
       <DialogContent
         title={`Delete ${org.name}?`}
-        description={`It’s suspended now and everything in it (people, messages, files, recordings, billing history) is erased in ${ORG_DELETION_GRACE_DAYS} days. You can cancel until then.`}
+        description="It moves to the archive. Everyone in it is signed out now and nobody can sign in. All accounts, records, files, subscription and history are kept, and you can restore it any time."
       >
         <form
           className="flex flex-col gap-4"
@@ -1139,8 +1204,78 @@ function DeleteDialog({
             e.preventDefault();
             setBusy(true);
             try {
-              await onDelete(typed.trim());
+              await onArchive(reason.trim());
               onClose();
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <Field
+            label="Reason (optional)"
+            htmlFor="ar-reason"
+            hint="Kept with who did it and when."
+          >
+            <Input
+              id="ar-reason"
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Contract ended"
+            />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" loading={busy} data-testid="confirm-archive">
+              Move to archive
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The separate, permanent step: only from the archive, with the address and your password. */
+function EraseDialog({
+  open,
+  org,
+  onClose,
+  onErase,
+}: {
+  open: boolean;
+  org: PlatformOrg;
+  onClose: () => void;
+  onErase: (slug: string, password: string) => Promise<void>;
+}) {
+  const [typed, setTyped] = React.useState('');
+  const [password, setPassword] = React.useState('');
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    setTyped('');
+    setPassword('');
+    setError(null);
+  }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={(o) => (!o ? onClose() : undefined)}>
+      <DialogContent
+        title={`Delete ${org.name} permanently?`}
+        description={`Everything in it (people, messages, files, recordings, billing history) is erased for good in ${ORG_DELETION_GRACE_DAYS} days. You can cancel until then. After that it can’t be brought back.`}
+      >
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            setError(null);
+            try {
+              await onErase(typed.trim(), password);
+              onClose();
+            } catch (err) {
+              setError(errorText(err));
             } finally {
               setBusy(false);
             }
@@ -1154,6 +1289,20 @@ function DeleteDialog({
               onChange={(e) => setTyped(e.target.value)}
             />
           </Field>
+          <Field label="Your console password" htmlFor="del-password">
+            <Input
+              id="del-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+          {error ? (
+            <p role="alert" className="text-meta text-danger">
+              {error}
+            </p>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
@@ -1162,9 +1311,9 @@ function DeleteDialog({
               type="submit"
               variant="danger"
               loading={busy}
-              disabled={typed.trim() !== org.slug}
+              disabled={typed.trim() !== org.slug || !password}
             >
-              Schedule deletion
+              Delete permanently
             </Button>
           </div>
         </form>

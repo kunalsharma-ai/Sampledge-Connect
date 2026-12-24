@@ -125,6 +125,8 @@ export class RealtimeGateway
       this.sessions
         .resolve(token)
         .then(async (ctx) => {
+          if (ctx.preview) throw new AppError('FORBIDDEN', 'A preview has no live updates');
+          if (ctx.app) await this.assertAppAllowed(ctx);
           await this.networkGate.assertAccess(ctx);
           if (await this.sessions.needsTwoStep(ctx)) throw twoStepRequired();
           (socket.data as SocketData) = { ctx, token };
@@ -135,6 +137,11 @@ export class RealtimeGateway
           next(Object.assign(new Error(err.code), { data: err }));
         });
     });
+  }
+
+  /** The phone or desktop app switched off (docs/console-control.md → Apps). */
+  private assertAppAllowed(ctx: TenantContext) {
+    return this.entitlements.check(ctx, `apps.${ctx.app}`);
   }
 
   async handleConnection(socket: AppSocket) {
@@ -198,7 +205,11 @@ export class RealtimeGateway
     try {
       socket.data.ctx = await this.sessions.resolve(socket.data.token);
       await this.networkGate.assertAccess(socket.data.ctx);
-      // The two-step rule began to apply: live updates stop, the sign-in itself stays valid.
+      // The two-step rule began to apply, or the app was switched off: live updates stop, the
+      // sign-in itself stays valid.
+      const { app } = socket.data.ctx;
+      if (app && !(await this.entitlements.can(socket.data.ctx, `apps.${app}`)))
+        return void socket.disconnect(true);
       if (await this.sessions.needsTwoStep(socket.data.ctx)) return void socket.disconnect(true);
       await this.presence.heartbeat(socket.data.ctx.tenantId, socket.data.ctx.userId);
     } catch (e) {

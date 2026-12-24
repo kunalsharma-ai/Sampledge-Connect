@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Message editing rules for one organization (docs/editing.md). Owners and admins set them in
  * Administration → Messages; they live in the database (tenant `messageEditing`), never in env.
- * A SampConnect super admin can also take editing away per role (permission `messages.edit`).
+ * A SampConnect Console Admin can also take editing away per role (permission `messages.edit`).
  */
 export const EDIT_HISTORY_AUDIENCES = ['everyone', 'moderators'] as const;
 export type EditHistoryAudience = (typeof EDIT_HISTORY_AUDIENCES)[number];
@@ -67,7 +67,7 @@ export function deleteForEveryoneBlockedReason(
 /** GET /v1/message-editing: the rules plus what they mean for the signed-in person. */
 export interface MessageEditingState {
   policy: MessageEditingPolicy;
-  /** The person's role may edit their own messages (super admin permission `messages.edit`). */
+  /** The person's role may edit their own messages (Console Admin permission `messages.edit`). */
   canEditOwn: boolean;
   /** The person may change these rules (permission `messages.manage`). */
   canManage: boolean;

@@ -154,7 +154,7 @@ Reminders on notes arrive as notifications (bell, pop-up, push) and open the rec
 
 ### Settings → Workspace → Call recording
 
-Owner, or a super admin with `recordings.manage` / `tenant.manage`:
+Owner, or a Super Admin with `recordings.manage` / `tenant.manage`:
 
 - allow call recording on/off;
 - who can start one: anyone in the call, hosts (who started the call, chat owners and

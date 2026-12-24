@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import {
+  EmergencySwitchSchema,
   BUILT_IN_FEATURES,
   FeatureBulkSchema,
   FeatureInputSchema,
@@ -22,6 +23,7 @@ import type { BillingPlanDoc, EntitlementOverrideDoc } from '../database/documen
 import { TenantDb } from '../database/tenant-db.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
+import { CallsService } from '../calls/calls.service.js';
 import { AllocationHistory } from './allocation-history.service.js';
 import { EntitlementsAdminService } from './entitlements-admin.service.js';
 import { EntitlementsService } from './entitlements.service.js';
@@ -62,6 +64,7 @@ export class FeatureControlService {
     private readonly operators: PlatformAdmins,
     private readonly audit: PlatformAudit,
     private readonly history: AllocationHistory,
+    private readonly calls: CallsService,
   ) {}
 
   // ─── reading ──────────────────────────────────────────────────────────────
@@ -75,6 +78,11 @@ export class FeatureControlService {
       this.narrowed(),
       this.lastChanges(),
     ]);
+    const emergency = new Map(
+      (await this.engine.catalogue()).flatMap((f) =>
+        f.emergency ? [[f.key, { ...f.emergency, at: f.emergency.at.toISOString() }] as const] : [],
+      ),
+    );
     const subscribers = new Map<string, number>();
     for (const c of clients)
       if (c.plan) subscribers.set(c.plan._id, (subscribers.get(c.plan._id) ?? 0) + 1);
@@ -101,6 +109,7 @@ export class FeatureControlService {
           enforcement: f.enforcement,
           rollout: f.rollout,
           defaultAccess: f.defaultAccess ?? 'on',
+          emergency: emergency.get(f.key) ?? null,
           hidden: !!f.hidden,
           mandatory: !!f.mandatory,
           order: f.order ?? null,
@@ -435,6 +444,94 @@ export class FeatureControlService {
       ip: e.ip,
     });
     await this.engine.bump(e.target === 'everyone' ? 'catalogue' : 'plan');
+  }
+
+  /**
+   * The global emergency switch (docs/console-control.md): off for every organization at once, on
+   * their next request, whatever plans and client rules say. Those are not touched, so switching
+   * back on brings back exactly what each client had. Nothing people made is deleted.
+   */
+  async emergency(
+    ctx: TenantContext,
+    body: unknown,
+    ip: string | null,
+  ): Promise<FeatureControlView> {
+    await this.operators.assert(ctx, 'billing.manage');
+    const input = parse(EmergencySwitchSchema, body);
+    const cat = await this.engine.catalogue();
+    const features = [...new Set(input.keys)].map((k) => {
+      const f = cat.find((x) => x.key === k);
+      if (!f) throw new AppError('VALIDATION_FAILED', `Unknown feature: ${k}`);
+      return f;
+    });
+    const change = features.filter((f) => !!f.emergency !== input.off);
+    if (!change.length) return this.view(ctx);
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    const now = new Date();
+    const emergency = input.off
+      ? {
+          at: now,
+          by: ctx.userId,
+          byName: me?.displayName ?? 'Console Admin',
+          reason: input.reason,
+        }
+      : null;
+    for (const f of change)
+      await this.db.featureCatalogue.updateOne(
+        { _id: f.key },
+        {
+          $set: { emergency, updatedAt: now, updatedBy: ctx.userId },
+          $setOnInsert: { custom: false, rollout: 'live', addOnPrice: null, createdAt: now },
+        },
+        { upsert: true },
+      );
+    await this.engine.bump('catalogue');
+    // Calls already running on it end too; new ones are refused above.
+    const callsEnded = input.off
+      ? await this.calls.endLive({ features: change.map((f) => f.key) })
+      : 0;
+    const state = (off: boolean) => (off ? 'Off everywhere (emergency)' : 'As set before');
+    const changes = [
+      { field: 'Emergency switch', before: state(!input.off), after: state(input.off) },
+    ];
+    await logFeatureChanges(
+      this.db,
+      ctx,
+      change.map((f) => ({
+        feature: f.key,
+        scope: 'feature' as const,
+        scopeId: null,
+        scopeName: null,
+        changes,
+        note: input.reason,
+      })),
+    );
+    await this.audit.record({
+      ctx,
+      action: input.off ? 'platform.features_emergency_off' : 'platform.features_emergency_on',
+      target: {
+        type: 'features',
+        id: change.length === 1 ? change[0]!.key : 'several',
+        label: change
+          .map((f) => f.label)
+          .join(', ')
+          .slice(0, 300),
+      },
+      metadata: {
+        reason: input.reason,
+        fields: change.map((f) => ({
+          field: f.key,
+          label: f.label,
+          before: state(!input.off),
+          after: state(input.off),
+        })),
+        callsEnded,
+      },
+      ip,
+    });
+    return this.view(ctx);
   }
 
   /** The order of a module's features on the dashboard, in plans and on people's plan pages. */

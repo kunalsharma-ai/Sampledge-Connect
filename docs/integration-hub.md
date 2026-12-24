@@ -10,11 +10,11 @@ Synchronization, Permissions (features), Activity log.
 1. **Workspace connection**: the settings an admin saves once (integration settings store,
    encrypted, docs/integrations.md). Nothing in env.
 2. **Who may use it** (`integration_access`, one rule per integration): `everyone` (members, not
-   guests), `selected` (people and/or groups) or `admins` (owner, super admins, admins), plus an
+   guests), `selected` (people and/or groups) or `admins` (owner, Super Admins, admins), plus an
    on/off switch and features switched off for everyone. **Blocked people**
    (`excludedUserIds`, People access → Block) never get it, whatever their groups or the mode
    say, so a person's own restriction can't be bypassed by group or workspace access. The
-   primary super admin can't be blocked, and nobody blocks themselves. No rule = everyone, every feature (how it
+   primary Super Admin can't be blocked, and nobody blocks themselves. No rule = everyone, every feature (how it
    worked before).
 3. **Each person's own connection**: a personal SampForce key or their own calendar link. Never
    shared and never used for anyone else.
@@ -44,8 +44,8 @@ listed in `INTEGRATIONS_OFF_BY_DEFAULT` (contracts, today only `sampforce.calend
 | Control                                   | Who                                             | Where                                                                              | Effect                                                                                                                                               |
 | ----------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Visibility + activation for the workspace | SampConnect console                             | Organization → Workspace limits → integration chips (`limits.grantedIntegrations`) | Not granted = the card is missing from Integrations and the hub, `/v1/admin/calendar/*` answers 403, SampForce keys stop working, nothing is synced. |
-| Switch on/off for the whole workspace     | Owner / super admins with `integrations.manage` | Integrations → SampForce → People access (rule `enabled`)                          | Off = nobody uses it; the connection stays saved.                                                                                                    |
-| Authorization (who)                       | Owner / super admins / delegated admins         | People access: selected people, groups, administrators or everyone                 | No saved rule = **nobody** (other integrations: everyone).                                                                                           |
+| Switch on/off for the whole workspace     | Owner / Super Admins with `integrations.manage` | Integrations → SampForce → People access (rule `enabled`)                          | Off = nobody uses it; the connection stays saved.                                                                                                    |
+| Authorization (who)                       | Owner / Super Admins / delegated admins         | People access: selected people, groups, administrators or everyone                 | No saved rule = **nobody** (other integrations: everyone).                                                                                           |
 | Sync                                      | Same                                            | Permissions tab: Meeting sync / Free and busy                                      | Feature off = no sync for anyone.                                                                                                                    |
 | Personal account                          | Person with access                              | Settings → My integrations (personal key)                                          | Only reaches their own calendar.                                                                                                                     |
 | Own sync                                  | Person with access                              | Calendar header chip → Send my meetings to SampForce                               | Their own on/off.                                                                                                                                    |

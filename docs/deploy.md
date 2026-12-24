@@ -278,10 +278,10 @@ of several, needs its address added to `set_real_ip_from` in `deploy/samp-connec
 ## 5. First sign-in
 
 1. Open `https://app.example.com/register` and create the first organization. If its owner's
-   email is in `PLATFORM_ADMIN_EMAILS`, that person becomes the first super admin and gets the
-   **Super admin** console (every organization, plans, platform integrations, platform admins).
-   Add other platform admins there; see [super-admin.md](super-admin.md).
-2. Admin → Integrations: SMTP, then anything else you use (SSO, Stripe, AI model server,
+   email is in `PLATFORM_ADMIN_EMAILS`, that person becomes the first Console Admin and gets the
+   **Console Admin** console (every organization, plans, platform integrations, Console Admins).
+   Add other Console Admins there; see [console-admin.md](console-admin.md).
+2. Console → Platform configuration → Email (SMTP) (docs/email.md), then Admin → Integrations: anything else you use (SSO, Stripe, AI model server,
    Nextcloud, push). Each has **Test connection**.
 3. Admin → Billing (platform operators): publish plans, or leave none for "Pricing on request".
 
@@ -355,5 +355,5 @@ the new compose file, then `docker compose up -d --force-recreate samp-connect l
 - [ ] `environment/*.env` readable only by root (`init-env.sh` sets 600); offsite backup of
       them and the database.
 - [ ] `METRICS_TOKEN` set if you scrape metrics; the endpoint is off without it.
-- [ ] SMTP tested in Integrations; SSO tested with a non-owner account.
+- [ ] Console → Email (SMTP) shows **Connected** after a test email; SSO tested with a non-owner account.
 - [ ] A restore drill done once.

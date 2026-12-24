@@ -123,7 +123,7 @@ export function HealthAlertsCard({ me, online }: { me: PlatformMe; online: boole
           : !s.email
             ? 'Checked every minute. Problems are shown here only, emails are off.'
             : !view.emailReady
-              ? 'Checked every minute. No emails go out until email is set up under Platform configuration → Integrations.'
+              ? 'Checked every minute. No emails go out until email is set up under Platform configuration → Email (SMTP).'
               : told.length
                 ? `Checked every minute. Emails go to ${told.map((a) => a.name).join(', ')}.`
                 : 'Checked every minute. Nobody is chosen to get the emails.'}

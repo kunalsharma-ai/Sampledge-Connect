@@ -1,15 +1,22 @@
 'use client';
 import * as React from 'react';
-import { Crown, UserPlus } from 'lucide-react';
-import { platformCan, type ManagedAccounts, type PlatformMe } from '@sampledge/contracts';
+import { Crown } from 'lucide-react';
+import {
+  ORG_ROLE_INFO,
+  directoryRows,
+  platformCan,
+  type ManagedAccounts,
+  type PlatformMe,
+} from '@sampledge/contracts';
 import { Badge, Button, Field, Input, StateView, useToast } from '@sampledge/ui';
 import { AccountActions, AccountStateBadge } from '../workspace/account-actions';
+import { InviteOutcome, OpenInvitations } from '../workspace/invitations';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 
 /**
- * Console → Organization → Owner & members → Manage accounts (docs/account-management.md):
- * add a person, suspend / lock / deactivate / remove / delete, sign out everywhere, and hand
- * the workspace to a new owner. The workspace always keeps exactly one owner.
+ * Console → Organization → Users (docs/account-management.md): who is in it and account safety
+ * (sign out, suspend, lock, deactivate, archive). Adding people and deciding roles is up to the
+ * organization's super admins; the console only names a new primary super admin when it must.
  */
 export function OrgPeopleCard({
   me,
@@ -24,8 +31,7 @@ export function OrgPeopleCard({
   const { toast } = useToast();
   const [data, setData] = React.useState<ManagedAccounts | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [adding, setAdding] = React.useState(false);
-  const [created, setCreated] = React.useState<{ name: string; password: string } | null>(null);
+  const [showArchived, setShowArchived] = React.useState(false);
   const [newOwner, setNewOwner] = React.useState('');
   const [ownerReason, setOwnerReason] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -62,9 +68,9 @@ export function OrgPeopleCard({
     ) : (
       <StateView state="loading" title="Loading accounts" />
     );
-  const owner = data.accounts.find((a) => a.role === 'owner');
+  const owner = data.accounts.find((a) => a.primary);
   const candidates = data.accounts.filter(
-    (a) => a.role !== 'owner' && a.role !== 'guest' && a.state === 'active',
+    (a) => !a.primary && a.role !== 'guest' && a.state === 'active',
   );
   const accountsApi = {
     act: (userId: string, body: Parameters<typeof api.accountAction>[2]) =>
@@ -80,73 +86,28 @@ export function OrgPeopleCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-label text-text">Manage accounts</h3>
+          <h3 className="text-label text-text">Users</h3>
           <p className="text-meta text-text-muted">
-            Suspend or lock pauses access and keeps everything. Deactivate frees the seat. Remove
-            also takes away admin access and groups. Delete permanently erases personal details and
-            can’t be undone. Every change is in this workspace’s audit log with before and after.
+            {data.capacity.max === null
+              ? `${data.capacity.used} users`
+              : `${data.capacity.used} of ${data.capacity.max} user places in use`}
+            {data.capacity.archived ? ` · ${data.capacity.archived} archived` : ''}. Its super
+            admins add people and give roles. From here you can only sign out, suspend, lock,
+            deactivate or archive an account. Every change is in this organization’s audit log.
           </p>
         </div>
-        {canManage ? (
-          <Button size="sm" onClick={() => setAdding(!adding)}>
-            <UserPlus /> {adding ? 'Close' : 'Add person'}
+        {data.capacity.archived ? (
+          <Button size="sm" variant="secondary" onClick={() => setShowArchived(!showArchived)}>
+            {showArchived ? 'Show current users' : `Archived (${data.capacity.archived})`}
           </Button>
         ) : null}
       </div>
 
-      {adding ? (
-        <form
-          className="grid gap-2 sm:grid-cols-[1fr_1fr_130px_auto]"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            const form = e.currentTarget;
-            void run(async () => {
-              const r = await api.addAccount(tenantId, {
-                displayName: String(f.get('displayName')),
-                email: String(f.get('email')),
-                role: String(f.get('role')),
-              });
-              setCreated({ name: r.account.displayName, password: r.temporaryPassword });
-              form.reset();
-            });
-          }}
-        >
-          <Input name="displayName" placeholder="Full name" required aria-label="Full name" />
-          <Input name="email" type="email" placeholder="Email" required aria-label="Email" />
-          <select
-            name="role"
-            defaultValue="member"
-            aria-label="Role"
-            className="h-10 rounded-md border border-border bg-surface-sunken px-3 text-label text-text"
-          >
-            <option value="member">Member</option>
-            <option value="admin">Admin</option>
-            <option value="guest">Guest</option>
-          </select>
-          <Button type="submit" loading={busy}>
-            Add
-          </Button>
-        </form>
-      ) : null}
-      {created ? (
-        <div
-          role="status"
-          className="flex flex-wrap items-center gap-2 rounded-md border border-success/40 bg-success/10 p-3 text-meta text-text"
-        >
-          <span>
-            {created.name} was added. Temporary password, shown once (they choose their own at first
-            sign-in):
-          </span>
-          <code className="rounded bg-surface-sunken px-2 py-0.5 font-mono" data-testid="temp-pw">
-            {created.password}
-          </code>
-          <Button size="sm" variant="ghost" onClick={() => setCreated(null)}>
-            Done
-          </Button>
-        </div>
-      ) : null}
-
+      <OpenInvitations
+        base={`/v1/platform/orgs/${encodeURIComponent(tenantId)}/invitations`}
+        canManage={canManage}
+        version={data}
+      />
       {canManage && owner ? (
         <form
           className="flex flex-wrap items-end gap-2 rounded-md border border-[#D4A017]/40 bg-[#D4A017]/5 p-3"
@@ -156,7 +117,7 @@ export function OrgPeopleCard({
             void run(async () => {
               await api.transferOwner(tenantId, newOwner, ownerReason);
               toast({
-                title: `${to?.displayName ?? 'They'} now own the workspace; ${owner.displayName} stays a full super admin`,
+                title: `${to?.displayName ?? 'They'} is now the primary Super Admin; ${owner.displayName} stays a Super Admin`,
                 tone: 'success',
               });
               setNewOwner('');
@@ -164,14 +125,14 @@ export function OrgPeopleCard({
             });
           }}
         >
-          <Field label="Transfer ownership to" htmlFor="new-owner">
+          <Field label="New primary Super Admin" htmlFor="new-owner">
             <select
               id="new-owner"
               value={newOwner}
               onChange={(e) => setNewOwner(e.target.value)}
               className="h-10 min-w-[220px] rounded-md border border-border bg-surface-sunken px-3 text-label text-text"
             >
-              <option value="">Choose an active member or admin</option>
+              <option value="">Choose an active user</option>
               {candidates.map((a) => (
                 <option key={a.userId} value={a.userId}>
                   {a.displayName} · {a.email}
@@ -188,7 +149,7 @@ export function OrgPeopleCard({
             />
           </Field>
           <Button type="submit" variant="secondary" disabled={!newOwner} loading={busy}>
-            <Crown /> Transfer
+            <Crown /> Change
           </Button>
         </form>
       ) : null}
@@ -200,7 +161,7 @@ export function OrgPeopleCard({
       ) : null}
 
       <ul className="divide-y divide-border rounded-lg border border-border">
-        {data.accounts.map((a) => (
+        {directoryRows(data.accounts, showArchived ? 'archived' : 'all', '', 'role').map((a) => (
           <li key={a.userId} className="flex flex-wrap items-center gap-2 px-3 py-2">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-label text-text">{a.displayName}</span>
@@ -208,24 +169,17 @@ export function OrgPeopleCard({
                 {a.email} · {a.devices} device{a.devices === 1 ? '' : 's'}
               </span>
             </span>
-            {a.role === 'owner' ? (
-              <Badge tone="accent">
-                <Crown className="size-3" /> Owner
-              </Badge>
-            ) : a.superAdmin ? (
-              <Badge tone="success">
-                Super admin · {a.superAdmin === 'full' ? 'full' : 'custom'}
-              </Badge>
-            ) : (
-              <Badge className="capitalize">{a.role}</Badge>
-            )}
+            <Badge tone={a.role === 'super_admin' ? 'accent' : 'neutral'}>
+              {a.primary ? <Crown className="size-3" /> : null}{' '}
+              {a.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[a.role].label}
+            </Badge>
             <AccountStateBadge account={a} />
             {canManage ? (
               <AccountActions
                 account={a}
                 api={accountsApi}
                 canDelete={platformCan(me.role, 'orgs.delete')}
-                isOwner={a.role === 'owner'}
+                isOwner={a.primary}
                 onDone={(m) => {
                   toast({ title: m, tone: 'success' });
                   load();

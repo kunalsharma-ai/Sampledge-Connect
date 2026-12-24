@@ -226,12 +226,12 @@ export const MODULES: ModuleEntry[] = [
   },
   {
     key: 'platform',
-    title: 'Super admin',
+    title: 'Console Admin',
     icon: 'ribbon-outline',
     status: 'available',
     href: '/platform',
     summary:
-      'For SampConnect platform admins only: every organization, plans and billing, suspensions, deletion, usage and health, platform admins and their audit log.',
+      'For SampConnect Console Admins only: every organization, plans and billing, suspensions, deletion, usage and health, Console Admins and their audit log.',
   },
   {
     key: 'settings',

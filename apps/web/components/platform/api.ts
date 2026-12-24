@@ -2,7 +2,6 @@
 import * as React from 'react';
 import {
   type AccountAction,
-  type CreatedAccount,
   type ManagedAccount,
   type ManagedAccounts,
   uuidv7,
@@ -29,9 +28,6 @@ import {
   type ForcedPasswordReset,
   type PlatformActivityPage,
   type PlatformActivityQuery,
-  type PlatformOrgPermissions,
-  type PlatformPermissionDefaults,
-  type TenantPermissionPolicy,
   type DirectoryPage,
   type DirectoryPersonDetail,
   type DirectoryQuery,
@@ -72,7 +68,7 @@ const qs = (q: Record<string, unknown>) => {
   return p.toString();
 };
 
-/** The super admin console API (docs/super-admin.md). */
+/** The SampConnect Console API (docs/console-admin.md). */
 export function usePlatformApi() {
   const { getAccessToken } = useAuth();
   return React.useMemo(() => {
@@ -81,7 +77,7 @@ export function usePlatformApi() {
     const o = (id: string) => `/v1/platform/orgs/${encodeURIComponent(id)}`;
     return {
       me: () => req<PlatformMe>('GET', '/v1/platform/me'),
-      /** Your platform role or null, without a 403 for everyone who isn't a platform admin. */
+      /** Your platform role or null, without a 403 for everyone who isn't a Console Admin. */
       standing: () => req<{ me: PlatformMe | null }>('GET', '/v1/platform/standing'),
       overview: () => req<PlatformOverview>('GET', '/v1/platform/overview'),
       healthHistory: (range: HealthRange) =>
@@ -144,8 +140,6 @@ export function usePlatformApi() {
       create: (body: CreatePlatformOrgRequest) =>
         req<PlatformOrg>('POST', '/v1/platform/orgs', body),
       orgAccounts: (id: string) => req<ManagedAccounts>('GET', `${o(id)}/accounts`),
-      addAccount: (id: string, body: { displayName: string; email: string; role: string }) =>
-        req<CreatedAccount>('POST', `${o(id)}/accounts`, body),
       accountAction: (id: string, userId: string, body: AccountAction) =>
         req<ManagedAccount>(
           'POST',
@@ -160,8 +154,18 @@ export function usePlatformApi() {
       suspend: (id: string, reason: string) =>
         req<PlatformOrg>('POST', `${o(id)}/suspend`, { clientActionId: uuidv7(), reason }),
       reactivate: (id: string) => req<PlatformOrg>('POST', `${o(id)}/reactivate`),
-      scheduleDeletion: (id: string, confirmSlug: string) =>
-        req<PlatformOrg>('POST', `${o(id)}/deletion`, { clientActionId: uuidv7(), confirmSlug }),
+      /** What Delete does: closed and kept, until restored. */
+      archive: (id: string, reason: string) =>
+        req<PlatformOrg>('POST', `${o(id)}/archive`, { clientActionId: uuidv7(), reason }),
+      restore: (id: string) =>
+        req<PlatformOrg>('POST', `${o(id)}/restore`, { clientActionId: uuidv7() }),
+      /** Permanent, from the archive only: the address typed and your own password. */
+      scheduleDeletion: (id: string, confirmSlug: string, password: string) =>
+        req<PlatformOrg>('POST', `${o(id)}/deletion`, {
+          clientActionId: uuidv7(),
+          confirmSlug,
+          password,
+        }),
       cancelDeletion: (id: string) => req<PlatformOrg>('DELETE', `${o(id)}/deletion`),
       assignPlan: (id: string, body: PlatformAssignPlanRequest) =>
         req<Subscription>('PUT', `${o(id)}/plan`, body),
@@ -184,12 +188,6 @@ export function usePlatformApi() {
         req<SignupPolicy>('PUT', '/v1/platform/signup-policy', { workspaceSignup }),
       audit: (q: PlatformAuditQuery) =>
         req<PlatformAuditPage>('GET', `/v1/platform/audit?${qs(q)}`),
-      permissions: () => req<PlatformPermissionDefaults>('GET', '/v1/platform/permissions'),
-      setPermissions: (policy: TenantPermissionPolicy | null) =>
-        req<PlatformPermissionDefaults>('PUT', '/v1/platform/permissions', { policy }),
-      orgPermissions: (id: string) => req<PlatformOrgPermissions>('GET', `${o(id)}/permissions`),
-      setOrgPermissions: (id: string, policy: TenantPermissionPolicy | null) =>
-        req<PlatformOrgPermissions>('PUT', `${o(id)}/permissions`, { policy }),
       forcePasswordReset: (id: string, userId: string) =>
         req<ForcedPasswordReset>(
           'POST',
@@ -222,7 +220,7 @@ export function usePlatformApi() {
 export type PlatformApi = ReturnType<typeof usePlatformApi>;
 
 /**
- * Refetch when another platform admin (or you, on another device) changes this area of the
+ * Refetch when another Console Admin (or you, on another device) changes this area of the
  * console, and after a reconnect.
  */
 export function usePlatformChange(

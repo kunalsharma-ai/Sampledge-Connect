@@ -517,7 +517,7 @@ export function FeatureControl({
                       <>
                         {shortDate(f.lastChange.at)}
                         <span className="block text-text-subtle">
-                          {f.lastChange.byName ?? 'Console admin'}
+                          {f.lastChange.byName ?? 'Console Admin'}
                         </span>
                       </>
                     ) : (

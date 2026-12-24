@@ -37,7 +37,7 @@ export const TENANT_PERMISSIONS = [
   'work.manage', // see and manage everyone's tasks and approvals
   'messages.edit', // edit their own messages (also needs the organization's editing switch on)
   'messages.manage', // message editing rules: on/off, time limit, who sees earlier versions
-  'admins.delegate', // make other members super admins (within the console's limits)
+  'admins.delegate', // make other members Super Admins (within the console's limits)
   'storage.manage', // share the workspace's storage out to members, retention (docs/storage-quotas.md)
   'features.share', // share the features they have with roles, groups and people (docs/feature-allocation.md)
   'knowledge.manage', // Knowledge Hub rules: on/off, notebooks, attachments, trash days (docs/knowledge-hub.md)
@@ -146,8 +146,8 @@ export const CONVERSATION_ROLE_GRANTS: Record<ConversationRole, readonly Convers
   };
 
 /**
- * What each role may do in one organization. SampConnect's super admins set it, per
- * organization or as the default for all of them (docs/super-admin.md); organization owners
+ * What each role may do in one organization. SampConnect's Console Admins set it, per
+ * organization or as the default for all of them (docs/console-admin.md); organization owners
  * can't change it. Missing roles fall back to TENANT_ROLE_GRANTS.
  */
 export type TenantPermissionPolicy = Record<TenantRole, TenantPermission[]>;
@@ -176,7 +176,7 @@ export const TENANT_PERMISSIONS_BEFORE_KNOWN_LIST: readonly TenantPermission[] =
       p !== 'features.share',
   );
 
-/** The built-in policy, used until a super admin changes it. */
+/** The built-in policy, used until a Console Admin changes it. */
 export const DEFAULT_TENANT_POLICY: TenantPermissionPolicy = Object.fromEntries(
   TENANT_ROLES.map((r) => [r, [...TENANT_ROLE_GRANTS[r]]]),
 ) as TenantPermissionPolicy;
@@ -205,7 +205,7 @@ export function tenantCan(subject: TenantSubject, permission: TenantPermission):
   );
 }
 
-/** Plain-language names for the permission matrix in the super admin console. */
+/** Plain-language names for the permission matrix in the SampConnect Console. */
 export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; group: string }> = {
   'tenant.manage': {
     label: 'Manage the organization (branding, plan, retention)',
@@ -237,7 +237,7 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
     label: 'Set message editing rules (on or off, time limit, history)',
     group: 'Conversations',
   },
-  'admins.delegate': { label: 'Make other members super admins', group: 'People' },
+  'admins.delegate': { label: 'Make other members Super Admins', group: 'People' },
   'storage.manage': {
     label: 'Share out the workspace’s storage and set file retention',
     group: 'Organization',

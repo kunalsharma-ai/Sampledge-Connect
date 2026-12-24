@@ -43,6 +43,8 @@ export class WebhookService {
       CONNECTOR_CATALOG[doc.provider].mode === 'handoff'
     )
       return { status: 404, body: { error: 'Unknown webhook' }, conversationIds: [] };
+    if (!(await this.db.tenants.findOne({ _id: doc.tenantId, status: 'active' })))
+      return { status: 403, body: { error: 'Organization closed' }, conversationIds: [] };
     if (req.method === 'GET' && doc.provider !== 'wechat')
       return { status: 405, body: { error: 'POST only' }, conversationIds: [] };
     try {

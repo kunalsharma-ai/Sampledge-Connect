@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import {
   COMPANY_SIZES,
-  DEFAULT_WORKSPACE_LIMITS,
   type BillingPlan,
   type CreateClientRequest,
   type CreatedClient,
@@ -35,6 +34,7 @@ import {
   useToast,
 } from '@sampledge/ui';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
+import { InviteLink } from '../workspace/invitations';
 import { day, when } from './console';
 
 const slugify = (s: string) =>
@@ -48,9 +48,8 @@ const slugify = (s: string) =>
 const selectCls =
   'h-10 w-full rounded-md border border-border bg-surface-sunken px-3 text-label text-text';
 
-/** A one-time "choose your password" link, with copy and where it was sent. */
+/** What became of an invitation; the link is there only when it couldn't be emailed. */
 export function InviteLinkCard({ invite, email }: { invite: OwnerInvite; email: string }) {
-  const [copied, setCopied] = React.useState(false);
   return (
     <div
       className="rounded-xl border border-success/40 bg-success/10 p-4"
@@ -60,28 +59,16 @@ export function InviteLinkCard({ invite, email }: { invite: OwnerInvite; email: 
         <Mail className="size-4 text-success" aria-hidden />
         {invite.emailed
           ? `Invitation emailed to ${email}`
-          : `Email isn’t set up, so share this link with ${email} yourself`}
+          : invite.link
+            ? `The invitation wasn’t emailed. Share this link with ${email} yourself`
+            : `The mail server is slow. The invitation to ${email} is still being sent`}
       </p>
-      <div className="mt-3 flex items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-md border border-border bg-surface px-3 py-2 text-meta text-text-muted">
-          {invite.link}
-        </code>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            void navigator.clipboard?.writeText(invite.link).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            });
-          }}
-        >
-          {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy link'}
-        </Button>
-      </div>
+      {invite.failureReason && !invite.emailed ? (
+        <p className="mt-1 text-meta text-danger">{invite.failureReason}</p>
+      ) : null}
+      {invite.link ? <InviteLink link={invite.link} /> : null}
       <p className="mt-2 text-meta text-text-subtle">
-        Works once, until {when(invite.expiresAt)}. It never shows a password: the person chooses
-        their own.
+        The link works once, until {when(invite.expiresAt)}. They choose their own password.
       </p>
     </div>
   );
@@ -89,13 +76,13 @@ export function InviteLinkCard({ invite, email }: { invite: OwnerInvite; email: 
 
 const STEPS = [
   { id: 'company', label: 'Company', icon: Building2 },
-  { id: 'owner', label: 'Owner', icon: UserRound },
-  { id: 'plan', label: 'Plan & seats', icon: CreditCard },
+  { id: 'owner', label: 'Super Admin', icon: UserRound },
+  { id: 'plan', label: 'Plan & users', icon: CreditCard },
 ] as const;
 
 /**
  * New client: SampConnect's team sells SampConnect, captures the company, owner and plan here,
- * and SampConnect creates the client's workspace and invites the owner (docs/super-admin.md).
+ * and SampConnect creates the client's workspace and invites the Super Admin (docs/console-admin.md).
  */
 export function NewClientDialog({
   open,
@@ -127,8 +114,6 @@ export function NewClientDialog({
     billPhone: '',
     planId: '',
     seats: '10',
-    maxSuperAdmins: '',
-    maxAdmins: '',
     interval: 'month' as 'month' | 'year',
     trialDays: '0',
     sendInvite: true,
@@ -192,14 +177,6 @@ export function NewClientDialog({
         trialDays: Number(f.trialDays) || 0,
       },
       sendInvite: f.sendInvite,
-      limits:
-        f.maxSuperAdmins || f.maxAdmins
-          ? {
-              ...DEFAULT_WORKSPACE_LIMITS,
-              maxSuperAdmins: f.maxSuperAdmins ? Math.max(1, Number(f.maxSuperAdmins)) : null,
-              maxAdmins: f.maxAdmins ? Math.max(0, Number(f.maxAdmins)) : null,
-            }
-          : null,
     };
     try {
       setDone(await api.createClient(body));
@@ -216,8 +193,8 @@ export function NewClientDialog({
         title={done ? `${done.org.name} is ready` : 'New client'}
         description={
           done
-            ? 'Their workspace is created. The owner sets a password from the invitation, then adds their members.'
-            : 'Capture the company, its owner and the plan. SampConnect creates the workspace and invites the owner.'
+            ? 'Their workspace is created. Their Super Admin activates the account from the invitation, then adds the members.'
+            : 'Capture the company, its Super Admin and the plan. SampConnect creates the workspace and invites the Super Admin.'
         }
         className="w-[min(680px,calc(100vw-2rem))]"
       >
@@ -225,11 +202,11 @@ export function NewClientDialog({
           <div className="flex flex-col gap-4" data-testid="new-client-done">
             <div className="grid gap-3 sm:grid-cols-3">
               <Summary label="Workspace" value={done.org.name} note={done.org.slug} />
-              <Summary label="Owner" value={f.ownerName} note={f.ownerEmail} />
+              <Summary label="Primary Super Admin" value={f.ownerName} note={f.ownerEmail} />
               <Summary
                 label="Plan"
                 value={plans.find((p) => p.planId === f.planId)?.name ?? 'No plan yet'}
-                note={`${f.seats} seats${Number(f.trialDays) ? ` · ${f.trialDays}-day trial` : ''}`}
+                note={`${f.seats} users${Number(f.trialDays) ? ` · ${f.trialDays}-day trial` : ''}`}
               />
             </div>
             <InviteLinkCard invite={done.invite} email={f.ownerEmail} />
@@ -332,7 +309,7 @@ export function NewClientDialog({
               </div>
             ) : step === 1 ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Owner’s name" htmlFor="nc-owner">
+                <Field label="Super Admin’s name" htmlFor="nc-owner">
                   <Input
                     id="nc-owner"
                     required
@@ -342,7 +319,7 @@ export function NewClientDialog({
                   />
                 </Field>
                 <Field
-                  label="Owner’s email"
+                  label="Super Admin’s email"
                   htmlFor="nc-owner-email"
                   hint="The invitation goes here."
                 >
@@ -354,10 +331,10 @@ export function NewClientDialog({
                     onChange={set('ownerEmail')}
                   />
                 </Field>
-                <Field label="Owner’s phone (optional)" htmlFor="nc-owner-phone">
+                <Field label="Super Admin’s phone (optional)" htmlFor="nc-owner-phone">
                   <Input id="nc-owner-phone" value={f.ownerPhone} onChange={set('ownerPhone')} />
                 </Field>
-                <Field label="Owner’s job title (optional)" htmlFor="nc-owner-title">
+                <Field label="Super Admin’s job title (optional)" htmlFor="nc-owner-title">
                   <Input id="nc-owner-title" value={f.ownerTitle} onChange={set('ownerTitle')} />
                 </Field>
                 <p className="mt-1 text-meta font-medium uppercase tracking-wide text-text-subtle sm:col-span-2">
@@ -392,7 +369,11 @@ export function NewClientDialog({
                     ))}
                   </select>
                 </Field>
-                <Field label="Seats" htmlFor="nc-seats" hint="How many members they can add.">
+                <Field
+                  label="Total users"
+                  htmlFor="nc-seats"
+                  hint="Everyone together: Super Admins, admins and members, in any mix they choose."
+                >
                   <Input
                     id="nc-seats"
                     type="number"
@@ -400,30 +381,6 @@ export function NewClientDialog({
                     required
                     value={f.seats}
                     onChange={set('seats')}
-                  />
-                </Field>
-                <Field
-                  label="Super admins (optional)"
-                  htmlFor="nc-max-super"
-                  hint="Includes the owner. Empty = no limit."
-                >
-                  <Input
-                    id="nc-max-super"
-                    type="number"
-                    min={1}
-                    placeholder="No limit"
-                    value={f.maxSuperAdmins}
-                    onChange={set('maxSuperAdmins')}
-                  />
-                </Field>
-                <Field label="Admins (optional)" htmlFor="nc-max-admins" hint="Empty = no limit.">
-                  <Input
-                    id="nc-max-admins"
-                    type="number"
-                    min={0}
-                    placeholder="No limit"
-                    value={f.maxAdmins}
-                    onChange={set('maxAdmins')}
                   />
                 </Field>
                 <Field label="Billing" htmlFor="nc-interval">
@@ -459,7 +416,7 @@ export function NewClientDialog({
                     onChange={(e) => setF((x) => ({ ...x, sendInvite: e.target.checked }))}
                     className="size-4 accent-[var(--sc-color-accent)]"
                   />
-                  Email the owner their invitation now
+                  Email the Super Admin their invitation now
                 </label>
               </div>
             )}
@@ -481,7 +438,7 @@ export function NewClientDialog({
                   'Next'
                 ) : (
                   <>
-                    <Rocket /> Create workspace and invite owner
+                    <Rocket /> Create workspace and invite Super Admin
                   </>
                 )}
               </Button>
@@ -527,7 +484,7 @@ export function ResendOwnerInvite({ tenantId, email }: { tenantId: string; email
         }
       }}
     >
-      <UserRoundPlus /> Send owner a new invitation
+      <UserRoundPlus /> Send the Super Admin a new invitation
     </Button>
   );
 }
@@ -567,7 +524,7 @@ export function SignupTab({ me, online }: { me: PlatformMe; online: boolean }) {
           {
             icon: Building2,
             title: '2. Client workspace',
-            text: 'The owner gets an invitation, sets a password and runs the workspace: billing, branding, admin.',
+            text: 'The Super Admin gets an invitation, sets a password and runs the workspace: billing, branding, admin.',
             color: '#3b82f6',
           },
           {

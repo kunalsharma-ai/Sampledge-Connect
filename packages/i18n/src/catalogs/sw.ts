@@ -344,7 +344,7 @@ const catalog: Catalog = {
   Strong: 'Imara',
   Sunset: 'Machweo',
   'Sunset Orange & Pink': 'Machungwa ya machweo na waridi',
-  'Super admin': 'Msimamizi mkuu',
+  'Console Admin': 'Console Admin',
   'Switch to dark mode': 'Badili kwenda hali ya giza',
   'Switch to light mode': 'Badili kwenda hali ya mwanga',
   System: 'Mfumo',

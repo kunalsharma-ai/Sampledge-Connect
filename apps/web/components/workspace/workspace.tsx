@@ -232,7 +232,12 @@ import {
   type ShortcutActionId,
   type TenantPermission,
 } from '@sampledge/contracts';
-import { WorkspaceAccessProvider, canAny, useLoadWorkspaceAccess } from '@/lib/workspace-access';
+import {
+  WorkspaceAccessProvider,
+  canAny,
+  managesPeople,
+  useLoadWorkspaceAccess,
+} from '@/lib/workspace-access';
 import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
 import { ConsoleMoved, usePlatformRole } from '../platform/console';
@@ -420,11 +425,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Admin areas (AI, Integrations, Billing, Branding, Administration, org rules) are the
   // workspace owner's only; the API refuses everyone else too (docs/navigation.md).
   const isOwner = !network && isWorkspaceOwner(session!.user.role);
-  // Extra super admins see the admin areas the primary super admin delegated to them.
-  const access = useLoadWorkspaceAccess(!network);
+  // Super Admins and admins see the admin areas they have powers for.
+  const loadedAccess = useLoadWorkspaceAccess(!network);
+  const access = loadedAccess ?? null;
   const canSee = React.useCallback(
-    (m: { ownerOnly?: boolean; needs?: TenantPermission[] }) =>
-      !m.ownerOnly || (!network && canAny(access, session!.user.role, m.needs)),
+    (m: { id?: ModuleId; ownerOnly?: boolean; needs?: TenantPermission[] }) =>
+      !m.ownerOnly ||
+      (!network &&
+        (canAny(access, session!.user.role, m.needs) ||
+          // Admins of chosen teams have the user directory, for those teams.
+          (m.id === 'admin' && managesPeople(access, session!.user.role)))),
     [access, network, session],
   );
   const isAdmin = isOwner || (!!access?.superAdmin && !network);
@@ -588,10 +598,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const def = MODULES.find((m) => m.id === module);
     if (!network && def?.platformOnly && platformRole === undefined) return;
     if (!network && def?.complianceOnly && complianceMe === undefined) return;
+    if (!network && def?.ownerOnly && loadedAccess === undefined) return;
     if (!network && (def?.business || def?.id === 'business-access') && !business.loaded) return;
     replaceNextPlace.current = true;
     setModule(network ? 'network-home' : 'home');
-  }, [module, navModules, network, platformRole, complianceMe, business.loaded]);
+  }, [module, navModules, network, platformRole, complianceMe, business.loaded, loadedAccess]);
   // The menu of the open side; tabs and the highlighted entry follow it (Files is a tab of
   // Teams & Channels in Work, its own entry in Social).
   // Your own order of the sections (docs/navigation.md → "Your menu order").
@@ -3998,7 +4009,7 @@ function MobileNav({
   missedCalls: number;
   isAdmin: boolean;
   /** Owner-only entries this person may open (extra super admins: what was delegated). */
-  canSee?: (m: { ownerOnly?: boolean; needs?: TenantPermission[] }) => boolean;
+  canSee?: (m: { id?: ModuleId; ownerOnly?: boolean; needs?: TenantPermission[] }) => boolean;
   platform: boolean;
   compliance?: boolean;
 }) {

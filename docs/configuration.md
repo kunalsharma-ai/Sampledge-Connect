@@ -9,7 +9,7 @@ together, and go back if it was a mistake.
 - **Save as draft** stands next to Save in the plan studio, in Feature management ("Change them
   together", for everyone or for plans) and in Sections & menus. A draft is checked like a normal
   save, but changes nothing for anyone.
-- There is one draft, shared by all console admins. Each setting is in it once: drafting it again
+- There is one draft, shared by all Console Admins. Each setting is in it once: drafting it again
   adds to what is there (or replaces it, on the plan and menu pages, which offer **Go on editing
   them**). A setting drafted back to what is live leaves the draft.
 - If someone changes a drafted setting on its own page meanwhile, the draft says so and can't be
@@ -48,7 +48,7 @@ What keeps it safe:
 - What roles may do and the safety settings may have been tightened for a reason, so a version
   never brings them back. Any other change that gives people access they don't have now is marked
   **Gives access**, and the confirmation says how many there are.
-- Never in a version: integration settings and keys, prices and payments, console admins, people,
+- Never in a version: integration settings and keys, prices and payments, Console Admins, people,
   and clients with their own rules. The days after which drafts and archived posts are removed are
   left out too, so going back can't delete anything.
 - Plans and features deleted since stay deleted, new ones stay as they are, and there is always

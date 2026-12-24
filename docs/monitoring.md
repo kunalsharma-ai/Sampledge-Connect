@@ -67,7 +67,7 @@ How it works (`apps/api/src/health/health-history.service.ts`):
 
 Console → System management → Alerts watches those figures every minute, without Prometheus or
 any outside service. A problem shows as a red chip on every console page and is emailed to the
-console admins who are chosen (by default every Super admin and Platform admin).
+Console Admins who are chosen (by default every Console Admin and Console Admin).
 
 | Rule                       | Starts at (can be changed)                       |
 | -------------------------- | ------------------------------------------------ |
@@ -88,7 +88,7 @@ console admins who are chosen (by default every Super admin and Platform admin).
   point an outside uptime monitor at the addresses under Health checks.
 - Emails need a mail server: Platform configuration → Integrations → Email. "Send me an example"
   checks it.
-- Changing alerts and "I'm on it" need the `system.manage` permission (Super admin and Platform
+- Changing alerts and "I'm on it" need the `system.manage` permission (Console Admin and Platform
   admin) and are in the console's audit log under System. Everyone with a console role sees them.
 - Code: `apps/api/src/health/health-alerts.service.ts`, rules in
   `packages/contracts/src/health-alerts.ts`. Problems are kept for 90 days.

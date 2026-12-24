@@ -13,25 +13,20 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import argon2 from 'argon2';
 import { type Db, MongoServerError } from 'mongodb';
 import { MONGO_DB } from '../database/database.module.js';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
-import {
-  DELEGABLE_PERMISSIONS,
-  InviteMemberRequestSchema,
-  TenantRoleSchema,
-  tenantCan,
-} from '@sampledge/contracts';
+import { InviteMemberRequestSchema, type OrgRole, tenantCan } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
-import { ARGON2_OPTIONS, AuthService, toUserSummary } from '../auth/auth.service.js';
+import { AuthService, unusablePasswordHash, toUserSummary } from '../auth/auth.service.js';
 import { meta } from '../auth/auth.controller.js';
 import { MfaService } from '../auth/mfa.service.js';
 import { BillingService } from '../billing/billing.service.js';
 import { SessionService } from '../auth/session.service.js';
+import { InvitationsService } from '../invitations/invitations.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS } from '../redis/redis.module.js';
@@ -39,12 +34,18 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { PresenceService } from '../presence/presence.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NetworkService } from '../network/network.service.js';
+import type { MembershipDoc } from '../database/documents.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
+import { AccountManagementService } from '../workspace-admins/account-management.service.js';
+import {
+  WorkspaceAdminsService,
+  mayManagePeople,
+} from '../workspace-admins/workspace-admins.service.js';
 import { WorkspaceLimitsService } from '../workspace-admins/workspace-limits.service.js';
-import { IntegrationHubService } from '../integration-hub/integration-hub.service.js';
-import { effectivePermissions } from '../workspace-admins/workspace-admins.service.js';
 
 const UpdateMemberSchema = z.object({
-  role: TenantRoleSchema.exclude(['owner']).optional(),
+  /** Older apps; the user directory sets roles with POST /v1/admin/people/:id/actions. */
+  role: z.enum(['admin', 'member']).optional(),
   status: z.enum(['active', 'deactivated']).optional(),
 });
 
@@ -65,7 +66,10 @@ export class DirectoryController {
     private readonly auth: AuthService,
     private readonly presence: PresenceService,
     private readonly limits: WorkspaceLimitsService,
-    private readonly integrationHub: IntegrationHubService,
+    private readonly admins: WorkspaceAdminsService,
+    private readonly accounts: AccountManagementService,
+    private readonly entitlements: EntitlementsService,
+    private readonly invitations: InvitationsService,
   ) {}
 
   @Get('me')
@@ -86,7 +90,7 @@ export class DirectoryController {
         branding: tenant.branding,
       },
       workspaceId: ctx.workspaceId,
-      /** What your role may do here, as SampConnect allows it (docs/super-admin.md). */
+      /** What your role may do here, as SampConnect allows it (docs/console-admin.md). */
       permissions: ctx.grants ?? [],
       deviceId: ctx.deviceId,
     };
@@ -162,23 +166,53 @@ export class DirectoryController {
   }
 
   @Post('users')
-  async invite(@Ctx() ctx: TenantContext, @Body() body: unknown) {
-    if (!tenantCan(ctx, 'members.invite')) throw forbidden();
+  async invite(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() httpReq: Request) {
+    if (!mayManagePeople(ctx, 'members.invite')) throw forbidden();
     const req = parse(InviteMemberRequestSchema, body);
-    if (req.role !== 'guest') {
-      await this.limits.assertMemberSlot(ctx.tenantId);
-      await this.billing.assertSeatAvailable(ctx.tenantId);
-    }
-    if (req.role === 'admin') await this.limits.assertAdminSlot(ctx.tenantId);
+    const guest = req.role === 'guest';
+    const role = guest
+      ? { role: 'guest' as const, adminAccess: null }
+      : await this.admins.resolveRole(
+          ctx,
+          {
+            role: req.role as OrgRole,
+            permissions: req.permissions ?? [],
+            groupIds: req.role === 'admin' ? (req.groupIds ?? null) : null,
+          },
+          null,
+        );
+    // An admin of chosen teams adds people to one of those teams, and only members.
+    const team = tenantCan(ctx, 'members.invite') ? null : ctx.teams!.groupIds;
+    if (team && (guest || !team.length))
+      throw forbidden('You can only add members to the teams you manage.');
+    const add = () => this.addPerson(ctx, req, role, team?.[0] ?? null);
+    const person = await (guest ? add() : this.limits.withUserSlot(ctx.tenantId, add));
+    // After the place is taken: sending waits for the mail server, and nobody else should.
+    const invite = await this.invitations.create({
+      tenantId: ctx.tenantId,
+      userId: person.userId,
+      invitedBy: { userId: ctx.userId, name: await this.myName(ctx) },
+      ip: httpReq.ip ?? null,
+    });
+    return { ...person, invite };
+  }
+
+  private async addPerson(
+    ctx: TenantContext,
+    req: z.output<typeof InviteMemberRequestSchema>,
+    role: Pick<MembershipDoc, 'role' | 'adminAccess'>,
+    teamId: string | null,
+  ) {
     const t = this.db.for(ctx.tenantId);
     const now = new Date();
     let user;
     try {
       user = await t.users.insertOne({
         email: req.email,
-        passwordHash: await argon2.hash(req.temporaryPassword, ARGON2_OPTIONS),
+        passwordHash: await unusablePasswordHash(),
         displayName: req.displayName,
-        title: null,
+        title: req.title || null,
+        ...(req.department ? { department: req.department } : {}),
         status: 'active',
         createdAt: now,
       });
@@ -190,9 +224,13 @@ export class DirectoryController {
     await t.memberships.insertOne({
       userId: user._id,
       workspaceId: ctx.workspaceId,
-      role: req.role,
+      ...role,
       createdAt: now,
     });
+    if (teamId) {
+      await t.member_groups.updateOne({ _id: teamId }, { $addToSet: { memberIds: user._id } });
+      await this.entitlements.bump('override', ctx.tenantId);
+    }
     // New members join #general (the default public channel) automatically.
     const general = await t.conversations.findOne({
       workspaceId: ctx.workspaceId,
@@ -213,98 +251,81 @@ export class DirectoryController {
       actorId: ctx.userId,
       action: 'member.invited',
       target: { type: 'user', id: user._id },
-      metadata: { role: req.role },
+      metadata: {
+        name: user.displayName,
+        fields: [
+          {
+            field: 'role',
+            label: 'Role',
+            before: null,
+            after: this.admins.describeRole(role),
+          },
+        ],
+      },
     });
     void this.billing.syncSeats(ctx.tenantId);
     this.realtime.toTenant(ctx.tenantId, 'directory:updated', { userId: user._id });
-    return toUserSummary(user, req.role);
+    this.realtime.toTenant(ctx.tenantId, 'tenant:updated', { area: 'access' });
+    return toUserSummary(user, role.role);
+  }
+
+  private async myName(ctx: TenantContext) {
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    return me?.displayName ?? 'Your administrator';
   }
 
   @Patch('users/:id')
   async update(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
-    if (!tenantCan(ctx, 'members.manage')) throw forbidden();
+    if (!mayManagePeople(ctx, 'members.manage')) throw forbidden();
     const req = parse(UpdateMemberSchema, body);
     if (id === ctx.userId)
       throw new AppError('VALIDATION_FAILED', 'You cannot change your own role or status');
     const t = this.db.for(ctx.tenantId);
-    const membership = await t.memberships.findOne({ userId: id });
-    if (!membership) throw notFound('User');
-    if (membership.role === 'owner')
-      throw forbidden('The primary super admin can’t be changed here');
-    // A super admin can only be changed by someone holding at least the same powers.
-    if (membership.adminAccess && ctx.role !== 'owner') {
-      const mine = effectivePermissions(ctx);
-      const theirs =
-        membership.adminAccess.level === 'full'
-          ? DELEGABLE_PERMISSIONS
-          : membership.adminAccess.permissions;
-      if (!theirs.every((p) => mine.includes(p)))
-        throw forbidden('This super admin has powers you don’t have, so you can’t change them.');
-    }
+    const actor = { kind: 'workspace' as const, ctx, ip: null };
+    const m = await this.admins.assertManages(ctx, id, 'members.manage');
     const current = await t.users.findOne({ _id: id }, { projection: { status: 1 } });
-    const takesSeatNow =
-      (req.role ?? membership.role) !== 'guest' && (req.status ?? current?.status) === 'active';
-    const tookSeat = membership.role !== 'guest' && current?.status === 'active';
-    if (takesSeatNow && !tookSeat) {
-      await this.limits.assertMemberSlot(ctx.tenantId);
-      await this.billing.assertSeatAvailable(ctx.tenantId);
-    }
-    if (req.role === 'admin' && membership.role !== 'admin')
-      await this.limits.assertAdminSlot(ctx.tenantId);
-    if (req.role)
-      await t.memberships.updateOne(
-        { userId: id },
-        // Changing a super admin's role ends their admin powers (Super admins gives them back).
-        { $set: { role: req.role, ...(req.role !== 'admin' ? { adminAccess: null } : {}) } },
-      );
-    if (req.status) {
-      await t.users.updateOne({ _id: id }, { $set: { status: req.status } });
-      if (req.status === 'deactivated') {
-        const sessions = await t.devices.find({ userId: id, revokedAt: null }).toArray();
-        await this.sessions.revokeAllForUser(ctx.tenantId, id, 'deactivated');
-        for (const s of sessions) this.realtime.disconnectSession(ctx.tenantId, id, s._id);
-        // Their personal integration connections end with them.
-        await this.integrationHub.memberRemoved(ctx.tenantId, id);
-      }
-    }
-    if (req.role || membership.adminAccess)
-      this.realtime.toTenant(ctx.tenantId, 'tenant:updated', { area: 'access' });
-    await this.sessions.invalidateMember(ctx.tenantId, id);
-    await this.audit.record({
-      tenantId: ctx.tenantId,
-      actorId: ctx.userId,
-      action: 'member.updated',
-      target: { type: 'user', id },
-      metadata: req,
-    });
-    if (takesSeatNow !== tookSeat) void this.billing.syncSeats(ctx.tenantId);
-    this.realtime.toTenant(ctx.tenantId, 'directory:updated', { userId: id });
-    const user = await t.users.findOne({ _id: id });
-    return toUserSummary(user!, req.role ?? membership.role);
+    // The same service as the user directory, so its rules, places and audit log apply here too.
+    if (req.status && req.status !== current?.status)
+      await this.accounts.act(actor, ctx.tenantId, id, {
+        action: req.status === 'active' ? 'reactivate' : 'deactivate',
+      });
+    // This endpoint can't carry an admin's powers, so it never changes someone who is one already.
+    if (req.role && !(req.role === 'admin' && m.role === 'admin'))
+      await this.admins.assign(ctx, id, { role: req.role });
+    const [user, now] = await Promise.all([
+      t.users.findOne({ _id: id }),
+      t.memberships.findOne({ userId: id }),
+    ]);
+    return toUserSummary(user!, now!.role);
   }
 
   /** For someone who lost their authenticator and recovery codes: they set it up again. */
   @Post('users/:id/mfa/reset')
   @HttpCode(204)
   async resetMfa(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    if (!tenantCan(ctx, 'members.manage')) throw forbidden();
+    if (!mayManagePeople(ctx, 'members.manage')) throw forbidden();
     if (id === ctx.userId)
       throw new AppError(
         'VALIDATION_FAILED',
         'Turn off your own two-step verification in Settings',
       );
+    await this.admins.assertManages(ctx, id, 'members.manage');
     await this.mfa.adminReset(ctx, id);
   }
 
   /** A temporary password; they choose their own at next sign-in. Shown to SampConnect too. */
   @Post('users/:id/password')
   @HttpCode(200)
-  resetPassword(
+  async resetPassword(
     @Ctx() ctx: TenantContext,
     @Param('id') id: string,
     @Body() body: unknown,
     @Req() req: Request,
   ) {
+    // Nobody can take over the account of someone with more powers than they have.
+    if (id !== ctx.userId) await this.admins.assertManages(ctx, id, 'members.manage');
     return this.auth.resetMemberPassword(ctx, id, body, meta(req));
   }
 
@@ -338,7 +359,8 @@ export class DirectoryController {
   async revokeDevice(@Ctx() ctx: TenantContext, @Param('sessionId') sessionId: string) {
     const d = await this.db.for(ctx.tenantId).devices.findOne({ _id: sessionId });
     if (!d) throw notFound('Device');
-    if (d.userId !== ctx.userId && !tenantCan(ctx, 'devices.revoke.any')) throw forbidden();
+    if (d.userId !== ctx.userId)
+      await this.admins.assertManages(ctx, d.userId, 'devices.revoke.any');
     await this.sessions.revoke(
       ctx.tenantId,
       sessionId,

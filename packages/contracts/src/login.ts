@@ -56,7 +56,8 @@ export const LOGIN_MESSAGES = {
   account_locked: 'This account is locked for security. Contact your organization’s admin.',
   organization_suspended:
     'This organization’s access to SampConnect is suspended. Contact SampConnect support.',
-  verification_required: 'Please complete your account verification.',
+  verification_required:
+    'This account isn’t active yet. Open the activation link in your invitation email, or use “Forgot password” to get a new one.',
   sso_required: 'This workspace uses single sign-on. Use the sign-on button instead.',
   choose_workspace: 'Your account is in more than one workspace. Choose where to sign in.',
   safety_suspended:

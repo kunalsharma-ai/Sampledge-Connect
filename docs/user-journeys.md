@@ -14,7 +14,7 @@ Acceptance: slug uniqueness enforced (409 on clash); password hashed with argon2
 
 ## J2. Inviting teammates (Built)
 
-1. Priya opens Administration → Members, adds Ravi (member) with a temporary password. Email invitations and SSO provisioning are Planned.
+1. Priya opens Administration → Members, adds Ravi (member); Ravi gets an activation link by email. SSO provisioning is Planned.
 2. Ravi signs in with workspace slug + email + password.
 
 Acceptance: only owner/admin can invite (403 otherwise); invited user appears in directory; audit entry `member.invited`.

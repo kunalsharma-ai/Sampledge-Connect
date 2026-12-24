@@ -31,11 +31,12 @@ export function cleanPolicy(
   return Object.fromEntries(
     TENANT_ROLES.map((r) => [
       r,
-      Array.isArray(raw[r])
+      // The owner's role is never narrowed: a Console Admin runs the whole organization.
+      r !== 'owner' && Array.isArray(raw[r])
         ? TENANT_PERMISSIONS.filter(
             (p) =>
               // Governance never goes to anyone but the owner (OWNER_ONLY_PERMISSIONS).
-              (r === 'owner' || !isOwnerOnlyPermission(p)) &&
+              !isOwnerOnlyPermission(p) &&
               (savedWith.has(p) ? raw[r]!.includes(p) : DEFAULT_TENANT_POLICY[r].includes(p)),
           )
         : [...DEFAULT_TENANT_POLICY[r]],
@@ -51,10 +52,10 @@ export function storedPolicy(
 }
 
 /**
- * What each role may do in each organization (docs/super-admin.md → Permissions):
- * the organization's own rules if a super admin set them, else the platform default,
- * else SampConnect's built-in rules. Cached in Redis for 30 seconds; a change bumps a
- * version so every API instance picks it up on the next request.
+ * What admins and members may do in each organization (docs/hierarchy.md): the rules its own
+ * Console Admins saved, else SampConnect's standard ones. The console can't change them. Cached
+ * in Redis for 30 seconds; a change bumps a version so every API instance picks it up on the
+ * next request.
  */
 @Injectable()
 export class PermissionPolicy {
@@ -65,6 +66,18 @@ export class PermissionPolicy {
 
   async grants(tenantId: string, role: TenantRole): Promise<readonly TenantPermission[]> {
     return (await this.effective(tenantId))[role];
+  }
+
+  /** Permissions the console switched off for the whole organization (docs/console-control.md). */
+  async denied(tenantId: string): Promise<readonly TenantPermission[]> {
+    const ver = (await this.redis.get(VERSION_KEY)) ?? '0';
+    const key = `tenant-denied:${ver}:${tenantId}`;
+    const hit = await this.redis.get(key);
+    if (hit) return JSON.parse(hit) as TenantPermission[];
+    const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { consoleRules: 1 } });
+    const denied = t?.consoleRules?.denied ?? [];
+    await this.redis.set(key, JSON.stringify(denied), 'EX', TTL_S);
+    return denied;
   }
 
   async effective(tenantId: string): Promise<TenantPermissionPolicy> {

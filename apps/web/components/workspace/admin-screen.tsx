@@ -20,6 +20,8 @@ import {
   type AuditCategory,
   type AuditEntry,
   type AuditPage,
+  type InvitationResult,
+  type InvitedMember,
   type TenantRole,
   type UserSummary,
 } from '@sampledge/contracts';
@@ -39,6 +41,7 @@ import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useTenantChange } from '@/lib/engine';
 import { API_URL } from '@/lib/config';
+import { InviteOutcome, OpenInvitations } from './invitations';
 import { avatarUrl, relativeShort } from './helpers';
 import { CallBackgroundsAdmin } from './call-backgrounds-admin';
 import { MessageEditingAdmin } from './message-editing-admin';
@@ -51,20 +54,18 @@ import { CelebrationsAdmin } from '../celebrations/celebrations-admin';
 import { FeatureHelp } from '../feature-help';
 import { WorkspacePlanAdmin } from '../plans/workspace-plan';
 import { SectionIcon } from '../section/section-identity';
-import { AdminAccessDialog, GroupsTab, SuperAdminsTab } from './super-admins';
-import { canAny, useWorkspaceAccess, useWorkspaceAdminApi } from '@/lib/workspace-access';
+import { GroupsTab } from './groups-tab';
+import { UserDirectory } from './user-directory';
+import { canAny, managesPeople, useWorkspaceAccess } from '@/lib/workspace-access';
 import type {
   AccountAction,
   ManagedAccount,
   ManagedAccounts,
   DeletePersonChatsResult,
   PersonChatList,
-  SuperAdminsOverview,
   TenantPermission,
 } from '@sampledge/contracts';
-import { AccountActions, AccountStateBadge } from './account-actions';
 import { DeletedConversationsDialog } from './deleted-conversations';
-import { PersonChatsDialog } from './person-chats';
 
 type Tab =
   | 'overview'
@@ -81,7 +82,6 @@ type Tab =
   | 'gifs'
   | 'celebrations'
   | 'plan'
-  | 'super-admins'
   | 'groups';
 interface Device {
   sessionId: string;
@@ -117,9 +117,7 @@ function useAdminApi() {
     return {
       overview: () => req<AdminOverview>('GET', '/v1/admin/overview'),
       users: () => req<(UserSummary & { presence: string })[]>('GET', '/v1/users'),
-      updateUser: (id: string, body: { role?: TenantRole; status?: 'active' | 'deactivated' }) =>
-        req<UserSummary>('PATCH', `/v1/users/${id}`, body),
-      invite: (body: unknown) => req<UserSummary>('POST', '/v1/users', body),
+      invite: (body: unknown) => req<InvitedMember>('POST', '/v1/users', body),
       resetTwoStep: (id: string) => req('POST', `/v1/users/${id}/mfa/reset`),
       resetPassword: (id: string, temporaryPassword: string) =>
         req<{ signedOutDevices: number }>('POST', `/v1/users/${id}/password`, {
@@ -157,12 +155,11 @@ function useAdminApi() {
 export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => void }) {
   const { session } = useAuth();
   const access = useWorkspaceAccess();
-  const [auditActor, setAuditActor] = React.useState<string | null>(null);
+  const api = useAdminApi();
   // Extra super admins see only the areas delegated to them (the API checks again).
   const all: { id: Tab; label: string; needs: TenantPermission[] }[] = [
     { id: 'overview', label: 'Overview', needs: ['audit.read'] },
-    { id: 'members', label: 'Members', needs: ['members.invite', 'members.manage'] },
-    { id: 'super-admins', label: 'Super admins', needs: ['admins.delegate', 'members.manage'] },
+    { id: 'members', label: 'Users', needs: ['members.invite', 'members.manage'] },
     { id: 'groups', label: 'Groups & teams', needs: ['members.manage', 'integrations.manage'] },
     { id: 'devices', label: 'Devices & sessions', needs: ['devices.revoke.any'] },
     { id: 'messages', label: 'Messages', needs: ['messages.manage'] },
@@ -177,7 +174,12 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
     { id: 'storage', label: 'Storage', needs: ['storage.manage'] },
     { id: 'knowledge', label: 'Knowledge Hub', needs: ['knowledge.manage'] },
   ];
-  const tabs = all.filter((t) => canAny(access, session?.user.role, t.needs));
+  const tabs = all.filter(
+    (t) =>
+      canAny(access, session?.user.role, t.needs) ||
+      // An admin of chosen teams has the people in them, and nothing else here.
+      (t.id === 'members' && managesPeople(access, session?.user.role)),
+  );
   const [picked, setTab] = React.useState<Tab>('overview');
   const tab: Tab = tabs.some((t) => t.id === picked) ? picked : (tabs[0]?.id ?? 'overview');
   return (
@@ -214,12 +216,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
           {tab === 'overview' ? (
             <OverviewTab onOpenModule={onOpenModule} onOpenTab={setTab} />
           ) : tab === 'members' ? (
-            <MembersTab
-              onShowActivity={(id) => {
-                setAuditActor(id);
-                setTab('audit');
-              }}
-            />
+            <UserDirectory api={api} />
           ) : tab === 'devices' ? (
             <DevicesTab />
           ) : tab === 'messages' ? (
@@ -240,14 +237,12 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
             <KnowledgePolicyPanel />
           ) : tab === 'plan' ? (
             <WorkspacePlanAdmin canEdit />
-          ) : tab === 'super-admins' ? (
-            <SuperAdminsTab />
           ) : tab === 'groups' ? (
             <GroupsTab />
           ) : tab === 'deleted' ? (
             <DeletedItemsTab />
           ) : (
-            <AuditTab actorId={auditActor} onClearActor={() => setAuditActor(null)} />
+            <AuditTab actorId={null} onClearActor={() => undefined} />
           )}
         </div>
       </div>
@@ -329,7 +324,7 @@ function OverviewTab({
           icon={Users}
           label="Members"
           value={o.members.active}
-          sub={`${o.members.byRole.owner + o.members.byRole.admin} admins · ${o.members.byRole.guest} guests${o.members.deactivated ? ` · ${o.members.deactivated} deactivated` : ''}`}
+          sub={`${o.members.roles.super_admin} Super Admin${o.members.roles.super_admin === 1 ? '' : 's'} · ${o.members.roles.admin} admin${o.members.roles.admin === 1 ? '' : 's'}${o.members.deactivated ? ` · ${o.members.deactivated} deactivated` : ''}`}
         />
         <Stat
           icon={KeyRound}
@@ -395,401 +390,12 @@ function OverviewTab({
   );
 }
 
-// ---------- members ----------
-
-function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => void }) {
-  const api = useAdminApi();
-  const { session } = useAuth();
-  const { toast } = useToast();
-  const [users, setUsers] = React.useState<(UserSummary & { presence: string })[] | null>(null);
-  const [query, setQuery] = React.useState('');
-  const [error, setError] = React.useState<string | null>(null);
-  const [confirm, setConfirm] = React.useState<string | null>(null);
-  const [adding, setAdding] = React.useState(false);
-  const [pwFor, setPwFor] = React.useState<UserSummary | null>(null);
-  const [chatsFor, setChatsFor] = React.useState<UserSummary | null>(null);
-  const formRef = React.useRef<HTMLFormElement>(null);
-  const isOwner = session?.user.role === 'owner';
-  const access = useWorkspaceAccess();
-  const adminApi = useWorkspaceAdminApi();
-  const canDelegate = canAny(access, session?.user.role, ['admins.delegate']);
-  const [promote, setPromote] = React.useState<UserSummary | null>(null);
-  const [admins, setAdmins] = React.useState<SuperAdminsOverview | null>(null);
-  React.useEffect(() => {
-    if (canDelegate)
-      void adminApi
-        .superAdmins()
-        .then(setAdmins)
-        .catch(() => undefined);
-  }, [adminApi, canDelegate, users]);
-
-  const canManage = canAny(access, session?.user.role, ['members.manage']);
-  const canDeleteForGood = isOwner || access?.superAdmin?.level === 'full';
-  const [managed, setManaged] = React.useState<Map<string, ManagedAccount>>(new Map());
-  const load = React.useCallback(async () => {
-    setUsers(await api.users().catch((e) => (setError(errorText(e)), [] as never)));
-    if (canManage)
-      setManaged(
-        new Map(
-          (await api.people().catch(() => ({ accounts: [] }))).accounts.map((a) => [a.userId, a]),
-        ),
-      );
-  }, [api, canManage]);
-  useTenantChange('access', () => void load());
-  React.useEffect(() => {
-    void load();
-  }, [load]);
-
-  const act = async (fn: () => Promise<unknown>, done?: string) => {
-    setError(null);
-    try {
-      await fn();
-      if (done) toast({ title: done, tone: 'success' });
-      await load();
-    } catch (e) {
-      setError(errorText(e));
-    }
-  };
-
-  if (!users) return <StateView state="loading" title="Loading members" />;
-  const q = query.trim().toLowerCase();
-  const shown = users
-    .filter((u) => !q || `${u.displayName} ${u.email} ${u.role}`.toLowerCase().includes(q))
-    .sort(
-      (a, b) =>
-        Number(a.status !== 'active') - Number(b.status !== 'active') ||
-        a.displayName.localeCompare(b.displayName),
-    );
-  return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search people"
-            aria-label="Search people"
-            className="pl-9"
-          />
-        </div>
-        <p className="text-meta text-text-subtle">
-          {users.filter((u) => u.status === 'active').length} active
-        </p>
-        <Button size="sm" onClick={() => setAdding(!adding)}>
-          {adding ? 'Close' : 'Add member'}
-        </Button>
-      </div>
-      {adding ? (
-        <form
-          ref={formRef}
-          className="grid gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-[1fr_1fr_140px_1fr_auto]"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            void act(async () => {
-              await api.invite({
-                displayName: f.get('displayName'),
-                email: f.get('email'),
-                role: f.get('role'),
-                temporaryPassword: f.get('password'),
-              });
-              formRef.current?.reset();
-            }, 'Member added. Share the temporary password with them securely.');
-          }}
-        >
-          <Input name="displayName" placeholder="Full name" required aria-label="Full name" />
-          <Input
-            name="email"
-            type="email"
-            placeholder="Work email"
-            required
-            aria-label="Work email"
-          />
-          <select
-            name="role"
-            defaultValue="member"
-            aria-label="Role"
-            className="h-10 rounded-md border border-border bg-surface-sunken px-3 text-label text-text"
-          >
-            <option value="member">Member</option>
-            <option value="admin">Admin</option>
-            <option value="guest">Guest</option>
-          </select>
-          <Input
-            name="password"
-            type="password"
-            minLength={12}
-            placeholder="Temporary password (12+)"
-            required
-            aria-label="Temporary password"
-          />
-          <Button type="submit">Add</Button>
-        </form>
-      ) : null}
-      {error ? (
-        <p role="alert" className="text-label font-normal text-danger">
-          {error}
-        </p>
-      ) : null}
-      <PersonChatsDialog
-        person={chatsFor}
-        api={api}
-        onOpenChange={(o) => !o && setChatsFor(null)}
-        onDone={(m) => toast({ title: m, tone: 'success' })}
-      />
-      <Dialog open={!!pwFor} onOpenChange={(o) => !o && setPwFor(null)}>
-        <DialogContent
-          title={`Reset ${pwFor?.displayName ?? ''}’s password`}
-          description="Give them this temporary password. They are signed out everywhere now and choose their own password at their next sign-in."
-        >
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const pw = String(new FormData(e.currentTarget).get('temp') ?? '');
-              const who = pwFor!;
-              void act(
-                () => api.resetPassword(who.userId, pw),
-                `${who.displayName} must choose a new password at their next sign-in`,
-              ).then(() => setPwFor(null));
-            }}
-          >
-            <Field label="Temporary password" htmlFor="temp-pw" hint="At least 12 characters.">
-              <Input
-                id="temp-pw"
-                name="temp"
-                type="text"
-                minLength={12}
-                required
-                autoComplete="off"
-              />
-            </Field>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setPwFor(null)}>
-                Cancel
-              </Button>
-              <Button type="submit">Reset password</Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
-      {admins && !admins.canPromote && admins.blockedReason && canDelegate ? (
-        <p
-          role="status"
-          className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-meta text-text"
-        >
-          {admins.blockedReason}
-        </p>
-      ) : null}
-      {promote && admins ? (
-        <AdminAccessDialog
-          user={promote}
-          current={null}
-          mine={admins.myPermissions}
-          isPrimary={admins.isPrimary}
-          onClose={() => setPromote(null)}
-          onSave={async (level, permissions) => {
-            const who = promote;
-            await act(
-              () => adminApi.setSuperAdmin(who.userId, { level, permissions }),
-              `${who.displayName} is now a super admin`,
-            );
-            setPromote(null);
-          }}
-        />
-      ) : null}
-      <ul
-        className="divide-y divide-border rounded-xl border border-border bg-surface"
-        data-testid="members-list"
-      >
-        {shown.map((u) => {
-          const me = u.userId === session?.user.userId;
-          const locked =
-            me ||
-            u.role === 'owner' ||
-            (!!u.superAdmin && !isOwner) ||
-            (u.role === 'admin' && !isOwner && !access?.superAdmin);
-          return (
-            <li
-              key={u.userId}
-              className={cn(
-                'flex flex-wrap items-center gap-3 px-4 py-3',
-                u.status !== 'active' && 'opacity-60',
-              )}
-            >
-              <Avatar
-                name={u.displayName}
-                src={avatarUrl(u.avatarUrl)}
-                size="sm"
-                userId={u.userId}
-              />
-              <span className="min-w-[160px] flex-1">
-                <span className="block truncate text-label text-text">
-                  {u.displayName} {me ? <span className="text-text-subtle">(you)</span> : null}
-                </span>
-                <span className="flex min-w-0 items-center gap-2 text-meta text-text-subtle">
-                  {managed.get(u.userId) && managed.get(u.userId)!.state !== 'active' ? (
-                    <AccountStateBadge account={managed.get(u.userId)!} />
-                  ) : null}
-                  <span className="truncate">{u.email}</span>
-                </span>
-              </span>
-              {!managed.get(u.userId) && u.status !== 'active' ? (
-                <Badge tone="warning">Deactivated</Badge>
-              ) : null}
-              {u.role === 'owner' ? (
-                <Badge tone="accent">Primary super admin</Badge>
-              ) : u.superAdmin ? (
-                <Badge tone="success">Super admin</Badge>
-              ) : null}
-              {canDelegate &&
-              !me &&
-              u.role !== 'owner' &&
-              u.role !== 'guest' &&
-              !u.superAdmin &&
-              u.status === 'active' &&
-              (managed.get(u.userId)?.state ?? 'active') === 'active' ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={admins ? !admins.canPromote : false}
-                  title={admins?.blockedReason ?? undefined}
-                  onClick={() => setPromote(u)}
-                >
-                  <ShieldCheck /> Make super admin
-                </Button>
-              ) : null}
-              {u.role === 'owner' || u.superAdmin ? null : locked ? (
-                <Badge tone={u.role === 'admin' ? 'accent' : 'neutral'} className="capitalize">
-                  {u.role}
-                </Badge>
-              ) : (
-                <select
-                  aria-label={`Role for ${u.displayName}`}
-                  value={u.role}
-                  onChange={(e) =>
-                    void act(
-                      () => api.updateUser(u.userId, { role: e.target.value as TenantRole }),
-                      'Role changed',
-                    )
-                  }
-                  className="h-8 rounded-md border border-border bg-surface-sunken px-2 text-meta text-text"
-                >
-                  <option value="admin">Admin</option>
-                  <option value="member">Member</option>
-                  <option value="guest">Guest</option>
-                </select>
-              )}
-              <Button size="sm" variant="ghost" onClick={() => onShowActivity(u.userId)}>
-                Activity
-              </Button>
-              {!locked && managed.get(u.userId) ? (
-                <AccountActions
-                  account={managed.get(u.userId)!}
-                  api={api}
-                  canDelete={!!canDeleteForGood}
-                  onDone={(m) => {
-                    toast({ title: m, tone: 'success' });
-                    void load();
-                  }}
-                  extra={[
-                    {
-                      label: 'Reset password',
-                      what: 'Signs them out and gives them a temporary password to change at next sign-in.',
-                      icon: KeyRound,
-                      run: () => setPwFor(u),
-                    },
-                    {
-                      label: 'Reset 2-step verification',
-                      what: 'For someone who lost their authenticator app and recovery codes.',
-                      icon: ShieldCheck,
-                      run: () =>
-                        void act(
-                          () => api.resetTwoStep(u.userId),
-                          `Two-step verification reset for ${u.displayName}`,
-                        ),
-                    },
-                    // Delete chats keeps the account (docs/account-management.md → Delete chats).
-                    ...(canDeleteForGood
-                      ? [
-                          {
-                            label: 'Delete chats',
-                            what: 'Deletes their one-to-one chats for both people. The account stays as it is. Restorable for 30 days.',
-                            icon: MessageSquareX,
-                            run: () => setChatsFor(u),
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
-              ) : null}
-              {!locked && !managed.get(u.userId) ? (
-                <>
-                  <Button
-                    size="sm"
-                    variant={confirm === `mfa:${u.userId}` ? 'danger' : 'ghost'}
-                    onBlur={() => setConfirm(null)}
-                    title="For someone who lost their authenticator app and recovery codes"
-                    onClick={() =>
-                      confirm === `mfa:${u.userId}`
-                        ? void act(
-                            () => api.resetTwoStep(u.userId),
-                            `Two-step verification reset for ${u.displayName}`,
-                          ).then(() => setConfirm(null))
-                        : setConfirm(`mfa:${u.userId}`)
-                    }
-                  >
-                    {confirm === `mfa:${u.userId}` ? 'Confirm reset' : 'Reset 2-step'}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setPwFor(u)}>
-                    Reset password
-                  </Button>
-                  {u.status === 'active' ? (
-                    <Button
-                      size="sm"
-                      variant={confirm === `off:${u.userId}` ? 'danger' : 'secondary'}
-                      onBlur={() => setConfirm(null)}
-                      onClick={() =>
-                        confirm === `off:${u.userId}`
-                          ? void act(
-                              () => api.updateUser(u.userId, { status: 'deactivated' }),
-                              `${u.displayName} was deactivated and signed out everywhere`,
-                            ).then(() => setConfirm(null))
-                          : setConfirm(`off:${u.userId}`)
-                      }
-                    >
-                      {confirm === `off:${u.userId}` ? 'Confirm' : 'Deactivate'}
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        void act(
-                          () => api.updateUser(u.userId, { status: 'active' }),
-                          `${u.displayName} can sign in again`,
-                        )
-                      }
-                    >
-                      Reactivate
-                    </Button>
-                  )}
-                </>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
 // ---------- devices ----------
 
 function DevicesTab() {
   const api = useAdminApi();
   const role = useAuth().session?.user.role;
+  const access = useWorkspaceAccess();
   const [devices, setDevices] = React.useState<Device[] | null>(null);
   const [names, setNames] = React.useState<Map<string, string>>(new Map());
   const [error, setError] = React.useState<string | null>(null);
@@ -814,7 +420,7 @@ function DevicesTab() {
   const active = devices.filter((d) => !d.revokedAt);
   return (
     <div className="grid gap-3">
-      <SessionPolicyAdmin canEdit={role === 'owner'} />
+      <SessionPolicyAdmin canEdit={canAny(access, role, ['tenant.manage'])} />
       <p className="text-meta text-text-muted">
         {active.length} signed-in device{active.length === 1 ? '' : 's'}. Signing a device out ends
         its session at once; messages already on it stay there until the app next opens.

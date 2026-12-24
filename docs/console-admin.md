@@ -1,16 +1,16 @@
-# SampConnect Console (super admin)
+# SampConnect Console (Console Admin)
 
 The SampConnect Console is where **the SampConnect team** runs SampConnect: client workspaces,
 plans and billing, usage and health, suspensions and deletion, what each workspace's people may
 do, every workspace's activity (including password changes, never passwords), reported Network
-content, platform integrations, console admins and an audit log of what they did. Nothing here
+content, platform integrations, Console Admins and an audit log of what they did. Nothing here
 needs a server setting or a restart.
 
 ## Its own address and its own sign-in
 
 - **Address:** `https://<your SampConnect address>/console`. It is never inside a workspace: the
-  old in-app "Super admin" page only forwards to `/console`.
-- **Console accounts only.** Console admins are accounts in a reserved space
+  old in-app "Console Admin" page only forwards to `/console`.
+- **Console accounts only.** Console Admins are accounts in a reserved space
   (`sampconnect-console`), separate from every workspace and from SampConnect Network:
   - a console account can't sign in to the app (`/login`), and a workspace account can't sign in
     to the console;
@@ -32,8 +32,8 @@ needs a server setting or a restart.
 1. **SampConnect Console** (your team) sells SampConnect and creates each client with
    **Organizations → New client**: company details, the owner, an optional billing contact, the
    plan, seats, billing interval and free trial. SampConnect creates the workspace, assigns the
-   plan and emails the owner a one-time "choose your password" link (valid 7 days; copy it from
-   the console when email isn't set up; "Send owner a new invitation" on the workspace page).
+   plan and emails the Console Admin an activation link (docs/email.md; copy it from
+   the console when email isn't set up; "Send the Console Admin a new invitation" on the workspace page).
 2. **Client workspace:** the owner signs in, runs billing, branding, integrations and
    administration (owner-only), and adds members.
 3. Members get their own sign-in and the features their role and the plan allow. Members never
@@ -44,12 +44,12 @@ default on live servers** (`NODE_ENV=production`) and open in development. Turn 
 there; when closed, `/register` explains that the SampConnect team sets workspaces up. Free
 personal SampConnect Network accounts (`/signup`) are not affected.
 
-## The first console admin
+## The first Console Admin
 
 **From the browser (recommended).** Open `https://<your SampConnect address>/console/setup` (or
 just `/console`; it opens on the setup form by itself while setup is open). Enter your name, your
 work email and a strong password (at least 12 characters), then **Send code**. Enter the 6-digit
-**one-time code** and press **Verify and create Super admin**. You are signed straight in.
+**one-time code** and press **Verify and create Console Admin**. You are signed straight in.
 Two-step verification is optional: turn it on later in **My account**.
 
 **The one-time code** (every setup, also in the first 30 minutes):
@@ -73,7 +73,7 @@ Two-step verification is optional: turn it on later in **My account**.
   its log, so a forgotten server can't be taken over later by a stranger who finds the page:
 
   ```
-  docker compose logs api | grep -A6 "no Super admin yet"
+  docker compose logs api | grep -A6 "no Console Admin yet"
   ```
 
   The code works **once** and for **24 hours**; only its hash is stored (collection
@@ -81,12 +81,12 @@ Two-step verification is optional: turn it on later in **My account**.
   restarting the API. With several API containers, use the code from the newest log line (each
   container counts its own 30 minutes).
 
-- Setup **closes for good** as soon as any Super admin exists: the page shows the normal sign-in
+- Setup **closes for good** as soon as any Console Admin exists: the page shows the normal sign-in
   and `POST /v1/console/setup` answers 409 (`setup_closed`). Two people submitting at once can't
   both win (setup is claimed atomically).
 - Weak passwords are refused (400). Wrong or expired codes answer 403 (`setup_code_invalid`);
   attempts are limited per IP (`console_setup_ip`, 10 an hour). The new admin is recorded in the
-  console audit log as "First super admin created on the console setup page", with `withCode`
+  console audit log as "First Console Admin created on the console setup page", with `withCode`
   saying whether the code was used.
 - API: `GET /v1/console/setup` → `{ needed, codeRequired, openUntil, emailReady }`,
   `POST /v1/console/setup/code` with `{ setupCode?, name, email }` → `{ sentTo, email, expiresAt,
@@ -116,10 +116,10 @@ It prints a one-time temporary password. Sign in at `/console` and choose your o
 (two-step verification is optional, in My account). Running it again for an existing console
 account resets its password and two-step verification (for a lost phone).
 
-Add everyone else in **Users & access → Console admins** (name, email, role): they get an email
+Add everyone else in **Users & access → Console Admins** (name, email, role): they get an email
 to choose a password.
 
-**Upgrading (migration 091):** every existing platform admin becomes a console account with the
+**Upgrading (migration 091):** every existing Console Admin becomes a console account with the
 same email and the same password, which they must change at their first console sign-in. Their workspace accounts stay exactly as they were, without
 console access. `PLATFORM_ADMIN_EMAILS` still works as a bootstrap, but only for console
 accounts.
@@ -130,7 +130,7 @@ That is expected on a live server: `/register` is closed, so it shows "Workspace
 the SampConnect team" and the sign-in page's link reads "Get SampConnect for your company". To
 add a company:
 
-1. Create the first console admin at `/console/setup` (once).
+1. Create the first Console Admin at `/console/setup` (once).
 2. Sign in at `/console` (turn on two-step verification in My account when you like).
 3. **New client** (on the Command centre or under Organizations): company, owner, plan.
 4. Send the owner the invitation link shown at the end (it is emailed too when SMTP is set up).
@@ -147,28 +147,28 @@ Phones open the console in the browser at `/console`; the phone app has no conso
 
 ## Roles
 
-Console admins are console accounts stored in the `platform_admins` collection. Each has one
+Console Admins are console accounts stored in the `platform_admins` collection. Each has one
 role:
 
-| Role                     | Can                                                                                         |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
-| Super admin (`owner`)    | Everything, including permissions, activity retention, platform admins and deleting orgs    |
-| Platform admin (`admin`) | Everything except permissions, retention, platform admins and deleting organizations        |
-| Billing (`billing`)      | Overview, organizations (read), plans, plan assignment and payments                         |
-| Support (`support`)      | Overview, organizations (read), the support view, all activity and the audit log            |
-| Moderator (`moderator`)  | Overview, SampConnect Network reported content and the Content Studio rules (docs/posts.md) |
+| Role                      | Can                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------- |
+| Console Admin (`owner`)   | Everything, including permissions, activity retention, Console Admins and deleting orgs     |
+| Console Manager (`admin`) | Everything except permissions, retention, Console Admins and deleting organizations         |
+| Billing (`billing`)       | Overview, organizations (read), plans, plan assignment and payments                         |
+| Support (`support`)       | Overview, organizations (read), the support view, all activity and the audit log            |
+| Moderator (`moderator`)   | Overview, SampConnect Network reported content and the Content Studio rules (docs/posts.md) |
 
 The permission list is `PLATFORM_PERMISSIONS` in `packages/contracts/src/platform.ts`, and
 `platformCan(role, permission)` is the single check used by the API, web and mobile.
 
-There is always at least one super admin: removing or demoting the last one returns 409.
+There is always at least one Console Admin: removing or demoting the last one returns 409.
 
-## The first super admin (bootstrap)
+## The first Console Admin (bootstrap)
 
 `PLATFORM_ADMIN_EMAILS` in the API's env is only a bootstrap. While **nobody** holds the super
-admin role, a listed account becomes super admin the first time it signs in or opens the console,
-and is shown as "From the server's first super admin setting". After that the setting is ignored;
-add everyone else in **Platform admins**.
+admin role, a listed account becomes Console Admin the first time it signs in or opens the console,
+and is shown as "From the server's first Console Admin setting". After that the setting is ignored;
+add everyone else in **Console Admins**.
 
 Pin the entry to your organization so a same-named email in another organization can't claim it:
 
@@ -179,14 +179,14 @@ PLATFORM_ADMIN_EMAILS=sampconnect-hq:you@example.com
 A bare email (`you@example.com`) still works but matches that email in any organization.
 
 **Upgrading:** before this console, every email in `PLATFORM_ADMIN_EMAILS` was an operator. Now
-only the first listed person to sign in becomes super admin; add the others in Platform admins
+only the first listed person to sign in becomes Console Admin; add the others in Console Admins
 with the role they need.
 
 ## Organizations
 
-- **List and search** by name or address, filtered by All, Active, Suspended or Being deleted,
+- **List and search** by name or address, filtered by All, Active, Suspended or Archived,
   with plan, members, storage and last activity.
-- **Create** an organization with its owner's name, email and a temporary password you give them,
+- **Create** an organization with its Super Admin's name and email (they get an activation link),
   and optionally a plan.
 - **Rename** it (its address stays the same).
 - **Plan:** assign a plan and subscription state by hand (invoice, bank transfer). Organizations
@@ -195,12 +195,10 @@ with the role they need.
   cut, refresh tokens stop working, the session status cache is cleared), and signing in shows
   "This organization’s access to SampConnect is suspended. Contact SampConnect support." Nothing is deleted.
   **Reactivate** lets them back in.
-- **Delete** (super admins only): type the organization's address to confirm. People are signed
-  out straight away and **everything is erased after 30 days** (`ORG_DELETION_GRACE_DAYS`) unless
-  someone cancels. The hourly purge removes every document with that organization's id in every
-  collection, its files, its platform admins and the organization itself, and writes
-  "Erased an organization" to the audit log. Organizations with an active Stripe subscription
-  must cancel it first.
+- **Delete** moves the client to the archive: nobody can sign in, everything is kept, and **Restore**
+  brings it back. **Delete permanently** exists only in the archive and needs the `orgs.delete`
+  permission, the organization's address and your own password; everything is erased after 30 days
+  (`ORG_DELETION_GRACE_DAYS`) unless someone cancels. See [hierarchy.md](hierarchy.md).
 - You can't suspend or delete the organization you are signed in from.
 
 ## Support view
@@ -213,31 +211,13 @@ never signs in as anyone. Opening it is written to the organization's own audit 
 
 ## Permissions: what each organization's people may do
 
-Super admins decide what owners, admins, members and guests may do in every organization
-(Super admin → **Permissions**), and can give one organization its own rules (its page →
-**Permissions**). Organization owners can't change these; SampConnect is the top authority.
-
-- Each organization uses its own rules if a super admin set them, otherwise the default for every
-  organization, otherwise SampConnect's standard (`TENANT_ROLE_GRANTS`).
-- The matrix covers every organization-level control: managing the organization, adding people,
-  changing roles and resetting passwords, signing devices out, the audit log, integrations,
-  recordings and minutes, the Client Inbox, messaging channels, the AI assistant,
-  organization-wide analytics, chat theme rules, everyone's tasks and approvals, the directory,
-  and starting conversations and channels (`TENANT_PERMISSIONS` with labels in
-  `TENANT_PERMISSION_INFO`).
-- The server enforces it on every request: the signed-in person's grants are resolved with
-  their session (`TenantContext.grants`, cached 30 seconds in Redis with a version that every
-  change bumps), and every check goes through `tenantCan(ctx, permission)`. `GET /v1/me`
-  returns `permissions` for the apps. A change takes effect within 30 seconds everywhere.
-- Changing an organization's rules is written to its own audit log ("Permissions changed by
-  SampConnect"). Conversation-level rules (who may post or moderate inside one conversation)
-  are unchanged.
-
-Only super admins change permissions; platform admins and support can look.
+Each organization's Super Admins decide this themselves (Users → What each role can do,
+`GET/PUT /v1/admin/role-permissions`). The console sets only the subscription, the total number of
+users and the capabilities. See [hierarchy.md](hierarchy.md).
 
 ## Passwords
 
-Nobody can see a password: SampConnect only stores a one-way hash (Argon2id). What super admins
+Nobody can see a password: SampConnect only stores a one-way hash (Argon2id). What Console Admins
 see instead is every password event in every organization, under **Activity → Passwords &
 security**, with who, when, the IP address and the device:
 
@@ -246,7 +226,7 @@ security**, with who, when, the IP address and the device:
 | Changed their password (`auth.password_changed`) | Someone changed their own (Settings → Password), or chose a new one after a reset |
 | Wrong current password when changing it          | A failed attempt to change it                                                     |
 | Reset someone's password                         | An owner or admin gave a member a temporary password                              |
-| SampConnect required a new password              | A super admin forced a reset                                                      |
+| SampConnect required a new password              | A Console Admin forced a reset                                                    |
 | Asked to set a new password                      | Sign-in stopped until a new password is chosen                                    |
 | Failed sign-in                                   | Wrong password (already recorded)                                                 |
 
@@ -255,7 +235,7 @@ security**, with who, when, the IP address and the device:
 - **Admin reset** (Administration → Members → Reset password, `POST /v1/users/:id/password`):
   needs `members.manage`; only owners reset owners. The person is signed out everywhere and
   must choose their own password at the next sign-in.
-- **Force a new password** (super admin, organization page → Support view → Force new password,
+- **Force a new password** (Console Admin, organization page → Support view → Force new password,
   `POST /v1/platform/orgs/:id/people/:userId/password-reset`): signs the person out of every
   device; their next sign-in asks for a new password (login answers 403 with
   `details.reason: 'password_change_required'`, and the apps show a New password field and send
@@ -263,7 +243,7 @@ security**, with who, when, the IP address and the device:
 
 ## Activity in every organization
 
-Super admin → **Activity** shows every organization's audit log in one place, newest first, and
+Console → **Activity** shows every organization's audit log in one place, newest first, and
 live: sign-ins and failed sign-ins, password changes and resets, two-step changes, people and
 role changes, devices signed out, exports, integrations, billing, recordings and AI use. Search,
 filter by kind and date, open one organization's activity from its page, and **Export CSV**
@@ -271,8 +251,8 @@ filter by kind and date, open one organization's activity from its page, and **E
 recorded.
 
 **Keep for** sets how long organization activity is kept (forever by default, or 90 days to
-5 years). An hourly job deletes older entries. The super admins' own audit log is always kept.
-Only super admins change it.
+5 years). An hourly job deletes older entries. The Console Admins' own audit log is always kept.
+Only Console Admins change it.
 
 ## Occasion themes
 
@@ -282,7 +262,7 @@ My Calendar has no console view of anyone's events, only its feature switches.
 
 ## Audit log
 
-Every super admin action is recorded in the global `platform_audit` collection: who (name, email
+Every Console Admin action is recorded in the global `platform_audit` collection: who (name, email
 and their organization), what, which organization, the reason when there is one, and the IP
 address. Filter by area (Organizations, Billing, Moderation, Admins, Integrations, Support).
 Actions that affect an organization (suspension, reactivation, deletion, rename, support view)
@@ -290,7 +270,7 @@ are also written to that organization's own audit log.
 
 ## Live sync
 
-Everything updates live on every platform admin's devices through `platform:changed`
+Everything updates live on every Console Admin's devices through `platform:changed`
 (`{ area: 'orgs' | 'admins' | 'billing' | 'audit' | 'me' | 'permissions' | 'activity', tenantId? }`), sent to the
 `platform:admins` room. A person whose role changes or who is removed sees it at once. After a
 reconnect, open console screens reload. Console actions need a connection; offline, they say so
@@ -308,15 +288,15 @@ Sign-in: `POST /v1/auth/login` with `console: true`.
 `POST health/alerts/:id/take`, `POST health/alerts/test` ([monitoring](monitoring.md)), `GET notices`, `PUT notices/maintenance`, `POST|PUT|DELETE notices/announcements` ([maintenance](maintenance.md)), `GET config`, `GET config/preview`, `POST|DELETE config/draft`, `POST config/draft/publish`, `GET|POST|DELETE config/versions`, `POST config/versions/:id/restore` ([drafts and versions](configuration.md)), `GET|POST orgs`, `GET|PATCH orgs/:id`,
 `GET orgs/:id/support`, `POST orgs/:id/suspend`, `POST orgs/:id/reactivate`,
 `POST|DELETE orgs/:id/deletion`, `PUT orgs/:id/plan`, `GET|POST admins`,
-`PATCH|DELETE admins/:id`, `GET accounts?q=`, `GET audit`, `GET|PUT permissions`,
-`GET|PUT orgs/:id/permissions`, `POST orgs/:id/people/:userId/password-reset`, `GET activity`,
+`PATCH|DELETE admins/:id`, `GET accounts?q=`, `GET audit`, `POST orgs/:id/archive|restore`,
+`POST|DELETE orgs/:id/deletion`, `POST orgs/:id/people/:userId/password-reset`, `GET activity`,
 `GET activity/export`, `GET|PUT activity/retention`, `GET feature-control`,
 `GET feature-control/:key`, `POST feature-control/bulk`, `PUT feature-control/order`,
 `GET|PUT orgs/:id/sections` ([feature-control.md](feature-control.md)). The plan catalog
 (`/v1/platform/billing/...`), platform integrations (`/v1/platform/integrations`) and Network
 moderation keep their existing routes and now check the matching permission.
 
-`apps/api/test/platform.test.ts` covers bootstrap, role limits, the last super admin, suspension
+`apps/api/test/platform.test.ts` covers bootstrap, role limits, the last Console Admin, suspension
 end to end, deletion and the purge, the support view, the audit log and live updates.
 `apps/api/test/platform-controls.test.ts` covers permissions per organization and as the
 default, password change, admin reset and forced reset, activity paging, filtering, export and

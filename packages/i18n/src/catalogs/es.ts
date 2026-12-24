@@ -348,7 +348,7 @@ const catalog: Catalog = {
   Strong: 'Fuerte',
   Sunset: 'Atardecer',
   'Sunset Orange & Pink': 'Naranja atardecer y rosa',
-  'Super admin': 'Superadministrador',
+  'Console Admin': 'Console Admin',
   'Switch to dark mode': 'Cambiar a modo oscuro',
   'Switch to light mode': 'Cambiar a modo claro',
   System: 'Sistema',

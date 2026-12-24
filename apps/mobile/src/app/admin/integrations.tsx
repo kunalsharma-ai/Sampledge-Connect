@@ -110,7 +110,7 @@ function IntegrationsScreen() {
         </Text>
         {!allowed ? (
           <Note color={c.warning}>
-            Only the owner and super admins with integrations access can change integrations.
+            Only the owner and Super Admins with integrations access can change integrations.
           </Note>
         ) : blocked || error ? (
           <Note color={error ? c.danger : c.warning}>{error ?? blocked}</Note>
