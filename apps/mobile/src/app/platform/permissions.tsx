@@ -152,7 +152,7 @@ export default function PlatformPermissions() {
                     {TENANT_PERMISSION_INFO[p].label}
                   </Text>
                   {changed ? <Pill text="Changed" tone="warn" /> : null}
-                  {locked ? <Pill text="Super Admin only" /> : null}
+                  {locked ? <Pill text="Console Admin only" /> : null}
                   <Switch
                     value={on}
                     disabled={!editing || busy || locked}

@@ -77,13 +77,13 @@ export function InviteLinkCard({ invite, email }: { invite: OwnerInvite; email: 
 
 const STEPS = [
   { id: 'company', label: 'Company', icon: Building2 },
-  { id: 'owner', label: 'Super Admin', icon: UserRound },
+  { id: 'owner', label: 'Console Admin', icon: UserRound },
   { id: 'plan', label: 'Plan & seats', icon: CreditCard },
 ] as const;
 
 /**
  * New client: SampConnect's team sells SampConnect, captures the company, owner and plan here,
- * and SampConnect creates the client's workspace and invites the Super Admin (docs/console-admin.md).
+ * and SampConnect creates the client's workspace and invites the Console Admin (docs/console-admin.md).
  */
 export function NewClientDialog({
   open,
@@ -204,8 +204,8 @@ export function NewClientDialog({
         title={done ? `${done.org.name} is ready` : 'New client'}
         description={
           done
-            ? 'Their workspace is created. Their Super Admin activates the account from the invitation, then adds the members.'
-            : 'Capture the company, its Super Admin and the plan. SampConnect creates the workspace and invites the Super Admin.'
+            ? 'Their workspace is created. Their Console Admin activates the account from the invitation, then adds the members.'
+            : 'Capture the company, its Console Admin and the plan. SampConnect creates the workspace and invites the Console Admin.'
         }
         className="w-[min(680px,calc(100vw-2rem))]"
       >
@@ -213,7 +213,7 @@ export function NewClientDialog({
           <div className="flex flex-col gap-4" data-testid="new-client-done">
             <div className="grid gap-3 sm:grid-cols-3">
               <Summary label="Workspace" value={done.org.name} note={done.org.slug} />
-              <Summary label="Super Admin" value={f.ownerName} note={f.ownerEmail} />
+              <Summary label="Console Admin" value={f.ownerName} note={f.ownerEmail} />
               <Summary
                 label="Plan"
                 value={plans.find((p) => p.planId === f.planId)?.name ?? 'No plan yet'}
@@ -320,7 +320,7 @@ export function NewClientDialog({
               </div>
             ) : step === 1 ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Super Admin’s name" htmlFor="nc-owner">
+                <Field label="Console Admin’s name" htmlFor="nc-owner">
                   <Input
                     id="nc-owner"
                     required
@@ -330,7 +330,7 @@ export function NewClientDialog({
                   />
                 </Field>
                 <Field
-                  label="Super Admin’s email"
+                  label="Console Admin’s email"
                   htmlFor="nc-owner-email"
                   hint="The invitation goes here."
                 >
@@ -342,10 +342,10 @@ export function NewClientDialog({
                     onChange={set('ownerEmail')}
                   />
                 </Field>
-                <Field label="Super Admin’s phone (optional)" htmlFor="nc-owner-phone">
+                <Field label="Console Admin’s phone (optional)" htmlFor="nc-owner-phone">
                   <Input id="nc-owner-phone" value={f.ownerPhone} onChange={set('ownerPhone')} />
                 </Field>
-                <Field label="Super Admin’s job title (optional)" htmlFor="nc-owner-title">
+                <Field label="Console Admin’s job title (optional)" htmlFor="nc-owner-title">
                   <Input id="nc-owner-title" value={f.ownerTitle} onChange={set('ownerTitle')} />
                 </Field>
                 <p className="mt-1 text-meta font-medium uppercase tracking-wide text-text-subtle sm:col-span-2">
@@ -447,7 +447,7 @@ export function NewClientDialog({
                     onChange={(e) => setF((x) => ({ ...x, sendInvite: e.target.checked }))}
                     className="size-4 accent-[var(--sc-color-accent)]"
                   />
-                  Email the Super Admin their invitation now
+                  Email the Console Admin their invitation now
                 </label>
               </div>
             )}
@@ -469,7 +469,7 @@ export function NewClientDialog({
                   'Next'
                 ) : (
                   <>
-                    <Rocket /> Create workspace and invite Super Admin
+                    <Rocket /> Create workspace and invite Console Admin
                   </>
                 )}
               </Button>
@@ -515,7 +515,7 @@ export function ResendOwnerInvite({ tenantId, email }: { tenantId: string; email
         }
       }}
     >
-      <UserRoundPlus /> Send the Super Admin a new invitation
+      <UserRoundPlus /> Send the Console Admin a new invitation
     </Button>
   );
 }
@@ -555,7 +555,7 @@ export function SignupTab({ me, online }: { me: PlatformMe; online: boolean }) {
           {
             icon: Building2,
             title: '2. Client workspace',
-            text: 'The Super Admin gets an invitation, sets a password and runs the workspace: billing, branding, admin.',
+            text: 'The Console Admin gets an invitation, sets a password and runs the workspace: billing, branding, admin.',
             color: '#3b82f6',
           },
           {

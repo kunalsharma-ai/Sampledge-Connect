@@ -1,7 +1,7 @@
 import type { AuditEntry, TenantRole } from '@sampledge/contracts';
 
 export const ROLE_LABEL: Record<TenantRole, string> = {
-  owner: 'Super Admin',
+  owner: 'Console Admin',
   admin: 'Admin',
   member: 'Member',
   guest: 'Guest',
@@ -28,7 +28,7 @@ export function percent(part: number, whole: number): number {
   return whole > 0 ? Math.round((part / whole) * 100) : 0;
 }
 
-/** "1 Super Admin, 2 admins, 5 members, no guests" from counts by role. */
+/** "1 Console Admin, 2 admins, 5 members, no guests" from counts by role. */
 export function roleSummary(byRole: Record<TenantRole, number>): string {
   const n = (count: number, word: string) =>
     count === 0 ? `no ${word}s` : `${count} ${word}${count === 1 ? '' : 's'}`;

@@ -1,6 +1,6 @@
 # Maintenance mode and announcements
 
-What console admins tell the people who use SampConnect. In the console:
+What Console Admins tell the people who use SampConnect. In the console:
 **System management → Maintenance & announcements**. Everyone with a console role can look; only
 admins who manage the system (`system.manage`: Console Admin and Console Manager) can change it. Every
 change is in the audit with who, when, and the settings before and after.

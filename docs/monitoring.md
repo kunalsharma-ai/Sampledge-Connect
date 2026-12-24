@@ -67,7 +67,7 @@ How it works (`apps/api/src/health/health-history.service.ts`):
 
 Console → System management → Alerts watches those figures every minute, without Prometheus or
 any outside service. A problem shows as a red chip on every console page and is emailed to the
-console admins who are chosen (by default every Console Admin and Console Manager).
+Console Admins who are chosen (by default every Console Admin and Console Manager).
 
 | Rule                       | Starts at (can be changed)                       |
 | -------------------------- | ------------------------------------------------ |

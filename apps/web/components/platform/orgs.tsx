@@ -436,7 +436,7 @@ function OrgDetail({
                 {
                   {
                     summary: 'Summary',
-                    members: 'Super Admin & members',
+                    members: 'Console Admin & members',
                     features: 'Features & limits',
                     support: 'Support view',
                     activity: 'Activity',
@@ -516,7 +516,7 @@ function OrgDetail({
                       <span className="block truncate text-label text-text">{p.name}</span>
                       <span className="block truncate text-meta text-text-subtle">{p.email}</span>
                     </span>
-                    <Badge>{p.role === 'owner' ? 'Super Admin' : 'Admin'}</Badge>
+                    <Badge>{p.role === 'owner' ? 'Console Admin' : 'Admin'}</Badge>
                     {p.twoStep ? (
                       <ShieldCheck className="size-4 text-success" aria-label="Two-step on" />
                     ) : null}
@@ -830,7 +830,7 @@ function SupportView({ id, api, canReset }: { id: string; api: PlatformApi; canR
                   <span className="text-text-subtle">{m.email}</span>
                 </td>
                 <td className="px-3 py-2 capitalize text-text">
-                  {m.role === 'owner' ? 'Super Admin' : m.role}
+                  {m.role === 'owner' ? 'Console Admin' : m.role}
                 </td>
                 <td className="px-3 py-2">
                   <Badge tone={m.status === 'active' ? 'success' : 'neutral'}>
@@ -963,10 +963,10 @@ function ClientPanel({
     ['Tax ID', c.taxId],
     ['Address', c.address],
     [
-      'Super Admin',
+      'Console Admin',
       `${c.owner.name} · ${c.owner.email}${c.owner.title ? ` · ${c.owner.title}` : ''}`,
     ],
-    ['Super Admin phone', c.owner.phone],
+    ['Console Admin phone', c.owner.phone],
     [
       'Billing contact',
       [c.billingContact.name, c.billingContact.email, c.billingContact.phone]

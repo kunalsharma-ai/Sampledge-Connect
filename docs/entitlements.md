@@ -121,7 +121,7 @@ there, inside its section. Each section has its own colour and 3D icon tile.
 | ----------------------- | ----------------------------------------------------------------------------- |
 | Overview                | Command centre (real counts only), people and growth, charts                  |
 | Organizations           | Client workspaces (New client), Who creates workspaces                        |
-| Users & access          | Users & identity, Console admins, Permissions                                 |
+| Users & access          | Users & identity, Console Admins, Permissions                                 |
 | Subscriptions & billing | Plans & billing (studio, add-ons, prices, payments), Features                 |
 | Features & modules      | Social, chat/calls/alerts, professional, workspace, AI, looks features        |
 | Platform configuration  | Integrations, Content rules, storage and uploads                              |

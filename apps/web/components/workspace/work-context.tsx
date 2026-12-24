@@ -15,7 +15,7 @@ const FIELD_LABEL: Record<string, string> = {
   dueAt: 'Due',
   amount: 'Amount',
   stage: 'Stage',
-  owner: 'Super Admin',
+  owner: 'Console Admin',
   client: 'Client',
 };
 const humanize = (k: string) =>

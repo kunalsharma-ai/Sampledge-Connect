@@ -3,14 +3,14 @@
 The SampConnect Console is where **the SampConnect team** runs SampConnect: client workspaces,
 plans and billing, usage and health, suspensions and deletion, what each workspace's people may
 do, every workspace's activity (including password changes, never passwords), reported Network
-content, platform integrations, console admins and an audit log of what they did. Nothing here
+content, platform integrations, Console Admins and an audit log of what they did. Nothing here
 needs a server setting or a restart.
 
 ## Its own address and its own sign-in
 
 - **Address:** `https://<your SampConnect address>/console`. It is never inside a workspace: the
   old in-app "Console Admin" page only forwards to `/console`.
-- **Console accounts only.** Console admins are accounts in a reserved space
+- **Console accounts only.** Console Admins are accounts in a reserved space
   (`sampconnect-console`), separate from every workspace and from SampConnect Network:
   - a console account can't sign in to the app (`/login`), and a workspace account can't sign in
     to the console;
@@ -32,8 +32,8 @@ needs a server setting or a restart.
 1. **SampConnect Console** (your team) sells SampConnect and creates each client with
    **Organizations → New client**: company details, the owner, an optional billing contact, the
    plan, seats, billing interval and free trial. SampConnect creates the workspace, assigns the
-   plan and emails the owner a one-time "choose your password" link (valid 7 days; copy it from
-   the console when email isn't set up; "Send owner a new invitation" on the workspace page).
+   plan and emails the Console Admin an activation link (docs/email.md; copy it from
+   the console when email isn't set up; "Send the Console Admin a new invitation" on the workspace page).
 2. **Client workspace:** the owner signs in, runs billing, branding, integrations and
    administration (owner-only), and adds members.
 3. Members get their own sign-in and the features their role and the plan allow. Members never
@@ -44,7 +44,7 @@ default on live servers** (`NODE_ENV=production`) and open in development. Turn 
 there; when closed, `/register` explains that the SampConnect team sets workspaces up. Free
 personal SampConnect Network accounts (`/signup`) are not affected.
 
-## The first console admin
+## The first Console Admin
 
 **From the browser (recommended).** Open `https://<your SampConnect address>/console/setup` (or
 just `/console`; it opens on the setup form by itself while setup is open). Enter your name, your
@@ -116,7 +116,7 @@ It prints a one-time temporary password. Sign in at `/console` and choose your o
 (two-step verification is optional, in My account). Running it again for an existing console
 account resets its password and two-step verification (for a lost phone).
 
-Add everyone else in **Users & access → Console admins** (name, email, role): they get an email
+Add everyone else in **Users & access → Console Admins** (name, email, role): they get an email
 to choose a password.
 
 **Upgrading (migration 091):** every existing Console Admin becomes a console account with the
@@ -130,7 +130,7 @@ That is expected on a live server: `/register` is closed, so it shows "Workspace
 the SampConnect team" and the sign-in page's link reads "Get SampConnect for your company". To
 add a company:
 
-1. Create the first console admin at `/console/setup` (once).
+1. Create the first Console Admin at `/console/setup` (once).
 2. Sign in at `/console` (turn on two-step verification in My account when you like).
 3. **New client** (on the Command centre or under Organizations): company, owner, plan.
 4. Send the owner the invitation link shown at the end (it is emailed too when SMTP is set up).
@@ -147,7 +147,7 @@ Phones open the console in the browser at `/console`; the phone app has no conso
 
 ## Roles
 
-Console admins are console accounts stored in the `platform_admins` collection. Each has one
+Console Admins are console accounts stored in the `platform_admins` collection. Each has one
 role:
 
 | Role                      | Can                                                                                         |
@@ -186,7 +186,7 @@ with the role they need.
 
 - **List and search** by name or address, filtered by All, Active, Suspended or Being deleted,
   with plan, members, storage and last activity.
-- **Create** an organization with its owner's name, email and a temporary password you give them,
+- **Create** an organization with its Console Admin's name and email (they get an activation link),
   and optionally a plan.
 - **Rename** it (its address stays the same).
 - **Plan:** assign a plan and subscription state by hand (invoice, bank transfer). Organizations

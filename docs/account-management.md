@@ -46,7 +46,7 @@ hold covers.
 ## Who may do what
 
 - **Console** (`/v1/platform/orgs/:tenantId/accounts…`): `orgs.view` to list, `orgs.manage` to act and
-  add people (temporary password shown once; they must change it at first sign-in), `orgs.delete` for
+  add people (they get an activation link by email, docs/email.md), `orgs.delete` for
   permanent delete. `POST /v1/platform/orgs/:tenantId/owner` transfers ownership; the old owner stays a
   full Super Admin.
 - **Workspace** (`/v1/admin/people…`): `members.manage`. Nobody acts on themselves or the owner, and

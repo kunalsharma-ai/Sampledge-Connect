@@ -414,7 +414,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.org_deletion_scheduled': 'Scheduled an organization for deletion',
   'platform.org_deletion_cancelled': 'Cancelled an organization’s deletion',
   'platform.org_purged': 'Erased an organization',
-  'platform.org_owner_invited': 'Sent a Super Admin their invitation',
+  'platform.org_owner_invited': 'Sent a Console Admin their invitation',
   'platform.org_signup_policy_changed': 'Changed whether companies can create their own workspace',
   'platform.plan_assigned': 'Changed an organization’s plan',
   'platform.plan_created': 'Added a plan',

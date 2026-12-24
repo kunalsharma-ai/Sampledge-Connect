@@ -17,12 +17,12 @@ export const accountEmailMigration: Migration = {
       {
         key: { invitationId: 1 },
         name: 'by_invitation',
-        partialFilterExpression: { invitationId: { $type: 'string' } },
+        partialFilterExpression: { invitationId: { $gt: '' } },
       },
       {
         key: { validUntil: 1 },
         name: 'kept_messages',
-        partialFilterExpression: { sealed: { $type: 'string' } },
+        partialFilterExpression: { sealed: { $gt: '' } },
       },
       { key: { createdAt: 1 }, name: 'keep_90_days', expireAfterSeconds: 90 * DAY_S },
     ]);

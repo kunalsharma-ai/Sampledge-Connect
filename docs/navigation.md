@@ -173,7 +173,7 @@ Listed in the order of each side above. Every entry:
 | Celebrations        |                                                               |
 | Insights            | Insights · Work analytics                                     |
 | AI Assistant        | Owner, or a Super Admin with AI powers                        |
-| Console Admin       | SampConnect console admins only                               |
+| Console Admin       | SampConnect Console Admins only                               |
 
 Messages, Calls, Contacts and Notifications merge both accounts, with Internal and External
 labels. A personal account (no organization) sees the Network entries only.
@@ -306,7 +306,7 @@ Client Inbox, manage everyone's tasks). Members and guests see only what they us
 - Phone: admin screens and the assistant render `OwnerOnly` (`apps/mobile/src/components/OwnerOnly.tsx`)
   for anyone else, and their tiles and More rows are hidden.
 - SampConnect's console (Console Admin) is a separate app at its own address, never an entry in a
-  workspace menu. Console admins keep every platform control there.
+  workspace menu. Console Admins keep every platform control there.
 
 ## Adding a feature
 

@@ -372,7 +372,7 @@ export class HealthAlertsService implements OnModuleInit, OnModuleDestroy {
       { _id: id, open: true },
       {
         $set: {
-          takenBy: { userId: ctx.userId, name: me?.displayName ?? 'Console admin', at: new Date() },
+          takenBy: { userId: ctx.userId, name: me?.displayName ?? 'Console Admin', at: new Date() },
         },
       },
       { returnDocument: 'after' },

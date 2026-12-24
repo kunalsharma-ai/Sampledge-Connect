@@ -72,7 +72,7 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
         </p>
         {manage ? (
           <Button onClick={() => setAdding(true)}>
-            <UserPlus /> Add console admin
+            <UserPlus /> Add Console Admin
           </Button>
         ) : null}
       </div>
@@ -337,7 +337,7 @@ function ConsoleAdminDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => (!o ? (done ? onAdded() : onClose()) : undefined)}>
       <DialogContent
-        title={done ? `${done.admin.name} is invited` : 'Add a console admin'}
+        title={done ? `${done.admin.name} is invited` : 'Add a Console Admin'}
         description={
           done
             ? 'They open the link in the invitation, choose a password and sign in at /console.'

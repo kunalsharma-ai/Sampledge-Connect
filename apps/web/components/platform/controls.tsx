@@ -23,7 +23,7 @@ import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { when } from './console';
 
 const ROLE_LABEL: Record<TenantRole, string> = {
-  owner: 'Super Admin',
+  owner: 'Console Admin',
   admin: 'Admin',
   member: 'Member',
   guest: 'Guest',
@@ -96,7 +96,7 @@ export function PermissionMatrix({
                           className="size-4 accent-[var(--sc-color-accent)]"
                           checked={on}
                           disabled={disabled || !onChange || locked}
-                          title={locked ? 'Super Admin only' : undefined}
+                          title={locked ? 'Console Admin only' : undefined}
                           onChange={(e) => toggle(r, p, e.target.checked)}
                           aria-label={`${ROLE_LABEL[r]}: ${TENANT_PERMISSION_INFO[p].label}${locked ? ' (owner only)' : ''}`}
                         />

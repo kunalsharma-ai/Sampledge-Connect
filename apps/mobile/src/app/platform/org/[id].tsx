@@ -280,7 +280,7 @@ export default function PlatformOrgScreen() {
                 <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
                   {p.name}
                 </Text>
-                <Pill text={p.role === 'owner' ? 'Super Admin' : 'Admin'} />
+                <Pill text={p.role === 'owner' ? 'Console Admin' : 'Admin'} />
               </View>
               <Text variant="meta" tone="muted" selectable>
                 {p.email}

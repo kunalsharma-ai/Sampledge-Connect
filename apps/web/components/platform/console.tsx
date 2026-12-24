@@ -174,7 +174,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'partners', label: 'Partner links', needs: 'integrations.manage' },
   { id: 'integration-health', label: 'Workspace integrations', needs: 'orgs.view' },
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
-  { id: 'admins', label: 'Console admins', needs: 'overview.view' },
+  { id: 'admins', label: 'Console Admins', needs: 'overview.view' },
   { id: 'audit', label: 'Audit log', needs: 'audit.view' },
   { id: 'legal', label: 'Legal requests', needs: 'overview.view' },
   { id: 'f-social', label: 'Social features', needs: 'overview.view' },
@@ -232,7 +232,7 @@ const GROUPS: {
   {
     id: 'users',
     label: 'Users & access',
-    hint: 'People, console admins, roles',
+    hint: 'People, Console Admins, roles',
     icon: Fingerprint,
     color: '#8b5cf6',
     tabs: ['users', 'admins', 'permissions'],

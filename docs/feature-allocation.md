@@ -144,7 +144,7 @@ change. `GET /v1/platform/orgs/:tenantId/allocation-history` (console, `orgs.vie
 Deleting a group deletes its sharing rules. Changing a group's members, a Super Admin's access
 or the console's switches recomputes everyone's features at once.
 
-Tests: `apps/api/test/feature-allocation.test.ts` (console admin, owner, full and custom super
+Tests: `apps/api/test/feature-allocation.test.ts` (Console Admin, owner, full and custom super
 admins, group member, member, guest), `apps/api/src/entitlements/resolve.test.ts`.
 
 ## Next stage

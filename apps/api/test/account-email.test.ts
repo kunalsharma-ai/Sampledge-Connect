@@ -373,6 +373,7 @@ describe('when email fails', () => {
     await h.app.get(MailerService).sweep();
     const m = await mailTo('bela@st.test');
     expect((await accept(tokenIn(m.text))).status).toBe(200);
+    await mailTo('bela@st.test', /Subject: .*active/i);
     const after = await as<EmailLogPage>(
       consoleAdmin,
       'GET',

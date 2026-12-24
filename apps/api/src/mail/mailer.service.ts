@@ -322,7 +322,7 @@ export class MailerService implements OnModuleInit, OnApplicationShutdown {
 
   private async claim(id: string, from: EmailStatus[]): Promise<EmailDeliveryDoc | null> {
     return this.deliveries.findOneAndUpdate(
-      { _id: id, status: { $in: from }, sealed: { $type: 'string' } },
+      { _id: id, status: { $in: from }, sealed: { $gt: '' } },
       { $set: { status: 'pending', lastAttemptAt: new Date() } },
       { returnDocument: 'after' },
     );
@@ -356,7 +356,7 @@ export class MailerService implements OnModuleInit, OnApplicationShutdown {
       {
         status: 'pending',
         lastAttemptAt: { $lt: new Date(now.getTime() - STUCK_MS) },
-        sealed: { $type: 'string' },
+        sealed: { $gt: '' },
       },
       { $set: { status: 'queued', nextAttemptAt: now } },
     );
@@ -370,7 +370,7 @@ export class MailerService implements OnModuleInit, OnApplicationShutdown {
     );
     // A message whose link has expired is of no use: forget it.
     await this.deliveries.updateMany(
-      { validUntil: { $lt: now }, sealed: { $type: 'string' } },
+      { validUntil: { $lt: now }, sealed: { $gt: '' } },
       { $set: { status: 'failed', nextAttemptAt: null, sealed: null } },
     );
     const due = await this.deliveries
@@ -399,7 +399,7 @@ export class MailerService implements OnModuleInit, OnApplicationShutdown {
   /** Queues every failed message that can still be sent; the next pass sends them. */
   async retryAllFailed(): Promise<number> {
     const r = await this.deliveries.updateMany(
-      { status: { $in: ['failed', 'queued'] }, sealed: { $type: 'string' } },
+      { status: { $in: ['failed', 'queued'] }, sealed: { $gt: '' } },
       { $set: { status: 'queued', nextAttemptAt: new Date(), round: 0 } },
     );
     if (r.modifiedCount) void runJob('mail.retry', () => this.sweep());
@@ -409,7 +409,7 @@ export class MailerService implements OnModuleInit, OnApplicationShutdown {
   /** A newer invitation replaces older ones that haven't gone out: their links are dead. */
   async supersede(invitationId: string): Promise<void> {
     await this.deliveries.updateMany(
-      { invitationId, sealed: { $type: 'string' } },
+      { invitationId, sealed: { $gt: '' } },
       {
         $set: {
           status: 'failed',

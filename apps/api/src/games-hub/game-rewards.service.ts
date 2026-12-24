@@ -175,7 +175,7 @@ export class GameRewardsService {
     return new Map(
       admins.map((a) => {
         const x = a as unknown as { userId: string; name?: string; email?: string };
-        return [x.userId, x.name ?? x.email ?? 'Console admin'];
+        return [x.userId, x.name ?? x.email ?? 'Console Admin'];
       }),
     );
   }
