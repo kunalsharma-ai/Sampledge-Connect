@@ -9,6 +9,7 @@
  * frame only (sessionStorage), so a reload stays in the same mode.
  */
 const KEY = 'sampconnect.workplace';
+const COMM_KEY = 'sampconnect.communication';
 
 let cached: boolean | null = null;
 
@@ -18,8 +19,10 @@ export function isWorkplace(): boolean {
   try {
     if (window.location.pathname === '/launch') {
       const mode = new URLSearchParams(window.location.hash.slice(1)).get('mode');
-      if (mode === 'workplace') sessionStorage.setItem(KEY, '1');
+      if (mode === 'workplace' || mode === 'communication') sessionStorage.setItem(KEY, '1');
       else if (mode === 'full') sessionStorage.removeItem(KEY);
+      if (mode === 'communication') sessionStorage.setItem(COMM_KEY, '1');
+      else if (mode) sessionStorage.removeItem(COMM_KEY);
     }
     cached = sessionStorage.getItem(KEY) === '1';
   } catch {
@@ -38,4 +41,36 @@ export const PERSONAL_MODULES: ReadonlySet<string> = new Set([
   'people',
   'communities',
   'network-home',
+]);
+
+/**
+ * Communication only (docs/sampforce-partner.md → Communication only): a workplace view that shows just chat, groups,
+ * calls, contacts, meetings and their settings. SampForce opens SampConnect this way inside its own page.
+ */
+export function isCommunicationOnly(): boolean {
+  if (!isWorkplace()) return false;
+  try {
+    return sessionStorage.getItem(COMM_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** The sections a communication-only view shows (everything else is left out of the menu and links). */
+export const COMMUNICATION_MODULES: ReadonlySet<string> = new Set([
+  'messages',
+  'channels',
+  'calls',
+  'call-records',
+  'contacts',
+  'team-status',
+  'meetings',
+  'settings',
+  'settings-notifications',
+  'settings-calls',
+  'settings-appearance',
+  'settings-privacy',
+  'settings-security',
+  'settings-translation',
+  'help',
 ]);

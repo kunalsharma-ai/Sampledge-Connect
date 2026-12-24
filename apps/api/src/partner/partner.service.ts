@@ -47,6 +47,7 @@ import { ModuleKeysService } from '../integrations/module-keys.service.js';
 import { RecordsService } from '../integrations/records.service.js';
 import { providerId } from '../integrations/module-settings.service.js';
 import { hashKey } from '../integrations/signing.js';
+import { ApplicationsService } from '../applications/applications.service.js';
 import { SampforceSyncService } from '../calendar/sampforce-sync.service.js';
 import { IntegrationAccessService } from '../integration-hub/integration-access.service.js';
 
@@ -147,6 +148,7 @@ export class PartnerService {
     private readonly calendarSync: SampforceSyncService,
     private readonly access: IntegrationAccessService,
     private readonly conversations: ConversationsService,
+    private readonly apps: ApplicationsService,
   ) {}
 
   private get partners() {
@@ -515,6 +517,11 @@ export class PartnerService {
       req.calendar && product === 'sampforce'
         ? await this.wireCalendar(tenantId, ownerUserId, req.calendar)
         : null;
+    // SampForce's single sign-on entry is SampForce's alone, like the calendar.
+    const sso =
+      req.sso && product === 'sampforce'
+        ? await this.apps.wireSampforce(tenantId, ownerUserId, req.sso)
+        : null;
     const now = (await this.db.tenants.findOne({ _id: tenantId }))!;
     return {
       externalOrgId,
@@ -526,6 +533,7 @@ export class PartnerService {
       ownerUserId,
       moduleKey,
       calendarKey,
+      sso,
     };
   }
 
@@ -571,6 +579,41 @@ export class PartnerService {
       { check: false },
     );
     return { key: k.key, apiBaseUrl: k.apiBaseUrl };
+  }
+
+  /**
+   * The direct chat between a linked person and another linked person of the organization (made if there is none),
+   * for a launch that opens it. Null when the other person is not linked or a rule refuses the chat.
+   */
+  async directChatId(
+    product: string,
+    tenantId: string,
+    userId: string,
+    otherExternalId: string,
+  ): Promise<string | null> {
+    const link = await this.raw
+      .collection<{ tenantId: string; module: string; externalUserId: string; userId: string }>(
+        'identity_links',
+      )
+      .findOne({ tenantId, module: product, externalUserId: otherExternalId });
+    if (!link || link.userId === userId) return null;
+    const me = await this.db.for(tenantId).memberships.findOne({ userId });
+    if (!me) return null;
+    const ctx = {
+      tenantId,
+      userId,
+      sessionId: 'partner',
+      deviceId: 'partner',
+      role: me.role,
+      workspaceId: me.workspaceId,
+    } as TenantContext;
+    try {
+      return (await this.conversations.create(ctx, { kind: 'dm', memberIds: [link.userId] }))
+        .conversationId;
+    } catch (e) {
+      if (e instanceof AppError) return null;
+      throw e;
+    }
   }
 
   /** Direct chats between this person and the listed people of the organization (by the partner's ids). */
@@ -701,6 +744,15 @@ export class PartnerService {
       // Someone already in this organization with that email: link them (no second account).
       user = await t.users.findOne({ email: person.email });
       if (user) {
+        // Matching email is not proof of ownership (an organization joined through "Link existing
+        // organization" can hold accounts people made themselves). Link only an address proved to
+        // belong to that account; otherwise the person proves it once with Forgot password (which
+        // verifies the address) and the next sync links them.
+        if (!(await this.emailProved(user)) && !(await this.adoptedOwner(tenantId, user._id)))
+          throw new AppError(
+            'CONFLICT',
+            'A SampConnect account with this email exists but the email is not verified yet. Ask the person to verify it in SampConnect (Forgot password), then sync again.',
+          );
         // SampCrew's support guest needs its own account; SampForce's Console guest who is already a member stays one.
         if (
           guest &&
@@ -740,6 +792,39 @@ export class PartnerService {
 
     const r = await this.applyChanges(tenantId, product, user._id, person);
     return done(r, user._id);
+  }
+
+  /**
+   * The owner of an organization a SampConnect Console Admin joined to the partner by hand ("Link existing
+   * organization"): that admin chose this organization for the partner, which vouches for its owner.
+   */
+  private async adoptedOwner(tenantId: string, userId: string): Promise<boolean> {
+    const link = await this.orgs.findOne({ tenantId, origin: 'adopted' });
+    if (!link) return false;
+    return (await this.db.for(tenantId).memberships.findOne({ userId }))?.role === 'owner';
+  }
+
+  /**
+   * True when the account's email is proved to be its owner's: opened a link we emailed, signed in
+   * with a provider that vouched for the address, or was made without a password anyone chose
+   * (by this or another partner, or an admin invitation not yet taken).
+   */
+  private async emailProved(user: {
+    _id: string;
+    email: string;
+    emailVerifiedAt?: Date | null;
+    passwordUnset?: boolean;
+  }): Promise<boolean> {
+    if (user.emailVerifiedAt) return true;
+    const email = user.email.toLowerCase();
+    const vouched = await this.db.socialIdentities
+      .find({ userId: user._id, emailVerified: true })
+      .toArray();
+    if (vouched.some((v) => v.email?.toLowerCase() === email)) return true;
+    // Made by a partner (no one knows its password): no person could have claimed the address.
+    if (user.passwordUnset && !(await this.db.socialIdentities.findOne({ userId: user._id })))
+      return true;
+    return false;
   }
 
   private async createPerson(

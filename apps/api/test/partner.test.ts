@@ -1,5 +1,8 @@
+import { randomUUID } from 'node:crypto';
+import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
+  ApplicationsAdmin,
   LaunchTicket,
   PartnerCredentials,
   PartnerOrgResult,
@@ -146,6 +149,46 @@ describe('organizations and people', () => {
     expect(r.body.results[0]).toMatchObject({ outcome: 'linked', userId: org.ownerUserId });
   });
 
+  it('links an account someone made themselves only once its email is verified', async () => {
+    const c = await MongoClient.connect(h.mongoUrl);
+    const users = c.db(h.dbName).collection('users');
+    const now = new Date();
+    // An account in the organization with a password its maker chose and an address never proved.
+    await users.insertOne({
+      _id: randomUUID(),
+      tenantId: org.tenantId,
+      email: 'selfmade@frequent.test',
+      passwordHash: 'x',
+      displayName: 'Self Made',
+      title: null,
+      status: 'active',
+      createdAt: now,
+    } as never);
+    const person = {
+      externalUserId: 'sf-selfmade',
+      email: 'selfmade@frequent.test',
+      name: 'Self Made',
+    };
+    const first = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      { people: [person] },
+    );
+    expect(first.body.results[0]).toMatchObject({ outcome: 'failed', userId: null });
+    expect(first.body.results[0]!.error).toMatch(/not verified/);
+    await users.updateOne(
+      { tenantId: org.tenantId, email: 'selfmade@frequent.test' },
+      { $set: { emailVerifiedAt: now } },
+    );
+    const second = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      { people: [person] },
+    );
+    expect(second.body.results[0]!.outcome).toBe('linked');
+    await c.close();
+  });
+
   it('changes names, titles and roles, and deactivating ends their sessions', async () => {
     const p1 = { ...people[0]!, name: 'Person One Renamed', role: 'admin' as const };
     const r = await asPartner<PartnerPeopleResult>(
@@ -266,6 +309,81 @@ describe('calendar sync made by SampForce', () => {
   });
 });
 
+describe('single sign-on made by SampForce', () => {
+  const token = (clientId: string, secret: string) =>
+    fetch(`${h.url}/oidc/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: 'not-a-real-code',
+        redirect_uri: 'https://sampforce.example.com/api/v1/auth/sso/callback',
+        client_id: clientId,
+        client_secret: secret,
+      }),
+    }).then(async (r) => ((await r.json()) as { error: string }).error);
+
+  it('sets up the SampForce entry with worked-out addresses and answers with the issuer, client ID and secret once', async () => {
+    const sso = { websiteUrl: 'https://sampforce.example.com/', workspace: 'Frequent' };
+    const r = await asPartner<PartnerOrgResult>('PUT', '/v1/partner/orgs/tenant-frequent', {
+      name: 'Frequent Research',
+      owner,
+      sso,
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.sso).toMatchObject({ issuer: expect.stringMatching(/\/oidc$/) });
+    const { clientId, clientSecret, appId } = r.body.sso!;
+    expect(clientSecret).toMatch(/^scs_/);
+    // The secret really authenticates SampForce (the made-up code is what fails, not the client).
+    expect(await token(clientId, clientSecret!)).toBe('invalid_grant');
+    expect(await token(clientId, 'scs_wrong')).toBe('invalid_client');
+
+    // The owner sees it under My Applications, waiting for the first real sign-in, never Connected yet.
+    const launch = await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({ user: { externalUserId: owner.externalUserId }, view: 'embed' }),
+    });
+    const code = ((await launch.json()) as LaunchTicket).code;
+    const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+      body: { code, device: device() },
+    });
+    const list = await api<ApplicationsAdmin>(h, 'GET', '/v1/admin/apps', {
+      token: s.body.accessToken,
+    });
+    const app = list.body.apps.find((a) => a.id === appId)!;
+    expect(app.oidc).toMatchObject({
+      clientId,
+      redirectUris: ['https://sampforce.example.com/api/v1/auth/sso/callback'],
+      initiateLoginUri: 'https://sampforce.example.com/api/v1/auth/sso/start?workspace=frequent',
+    });
+    expect(app.status).not.toBe('connected');
+    expect(list.body.apps.filter((a) => a.seedKey === 'sampforce')).toHaveLength(1);
+
+    // Again: same entry and client ID, no new secret, the old one still works.
+    const again = await asPartner<PartnerOrgResult>('PUT', '/v1/partner/orgs/tenant-frequent', {
+      name: 'Frequent Research',
+      owner,
+      sso,
+    });
+    expect(again.body.sso).toMatchObject({ clientId, appId, clientSecret: null });
+    expect(await token(clientId, clientSecret!)).toBe('invalid_grant');
+
+    // A fresh secret when asked: the old one stops working.
+    const fresh = await asPartner<PartnerOrgResult>('PUT', '/v1/partner/orgs/tenant-frequent', {
+      name: 'Frequent Research',
+      owner,
+      sso: { ...sso, issueSecret: true },
+    });
+    expect(fresh.body.sso?.clientSecret).toMatch(/^scs_/);
+    expect(await token(clientId, clientSecret!)).toBe('invalid_client');
+    expect(await token(clientId, fresh.body.sso!.clientSecret!)).toBe('invalid_grant');
+  });
+});
+
 describe('launch', () => {
   it('swaps a one-use, one-minute code for a session; the code works once', async () => {
     const r = await fetch(`${h.url}/v1/integration/launch`, {
@@ -289,6 +407,75 @@ describe('launch', () => {
       body: { code: t.code, device: device() },
     });
     expect(twice.status).toBe(401);
+  });
+
+  it('opens a communication-only session (organization only, no Network, games or social) when SampForce asks', async () => {
+    const r = await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({
+        user: { externalUserId: people[5]!.externalUserId },
+        view: 'embed',
+        mode: 'communication',
+      }),
+    });
+    expect(r.status).toBe(201);
+    const t = (await r.json()) as LaunchTicket;
+    expect(t.url).toMatch(/[#&]mode=communication(&|$)/);
+    const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+      body: { code: t.code, device: device() },
+    });
+    expect(s.status).toBe(200);
+    const token = s.body.accessToken;
+    expect((await api(h, 'GET', '/v1/conversations', { token })).status).toBe(200);
+    for (const path of ['/v1/network/link', '/v1/games/teams', '/v1/streaks/me'])
+      expect((await api(h, 'GET', path, { token })).status, path).toBe(403);
+  });
+
+  it('opens the direct chat with a colleague (made once, the same one next time) from a person’s chat button', async () => {
+    const go = () =>
+      fetch(`${h.url}/v1/integration/launch`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+        },
+        body: JSON.stringify({
+          user: { externalUserId: people[6]!.externalUserId },
+          withUser: { externalUserId: people[7]!.externalUserId },
+          view: 'embed',
+          mode: 'communication',
+        }),
+      }).then(async (r) => ({ status: r.status, body: (await r.json()) as LaunchTicket }));
+    const a = await go();
+    expect(a.status).toBe(201);
+    const c = new URLSearchParams(a.body.url.split('#')[1]).get('c');
+    expect(c).toBeTruthy();
+    const b = await go();
+    expect(new URLSearchParams(b.body.url.split('#')[1]).get('c')).toBe(c);
+    const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+      body: { code: b.body.code, device: device() },
+    });
+    const conv = await api<{ kind: string }>(h, 'GET', `/v1/conversations/${c}`, {
+      token: s.body.accessToken,
+    });
+    expect(conv.status).toBe(200);
+    expect(conv.body.kind).toBe('dm');
+    const nobody = await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({
+        user: { externalUserId: people[6]!.externalUserId },
+        withUser: { externalUserId: 'sf-not-linked' },
+      }),
+    });
+    expect(nobody.status).toBe(404);
   });
 
   it('opens on Calendar & Meetings when SampForce asks for that section, and only on sections it may ask for', async () => {

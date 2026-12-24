@@ -283,6 +283,7 @@ export class LaunchController {
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly workplace: WorkplaceService,
+    private readonly partners: PartnerService,
   ) {}
 
   @Post('v1/integration/launch')
@@ -308,6 +309,18 @@ export class LaunchController {
         'FORBIDDEN',
         'Full SampConnect is switched off for you here. Your workplace chat still opens.',
       );
+    // A chat button on a person in the partner's app: their direct chat (made if needed) opens.
+    let conversationId = req.conversationId;
+    if (!conversationId && req.withUser) {
+      conversationId =
+        (await this.partners.directChatId(
+          p.module,
+          p.tenantId,
+          user._id,
+          req.withUser.externalUserId,
+        )) ?? undefined;
+      if (!conversationId) throw notFound('Connect user for that person');
+    }
     if (req.conversationId) {
       const member = await this.db
         .for(p.tenantId)
@@ -322,14 +335,16 @@ export class LaunchController {
       deviceName:
         req.deviceName ??
         (req.view === 'embed' ? `${moduleName(p.module)} (inside the app)` : moduleName(p.module)),
-      ...(mode === 'workplace' ? { context: 'workplace' as const } : {}),
+      ...(mode === 'workplace' || mode === 'communication'
+        ? { context: 'workplace' as const }
+        : {}),
     };
     await this.redis.set(`launch:x:${code}`, JSON.stringify(pending), 'EX', LAUNCH_TTL_S);
     const web = (this.cfg.PUBLIC_WEB_URL ?? '').replace(/\/+$/, '');
     const hash = new URLSearchParams({
       code,
       u: user._id,
-      ...(req.conversationId ? { c: req.conversationId } : {}),
+      ...(conversationId ? { c: conversationId } : {}),
       ...(req.section ? { s: req.section } : {}),
       ...(req.view === 'embed' ? { embed: '1' } : {}),
       ...(req.mode ? { mode } : {}),

@@ -104,3 +104,22 @@ organization_ for an organization that used SampConnect before the partner.
 ## Not in this change
 
 - Copying SampForce's old team chat history into SampConnect (SampForce keeps it read-only).
+
+## Communication only (2026-12-24)
+
+SampForce opens SampConnect inside its page with `mode: 'communication'` on `POST /v1/integration/launch`. The
+session is a workplace session (no Network, personal chats, games or social; the server refuses those routes) and
+the web shows only Messages, Teams & Channels (groups), Calls, Call records, Contacts, Team status, Calendar &
+Meetings and their settings, opening on Messages (`apps/web/lib/workplace.ts` → `COMMUNICATION_MODULES`).
+`conversationId` still opens that exact conversation, and `withUser {externalUserId}` opens (making it once) the
+direct chat with that colleague, for SampForce's chat buttons on a person. Standalone SampConnect is unchanged.
+
+## Linking an existing account (2026-12-24)
+
+A matching email alone no longer links an account in the organization. People sync links it only when the
+address is proved: the account opened a link we emailed (`emailVerifiedAt`), signed in with a provider that
+vouched for that address, was made with no password anyone chose (by a partner or an admin), or is the owner of an
+organization a SampConnect Console Admin joined to the partner with "Link existing organization". Otherwise that
+person answers `failed` with "email is not verified yet"; once they verify it (Forgot password), the next sync
+links them. When no account uses the email, one is created silently, as before. A person's personal SampConnect
+account (another organization) is never touched.

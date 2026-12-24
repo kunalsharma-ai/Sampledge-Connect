@@ -124,7 +124,11 @@ export const WORKPLACE_FEATURE_KEYS: Record<
 };
 
 /** How a session opened from a partner behaves: `workplace` (only the organization) or `full` (the whole app). */
-export const LAUNCH_MODES = ['workplace', 'full'] as const;
+/**
+ * `communication`: a workplace session whose screens are only communication: messages, groups, calls, contacts,
+ * meetings and their settings (SampForce, docs/sampforce-partner.md → Communication only).
+ */
+export const LAUNCH_MODES = ['workplace', 'communication', 'full'] as const;
 export type LaunchMode = (typeof LAUNCH_MODES)[number];
 
 /**
@@ -221,6 +225,23 @@ export const PartnerOrgUpsertSchema = z.object({
       issueKey: z.boolean().default(false),
     })
     .optional(),
+  /**
+   * Single sign-on into SampForce with no admin steps (docs/applications.md → Made by SampForce): SampConnect sets up
+   * the organization's SampForce entry under My Applications (callback and start addresses worked out from the
+   * address and sign-in name, as the Connect SampForce wizard does) and answers with the issuer and client ID, plus a
+   * client secret when one is made (first time, or `issueSecret`). Shown once; only its hash is kept.
+   */
+  sso: z
+    .object({
+      websiteUrl: z.string().trim().url().max(500),
+      workspace: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^[a-z0-9][a-z0-9-]{2,62}$/),
+      issueSecret: z.boolean().default(false),
+    })
+    .optional(),
   status: z.enum(['active', 'suspended']).default('active'),
   /** What the organization's people may use (absent: leave as it is). */
   features: PartnerWorkplaceFeaturesSchema.optional(),
@@ -239,6 +260,8 @@ export interface PartnerOrgResult {
   moduleKey: { connectApiKey: string; signingSecret: string } | null;
   /** Only when `calendar.issueKey` was asked: the calendar API key (shown once) and the address to call. */
   calendarKey: { key: string; apiBaseUrl: string } | null;
+  /** Only when `sso` was asked: where SampForce signs people in, and the secret when one was made in this call. */
+  sso: { issuer: string; clientId: string; clientSecret: string | null; appId: string } | null;
 }
 
 /* ---------- Partner API: people ---------- */
@@ -334,6 +357,11 @@ export const CreateLaunchRequestSchema = z.object({
   user: z.object({ externalUserId: ExternalId }),
   /** Open this conversation after sign-in. */
   conversationId: ServerIdSchema.optional(),
+  /**
+   * Open the direct chat with this other person of the organization (the partner's id for them), made if there is
+   * none yet. Used by SampForce's chat buttons on a person (docs/sampforce-partner.md → Communication only).
+   */
+  withUser: z.object({ externalUserId: ExternalId }).optional(),
   /** Open this section after sign-in (pinned when embedded). */
   section: z.enum(LAUNCH_SECTIONS).optional(),
   /** `embed`: shown inside the partner's page; `tab`: the full app in its own tab. */
