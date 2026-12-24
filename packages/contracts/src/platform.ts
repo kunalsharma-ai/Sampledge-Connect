@@ -39,6 +39,8 @@ export const PLATFORM_PERMISSIONS = [
   'safety.manage',
   /** Platform safety: permanently ban accounts and reactivate banned accounts. */
   'safety.ban',
+  /** Running the platform: health alerts and who gets them (docs/monitoring.md). */
+  'system.manage',
 ] as const;
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 
@@ -352,6 +354,7 @@ export const PLATFORM_AUDIT_AREAS = [
   'support',
   'permissions',
   'activity',
+  'system',
 ] as const;
 export type PlatformAuditArea = (typeof PLATFORM_AUDIT_AREAS)[number];
 
@@ -384,6 +387,8 @@ export interface PlatformAuditPage {
 }
 
 const PLATFORM_LABELS: Record<string, string> = {
+  'platform.system_health_alerts_changed': 'Changed the health alerts',
+  'platform.system_health_alert_taken': 'Took on a health problem',
   'platform.org_created': 'Created an organization',
   'platform.org_renamed': 'Renamed an organization',
   'platform.org_limits_changed':
@@ -455,6 +460,7 @@ export function platformAuditArea(action: string): PlatformAuditArea {
   if (/^platform\.plan_/.test(action)) return 'billing';
   if (/^platform\.admin_/.test(action)) return 'admins';
   if (/^platform\.integration/.test(action)) return 'integrations';
+  if (/^platform\.system_/.test(action)) return 'system';
   return 'moderation';
 }
 
@@ -467,6 +473,7 @@ export const PLATFORM_AUDIT_AREA_PATTERNS: Record<PlatformAuditArea, RegExp> = {
   moderation: /^platform\.moderation/,
   permissions: /^platform\.permissions_/,
   activity: /^platform\.activity_/,
+  system: /^platform\.system_/,
 };
 
 /** Realtime, to every platform admin: refetch that area of the console. */
@@ -483,7 +490,8 @@ export interface PlatformChangedEvent {
     | 'entitlements'
     | 'storage'
     | 'games'
-    | 'safety';
+    | 'safety'
+    | 'system';
   tenantId?: string;
 }
 

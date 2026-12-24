@@ -35,7 +35,7 @@ export async function runJob(job: string, fn: () => Promise<unknown>): Promise<v
     s.lastOkAt = Date.now();
   } catch (e) {
     s.failed++;
-    recentFailures.set(job, (recentFailures.get(job) ?? 0) + 1);
+    countFailure(job);
     s.lastFailAt = Date.now();
     if (s.lastFailAt - s.lastLoggedAt >= LOG_EVERY_MS) {
       s.lastLoggedAt = s.lastFailAt;
@@ -62,6 +62,11 @@ export function jobMetrics(esc: (v: string) => string): string[] {
   for (const [job, s] of stats)
     out.push(`sc_background_job_last_success_seconds{job="${esc(job)}"} ${s.lastOkAt / 1000}`);
   return out;
+}
+
+/** Counts a failure for System health and its alerts. */
+export function countFailure(job: string) {
+  recentFailures.set(job, (recentFailures.get(job) ?? 0) + 1);
 }
 
 /** Takes the failures counted since the last call; `giveBackFailures` returns them. */

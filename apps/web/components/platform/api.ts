@@ -35,6 +35,8 @@ import {
   type DirectoryPage,
   type DirectoryPersonDetail,
   type DirectoryQuery,
+  type HealthAlertSettings,
+  type HealthAlertsView,
   type HealthRange,
   type PlatformDashboard,
   type PlatformHealthHistory,
@@ -74,6 +76,12 @@ export function usePlatformApi() {
       overview: () => req<PlatformOverview>('GET', '/v1/platform/overview'),
       healthHistory: (range: HealthRange) =>
         req<PlatformHealthHistory>('GET', `/v1/platform/health/history?range=${range}`),
+      healthAlerts: () => req<HealthAlertsView>('GET', '/v1/platform/health/alerts'),
+      setHealthAlerts: (s: HealthAlertSettings) =>
+        req<HealthAlertsView>('PUT', '/v1/platform/health/alerts', s),
+      takeHealthAlert: (id: string) =>
+        req<HealthAlertsView>('POST', `/v1/platform/health/alerts/${encodeURIComponent(id)}/take`),
+      testHealthAlert: () => req<{ sentTo: string }>('POST', '/v1/platform/health/alerts/test'),
       dashboard: () => req<PlatformDashboard>('GET', '/v1/platform/dashboard'),
       people: (q: DirectoryQuery) => req<DirectoryPage>('GET', `/v1/platform/people?${qs(q)}`),
       person: (tenantId: string, userId: string) =>

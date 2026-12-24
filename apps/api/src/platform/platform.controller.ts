@@ -23,6 +23,7 @@ import { PlatformAdmins } from './platform-admins.js';
 import { PlatformAdminsService } from './platform-admins.service.js';
 import { PlatformAudit } from './platform-audit.service.js';
 import { PlatformService } from './platform.service.js';
+import { HealthAlertsService } from '../health/health-alerts.service.js';
 import { HealthHistoryService } from '../health/health-history.service.js';
 import { PlatformControlService } from './platform-control.service.js';
 
@@ -44,6 +45,7 @@ export class PlatformController {
     private readonly billing: BillingService,
     private readonly control: PlatformControlService,
     private readonly healthHistory: HealthHistoryService,
+    private readonly healthAlerts: HealthAlertsService,
   ) {}
 
   // What each role may do: the default for every organization, and per organization.
@@ -147,6 +149,31 @@ export class PlatformController {
   @Get('health/history')
   healthOverTime(@Ctx() ctx: TenantContext, @Query() q: unknown) {
     return this.healthHistory.history(ctx, q);
+  }
+
+  /** Health alerts (docs/monitoring.md): problems now and before, the rules and who is told. */
+  @Get('health/alerts')
+  alerts(@Ctx() ctx: TenantContext) {
+    return this.healthAlerts.view(ctx);
+  }
+
+  @Put('health/alerts')
+  setAlerts(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.healthAlerts.set(ctx, body, req.ip ?? null);
+  }
+
+  /** "I'm on it": other admins see who is looking at the problem. */
+  @Post('health/alerts/:id/take')
+  @HttpCode(200)
+  takeAlert(@Ctx() ctx: TenantContext, @Param('id') id: string, @Req() req: Request) {
+    return this.healthAlerts.take(ctx, id, req.ip ?? null);
+  }
+
+  /** An example email to yourself. */
+  @Post('health/alerts/test')
+  @HttpCode(200)
+  testAlert(@Ctx() ctx: TenantContext) {
+    return this.healthAlerts.test(ctx);
   }
 
   @Get('orgs')

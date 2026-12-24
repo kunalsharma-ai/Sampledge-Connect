@@ -96,10 +96,11 @@ export interface HealthFigures {
 export type HealthState = 'ok' | 'slow' | 'failing';
 /** AI answers take as long as the model needs, so time says nothing about their health. */
 const NOT_TIMED: readonly string[] = ['ai'];
+export const healthIsTimed = (module: string) => !NOT_TIMED.includes(module);
 export function healthStateOf(f: HealthFigures, module?: string): HealthState {
   if (f.requests < HEALTH_LIMITS.minRequests) return 'ok';
   if (f.errors / f.requests >= HEALTH_LIMITS.errorRate) return 'failing';
-  if (module && NOT_TIMED.includes(module)) return 'ok';
+  if (module && !healthIsTimed(module)) return 'ok';
   return (f.p95Ms ?? 0) >= HEALTH_LIMITS.p95Ms ? 'slow' : 'ok';
 }
 

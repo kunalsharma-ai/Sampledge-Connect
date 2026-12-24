@@ -23,6 +23,8 @@ const GLOBAL = new Set([
   'platform_settings',
   'platform_health_hours',
   'platform_health_days',
+  'platform_health_recent',
+  'platform_health_alerts',
   'occasion_themes',
   '_migrations',
   'attachment_files.files',
