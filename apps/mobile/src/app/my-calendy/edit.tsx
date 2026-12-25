@@ -1,45 +1,41 @@
 import {
-  CALENDY_COLORS,
-  CALENDY_FREQUENCIES,
   CALENDY_MAX_GUESTS,
-  CALENDY_MAX_REMINDERS,
-  CALENDY_REMINDER_PRESETS,
   CALENDY_TYPES,
   CreateCalendyEventSchema,
   addDaysYmd,
+  calendyConflicts,
   calendyDate,
-  calendyReminderLabel,
+  calendyInstant,
+  calendyItems,
   calendyType,
+  canonicalTimeZone,
   daysBetweenYmd,
-  describeCalendyRepeat,
   featureUsable,
   uuidv7,
   type CalendyEvent,
+  type CalendyFile,
   type CalendyRepeat,
   type CalendyType,
   type CreateCalendyEvent,
 } from '@sampledge/contracts';
-import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
-import { DatePick, Pills, Stepper, SwitchRow, TimePick } from '../../components/Calendy';
+import { DatePick, Pills, SwitchRow, TimePick } from '../../components/Calendy';
+import {
+  ColorFields,
+  FilesField,
+  ReminderFields,
+  RepeatFields,
+} from '../../components/calendar/Fields';
 import { PeoplePicker } from '../../components/PeoplePicker';
 import { useMyEntitlements } from '../../components/PlanBits';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useDirectory } from '../../state/hooks';
-import { DEVICE_ZONE, useCalendy, type Calendy } from '../../state/useCalendy';
+import { calendarFormat, useCalendy, type Calendy } from '../../state/useCalendy';
 import { useInNetwork } from '../../state/useNetwork';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -47,24 +43,6 @@ import { withSection } from '../../ui/section';
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240, 480];
 const durationLabel = (m: number) => (m < 60 ? `${m} min` : `${m / 60} h`);
-const UNITS = [
-  { id: 1, label: 'minutes', name: 'minute' },
-  { id: 60, label: 'hours', name: 'hour' },
-  { id: 1440, label: 'days', name: 'day' },
-  { id: 10_080, label: 'weeks', name: 'week' },
-];
-const FREQ_LABEL = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' };
-const FREQ_UNIT = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' };
-const WEEK = [
-  [1, 'Mon'],
-  [2, 'Tue'],
-  [3, 'Wed'],
-  [4, 'Thu'],
-  [5, 'Fri'],
-  [6, 'Sat'],
-  [0, 'Sun'],
-] as const;
-
 interface Params extends Record<string, string | undefined> {
   date?: string;
   time?: string;
@@ -73,6 +51,10 @@ interface Params extends Record<string, string | undefined> {
   event?: string;
   /** …or only this day of it (the day is taken out and saved as its own event). */
   only?: string;
+  /** Start a new event from it. */
+  copy?: string;
+  title?: string;
+  allDay?: string;
 }
 
 function EditCalendy() {
@@ -83,7 +65,8 @@ function EditCalendy() {
     <Screen edges={['bottom']}>
       <Stack.Screen
         options={{
-          title: event ? (params.only ? 'Change this day' : 'Edit event') : 'New event',
+          title:
+            event && !params.copy ? (params.only ? 'Change this day' : 'Edit event') : 'New event',
         }}
       />
       {calendy.loading ? (
@@ -108,12 +91,14 @@ function Form({ params, e, calendy }: { params: Params; e?: CalendyEvent; calend
   const network = useInNetwork();
   const directory = useDirectory();
   const only = params.only;
-  const first = only ?? e?.date ?? params.date ?? calendyDate(new Date(), DEVICE_ZONE);
+  const copy = !!params.copy;
+  const editing = !!e && !only && !copy;
+  const first = only ?? e?.date ?? params.date ?? calendyDate(new Date(), calendarFormat.zone);
   const asked = CALENDY_TYPES.find((t) => t.id === params.type)?.id;
-  const [title, setTitle] = useState(e?.title ?? '');
+  const [title, setTitle] = useState(e?.title ?? params.title ?? '');
   const [type, setType] = useState<CalendyType>(e?.type ?? asked ?? 'personal');
   const [color, setColor] = useState<string | null>(e?.color ?? null);
-  const [allDay, setAllDay] = useState(e?.allDay ?? false);
+  const [allDay, setAllDay] = useState(e?.allDay ?? !!params.allDay);
   const [date, setDate] = useState(first);
   const [until, setUntil] = useState(addDaysYmd(first, (e?.days ?? 1) - 1));
   const [time, setTime] = useState(e?.time ?? params.time ?? '09:00');
@@ -122,7 +107,7 @@ function Form({ params, e, calendy }: { params: Params; e?: CalendyEvent; calend
   const [reminders, setReminders] = useState<number[]>(
     e?.reminders ?? (canRemind ? calendy.prefs.defaultReminders : []),
   );
-  const [custom, setCustom] = useState<{ n: number; unit: number } | null>(null);
+  const [files, setFiles] = useState<CalendyFile[]>(copy ? [] : (e?.files ?? []));
   const [location, setLocation] = useState(e?.location ?? '');
   const [link, setLink] = useState(e?.link ?? '');
   const [description, setDescription] = useState(e?.description ?? '');
@@ -144,15 +129,24 @@ function Form({ params, e, calendy }: { params: Params; e?: CalendyEvent; calend
         yearly ? [1440, 0] : t === 'deadline' ? [1440, 60] : calendy.prefs.defaultReminders,
       );
   };
-  const toggleReminder = (m: number) =>
-    setReminders((r) =>
-      r.includes(m)
-        ? r.filter((x) => x !== m)
-        : r.length < CALENDY_MAX_REMINDERS
-          ? [...r, m].sort((a, b) => a - b)
-          : r,
-    );
-
+  const zone = editing ? e.timeZone : calendarFormat.zone;
+  const starts = allDay ? null : calendyInstant(date, time, zone);
+  const clashes = starts
+    ? calendyConflicts(
+        calendyItems({
+          events: calendy.events,
+          prefs: calendy.prefs,
+          me: calendy.me,
+          from: addDaysYmd(date, -1),
+          to: addDaysYmd(date, 1),
+          zone,
+          specialDays: false,
+        }),
+        starts,
+        new Date(starts.getTime() + duration * 60_000),
+        e?.eventId,
+      )
+    : [];
   const save = () => {
     const fields = {
       title,
@@ -166,17 +160,18 @@ function Form({ params, e, calendy }: { params: Params; e?: CalendyEvent; calend
       time: allDay ? null : time,
       durationMinutes: duration,
       days: allDay ? Math.max(1, Math.min(60, daysBetweenYmd(date, until) + 1)) : 1,
-      timeZone: e && !only ? e.timeZone : DEVICE_ZONE,
+      timeZone: zone,
       repeat,
       reminders,
       guestIds,
+      fileIds: files.map((f) => f.fileId),
     };
-    const eventId = e && !only ? e.eventId : uuidv7();
+    const eventId = editing ? e.eventId : uuidv7();
     const ok = CreateCalendyEventSchema.safeParse({ ...fields, eventId });
     if (!ok.success) return setError(ok.error.issues[0]?.message ?? 'Check the details');
     if (repeat?.endsOn && repeat.endsOn < date)
       return setError('It can’t stop repeating before it starts');
-    if (e && !only) void calendy.actions.update(e.eventId, fields);
+    if (editing) void calendy.actions.update(e.eventId, fields);
     else {
       if (e && only) void calendy.actions.skip(e, only);
       void calendy.actions.create({ ...fields, eventId } as CreateCalendyEvent);
@@ -193,9 +188,6 @@ function Form({ params, e, calendy }: { params: Params; e?: CalendyEvent; calend
       {text}
     </Text>
   );
-  const set = (patch: Partial<CalendyRepeat>) => setRepeat((r) => (r ? { ...r, ...patch } : r));
-  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-  const ends = repeat?.endsOn ? 'on' : repeat?.endsAfter ? 'after' : 'never';
 
   return (
     <ScrollView
@@ -258,146 +250,30 @@ function Form({ params, e, calendy }: { params: Params; e?: CalendyEvent; calend
           />
         </>
       )}
-      {e && !only && !allDay && e.timeZone !== DEVICE_ZONE ? (
+      {editing &&
+      !allDay &&
+      canonicalTimeZone(e.timeZone) !== canonicalTimeZone(calendarFormat.zone) ? (
         <Text variant="meta" tone="muted">
           Times are in {e.timeZone.replace('_', ' ')}.
         </Text>
       ) : null}
 
-      {only ? null : (
-        <>
-          {head('Repeat')}
-          <Pills
-            radio
-            label="Repeat"
-            options={[
-              { id: 'none', label: 'Never' },
-              ...CALENDY_FREQUENCIES.map((f) => ({ id: f as string, label: FREQ_LABEL[f] })),
-            ]}
-            picked={[repeat?.frequency ?? 'none']}
-            onToggle={(f) =>
-              setRepeat(
-                f === 'none' ? null : { frequency: f as CalendyRepeat['frequency'], interval: 1 },
-              )
-            }
-          />
-          {repeat ? (
-            <View style={{ gap: space.md }}>
-              <View style={styles.line}>
-                <Stepper
-                  value={repeat.interval}
-                  min={1}
-                  max={99}
-                  say={`Every ${repeat.interval === 1 ? '' : `${repeat.interval} `}${FREQ_UNIT[repeat.frequency]}${repeat.interval === 1 ? '' : 's'}`}
-                  onChange={(interval) => set({ interval })}
-                />
-              </View>
-              {repeat.frequency === 'weekly' ? (
-                <Pills
-                  label="On these days"
-                  options={WEEK.map(([id, label]) => ({ id: id as number, label }))}
-                  picked={repeat.weekdays ?? [weekday]}
-                  onToggle={(d) => {
-                    const days = repeat.weekdays ?? [weekday];
-                    const next = days.includes(d) ? days.filter((x) => x !== d) : [...days, d];
-                    if (next.length) set({ weekdays: next });
-                  }}
-                />
-              ) : null}
-              <Pills
-                radio
-                label="Ends"
-                options={[
-                  { id: 'never', label: 'No end' },
-                  { id: 'on', label: 'Until a date' },
-                  { id: 'after', label: 'A number of times' },
-                ]}
-                picked={[ends]}
-                onToggle={(k) =>
-                  set({
-                    endsOn: k === 'on' ? addDaysYmd(date, 90) : undefined,
-                    endsAfter: k === 'after' ? 10 : undefined,
-                  })
-                }
-              />
-              {repeat.endsOn ? (
-                <DatePick
-                  label="Until"
-                  value={repeat.endsOn}
-                  min={date}
-                  prefs={calendy.prefs}
-                  onChange={(endsOn) => set({ endsOn })}
-                />
-              ) : repeat.endsAfter ? (
-                <View style={styles.line}>
-                  <Stepper
-                    value={repeat.endsAfter}
-                    min={2}
-                    max={999}
-                    say={`${repeat.endsAfter} times`}
-                    onChange={(endsAfter) => set({ endsAfter })}
-                  />
-                </View>
-              ) : null}
-              <Text variant="meta" tone="muted">
-                {describeCalendyRepeat(repeat, date)}
-              </Text>
-            </View>
-          ) : null}
-        </>
-      )}
+      {clashes.length ? (
+        <Text variant="meta" tone="muted">
+          You already have{' '}
+          {clashes
+            .slice(0, 3)
+            .map((i) => i.title)
+            .join(', ')}{' '}
+          at that time.
+        </Text>
+      ) : null}
 
+      {only ? null : (
+        <RepeatFields date={date} value={repeat} onChange={setRepeat} prefs={calendy.prefs} />
+      )}
       {canRemind ? (
-        <>
-          {head('Remind me')}
-          <Pills
-            label="Remind me"
-            options={[...new Set([...CALENDY_REMINDER_PRESETS, ...reminders])]
-              .filter((m) => !allDay || m % 1440 === 0 || reminders.includes(m))
-              .sort((a, b) => a - b)
-              .map((m) => ({ id: m, label: calendyReminderLabel(m, allDay) }))}
-            picked={reminders}
-            onToggle={toggleReminder}
-          />
-          {custom ? (
-            <View style={{ gap: space.sm }}>
-              <View style={styles.line}>
-                <Stepper
-                  value={custom.n}
-                  min={1}
-                  max={Math.min(99, Math.floor(40_320 / custom.unit))}
-                  say={`${custom.n} ${UNITS.find((u) => u.id === custom.unit)!.name}${custom.n === 1 ? '' : 's'} before`}
-                  onChange={(n) => setCustom({ ...custom, n })}
-                />
-                <Button
-                  title="Add"
-                  kind="quiet"
-                  onPress={() => {
-                    const m = custom.n * custom.unit;
-                    if (!reminders.includes(m)) toggleReminder(m);
-                    setCustom(null);
-                  }}
-                />
-              </View>
-              <Pills
-                radio
-                label="Unit"
-                options={UNITS}
-                picked={[custom.unit]}
-                onToggle={(unit) =>
-                  setCustom({ unit, n: Math.min(custom.n, Math.floor(40_320 / unit)) })
-                }
-              />
-            </View>
-          ) : (
-            <Button
-              title="Custom reminder"
-              kind="quiet"
-              icon="add"
-              onPress={() => setCustom({ n: 2, unit: 60 })}
-            />
-          )}
-        </>
+        <ReminderFields value={reminders} onChange={setReminders} allDay={allDay} />
       ) : null}
 
       {head('Details')}
@@ -441,23 +317,8 @@ function Form({ params, e, calendy }: { params: Params; e?: CalendyEvent; calend
         />
       ) : null}
 
-      <View style={styles.colors} accessibilityRole="radiogroup" accessibilityLabel="Colour">
-        {[...new Set([calendyType(type).color, ...CALENDY_COLORS])].map((x) => (
-          <Pressable
-            key={x}
-            onPress={() => setColor(x)}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: shade === x }}
-            accessibilityLabel={`Colour ${x}`}
-            style={[
-              styles.color,
-              { backgroundColor: x, borderColor: shade === x ? c.text : 'transparent' },
-            ]}
-          >
-            {shade === x ? <Ionicons name="checkmark" size={16} color="#fff" /> : null}
-          </Pressable>
-        ))}
-      </View>
+      <FilesField value={files} onChange={setFiles} />
+      <ColorFields value={shade} first={calendyType(type).color} onChange={setColor} />
       {error ? (
         <Text tone="danger" accessibilityRole="alert">
           {error}
@@ -489,16 +350,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: 12,
     fontSize: 15,
-  },
-  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.md },
-  colors: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
-  color: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });
 

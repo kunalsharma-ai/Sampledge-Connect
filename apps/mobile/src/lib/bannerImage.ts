@@ -4,6 +4,7 @@ import {
   COVER_MAX_EDGE,
   COVER_UPLOAD_MAX_BYTES,
   MAX_BANNER_BYTES,
+  MAX_CELEBRATION_IMAGE_BYTES,
 } from '@sampledge/contracts';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { bannerCrop, base64Bytes } from './profile';
@@ -63,4 +64,21 @@ export async function prepareCoverFile(
       return { uri: r.uri, width: r.width, height: r.height };
   }
   throw new Error('That picture is too detailed to use as a cover photo. Try another one.');
+}
+
+/** A picked picture as the banner of an event: at most 1400 wide, as a JPEG data URL. */
+export async function prepareEventPicture(
+  uri: string,
+  width: number,
+  height: number,
+): Promise<string> {
+  const ctx = ImageManipulator.manipulate(uri);
+  if (width > 1400) ctx.resize({ width: 1400, height: Math.round((height * 1400) / width) });
+  const image = await ctx.renderAsync();
+  for (const compress of [0.84, 0.7, 0.54, 0.38]) {
+    const r = await image.saveAsync({ base64: true, compress, format: SaveFormat.JPEG });
+    if (r.base64 && base64Bytes(r.base64) <= MAX_CELEBRATION_IMAGE_BYTES)
+      return `data:image/jpeg;base64,${r.base64}`;
+  }
+  throw new Error('That picture is too detailed to use as a banner. Try another one.');
 }
