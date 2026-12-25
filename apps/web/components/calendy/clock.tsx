@@ -348,7 +348,7 @@ export function skyStyle(theme: CalendyPrefs['look']['theme']): React.CSSPropert
 
 /** Sun by day, moon by night, where it stands at this hour. */
 function Sky({ clock }: { clock: ZoneClock }) {
-  // 6:00 to 18:00 the sun crosses; the moon the other half.
+  // 6:00 to 18:00 the sun crosses the open right side of the band; the moon the other half.
   const t = ((clock.progress * 24 - 6 + 24) % 12) / 12;
   return (
     <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -356,7 +356,7 @@ function Sky({ clock }: { clock: ZoneClock }) {
       <span className="ck-aurora ck-aurora-2" />
       <span
         className="cy-orb ck-orb"
-        style={{ left: `${8 + t * 84}%`, top: `${64 - Math.sin(t * Math.PI) * 54}%` }}
+        style={{ left: `${70 + t * 18}%`, top: `${64 - Math.sin(t * Math.PI) * 54}%` }}
       />
       {[6, 14, 23, 31, 44, 52, 63, 71, 82, 90, 96, 38].map((x, i) => (
         <span

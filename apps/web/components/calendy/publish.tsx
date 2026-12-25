@@ -29,6 +29,7 @@ import {
   countryFlag,
   countryName,
   daysBetweenYmd,
+  nextFullHour,
   timeZoneName,
   uuidv7,
   worldCategory,
@@ -183,7 +184,9 @@ function PublishForm({
   const [allDay, setAllDay] = React.useState(e?.allDay ?? false);
   const [date, setDate] = React.useState(e?.date ?? start.date);
   const [until, setUntil] = React.useState(addDaysYmd(e?.date ?? start.date, (e?.days ?? 1) - 1));
-  const [time, setTime] = React.useState(e?.time ?? '10:00');
+  const [time, setTime] = React.useState(
+    e?.time ?? nextFullHour(start.date, new Date(), calendarFormat.zone),
+  );
   const [duration, setDuration] = React.useState(e?.durationMinutes ?? 60);
   const [zone, setZone] = React.useState(e?.timeZone ?? canonicalTimeZone(calendarFormat.zone));
   const [repeat, setRepeat] = React.useState<CalendyRepeat | null>(e?.repeat ?? null);

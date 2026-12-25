@@ -597,7 +597,14 @@ function Holidays({
 }
 
 const styles = StyleSheet.create({
-  hero: { padding: space.lg, paddingVertical: space.xl, gap: space.sm, overflow: 'hidden' },
+  hero: {
+    margin: space.lg,
+    marginBottom: 0,
+    padding: space.lg,
+    gap: space.sm,
+    borderRadius: radius.xl,
+    overflow: 'hidden',
+  },
   globe: { position: 'absolute', right: -54, top: -34, width: 210, height: 210, opacity: 0.65 },
   title: {
     color: '#fff',

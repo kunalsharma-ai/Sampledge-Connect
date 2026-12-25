@@ -39,6 +39,7 @@ import {
   calendyReminderLabel,
   calendyType,
   daysBetweenYmd,
+  nextFullHour,
   describeCalendyRepeat,
   uuidv7,
   type CalendyEvent,
@@ -187,7 +188,9 @@ function EditorForm({
   const [allDay, setAllDay] = React.useState(e?.allDay ?? start.allDay ?? false);
   const [date, setDate] = React.useState(first);
   const [until, setUntil] = React.useState(addDaysYmd(first, (e?.days ?? 1) - 1));
-  const [time, setTime] = React.useState(e?.time ?? start.time ?? '09:00');
+  const [time, setTime] = React.useState(
+    e?.time ?? start.time ?? nextFullHour(start.date, new Date(), calendarFormat.zone, '09:00'),
+  );
   const [duration, setDuration] = React.useState(e?.durationMinutes ?? 30);
   const [repeat, setRepeat] = React.useState<CalendyRepeat | null>(
     start.only ? null : (e?.repeat ?? null),

@@ -233,6 +233,17 @@ export interface CalendyEvent {
   updatedAt: string;
 }
 
+/** When a new event on `date` starts unless you say otherwise: today, at the next full hour. */
+export function nextFullHour(date: string, now: Date, zone: string, otherwise = '10:00'): string {
+  if (date !== calendyDate(now, zone)) return otherwise;
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hourCycle: 'h23' }).format(
+      now,
+    ),
+  );
+  return `${String(Math.min(23, hour + 1)).padStart(2, '0')}:00`;
+}
+
 /** What `calendyOccurrences` needs of an event. */
 export type CalendySchedule = Pick<
   CalendyEvent,

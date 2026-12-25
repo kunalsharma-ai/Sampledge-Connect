@@ -236,7 +236,6 @@ export function EventCard({
         type="button"
         onClick={() => onOpen(e)}
         className="flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        aria-label={`${e.title}, ${whenText(e)}`}
       >
         <Cover
           cover={e.cover}

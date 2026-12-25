@@ -81,8 +81,10 @@ export const placeOf = (i: CalendyItem) => i.event?.location || i.world?.locatio
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 export const isWeekend = (date: string, p: CalendyPrefs) => p.weekendDays.includes(weekday(date));
 const tint = (color: string, pct: number) => `color-mix(in oklab, ${color} ${pct}%, transparent)`;
+const itemState = (i: CalendyItem) =>
+  `${i.asked ? ', invitation' : ''}${i.declined ? ', declined' : ''}${i.cancelled ? ', cancelled' : ''}${i.done ? ', done' : ''}`;
 export const itemLabel = (i: CalendyItem) =>
-  `${i.time ? `${clockText(i.time)} ` : ''}${i.title}${i.asked ? ', invitation' : ''}${i.declined ? ', declined' : ''}${i.cancelled ? ', cancelled' : ''}${i.done ? ', done' : ''}`;
+  `${i.time ? `${clockText(i.time)} ` : ''}${i.title}${itemState(i)}`;
 
 export function Chip({
   i,
@@ -103,10 +105,9 @@ export function Chip({
         onOpen(i);
       }}
       title={special ? `${i.title} · ${SPECIAL_DAY_KIND_LABELS[i.special!.kind]}` : itemLabel(i)}
-      aria-label={itemLabel(i)}
       data-testid={`calendy-${i.kind}`}
       className={cn(
-        'flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-[3px] text-left text-[11px] leading-4 text-text hover:brightness-110',
+        'flex min-h-6 w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-[3px] text-left text-[11px] leading-4 text-text hover:brightness-110',
         (i.declined || i.cancelled || i.done) && 'line-through opacity-55',
         i.asked && 'border border-dashed',
         movable && 'cursor-grab active:cursor-grabbing',
@@ -124,13 +125,14 @@ export function Chip({
         </span>
       ) : null}
       {i.time ? (
-        <span className="hidden shrink-0 tabular-nums text-text-muted 2xl:inline">
+        <span className="sr-only shrink-0 tabular-nums text-text-muted 2xl:not-sr-only">
           {clockText(i.time)}
         </span>
       ) : null}
       <span className={cn('truncate', (!special || i.special!.major) && 'font-medium')}>
         {i.title}
       </span>
+      <span className="sr-only">{itemState(i)}</span>
     </button>
   );
 }
@@ -187,7 +189,7 @@ export function MonthView({
     const el = box.current;
     if (!el) return;
     const measure = () =>
-      setFit(Math.max(1, Math.floor((el.clientHeight / 6 - 38) / (prefs.look.compact ? 21 : 25))));
+      setFit(Math.max(1, Math.floor((el.clientHeight / 6 - 38) / (prefs.look.compact ? 25 : 27))));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -266,7 +268,7 @@ export function MonthView({
                       e.stopPropagation();
                       onDay(d);
                     }}
-                    className="px-1.5 text-left text-[11px] font-medium leading-4 text-text-muted hover:text-text"
+                    className="min-h-6 px-1.5 text-left text-[11px] font-medium leading-4 text-text-muted hover:text-text"
                   >
                     {more} more
                   </button>
@@ -350,12 +352,11 @@ export function TimelineView({
                   type="button"
                   onClick={() => onDay(d)}
                   className="mb-1 flex w-full items-center justify-center gap-1.5 rounded-md hover:bg-surface-raised"
-                  aria-label={dayText(d, { dateStyle: 'full' })}
                 >
                   <span
                     className={cn(
                       'text-overline uppercase',
-                      isWeekend(d, prefs) ? 'font-bold text-accent' : 'text-text-subtle',
+                      isWeekend(d, prefs) ? 'font-bold text-text' : 'text-text-subtle',
                     )}
                   >
                     {dayText(d, { weekday: 'short' })}
@@ -365,6 +366,7 @@ export function TimelineView({
                     today={today}
                     holiday={all.some((i) => i.special?.kind === 'official')}
                   />
+                  <span className="sr-only">{dayText(d, { month: 'long', year: 'numeric' })}</span>
                 </button>
                 <div className="flex max-h-28 flex-col gap-[3px] overflow-y-auto">
                   {all.map((i) => (
@@ -423,7 +425,7 @@ export function TimelineView({
                       e.stopPropagation();
                       onOpen(i);
                     }}
-                    aria-label={itemLabel(i)}
+                    title={itemLabel(i)}
                     data-testid={`calendy-${i.kind}`}
                     className={cn(
                       'absolute overflow-hidden rounded-lg border bg-surface text-left text-[11px] leading-4 text-text shadow-sm transition-shadow hover:z-10 hover:shadow-md',
@@ -446,7 +448,7 @@ export function TimelineView({
                       }}
                     >
                       <span className="truncate font-semibold">
-                        {s.lanes > 2 ? '' : `${i.emoji} `}
+                        {s.lanes > 2 ? null : <span aria-hidden>{i.emoji} </span>}
                         {i.title}
                       </span>
                       {tall ? (
@@ -454,7 +456,10 @@ export function TimelineView({
                           {clockText(i.time!)}
                           {placeOf(i) ? ` · ${placeOf(i)}` : ''}
                         </span>
-                      ) : null}
+                      ) : (
+                        <span className="sr-only">{clockText(i.time!)}</span>
+                      )}
+                      <span className="sr-only">{itemState(i)}</span>
                     </span>
                   </button>
                 );

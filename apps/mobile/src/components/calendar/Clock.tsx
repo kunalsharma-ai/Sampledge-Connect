@@ -298,6 +298,14 @@ export function TimeLeft({ to, now }: { to: Date; now: Date }) {
   );
 }
 
+/** "2 d 04:10:09", counted down in one line. */
+const untilText = (to: Date, now: Date) => {
+  const left = Math.max(0, Math.floor((to.getTime() - now.getTime()) / 1000));
+  const d = Math.floor(left / 86_400);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d ? `${d} d ` : ''}${two(Math.floor(left / 3600) % 24)}:${two(Math.floor(left / 60) % 60)}:${two(left % 60)}`;
+};
+
 /** The top of My Calendar: the time to the second, what is next, and other cities. */
 export function ClockDashboard({
   prefs,
@@ -465,11 +473,15 @@ export function ClockDashboard({
                     {next.title}
                   </Text>
                 </View>
-                <Text variant="label" style={WHITE}>
-                  {timeText(next.start)}
-                </Text>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text variant="bodyStrong" style={{ color: GOLD, fontVariant: ['tabular-nums'] }}>
+                    {untilText(on ? next.end : next.start, now)}
+                  </Text>
+                  <Text variant="meta" style={WHITE}>
+                    {on ? `until ${timeText(next.end)}` : timeText(next.start)}
+                  </Text>
+                </View>
               </Pressable>
-              <TimeLeft to={on ? next.end : next.start} now={now} />
             </>
           ) : null}
           {specials.slice(0, next ? 1 : 3).map((i) => (
@@ -523,8 +535,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 18, rowGap: 8 },
   orb: {
     position: 'absolute',
-    right: 96,
-    top: 12,
+    right: 22,
+    top: 58,
     width: 46,
     height: 46,
     borderRadius: 23,

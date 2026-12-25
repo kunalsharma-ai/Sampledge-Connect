@@ -165,6 +165,23 @@ for (const theme of THEMES) {
   test.describe(theme, () => {
     test.beforeEach(({ page }) => useTheme(page, theme));
 
+    test('My Calendar', async ({ page }) => {
+      await signIn(page);
+      await openSection(page, 'my-calendy');
+      for (const view of ['Month', 'Week', 'Year', 'Timeline', 'Schedule', 'List']) {
+        await page.getByRole('tab', { name: view, exact: true }).click();
+        await audit(page, `my calendar: ${view}`);
+      }
+      await page.getByTestId('calendy-tab-world').click();
+      await page.getByTestId('world-holidays').waitFor();
+      await audit(page, 'my calendar: worldwide');
+      await page.getByTestId('calendy-tab-clock').click();
+      await audit(page, 'my calendar: world clock');
+      await page.getByTestId('calendy-publish').click();
+      await page.getByTestId('publish-title').waitFor();
+      await audit(page, 'my calendar: publish', '[role=dialog]');
+    });
+
     test('public pages', async ({ page }) => {
       await page.goto('/');
       await page.getByRole('heading', { level: 1 }).waitFor();

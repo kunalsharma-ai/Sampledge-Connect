@@ -136,6 +136,7 @@ function MyCalendy() {
   const [discover, setDiscover] = useState<DiscoverFilters>(NO_FILTERS);
   const [open, setOpen] = useState<CalendyItem | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
 
   useEffect(() => {
@@ -449,7 +450,7 @@ function MyCalendy() {
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={{ flexGrow: 0 }}
+      style={{ flexGrow: 0, flexShrink: 0 }}
       contentContainerStyle={{ gap: 6, paddingHorizontal: fills ? space.lg : 0 }}
     >
       {layers.length > 2
@@ -501,6 +502,24 @@ function MyCalendy() {
       <Ionicons name={icon} size={23} color={c.accent} />
     </Pressable>
   );
+  const choices: [ComponentProps<typeof Ionicons>['name'], string, () => void, string][] = [
+    ...(canPublish
+      ? [['megaphone-outline', 'Publish an event', publish, 'calendy-publish'] as const]
+      : []),
+    ...(canAdd && can('calendar.reminders')
+      ? [
+          [
+            'alarm-outline',
+            'New reminder',
+            () => add({ type: 'reminder' }),
+            'calendy-new-reminder',
+          ] as const,
+        ]
+      : []),
+    ...(canAdd
+      ? [['calendar-outline', 'New event', () => add(), 'calendy-new-event'] as const]
+      : []),
+  ].map((x) => [...x]);
   const agendaDays = [...byDay.keys()].filter((d) => d >= first && d <= last).sort();
 
   return (
@@ -794,48 +813,47 @@ function MyCalendy() {
         </ScrollView>
       )}
 
-      {tab === 'calendar' && (canAdd || canPublish) ? (
+      {tab === 'calendar' && adding ? (
+        <Pressable
+          style={[StyleSheet.absoluteFill, { backgroundColor: alpha('#000000', 0.35) }]}
+          onPress={() => setAdding(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        />
+      ) : null}
+      {tab === 'calendar' && choices.length ? (
         <View style={styles.fabs} pointerEvents="box-none">
-          {canPublish ? (
-            <Pressable
-              onPress={publish}
-              accessibilityRole="button"
-              accessibilityLabel="Publish an event"
-              testID="calendy-publish"
-              style={[
-                styles.fab,
-                styles.small,
-                { backgroundColor: c.surfaceRaised, borderColor: c.border },
-              ]}
-            >
-              <Ionicons name="megaphone-outline" size={21} color={c.accent} />
-            </Pressable>
-          ) : null}
-          {canAdd && can('calendar.reminders') ? (
-            <Pressable
-              onPress={() => add({ type: 'reminder' })}
-              accessibilityRole="button"
-              accessibilityLabel="New reminder"
-              style={[
-                styles.fab,
-                styles.small,
-                { backgroundColor: c.surfaceRaised, borderColor: c.border },
-              ]}
-            >
-              <Ionicons name="alarm-outline" size={22} color={c.accent} />
-            </Pressable>
-          ) : null}
-          {canAdd ? (
-            <Pressable
-              onPress={() => add()}
-              testID="calendy-new"
-              accessibilityRole="button"
-              accessibilityLabel="New event"
-              style={[styles.fab, { backgroundColor: c.accent, borderColor: c.accent }]}
-            >
-              <Ionicons name="add" size={28} color={c.onAccent} />
-            </Pressable>
-          ) : null}
+          {adding
+            ? choices.map(([icon, label, go, id]) => (
+                <Pressable
+                  key={id}
+                  onPress={() => {
+                    setAdding(false);
+                    go();
+                  }}
+                  testID={id}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  style={[
+                    styles.choice,
+                    { backgroundColor: c.surfaceRaised, borderColor: c.border },
+                  ]}
+                >
+                  <Text variant="bodyStrong">{label}</Text>
+                  <Ionicons name={icon} size={20} color={c.accent} />
+                </Pressable>
+              ))
+            : null}
+          <Pressable
+            onPress={() => (choices.length > 1 ? setAdding(!adding) : choices[0]![2]())}
+            testID="calendy-new"
+            accessibilityRole="button"
+            accessibilityLabel={adding ? 'Close' : choices.length > 1 ? 'Add' : choices[0]![1]}
+            accessibilityState={{ expanded: adding }}
+            style={[styles.fab, { backgroundColor: c.accent, borderColor: c.accent }]}
+          >
+            <Ionicons name={adding ? 'close' : 'add'} size={28} color={c.onAccent} />
+          </Pressable>
         </View>
       ) : null}
       <NoteBar note={note} onClose={() => setNote(null)} />
@@ -881,7 +899,7 @@ const styles = StyleSheet.create({
     right: space.lg,
     bottom: space.xl,
     gap: space.md,
-    alignItems: 'center',
+    alignItems: 'flex-end',
   },
   fab: {
     width: 56,
@@ -893,7 +911,17 @@ const styles = StyleSheet.create({
     elevation: 5,
     boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
   },
-  small: { width: 46, height: 46, borderRadius: 23 },
+  choice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.lg,
+    paddingVertical: 13,
+    elevation: 5,
+    boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+  },
 });
 
 export default withSection('my-calendy', MyCalendy);

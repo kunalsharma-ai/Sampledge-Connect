@@ -58,7 +58,9 @@ export function WorldClock({ calendy }: { calendy: Calendy }) {
             <p className="text-label text-white/90">{timeZoneName(mine)}, your time</p>
             <p className="font-display whitespace-nowrap text-[2.1rem] font-extrabold sm:text-[2.8rem] leading-tight tabular-nums">
               {home.hour}:{home.minute}
-              <span className="text-[1.2rem] text-amber-200 sm:text-[1.6rem]">:{home.second}</span>{' '}
+              <span className="text-[1.2rem] text-amber-200 sm:text-[1.6rem]">
+                :{home.second}
+              </span>{' '}
               <span className="text-title max-sm:text-label">{home.period}</span>
             </p>
             <p className="text-label">

@@ -197,7 +197,7 @@ export function YearView({
 }
 
 const DAY = 74;
-const NAMES = 92;
+const NAMES = 108;
 /** The four weeks the timeline shows. */
 export const ganttDays = (date: string, weekStart: number) => {
   const back = (new Date(`${date}T00:00:00Z`).getUTCDay() - weekStart + 7) % 7;

@@ -13,6 +13,7 @@ import {
   canonicalTimeZone,
   daysBetweenYmd,
   eventCover,
+  nextFullHour,
   timeZoneName,
   uuidv7,
   worldCategory,
@@ -189,7 +190,7 @@ function Form({
   const [allDay, setAllDay] = useState(e?.allDay ?? false);
   const [date, setDate] = useState(first);
   const [until, setUntil] = useState(addDaysYmd(first, (e?.days ?? 1) - 1));
-  const [time, setTime] = useState(e?.time ?? '10:00');
+  const [time, setTime] = useState(e?.time ?? nextFullHour(first, new Date(), calendarFormat.zone));
   const [duration, setDuration] = useState(e?.durationMinutes ?? 60);
   const [zone, setZone] = useState(e?.timeZone ?? canonicalTimeZone(calendarFormat.zone));
   const [zones, setZones] = useState(false);

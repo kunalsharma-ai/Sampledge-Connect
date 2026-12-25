@@ -1,3 +1,4 @@
+import { nextFullHour } from './calendy.js';
 import { describe, expect, it } from 'vitest';
 import {
   zoneClock,
@@ -52,5 +53,14 @@ describe('clocks', () => {
     expect(zoneDifference(at, 'Asia/Kolkata', 'Asia/Kolkata')).toBe('Same time');
     expect(dayThere(at, 'Asia/Tokyo', 'Asia/Kolkata')).toBe('Tomorrow');
     expect(dayThere(at, 'Europe/London', 'Asia/Tokyo')).toBe('Yesterday');
+  });
+});
+
+describe('nextFullHour', () => {
+  const at = new Date('2026-12-25T06:40:00Z');
+  it('starts today at the next full hour where the person is, other days at the usual time', () => {
+    expect(nextFullHour('2026-12-25', at, 'Asia/Kolkata')).toBe('13:00');
+    expect(nextFullHour('2026-12-26', at, 'Asia/Kolkata')).toBe('10:00');
+    expect(nextFullHour('2026-12-25', new Date('2026-12-25T23:30:00Z'), 'UTC')).toBe('23:00');
   });
 });

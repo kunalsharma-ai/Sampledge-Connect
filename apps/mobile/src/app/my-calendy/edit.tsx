@@ -11,6 +11,7 @@ import {
   canonicalTimeZone,
   daysBetweenYmd,
   featureUsable,
+  nextFullHour,
   uuidv7,
   type CalendyEvent,
   type CalendyFile,
@@ -101,7 +102,9 @@ function Form({ params, e, calendy }: { params: Params; e?: CalendyEvent; calend
   const [allDay, setAllDay] = useState(e?.allDay ?? !!params.allDay);
   const [date, setDate] = useState(first);
   const [until, setUntil] = useState(addDaysYmd(first, (e?.days ?? 1) - 1));
-  const [time, setTime] = useState(e?.time ?? params.time ?? '09:00');
+  const [time, setTime] = useState(
+    e?.time ?? params.time ?? nextFullHour(first, new Date(), calendarFormat.zone, '09:00'),
+  );
   const [duration, setDuration] = useState(e?.durationMinutes ?? 30);
   const [repeat, setRepeat] = useState<CalendyRepeat | null>(only ? null : (e?.repeat ?? null));
   const [reminders, setReminders] = useState<number[]>(

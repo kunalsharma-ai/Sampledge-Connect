@@ -537,8 +537,8 @@ export const FEATURE_HELP = [
     title: 'My Calendar',
     category: 'personal',
     audience: 'everyone',
-    summary: 'Your own calendar, with festivals, holidays and reminders.',
-    what: 'A private calendar with day, week, month and upcoming views, repeating events, reminders, invitations, and the festivals, public holidays and international days that matter to you.',
+    summary: 'Your own calendar, events shared with everyone, and a world clock.',
+    what: 'Your private events and reminders next to events published to everyone, your organization, your team or chosen people. With eight views, festivals and holidays, a live clock and the time in other cities.',
     why: 'Birthdays, appointments and special days stay in one place and remind you on every device, even when the app is closed.',
     where: {
       web: 'My Calendar in the Connect menu.',
@@ -547,11 +547,13 @@ export const FEATURE_HELP = [
     how: [
       'Select New event, or select a day or time in the calendar.',
       'Pick a type, colour, place or link, how often it repeats and when to remind you.',
-      'Invite people. They can accept, answer maybe or decline.',
+      'Select Publish to share an event, and choose who sees it.',
+      'Open What’s Happening Worldwide? to find events and holidays by country, answer and follow organizers.',
       'Open Settings in My Calendar to choose countries, festivals and special day reminders.',
     ],
     tips: [
-      'Your events are private to you and the people you invite. Admins cannot open them.',
+      'Your own events are private to you and the people you invite. Admins cannot open them.',
+      'Drag an entry to another day or time to move it. On the phone, hold it first.',
       'Every special day says if it is an official holiday, a cultural occasion or an international observance.',
     ],
     related: ['celebrations', 'meetings'],

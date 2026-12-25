@@ -929,7 +929,7 @@ function ShowHeaderTab({ count, onShow }: { count: number; onShow: () => void })
           {count > 0 ? (
             <span
               data-testid="top-bar-show-count"
-              className="flex h-3 min-w-3 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold leading-none text-white"
+              className="flex h-3 min-w-3 items-center justify-center rounded-full bg-red-700 px-1 text-[9px] font-bold leading-none text-white"
               aria-hidden
             >
               {count > 99 ? '99+' : count}
