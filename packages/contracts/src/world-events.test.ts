@@ -21,7 +21,7 @@ const ny: CalendySchedule = {
   durationMinutes: 60,
   days: 1,
   timeZone: 'America/New_York',
-  repeat: { frequency: 'daily' },
+  repeat: { frequency: 'daily', interval: 1 },
   skipped: [],
 };
 const day: CalendySchedule = {
