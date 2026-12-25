@@ -50,16 +50,16 @@ export function WorldClock({ calendy }: { calendy: Calendy }) {
     <div className="h-full overflow-y-auto p-4 sm:p-6" data-testid="world-clock">
       <div className="mx-auto flex max-w-6xl flex-col gap-5">
         <section
-          className="cy-hero ck-band flex flex-wrap items-center gap-6 rounded-2xl p-5"
+          className="cy-hero ck-band flex flex-wrap items-center gap-4 rounded-2xl p-5 sm:gap-6"
           data-part={home.part}
         >
-          <AnalogFace clock={home} numerals className="size-32 shrink-0 drop-shadow-xl" />
+          <AnalogFace clock={home} numerals className="size-28 shrink-0 drop-shadow-xl" />
           <div className="min-w-0 flex-1">
             <p className="text-label text-white/90">{timeZoneName(mine)}, your time</p>
-            <p className="font-display text-[2.8rem] font-extrabold leading-tight tabular-nums">
+            <p className="font-display whitespace-nowrap text-[2.1rem] font-extrabold sm:text-[2.8rem] leading-tight tabular-nums">
               {home.hour}:{home.minute}
-              <span className="text-[1.6rem] text-amber-200">:{home.second}</span>{' '}
-              <span className="text-title">{home.period}</span>
+              <span className="text-[1.2rem] text-amber-200 sm:text-[1.6rem]">:{home.second}</span>{' '}
+              <span className="text-title max-sm:text-label">{home.period}</span>
             </p>
             <p className="text-label">
               {dayText(home.date, {
