@@ -2711,8 +2711,9 @@ export interface CalendyEventDoc
     TenantOwned,
     Omit<
       import('@sampledge/contracts').CalendyEvent,
-      'eventId' | 'ownerName' | 'guests' | 'createdAt' | 'updatedAt'
+      'eventId' | 'ownerName' | 'guests' | 'files' | 'createdAt' | 'updatedAt'
     > {
+  fileIds?: string[];
   guests: { userId: string; response: import('@sampledge/contracts').CalendyResponse }[];
   /** The next reminder, for the sweep; null when none is left. */
   nextRemindAt: Date | null;
@@ -2726,6 +2727,106 @@ export interface CalendyPrefsDoc extends TenantOwned {
   /** When to tell them about the next special day; null when there is nothing to tell. */
   nextSpecialAt: Date | null;
   updatedAt: Date;
+}
+/**
+ * A shared event (docs/global-calendar.md): one record, whoever sees it. `tenantId` is the
+ * organizer's organization (or the network tenant for a personal account). `_id` is made by the
+ * device. Read across tenants only through WorldEventsService, which filters by audience.
+ */
+export interface WorldEventDoc
+  extends
+    TenantOwned,
+    Omit<
+      import('@sampledge/contracts').WorldEvent,
+      | 'eventId'
+      | 'files'
+      | 'audience'
+      | 'organizer'
+      | 'following'
+      | 'mine'
+      | 'canEdit'
+      | 'nextDate'
+      | 'createdAt'
+      | 'updatedAt'
+    > {
+  ownerId: string;
+  /** Kept with the event so Discover can search it. */
+  ownerName: string;
+  organizationName: string | null;
+  scope: import('@sampledge/contracts').WorldAudience;
+  groupIds: string[];
+  /** Lower-cased. */
+  departments: string[];
+  departmentNames: string[];
+  /** Chosen people, and anyone invited later. */
+  userIds: string[];
+  fileIds: string[];
+  /** The people told when it is published; false = published quietly. */
+  announce: boolean;
+  announcedAt: Date | null;
+  /** The span it can be on, anywhere in the world. */
+  firstAt: Date;
+  lastAt: Date;
+  /** The day it is on now or next; all null when it is over. */
+  nextDate: string | null;
+  nextStart: Date | null;
+  nextEnd: Date | null;
+  /** Popularity, for Trending. */
+  score: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** What one person does with a shared event. */
+export interface WorldEventPersonDoc extends TenantOwned {
+  eventId: string;
+  userId: string;
+  answer: import('@sampledge/contracts').WorldAnswer | null;
+  saved: boolean;
+  reaction: string | null;
+  reminders: number[] | null;
+  hidden: boolean;
+  invitedBy: string | null;
+  nextRemindAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface WorldEventCommentDoc extends TenantOwned {
+  eventId: string;
+  userId: string;
+  text: string;
+  createdAt: Date;
+}
+export interface WorldEventReportDoc extends TenantOwned {
+  eventId: string;
+  userId: string;
+  reason: string;
+  createdAt: Date;
+  /** Null once the console has dealt with it. */
+  openAt: Date | null;
+}
+export interface WorldFollowDoc extends TenantOwned {
+  userId: string;
+  organizerId: string;
+  createdAt: Date;
+}
+/** A document on a calendar event, personal or shared. */
+export interface CalendarFileDoc extends TenantOwned {
+  userId: string;
+  /** Null until the event is saved; unused ones are removed after a day. */
+  eventId: string | null;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string | null;
+  createdAt: Date;
+}
+/** `platform` (the console's rules) or a tenant id (its own). */
+export interface CalendarPolicyDoc {
+  _id: string;
+  tenantId?: string;
+  policy: Record<string, unknown>;
+  updatedAt: Date;
+  updatedBy: string;
 }
 /** Global: the console's occasion theme rules (docs/occasion-themes.md); one document. */
 export interface OccasionThemesDoc {
@@ -3417,6 +3518,7 @@ export interface TenantCollections {
   kh_template_prefs: KhTemplatePrefsDoc;
   calendy_events: CalendyEventDoc;
   calendy_prefs: CalendyPrefsDoc;
+  calendar_files: CalendarFileDoc;
   vault_folders: VaultFolderDoc;
   vault_marks: VaultMarkDoc;
   vault_activity: VaultActivityDoc;

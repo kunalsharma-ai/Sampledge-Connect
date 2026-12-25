@@ -7,12 +7,15 @@ import {
   type CalendyPrefs,
   type CalendyState,
 } from './calendy.js';
+import { worldCategory, type WorldAudience, type WorldEvent } from './world-events.js';
 import { addDaysYmd, specialDaysBetween, type SpecialDay } from './special-days.js';
 
 /** What My Calendar draws, worked out the same way on web and phone (docs/my-calendy.md). */
 export interface CalendyItem {
   key: string;
-  kind: 'event' | 'meeting' | 'birthday' | 'special';
+  kind: 'event' | 'meeting' | 'birthday' | 'special' | 'world';
+  /** Which calendar it belongs to. */
+  layer: CalendyLayer;
   title: string;
   emoji: string;
   color: string;
@@ -35,7 +38,33 @@ export interface CalendyItem {
   declined?: boolean;
   /** An invitation you haven't answered. */
   asked?: boolean;
+  /** A shared event (docs/global-calendar.md). */
+  world?: WorldEvent;
+  /** Ticked off. */
+  done?: boolean;
+  /** Called off by the organizer: still shown, struck through. */
+  cancelled?: boolean;
 }
+
+export type CalendyLayer =
+  'personal' | 'global' | 'organization' | 'team' | 'shared' | 'meetings' | 'birthdays' | 'special';
+export const CALENDY_LAYERS: { id: CalendyLayer; label: string; hint: string; color: string }[] = [
+  { id: 'personal', label: 'My events', hint: 'Yours, and invitations', color: '#059669' },
+  { id: 'global', label: 'Global', hint: 'Public events worldwide', color: '#0369A1' },
+  { id: 'organization', label: 'Organization', hint: 'For your whole company', color: '#1D4ED8' },
+  { id: 'team', label: 'Team', hint: 'Your teams and departments', color: '#7C3AED' },
+  { id: 'shared', label: 'Shared with me', hint: 'Events with chosen people', color: '#C2410C' },
+  { id: 'meetings', label: 'Work meetings', hint: 'From Calendar & Meetings', color: '#0E7490' },
+  { id: 'birthdays', label: 'Birthdays', hint: 'Of people you know', color: '#DB2777' },
+];
+export const layerOfAudience = (kind: WorldAudience): CalendyLayer =>
+  kind === 'public'
+    ? 'global'
+    : kind === 'organization'
+      ? 'organization'
+      : kind === 'people'
+        ? 'shared'
+        : 'team';
 
 const hm = (at: Date, zone: string) =>
   new Intl.DateTimeFormat('en-GB', {
@@ -56,8 +85,13 @@ export function calendyItems(o: {
   specialDays?: boolean;
   meetings?: { meetingId: string; title: string; startsAt: string; endsAt: string }[];
   birthdays?: { userId: string; displayName: string; month: number; day: number }[];
+  /** Shared events (GET /v1/calendy/world/feed). */
+  world?: WorldEvent[];
 }): CalendyItem[] {
   const { zone } = o;
+  const { layers } = o.prefs;
+  // A meeting made with a shared event is that event, not a second entry.
+  const behind = new Set((o.world ?? []).flatMap((w) => (w.meetingId ? [w.meetingId] : [])));
   const a = calendyInstant(o.from, null, zone);
   const b = calendyInstant(addDaysYmd(o.to, 1), null, zone);
   const out: CalendyItem[] = [];
@@ -76,18 +110,21 @@ export function calendyItems(o: {
       out.push({
         key: `s:${s.id}:${s.date}`,
         kind: 'special',
+        layer: 'special',
         title: s.name,
         emoji: s.emoji,
         color: s.color,
         special: s,
         ...day(s.date),
       });
-  for (const e of o.events) {
+  for (const e of layers.personal ? o.events : []) {
+    if (e.archived) continue;
     const mine = e.ownerId === o.me ? null : e.guests.find((g) => g.userId === o.me);
     for (const x of calendyOccurrences(e, a, b, zone))
       out.push({
         key: `e:${e.eventId}:${x.date}`,
         kind: 'event',
+        layer: 'personal',
         title: e.title,
         emoji: calendyType(e.type).emoji,
         color: e.color,
@@ -95,17 +132,42 @@ export function calendyItems(o: {
         occurrence: x.date,
         declined: mine?.response === 'declined',
         asked: mine?.response === 'pending',
+        done: e.done?.includes(x.date),
         ...place(x.start, x.end, e.allDay),
       });
   }
-  if (o.prefs.layers.meetings)
+  for (const w of o.world ?? []) {
+    const layer = layerOfAudience(w.audience.kind);
+    // What you said yes to or saved stays on your calendar even with its layer off.
+    const kept = w.mine.answer === 'going' || w.mine.answer === 'interested' || w.mine.saved;
+    if (w.mine.hidden || !(layers[layer as keyof typeof layers] || (kept && layers.personal)))
+      continue;
+    for (const x of calendyOccurrences(w, a, b, zone))
+      out.push({
+        key: `w:${w.eventId}:${x.date}`,
+        kind: 'world',
+        layer,
+        title: w.title,
+        emoji: worldCategory(w.category).emoji,
+        color: w.color,
+        world: w,
+        occurrence: x.date,
+        declined: w.mine.answer === 'declined',
+        asked: !!w.mine.invitedBy && !w.mine.answer,
+        cancelled: w.status === 'cancelled',
+        ...place(x.start, x.end, w.allDay),
+      });
+  }
+  if (layers.meetings)
     for (const m of o.meetings ?? []) {
+      if (behind.has(m.meetingId)) continue;
       const start = new Date(m.startsAt);
       const end = new Date(m.endsAt);
       if (end > a && start < b)
         out.push({
           key: `m:${m.meetingId}`,
           kind: 'meeting',
+          layer: 'meetings',
           title: m.title,
           emoji: '🎥',
           color: '#0E7490',
@@ -113,7 +175,7 @@ export function calendyItems(o: {
           ...place(start, end, false),
         });
     }
-  if (o.prefs.layers.birthdays)
+  if (layers.birthdays)
     for (const p of o.birthdays ?? [])
       for (let y = Number(o.from.slice(0, 4)); y <= Number(o.to.slice(0, 4)); y++) {
         // 29 February is kept on the 28th in other years, as Celebrations does.
@@ -123,6 +185,7 @@ export function calendyItems(o: {
           out.push({
             key: `b:${p.userId}:${y}`,
             kind: 'birthday',
+            layer: 'birthdays',
             title: `${p.displayName}’s birthday`,
             emoji: '🎂',
             color: '#DB2777',
@@ -150,6 +213,28 @@ export function calendyByDay(items: CalendyItem[]): Map<string, CalendyItem[]> {
       else out.set(d, [i]);
     }
   return out;
+}
+
+/** What a new time would clash with: timed things you own, accepted or are going to. */
+export function calendyConflicts(
+  items: CalendyItem[],
+  start: Date,
+  end: Date,
+  exceptEventId?: string,
+): CalendyItem[] {
+  return items.filter(
+    (i) =>
+      !i.allDay &&
+      !i.declined &&
+      !i.done &&
+      !i.cancelled &&
+      (i.kind === 'event' ||
+        i.kind === 'meeting' ||
+        (i.kind === 'world' && i.world!.mine.answer === 'going')) &&
+      i.event?.eventId !== exceptEventId &&
+      i.start < end &&
+      i.end > start,
+  );
 }
 
 export interface CalendySlot {
@@ -227,7 +312,8 @@ export function overlayCalendy(
   const now = new Date().toISOString();
   for (const p of pending) {
     const body = (p.body ?? {}) as Record<string, unknown>;
-    const [, id, act] = /^\/v1\/calendy\/events\/([^/]+)(?:\/(skip|rsvp))?$/.exec(p.path) ?? [];
+    const [, id, act] =
+      /^\/v1\/calendy\/events\/([^/]+)(?:\/(skip|rsvp|done))?$/.exec(p.path) ?? [];
     const guestsOf = (ids: unknown, had: CalendyEvent['guests']) =>
       (ids as string[]).map(
         (userId) =>
@@ -238,9 +324,12 @@ export function overlayCalendy(
             response: 'pending' as const,
           },
       );
-    if (p.path === '/v1/calendy/prefs') prefs = { ...prefs, ...(body as Partial<CalendyPrefs>) };
-    else if (p.path === '/v1/calendy/events' && p.method === 'POST') {
-      const { guestIds, ...b } = body;
+    if (p.path === '/v1/calendy/prefs') {
+      const patch = body as Partial<CalendyPrefs>;
+      prefs = { ...prefs, ...patch, layers: { ...prefs.layers, ...patch.layers } };
+    } else if (p.path === '/v1/calendy/events' && p.method === 'POST') {
+      const { guestIds, fileIds, ...b } = body;
+      void fileIds;
       if (!events.some((e) => e.eventId === b.eventId))
         events = [
           ...events,
@@ -268,6 +357,10 @@ export function overlayCalendy(
       events = events.map((e) => {
         if (e.eventId !== id) return e;
         if (act === 'skip') return { ...e, skipped: [...e.skipped, String(body.date)] };
+        if (act === 'done') {
+          const rest = (e.done ?? []).filter((d) => d !== body.date);
+          return { ...e, done: body.done ? [...rest, String(body.date)] : rest };
+        }
         if (act === 'rsvp')
           return {
             ...e,
@@ -275,7 +368,8 @@ export function overlayCalendy(
               g.userId === me.userId ? { ...g, response: body.response as typeof g.response } : g,
             ),
           };
-        const { guestIds, ...b } = body;
+        const { guestIds, fileIds, ...b } = body;
+        void fileIds;
         return {
           ...e,
           ...(b as Partial<CalendyEvent>),

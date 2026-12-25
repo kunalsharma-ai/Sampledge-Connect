@@ -619,6 +619,7 @@ const KIND_CATEGORY: Partial<
   calendar_reminder: 'reminders',
   special_day: 'reminders',
   calendar_invite: 'meetings',
+  calendar_event: 'reminders',
   calendar_update: 'meetings',
   game_invite: 'games',
   game_joined: 'games',

@@ -816,6 +816,22 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     dependsOn: ['calendar.personal'],
   }),
   f({
+    key: 'calendar.world',
+    label: 'Global calendar',
+    category: 'workspace',
+    description: 'Discover public and company events, answer, comment, share and follow organizers',
+    audiences: BOTH,
+    dependsOn: ['calendar.personal'],
+  }),
+  f({
+    key: 'calendar.publish',
+    label: 'Publish events',
+    category: 'workspace',
+    description: 'Publish events to a team, the organization or everyone on SampConnect',
+    audiences: BOTH,
+    dependsOn: ['calendar.world'],
+  }),
+  f({
     key: 'vault.hub',
     label: 'Vault',
     category: 'workspace',

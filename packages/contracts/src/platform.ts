@@ -525,6 +525,8 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.activity_exported': 'Exported activity',
   'platform.moderation_content_policy': 'Changed the Content Studio rules',
   'platform.moderation_occasion_themes': 'Changed the occasion theme rules',
+  'platform.moderation_calendar_policy': 'Changed who may publish public events',
+  'platform.moderation_calendar_event': 'Reviewed a public calendar event',
   'platform.game_rewards_changed': 'Changed the game reward rules',
   'platform.engagement_changed': 'Changed the streak and reward rules',
   'platform.engagement_protected': 'Changed the protected days for streaks',

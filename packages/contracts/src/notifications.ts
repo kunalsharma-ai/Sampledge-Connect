@@ -148,8 +148,10 @@ export const NOTIFICATION_KINDS = [
   // open. calendar_reminder: your reminder came due; calendar_invite: you were invited (stays
   // active until you answer); calendar_update: an event you were invited to moved or was
   // cancelled, or someone answered your invitation; special_day: a festival, holiday or
-  // international day (`calendarDate` only).
+  // international day (`calendarDate` only). calendar_event: a shared event was published to you
+  // or by an organizer you follow (docs/global-calendar.md).
   'calendar_reminder',
+  'calendar_event',
   'calendar_invite',
   'calendar_update',
   'special_day',

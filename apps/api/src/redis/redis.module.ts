@@ -108,6 +108,13 @@ const POLICIES = {
   /** Social publishing: new posts and connection attempts per user per hour. */
   social_publish: { points: 120, duration: 3600 },
   social_connect: { points: 30, duration: 600 },
+  /** Global calendar: new events and invitations, and comments, per person. */
+  calendar_publish: { points: 40, duration: 3600 },
+  /** Telling an organizer about yet another answer or comment on a busy event, per event. */
+  calendar_notice: { points: 1, duration: 600 },
+  calendar_comment: { points: 30, duration: 300 },
+  /** Opening a public event's page without an account, per address. */
+  calendar_public: { points: 120, duration: 60 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 

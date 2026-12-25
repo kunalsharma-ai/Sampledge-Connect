@@ -211,7 +211,7 @@ export type ChangeEvent =
   | ({ type: 'knowledgePresence' } & KhPresenceEvent)
   | ({ type: 'knowledgeCursor' } & KhCursorEvent)
   /** My Calendar events or settings, or the occasion theme rules (docs/my-calendy.md). */
-  | { type: 'calendy'; scope: 'events' | 'prefs' | 'seasons' }
+  | { type: 'calendy'; scope: 'events' | 'prefs' | 'seasons' | 'world'; eventId?: string }
   /** Your Vault changed (docs/vault.md): files, folders or the backup reminder. */
   | { type: 'vault'; scope: 'files' | 'folders' | 'prefs' }
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */

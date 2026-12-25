@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   CALENDY_MAX_EVENTS,
+  CalendyDoneSchema,
   CalendyPrefsSchema,
   CalendyRsvpSchema,
   CalendySkipSchema,
@@ -22,10 +23,12 @@ import {
   calendyType,
   calendyWhen,
   defaultCalendyPrefs,
+  readCalendyPrefs,
   nextCalendyReminder,
   nextSpecialDayReminder,
   safeTimeZone,
   type CalendyEvent,
+  type CalendyFile,
   type CalendyPrefs,
   type CalendyState,
   type MySeasons,
@@ -46,6 +49,8 @@ import { NetworkTenant } from '../network/network-tenant.js';
 import { NotificationsService, toNotification } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
+import { CalendarFilesService } from './calendar-files.service.js';
+import { CalendarMail } from './calendar-mail.js';
 import { SeasonsService } from './seasons.service.js';
 import { MAX_TIME_MS, allTerms } from '../search/terms.js';
 
@@ -81,6 +86,8 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
     private readonly entitlements: EntitlementsService,
     private readonly network: NetworkTenant,
     private readonly seasons: SeasonsService,
+    private readonly files: CalendarFilesService,
+    private readonly mail: CalendarMail,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -167,7 +174,10 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
 
   private async out(tenantId: string, rows: CalendyEventDoc[]): Promise<CalendyEvent[]> {
     const ids = rows.flatMap((r) => [r.ownerId, ...r.guests.map((g) => g.userId)]);
-    const people = ids.length ? await this.people.people(tenantId, ids) : new Map();
+    const [people, files] = await Promise.all([
+      ids.length ? this.people.people(tenantId, ids) : new Map<string, never>(),
+      this.files.of(rows.filter((r) => r.fileIds?.length).map((r) => r._id)),
+    ]);
     const name = (id: string) => people.get(id)?.displayName ?? 'Someone';
     return rows.map((r) => ({
       eventId: r._id,
@@ -188,6 +198,9 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
       repeat: r.repeat,
       skipped: r.skipped,
       reminders: r.reminders,
+      done: r.done ?? [],
+      archived: r.archived ?? false,
+      files: files.get(r._id) ?? ([] as CalendyFile[]),
       guests: r.guests.map((g) => ({
         userId: g.userId,
         name: name(g.userId),
@@ -226,7 +239,8 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
         'VALIDATION_FAILED',
         `My Calendar holds up to ${CALENDY_MAX_EVENTS} events. Delete some old ones first.`,
       );
-    const guestIds = await this.guests(ctx, r.guestIds ?? [], []);
+    const guestIds = await this.invitable(ctx, r.guestIds ?? [], []);
+    const fileIds = await this.files.attach(ctx, r.eventId, r.fileIds ?? []);
     const now = new Date();
     const doc: Omit<CalendyEventDoc, 'tenantId'> = {
       _id: r.eventId,
@@ -247,6 +261,7 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
       skipped: [],
       reminders: r.reminders ?? [],
       guests: guestIds.map((userId) => ({ userId, response: 'pending' as const })),
+      ...(fileIds.length ? { fileIds } : {}),
       nextRemindAt: null,
       createdAt: now,
       updatedAt: now,
@@ -281,11 +296,12 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
     if (r.repeat !== undefined && !next.repeat) next.skipped = [];
     this.assertRepeats(next);
     const had = e.guests.map((g) => g.userId);
-    const want = wanted ? await this.guests(ctx, wanted, had) : had;
+    const want = wanted ? await this.invitable(ctx, wanted, had) : had;
+    if (r.fileIds) await this.files.attach(ctx, id, r.fileIds);
     next.guests = want.map(
       (userId) => e.guests.find((g) => g.userId === userId) ?? { userId, response: 'pending' },
     );
-    next.nextRemindAt = nextCalendyReminder(next, this.since(e, now))?.at ?? null;
+    next.nextRemindAt = this.due(next, this.since(e, now))?.at ?? null;
     const { _id, tenantId, guests, ...set } = next;
     void _id;
     void tenantId;
@@ -329,6 +345,7 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
     const e = await this.events(ctx).findOne({ _id: id, ownerId: ctx.userId });
     if (!e) return;
     await this.events(ctx).deleteMany({ _id: id, ownerId: ctx.userId });
+    if (e.fileIds?.length) await this.files.removeAll(id);
     const guests = e.guests.filter((g) => g.response !== 'declined').map((g) => g.userId);
     this.changed(ctx.tenantId, [ctx.userId, ...e.guests.map((g) => g.userId)]);
     await this.closeNotices(ctx.tenantId, id);
@@ -350,7 +367,7 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
         $addToSet: { skipped: date },
         $set: {
           updatedAt: now,
-          nextRemindAt: nextCalendyReminder(next, this.since(e, now))?.at ?? null,
+          nextRemindAt: this.due(next, this.since(e, now))?.at ?? null,
         },
       },
       { returnDocument: 'after' },
@@ -393,6 +410,49 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
     return this.one(ctx, saved);
   }
 
+  /** Tick off one day of an event you own (a task, a reminder), or take the tick back. */
+  async done(ctx: TenantContext, id: string, body: unknown): Promise<CalendyEvent> {
+    const { date, done } = parse(CalendyDoneSchema, body);
+    const e = await this.own(ctx, id);
+    if (done && !calendyDates(e, date, date).length)
+      throw new AppError('VALIDATION_FAILED', 'The event isn’t on that day');
+    const now = new Date();
+    const rest = (e.done ?? []).filter((d) => d !== date);
+    // Old ticks of something that repeats daily for years aren't kept for ever.
+    const next = { ...e, done: done ? [...rest, date].sort().slice(-1000) : rest };
+    const saved = await this.events(ctx).findOneAndUpdate(
+      { _id: id, ownerId: ctx.userId },
+      {
+        $set: {
+          done: next.done,
+          updatedAt: now,
+          nextRemindAt: this.due(next, this.since(e, now))?.at ?? null,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!saved) throw notFound('Event');
+    this.changed(ctx.tenantId, [ctx.userId, ...e.guests.map((g) => g.userId)]);
+    return this.one(ctx, saved);
+  }
+
+  /** The next reminder: none for what is put away, or already done. */
+  private due(e: CalendyEventDoc, after: Date) {
+    if (e.archived || (!e.repeat && e.done?.length)) return null;
+    return nextCalendyReminder(
+      e.done?.length ? { ...e, skipped: [...e.skipped, ...e.done] } : e,
+      after,
+    );
+  }
+
+  /** Whether a document on this event may be opened: its owner and guests. */
+  async canOpen(ctx: TenantContext, eventId: string): Promise<boolean> {
+    return !!(await this.events(ctx).findOne(
+      { _id: eventId, $or: [{ ownerId: ctx.userId }, { 'guests.userId': ctx.userId }] },
+      { projection: { _id: 1 } },
+    ));
+  }
+
   /** A repeat rule must land on at least one day ("until" before the first day never does). */
   private assertRepeats(e: Pick<CalendyEventDoc, 'date' | 'repeat' | 'skipped'>) {
     if (e.repeat?.endsOn && e.repeat.endsOn < e.date)
@@ -416,7 +476,7 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
    * People you may invite: active members of your workspace, or for a personal account your
    * connections. Someone already invited may stay even if that changed since.
    */
-  private async guests(ctx: TenantContext, ids: string[], already: string[]): Promise<string[]> {
+  async invitable(ctx: TenantContext, ids: string[], already: string[]): Promise<string[]> {
     const fresh = ids.filter((id) => id !== ctx.userId && !already.includes(id));
     if (fresh.length) {
       await this.entitlements.check(ctx, 'calendar.invites');
@@ -495,8 +555,11 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
   ): Promise<Pick<CalendyEventDoc, 'allDay' | 'time' | 'timeZone' | 'date'>> {
     const p = await this.db
       .for(tenantId)
-      .calendy_prefs.findOne({ userId }, { projection: { 'prefs.timeZone': 1 } });
-    const zone = safeTimeZone(p?.prefs?.timeZone ?? e.timeZone);
+      .calendy_prefs.findOne(
+        { userId },
+        { projection: { 'prefs.timeZone': 1, 'prefs.fixedZone': 1 } },
+      );
+    const zone = safeTimeZone(p?.prefs?.fixedZone ?? p?.prefs?.timeZone ?? e.timeZone);
     if (e.allDay) return { allDay: true, time: null, timeZone: zone, date };
     const at = calendyInstant(date, e.time, e.timeZone);
     const time = new Intl.DateTimeFormat('en-GB', {
@@ -526,11 +589,11 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
     const t = this.db.for(ctx.tenantId);
     const doc = await t.calendy_prefs.findOne({ userId: ctx.userId });
     if (doc) {
-      const r = CalendyPrefsSchema.safeParse(doc.prefs);
-      const prefs = r.success ? r.data : defaultCalendyPrefs(doc.prefs?.timeZone ?? tz);
-      // You travelled: reminders follow the device you opened last.
-      const zone = tz && safeTimeZone(tz) === tz ? tz : prefs.timeZone;
-      if (zone === prefs.timeZone && r.success) return prefs;
+      // Settings saved before a newer switch existed are filled in, never thrown away.
+      const prefs = readCalendyPrefs(doc.prefs, tz);
+      // You travelled: reminders follow the device you opened last, or the zone you chose.
+      const zone = prefs.fixedZone ?? (tz && safeTimeZone(tz) === tz ? tz : prefs.timeZone);
+      if (zone === prefs.timeZone) return prefs;
       const moved = { ...prefs, timeZone: zone };
       await this.savePrefs(ctx, moved);
       return moved;
@@ -552,10 +615,13 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
 
   async setPrefs(ctx: TenantContext, body: unknown): Promise<CalendyPrefs> {
     const patch = parse(UpdateCalendyPrefsSchema, body);
+    const had = await this.prefs(ctx, patch.timeZone);
     const prefs = parse(CalendyPrefsSchema, {
-      ...(await this.prefs(ctx, patch.timeZone)),
+      ...had,
       ...patch,
+      layers: { ...had.layers, ...patch.layers },
     });
+    if (prefs.fixedZone) prefs.timeZone = prefs.fixedZone;
     await this.savePrefs(ctx, prefs);
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'calendy:changed', { scope: 'prefs' });
     return prefs;
@@ -612,7 +678,7 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Off for this person's plan or workspace (Console → Features); unknown keys count as on. */
-  private async allowed(tenantId: string, userId: string, key: string): Promise<boolean> {
+  async allowed(tenantId: string, userId: string, key: string): Promise<boolean> {
     const t = this.db.for(tenantId);
     const [m, u] = await Promise.all([
       t.memberships.findOne({ userId }, { projection: { role: 1 } }),
@@ -624,14 +690,14 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async remind(e: CalendyEventDoc, now: Date): Promise<number> {
-    const due = nextCalendyReminder(e, new Date(e.nextRemindAt!.getTime() - 1));
+    const due = this.due(e, new Date(e.nextRemindAt!.getTime() - 1));
     // Claim it: whoever moves the time on is the one that sends. After an outage the missed
     // ones are not replayed one by one.
     const claimed = await this.db
       .for(e.tenantId)
       .calendy_events.updateOne(
         { _id: e._id, nextRemindAt: e.nextRemindAt },
-        { $set: { nextRemindAt: nextCalendyReminder(e, now)?.at ?? null } },
+        { $set: { nextRemindAt: this.due(e, now)?.at ?? null } },
       );
     if (!claimed.modifiedCount || !due) return 0;
     const over = e.allDay
@@ -662,6 +728,16 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
           event: { ...e, date: due.date },
         },
       );
+      void this.mail.remind(e.tenantId, userId, {
+        title: e.title,
+        when: `${when[0]!.toUpperCase()}${when.slice(1)}`,
+        startsAt: calendyInstant(due.date, e.time, e.timeZone),
+        timeZone: at.timeZone,
+        allDay: e.allDay,
+        place: e.location,
+        link: e.link,
+        path: `/app?event=${e._id}`,
+      });
       sent++;
     }
     return sent;

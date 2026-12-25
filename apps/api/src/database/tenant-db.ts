@@ -14,6 +14,12 @@ import {
 } from 'mongodb';
 import type {
   AddOnDoc,
+  CalendarPolicyDoc,
+  WorldEventCommentDoc,
+  WorldEventDoc,
+  WorldEventPersonDoc,
+  WorldEventReportDoc,
+  WorldFollowDoc,
   BillingPlanDoc,
   FeatureCatalogueDoc,
   FeatureChangeDoc,
@@ -181,6 +187,24 @@ export class TenantDb {
       events: this.db.collection<TenantCollections['calendy_events']>('calendy_events'),
       prefs: this.db.collection<TenantCollections['calendy_prefs']>('calendy_prefs'),
     };
+  }
+
+  /**
+   * Shared events (docs/global-calendar.md) cross organizations by design. Only
+   * calendy/world-events.service.ts reads them, always with the reader's audience filter.
+   */
+  get world() {
+    return {
+      events: this.db.collection<WorldEventDoc>('world_events'),
+      people: this.db.collection<WorldEventPersonDoc>('world_event_people'),
+      comments: this.db.collection<WorldEventCommentDoc>('world_event_comments'),
+      reports: this.db.collection<WorldEventReportDoc>('world_event_reports'),
+      follows: this.db.collection<WorldFollowDoc>('world_follows'),
+    };
+  }
+  /** Calendar publishing rules: the console's and each organization's. */
+  get calendarPolicies(): Collection<CalendarPolicyDoc> {
+    return this.db.collection<CalendarPolicyDoc>('calendar_policies');
   }
 
   /** Global: the console's occasion theme rules. */
@@ -538,6 +562,7 @@ export class TenantDb {
       kh_template_prefs: c('kh_template_prefs'),
       calendy_events: c('calendy_events'),
       calendy_prefs: c('calendy_prefs'),
+      calendar_files: c('calendar_files'),
       vault_folders: c('vault_folders'),
       vault_marks: c('vault_marks'),
       vault_activity: c('vault_activity'),
