@@ -1,21 +1,30 @@
 'use client';
 import * as React from 'react';
 import {
+  Archive,
   Bell,
   CalendarDays,
   Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Download,
   ExternalLink,
+  Globe2,
   HelpCircle,
   MapPin,
+  Paperclip,
   Pencil,
   Repeat,
   Trash2,
+  TriangleAlert,
   UserRound,
   Video,
   X,
 } from 'lucide-react';
 import {
   CALENDY_COLORS,
+  CALENDY_MAX_FILES,
   CALENDY_MAX_GUESTS,
   CALENDY_MAX_REMINDERS,
   CALENDY_REMINDER_PRESETS,
@@ -23,16 +32,23 @@ import {
   CreateCalendyEventSchema,
   SPECIAL_DAY_KIND_LABELS,
   addDaysYmd,
+  calendyConflicts,
+  calendyDate,
+  calendyIcs,
+  calendyInstant,
   calendyReminderLabel,
   calendyType,
   daysBetweenYmd,
+  nextFullHour,
   describeCalendyRepeat,
   uuidv7,
   type CalendyEvent,
+  type CalendyFile,
   type CalendyItem,
   type CalendyRepeat,
   type CalendyType,
   type CreateCalendyEvent,
+  type IcsEvent,
 } from '@sampledge/contracts';
 import {
   Avatar,
@@ -45,9 +61,20 @@ import {
   Textarea,
   TimeSelect,
   cn,
+  useToast,
 } from '@sampledge/ui';
-import type { DirectoryEntry } from '@/lib/engine';
-import { DEVICE_ZONE, clockText, dayText, type Calendy } from '@/lib/calendy';
+import { useAuth } from '@/lib/auth';
+import { useEngine, type DirectoryEntry } from '@/lib/engine';
+import {
+  calendarFormat,
+  clockText,
+  dayText,
+  openCalendarFile,
+  saveBlob,
+  timeText,
+  uploadCalendarFile,
+  type Calendy,
+} from '@/lib/calendy';
 import { avatarUrl } from '../workspace/helpers';
 import { PeoplePicker, selectClass } from '../workspace/work-ui';
 import { KindMark } from './views';
@@ -61,10 +88,14 @@ export interface EditorStart {
   date: string;
   time?: string;
   type?: CalendyType;
+  title?: string;
+  allDay?: boolean;
   /** Edit this event… */
   event?: CalendyEvent;
   /** …or only this day of it (the day is taken out and saved as its own event). */
   only?: string;
+  /** Start from a copy of `event`. */
+  copy?: boolean;
 }
 
 /** Create or change an event. Everything on it is saved; nothing here is decoration. */
@@ -76,6 +107,8 @@ export function EventEditor({
   canInvite,
   canRemind,
   onScheduleMeeting,
+  near,
+  onPublish,
 }: {
   start: EditorStart | null;
   onClose: () => void;
@@ -84,16 +117,28 @@ export function EventEditor({
   canInvite: boolean;
   canRemind: boolean;
   onScheduleMeeting?: () => void;
+  /** What is on the calendar on a day, to warn about clashes. */
+  near: (date: string) => CalendyItem[];
+  /** Share it with others instead. */
+  onPublish?: (date: string, title: string) => void;
 }) {
   return (
     <Dialog open={!!start} onOpenChange={(o) => !o && onClose()}>
       {start ? (
         <DialogContent
-          title={start.event ? (start.only ? 'Change this day' : 'Edit event') : 'New event'}
+          title={
+            start.copy
+              ? 'Duplicate event'
+              : start.event
+                ? start.only
+                  ? 'Change this day'
+                  : 'Edit event'
+                : 'New event'
+          }
           className="w-[min(620px,calc(100vw-2rem))]"
         >
           <EditorForm
-            key={`${start.event?.eventId ?? 'new'}${start.only ?? ''}`}
+            key={`${start.event?.eventId ?? 'new'}${start.only ?? ''}${start.copy ? 'copy' : ''}`}
             start={start}
             onClose={onClose}
             calendy={calendy}
@@ -101,6 +146,8 @@ export function EventEditor({
             canInvite={canInvite}
             canRemind={canRemind}
             onScheduleMeeting={onScheduleMeeting}
+            near={near}
+            onPublish={onPublish}
           />
         </DialogContent>
       ) : null}
@@ -116,6 +163,8 @@ function EditorForm({
   canInvite,
   canRemind,
   onScheduleMeeting,
+  near,
+  onPublish,
 }: {
   start: EditorStart;
   onClose: () => void;
@@ -124,16 +173,24 @@ function EditorForm({
   canInvite: boolean;
   canRemind: boolean;
   onScheduleMeeting?: () => void;
+  /** What is on the calendar on a day, to warn about clashes. */
+  near: (date: string) => CalendyItem[];
+  /** Share it with others instead. */
+  onPublish?: (date: string, title: string) => void;
 }) {
   const e = start.event;
+  /** Changing the saved event itself, not one day of it or a copy. */
+  const same = !!e && !start.only && !start.copy;
   const first = start.only ?? e?.date ?? start.date;
-  const [title, setTitle] = React.useState(e?.title ?? '');
+  const [title, setTitle] = React.useState(e?.title ?? start.title ?? '');
   const [type, setType] = React.useState<CalendyType>(e?.type ?? start.type ?? 'personal');
   const [color, setColor] = React.useState<string | null>(e?.color ?? null);
-  const [allDay, setAllDay] = React.useState(e?.allDay ?? false);
+  const [allDay, setAllDay] = React.useState(e?.allDay ?? start.allDay ?? false);
   const [date, setDate] = React.useState(first);
   const [until, setUntil] = React.useState(addDaysYmd(first, (e?.days ?? 1) - 1));
-  const [time, setTime] = React.useState(e?.time ?? start.time ?? '09:00');
+  const [time, setTime] = React.useState(
+    e?.time ?? start.time ?? nextFullHour(start.date, new Date(), calendarFormat.zone, '09:00'),
+  );
   const [duration, setDuration] = React.useState(e?.durationMinutes ?? 30);
   const [repeat, setRepeat] = React.useState<CalendyRepeat | null>(
     start.only ? null : (e?.repeat ?? null),
@@ -141,7 +198,7 @@ function EditorForm({
   const [reminders, setReminders] = React.useState<number[]>(
     e?.reminders ?? (canRemind ? calendy.prefs.defaultReminders : []),
   );
-  const [custom, setCustom] = React.useState<{ n: string; unit: number } | null>(null);
+  const [files, setFiles] = React.useState<CalendyFile[]>(same ? (e?.files ?? []) : []);
   const [location, setLocation] = React.useState(e?.location ?? '');
   const [link, setLink] = React.useState(e?.link ?? '');
   const [description, setDescription] = React.useState(e?.description ?? '');
@@ -169,15 +226,6 @@ function EditorForm({
         );
     }
   };
-  const toggleReminder = (m: number) =>
-    setReminders((r) =>
-      r.includes(m)
-        ? r.filter((x) => x !== m)
-        : r.length < CALENDY_MAX_REMINDERS
-          ? [...r, m].sort((a, b) => a - b)
-          : r,
-    );
-
   const save = () => {
     const fields = {
       title,
@@ -191,23 +239,34 @@ function EditorForm({
       time: allDay ? null : time,
       durationMinutes: duration,
       days: allDay ? Math.max(1, daysBetweenYmd(date, until) + 1) : 1,
-      timeZone: e && !start.only ? e.timeZone : DEVICE_ZONE,
+      timeZone: same ? e.timeZone : calendarFormat.zone,
       repeat,
       reminders,
       guestIds,
+      ...(files.length || e?.files?.length ? { fileIds: files.map((f) => f.fileId) } : {}),
     };
-    const eventId = e && !start.only ? e.eventId : uuidv7();
+    const eventId = same ? e.eventId : uuidv7();
     const ok = CreateCalendyEventSchema.safeParse({ ...fields, eventId });
     if (!ok.success) return setError(ok.error.issues[0]?.message ?? 'Check the details');
     if (repeat?.endsOn && repeat.endsOn < date)
       return setError('It can’t stop repeating before it starts');
-    if (e && !start.only) void calendy.actions.update(e.eventId, fields);
+    if (same) void calendy.actions.update(e.eventId, fields);
     else {
       if (e && start.only) void calendy.actions.skip(e, start.only);
       void calendy.actions.create({ ...fields, eventId } as CreateCalendyEvent);
     }
     onClose();
   };
+
+  const zone = same ? e.timeZone : calendarFormat.zone;
+  const clashes = allDay
+    ? []
+    : calendyConflicts(
+        near(date),
+        calendyInstant(date, time, zone),
+        new Date(calendyInstant(date, time, zone).getTime() + duration * 60_000),
+        e?.eventId,
+      );
 
   return (
     <form
@@ -320,85 +379,16 @@ function EditorForm({
         <label className="flex items-center gap-2 text-label font-normal text-text">
           <Switch checked={allDay} onChange={setAllDay} label="All day" size="sm" /> All day
         </label>
-        {e && !start.only && e.timeZone !== DEVICE_ZONE && !allDay ? (
+        {same && e.timeZone !== calendarFormat.zone && !allDay ? (
           <p className="text-meta text-text-muted">Times are in {e.timeZone.replace('_', ' ')}.</p>
         ) : null}
       </div>
 
+      <Clashes items={clashes} />
       {start.only ? null : <RepeatField date={date} value={repeat} onChange={setRepeat} />}
 
       {canRemind ? (
-        <fieldset>
-          <legend className="mb-1.5 flex items-center gap-1.5 text-label text-text">
-            <Bell className="size-4" /> Remind me
-          </legend>
-          <div className="flex flex-wrap gap-1.5">
-            {[...new Set([...CALENDY_REMINDER_PRESETS, ...reminders])]
-              .filter((m) => !allDay || m % 1440 === 0 || reminders.includes(m))
-              .sort((a, b) => a - b)
-              .map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={reminders.includes(m)}
-                  onClick={() => toggleReminder(m)}
-                  className={cn(
-                    'rounded-full border px-2.5 py-1 text-meta',
-                    reminders.includes(m)
-                      ? 'border-accent bg-accent-soft font-medium text-text'
-                      : 'border-border text-text-muted hover:text-text',
-                  )}
-                >
-                  {calendyReminderLabel(m, allDay)}
-                </button>
-              ))}
-            <button
-              type="button"
-              onClick={() => setCustom(custom ? null : { n: '2', unit: 60 })}
-              className="rounded-full border border-dashed border-border-strong px-2.5 py-1 text-meta text-text-muted hover:text-text"
-            >
-              Custom
-            </button>
-          </div>
-          {custom ? (
-            <div className="mt-2 flex items-center gap-2">
-              <Input
-                type="number"
-                min={1}
-                max={99}
-                value={custom.n}
-                aria-label="How long before"
-                onChange={(ev) => setCustom({ ...custom, n: ev.target.value })}
-                className="w-20"
-              />
-              <select
-                value={custom.unit}
-                aria-label="Unit"
-                onChange={(ev) => setCustom({ ...custom, unit: Number(ev.target.value) })}
-                className={cn(selectClass, 'h-10 w-auto')}
-              >
-                <option value={1}>minutes before</option>
-                <option value={60}>hours before</option>
-                <option value={1440}>days before</option>
-                <option value={10080}>weeks before</option>
-              </select>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={!(Number(custom.n) > 0) || Number(custom.n) * custom.unit > 40_320}
-                onClick={() => {
-                  const m = Math.round(Number(custom.n) * custom.unit);
-                  if (!reminders.includes(m)) toggleReminder(m);
-                  setCustom(null);
-                }}
-              >
-                Add
-              </Button>
-              <span className="text-meta text-text-subtle">Up to 4 weeks</span>
-            </div>
-          ) : null}
-        </fieldset>
+        <ReminderPicker value={reminders} onChange={setReminders} allDay={allDay} />
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -431,6 +421,8 @@ function EditorForm({
           onChange={(ev) => setDescription(ev.target.value)}
         />
       </Field>
+
+      <FilesField value={files} onChange={setFiles} />
 
       {canInvite ? (
         <div>
@@ -488,7 +480,17 @@ function EditorForm({
           {error}
         </p>
       ) : null}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {onPublish && !e ? (
+          <button
+            type="button"
+            onClick={() => onPublish(date, title)}
+            className="me-auto flex items-center gap-1.5 text-meta font-medium text-accent hover:underline"
+            data-testid="calendy-share-with-others"
+          >
+            <Globe2 className="size-3.5" /> Share it with others instead
+          </button>
+        ) : null}
         <Button type="button" variant="ghost" onClick={onClose}>
           Cancel
         </Button>
@@ -500,7 +502,233 @@ function EditorForm({
   );
 }
 
-function RepeatField({
+/** When to be told: ready-made times and any other up to four weeks ahead. */
+export function ReminderPicker({
+  value,
+  onChange,
+  allDay,
+  label = 'Remind me',
+}: {
+  value: number[];
+  onChange: (minutes: number[]) => void;
+  allDay: boolean;
+  label?: string;
+}) {
+  const [custom, setCustom] = React.useState<{ n: string; unit: number } | null>(null);
+  const toggle = (m: number) =>
+    onChange(
+      value.includes(m)
+        ? value.filter((x) => x !== m)
+        : value.length < CALENDY_MAX_REMINDERS
+          ? [...value, m].sort((a, b) => a - b)
+          : value,
+    );
+  return (
+    <fieldset>
+      <legend className="mb-1.5 flex items-center gap-1.5 text-label text-text">
+        <Bell className="size-4" /> {label}
+      </legend>
+      <div className="flex flex-wrap gap-1.5">
+        {[...new Set([...CALENDY_REMINDER_PRESETS, ...value])]
+          .filter((m) => !allDay || m % 1440 === 0 || value.includes(m))
+          .sort((a, b) => a - b)
+          .map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={value.includes(m)}
+              onClick={() => toggle(m)}
+              className={cn(
+                'rounded-full border px-2.5 py-1 text-meta',
+                value.includes(m)
+                  ? 'border-accent bg-accent-soft font-medium text-text'
+                  : 'border-border text-text-muted hover:text-text',
+              )}
+            >
+              {calendyReminderLabel(m, allDay)}
+            </button>
+          ))}
+        <button
+          type="button"
+          onClick={() => setCustom(custom ? null : { n: '2', unit: 60 })}
+          className="rounded-full border border-dashed border-border-strong px-2.5 py-1 text-meta text-text-muted hover:text-text"
+        >
+          Custom
+        </button>
+      </div>
+      {custom ? (
+        <div className="mt-2 flex items-center gap-2">
+          <Input
+            type="number"
+            min={1}
+            max={99}
+            value={custom.n}
+            aria-label="How long before"
+            onChange={(ev) => setCustom({ ...custom, n: ev.target.value })}
+            className="w-20"
+          />
+          <select
+            value={custom.unit}
+            aria-label="Unit"
+            onChange={(ev) => setCustom({ ...custom, unit: Number(ev.target.value) })}
+            className={cn(selectClass, 'h-10 w-auto')}
+          >
+            <option value={1}>minutes before</option>
+            <option value={60}>hours before</option>
+            <option value={1440}>days before</option>
+            <option value={10080}>weeks before</option>
+          </select>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={!(Number(custom.n) > 0) || Number(custom.n) * custom.unit > 40_320}
+            onClick={() => {
+              const m = Math.round(Number(custom.n) * custom.unit);
+              if (!value.includes(m)) toggle(m);
+              setCustom(null);
+            }}
+          >
+            Add
+          </Button>
+          <span className="text-meta text-text-subtle">Up to 4 weeks</span>
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
+
+/** Documents on an event: uploaded at once, kept when the event is saved. */
+export function FilesField({
+  value,
+  onChange,
+}: {
+  value: CalendyFile[];
+  onChange: (f: CalendyFile[]) => void;
+}) {
+  const { getAccessToken } = useAuth();
+  const { state } = useEngine();
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const add = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setBusy(true);
+    setError(null);
+    const done = [...value];
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error('Sign in again to add files');
+      for (const f of [...list].slice(0, CALENDY_MAX_FILES - value.length))
+        done.push(await uploadCalendarFile(f, token));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    onChange(done);
+    setBusy(false);
+  };
+  return (
+    <div>
+      <p className="mb-1.5 flex items-center gap-1.5 text-label text-text">
+        <Paperclip className="size-4" /> Files
+      </p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {value.map((f) => (
+          <span
+            key={f.fileId}
+            className="flex max-w-full items-center gap-1.5 rounded-full border border-border bg-surface-raised py-1 pe-1 ps-3 text-meta text-text"
+          >
+            <span className="truncate">{f.fileName}</span>
+            <button
+              type="button"
+              aria-label={`Remove ${f.fileName}`}
+              onClick={() => onChange(value.filter((x) => x.fileId !== f.fileId))}
+              className="rounded-full p-1 text-text-muted hover:text-text"
+            >
+              <X className="size-3" />
+            </button>
+          </span>
+        ))}
+        {value.length < CALENDY_MAX_FILES ? (
+          <label
+            className={cn(
+              'cursor-pointer rounded-full border border-dashed border-border-strong px-3 py-1 text-meta text-text-muted hover:text-text',
+              (busy || !state.online) && 'pointer-events-none opacity-60',
+            )}
+          >
+            {busy ? 'Adding…' : state.online ? 'Add a file' : 'Files need a connection'}
+            <input
+              type="file"
+              multiple
+              className="sr-only"
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,image/*"
+              onChange={(e) => {
+                void add(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </label>
+        ) : null}
+      </div>
+      {error ? <p className="mt-1 text-meta text-danger">{error}</p> : null}
+    </div>
+  );
+}
+
+/** Opens a document on an event. */
+export function FileLinks({ files }: { files: CalendyFile[] }) {
+  const { getAccessToken } = useAuth();
+  const { toast } = useToast();
+  if (!files.length) return null;
+  return (
+    <ul className="flex flex-wrap gap-1.5" aria-label="Files">
+      {files.map((f) => (
+        <li key={f.fileId}>
+          <button
+            type="button"
+            onClick={() =>
+              void getAccessToken()
+                .then((t) => openCalendarFile(f, t ?? ''))
+                .catch((e: Error) => toast({ title: e.message, tone: 'danger' }))
+            }
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-surface-raised px-2.5 py-1.5 text-meta text-text hover:border-accent"
+          >
+            <Paperclip className="size-3.5 text-text-muted" />
+            <span className="max-w-[220px] truncate">{f.fileName}</span>
+            <span className="text-text-subtle">
+              {f.sizeBytes < 1_048_576
+                ? `${Math.max(1, Math.round(f.sizeBytes / 1024))} KB`
+                : `${(f.sizeBytes / 1_048_576).toFixed(1)} MB`}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** "This is at the same time as…", before it is saved. */
+function Clashes({ items }: { items: CalendyItem[] }) {
+  if (!items.length) return null;
+  return (
+    <p
+      role="status"
+      className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-meta text-text"
+      data-testid="calendy-clash"
+    >
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+      <span>
+        At the same time:{' '}
+        {items
+          .slice(0, 3)
+          .map((i) => `${i.title} (${timeText(i.start)})`)
+          .join(', ')}
+        {items.length > 3 ? ` and ${items.length - 3} more` : ''}
+      </span>
+    </p>
+  );
+}
+
+export function RepeatField({
   date,
   value,
   onChange,
@@ -646,7 +874,8 @@ export function ItemDialog({
   onOpenBirthday?: (userId: string) => void;
   onHideDay: (id: string) => void;
 }) {
-  const [asking, setAsking] = React.useState<'edit' | 'delete' | null>(null);
+  const [asking, setAsking] = React.useState<'edit' | 'delete' | 'postpone' | null>(null);
+  const { toast } = useToast();
   React.useEffect(() => setAsking(null), [item]);
   if (!item) return null;
   const i = item;
@@ -657,11 +886,7 @@ export function ItemDialog({
   const when =
     i.lastDate !== i.date && i.allDay
       ? `${dayText(i.date, long)} to ${dayText(i.lastDate, long)}`
-      : `${dayText(i.date, long)}${
-          i.time
-            ? `, ${clockText(i.time)} to ${i.end.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
-            : ''
-        }`;
+      : `${dayText(i.date, long)}${i.time ? `, ${clockText(i.time)} to ${timeText(i.end)}` : ''}`;
   const act = (kind: 'edit' | 'delete', scope: 'all' | 'one') => {
     if (!e) return;
     if (kind === 'edit')
@@ -672,6 +897,23 @@ export function ItemDialog({
       });
     else if (scope === 'one' && e.repeat) void calendy.actions.skip(e, i.occurrence!);
     else void calendy.actions.remove(e);
+    onClose();
+  };
+  /** Later, by minutes: this day only when it repeats. */
+  const postpone = (minutes: number) => {
+    if (!e) return;
+    const at = new Date(i.start.getTime() + minutes * 60_000);
+    const to = e.allDay
+      ? { date: addDaysYmd(i.occurrence ?? e.date, Math.round(minutes / 1440)), time: null }
+      : { date: calendyDate(at, e.timeZone), time: hmIn(at, e.timeZone) };
+    if (e.repeat) {
+      void calendy.actions.skip(e, i.occurrence!);
+      void calendy.actions.create({ ...copyOf(e), ...to, repeat: null, eventId: uuidv7() });
+    } else void calendy.actions.update(e.eventId, to);
+    toast({
+      title: `Moved to ${dayText(to.date, { weekday: 'long', day: 'numeric', month: 'long' })}${to.time ? `, ${clockText(to.time)}` : ''}`,
+      tone: 'success',
+    });
     onClose();
   };
   return (
@@ -777,6 +1019,7 @@ export function ItemDialog({
                 {e.reminders.map((m) => calendyReminderLabel(m, e.allDay)).join(', ')}
               </p>
             ) : null}
+            <FileLinks files={e.files ?? []} />
             {e.guests.length ? (
               <ul className="flex flex-col gap-1.5" aria-label="Guests">
                 {e.guests.map((g) => (
@@ -814,6 +1057,35 @@ export function ItemDialog({
                   </Button>
                 ))}
               </div>
+            ) : asking === 'postpone' ? (
+              <div className="rounded-xl border border-border p-3">
+                <p className="mb-2 text-label text-text">
+                  Postpone{e.repeat ? ' this day' : ''} by
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {(e.allDay
+                    ? ([
+                        ['1 day', 1440],
+                        ['2 days', 2880],
+                        ['1 week', 10_080],
+                      ] as const)
+                    : ([
+                        ['30 minutes', 30],
+                        ['1 hour', 60],
+                        ['3 hours', 180],
+                        ['1 day', 1440],
+                        ['1 week', 10_080],
+                      ] as const)
+                  ).map(([label, m]) => (
+                    <Button key={m} size="sm" variant="secondary" onClick={() => postpone(m)}>
+                      {label}
+                    </Button>
+                  ))}
+                  <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
             ) : asking ? (
               <div className="rounded-xl border border-border p-3" data-testid="calendy-scope">
                 <p className="mb-2 text-label text-text">
@@ -839,18 +1111,102 @@ export function ItemDialog({
                 </div>
               </div>
             ) : (
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setAsking('delete')}>
-                  <Trash2 /> Delete
-                </Button>
-                <Button onClick={() => (e.repeat ? setAsking('edit') : act('edit', 'all'))}>
-                  <Pencil /> Edit
-                </Button>
-              </div>
+              <>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="More">
+                  <Button
+                    size="sm"
+                    variant={i.done ? 'primary' : 'secondary'}
+                    aria-pressed={!!i.done}
+                    data-testid="calendy-done"
+                    onClick={() => {
+                      void calendy.actions.done(e, i.occurrence ?? e.date, !i.done);
+                      onClose();
+                    }}
+                  >
+                    <CheckCircle2 /> {i.done ? 'Done' : 'Mark done'}
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setAsking('postpone')}>
+                    <Clock /> Postpone
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      onEdit({ date: e.date, event: e, copy: true });
+                      onClose();
+                    }}
+                  >
+                    <Copy /> Duplicate
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      void calendy.actions.update(e.eventId, { archived: !e.archived });
+                      toast({
+                        title: e.archived
+                          ? 'Back on your calendar'
+                          : 'Archived. Find it in the List view.',
+                      });
+                      onClose();
+                    }}
+                  >
+                    <Archive /> {e.archived ? 'Bring back' : 'Archive'}
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => exportEvents([e])}>
+                    <Download /> Export
+                  </Button>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button variant="ghost" onClick={() => setAsking('delete')}>
+                    <Trash2 /> Delete
+                  </Button>
+                  <Button onClick={() => (e.repeat ? setAsking('edit') : act('edit', 'all'))}>
+                    <Pencil /> Edit
+                  </Button>
+                </div>
+              </>
             )}
           </div>
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+const hmIn = (at: Date, timeZone: string) =>
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(at);
+
+/** The fields of an event another one can start from. */
+export const copyOf = (e: CalendyEvent): Omit<CreateCalendyEvent, 'eventId'> => ({
+  title: e.title,
+  type: e.type,
+  color: e.color,
+  description: e.description,
+  location: e.location,
+  link: e.link,
+  allDay: e.allDay,
+  date: e.date,
+  time: e.time,
+  durationMinutes: e.durationMinutes,
+  days: e.days,
+  timeZone: e.timeZone,
+  repeat: e.repeat,
+  reminders: e.reminders,
+  guestIds: e.guests.map((g) => g.userId),
+});
+
+/** A file Google Calendar, Outlook and Apple Calendar open. */
+export function exportEvents(events: IcsEvent[]) {
+  const name =
+    events.length === 1 ? events[0]!.title.replace(/[^\p{L}\p{N} _-]+/gu, '') : 'calendar';
+  saveBlob(
+    new Blob([calendyIcs(events)], { type: 'text/calendar;charset=utf-8' }),
+    `${name.trim().slice(0, 60) || 'event'}.ics`,
   );
 }

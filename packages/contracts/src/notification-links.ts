@@ -192,3 +192,12 @@ export function notificationTargetOf(
   }
   return t;
 }
+
+/** Opens an event in My Calendar, on a day when it repeats. */
+export const calendarLink = (calendarEventId: string, calendarDate?: string) =>
+  notificationLink({
+    type: 'calendy',
+    kind: 'calendar_event',
+    calendarEventId,
+    ...(calendarDate ? { calendarDate } : {}),
+  });

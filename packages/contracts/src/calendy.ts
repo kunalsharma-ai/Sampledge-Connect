@@ -109,7 +109,8 @@ const Link = z
     }
   }, 'Use a full link starting with https://');
 
-const Fields = z
+/** What every calendar event has, personal or shared (world-events.ts). */
+export const CalendyFields = z
   .object({
     title: z.string().trim().min(1, 'Give it a title').max(200),
     type: z.enum(TYPE_IDS),
@@ -140,11 +141,26 @@ const Fields = z
   })
   .strict();
 
-const timeRule = (v: { allDay?: boolean; time?: string | null }) =>
+export const CALENDY_MAX_FILES = 5;
+export const CALENDY_FILE_MAX_BYTES = 10 * 1024 * 1024;
+const FileIds = z
+  .array(ServerIdSchema)
+  .max(CALENDY_MAX_FILES)
+  .transform((f) => [...new Set(f)]);
+/** A document on an event: GET /v1/calendy/files/:id for whoever can see the event. */
+export interface CalendyFile {
+  fileId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+/** A timed event needs its time. */
+export const calendyTimeRule = (v: { allDay?: boolean; time?: string | null }) =>
   v.allDay === true || v.allDay === undefined || !!v.time;
 
 /** POST /v1/calendy/events. The device makes the id, so an offline event is saved once. */
-export const CreateCalendyEventSchema = Fields.partial({
+export const CreateCalendyEventSchema = CalendyFields.partial({
   color: true,
   description: true,
   location: true,
@@ -156,13 +172,19 @@ export const CreateCalendyEventSchema = Fields.partial({
   reminders: true,
   guestIds: true,
 })
-  .extend({ eventId: ClientIdSchema })
+  .extend({ eventId: ClientIdSchema, fileIds: FileIds.optional() })
   .strict()
-  .refine(timeRule, { message: 'Pick a start time', path: ['time'] });
+  .refine(calendyTimeRule, { message: 'Pick a start time', path: ['time'] });
 export type CreateCalendyEvent = z.input<typeof CreateCalendyEventSchema>;
 
 /** PATCH /v1/calendy/events/:id: only what changed. */
-export const UpdateCalendyEventSchema = Fields.partial().strict();
+export const UpdateCalendyEventSchema = CalendyFields.partial()
+  .extend({
+    /** Put away: off the calendar, kept in the archive. */
+    archived: z.boolean().optional(),
+    fileIds: FileIds.optional(),
+  })
+  .strict();
 export type UpdateCalendyEvent = z.input<typeof UpdateCalendyEventSchema>;
 
 export const CALENDY_RESPONSES = ['pending', 'accepted', 'maybe', 'declined'] as const;
@@ -172,6 +194,8 @@ export const CalendyRsvpSchema = z
   .strict();
 /** POST /v1/calendy/events/:id/skip: remove one day of a repeating event. */
 export const CalendySkipSchema = z.object({ date: YMD }).strict();
+/** PUT /v1/calendy/events/:id/done: tick off one day of an event (or take the tick back). */
+export const CalendyDoneSchema = z.object({ date: YMD, done: z.boolean() }).strict();
 
 export interface CalendyGuest {
   userId: string;
@@ -199,10 +223,25 @@ export interface CalendyEvent {
   repeat: CalendyRepeat | null;
   /** Days of a repeating event that were removed. */
   skipped: string[];
+  /** Days that were ticked off. Missing on copies kept by older apps. */
+  done?: string[];
+  archived?: boolean;
+  files?: CalendyFile[];
   reminders: number[];
   guests: CalendyGuest[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** When a new event on `date` starts unless you say otherwise: today, at the next full hour. */
+export function nextFullHour(date: string, now: Date, zone: string, otherwise = '10:00'): string {
+  if (date !== calendyDate(now, zone)) return otherwise;
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hourCycle: 'h23' }).format(
+      now,
+    ),
+  );
+  return `${String(Math.min(23, hour + 1)).padStart(2, '0')}:00`;
 }
 
 /** What `calendyOccurrences` needs of an event. */
@@ -413,7 +452,43 @@ export function describeCalendyRepeat(r: CalendyRepeat, date: string): string {
 
 // ── Settings ──
 
-export const CalendyPrefsSchema = z
+/** Which calendars are drawn. Switching one off hides it; nothing is deleted. */
+const Layers = z
+  .object({
+    personal: z.boolean(),
+    global: z.boolean(),
+    organization: z.boolean(),
+    team: z.boolean(),
+    shared: z.boolean(),
+    meetings: z.boolean(),
+    birthdays: z.boolean(),
+  })
+  .strict();
+export type CalendyLayers = z.infer<typeof Layers>;
+
+export const CLOCK_STYLES = [
+  { id: 'digital', label: 'Digital' },
+  { id: 'rings', label: 'Rings' },
+  { id: 'analog', label: 'Analog' },
+  { id: 'minimal', label: 'Minimal' },
+  { id: 'flip', label: 'Flip' },
+  { id: 'glass', label: 'Glass' },
+] as const;
+export type ClockStyle = (typeof CLOCK_STYLES)[number]['id'];
+export const CALENDY_LOOKS = [
+  { id: 'sky', label: 'Living sky', colors: null },
+  { id: 'emerald', label: 'Emerald', colors: ['#064E3B', '#0F766E', '#B45309'] },
+  { id: 'ocean', label: 'Ocean', colors: ['#0C4A6E', '#0369A1', '#0F766E'] },
+  { id: 'sunset', label: 'Sunset', colors: ['#7C2D12', '#BE185D', '#6D28D9'] },
+  { id: 'berry', label: 'Berry', colors: ['#831843', '#9D174D', '#5B21B6'] },
+  { id: 'graphite', label: 'Graphite', colors: ['#111827', '#1F2937', '#374151'] },
+] as const;
+export type CalendyLook = (typeof CALENDY_LOOKS)[number]['id'];
+export const CALENDY_BACKDROPS = ['plain', 'dots', 'glow', 'paper'] as const;
+export const CALENDY_DATE_FORMATS = ['auto', 'dmy', 'mdy', 'ymd'] as const;
+export const CALENDY_MAX_CITIES = 12;
+
+const PrefsBase = z
   .object({
     /** Special day categories shown (missing = shown). */
     categories: z.partialRecord(z.enum(SPECIAL_DAY_CATEGORY_IDS), z.boolean()),
@@ -421,8 +496,7 @@ export const CalendyPrefsSchema = z
     countries: z.array(z.enum(HOLIDAY_COUNTRY_CODES)).min(1).max(7),
     regions: z.array(z.enum(INDIA_REGION_IDS)).max(5),
     hidden: z.array(z.string().max(40)).max(200),
-    /** Other things drawn on the calendar. */
-    layers: z.object({ meetings: z.boolean(), birthdays: z.boolean() }).strict(),
+    layers: Layers,
     /** Reminders about special days. */
     specialReminders: z
       .object({
@@ -439,12 +513,64 @@ export const CalendyPrefsSchema = z
       .array(z.number().int().min(0).max(CALENDY_MAX_LEAD_MINUTES))
       .max(CALENDY_MAX_REMINDERS),
     timeZone: Zone,
+    /** Show times in this zone wherever you are; null = follow the device. */
+    fixedZone: Zone.nullable(),
+    clock: z
+      .object({
+        style: z.enum(CLOCK_STYLES.map((c) => c.id) as [ClockStyle, ...ClockStyle[]]),
+        hours: z.enum(['auto', '12', '24']),
+        /** The big clock shows this zone; null = the calendar's own. */
+        zone: Zone.nullable(),
+      })
+      .strict(),
+    /** World clock, in the person's order. */
+    cities: z
+      .array(z.object({ zone: Zone, name: z.string().trim().min(1).max(60) }).strict())
+      .max(CALENDY_MAX_CITIES),
+    look: z
+      .object({
+        theme: z.enum(CALENDY_LOOKS.map((l) => l.id) as [CalendyLook, ...CalendyLook[]]),
+        backdrop: z.enum(CALENDY_BACKDROPS),
+        compact: z.boolean(),
+        dates: z.enum(CALENDY_DATE_FORMATS),
+      })
+      .strict(),
+    /** Public events on the calendar: only these countries (empty = the whole world). */
+    worldCountries: z.array(z.string().regex(/^[A-Z]{2}$/)).max(30),
+    /** Send my reminders by email too. */
+    emailReminders: z.boolean(),
   })
   .strict();
+export const CalendyPrefsSchema = PrefsBase;
 export type CalendyPrefs = z.infer<typeof CalendyPrefsSchema>;
-/** PUT /v1/calendy/prefs: merged. */
-export const UpdateCalendyPrefsSchema = CalendyPrefsSchema.partial().strict();
+/** PUT /v1/calendy/prefs: merged; `layers` too, so an older app never resets newer switches. */
+export const UpdateCalendyPrefsSchema = PrefsBase.partial()
+  .extend({ layers: Layers.partial().strict().optional() })
+  .strict();
 export type UpdateCalendyPrefs = z.input<typeof UpdateCalendyPrefsSchema>;
+
+/** Saved settings of any age: what is missing gets its default, what is there is kept. */
+export function readCalendyPrefs(raw: unknown, timeZone?: string | null): CalendyPrefs {
+  const r = (raw ?? {}) as Partial<CalendyPrefs>;
+  const d = defaultCalendyPrefs(r.timeZone ?? timeZone);
+  const known = Object.fromEntries(Object.entries(r).filter(([k]) => k in d));
+  const parsed = CalendyPrefsSchema.safeParse({
+    ...d,
+    ...known,
+    layers: { ...d.layers, ...r.layers },
+  });
+  return parsed.success ? parsed.data : d;
+}
+
+export const DEFAULT_CITIES = [
+  { zone: 'Asia/Kolkata', name: 'New Delhi' },
+  { zone: 'Europe/London', name: 'London' },
+  { zone: 'America/New_York', name: 'New York' },
+  { zone: 'Asia/Dubai', name: 'Dubai' },
+  { zone: 'Asia/Singapore', name: 'Singapore' },
+  { zone: 'Asia/Tokyo', name: 'Tokyo' },
+  { zone: 'Australia/Sydney', name: 'Sydney' },
+];
 
 export function defaultCalendyPrefs(timeZone: string | null | undefined): CalendyPrefs {
   const country = countryOfTimeZone(timeZone);
@@ -453,12 +579,26 @@ export function defaultCalendyPrefs(timeZone: string | null | undefined): Calend
     countries: [country],
     regions: [],
     hidden: [],
-    layers: { meetings: true, birthdays: true },
+    layers: {
+      personal: true,
+      global: true,
+      organization: true,
+      team: true,
+      shared: true,
+      meetings: true,
+      birthdays: true,
+    },
     specialReminders: { scope: 'major', daysBefore: [1, 0], hour: 9 },
     weekendDays: [0, 6],
     weekStart: 1,
     defaultReminders: [30],
     timeZone: safeTimeZone(timeZone),
+    fixedZone: null,
+    clock: { style: 'digital', hours: 'auto', zone: null },
+    cities: DEFAULT_CITIES.map((c) => ({ ...c })),
+    look: { theme: 'sky', backdrop: 'glow', compact: false, dates: 'auto' },
+    worldCountries: [],
+    emailReminders: false,
   };
 }
 
@@ -496,5 +636,8 @@ export interface CalendyState {
   prefs: CalendyPrefs;
 }
 export interface CalendyChangedEvent {
-  scope: 'events' | 'prefs' | 'seasons';
+  /** `world`: a shared event was published, changed or cancelled, or something on it changed. */
+  scope: 'events' | 'prefs' | 'seasons' | 'world';
+  /** For `world`: which one. */
+  eventId?: string;
 }

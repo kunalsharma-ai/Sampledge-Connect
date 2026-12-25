@@ -163,6 +163,9 @@ const PUBLIC = new Set([
   'POST /v1/guest/:token/lobby/leave',
   'POST /v1/guest/:token/presence',
   'POST /v1/guest/:token/rsvp',
+  // A public calendar event's page for its link. Every other event answers 404
+  // (global-calendar.test.ts), and it holds no participants and no meeting link.
+  'GET /v1/calendy/world/public/:id',
 ]);
 
 /** Prefixes only owners/admins (or platform operators) may use. */
@@ -174,6 +177,7 @@ const ADMIN_ONLY = [
   // Linked records are for any member who can read the conversation; the rest is admin-only.
   /^\/v1\/integrations\/(?!records)/,
   /^PUT \/v1\/branding$/,
+  /^PUT \/v1\/calendy\/world\/policy$/,
   /^POST \/v1\/billing\/(checkout|portal)$/,
 ];
 

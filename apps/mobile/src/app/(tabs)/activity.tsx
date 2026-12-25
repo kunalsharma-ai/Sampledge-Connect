@@ -124,6 +124,7 @@ const when = (iso: string) => {
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
+  calendar_event: 'megaphone',
   calendar_invite: 'calendar-number',
   calendar_reminder: 'alarm',
   calendar_update: 'calendar-number',

@@ -1,18 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   SPECIAL_DAY_KIND_LABELS,
+  addDaysYmd,
   addMonthsYmd,
   calendyDate,
+  calendyInstant,
   calendyMonthDays,
   calendyReminderLabel,
   calendySlots,
   describeCalendyRepeat,
-  partOfDay,
+  uuidv7,
+  type CalendyEvent,
   type CalendyItem,
   type CalendyPrefs,
+  type CreateCalendyEvent,
   type SpecialDay,
 } from '@sampledge/contracts';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Linking,
@@ -24,30 +27,20 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNow } from '../state/hooks';
-import { DEVICE_ZONE, clockText, dayText, type Calendy } from '../state/useCalendy';
+import { calendarFormat, clockText, dayText, timeText, type Calendy } from '../state/useCalendy';
+import { exportEvents } from '../lib/calendarFiles';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PersonAvatar } from './Avatar';
 import { Button } from './Button';
+import { FileLinks } from './calendar/Fields';
 import { Text } from './Text';
 
 const HOUR = 52;
-const SKY = {
-  morning: ['#F59E0B', '#F472B6', '#6D28D9'],
-  afternoon: ['#2563EB', '#0891B2', '#0F766E'],
-  evening: ['#7C3AED', '#DB2777', '#C2410C'],
-  night: ['#0F172A', '#312E81', '#5B21B6'],
-} as const;
-
 /** Official holiday: a dot. Cultural occasion: a ring. International observance: a diamond. */
 export function KindMark({ kind, size = 9 }: { kind: SpecialDay['kind']; size?: number }) {
   const base = { width: size, height: size };
@@ -77,72 +70,6 @@ export function KindLegend() {
         </View>
       ))}
     </View>
-  );
-}
-
-/** Date and time, alive: the sky follows the hour and the sun or moon floats. */
-export function CalendyHero({
-  specials,
-  onOpen,
-}: {
-  specials: CalendyItem[];
-  onOpen: (i: CalendyItem) => void;
-}) {
-  const now = new Date(useNow(1000));
-  const { reducedMotion } = useTheme();
-  const part = partOfDay(null, now);
-  const t = useSharedValue(0);
-  useEffect(() => {
-    if (!reducedMotion)
-      t.value = withRepeat(
-        withTiming(1, { duration: 5000, easing: Easing.inOut(Easing.quad) }),
-        -1,
-        true,
-      );
-  }, [reducedMotion, t]);
-  const float = useAnimatedStyle(() => ({
-    transform: [{ translateY: 7 * t.value }, { translateX: -4 * t.value }],
-  }));
-  const dark = part === 'night' || part === 'evening';
-  return (
-    <LinearGradient
-      colors={SKY[part]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.hero}
-    >
-      <Animated.View style={[styles.orb, float]} aria-hidden>
-        <LinearGradient
-          colors={dark ? ['#FFFFFF', '#A5B4FC'] : ['#FFFBEB', '#FBBF24']}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
-      <Text variant="display" style={{ color: '#fff' }}>
-        {now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-      </Text>
-      <Text variant="bodyStrong" style={{ color: '#fff' }}>
-        {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
-      </Text>
-      {/* The minute filling up. */}
-      <View style={styles.minute} aria-hidden>
-        <View style={[styles.minuteFill, { width: `${(now.getSeconds() / 59) * 100}%` }]} />
-      </View>
-      {specials.slice(0, 3).map((i) => (
-        <Pressable
-          key={i.key}
-          onPress={() => onOpen(i)}
-          accessibilityRole="button"
-          style={styles.heroDay}
-        >
-          <Text style={{ color: '#fff', flex: 1 }} numberOfLines={1}>
-            {i.emoji} {i.title}
-          </Text>
-          <Text variant="meta" style={{ color: '#fff' }}>
-            {SPECIAL_DAY_KIND_LABELS[i.special!.kind]}
-          </Text>
-        </Pressable>
-      ))}
-    </LinearGradient>
   );
 }
 
@@ -237,13 +164,25 @@ export function CalendyMonth({
 const metaOf = (i: CalendyItem) =>
   [
     i.special ? SPECIAL_DAY_KIND_LABELS[i.special.kind] : i.time ? clockText(i.time) : 'All day',
-    i.event?.location,
+    i.event?.location || i.world?.location,
+    i.cancelled ? 'Cancelled' : i.done ? 'Done' : '',
     i.asked ? 'Answer the invitation' : i.declined ? 'You said no' : '',
   ]
     .filter(Boolean)
     .join(' · ');
 
-export function CalendyRow({ item, onOpen }: { item: CalendyItem; onOpen: () => void }) {
+export function CalendyRow({
+  item,
+  onOpen,
+  clash = false,
+  compact = false,
+}: {
+  item: CalendyItem;
+  onOpen: () => void;
+  /** Something else is on at the same time. */
+  clash?: boolean;
+  compact?: boolean;
+}) {
   const { theme } = useTheme();
   const c = theme.colors;
   return (
@@ -259,13 +198,18 @@ export function CalendyRow({ item, onOpen }: { item: CalendyItem; onOpen: () => 
           borderColor: c.border,
           borderLeftColor: item.color,
           borderStyle: item.asked ? 'dashed' : 'solid',
-          opacity: item.declined ? 0.55 : 1,
+          opacity: item.declined || item.done || item.cancelled ? 0.55 : 1,
         },
+        compact && { paddingVertical: 3 },
       ]}
     >
-      <Text style={{ fontSize: 22 }}>{item.emoji}</Text>
+      <Text style={{ fontSize: compact ? 16 : 22 }}>{item.emoji}</Text>
       <View style={{ flex: 1 }}>
-        <Text variant="bodyStrong" numberOfLines={1}>
+        <Text
+          variant={compact ? 'label' : 'bodyStrong'}
+          numberOfLines={1}
+          style={item.done || item.cancelled ? { textDecorationLine: 'line-through' } : undefined}
+        >
           {item.title}
         </Text>
         <View style={styles.inline}>
@@ -276,6 +220,11 @@ export function CalendyRow({ item, onOpen }: { item: CalendyItem; onOpen: () => 
           {item.event?.repeat ? <Ionicons name="repeat" size={13} color={c.textMuted} /> : null}
           {item.event?.reminders.length ? (
             <Ionicons name="notifications-outline" size={13} color={c.textMuted} />
+          ) : null}
+          {clash ? (
+            <Text variant="meta" style={{ color: c.warning, fontWeight: '700' }}>
+              Clash
+            </Text>
           ) : null}
         </View>
       </View>
@@ -290,21 +239,25 @@ export function CalendyDay({
   items,
   onOpen,
   onAdd,
+  onMove,
 }: {
   date: string;
   today: string;
   items: CalendyItem[];
   onOpen: (i: CalendyItem) => void;
   onAdd: (time: string) => void;
+  /** Hold an event and drag it to another time; undefined = it can't be moved. */
+  onMove: (i: CalendyItem) => ((time: string) => void) | undefined;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
-  const now = new Date(useNow());
+  const now = useNow();
+  const clock = hmIn(new Date(now), calendarFormat.zone).split(':').map(Number) as [number, number];
   const scroll = useRef<ScrollViewInstance>(null);
   const [width, setWidth] = useState(0);
-  const slots = calendySlots(items, date, DEVICE_ZONE);
+  const slots = calendySlots(items, date, calendarFormat.zone);
   const first = slots.length ? Math.min(...slots.map((s) => s.top)) : 9 * 60;
-  const start = date === today ? Math.min(first, now.getHours() * 60) : first;
+  const start = date === today ? Math.min(first, clock[0] * 60) : first;
   useEffect(() => {
     const t = setTimeout(
       () => scroll.current?.scrollTo({ y: Math.max(0, (start / 60) * HOUR - 24), animated: false }),
@@ -314,7 +267,7 @@ export function CalendyDay({
     // Only when another day opens, never while someone scrolls.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date]);
-  const line = ((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR;
+  const line = ((clock[0] * 60 + clock[1]) / 60) * HOUR;
   return (
     <View style={{ flex: 1 }} testID="calendy-timeline">
       <View style={{ paddingHorizontal: space.lg, gap: space.xs }}>
@@ -348,35 +301,15 @@ export function CalendyDay({
               const w = width / s.lanes;
               const h = ((s.bottom - s.top) / 60) * HOUR - 2;
               return (
-                <Pressable
+                <Slot
                   key={s.item.key}
-                  onPress={() => onOpen(s.item)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${s.item.title}, ${metaOf(s.item)}`}
-                  style={[
-                    styles.slot,
-                    {
-                      top: (s.top / 60) * HOUR,
-                      left: s.lane * w,
-                      width: w - 4,
-                      height: h,
-                      backgroundColor: alpha(s.item.color, theme.dark ? 0.35 : 0.2),
-                      borderColor: alpha(s.item.color, 0.6),
-                      borderLeftColor: s.item.color,
-                      opacity: s.item.declined ? 0.5 : 1,
-                    },
-                  ]}
-                >
-                  <Text variant="meta" style={{ fontWeight: '600' }} numberOfLines={1}>
-                    {s.lanes > 2 ? '' : `${s.item.emoji} `}
-                    {s.item.title}
-                  </Text>
-                  {h > 38 ? (
-                    <Text variant="meta" tone="muted" numberOfLines={1}>
-                      {metaOf(s.item)}
-                    </Text>
-                  ) : null}
-                </Pressable>
+                  item={s.item}
+                  top={s.top}
+                  onOpen={() => onOpen(s.item)}
+                  onMove={s.item.date === date ? onMove(s.item) : undefined}
+                  small={s.lanes > 2}
+                  style={{ left: s.lane * w, width: w - 4, height: h }}
+                />
               );
             })}
           </View>
@@ -392,6 +325,143 @@ export function CalendyDay({
   );
 }
 
+/** A timed entry of the day; hold it and drag to another quarter of an hour. */
+function Slot({
+  item,
+  top,
+  style,
+  small,
+  onOpen,
+  onMove,
+}: {
+  item: CalendyItem;
+  /** Minutes from midnight. */
+  top: number;
+  style: { left: number; width: number; height: number };
+  small: boolean;
+  onOpen: () => void;
+  onMove?: (time: string) => void;
+}) {
+  const { theme } = useTheme();
+  const y = useSharedValue(0);
+  const up = useSharedValue(0);
+  const [to, setTo] = useState<number | null>(null);
+  useEffect(() => {
+    y.value = 0;
+  }, [top, y]);
+  const snap = (dy: number) =>
+    Math.max(0, Math.min(1425, Math.round((top + (dy / HOUR) * 60) / 15) * 15));
+  const hm = (m: number) =>
+    `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const drag = Gesture.Pan()
+    .runOnJS(true)
+    .enabled(!!onMove)
+    .activateAfterLongPress(300)
+    .onStart(() => {
+      up.value = withTiming(1, { duration: 120 });
+      setTo(top);
+    })
+    .onUpdate((e) => {
+      const m = snap(e.translationY);
+      y.value = ((m - top) / 60) * HOUR;
+      setTo(m);
+    })
+    .onEnd((e) => {
+      const m = snap(e.translationY);
+      if (m !== top) onMove?.(hm(m));
+      y.value = withTiming(0, { duration: 160 });
+    })
+    .onFinalize(() => {
+      up.value = withTiming(0, { duration: 120 });
+      setTo(null);
+    });
+  const moving = useAnimatedStyle(() => ({
+    transform: [{ translateY: y.value }, { scale: 1 + up.value * 0.03 }],
+    zIndex: up.value > 0 ? 10 : 0,
+  }));
+  return (
+    <GestureDetector gesture={drag}>
+      <Animated.View
+        style={[
+          styles.slot,
+          style,
+          {
+            top: (top / 60) * HOUR,
+            backgroundColor: to === null ? alpha(item.color, theme.dark ? 0.35 : 0.2) : item.color,
+            borderColor: alpha(item.color, 0.6),
+            borderLeftColor: item.color,
+            opacity: item.declined || item.done || item.cancelled ? 0.5 : 1,
+          },
+          moving,
+        ]}
+      >
+        <Pressable
+          onPress={onOpen}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.title}, ${metaOf(item)}`}
+          accessibilityHint={onMove ? 'Hold and drag to move it to another time' : undefined}
+          style={{ flex: 1 }}
+        >
+          <Text
+            variant="meta"
+            style={[{ fontWeight: '600' }, to !== null && { color: '#fff' }]}
+            numberOfLines={1}
+          >
+            {to !== null ? `${clockText(hm(to))} ` : small ? '' : `${item.emoji} `}
+            {item.title}
+          </Text>
+          {style.height > 38 ? (
+            <Text variant="meta" tone="muted" numberOfLines={1}>
+              {metaOf(item)}
+            </Text>
+          ) : null}
+        </Pressable>
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+const hmIn = (at: Date, timeZone: string) =>
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(at);
+
+/** The same event again, as a new one. */
+const copyOf = (e: CalendyEvent): Omit<CreateCalendyEvent, 'eventId'> => ({
+  title: e.title,
+  type: e.type,
+  color: e.color,
+  description: e.description,
+  location: e.location,
+  link: e.link,
+  allDay: e.allDay,
+  date: e.date,
+  time: e.time,
+  durationMinutes: e.durationMinutes,
+  days: e.days,
+  timeZone: e.timeZone,
+  repeat: e.repeat,
+  reminders: e.reminders,
+  guestIds: e.guests.map((g) => g.userId),
+});
+/**
+ * Moves one of your events to another moment: that day only when it repeats, so the rest of the
+ * series stays where it is.
+ */
+export function moveEvent(calendy: Calendy, item: CalendyItem, start: Date): void {
+  const e = item.event!;
+  const to = e.allDay
+    ? { date: calendyDate(start, calendarFormat.zone), time: null }
+    : { date: calendyDate(start, e.timeZone), time: hmIn(start, e.timeZone) };
+  if (e.repeat) {
+    void calendy.actions.skip(e, item.occurrence!);
+    void calendy.actions.create({ ...copyOf(e), ...to, repeat: null, eventId: uuidv7() });
+  } else void calendy.actions.update(e.eventId, to);
+}
+
 /** Everything about one item, with what you may do with it. */
 export function CalendyItemSheet({
   item,
@@ -401,6 +471,8 @@ export function CalendyItemSheet({
   onEdit,
   onOpenMeeting,
   onOpenBirthday,
+  onDuplicate,
+  onNote,
 }: {
   item: CalendyItem | null;
   calendy: Calendy;
@@ -409,11 +481,13 @@ export function CalendyItemSheet({
   onEdit: (i: CalendyItem, only: boolean) => void;
   onOpenMeeting: (id: string) => void;
   onOpenBirthday: (userId: string) => void;
+  onDuplicate: (e: CalendyEvent) => void;
+  onNote: (n: { text: string; bad?: boolean; action?: { label: string; go: () => void } }) => void;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const insets = useSafeAreaInsets();
-  const [ask, setAsk] = useState<'edit' | 'delete' | null>(null);
+  const [ask, setAsk] = useState<'edit' | 'delete' | 'postpone' | null>(null);
   const key = item?.key;
   useEffect(() => setAsk(null), [key]);
   if (!item) return null;
@@ -429,7 +503,9 @@ export function CalendyItemSheet({
     month: 'long',
     year: 'numeric',
   };
-  const ends = item.end.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const ends = timeText(item.end);
+  // Ticked off here, before the calendar under the sheet has been drawn again.
+  const ticked = !!e?.done?.includes(item.occurrence ?? '');
   const when =
     dayText(item.date, long) +
     (item.time
@@ -524,6 +600,7 @@ export function CalendyItemSheet({
                       e.reminders.map((m) => calendyReminderLabel(m, e.allDay)).join(', '),
                     )
                   : null}
+                <FileLinks files={e.files} />
                 {e.guests.map((g) => (
                   <View key={g.userId} style={styles.inline}>
                     <PersonAvatar
@@ -564,7 +641,95 @@ export function CalendyItemSheet({
                     ))}
                   </View>
                 ) : null}
-                {owner && ask && e.repeat ? (
+                {owner && !ask ? (
+                  <View style={styles.pills}>
+                    <Button
+                      title={ticked ? 'Done' : 'Mark done'}
+                      kind={ticked ? 'primary' : 'quiet'}
+                      icon="checkmark-circle-outline"
+                      onPress={() => void calendy.actions.done(e, item.occurrence!, !ticked)}
+                    />
+                    <Button
+                      title="Postpone"
+                      kind="quiet"
+                      icon="time-outline"
+                      onPress={() => setAsk('postpone')}
+                    />
+                    <Button
+                      title="Duplicate"
+                      kind="quiet"
+                      icon="copy-outline"
+                      onPress={() => done(() => onDuplicate(e))}
+                    />
+                    <Button
+                      title={e.archived ? 'Bring back' : 'Archive'}
+                      kind="quiet"
+                      icon="archive-outline"
+                      onPress={() =>
+                        done(() => {
+                          onNote({
+                            text: e.archived
+                              ? 'Back on your calendar'
+                              : 'Archived. Find it in the List view.',
+                          });
+                          return calendy.actions.update(e.eventId, { archived: !e.archived });
+                        })
+                      }
+                    />
+                    <Button
+                      title="Export"
+                      kind="quiet"
+                      icon="download-outline"
+                      onPress={() =>
+                        void exportEvents([e]).catch((x: Error) =>
+                          onNote({ text: x.message, bad: true }),
+                        )
+                      }
+                    />
+                  </View>
+                ) : null}
+                {owner && ask === 'postpone' ? (
+                  <View style={{ gap: space.sm }}>
+                    <Text variant="bodyStrong">Postpone{e.repeat ? ' this day' : ''} by</Text>
+                    <Pills
+                      label="Postpone by"
+                      options={
+                        e.allDay
+                          ? [
+                              { id: 1440, label: '1 day' },
+                              { id: 2880, label: '2 days' },
+                              { id: 10_080, label: '1 week' },
+                            ]
+                          : [
+                              { id: 15, label: '15 minutes' },
+                              { id: 60, label: '1 hour' },
+                              { id: 180, label: '3 hours' },
+                              { id: 1440, label: '1 day' },
+                              { id: 10_080, label: '1 week' },
+                            ]
+                      }
+                      picked={[]}
+                      onToggle={(m) =>
+                        done(() => {
+                          // Whole days keep the clock time, also across a clock change.
+                          const start =
+                            m % 1440
+                              ? new Date(item.start.getTime() + m * 60_000)
+                              : calendyInstant(
+                                  addDaysYmd(item.date, m / 1440),
+                                  item.time,
+                                  calendarFormat.zone,
+                                );
+                          moveEvent(calendy, item, start);
+                          onNote({
+                            text: `Postponed to ${dayText(calendyDate(start, calendarFormat.zone), { weekday: 'long', day: 'numeric', month: 'long' })}${e.allDay ? '' : `, ${timeText(start)}`}`,
+                          });
+                        })
+                      }
+                    />
+                    <Button title="Not now" kind="quiet" onPress={() => setAsk(null)} />
+                  </View>
+                ) : owner && ask && e.repeat ? (
                   <View style={{ gap: space.sm }}>
                     <Text variant="bodyStrong">
                       {ask === 'delete' ? 'Delete which days?' : 'Change which days?'}
@@ -762,7 +927,7 @@ export function DatePick({
           <CalendyMonth
             date={month}
             selected={value}
-            today={calendyDate(new Date(), DEVICE_ZONE)}
+            today={calendyDate(new Date(), calendarFormat.zone)}
             prefs={prefs}
             onPick={(d) => {
               if (min && d < min) return;
@@ -873,34 +1038,6 @@ export function Stepper({
 const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md, rowGap: 4 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  hero: { borderRadius: radius.xl, padding: space.lg, overflow: 'hidden', gap: 2 },
-  orb: {
-    position: 'absolute',
-    right: 18,
-    top: 14,
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    overflow: 'hidden',
-  },
-  minute: {
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.25)',
-    marginTop: space.sm,
-    overflow: 'hidden',
-  },
-  minuteFill: { height: 3, borderRadius: 2, backgroundColor: '#fff' },
-  heroDay: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    marginTop: space.sm,
-    paddingHorizontal: space.md,
-    paddingVertical: 7,
-    borderRadius: radius.md,
-    backgroundColor: 'rgba(0,0,0,0.28)',
-  },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cellHead: { width: `${100 / 7}%`, textAlign: 'center', paddingBottom: 4 },
   cell: {

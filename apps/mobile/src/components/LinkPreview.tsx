@@ -1,10 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, Text as RNText, StyleSheet, View } from 'react-native';
-import { splitLinks, type LinkPreview } from '@sampledge/contracts';
+import { splitLinks, worldCategory, worldEventIdOf, type LinkPreview } from '@sampledge/contracts';
+import { router, type Href } from 'expo-router';
 import { useWorkspace } from '../state/AppProvider';
+import { useWorldActions, useWorldEvent } from '../state/useWorld';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { CountdownPill, Cover, whenText } from './calendar/EventBits';
 import { Text } from './Text';
 
 /** Message text with its links underlined and tappable (opened in the browser). */
@@ -31,8 +34,110 @@ export function LinkedText({ text, color }: { text: string; color: string }) {
   );
 }
 
-/** The card under a message with a link: picture, site, title and description. */
+/** The card under a message with a link; one of our own events is drawn as that event. */
 export function LinkPreviewCard({ url, own }: { url: string; own: boolean }) {
+  const { engine } = useWorkspace();
+  const eventId = worldEventIdOf(url, engine.siteUrl('/'));
+  return eventId ? <EventLinkCard eventId={eventId} /> : <SiteCard url={url} own={own} />;
+}
+
+/**
+ * An event shared in a chat: read live for each reader, so a change shows everywhere and someone
+ * the event isn't for sees nothing of it (docs/global-calendar.md → Sharing).
+ */
+function EventLinkCard({ eventId }: { eventId: string }) {
+  const c = useTheme().theme.colors;
+  const { event: e, error } = useWorldEvent(eventId);
+  const actions = useWorldActions();
+  const frame = [
+    styles.card,
+    { width: 270, backgroundColor: c.surface, borderColor: c.border, borderRadius: radius.lg },
+  ];
+  if (!e)
+    return error ? (
+      <View style={[frame, { padding: space.md }]}>
+        <Text variant="meta" tone="muted">
+          This event isn’t shared with you, or it was deleted.
+        </Text>
+      </View>
+    ) : null;
+  return (
+    <View style={frame} testID="event-link-card">
+      <Pressable
+        onPress={() =>
+          router.push({ pathname: '/my-calendy/event', params: { id: e.eventId } } as Href)
+        }
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${e.title}`}
+      >
+        <Cover
+          cover={e.cover}
+          coverUrl={e.coverUrl}
+          style={{ height: 124, padding: space.md, justifyContent: 'space-between' }}
+        >
+          <CountdownPill e={e} />
+          <Text variant="bodyStrong" style={{ color: '#fff' }} numberOfLines={2}>
+            {worldCategory(e.category).emoji} {e.title}
+          </Text>
+        </Cover>
+        <View style={{ padding: space.md, gap: 2 }}>
+          <Text variant="label">{whenText(e)}</Text>
+          {e.location || e.city ? (
+            <Text variant="meta" tone="muted" numberOfLines={1}>
+              {[e.location, e.city].filter(Boolean).join(', ')}
+            </Text>
+          ) : null}
+          <Text variant="meta" tone="muted" numberOfLines={1}>
+            By {e.organizer.name}
+            {e.counts.going ? ` · ${e.counts.going} going` : ''}
+          </Text>
+        </View>
+      </Pressable>
+      {e.status === 'live' ? (
+        <View style={{ flexDirection: 'row', gap: 7, padding: space.sm, paddingTop: 0 }}>
+          {(
+            [
+              ['going', e.registration.required ? 'Register' : 'Going'],
+              ['interested', 'Interested'],
+            ] as const
+          ).map(([a, label]) => {
+            const on = e.mine.answer === a;
+            return (
+              <Pressable
+                key={a}
+                onPress={() =>
+                  void actions.mine(e, { answer: on ? null : a }).catch(() => undefined)
+                }
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                style={{
+                  flex: 1,
+                  alignItems: 'center',
+                  paddingVertical: 8,
+                  borderRadius: radius.pill,
+                  borderWidth: 1,
+                  borderColor: on ? c.accent : c.border,
+                  backgroundColor: on ? c.accent : 'transparent',
+                }}
+              >
+                <Text variant="label" tone={on ? 'onAccent' : 'default'}>
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : (
+        <Text variant="meta" tone="muted" style={{ padding: space.md, paddingTop: 0 }}>
+          {e.status === 'cancelled' ? 'Cancelled by the organizer.' : 'No longer available.'}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/** Any other link: picture, site, title and description. */
+function SiteCard({ url, own }: { url: string; own: boolean }) {
   const { engine } = useWorkspace();
   const { theme } = useTheme();
   const c = theme.colors;

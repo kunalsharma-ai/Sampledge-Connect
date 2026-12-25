@@ -1,6 +1,7 @@
 import type { EmailTemplateInfo } from '@sampledge/contracts';
 import { oneTimeCodeMail } from '../auth/one-time-code.js';
 import { newDeviceMail } from '../auth/sign-in-mail.js';
+import { calendarReminderMail } from '../calendy/calendar-mail.js';
 import { campaignHtml } from '../business/marketing/campaign-mail.js';
 import { healthAlertMail } from '../health/health-alerts.mail.js';
 import { planExpiryMail } from '../plan-expiry/plan-expiry.mail.js';
@@ -271,6 +272,30 @@ const TEMPLATES: Template[] = [
     label: 'Meeting invitation',
     when: 'A guest is added to a meeting (with a calendar file)',
     make: guest('invite'),
+  },
+  {
+    id: 'calendar_reminder',
+    group: 'meetings',
+    label: 'Calendar reminder',
+    when: 'An event in My Calendar is coming up and the person switched email reminders on',
+    make: (s) => {
+      const m = meeting(s);
+      return calendarReminderMail({
+        to: s.to,
+        brand: s.org,
+        base: s.base,
+        e: {
+          title: 'Diwali celebration at the office',
+          when: 'Tomorrow at 15:00',
+          startsAt: m.startsAt,
+          timeZone: m.timeZone,
+          allDay: false,
+          place: 'Main hall',
+          link: null,
+          path: '/app',
+        },
+      });
+    },
   },
   {
     id: 'meeting_updated',

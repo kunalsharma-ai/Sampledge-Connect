@@ -1,6 +1,7 @@
 import { reportPlanBlock } from '../lib/planBlock';
 import { reportMaintenance } from '../lib/systemNotices';
 import {
+  type CalendyFile,
   type TemporaryView,
   type CallLogFilter,
   type LeaveVoicemailRequest,
@@ -318,6 +319,8 @@ export interface ApiTransport {
   celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** My Calendar and the occasion theme rules (`/v1/calendy...`, docs/my-calendy.md). */
   calendy<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  calendyUpload(name: string, mimeType: string, localUri: string): Promise<CalendyFile>;
+  calendyFile(fileId: string): Promise<{ url: string; headers: Record<string, string> }>;
   /** Knowledge Hub: your notebooks, notes and pages (`/v1/knowledge/...`). */
   knowledge<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Vault: your documents and received files (`/v1/vault...`, docs/vault.md). */
@@ -922,6 +925,22 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
+  /** A document for an event in My Calendar; it is attached when the event is saved. */
+  async calendyUpload(name: string, mimeType: string, localUri: string): Promise<CalendyFile> {
+    const body = await this.putRaw('/v1/calendy/files', localUri, mimeType, 'POST', {
+      'x-file-name': encodeURIComponent(name),
+    });
+    return JSON.parse(body) as CalendyFile;
+  }
+
+  /** Where such a document is read, for the people the event is for. */
+  async calendyFile(fileId: string): Promise<{ url: string; headers: Record<string, string> }> {
+    return {
+      url: apiUrl(this.base, `/v1/calendy/files/${encodeURIComponent(fileId)}`),
+      headers: { authorization: `Bearer ${(await this.opts.getAccessToken()) ?? ''}` },
+    };
+  }
+
   /** Vault (`/v1/vault...`, docs/vault.md). */
   vault<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!/^\/v1\/vault(\/|\?|$)/.test(path)) throw new Error(`Not a Vault path: ${path}`);
@@ -1211,6 +1230,7 @@ export class HttpTransport implements ApiTransport {
     localUri: string,
     contentType: string,
     method: 'PUT' | 'POST' = 'PUT',
+    extra: Record<string, string> = {},
   ): Promise<string> {
     const token = await this.opts.getAccessToken();
     if (!token) throw new TransportError('Not signed in', 'api', 'UNAUTHENTICATED');
@@ -1219,7 +1239,7 @@ export class HttpTransport implements ApiTransport {
       res = await putFileBytes(
         apiUrl(this.base, path),
         localUri,
-        { authorization: `Bearer ${token}`, 'content-type': contentType },
+        { authorization: `Bearer ${token}`, 'content-type': contentType, ...extra },
         method,
       );
     } catch (err) {
@@ -2703,6 +2723,8 @@ export class NoServerTransport implements ApiTransport {
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
   calendy = async <T>(): Promise<T> => this.fail();
+  calendyUpload = async (): Promise<CalendyFile> => this.fail();
+  calendyFile = async (): Promise<{ url: string; headers: Record<string, string> }> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();
   knowledge = async <T>(): Promise<T> => this.fail();
   vault = async <T>(): Promise<T> => this.fail();
@@ -2964,7 +2986,10 @@ export function withAbsoluteMedia<T>(value: T, baseUrl: string): T {
       ) {
         const m = x as { url: string };
         out[k] = { ...m, url: ownServerLink(m.url, baseUrl) };
-      } else if ((k === 'avatarUrl' || k === 'actorAvatarUrl') && typeof x === 'string')
+      } else if (
+        (k === 'avatarUrl' || k === 'actorAvatarUrl' || k === 'coverUrl') &&
+        typeof x === 'string'
+      )
         out[k] = ownServerLink(x, baseUrl);
       // Post files (media[], cover, download links): signed API links.
       else if (

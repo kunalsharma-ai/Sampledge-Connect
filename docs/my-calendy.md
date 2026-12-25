@@ -12,8 +12,13 @@ seem to vanish when they move between the two.
 
 ## What it does
 
-- **Views:** month, week, day and upcoming (60 days), with Back, Forward and Today. Things at the
-  same time sit side by side and never cover each other. Weekends are tinted.
+- **Views:** Day, Week, Month, Year, Agenda, Timeline, Schedule and List, with Back, Forward, Today,
+  search and filters. Things at the same time sit side by side and never cover each other, and a
+  new event says when it clashes. Drag an entry to another day or time (hold it on the phone).
+- **Shared events, clock and world clock:** see [global events](global-calendar.md).
+- **Done and put away:** mark a reminder done, postpone, duplicate, archive or export any event.
+- **Look:** colours, background, compact rows, clock style, 12 or 24 hours, date format, first day of
+  the week.
 - **Events:** title, type (meeting, appointment, birthday, anniversary, deadline, personal, special
   occasion, reminder, something else), colour, date or several days, time, length, place, link,
   notes. Birthdays and anniversaries start as yearly, all day.
@@ -77,6 +82,7 @@ Console Admins have no screen or API to read anyone's events. The console contro
 | `PATCH`, `DELETE …/events/:id` | Change or delete (owner)                                     |
 | `POST …/events/:id/skip`       | Remove one day of a repeat                                   |
 | `PUT …/events/:id/rsvp`        | Answer an invitation                                         |
+| `PUT …/events/:id/done`        | Mark done, or not done                                       |
 | `PUT /v1/calendy/prefs`        | Settings                                                     |
 | `GET /v1/calendy/seasons?tz=`  | Occasion theme rules ([occasion themes](occasion-themes.md)) |
 

@@ -1,6 +1,11 @@
 // Server only: imported by route metadata and the link-preview image.
 import { headers } from 'next/headers';
-import { GAME_SHARE_CODE, type GameShareCard, type PublicCard } from '@sampledge/contracts';
+import {
+  GAME_SHARE_CODE,
+  type GameShareCard,
+  type PublicCard,
+  type PublicWorldEvent,
+} from '@sampledge/contracts';
 
 /**
  * The API as the web server reaches it (for link previews built on the server). In Docker the
@@ -33,6 +38,13 @@ export async function fetchPublicCard(code: string): Promise<PublicCard | null> 
 /** A shared score or achievement (docs/game-sharing.md). */
 export async function fetchGameShare(code: string): Promise<GameShareCard | null> {
   return GAME_SHARE_CODE.test(code) ? get<GameShareCard>(`/v1/game-share/${code}`) : null;
+}
+
+/** A public event (docs/global-calendar.md); null for every other link. */
+export async function fetchWorldEvent(id: string): Promise<PublicWorldEvent | null> {
+  return /^[0-9a-f-]{36}$/i.test(id)
+    ? get<PublicWorldEvent>(`/v1/calendy/world/public/${id.toLowerCase()}`)
+    : null;
 }
 
 /** The address people opened, so link previews point at a picture the other app can load. */

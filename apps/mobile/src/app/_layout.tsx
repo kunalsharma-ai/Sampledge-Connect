@@ -198,6 +198,15 @@ function RootStack() {
                 name="my-calendy/edit"
                 options={{ title: 'New event', presentation: 'modal' }}
               />
+              <Stack.Screen name="my-calendy/event" options={{ title: 'Event' }} />
+              <Stack.Screen
+                name="my-calendy/publish"
+                options={{ title: 'Publish an event', presentation: 'modal' }}
+              />
+              <Stack.Screen
+                name="my-calendy/share"
+                options={{ title: 'Share this event', presentation: 'modal' }}
+              />
               <Stack.Screen
                 name="my-calendy/settings"
                 options={{ title: 'My Calendar settings' }}

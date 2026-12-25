@@ -1,4 +1,5 @@
 import type {
+  CalendyFile,
   OnlineAlertEvent,
   PresenceActivity,
   PresenceSettings,
@@ -279,6 +280,7 @@ import {
   withPendingCallBackground,
 } from '../lib/callBackground';
 import {
+  type NetworkMethod,
   TransportError,
   type ApiTransport,
   type DeviceSession,
@@ -508,6 +510,8 @@ export class ConnectEngine {
     celebration: { scope: string | null; userId: string | null };
     /** My Calendar or the occasion theme rules changed; the cached copies are fresh already. */
     calendy: null;
+    /** Shared events changed (docs/global-calendar.md): open screens read them again. */
+    calendyWorld: null;
     /** Knowledge Hub items or rules changed (here, on another device, or after a reconnect). */
     knowledge: { itemIds: string[] | null };
     /** The Vault changed here or on another device, or after a reconnect. */
@@ -773,7 +777,10 @@ export class ConnectEngine {
           'celebration',
           (e) => void this.refreshCelebrations(e.scope, e.userId ?? null),
         ),
-        this.realtime.events.on('calendy', () => void this.refreshCalendy()),
+        this.realtime.events.on('calendy', (e) => {
+          if (e?.scope === 'world') this.events.emit('calendyWorld', null);
+          else void this.refreshCalendy();
+        }),
         this.realtime.events.on('knowledge', (e) => void this.refreshKnowledge(e.itemIds ?? null)),
         this.realtime.events.on('vault', () => this.events.emit('vault', null)),
         this.realtime.events.on('contacts', () => void this.refreshContacts()),
@@ -2793,7 +2800,10 @@ export class ConnectEngine {
     if (i.kind === 'bookmark') void this.emitSaved();
     if (i.kind === 'support.act') void this.refreshSupport();
     if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
-    if (i.kind === 'calendy.act') void this.refreshCalendy();
+    if (i.kind === 'calendy.act') {
+      if (i.path.startsWith('/v1/calendy/world/')) this.events.emit('calendyWorld', null);
+      else void this.refreshCalendy();
+    }
     if (i.kind === 'kh.act') void this.refreshKnowledge(i.itemId ? [i.itemId] : null);
     if (i.kind === 'contacts.act') void this.refreshContacts();
     if (i.kind === 'chat.act') void this.refreshChatSpaces();
@@ -3611,6 +3621,29 @@ export class ConnectEngine {
     return this.calendyCached<T>(path);
   }
 
+  /** A read or change that needs the server now, with its answer (shared events, uploads). */
+  calendyNow<T>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.calendy<T>(method, path, body));
+  }
+
+  calendyUpload(name: string, mimeType: string, localUri: string): Promise<CalendyFile> {
+    return this.serverAction(() => this.api.calendyUpload(name, mimeType, localUri));
+  }
+
+  calendyFile(fileId: string) {
+    return this.serverAction(() => this.api.calendyFile(fileId));
+  }
+
+  /** The shared events last seen on the calendar: one copy, whatever month it was. */
+  async worldFeed<T>(path?: string): Promise<T | undefined> {
+    if (path && this.online) {
+      const value = await this.api.calendy<T>('GET', path).catch(() => undefined);
+      if (value) await this.store.setSetting('calendar-world', JSON.stringify(value));
+    }
+    const raw = await this.store.getSetting('calendar-world');
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
   /** Queues a change; it shows at once and sends in order when possible. */
   async calendyAct(input: Omit<Extract<ActionInput, { kind: 'calendy.act' }>, 'kind'>) {
     await this.queue({ kind: 'calendy.act', ...input });
@@ -3626,6 +3659,7 @@ export class ConnectEngine {
     const keys = await this.store.settingKeys(CALENDY_PREFIX);
     await Promise.allSettled(keys.map((k) => this.calendyLoad(k.slice(CALENDY_PREFIX.length))));
     this.events.emit('calendy', null);
+    this.events.emit('calendyWorld', null);
   }
 
   /** True when this workspace is SampConnect Network (a personal account, or the linked space). */

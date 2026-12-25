@@ -9,6 +9,7 @@ import { HealthAlertsCard, HealthProblems, useHealthAlerts } from './health-aler
 import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
 import { EngagementTab } from './engagement';
+import { CalendarTab } from './calendar-tab';
 import { SeasonsTab } from './seasons-tab';
 import * as React from 'react';
 import {
@@ -115,6 +116,7 @@ type Tab =
   | 'moderation'
   | 'content'
   | 'seasons'
+  | 'calendar'
   | 'email'
   | 'integrations'
   | 'partners'
@@ -173,6 +175,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'safety-audit', label: 'Safety audit log', needs: 'safety.review' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
+  { id: 'calendar', label: 'Global calendar', needs: 'content.manage' },
   { id: 'email', label: 'Email (SMTP)', needs: 'integrations.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
   { id: 'partners', label: 'Partner links', needs: 'integrations.manage' },
@@ -282,6 +285,7 @@ const GROUPS: {
       'social',
       'content',
       'seasons',
+      'calendar',
       'f-platform',
     ],
   },
@@ -638,6 +642,8 @@ export function PlatformConsole({
               <ContentPolicyTab me={me} online={online} />
             ) : current === 'seasons' ? (
               <SeasonsTab online={online} />
+            ) : current === 'calendar' ? (
+              <CalendarTab online={online} />
             ) : current === 'integrations' ? (
               <div className="flex flex-col gap-3">
                 <p className="text-meta text-text-muted">

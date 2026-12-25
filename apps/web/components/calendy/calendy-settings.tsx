@@ -1,16 +1,25 @@
 'use client';
 import * as React from 'react';
 import {
+  CALENDY_BACKDROPS,
+  CALENDY_LAYERS,
+  CALENDY_LOOKS,
+  CLOCK_STYLES,
   HOLIDAY_COUNTRIES,
   INDIA_REGIONS,
   MOVABLE_DATES_LAST_YEAR,
   SPECIAL_DAY_CATEGORIES,
   specialDayDef,
+  type CalendarOrgPolicy,
   type CalendyPrefs,
 } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent, Switch, TimeSelect, cn } from '@sampledge/ui';
-import type { Calendy } from '@/lib/calendy';
+import { Button, Dialog, DialogContent, Switch, TimeSelect, cn, useToast } from '@sampledge/ui';
+import { DEVICE_ZONE, type Calendy } from '@/lib/calendy';
+import { useWorldOptions, useWorldRequest } from '@/lib/world';
+import { TimeZoneSelect } from '../time-zone-select';
 import { selectClass } from '../workspace/work-ui';
+import { ReminderPicker } from './event-dialogs';
+import { CountriesField } from './publish';
 import { KindMark } from './views';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -76,15 +85,20 @@ export function CalendySettings({
   onClose,
   calendy,
   specialDays,
+  world,
 }: {
   open: boolean;
   onClose: () => void;
   calendy: Calendy;
   specialDays: boolean;
+  /** Shared events are on for this person. */
+  world: boolean;
 }) {
   const p = calendy.prefs;
   const set = (patch: Partial<CalendyPrefs>) => void calendy.actions.prefs(patch);
   const r = p.specialReminders;
+  const look = (patch: Partial<CalendyPrefs['look']>) => set({ look: { ...p.look, ...patch } });
+  const clock = (patch: Partial<CalendyPrefs['clock']>) => set({ clock: { ...p.clock, ...patch } });
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
@@ -92,9 +106,148 @@ export function CalendySettings({
         className="w-[min(640px,calc(100vw-2rem))]"
         data-testid="calendy-settings"
       >
+        <h3 className="text-title font-semibold text-text">Look</h3>
+        <div className="divide-y divide-border">
+          <div className="py-2.5">
+            <p className="mb-2 text-label text-text">Colours of the clock</p>
+            <div
+              className="flex flex-wrap gap-2.5"
+              role="radiogroup"
+              aria-label="Colours of the clock"
+            >
+              {CALENDY_LOOKS.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={p.look.theme === l.id}
+                  onClick={() => look({ theme: l.id })}
+                  className="flex flex-col items-center gap-1 text-meta text-text"
+                >
+                  <span
+                    className={cn(
+                      'h-10 w-[70px] rounded-lg transition-transform hover:scale-105',
+                      p.look.theme === l.id && 'ring-2 ring-text ring-offset-2 ring-offset-surface',
+                    )}
+                    style={{
+                      background: `linear-gradient(120deg, ${(l.colors ?? ['#1e3a8a', '#0ea5e9', '#f59e0b']).join(', ')})`,
+                    }}
+                  />
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Row title="Clock">
+            <select
+              aria-label="Clock"
+              value={p.clock.style}
+              onChange={(e) => clock({ style: e.target.value as typeof p.clock.style })}
+              className={cn(selectClass, 'h-9 w-auto')}
+            >
+              {CLOCK_STYLES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row title="Background of the calendar">
+            <select
+              aria-label="Background of the calendar"
+              value={p.look.backdrop}
+              onChange={(e) => look({ backdrop: e.target.value as typeof p.look.backdrop })}
+              className={cn(selectClass, 'h-9 w-auto capitalize')}
+            >
+              {CALENDY_BACKDROPS.map((b) => (
+                <option key={b} value={b}>
+                  {b[0]!.toUpperCase() + b.slice(1)}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row title="Compact" hint="More on the screen, with less space around it">
+            <Switch
+              label="Compact"
+              checked={p.look.compact}
+              onChange={(compact) => look({ compact })}
+            />
+          </Row>
+        </div>
+        <h3 className="mt-5 text-title font-semibold text-text">Time and dates</h3>
+        <div className="divide-y divide-border">
+          <Row title="Hours">
+            <select
+              aria-label="Hours"
+              value={p.clock.hours}
+              onChange={(e) => clock({ hours: e.target.value as typeof p.clock.hours })}
+              className={cn(selectClass, 'h-9 w-auto')}
+            >
+              <option value="auto">Like this device</option>
+              <option value="12">12 hours (AM/PM)</option>
+              <option value="24">24 hours</option>
+            </select>
+          </Row>
+          <Row title="Dates">
+            <select
+              aria-label="Dates"
+              value={p.look.dates}
+              onChange={(e) => look({ dates: e.target.value as typeof p.look.dates })}
+              className={cn(selectClass, 'h-9 w-auto')}
+            >
+              <option value="auto">Like this device</option>
+              <option value="dmy">Day, month, year</option>
+              <option value="mdy">Month, day, year</option>
+              <option value="ymd">Year, month, day</option>
+            </select>
+          </Row>
+          <Row
+            title="Follow this device’s time zone"
+            hint="Off: always show one time zone, also when you travel"
+          >
+            <Switch
+              label="Follow this device’s time zone"
+              checked={!p.fixedZone}
+              onChange={(on) => set({ fixedZone: on ? null : DEVICE_ZONE })}
+            />
+          </Row>
+          {p.fixedZone ? (
+            <div className="py-2">
+              <TimeZoneSelect value={p.fixedZone} onChange={(z) => set({ fixedZone: z })} />
+            </div>
+          ) : null}
+        </div>
+        <h3 className="mt-5 text-title font-semibold text-text">Reminders</h3>
+        <div className="divide-y divide-border">
+          <div className="py-2.5">
+            <ReminderPicker
+              label="New events start with"
+              allDay={false}
+              value={p.defaultReminders}
+              onChange={(defaultReminders) => set({ defaultReminders })}
+            />
+          </div>
+          <Row title="Email me my reminders too" hint="As well as in the app">
+            <Switch
+              label="Email me my reminders too"
+              checked={p.emailReminders}
+              onChange={(emailReminders) => set({ emailReminders })}
+            />
+          </Row>
+        </div>
+        {world ? (
+          <div className="py-2.5">
+            <CountriesField
+              label="Public events on my calendar from (none = the whole world)"
+              value={p.worldCountries}
+              onChange={(worldCountries) => set({ worldCountries })}
+            />
+          </div>
+        ) : null}
+        {world ? <OrgRules /> : null}
         {specialDays ? (
           <>
-            <h3 className="text-title font-semibold text-text">Festivals and special days</h3>
+            <h3 className="mt-5 text-title font-semibold text-text">Festivals and special days</h3>
             <p className="mb-1 mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-text-muted">
               <span className="flex items-center gap-1.5">
                 <KindMark kind="official" /> Official holiday
@@ -221,22 +374,38 @@ export function CalendySettings({
             </div>
           </>
         ) : null}
-        <h3 className="mt-5 text-title font-semibold text-text">The calendar</h3>
+        <h3 className="mt-5 text-title font-semibold text-text">Calendars shown</h3>
+        <p className="text-meta text-text-muted">
+          Switching one off only hides it. Nothing is deleted.
+        </p>
         <div className="divide-y divide-border">
-          <Row title="Show my work meetings" hint="From Calendar & Meetings">
-            <Switch
-              label="Show my work meetings"
-              checked={p.layers.meetings}
-              onChange={(on) => set({ layers: { ...p.layers, meetings: on } })}
-            />
-          </Row>
-          <Row title="Show birthdays" hint="Of people who share theirs with you">
-            <Switch
-              label="Show birthdays"
-              checked={p.layers.birthdays}
-              onChange={(on) => set({ layers: { ...p.layers, birthdays: on } })}
-            />
-          </Row>
+          {CALENDY_LAYERS.filter(
+            (l) => world || ['personal', 'meetings', 'birthdays'].includes(l.id),
+          ).map((l) => {
+            const id = l.id as keyof typeof p.layers;
+            return (
+              <Row
+                key={id}
+                title={
+                  <>
+                    <span
+                      aria-hidden
+                      className="size-3 rounded-full"
+                      style={{ background: l.color }}
+                    />
+                    {l.label}
+                  </>
+                }
+                hint={l.hint}
+              >
+                <Switch
+                  label={l.label}
+                  checked={p.layers[id]}
+                  onChange={(on) => set({ layers: { ...p.layers, [id]: on } })}
+                />
+              </Row>
+            );
+          })}
           <Row title="Week starts on">
             <select
               aria-label="Week starts on"
@@ -269,5 +438,79 @@ export function CalendySettings({
         </p>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Who may publish in this organization (Super Admins; docs/global-calendar.md). */
+function OrgRules() {
+  const options = useWorldOptions(true);
+  const request = useWorldRequest();
+  const { toast } = useToast();
+  const [policy, setPolicy] = React.useState<CalendarOrgPolicy | null>(null);
+  if (!options.data?.canSetPolicy) return null;
+  const now = policy ?? options.data.policy;
+  const save = async (patch: Partial<CalendarOrgPolicy>) => {
+    const next = { ...now, ...patch };
+    setPolicy(next);
+    try {
+      await request('PUT', '/policy', next);
+      toast({ title: 'Saved for your organization', tone: 'success' });
+    } catch (e) {
+      setPolicy(null);
+      toast({ title: (e as Error).message, tone: 'danger' });
+    }
+  };
+  const rows = [
+    {
+      key: 'organization',
+      title: 'Events for the whole organization',
+      choices: [
+        ['admins', 'Admins'],
+        ['everyone', 'Everyone'],
+      ],
+    },
+    {
+      key: 'teams',
+      title: 'Events for a team or department',
+      choices: [
+        ['admins', 'Admins'],
+        ['members', 'Its members too'],
+      ],
+    },
+    {
+      key: 'public',
+      title: 'Public events, outside the organization',
+      choices: [
+        ['nobody', 'Nobody'],
+        ['admins', 'Admins'],
+        ['everyone', 'Everyone'],
+      ],
+    },
+  ] as const;
+  return (
+    <>
+      <h3 className="mt-5 text-title font-semibold text-text">Who may publish here</h3>
+      <p className="text-meta text-text-muted">
+        For {options.data.organizationName ?? 'your organization'}. Only Super Admins see this.
+      </p>
+      <div className="divide-y divide-border" data-testid="calendy-org-rules">
+        {rows.map((r) => (
+          <Row key={r.key} title={r.title}>
+            <select
+              aria-label={r.title}
+              value={now[r.key]}
+              onChange={(e) => void save({ [r.key]: e.target.value })}
+              className={cn(selectClass, 'h-9 w-auto')}
+            >
+              {r.choices.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Row>
+        ))}
+      </div>
+    </>
   );
 }

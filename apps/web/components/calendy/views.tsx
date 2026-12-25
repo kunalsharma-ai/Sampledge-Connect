@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { BellRing, MapPin, Repeat, Video } from 'lucide-react';
+import { BellRing, CheckCircle2, MapPin, Repeat, Video } from 'lucide-react';
 import {
   SPECIAL_DAY_KIND_LABELS,
   addDaysYmd,
@@ -8,11 +8,12 @@ import {
   calendyMonthDays,
   calendySlots,
   daysBetweenYmd,
+  zoneClock,
   type CalendyItem,
   type CalendyPrefs,
 } from '@sampledge/contracts';
 import { StateView, cn } from '@sampledge/ui';
-import { DEVICE_ZONE, clockText, dayText, useNow } from '@/lib/calendy';
+import { calendarFormat, clockText, dayText, useNow } from '@/lib/calendy';
 
 /** The calendar's pictures: month grid, day and week timelines, and the upcoming list. */
 export interface ViewProps {
@@ -24,30 +25,92 @@ export interface ViewProps {
   /** Start something new on a day (and time). */
   onAdd: (date: string, time?: string) => void;
   onDay: (date: string) => void;
+  /** Dropped on another day (and time); absent where nothing can be moved. */
+  onMove?: (i: CalendyItem, date: string, time?: string) => void;
+  me: string;
 }
 
+/** Only what is yours to change can be dragged. */
+export const canMove = (i: CalendyItem, me: string) =>
+  (i.kind === 'event' && i.event!.ownerId === me) ||
+  (i.kind === 'world' && i.world!.canEdit && !i.cancelled);
+let dragged: { item: CalendyItem; grab: number } | null = null;
+/** The entry being dragged, and where a day takes it. */
+function dropOn(onDrop: (i: CalendyItem, e: React.DragEvent<HTMLElement>, grab: number) => void) {
+  const mark = (e: React.DragEvent<HTMLElement>, on: boolean) => {
+    if (on) e.currentTarget.dataset.drop = '';
+    else delete e.currentTarget.dataset.drop;
+  };
+  return {
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      if (!dragged) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move' as const;
+      mark(e, true);
+    },
+    onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) mark(e, false);
+    },
+    onDrop: (e: React.DragEvent<HTMLElement>) => {
+      mark(e, false);
+      const d = dragged;
+      dragged = null;
+      if (!d) return;
+      e.preventDefault();
+      onDrop(d.item, e, d.grab);
+    },
+  };
+}
+const dragFrom = (item: CalendyItem, on: boolean) =>
+  on
+    ? {
+        draggable: true,
+        onDragStart: (e: React.DragEvent<HTMLElement>) => {
+          dragged = { item, grab: e.clientY - e.currentTarget.getBoundingClientRect().top };
+          e.dataTransfer.effectAllowed = 'move' as const;
+          e.dataTransfer.setData('text/plain', item.title);
+        },
+        onDragEnd: () => {
+          dragged = null;
+        },
+      }
+    : {};
+
+/** Where it is, whichever kind of event. */
+export const placeOf = (i: CalendyItem) => i.event?.location || i.world?.location || '';
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 export const isWeekend = (date: string, p: CalendyPrefs) => p.weekendDays.includes(weekday(date));
 const tint = (color: string, pct: number) => `color-mix(in oklab, ${color} ${pct}%, transparent)`;
+const itemState = (i: CalendyItem) =>
+  `${i.asked ? ', invitation' : ''}${i.declined ? ', declined' : ''}${i.cancelled ? ', cancelled' : ''}${i.done ? ', done' : ''}`;
 export const itemLabel = (i: CalendyItem) =>
-  `${i.time ? `${clockText(i.time)} ` : ''}${i.title}${i.asked ? ', invitation' : ''}${i.declined ? ', declined' : ''}`;
+  `${i.time ? `${clockText(i.time)} ` : ''}${i.title}${itemState(i)}`;
 
-export function Chip({ i, onOpen }: { i: CalendyItem; onOpen: (i: CalendyItem) => void }) {
+export function Chip({
+  i,
+  onOpen,
+  movable = false,
+}: {
+  i: CalendyItem;
+  onOpen: (i: CalendyItem) => void;
+  movable?: boolean;
+}) {
   const special = i.kind === 'special';
   return (
     <button
       type="button"
+      {...dragFrom(i, movable)}
       onClick={(e) => {
         e.stopPropagation();
         onOpen(i);
       }}
       title={special ? `${i.title} · ${SPECIAL_DAY_KIND_LABELS[i.special!.kind]}` : itemLabel(i)}
-      aria-label={itemLabel(i)}
       data-testid={`calendy-${i.kind}`}
       className={cn(
-        'flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-[3px] text-left text-[11px] leading-4 text-text hover:brightness-110',
-        i.declined && 'line-through opacity-50',
+        'flex min-h-6 w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-[3px] text-left text-[11px] leading-4 text-text hover:brightness-110',
+        (i.declined || i.cancelled || i.done) && 'line-through opacity-55',
         i.asked && 'border border-dashed',
+        movable && 'cursor-grab active:cursor-grabbing',
       )}
       style={{
         background: tint(i.color, special ? 14 : 22),
@@ -55,19 +118,21 @@ export function Chip({ i, onOpen }: { i: CalendyItem; onOpen: (i: CalendyItem) =
         boxShadow: special ? undefined : `inset 3px 0 0 ${i.color}`,
       }}
     >
-      {special || i.allDay ? (
+      {i.done ? <CheckCircle2 className="size-3 shrink-0 text-success" aria-hidden /> : null}
+      {special || i.allDay || i.kind === 'world' ? (
         <span aria-hidden className={special && i.special!.major ? 'cy-special-emoji' : undefined}>
           {i.emoji}
         </span>
       ) : null}
       {i.time ? (
-        <span className="hidden shrink-0 tabular-nums text-text-muted 2xl:inline">
+        <span className="sr-only shrink-0 tabular-nums text-text-muted 2xl:not-sr-only">
           {clockText(i.time)}
         </span>
       ) : null}
       <span className={cn('truncate', (!special || i.special!.major) && 'font-medium')}>
         {i.title}
       </span>
+      <span className="sr-only">{itemState(i)}</span>
     </button>
   );
 }
@@ -104,7 +169,17 @@ function DayNumber({ date, today, holiday }: { date: string; today: string; holi
   );
 }
 
-export function MonthView({ date, today, prefs, byDay, onOpen, onAdd, onDay }: ViewProps) {
+export function MonthView({
+  date,
+  today,
+  prefs,
+  byDay,
+  onOpen,
+  onAdd,
+  onDay,
+  onMove,
+  me,
+}: ViewProps) {
   const days = calendyMonthDays(date, prefs.weekStart);
   const month = date.slice(0, 7);
   const box = React.useRef<HTMLDivElement>(null);
@@ -113,12 +188,13 @@ export function MonthView({ date, today, prefs, byDay, onOpen, onAdd, onDay }: V
   React.useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const measure = () => setFit(Math.max(1, Math.floor((el.clientHeight / 6 - 38) / 25)));
+    const measure = () =>
+      setFit(Math.max(1, Math.floor((el.clientHeight / 6 - 38) / (prefs.look.compact ? 25 : 27))));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [prefs.look.compact]);
   return (
     <div className="flex h-full min-h-[520px] flex-col" data-testid="calendy-month">
       <div className="grid shrink-0 grid-cols-7 border-b border-border">
@@ -146,6 +222,7 @@ export function MonthView({ date, today, prefs, byDay, onOpen, onAdd, onDay }: V
               key={d}
               onClick={() => onAdd(d)}
               data-date={d}
+              {...(onMove ? dropOn((i) => onMove(i, d)) : {})}
               data-weekend={isWeekend(d, prefs) ? '' : undefined}
               className={cn(
                 'cy-cell min-w-0 cursor-pointer overflow-hidden border-b border-r border-border p-1',
@@ -175,9 +252,14 @@ export function MonthView({ date, today, prefs, byDay, onOpen, onAdd, onDay }: V
                 </span>
               </div>
               {/* On a narrow screen the day shows dots; tapping it opens the day. */}
-              <div className="mt-0.5 hidden flex-col gap-[3px] sm:flex">
+              <div
+                className={cn(
+                  'mt-0.5 hidden flex-col sm:flex',
+                  prefs.look.compact ? 'gap-px' : 'gap-[3px]',
+                )}
+              >
                 {shown.map((i) => (
-                  <Chip key={i.key} i={i} onOpen={onOpen} />
+                  <Chip key={i.key} i={i} onOpen={onOpen} movable={!!onMove && canMove(i, me)} />
                 ))}
                 {more > 0 ? (
                   <button
@@ -186,7 +268,7 @@ export function MonthView({ date, today, prefs, byDay, onOpen, onAdd, onDay }: V
                       e.stopPropagation();
                       onDay(d);
                     }}
-                    className="px-1.5 text-left text-[11px] font-medium leading-4 text-text-muted hover:text-text"
+                    className="min-h-6 px-1.5 text-left text-[11px] font-medium leading-4 text-text-muted hover:text-text"
                   >
                     {more} more
                   </button>
@@ -209,7 +291,8 @@ export function MonthView({ date, today, prefs, byDay, onOpen, onAdd, onDay }: V
   );
 }
 
-const HOUR_PX = 52;
+const NORMAL_HOUR = 52;
+const COMPACT_HOUR = 38;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const hm = (m: number) =>
   `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -223,10 +306,14 @@ export function TimelineView({
   onOpen,
   onAdd,
   onDay,
+  onMove,
+  me,
 }: Omit<ViewProps, 'date'> & { days: string[] }) {
   const now = useNow();
+  const HOUR_PX = prefs.look.compact ? COMPACT_HOUR : NORMAL_HOUR;
   const scroll = React.useRef<HTMLDivElement>(null);
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const here = zoneClock(now, calendarFormat.zone, '24');
+  const nowMin = here.h24 * 60 + here.m;
   const key = days[0];
   React.useEffect(() => {
     // Open on the working day (or just before now), not at midnight.
@@ -255,8 +342,9 @@ export function TimelineView({
             return (
               <div
                 key={d}
+                {...(onMove ? dropOn((i) => onMove(i, d)) : {})}
                 className={cn(
-                  'min-w-0 border-l border-border p-1',
+                  'cy-drop min-w-0 border-l border-border p-1',
                   isWeekend(d, prefs) && 'cy-weekend',
                 )}
               >
@@ -264,12 +352,11 @@ export function TimelineView({
                   type="button"
                   onClick={() => onDay(d)}
                   className="mb-1 flex w-full items-center justify-center gap-1.5 rounded-md hover:bg-surface-raised"
-                  aria-label={dayText(d, { dateStyle: 'full' })}
                 >
                   <span
                     className={cn(
                       'text-overline uppercase',
-                      isWeekend(d, prefs) ? 'font-bold text-accent' : 'text-text-subtle',
+                      isWeekend(d, prefs) ? 'font-bold text-text' : 'text-text-subtle',
                     )}
                   >
                     {dayText(d, { weekday: 'short' })}
@@ -279,10 +366,11 @@ export function TimelineView({
                     today={today}
                     holiday={all.some((i) => i.special?.kind === 'official')}
                   />
+                  <span className="sr-only">{dayText(d, { month: 'long', year: 'numeric' })}</span>
                 </button>
                 <div className="flex max-h-28 flex-col gap-[3px] overflow-y-auto">
                   {all.map((i) => (
-                    <Chip key={i.key} i={i} onOpen={onOpen} />
+                    <Chip key={i.key} i={i} onOpen={onOpen} movable={!!onMove && canMove(i, me)} />
                   ))}
                 </div>
               </div>
@@ -305,34 +393,44 @@ export function TimelineView({
             <div
               key={d}
               className={cn(
-                'relative min-w-0 cursor-pointer border-l border-border',
+                'cy-drop relative min-w-0 cursor-pointer border-l border-border',
                 isWeekend(d, prefs) && 'cy-weekend',
               )}
               style={{
                 backgroundImage: `repeating-linear-gradient(to bottom, var(--sc-color-border) 0 1px, transparent 1px ${HOUR_PX}px)`,
               }}
+              {...(onMove
+                ? dropOn((i, e, grab) => {
+                    const box = e.currentTarget.getBoundingClientRect();
+                    const y = e.clientY - box.top - (i.allDay ? 0 : grab);
+                    // To the nearest quarter of an hour.
+                    const m = Math.round((y / HOUR_PX) * 4) * 15;
+                    onMove(i, d, hm(Math.max(0, Math.min(1425, m))));
+                  })
+                : {})}
               onClick={(e) => {
                 const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
                 onAdd(d, hm(Math.max(0, Math.min(47, Math.floor(y / (HOUR_PX / 2)))) * 30));
               }}
             >
-              {calendySlots(byDay.get(d) ?? [], d, DEVICE_ZONE).map((s) => {
+              {calendySlots(byDay.get(d) ?? [], d, calendarFormat.zone).map((s) => {
                 const { item: i } = s;
                 const tall = s.bottom - s.top >= 45;
                 return (
                   <button
                     key={i.key}
                     type="button"
+                    {...dragFrom(i, !!onMove && canMove(i, me))}
                     onClick={(e) => {
                       e.stopPropagation();
                       onOpen(i);
                     }}
-                    aria-label={itemLabel(i)}
+                    title={itemLabel(i)}
                     data-testid={`calendy-${i.kind}`}
                     className={cn(
                       'absolute overflow-hidden rounded-lg border bg-surface text-left text-[11px] leading-4 text-text shadow-sm transition-shadow hover:z-10 hover:shadow-md',
                       i.asked && 'border-dashed',
-                      i.declined && 'line-through opacity-50',
+                      (i.declined || i.cancelled || i.done) && 'line-through opacity-55',
                     )}
                     style={{
                       top: (s.top / 60) * HOUR_PX + 1,
@@ -350,15 +448,18 @@ export function TimelineView({
                       }}
                     >
                       <span className="truncate font-semibold">
-                        {s.lanes > 2 ? '' : `${i.emoji} `}
+                        {s.lanes > 2 ? null : <span aria-hidden>{i.emoji} </span>}
                         {i.title}
                       </span>
                       {tall ? (
                         <span className="truncate text-text-muted">
                           {clockText(i.time!)}
-                          {i.event?.location ? ` · ${i.event.location}` : ''}
+                          {placeOf(i) ? ` · ${placeOf(i)}` : ''}
                         </span>
-                      ) : null}
+                      ) : (
+                        <span className="sr-only">{clockText(i.time!)}</span>
+                      )}
+                      <span className="sr-only">{itemState(i)}</span>
                     </span>
                   </button>
                 );
@@ -408,7 +509,7 @@ export function UpcomingView({
     const d = addDaysYmd(from, n);
     const items = (byDay.get(d) ?? [])
       .filter((i) => i.date === d || d === from)
-      .filter((i) => i.end > now && !i.declined)
+      .filter((i) => i.end > now && !i.declined && !i.done && !(compact && i.cancelled))
       .slice(0, left);
     left -= items.length;
     if (items.length) groups.push({ d, items });
@@ -464,19 +565,32 @@ export function UpcomingView({
                       ) : (
                         <>
                           <span className="shrink-0">{i.time ? clockText(i.time) : 'All day'}</span>
-                          {i.event?.location ? (
+                          {placeOf(i) ? (
                             <span className="flex min-w-0 items-center gap-1">
                               <MapPin className="size-3 shrink-0" />
-                              <span className="truncate">{i.event.location}</span>
+                              <span className="truncate">{placeOf(i)}</span>
                             </span>
                           ) : null}
-                          {i.event?.link || i.meetingId ? <Video className="size-3" /> : null}
-                          {i.event?.repeat ? <Repeat className="size-3" /> : null}
+                          {i.event?.link || i.world?.link || i.meetingId ? (
+                            <Video className="size-3" />
+                          ) : null}
+                          {i.event?.repeat || i.world?.repeat ? (
+                            <Repeat className="size-3" />
+                          ) : null}
                           {i.event?.reminders.length ? <BellRing className="size-3" /> : null}
                         </>
                       )}
                     </span>
                   </span>
+                  {i.cancelled ? (
+                    <span className="rounded-full bg-danger/10 px-2 py-0.5 text-meta text-danger">
+                      Cancelled
+                    </span>
+                  ) : i.world?.mine.answer === 'going' ? (
+                    <span className="rounded-full bg-success/10 px-2 py-0.5 text-meta text-success">
+                      Going
+                    </span>
+                  ) : null}
                   {i.asked ? (
                     <span className="rounded-full bg-accent-soft px-2 py-0.5 text-meta text-text">
                       Invitation
@@ -491,5 +605,3 @@ export function UpcomingView({
     </div>
   );
 }
-
-export const todayYmd = (now: Date) => calendyDate(now, DEVICE_ZONE);

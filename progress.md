@@ -1,3 +1,15 @@
+# Progress: Global events, clock and world clock in My Calendar (branch claude/project-thread-tc2hwq)
+
+Done: shared events (public, organization, department, team, chosen people) as one record each,
+publishing, Worldwide tab, holidays by country, answers, comments, follows, live chat cards, public
+page /e/<id>, eight views, drag to move, six clock styles, world clock, files, Console and
+organization rules; web and phone. Migration 154. Docs: global-calendar.md.
+Tests: api/test/global-calendar.test.ts, contracts world-events and world-clock, e2e a11y.
+Decisions: built into My Calendar, not a new section; members' public events wait for approval in the
+console; private events live in their own collection and can't be published.
+Pending: check on real phones and the installed desktop app. The phone's web preview build needs a
+fix of its own (expo-system-ui with react-native-web 0.22, already so on main).
+
 # Progress: Full Console Admin control (branch claude/project-thread-vrp18a)
 
 Done: on top of #400 and #401: organization lifecycle (terminate, lockdown), users and any role from the

@@ -260,6 +260,20 @@ import { KnowledgeSharingService } from './knowledge/knowledge-sharing.service.j
 import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
 import { CalendyService } from './calendy/calendy.service.js';
 import { SeasonsService } from './calendy/seasons.service.js';
+import {
+  GlobalCalendarAdminController,
+  CalendarFilesController,
+  PublicWorldEventController,
+  WorldEventsController,
+} from './calendy/world-events.controller.js';
+import { CalendarFilesService } from './calendy/calendar-files.service.js';
+import { CalendarMail } from './calendy/calendar-mail.js';
+import { CalendarPolicyService } from './calendy/calendar-policy.service.js';
+import { HolidaysService } from './calendy/holidays.service.js';
+import { WorldEventsService } from './calendy/world-events.service.js';
+import { WorldJobs } from './calendy/world-jobs.service.js';
+import { WorldModerationService } from './calendy/world-moderation.service.js';
+import { WorldNotices } from './calendy/world-notices.service.js';
 import { VaultController } from './vault/vault.controller.js';
 import { VaultService } from './vault/vault.service.js';
 import { VaultJobs } from './vault/vault.jobs.js';
@@ -528,6 +542,10 @@ export class AppModule {
         KnowledgeController,
         CalendyController,
         SeasonsAdminController,
+        PublicWorldEventController,
+        WorldEventsController,
+        CalendarFilesController,
+        GlobalCalendarAdminController,
         VaultController,
         SocialSphereController,
         SocialPublishingController,
@@ -726,6 +744,14 @@ export class AppModule {
         KnowledgeExportService,
         CalendyService,
         SeasonsService,
+        CalendarFilesService,
+        CalendarMail,
+        CalendarPolicyService,
+        HolidaysService,
+        WorldEventsService,
+        WorldJobs,
+        WorldModerationService,
+        WorldNotices,
         VaultService,
         VaultJobs,
         SocialSphereService,

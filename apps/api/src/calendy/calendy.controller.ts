@@ -67,6 +67,12 @@ export class CalendyController {
     return this.calendy.skip(ctx, id, body);
   }
 
+  /** Tick off one day of an event. */
+  @Put('events/:id/done')
+  done(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.calendy.done(ctx, id, body);
+  }
+
   @Put('events/:id/rsvp')
   rsvp(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.calendy.rsvp(ctx, id, body);

@@ -84,6 +84,10 @@ export const ROUTE_RULES: RouteRule[] = [
   // My Calendar (docs/my-calendy.md): making and changing events; deleting is never refused.
   P('POST', '/v1/calendy/events', 'calendar.personal'),
   P('PATCH', '/v1/calendy/events/:id', 'calendar.personal'),
+  P('POST', '/v1/calendy/world/events', 'calendar.publish'),
+  P('PATCH', '/v1/calendy/world/events/:id', 'calendar.publish'),
+  P('POST', '/v1/calendy/world/events/:id/comments', 'calendar.world'),
+  P('PUT', '/v1/calendy/world/events/:id/me', 'calendar.world'),
   P('POST', '/v1/games/solo', (req) =>
     brainGame(String(req.body?.game ?? '')) ? 'brain.arena' : 'games.hub',
   ),
