@@ -156,6 +156,8 @@ export const PLAN_LOCKED_EVENT = 'sc:plan-locked';
 export const MAINTENANCE_EVENT = 'sc:maintenance';
 /** Asks the workspace to open a section (e.g. Manage storage from Settings). */
 export const OPEN_MODULE_EVENT = 'sc:open-module';
+/** Asks the workspace to open an event in My Calendar (its id). */
+export const OPEN_CALENDAR_EVENT = 'sc:open-calendar-event';
 
 export async function postCaptionClip(path: string, clip: Blob, token?: string | null) {
   let res: Response;

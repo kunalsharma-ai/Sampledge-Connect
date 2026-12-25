@@ -194,7 +194,7 @@ function PublishForm({
   const [videoCall, setVideoCall] = React.useState(false);
   const [kind, setKind] = React.useState<WorldAudience>(
     e?.audience.kind ??
-      (['public', 'organization', 'groups', 'people'] as const).find((k) => allowed[k])!,
+      (['organization', 'groups', 'public', 'people'] as const).find((k) => allowed[k])!,
   );
   const [groupIds, setGroupIds] = React.useState(e?.audience.groupIds ?? []);
   const [departments, setDepartments] = React.useState(e?.audience.departments ?? []);

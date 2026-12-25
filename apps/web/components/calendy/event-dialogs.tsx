@@ -87,6 +87,8 @@ export interface EditorStart {
   date: string;
   time?: string;
   type?: CalendyType;
+  title?: string;
+  allDay?: boolean;
   /** Edit this event… */
   event?: CalendyEvent;
   /** …or only this day of it (the day is taken out and saved as its own event). */
@@ -179,10 +181,10 @@ function EditorForm({
   /** Changing the saved event itself, not one day of it or a copy. */
   const same = !!e && !start.only && !start.copy;
   const first = start.only ?? e?.date ?? start.date;
-  const [title, setTitle] = React.useState(e?.title ?? '');
+  const [title, setTitle] = React.useState(e?.title ?? start.title ?? '');
   const [type, setType] = React.useState<CalendyType>(e?.type ?? start.type ?? 'personal');
   const [color, setColor] = React.useState<string | null>(e?.color ?? null);
-  const [allDay, setAllDay] = React.useState(e?.allDay ?? false);
+  const [allDay, setAllDay] = React.useState(e?.allDay ?? start.allDay ?? false);
   const [date, setDate] = React.useState(first);
   const [until, setUntil] = React.useState(addDaysYmd(first, (e?.days ?? 1) - 1));
   const [time, setTime] = React.useState(e?.time ?? start.time ?? '09:00');

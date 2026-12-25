@@ -17,7 +17,7 @@ import {
   type UpdateCalendyPrefs,
 } from '@sampledge/contracts';
 import type { PendingAction } from '@sampledge/offline';
-import { apiRequest } from './api';
+import { OPEN_CALENDAR_EVENT, apiRequest } from './api';
 import { toApiUrl } from './config';
 import { useAuth } from './auth';
 import { useEngine } from './engine';
@@ -251,3 +251,7 @@ export function saveBlob(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
+
+/** Open an event in My Calendar from anywhere in the app (a chat, a link). */
+export const openCalendarEvent = (eventId: string) =>
+  window.dispatchEvent(new CustomEvent(OPEN_CALENDAR_EVENT, { detail: eventId }));

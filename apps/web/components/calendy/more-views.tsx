@@ -397,6 +397,11 @@ export function ScheduleView({
   );
 }
 
+/** The day it is on next, on the reader's calendar. */
+const nextDay = (e: CalendyEvent | WorldEvent, now: Date) => {
+  const next = nextWorldOccurrence(e, now);
+  return next ? (e.allDay ? next.date : calendyDate(next.start, calendarFormat.zone)) : null;
+};
 type Row =
   | { id: string; kind: 'mine'; e: CalendyEvent; next: string | null }
   | { id: string; kind: 'world'; e: WorldEvent; next: string | null };
@@ -449,7 +454,7 @@ export function ListView({
           id: e.eventId,
           kind: 'mine' as const,
           e,
-          next: nextWorldOccurrence(e, at)?.date ?? null,
+          next: nextDay(e, at),
         })),
       ...world
         .filter((e) =>
@@ -461,7 +466,7 @@ export function ListView({
             e.organizer.name,
           ),
         )
-        .map((e) => ({ id: e.eventId, kind: 'world' as const, e, next: e.nextDate })),
+        .map((e) => ({ id: e.eventId, kind: 'world' as const, e, next: nextDay(e, at) })),
     ];
     const of: Record<Shelf, Row[]> = { coming: [], past: [], archived: [] };
     for (const r of all)

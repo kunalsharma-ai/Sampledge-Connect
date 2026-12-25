@@ -245,7 +245,7 @@ import { UpgradePrompt, useMyEntitlements } from '../plans/usage';
 import { useComplianceMe } from '@/lib/compliance';
 import { NotifyLevelMenu } from './notify-level-menu';
 import { StorageFullDialog, StorageScreen } from './storage-screen';
-import { OPEN_MODULE_EVENT } from '@/lib/api';
+import { OPEN_CALENDAR_EVENT, OPEN_MODULE_EVENT } from '@/lib/api';
 import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
 import { useAppIconFavicon } from './appearance/icon-section';
 import { useAppBadge, useDesktopShell } from './appearance/desktop-app';
@@ -1080,6 +1080,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     date: string | null;
   } | null>(null);
   const clearCalendyFocus = React.useCallback(() => setCalendyFocus(null), []);
+  useOnScreenEvent<string>(OPEN_CALENDAR_EVENT, (eventId) => {
+    setCalendyFocus({ eventId, date: null });
+    setModule('my-calendy');
+  });
   const openBirthday = (userId: string) => {
     setCelebrationTab('overview');
     setCelebrationFocus(userId);
@@ -2544,6 +2548,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         ) : module === 'my-calendy' ? (
                           <CalendyScreen
                             directory={directory}
+                            conversations={conversations ?? []}
                             network={network}
                             focus={calendyFocus}
                             onFocusHandled={clearCalendyFocus}

@@ -28,6 +28,7 @@ import {
 import {
   WORLD_REACTIONS,
   calendyDate,
+  canonicalTimeZone,
   calendyReminderLabel,
   describeCalendyRepeat,
   eventCountdown,
@@ -105,7 +106,7 @@ export function WorldEventDialog({
     <Dialog open={!!id} onOpenChange={(o) => !o && onClose()}>
       {id ? (
         <DialogContent
-          title={e?.title ?? 'Event'}
+          title="Event"
           className="w-[min(720px,calc(100vw-1.5rem))]"
           data-testid="world-event"
         >
@@ -416,7 +417,7 @@ function Body({
           </Fact>
         ) : null}
         {e.repeat ? <Fact icon={Repeat}>{describeCalendyRepeat(e.repeat, e.date)}</Fact> : null}
-        {!e.allDay && e.timeZone !== calendarFormat.zone ? (
+        {!e.allDay && canonicalTimeZone(e.timeZone) !== canonicalTimeZone(calendarFormat.zone) ? (
           <Fact icon={HelpCircle}>
             {clockText(e.time!)} in {timeZoneName(e.timeZone)}
           </Fact>

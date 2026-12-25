@@ -361,6 +361,12 @@ html[data-motion='reduced'] :is(.cy-orb, .cy-star, .cy-today::after, .cy-special
   background: #f87171;
   animation: ck-blink 1.2s ease-in-out infinite alternate;
 }
+/* The front page of "What's Happening Worldwide?". */
+.ev-world {
+  background:
+    radial-gradient(70% 120% at 100% 0%, #0e7490, transparent 70%),
+    radial-gradient(60% 120% at 0% 100%, #047857, transparent 70%), #0b2545;
+}
 .ev-globe {
   animation: ev-spin 60s linear infinite;
   transform-origin: center;
