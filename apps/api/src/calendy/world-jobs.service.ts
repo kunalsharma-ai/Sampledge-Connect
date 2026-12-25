@@ -20,7 +20,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { runJob } from '../health/jobs.js';
 import { REDIS } from '../redis/redis.module.js';
 import { CalendarFilesService } from './calendar-files.service.js';
-import { CalendarMail } from './calendar-mail.js';
+import { CalendarMail, calendarPath } from './calendar-mail.js';
 import { CalendyService } from './calendy.service.js';
 import { WorldEventsService } from './world-events.service.js';
 import { WorldNotices } from './world-notices.service.js';
@@ -179,7 +179,7 @@ export class WorldJobs implements OnModuleInit, OnModuleDestroy {
       allDay: e.allDay,
       place: e.location,
       link: e.link,
-      path: `/e/${e._id}`,
+      path: calendarPath(e._id, due.date),
     });
     return 1;
   }

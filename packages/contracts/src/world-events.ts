@@ -273,6 +273,8 @@ export interface WorldEvent extends CalendySchedule {
     /** Someone invited me and I haven't answered. */
     invitedBy: string | null;
   };
+  /** I am the organizer. */
+  own: boolean;
   canEdit: boolean;
   /** The next (or current) day it is on; null when it is over. */
   nextDate: string | null;
@@ -431,6 +433,40 @@ export const WorldModerateSchema = z
   })
   .strict();
 export type WorldModerate = z.input<typeof WorldModerateSchema>;
+
+/** Shared events with my changes that still wait on this device already in them. */
+export function overlayWorld(
+  events: WorldEvent[],
+  pending: { method: string; path: string; body?: unknown }[],
+): WorldEvent[] {
+  for (const p of pending) {
+    const id = /^\/v1\/calendy\/world\/events\/([^/]+)\/me$/.exec(p.path)?.[1];
+    if (!id) continue;
+    const b = (p.body ?? {}) as WorldMineInput;
+    events = events.map((e) => {
+      if (e.eventId !== id) return e;
+      const counts = { ...e.counts, reactions: { ...e.counts.reactions } };
+      const was = e.mine;
+      if (b.answer !== undefined && b.answer !== was.answer) {
+        for (const [a, n] of [
+          [was.answer, -1],
+          [b.answer, 1],
+        ] as const)
+          if (a === 'going' || a === 'interested') counts[a] = Math.max(0, counts[a] + n);
+      }
+      if (b.reaction !== undefined && b.reaction !== was.reaction) {
+        for (const [r, n] of [
+          [was.reaction, -1],
+          [b.reaction, 1],
+        ] as const)
+          if (r) counts.reactions[r] = Math.max(0, (counts.reactions[r] ?? 0) + n);
+      }
+      const known = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined));
+      return { ...e, counts, mine: { ...was, ...known } };
+    });
+  }
+  return events;
+}
 
 // ── Countries and regions ──
 

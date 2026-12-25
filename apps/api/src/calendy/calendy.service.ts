@@ -50,7 +50,7 @@ import { NotificationsService, toNotification } from '../notifications/notificat
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { CalendarFilesService } from './calendar-files.service.js';
-import { CalendarMail } from './calendar-mail.js';
+import { CalendarMail, calendarPath } from './calendar-mail.js';
 import { SeasonsService } from './seasons.service.js';
 import { MAX_TIME_MS, allTerms } from '../search/terms.js';
 
@@ -736,7 +736,7 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
         allDay: e.allDay,
         place: e.location,
         link: e.link,
-        path: `/app?event=${e._id}`,
+        path: calendarPath(e._id, due.date),
       });
       sent++;
     }

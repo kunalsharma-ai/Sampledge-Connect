@@ -292,7 +292,7 @@ const TEMPLATES: Template[] = [
           allDay: false,
           place: 'Main hall',
           link: null,
-          path: '/e/example',
+          path: '/app',
         },
       });
     },

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { notificationLink } from '@sampledge/contracts';
 import type { CalendyPrefsDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { AccountMailService } from '../mail/account-mail.service.js';
@@ -17,6 +18,10 @@ export interface ReminderMail {
   /** Where in the app it opens. */
   path: string;
 }
+
+/** The event on its day, in the app: the same link a notification opens. */
+export const calendarPath = (calendarEventId: string, calendarDate: string) =>
+  notificationLink({ type: 'calendy', kind: 'calendar_reminder', calendarEventId, calendarDate });
 
 export function calendarReminderMail(p: {
   to: { name: string; email: string };

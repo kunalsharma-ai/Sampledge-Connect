@@ -19,6 +19,118 @@ export function forwardSource(c: Conversation, me: string, dir: Map<string, Dire
   return c.name ? `#${c.name}` : null;
 }
 
+/** Up to ten of your conversations you may write in, found by name. */
+export function ConversationPicker({
+  conversations,
+  me,
+  directory,
+  picked,
+  onChange,
+}: {
+  conversations: Conversation[];
+  me: string;
+  directory: Map<string, DirectoryEntry>;
+  picked: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const [q, setQ] = React.useState('');
+  const isModerator = (c: Conversation) => c.myRole === 'owner' || c.myRole === 'moderator';
+  const candidates = conversations
+    .filter(
+      (c) =>
+        c.myRole !== null && !c.archivedAt && (c.postingPolicy !== 'moderators' || isModerator(c)),
+    )
+    .map((c) => ({ c, title: conversationTitle(c, me, directory) }))
+    .filter(({ title }) => title.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => (b.c.lastMessageAt ?? '').localeCompare(a.c.lastMessageAt ?? ''))
+    // Your Personal Space first: saving something for yourself is the most common forward.
+    .sort((a, b) => Number(b.c.kind === 'personal') - Number(a.c.kind === 'personal'));
+  const full = picked.length >= MAX_FORWARD_TARGETS;
+  const toggle = (id: string) =>
+    onChange(
+      picked.includes(id) ? picked.filter((x) => x !== id) : full ? picked : [...picked, id],
+    );
+  return (
+    <>
+      <div className="relative">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle"
+          aria-hidden
+        />
+        <Input
+          aria-label="Find a conversation"
+          placeholder="Find a conversation"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="pl-9"
+          autoFocus
+        />
+      </div>
+      <ul
+        className="max-h-64 overflow-y-auto rounded-lg border border-border"
+        aria-label="Conversations"
+      >
+        {candidates.length === 0 ? (
+          <li className="px-3 py-6 text-center text-meta text-text-muted">
+            No conversations match
+          </li>
+        ) : (
+          candidates.map(({ c, title }) => {
+            const on = picked.includes(c.conversationId);
+            const other = c.kind === 'dm' ? c.memberIds.find((id) => id !== me) : undefined;
+            return (
+              <li key={c.conversationId}>
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={on}
+                  disabled={!on && full}
+                  onClick={() => toggle(c.conversationId)}
+                  className={cn(
+                    'flex w-full items-center gap-3 px-3 py-2 text-left text-body text-text hover:bg-surface-raised disabled:opacity-50',
+                    on && 'bg-accent-soft/50',
+                  )}
+                >
+                  {c.kind === 'personal' ? (
+                    <PersonalSpaceIcon me={me} directory={directory} />
+                  ) : other ? (
+                    <Avatar
+                      name={nameOf(other, directory)}
+                      src={avatarOf(other, directory)}
+                      size="sm"
+                      userId={other}
+                    />
+                  ) : (
+                    <span className="flex size-8 items-center justify-center rounded-full bg-surface-raised text-text-muted">
+                      {c.kind === 'group' ? (
+                        <Users className="size-4" />
+                      ) : c.kind === 'channel_private' ? (
+                        <Lock className="size-4" />
+                      ) : (
+                        <Hash className="size-4" />
+                      )}
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate">{title}</span>
+                  <span
+                    className={cn(
+                      'flex size-5 items-center justify-center rounded border',
+                      on ? 'border-accent bg-accent text-accent-fg' : 'border-border-strong',
+                    )}
+                    aria-hidden
+                  >
+                    {on ? <Check className="size-3.5" /> : null}
+                  </span>
+                </button>
+              </li>
+            );
+          })
+        )}
+      </ul>
+    </>
+  );
+}
+
 /**
  * Forward a message to up to ten conversations, with an optional comment. Each forward is an
  * ordinary queued send: it shows straight away, waits offline, and goes when you reconnect.
@@ -40,29 +152,12 @@ export function ForwardDialog({
   onOpenChange: (o: boolean) => void;
   onForward: (targets: string[], comment: string) => void;
 }) {
-  const [q, setQ] = React.useState('');
   const [picked, setPicked] = React.useState<string[]>([]);
   const [comment, setComment] = React.useState('');
   React.useEffect(() => {
-    setQ('');
     setPicked([]);
     setComment('');
   }, [message]);
-
-  const isModerator = (c: Conversation) => c.myRole === 'owner' || c.myRole === 'moderator';
-  const candidates = conversations
-    .filter(
-      (c) =>
-        c.myRole !== null && !c.archivedAt && (c.postingPolicy !== 'moderators' || isModerator(c)),
-    )
-    .map((c) => ({ c, title: conversationTitle(c, me, directory) }))
-    .filter(({ title }) => title.toLowerCase().includes(q.trim().toLowerCase()))
-    .sort((a, b) => (b.c.lastMessageAt ?? '').localeCompare(a.c.lastMessageAt ?? ''))
-    // Your Personal Space first: saving something for yourself is the most common forward.
-    .sort((a, b) => Number(b.c.kind === 'personal') - Number(a.c.kind === 'personal'));
-  const full = picked.length >= MAX_FORWARD_TARGETS;
-  const toggle = (id: string) =>
-    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : full ? p : [...p, id]));
 
   const original = message ? forwardPreview(message, source, me, directory) : null;
 
@@ -86,81 +181,7 @@ export function ForwardDialog({
           }}
         >
           {original ? <ForwardedCard snapshot={original} directory={directory} me={me} /> : null}
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle"
-              aria-hidden
-            />
-            <Input
-              aria-label="Find a conversation"
-              placeholder="Find a conversation"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              className="pl-9"
-              autoFocus
-            />
-          </div>
-          <ul
-            className="max-h-64 overflow-y-auto rounded-lg border border-border"
-            aria-label="Conversations"
-          >
-            {candidates.length === 0 ? (
-              <li className="px-3 py-6 text-center text-meta text-text-muted">
-                No conversations match
-              </li>
-            ) : (
-              candidates.map(({ c, title }) => {
-                const on = picked.includes(c.conversationId);
-                const other = c.kind === 'dm' ? c.memberIds.find((id) => id !== me) : undefined;
-                return (
-                  <li key={c.conversationId}>
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={on}
-                      disabled={!on && full}
-                      onClick={() => toggle(c.conversationId)}
-                      className={cn(
-                        'flex w-full items-center gap-3 px-3 py-2 text-left text-body text-text hover:bg-surface-raised disabled:opacity-50',
-                        on && 'bg-accent-soft/50',
-                      )}
-                    >
-                      {c.kind === 'personal' ? (
-                        <PersonalSpaceIcon me={me} directory={directory} />
-                      ) : other ? (
-                        <Avatar
-                          name={nameOf(other, directory)}
-                          src={avatarOf(other, directory)}
-                          size="sm"
-                          userId={other}
-                        />
-                      ) : (
-                        <span className="flex size-8 items-center justify-center rounded-full bg-surface-raised text-text-muted">
-                          {c.kind === 'group' ? (
-                            <Users className="size-4" />
-                          ) : c.kind === 'channel_private' ? (
-                            <Lock className="size-4" />
-                          ) : (
-                            <Hash className="size-4" />
-                          )}
-                        </span>
-                      )}
-                      <span className="min-w-0 flex-1 truncate">{title}</span>
-                      <span
-                        className={cn(
-                          'flex size-5 items-center justify-center rounded border',
-                          on ? 'border-accent bg-accent text-accent-fg' : 'border-border-strong',
-                        )}
-                        aria-hidden
-                      >
-                        {on ? <Check className="size-3.5" /> : null}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })
-            )}
-          </ul>
+          <ConversationPicker {...{ conversations, me, directory, picked }} onChange={setPicked} />
           <Field label="Add a comment (optional)" htmlFor="forward-comment">
             <Textarea
               id="forward-comment"

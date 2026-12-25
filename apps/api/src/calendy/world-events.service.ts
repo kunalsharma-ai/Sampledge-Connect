@@ -439,6 +439,7 @@ export class WorldEventsService {
             hidden: !!m?.hidden,
             invitedBy: m?.invitedBy ?? null,
           },
+          own: v.ids.includes(r.ownerId),
           canEdit,
           nextDate: r.nextDate,
           createdAt: r.createdAt.toISOString(),

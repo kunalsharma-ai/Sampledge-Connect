@@ -2744,6 +2744,7 @@ export interface WorldEventDoc
       | 'organizer'
       | 'following'
       | 'mine'
+      | 'own'
       | 'canEdit'
       | 'nextDate'
       | 'createdAt'
