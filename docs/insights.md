@@ -6,13 +6,16 @@ SampConnect Network profile and content. It is separate from organization **Anal
 
 ## Work and Connect
 
-Kunal (2026-12-24): work figures show only in Work, personal and social ones only in Connect. The
-same hub draws both, once per side of the Work | Connect switch:
+Kunal (2026-12-24): work figures show only in Work, personal and social ones only in Connect.
+Since 2026-12-26 Work has one section, **Work Analytics** (docs/analytics.md), and the hub is on
+screen in Connect only. _My work insights_, the hub's Work screen, was removed on web and phone,
+with its work goals, work reports and the owner's _Workspace rules_ dialog. The API still answers
+`side=work` for phones that have not updated, and saved goals, reports and rules are kept.
 
-| Side     | Where                                                          | Counts                                                          |
-| -------- | -------------------------------------------------------------- | --------------------------------------------------------------- |
-| `work`   | Work → **Work Analytics** → _My work insights_ (web and phone) | The workspace account: messages, calls, meetings, groups, tasks |
-| `social` | Connect → **Insights** (web), Me → Connect → Insights (phone)  | The personal account: posts, followers, stories, streaks, chats |
+| Side     | Where                                                         | Counts                                                          |
+| -------- | ------------------------------------------------------------- | --------------------------------------------------------------- |
+| `work`   | No screen any more (older phone apps only)                    | The workspace account: messages, calls, meetings, groups, tasks |
+| `social` | Connect → **Insights** (web), Me → Connect → Insights (phone) | The personal account: posts, followers, stories, streaks, chats |
 
 - Which section and figure belongs to which side is fixed in the catalogue (`HUB_SIDES`,
   `metricOnSide`, `sideMetrics`…), so server, web, phone and reports cannot disagree.

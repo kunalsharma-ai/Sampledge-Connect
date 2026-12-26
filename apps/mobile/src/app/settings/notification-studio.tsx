@@ -776,6 +776,12 @@ function SoundsTab() {
           onChange={(v) => save({ sounds: v, activeSoundProfile: null })}
         />
         <Toggle title="Vibrate" value={prefs.vibrate} onChange={(v) => save({ vibrate: v })} />
+        <Toggle
+          title="Switch sounds"
+          hint="A short sound when you switch between Work, Connect and Business."
+          value={prefs.switchSounds}
+          onChange={(v) => save({ switchSounds: v })}
+        />
       </Glass>
       <SliderRow
         label="Volume"

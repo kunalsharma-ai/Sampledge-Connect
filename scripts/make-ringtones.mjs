@@ -6,6 +6,7 @@
 //   node scripts/make-ringtones.mjs --encode   # also encodes the MP3s the apps ship (needs ffmpeg)
 //   node scripts/make-ringtones.mjs --encode --only=tones   # just the notification tones
 //   node scripts/make-ringtones.mjs --encode --only=cues    # just the calling sounds (ringback, busy, waiting, end)
+//   node scripts/make-ringtones.mjs --encode --only=switch  # just the Work | Connect | Business switch sounds
 //
 // The apps ship the encoded files:
 //   apps/web/public/sounds/<id>.mp3     (web, played with <audio>)
@@ -904,6 +905,75 @@ const TONES = {
   },
 };
 
+// ---------- section switch sounds (docs/navigation.md → "Switch sounds") ----------------------
+// Played when a person taps Work | Connect | Business: short, softer than a notification, and
+// clearly different from each other. Ids are SIDE_SWITCH_SOUNDS in notification-prefs.ts.
+
+/** Air that rushes past: noise swelling and fading, under the notes. */
+function whoosh(dur, cutoff, seed) {
+  const n = Math.round(dur * SR);
+  const r = rng(seed);
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i++) x[i] = (r() * 2 - 1) * Math.sin((Math.PI * i) / n) ** 2;
+  return lowpass(x, cutoff);
+}
+
+const SWITCHES = {
+  /** Work: a clean sweep, then two sure wooden notes a fifth apart. */
+  'switch-work'() {
+    return shot(
+      0.75,
+      (b) => {
+        place(b, 0, whoosh(0.26, 1500, 31), 0.45, -0.3);
+        place(b, 0.05, mallet(hz('D5'), 0.5, { decay: 9, seed: 6 }), 0.75, -0.15);
+        place(b, 0.15, mallet(hz('A5'), 0.55, { decay: 7.5, seed: 8 }), 0.8, 0.15);
+        place(b, 0.15, tone([hz('D4')], 0.35, { attack: 0.01, release: 0.3 }), 0.25);
+      },
+      { room: 0.14, db: -8 },
+    );
+  },
+  /** Connect: a bubble bursts into a quick, warm run of sparkles. */
+  'switch-connect'() {
+    return shot(
+      0.95,
+      (b) => {
+        place(b, 0, bubble(hz('G4'), hz('G5'), 0.2), 0.7);
+        ['G5', 'B5', 'D6', 'E6', 'G6'].forEach((n, i) =>
+          place(
+            b,
+            0.05 + i * 0.055,
+            glass(hz(n), 0.6, { decay: 5 }),
+            0.42 - i * 0.03,
+            i % 2 ? 0.45 : -0.45,
+          ),
+        );
+        place(b, 0.05, pluck(hz('G4'), 0.6, { damp: 0.994, bright: 0.35, seed: 13 }), 0.4);
+      },
+      { room: 0.22, db: -8 },
+    );
+  },
+  /** Business: three rising steps, like the chart bars, closed by a golden chime. */
+  'switch-business'() {
+    return shot(
+      0.95,
+      (b) => {
+        ['F4', 'A4', 'C5'].forEach((n, i) =>
+          place(
+            b,
+            i * 0.075,
+            pluck(hz(n), 0.45, { damp: 0.992, bright: 0.5, seed: 17 + i }),
+            0.55,
+            (i - 1) * 0.3,
+          ),
+        );
+        place(b, 0.24, bell(hz('F5'), 0.7, { ratio: 1.4, index: 1.3, decay: 4.5 }), 0.5, -0.1);
+        place(b, 0.24, bell(hz('C6'), 0.7, { ratio: 3.5, index: 0.8, decay: 5 }), 0.4, 0.15);
+      },
+      { room: 0.2, db: -8 },
+    );
+  },
+};
+
 // ---------- write -------------------------------------------------------------------------------
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -923,7 +993,9 @@ const ALL =
       ? SOUNDS
       : only === 'cues'
         ? CUES
-        : { ...SOUNDS, ...CUES, ...TONES };
+        : only === 'switch'
+          ? SWITCHES
+          : { ...SOUNDS, ...CUES, ...TONES, ...SWITCHES };
 for (const [id, make] of Object.entries(ALL)) {
   const buf = make();
   const file = path.join(OUT, `${id}.wav`);

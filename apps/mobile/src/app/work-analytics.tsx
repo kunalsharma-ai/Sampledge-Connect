@@ -190,33 +190,6 @@ function WorkAnalytics() {
           {data ? <Highlights d={data} /> : null}
         </LinearGradient>
 
-        <Pressable
-          onPress={() => open('/work-insights')}
-          accessibilityRole="button"
-          testID="open-work-insights"
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.md,
-            minHeight: 56,
-            paddingHorizontal: space.lg,
-            borderRadius: radius.lg,
-            borderWidth: 1,
-            borderColor: c.border,
-            backgroundColor: c.surface,
-            opacity: pressed ? 0.8 : 1,
-          })}
-        >
-          <Ionicons name="bulb" size={20} color={c.accent} />
-          <View style={{ flex: 1 }}>
-            <Text variant="label">My work insights</Text>
-            <Text variant="meta" tone="muted">
-              Patterns, goals and reports about your own work
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={c.textSubtle} />
-        </Pressable>
-
         {data ? (
           <>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>

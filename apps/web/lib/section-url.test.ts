@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { launchTarget, pinnedSection, resetPinnedSection } from './section-url';
+import { launchTarget, pinnedSection, resetPinnedSection, readPlace } from './section-url';
 
 afterEach(() => {
   vi.unstubAllGlobals();
   resetPinnedSection();
+});
+
+describe('links to sections that moved', () => {
+  it('opens Work Analytics for an old My work insights link', () => {
+    expect(readPlace('?s=work-insights').section).toBe('analytics');
+    expect(readPlace('?s=insights').section).toBe('insights');
+  });
 });
 
 describe('opening from SampForce (docs/sampforce-partner.md → One section inside SampForce)', () => {

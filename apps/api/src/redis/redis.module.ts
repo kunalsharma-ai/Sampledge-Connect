@@ -85,6 +85,10 @@ const POLICIES = {
   status_expiry: { points: 120, duration: 3600 },
   /** Post reactions, comments and reposts, per user (anti-spam, generous for real use). */
   post_engage: { points: 300, duration: 600 },
+  /** StreakSphere (docs/streaks.md): comments, challenges to people, and reports, per person. */
+  achievement_comment: { points: 30, duration: 600 },
+  streak_duel: { points: 15, duration: 86_400 },
+  achievement_report: { points: 30, duration: 3600 },
   /** Link previews in chat: pages fetched for someone (cached ones are free). */
   link_preview: { points: 60, duration: 60 },
   /** GIF searches that reach the provider (cached pages are free; docs/gifs.md). */

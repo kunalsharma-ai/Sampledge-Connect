@@ -262,6 +262,8 @@ and `planInAppNotification()` in `notification-prefs.ts`, so web and phone decid
   (unguessable key, collection `notification_tones`, migration 103). Uploaded tones play in the
   app; pushes on a closed phone use the chosen built-in fallback tone (phones only play tones
   bundled in the app build).
+- Switch sounds: the short sound of the Work | Connect | Business switch, on or off
+  (docs/navigation.md → Switch sounds). It follows the volume, the master switch and mute.
 - Mute: 15 min, 1 h, 8 h, until tomorrow 8:00, 1 week or until turned on, optionally calls too;
   priority people still reach you. Quiet schedules (up to 6, per day of week and time zone)
   with Sleep / Focus time / Weekend templates.

@@ -1,3 +1,13 @@
+# Progress: Switch layout and switch sounds (branch claude/project-thread-kljzon)
+
+Done: Work, Connect and Business share the switch equally on web and phone, so the highlight never
+covers a neighbour (any width, language, right-to-left); one original sound per side, with a Switch
+sounds setting. Docs: navigation.md → Switch layout, Switch sounds.
+Tests: web/e2e/side-switch.spec.ts, contracts notification-studio.test.ts.
+Decisions: equal shares instead of a wider open side; sounds are on by default, follow mute and
+volume, and never play during a call.
+Pending: listen on real phones.
+
 # Progress: Global events, clock and world clock in My Calendar (branch claude/project-thread-tc2hwq)
 
 Done: shared events (public, organization, department, team, chosen people) as one record each,
@@ -272,3 +282,13 @@ Console engagement.tsx; phone Flame/Moments/Journey. Tests: contracts engagement
 Decisions: activity streaks are separate from the SampConnect streak; a check-in alone doesn't keep
 it; ranks are permanent; outages protect days; points buy only looks and freezes.
 Pending: company settings on the phone (owners use web); check on real devices.
+
+# Progress: StreakSphere (branch claude/project-thread-n9wgkt)
+
+Done: contracts streak-social.ts; API people.service.ts (one visibility rule) + social.service.ts
+(feed, reactions, comments, duels, compare, tracking, reports), boards per category, migration 155;
+web components/streaks/{sphere,boards,achiever,duels,link-card}.tsx; phone Sphere/Boards/Duels +
+app/streaks/{person,share}.tsx; Console engagement-social.tsx. Tests: contracts, API streak-social.
+Decisions: default visibility Public for whoever never chose (Console can change it); privacy is
+checked on read; Wellness category off until a verified wellness activity exists.
+Pending: check on real devices; company settings on the phone (owners use web).

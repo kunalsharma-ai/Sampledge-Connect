@@ -17,7 +17,6 @@ import {
   PhoneCall,
   RefreshCw,
   FileBarChart,
-  ShieldCheck,
   Target,
   Trophy,
   UserSearch,
@@ -28,19 +27,16 @@ import {
 import {
   HUB_GROUPS,
   INSIGHT_DEFINITIONS,
-  RETENTION_CHOICES,
   hubDataSections,
   hubMetric,
   hubSections,
   sideMetrics,
-  type HubAccess,
   type HubDataSectionId,
   type HubMetricId,
   type HubMetricValue,
   type HubSectionData,
   type HubSectionId,
   type HubSide,
-  type InsightPolicy,
   type NetworkLinkStatus,
 } from '@sampledge/contracts';
 import {
@@ -51,13 +47,12 @@ import {
   DialogContent,
   Skeleton,
   StateView,
-  Switch,
   cn,
   useToast,
 } from '@sampledge/ui';
 import { useNet, useNetwork } from '@/lib/network';
 import { useAuth } from '@/lib/auth';
-import { useHubAccess, useHubAction, useHubSection, type InsightsSelection } from '@/lib/insights';
+import { useHubAccess, useHubSection, type InsightsSelection } from '@/lib/insights';
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
 import { GoalsSection } from './goals';
@@ -87,18 +82,20 @@ const ICONS: Record<HubSectionId, React.ComponentType<{ className?: string }>> =
 const isData = (id: HubSectionId): id is HubDataSectionId => id !== 'goals' && id !== 'reports';
 
 /** Remembered for this tab, so a refresh comes back to the same place. */
-const placeKey = (side: HubSide) =>
-  side === 'work' ? 'sampledge.insights.place.work' : 'sampledge.insights.place';
+const PLACE_KEY = 'sampledge.insights.place';
+/** Personal and social figures only; work figures are in Work Analytics (docs/analytics.md). */
+const SIDE: HubSide = 'social';
+const SECTIONS = hubSections(SIDE);
 interface Place {
   section: HubSectionId;
   sel: InsightsSelection;
   compare: boolean;
 }
-function savedPlace(side: HubSide): Place {
+function savedPlace(): Place {
   const start: Place = { section: 'overview', sel: { period: 'last_30_days' }, compare: true };
   try {
-    const p = JSON.parse(sessionStorage.getItem(placeKey(side)) ?? 'null') as Place | null;
-    return p && hubSections(side).some((s) => s.id === p.section) && p.sel?.period
+    const p = JSON.parse(sessionStorage.getItem(PLACE_KEY) ?? 'null') as Place | null;
+    return p && SECTIONS.some((s) => s.id === p.section) && p.sel?.period
       ? { ...start, ...p }
       : start;
   } catch {
@@ -110,39 +107,29 @@ function savedPlace(side: HubSide): Place {
  * Analytics & Insights: a person's own activity in SampConnect, in sections, for any period,
  * compared with the one before. Every number comes from recorded activity (docs/insights.md).
  *
- * Each side of the Work | Connect switch has its own: `work` counts the workspace account only
- * (chats, calls, meetings, tasks, approvals), `social` the personal account only (followers,
- * posts, stories, streaks and personal chats). Neither shows the other's figures.
+ * On the Connect side: it counts the personal account only (followers, posts, stories, streaks
+ * and personal chats). Work's figures are in Work Analytics (docs/analytics.md).
  */
-export function InsightsScreen({
-  side = 'social',
-  workSpace = false,
-}: {
-  side?: HubSide;
-  workSpace?: boolean;
-}) {
-  const work = side === 'work';
-  const sections = React.useMemo(() => hubSections(side), [side]);
-  const [{ section, sel, compare }, setPlace] = React.useState(() => savedPlace(side));
+export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
+  const [{ section, sel, compare }, setPlace] = React.useState(savedPlace);
   const move = React.useCallback((p: Partial<Place>) => setPlace((x) => ({ ...x, ...p })), []);
   React.useEffect(() => {
     try {
-      sessionStorage.setItem(placeKey(side), JSON.stringify({ section, sel, compare }));
+      sessionStorage.setItem(PLACE_KEY, JSON.stringify({ section, sel, compare }));
     } catch {
       // private window: only the memory of the place is lost
     }
-  }, [side, section, sel, compare]);
+  }, [section, sel, compare]);
   const [from, setFrom] = React.useState<HubDataSectionId>('overview');
   const [help, setHelp] = React.useState(false);
-  const [rules, setRules] = React.useState(false);
   const [metric, setMetric] = React.useState<{ id: HubMetricId; v: HubMetricValue } | null>(null);
-  const access = useHubAccess(side);
+  const access = useHubAccess(SIDE);
   const { online } = useNetwork();
   const { toast } = useToast();
   const top = React.useRef<HTMLElement>(null);
 
   const dataId = isData(section) ? section : null;
-  const { data: fresh, loading, recount } = useHubSection(dataId, sel, side);
+  const { data: fresh, loading, recount } = useHubSection(dataId, sel, SIDE);
   // A new period keeps the last figures on screen, dimmed, until its own arrive.
   const [last, setLast] = React.useState<HubSectionData | null>(null);
   React.useEffect(() => {
@@ -163,7 +150,7 @@ export function InsightsScreen({
     () =>
       data
         ? {
-            side,
+            side: SIDE,
             range: data.range,
             compare,
             go,
@@ -171,31 +158,24 @@ export function InsightsScreen({
             openMetric: (id: HubMetricId, v: HubMetricValue) => setMetric({ id, v }),
           }
         : null,
-    [data, side, compare, go, move],
+    [data, compare, go, move],
   );
-  const info = sections.find((s) => s.id === section)!;
+  const info = SECTIONS.find((s) => s.id === section)!;
 
   return (
     <main
       ref={top}
       className="flex min-w-0 flex-1 flex-col overflow-y-auto pb-16 md:pb-0"
-      data-testid={work ? 'work-insights-screen' : 'insights-screen'}
+      data-testid="insights-screen"
     >
       <header className="sc-screen-header sticky top-0 z-20 shrink-0 border-b border-border bg-surface/80 backdrop-blur-xl">
         <div className="mx-auto w-full max-w-[1440px] space-y-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <SectionIcon
-              section={work ? 'analytics' : 'insights'}
-              icon={work ? ListChecks : BarChart3}
-              size={40}
-              interactive
-            />
+            <SectionIcon section="insights" icon={BarChart3} size={40} interactive />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h1 className="truncate font-display text-h3 text-text">
-                  {work ? 'My work insights' : 'Analytics & Insights'}
-                </h1>
-                <FeatureHelp id={work ? 'analytics' : 'insights'} />
+                <h1 className="truncate font-display text-h3 text-text">Analytics & Insights</h1>
+                <FeatureHelp id="insights" />
               </div>
               <p className="truncate text-meta text-text-subtle">
                 {data && isData(section)
@@ -207,17 +187,6 @@ export function InsightsScreen({
               <Badge tone="warning" className="gap-1">
                 <CloudOff className="size-3.5" aria-hidden /> Offline
               </Badge>
-            ) : null}
-            {work && access.data?.canEditPolicy ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Workspace rules"
-                title="Workspace rules"
-                onClick={() => setRules(true)}
-              >
-                <ShieldCheck className="size-4" />
-              </Button>
             ) : null}
             <Button
               variant="ghost"
@@ -282,7 +251,7 @@ export function InsightsScreen({
             aria-label="Sections"
             className="-mb-1 flex gap-1.5 overflow-x-auto pb-1 xl:hidden scroll-fade-x"
           >
-            {sections.map((s) => {
+            {SECTIONS.map((s) => {
               const Icon = ICONS[s.id as HubSectionId];
               return (
                 <button
@@ -309,32 +278,30 @@ export function InsightsScreen({
           aria-label="Sections"
           className="sticky top-36 hidden max-h-[calc(100vh-13rem)] w-52 shrink-0 space-y-4 overflow-y-auto xl:block"
         >
-          {HUB_GROUPS.filter((g) => sections.some((s) => s.group === g.id)).map((g) => (
+          {HUB_GROUPS.filter((g) => SECTIONS.some((s) => s.group === g.id)).map((g) => (
             <div key={g.id}>
               <p className="mb-1 px-3 text-meta text-text-subtle">{g.label}</p>
-              {sections
-                .filter((s) => s.group === g.id)
-                .map((s) => {
-                  const Icon = ICONS[s.id as HubSectionId];
-                  const on = s.id === section;
-                  return (
-                    <button
-                      key={s.id}
-                      aria-current={on ? 'page' : undefined}
-                      data-testid={`insights-nav-${s.id}`}
-                      onClick={() => go(s.id as HubSectionId)}
-                      className={cn(
-                        'flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-label transition',
-                        on
-                          ? 'bg-accent-soft text-accent'
-                          : 'text-text-muted hover:bg-surface-raised hover:text-text',
-                      )}
-                    >
-                      <Icon className="size-4 shrink-0" />
-                      <span className="truncate">{s.label}</span>
-                    </button>
-                  );
-                })}
+              {SECTIONS.filter((s) => s.group === g.id).map((s) => {
+                const Icon = ICONS[s.id as HubSectionId];
+                const on = s.id === section;
+                return (
+                  <button
+                    key={s.id}
+                    aria-current={on ? 'page' : undefined}
+                    data-testid={`insights-nav-${s.id}`}
+                    onClick={() => go(s.id as HubSectionId)}
+                    className={cn(
+                      'flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-label transition',
+                      on
+                        ? 'bg-accent-soft text-accent'
+                        : 'text-text-muted hover:bg-surface-raised hover:text-text',
+                    )}
+                  >
+                    <Icon className="size-4 shrink-0" />
+                    <span className="truncate">{s.label}</span>
+                  </button>
+                );
+              })}
             </div>
           ))}
         </nav>
@@ -346,13 +313,13 @@ export function InsightsScreen({
           </div>
           {section === 'goals' ? (
             <GoalsSection
-              side={side}
+              side={SIDE}
               linked={access.data?.social !== 'not_linked'}
               online={online}
             />
           ) : section === 'reports' ? (
             <ReportsSection
-              side={side}
+              side={SIDE}
               access={access.data}
               sel={sel}
               first={from}
@@ -399,10 +366,7 @@ export function InsightsScreen({
         </div>
       </div>
 
-      <HowWeCount side={side} open={help} section={section} onClose={() => setHelp(false)} />
-      {rules && access.data?.policy ? (
-        <RulesDialog policy={access.data.policy} onClose={() => setRules(false)} />
-      ) : null}
+      <HowWeCount open={help} section={section} onClose={() => setHelp(false)} />
     </main>
   );
 }
@@ -474,12 +438,10 @@ function JoinCard({ workSpace }: { workSpace: boolean }) {
 }
 
 function HowWeCount({
-  side,
   open,
   section,
   onClose,
 }: {
-  side: HubSide;
   open: boolean;
   section: HubSectionId;
   onClose: () => void;
@@ -488,7 +450,7 @@ function HowWeCount({
   React.useEffect(() => {
     if (open) setPicked(isData(section) ? section : 'overview');
   }, [open, section]);
-  const ids = sideMetrics(picked, side);
+  const ids = sideMetrics(picked, SIDE);
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
@@ -501,8 +463,8 @@ function HowWeCount({
           onChange={(e) => setPicked(e.target.value as HubDataSectionId)}
           className="mb-3 h-9 w-full rounded-md border border-border bg-surface-raised px-2 text-label text-text"
         >
-          {hubSections(side)
-            .filter((s) => hubDataSections(side).includes(s.id as HubDataSectionId))
+          {hubSections(SIDE)
+            .filter((s) => hubDataSections(SIDE).includes(s.id as HubDataSectionId))
             .map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
@@ -524,104 +486,6 @@ function HowWeCount({
                 </div>
               ))}
         </dl>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** The workspace's own limits on analytics. Owner only; the server checks again. */
-function RulesDialog({ policy, onClose }: { policy: InsightPolicy; onClose: () => void }) {
-  const [p, setP] = React.useState(policy);
-  const [busy, setBusy] = React.useState(false);
-  const act = useHubAction('work');
-  const { toast } = useToast();
-  const select =
-    'mt-1 h-10 w-full rounded-md border border-border bg-surface-raised px-3 text-label text-text';
-  const shorter =
-    p.retentionMonths !== null &&
-    (policy.retentionMonths === null || p.retentionMonths < policy.retentionMonths);
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        title="Workspace rules for analytics"
-        description="These apply to everyone in this workspace. Changes are written to the audit log."
-        data-testid="insights-rules"
-      >
-        <div className="space-y-5">
-          <label className="block text-label text-text">
-            Who can download reports
-            <select
-              className={select}
-              value={p.exports}
-              onChange={(e) => setP({ ...p, exports: e.target.value as InsightPolicy['exports'] })}
-            >
-              <option value="everyone">Everyone, their own activity</option>
-              <option value="admins">Only the owner and admins</option>
-              <option value="nobody">Nobody</option>
-            </select>
-          </label>
-          <div className="flex items-center gap-3 text-label text-text">
-            <Switch
-              checked={p.groupReports}
-              onChange={(groupReports) => setP({ ...p, groupReports })}
-              label="Group admins can open their group’s report"
-            />
-            Group admins can open their group’s report
-          </div>
-          <label className="block text-label text-text">
-            Keep daily summaries for
-            <select
-              className={select}
-              value={p.retentionMonths ?? ''}
-              onChange={(e) =>
-                setP({
-                  ...p,
-                  retentionMonths: (e.target.value
-                    ? Number(e.target.value)
-                    : null) as InsightPolicy['retentionMonths'],
-                })
-              }
-            >
-              <option value="">As long as the chats exist</option>
-              {RETENTION_CHOICES.map((m) => (
-                <option key={m} value={m}>
-                  {m} months
-                </option>
-              ))}
-            </select>
-            {shorter ? (
-              <span className="mt-1 block text-meta text-warning">
-                Older summaries are deleted within a day. The messages themselves are kept.
-              </span>
-            ) : null}
-          </label>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              loading={busy}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  await act<HubAccess>('PUT', 'policy', p, ['access']);
-                  onClose();
-                  toast({ title: 'Workspace rules saved', tone: 'success' });
-                } catch (e) {
-                  toast({
-                    title: 'Couldn’t save the rules',
-                    description: (e as Error).message,
-                    tone: 'danger',
-                  });
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              Save rules
-            </Button>
-          </div>
-        </div>
       </DialogContent>
     </Dialog>
   );

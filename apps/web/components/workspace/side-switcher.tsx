@@ -1,7 +1,9 @@
 'use client';
 import { BriefcaseBusiness, PartyPopper, Store } from 'lucide-react';
 import { Tooltip, cn } from '@sampledge/ui';
+import { SIDE_SWITCH_SOUNDS } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
+import { preloadUiSound } from '../../lib/notification-sounds';
 import type { MenuSide } from './modules';
 
 /**
@@ -48,27 +50,37 @@ export function SideSwitcher({
       : []),
   ];
   if (items.length < 2) return null;
-  // Three sides don't fit with labels in the side bar: only the open one shows its name, wider.
-  const wide = expanded && items.length > 2 ? 2.4 : 1;
+  // Every side gets the same share, and the highlight is exactly one share: nothing here depends
+  // on the length of a label, so the highlight can never cover a neighbour, in any language or at
+  // any width. Three sides stack the icon over a small name, so all three names stay readable in
+  // the side bar.
+  const stacked = expanded && items.length > 2;
   const at = Math.max(
     0,
     items.findIndex((it) => it.id === side),
   );
-  const unit = 100 / (items.length - 1 + wide);
+  const unit = 100 / items.length;
   const thumb = expanded
-    ? { insetInlineStart: `${at * unit}%`, width: `${wide * unit}%`, top: 0, height: '100%' }
+    ? { insetInlineStart: `${at * unit}%`, width: `${unit}%`, top: 0, height: '100%' }
     : { insetInlineStart: 0, width: '100%', top: `${at * unit}%`, height: `${unit}%` };
   return (
     <div
       role="radiogroup"
       aria-label={showBusiness ? t('Work, Connect or Business') : t('Work or Connect')}
       data-testid="side-switcher"
+      // The sounds load as the pointer arrives, so the tap plays without a wait.
+      onPointerEnter={() => items.forEach((it) => preloadUiSound(SIDE_SWITCH_SOUNDS[it.id]))}
       className={cn(
         'sc-side-switch rounded-xl border border-border bg-surface p-1 shadow-sm',
         className ?? 'mx-3 mb-1',
       )}
     >
-      <div className={cn('relative isolate flex', expanded ? '' : 'flex-col')}>
+      <div
+        className={cn('relative isolate grid', !expanded && 'auto-rows-fr')}
+        style={
+          expanded ? { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` } : undefined
+        }
+      >
         {/* The highlight slides to the open side and turns into its colours. */}
         <span aria-hidden className="sc-side-thumb" style={thumb} data-side={side}>
           <span className="sc-side-work-on" />
@@ -77,7 +89,6 @@ export function SideSwitcher({
         </span>
         {items.map((it) => {
           const on = side === it.id;
-          const label = expanded && (items.length < 3 || on);
           const waiting = on ? 0 : it.badge;
           const btn = (
             <button
@@ -93,9 +104,10 @@ export function SideSwitcher({
               data-testid={`side-${it.id}`}
               data-side={it.id}
               className={cn(
-                'relative flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-label font-semibold transition-[background-color,color,flex-grow] duration-[var(--sc-duration-base)]',
-                // Sized by the same numbers as the highlight above.
-                wide > 1 && on ? 'basis-0 grow-[2.4]' : 'basis-0 grow',
+                'relative flex min-w-0 items-center justify-center rounded-lg font-semibold transition-[background-color,color] duration-[var(--sc-duration-base)]',
+                stacked
+                  ? 'flex-col gap-0.5 px-0.5 py-1.5 text-[11px] leading-4'
+                  : 'gap-1.5 px-2 py-2 text-label',
                 on
                   ? it.id === 'work'
                     ? 'text-accent-fg'
@@ -104,19 +116,23 @@ export function SideSwitcher({
               )}
             >
               <it.icon className={cn('size-4 shrink-0', on && 'sc-side-icon-on')} aria-hidden />
-              {label ? <span className="truncate">{it.label}</span> : null}
+              {expanded ? (
+                <span className={cn('truncate', stacked && 'max-w-full')} title={it.label}>
+                  {it.label}
+                </span>
+              ) : null}
               {waiting ? (
                 <span
                   aria-hidden
                   data-testid={`side-${it.id}-badge`}
-                  className="absolute -end-1 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white"
+                  className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white"
                 >
                   {waiting > 99 ? '99+' : waiting}
                 </span>
               ) : null}
             </button>
           );
-          return label ? (
+          return expanded ? (
             btn
           ) : (
             <Tooltip key={it.id} content={it.label}>

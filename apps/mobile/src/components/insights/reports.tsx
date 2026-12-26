@@ -67,12 +67,7 @@ export function ReportsSection({
   const every = hubDataSections(side);
   const labelOf = (id: HubDataSectionId) => hubSections(side).find((s) => s.id === id)!.label;
   const name =
-    title.trim() ||
-    (sections.length === 1
-      ? labelOf(sections[0]!)
-      : side === 'work'
-        ? 'My work insights'
-        : 'Analytics & Insights');
+    title.trim() || (sections.length === 1 ? labelOf(sections[0]!) : 'Analytics & Insights');
   const config: ReportConfig = {
     side,
     period: period.period,

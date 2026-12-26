@@ -20,6 +20,8 @@ const SECTION_ALIASES: Record<string, string> = {
   connect: 'home',
   // The old Files section is part of Vault (docs/vault.md).
   files: 'vault',
+  // My work insights was removed; Work Analytics is Work's one section (docs/analytics.md).
+  'work-insights': 'analytics',
 };
 
 export interface SectionPlace {

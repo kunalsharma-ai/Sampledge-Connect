@@ -2619,6 +2619,8 @@ export interface RewardProfileDoc extends TenantOwned {
   bestCompletionRun?: number;
   /** Lost streaks already warned about (kind:lostDay), latest 20. */
   expiryWarned?: string[];
+  /** Community challenges already seen, so only a new one is announced. */
+  knownChallenges?: string[];
   v: number;
   updatedAt: Date;
 }
@@ -2657,6 +2659,92 @@ export interface StreakChallengeDoc extends TenantOwned {
   progress: number;
   goal: number;
   completedAt: Date | null;
+  at: Date;
+}
+/**
+ * StreakSphere (docs/streaks.md → StreakSphere): one achievement, written by the server when it
+ * happens. Who may see it is decided when it is read, from the owner's settings at that moment.
+ */
+export interface AchievementPostDoc extends TenantOwned {
+  userId: string;
+  /** The owner's organization, so colleagues find it. */
+  homeTenantId: string | null;
+  /** What happened, once per person: `rank:30`. */
+  key: string;
+  type: import('@sampledge/contracts').AchievementType;
+  title: string;
+  body: string;
+  emoji: string;
+  color: string;
+  categoryId: string | null;
+  days: number | null;
+  points: number;
+  badge: Pick<
+    import('@sampledge/contracts').BadgeInfo,
+    'title' | 'emoji' | 'color' | 'rarity'
+  > | null;
+  /** A team's achievement: seen by its members, or by everyone when the community is public. */
+  communityId: string | null;
+  /** Worth telling connections about. */
+  major: boolean;
+  counts: Partial<Record<import('@sampledge/contracts').AchievementReaction, number>>;
+  comments: number;
+  /** Reactions plus two per comment, for Trending. */
+  heat: number;
+  /** Hidden by a moderator in the Console. */
+  hidden: { at: Date; by: string } | null;
+  /** Taken off StreakSphere by its owner. */
+  removedAt: Date | null;
+  at: Date;
+}
+/** One person's reaction to an achievement. The tenant is the reacting person's. */
+export interface AchievementReactionDoc extends TenantOwned {
+  userId: string;
+  postId: string;
+  reaction: import('@sampledge/contracts').AchievementReaction;
+  at: Date;
+}
+export interface AchievementCommentDoc extends TenantOwned {
+  userId: string;
+  postId: string;
+  clientId: string;
+  text: string;
+  hidden: { at: Date; by: string } | null;
+  at: Date;
+}
+export interface AchievementReportDoc extends TenantOwned {
+  /** Who reported it. */
+  userId: string;
+  target: 'post' | 'comment';
+  targetId: string;
+  reason: (typeof import('@sampledge/contracts').ACHIEVEMENT_REPORT_REASONS)[number];
+  note: string | null;
+  /** `hidden`: taken down, and can be shown again. */
+  status: 'open' | 'hidden' | 'done';
+  at: Date;
+}
+/** Two people keeping the same streak for some days. The tenant is the challenger's. */
+export interface AchievementDuelDoc extends TenantOwned {
+  /** The challenger. */
+  userId: string;
+  /** Owner keys (`tenantId:userId`), challenger first. */
+  people: [string, string];
+  streak: import('@sampledge/contracts').StreakId;
+  days: number;
+  status: import('@sampledge/contracts').DuelStatus;
+  start: string | null;
+  end: string | null;
+  /** Verified days of each, kept when it is over. */
+  done: [string[], string[]] | null;
+  createdAt: Date;
+  /** When it has to be looked at again: an unanswered one expires, a running one ends. */
+  dueAt: Date | null;
+}
+/** Someone who follows another person's achievements. The tenant is the follower's. */
+export interface AchievementTrackDoc extends TenantOwned {
+  userId: string;
+  /** Owner key of the person they track. */
+  target: string;
   at: Date;
 }
 /** Global: a leaderboard as it stood at the end of a day (rank up and down). */
@@ -3488,6 +3576,12 @@ export interface TenantCollections {
   streak_events: StreakEventDoc;
   streak_recoveries: StreakRecoveryDoc;
   streak_challenges: StreakChallengeDoc;
+  achievement_posts: AchievementPostDoc;
+  achievement_reactions: AchievementReactionDoc;
+  achievement_comments: AchievementCommentDoc;
+  achievement_reports: AchievementReportDoc;
+  achievement_duels: AchievementDuelDoc;
+  achievement_tracks: AchievementTrackDoc;
   friend_streaks: FriendStreakDoc;
   business_access: BusinessAccessDoc;
   business_profiles: BusinessProfileDoc;

@@ -1,8 +1,8 @@
 # Work Analytics
 
 Work Analytics shows how work is going over the last 7, 30 or 90 days. It is its own section on the
-**Work** side only (Kunal, 2026-12-24), on the web and the phone, with **My work insights** beside
-it. Personal and social activity is in Connect → Insights (docs/insights.md).
+**Work** side only, on the web and the phone, and the only section for work figures (Kunal,
+2026-12-26: _My work insights_ was removed; its old links open Work Analytics). Personal and social activity is in Connect → Insights (docs/insights.md).
 
 - **Who sees what:** owners and admins switch between **Organization** and **Just me**.
   Everyone else sees their own activity only. `GET /v1/analytics?scope=org` returns 403 for

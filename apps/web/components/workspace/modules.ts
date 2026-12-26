@@ -48,7 +48,6 @@ import {
   Languages,
   KeyRound,
   Link2,
-  ListChecks,
   type LucideIcon,
   Gamepad2,
   Send,
@@ -91,7 +90,6 @@ export type ModuleId =
   | 'search'
   | 'ai'
   | 'analytics'
-  | 'work-insights'
   | 'integrations'
   | 'billing'
   | 'branding'
@@ -470,7 +468,6 @@ export const MODULES: ModuleDef[] = [
   {
     id: 'analytics',
     label: 'Work Analytics',
-    tabLabel: 'Work analytics',
     icon: ChartNoAxesCombined,
     built: true,
   },
@@ -490,14 +487,6 @@ export const MODULES: ModuleDef[] = [
     built: true,
     hidden: true,
     parent: 'vault',
-  },
-  {
-    id: 'work-insights',
-    label: 'My work insights',
-    icon: ListChecks,
-    built: true,
-    hidden: true,
-    parent: 'analytics',
   },
   // Reached from the account menu or the header, not listed.
   // The SampConnect console (Console Admin) is its own app at its own address, never part of a
@@ -675,7 +664,7 @@ export const WORK_ENTRIES: ModuleId[] = [
   'projects',
   'tasks',
   'approvals',
-  // Work analytics and your own work insights (docs/analytics.md; Kunal 2026-12-24: Work only).
+  // Work's one analytics section (docs/analytics.md; Kunal 2026-12-26).
   'analytics',
   'knowledge',
   'vault',
