@@ -83,6 +83,8 @@ import {
   type ZoneThemeState,
   zoneThemeChangeRequest,
   chatThemeChangeRequest,
+  type IconStudioState,
+  type SaveIconCollection,
   type MessageEditHistory,
   type EditPollRequest,
   type UpdateApprovalRequest,
@@ -472,6 +474,10 @@ export interface ApiTransport {
   deleteNotificationTone(id: string): Promise<NotificationPrefsState>;
   /** An absolute address for an API path (pictures in your own themes). */
   mediaUrl(path: string): string;
+  /** The workspace's icon rules and icons, your collections and uploads (docs/iconverse.md). */
+  getIcons(): Promise<IconStudioState>;
+  saveIconCollection(id: string, c: SaveIconCollection): Promise<IconStudioState>;
+  deleteIconCollection(id: string): Promise<IconStudioState>;
   /** Your app palette and light/dark mode, synced across devices (null until chosen). */
   getAppearance(): Promise<AppearanceState>;
   setAppearance(a: Appearance): Promise<AppearanceState>;
@@ -1551,6 +1557,18 @@ export class HttpTransport implements ApiTransport {
   /** Whether this deployment has a media server (calls are hidden when it does not). */
   getChatTheme(): Promise<ChatThemeState> {
     return this.request('GET', '/v1/me/chat-theme', undefined);
+  }
+
+  getIcons(): Promise<IconStudioState> {
+    return this.request('GET', '/v1/me/icons', undefined);
+  }
+
+  saveIconCollection(id: string, c: SaveIconCollection): Promise<IconStudioState> {
+    return this.request('PUT', `/v1/me/icons/collections/${id}`, c);
+  }
+
+  deleteIconCollection(id: string): Promise<IconStudioState> {
+    return this.request('DELETE', `/v1/me/icons/collections/${id}`, undefined);
   }
 
   getAppearance(): Promise<AppearanceState> {
@@ -2881,6 +2899,9 @@ export class NoServerTransport implements ApiTransport {
   stopCallRecording = async (): Promise<Call> => this.fail();
   transcribeCaption = async (): Promise<CallCaptionResponse> => this.fail();
   getChatTheme = async (): Promise<ChatThemeState> => this.fail();
+  getIcons = async (): Promise<IconStudioState> => this.fail();
+  saveIconCollection = async (): Promise<IconStudioState> => this.fail();
+  deleteIconCollection = async (): Promise<IconStudioState> => this.fail();
   getAppearance = async (): Promise<AppearanceState> => this.fail();
   setAppearance = async (): Promise<AppearanceState> => this.fail();
   getLanguage = async (): Promise<LanguageState> => this.fail();

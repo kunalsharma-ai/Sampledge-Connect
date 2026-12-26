@@ -16,6 +16,7 @@ const AREAS: { path: string; exact?: boolean; label: string | null }[] = [
   { path: '/v1/me', exact: true, label: null },
   { path: '/v1/me/entitlements', label: null },
   { path: '/v1/me/appearance', label: null },
+  { path: '/v1/me/icons', label: null },
   { path: '/v1/me/language', label: null },
   { path: '/v1/me/shortcuts', label: null },
   { path: '/v1/me/partner-circle', label: null },

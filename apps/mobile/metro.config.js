@@ -6,6 +6,15 @@ const config = getDefaultConfig(__dirname);
 // expo-sqlite's web build loads a wasm module (used by the web preview only).
 config.resolver.assetExts.push('wasm');
 
+// Customizable symbols (docs/iconverse.md): `Ionicons` from '@expo/vector-icons' is the app's own
+// wrapper, which draws the symbols somebody changed in Iconverse Studio. Its subpaths (used by
+// the wrapper itself and by menu tiles) stay the original.
+const symbols = require('node:path').join(__dirname, 'src/ui/Symbols.tsx');
+config.resolver.resolveRequest = (context, name, platform) =>
+  name === '@expo/vector-icons' && !context.originModulePath.includes('node_modules')
+    ? { type: 'sourceFile', filePath: symbols }
+    : context.resolveRequest(context, name, platform);
+
 // SharedArrayBuffer for expo-sqlite on web needs cross-origin isolation in dev.
 config.server.enhanceMiddleware = (middleware) => (req, res, next) => {
   res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');

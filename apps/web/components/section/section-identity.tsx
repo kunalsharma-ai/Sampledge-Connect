@@ -10,6 +10,8 @@ import {
   type SectionKey,
   type SectionSpace,
 } from '@sampledge/design-tokens';
+import { entryForTile } from '@/lib/iconverse';
+import { CustomIcon } from '../iconverse/icon-view';
 import { SectionAmbient } from './section-ambient';
 
 /**
@@ -171,6 +173,7 @@ export { prefersReducedMotion };
  * A glossy 3D icon tile in a section's colours: three-stop gradient body, top gloss, bevel
  * and inner shade, a coloured drop shadow and a white glyph. Pure CSS, so it is crisp at any
  * size and screen density and follows light/dark. Leans toward the pointer on hover.
+ * An icon somebody customized in Iconverse Studio is drawn instead (docs/iconverse.md).
  */
 export function SectionIcon({
   section,
@@ -181,6 +184,7 @@ export function SectionIcon({
   muted = false,
   interactive = false,
   alert = false,
+  notify = false,
 }: {
   section: string;
   icon: LucideIcon;
@@ -193,18 +197,30 @@ export function SectionIcon({
   interactive?: boolean;
   /** Draws the tile in the alert colours (missed calls). */
   alert?: boolean;
+  /** Something new is waiting: a customized icon shows its notification colours. */
+  notify?: boolean;
 }) {
+  const ctxSpace = useSectionSpace();
   const style = useSectionStyle(section, { accent: false, space });
   return (
-    <span
-      aria-hidden
-      data-muted={muted ? '' : undefined}
-      data-alert={alert ? '' : undefined}
-      className={cn('sc-icon3d', interactive && 'sc-icon3d-interactive', className)}
-      style={{ ...style, width: size, height: size, ['--icon3d-size' as string]: `${size}px` }}
+    <CustomIcon
+      entry={entryForTile(section, Icon)}
+      section={section}
+      space={space ?? ctxSpace}
+      size={size}
+      notify={notify || alert}
+      className={className}
     >
-      <Icon className="sc-icon3d-glyph" strokeWidth={2.2} />
-    </span>
+      <span
+        aria-hidden
+        data-muted={muted ? '' : undefined}
+        data-alert={alert ? '' : undefined}
+        className={cn('sc-icon3d', interactive && 'sc-icon3d-interactive', className)}
+        style={{ ...style, width: size, height: size, ['--icon3d-size' as string]: `${size}px` }}
+      >
+        <Icon className="sc-icon3d-glyph" strokeWidth={2.2} />
+      </span>
+    </CustomIcon>
   );
 }
 

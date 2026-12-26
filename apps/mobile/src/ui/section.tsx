@@ -4,6 +4,7 @@ import {
   sectionKeyFor,
   type SectionColors,
   type SectionKey,
+  type IconBase,
   type SectionSpace,
 } from '@sampledge/design-tokens';
 import { useMemo, type ComponentType, type ReactNode } from 'react';
@@ -75,6 +76,25 @@ export function useSectionLook(id: string, space?: SectionSpace): SectionLook {
     on,
     zone,
   ]);
+}
+
+/** The colours a customized icon falls back to in a section (docs/iconverse.md). */
+export function useSectionIconBase(id: string): IconBase {
+  const look = useSectionLook(id);
+  const { theme } = useTheme();
+  return useMemo(
+    () => ({
+      main: look.ink,
+      second: look.stops[2],
+      third: look.stops[0],
+      ink: look.ink,
+      fg: look.inkFg,
+      surface: theme.colors.surface,
+      text: theme.colors.text,
+      dark: theme.dark,
+    }),
+    [look, theme],
+  );
 }
 
 export function sectionMotionOf(id: string) {

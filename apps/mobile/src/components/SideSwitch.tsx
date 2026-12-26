@@ -1,4 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
+// The original symbols: a tab or tile is an icon of its own (docs/iconverse.md).
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { I18nManager, Platform, StyleSheet, View } from 'react-native';
@@ -8,7 +9,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { sideSwitchSound } from '@sampledge/contracts';
+import { iconEntry, sideSwitchSound } from '@sampledge/contracts';
 import { useI18n, useT } from '@sampledge/i18n/react';
 import { Text } from './Text';
 import { chooseSide, useMenuSide, type MenuSide } from '../state/menuSide';
@@ -20,6 +21,9 @@ import { useBusinessMe } from '../state/useBusiness';
 import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PressableScale } from '../ui/PressableScale';
+import { IconView } from '../ui/IconView';
+import { useSectionIconBase } from '../ui/section';
+import { useDrawnIcon } from '../state/icons';
 
 /**
  * Work | Social (docs/navigation.md → "Work and Social"), where the Work ⇄ Network switch used
@@ -119,9 +123,10 @@ export function SideSwitch() {
             testID={`side-${it.id}`}
             style={[styles.item, stacked && styles.stacked]}
           >
-            <Ionicons
-              name={on ? it.icon : (`${it.icon}-outline` as keyof typeof Ionicons.glyphMap)}
-              size={17}
+            <SideIcon
+              side={it.id}
+              icon={it.icon}
+              on={on}
               color={on ? (it.id === 'work' ? c.onAccent : '#fff') : c.textMuted}
             />
             <Text
@@ -145,6 +150,43 @@ export function SideSwitch() {
         );
       })}
     </View>
+  );
+}
+
+/** A side's symbol, or the icon somebody chose for it; on the highlight it takes the label's colour. */
+function SideIcon({
+  side,
+  icon,
+  on,
+  color,
+}: {
+  side: MenuSide;
+  icon: keyof typeof Ionicons.glyphMap;
+  on: boolean;
+  color: string;
+}) {
+  const drawn = useDrawnIcon(iconEntry(`side.${side === 'social' ? 'connect' : side}`));
+  const base = useSectionIconBase(
+    side === 'work' ? 'messages' : side === 'social' ? 'home' : 'crm',
+  );
+  if (drawn)
+    return (
+      <IconView
+        look={drawn.look}
+        glyph={drawn}
+        base={base}
+        size={19}
+        inline
+        color={on ? color : undefined}
+        state={on ? 'selected' : null}
+      />
+    );
+  return (
+    <Ionicons
+      name={on ? icon : (`${icon}-outline` as keyof typeof Ionicons.glyphMap)}
+      size={17}
+      color={color}
+    />
   );
 }
 

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { isWorkspaceOwner, type MyNetworkProfile } from '@sampledge/contracts';
 import { BRAND_GRADIENTS } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, type Href } from 'expo-router';
+import { router, useIsFocused, type Href } from 'expo-router';
 import { useState } from 'react';
 import { useT } from '@sampledge/i18n/react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
@@ -19,10 +19,12 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { openInAccount } from '../../lib/accountSwitch';
 import { useProfile, useRichProfile } from '../../state/hooks';
 import { ProfileCover } from '../../components/profile/ProfileCover';
-import { TILE_LOOK, useMenuTiles, type MenuTile } from '../../state/menuTiles';
+import { TILE_LOOK, tileIconEntry, useMenuTiles, type MenuTile } from '../../state/menuTiles';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { customizeTileIcon } from '../../state/customizeIcon';
+import { IconsLiveContext } from '../../state/icons';
 import { GradientIcon } from '../../ui/GradientIcon';
 import { HeaderButton } from '../../ui/AppHeader';
 import { PressableScale } from '../../ui/PressableScale';
@@ -74,6 +76,8 @@ export default function ProfileTab() {
   // Work | Social (docs/navigation.md → "Work and Social"): the tiles are the open side's
   // sections. Work = communication and productivity; Social = engagement and community.
   const side = useMenuSide();
+  // Customized icons move only while this tab is open.
+  const focused = useIsFocused();
   const { tiles: sideTiles, canArrange } = useMenuTiles(side);
   const tiles: MenuTile[] = [
     ...sideTiles,
@@ -347,37 +351,41 @@ export default function ProfileTab() {
             </PressableScale>
           ) : null}
         </View>
-        <View style={styles.grid}>
-          {tiles.map((tile) => (
-            <View key={tile.key} style={styles.cell}>
-              <PressableScale
-                onPress={() => void openTile(tile)}
-                haptic
-                accessibilityRole="button"
-                accessibilityLabel={tile.title}
-                style={styles.tile}
-              >
-                <GradientIcon
-                  sectionKey={TILE_LOOK[tile.key] ?? tile.section}
-                  icon={tile.icon}
-                  size={46}
-                />
-                <Text variant="meta" numberOfLines={1} style={{ textAlign: 'center' }}>
-                  {tile.title}
-                </Text>
-                {tile.locked ? (
-                  <Ionicons
-                    name="lock-closed"
-                    size={12}
-                    color={c.warning}
-                    style={{ position: 'absolute', top: 2, right: 6 }}
-                    accessibilityLabel="Locked: not in your plan"
+        <IconsLiveContext value={focused}>
+          <View style={styles.grid}>
+            {tiles.map((tile) => (
+              <View key={tile.key} style={styles.cell}>
+                <PressableScale
+                  onPress={() => void openTile(tile)}
+                  onLongPress={() => customizeTileIcon(tile)}
+                  haptic
+                  accessibilityRole="button"
+                  accessibilityLabel={tile.title}
+                  style={styles.tile}
+                >
+                  <GradientIcon
+                    sectionKey={TILE_LOOK[tile.key] ?? tile.section}
+                    entry={tileIconEntry(tile)}
+                    icon={tile.icon}
+                    size={46}
                   />
-                ) : null}
-              </PressableScale>
-            </View>
-          ))}
-        </View>
+                  <Text variant="meta" numberOfLines={1} style={{ textAlign: 'center' }}>
+                    {tile.title}
+                  </Text>
+                  {tile.locked ? (
+                    <Ionicons
+                      name="lock-closed"
+                      size={12}
+                      color={c.warning}
+                      style={{ position: 'absolute', top: 2, right: 6 }}
+                      accessibilityLabel="Locked: not in your plan"
+                    />
+                  ) : null}
+                </PressableScale>
+              </View>
+            ))}
+          </View>
+        </IconsLiveContext>
       </View>
 
       {/* Settings */}

@@ -158,6 +158,8 @@ const LABELS: Record<string, string> = {
   'tenant.zone_themes_updated': 'Changed Theme Studio rules',
   'tenant.zone_theme_saved': 'Saved an organization theme',
   'tenant.zone_theme_deleted': 'Deleted an organization theme',
+  'tenant.icon_rules_updated': 'Changed icon rules',
+  'tenant.icon_defaults_updated': 'Changed the workspace icons',
   'tenant.message_editing_updated': 'Changed message editing rules',
   'message.edited': 'Edited a message',
   'tenant.greetings_updated': 'Changed greeting card rules',

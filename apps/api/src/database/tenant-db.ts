@@ -575,6 +575,8 @@ export class TenantDb {
       gif_library: c('gif_library'),
       gif_reports: c('gif_reports'),
       gif_blocks: c('gif_blocks'),
+      icon_collections: c('icon_collections'),
+      icon_uploads: c('icon_uploads'),
       studio_designs: c('studio_designs'),
       studio_prefs: c('studio_prefs'),
       kh_items: c('kh_items'),

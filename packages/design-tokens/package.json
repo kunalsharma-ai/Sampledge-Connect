@@ -11,6 +11,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./icon-library": {
+      "types": "./dist/icon-library.d.ts",
+      "default": "./dist/icon-library.js"
+    },
     "./themes.css": "./dist/themes.css",
     "./tailwind.css": "./src/tailwind.css"
   },

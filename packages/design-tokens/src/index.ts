@@ -16,3 +16,6 @@ export * from './section-identity.js';
 export * from './season-art.js';
 export * from './zone-library.js';
 export * from './zones.js';
+export * from './icon-draw.js';
+export type { IconArt, PartMotion } from './icon-art.js';
+export * from './color-text.js';

@@ -1,8 +1,12 @@
-import { Ionicons } from '@expo/vector-icons';
+// The original symbols: a tab or tile is an icon of its own (docs/iconverse.md).
+import Ionicons from '@expo/vector-icons/Ionicons';
 import type { SectionId } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, View } from 'react-native';
-import { useSectionLook } from './section';
+import type { IconEntry } from '@sampledge/contracts';
+import { entryForTile, useDrawnIcon } from '../state/icons';
+import { IconView } from './IconView';
+import { useSectionIconBase, useSectionLook } from './section';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -16,6 +20,9 @@ export function GradientIcon({
   icon,
   size = 44,
   colors,
+  entry,
+  selected = false,
+  notify = false,
 }: {
   section?: SectionId;
   /**
@@ -27,16 +34,33 @@ export function GradientIcon({
   size?: number;
   /** Explicit stops instead of a section's pair. */
   colors?: readonly string[];
+  /** The icon this tile stands for, when its section and symbol don't say (docs/iconverse.md). */
+  entry?: IconEntry | null;
+  selected?: boolean;
+  /** Something new is waiting. */
+  notify?: boolean;
 }) {
   // Every tile draws its section identity (legacy `section` ids map onto it too).
   const key = sectionKey ?? section;
   const look = useSectionLook(key ?? 'settings');
+  const base = useSectionIconBase(key ?? 'settings');
+  const drawn = useDrawnIcon(colors ? null : (entry ?? entryForTile(key, icon)));
   const stops = (colors ?? (key ? look.stops : ['#2952E3', '#7C5CFF'])) as [
     string,
     string,
     ...string[],
   ];
   const r = size * 0.32;
+  if (drawn)
+    return (
+      <IconView
+        look={drawn.look}
+        glyph={drawn}
+        base={base}
+        size={size}
+        state={selected ? 'selected' : notify ? 'notification' : null}
+      />
+    );
   return (
     <View
       style={[styles.shadow, { width: size, height: size, borderRadius: r, shadowColor: stops[0] }]}

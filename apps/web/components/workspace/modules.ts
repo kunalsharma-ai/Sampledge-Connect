@@ -30,6 +30,7 @@ import {
   Plug,
   Search,
   Settings,
+  Shapes,
   HardDrive,
   ShieldCheck,
   Crown,
@@ -113,6 +114,7 @@ export type ModuleId =
   | 'content'
   | 'compliance'
   | 'settings-appearance'
+  | 'settings-icons'
   | 'settings-notifications'
   | 'settings-calls'
   | 'settings-privacy'
@@ -229,6 +231,13 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
     label: 'Appearance and language',
     hint: 'Themes, chat looks, language',
     icon: Palette,
+    group: 'app',
+  }),
+  tab({
+    id: 'settings-icons',
+    label: 'Iconverse Studio',
+    hint: 'Icons, styles, colours and movement',
+    icon: Shapes,
     group: 'app',
   }),
   tab({
@@ -622,6 +631,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'help',
       'settings',
       'settings-appearance',
+      'settings-icons',
       'settings-notifications',
       'settings-calls',
       'settings-privacy',

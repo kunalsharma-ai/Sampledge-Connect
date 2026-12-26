@@ -53,3 +53,7 @@ Recording calls as audio, video and text with consent, notes, the Recordings & t
 ## Keyboard shortcuts
 
 Settings → Keyboard shortcuts (`settings-shortcuts`): your own keys for the app and games, synced. See [shortcuts.md](shortcuts.md).
+
+## Iconverse Studio
+
+Settings → Iconverse Studio (`settings-icons`): your own icons for every section and button, theme packs, saved collections, and the workspace's rules for them. See [iconverse.md](iconverse.md).

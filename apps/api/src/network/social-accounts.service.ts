@@ -61,6 +61,8 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'social_accounts',
       'social_posts',
       'social_deliveries',
+      'icon_collections',
+      'icon_uploads',
       'studio_designs',
       'studio_prefs',
       'calendy_prefs',

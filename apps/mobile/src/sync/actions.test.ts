@@ -283,6 +283,10 @@ async function setup(opts: { network?: boolean } = {}) {
       step('listAppearance'); // a read, like the other list* steps
       return { appearance: server.appearance };
     },
+    getIcons: async () => {
+      step('listIcons');
+      throw new Error('icons are not part of these tests');
+    },
     setAppearance: async (a: Appearance) => {
       step(`setAppearance ${a.palette}/${a.mode}`);
       server.appearance = a;

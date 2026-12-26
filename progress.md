@@ -314,3 +314,10 @@ app/streaks/{person,share}.tsx; Console engagement-social.tsx. Tests: contracts,
 Decisions: default visibility Public for whoever never chose (Console can change it); privacy is
 checked on read; Wellness category off until a verified wellness activity exists.
 Pending: check on real devices; company settings on the phone (owners use web).
+
+# Progress: Iconverse Studio (branch claude/project-thread-rdtp81)
+
+Done: icon registry (contracts iconverse*.ts), library + drawing styles (design-tokens icon-*.ts), API
+src/icons + migration 156, web components/iconverse, phone settings/icons + IconView + Symbols shim, docs/iconverse.md.
+Decisions: choice lives in appearance.icons (one sync); packs reach section icons only; uploads keep shapes, never the file.
+Pending: check on real devices; uploading from the phone (uploaded icons already work there).

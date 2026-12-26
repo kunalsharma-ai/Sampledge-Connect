@@ -75,6 +75,10 @@ Festive looks around festivals and the greeting when the app opens have their ow
 - Reduced motion, from the app or the device, reaches every animation: web `prefersReducedMotion()` and `useMotionPreference()`, phone `useTheme().reducedMotion`. Don't ask the device directly.
 - `apps/web/e2e/a11y.spec.ts` checks the main screens in light, dark and high contrast, at desktop and phone size.
 
+## Section and button icons
+
+Every icon inside the app can be changed in **Iconverse Studio**, saved in `appearance.icons`: see [iconverse.md](iconverse.md). The app icon below is the one on the home screen.
+
 ## App icon
 
 38 variations of the official logo, the green speech bubble with a white S and a gold dot (`BRAND` and `LOGO_GEOMETRY` in design-tokens `brand.ts`, shared with the in-app logo). `APP_ICONS` in contracts, artwork `appIconSvg` in design-tokens. Groups: Classic (Original, Brand green, Dark mode, Mint white, Black, Minimalist, Monochrome), Colour variations (16), Premium designs (Gold, Emerald & gold, Silver, Rose gold, 3D, Neon, Glass, Line art, Sticker, Corporate, Carbon) and Living colours (Rainbow, Heartbeat, Northern lights, Sunrise). The choice is saved as `appearance.appIcon`.

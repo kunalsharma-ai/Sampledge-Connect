@@ -9,6 +9,8 @@ import { LogoMark } from '../brand';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { MODULES, type ModuleDef, type ModuleId } from './modules';
 import { useT } from '@sampledge/i18n/react';
+import { navIconId } from '@sampledge/contracts';
+import { customizeIcon } from '../iconverse/customize-icon';
 import { SectionIcon, useSectionStyles } from '../section/section-identity';
 
 export function NavRail(props: React.ComponentProps<typeof NavRailBody>) {
@@ -130,6 +132,10 @@ function NavRailBody({
             const item = (
               <button
                 onClick={() => onSelect(m.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  customizeIcon(navIconId(m.id), { x: e.clientX, y: e.clientY });
+                }}
                 aria-current={isActive ? 'page' : undefined}
                 data-active={isActive ? '' : undefined}
                 data-section-item={m.id}
@@ -166,6 +172,7 @@ function NavRailBody({
                     space={space}
                     muted={!isActive && !m.highlight}
                     alert={alert}
+                    notify={count > 0}
                     interactive
                     className={cn(!m.built && 'opacity-60')}
                   />

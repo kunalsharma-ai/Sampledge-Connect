@@ -390,6 +390,7 @@ const ALIASES: Record<string, SectionKey> = {
   statuses: 'feed',
   approvals: 'tasks',
   more: 'settings',
+  'settings-icons': 'avatar',
   create: 'feed',
 };
 

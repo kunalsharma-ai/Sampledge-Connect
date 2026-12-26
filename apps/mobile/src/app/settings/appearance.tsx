@@ -131,6 +131,17 @@ export default function AppearanceScreen() {
             }
           />
           <EntryRow
+            title={t('Iconverse Studio')}
+            detail={t('Change every icon: drawing, style, colours and movement, or a whole pack')}
+            onPress={() => router.push('/settings/icons' as Href)}
+            testID="open-icon-studio"
+            left={
+              <View style={[styles.entryThumb, { backgroundColor: c.surfaceSunken }]}>
+                <Ionicons name="shapes-outline" size={20} color={c.accent} />
+              </View>
+            }
+          />
+          <EntryRow
             title="App icon"
             detail={`${appIconById(icon.current)?.name ?? 'Original'} · ${icon.supported ? 'tap to change' : 'see what this device allows'}`}
             onPress={() => router.push('/settings/app-icon')}

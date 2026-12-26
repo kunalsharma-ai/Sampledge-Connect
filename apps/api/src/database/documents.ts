@@ -96,6 +96,9 @@ export interface TenantDoc {
     allowed: string[] | null;
     allowCustomImages?: boolean;
   } | null;
+  /** Icon rules and the workspace's own icons (IconPolicySchema, IconPrefsSchema): docs/iconverse.md. */
+  iconPolicy?: Record<string, unknown>;
+  iconDefaults?: Record<string, unknown>;
   /** 'shared' today; 'dedicated:<dbName>' is the enterprise upgrade path. */
   dataPlacement: string;
   createdAt: Date;
@@ -2793,6 +2796,25 @@ export interface ActivityDayDoc extends TenantOwned {
   xp: number;
   counts: Record<string, number>;
 }
+/** A saved icon collection (docs/iconverse.md). `_id` is the id the device made. */
+export interface IconCollectionDoc extends TenantOwned {
+  userId: string;
+  name: string;
+  prefs: import('@sampledge/contracts').IconPrefs;
+  shared: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** An uploaded icon: the shapes read out of the SVG, never the file. */
+export interface IconUploadDoc extends TenantOwned {
+  userId: string;
+  name: string;
+  viewBox: [number, number, number, number];
+  parts: import('@sampledge/contracts').IconPart[];
+  shared: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
 /** Text & Status Studio drafts and own templates (docs/text-studio.md). Max 200 per person. */
 export interface StudioDesignDoc extends TenantOwned {
   userId: string;
@@ -3613,6 +3635,8 @@ export interface TenantCollections {
   gif_library: GifLibraryDoc;
   gif_reports: GifReportDoc;
   gif_blocks: GifBlockDoc;
+  icon_collections: IconCollectionDoc;
+  icon_uploads: IconUploadDoc;
   studio_designs: StudioDesignDoc;
   studio_prefs: StudioPrefsDoc;
   kh_items: KhItemDoc;
