@@ -65,7 +65,7 @@ Cost: no polling per person. One locked sweep every 5 minutes reads only due row
 
 ## Rewards
 
-- XP per verified action (`XP_RULES`), capped at 300 a day. Level `l` needs `50·l·(l−1)` XP. Tiers: Spark, Flame, Blaze, Inferno, Legend.
+- XP per verified action (`XP_RULES`), capped at 300 a day. Level `l` needs `50·l·(l−1)` XP. Titles: see Categories and levels.
 - Badges in groups (`REWARD_BADGES`), each earned once. Milestones at 3, 7, 14, 30, 50, 100, 200, 365 days.
 - Celebrations are stored on the profile (last 10) and shown once as a full-screen moment.
 
@@ -73,9 +73,45 @@ Cost: no polling per person. One locked sweep every 5 minutes reads only due row
 
 Each qualifying action writes a unique mark (`streak_marks`, TTL 4 days), so repeats in the same day never count twice. Messages are gated per sender/chat/day in Redis. Short or repeated text does not count. Solo games don't add to win runs.
 
+## StreakSphere
+
+Streaks & Rewards opens on StreakSphere: everyone's verified achievements, with reactions, comments and challenges. It extends the same engine, ledger, badges and boards; nothing is counted twice. Contracts `streak-social.ts`, API `streaks/people.service.ts` (who may see whom) and `streaks/social.service.ts`, routes `/v1/streaks/sphere/*`, migration `155-streak-sphere`.
+
+### Who sees what
+
+One rule, `maySeeAchievements`, decides for profiles, boards, the feed, chat cards, comparing and news. It is checked when somebody reads, so a change works at once.
+
+- Public (everyone on SampConnect), Network only (connections and colleagues), Connections only, Private.
+- Somebody who never chose gets the Console's default (**Public** unless changed) and sees a note on StreakSphere with the choice. A choice already saved is kept.
+- Blocked and suspended people never see each other. A private account shows only to followers, connections and colleagues.
+- A workspace owner can keep achievements inside the company (`outside` in Your company). That wins over the person's choice.
+- Only counts are shown, never what somebody did. Separate choices: my milestones in the feed, who may react, comment and challenge me, boards, badges.
+
+### What is there
+
+- **Feed** (`achievement_posts`): streak milestones from 7 days, ranks, badges, category titles, levels, points milestones, challenges, weekly top 10, duels and team goals. Only the server writes posts, each with a unique key. Filters: all, my network, trending, new milestones, top performers, and by category. People can take off their own posts.
+- **Reactions** (one per person), **comments** (rate limited), **reports**, and **sharing to chats**: the message holds a link, and each reader gets a live card or "not shared with you".
+- **Achievement profile**: streaks, longest, points, level, consistency, categories, periods, 26-week heat map, showcase (up to 6 badges you pick), challenges, history. From there: compare, challenge, track, full profile.
+- **Community** and **Top Streakers**: Global top 10, weekly, monthly, all-time, per category, organization, plus every earlier board. Same scoring for everybody.
+- **Duels** (`streak_duels`): keep one streak for 7, 14 or 30 days against one person. Days come from `activity_days`; starts the day after accepting.
+
+### Categories and levels
+
+Ten categories, each measured by streaks the server already tracks; `badgeDays` in a row earns its title for good. **Wellness Warrior is off**: SampConnect has no verified wellness activity, and a category without a source can't be switched on. Seven recognition levels, Rising Star to Hall of Fame, follow the points level.
+
+### Notifications
+
+`streak_friend`, `streak_digest`, `streak_near`, `streak_duel`, `reward_reaction`, `reward_comment`, `reward_top10`, `reward_new_challenge`, all through the notification studio (sounds, quiet hours, mute). "News about others" is as it happens, daily, weekly or never.
+
+### Console
+
+Streaks & rewards has four more panes: Social & visibility (a switch per part, default visibility, boards), Categories, Levels, Reported posts (hide, keep, show again; audited as `platform.engagement_report`). Hiding a post never takes away the streak or the points.
+
+Cost: boards per activity are Redis sorted sets, category boards are merged on demand and cached for 60 seconds, highlights are cached, and nothing polls.
+
 ## Privacy and reminders
 
-Settings → visibility (everyone / connections / only me), show badges, appear on leaderboards, reminders on/off and hour (default 19:00 local), celebrations, per-kind off switches, friend streaks on/off. Reminders go only for at-risk streaks of 3+ days, max one a day. Notification kinds: `streak_broken`, `streak_frozen`, `reward_challenge`, `reward_climb` (weekly at most, own switch), `streak_reminder`, `streak_at_risk`, `streak_milestone`, `streak_recovered`, `reward_unlocked`, `level_up` (categories `streaks` / `achievements`).
+Settings → who sees my achievements (see StreakSphere), show badges, appear on leaderboards, reminders on/off and hour (default 19:00 local), celebrations, per-kind off switches, friend streaks on/off. Reminders go only for at-risk streaks of 3+ days, max one a day. Notification kinds: `streak_broken`, `streak_frozen`, `reward_challenge`, `reward_climb` (weekly at most, own switch), `streak_reminder`, `streak_at_risk`, `streak_milestone`, `streak_recovered`, `reward_unlocked`, `level_up` (categories `streaks` / `achievements`).
 
 ## Server
 
@@ -121,4 +157,4 @@ Cosmetic rewards in `LOCKER_ITEMS` (contracts): 9 profile frames (an animated ri
 ## Apps
 
 - Web: Social → Streaks & Rewards (`components/streaks/*`), profile card "Streaks & badges".
-- Phone: `app/streaks/index.tsx`, Me tile + More row.
+- Phone: `app/streaks/index.tsx`, `person.tsx` (achievement profile), `share.tsx`; Me tile + More row.

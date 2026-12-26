@@ -32,6 +32,7 @@ import {
 import { Button, StateView, Switch, cn, useToast } from '@sampledge/ui';
 import { useStreakHistory, useStreaksApi } from '@/lib/streaks';
 import { ChallengeForm, newChallenge } from './challenge-form';
+import { ChallengePeopleLine } from './duels';
 import { useDetail } from './details';
 import {
   CountUp,
@@ -454,6 +455,7 @@ function ChallengeGrid({
                   />
                 </div>
               </div>
+              <ChallengePeopleLine id={c.id} />
             </article>
           );
         })}
@@ -657,7 +659,7 @@ export function CompanySettings() {
       .then(setView)
       .catch(() => setView(null));
   }, [api]);
-  if (!view || !(view.may.activities || view.may.board || view.may.challenges)) return null;
+  if (!view) return null;
   const { settings: s, may } = view;
   const save = async (next: typeof s) => {
     setBusy(true);
@@ -677,6 +679,22 @@ export function CompanySettings() {
       <p className="text-meta text-text-muted">
         Only you, the workspace owner, see this. It applies to everyone in this workspace.
       </p>
+      <div className="mt-3 flex items-center justify-between gap-4 border-t border-border pt-3">
+        <span className="min-w-0">
+          <span className="block text-label font-semibold text-text">
+            Achievements visible outside the company
+          </span>
+          <span className="block text-meta text-text-muted">
+            Off: only colleagues see each other’s streaks, badges and level, whatever people chose.
+          </span>
+        </span>
+        <Switch
+          label="Achievements visible outside the company"
+          checked={s.outside}
+          disabled={busy}
+          onChange={(outside) => void save({ ...s, outside })}
+        />
+      </div>
       {may.board ? (
         <div className="mt-3 flex items-center justify-between gap-4 border-t border-border pt-3">
           <span className="text-label font-semibold text-text">Company leaderboard</span>

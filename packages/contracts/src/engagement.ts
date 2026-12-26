@@ -6,6 +6,7 @@ import {
   DEFAULT_STREAK_RULES,
   STREAK_INFO,
   STREAK_KINDS,
+  RECOGNITION_LEVELS,
   STREAK_RANKS,
   XP_DAILY_CAP,
   XP_RULES,
@@ -16,6 +17,13 @@ import {
   type StreakRank,
   type StreakRules,
 } from './streaks.js';
+import {
+  AchievementCategorySchema,
+  DEFAULT_CATEGORIES,
+  DEFAULT_STREAK_SOCIAL,
+  RecognitionLevelSchema,
+  StreakSocialSchema,
+} from './streak-social.js';
 
 /**
  * Streaks & rewards rules (docs/streaks.md → Console). Everything here is set in Console →
@@ -475,6 +483,12 @@ export const EngagementConfigSchema = z
     company: z
       .object({ activities: z.boolean(), challenges: z.boolean(), board: z.boolean() })
       .strict(),
+    /** Recognition levels, by points level. */
+    levels: z.array(RecognitionLevelSchema).min(1).max(20),
+    /** Achievement categories, in the order they are shown. */
+    categories: z.array(AchievementCategorySchema).max(30),
+    /** StreakSphere: who sees what, and which interactions are on. */
+    social: StreakSocialSchema,
   })
   .strict()
   .superRefine((c, ctx) => {
@@ -493,6 +507,23 @@ export const EngagementConfigSchema = z
       c.challenges.map((x) => x.id),
       'challenges',
       'challenges have the same id',
+    );
+    dup(
+      c.levels.map((x) => x.from),
+      'levels',
+      'recognition levels start at the same level',
+    );
+    dup(
+      c.levels.map((x) => x.id),
+      'levels',
+      'recognition levels have the same id',
+    );
+    if (!c.levels.some((x) => x.from === 1))
+      ctx.addIssue({ code: 'custom', path: ['levels'], message: 'One must start at level 1' });
+    dup(
+      c.categories.map((x) => x.id),
+      'categories',
+      'categories have the same id',
     );
     if (!ACTIVITY_IDS.some((a) => c.activities[a].enabled && c.activities[a].overall))
       ctx.addIssue({
@@ -540,6 +571,9 @@ export const DEFAULT_ENGAGEMENT_CONFIG: EngagementConfig = {
   texts: DEFAULT_TEXTS,
   protection: { auto: true, minMinutes: 60 },
   company: { activities: true, challenges: true, board: true },
+  levels: RECOGNITION_LEVELS.map((l) => ({ ...l })),
+  categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+  social: DEFAULT_STREAK_SOCIAL,
 };
 export const MAX_RECOVERY_TOKENS = 3;
 
@@ -562,6 +596,7 @@ export function fillEngagementConfig(saved: unknown): EngagementConfig {
     texts: { ...d.texts, ...s.texts },
     protection: { ...d.protection, ...s.protection },
     company: { ...d.company, ...s.company },
+    social: { ...d.social, ...s.social },
   };
 }
 
@@ -829,6 +864,8 @@ export const CompanyEngagementSchema = z
     /** Show the company leaderboard. */
     board: z.boolean(),
     challenges: z.array(ChallengeSchema).max(20),
+    /** People outside the company may see its members' achievements (as each member chose). */
+    outside: z.boolean().default(true),
   })
   .strict();
 export type CompanyEngagement = z.infer<typeof CompanyEngagementSchema>;
@@ -836,6 +873,7 @@ export const DEFAULT_COMPANY_ENGAGEMENT: CompanyEngagement = {
   off: [],
   board: true,
   challenges: [],
+  outside: true,
 };
 export interface CompanyEngagementView {
   settings: CompanyEngagement;

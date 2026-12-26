@@ -249,7 +249,7 @@ import { UpgradePrompt, useMyEntitlements } from '../plans/usage';
 import { useComplianceMe } from '@/lib/compliance';
 import { NotifyLevelMenu } from './notify-level-menu';
 import { StorageFullDialog, StorageScreen } from './storage-screen';
-import { OPEN_CALENDAR_EVENT, OPEN_MODULE_EVENT } from '@/lib/api';
+import { OPEN_ACHIEVEMENT_EVENT, OPEN_CALENDAR_EVENT, OPEN_MODULE_EVENT } from '@/lib/api';
 import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
 import { useAppIconFavicon } from './appearance/icon-section';
 import { useAppBadge, useDesktopShell } from './appearance/desktop-app';
@@ -1088,6 +1088,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     date: string | null;
   } | null>(null);
   const clearCalendyFocus = React.useCallback(() => setCalendyFocus(null), []);
+  useOnScreenEvent<string>(OPEN_ACHIEVEMENT_EVENT, (postId) => {
+    setStreaksFocus(`post:${postId}`);
+    setModule('streaks');
+  });
   useOnScreenEvent<string>(OPEN_CALENDAR_EVENT, (eventId) => {
     setCalendyFocus({ eventId, date: null });
     setModule('my-calendy');
@@ -1255,6 +1259,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
       const uid = str('userId')!;
       if (t.action === 'audio' || t.action === 'video') return void callPerson(uid, t.action);
       return void messagePerson(uid);
+    }
+    // The profile of a person of this account, seen on StreakSphere in the other one.
+    if (t.type === 'profile' && str('userId'))
+      return void window.dispatchEvent(
+        new CustomEvent('sc:preview-profile', { detail: str('userId') }),
+      );
+    // An achievement's link, opened in a browser tab (docs/streaks.md → StreakSphere).
+    if (t.kind === 'streak_card' && str('messageId')) {
+      setStreaksFocus(str('messageId'));
+      return setModule('streaks');
     }
     // Call back from the shared call log (a call of this account, chosen in the other one).
     if (t.type === 'callback' && str('conversationId')) {
@@ -2297,6 +2311,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           <StreaksScreen
                             focus={streaksFocus}
                             onFocused={clearStreaksFocus}
+                            onProfile={(p) =>
+                              openTarget({
+                                space: p.outside ? there : here,
+                                type: 'profile',
+                                userId: p.userId,
+                              })
+                            }
                             onGame={(id) => {
                               if (id) setGameSessionId(id);
                               setModule('games');

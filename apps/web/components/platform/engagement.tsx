@@ -4,12 +4,16 @@ import {
   Award,
   Bell,
   CalendarClock,
+  Crown,
+  Eye,
   Flag,
   Flame,
   LayoutDashboard,
   Plus,
   Save,
   Search,
+  Shapes,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
@@ -36,11 +40,17 @@ import { useAuth } from '@/lib/auth';
 import { ChallengeForm, metricLabel, newChallenge } from '../streaks/challenge-form';
 import { avatarUrl } from '../workspace/helpers';
 import { errorText, usePlatformChange } from './api';
+import { CategoriesPane, LevelsPane, ReportsPane, SocialPane } from './engagement-social';
+import { Line, Num, Title, box, field, type P } from './engagement-ui';
 
 type Pane =
   | 'overview'
   | 'activities'
   | 'rules'
+  | 'social'
+  | 'categories'
+  | 'levels'
+  | 'reports'
   | 'ranks'
   | 'challenges'
   | 'messages'
@@ -50,81 +60,17 @@ const PANES: { id: Pane; label: string; icon: React.ReactNode }[] = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard /> },
   { id: 'activities', label: 'Activities & points', icon: <Zap /> },
   { id: 'rules', label: 'Streak rules', icon: <SlidersHorizontal /> },
+  { id: 'social', label: 'Social & visibility', icon: <Eye /> },
+  { id: 'categories', label: 'Categories', icon: <Shapes /> },
+  { id: 'levels', label: 'Levels', icon: <Crown /> },
   { id: 'ranks', label: 'Ranks', icon: <Award /> },
   { id: 'challenges', label: 'Challenges & events', icon: <Flag /> },
   { id: 'messages', label: 'Notifications', icon: <Bell /> },
   { id: 'protected', label: 'Protected days', icon: <ShieldCheck /> },
   { id: 'people', label: 'People', icon: <Users /> },
+  { id: 'reports', label: 'Reported posts', icon: <ShieldAlert /> },
 ];
 
-const box = 'rounded-2xl border border-border bg-surface p-4';
-const field = 'h-9 rounded-md border border-border bg-surface-sunken px-2 text-label text-text';
-
-function Num({
-  value,
-  onChange,
-  min = 0,
-  max = 10_000,
-  label,
-}: {
-  value: number;
-  onChange: (v: number) => void;
-  min?: number;
-  max?: number;
-  label: string;
-}) {
-  const [text, setText] = React.useState(String(value));
-  React.useEffect(() => setText(String(value)), [value]);
-  return (
-    <input
-      aria-label={label}
-      inputMode="numeric"
-      value={text}
-      onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ''))}
-      onBlur={() => {
-        const n = Math.max(min, Math.min(max, Math.round(Number(text) || 0)));
-        setText(String(n));
-        if (n !== value) onChange(n);
-      }}
-      className={cn(field, 'w-20 text-right tabular-nums')}
-    />
-  );
-}
-
-function Line({
-  title,
-  body,
-  children,
-}: {
-  title: string;
-  body?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-3 first:border-0 first:pt-0 last:pb-0">
-      <div className="min-w-0 flex-1">
-        <p className="text-label font-semibold text-text">{title}</p>
-        {body ? <p className="text-meta text-text-muted">{body}</p> : null}
-      </div>
-      <div className="flex items-center gap-2 text-meta text-text-muted">{children}</div>
-    </div>
-  );
-}
-
-function Title({ children, hint }: { children: React.ReactNode; hint?: string }) {
-  return (
-    <div className="mb-3">
-      <h3 className="text-label font-bold text-text">{children}</h3>
-      {hint ? <p className="text-meta text-text-muted">{hint}</p> : null}
-    </div>
-  );
-}
-
-/**
- * Console → Features & modules → Streaks & rewards (docs/streaks.md → Console): every rule of
- * the streak engine. Changes are a draft until saved; a save is a new version and applies to
- * everyone within seconds. Points and badges already earned never change.
- */
 export function EngagementTab({ online }: { online: boolean }) {
   const { getAccessToken } = useAuth();
   const { toast } = useToast();
@@ -275,6 +221,10 @@ export function EngagementTab({ online }: { online: boolean }) {
       ) : null}
       {pane === 'activities' ? <ActivitiesPane {...p} /> : null}
       {pane === 'rules' ? <RulesPane {...p} /> : null}
+      {pane === 'social' ? <SocialPane {...p} /> : null}
+      {pane === 'categories' ? <CategoriesPane {...p} /> : null}
+      {pane === 'levels' ? <LevelsPane {...p} /> : null}
+      {pane === 'reports' ? <ReportsPane req={req} online={online} /> : null}
       {pane === 'ranks' ? <RanksPane {...p} /> : null}
       {pane === 'challenges' ? <ChallengesPane {...p} /> : null}
       {pane === 'messages' ? <MessagesPane {...p} /> : null}
@@ -322,8 +272,6 @@ export function EngagementTab({ online }: { online: boolean }) {
     </div>
   );
 }
-
-type P = { draft: EngagementConfig; change: (f: (c: EngagementConfig) => void) => void };
 
 // ─── overview ─────────────────────────────────────────────────────────────────
 
@@ -580,28 +528,6 @@ function ActivitiesPane({ draft, change }: P) {
                 days
               </>
             ) : null}
-          </Line>
-          <Line title="Leaderboards">
-            <Switch
-              label="Leaderboards"
-              checked={draft.boards.enabled}
-              onChange={(v) => change((c) => void (c.boards.enabled = v))}
-            />
-          </Line>
-          <Line title="Board with everyone on SampConnect">
-            <Switch
-              label="Board with everyone"
-              checked={draft.boards.everyone}
-              onChange={(v) => change((c) => void (c.boards.everyone = v))}
-            />
-          </Line>
-          <Line title="Smallest score listed">
-            <Num
-              label="Smallest score listed"
-              value={draft.boards.minScore}
-              min={1}
-              onChange={(v) => change((c) => void (c.boards.minScore = v))}
-            />
           </Line>
         </div>
       </div>
