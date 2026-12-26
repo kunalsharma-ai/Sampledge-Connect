@@ -13,6 +13,7 @@ import {
   previewModeFor,
   readNotificationPrefs,
   shapePreview,
+  sideSwitchSound,
   soundProfilePatch,
   toneFor,
 } from './notification-prefs.js';
@@ -179,6 +180,22 @@ describe('notification studio settings', () => {
     // Deleting the upload puts the default back.
     const q = mergeNotificationPrefs(p, { customTones: [] });
     expect(q.categories.messages.sound).toBe('tone-pop');
+  });
+
+  it('gives each side of the menu switch its own sound, and keeps quiet when asked to', () => {
+    const ids = (['work', 'social', 'business'] as const).map((s) => sideSwitchSound(s, P)?.id);
+    expect(new Set(ids).size).toBe(3);
+    expect(sideSwitchSound('work', P)).toEqual({ id: 'switch-work', volume: P.volume });
+    const muted = mergeNotificationPrefs(P, { mutedUntil: muteUntilFor('1h') });
+    expect(sideSwitchSound('work', mergeNotificationPrefs(P, { switchSounds: false }))).toBeNull();
+    expect(sideSwitchSound('work', mergeNotificationPrefs(P, { sounds: false }))).toBeNull();
+    expect(sideSwitchSound('work', mergeNotificationPrefs(P, { volume: 0 }))).toBeNull();
+    expect(sideSwitchSound('work', muted)).toBeNull();
+    // Muted in the person's other account.
+    expect(sideSwitchSound('work', P, muted)).toBeNull();
+    // Saved before this setting existed: on.
+    const { switchSounds: _s, ...old } = P;
+    expect(readNotificationPrefs(old).switchSounds).toBe(true);
   });
 
   it('applies sound profiles', () => {
