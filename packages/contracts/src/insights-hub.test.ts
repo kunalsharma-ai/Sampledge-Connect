@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   GOAL_METRICS,
   GoalInputSchema,
-  HUB_CLUSTERS,
   HUB_SECTION_METRICS,
   HUB_STACKS,
   HUB_TRENDS,
   goalProgress,
   hubChange,
+  hubHeadline,
+  hubLiveChanges,
+  hubUpdates,
   hubMetric,
   hubDataSections,
   hubSections,
@@ -15,11 +17,14 @@ import {
   reportSide,
   goalSide,
   rollupSeries,
-  sideClusters,
+  sideSectionFigures,
   sideMetrics,
   sideStack,
+  smoothPath,
   sideTrends,
   SIDE_LEAD,
+  type HubFinding,
+  type HubSectionData,
 } from './insights-hub.js';
 
 describe('Insights hub catalogue', () => {
@@ -28,7 +33,6 @@ describe('Insights hub catalogue', () => {
       ...Object.values(HUB_SECTION_METRICS).flat(),
       ...Object.values(HUB_TRENDS).flat(),
       ...Object.values(HUB_STACKS).flatMap((s) => s.metrics),
-      ...HUB_CLUSTERS.flatMap((c) => c.ids),
       ...GOAL_METRICS,
     ];
     for (const id of used) expect(hubMetric(id)?.how, id).toBeTruthy();
@@ -81,7 +85,7 @@ describe('Insights hub catalogue', () => {
   it('keeps work figures out of Connect and social figures out of Work', () => {
     const shown = (side: 'work' | 'social') => [
       ...SIDE_LEAD[side],
-      ...sideClusters(side).flatMap((c) => c.ids),
+      ...sideSectionFigures(side).flatMap((c) => c.ids),
       ...hubDataSections(side).flatMap((id) => [
         ...sideMetrics(id, side),
         ...sideTrends(id, side),
@@ -98,7 +102,7 @@ describe('Insights hub catalogue', () => {
     expect(social.has('followers') && social.has('streakCurrent')).toBe(true);
     // Every link from an overview leads somewhere on the same side.
     for (const side of ['work', 'social'] as const)
-      for (const c of sideClusters(side))
+      for (const c of sideSectionFigures(side))
         expect(hubSections(side).some((s) => s.id === c.section)).toBe(true);
     // No figure is lost: each one has a side.
     for (const id of Object.values(HUB_SECTION_METRICS).flat())
@@ -115,5 +119,61 @@ describe('Insights hub catalogue', () => {
     expect(
       GoalInputSchema.safeParse({ ...g, metric: 'tasksCompleted', side: 'social' }).success,
     ).toBe(false);
+  });
+
+  it('labels every change and puts the clearest first', () => {
+    const list = hubUpdates({
+      comments: { value: 3, previous: 1 },
+      postImpressions: { value: 400, previous: 200 },
+      followersLost: { value: 6, previous: 2 },
+      storyViews: { value: 5, previous: 0 },
+      connections: { value: 9, previous: 9 },
+      shares: { value: 0, previous: 0 },
+      saves: { value: 4, previous: null },
+    });
+    expect(list[0]).toMatchObject({ id: 'postImpressions', kind: 'up', change: '+100%' });
+    expect(Object.fromEntries(list.map((u) => [u.id, u.kind]))).toEqual({
+      comments: 'up',
+      postImpressions: 'up',
+      followersLost: 'up',
+      storyViews: 'new',
+      connections: 'same',
+    });
+    expect(list.find((u) => u.id === 'followersLost')!.good).toBe(false);
+    const head = hubHeadline(list);
+    expect(head.title).toBe('3 figures up, 1 new, 1 unchanged');
+    expect(head.detail).toContain('Post impressions, 400 (+100%)');
+    expect(hubHeadline([], [{ title: 'Comments up 40%' } as HubFinding]).title).toBe(
+      '1 thing worth knowing',
+    );
+    expect(hubHeadline([]).detail).toContain('Nothing to compare yet');
+  });
+
+  it('only calls something live when the same section and days were counted again', () => {
+    const at = (value: number, to = '2026-12-26') =>
+      ({
+        section: 'social',
+        side: 'social',
+        social: 'linked',
+        range: { from: '2026-12-01', to },
+        metrics: { reactions: { value, previous: 1 }, comments: { value: 2, previous: 1 } },
+      }) as unknown as HubSectionData;
+    expect(hubLiveChanges(at(4), at(6)).map((c) => c.text)).toEqual(['Likes & reactions +2']);
+    expect(hubLiveChanges(at(6), at(5))[0]!.text).toBe('Likes & reactions -1');
+    expect(hubLiveChanges(at(4), at(6, '2026-12-27'))).toEqual([]);
+    expect(hubLiveChanges(null, at(6))).toEqual([]);
+  });
+
+  it('draws a curve that never leaves the range of its points', () => {
+    const d = smoothPath([
+      [0, 10],
+      [1, 0],
+      [2, 0],
+      [3, 8],
+    ]);
+    const ys = [...d.matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(10);
+    expect(smoothPath([])).toBe('');
   });
 });

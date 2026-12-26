@@ -1,3 +1,12 @@
+# Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
+
+Done: own colours per section, moving hero with a headline and live changes, count-up tiles, "What
+changed", goals strip, a card for every section, curved charts, new join card; web and phone, light and
+dark, reduced motion. Docs: insights.md → Design. Tests: contracts insights-hub, tokens section-identity.
+Decisions: no new figures or API; meetings left the Connect Calls section (work figure); the words are
+worked out in contracts for both apps.
+Pending: check on real phones.
+
 # Progress: Global events, clock and world clock in My Calendar (branch claude/project-thread-tc2hwq)
 
 Done: shared events (public, organization, department, team, chosen people) as one record each,

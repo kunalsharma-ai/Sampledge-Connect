@@ -1,0 +1,232 @@
+/*
+ * Analytics & Insights (docs/insights.md → Design). Colours are the --sec-* variables a <Look>
+ * sets. What repeats moves only transform and opacity, so it costs the processor next to nothing;
+ * everything else plays once, when it comes into view. Nothing moves under reduced motion.
+ */
+
+/* ---------- Strong gradient: hero, lead tiles, active items ---------- */
+.sc-ins-vivid {
+  color: #fff;
+  background: var(--sec-vivid);
+}
+.sc-ins-vivid[data-other] {
+  background: var(--sec-vivid-2);
+}
+html[data-section-colors='off'] .sc-ins-vivid {
+  color: var(--sc-color-accent-fg);
+  background: var(--sc-color-accent);
+}
+
+/* ---------- Hero ---------- */
+.sc-ins-orb {
+  position: absolute;
+  z-index: -1;
+  border-radius: 9999px;
+  background: radial-gradient(circle, var(--sec-to), transparent 68%);
+  opacity: 0.34;
+  pointer-events: none;
+  will-change: transform;
+  animation: sc-ins-drift 18s ease-in-out infinite alternate;
+}
+.sc-ins-orb + .sc-ins-orb {
+  animation-duration: 25s;
+  animation-direction: alternate-reverse;
+}
+@keyframes sc-ins-drift {
+  to {
+    transform: translate3d(-70px, 34px, 0) scale(1.22);
+  }
+}
+.sc-ins-live-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #4ade80;
+}
+.sc-ins-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: sc-ins-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes sc-ins-ping {
+  80%,
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+/* ---------- Moving line of changes ---------- */
+.sc-ins-ticker {
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+.sc-ins-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: sc-ins-ticker var(--ticker-time, 40s) linear infinite;
+}
+.sc-ins-ticker[data-paused] .sc-ins-ticker-track,
+.sc-ins-ticker:hover .sc-ins-ticker-track,
+.sc-ins-ticker:focus-within .sc-ins-ticker-track {
+  animation-play-state: paused;
+}
+@keyframes sc-ins-ticker {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+[dir='rtl'] .sc-ins-ticker-track {
+  animation-direction: reverse;
+}
+
+/* ---------- Cards ---------- */
+.sc-ins-panel {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(180deg, var(--sec-soft), transparent 130px);
+}
+.sc-ins-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--sec-gradient);
+  transform-origin: left;
+  animation: sc-ins-grow-x 800ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+html[data-section-colors='off'] .sc-ins-panel {
+  background-image: none;
+}
+html[data-section-colors='off'] .sc-ins-panel::before {
+  background: var(--sc-color-accent);
+}
+@keyframes sc-ins-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.sc-ins-rise {
+  animation: sc-ins-rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+@keyframes sc-ins-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.985);
+  }
+}
+.sc-ins-lift {
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 220ms ease;
+}
+.sc-ins-lift:hover {
+  transform: translate3d(0, -4px, 0);
+  box-shadow: 0 16px 32px -16px var(--sec-glow);
+}
+/* A light passes over a lead tile when it is pointed at. */
+.sc-ins-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 35%,
+    rgb(255 255 255 / 0.22) 50%,
+    transparent 65%
+  );
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+.sc-ins-sheen:hover::after {
+  transform: translateX(100%);
+  transition: transform 700ms ease;
+}
+/* A figure that just changed. */
+.sc-ins-bump {
+  display: inline-block;
+  animation: sc-ins-bump 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes sc-ins-bump {
+  35% {
+    transform: scale(1.14);
+  }
+}
+
+/* ---------- Charts: drawn when they come into view ---------- */
+.sc-ins .sc-chart-bar {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: sc-ins-grow-y 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(min(var(--i, 0), 40) * 16ms);
+}
+.sc-ins .sc-chart-bar[data-down] {
+  transform-origin: top;
+}
+@keyframes sc-ins-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+.sc-ins .sc-chart-slice {
+  animation: sc-ins-slice 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes sc-ins-slice {
+  from {
+    stroke-dasharray: 0 1000;
+    stroke-dashoffset: 0;
+  }
+}
+.sc-ins .sc-chart-end {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sc-ins-ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.sc-ins .sc-chart-cell {
+  animation: sc-fade-in 420ms ease-out both;
+  animation-delay: calc(var(--i, 0) * 18ms);
+}
+/* Nothing plays, or keeps running, where nobody can see it. */
+.sc-ins [data-off-screen],
+.sc-ins [data-off-screen] *,
+.sc-ins [data-off-screen]::before {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-ins *,
+  html:not([data-motion='full']) .sc-ins *::before,
+  html:not([data-motion='full']) .sc-ins *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  html:not([data-motion='full']) .sc-ins .sc-insight-draw {
+    stroke-dashoffset: 0;
+  }
+  html:not([data-motion='full']) .sc-ins-ticker {
+    overflow-x: auto;
+  }
+  html:not([data-motion='full']) .sc-ins-ticker-copy {
+    display: none;
+  }
+}
+html[data-motion='reduced'] .sc-ins *,
+html[data-motion='reduced'] .sc-ins *::before,
+html[data-motion='reduced'] .sc-ins *::after {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-motion='reduced'] .sc-ins .sc-insight-draw {
+  stroke-dashoffset: 0;
+}
+html[data-motion='reduced'] .sc-ins-ticker {
+  overflow-x: auto;
+}
+html[data-motion='reduced'] .sc-ins-ticker-copy {
+  display: none;
+}

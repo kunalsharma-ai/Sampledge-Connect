@@ -32,6 +32,8 @@ export function SectionAmbientArt({
   onHero?: boolean;
 }) {
   const scene = SECTION_IDENTITIES[section].scene;
+  // The top bar may draw the same section in its own colours at the same time.
+  const grad = `sc-amb-g-${section}${onHero ? '-hero' : ''}`;
   return (
     <svg
       aria-hidden
@@ -44,13 +46,13 @@ export function SectionAmbientArt({
       focusable="false"
     >
       <defs>
-        <linearGradient id={`sc-amb-g-${section}`} x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={grad} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="var(--sec-from)" />
           <stop offset="55%" stopColor="var(--sec-via)" />
           <stop offset="100%" stopColor="var(--sec-to)" />
         </linearGradient>
       </defs>
-      <Motif scene={scene} grad={`url(#sc-amb-g-${section})`} />
+      <Motif scene={scene} grad={`url(#${grad})`} />
     </svg>
   );
 }

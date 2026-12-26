@@ -3,13 +3,14 @@ import {
   CONTENT_SORTS,
   HUB_DONUTS,
   SIDE_LEAD,
-  sideClusters,
+  goalTitle,
+  hubSections,
+  sideSectionFigures,
   sideMetrics,
   sideStack,
   sideTrends,
   addDays,
   compactNumber,
-  durationText,
   insightFormatLabel,
   type AchievementList,
   type ContentSort,
@@ -22,6 +23,7 @@ import {
   type HubMetricId,
   type HubSectionData,
   type InsightContent,
+  type InsightGoal,
   type InsightsDashboard,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -36,7 +38,9 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { AchievementItem } from '../Celebrations';
 import { CalendarM, HBarsM, HeatmapM, LineChartM, RingM, fmt, useViz } from '../InsightCharts';
+import { Glass } from '../Glass';
 import { Text } from '../Text';
+import { HUB_ICONS, HubTile, Look, Rise, Vivid, useVivid } from './look';
 import {
   BarsCard,
   BreakdownCard,
@@ -46,6 +50,7 @@ import {
   LeadCards,
   Pill,
   Sheet,
+  TopLine,
   TrendCard,
   dateLabel,
   hubPath,
@@ -55,24 +60,9 @@ import {
   type IconName,
   type Selection,
 } from './parts';
+import { UpdatesCard } from './updates';
 
 /** The body of each data section on the phone. */
-
-/** Colour of a figure family, the same wherever it shows (index into the series colours). */
-const FAMILY: Partial<Record<HubDataSectionId, number>> = {
-  audience: 0,
-  networking: 0,
-  social: 2,
-  engagement: 2,
-  content: 2,
-  stories: 5,
-  communication: 4,
-  calls: 4,
-  groups: 4,
-  productivity: 1,
-  streaks: 3,
-  rewards: 3,
-};
 
 export function SectionBody({
   d,
@@ -83,11 +73,9 @@ export function SectionBody({
   sel: Selection;
   join: ReactNode;
 }) {
-  const viz = useViz();
   const { side } = useHub();
   if (d.section === 'overview') return <Overview d={d} join={join} />;
   if (d.section === 'insights') return <Findings d={d} join={join} />;
-  const color = viz[FAMILY[d.section] ?? 0]!;
   const ids = sideMetrics(d.section, side).filter((id) => d.metrics[id]);
   if (!ids.length) return <>{join}</>;
   const rest = [
@@ -97,16 +85,12 @@ export function SectionBody({
   const stack = sideStack(d.section, side);
   return (
     <>
-      <LeadCards ids={ids.slice(0, 4)} values={d.metrics} color={color} />
+      <LeadCards ids={ids.slice(0, 4)} values={d.metrics} />
       {d.section === 'streaks' ? <Streaks d={d} /> : null}
-      <TrendCard
-        key={d.section}
-        metrics={sideTrends(d.section, side)}
-        values={d.metrics}
-        color={color}
-      />
+      <TrendCard key={d.section} metrics={sideTrends(d.section, side)} values={d.metrics} />
+      <UpdatesCard key={`${d.section}-updates`} d={d} />
       {rest.length ? (
-        <Card title="More figures">
+        <Card title="More figures" icon="list">
           <FigureRows ids={rest} values={d.metrics} />
         </Card>
       ) : null}
@@ -124,12 +108,12 @@ export function SectionBody({
       {Object.entries(d.heatmaps)
         .filter(([, h]) => h.grid.flat().some((n) => n))
         .map(([k, h]) => (
-          <Card key={k} title={h.title} sub={`By weekday and hour in ${d.tz}`}>
+          <Card key={k} title={h.title} icon="time" sub={`By weekday and hour in ${d.tz}`}>
             <HeatmapM grid={h.grid} noun={h.noun} />
           </Card>
         ))}
       {d.calendar?.days.length ? (
-        <Card title="Activity calendar" sub={`${d.calendar.title} per day`}>
+        <Card title="Activity calendar" icon="calendar" sub={`${d.calendar.title} per day`}>
           <CalendarM days={d.calendar.days} noun={d.calendar.noun} />
         </Card>
       ) : null}
@@ -142,7 +126,6 @@ export function SectionBody({
       ) : null}
       {d.section === 'stories' ? <Stories d={d} /> : null}
       {d.section === 'groups' ? <Groups d={d} sel={sel} /> : null}
-      {d.section === 'calls' ? <Meetings d={d} /> : null}
       {d.section === 'rewards' ? <Rewards d={d} sel={sel} /> : null}
     </>
   );
@@ -152,50 +135,201 @@ export function SectionBody({
 
 function Overview({ d, join }: { d: HubSectionData; join: ReactNode }) {
   const hub = useHub();
-  const viz = useViz();
   const { side } = hub;
   const linked = side === 'work' || d.social === 'linked';
-  const tint: Partial<Record<HubMetricId, number>> = {
-    engagements: 2,
-    messagesSent: 4,
-    callSeconds: 4,
-    tasksCompleted: 1,
-    meetingsAttended: 0,
-    streakCurrent: 3,
-  };
+  const leads = [...new Set([...SIDE_LEAD[side], ...sideMetrics('overview', side)])]
+    .filter((id) => d.metrics[id])
+    .slice(0, 4);
   return (
     <>
       {linked ? null : join}
-      <LeadCards ids={SIDE_LEAD[side]} values={d.metrics} color={(id) => viz[tint[id] ?? 0]!} />
+      <LeadCards ids={leads} values={d.metrics} />
       <TrendCard metrics={sideTrends('overview', side)} values={d.metrics} />
-      <Card
-        title="Worth knowing"
-        sub="Found in your own numbers"
-        onPress={() => hub.go('insights')}
-      >
-        {d.findings?.length ? (
-          d.findings.map((f) => <Finding key={f.id} f={f} />)
-        ) : (
-          <EmptyNote
-            icon="bulb-outline"
-            title="No patterns yet"
-            text="Insights show here once there is enough activity to be sure of them."
-          />
-        )}
-      </Card>
-      {sideClusters(side)
-        .filter((c) => (linked || !c.social) && c.ids.some((id) => d.metrics[id]))
-        .map((c) => (
-          <Card key={c.section} title={c.title} onPress={() => hub.go(c.section)}>
-            <FigureRows ids={c.ids} values={d.metrics} />
+      {linked || d.findings?.length ? (
+        <Look section="insights">
+          <Card
+            title="Worth knowing"
+            sub="Found in your own numbers"
+            icon="bulb"
+            onPress={() => hub.go('insights')}
+          >
+            {d.findings?.length ? (
+              d.findings.map((f) => <Finding key={f.id} f={f} />)
+            ) : (
+              <EmptyNote
+                icon="bulb-outline"
+                title="No patterns yet"
+                text="Insights show here once there is enough activity to be sure of them."
+              />
+            )}
           </Card>
-        ))}
+        </Look>
+      ) : null}
+      <UpdatesCard d={d} />
+      <GoalsStrip />
+      <SectionCards d={d} linked={linked} />
       <BreakdownCard b={d.breakdowns.actions} donut />
       <BreakdownCard b={d.breakdowns.engagementMix} donut />
+      {Object.entries(d.heatmaps)
+        .filter(([, h]) => h.grid.flat().some((n) => n))
+        .map(([k, h]) => (
+          <Card key={k} title={h.title} icon="time" sub={`By weekday and hour in ${d.tz}`}>
+            <HeatmapM grid={h.grid} noun={h.noun} />
+          </Card>
+        ))}
     </>
   );
 }
 
+/** Running goals, closest to done first, or the way to set one. */
+function GoalsStrip() {
+  const hub = useHub();
+  const { data } = useHubNet<{ items: InsightGoal[] }>(
+    `goals?tz=${encodeURIComponent(localZone())}&side=${hub.side}`,
+  );
+  if (!data) return null;
+  const goals = data.items
+    .filter((g) => g.status === 'active')
+    .sort((a, b) => b.percent - a.percent)
+    .slice(0, 3);
+  return (
+    <Look section="goals">
+      <Card
+        title={goals.length ? 'Goals' : 'Set a goal'}
+        icon="flag"
+        sub={
+          goals.length
+            ? 'Moved only by what you really do'
+            : 'Pick a target and watch your activity move towards it'
+        }
+        onPress={() => hub.go('goals')}
+      >
+        {goals.map((g) => (
+          <View
+            key={g.goalId}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}
+          >
+            <RingM percent={g.percent} size={64} stroke={8} label={`${g.percent}% done`}>
+              <Text variant="label">{g.percent}%</Text>
+            </RingM>
+            <View style={{ flex: 1 }}>
+              <Text variant="label">{goalTitle(g)}</Text>
+              <Text variant="meta" tone="muted">
+                {g.daysLeft} {g.daysLeft === 1 ? 'day' : 'days'} left
+              </Text>
+            </View>
+          </View>
+        ))}
+      </Card>
+    </Look>
+  );
+}
+
+/** Needs a SampConnect Network profile before it can count anything. */
+const NEEDS_PROFILE = new Set<HubDataSectionId>([
+  'social',
+  'audience',
+  'content',
+  'engagement',
+  'stories',
+  'networking',
+]);
+
+/** A card for every section in its own colours, with the overview's figures about it. */
+function SectionCards({ d, linked }: { d: HubSectionData; linked: boolean }) {
+  const hub = useHub();
+  const info = new Map(hubSections(hub.side).map((s) => [s.id, s]));
+  const cards = sideSectionFigures(hub.side)
+    .map(({ section, ids }) => ({ section, ids: ids.filter((id) => d.metrics[id]).slice(0, 5) }))
+    .sort((a, b) => Number(!a.ids.length) - Number(!b.ids.length));
+  return (
+    <>
+      <Text variant="title" accessibilityRole="header">
+        Explore every section
+      </Text>
+      {cards.map(({ section, ids }) => (
+        <Look key={section} section={section}>
+          <Rise>
+            <Glass style={{ padding: 0, overflow: 'hidden' }}>
+              <Pressable
+                onPress={() => hub.go(section)}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${info.get(section)!.label}`}
+              >
+                <Vivid
+                  section={section}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: space.md,
+                    padding: space.md,
+                  }}
+                >
+                  <Ionicons
+                    name={HUB_ICONS[section]}
+                    size={96}
+                    color="rgba(255,255,255,0.13)"
+                    style={{ position: 'absolute', right: 20, top: -14 }}
+                  />
+                  <HubTile section={section} size={40} />
+                  <SectionTitle
+                    section={section}
+                    title={info.get(section)!.label}
+                    text={info.get(section)!.blurb}
+                  />
+                </Vivid>
+              </Pressable>
+              <View style={{ paddingHorizontal: space.md, paddingVertical: space.xs }}>
+                {ids.length ? (
+                  <FigureRows ids={ids} values={d.metrics} />
+                ) : (
+                  <Text variant="meta" tone="muted" style={{ paddingVertical: space.sm }}>
+                    {linked || !NEEDS_PROFILE.has(section)
+                      ? 'Open it for its own figures and charts.'
+                      : 'Starts counting once you join SampConnect Network.'}
+                  </Text>
+                )}
+              </View>
+            </Glass>
+          </Rise>
+        </Look>
+      ))}
+    </>
+  );
+}
+
+function SectionTitle({
+  section,
+  title,
+  text,
+}: {
+  section: HubDataSectionId;
+  title: string;
+  text: string;
+}) {
+  const { fg } = useVivid(section);
+  return (
+    <>
+      <View style={{ flex: 1 }}>
+        <Text variant="heading" style={{ color: fg }}>
+          {title}
+        </Text>
+        <Text variant="meta" numberOfLines={2} style={{ color: fg }}>
+          {text}
+        </Text>
+      </View>
+      <Ionicons name="arrow-forward" size={20} color={fg} />
+    </>
+  );
+}
+
+const TONE_WORD: Record<HubFinding['tone'], string> = {
+  up: 'Going up',
+  down: 'Going down',
+  record: 'New record',
+  pattern: 'Pattern',
+  idea: 'Idea to try',
+};
 const TONE_ICON: Record<HubFinding['tone'], IconName> = {
   up: 'trending-up',
   down: 'trending-down',
@@ -235,6 +369,9 @@ function Finding({ f, full }: { f: HubFinding; full?: boolean }) {
         <Ionicons name={TONE_ICON[f.tone]} size={18} color={color} />
       </View>
       <View style={{ flex: 1, gap: 4 }}>
+        <Text variant="meta" style={{ color: c.accent, fontWeight: '600' }}>
+          {TONE_WORD[f.tone]}
+        </Text>
         <Text variant="bodyStrong">{f.title}</Text>
         <Text variant="meta" tone="muted">
           {f.detail}
@@ -268,20 +405,28 @@ function Findings({ d, join }: { d: HubSectionData; join: ReactNode }) {
   const hub = useHub();
   return (
     <>
-      <Card title="Found in your numbers" sub="Each one shows what it is based on">
-        {d.findings?.length ? (
-          d.findings.map((f) => <Finding key={f.id} f={f} full />)
-        ) : (
+      {d.findings?.map((f) => (
+        <Look key={f.id} section={f.section}>
+          <Rise>
+            <Glass style={{ padding: space.lg, overflow: 'hidden' }}>
+              <TopLine />
+              <Finding f={f} full />
+            </Glass>
+          </Rise>
+        </Look>
+      ))}
+      {d.findings?.length ? null : (
+        <Card title="Found in your numbers" icon="bulb">
           <EmptyNote
             icon="bulb-outline"
             title="Nothing certain enough to say yet"
             text="An insight only shows when your own activity backs it up."
           />
-        )}
-      </Card>
+        </Card>
+      )}
       {hub.side === 'work' || d.social === 'linked' ? null : join}
       {d.gaps?.length ? (
-        <Card title="Not enough data yet" sub="What each of these still needs">
+        <Card title="Not enough data yet" icon="hourglass" sub="What each of these still needs">
           {d.gaps.map((g) => (
             <View key={g.id} style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
               <RingM
@@ -378,7 +523,7 @@ function ContentCard({
     hubPath('content', sel, `&sort=${sort}&type=${kind}&page=${page}`),
   );
   return (
-    <Card title={title} sub="Tap one to see how it did">
+    <Card title={title} icon="albums" sub="Tap one to see how it did">
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -528,7 +673,7 @@ function ContentSheet({
 
 function Topics({ d }: { d: HubSectionData }) {
   return (
-    <Card title="Topics" sub="Your hashtags, by the interactions their posts got">
+    <Card title="Topics" icon="pricetag" sub="Your hashtags, by the interactions their posts got">
       {d.topics?.length ? (
         <HBarsM
           items={d.topics.slice(0, 8).map((t) => ({
@@ -549,12 +694,12 @@ function Topics({ d }: { d: HubSectionData }) {
 
 function Stories({ d }: { d: HubSectionData }) {
   const [open, setOpen] = useState<InsightContent | null>(null);
-  const viz = useViz();
+  const { accent } = useTheme().theme.colors;
   const stories = d.stories ?? [];
   const runs = d.storyRuns ?? [];
   return (
     <>
-      <Card title="Story by story">
+      <Card title="Story by story" icon="aperture">
         {stories.length ? (
           stories
             .slice(0, 20)
@@ -581,6 +726,7 @@ function Stories({ d }: { d: HubSectionData }) {
       </Card>
       <Card
         title="Viewers kept"
+        icon="eye"
         sub="Of those who saw the day’s first story, how many saw each next one"
       >
         {runs.length ? (
@@ -600,7 +746,7 @@ function Stories({ d }: { d: HubSectionData }) {
                         width: '100%',
                         height: Math.max(3, (f.retained ?? 0) * 0.5),
                         borderRadius: 3,
-                        backgroundColor: viz[5],
+                        backgroundColor: accent,
                       }}
                     />
                   </View>
@@ -619,14 +765,18 @@ function Stories({ d }: { d: HubSectionData }) {
   );
 }
 
-// ─── groups and meetings ─────────────────────────────────────────────────────
+// ─── groups ──────────────────────────────────────────────────────────────────
 
 function Groups({ d, sel }: { d: HubSectionData; sel: Selection }) {
   const [open, setOpen] = useState<HubGroupRow | null>(null);
   const { theme } = useTheme();
   const c = theme.colors;
   return (
-    <Card title="Your groups and channels" sub="Groups you run have a detailed report">
+    <Card
+      title="Your groups and channels"
+      icon="people-circle"
+      sub="Groups you run have a detailed report"
+    >
       {d.groups?.length ? (
         d.groups.map((g) => (
           <Pressable
@@ -738,56 +888,6 @@ function GroupSheet({ g, sel, onClose }: { g: HubGroupRow; sel: Selection; onClo
   );
 }
 
-function Meetings({ d }: { d: HubSectionData }) {
-  const viz = useViz();
-  return (
-    <Card title="Meetings that took place" sub="Who came is a number, never a list of names">
-      {d.meetings?.length ? (
-        d.meetings.slice(0, 12).map((m) => (
-          <View
-            key={m.meetingId}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}
-          >
-            <RingM
-              percent={m.invited ? (m.joined / m.invited) * 100 : 0}
-              size={44}
-              stroke={5}
-              color={viz[4]}
-              label={`${m.joined} of ${m.invited} joined`}
-            >
-              <Text variant="meta">
-                {m.joined}/{m.invited}
-              </Text>
-            </RingM>
-            <View style={{ flex: 1 }}>
-              <Text variant="label" numberOfLines={1}>
-                {m.title}
-              </Text>
-              <Text variant="meta" tone="subtle">
-                {new Date(m.startsAt).toLocaleString([], {
-                  day: 'numeric',
-                  month: 'short',
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}
-              </Text>
-            </View>
-            <Text variant="label" tone={m.attended ? 'default' : 'subtle'}>
-              {m.attended ? durationText(m.seconds) : 'Missed'}
-            </Text>
-          </View>
-        ))
-      ) : (
-        <EmptyNote
-          icon="calendar-outline"
-          title="No meetings took place in this period"
-          text="A meeting counts once someone joins its call."
-        />
-      )}
-    </Card>
-  );
-}
-
 // ─── streaks and rewards ─────────────────────────────────────────────────────
 
 function Streaks({ d }: { d: HubSectionData }) {
@@ -796,7 +896,7 @@ function Streaks({ d }: { d: HubSectionData }) {
   const { theme } = useTheme();
   return (
     <>
-      <Card title="Your streaks" onPress={() => router.push('/streaks')}>
+      <Card title="Your streaks" icon="flame" onPress={() => router.push('/streaks')}>
         {streaks.length ? (
           streaks.map((s) => (
             <View
@@ -838,6 +938,7 @@ function Streaks({ d }: { d: HubSectionData }) {
       {missions.length ? (
         <Card
           title="Today’s challenges"
+          icon="checkmark-done"
           sub={`${missions.filter((m) => m.done).length} of ${missions.length} done`}
         >
           {missions.map((m) => (
@@ -872,7 +973,7 @@ function Rewards({ d, sel }: { d: HubSectionData; sel: Selection }) {
   const badges = d.badges ?? [];
   return (
     <>
-      <Card title="Your badges" sub={`${badges.length} earned`}>
+      <Card title="Your badges" icon="trophy" sub={`${badges.length} earned`}>
         {badges.length ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: space.md }}>
             {badges.map((b) => (
@@ -916,7 +1017,7 @@ function Milestones({ sel }: { sel: Selection }) {
   if (!data?.achievements.length) return null;
   const list = [...data.achievements].sort((a, b) => Number(!!b.earnedAt) - Number(!!a.earnedAt));
   return (
-    <Card title="Audience milestones" sub="Followers, visits and views, all time">
+    <Card title="Audience milestones" icon="ribbon" sub="Followers, visits and views, all time">
       {list.map((a) => (
         <View key={a.id} style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
           {a.earnedAt ? (
@@ -967,7 +1068,7 @@ function MyAchievements() {
   if (!policy.achievementsEnabled) return null;
   const items = data?.items ?? [];
   return (
-    <Card title="Your achievements" sub={`${items.length} on your profile`}>
+    <Card title="Your achievements" icon="medal" sub={`${items.length} on your profile`}>
       {items.slice(0, 6).map((a) => (
         <AchievementItem
           key={a.id}

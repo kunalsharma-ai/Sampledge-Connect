@@ -1,33 +1,20 @@
 'use client';
 import * as React from 'react';
 import {
+  ArrowLeft,
   BarChart3,
   CircleHelp,
-  Clapperboard,
   CloudOff,
   Download,
-  Flame,
   GitCompareArrows,
-  Heart,
-  LayoutDashboard,
-  Lightbulb,
-  ListChecks,
-  MessagesSquare,
-  Newspaper,
-  PhoneCall,
   RefreshCw,
-  FileBarChart,
-  Target,
-  Trophy,
-  UserSearch,
-  Users,
-  UsersRound,
-  Waypoints,
 } from 'lucide-react';
 import {
   HUB_GROUPS,
   INSIGHT_DEFINITIONS,
+  INSIGHT_PERIOD_LABEL,
   hubDataSections,
+  hubLiveChanges,
   hubMetric,
   hubSections,
   sideMetrics,
@@ -42,7 +29,6 @@ import {
 import {
   Badge,
   Button,
-  Card,
   Dialog,
   DialogContent,
   Skeleton,
@@ -56,29 +42,13 @@ import { useHubAccess, useHubSection, type InsightsSelection } from '@/lib/insig
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
 import { GoalsSection } from './goals';
+import { Hero, type LiveNews } from './hero';
+import { HUB_ICONS, HubIcon, Look } from './look';
 import { HubContext, MetricDialog, longDate } from './parts';
 import { PeriodPicker } from './period-picker';
 import { ReportsSection } from './reports';
 import { SectionBody } from './sections';
 
-const ICONS: Record<HubSectionId, React.ComponentType<{ className?: string }>> = {
-  overview: LayoutDashboard,
-  insights: Lightbulb,
-  social: Newspaper,
-  audience: Users,
-  content: BarChart3,
-  engagement: Heart,
-  stories: Clapperboard,
-  networking: Waypoints,
-  communication: MessagesSquare,
-  calls: PhoneCall,
-  groups: UsersRound,
-  productivity: ListChecks,
-  streaks: Flame,
-  rewards: Trophy,
-  goals: Target,
-  reports: FileBarChart,
-};
 const isData = (id: HubSectionId): id is HubDataSectionId => id !== 'goals' && id !== 'reports';
 
 /** Remembered for this tab, so a refresh comes back to the same place. */
@@ -121,6 +91,8 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
     }
   }, [section, sel, compare]);
   const [from, setFrom] = React.useState<HubDataSectionId>('overview');
+  /** The period a chart was opened from, to go back to. */
+  const [wide, setWide] = React.useState<InsightsSelection | null>(null);
   const [help, setHelp] = React.useState(false);
   const [metric, setMetric] = React.useState<{ id: HubMetricId; v: HubMetricValue } | null>(null);
   const access = useHubAccess(SIDE);
@@ -137,6 +109,17 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
   }, [fresh]);
   const data = fresh ?? (last?.section === dataId ? last : null);
   const [counting, setCounting] = React.useState(false);
+  // What moved since the count that was on screen before, until you go somewhere else.
+  const [live, setLive] = React.useState<LiveNews | null>(null);
+  const counted = React.useRef<HubSectionData | null>(null);
+  React.useEffect(() => setLive(null), [section, sel]);
+  React.useEffect(() => {
+    if (!fresh) return;
+    const before = counted.current;
+    counted.current = fresh;
+    const changes = hubLiveChanges(before, fresh);
+    if (changes.length) setLive({ since: before!.generatedAt, changes });
+  }, [fresh]);
 
   const go = React.useCallback(
     (id: HubSectionId) => {
@@ -154,18 +137,21 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
             range: data.range,
             compare,
             go,
-            zoom: (a: string, b: string) => move({ sel: { period: 'custom', from: a, to: b } }),
+            zoom: (a: string, b: string) => {
+              setWide((w) => w ?? sel);
+              move({ sel: { period: 'custom', from: a, to: b } });
+            },
             openMetric: (id: HubMetricId, v: HubMetricValue) => setMetric({ id, v }),
           }
         : null,
-    [data, compare, go, move],
+    [data, compare, go, move, sel],
   );
   const info = SECTIONS.find((s) => s.id === section)!;
 
   return (
     <main
       ref={top}
-      className="flex min-w-0 flex-1 flex-col overflow-y-auto pb-16 md:pb-0"
+      className="sc-ins flex min-w-0 flex-1 flex-col overflow-y-auto pb-16 md:pb-0"
       data-testid="insights-screen"
     >
       <header className="sc-screen-header sticky top-0 z-20 shrink-0 border-b border-border bg-surface/80 backdrop-blur-xl">
@@ -231,7 +217,27 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
           </div>
           {dataId ? (
             <div className="flex flex-wrap items-center gap-2">
-              <PeriodPicker sel={sel} onChange={(s) => move({ sel: s })} id="insights-period" />
+              <PeriodPicker
+                sel={sel}
+                onChange={(s) => {
+                  setWide(null);
+                  move({ sel: s });
+                }}
+                id="insights-period"
+              />
+              {wide ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    move({ sel: wide });
+                    setWide(null);
+                  }}
+                  className="sc-ins-vivid flex h-8 items-center gap-1.5 rounded-md px-2.5 text-meta"
+                >
+                  <ArrowLeft className="size-3.5" /> Back to{' '}
+                  {INSIGHT_PERIOD_LABEL[wide.period].toLowerCase()}
+                </button>
+              ) : null}
               <button
                 type="button"
                 aria-pressed={compare}
@@ -252,21 +258,22 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
             className="-mb-1 flex gap-1.5 overflow-x-auto pb-1 xl:hidden scroll-fade-x"
           >
             {SECTIONS.map((s) => {
-              const Icon = ICONS[s.id as HubSectionId];
+              const Icon = HUB_ICONS[s.id as HubSectionId];
               return (
-                <button
-                  key={s.id}
-                  aria-current={s.id === section ? 'page' : undefined}
-                  onClick={() => go(s.id as HubSectionId)}
-                  className={cn(
-                    'flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-meta transition',
-                    s.id === section
-                      ? 'border-transparent bg-accent text-accent-fg'
-                      : 'border-border text-text-muted hover:text-text',
-                  )}
-                >
-                  <Icon className="size-3.5" /> {s.short}
-                </button>
+                <Look key={s.id} section={s.id as HubSectionId} className="shrink-0">
+                  <button
+                    aria-current={s.id === section ? 'page' : undefined}
+                    onClick={() => go(s.id as HubSectionId)}
+                    className={cn(
+                      'flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-meta transition',
+                      s.id === section
+                        ? 'sc-ins-vivid border-transparent'
+                        : 'border-border text-text-muted hover:text-text',
+                    )}
+                  >
+                    <Icon className={cn('size-3.5', s.id !== section && 'text-accent')} /> {s.short}
+                  </button>
+                </Look>
               );
             })}
           </nav>
@@ -276,41 +283,46 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
       <div className="mx-auto flex w-full max-w-[1440px] flex-1 items-start gap-6 px-4 py-5 sm:px-6">
         <nav
           aria-label="Sections"
-          className="sticky top-36 hidden max-h-[calc(100vh-13rem)] w-52 shrink-0 space-y-4 overflow-y-auto xl:block"
+          className="sticky top-36 hidden max-h-[calc(100vh-13rem)] w-56 shrink-0 space-y-4 overflow-y-auto xl:block"
         >
           {HUB_GROUPS.filter((g) => SECTIONS.some((s) => s.group === g.id)).map((g) => (
             <div key={g.id}>
               <p className="mb-1 px-3 text-meta text-text-subtle">{g.label}</p>
               {SECTIONS.filter((s) => s.group === g.id).map((s) => {
-                const Icon = ICONS[s.id as HubSectionId];
                 const on = s.id === section;
                 return (
-                  <button
-                    key={s.id}
-                    aria-current={on ? 'page' : undefined}
-                    data-testid={`insights-nav-${s.id}`}
-                    onClick={() => go(s.id as HubSectionId)}
-                    className={cn(
-                      'flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-label transition',
-                      on
-                        ? 'bg-accent-soft text-accent'
-                        : 'text-text-muted hover:bg-surface-raised hover:text-text',
-                    )}
-                  >
-                    <Icon className="size-4 shrink-0" />
-                    <span className="truncate">{s.label}</span>
-                  </button>
+                  <Look key={s.id} section={s.id as HubSectionId}>
+                    <button
+                      aria-current={on ? 'page' : undefined}
+                      data-testid={`insights-nav-${s.id}`}
+                      onClick={() => go(s.id as HubSectionId)}
+                      className={cn(
+                        'group flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-label transition',
+                        on
+                          ? 'sc-ins-vivid shadow-md'
+                          : 'text-text-muted hover:bg-accent-soft hover:text-text',
+                      )}
+                    >
+                      <HubIcon section={s.id as HubSectionId} size={26} />
+                      <span className="truncate">{s.label}</span>
+                    </button>
+                  </Look>
                 );
               })}
             </div>
           ))}
         </nav>
 
-        <div className="min-w-0 flex-1 space-y-4">
-          <div>
-            <h2 className="font-display text-h2 text-text">{info.label}</h2>
-            <p className="text-label text-text-muted">{info.blurb}</p>
-          </div>
+        <Look section={section} className="min-w-0 flex-1 space-y-4">
+          <Hero
+            key={section}
+            info={info}
+            d={isData(section) ? (data ?? undefined) : undefined}
+            compare={compare}
+            live={live}
+            online={online}
+            onOpen={(id) => setMetric({ id, v: data!.metrics[id]! })}
+          />
           {section === 'goals' ? (
             <GoalsSection
               side={SIDE}
@@ -335,7 +347,15 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
                   !fresh && 'opacity-50',
                 )}
               >
-                <SectionBody d={data} sel={sel} join={<JoinCard workSpace={workSpace} />} />
+                <SectionBody
+                  d={data}
+                  sel={sel}
+                  join={
+                    <Look section="social">
+                      <JoinCard workSpace={workSpace} />
+                    </Look>
+                  }
+                />
                 <ul className="space-y-1 border-t border-border pt-3 text-meta text-text-subtle">
                   {data.notes.map((n) => (
                     <li key={n}>{n}</li>
@@ -363,7 +383,7 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
               className="py-16"
             />
           )}
-        </div>
+        </Look>
       </div>
 
       <HowWeCount open={help} section={section} onClose={() => setHelp(false)} />
@@ -396,44 +416,61 @@ function JoinCard({ workSpace }: { workSpace: boolean }) {
   const [error, setError] = React.useState<string | null>(null);
   const allowed = link.data?.allowed !== false;
   return (
-    <Card
-      className="flex flex-wrap items-center gap-4 border-accent/40 bg-accent-soft/60 p-5"
+    <section
+      className="sc-ins-vivid relative isolate overflow-hidden rounded-3xl p-5 shadow-lg sm:p-7"
       data-testid="insights-join"
     >
-      <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-accent to-accent-2 text-accent-fg">
-        <UserSearch className="size-6" aria-hidden />
-      </span>
-      <div className="min-w-0 flex-1 basis-64">
-        <h2 className="font-display text-h4 text-text">
-          Followers, posts and stories aren’t counted yet
-        </h2>
-        <p className="text-meta text-text-muted">
-          {allowed
-            ? 'They belong to a SampConnect Network profile. Join, and they show here. Your work figures are in Work Analytics.'
-            : (link.data?.reason ?? 'SampConnect Network is turned off for your organization.')}
-        </p>
-        {error ? <p className="mt-1 text-meta text-danger">{error}</p> : null}
+      <span className="sc-ins-orb -right-10 -top-24 size-72" aria-hidden />
+      <div className="flex flex-wrap items-center gap-5">
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 className="font-display text-h3">Switch on your social figures</h2>
+          <p className="mt-1 max-w-2xl text-label">
+            {allowed
+              ? 'Followers, posts and stories belong to a SampConnect Network profile. Join, and they are counted here from then on. Your work figures are in Work Analytics.'
+              : (link.data?.reason ?? 'SampConnect Network is turned off for your organization.')}
+          </p>
+          {error ? (
+            <p role="alert" className="mt-2 text-label font-semibold">
+              {error}
+            </p>
+          ) : null}
+        </div>
+        {allowed && link.data ? (
+          <Button
+            variant="secondary"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                // Joining opens your personal space; the figures show here from then on too.
+                await auth.enterNetwork();
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Join SampConnect Network
+          </Button>
+        ) : null}
       </div>
-      {allowed && link.data ? (
-        <Button
-          loading={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              // Joining opens your personal space; the figures show here from then on too.
-              await auth.enterNetwork();
-            } catch (e) {
-              setError((e as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          Join SampConnect Network
-        </Button>
-      ) : null}
-    </Card>
+      <ul className="mt-5 flex flex-wrap gap-2" aria-label="What is counted after joining">
+        {(['audience', 'social', 'engagement', 'stories', 'networking', 'content'] as const).map(
+          (id, i) => (
+            <li
+              key={id}
+              className="sc-ins-rise flex items-center gap-2 rounded-xl bg-black/25 py-1.5 pl-1.5 pr-3 text-meta"
+              style={{ ['--i' as string]: i }}
+            >
+              <HubIcon section={id} size={28} />
+              {SECTIONS.find((s) => s.id === id)!.label}
+            </li>
+          ),
+        )}
+      </ul>
+    </section>
   );
 }
 

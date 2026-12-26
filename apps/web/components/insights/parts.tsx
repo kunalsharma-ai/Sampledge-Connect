@@ -1,19 +1,30 @@
 'use client';
 import * as React from 'react';
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus } from 'lucide-react';
 import {
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  Minus,
+  Sparkles,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  HUB_UPDATE_LABEL,
   addDays,
   defaultGranularity,
   hubChange,
   hubMetric,
   hubSections,
+  hubUpdates,
   hubValueText,
   rollupSeries,
+  smoothPath,
   type HubBreakdown,
   type HubMetricId,
   type HubMetricValue,
   type HubSectionId,
   type HubSide,
+  type HubUpdate,
   type InsightGranularity,
   type ResolvedPeriod,
 } from '@sampledge/contracts';
@@ -28,6 +39,7 @@ import {
   TrendChart,
   fmtNum,
 } from './charts';
+import { HUB_ICONS, Look, useOffScreen } from './look';
 
 /** Building blocks every Analytics & Insights section uses (docs/insights.md). */
 
@@ -67,20 +79,35 @@ export function Panel({
   className,
   children,
   testId,
+  icon: Icon,
 }: {
   title: string;
+  icon?: LucideIcon;
   subtitle?: string;
   action?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
   testId?: string;
 }) {
+  const [ref, off] = useOffScreen<HTMLDivElement>();
   return (
-    <Card className={cn('min-w-0 p-5', className)} data-testid={testId}>
+    <Card
+      ref={ref}
+      data-off-screen={off}
+      className={cn('sc-ins-panel min-w-0 p-5', className)}
+      data-testid={testId}
+    >
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="font-display text-h4 text-text">{title}</h2>
-          {subtitle ? <p className="text-meta text-text-subtle">{subtitle}</p> : null}
+        <div className="flex min-w-0 items-center gap-3">
+          {Icon ? (
+            <span className="sc-ins-vivid flex size-10 shrink-0 items-center justify-center rounded-xl">
+              <Icon className="size-5" aria-hidden />
+            </span>
+          ) : null}
+          <div className="min-w-0">
+            <h2 className="font-display text-h4 text-text">{title}</h2>
+            {subtitle ? <p className="text-meta text-text-subtle">{subtitle}</p> : null}
+          </div>
         </div>
         {action}
       </div>
@@ -102,7 +129,7 @@ export function Empty({
 }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-6 py-8 text-center">
-      <span className="flex size-11 items-center justify-center rounded-full bg-accent-soft text-accent">
+      <span className="sc-ins-vivid flex size-12 items-center justify-center rounded-2xl shadow-lg">
         <Icon className="size-5" />
       </span>
       <p className="text-label text-text">{title}</p>
@@ -135,18 +162,124 @@ export function Change({ id, v }: { id: HubMetricId; v: HubMetricValue }) {
   );
 }
 
-/** One figure. `lead` cards are larger and carry their trend; clicking opens its details. */
-export function Metric({
+/**
+ * A change on any background: a white pill, dark green for good news and dark red for bad.
+ * `labelled` says which kind it is in words, so colour is never the only sign.
+ */
+export function ChangePill({ u, labelled }: { u: HubUpdate; labelled?: boolean }) {
+  const Icon = { up: ArrowUpRight, down: ArrowDownRight, new: Sparkles, same: Minus }[u.kind];
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2 py-0.5 text-meta font-semibold tabular-nums shadow-sm ring-1 ring-black/10',
+        u.good === null ? 'text-[#374151]' : u.good ? 'text-[#0B6B3A]' : 'text-[#B3122B]',
+      )}
+    >
+      <Icon className="size-3.5" aria-hidden />
+      {labelled ? HUB_UPDATE_LABEL[u.kind] : null}
+      {labelled && (u.kind === 'new' || u.kind === 'same') ? null : ` ${u.change}`}
+      <span className="sr-only"> since the previous period</span>
+    </span>
+  );
+}
+
+/**
+ * A leading figure: a strong gradient in its own section's colours, a number that counts up and
+ * its real history along the bottom. Clicking opens its details.
+ */
+export function LeadMetric({
   id,
   v,
-  lead,
-  color = 'var(--sc-color-accent)',
+  index,
+  other,
 }: {
   id: HubMetricId;
   v: HubMetricValue;
-  lead?: boolean;
-  color?: string;
+  index: number;
+  /** The second half of the section's colours, for neighbours of the same section. */
+  other?: boolean;
 }) {
+  const hub = useHub();
+  const info = hubMetric(id);
+  const Icon = HUB_ICONS[info.section];
+  const change = hub.compare ? hubUpdates({ [id]: v })[0] : undefined;
+  const history = v.series && v.series.filter((x) => x).length > 2 ? v.series : null;
+  const [ref, off] = useOffScreen<HTMLButtonElement>();
+  return (
+    <Look section={info.section} className="min-w-0">
+      <button
+        ref={ref}
+        type="button"
+        onClick={() => hub.openMetric(id, v)}
+        data-testid={`metric-${id}`}
+        data-off-screen={off}
+        data-other={other ? '' : undefined}
+        style={{ ['--i' as string]: index }}
+        className="sc-ins-vivid sc-ins-rise sc-ins-lift sc-ins-sheen relative isolate flex h-full min-h-44 w-full flex-col overflow-hidden rounded-2xl p-4 text-left shadow-md outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+      >
+        <span className="sc-ins-orb -right-10 -top-14 size-40" aria-hidden />
+        <span className="flex w-full items-center gap-2 text-label">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-black/25">
+            <Icon className="size-4" aria-hidden />
+          </span>
+          <span className="min-w-0 truncate">{info.label}</span>
+        </span>
+        <span className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span key={v.value} className="sc-ins-bump font-display text-display tabular-nums">
+            {v.value === null ? (
+              '–'
+            ) : (
+              <AnimatedNumber value={v.value} format={(n) => hubValueText(n, info.unit)} />
+            )}
+          </span>
+          {change ? <ChangePill u={change} /> : null}
+        </span>
+        <span className="text-meta">
+          {hub.compare && v.previous !== null
+            ? `${hubValueText(v.previous, info.unit)} before`
+            : info.level || !v.series
+              ? 'now'
+              : hub.range.label}
+        </span>
+        {history ? <History values={history} /> : null}
+      </button>
+    </Look>
+  );
+}
+
+/** A figure's days as a white curve along the bottom of its tile. */
+function History({ values }: { values: number[] }) {
+  const top = Math.max(...values);
+  const low = Math.min(0, ...values);
+  const pts = values.map(
+    (v, i) =>
+      [(i / (values.length - 1)) * 200, 46 - ((v - low) / (top - low || 1)) * 40] as [
+        number,
+        number,
+      ],
+  );
+  const line = smoothPath(pts);
+  return (
+    <svg
+      viewBox="0 0 200 48"
+      preserveAspectRatio="none"
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-14 w-full"
+    >
+      <path d={`${line} L200,48 L0,48 Z`} fill="rgb(255 255 255 / 0.16)" />
+      <path
+        d={line}
+        fill="none"
+        stroke="rgb(255 255 255 / 0.85)"
+        strokeWidth={2}
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+/** One figure among others; clicking opens its details. */
+export function Metric({ id, v }: { id: HubMetricId; v: HubMetricValue }) {
   const hub = useHub();
   const info = hubMetric(id);
   const spark = v.series && v.series.length > 1 && v.series.some((x) => x);
@@ -155,26 +288,11 @@ export function Metric({
       type="button"
       onClick={() => hub.openMetric(id, v)}
       data-testid={`metric-${id}`}
-      className={cn(
-        'group relative flex min-w-0 flex-col overflow-hidden text-left outline-none transition duration-200 focus-visible:ring-2 focus-visible:ring-accent',
-        lead
-          ? 'rounded-2xl border border-border bg-surface p-4 shadow-sm hover:-translate-y-0.5 hover:border-border-strong hover:shadow-lg'
-          : 'rounded-xl p-3 hover:bg-surface-raised',
-      )}
-      style={
-        lead
-          ? {
-              backgroundImage: `linear-gradient(150deg, color-mix(in oklab, ${color} 13%, transparent), transparent 55%)`,
-            }
-          : undefined
-      }
+      className="flex min-w-0 flex-col rounded-xl p-3 text-left outline-none transition hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent"
     >
-      <span className="flex w-full items-center gap-2 text-meta text-text-muted">
-        <span className="size-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
-        <span className="truncate">{info.label}</span>
-      </span>
-      <span className="mt-1.5 flex w-full flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className={cn('font-display tabular-nums text-text', lead ? 'text-h1' : 'text-h3')}>
+      <span className="w-full truncate text-meta text-text-muted">{info.label}</span>
+      <span className="mt-1 flex w-full flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-display text-h3 tabular-nums text-text">
           {v.value === null ? (
             '–'
           ) : (
@@ -183,16 +301,9 @@ export function Metric({
         </span>
         {hub.compare ? <Change id={id} v={v} /> : null}
       </span>
-      {lead ? (
-        <span className="mt-2 flex h-7 w-full items-end justify-between gap-3">
-          <span className="hidden truncate text-meta text-text-subtle sm:block">
-            {hub.compare && v.previous !== null
-              ? `was ${hubValueText(v.previous, info.unit)}`
-              : info.level
-                ? 'now'
-                : hub.range.label}
-          </span>
-          {spark ? <Sparkline values={v.series!} color={color} /> : null}
+      {spark ? (
+        <span className="mt-1 h-7">
+          <Sparkline values={v.series!} />
         </span>
       ) : null}
     </button>
@@ -270,6 +381,7 @@ export function MetricTrend({
       : [];
   return (
     <TrendChart
+      smooth
       height={height}
       labels={cur.map((p) => p.date)}
       formatLabel={(l) => dateLabel(l, g)}
@@ -304,16 +416,15 @@ export function TrendPanel({
   title,
   metrics,
   values,
-  colorOf,
   className,
 }: {
   title?: string;
   metrics: readonly HubMetricId[];
   values: Partial<Record<HubMetricId, HubMetricValue>>;
-  colorOf?: (id: HubMetricId) => string;
   className?: string;
 }) {
   const hub = useHub();
+  const [ref, off] = useOffScreen<HTMLDivElement>();
   const list = metrics.filter((m) => values[m]?.series);
   const [picked, setPicked] = React.useState<HubMetricId | null>(null);
   const [g, setG] = React.useState<InsightGranularity>(defaultGranularity(hub.range.days));
@@ -324,67 +435,74 @@ export function TrendPanel({
   const info = hubMetric(id);
   const empty = !v.series!.some((x) => x) && !(hub.compare && v.previousSeries?.some((x) => x));
   return (
-    <Card className={cn('min-w-0 p-5', className)} data-testid="trend-panel">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-meta text-text-subtle">{title ?? info.label}</p>
-          <p className="flex items-baseline gap-2">
-            <span className="font-display text-h1 tabular-nums text-text">
-              {hubValueText(v.value, info.unit)}
-            </span>
-            {hub.compare ? <Change id={id} v={v} /> : null}
-          </p>
+    <Look section={info.section} className={cn('min-w-0', className)}>
+      <Card
+        ref={ref}
+        data-off-screen={off}
+        className="sc-ins-panel h-full min-w-0 p-5"
+        data-testid="trend-panel"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-meta text-text-subtle">{title ?? info.label}</p>
+            <p className="flex items-baseline gap-2">
+              <span className="font-display text-h1 tabular-nums text-text">
+                {hubValueText(v.value, info.unit)}
+              </span>
+              {hub.compare ? <Change id={id} v={v} /> : null}
+            </p>
+          </div>
+          <GranularityPicker value={g} days={hub.range.days} onChange={setG} />
         </div>
-        <GranularityPicker value={g} days={hub.range.days} onChange={setG} />
-      </div>
-      {list.length > 1 ? (
-        <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 scroll-fade-x" role="tablist">
-          {list.map((m) => (
-            <button
-              key={m}
-              role="tab"
-              aria-selected={m === id}
-              onClick={() => setPicked(m)}
-              className={cn(
-                'shrink-0 rounded-full border px-3 py-1 text-meta transition',
-                m === id
-                  ? 'border-accent bg-accent-soft text-accent'
-                  : 'border-border text-text-muted hover:border-border-strong hover:text-text',
-              )}
-            >
-              {hubMetric(m).label}
-            </button>
-          ))}
+        {list.length > 1 ? (
+          <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 scroll-fade-x" role="tablist">
+            {list.map((m) => (
+              <button
+                key={m}
+                role="tab"
+                aria-selected={m === id}
+                onClick={() => setPicked(m)}
+                className={cn(
+                  'shrink-0 rounded-full border px-3 py-1 text-meta transition',
+                  m === id
+                    ? 'sc-ins-vivid border-transparent'
+                    : 'border-border text-text-muted hover:border-border-strong hover:text-text',
+                )}
+              >
+                {hubMetric(m).label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="mt-4">
+          {empty ? (
+            <p className="flex h-40 items-center justify-center rounded-xl bg-surface-sunken/60 px-6 text-center text-meta text-text-muted">
+              Nothing recorded in this period yet. {info.how}
+            </p>
+          ) : hub.range.days < 2 ? (
+            <HBars
+              formatValue={(n) => hubValueText(n, info.unit)}
+              items={[
+                { key: 'now', label: longDate(hub.range.from), value: v.value ?? 0 },
+                ...(hub.compare && v.previous !== null
+                  ? [{ key: 'before', label: longDate(hub.range.compareFrom), value: v.previous }]
+                  : []),
+              ]}
+            />
+          ) : (
+            <>
+              <MetricTrend key={id} id={id} v={v} g={g} />
+              {hub.compare && v.previousSeries?.length ? (
+                <p className="mt-1 flex items-center gap-1.5 text-meta text-text-subtle">
+                  <span className="w-5 border-t-2 border-dashed border-text-subtle" aria-hidden />
+                  {longDate(hub.range.compareFrom)} to {longDate(hub.range.compareTo)}
+                </p>
+              ) : null}
+            </>
+          )}
         </div>
-      ) : null}
-      <div className="mt-4">
-        {empty ? (
-          <p className="flex h-40 items-center justify-center rounded-xl bg-surface-sunken/60 px-6 text-center text-meta text-text-muted">
-            Nothing recorded in this period yet. {info.how}
-          </p>
-        ) : hub.range.days < 2 ? (
-          <HBars
-            formatValue={(n) => hubValueText(n, info.unit)}
-            items={[
-              { key: 'now', label: longDate(hub.range.from), value: v.value ?? 0 },
-              ...(hub.compare && v.previous !== null
-                ? [{ key: 'before', label: longDate(hub.range.compareFrom), value: v.previous }]
-                : []),
-            ]}
-          />
-        ) : (
-          <>
-            <MetricTrend key={id} id={id} v={v} g={g} color={colorOf?.(id)} />
-            {hub.compare && v.previousSeries?.length ? (
-              <p className="mt-1 flex items-center gap-1.5 text-meta text-text-subtle">
-                <span className="w-5 border-t-2 border-dashed border-text-subtle" aria-hidden />
-                {longDate(hub.range.compareFrom)} to {longDate(hub.range.compareTo)}
-              </p>
-            ) : null}
-          </>
-        )}
-      </div>
-    </Card>
+      </Card>
+    </Look>
   );
 }
 

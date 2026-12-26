@@ -891,7 +891,7 @@ export const HUB_STACKS: Partial<
     side: true,
   },
   engagement: {
-    title: 'Interactions by type',
+    title: 'Interactions over time',
     metrics: ['reactions', 'comments', 'replies', 'shares', 'saves', 'linkClicks'],
   },
   content: { title: 'What you published', metrics: ['postsPublished', 'storiesPublished'] },
@@ -933,53 +933,6 @@ export const HUB_DONUTS = new Set([
   'engagementByFormat',
   'actions',
 ]);
-
-/** The overview's groups of figures, each opening its section. */
-export const HUB_CLUSTERS: {
-  section: HubDataSectionId;
-  title: string;
-  social?: true;
-  ids: HubMetricId[];
-}[] = [
-  {
-    section: 'networking',
-    title: 'Audience & network',
-    social: true,
-    ids: ['connections', 'connectionsGained', 'profileVisits', 'searchAppearances'],
-  },
-  {
-    section: 'social',
-    title: 'Posts & stories',
-    social: true,
-    ids: [
-      'postsPublished',
-      'postImpressions',
-      'reach',
-      'reactions',
-      'comments',
-      'shares',
-      'storiesPublished',
-      'storyViews',
-    ],
-  },
-  {
-    section: 'communication',
-    title: 'Conversations & calls',
-    ids: [
-      'meaningfulConversations',
-      'groupParticipation',
-      'callsVoice',
-      'callsVideo',
-      'callSeconds',
-      'meetingsAttended',
-    ],
-  },
-  {
-    section: 'rewards',
-    title: 'Progress & rewards',
-    ids: ['badgesTotal', 'pointsTotal'],
-  },
-];
 
 // ─── Work and Connect ────────────────────────────────────────────────────────
 
@@ -1079,27 +1032,16 @@ export const SIDE_LEAD: Record<HubSide, HubMetricId[]> = {
   social: ['followers', 'engagements', 'messagesSent', 'streakCurrent'],
 };
 
-const WORK_CLUSTERS: typeof HUB_CLUSTERS = [
-  {
-    section: 'productivity',
-    title: 'Tasks & approvals',
-    ids: ['activeDays', 'actionsCompleted', 'tasksCreated', 'tasksOnTime', 'approvalsDecided'],
-  },
-  {
-    section: 'communication',
-    title: 'Conversations',
-    ids: ['meaningfulConversations', 'groupParticipation', 'documentsShared', 'responseTime'],
-  },
-  {
-    section: 'calls',
-    title: 'Calls & meetings',
-    ids: ['callsVoice', 'callsVideo', 'meetingSeconds'],
-  },
-];
-export const sideClusters = (side: HubSide): typeof HUB_CLUSTERS =>
-  side === 'work'
-    ? WORK_CLUSTERS
-    : HUB_CLUSTERS.map((c) => ({ ...c, ids: c.ids.filter((id) => metricOnSide(id, 'social')) }));
+/** An overview's cards: every section that shows numbers, with the overview's figures about it. */
+export const sideSectionFigures = (
+  side: HubSide,
+): { section: HubDataSectionId; ids: HubMetricId[] }[] =>
+  hubDataSections(side)
+    .filter((id) => id !== 'overview' && id !== 'insights')
+    .map((section) => ({
+      section,
+      ids: SIDE_OVERVIEW[side].filter((id) => hubMetric(id).section === section),
+    }));
 
 /** The side of a goal made before goals had one: work figures belong to Work. */
 export const goalSide = (g: { metric: HubMetricId; side?: HubSide }): HubSide =>
@@ -1572,6 +1514,27 @@ function bucketKey(d: string, g: InsightGranularity, ws: number): string {
 }
 
 /** "1 h 24 min", "3 min", "45 s". */
+/**
+ * A smooth line through the points that never rises above or dips below them (monotone cubic),
+ * so a curve shows no peak that was not there.
+ */
+export function smoothPath(pts: [number, number][]): string {
+  if (!pts.length) return '';
+  const slope = pts.slice(1).map(([x, y], i) => (y - pts[i]![1]) / (x - pts[i]![0] || 1));
+  const at = pts.map((_, i) => {
+    const a = slope[i - 1];
+    const b = slope[i];
+    if (a === undefined || b === undefined) return a ?? b ?? 0;
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  });
+  return pts.reduce((d, [x, y], i) => {
+    if (!i) return `M${x},${y}`;
+    const [px, py] = pts[i - 1]!;
+    const third = (x - px) / 3;
+    return `${d} C${px + third},${py + at[i - 1]! * third} ${x - third},${y - at[i]! * third} ${x},${y}`;
+  }, '');
+}
+
 export function durationText(seconds: number): string {
   const s = Math.round(seconds);
   if (s < 60) return `${s} s`;
@@ -1610,4 +1573,130 @@ export function hubChange(
     direction: c > 0 ? 1 : c < 0 ? -1 : 0,
     good: up === 'neutral' || c === 0 ? null : c > 0 === (up === 'good'),
   };
+}
+
+// ─── what changed ────────────────────────────────────────────────────────────
+
+export type HubUpdateKind = 'up' | 'down' | 'new' | 'same';
+export const HUB_UPDATE_LABEL: Record<HubUpdateKind, string> = {
+  up: 'Up',
+  down: 'Down',
+  new: 'New',
+  same: 'No change',
+};
+
+/** One figure against the period before, labelled. */
+export interface HubUpdate {
+  id: HubMetricId;
+  kind: HubUpdateKind;
+  /** Whether that is good news; null when it is neither. */
+  good: boolean | null;
+  /** The change in words: "+12%", "+3 pts", "New". */
+  change: string;
+  value: number;
+  previous: number;
+}
+
+/**
+ * How much a change stands out: a big move of a big number before a big percentage of a tiny one
+ * (1 → 3 is +200%, and hardly news).
+ */
+function changeWeight(id: HubMetricId, v: number, before: number): number {
+  const scale = hubMetric(id).unit === 'duration' ? 60 : 1;
+  return Math.abs(v - before) / Math.sqrt((Math.abs(v) + Math.abs(before)) * scale || 1);
+}
+
+/**
+ * Every figure that can be compared with the period before, the clearest change first. Figures
+ * with nothing in either period, or with nothing to compare with, are left out.
+ */
+export function hubUpdates(
+  metrics: HubSectionData['metrics'],
+  ids: readonly HubMetricId[] = Object.keys(metrics) as HubMetricId[],
+): HubUpdate[] {
+  return ids
+    .flatMap((id): HubUpdate[] => {
+      const v = metrics[id];
+      const c = v && hubChange(id, v);
+      if (!c || (!v.value && !v.previous)) return [];
+      const kind =
+        c.text === 'New' ? 'new' : c.direction > 0 ? 'up' : c.direction < 0 ? 'down' : 'same';
+      return [{ id, kind, good: c.good, change: c.text, value: v.value!, previous: v.previous! }];
+    })
+    .sort(
+      (a, b) => changeWeight(b.id, b.value, b.previous) - changeWeight(a.id, a.value, a.previous),
+    );
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The sentences a section opens with, made only of its own figures. */
+export function hubHeadline(
+  updates: readonly HubUpdate[],
+  findings: readonly HubFinding[] = [],
+): { title: string; detail: string } {
+  const count = (k: HubUpdateKind) => updates.filter((u) => u.kind === k).length;
+  if (!updates.length && findings.length)
+    return {
+      title: plural(findings.length, 'thing worth knowing', 'things worth knowing'),
+      detail: `First: ${findings[0]!.title}.`,
+    };
+  if (!updates.length)
+    return {
+      title: 'Ready when you are',
+      detail: 'Nothing to compare yet. New activity shows here as it happens.',
+    };
+  const parts = (
+    [
+      [count('up'), 'up'],
+      [count('new'), 'new'],
+      [count('down'), 'down'],
+      [count('same'), 'unchanged'],
+    ] as const
+  ).filter(([n]) => n);
+  const best = updates.find((u) => u.good === true) ?? updates.find((u) => u.kind === 'new');
+  return {
+    title: parts
+      .map(([n, word], i) => (i ? `${n} ${word}` : `${plural(n, 'figure', 'figures')} ${word}`))
+      .join(', '),
+    detail: best
+      ? `Standing out: ${hubMetric(best.id).label}, ${hubValueText(best.value, hubMetric(best.id).unit)}${
+          best.kind === 'new' ? ' and none before' : ` (${best.change})`
+        }.`
+      : 'Compared with the period before.',
+  };
+}
+
+/** A figure that moved between two counts of the same section. */
+export interface HubLiveChange {
+  id: HubMetricId;
+  delta: number;
+  text: string;
+}
+
+/** What moved since the last count. Empty unless both count the same section, side and days. */
+export function hubLiveChanges(
+  before: HubSectionData | null | undefined,
+  now: HubSectionData | null | undefined,
+): HubLiveChange[] {
+  if (
+    !before ||
+    !now ||
+    before.section !== now.section ||
+    before.side !== now.side ||
+    before.social !== now.social ||
+    before.range.from !== now.range.from ||
+    before.range.to !== now.range.to
+  )
+    return [];
+  return (Object.keys(now.metrics) as HubMetricId[]).flatMap((id) => {
+    const a = before.metrics[id]?.value;
+    const b = now.metrics[id]!.value;
+    if (a === undefined || a === null || b === null || a === b) return [];
+    const delta = Math.round((b - a) * 10) / 10;
+    if (!delta) return [];
+    const { label, unit } = hubMetric(id);
+    const size = hubValueText(Math.abs(delta), unit);
+    return [{ id, delta, text: `${label} ${delta > 0 ? '+' : '-'}${size}` }];
+  });
 }

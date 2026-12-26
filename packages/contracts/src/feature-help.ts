@@ -766,6 +766,8 @@ export const FEATURE_HELP = [
     },
     how: [
       'Pick a section, then a period such as 30 days, or your own range.',
+      'Read the banner first: it says what stands out and what just changed while you watch.',
+      'See “What changed” for every figure next to the period before, labelled Up, New, Down or No change.',
       'Select any figure to see its chart, its best day and how it is counted.',
       'Open Goals to set a target. Your real activity moves it forward.',
       'Open Reports to choose what goes in, then download PDF, Excel or CSV, or save the setup.',

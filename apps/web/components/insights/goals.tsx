@@ -18,7 +18,7 @@ import {
 } from '@sampledge/contracts';
 import { Badge, Button, Card, Dialog, DialogContent, Skeleton, cn, useToast } from '@sampledge/ui';
 import { useGoals, useHubAction } from '@/lib/insights';
-import { SERIES_COLORS, Ring } from './charts';
+import { Ring } from './charts';
 import { Empty, longDate } from './parts';
 
 /** Goals & performance: targets that real activity moves (docs/insights.md → Goals). */
@@ -204,12 +204,12 @@ function GoalCard({
       : null;
   return (
     <li>
-      <Card className="flex h-full gap-4 p-5" data-testid="goal-card">
+      <Card className="sc-ins-panel sc-ins-lift flex h-full gap-4 p-5" data-testid="goal-card">
         <Ring
           percent={g.percent}
           size={92}
           stroke={9}
-          color={g.status === 'achieved' ? 'var(--sc-color-success)' : SERIES_COLORS[0]}
+          color={g.status === 'achieved' ? 'var(--sc-color-success)' : undefined}
           label={`${g.percent}% done`}
         >
           <span className="font-display text-h4 tabular-nums text-text">{g.percent}%</span>

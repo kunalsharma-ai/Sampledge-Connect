@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { smoothPath } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 import { prefersReducedMotion } from '@/lib/motion-pref';
 
@@ -60,6 +61,7 @@ export function TrendChart({
   formatLabel = (s) => s,
   formatValue = fmtNum,
   onPick,
+  smooth = false,
   testId,
 }: {
   labels: string[];
@@ -69,6 +71,8 @@ export function TrendChart({
   formatValue?: (n: number) => string;
   /** Clicking a point (or Enter on it) opens it. */
   onPick?: (i: number) => void;
+  /** Curves through the points, with a beat on the latest one. */
+  smooth?: boolean;
   testId?: string;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
@@ -154,22 +158,24 @@ export function TrendChart({
         ))}
         {series.map((s, si) => {
           const color = s.color ?? SERIES_COLORS[si];
-          const pts = s.values.map((v, i) => `${x(i)},${y(v)}`);
-          if (!pts.length) return null;
+          if (!s.values.length) return null;
+          const pts = s.values.map((v, i) => [x(i), y(v)] as [number, number]);
+          const line = smooth ? smoothPath(pts) : `M${pts.join(' L')}`;
+          const end = pts.at(-1)!;
           return (
             <g key={si}>
               {s.area ? (
                 <path
-                  d={`M${x(0)},${y(0)} L${pts.join(' L')} L${x(s.values.length - 1)},${y(0)} Z`}
+                  d={`${line} L${end[0]},${y(0)} L${x(0)},${y(0)} Z`}
                   fill={`url(#${id}-g${si})`}
                   className="animate-[sc-fade-in_600ms_ease-out]"
                 />
               ) : null}
-              <polyline
-                points={pts.join(' ')}
+              <path
+                d={line}
                 fill="none"
                 stroke={color}
-                strokeWidth={s.dashed ? 1.5 : 2.25}
+                strokeWidth={s.dashed ? 1.5 : smooth ? 3 : 2.25}
                 strokeDasharray={s.dashed ? '5 5' : undefined}
                 strokeLinejoin="round"
                 strokeLinecap="round"
@@ -177,6 +183,19 @@ export function TrendChart({
                 pathLength={s.dashed ? undefined : 1}
                 className={s.dashed ? undefined : 'sc-insight-draw'}
               />
+              {smooth && !s.dashed ? (
+                <>
+                  <circle className="sc-chart-end" cx={end[0]} cy={end[1]} r={5} fill={color} />
+                  <circle
+                    cx={end[0]}
+                    cy={end[1]}
+                    r={4.5}
+                    fill={color}
+                    stroke="var(--sc-color-surface)"
+                    strokeWidth={2}
+                  />
+                </>
+              ) : null}
             </g>
           );
         })}
@@ -359,7 +378,9 @@ export function BarChart({
                   height={Math.max(v ? 1.5 : 0, h - gap)}
                   rx={Math.min(3, bw / 3)}
                   fill={s.color ?? SERIES_COLORS[si]}
-                  className="origin-bottom animate-[sc-fade-in_500ms_ease-out]"
+                  data-down={v < 0 ? '' : undefined}
+                  style={{ ['--i' as string]: i }}
+                  className="sc-chart-bar origin-bottom animate-[sc-fade-in_500ms_ease-out]"
                 />
               );
             })}
@@ -455,7 +476,7 @@ export function Donut({
                   transform={`rotate(-90 ${size / 2} ${size / 2})`}
                   onPointerEnter={() => setHover(i)}
                   onPointerLeave={() => setHover(null)}
-                  className="transition-[stroke-width] duration-200"
+                  className="sc-chart-slice transition-[stroke-width] duration-200"
                 />
               );
             })
@@ -579,7 +600,7 @@ export function HourHeatmap({ grid, noun = 'interactions' }: { grid: number[][];
   const [hover, setHover] = React.useState<[number, number] | null>(null);
   return (
     <div className="overflow-x-auto">
-      <div className="inline-grid min-w-[560px] grid-cols-[36px_repeat(24,minmax(16px,1fr))] gap-[3px] text-[10px] text-text-subtle">
+      <div className="inline-grid w-full min-w-[440px] grid-cols-[36px_repeat(24,minmax(12px,1fr))] gap-[3px] text-[10px] text-text-subtle">
         <span />
         {Array.from({ length: 24 }, (_, h) => (
           <span key={h} className="text-center">
@@ -595,8 +616,9 @@ export function HourHeatmap({ grid, noun = 'interactions' }: { grid: number[][];
                 title={`${DAYS[d]} ${h}:00 · ${v}`}
                 onPointerEnter={() => setHover([d, h])}
                 onPointerLeave={() => setHover(null)}
-                className="aspect-square rounded-[4px] transition-transform hover:scale-110"
+                className="sc-chart-cell aspect-square rounded-[4px] transition-transform hover:scale-110"
                 style={{
+                  ['--i' as string]: h + d,
                   background: v
                     ? `color-mix(in oklab, var(--sc-color-accent) ${15 + (v / max) * 85}%, transparent)`
                     : 'var(--sc-color-surface-sunken)',
@@ -702,6 +724,7 @@ export function Ring({
   size = 88,
   stroke = 9,
   color = 'var(--sc-color-accent)',
+  track = 'var(--sc-color-surface-sunken)',
   label,
   children,
 }: {
@@ -709,6 +732,8 @@ export function Ring({
   size?: number;
   stroke?: number;
   color?: string;
+  /** The part of the ring still to fill. */
+  track?: string;
   label: string;
   children?: React.ReactNode;
 }) {
@@ -722,14 +747,7 @@ export function Ring({
       aria-label={label}
     >
       <svg width={size} height={size} className="-rotate-90">
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="var(--sc-color-surface-sunken)"
-          strokeWidth={stroke}
-        />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
         {p > 0 ? (
           <circle
             cx={size / 2}
