@@ -40,6 +40,7 @@ import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { EngagementService } from './engagement.service.js';
+import { StreakSocialService } from './social.service.js';
 import { StreaksService, recoveryOut, type Owner } from './streaks.service.js';
 
 const DAY_MS = 86_400_000;
@@ -64,7 +65,26 @@ export class EngagementAdminService {
     private readonly admins: PlatformAdmins,
     private readonly audit: PlatformAudit,
     private readonly realtime: RealtimePublisher,
+    private readonly social: StreakSocialService,
   ) {}
+
+  /** Achievements and comments people reported on StreakSphere. */
+  async reports(ctx: TenantContext) {
+    await this.admins.assert(ctx, 'engagement.manage');
+    return this.social.reported();
+  }
+
+  async decideReport(ctx: TenantContext, id: string, body: unknown, ip: string | null) {
+    await this.admins.assert(ctx, 'engagement.manage');
+    const req = await this.social.decide(id, body, ctx.userId);
+    await this.done(ctx, ip, 'platform.engagement_report', {
+      target: req.target,
+      targetId: id,
+      decision: req.action,
+      note: req.note ?? null,
+    });
+    return this.social.reported();
+  }
 
   private async done(
     ctx: TenantContext,
@@ -527,6 +547,23 @@ export class EngagementAdminController {
     @Req() req: Request,
   ) {
     return this.svc.decide(ctx, id, body, req.ip ?? null);
+  }
+
+  @Get('reports')
+  @Header('Cache-Control', 'no-store')
+  reports(@Ctx() ctx: TenantContext) {
+    return this.svc.reports(ctx);
+  }
+
+  @Post('reports/:id')
+  @HttpCode(200)
+  decideReport(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.svc.decideReport(ctx, id, body, req.ip ?? null);
   }
 
   @Get('people')
