@@ -78,7 +78,6 @@ const ROUTE_SECTIONS: Record<string, SectionKey> = {
   inbox: 'client-inbox',
   insights: 'insights',
   'work-analytics': 'analytics',
-  'work-insights': 'analytics',
   celebrations: 'celebrations',
   'my-calendy': 'my-calendy',
   games: 'games',

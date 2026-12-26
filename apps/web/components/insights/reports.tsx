@@ -91,12 +91,7 @@ export function ReportsSection({
     compare,
   };
   const name =
-    title.trim() ||
-    (sections.length === 1
-      ? labelOf(sections[0]!)
-      : side === 'work'
-        ? 'My work insights'
-        : 'Analytics & Insights');
+    title.trim() || (sections.length === 1 ? labelOf(sections[0]!) : 'Analytics & Insights');
   const available = [...new Set(sections.flatMap((s) => [...sideMetrics(s, side)]))];
   const blocked = !online || !access?.canExport || !sections.length;
   // Any change makes the shown preview out of date.

@@ -172,7 +172,7 @@ Listed in the order of each side above. Every entry:
 | Approvals           | Waiting on me, My requests, Watching, Decided                 |
 | Vault               | Files · Recordings                                            |
 | Celebrations        |                                                               |
-| Work Analytics      | Work analytics · My work insights                             |
+| Work Analytics      |                                                               |
 | Insights            | Personal and social activity only                             |
 | AI Assistant        | Owner, or a Super Admin with AI powers                        |
 | Console Admin       | SampConnect Console Admins only                               |

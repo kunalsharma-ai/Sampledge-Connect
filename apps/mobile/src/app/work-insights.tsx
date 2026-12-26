@@ -1,9 +1,6 @@
-import { withSection } from '../ui/section';
-import { Insights } from './insights';
+import { Redirect } from 'expo-router';
 
-/** Your own work figures, goals and reports: the Work side of Insights (docs/insights.md). */
-function WorkInsights() {
-  return <Insights side="work" />;
+/** Removed (docs/analytics.md): old links and saved places open Work Analytics. */
+export default function WorkInsights() {
+  return <Redirect href="/work-analytics" />;
 }
-
-export default withSection('analytics', WorkInsights);
