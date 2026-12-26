@@ -1,3 +1,12 @@
+# Progress: Your Voice feedback hub (branch claude/project-thread-8qd5hf)
+
+Done: Your Voice section, feedback shortcut on every screen, team desk for workspaces and for the
+console, IdeaSphere, ratings, numbers, settings; web and phone. Migration 158. Docs: your-voice.md.
+Tests: api/test/voice.test.ts, contracts voice.test.ts, mobile voiceSection.test.ts.
+Decisions: submissions and Help questions are one record; ideas are public only with the author's yes
+and the team's approval; on the phone's tab screens the shortcut is in the Create (+) sheet.
+Pending: check on real phones; numbers and settings are web only.
+
 # Progress: Switch layout and switch sounds (branch claude/project-thread-kljzon)
 
 Done: Work, Connect and Business share the switch equally on web and phone, so the highlight never

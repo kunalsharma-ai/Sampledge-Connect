@@ -189,26 +189,27 @@ The side menu always starts minimized (icons only) when the app opens. Anyone ca
 
 Listed in the order of each side above. Every entry:
 
-| Entry               | Tabs inside it                                                |
-| ------------------- | ------------------------------------------------------------- |
-| Home                |                                                               |
-| Messages            | Chats, filters, archived chats, personal space                |
-| Calls               |                                                               |
-| Contacts            | Both accounts, colleagues once                                |
-| People              | Find and connect with people outside your company (Network)   |
-| Communities         | Network                                                       |
-| Feed                | Feed · My content                                             |
-| Teams & Channels    |                                                               |
-| Calendar & Meetings |                                                               |
-| Projects            |                                                               |
-| Tasks               | Overview, My tasks, Assigned by me, Watching, Boards, Reports |
-| Approvals           | Waiting on me, My requests, Watching, Decided                 |
-| Vault               | Files · Recordings                                            |
-| Celebrations        |                                                               |
-| Work Analytics      |                                                               |
-| Insights            | Personal and social activity only                             |
-| AI Assistant        | Owner, or a Super Admin with AI powers                        |
-| Console Admin       | SampConnect Console Admins only                               |
+| Entry               | Tabs inside it                                                      |
+| ------------------- | ------------------------------------------------------------------- |
+| Home                |                                                                     |
+| Messages            | Chats, filters, archived chats, personal space                      |
+| Calls               |                                                                     |
+| Contacts            | Both accounts, colleagues once                                      |
+| People              | Find and connect with people outside your company (Network)         |
+| Communities         | Network                                                             |
+| Feed                | Feed · My content                                                   |
+| Teams & Channels    |                                                                     |
+| Calendar & Meetings |                                                                     |
+| Projects            |                                                                     |
+| Tasks               | Overview, My tasks, Assigned by me, Watching, Boards, Reports       |
+| Approvals           | Waiting on me, My requests, Watching, Decided                       |
+| Vault               | Files · Recordings                                                  |
+| Celebrations        |                                                                     |
+| Work Analytics      |                                                                     |
+| Insights            | Personal and social activity only                                   |
+| Your Voice          | Start, My Voice, IdeaSphere, Kudos Corner, Quick Answers, Team desk |
+| AI Assistant        | Owner, or a Super Admin with AI powers                              |
+| Console Admin       | SampConnect Console Admins only                                     |
 
 Messages, Calls, Contacts and Notifications merge both accounts, with Internal and External
 labels. A personal account (no organization) sees the Network entries only.
@@ -222,6 +223,8 @@ strip, because a tab floating over the screen covered titles and took taps meant
 the app is closed, or until the ⌃ button at its end (`top-bar-hide`) hides it again. The
 choice is deliberately not saved, the same as the side menu. While hidden, the tab carries
 the unread notification count of both accounts, so nothing is missed. Search stays on ⌘K.
+The feedback shortcut ([your-voice.md](your-voice.md)) sits in the bar, and in the strip while
+the bar is hidden.
 Code: `TopBar` / `ShowHeaderTab` in `apps/web/components/workspace/top-bar.tsx`.
 
 ### Account menu (your name at the bottom left)
