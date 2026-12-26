@@ -129,8 +129,8 @@ export default function OccasionsScreen() {
           Greeting when SampConnect opens
         </Text>
         <Text tone="muted">
-          A short hello with your name and the time of day, with a word for festivals and special
-          days.
+          A short welcome animation with the logo, your name and the time of day. Festivals,
+          birthdays and new achievements get their own. Tap anywhere to skip it.
         </Text>
         <Pills
           radio
@@ -159,7 +159,19 @@ export default function OccasionsScreen() {
               title="Show me"
               kind="quiet"
               icon="play"
-              onPress={() => requestWelcome('open')}
+              onPress={() => requestWelcome('preview')}
+            />
+            <Button
+              title="Show the full introduction"
+              kind="quiet"
+              icon="sparkles"
+              onPress={() => requestWelcome('intro')}
+            />
+            <SwitchRow
+              title="Welcome sound"
+              hint="A soft chime with the animation. Quiet while notifications are muted."
+              value={!!g.sound}
+              onChange={(sound) => greet({ sound })}
             />
           </>
         ) : null}

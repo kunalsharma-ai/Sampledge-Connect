@@ -142,6 +142,12 @@ export interface PushContext {
 
 type PushBuild = (d: DeviceDoc, c: PushContext) => Omit<PushMessage, 'token'> | null;
 
+/** StreakSphere news from another person (docs/streaks.md → Notifications). */
+type StreakSocialKind = Extract<
+  import('@sampledge/contracts').NotificationKind,
+  'streak_friend' | 'streak_duel' | 'reward_reaction' | 'reward_comment'
+>;
+
 @Injectable()
 export class NotificationsService {
   private readonly log = new Logger(NotificationsService.name);
@@ -1350,6 +1356,7 @@ export class NotificationsService {
       | 'follow_accepted'
       | 'invite_joined'
       | 'prospect_reminder'
+      | StreakSocialKind
       | import('@sampledge/contracts').PostNotificationKind,
     actor: { userId: string; displayName: string; avatarUrl?: string | null },
     targetId: string,

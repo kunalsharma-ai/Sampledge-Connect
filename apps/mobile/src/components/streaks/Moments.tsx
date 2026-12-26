@@ -11,6 +11,7 @@ import { router, usePathname, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Animated, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useStreakMoments, useStreaksApi } from '../../lib/streaks';
+import { useWelcome } from '../../lib/welcome';
 import { useAppLock } from '../../ui/AppLock';
 import { Text } from '../Text';
 import { Flame, useStill } from './Flame';
@@ -222,13 +223,15 @@ export function StreakMomentsHost() {
   const api = useStreaksApi();
   const path = usePathname();
   const { locked } = useAppLock();
+  // After the welcome animation, not under it.
+  const welcome = useWelcome();
   const { data, reload } = useStreakMoments();
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const list = (data?.celebrations ?? [])
     .filter((c) => !hidden.has(c.id))
     .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
   const item = list[0];
-  if (!data || !item || locked || path.startsWith('/call/')) return null;
+  if (!data || !item || locked || welcome || path.startsWith('/call/')) return null;
   const hide = (ids: string[]) => setHidden((h) => new Set([...h, ...ids]));
   if (BIG.includes(item.kind))
     return (

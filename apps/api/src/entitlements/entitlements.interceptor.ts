@@ -101,6 +101,9 @@ export const ROUTE_RULES: RouteRule[] = [
   P('POST', '/v1/streaks/checkin', 'streaks.rewards'),
   P('POST', '/v1/streaks/:kind/restore', 'streaks.rewards'),
   P('POST', '/v1/streaks/share', 'streaks.rewards'),
+  P('PUT', '/v1/streaks/sphere/posts/:id/reaction', 'streaks.rewards'),
+  P('POST', '/v1/streaks/sphere/posts/:id/comments', 'streaks.rewards'),
+  P('POST', '/v1/streaks/sphere/duels', 'streaks.rewards'),
   P('POST', '/v1/rewards/redeem', 'streaks.rewards'),
   // Gamification (docs/game-teams.md, game-tournaments.md, game-missions.md, game-fame.md)
   P('POST', '/v1/games/teams', 'games.competitive'),

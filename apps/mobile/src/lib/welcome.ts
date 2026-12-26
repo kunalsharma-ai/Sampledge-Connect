@@ -3,7 +3,8 @@ import { Platform } from 'react-native';
 import { useSyncExternalStore } from 'react';
 
 /** The greeting on this phone: after a sign-in or sign-up, and when the app is opened. */
-export type WelcomeKind = 'login' | 'signup' | 'open';
+/** `preview` and `intro` are the two "Show me" buttons in Settings → Appearance. */
+export type WelcomeKind = 'login' | 'signup' | 'open' | 'preview' | 'intro';
 let pending: WelcomeKind | null = null;
 /** Days since the app was last opened, for "It's been a while" (null = never, or not known). */
 let away: number | null = null;
@@ -62,3 +63,30 @@ export function appOpened(
   }
   Storage.setItemSync(LAST_GREETED, today);
 }
+
+const INTRO = 'welcome.introSeen';
+const TURN = 'welcome.turn';
+const CHEERED = 'welcome.cheered';
+function ids(key: string): string[] {
+  try {
+    return (JSON.parse(Storage.getItemSync(key) ?? '[]') as string[]) ?? [];
+  } catch {
+    return [];
+  }
+}
+const remember = (key: string, id: string, keep: number) => {
+  const list = ids(key);
+  if (!list.includes(id)) Storage.setItemSync(key, JSON.stringify([id, ...list].slice(0, keep)));
+};
+/** The full introduction plays once per person on this phone. */
+export const introSeen = (userId: string) => ids(INTRO).includes(userId);
+export const markIntroSeen = (userId: string) => remember(INTRO, userId, 20);
+/** Counts welcomes here, so the words change every time. */
+export function nextTurn(): number {
+  const n = Number(Storage.getItemSync(TURN)) || 0;
+  Storage.setItemSync(TURN, String(n + 1));
+  return n;
+}
+/** Achievements that already had their welcome. */
+export const cheeredIds = () => ids(CHEERED);
+export const markCheered = (id: string) => remember(CHEERED, id, 50);

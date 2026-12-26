@@ -1,13 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, Text as RNText, StyleSheet, View } from 'react-native';
-import { splitLinks, worldCategory, worldEventIdOf, type LinkPreview } from '@sampledge/contracts';
+import {
+  achievementIdOf,
+  splitLinks,
+  worldCategory,
+  worldEventIdOf,
+  type LinkPreview,
+} from '@sampledge/contracts';
 import { router, type Href } from 'expo-router';
 import { useWorkspace } from '../state/AppProvider';
 import { useWorldActions, useWorldEvent } from '../state/useWorld';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { CountdownPill, Cover, whenText } from './calendar/EventBits';
+import { AchievementLinkCard } from './streaks/Sphere';
 import { Text } from './Text';
 
 /** Message text with its links underlined and tappable (opened in the browser). */
@@ -38,6 +45,8 @@ export function LinkedText({ text, color }: { text: string; color: string }) {
 export function LinkPreviewCard({ url, own }: { url: string; own: boolean }) {
   const { engine } = useWorkspace();
   const eventId = worldEventIdOf(url, engine.siteUrl('/'));
+  const achievement = url.startsWith(engine.siteUrl('/')) ? achievementIdOf(url) : null;
+  if (achievement) return <AchievementLinkCard postId={achievement} />;
   return eventId ? <EventLinkCard eventId={eventId} /> : <SiteCard url={url} own={own} />;
 }
 

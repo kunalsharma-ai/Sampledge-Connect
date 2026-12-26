@@ -2,6 +2,33 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': 'Hari baru penuh kemungkinan menantimu.',
+  Apps: 'Aplikasi',
+  'Congratulations, {name}!': 'Selamat, {name}!',
+  'Connect. Communicate. Collaborate. Celebrate.':
+    'Terhubung. Berkomunikasi. Berkolaborasi. Merayakan.',
+  'Every connection brings a new opportunity.': 'Setiap koneksi membawa peluang baru.',
+  'Great to have you back, {name}!': 'Senang kamu kembali, {name}!',
+  'Great to see you again! Let’s make today meaningful.':
+    'Senang bertemu lagi! Mari jadikan hari ini berarti.',
+  'Happy Birthday, {name}!': 'Selamat ulang tahun, {name}!',
+  'Let’s make something amazing happen.': 'Mari wujudkan sesuatu yang luar biasa.',
+  'Ready to connect, collaborate and achieve more?':
+    'Siap terhubung, berkolaborasi, dan meraih lebih banyak?',
+  'Rise and shine, {name}!': 'Bangun dan bersinarlah, {name}!',
+  Skip: 'Lewati',
+  Streaks: 'Runtunan',
+  'Today is all about celebrating you.': 'Hari ini khusus untuk merayakanmu.',
+  'Welcome sound': 'Suara sambutan',
+  'Your connections are always within reach.': 'Koneksimu selalu dalam jangkauan.',
+  'Your connections. Your conversations. Your community.': 'Koneksimu. Percakapanmu. Komunitasmu.',
+  'Your journey starts here.': 'Perjalananmu dimulai di sini.',
+  'Your latest achievement deserves a celebration.': 'Pencapaian terbarumu layak dirayakan.',
+  'Your space. Your people. Your SampConnect.': 'Ruangmu. Orang-orangmu. SampConnect-mu.',
+  'Your world of connections starts here.': 'Dunia koneksimu dimulai di sini.',
+  Posts: 'Postingan',
+  Calendar: 'Kalender',
+  Games: 'Game',
   ': done': ': terpenuhi',
   ': not yet': ': belum',
   '{count} new': '{count} baru',

@@ -47,6 +47,8 @@ const SOURCES: Record<string, number> = {
   'switch-work': require('../../assets/sounds/switch-work.mp3'),
   'switch-connect': require('../../assets/sounds/switch-connect.mp3'),
   'switch-business': require('../../assets/sounds/switch-business.mp3'),
+  // Welcome animation, only when turned on (docs/occasion-themes.md → Welcome animation).
+  welcome: require('../../assets/sounds/welcome.mp3'),
   ...ANNOUNCEMENT_SOURCES,
   // Notification tones (docs/notifications.md); also the push sounds of the notify-* channels.
   'tone-pop': require('../../assets/sounds/tone_pop.wav'),

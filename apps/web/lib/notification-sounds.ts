@@ -74,3 +74,7 @@ export function playUiSound(id: string, volume: number) {
   // Sound is a bonus: a browser that refuses it still switches.
   void a.play().catch(() => undefined);
 }
+
+export function stopUiSound() {
+  uiPlaying?.pause();
+}

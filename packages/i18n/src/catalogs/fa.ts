@@ -2,6 +2,33 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': 'روزی تازه و پر از فرصت در انتظار شماست.',
+  Apps: 'برنامه‌ها',
+  'Congratulations, {name}!': 'تبریک، {name}!',
+  'Connect. Communicate. Collaborate. Celebrate.': 'وصل شوید. گفتگو کنید. همکاری کنید. جشن بگیرید.',
+  'Every connection brings a new opportunity.': 'هر ارتباط فرصتی تازه می‌آورد.',
+  'Great to have you back, {name}!': 'خوشحالیم که برگشتید، {name}!',
+  'Great to see you again! Let’s make today meaningful.':
+    'از دیدن دوبارهٔ شما خوشحالیم! بیایید امروز را پرمعنا کنیم.',
+  'Happy Birthday, {name}!': 'تولدت مبارک، {name}!',
+  'Let’s make something amazing happen.': 'بیایید کاری شگفت‌انگیز کنیم.',
+  'Ready to connect, collaborate and achieve more?':
+    'آمادهٔ ارتباط، همکاری و دستاوردهای بیشتر هستید؟',
+  'Rise and shine, {name}!': 'صبح پرنشاط، {name}!',
+  Skip: 'رد کردن',
+  Streaks: 'زنجیره‌ها',
+  'Today is all about celebrating you.': 'امروز روز جشن گرفتن شماست.',
+  'Welcome sound': 'صدای خوشامد',
+  'Your connections are always within reach.': 'عزیزان شما همیشه در دسترس‌اند.',
+  'Your connections. Your conversations. Your community.':
+    'ارتباط‌های شما. گفتگوهای شما. جامعهٔ شما.',
+  'Your journey starts here.': 'سفر شما از اینجا آغاز می‌شود.',
+  'Your latest achievement deserves a celebration.': 'تازه‌ترین دستاورد شما سزاوار جشن است.',
+  'Your space. Your people. Your SampConnect.': 'فضای شما. آدم‌های شما. SampConnect شما.',
+  'Your world of connections starts here.': 'دنیای ارتباط‌های شما از اینجا آغاز می‌شود.',
+  Posts: 'پست‌ها',
+  Calendar: 'تقویم',
+  Games: 'بازی‌ها',
   ': done': ': انجام شد',
   ': not yet': ': هنوز نه',
   '{count} new': '{count} جدید',

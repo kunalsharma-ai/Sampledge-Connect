@@ -1,0 +1,973 @@
+/*
+ * The welcome animation (docs/occasion-themes.md → Welcome animation). Only transform, opacity,
+ * a few short blurs on words and small SVG line drawings move. Without its animation every part
+ * is in its final place, so the still version ([data-calm]) is the same picture.
+ */
+@property --hole {
+  syntax: '<length-percentage>';
+  inherits: false;
+  initial-value: 0px;
+}
+.wg {
+  --wg-a: #12825c;
+  --wg-b: #f5b83d;
+  --wg-bg: #03110c;
+  --wg-bg2: #08291e;
+  --wg-ink: #f2fff9;
+  --wg-soft: #b9dccd;
+  --wg-line: #8fe0b6;
+  --wg-glass: rgb(255 255 255 / 0.08);
+  --wg-edge: rgb(255 255 255 / 0.16);
+  --wg-n1: #baf5d6;
+  --wg-n2: #34d399;
+  --wg-n3: #ffd36e;
+  --wg-glow: rgb(52 211 153 / 0.42);
+  --wg-core: rgb(186 255 222 / 0.85);
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow: hidden;
+  color: var(--wg-ink);
+  background: radial-gradient(120% 90% at 50% 38%, var(--wg-bg2), var(--wg-bg) 72%);
+  cursor: default;
+  user-select: none;
+  contain: strict;
+}
+.wg[data-look='light'] {
+  --wg-bg: #e3f5ec;
+  --wg-bg2: #ffffff;
+  --wg-ink: #06281d;
+  --wg-soft: #3d6656;
+  --wg-line: #12825c;
+  --wg-glass: rgb(255 255 255 / 0.75);
+  --wg-edge: rgb(15 107 79 / 0.18);
+  --wg-n1: #0b5a42;
+  --wg-n2: #12996a;
+  --wg-n3: #c27803;
+  --wg-glow: rgb(18 130 92 / 0.22);
+  --wg-core: rgb(143 224 182 / 0.6);
+}
+
+/* ── sky: aurora, light trails, floating dust ── */
+.wg-sky,
+.wg-sky > i {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.wg-sky > i {
+  inset: auto;
+  width: 90vmax;
+  height: 90vmax;
+  left: -30vmax;
+  top: -48vmax;
+  border-radius: 50%;
+  opacity: 0.55;
+  background: radial-gradient(closest-side, var(--wg-a), transparent);
+  animation: wg-drift 9s ease-in-out infinite alternate;
+}
+.wg-sky > i:nth-child(2) {
+  left: 45vw;
+  top: 42vh;
+  width: 80vmax;
+  height: 80vmax;
+  opacity: 0.2;
+  background: radial-gradient(closest-side, var(--wg-b), transparent);
+  animation-duration: 11s;
+  animation-direction: alternate-reverse;
+}
+.wg-sky > i:nth-child(3) {
+  left: 38vw;
+  top: -40vmax;
+  width: 70vmax;
+  height: 70vmax;
+  opacity: 0.3;
+  background: radial-gradient(closest-side, #0ea5a0, transparent);
+  animation-duration: 7s;
+}
+[data-look='light'] .wg-sky > i {
+  opacity: 0.22;
+}
+.wg-sky > b {
+  position: absolute;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff, var(--wg-line) 45%, transparent 70%);
+  opacity: 0;
+  animation: wg-dust linear infinite;
+}
+.wg-sky > b:nth-of-type(3n) {
+  background: radial-gradient(circle, #fff7de, #f5b83d 45%, transparent 70%);
+}
+.wg-trail {
+  position: absolute;
+  left: -40vw;
+  width: 42vw;
+  height: 2px;
+  rotate: -16deg;
+  opacity: 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--wg-line) 70%, #fff);
+  animation: wg-trail 1.5s cubic-bezier(0.3, 0, 0.3, 1) backwards;
+}
+.wg-trail:nth-of-type(2n) {
+  background: linear-gradient(90deg, transparent, #f5b83d 70%, #fff);
+}
+
+.wg-sky > em {
+  position: absolute;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  opacity: 0.16;
+  background: radial-gradient(closest-side, var(--wg-line) 60%, transparent);
+  animation: wg-bokeh 7s ease-in-out infinite alternate;
+}
+.wg-sky > em:nth-of-type(3n) {
+  background: radial-gradient(closest-side, var(--wg-b) 55%, transparent);
+}
+/* A glowing grid running to the horizon gives the scene its depth. */
+.wg-floor {
+  position: absolute;
+  left: -50%;
+  right: -50%;
+  bottom: 0;
+  height: 100vh;
+  opacity: 0.4;
+  transform: perspective(70vh) rotateX(62deg);
+  transform-origin: 50% 100%;
+  background:
+    repeating-linear-gradient(90deg, var(--wg-line) 0 1.5px, transparent 1.5px 84px),
+    repeating-linear-gradient(0deg, var(--wg-line) 0 1.5px, transparent 1.5px 84px);
+  mask-image: radial-gradient(60% 100% at 50% 100%, #000, transparent);
+  animation: wg-fade 1.6s ease-out backwards;
+}
+[data-look='light'] .wg-floor {
+  opacity: 0.2;
+}
+
+/* ── the picture ── */
+.wg-scene {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.wg-stage {
+  /* The picture is the same in right-to-left languages; only the words turn. */
+  direction: ltr;
+  position: relative;
+  flex: none;
+}
+.wg-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+}
+.wg-orbit {
+  stroke: url(#wg-orbit);
+  stroke-width: 1.5;
+  stroke-dasharray: 100;
+  animation: wg-draw 1.5s ease-in-out both;
+}
+.wg-runner {
+  stroke: #ffd36e;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 7 93;
+  animation: wg-runner 2.6s linear infinite backwards;
+}
+.wg-link {
+  stroke: var(--wg-line);
+  stroke-opacity: 0.38;
+  stroke-width: 1.5;
+  stroke-dasharray: 100;
+  animation: wg-draw 0.5s ease-out both;
+}
+.wg-pulse {
+  stroke: #ffd36e;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 9 200;
+  opacity: 0;
+  animation: wg-pulse 1.1s ease-in-out 2 backwards;
+}
+.wg-node,
+.wg-you,
+.wg-logo-at {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.wg-node-in {
+  position: absolute;
+  animation: wg-fly 0.75s var(--d) cubic-bezier(0.2, 1.25, 0.35, 1) backwards;
+}
+.wg-node-float {
+  animation: wg-float 3.4s ease-in-out infinite;
+}
+.wg-tile {
+  position: absolute;
+  left: calc(var(--node) / -2);
+  top: calc(var(--node) / -2);
+  display: grid;
+  place-items: center;
+  width: var(--node);
+  height: var(--node);
+  border-radius: 32%;
+  color: #fff;
+  background:
+    radial-gradient(90% 60% at 30% 8%, rgb(255 255 255 / 0.55), transparent 60%),
+    linear-gradient(145deg, var(--c1), var(--c2));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    inset 0 -6px 12px rgb(0 0 0 / 0.18),
+    0 10px 26px -6px var(--c2),
+    0 0 0 1px rgb(255 255 255 / 0.12);
+}
+.wg-tile svg {
+  width: 48%;
+  height: 48%;
+}
+.wg-label {
+  position: absolute;
+  top: calc(var(--node) / 2 + 5px);
+  left: calc(var(--label) / -2);
+  width: var(--label);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: clamp(11px, 1.4vw, 13px);
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--wg-soft);
+}
+.wg-spark {
+  position: absolute;
+  left: calc(var(--node) * 0.22);
+  top: calc(var(--node) * -0.62);
+  min-width: 24px;
+  padding: 2px 7px;
+  border-radius: 12px 12px 12px 3px;
+  border: 1px solid var(--wg-edge);
+  background: var(--wg-glass);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  opacity: 0;
+  animation: wg-spark 1.5s calc(var(--d) + 380ms) ease-out backwards;
+}
+.wg-you {
+  translate: -50% -50%;
+  display: grid;
+  animation: wg-you 0.8s cubic-bezier(0.2, 1.3, 0.35, 1) backwards;
+}
+.wg-you-ring {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  background: conic-gradient(#12825c, #8fe0b6, #f5b83d, #0ea5a0, #12825c);
+  box-shadow: 0 0 34px var(--wg-glow);
+  animation: wg-spin 3s linear infinite;
+}
+.wg-you > :last-child,
+.wg-you > :last-child > * {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── the logo ── */
+.wg-logo-at > .wg-logo {
+  position: absolute;
+  translate: -50% -50%;
+}
+.wg-logo {
+  position: relative;
+  flex: none;
+  perspective: 700px;
+}
+.wg-logo-glow {
+  position: absolute;
+  inset: -75%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--wg-core), var(--wg-glow) 42%, transparent);
+  animation:
+    wg-glow-in 0.6s var(--land) ease-out backwards,
+    wg-breathe 2.6s calc(var(--land) + 0.6s) ease-in-out infinite;
+}
+/* Two rings of light turning around the logo in space. */
+.wg-gyro {
+  position: absolute;
+  inset: -34%;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: #ffd36e;
+  border-right-color: rgb(245 184 61 / 0.35);
+  transform: rotateX(68deg) rotateY(18deg);
+  animation:
+    wg-gyro 2.4s linear infinite,
+    wg-fade 0.6s var(--land) backwards;
+}
+.wg-gyro-2 {
+  --tilt: rotateX(64deg) rotateY(-32deg);
+  inset: -24%;
+  border-top-color: var(--wg-line);
+  border-right-color: transparent;
+  transform: var(--tilt);
+  animation-duration: 3.4s, 0.6s;
+  animation-direction: reverse, normal;
+}
+.wg-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid #f5b83d;
+  opacity: 0;
+  animation: wg-ring 1.1s var(--land) cubic-bezier(0.1, 0.7, 0.3, 1) backwards;
+}
+.wg-ring-2 {
+  border-color: var(--wg-line);
+  animation-delay: calc(var(--land) + 130ms);
+}
+.wg-logo-turn {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  animation:
+    wg-turn calc(var(--land) + 350ms) cubic-bezier(0.3, 0, 0.15, 1) backwards,
+    wg-bob 4s calc(var(--land) + 350ms) ease-in-out infinite;
+}
+.wg-logo-turn > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.wg-logo-side {
+  animation: wg-fade calc(var(--land) * 0.3) calc(var(--land) * 0.55) ease-out backwards;
+}
+.wg-fill {
+  animation: wg-fade calc(var(--land) * 0.35) calc(var(--land) * 0.5) ease-out backwards;
+}
+.wg-trace {
+  fill: none;
+  stroke: #ffe3a1;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  opacity: 0;
+  animation: wg-trace calc(var(--land) + 150ms) ease-in-out backwards;
+}
+.wg-s {
+  stroke-dasharray: 100;
+  animation: wg-draw calc(var(--land) * 0.45) calc(var(--land) * 0.6) cubic-bezier(0.6, 0, 0.3, 1)
+    both;
+}
+.wg-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation:
+    wg-land 0.45s var(--land) cubic-bezier(0.3, 1.8, 0.5, 1) backwards,
+    wg-dot 1.8s calc(var(--land) + 0.6s) ease-in-out infinite;
+}
+.wg-sheen {
+  animation: wg-sheen 0.9s calc(var(--land) + 180ms) ease-in-out backwards;
+}
+/* The light: sideways and up at different paces, so it flies in on a curve. */
+.wg-comet-at {
+  position: absolute;
+  left: 76.67%;
+  top: 20%;
+}
+.wg-comet-x {
+  position: absolute;
+  opacity: 0;
+  animation: wg-comet-x var(--land) var(--lag) cubic-bezier(0.25, 0.6, 0.4, 1) backwards;
+}
+.wg-comet-x > i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px;
+  border-radius: 50%;
+  scale: var(--s);
+  background: radial-gradient(circle, #fff 20%, #ffd36e 45%, rgb(245 184 61 / 0) 72%);
+  animation: wg-comet-y var(--land) var(--lag) cubic-bezier(0.7, 0, 0.6, 1) backwards;
+}
+.wg-burst {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 50%;
+  opacity: 0;
+  animation: wg-burst 0.8s var(--land) cubic-bezier(0.1, 0.7, 0.3, 1) backwards;
+}
+
+.wg-party {
+  position: absolute;
+}
+.wg-party > b {
+  position: absolute;
+  width: 8px;
+  height: 13px;
+  opacity: 0;
+  animation: wg-party 2.4s cubic-bezier(0.15, 0.7, 0.4, 1) backwards;
+}
+
+[data-look='light'] .wg-comet-x > i {
+  background: radial-gradient(circle, #f5a800 25%, #ffd36e 50%, rgb(245 184 61 / 0) 72%);
+}
+
+/* ── words ── */
+.wg-words {
+  position: relative;
+  flex: none;
+  display: grid;
+  width: min(100%, 900px);
+  padding: 14px 20px 0;
+  text-align: center;
+}
+.wg-line {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  opacity: 0;
+  animation:
+    wg-fade 0.25s var(--in) ease-out both,
+    wg-line-out 0.35s calc(var(--in) + var(--hold) - 0.3s) ease-in forwards;
+}
+.wg-line[data-stay] {
+  opacity: 1;
+  animation: wg-fade 0.25s var(--in) ease-out backwards;
+}
+.wg-brand,
+.wg-hello,
+.wg-finale {
+  font-family: var(--font-display, inherit);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  max-width: 100%;
+}
+.wg-brand {
+  font-size: clamp(30px, 5vw, 58px);
+}
+.wg-hello {
+  font-size: clamp(29px, 4.6vw, 54px);
+}
+.wg-finale {
+  font-size: clamp(24px, 3.4vw, 40px);
+}
+.wg-sub {
+  display: block;
+  max-width: 34em;
+  font-size: clamp(15px, 1.7vw, 20px);
+  line-height: 1.4;
+  color: var(--wg-soft);
+  text-wrap: balance;
+}
+.wg-word {
+  display: inline-block;
+  animation: wg-word 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.wg-shine {
+  display: inline-block;
+  white-space: nowrap;
+  /* A very long name gets smaller instead of leaving the screen. */
+  font-size: min(1em, calc((100vw - 48px) / var(--len) * 1.55));
+  filter: drop-shadow(0 0 18px var(--wg-glow));
+}
+.wg-shine > [aria-hidden] {
+  display: inline-block;
+  white-space: pre;
+  padding-block: 0.12em;
+  margin-block: -0.12em;
+  color: transparent;
+  background-image: linear-gradient(100deg, var(--wg-n1), var(--wg-n2) 45%, var(--wg-n3));
+  background-position: var(--p) 0;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation:
+    wg-letter 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) backwards,
+    wg-hop 0.5s ease-out;
+}
+.wg-chip {
+  margin-top: 2px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 5px 14px;
+  border-radius: 99px;
+  border: 1px solid var(--wg-edge);
+  background: var(--wg-glass);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  animation: wg-chip 0.5s 1s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+
+/* ── buttons, time line ── */
+.wg-controls {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  inset-inline-end: calc(16px + env(safe-area-inset-right));
+  display: flex;
+  gap: 8px;
+  animation: wg-fade 0.4s 0.35s backwards;
+}
+.wg-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  min-width: 40px;
+  justify-content: center;
+  padding: 0 13px;
+  border-radius: 99px;
+  border: 1px solid var(--wg-edge);
+  background: var(--wg-glass);
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wg-controls button:hover {
+  border-color: var(--wg-line);
+}
+.wg-controls button:focus-visible {
+  outline: 2px solid #f5b83d;
+  outline-offset: 2px;
+}
+.wg-controls svg {
+  width: 16px;
+  height: 16px;
+}
+.wg-time {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, #0f6b4f, #34d399, #f5b83d);
+  animation: wg-time var(--total) linear backwards;
+}
+[dir='rtl'] .wg-time {
+  transform-origin: 100% 50%;
+}
+
+/* ── leaving: everything returns to the logo and the app opens through it ── */
+.wg-portal {
+  position: absolute;
+  left: 50%;
+  top: var(--cy);
+  width: 20vmax;
+  height: 20vmax;
+  margin: -10vmax;
+  border-radius: 50%;
+  border: 1.2vmax solid #ffd36e;
+  box-shadow:
+    0 0 6vmax #34d399,
+    inset 0 0 4vmax #34d399;
+  opacity: 0;
+  pointer-events: none;
+}
+.wg[data-leaving] {
+  pointer-events: none;
+}
+.wg[data-leaving='skip'],
+.wg[data-calm][data-leaving] {
+  opacity: 0;
+  transition: opacity var(--out) ease-in;
+}
+.wg[data-leaving='end']:not([data-calm]) {
+  mask-image: radial-gradient(
+    circle at 50% var(--cy),
+    transparent var(--hole),
+    #000 calc(var(--hole) + 9vmax)
+  );
+  animation: wg-open calc(var(--out) * 0.62) calc(var(--out) * 0.38) cubic-bezier(0.6, 0, 0.7, 0.4)
+    both;
+}
+@supports not (mask-image: radial-gradient(circle, transparent var(--hole), #000)) {
+  .wg[data-leaving='end'] {
+    opacity: 0;
+    transition: opacity var(--out) ease-in;
+  }
+}
+.wg[data-leaving='end']:not([data-calm]) .wg-portal {
+  animation: wg-portal calc(var(--out) * 0.62) calc(var(--out) * 0.38)
+    cubic-bezier(0.6, 0, 0.7, 0.4) both;
+}
+.wg[data-leaving='end']:not([data-calm]) .wg-node,
+.wg[data-leaving='end']:not([data-calm]) .wg-you {
+  transform: translate(var(--dx, 0), var(--dy)) scale(0.1);
+  opacity: 0;
+  transition:
+    transform calc(var(--out) * 0.5) cubic-bezier(0.6, -0.2, 0.8, 0.5),
+    opacity calc(var(--out) * 0.2) calc(var(--out) * 0.35);
+}
+.wg[data-leaving='end']:not([data-calm]) .wg-logo-at {
+  transform: scale(2.6);
+  opacity: 0;
+  transition:
+    transform calc(var(--out) * 0.6) calc(var(--out) * 0.25) ease-in,
+    opacity calc(var(--out) * 0.25) calc(var(--out) * 0.5);
+}
+.wg[data-leaving='end'] :is(.wg-words, .wg-links, .wg-controls, .wg-time) {
+  opacity: 0;
+  transition: opacity calc(var(--out) * 0.35);
+}
+
+/* ── still version ── */
+.wg[data-calm] {
+  animation: wg-fade 0.4s ease-out backwards;
+}
+.wg[data-calm] .wg-comet-at,
+.wg[data-calm] .wg-runner,
+.wg[data-calm] .wg-time {
+  display: none;
+}
+.wg[data-calm] *,
+.wg[data-calm] {
+  animation-name: none;
+}
+.wg[data-calm] {
+  animation-name: wg-fade;
+}
+.wg[data-calm] .wg-line {
+  opacity: 1;
+}
+
+@keyframes wg-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes wg-bokeh {
+  to {
+    transform: translate(var(--far), -60px) scale(1.25);
+    opacity: 0.05;
+  }
+}
+@keyframes wg-runner {
+  from {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  8%,
+  92% {
+    opacity: 0.9;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes wg-gyro {
+  from {
+    transform: var(--tilt, rotateX(68deg) rotateY(18deg)) rotateZ(0);
+  }
+  to {
+    transform: var(--tilt, rotateX(68deg) rotateY(18deg)) rotateZ(1turn);
+  }
+}
+@keyframes wg-party {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  8% {
+    opacity: 1;
+  }
+  35% {
+    transform: translate(calc(var(--x) * 0.75), var(--y)) rotate(calc(var(--r) * 0.4));
+    animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.6);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), var(--fall)) rotate(var(--r));
+  }
+}
+@keyframes wg-drift {
+  to {
+    transform: translate(9vmax, 7vmax) scale(1.15);
+  }
+}
+@keyframes wg-dust {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.85;
+  }
+  to {
+    transform: translateY(var(--far));
+  }
+}
+@keyframes wg-trail {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(170vw);
+  }
+}
+@keyframes wg-draw {
+  from {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes wg-pulse {
+  from {
+    stroke-dashoffset: 9;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: -100;
+    opacity: 0.4;
+  }
+}
+@keyframes wg-fly {
+  from {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.1) rotate(-50deg);
+  }
+  45% {
+    opacity: 1;
+  }
+}
+@keyframes wg-float {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes wg-spark {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.4);
+  }
+  25%,
+  60% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+@keyframes wg-you {
+  from {
+    opacity: 0;
+    transform: translateY(var(--dy)) scale(0.1);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@keyframes wg-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes wg-glow-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+@keyframes wg-breathe {
+  50% {
+    opacity: 0.65;
+    transform: scale(1.12);
+  }
+}
+@keyframes wg-ring {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  8% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.6);
+  }
+}
+@keyframes wg-turn {
+  from {
+    transform: rotateY(-115deg) rotateX(18deg) scale(0.75);
+  }
+  75% {
+    transform: rotateY(16deg) rotateX(-4deg) scale(1.08);
+  }
+}
+@keyframes wg-bob {
+  30% {
+    transform: rotateY(-9deg) translateY(-3px);
+  }
+  70% {
+    transform: rotateY(9deg) translateY(2px);
+  }
+}
+@keyframes wg-trace {
+  from {
+    stroke-dashoffset: 100;
+    opacity: 1;
+  }
+  70% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes wg-land {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  30% {
+    opacity: 1;
+  }
+}
+@keyframes wg-dot {
+  50% {
+    transform: scale(1.18);
+  }
+}
+@keyframes wg-sheen {
+  to {
+    translate: 210px 0;
+  }
+}
+@keyframes wg-comet-x {
+  0% {
+    opacity: 0;
+    transform: translateX(-62vw);
+  }
+  12%,
+  96% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes wg-comet-y {
+  from {
+    transform: translateY(46vh);
+  }
+  55% {
+    transform: translateY(-16vh);
+  }
+}
+@keyframes wg-burst {
+  from {
+    opacity: 0;
+    transform: rotate(var(--turn)) translateX(0);
+  }
+  8% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--turn)) translateX(var(--far)) scale(0.3);
+  }
+}
+@keyframes wg-word {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(16px);
+  }
+}
+@keyframes wg-letter {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(0.7em) rotate(8deg) scale(0.6);
+  }
+}
+@keyframes wg-hop {
+  40% {
+    transform: translateY(-0.13em);
+  }
+}
+@keyframes wg-chip {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.8);
+  }
+}
+@keyframes wg-line-out {
+  to {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+}
+@keyframes wg-time {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes wg-open {
+  from {
+    --hole: -9vmax;
+  }
+  to {
+    --hole: 75vmax;
+  }
+}
+@keyframes wg-portal {
+  from {
+    opacity: 0;
+    transform: scale(0.1);
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.2;
+    transform: scale(8);
+  }
+}

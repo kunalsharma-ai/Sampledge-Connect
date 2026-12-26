@@ -9,7 +9,6 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Redis } from 'ioredis';
 import { MongoServerError } from 'mongodb';
 import {
-  DEFAULT_STREAK_PREFS,
   EMPTY_STREAK,
   FRIEND_MILESTONES,
   HUB_GAME_BY_ID,
@@ -17,6 +16,9 @@ import {
   ALL_TIME_BOARDS,
   BOOST_KINDS,
   LEVEL_TIERS,
+  POINT_MILESTONES,
+  categoryBadge,
+  categoryBadgeId,
   MAX_BREAK_DAYS,
   MAX_RECOVERY_TOKENS,
   OVERALL,
@@ -26,6 +28,9 @@ import {
   STREAK_MILESTONES,
   ShareStreakSchema,
   EquipLockerSchema,
+  onBoard,
+  showcaseOf,
+  type AchievementCategory,
   lockerFor,
   type LockerView,
   communityChallenge,
@@ -46,6 +51,7 @@ import {
   rarityOf,
   rulesFor,
   streakInfo,
+  type AchievementType,
   type ActivityId,
   type BadgeInfo,
   type Challenge,
@@ -123,18 +129,21 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { runJob } from '../health/jobs.js';
 import { EngagementService } from './engagement.service.js';
+import {
+  StreakPeople,
+  ownerFrom,
+  ownerKey,
+  type Owner,
+  type PersonCard,
+  type Viewer,
+} from './people.service.js';
 
-/** Who streaks belong to: the network identity when linked, else the work account. */
-export interface Owner {
-  tenantId: string;
-  userId: string;
-}
+export type { Owner } from './people.service.js';
 interface Person {
   name: string;
   avatarUrl: string | null;
   handle?: string | null;
 }
-const ownerKey = (o: Owner) => `${o.tenantId}:${o.userId}`;
 
 const SWEEP_MS = 5 * 60_000;
 const OWNER_TTL_MS = 10 * 60_000;
@@ -160,6 +169,36 @@ interface Activity {
   gameCap?: number;
 }
 
+/** Something worth showing on StreakSphere, once per person and key. */
+export interface Achievement {
+  key: string;
+  type: AchievementType;
+  title: string;
+  body: string;
+  emoji: string;
+  color: string;
+  /** The streak it is about, which gives its category. */
+  streak?: StreakId;
+  categoryId?: string;
+  days?: number;
+  points?: number;
+  badge?: Pick<BadgeInfo, 'title' | 'emoji' | 'color' | 'rarity'>;
+  communityId?: string;
+  major?: boolean;
+}
+export interface SphereHooks {
+  achieved(o: Owner, a: Achievement): Promise<void>;
+  /** The SampConnect streak moved on by a day. */
+  extended(o: Owner, days: number): Promise<void>;
+  /** The app was opened: is there a new community challenge? */
+  opened(o: Owner, ctx: TenantContext): Promise<void>;
+  sweep(now: Date): Promise<void>;
+  daily(now: Date): Promise<void>;
+}
+/** Shorter streaks are celebrated privately, so StreakSphere never fills up with small news. */
+const SHARE_FROM_DAYS = 7;
+const MAJOR_DAYS = 30;
+
 /** Where a credit comes from: one rewards history row (docs/streaks.md → Rewards wallet). */
 export interface XpSource {
   /** Unique per person: the same credit is never written or paid twice. */
@@ -169,6 +208,10 @@ export interface XpSource {
   detail: string;
   ref: RewardRef | null;
 }
+
+/** Days an activity was finished, for the achievement category boards. */
+type ActivityBoard = `act-${ActivityId}`;
+const ACT_FILLED = 'slb:act:filled';
 
 const ACTIVITY_TITLE: Record<ActivityId, string> = {
   status: 'Shared a status',
@@ -212,6 +255,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimePublisher,
     private readonly engagement: EngagementService,
+    private readonly crowd: StreakPeople,
     insights: InsightsService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
@@ -266,6 +310,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
    */
   /** Extra sweep work (the rewards wallet's reconcile), set by RewardsService. */
   afterSweep: ((now: Date) => Promise<number>) | null = null;
+  /** StreakSphere's part, set by StreakSocialService (docs/streaks.md → StreakSphere). */
+  sphere: SphereHooks | null = null;
   private readonly running = new Set<Promise<unknown>>();
   private keep<T>(p: Promise<T>): Promise<T> {
     this.running.add(p);
@@ -278,6 +324,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       Promise.allSettled([...this.running]),
       new Promise((r) => setTimeout(r, 5000).unref()),
     ]);
+  }
+
+  /** Tell StreakSphere, after the work itself; it may never fail or slow the action down. */
+  private share(o: Owner, a: Achievement) {
+    if (!this.sphere) return;
+    void this.keep(this.sphere.achieved(o, a)).catch((e) =>
+      this.log.warn(`achievement ${a.key} not shared: ${String(e)}`),
+    );
   }
 
   trackStatus(...a: Parameters<StreaksService['trackStatusNow']>) {
@@ -403,14 +457,11 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   prefsOf(p: Pick<RewardProfileDoc, 'prefs'>): StreakPrefs {
-    return { ...DEFAULT_STREAK_PREFS, ...p.prefs };
+    return this.crowd.prefsOf(p);
   }
 
   breakOf(p: RewardProfileDoc): BreakWindow | null {
-    const days = [...this.engagement.excusedDays(p.tz), ...(p.tzDays ?? [])];
-    const on = p.breakFrom && p.breakUntil;
-    if (!on && !days.length) return null;
-    return { from: on ? p.breakFrom! : '', until: on ? p.breakUntil! : '', days };
+    return this.crowd.breakOf(p);
   }
 
   /** Badges as they looked when earned, newest first. */
@@ -500,7 +551,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const day = row.day;
     let granted = 0;
     let already = false;
-    let levelUp: number | null = null;
+    let levelUp: { from: number; to: number } | null = null;
     let total = 0;
     let paused = false;
     const cap = (await this.engagement.config()).points.dailyCap;
@@ -523,7 +574,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       if (granted <= 0) return { set: { recentKeys } };
       const xp = (total = p.xp + granted);
       const level = levelFor(xp);
-      levelUp = level > p.level ? level : null;
+      levelUp = level > p.level ? { from: p.level, to: level } : null;
       return {
         set: {
           xp,
@@ -593,6 +644,17 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     await this.addBoard(o, 'xp', granted);
     await this.setBoard(o, 'xp', total);
     if (levelUp) await this.onLevelUp(o, levelUp);
+    const reached = POINT_MILESTONES.filter((m) => total >= m && total - granted < m).at(-1);
+    if (reached)
+      this.share(o, {
+        key: `points:${reached}`,
+        type: 'points',
+        title: `Earned ${reached.toLocaleString('en')} points`,
+        body: 'Every one of them from something really done on SampConnect.',
+        emoji: '💰',
+        color: '#eab308',
+        major: reached >= 5000,
+      });
     return granted;
   }
 
@@ -600,12 +662,13 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     return localDayHour(new Date(), (await this.profile(o)).tz).day;
   }
 
-  private async onLevelUp(o: Owner, level: number) {
-    const tier = tierFor(level);
+  private async onLevelUp(o: Owner, { from, to: level }: { from: number; to: number }) {
+    const levels = this.engagement.current().levels;
+    const tier = tierFor(level, levels);
     await this.celebrate(o, {
       kind: 'level',
       title: `Level ${level}`,
-      body: `You reached level ${level}. ${tier.title} tier ${tier.emoji}`,
+      body: `You reached level ${level}. ${tier.title} ${tier.emoji}`,
       emoji: tier.emoji,
       color: tier.color,
       value: level,
@@ -618,8 +681,19 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       `You reached level ${level} on SampConnect.`,
       'achievements',
     );
-    const reached = LEVEL_TIERS.find((t) => t.from === level && t.from > 1);
-    if (reached) await this.award(o, `level-${reached.id}`);
+    // One big credit can pass several levels at once.
+    for (const t of LEVEL_TIERS)
+      if (t.from > from && t.from <= level) await this.award(o, `level-${t.id}`);
+    if (tier.from > from)
+      this.share(o, {
+        key: `level:${tier.id}`,
+        type: 'level',
+        title: `Is now ${/^[aeiou]/i.test(tier.title) ? 'an' : 'a'} ${tier.title}`,
+        body: `Reached level ${level}.`,
+        emoji: tier.emoji,
+        color: tier.color,
+        major: tier.from >= 10,
+      });
   }
 
   /**
@@ -674,6 +748,19 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       info.description,
       'achievements',
     );
+    // Streak and level badges come with a milestone of their own.
+    if (!custom && !/^(streak|level)-/.test(badgeId) && /^(epic|legendary)$/.test(info.rarity))
+      this.share(o, {
+        key: `badge:${badgeId}`,
+        type: 'badge',
+        title: `Unlocked the ${info.title} badge`,
+        body: info.description,
+        emoji: info.emoji,
+        color: info.color,
+        points: BADGE_POINTS[info.rarity],
+        badge: info,
+        major: info.rarity === 'legendary',
+      });
     return true;
   }
 
@@ -746,7 +833,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  private async addBoard(o: Owner, board: StreakBoard, points: number) {
+  private async addBoard(o: Owner, board: StreakBoard | ActivityBoard, points: number) {
     if (points <= 0) return;
     const now = new Date();
     const m = this.redis.multi();
@@ -878,6 +965,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       a.gameCap ?? null,
     );
     if (a.board) await this.addBoard(o, a.board.board, a.board.points);
+    if ((counts[a.kind] ?? 0) === rule.perDay) await this.addBoard(o, `act-${a.kind}`, 1);
     if (own && step) await this.stepped(o, own, step, day, cfg);
 
     // The SampConnect streak: any finished activity, kept apart from the streak above.
@@ -902,6 +990,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
             value: all.step.state.current,
             streak: OVERALL,
           });
+        await this.nearMilestone(o, all.step.state, prefs, cfg);
+        if (this.sphere)
+          void this.keep(this.sphere.extended(o, all.step.state.current)).catch(() => undefined);
       }
     }
     // First activity of the day: maybe the weekly or monthly bonus.
@@ -911,6 +1002,50 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     await this.challenges(o, tenantId, tz, cfg);
     await this.ping(o);
     return true;
+  }
+
+  /** One day before the next rank: worth knowing tonight. */
+  private async nearMilestone(o: Owner, s: StreakState, prefs: StreakPrefs, cfg: EngagementConfig) {
+    if (!prefs.reminders) return;
+    const next = cfg.ranks.find((r) => r.days === s.current + 1 && r.days > s.longest);
+    if (!next || next.days < SHARE_FROM_DAYS) return;
+    await this.notify(
+      o,
+      'streak_near',
+      'streak:next',
+      `One more day to ${next.title} ${next.emoji}`,
+      `Your streak is ${s.current} days. Finish something tomorrow and the ${next.days}-day rank is yours.`,
+      'streaks',
+    );
+  }
+
+  /** Category badges for the longest run on one of its streaks (docs/streaks.md → Categories). */
+  private async awardCategories(
+    o: Owner,
+    id: StreakId,
+    longest: number,
+    cfg: EngagementConfig,
+    quiet: boolean,
+    have?: Set<string>,
+  ) {
+    for (const c of cfg.categories) {
+      if (!c.enabled || longest < c.badgeDays || !c.sources.includes(id)) continue;
+      const badge = categoryBadge(c);
+      if (have?.has(badge.id)) continue;
+      if (!(await this.award(o, badge.id, badge, quiet)) || quiet) continue;
+      this.share(o, {
+        key: badge.id,
+        type: 'category',
+        title: `Earned the ${c.label} title`,
+        body: badge.description,
+        emoji: c.emoji,
+        color: c.color,
+        categoryId: c.id,
+        days: c.badgeDays,
+        points: BADGE_POINTS[badge.rarity],
+        badge,
+      });
+    }
   }
 
   /** Move the SampConnect streak on. Null when today was already done (or isn't yet). */
@@ -990,6 +1125,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         { $inc: { tokens: 1, v: 1 } },
       );
     }
+    await this.awardCategories(o, id, step.state.longest, cfg, false);
     if (id === OVERALL || !step.milestone) return; // ranks are the overall milestones
     const m = step.milestone;
     await this.event(o, 'milestone', id, m, day, `${info.title} reached ${m} days in a row.`);
@@ -1019,6 +1155,19 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       },
       true,
     );
+    if (m >= SHARE_FROM_DAYS)
+      this.share(o, {
+        key: `ms:${id}:${m}:${day}`,
+        type: 'milestone',
+        title: `Reached a ${m}-day ${streakName(info.title)}`,
+        body: `${m} days in a row, every one of them counted by SampConnect.`,
+        emoji: info.emoji,
+        color: info.color,
+        streak: id,
+        days: m,
+        points: milestoneBonus(m),
+        major: m >= MAJOR_DAYS,
+      });
   }
 
   /**
@@ -1062,6 +1211,20 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         value: r.days,
         streak: OVERALL,
       });
+      if (r.days >= SHARE_FROM_DAYS)
+        this.share(o, {
+          key: `rank:${r.days}`,
+          type: 'rank',
+          title: `Reached a ${r.days}-day streak`,
+          body: `${r.title}. ${r.description}`,
+          emoji: r.emoji,
+          color: r.color,
+          streak: OVERALL,
+          days: r.days,
+          points: r.points,
+          badge,
+          major: r.days >= MAJOR_DAYS,
+        });
       const say = this.engagement.say('rank', { days: r.days, rank: `${r.title} ${r.emoji}` });
       if (say)
         await this.notify(
@@ -1436,6 +1599,16 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       color: c.color,
       value: c.points,
     });
+    this.share(o, {
+      key: `challenge:${id}:${round}`,
+      type: 'challenge',
+      title: `Completed the ${c.title} challenge`,
+      body: c.description,
+      emoji: c.emoji,
+      color: c.color,
+      points: c.points,
+      major: c.level === 'exclusive',
+    });
     const say = this.engagement.say('challenge', { challenge: c.title, points: c.points });
     if (say)
       await this.notify(
@@ -1456,6 +1629,10 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       kind: 'login',
       key: `login:${day}`,
     });
+    if (counted && this.sphere)
+      void this.keep(
+        this.ownerOf(ctx.tenantId, ctx.userId).then((o) => this.sphere!.opened(o, ctx)),
+      ).catch(() => undefined);
     return { counted };
   }
 
@@ -1708,12 +1885,40 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
             .expire(`scomm:${conv.communityId}`, 60 * 86_400)
             .exec()
             .catch(() => undefined);
+          await this.teamGoal(tenantId, msg.senderId, conv.communityId, day);
         }
         await this.trackEngagement(tenantId, msg.senderId, `conv:${conv._id}`);
       }
     } catch (e) {
       this.log.warn(`message streak failed: ${String(e)}`);
     }
+  }
+
+  /** The member whose message reached the community's weekly goal shares it for the team. */
+  private async teamGoal(tenantId: string, userId: string, communityId: string, day: string) {
+    if (!this.sphere) return;
+    const t = this.db.for(tenantId);
+    const [members, raw] = await Promise.all([
+      t.community_members.countDocuments({ communityId, status: 'active' }),
+      this.redis.hgetall(`scomm:${communityId}`),
+    ]);
+    const counts = Object.fromEntries(Object.entries(raw).map(([d, n]) => [d, Number(n) || 0]));
+    const c = communityChallenge(communityId, counts, members, day);
+    if (!c.done) return;
+    const once = `steam:${communityId}:${c.weekStart}`;
+    if ((await this.redis.set(once, '1', 'EX', 8 * 86_400, 'NX')) !== 'OK') return;
+    const team = await t.communities.findOne({ _id: communityId }, { projection: { name: 1 } });
+    if (!team) return;
+    this.share(await this.ownerOf(tenantId, userId), {
+      key: `team:${communityId}:${c.weekStart}`,
+      type: 'team',
+      title: 'Completed a 7-day community challenge',
+      body: `${members} members reached their goal of ${c.goal} active days together this week.`,
+      emoji: '🤝',
+      color: '#10b981',
+      streak: 'community',
+      communityId,
+    });
   }
 
   /**
@@ -1949,6 +2154,11 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const all = await this.streakDoc(o, OVERALL);
     // Days from before ranks existed count too: hand those ranks over on the first look.
     if (cfg.enabled) await this.awardRanks(o, all, cfg);
+    if (cfg.enabled) {
+      const have = new Set((await this.profile(o)).badges.map((b) => b.id));
+      for (const d of await this.db.for(o.tenantId).streaks.find({ userId: o.userId }).toArray())
+        await this.awardCategories(o, d.kind, d.longest, cfg, true, have);
+    }
     const challenges = await this.challenges(o, ctx.tenantId, tz, cfg);
     // Reading can finish a challenge (a new one in the Console): show it at once.
     p = await this.profile(o, tz);
@@ -1998,7 +2208,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       challenges,
       streaks,
       friends,
-      xp: xpProgress(p.xp, p.xpDay === today ? p.xpToday : 0, cfg.points.dailyCap),
+      xp: xpProgress(p.xp, p.xpDay === today ? p.xpToday : 0, cfg.points.dailyCap, cfg.levels),
       badges,
       missions: missionsFor(streaks, friends, cfg, personal),
       celebrations: p.celebrations,
@@ -2011,6 +2221,16 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       prefs,
       flame: overall.current,
       equipped: this.lockerOf(p).equipped,
+      levels: cfg.levels,
+      categories: cfg.categories
+        .filter((c) => c.enabled)
+        .map((c) => ({
+          ...categoryBadge(c),
+          badgeDays: c.badgeDays,
+          earnedAt: badges.find((b) => b.id === categoryBadgeId(c.id))?.earnedAt ?? null,
+        })),
+      social: cfg.social,
+      visibilityChosen: p.prefs.visibility !== undefined,
     };
   }
 
@@ -2184,6 +2404,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       streaks: [ov.overall, ...ov.streaks],
       badges: ov.badges.map((b) => b.id),
       badgeInfo: (id) => ov.badges.find((b) => b.id === id) ?? null,
+      tier: ov.xp.tier,
     });
     if (!text)
       throw new AppError('CONFLICT', 'You don’t have that one yet.', {
@@ -2228,7 +2449,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   async publicFor(ctx: TenantContext, userId: string): Promise<PublicStreaks> {
     if (!/^[a-f0-9]{24}$/.test(userId)) throw notFound('Person');
     const me = await this.ownerOf(ctx.tenantId, ctx.userId);
-    const them = await this.ownerOf(ctx.tenantId, userId);
+    const them = await this.resolve(ctx, me, userId);
     const hidden: PublicStreaks = {
       userId,
       visible: false,
@@ -2257,9 +2478,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         ? fs.current
         : 0;
     if (!p) return { ...hidden, visible: ownerKey(me) === ownerKey(them), withYou };
-    if (!(await this.canSee(ctx, me, them, this.prefsOf(p).visibility)))
-      return { ...hidden, withYou };
-    const prefs = this.prefsOf(p);
+    const [viewer, card] = await Promise.all([this.crowd.viewer(ctx, me), this.crowd.card(them)]);
+    if (!card || !this.crowd.maySee(viewer, card)) return { ...hidden, withYou };
+    const prefs = card.prefs;
     const docs = await this.db.for(them.tenantId).streaks.find({ userId: them.userId }).toArray();
     const all = docs.find((d) => d.kind === OVERALL);
     const now = (d: StreakDoc) =>
@@ -2285,7 +2506,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       userId,
       visible: true,
       level: p.level,
-      tier: tierFor(p.level),
+      tier: tierFor(p.level, this.engagement.current().levels),
       flame: all ? now(all) : 0,
       streaks,
       badges: prefs.showBadges ? this.badgesOf(p).slice(0, 24) : [],
@@ -2297,28 +2518,31 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     };
   }
 
-  /** Privacy: yourself always; blocks never; connections = network connection or same workspace. */
-  private async canSee(ctx: TenantContext, me: Owner, them: Owner, aud: StreakPrefs['visibility']) {
-    if (ownerKey(me) === ownerKey(them)) return true;
-    if (aud === 'only_me') return false;
+  /**
+   * The person behind an id the viewer has: someone in the account they look from, a person on
+   * the Connect side, or a colleague (docs/streaks.md → Who sees what).
+   */
+  async resolve(ctx: TenantContext, me: Owner, id: string): Promise<Owner> {
+    if (!/^[a-f0-9]{24}$/.test(id)) throw notFound('Person');
+    if (id === ctx.userId || id === me.userId) return me;
     const net = await this.network.scoped();
-    const netId = await this.network.id();
-    if (me.tenantId === netId && them.tenantId === netId) {
-      const blocked = await net.network_blocks.findOne({
-        $or: [
-          { userId: me.userId, blockedUserId: them.userId },
-          { userId: them.userId, blockedUserId: me.userId },
-        ],
-      });
-      if (blocked) return false;
+    const onNet = { tenantId: await this.network.id(), userId: id };
+    const here = await this.network.isNetwork(ctx.tenantId);
+    if (!here) {
+      const u = await this.db
+        .for(ctx.tenantId)
+        .users.findOne({ _id: id }, { projection: { _id: 1 } });
+      if (u) return this.ownerOf(ctx.tenantId, id);
     }
-    if (aud === 'everyone') return true;
-    // Colleagues in the workspace you are looking from count as connections.
-    if (!(await this.network.isNetwork(ctx.tenantId))) return true;
-    return !!(await net.network_connections.findOne({
-      userId: me.userId,
-      otherUserId: them.userId,
-    }));
+    if (await net.network_profiles.findOne({ userId: id }, { projection: { _id: 1 } }))
+      return onNet;
+    if (here) {
+      const home = (await this.crowd.viewer(ctx, me)).home;
+      const u =
+        home && (await this.db.for(home).users.findOne({ _id: id }, { projection: { _id: 1 } }));
+      if (u) return this.ownerOf(home, id);
+    }
+    return { tenantId: ctx.tenantId, userId: id };
   }
 
   // ─── changes ─────────────────────────────────────────────────────────────────
@@ -2358,7 +2582,13 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async setPrefs(ctx: TenantContext, body: unknown): Promise<StreakPrefs> {
-    const patch = parse(UpdateStreakPrefsSchema, body);
+    const all = parse(UpdateStreakPrefsSchema, body);
+    // Only what was sent: the schema fills in a default for everything else, and a default
+    // must never count as somebody's own choice (above all for who sees their achievements).
+    const sent = new Set(Object.keys((body ?? {}) as object));
+    const patch = Object.fromEntries(
+      Object.entries(all).filter(([k]) => sent.has(k)),
+    ) as Partial<StreakPrefs>;
     const o = await this.ownerOf(ctx.tenantId, ctx.userId);
     const p = await this.updateProfile(o, (cur) => ({
       set: { prefs: { ...cur.prefs, ...patch } },
@@ -2669,13 +2899,112 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
 
   // ─── leaderboards ────────────────────────────────────────────────────────────
 
+  /**
+   * People on a board this viewer may see, best first. The board everybody sees is read in
+   * pieces until enough of them are visible, so a private profile never leaves a gap.
+   */
+  async ranked(
+    viewer: Viewer,
+    key: string,
+    opts: { members?: string[] | null; want: number; min: number },
+  ): Promise<{ card: PersonCard; score: number }[]> {
+    const everyone = !opts.members;
+    const out: { card: PersonCard; score: number }[] = [];
+    const take = async (list: { k: string; score: number }[]) => {
+      const cards = await this.crowd.cards(list.map((x) => x.k));
+      for (const x of list) {
+        const card = cards.get(x.k);
+        if (card && this.crowd.listed(viewer, card, everyone)) out.push({ card, score: x.score });
+      }
+    };
+    if (opts.members) {
+      const scores = opts.members.length ? await this.redis.zmscore(key, ...opts.members) : [];
+      await take(
+        opts.members
+          .map((k, i) => ({ k, score: Number(scores[i] ?? 0) }))
+          .filter((x) => x.score >= opts.min),
+      );
+    } else
+      for (let from = 0; from < 1000 && out.length < opts.want; from += 200) {
+        const flat = await this.redis.zrevrange(key, from, from + 199, 'WITHSCORES');
+        const list: { k: string; score: number }[] = [];
+        for (let i = 0; i < flat.length; i += 2)
+          if (Number(flat[i + 1]) >= opts.min)
+            list.push({ k: flat[i]!, score: Number(flat[i + 1]) });
+        await take(list);
+        if (list.length < 200) break;
+      }
+    return out.sort((a, b) => b.score - a.score || a.card.key.localeCompare(b.card.key));
+  }
+
+  /** The Redis key of a category's board: its activities added up, kept for a minute. */
+  async categoryBoard(c: AchievementCategory, period: StreakBoardPeriod): Promise<string> {
+    const pk = periodKey(period);
+    const keys = c.sources.map((s) =>
+      s === OVERALL ? `slb:consistent:${pk}` : `slb:act-${s}:${pk}`,
+    );
+    if (keys.length === 1) return keys[0]!;
+    const sum = `slbc:${[...c.sources].sort().join('+')}:${pk}`;
+    if (!(await this.redis.exists(sum)))
+      await this.redis
+        .multi()
+        .zunionstore(sum, keys.length, ...keys)
+        .expire(sum, 60)
+        .exec();
+    return sum;
+  }
+
+  boardRow(
+    viewer: Viewer,
+    { card, score }: { card: PersonCard; score: number },
+    rank: number,
+    move: number | null,
+  ): StreakLeaderboardRow {
+    const cfg = this.engagement.current();
+    const title = rankFor(cfg.ranks, card.streak.longest);
+    const badges = card.reward && card.prefs.showBadges ? this.badgesOf(card.reward) : [];
+    const level = card.reward?.level ?? 1;
+    const who = this.crowd.person(viewer, card);
+    return {
+      userId: who.userId,
+      name: who.name,
+      avatarUrl: who.avatarUrl,
+      handle: who.handle,
+      score,
+      rank,
+      level,
+      streak: card.streak.current,
+      badges: card.reward?.badges.length ?? 0,
+      title: title ? { title: title.title, emoji: title.emoji, color: title.color } : null,
+      move,
+      me: who.me,
+      longest: card.streak.longest,
+      status: card.streak.status,
+      points: card.reward?.xp ?? 0,
+      tier: tierFor(level, cfg.levels),
+      latest: badges[0]
+        ? { title: badges[0].title, emoji: badges[0].emoji, at: badges[0].earnedAt }
+        : null,
+      topBadges: showcaseOf(badges, card.prefs.showcase, 3).map((b) => ({
+        title: b.title,
+        emoji: b.emoji,
+        color: b.color,
+      })),
+      outside: who.outside,
+    };
+  }
+
   async leaderboard(ctx: TenantContext, query: unknown): Promise<StreakLeaderboard> {
     const q = parse(StreakLeaderboardQuerySchema, query);
     const cfg = await this.engagement.config();
     const me = await this.ownerOf(ctx.tenantId, ctx.userId);
     const myProfile = await this.profile(me);
-    const period: StreakBoardPeriod = ALL_TIME_BOARDS.includes(q.board) ? 'all' : q.period;
-    const key = `slb:${q.board}:${periodKey(period)}`;
+    const category = q.category
+      ? cfg.categories.find((c) => c.id === q.category && c.enabled)
+      : undefined;
+    if (q.category && !category) throw notFound('Category');
+    const period: StreakBoardPeriod =
+      !category && ALL_TIME_BOARDS.includes(q.board) ? 'all' : q.period;
     const empty: StreakLeaderboard = {
       board: q.board,
       period,
@@ -2684,34 +3013,32 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       rows: [],
       me: null,
       hiddenByPrefs: false,
+      category: category
+        ? { id: category.id, label: category.label, emoji: category.emoji, color: category.color }
+        : null,
     };
     if (!cfg.boards.enabled || (q.circle === 'everyone' && !cfg.boards.everyone)) return empty;
-    if (q.circle === 'workspace' && !(await this.engagement.companyOf(ctx.tenantId)).board)
-      return empty;
-    const net = await this.network.scoped();
+    const key = category
+      ? await this.categoryBoard(category, period)
+      : `slb:${q.board}:${periodKey(period)}`;
+    const viewer = await this.crowd.viewer(ctx, me);
     const netId = await this.network.id();
 
     // Who is in the circle (as owner keys).
     let members: string[] | null = null;
-    if (q.circle === 'connections') {
-      const ids =
-        me.tenantId === netId
-          ? (
-              await net.network_connections
-                .find({ userId: me.userId }, { projection: { otherUserId: 1 } })
-                .toArray()
-            ).map((c) => c.otherUserId)
-          : [];
-      members = [ownerKey(me), ...ids.map((id) => `${netId}:${id}`)];
-    } else if (q.circle === 'workspace') {
-      if (await this.network.isNetwork(ctx.tenantId)) members = [ownerKey(me)];
+    if (q.circle === 'connections')
+      members = [ownerKey(me), ...[...viewer.connected].map((id) => `${netId}:${id}`)];
+    else if (q.circle === 'workspace') {
+      const home = viewer.home;
+      if (home && !(await this.engagement.companyOf(home)).board) return empty;
+      if (!home) members = [ownerKey(me)];
       else {
         const users = await this.db
-          .for(ctx.tenantId)
+          .for(home)
           .users.find({ status: 'active' }, { projection: { _id: 1 } })
           .limit(2000)
           .toArray();
-        const owners = await Promise.all(users.map((u) => this.ownerOf(ctx.tenantId, u._id)));
+        const owners = await Promise.all(users.map((u) => this.ownerOf(home, u._id)));
         members = owners.map(ownerKey);
       }
     } else if (q.circle === 'group') {
@@ -2727,124 +3054,113 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       const owners = await Promise.all(rows.map((r) => this.ownerOf(ctx.tenantId, r.userId)));
       members = [...new Set(owners.map(ownerKey))];
     }
-    const min = cfg.boards.minScore;
-    let scored: { k: string; score: number }[];
-    if (members) {
-      const scores = members.length ? await this.redis.zmscore(key, ...members) : [];
-      scored = members
-        .map((k, i) => ({ k, score: Number(scores[i] ?? 0) }))
-        .filter((x) => x.score >= min);
-    } else {
-      const flat = await this.redis.zrevrange(key, 0, 199, 'WITHSCORES');
-      scored = [];
-      for (let i = 0; i < flat.length; i += 2)
-        if (Number(flat[i + 1]) >= min) scored.push({ k: flat[i]!, score: Number(flat[i + 1]) });
-    }
-    // Respect each person's leaderboard setting.
-    const byTenant = new Map<string, string[]>();
-    for (const s of scored) {
-      const [tid, uid] = s.k.split(':') as [string, string];
-      byTenant.set(tid, [...(byTenant.get(tid) ?? []), uid]);
-    }
-    const allowed = new Set<string>();
-    const facts = new Map<
-      string,
-      { level: number; badges: number; streak: number; longest: number }
-    >();
-    for (const [tid, ids] of byTenant) {
-      const t = this.db.for(tid);
-      const [rows, streaks] = await Promise.all([
-        t.reward_profiles
-          .find(
-            { userId: { $in: ids } },
-            { projection: { userId: 1, prefs: 1, level: 1, 'badges.id': 1, suspended: 1 } },
-          )
-          .toArray(),
-        t.streaks
-          .find(
-            { userId: { $in: ids }, kind: OVERALL },
-            { projection: { userId: 1, current: 1, longest: 1 } },
-          )
-          .toArray(),
-      ]);
-      const streakOf = new Map(streaks.map((d) => [d.userId, d]));
-      for (const r of rows) {
-        const lb = this.prefsOf(r).leaderboard;
-        const k = `${tid}:${r.userId}`;
-        const st = streakOf.get(r.userId);
-        facts.set(k, {
-          level: r.level,
-          badges: r.badges.length,
-          streak: st?.current ?? 0,
-          longest: st?.longest ?? 0,
-        });
-        // Rewards paused for artificial activity: not on any board, except for themselves.
-        if (r.suspended && k !== ownerKey(me)) continue;
-        if (
-          k === ownerKey(me) ||
-          lb === 'everyone' ||
-          (lb === 'connections' && q.circle !== 'everyone')
-        )
-          allowed.add(k);
-      }
-    }
-    const mine = this.prefsOf(myProfile).leaderboard;
-    const hiddenByPrefs = mine === 'off' || (mine === 'connections' && q.circle === 'everyone');
-    const ranked = scored
-      .filter((s) => allowed.has(s.k) && !(s.k === ownerKey(me) && hiddenByPrefs))
-      .sort((a, b) => b.score - a.score || a.k.localeCompare(b.k));
-    const list = ranked.slice(0, 50);
+    const mine = this.prefsOf(myProfile);
+    const hiddenByPrefs = !onBoard(mine, q.circle === 'everyone');
+    const ranked = await this.ranked(viewer, key, {
+      members,
+      want: q.q ? 1000 : q.limit,
+      min: cfg.boards.minScore,
+    });
     // Up or down since yesterday: the same people, in yesterday's order.
     const snap = await this.db.streakBoardSnapshots.findOne(
       { board: key, day: { $lt: periodKey('day') } },
       { sort: { day: -1 } },
     );
+    const shown = new Set(ranked.map((r) => r.card.key));
     const was = new Map(
       (snap?.scores ?? [])
-        .filter((x) => allowed.has(x.k))
+        .filter((x) => shown.has(x.k))
         .sort((a, b) => b.s - a.s || a.k.localeCompare(b.k))
         .map((x, i) => [x.k, i + 1]),
     );
-    const names = new Map<string, Person>();
-    const groups = new Map<string, string[]>();
-    for (const s of list) {
-      const [tid, uid] = s.k.split(':') as [string, string];
-      groups.set(tid, [...(groups.get(tid) ?? []), uid]);
-    }
-    for (const [tid, ids] of groups) {
-      const ppl = await this.people(tid, ids);
-      for (const [id, v] of ppl) names.set(`${tid}:${id}`, v);
-    }
-    const row = (k: string, score: number, rank: number): StreakLeaderboardRow => {
-      const f = facts.get(k);
-      const title = rankFor(cfg.ranks, f?.longest ?? 0);
-      const before = was.get(k);
-      return {
-        // Ids the caller can use where possible (their own account's id for themselves).
-        userId: k === ownerKey(me) ? ctx.userId : k.split(':')[1]!,
-        name: names.get(k)?.name ?? (k === ownerKey(me) ? 'You' : 'Someone'),
-        avatarUrl: names.get(k)?.avatarUrl ?? null,
-        handle: names.get(k)?.handle ?? null,
-        score,
-        rank,
-        level: f?.level ?? 1,
-        streak: f?.streak ?? 0,
-        badges: f?.badges ?? 0,
-        title: title ? { title: title.title, emoji: title.emoji, color: title.color } : null,
-        move: before ? before - rank : null,
-        me: k === ownerKey(me),
-      };
+    const row = (r: { card: PersonCard; score: number }, rank: number) => {
+      const before = was.get(r.card.key);
+      return this.boardRow(viewer, r, rank, before ? before - rank : null);
     };
-    const rows = list.map((s, i) => row(s.k, s.score, i + 1));
+    const text = q.q?.toLowerCase();
+    const found = ranked
+      .map((r, i) => ({ r, rank: i + 1 }))
+      .filter(
+        ({ r }) =>
+          !text ||
+          r.card.name.toLowerCase().includes(text) ||
+          !!r.card.handle?.toLowerCase().includes(text.replace(/^@/, '')),
+      );
+    const rows = found.slice(0, q.limit).map(({ r, rank }) => row(r, rank));
     let meRow = rows.find((r) => r.me) ?? null;
     if (!meRow && !hiddenByPrefs) {
       const score = Number((await this.redis.zscore(key, ownerKey(me))) ?? 0);
-      if (score >= min) {
-        const higher = ranked.filter((s) => s.score > score).length;
-        meRow = row(ownerKey(me), score, higher + 1);
+      const card = score >= cfg.boards.minScore ? await this.crowd.card(me) : null;
+      // Further down than was read: at least everyone above.
+      if (card) {
+        const above = ranked.filter((s) => s.score > score && s.card.key !== card.key).length;
+        const at = ranked.findIndex((s) => s.card.key === card.key);
+        meRow = row({ card, score }, at >= 0 ? at + 1 : above + 1);
       }
     }
     return { ...empty, rows, me: meRow, hiddenByPrefs };
+  }
+
+  /**
+   * Fill the activity boards from the daily records once: when they are new, and again if Redis
+   * was ever emptied.
+   */
+  private async fillActivityBoards(now: Date) {
+    if ((await this.redis.set(ACT_FILLED, '1', 'NX')) !== 'OK') return;
+    const cfg = this.engagement.current();
+    const from = {
+      day: periodKey('day', now),
+      week: periodKey('week', now).slice(1),
+      month: `${periodKey('month', now)}-01`,
+      all: '',
+    } as const;
+    try {
+      const kinds = [...new Set(cfg.categories.flatMap((c) => c.sources))].filter(
+        (s): s is StreakKind => s !== OVERALL,
+      );
+      for (const period of ['day', 'week', 'month', 'all'] as const) {
+        const cond = Object.fromEntries(
+          kinds.map((k) => [
+            k,
+            {
+              $sum: {
+                $cond: [
+                  { $gte: [{ $ifNull: [`$counts.${k}`, 0] }, cfg.activities[k].perDay] },
+                  1,
+                  0,
+                ],
+              },
+            },
+          ]),
+        );
+        const rows = this.db.streaksDue.activity_days.aggregate<
+          { _id: { t: string; u: string } } & Record<string, number>
+        >([
+          ...(from[period] ? [{ $match: { day: { $gte: from[period] } } }] : []),
+          { $group: { _id: { t: '$tenantId', u: '$userId' }, ...cond } },
+        ]);
+        for await (const r of rows) {
+          const m = this.redis.multi();
+          for (const k of kinds) {
+            const key = `slb:act-${k}:${periodKey(period, now)}`;
+            if ((r[k] ?? 0) > 0) m.zadd(key, r[k]!, `${r._id.t}:${r._id.u}`);
+            if (period !== 'all') m.expire(key, LB_TTL_S);
+          }
+          await m.exec();
+        }
+      }
+      const runs = this.db.streaksDue.streaks
+        .find(
+          { kind: OVERALL, totalDays: { $gt: 0 } },
+          { projection: { tenantId: 1, userId: 1, totalDays: 1 } },
+        )
+        .batchSize(500);
+      for await (const s of runs)
+        await this.redis.zadd('slb:consistent:all', s.totalDays, ownerKey(s));
+    } catch (e) {
+      await this.redis.del(ACT_FILLED); // try again tomorrow
+      throw e;
+    }
   }
 
   /**
@@ -2876,6 +3192,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     }
     for (const s of running) m.zadd('slb:streak:all', s.current, ownerKey(s));
     await m.exec();
+    await this.fillActivityBoards(now).catch((e) =>
+      this.log.warn(`category boards not filled: ${String(e)}`),
+    );
 
     // The day that just ended, so "since yesterday" compares with a finished day.
     const end = new Date(`${day}T00:00:00Z`);
@@ -2897,6 +3216,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         );
       }
     for (const c of climbed) await this.tellClimb(c);
+    await this.sphere?.daily(now);
   }
 
   /** People who moved up at least 3 places into the top 50 of this week's board. */
@@ -2915,12 +3235,11 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async tellClimb(c: { k: string; place: number; places: number }) {
-    const [tenantId, userId] = c.k.split(':') as [string, string];
-    const o = { tenantId, userId };
+    const o = ownerFrom(c.k);
     const p = await this.profile(o);
     const prefs = this.prefsOf(p);
     // Places on the board with everyone are only told to people who are on it.
-    if (!prefs.boardAlerts || prefs.leaderboard !== 'everyone' || p.suspended) return;
+    if (!prefs.boardAlerts || !onBoard(prefs, true) || p.suspended) return;
     const week = periodKey('week');
     if ((await this.redis.set(`sclimb:${c.k}:${week}`, '1', 'EX', 8 * 86_400, 'NX')) !== 'OK')
       return;
@@ -2943,6 +3262,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       sent += await this.sweepReminders(now);
       sent += await this.sweepFriends(now);
       if (this.afterSweep) await this.afterSweep(now).catch(() => 0);
+      await this.sphere
+        ?.sweep(now)
+        .catch((e) => this.log.warn(`StreakSphere sweep failed: ${String(e)}`));
       await this.daily(now).catch((e) => this.log.warn(`daily boards failed: ${String(e)}`));
     } finally {
       if ((await this.redis.get(lock)) === token) await this.redis.del(lock);

@@ -2,6 +2,35 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': 'Isang bagong araw ng posibilidad ang naghihintay.',
+  Apps: 'Mga app',
+  'Congratulations, {name}!': 'Binabati kita, {name}!',
+  'Connect. Communicate. Collaborate. Celebrate.':
+    'Kumonekta. Makipag-usap. Magtulungan. Magdiwang.',
+  'Every connection brings a new opportunity.': 'Bawat koneksyon ay may dalang bagong pagkakataon.',
+  'Great to have you back, {name}!': 'Masaya kaming nagbalik ka, {name}!',
+  'Great to see you again! Let’s make today meaningful.':
+    'Masayang makita kang muli! Gawin nating makabuluhan ang araw na ito.',
+  'Happy Birthday, {name}!': 'Maligayang kaarawan, {name}!',
+  'Let’s make something amazing happen.': 'Gumawa tayo ng kahanga-hanga.',
+  'Ready to connect, collaborate and achieve more?':
+    'Handa ka na bang kumonekta, makipagtulungan at magtagumpay pa?',
+  'Rise and shine, {name}!': 'Bangon at magningning, {name}!',
+  Skip: 'Laktawan',
+  Streaks: 'Mga streak',
+  'Today is all about celebrating you.': 'Ang araw na ito ay para ipagdiwang ka.',
+  'Welcome sound': 'Tunog ng pagbati',
+  'Your connections are always within reach.': 'Laging abot-kamay ang mga koneksyon mo.',
+  'Your connections. Your conversations. Your community.':
+    'Mga koneksyon mo. Mga usapan mo. Komunidad mo.',
+  'Your journey starts here.': 'Dito nagsisimula ang iyong paglalakbay.',
+  'Your latest achievement deserves a celebration.':
+    'Karapat-dapat ipagdiwang ang pinakabago mong tagumpay.',
+  'Your space. Your people. Your SampConnect.': 'Espasyo mo. Mga tao mo. SampConnect mo.',
+  'Your world of connections starts here.': 'Dito nagsisimula ang mundo ng iyong mga koneksyon.',
+  Posts: 'Mga post',
+  Calendar: 'Kalendaryo',
+  Games: 'Mga laro',
   ': done': ': pasado',
   ': not yet': ': hindi pa',
   '{count} new': '{count} bago',

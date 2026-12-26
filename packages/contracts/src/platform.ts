@@ -535,6 +535,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.engagement_corrected': 'Corrected someone’s streak or points',
   'platform.engagement_suspended': 'Changed someone’s right to earn rewards',
   'platform.engagement_recovery': 'Decided a streak recovery request',
+  'platform.engagement_report': 'Decided a reported achievement or comment',
   'platform.plan_entitlements_changed': 'Changed a plan’s features and limits',
   'platform.plan_deleted': 'Deleted a plan',
   'platform.plan_duplicated': 'Duplicated a plan',

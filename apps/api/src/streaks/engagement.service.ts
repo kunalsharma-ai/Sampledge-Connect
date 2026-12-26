@@ -197,6 +197,7 @@ export class EngagementService {
       off: may.activities ? saved.off : [],
       board: may.board ? saved.board : true,
       challenges: may.challenges ? saved.challenges : [],
+      outside: saved.outside,
     };
     if (this.companies.size > 2000) this.companies.clear();
     this.companies.set(tenantId, { at: Date.now(), v });

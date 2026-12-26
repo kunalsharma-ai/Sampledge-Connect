@@ -1,7 +1,9 @@
 'use client';
+import * as React from 'react';
 import { Flame } from 'lucide-react';
-import type { PublicStreaks } from '@sampledge/contracts';
+import type { AchievementPerson, PublicStreaks } from '@sampledge/contracts';
 import { usePublicStreaks } from '@/lib/streaks';
+import { AchieverDialog, DuelDialog } from './achiever';
 
 /**
  * Streaks and badges on a profile (docs/streaks.md), as the viewer may see them. Hidden
@@ -19,6 +21,8 @@ export function ProfileStreaks({
 }) {
   const fetched = usePublicStreaks(data === undefined ? userId : null);
   const s = data === undefined ? fetched : data;
+  const [open, setOpen] = React.useState(false);
+  const [duel, setDuel] = React.useState<AchievementPerson | null>(null);
   if (!s || (!s.visible && !s.withYou)) return null;
   if (s.visible && !s.streaks.length && !s.badges.length && !s.withYou && !isSelf) return null;
   return (
@@ -101,6 +105,19 @@ export function ProfileStreaks({
               {s.totalCompleted} streaks of 3+ days completed
             </p>
           ) : null}
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="mt-3 text-meta font-semibold text-accent hover:underline"
+          >
+            {isSelf ? 'See my achievement profile' : 'See all achievements, compare or challenge'}
+          </button>
+          <AchieverDialog
+            userId={open ? userId : null}
+            onClose={() => setOpen(false)}
+            onChallenge={setDuel}
+          />
+          <DuelDialog person={duel} onClose={() => setDuel(null)} />
         </>
       ) : null}
     </section>

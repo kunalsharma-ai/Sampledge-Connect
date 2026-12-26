@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { StreakSocialConfig } from './streak-social.js';
 import { addDays, dayDiff } from './insights.js';
 import type { StreakChallengeView, PublicEngagementRules } from './engagement.js';
 
@@ -596,9 +597,35 @@ export const LEVEL_TIERS = [
   { id: 'inferno', title: 'Inferno', from: 20, emoji: '🌋', color: '#db2777' },
   { id: 'legend', title: 'Legend', from: 35, emoji: '👑', color: '#a855f7' },
 ] as const;
-export type LevelTier = (typeof LEVEL_TIERS)[number];
-export function tierFor(level: number): LevelTier {
-  return [...LEVEL_TIERS].reverse().find((t) => level >= t.from) ?? LEVEL_TIERS[0];
+/** A recognition level: the title people carry for their points level. */
+export interface LevelTier {
+  id: string;
+  title: string;
+  from: number;
+  emoji: string;
+  color: string;
+}
+/**
+ * Recognition levels (docs/streaks.md → Levels). The Console can change them. `LEVEL_TIERS`
+ * above stays for the level badges people already earned.
+ */
+export const RECOGNITION_LEVELS: readonly LevelTier[] = [
+  { id: 'rising-star', title: 'Rising Star', from: 1, emoji: '🌟', color: '#0ea5e9' },
+  { id: 'builder', title: 'Consistency Builder', from: 3, emoji: '🧱', color: '#10b981' },
+  { id: 'momentum', title: 'Momentum Master', from: 6, emoji: '⚡', color: '#8b5cf6' },
+  { id: 'champion', title: 'Streak Champion', from: 10, emoji: '🏆', color: '#f97316' },
+  { id: 'elite', title: 'Elite Achiever', from: 15, emoji: '💎', color: '#ec4899' },
+  { id: 'legendary', title: 'Legendary Performer', from: 22, emoji: '🐉', color: '#a855f7' },
+  { id: 'hall-of-fame', title: 'Hall of Fame', from: 32, emoji: '👑', color: '#eab308' },
+];
+export function tierFor(
+  level: number,
+  levels: readonly LevelTier[] = RECOGNITION_LEVELS,
+): LevelTier {
+  return levels.reduce(
+    (best, t) => (level >= t.from && t.from >= best.from ? t : best),
+    levels[0]!,
+  );
 }
 /** XP bonus for reaching a streak milestone. */
 export const milestoneBonus = (days: number) => Math.min(500, days * 10);
@@ -613,14 +640,19 @@ export interface XpProgress {
   levelStart: number;
   nextLevel: number | null;
 }
-export function xpProgress(total: number, today: number, cap = XP_DAILY_CAP): XpProgress {
+export function xpProgress(
+  total: number,
+  today: number,
+  cap = XP_DAILY_CAP,
+  levels: readonly LevelTier[] = RECOGNITION_LEVELS,
+): XpProgress {
   const level = levelFor(total);
   return {
     total,
     today,
     cap,
     level,
-    tier: tierFor(level),
+    tier: tierFor(level, levels),
     levelStart: xpForLevel(level),
     nextLevel: level >= MAX_LEVEL ? null : xpForLevel(level + 1),
   };
@@ -630,6 +662,7 @@ export function xpProgress(total: number, today: number, cap = XP_DAILY_CAP): Xp
 
 export const BADGE_GROUPS = [
   { id: 'ranks', title: 'Streak ranks' },
+  { id: 'categories', title: 'Achievement categories' },
   { id: 'streaks', title: 'Streaks' },
   { id: 'friends', title: 'Friend streaks' },
   { id: 'creator', title: 'Creator' },
@@ -843,7 +876,11 @@ export function badgeInfo(id: string): BadgeInfo | null {
 
 // ─── preferences ──────────────────────────────────────────────────────────────
 
-export const STREAK_AUDIENCES = ['everyone', 'connections', 'only_me'] as const;
+/**
+ * everyone: public; connections: my network (connections and colleagues); accepted: accepted
+ * connections only; only_me: private. What each lets through: `maySeeAchievements`.
+ */
+export const STREAK_AUDIENCES = ['everyone', 'connections', 'accepted', 'only_me'] as const;
 export type StreakAudience = (typeof STREAK_AUDIENCES)[number];
 export const LEADERBOARD_AUDIENCES = ['everyone', 'connections', 'off'] as const;
 
@@ -866,6 +903,14 @@ export const StreakPrefsSchema = z.object({
   off: z.array(StreakKindSchema).max(STREAK_KINDS.length).default([]),
   /** Show friend streak flames in chats. */
   friendStreaks: z.boolean().default(true),
+  /** My milestones appear in StreakSphere (to the people `visibility` allows). */
+  feed: z.boolean().default(true),
+  /** Who may react, comment and challenge me. */
+  interactions: z.enum(['everyone', 'connections', 'nobody']).default('everyone'),
+  /** News about people I am connected to or track: as it happens, in one summary, or never. */
+  friendNews: z.enum(['instant', 'daily', 'weekly', 'off']).default('instant'),
+  /** Badges shown first on my achievement profile. */
+  showcase: z.array(z.string().max(60)).max(6).default([]),
 });
 export type StreakPrefs = z.infer<typeof StreakPrefsSchema>;
 export const DEFAULT_STREAK_PREFS: StreakPrefs = StreakPrefsSchema.parse({});
@@ -900,9 +945,11 @@ export function shareText(
     badges: string[];
     /** Badges set in the Console (ranks, challenges), as they were earned. */
     badgeInfo?: (id: string) => BadgeInfo | null;
+    /** Their recognition level (the Console may have changed the titles). */
+    tier?: LevelTier;
   },
 ): string | null {
-  const tier = tierFor(facts.level);
+  const tier = facts.tier ?? tierFor(facts.level);
   const tail = `Level ${facts.level} ${tier.emoji} ${tier.title} · #SampConnectStreaks`;
   switch (input.what) {
     case 'flame':
@@ -1063,6 +1110,14 @@ export interface StreaksOverview {
   flame: number;
   /** Rewards locker choices (frame, flair, celebration effect). */
   equipped: LockerEquipped;
+  /** Every recognition level, for the ladder. */
+  levels: LevelTier[];
+  /** The achievement categories that are on, with your badge in each. */
+  categories: (BadgeInfo & { badgeDays: number; earnedAt: string | null })[];
+  /** Which social features are on (Console). */
+  social: StreakSocialConfig;
+  /** False while you follow the default for who sees your achievements. */
+  visibilityChosen: boolean;
 }
 
 export interface PublicStreaks {
@@ -1136,6 +1191,14 @@ export const StreakLeaderboardQuerySchema = z.object({
     .string()
     .regex(/^[a-f0-9]{24}$/)
     .optional(),
+  /** One achievement category instead of a board: days its activities were finished. */
+  category: z
+    .string()
+    .regex(/^[a-z0-9-]{1,40}$/)
+    .optional(),
+  /** Only people whose name or @handle contains this. */
+  q: z.string().trim().max(60).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export interface StreakLeaderboardRow {
   userId: string;
@@ -1153,6 +1216,18 @@ export interface StreakLeaderboardRow {
   title: { title: string; emoji: string; color: string } | null;
   /** Places gained (+) or lost (−) since yesterday; null when they weren't on it. */
   move: number | null;
+  /** Longest SampConnect streak ever, and how today stands. */
+  longest: number;
+  status: StreakStatus;
+  /** Lifetime points. */
+  points: number;
+  /** Recognition level. */
+  tier: LevelTier;
+  /** The newest badge and up to three to show. */
+  latest: { title: string; emoji: string; at: string } | null;
+  topBadges: { title: string; emoji: string; color: string }[];
+  /** Seen from a work account: the profile opens on the Connect side. */
+  outside: boolean;
 }
 export interface StreakLeaderboard {
   board: StreakBoard;
@@ -1164,6 +1239,8 @@ export interface StreakLeaderboard {
   me: StreakLeaderboardRow | null;
   /** Your own setting hides you from this circle. */
   hiddenByPrefs: boolean;
+  /** Set when the board is one achievement category. */
+  category: { id: string; label: string; emoji: string; color: string } | null;
 }
 
 /** Leaderboard period key (UTC). */

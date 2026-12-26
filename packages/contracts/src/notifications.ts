@@ -122,6 +122,20 @@ export const NOTIFICATION_KINDS = [
   'streak_frozen',
   'reward_challenge',
   'reward_climb',
+  // StreakSphere (docs/streaks.md). `messageId` starts with what to open: `post:<id>` or
+  // `duel:<id>`. streak_friend: a connection (or someone you track) reached a milestone;
+  // streak_digest: the same as one summary; streak_near: your own next milestone is one day
+  // away; streak_duel: someone challenged you, answered or finished; reward_reaction and
+  // reward_comment: on your achievement; reward_top10: you entered this week's top 10;
+  // reward_new_challenge: a new community challenge started.
+  'streak_friend',
+  'streak_digest',
+  'streak_near',
+  'streak_duel',
+  'reward_reaction',
+  'reward_comment',
+  'reward_top10',
+  'reward_new_challenge',
   // Business → Automation (docs/automation.md): a workflow's "Notify the team" step.
   // `crmContactId` is the contact it is about; `messageId` is a fresh id.
   'business_alert',

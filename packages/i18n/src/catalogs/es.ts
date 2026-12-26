@@ -2,6 +2,33 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': 'Te espera un nuevo día lleno de posibilidades.',
+  Apps: 'Apps',
+  'Congratulations, {name}!': '¡Enhorabuena, {name}!',
+  'Connect. Communicate. Collaborate. Celebrate.': 'Conecta. Comunica. Colabora. Celebra.',
+  'Every connection brings a new opportunity.': 'Cada conexión trae una nueva oportunidad.',
+  'Great to have you back, {name}!': '¡Qué bueno tenerte de vuelta, {name}!',
+  'Great to see you again! Let’s make today meaningful.':
+    '¡Qué alegría verte de nuevo! Hagamos que hoy valga la pena.',
+  'Happy Birthday, {name}!': '¡Feliz cumpleaños, {name}!',
+  'Let’s make something amazing happen.': 'Hagamos que pase algo increíble.',
+  'Ready to connect, collaborate and achieve more?':
+    '¿Listo para conectar, colaborar y lograr más?',
+  'Rise and shine, {name}!': '¡Arriba, {name}, a brillar!',
+  Skip: 'Saltar',
+  Streaks: 'Rachas',
+  'Today is all about celebrating you.': 'Hoy todo es para celebrarte.',
+  'Welcome sound': 'Sonido de bienvenida',
+  'Your connections are always within reach.': 'Tus contactos, siempre a tu alcance.',
+  'Your connections. Your conversations. Your community.':
+    'Tus conexiones. Tus conversaciones. Tu comunidad.',
+  'Your journey starts here.': 'Tu viaje empieza aquí.',
+  'Your latest achievement deserves a celebration.': 'Tu último logro merece una celebración.',
+  'Your space. Your people. Your SampConnect.': 'Tu espacio. Tu gente. Tu SampConnect.',
+  'Your world of connections starts here.': 'Tu mundo de conexiones empieza aquí.',
+  Posts: 'Publicaciones',
+  Calendar: 'Calendario',
+  Games: 'Juegos',
   ': done': ': hecho',
   ': not yet': ': pendiente',
   '{count} new': '{count} nuevas',
