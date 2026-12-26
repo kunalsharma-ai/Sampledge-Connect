@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, View } from 'react-native';
+import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { ConnectivityBanner } from '../../components/Connectivity';
 import { MeetingRow } from '../../components/MeetingBits';
 import { Screen } from '../../components/Screen';
@@ -80,7 +81,7 @@ function Meetings() {
       <Stack.Screen
         options={{
           title: 'Meetings',
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <View style={{ flexDirection: 'row' }}>
               <Pressable
                 onPress={() => router.push('/booking-pages')}
@@ -110,7 +111,7 @@ function Meetings() {
                 <Ionicons name="add-circle-outline" size={24} color={c.accent} />
               </Pressable>
             </View>
-          ),
+          )),
         }}
       />
       <View style={{ paddingTop: space.sm }}>

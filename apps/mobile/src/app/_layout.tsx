@@ -45,6 +45,7 @@ import { placeOfRoute, zonePlace } from '../lib/zones';
 import { useMenuSide } from '../state/menuSide';
 import { useZoneLookAt } from '../state/useZoneThemes';
 import { zoneNavigatorLayout, zoneStackLayout } from '../ui/zone';
+import { VoiceShortcut } from '../components/voice/VoiceShortcut';
 import { AppLockProvider } from '../ui/AppLock';
 import { ProfilePreviewProvider } from '../components/ProfilePreviewSheet';
 import { BootSplash } from '../ui/BootSplash';
@@ -131,6 +132,9 @@ function RootStack() {
                       ) : null,
                   }
                 : null),
+              // The feedback shortcut in every header (docs/your-voice.md); a screen with its own
+              // buttons there adds it with withVoiceShortcut.
+              headerRight: signedIn ? () => <VoiceShortcut /> : undefined,
               headerShadowVisible: false,
               headerStyle: { backgroundColor: (themeOf(route.name) ?? theme).colors.background },
               headerTintColor:
@@ -307,11 +311,13 @@ function RootStack() {
               <Stack.Screen name="chat-management" options={{ title: 'Chat management' }} />
               <Stack.Screen name="personal-items" options={{ title: 'Saved items' }} />
               <Stack.Screen name="help/index" options={{ title: 'Help' }} />
+              <Stack.Screen name="voice/index" options={{ title: 'Your Voice' }} />
               <Stack.Screen
-                name="help/ask"
-                options={{ title: 'Ask a question', presentation: 'modal' }}
+                name="voice/new"
+                options={{ title: 'Send feedback', presentation: 'modal' }}
               />
-              <Stack.Screen name="help/query/[id]" options={{ title: 'Question' }} />
+              <Stack.Screen name="voice/[id]" options={{ title: 'Submission' }} />
+              <Stack.Screen name="voice/idea/[id]" options={{ title: 'Idea' }} />
               <Stack.Screen name="scheduled" options={{ title: 'Scheduled messages' }} />
               <Stack.Screen
                 name="poll/new"

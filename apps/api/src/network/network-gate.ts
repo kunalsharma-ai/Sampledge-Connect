@@ -62,6 +62,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/greetings/policy', methods: ['GET'] },
   // Help center: your own questions (they go to SampConnect support, docs/help-center.md).
   { prefix: '/v1/support/queries' },
+  // Your Voice (docs/your-voice.md): your submissions and public ideas. The workspace desk is
+  // refused in the service (personal accounts have none).
+  { prefix: '/v1/voice' },
   // Games hub with connections (docs/games-hub.md). Admin settings are refused in the
   // service (no network member can manage the tenant).
   { prefix: '/v1/games' },

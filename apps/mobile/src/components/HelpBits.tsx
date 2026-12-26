@@ -1,10 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import {
-  SUPPORT_STATUS_LABELS,
-  featureHelp,
-  type HelpFaq,
-  type SupportStatus,
-} from '@sampledge/contracts';
+import { featureHelp, type HelpFaq } from '@sampledge/contracts';
 import { useState } from 'react';
 import { LayoutAnimation, Pressable, StyleSheet, View } from 'react-native';
 import { alpha, fonts, radius, space } from '../theme/themes';
@@ -93,52 +88,6 @@ export function FaqRow({
   );
 }
 
-const STATUS_COLORS: Record<SupportStatus, [string, string]> = {
-  open: ['#F5B83D', '#8A5A00'],
-  in_progress: ['#2563EB', '#2563EB'],
-  answered: ['#12825C', '#12825C'],
-  resolved: ['#64748B', '#64748B'],
-};
-
-export function StatusPill({ status }: { status: SupportStatus | 'sending' }) {
-  const { theme } = useTheme();
-  if (status === 'sending')
-    return (
-      <View style={[styles.pill, { backgroundColor: theme.colors.surfaceSunken }]}>
-        <Text variant="meta" tone="subtle">
-          Waiting to send
-        </Text>
-      </View>
-    );
-  const [bg, fg] = STATUS_COLORS[status];
-  return (
-    <View style={[styles.pill, { backgroundColor: alpha(bg, 0.16) }]}>
-      <Text
-        variant="meta"
-        style={{
-          color:
-            theme.dark && status !== 'resolved'
-              ? status === 'open'
-                ? BRAND.goldLight
-                : '#7FD9B5'
-              : fg,
-          fontFamily: fonts.semibold,
-        }}
-      >
-        {SUPPORT_STATUS_LABELS[status]}
-      </Text>
-    </View>
-  );
-}
-
-export const ago = (iso: string) => {
-  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (m < 1) return 'just now';
-  if (m < 60) return `${m}m ago`;
-  if (m < 60 * 24) return `${Math.round(m / 60)}h ago`;
-  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-};
-
 const styles = StyleSheet.create({
   faqHead: {
     flexDirection: 'row',
@@ -148,10 +97,4 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   q: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  pill: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    alignSelf: 'flex-start',
-  },
 });

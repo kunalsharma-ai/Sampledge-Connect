@@ -59,6 +59,7 @@ import {
   Mic,
   Smile,
   Megaphone,
+  MessageSquareHeart,
   Target,
   Workflow,
   AppWindow,
@@ -107,6 +108,7 @@ export type ModuleId =
   | 'publishing'
   | 'celebrations'
   | 'help'
+  | 'voice'
   | 'profile'
   | 'scan-profile'
   | 'insights'
@@ -473,6 +475,8 @@ export const MODULES: ModuleDef[] = [
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
+  // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
+  { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   // Work's own figures (docs/analytics.md): on the Work side only, never in Connect's Insights.
   {
     id: 'analytics',
@@ -561,6 +565,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
+  { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   {
     id: 'content',
     label: 'My content',
@@ -702,6 +707,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
   'brain',
   'people',
+  // Your Voice (docs/your-voice.md).
+  'voice',
 ];
 
 /**
@@ -769,6 +776,8 @@ export function settingsTabs(
 
 /** Where a screen lives: one side, or both (your own pages, Settings, Search...). */
 export function sideOf(id: ModuleId, list: ModuleDef[] = MODULES): MenuSide | 'both' {
+  // Feedback is given from either side; opening it never flips the menu.
+  if (id === 'voice') return 'both';
   const entry = navEntryOf(id, list);
   if (WORK_ENTRIES.includes(entry) || WORK_ADMIN.includes(entry)) return 'work';
   if (SOCIAL_ENTRIES.includes(entry)) return 'social';

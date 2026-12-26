@@ -258,6 +258,7 @@ import {
   type LocalKind,
   type LocalScheduled,
   type LocalTask,
+  type PendingVoice,
   type QueuedAction,
   type MinutesPatch,
   type TranscriptPatch,
@@ -295,6 +296,7 @@ import {
   type RecordingsQuery,
   type TaskQuery,
   type SearchParams,
+  type VoiceUploadFile,
 } from '../sync/transport';
 
 /** What the connectivity indicator shows. */
@@ -362,8 +364,7 @@ const TRANSCRIPTION_KEY = 'ai.transcription';
 const transcriptKey = (attachmentId: string) => `transcript.${attachmentId}`;
 const NET_PREFIX = 'net:';
 /** Settings keys for Help center questions, by their API path. */
-const SUPPORT_PREFIX = 'support:';
-const supportKey = (path: string) => `${SUPPORT_PREFIX}${path}`;
+const supportKey = (path: string) => `support:${path}`;
 const CONTACTS_KEY = 'contacts:list';
 const CELEBR_PREFIX = 'celebr:';
 const celebrKey = (path: string) => `${CELEBR_PREFIX}${path}`;
@@ -501,7 +502,7 @@ export class ConnectEngine {
      * another of your devices or by another agent. Screens re-read the cache.
      */
     inbox: { conversationId: string | null };
-    /** Help center questions changed (here, on another device, or by an admin or support). */
+    /** Your Voice changed (here, on another device, or by a team): open screens read again. */
     support: { queryId: string | null };
     /**
      * Call history changed (a call you're in, or Calls opened, removed or cleared on any of
@@ -763,7 +764,8 @@ export class ConnectEngine {
           'state',
           (s) => s === 'connected' && this.events.emit('compliance', { area: null }),
         ),
-        this.realtime.events.on('support', (e) => void this.refreshSupport(e.queryId)),
+        this.realtime.events.on('support', (e) => this.refreshSupport(e.queryId)),
+        this.realtime.events.on('voice', () => this.refreshSupport()),
         this.realtime.events.on('callRecord', (e) => this.events.emit('callRecord', e)),
         this.realtime.events.on(
           'state',
@@ -2823,7 +2825,7 @@ export class ConnectEngine {
     const i = a.input;
     if ('conversationId' in i && i.conversationId) this.store.notifyMessages(i.conversationId);
     if (i.kind === 'bookmark') void this.emitSaved();
-    if (i.kind === 'support.act') void this.refreshSupport();
+    if (i.kind === 'support.act') this.refreshSupport();
     if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
     if (i.kind === 'calendy.act') {
       if (i.path.startsWith('/v1/calendy/world/')) this.events.emit('calendyWorld', null);
@@ -3324,19 +3326,20 @@ export class ConnectEngine {
     this.events.emit('bookingProfile', p);
   }
 
-  // ------------------------------------------------------------ Help center questions
+  // ------------------------------------------------------------ Your Voice (docs/your-voice.md)
 
-  /** The cached copy of a Help center list or question (shown at once, and offline). */
+  /** The copy of a Your Voice page this phone saw last (shown at once, and offline). */
   async supportCached<T>(path: string): Promise<T | undefined> {
     const raw = await this.store.getSetting(supportKey(path));
     return raw ? (JSON.parse(raw) as T) : undefined;
   }
 
-  /** Reads a Help center path from the server and caches it; offline it keeps the cached copy. */
+  /** Reads a Your Voice path and keeps a copy (searches aside); offline it answers that copy. */
   async supportLoad<T>(path: string): Promise<T | undefined> {
     if (this.online) {
       try {
         const value = await this.api.support<T>('GET', path);
+        if (/[?&](q|cursor)=/.test(path)) return value;
         await this.store.setSetting(supportKey(path), JSON.stringify(value));
       } catch (err) {
         if (err instanceof TransportError && (err.code === 'NOT_FOUND' || err.code === 'FORBIDDEN'))
@@ -3346,20 +3349,30 @@ export class ConnectEngine {
     return this.supportCached<T>(path);
   }
 
-  /** Queues a question, reply or status change; it sends in order when possible. */
+  /** Queues a submission, reply, vote or rating; it sends in order when possible. */
   async supportAct(input: Omit<Extract<ActionInput, { kind: 'support.act' }>, 'kind'>) {
     await this.queue({ kind: 'support.act', ...input });
     this.events.emit('support', { queryId: null });
   }
 
-  supportPending(): Promise<Extract<ActionInput, { kind: 'support.act' }>[]> {
+  supportPending(): Promise<PendingVoice[]> {
     return this.store.work.pendingSupport();
   }
 
-  /** Re-reads every cached Help center path (after a live change, a send or a reconnect). */
-  async refreshSupport(queryId: string | null = null): Promise<void> {
-    const keys = await this.store.settingKeys(SUPPORT_PREFIX);
-    await Promise.allSettled(keys.map((k) => this.supportLoad(k.slice(SUPPORT_PREFIX.length))));
+  /** The desk's own changes: asked directly, because the answer (or refusal) matters right away. */
+  async voiceNow<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
+    const r = await this.api.support<T>(method, path, body);
+    if (method !== 'GET') this.refreshSupport();
+    return r;
+  }
+
+  voiceUpload(base: '/v1/voice' | '/v1/voice-desk', file: VoiceUploadFile): Promise<string> {
+    if (!this.online) throw new Error('You’re offline. Files need a connection.');
+    return this.api.voiceUpload(base, file);
+  }
+
+  /** Tells open Your Voice screens to read again (a live change, a send or a reconnect). */
+  refreshSupport(queryId: string | null = null): void {
     this.events.emit('support', { queryId });
   }
 

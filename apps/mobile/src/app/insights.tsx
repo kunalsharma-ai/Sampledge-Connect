@@ -31,6 +31,7 @@ import {
   type ScrollViewInstance,
   View,
 } from 'react-native';
+import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { Button } from '../components/Button';
 import { netErrorText } from '../components/NetworkBits';
 import { Screen } from '../components/Screen';
@@ -144,7 +145,7 @@ function Insights() {
           <Stack.Screen
             options={{
               title: 'Analytics & Insights',
-              headerRight: () => (
+              headerRight: withVoiceShortcut(() => (
                 <Pressable
                   onPress={() => setSheet('help')}
                   accessibilityLabel="How we count"
@@ -152,7 +153,7 @@ function Insights() {
                 >
                   <Ionicons name="help-circle-outline" size={22} color={c.textMuted} />
                 </Pressable>
-              ),
+              )),
             }}
           />
           <View

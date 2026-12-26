@@ -175,6 +175,15 @@ import { TemporaryMessagesService } from './messages/temporary-messages.service.
 import { BookmarksService } from './bookmarks/bookmarks.service.js';
 import { SupportController } from './support/support.controller.js';
 import { SupportService } from './support/support.service.js';
+import {
+  VoiceController,
+  VoiceDeskController,
+  VoicePlatformController,
+} from './voice/voice.controller.js';
+import { VoiceDeskService } from './voice/voice-desk.service.js';
+import { VoiceIdeasService } from './voice/voice-ideas.service.js';
+import { VoiceService } from './voice/voice.service.js';
+import { VoiceSettingsService } from './voice/voice-settings.service.js';
 import { SearchController } from './search/search.controller.js';
 import { SearchService } from './search/search.service.js';
 import { FilesController, FilesService } from './files/files.controller.js';
@@ -512,6 +521,9 @@ export class AppModule {
         BookmarksController,
         LinkPreviewsController,
         SupportController,
+        VoiceController,
+        VoiceDeskController,
+        VoicePlatformController,
         SearchController,
         FilesController,
         FileSharingController,
@@ -707,6 +719,10 @@ export class AppModule {
         MessageLifecycleService,
         TemporaryMessagesService,
         SupportService,
+        VoiceService,
+        VoiceDeskService,
+        VoiceIdeasService,
+        VoiceSettingsService,
         SearchService,
         FilesService,
         FileSharingService,

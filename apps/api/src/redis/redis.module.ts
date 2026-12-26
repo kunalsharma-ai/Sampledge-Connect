@@ -119,6 +119,9 @@ const POLICIES = {
   calendar_comment: { points: 30, duration: 300 },
   /** Opening a public event's page without an account, per address. */
   calendar_public: { points: 120, duration: 60 },
+  /** Your Voice: submissions and replies, and votes, comments and reports, per person. */
+  voice_submit: { points: 30, duration: 3600 },
+  voice_engage: { points: 120, duration: 600 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 

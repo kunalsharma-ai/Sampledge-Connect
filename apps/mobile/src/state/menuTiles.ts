@@ -59,6 +59,7 @@ export const TILE_LOOK: Record<string, string> = {
   insights: 'insights',
   saved: 'saved',
   help: 'help',
+  voice: 'voice',
   apps: 'apps',
   vault: 'vault',
   'my-calendy': 'my-calendy',
@@ -300,6 +301,14 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       account: 'network',
     },
     ...people,
+    // Your Voice (docs/your-voice.md).
+    {
+      key: 'voice',
+      title: 'Your Voice',
+      icon: 'chatbox-ellipses',
+      section: 'network',
+      href: '/voice' as Href,
+    },
     { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
   ];
   // Business (docs/business.md): the modules the workspace owner gave this person.

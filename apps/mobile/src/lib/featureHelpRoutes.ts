@@ -18,6 +18,7 @@ export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   forward: 'forwarding',
   tasks: 'tasks',
   assistant: 'ai',
+  'voice/index': 'your-voice',
   'inbox/dashboard': 'inbox-dashboard',
   'inbox/settings': 'client-inbox',
   'inbox/channels/index': 'inbox-channels',

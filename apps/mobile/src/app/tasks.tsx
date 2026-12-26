@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import type { LocalApproval, LocalTask } from '../db/work';
+import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { Glass } from '../components/Glass';
 import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
@@ -231,7 +232,7 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
       <Stack.Screen
         options={{
           title: mode === 'approvals' ? 'Approvals' : 'Tasks',
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <View style={{ flexDirection: 'row' }}>
               <Pressable
                 onPress={() => router.push('/approval/new')}
@@ -252,7 +253,7 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
                 <Ionicons name="add-circle" size={26} color={c.accent} />
               </Pressable>
             </View>
-          ),
+          )),
         }}
       />
       <View>

@@ -19,6 +19,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { Button } from '../components/Button';
 import { PostThumb } from '../components/posts/PostCard';
 import { Screen } from '../components/Screen';
@@ -87,7 +88,7 @@ function Content() {
       <Stack.Screen
         options={{
           title: 'My content',
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <Pressable
               onPress={() => router.push('/posts/calendar')}
               accessibilityRole="button"
@@ -96,7 +97,7 @@ function Content() {
             >
               <Ionicons name="calendar-outline" size={22} color={c.accent} />
             </Pressable>
-          ),
+          )),
         }}
       />
       <FlatList

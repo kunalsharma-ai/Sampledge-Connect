@@ -41,6 +41,7 @@ export const TENANT_PERMISSIONS = [
   'storage.manage', // share the workspace's storage out to members, retention (docs/storage-quotas.md)
   'features.share', // share the features they have with roles, groups and people (docs/feature-allocation.md)
   'knowledge.manage', // Knowledge Hub rules: on/off, notebooks, attachments, trash days (docs/knowledge-hub.md)
+  'voice.manage', // Your Voice: answer submissions, moderate ideas, settings (docs/your-voice.md)
   'directory.read',
   'conversation.dm.create',
   'conversation.group.create',
@@ -173,7 +174,8 @@ export const TENANT_PERMISSIONS_BEFORE_KNOWN_LIST: readonly TenantPermission[] =
       p !== 'ai.use' &&
       p !== 'admins.delegate' &&
       p !== 'storage.manage' &&
-      p !== 'features.share',
+      p !== 'features.share' &&
+      p !== 'voice.manage',
   );
 
 /** The built-in policy, used until a Console Admin changes it. */
@@ -244,6 +246,10 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
   },
   'knowledge.manage': {
     label: 'Set Knowledge Hub rules (on or off, notebooks, attachments, recently deleted)',
+    group: 'Organization',
+  },
+  'voice.manage': {
+    label: 'Answer feedback, approve public ideas and set Your Voice up',
     group: 'Organization',
   },
   'features.share': {

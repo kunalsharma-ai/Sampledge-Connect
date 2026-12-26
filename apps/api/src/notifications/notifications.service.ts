@@ -73,6 +73,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.callRecordId ? { callRecordId: n.callRecordId } : {}),
   ...(n.crmContactId ? { crmContactId: n.crmContactId } : {}),
   ...(n.knowledgeId ? { knowledgeId: n.knowledgeId } : {}),
+  ...(n.voiceId ? { voiceId: n.voiceId } : {}),
   ...(n.calendarEventId ? { calendarEventId: n.calendarEventId } : {}),
   ...(n.calendarDate ? { calendarDate: n.calendarDate } : {}),
   ...(n.callId ? { callId: n.callId } : {}),
@@ -1619,6 +1620,7 @@ export class NotificationsService {
       conversationId?: string | null;
       callId?: string;
       meetingId?: string;
+      voiceId?: string;
       preview: string;
       push: { title: string; body: string; data: Record<string, unknown> };
     },
@@ -1641,6 +1643,7 @@ export class NotificationsService {
             ...(e.actorName ? { actorName: e.actorName } : {}),
             ...(e.callId ? { callId: e.callId } : {}),
             ...(e.meetingId ? { meetingId: e.meetingId } : {}),
+            ...(e.voiceId ? { voiceId: e.voiceId } : {}),
             preview: e.preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
             createdAt: now,
             readAt: null,

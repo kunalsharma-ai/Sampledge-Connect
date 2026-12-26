@@ -8,29 +8,27 @@ import {
   searchFaqs,
   searchFeatureHelp,
   type FeatureHelpEntry,
-  type SupportQuery,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { BRAND, GuideView, HelpMark } from '../../components/FeatureHelp';
-import { FaqRow, StatusPill, ago } from '../../components/HelpBits';
+import { FaqRow } from '../../components/HelpBits';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useApp } from '../../state/AppProvider';
 import { useTenantRole } from '../../state/hooks';
 import { useInNetwork } from '../../state/useNetwork';
-import { useSupportList, useSupportPending, type SupportScope } from '../../state/useSupport';
 import { alpha, fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
-type Tab = 'home' | 'guides' | 'faqs' | 'mine' | 'team';
+type Tab = 'home' | 'guides' | 'faqs';
 
 /**
- * The Help center: feature guides, FAQs, and questions to your admins or SampConnect support,
- * the same content and the same questions as on the web.
+ * The Help center: feature guides and FAQs, the same content as on the web. Questions go to
+ * Your Voice (docs/your-voice.md).
  */
 export default function HelpCenter() {
   const { theme } = useTheme();
@@ -43,8 +41,6 @@ export default function HelpCenter() {
   const [tab, setTab] = useState<Tab>(params.id ? 'guides' : (params.tab ?? 'home'));
   const [guide, setGuide] = useState<string | null>(params.id ?? null);
   const [q, setQ] = useState('');
-  const mine = useSupportList('mine');
-  const team = useSupportList('org', admin);
 
   const visible = (e: FeatureHelpEntry) =>
     e.audience === 'everyone' || (e.audience === 'admins' && admin);
@@ -62,7 +58,7 @@ export default function HelpCenter() {
         <View style={{ flex: 1, backgroundColor: c.surfaceRaised }}>
           <GuideView entry={entry} onBack={() => setGuide(null)} onRelated={setGuide} />
           <Pressable
-            onPress={() => router.push({ pathname: '/help/ask', params: { featureId: entry.id } })}
+            onPress={() => ask(entry.id)}
             accessibilityRole="button"
             style={[styles.askBar, { borderTopColor: c.border }]}
           >
@@ -78,18 +74,10 @@ export default function HelpCenter() {
     );
 
   const firstName = (session?.user.displayName ?? '').split(' ')[0];
-  const unread = (mine.items ?? []).filter(
-    (x) => x.status === 'answered' && x.lastReplySide && x.lastReplySide !== 'requester',
-  ).length;
-  const teamOpen = (team.items ?? []).filter(
-    (x) => x.status === 'open' || x.status === 'in_progress',
-  ).length;
-  const tabs: { key: Tab; label: string; count?: number }[] = [
+  const tabs: { key: Tab; label: string }[] = [
     { key: 'home', label: 'Overview' },
     { key: 'guides', label: 'Guides' },
     { key: 'faqs', label: 'FAQs' },
-    { key: 'mine', label: 'My questions', count: unread },
-    ...(admin ? [{ key: 'team' as Tab, label: 'Team', count: teamOpen }] : []),
   ];
   const searching = q.trim().length > 0;
 
@@ -169,13 +157,6 @@ export default function HelpCenter() {
                   <Text variant="label" style={{ color: on ? '#FFFFFF' : c.textMuted }}>
                     {t.label}
                   </Text>
-                  {t.count ? (
-                    <View style={styles.count}>
-                      <Text style={{ fontSize: 11, fontFamily: fonts.bold, color: '#3D2A00' }}>
-                        {t.count}
-                      </Text>
-                    </View>
-                  ) : null}
                 </Pressable>
               );
             })}
@@ -225,19 +206,10 @@ export default function HelpCenter() {
                   icon="chatbubble-ellipses"
                   title="Ask"
                   text="Get help"
-                  onPress={() => router.push('/help/ask')}
+                  onPress={() => ask()}
                   accent
                 />
               </View>
-              {mine.items?.length ? (
-                <Section title="Your recent questions">
-                  <Glass>
-                    {mine.items.slice(0, 3).map((x, i) => (
-                      <QueryRow key={x.queryId} q={x} scope="mine" divider={i > 0} />
-                    ))}
-                  </Glass>
-                </Section>
-              ) : null}
               <Section title="Popular questions">
                 <Glass>
                   {['not-answered', 'offline', 'edit-delete', 'record', 'ai-private']
@@ -271,7 +243,7 @@ export default function HelpCenter() {
                 </Section>
               ) : null;
             })
-          ) : tab === 'faqs' ? (
+          ) : (
             <>
               {FEATURE_HELP_CATEGORIES.map((cat) => {
                 const items = faqs.filter((f) => f.category === cat);
@@ -287,17 +259,19 @@ export default function HelpCenter() {
               })}
               <AskCard text="Didn’t find your answer?" />
             </>
-          ) : (
-            <Queries
-              scope={tab === 'team' ? 'org' : 'mine'}
-              items={(tab === 'team' ? team : mine).items}
-            />
           )}
         </View>
       </ScrollView>
     </Screen>
   );
 }
+
+/** Your Voice's question form, about this feature. */
+const ask = (feature?: string) =>
+  router.push({
+    pathname: '/voice/new',
+    params: { kind: 'question', ...(feature ? { feature } : {}) },
+  });
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -417,120 +391,12 @@ function AskCard({ text }: { text: string }) {
           Ask your admins or SampConnect support.
         </Text>
       </View>
-      <Pressable
-        onPress={() => router.push('/help/ask')}
-        accessibilityRole="button"
-        style={styles.askBtn}
-      >
+      <Pressable onPress={() => ask()} accessibilityRole="button" style={styles.askBtn}>
         <Text variant="label" style={{ color: '#FFFFFF' }}>
           Ask
         </Text>
       </Pressable>
     </View>
-  );
-}
-
-function Queries({ scope, items }: { scope: SupportScope; items: SupportQuery[] | null }) {
-  const { theme } = useTheme();
-  const pending = useSupportPending().filter(
-    (p) => scope === 'mine' && p.method === 'POST' && p.path === '/v1/support/queries',
-  );
-  if (items === null && !pending.length)
-    return (
-      <Text tone="muted" style={{ textAlign: 'center', marginTop: space.xl }}>
-        Loading questions…
-      </Text>
-    );
-  if (!items?.length && !pending.length)
-    return (
-      <View style={{ alignItems: 'center', gap: space.sm, marginTop: space.xl }}>
-        <View style={[styles.askIcon, { width: 56, height: 56, borderRadius: 28 }]}>
-          <Ionicons name="chatbubble-ellipses" size={24} color={BRAND.goldLight} />
-        </View>
-        <Text variant="heading">{scope === 'mine' ? 'No questions yet' : 'No questions here'}</Text>
-        <Text tone="muted" style={{ textAlign: 'center' }}>
-          {scope === 'mine'
-            ? 'Questions you ask, and every reply, show here on all your devices.'
-            : 'Questions from your team show here, live.'}
-        </Text>
-        {scope === 'mine' ? <AskCard text="Need a hand?" /> : null}
-      </View>
-    );
-  return (
-    <Glass>
-      {pending.map((p, i) => (
-        <View
-          key={i}
-          style={[
-            styles.row,
-            i > 0 && {
-              borderTopWidth: StyleSheet.hairlineWidth,
-              borderTopColor: theme.colors.border,
-            },
-          ]}
-        >
-          <View style={{ flex: 1, gap: 4 }}>
-            <StatusPill status="sending" />
-            <Text variant="bodyStrong" numberOfLines={1}>
-              {(p.body as { subject: string }).subject}
-            </Text>
-          </View>
-        </View>
-      ))}
-      {(items ?? []).map((x, i) => (
-        <QueryRow key={x.queryId} q={x} scope={scope} divider={i > 0 || pending.length > 0} />
-      ))}
-    </Glass>
-  );
-}
-
-function QueryRow({
-  q,
-  scope,
-  divider,
-}: {
-  q: SupportQuery;
-  scope: SupportScope;
-  divider?: boolean;
-}) {
-  const { theme } = useTheme();
-  const c = theme.colors;
-  const fresh =
-    q.status !== 'resolved' &&
-    !!q.lastReplySide &&
-    (scope === 'mine' ? q.lastReplySide !== 'requester' : q.lastReplySide === 'requester');
-  return (
-    <Pressable
-      onPress={() =>
-        router.push({ pathname: '/help/query/[id]', params: { id: q.queryId, scope } })
-      }
-      accessibilityRole="button"
-      accessibilityLabel={`${q.subject}, ${q.status}`}
-      style={({ pressed }) => [
-        styles.row,
-        divider && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-        pressed && { backgroundColor: c.surfaceSunken },
-      ]}
-    >
-      <View style={{ flex: 1, gap: 4 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <StatusPill status={q.status} />
-          {fresh ? <View style={styles.dot} accessibilityLabel="New reply" /> : null}
-          <Text variant="meta" tone="subtle" style={{ marginLeft: 'auto' }}>
-            {ago(q.updatedAt)}
-          </Text>
-        </View>
-        <Text variant="bodyStrong" numberOfLines={1}>
-          {q.subject}
-        </Text>
-        <Text variant="meta" tone="muted" numberOfLines={1}>
-          {scope === 'mine'
-            ? `${q.route === 'platform' ? 'SampConnect support' : 'Your admins'} · ${q.replies.length} ${q.replies.length === 1 ? 'reply' : 'replies'}`
-            : `${q.requesterName}${q.route === 'platform' ? ' · with SampConnect support' : ''}`}
-        </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
-    </Pressable>
   );
 }
 
@@ -573,7 +439,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
   },
-  count: { backgroundColor: '#F5B83D', borderRadius: radius.pill, paddingHorizontal: 6 },
   tile: { flex: 1, borderWidth: 1, borderRadius: radius.lg, padding: space.md, gap: 4 },
   tileIcon: {
     width: 34,
@@ -624,5 +489,4 @@ const styles = StyleSheet.create({
     padding: space.lg,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#F5B83D' },
 });
