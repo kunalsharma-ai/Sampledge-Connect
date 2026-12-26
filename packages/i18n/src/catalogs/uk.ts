@@ -2,6 +2,34 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': 'На вас чекає новий день можливостей.',
+  Apps: 'Застосунки',
+  'Congratulations, {name}!': 'Вітаємо, {name}!',
+  'Connect. Communicate. Collaborate. Celebrate.':
+    'Знайомтеся. Спілкуйтеся. Співпрацюйте. Святкуйте.',
+  'Every connection brings a new opportunity.': 'Кожне знайомство відкриває нову можливість.',
+  'Great to have you back, {name}!': 'Раді, що ви знову з нами, {name}!',
+  'Great to see you again! Let’s make today meaningful.':
+    'Раді бачити вас знову! Зробімо цей день важливим.',
+  'Happy Birthday, {name}!': 'З днем народження, {name}!',
+  'Let’s make something amazing happen.': 'Зробімо щось неймовірне.',
+  'Ready to connect, collaborate and achieve more?':
+    'Готові спілкуватися, співпрацювати й досягати більшого?',
+  'Rise and shine, {name}!': 'Прокидайтеся та сяйте, {name}!',
+  Skip: 'Пропустити',
+  Streaks: 'Серії',
+  'Today is all about celebrating you.': 'Сьогодні свято на вашу честь.',
+  'Welcome sound': 'Звук вітання',
+  'Your connections are always within reach.': 'Ваші близькі завжди поруч.',
+  'Your connections. Your conversations. Your community.':
+    'Ваші контакти. Ваші розмови. Ваша спільнота.',
+  'Your journey starts here.': 'Ваша подорож починається тут.',
+  'Your latest achievement deserves a celebration.': 'Ваше нове досягнення варте свята.',
+  'Your space. Your people. Your SampConnect.': 'Ваш простір. Ваші люди. Ваш SampConnect.',
+  'Your world of connections starts here.': 'Ваш світ спілкування починається тут.',
+  Posts: 'Дописи',
+  Calendar: 'Календар',
+  Games: 'Ігри',
   ': done': ': виконано',
   ': not yet': ': ще ні',
   '{count} new': 'Нових: {count}',

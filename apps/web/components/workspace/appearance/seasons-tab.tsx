@@ -139,7 +139,7 @@ export function SeasonsTab({
       ) : null}
       <Block
         title="Greeting when SampConnect opens"
-        hint="A short hello with your name and the time of day, with a word for festivals and special days."
+        hint="A short welcome animation with the logo, your name and the time of day. Festivals, birthdays and new achievements get their own. It never makes you wait: click or press any key to skip it."
       >
         <Segmented
           label="Greeting when SampConnect opens"
@@ -166,9 +166,34 @@ export function SeasonsTab({
                 ]}
               />
             </div>
-            <Button variant="secondary" onClick={previewGreeting} data-testid="greeting-preview">
+            <Button
+              variant="secondary"
+              onClick={() => previewGreeting()}
+              data-testid="greeting-preview"
+            >
               <Play /> Show me
             </Button>
+            <Button
+              variant="ghost"
+              onClick={() => previewGreeting('intro')}
+              data-testid="greeting-preview-intro"
+            >
+              Show the full introduction
+            </Button>
+            <label className="flex w-full items-center justify-between gap-4">
+              <span>
+                <span className="block text-label text-text">Welcome sound</span>
+                <span className="block text-meta text-text-muted">
+                  A soft chime with the animation. Quiet while notifications are muted.
+                </span>
+              </span>
+              <Switch
+                checked={!!g.sound}
+                onChange={(sound) => greet({ sound })}
+                label="Welcome sound"
+                data-testid="greeting-sound"
+              />
+            </label>
           </div>
         ) : null}
       </Block>

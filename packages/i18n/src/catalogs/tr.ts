@@ -2,6 +2,34 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': 'Olasılıklarla dolu yeni bir gün seni bekliyor.',
+  Apps: 'Uygulamalar',
+  'Congratulations, {name}!': 'Tebrikler, {name}!',
+  'Connect. Communicate. Collaborate. Celebrate.': 'Bağlan. Konuş. Birlikte çalış. Kutla.',
+  'Every connection brings a new opportunity.': 'Her bağlantı yeni bir fırsat getirir.',
+  'Great to have you back, {name}!': 'Seni yeniden görmek harika, {name}!',
+  'Great to see you again! Let’s make today meaningful.':
+    'Seni yeniden görmek güzel! Bugünü anlamlı kılalım.',
+  'Happy Birthday, {name}!': 'Doğum günün kutlu olsun, {name}!',
+  'Let’s make something amazing happen.': 'Harika bir şey yapalım.',
+  'Ready to connect, collaborate and achieve more?':
+    'Bağlanmaya, birlikte çalışmaya ve daha fazlasına hazır mısın?',
+  'Rise and shine, {name}!': 'Uyan ve parla, {name}!',
+  Skip: 'Atla',
+  Streaks: 'Seriler',
+  'Today is all about celebrating you.': 'Bugün seni kutlama günü.',
+  'Welcome sound': 'Karşılama sesi',
+  'Your connections are always within reach.': 'Bağlantıların her zaman yanında.',
+  'Your connections. Your conversations. Your community.':
+    'Bağlantıların. Sohbetlerin. Topluluğun.',
+  'Your journey starts here.': 'Yolculuğun burada başlıyor.',
+  'Your latest achievement deserves a celebration.': 'Son başarın kutlanmayı hak ediyor.',
+  'Your space. Your people. Your SampConnect.':
+    'Senin alanın. Senin insanların. Senin SampConnect’in.',
+  'Your world of connections starts here.': 'Bağlantı dünyan burada başlıyor.',
+  Posts: 'Gönderiler',
+  Calendar: 'Takvim',
+  Games: 'Oyunlar',
   ': done': ': tamam',
   ': not yet': ': henüz değil',
   '{count} new': '{count} yeni',

@@ -2,6 +2,32 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': 'शक्यतांनी भरलेला नवा दिवस तुमची वाट पाहत आहे.',
+  Apps: 'अ‍ॅप्स',
+  'Congratulations, {name}!': 'अभिनंदन, {name}!',
+  'Connect. Communicate. Collaborate. Celebrate.': 'जोडा. संवाद साधा. एकत्र काम करा. आनंद साजरा करा.',
+  'Every connection brings a new opportunity.': 'प्रत्येक ओळख नवी संधी घेऊन येते.',
+  'Great to have you back, {name}!': 'तुम्हाला परत पाहून छान वाटले, {name}!',
+  'Great to see you again! Let’s make today meaningful.':
+    'पुन्हा भेटून छान वाटले! चला, आजचा दिवस अर्थपूर्ण करूया.',
+  'Happy Birthday, {name}!': 'वाढदिवसाच्या शुभेच्छा, {name}!',
+  'Let’s make something amazing happen.': 'चला, काहीतरी भन्नाट करूया.',
+  'Ready to connect, collaborate and achieve more?':
+    'जोडायला, एकत्र काम करायला आणि अधिक मिळवायला तयार आहात?',
+  'Rise and shine, {name}!': 'उठा आणि चमका, {name}!',
+  Skip: 'वगळा',
+  Streaks: 'स्ट्रीक',
+  'Today is all about celebrating you.': 'आजचा दिवस फक्त तुमच्या आनंदाचा.',
+  'Welcome sound': 'स्वागत ध्वनी',
+  'Your connections are always within reach.': 'तुमची माणसे नेहमी तुमच्या जवळ आहेत.',
+  'Your connections. Your conversations. Your community.': 'तुमच्या ओळखी. तुमचे संवाद. तुमचा समुदाय.',
+  'Your journey starts here.': 'तुमचा प्रवास इथून सुरू होतो.',
+  'Your latest achievement deserves a celebration.': 'तुमचे नवे यश साजरे करण्यासारखे आहे.',
+  'Your space. Your people. Your SampConnect.': 'तुमची जागा. तुमची माणसे. तुमचे SampConnect.',
+  'Your world of connections starts here.': 'तुमच्या नात्यांचे जग इथून सुरू होते.',
+  Posts: 'पोस्ट',
+  Calendar: 'कॅलेंडर',
+  Games: 'गेम्स',
   ': done': ': पूर्ण',
   ': not yet': ': अजून नाही',
   '{count} new': '{count} नवीन',

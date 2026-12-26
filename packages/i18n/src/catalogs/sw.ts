@@ -2,6 +2,33 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': 'Siku mpya yenye fursa inakusubiri.',
+  Apps: 'Programu',
+  'Congratulations, {name}!': 'Hongera, {name}!',
+  'Connect. Communicate. Collaborate. Celebrate.': 'Unganika. Wasiliana. Shirikiana. Sherehekea.',
+  'Every connection brings a new opportunity.': 'Kila uhusiano huleta fursa mpya.',
+  'Great to have you back, {name}!': 'Tunafurahi umerudi, {name}!',
+  'Great to see you again! Let’s make today meaningful.':
+    'Tunafurahi kukuona tena! Tuifanye leo iwe na maana.',
+  'Happy Birthday, {name}!': 'Heri ya siku ya kuzaliwa, {name}!',
+  'Let’s make something amazing happen.': 'Tufanye jambo la ajabu.',
+  'Ready to connect, collaborate and achieve more?':
+    'Uko tayari kuunganika, kushirikiana na kufanikisha zaidi?',
+  'Rise and shine, {name}!': 'Amka ung’ae, {name}!',
+  Skip: 'Ruka',
+  Streaks: 'Mfululizo',
+  'Today is all about celebrating you.': 'Leo ni siku ya kukusherehekea wewe.',
+  'Welcome sound': 'Sauti ya kukaribisha',
+  'Your connections are always within reach.': 'Watu wako wako karibu nawe kila wakati.',
+  'Your connections. Your conversations. Your community.':
+    'Miunganisho yako. Mazungumzo yako. Jumuiya yako.',
+  'Your journey starts here.': 'Safari yako inaanzia hapa.',
+  'Your latest achievement deserves a celebration.': 'Mafanikio yako mapya yanastahili sherehe.',
+  'Your space. Your people. Your SampConnect.': 'Nafasi yako. Watu wako. SampConnect yako.',
+  'Your world of connections starts here.': 'Ulimwengu wa miunganisho yako unaanzia hapa.',
+  Posts: 'Machapisho',
+  Calendar: 'Kalenda',
+  Games: 'Michezo',
   ': done': ': imetimia',
   ': not yet': ': bado',
   '{count} new': '{count} mpya',

@@ -10,8 +10,9 @@ import {
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { API_URL } from './config';
-import { useAuth } from './auth';
+import { useAccountView, useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
+import { keepSoundPrefs } from './welcome';
 
 /**
  * Notification settings on the web (docs/notifications.md): loaded from the account, cached
@@ -38,6 +39,14 @@ export function NotificationPrefsProvider({ children }: { children: React.ReactN
   const latest = React.useRef(prefs);
   latest.current = prefs;
   const online = state.online;
+  // Settings lives in the work account when there is one, so its copy counts for the welcome.
+  const { dual, space } = useAccountView();
+  const main = !dual || space === 'work';
+  const known = React.useRef(false);
+  React.useEffect(() => {
+    if (main && known.current) keepSoundPrefs(prefs);
+    known.current = true;
+  }, [main, prefs]);
 
   const apply = React.useCallback(
     (raw: unknown) => {

@@ -7,6 +7,7 @@
 //   node scripts/make-ringtones.mjs --encode --only=tones   # just the notification tones
 //   node scripts/make-ringtones.mjs --encode --only=cues    # just the calling sounds (ringback, busy, waiting, end)
 //   node scripts/make-ringtones.mjs --encode --only=switch  # just the Work | Connect | Business switch sounds
+//   node scripts/make-ringtones.mjs --encode --only=welcome # just the welcome animation's sound
 //
 // The apps ship the encoded files:
 //   apps/web/public/sounds/<id>.mp3     (web, played with <audio>)
@@ -974,6 +975,47 @@ const SWITCHES = {
   },
 };
 
+// ---------- welcome animation (docs/occasion-themes.md → Welcome animation) --------------------
+// Optional (off by default). The gold dot flies in and lands at 0.85 s, then the ecosystem
+// sparkles out of the logo over a warm chord.
+const WELCOME = {
+  welcome() {
+    return shot(
+      3.6,
+      (b) => {
+        place(b, 0, whoosh(0.95, 2200, 41), 0.5, -0.5);
+        ['D5', 'G5', 'A5', 'D6'].forEach((n, i) =>
+          place(
+            b,
+            0.12 + i * 0.16,
+            glass(hz(n), 0.9, { decay: 4 }),
+            0.22 + i * 0.04,
+            -0.5 + i * 0.3,
+          ),
+        );
+        place(b, 0.85, bell(hz('G5'), 2.2, { ratio: 1.4, index: 1.2, decay: 2.2 }), 0.55);
+        place(b, 0.85, mallet(hz('G3'), 1.6, { decay: 3, seed: 21 }), 0.7);
+        place(
+          b,
+          0.7,
+          pad([hz('G3'), hz('D4'), hz('B4')], 2.4, { attack: 0.35, release: 1.4 }),
+          0.3,
+        );
+        ['B5', 'D6', 'E6', 'G6', 'A6', 'B6'].forEach((n, i) =>
+          place(
+            b,
+            1.25 + i * 0.1,
+            glass(hz(n), 0.8, { decay: 4.5 }),
+            0.24 - i * 0.02,
+            i % 2 ? 0.55 : -0.55,
+          ),
+        );
+      },
+      { room: 0.28, db: -9 },
+    );
+  },
+};
+
 // ---------- write -------------------------------------------------------------------------------
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -995,7 +1037,9 @@ const ALL =
         ? CUES
         : only === 'switch'
           ? SWITCHES
-          : { ...SOUNDS, ...CUES, ...TONES, ...SWITCHES };
+          : only === 'welcome'
+            ? WELCOME
+            : { ...SOUNDS, ...CUES, ...TONES, ...SWITCHES, ...WELCOME };
 for (const [id, make] of Object.entries(ALL)) {
   const buf = make();
   const file = path.join(OUT, `${id}.wav`);

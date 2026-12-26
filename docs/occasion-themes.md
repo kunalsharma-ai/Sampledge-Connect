@@ -23,20 +23,59 @@ There are 23 occasions in `packages/contracts/src/seasons.ts`; the drawings are 
 
 ## Greeting
 
-"Good evening, Kunal!" over the app for about three seconds, or until a tap or key. The app loads
-behind it, so it never makes anyone wait.
+A short film over the app (see [Welcome animation](#welcome-animation)), until it ends or until a
+click, tap or key. The app loads behind it, so it never makes anyone wait.
 
-| Moment                                            | Greets                               |
-| ------------------------------------------------- | ------------------------------------ |
-| First sign-in after sign-up                       | "Welcome to SampConnect, …" (always) |
-| Sign-in                                           | Yes                                  |
-| Opening the app or its browser tab                | Yes                                  |
-| Desktop: reopening the window after closing it    | Yes                                  |
-| Phone: starting it, or back after 15 minutes away | Yes                                  |
-| Reload, moving between sections, a second tab     | No                                   |
+| Moment                                            | Greets                         |
+| ------------------------------------------------- | ------------------------------ |
+| First sign-in after sign-up                       | The full introduction (always) |
+| Sign-in                                           | Yes                            |
+| Opening the app or its browser tab                | Yes                            |
+| Desktop: reopening the window after closing it    | Yes                            |
+| Phone: starting it, or back after 15 minutes away | Yes                            |
+| Reload, moving between sections, a second tab     | No                             |
 
 It uses the name, the time of day where the person is, a festival greeting on the day ("Merry
 Christmas"), a note while a theme runs up to it ("Christmas is in 2 days"), and a welcome back after
-three days or more away. Settings: Every time (default), Once a day, Off; Animated or Simple.
+three days or more away. Settings: Every time (default), Once a day, Off; Animated or Simple;
+Welcome sound (off by default). "Show me" and "Show the full introduction" play it there.
 
 Features the console can turn off: `personalisation.occasion_themes`, `personalisation.greeting`.
+
+## Welcome animation
+
+The same story on web, desktop and phone. Timing (`WELCOME_TIMELINES`), wording (`welcomePlan`) and
+layout (`welcomeStage`) are in `packages/contracts/src/welcome.ts`, so the platforms can't drift.
+
+1. A point of light draws the official logo, lands as its gold dot and sends out a ring of light.
+2. First time only: "Welcome to SampConnect" and "Connect. Communicate. Collaborate. Celebrate."
+3. The greeting with the person's name and photo.
+4. Nine parts of SampConnect fly out of the logo and connect to it: messages, calls, posts, people,
+   communities, calendar, games, streaks and apps.
+5. First time only: "Your space. Your people. Your SampConnect."
+6. The picture is drawn into the logo and the app opens through it.
+
+| Welcome     | When (the first that fits)                                          | Length |
+| ----------- | ------------------------------------------------------------------- | ------ |
+| First       | First sign-in of this person on this device, and after sign-up      | 8.4 s  |
+| Birthday    | Their own birthday, if they celebrate it in SampConnect             | 5 s    |
+| Occasion    | A festival or special day, on the day                               | 4.8 s  |
+| Achievement | New rank, milestone, level or year on SampConnect in the last week  | 5 s    |
+| Returning   | Any other time; words follow the local time and change every time   | 4.4 s  |
+| Calm        | Reduced motion on the device, or "Simple": one picture, no movement | 2.6 s  |
+
+- **Never in the way:** Skip, a click or any key ends it in 0.3 s. A call that comes in ends it too.
+  Birthday and achievement news is asked for while the logo draws; if it is late, the usual
+  greeting plays.
+- **Achievements** come from streaks and celebrations. One that was shown here is marked as seen, so
+  the app doesn't celebrate it twice, and other full-screen moments wait until the welcome is over.
+- **Sound** (`welcome.mp3`, from `scripts/make-ringtones.mjs --only=welcome`) follows mute, volume and
+  quiet periods.
+- **Performance:** web moves only `transform` and `opacity` in CSS; the phone runs everything from one
+  clock on the UI thread. No new dependency.
+- **Languages:** all sentences are in every language. Names in joined scripts (Arabic, Devanagari…)
+  appear in one piece; right-to-left turns the sentences, not the picture.
+
+Code: `apps/web/components/welcome/`, `apps/web/components/welcome-greeting.tsx`,
+`apps/mobile/src/components/WelcomeShow.tsx`, `WelcomeGreeting.tsx`.
+Tests: `packages/contracts/src/welcome.test.ts`, `apps/web/e2e/welcome.spec.ts`.

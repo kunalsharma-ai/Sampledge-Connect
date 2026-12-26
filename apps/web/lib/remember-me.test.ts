@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { daysAway, greetingDue, requestGreeting } from './remember-me';
+import { daysAway, greetingDue, greetingLikely, requestGreeting } from './remember-me';
 
 function storage(): Storage {
   const m = new Map<string, string>();
@@ -59,6 +59,14 @@ describe('greeting', () => {
       },
     });
     expect(await greetingDue('open')).toBeNull();
+  });
+
+  it('covers the app beforehand only when a greeting may come', async () => {
+    expect(greetingLikely()).toBe(true);
+    await greetingDue('open');
+    expect(greetingLikely()).toBe(false);
+    requestGreeting('login');
+    expect(greetingLikely()).toBe(true);
   });
 
   it('counts the days since the last visit', () => {
