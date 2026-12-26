@@ -18,6 +18,8 @@ import {
   msUntilScheduleSwitch,
   type Appearance,
 } from '@sampledge/contracts';
+import type { ResolvedZone } from '@sampledge/design-tokens';
+import type { ZoneId } from '@sampledge/contracts';
 import {
   customTheme,
   moreContrast,
@@ -39,6 +41,12 @@ export type ThemePreference = ThemeId | 'system' | 'org';
 
 interface ThemeContextValue {
   theme: Theme;
+  /** The app's own theme, also inside a panel with a look of its own (docs/trinity-themes.md). */
+  baseTheme: Theme;
+  /** The panel this is in, when it has a look of its own. */
+  zone: { id: ZoneId; look: ResolvedZone } | null;
+  /** More contrast is on, here or on the phone. */
+  highContrast: boolean;
   preference: ThemePreference;
   setPreference: (p: ThemePreference) => void;
   /** Palette and light/dark/system mode, as the header switcher shows them. */
@@ -242,8 +250,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const reduced =
       prefs.motion === 'reduced' || (prefs.motion !== 'full' && reducedMotion) || false;
     const contrast = prefs.contrast === 'more' || (prefs.contrast !== 'standard' && deviceContrast);
+    const shown = contrast ? moreContrast(theme) : theme;
     return {
-      theme: contrast ? moreContrast(theme) : theme,
+      theme: shown,
+      baseTheme: shown,
+      zone: null,
+      highContrast: contrast,
       preference,
       setPreference,
       appearance,
@@ -296,6 +308,29 @@ export function ThemeOverride({
         ? { ...outer, theme: { ...outer.theme, colors: { ...outer.theme.colors, ...colors } } }
         : outer,
     [outer, colors],
+  );
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+/** Everything inside takes a panel's theme; null goes back to the app's own. */
+export function ZoneOverride({
+  zone,
+  theme,
+  children,
+}: {
+  zone: ThemeContextValue['zone'];
+  theme: Theme | null;
+  children: ReactNode;
+}) {
+  const outer = useTheme();
+  const value = useMemo(
+    () =>
+      zone && theme
+        ? { ...outer, theme, zone }
+        : outer.zone
+          ? { ...outer, theme: outer.baseTheme, zone: null }
+          : outer,
+    [outer, zone, theme],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

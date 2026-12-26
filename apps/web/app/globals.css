@@ -6,6 +6,7 @@
 @import '@fontsource-variable/plus-jakarta-sans';
 @import './sections.css';
 @import './landing.css';
+@import './zones.css';
 
 @source '../node_modules/@sampledge/ui/dist';
 

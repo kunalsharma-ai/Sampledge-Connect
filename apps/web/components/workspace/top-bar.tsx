@@ -300,6 +300,23 @@ function ThemeSwitcher() {
         </div>
         <button
           type="button"
+          data-testid="open-trinity"
+          onClick={() => {
+            setOpen(false);
+            openAppearanceStudio({ section: 'zones' });
+          }}
+          className="mt-3 flex w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-meta text-text transition-colors hover:border-accent hover:bg-accent-soft"
+        >
+          <span>
+            <span className="block font-medium">Trinity Theme Studio</span>
+            <span className="block text-text-subtle">
+              A different look for the left, middle and right panel
+            </span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-text-subtle" aria-hidden />
+        </button>
+        <button
+          type="button"
           data-testid="more-appearance"
           onClick={() => {
             setOpen(false);

@@ -23,7 +23,7 @@ import {
   type FeatureHelpEntry,
   type FeatureHelpId,
 } from '@sampledge/contracts';
-import { Tooltip, cn } from '@sampledge/ui';
+import { Tooltip, cn, useZoneSurface } from '@sampledge/ui';
 import { useOnScreenEvent } from '@/lib/account-events';
 
 /**
@@ -52,6 +52,7 @@ export function FeatureHelp({
   /** Inside a modal dialog, open the full guide on top instead of a popover. */
   inDialog?: boolean;
 }) {
+  const zone = useZoneSurface();
   const [open, setOpen] = React.useState(false);
   const [current, setCurrent] = React.useState<string>(id);
   const [pos, setPos] = React.useState<React.CSSProperties>({});
@@ -120,7 +121,8 @@ export function FeatureHelp({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
           data-testid="feature-help"
-          style={pos}
+          {...zone}
+          style={{ ...zone.style, ...pos }}
           onOpenAutoFocus={(e) => e.preventDefault()}
           className="fixed z-[80] flex flex-col overflow-hidden rounded-2xl border border-[#F5B83D]/40 bg-surface shadow-2xl shadow-black/30 outline-none data-[state=open]:animate-[sc-dialog-in_var(--sc-duration-base)_var(--sc-ease-emphasized)]"
         >

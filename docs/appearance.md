@@ -37,6 +37,11 @@ Mode is light, dark or system (follows the device and switches live). The organi
 theme shows as an extra "brand" palette; when an owner enforces it, the switcher is locked.
 All themes pass the WCAG AA checks in `themes.test.ts`.
 
+## A look for each panel
+
+The side menu, the lists and the open page can each have their own theme: see
+[trinity-themes.md](trinity-themes.md).
+
 ## Appearance & Personalisation settings
 
 Settings → Appearance & Personalisation (web studio; phone More → Appearance & Personalisation):

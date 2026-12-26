@@ -181,6 +181,7 @@ import { FilesController, FilesService } from './files/files.controller.js';
 import { FileSharingController, FileSharingService } from './files/file-sharing.service.js';
 import { AnalyticsController, AnalyticsService } from './analytics/analytics.controller.js';
 import { ChatThemesController, ChatThemesService } from './chat-themes/chat-themes.controller.js';
+import { ZoneThemesController, ZoneThemesService } from './zone-themes/zone-themes.controller.js';
 import { ChatSettingsService } from './messages/chat-settings.service.js';
 import { GroupsService } from './conversations/groups.service.js';
 import { GamesController } from './games/games.controller.js';
@@ -514,6 +515,7 @@ export class AppModule {
         FileSharingController,
         AnalyticsController,
         ChatThemesController,
+        ZoneThemesController,
         GreetingsController,
         GifsController,
         GamesController,
@@ -707,6 +709,7 @@ export class AppModule {
         FileSharingService,
         AnalyticsService,
         ChatThemesService,
+        ZoneThemesService,
         ChatSettingsService,
         GroupsService,
         GamesService,

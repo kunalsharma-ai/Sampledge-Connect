@@ -1,0 +1,201 @@
+/*
+ * Theme zones (docs/trinity-themes.md). A [data-zone] element carries a full set of colour tokens
+ * inline (`resolveZone`), so everything inside already follows it; this file paints the panel and
+ * gives its parts (header, menus, chosen and hovered rows) their own colours. Every rule is scoped
+ * to a zone: nothing here applies while the app uses its own theme.
+ */
+[data-zone] {
+  color: var(--sc-color-text);
+  background-color: var(--zone-bg);
+  background-image: var(--zone-bg-image);
+  background-size: var(--zone-bg-size);
+  border-color: var(--zone-divider);
+  transition: background-color var(--sc-duration-base) var(--sc-ease-standard);
+}
+[data-zone-surface] {
+  color: var(--sc-color-text);
+}
+
+/* ---------- Parts ---------- */
+/* The panel's own title row. Cards and dialogs inside keep theirs. */
+[data-zone] :is(.sc-screen-header, header.border-b:not([class*='border-white'])) {
+  --sc-color-text: var(--zone-header-text);
+  --sc-color-text-muted: var(--zone-header-muted);
+  --sc-color-text-subtle: var(--zone-header-muted);
+  --sc-color-accent: var(--zone-header-accent);
+  color: var(--sc-color-text);
+  background-color: var(--zone-header);
+  background-image: none;
+  border-color: var(--zone-divider);
+}
+/* A side panel inside a zone (details, thread, a second menu). */
+[data-zone='main'] .sc-zone-sidebar,
+[data-zone='main']
+  aside:is(.border-l, .border-s, [class*=':border-l'], [class*=':border-s']):not(
+    [class*='border-white']
+  ) {
+  --sc-color-text: var(--zone-sidebar-text);
+  --sc-color-text-muted: var(--zone-sidebar-muted);
+  --sc-color-text-subtle: var(--zone-sidebar-muted);
+  --sc-color-accent: var(--zone-sidebar-accent);
+  color: var(--sc-color-text);
+  background-color: var(--sc-color-bg);
+  background-image: linear-gradient(var(--zone-sidebar), var(--zone-sidebar));
+  border-color: var(--zone-divider);
+}
+/* The scrolling menu in a panel, and tab rows. */
+[data-zone] .sc-zone-navigation {
+  --sc-color-text: var(--zone-navigation-text);
+  --sc-color-text-muted: var(--zone-navigation-muted);
+  --sc-color-text-subtle: var(--zone-navigation-muted);
+  --sc-color-accent: var(--zone-navigation-accent);
+  color: var(--sc-color-text);
+  background-color: var(--zone-navigation);
+  border-color: var(--zone-divider);
+}
+
+/* ---------- Chosen and hovered rows ---------- */
+[data-zone]
+  .hover\:bg-surface-raised:hover:not([data-active], [aria-current], [aria-selected='true']) {
+  --sc-color-text: var(--zone-hover-text);
+  --sc-color-text-muted: var(--zone-hover-muted);
+  --sc-color-text-subtle: var(--zone-hover-muted);
+  background-color: var(--zone-hover);
+}
+/* A menu entry: the open section. */
+[data-zone] .sc-nav-item[data-active],
+[data-zone='list'] [aria-current='page'] {
+  --sc-color-text: var(--zone-active-text);
+  --sc-color-text-muted: var(--zone-active-muted);
+  --sc-color-text-subtle: var(--zone-active-muted);
+  --sc-color-accent: var(--zone-active-accent);
+  color: var(--sc-color-text);
+  background: var(--zone-active);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zone-active-accent) 45%, transparent);
+}
+[data-zone] .sc-nav-item[data-active] .sc-nav-label {
+  color: var(--zone-active-text);
+}
+[data-zone] .sc-nav-bar {
+  background: var(--zone-active-accent);
+  box-shadow: none;
+}
+/* A row in a list: the open chat or item. */
+[data-zone='list'] :is([aria-current='true'], [data-zone-selected]) {
+  --sc-color-text: var(--zone-selected-text);
+  --sc-color-text-muted: var(--zone-selected-muted);
+  --sc-color-text-subtle: var(--zone-selected-muted);
+  --sc-color-accent: var(--zone-selected-accent);
+  color: var(--sc-color-text);
+  background: var(--zone-selected) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zone-selected-accent) 45%, transparent);
+}
+
+/* The chat list draws its open row as a sliding pill; the row's own colour takes over. */
+[data-zone='list'] .sc-active-pill {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* ---------- Fields and icons ---------- */
+[data-zone] .border:is(label, div):has(> :is(input, textarea).bg-transparent),
+[data-zone] :is(input, textarea, select):is(.bg-surface, .bg-surface-sunken) {
+  background-color: var(--sc-color-input);
+  border-color: var(--sc-color-input-border);
+}
+[data-zone-icons] :is(.text-text-muted, .text-text-subtle) > svg {
+  color: var(--sc-zone-icon);
+}
+/* Section titles are drawn in a gradient made for the app's own surfaces. */
+[data-zone] .sc-section-title {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  color: inherit;
+}
+/* The section wash and moving motif would tint the panel's own colours. */
+[data-zone] .sc-ambient,
+[data-zone] .sc-ambient-art {
+  display: none;
+}
+
+/* ---------- Moving gradient ---------- */
+/*
+ * One soft layer twice the panel's size drifts behind the content. Only `transform` moves, in small
+ * steps (about eight a second), so the browser never repaints the panel; blurred glass above it is
+ * switched off because it would be redrawn on each step. Browsers pause it in a hidden tab.
+ */
+[data-zone][data-zone-style='animated'] {
+  isolation: isolate;
+}
+[data-zone][data-zone-style='animated']:not(.fixed, .absolute, .sticky) {
+  position: relative;
+}
+.sc-zone-motion {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+.sc-zone-motion::before {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  background-image: var(--zone-motion);
+  animation: sc-zone-drift 40s steps(320) infinite alternate;
+}
+[data-zone][data-zone-style='animated'] [class*='backdrop-blur'],
+[data-zone][data-zone-style='animated'][class*='backdrop-blur'] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@keyframes sc-zone-drift {
+  from {
+    transform: translate3d(-12%, -10%, 0) rotate(0deg);
+  }
+  to {
+    transform: translate3d(12%, 10%, 0) rotate(40deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-zone-motion::before {
+    animation: none;
+  }
+}
+html[data-motion='reduced'] .sc-zone-motion::before,
+html[data-effects='off'] .sc-zone-motion::before {
+  animation: none;
+}
+
+/* ---------- The studio's colour sliders ---------- */
+.sc-zone-range {
+  appearance: none;
+  height: 14px;
+  width: 100%;
+  cursor: pointer;
+  border: 1px solid var(--sc-color-border);
+  border-radius: 999px;
+  background-color: var(--sc-color-surface);
+}
+.sc-zone-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.45),
+    inset 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+.sc-zone-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}

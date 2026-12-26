@@ -42,6 +42,10 @@ export type AppearancePrefs = Omit<AppearanceChoice, 'palette' | 'mode'>;
 interface ThemeContextValue {
   themeId: ThemeId;
   theme: Theme;
+  /** The app's own theme, also inside a zone with a look of its own. */
+  baseTheme: Theme;
+  /** Higher contrast is on (chosen, or asked for by the device). */
+  highContrast: boolean;
   setTheme: (id: ThemeId) => void;
   /** Palette and light/dark/system mode, as the header switcher shows them. */
   appearance: AppearanceChoice;
@@ -63,6 +67,22 @@ export function useTheme(): ThemeContextValue {
   const ctx = React.useContext(ThemeContext);
   if (!ctx) throw new Error('useTheme must be used inside <ThemeProvider>');
   return ctx;
+}
+
+/** Another theme for everything inside (a zone). null keeps the one around it. */
+export function ThemeScope({
+  theme,
+  children,
+}: {
+  theme: Theme | null;
+  children: React.ReactNode;
+}) {
+  const outer = useTheme();
+  const value = React.useMemo(
+    () => (theme ? { ...outer, theme } : { ...outer, theme: outer.baseTheme }),
+    [outer, theme],
+  );
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 function isThemeId(v: unknown): v is ThemeId {
@@ -356,6 +376,8 @@ export function ThemeProvider({
     () => ({
       themeId,
       theme,
+      baseTheme: theme,
+      highContrast: contrast,
       setTheme,
       appearance,
       setAppearance,
@@ -363,7 +385,7 @@ export function ThemeProvider({
       brand,
       setBrand,
     }),
-    [themeId, theme, setTheme, appearance, setAppearance, brand, setBrand],
+    [themeId, theme, contrast, setTheme, appearance, setAppearance, brand, setBrand],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

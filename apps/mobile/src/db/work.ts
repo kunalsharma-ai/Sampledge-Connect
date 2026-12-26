@@ -4,6 +4,8 @@ import {
   applyApprovalDecision,
   chatThemeChangeRequest,
   type ChatThemeChange,
+  type ZoneThemeChange,
+  zoneThemeChangeRequest,
   uuidv7,
   type ShareChannel,
   type UpdateCardSettings,
@@ -157,6 +159,8 @@ export type ActionInput =
   | { kind: 'theme.set'; themeId: ChatThemeId | null }
   /** One change to your chat themes (all chats, one chat, My themes, favourites), in order. */
   | { kind: 'chatTheme.change'; change: ChatThemeChange }
+  /** One change to your saved panel themes, favourites or recent ones (docs/trinity-themes.md). */
+  | { kind: 'zoneTheme.change'; change: ZoneThemeChange }
   /** App palette and light/dark mode (the latest wins). */
   | { kind: 'appearance.set'; appearance: Appearance }
   /** App language (the latest wins; null follows the device). */
@@ -467,6 +471,8 @@ const targetOf = (a: ActionInput): string => {
     case 'theme.set':
     case 'chatTheme.change':
       return 'my-chat-theme';
+    case 'zoneTheme.change':
+      return 'my-zone-theme';
     case 'appearance.set':
       return 'appearance:me';
     case 'language.set':
@@ -523,6 +529,7 @@ const kindOfCache = (k: ActionKind): CacheKind =>
   k === 'hours.set' ||
   k === 'theme.set' ||
   k === 'chatTheme.change' ||
+  k === 'zoneTheme.change' ||
   k === 'appearance.set' ||
   k === 'language.set' ||
   k.startsWith('callbg.')
@@ -920,6 +927,25 @@ export class WorkStore {
           });
           await drop(gone.map((a) => a.id));
           await insert(input);
+          break;
+        }
+        case 'zoneTheme.change': {
+          // The latest change to the same theme replaces the one still waiting; favourites,
+          // recent ones and saved colours are merged.
+          const key = zoneThemeChangeRequest(input.change).key;
+          const prior = waiting.filter(
+            (a) =>
+              a.state === 'pending' &&
+              a.input.kind === 'zoneTheme.change' &&
+              zoneThemeChangeRequest(a.input.change).key === key,
+          );
+          let change = input.change;
+          if (change.op === 'marks')
+            for (const a of [...prior].reverse())
+              if (a.input.kind === 'zoneTheme.change' && a.input.change.op === 'marks')
+                change = { ...a.input.change, ...change };
+          await drop(prior.map((a) => a.id));
+          await insert({ kind: 'zoneTheme.change', change });
           break;
         }
         case 'minutes.update': {
@@ -1582,6 +1608,16 @@ export class WorkStore {
           ? [{ op: 'all', themeId: a.input.themeId }]
           : [],
     );
+  }
+
+  /** Changes to saved panel themes made on this device and not on the server yet, in order. */
+  async pendingZoneThemeChanges(): Promise<ZoneThemeChange[]> {
+    const rows = await this.db.all<ActionRow>(
+      `SELECT * FROM actions WHERE target = 'my-zone-theme' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+    );
+    return rows
+      .map(toAction)
+      .flatMap((a) => (a.input.kind === 'zoneTheme.change' ? [a.input.change] : []));
   }
 
   /** A chat theme picked on this device and not on the server yet (undefined: none). */

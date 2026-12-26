@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { ListOrdered, Search } from 'lucide-react';
-import { Button, Card, cn } from '@sampledge/ui';
+import { Button, Card, cn, ZonePanel } from '@sampledge/ui';
 import { MENU_ORDER_FEATURE, featureUsable } from '@sampledge/contracts';
 import { openArrangeMenu } from '@/lib/menu-order';
 import { useT } from '@sampledge/i18n/react';
@@ -77,7 +77,9 @@ export function SettingsFrame({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row" data-testid="settings-area">
       {/* Wide screens: grouped side list */}
-      <nav
+      <ZonePanel
+        as="nav"
+        zone="list"
         aria-label={t('Settings')}
         className="hidden w-[272px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-surface-glass p-3 backdrop-blur-xl lg:flex"
       >
@@ -143,9 +145,11 @@ export function SettingsFrame({
         {!shown.length ? (
           <p className="px-2 text-meta text-text-subtle">{t('No setting matches that.')}</p>
         ) : null}
-      </nav>
+      </ZonePanel>
       {/* Narrow screens: one scrolling row of chips */}
-      <div
+      <ZonePanel
+        as="div"
+        zone="list"
         role="tablist"
         aria-label={t('Settings')}
         className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-surface-glass px-3 py-2 backdrop-blur-xl scroll-fade-x scrollbar-none lg:hidden"
@@ -178,7 +182,7 @@ export function SettingsFrame({
             );
           }),
         ])}
-      </div>
+      </ZonePanel>
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
     </div>
   );

@@ -41,6 +41,10 @@ import { ROUTE_HELP } from '../lib/featureHelpRoutes';
 import { AppProvider, useApp } from '../state/AppProvider';
 import { fonts } from '../theme/themes';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
+import { placeOfRoute, zonePlace } from '../lib/zones';
+import { useMenuSide } from '../state/menuSide';
+import { useZoneLookAt } from '../state/useZoneThemes';
+import { zoneNavigatorLayout, zoneStackLayout } from '../ui/zone';
 import { AppLockProvider } from '../ui/AppLock';
 import { ProfilePreviewProvider } from '../components/ProfilePreviewSheet';
 import { BootSplash } from '../ui/BootSplash';
@@ -69,6 +73,13 @@ function RootStack() {
   const ready = booted.current;
   const space = useSectionSpace();
   const sectionsOn = appearance.sectionColors !== false;
+  // Each screen's header takes its panel's look (docs/trinity-themes.md).
+  const zoneAt = useZoneLookAt();
+  const side = useMenuSide();
+  const themeOf = (route: string) => {
+    const place = placeOfRoute(route);
+    return (place && zoneAt(place.zone, zonePlace(place.module, side))?.theme) || null;
+  };
   const headerTint = (section: SectionKey | null) =>
     section && sectionsOn
       ? sectionColors(section, space, {
@@ -96,6 +107,8 @@ function RootStack() {
         <LanguageSync />
         <ProfilePreviewProvider>
           <Stack
+            layout={zoneNavigatorLayout}
+            screenLayout={zoneStackLayout}
             screenOptions={({ route }) => ({
               // Screens with a feature guide show the gold help mark beside their title.
               ...(ROUTE_HELP[route.name]
@@ -119,10 +132,14 @@ function RootStack() {
                   }
                 : null),
               headerShadowVisible: false,
-              headerStyle: { backgroundColor: theme.colors.background },
-              headerTintColor: headerTint(routeSection(route.name)),
-              headerTitleStyle: { fontFamily: fonts.semibold, color: theme.colors.text },
-              contentStyle: { backgroundColor: theme.colors.background },
+              headerStyle: { backgroundColor: (themeOf(route.name) ?? theme).colors.background },
+              headerTintColor:
+                themeOf(route.name)?.colors.accent ?? headerTint(routeSection(route.name)),
+              headerTitleStyle: {
+                fontFamily: fonts.semibold,
+                color: (themeOf(route.name) ?? theme).colors.text,
+              },
+              contentStyle: { backgroundColor: (themeOf(route.name) ?? theme).colors.background },
               animation: motion.base ? 'default' : 'none',
               headerBackButtonDisplayMode: 'minimal',
             })}
@@ -144,6 +161,7 @@ function RootStack() {
                 name="settings/appearance"
                 options={{ title: 'Appearance & Personalisation' }}
               />
+              <Stack.Screen name="settings/trinity" options={{ title: 'Trinity Theme Studio' }} />
               <Stack.Screen name="settings/app-icon" options={{ title: 'App icon' }} />
               <Stack.Screen name="settings/language" options={{ title: t('Language') }} />
               <Stack.Screen name="settings/translation" options={{ title: 'Translation' }} />

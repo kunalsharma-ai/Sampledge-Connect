@@ -72,6 +72,8 @@ import {
   UnreadCounter,
   cn,
   useToast,
+  ZonePanel,
+  useZoneSurface,
 } from '@sampledge/ui';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAuth } from '@/lib/auth';
@@ -451,7 +453,9 @@ export function ConversationList({
   };
 
   return (
-    <aside
+    <ZonePanel
+      as="aside"
+      zone="list"
       aria-label="Conversations"
       data-app-sidebar
       className="flex h-full w-full flex-col border-r border-border bg-surface/60 backdrop-blur-xl"
@@ -915,7 +919,7 @@ export function ConversationList({
           setNaming(null);
         }}
       />
-    </aside>
+    </ZonePanel>
   );
 }
 
@@ -1073,6 +1077,7 @@ function Row({
   /** Clear chat or Delete chat, for me only: opens the confirmation. */
   onRemove: (kind: 'clear-chat' | 'delete-chat') => void;
 }) {
+  const zone = useZoneSurface();
   const [menu, setMenu] = React.useState(false);
   const [dropOver, setDropOver] = React.useState(false);
   const ref = React.useRef<HTMLLIElement>(null);
@@ -1391,7 +1396,9 @@ function Row({
               ref={menuRef}
               role="menu"
               data-testid="row-menu"
+              {...zone}
               style={{
+                ...zone.style,
                 top: pos?.top ?? -9999,
                 left: pos?.left ?? -9999,
                 visibility: pos ? 'visible' : 'hidden',

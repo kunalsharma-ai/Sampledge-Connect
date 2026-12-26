@@ -3,6 +3,7 @@ import { HomePrefsSchema } from './home.js';
 import { ChatDisplaySchema } from './chat-display.js';
 import { MenuOrderSchema } from './menu-order.js';
 import { StickerPrefsSchema } from './stickers.js';
+import { TrinitySchema } from './trinity.js';
 import { LaunchGreetingPrefsSchema, SeasonPrefsSchema } from './seasons.js';
 
 /**
@@ -129,6 +130,8 @@ export const AppearanceSchema = z
     season: SeasonPrefsSchema.nullable().optional(),
     /** The greeting when SampConnect opens (docs/occasion-themes.md). */
     launchGreeting: LaunchGreetingPrefsSchema.nullable().optional(),
+    /** Your own look for each panel (Trinity Theme Studio, see trinity.ts). */
+    trinity: TrinitySchema.nullable().optional(),
   })
   .strict();
 export type Appearance = z.infer<typeof AppearanceSchema>;

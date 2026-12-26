@@ -78,6 +78,10 @@ import {
   type WorkingHours,
   applyChatThemeChange,
   chatThemeImagePath,
+  EMPTY_ZONE_THEME_STATE,
+  applyZoneThemeChange,
+  type ZoneThemeChange,
+  type ZoneThemeState,
   resolveChatThemeChoice,
   type ChatThemeChange,
   type ChatThemeChoice,
@@ -319,6 +323,7 @@ export interface EngineState {
 const HOURS_KEY = 'workingHours';
 /** Settings key for the server's copy of your chat theme and the organization's rules. */
 const THEME_KEY = 'chatTheme';
+const ZONE_THEMES_KEY = 'zoneThemes';
 /** Settings key for the server's copy of your app palette and light/dark mode. */
 const APPEARANCE_KEY = 'appearance';
 const LANGUAGE_KEY = 'language';
@@ -454,6 +459,8 @@ export class ConnectEngine {
     workingHours: MyWorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
     chatTheme: ChatThemeState;
+    /** Saved panel themes, or the organization's, changed (docs/trinity-themes.md). */
+    zoneThemes: ZoneThemeState;
     /** Your app palette or light/dark mode changed here or on another device. */
     appearance: Appearance | null;
     /**
@@ -682,6 +689,10 @@ export class ConnectEngine {
         this.realtime.events.on(
           'chatTheme',
           () => void this.refreshChatTheme().catch(() => undefined),
+        ),
+        this.realtime.events.on(
+          'zoneThemes',
+          () => void this.refreshZoneThemes().catch(() => undefined),
         ),
         this.realtime.events.on('appearance', (e) => void this.receiveAppearance(e.appearance)),
         this.realtime.events.on('notificationPrefs', (e) => {
@@ -1147,6 +1158,7 @@ export class ConnectEngine {
   /** An admin changed an organization setting on another device: pick it up here. */
   private async receiveTenant(area: TenantArea): Promise<void> {
     if (area === 'chat_themes') void this.refreshChatTheme().catch(() => undefined);
+    if (area === 'zone_themes') void this.refreshZoneThemes().catch(() => undefined);
     if (area === 'messages') void this.refreshMessageEditing().catch(() => undefined);
     if (area === 'greetings') void this.refreshGreetingPolicy().catch(() => undefined);
     if (area === 'files') void this.refreshFileSharing().catch(() => undefined);
@@ -2532,6 +2544,12 @@ export class ConnectEngine {
           JSON.stringify(await this.api.changeChatTheme(i.change)),
         );
         break;
+      case 'zoneTheme.change':
+        await this.store.setSetting(
+          ZONE_THEMES_KEY,
+          JSON.stringify(await this.api.changeZoneThemes(i.change)),
+        );
+        break;
       case 'transcript.update':
         await this.saveTranscript(
           await this.api.updateTranscript(
@@ -2820,6 +2838,7 @@ export class ConnectEngine {
     if (i.kind === 'search.recent') void this.emitRecent();
     if (i.kind === 'gifs.change') void this.gifPrefs().then((p) => this.events.emit('gifPrefs', p));
     if (i.kind === 'theme.set' || i.kind === 'chatTheme.change') void this.emitChatTheme();
+    if (i.kind === 'zoneTheme.change') void this.emitZoneThemes();
     if (i.kind === 'appearance.set') void this.emitAppearance();
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
     if (i.kind === 'callsounds.set')
@@ -2859,6 +2878,7 @@ export class ConnectEngine {
   refreshWork(): Promise<void> {
     if (!this.online) return Promise.resolve();
     void this.refreshAppearance().catch(() => undefined);
+    void this.refreshZoneThemes().catch(() => undefined);
     void this.refreshLanguage().catch(() => undefined);
     if (this.inNetwork)
       // Saved messages, chat themes and the delete rules exist in the network too; the rest is
@@ -4804,6 +4824,35 @@ export class ConnectEngine {
       );
     } else await this.queue({ kind: 'chatTheme.change', change });
     await this.emitChatTheme();
+  }
+
+  /** Trinity Theme Studio's library on this phone, with your unsent changes over it. */
+  async getZoneThemes(): Promise<ZoneThemeState> {
+    const raw = await this.store.getSetting(ZONE_THEMES_KEY);
+    const saved = raw ? (JSON.parse(raw) as Partial<ZoneThemeState>) : null;
+    const pending = await this.store.work.pendingZoneThemeChanges();
+    return pending.reduce(applyZoneThemeChange, { ...EMPTY_ZONE_THEME_STATE, ...saved });
+  }
+
+  /** Saves or deletes one of your panel themes, or changes favourites. Works offline. */
+  async changeZoneThemes(change: ZoneThemeChange): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.store.setSetting(
+        ZONE_THEMES_KEY,
+        JSON.stringify(applyZoneThemeChange(await this.getZoneThemes(), change)),
+      );
+    else await this.queue({ kind: 'zoneTheme.change', change });
+    await this.emitZoneThemes();
+  }
+
+  private async refreshZoneThemes(): Promise<void> {
+    const s = await this.api.getZoneThemes();
+    await this.store.setSetting(ZONE_THEMES_KEY, JSON.stringify(s));
+    await this.emitZoneThemes();
+  }
+
+  private async emitZoneThemes(): Promise<void> {
+    this.events.emit('zoneThemes', await this.getZoneThemes());
   }
 
   /** Uploads a prepared picture for one of your own themes (needs a connection). */

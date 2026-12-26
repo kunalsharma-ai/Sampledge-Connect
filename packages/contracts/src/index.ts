@@ -205,3 +205,4 @@ export * from './world-clock.js';
 export * from './vault.js';
 export * from './partner.js';
 export * from './plan-expiry.js';
+export * from './trinity.js';

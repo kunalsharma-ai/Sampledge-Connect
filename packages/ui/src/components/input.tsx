@@ -2,7 +2,7 @@ import * as React from 'react';
 import { cn } from '../cn.js';
 
 const fieldBase =
-  'w-full rounded-md border border-border bg-surface-sunken px-3 text-body text-text placeholder:text-text-subtle ' +
+  'w-full rounded-md border border-input-border bg-input px-3 text-body text-text placeholder:text-text-subtle ' +
   'transition-[border-color,box-shadow] duration-[var(--sc-duration-fast)] ' +
   'hover:border-border-strong focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-ring ' +
   'disabled:opacity-50 aria-[invalid=true]:border-danger';

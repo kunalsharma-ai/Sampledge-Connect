@@ -214,6 +214,7 @@ export const ROUTE_RULES: RouteRule[] = [
   P('POST', '/v1/calls/:callId/minutes', 'ai.meeting_notes'),
   // Personalisation
   P('PUT', '/v1/me/appearance', appearanceFeature, appearanceChoice),
+  P('PUT', '/v1/me/zone-themes/:id', 'personalisation.theme_studio'),
   P('PUT', '/v1/me/chat-theme', 'personalisation.chat_themes'),
   P('PUT', '/v1/me/chat-theme/chats/:conversationId', 'personalisation.chat_themes'),
   P('PUT', '/v1/me/chat-themes/:id', 'personalisation.custom_chat_themes'),

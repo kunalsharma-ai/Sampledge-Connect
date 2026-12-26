@@ -4,6 +4,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import { X } from 'lucide-react';
 import { cn } from '../cn.js';
+import { useZoneSurface } from '../zone.js';
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -28,6 +29,7 @@ export function DialogContent({
   /** Classes for the wrapper around children (e.g. a flex column for a scrolling body). */
   bodyClassName?: string;
 }) {
+  const zone = useZoneSurface();
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-[50] bg-black/50 backdrop-blur-sm data-[state=open]:animate-[sc-fade-in_var(--sc-duration-base)_var(--sc-ease-standard)] data-[state=closed]:animate-[sc-fade-out_var(--sc-duration-fast)_var(--sc-ease-exit)]" />
@@ -38,6 +40,8 @@ export function DialogContent({
           className,
         )}
         {...props}
+        {...zone}
+        style={{ ...zone.style, ...props.style }}
       >
         <DialogPrimitive.Title className={cn('pe-10 text-h2 text-text', titleClassName)}>
           {title}
@@ -72,11 +76,13 @@ export function Tooltip({
   children: React.ReactNode;
   side?: 'top' | 'right' | 'bottom' | 'left';
 }) {
+  const zone = useZoneSurface();
   return (
     <TooltipPrimitive.Root delayDuration={250}>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
+          {...zone}
           side={side}
           sideOffset={8}
           className="z-[90] rounded-sm border border-border bg-surface-raised px-2 py-1 text-meta text-text shadow-md data-[state=delayed-open]:animate-[sc-fade-in_var(--sc-duration-fast)_var(--sc-ease-standard)]"

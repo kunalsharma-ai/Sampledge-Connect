@@ -7,6 +7,19 @@ Decisions: no new figures or API; meetings left the Connect Calls section (work 
 worked out in contracts for both apps.
 Pending: check on real phones.
 
+# Progress: Trinity Theme Studio (branch claude/project-thread-emn26f)
+
+Done: a look of its own for the menu, the lists and the open page, on web, installed desktop app and
+phone, in Work, Connect and Business; 30 themes, 36 three-panel combinations, a designer with live
+preview, places (whole app, side, layout, section), My Themes, organization themes and rules.
+Docs: trinity-themes.md.
+Tests: design-tokens zones, contracts trinity, api zone-themes, web/e2e/trinity-themes.spec.ts,
+mobile lib/zones and sync/actions.
+Decisions: part of the existing appearance (no migration, off until chosen); contrast is corrected
+automatically; the right panel also draws chats unless a chat has its own theme; on the phone each
+screen takes the look of the panel it is on a computer, and moving backgrounds stand still.
+Pending: check on real phones and the installed desktop app.
+
 # Progress: Switch layout and switch sounds (branch claude/project-thread-kljzon)
 
 Done: Work, Connect and Business share the switch equally on web and phone, so the highlight never

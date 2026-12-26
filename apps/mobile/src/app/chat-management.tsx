@@ -258,7 +258,7 @@ export default function ChatManagementScreen() {
                   : { borderColor: c.border },
               ]}
             >
-              <Text variant="meta" style={{ color: filter === f.id ? '#FFFFFF' : c.textMuted }}>
+              <Text variant="meta" style={{ color: filter === f.id ? c.onAccent : c.textMuted }}>
                 {f.label} {f.count}
               </Text>
             </Pressable>

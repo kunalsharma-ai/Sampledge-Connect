@@ -103,6 +103,17 @@ export default function AppearanceScreen() {
         </Text>
         <View style={{ gap: space.sm }}>
           <EntryRow
+            title="Trinity Theme Studio"
+            detail="A look of its own for the menu, your lists and the open chat or page"
+            onPress={() => router.push('/settings/trinity' as Href)}
+            testID="open-trinity"
+            left={
+              <View style={[styles.entryThumb, { backgroundColor: c.surfaceSunken }]}>
+                <Ionicons name="color-palette-outline" size={20} color={c.accent} />
+              </View>
+            }
+          />
+          <EntryRow
             title="Chat themes"
             detail="Library, colours, gradients, emoji, your pictures, per-chat themes"
             onPress={() => router.push('/settings/chat-theme')}

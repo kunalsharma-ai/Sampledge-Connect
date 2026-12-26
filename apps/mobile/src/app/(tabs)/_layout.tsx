@@ -8,6 +8,7 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useConversations, useNotifications } from '../../state/hooks';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { CreateSheet } from '../../ui/CreateSheet';
+import { zoneTabLayout } from '../../ui/zone';
 import { TabBar } from '../../ui/TabBar';
 import { useT } from '@sampledge/i18n/react';
 import { useMissedCalls } from '../../state/useCallLog';
@@ -64,7 +65,11 @@ export default function TabsLayout() {
   return (
     <View style={{ flex: 1 }}>
       <WithSystemNotices>
-        <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
+        <Tabs
+          tabBar={(props) => <TabBar {...props} />}
+          screenOptions={{ headerShown: false }}
+          screenLayout={zoneTabLayout}
+        >
           <Tabs.Screen name="index" options={{ title: 'MySpace' }} />
           <Tabs.Screen
             name="messages"

@@ -22,6 +22,7 @@ import {
   StateView,
   cn,
   useToast,
+  ZonePanel,
 } from '@sampledge/ui';
 import { useTenantChange, type DirectoryEntry } from '@/lib/engine';
 import { useInboxData, useInboxDetail } from '@/lib/inbox';
@@ -230,7 +231,9 @@ export function ClientInboxScreen({
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
-          <section
+          <ZonePanel
+            as="section"
+            zone="list"
             className={cn(
               'flex w-full shrink-0 flex-col border-r border-border lg:w-[360px]',
               activeId ? 'hidden lg:flex' : 'flex',
@@ -328,7 +331,7 @@ export function ClientInboxScreen({
                 reconnect.
               </p>
             ) : null}
-          </section>
+          </ZonePanel>
 
           {activeId && detail ? (
             <>

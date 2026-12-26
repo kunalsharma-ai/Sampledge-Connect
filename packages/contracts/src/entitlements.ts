@@ -1008,6 +1008,13 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     choice: 'palettes',
   }),
   f({
+    key: 'personalisation.theme_studio',
+    label: 'Trinity Theme Studio',
+    category: 'personalisation',
+    description: 'A theme for each panel, own colours and backgrounds, saved combinations',
+    audiences: BOTH,
+  }),
+  f({
     key: 'creative.studio',
     label: 'Text & Status Studio',
     category: 'personalisation',

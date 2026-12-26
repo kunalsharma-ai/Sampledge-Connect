@@ -48,6 +48,7 @@ import { MessageEditingAdmin } from './message-editing-admin';
 import type { ModuleId } from './modules';
 import { NetworkPolicyTab } from '../network/admin-policy';
 import { GreetingsAdmin } from './greetings';
+import { ZoneThemesAdmin } from './appearance/trinity/admin';
 import { GifsAdmin } from './gifs-admin';
 import { SessionPolicyAdmin } from './session-policy-admin';
 import { CelebrationsAdmin } from '../celebrations/celebrations-admin';
@@ -68,6 +69,7 @@ import type {
 import { DeletedConversationsDialog } from './deleted-conversations';
 
 type Tab =
+  | 'themes'
   | 'overview'
   | 'storage'
   | 'knowledge'
@@ -167,6 +169,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
     { id: 'audit', label: 'Audit log', needs: ['audit.read'] },
     { id: 'deleted', label: 'Deleted items', needs: ['audit.read'] },
     { id: 'network', label: 'SampConnect Network', needs: ['members.manage'] },
+    { id: 'themes', label: 'Panel themes', needs: ['themes.manage'] },
     { id: 'greetings', label: 'Greeting cards', needs: ['themes.manage'] },
     { id: 'gifs', label: 'GIFs', needs: ['themes.manage'] },
     { id: 'celebrations', label: 'Celebrations', needs: ['themes.manage', 'members.manage'] },
@@ -225,6 +228,10 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
             <CallBackgroundsAdmin />
           ) : tab === 'network' ? (
             <NetworkPolicyTab />
+          ) : tab === 'themes' ? (
+            <div className="max-w-3xl">
+              <ZoneThemesAdmin />
+            </div>
           ) : tab === 'greetings' ? (
             <GreetingsAdmin />
           ) : tab === 'gifs' ? (

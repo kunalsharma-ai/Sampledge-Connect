@@ -917,7 +917,7 @@ export const FEATURE_HELP = [
     category: 'personal',
     audience: 'everyone',
     summary: 'Choose the app look, light, dark or automatic, and your app icon.',
-    what: 'A theme gallery, 22 colour schemes, your own colours, light/dark by the clock, text size, density, bubble style, corners, motion, and SampConnect icon variations.',
+    what: 'Trinity Theme Studio (a look of its own for the menu, your lists and the open page), a theme gallery, 22 colour schemes, your own colours, light/dark by the clock, text size, density, bubble style, corners, motion, and SampConnect icon variations.',
     why: 'Work comfortably in any light and make the app yours, on every device.',
     where: {
       web: 'Settings > Appearance & Personalisation.',
@@ -926,9 +926,11 @@ export const FEATURE_HELP = [
     how: [
       'Open Appearance & Personalisation.',
       'Preview a theme from the gallery, then apply it.',
+      'For a look per panel, open Themes & combinations (Trinity Theme Studio on the phone), pick or design one, choose where to use it, then Apply theme.',
       'Adjust text size, bubbles and motion. Everything applies at once.',
     ],
     tips: [
+      'Save a combination to find it again in My Themes on all your devices.',
       'On iPhone and Android, App icon changes the home-screen icon. In a browser only the tab icon can change.',
     ],
     related: ['chat-themes'],
