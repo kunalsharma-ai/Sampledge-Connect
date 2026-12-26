@@ -107,6 +107,10 @@ or Move to top. It saves by itself; **Restore default order** puts one side back
 Code: contracts `menu-order.ts`, web `menu-order-dialog.tsx` and `menuForSide(list, side, mine)`,
 phone `state/menuTiles.ts` and `app/arrange-menu.tsx`.
 
+### Your own icons
+
+Right-click a section or a side of the switch, or use the icon button in Arrange menu (phone: hold a tile on Me), to change its icon. A new section needs a row in the icon registry: see [iconverse.md](iconverse.md).
+
 ### Switch animation
 
 Tapping the switch plays a short picture while the menu changes (web, desktop app and phone):

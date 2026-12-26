@@ -45,7 +45,7 @@ export function EntryIcon({
     [menu, sectionBase, theme],
   );
   const look = useMemo(
-    () => (forced ? { ...forced, matched: false } : resolveIcon(entry.id, sources)),
+    () => (forced ? { matched: false, ...forced } : resolveIcon(entry.id, sources)),
     [forced, entry.id, sources],
   );
   const own = glyphs.get(`lib:${entry.glyph}`);

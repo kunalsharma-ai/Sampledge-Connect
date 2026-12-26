@@ -573,8 +573,7 @@
 
 /* ---------- Less motion: every icon stands still ---------- */
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion='full'])
-    :is(.iv, .iv-box, .iv-move, .iv-halo, .iv-svg, .iv-svg *) {
+  html:not([data-motion='full']) :is(.iv, .iv-box, .iv-move, .iv-halo, .iv-svg, .iv-svg *) {
     animation: none !important;
     transition: none !important;
   }

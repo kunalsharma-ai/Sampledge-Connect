@@ -5,6 +5,7 @@ import {
   formatColor,
   iconPalette,
   iconSvg,
+  inlineIconColors,
   parseColor,
   type IconBase,
 } from './index.js';
@@ -55,6 +56,14 @@ describe('drawing', () => {
         const pal = iconPalette(container, { container: hex }, base);
         expect(contrastRatio(pal.p, pal.c!), `${container} ${hex}`).toBeGreaterThanOrEqual(3);
       }
+  });
+});
+
+describe('icons without their tile', () => {
+  it('use the tile colour, or the drawing’s when the tile can’t be seen on the page', () => {
+    const neon = { container: '#070B1A', background: '#111A3A', primary: '#22E6FF' };
+    expect(inlineIconColors(neon, '#0B1220').primary).toBe('#22E6FF');
+    expect(inlineIconColors(neon, '#FFFFFF').primary).toBe('#070B1A');
   });
 });
 

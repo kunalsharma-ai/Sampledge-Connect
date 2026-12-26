@@ -344,6 +344,18 @@ export interface LookColors {
   glow?: string | null;
 }
 
+/**
+ * The colours of a tile's icon drawn without its tile (a small icon in a row of text): the
+ * tile's own colour, or the drawing's when the tile is too close to the page (light on black).
+ */
+export function inlineIconColors(c: LookColors | null | undefined, surface: string): LookColors {
+  const reads = (x: string | null | undefined) => !!x && contrastRatio(x, surface) >= 3;
+  const swap = !!c?.container && !reads(c.container) && reads(c.primary);
+  return swap
+    ? { primary: c.primary, secondary: c.secondary, accent: c.accent }
+    : { primary: c?.container ?? null, secondary: c?.background ?? null };
+}
+
 /** Containers painted in full colour: the icon on them is light. */
 const FILLED = new Set([
   'circle',

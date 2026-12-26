@@ -3,14 +3,18 @@ import {
   MENU_ORDER_FEATURE,
   applyMenuOrder,
   featureUsable,
+  iconEntry,
+  navIconId,
   sectionState,
   type BusinessModuleKey,
+  type IconEntry,
 } from '@sampledge/contracts';
 import type { SectionId } from '@sampledge/design-tokens';
 import type { Href } from 'expo-router';
 import { useMyEntitlements } from '../components/PlanBits';
 import { useTheme } from '../theme/ThemeProvider';
 import { useApp } from './AppProvider';
+import { entryForTile } from './icons';
 import type { MenuSide } from './menuSide';
 import { MODULES } from './modules';
 import { useBusinessMe } from './useBusiness';
@@ -124,6 +128,11 @@ const BUSINESS_TILES: (Omit<MenuTile, 'account'> & { module: BusinessModuleKey }
 /** The id a tile is saved under in your menu order: the web's section id where both have it. */
 export const tileOrderId = (t: Pick<MenuTile, 'key'>) =>
   t.key === 'invite' ? 'invite' : (TILE_SECTION[t.key] ?? t.key);
+
+/** The icon a tile stands for in Iconverse Studio: the same one as on the web. */
+export const tileIconEntry = (t: MenuTile): IconEntry | null =>
+  iconEntry(navIconId(t.key === 'day' ? 'your-day' : tileOrderId(t))) ??
+  entryForTile(TILE_LOOK[t.key] ?? t.section, t.icon);
 
 /**
  * The sections of one side of the menu on the phone (Me tab and Arrange menu): what this person

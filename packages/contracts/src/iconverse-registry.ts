@@ -42,7 +42,7 @@ const WORK: Nav[] = [
   ['meetings', 'Calendar & Meetings', 'calendar-clock', 'calendar-flip', 'calendar'],
   ['projects', 'Projects', 'folder-kanban', 'board-flow', 'folder-open'],
   ['tasks', 'Tasks', 'square-check-big', 'task-tick', 'checkbox'],
-  ['approvals', 'Approvals', 'stamp', 'stamp-approve', 'checkmark-done'],
+  ['approvals', 'Approvals', 'stamp', 'stamp-approve', 'shield-checkmark'],
   ['analytics', 'Work Analytics', 'chart-no-axes-combined', 'chart-grow', 'stats-chart'],
   ['knowledge', 'Knowledge Hub', 'library-big', 'book-open-live', 'library'],
   ['vault', 'Vault', 'vault', 'vault-dial', 'lock-closed'],
@@ -55,7 +55,7 @@ const CONNECT: Nav[] = [
   ['streaks', 'Streaks & Rewards', 'flame', 'flame-streak', 'flame'],
   ['avatar', 'Avatar Studio', 'face-slightly-smiling', 'people-wave', 'happy'],
   ['publishing', 'Publishing', 'send', 'plane-send', 'megaphone'],
-  ['celebrations', 'Celebrations', 'cake-slice', 'cake-candle', 'gift'],
+  ['celebrations', 'Celebrations', 'cake-slice', 'cake-candle', 'balloon'],
   ['insights', 'Insights', 'trending-up', 'chart-trend', 'trending-up'],
   ['communities', 'Communities', 'users-round', 'people-circle', 'people'],
   ['games', 'Games', 'gamepad-2', 'gamepad-play', 'game-controller'],
@@ -82,6 +82,7 @@ const SHARED: Nav[] = [
 ];
 /** Tabs inside a section, and the pages of Settings. */
 const TABS: Nav[] = [
+  ['your-day', 'Your day', 'sun', 'calendar-flip', 'sunny'],
   ['call-records', 'Recordings & transcripts', 'clapperboard', 'voice-bars', 'recording'],
   ['content', 'My content', 'layout-grid', 'dashboard-live', 'albums'],
   ['recordings', 'Recordings', 'clapperboard', 'video-live', 'videocam'],

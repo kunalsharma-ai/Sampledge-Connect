@@ -1011,7 +1011,8 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     key: 'personalisation.icon_studio',
     label: 'Iconverse Studio',
     category: 'personalisation',
-    description: 'Own icons for every section: packs, styles, colours, motion and uploaded SVG icons',
+    description:
+      'Own icons for every section: packs, styles, colours, motion and uploaded SVG icons',
     audiences: BOTH,
   }),
   f({

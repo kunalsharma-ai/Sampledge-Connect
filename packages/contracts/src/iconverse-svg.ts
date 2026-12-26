@@ -68,6 +68,8 @@ function paint(a: Map<string, string>, key: 'fill' | 'stroke', inherited: string
   return v || inherited;
 }
 
+const WHITE = /^(#fff|#ffffff|white|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\))$/i;
+
 export function readSvgIcon(source: string): SvgIconResult {
   // Comments and the XML header say nothing about the drawing.
   const text = source
@@ -91,6 +93,7 @@ export function readSvgIcon(source: string): SvgIconResult {
   if (!/^<svg[\s>]/i.test(text) || !/<\/svg>$/i.test(text)) return bad('This isn’t an SVG file.');
 
   const parts: IconPart[] = [];
+  let coloured = false;
   const groups: { transform: string; fill: string | null; stroke: string | null }[] = [];
   let viewBox: [number, number, number, number] | null = null;
   let skip: { tag: string; depth: number } | null = null;
@@ -165,7 +168,11 @@ export function readSvgIcon(source: string): SvgIconResult {
       }
       if (!Object.keys(attrs).length) continue;
       if (transform) attrs.transform = transform;
-      parts.push([fill === 'none' || name === 'line' ? 'l' : 'b', name, attrs]);
+      const outlined = fill === 'none' || name === 'line';
+      // White drawn over a coloured shape is a detail of it, so one-colour styles keep it visible.
+      const detail = coloured && WHITE.test((outlined ? stroke : fill) ?? '');
+      if (!outlined && !WHITE.test(fill ?? '')) coloured = true;
+      parts.push([detail ? 'd' : outlined ? 'l' : 'b', name, attrs]);
       if (parts.length > PARTS_MAX)
         return bad(`This drawing has more than ${PARTS_MAX} shapes. Use a simpler icon.`);
     } else if (SKIPPED.has(name.replace(/^.*:/, ''))) {

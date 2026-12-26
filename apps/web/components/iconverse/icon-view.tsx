@@ -11,6 +11,7 @@ import {
   drawIcon,
   gradientLine,
   iconPalette,
+  inlineIconColors,
   sectionColors,
   sectionKeyFor,
   type DrawNode,
@@ -275,7 +276,7 @@ export function IconView({
     else {
       const flat = (c: IconLook['colors']) =>
         inline && look.container && look.container !== 'none' && look.container !== 'transparent'
-          ? { primary: c?.container ?? null, secondary: c?.background ?? null }
+          ? inlineIconColors(c, base.surface)
           : c;
       put(out, 'normal', iconPalette(container, flat(look.colors), base));
       for (const s of ICON_STATES) {

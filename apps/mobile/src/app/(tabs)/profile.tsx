@@ -19,7 +19,7 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { openInAccount } from '../../lib/accountSwitch';
 import { useProfile, useRichProfile } from '../../state/hooks';
 import { ProfileCover } from '../../components/profile/ProfileCover';
-import { TILE_LOOK, useMenuTiles, type MenuTile } from '../../state/menuTiles';
+import { TILE_LOOK, tileIconEntry, useMenuTiles, type MenuTile } from '../../state/menuTiles';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -365,6 +365,7 @@ export default function ProfileTab() {
                 >
                   <GradientIcon
                     sectionKey={TILE_LOOK[tile.key] ?? tile.section}
+                    entry={tileIconEntry(tile)}
                     icon={tile.icon}
                     size={46}
                   />

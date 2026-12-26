@@ -21,7 +21,13 @@ import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
 import { useMenuSide } from '../state/menuSide';
 import { customizeTileIcon } from '../state/customizeIcon';
-import { TILE_LOOK, tileOrderId, useMenuTiles, type MenuTile } from '../state/menuTiles';
+import {
+  TILE_LOOK,
+  tileIconEntry,
+  tileOrderId,
+  useMenuTiles,
+  type MenuTile,
+} from '../state/menuTiles';
 import { useAppearanceChoice } from '../state/useAppearanceChoice';
 import { useBusinessMe } from '../state/useBusiness';
 import { radius, space } from '../theme/themes';
@@ -208,6 +214,7 @@ function Row({
         >
           <GradientIcon
             sectionKey={TILE_LOOK[tile.key] ?? tile.section}
+            entry={tileIconEntry(tile)}
             icon={tile.icon}
             size={32}
           />

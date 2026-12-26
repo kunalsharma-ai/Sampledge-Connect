@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Check, Copy, Eye, Pencil, RotateCcw, Save, SaveAll, Search, Undo2 } from 'lucide-react';
+import { Check, Copy, CopyPlus, Eye, Pencil, RotateCcw, Save, Search, Undo2 } from 'lucide-react';
 import {
   ICON_FAVOURITES_MAX,
   ICON_REGISTRY,
@@ -13,7 +13,18 @@ import {
   type IconPrefs,
   type IconStudioState,
 } from '@sampledge/contracts';
-import { Button, Card, Dialog, DialogContent, Input, Switch, cn, useToast } from '@sampledge/ui';
+import { themeToCssVars } from '@sampledge/design-tokens';
+import {
+  Button,
+  Card,
+  Dialog,
+  DialogContent,
+  Input,
+  Switch,
+  cn,
+  useTheme,
+  useToast,
+} from '@sampledge/ui';
 import { useT } from '@sampledge/i18n/react';
 import { useAppearance } from '@/lib/appearance';
 import {
@@ -102,7 +113,8 @@ export function IconStudio() {
   const [picked, setPicked] = React.useState<string[]>([]);
   const [editing, setEditing] = React.useState<IconEntry[] | null>(null);
   const [assigning, setAssigning] = React.useState<Choice | null>(null);
-  const [uploading, setUploading] = React.useState(false);
+  // What to do with the icon being uploaded.
+  const [uploading, setUploading] = React.useState<{ use: (ref: string) => void } | null>(null);
   const [openId, setOpenId] = React.useState<string | null>(null);
   const [naming, setNaming] = React.useState<string | null>(null);
   const [matching, setMatching] = React.useState(false);
@@ -207,6 +219,8 @@ export function IconStudio() {
     setMatching(false);
     setPrefs((p) => ({ ...p, match: m }));
   };
+  const { theme } = useTheme();
+  const appColors = React.useMemo(() => themeToCssVars(theme) as React.CSSProperties, [theme]);
   const matched = !!prefs.match && prefs.match !== 'off';
 
   const tabs: [Tab, string][] = [
@@ -274,7 +288,7 @@ export function IconStudio() {
             onClick={() => setNaming(open ? `${open.name.slice(0, 50)} 2` : '')}
             data-testid="studio-save-as"
           >
-            <SaveAll /> {t('Save as')}
+            <CopyPlus /> {t('Save as')}
           </Button>
           <Button
             size="sm"
@@ -428,7 +442,11 @@ export function IconStudio() {
                       </>
                     ) : null}
                   </div>
-                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2">
+                  <ul
+                    // The menu's own colours, not those of this settings page.
+                    style={appColors}
+                    className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2"
+                  >
                     {shown.map((e) => {
                       const on = picked.includes(e.id);
                       return (
@@ -549,7 +567,7 @@ export function IconStudio() {
             prefs={prefs}
             favourites={favourites}
             onFavourite={favourite}
-            onUpload={() => setUploading(true)}
+            onUpload={(use) => setUploading({ use })}
             doneLabel={t('Done') as string}
             onClose={() => setEditing(null)}
             onTry={(p) => {
@@ -565,10 +583,11 @@ export function IconStudio() {
         ) : null}
         {uploading ? (
           <UploadIconDialog
-            onClose={() => setUploading(false)}
+            onClose={() => setUploading(null)}
             onAdded={(icon) => {
-              setUploading(false);
+              setUploading(null);
               void ensureGlyphs([`my:${icon.id}`]);
+              uploading.use(`my:${icon.id}`);
               toast({ title: t('Icon added') as string, tone: 'success' });
             }}
           />

@@ -290,6 +290,7 @@ export function IconEditor({
   const [cat, setCat] = useState('all');
   const small = !isMenuIcon(entry);
   const mine = useMemo(() => ({ ...sources, mine: prefs }), [sources, prefs]);
+  // Its colours may come from the theme (`matched`): the small previews keep that.
   const look: IconLook = resolveIcon(entry.id, mine) ?? {};
   const patch = (p: IconLook) => {
     if (p.icon) void ensureGlyphs([p.icon]);
@@ -747,11 +748,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
     fontSize: 13,
   },
-  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   swatch: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',

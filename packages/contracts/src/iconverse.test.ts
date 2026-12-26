@@ -5,12 +5,16 @@ import {
   ICON_REGISTRY,
   IconPrefsSchema,
   PALETTE_ICON_PACK,
+  applyIconPack,
+  changeIconLook,
   iconPack,
   iconPrefsProblem,
   isMenuIcon,
   menuIconFor,
   readSvgIcon,
   resolveIcon,
+  restoreIcons,
+  type IconPrefs,
 } from './index.js';
 
 const svg = (inside: string, attrs = 'viewBox="0 0 24 24"') =>
@@ -120,6 +124,12 @@ describe('uploaded SVG icons', () => {
     );
     expect(r.ok && r.parts).toHaveLength(2);
   });
+  it('keeps white drawn over a colour as a detail', () => {
+    const r = readSvgIcon(
+      svg('<path fill="#7c3aed" d="M2 2h20v20z"/><circle r="3" fill="none" stroke="#fff"/>'),
+    );
+    expect(r.ok && r.parts.map((x) => x[0])).toEqual(['b', 'd']);
+  });
   it.each([
     ['a script', '<script>alert(1)</script><path d="M0 0h9"/>'],
     ['a script in capitals', '<SCRIPT>alert(1)</SCRIPT><path d="M0 0h9"/>'],
@@ -154,5 +164,37 @@ describe('uploaded SVG icons', () => {
       svg('<path d="M0 0h9"/>', 'viewBox="0 0 0 24"'),
     ])
       expect(readSvgIcon(bad).ok, bad).toBe(false);
+  });
+});
+
+describe('changing icons', () => {
+  const start: IconPrefs = { items: { 'nav.calls': { style: 'duotone' } } };
+
+  it('changes several icons at once, clears a setting with null, and leaves the rest', () => {
+    const p = changeIconLook(start, ['nav.messages', 'nav.tasks'], { size: 1.1, stroke: 2 });
+    expect(p.items!['nav.calls']).toEqual({ style: 'duotone' });
+    expect(changeIconLook(p, ['nav.tasks'], { size: null }).items!['nav.tasks']).toEqual({
+      stroke: 2,
+    });
+    expect(
+      changeIconLook(p, ['nav.tasks'], { size: null, stroke: null }).items!['nav.tasks'],
+    ).toBeUndefined();
+    expect(start.items!['nav.messages']).toBeUndefined();
+  });
+
+  it('keeps icons someone changed when a pack is used, unless they say replace', () => {
+    const pack = ICON_PACKS[0]!.id;
+    const keep = applyIconPack(start, pack, 'app', ICON_REGISTRY, 'keep');
+    expect(keep.items!['nav.calls']).toEqual({ style: 'duotone' });
+    expect(applyIconPack(start, pack, 'app', ICON_REGISTRY, 'replace').items).toBeUndefined();
+    const one = applyIconPack({}, pack, { ids: ['nav.tasks'] }, ICON_REGISTRY, 'keep');
+    expect(Object.keys(one.items!)).toEqual(['nav.tasks']);
+    expect(one.pack).toBeUndefined();
+  });
+
+  it('restores one icon to the original even under a pack', () => {
+    const p = restoreIcons({ ...start, pack: ICON_PACKS[0]!.id }, ['nav.calls'], 'original');
+    expect(resolveIcon('nav.calls', { mine: p })).toBeNull();
+    expect(resolveIcon('nav.tasks', { mine: p })).not.toBeNull();
   });
 });

@@ -105,7 +105,8 @@ export function IconEditor({
   prefs: IconPrefs;
   favourites: readonly string[];
   onFavourite: (ref: string) => void;
-  onUpload?: () => void;
+  /** Asks for a file; the new icon is chosen at once. */
+  onUpload?: (use: (ref: string) => void) => void;
   /** Wears the icons in the app for a moment. */
   onTry: (p: IconPrefs) => void;
   onDone: (p: IconPrefs) => void;
@@ -213,7 +214,11 @@ export function IconEditor({
                     favourites={favourites}
                     onFavourite={onFavourite}
                     styles={policy?.styles ?? null}
-                    onUpload={state?.can.upload ? onUpload : undefined}
+                    onUpload={
+                      state?.can.upload && onUpload
+                        ? () => onUpload((icon) => patch({ icon }))
+                        : undefined
+                    }
                     onPick={(c, as) =>
                       patch({
                         icon: c.ref,

@@ -45,7 +45,7 @@ export function EntryIcon({
   const { glyphs } = useIconStore();
   const menu = isMenuIcon(entry);
   const resolved = React.useMemo(
-    () => (forced ? { ...forced, matched: false } : resolveIcon(entry.id, sources)),
+    () => (forced ? { matched: false, ...forced } : resolveIcon(entry.id, sources)),
     [forced, entry.id, sources],
   );
   const section = sectionOf(entry);
@@ -79,6 +79,7 @@ export function EntryIcon({
         base={base}
         size={size}
         inline={inline}
+        current={inline && current}
         state={state}
       />
     );

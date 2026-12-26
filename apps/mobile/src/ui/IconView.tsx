@@ -3,6 +3,7 @@ import {
   drawIcon,
   gradientLine,
   iconPalette,
+  inlineIconColors,
   mix,
   toneColor,
   type DrawNode,
@@ -244,7 +245,7 @@ export function IconView({
     };
     const flat =
       inline && look.container && !['none', 'transparent'].includes(look.container)
-        ? { primary: all.container ?? null, secondary: all.background ?? null }
+        ? inlineIconColors(all, base.surface)
         : all;
     return iconPalette(box, flat, base);
   }, [color, base, look, theme, box, inline, state]);

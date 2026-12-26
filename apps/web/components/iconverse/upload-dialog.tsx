@@ -40,7 +40,7 @@ export function UploadIconDialog({
       return;
     }
     setSvg(await file.text());
-    setName((n) => n || file.name.replace(/\.svg$/i, '').slice(0, 60));
+    setName(file.name.replace(/\.svg$/i, '').slice(0, 60));
   };
   const save = async () => {
     setBusy(true);
