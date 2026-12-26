@@ -599,7 +599,12 @@ export function HourHeatmap({ grid, noun = 'interactions' }: { grid: number[][];
   const max = Math.max(1, ...grid.flat());
   const [hover, setHover] = React.useState<[number, number] | null>(null);
   return (
-    <div className="overflow-x-auto">
+    <div
+      className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      tabIndex={0}
+      role="group"
+      aria-label="Chart, scrolls sideways on a narrow screen"
+    >
       <div className="inline-grid w-full min-w-[440px] grid-cols-[36px_repeat(24,minmax(12px,1fr))] gap-[3px] text-[10px] text-text-subtle">
         <span />
         {Array.from({ length: 24 }, (_, h) => (

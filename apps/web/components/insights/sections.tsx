@@ -557,7 +557,7 @@ function Topics({ d }: { d: HubSectionData }) {
   return (
     <Panel title="Topics" subtitle="Your hashtags, by the interactions their posts got">
       {d.topics?.length ? (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="group" aria-label="Topics">
           <table className="w-full min-w-[420px] text-label">
             <thead>
               <tr className="text-left text-meta text-text-subtle">

@@ -153,6 +153,7 @@ import {
   editBlockedReason,
   gameOf,
   loopOf,
+  sideSwitchSound,
   stripFormatting,
   temporaryOf,
   type NetworkColleague,
@@ -171,6 +172,8 @@ import { JoinGroupHost } from './groups/join-group';
 import { ConversationList } from './conversation-list';
 import { SideSwitcher } from './side-switcher';
 import { playSideTransition } from '../../lib/side-transition';
+import { playUiSound } from '../../lib/notification-sounds';
+import { useNotificationPrefs } from '../../lib/notification-prefs';
 import {
   type MenuSide,
   getMenuSide,
@@ -487,6 +490,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const missedCalls = useMissedCalls();
   const callsCtx = useCalls();
   const callLive = !!callsCtx.inCall;
+  const { prefs: notifyPrefs } = useNotificationPrefs();
   // A new web build never reloads the app in the middle of a call (lib/app-update.ts).
   const updateHoldKey = React.useId();
   React.useEffect(() => {
@@ -983,6 +987,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
         ...(connectedIds ? { connected: connectedIds } : {}),
       });
   }, [view.dual, here, db, colleagueMap, connectedIds]);
+  React.useEffect(() => {
+    if (view.dual) publishAccount(here, { db, notificationPrefs: notifyPrefs, inCall: callLive });
+  }, [view.dual, here, db, notifyPrefs, callLive]);
   React.useEffect(() => {
     if (!view.dual) return;
     publishAccount(here, {
@@ -1689,10 +1696,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (s === 'social' && isWorkplace()) return setModule('messages');
     if (s !== 'both' && s !== getMenuSide()) setMenuSide(s);
   }, [module, view.visible]);
+  /** The switch's sound: Settings lives in the work account, so its choices count in both. */
+  const playSwitchSound = (to: typeof side) => {
+    // Never into a call, where the microphone would pick it up.
+    if (callLive || otherAccount?.inCall) return;
+    const other = otherAccount?.notificationPrefs ?? null;
+    const [main, also] = network && other ? [other, notifyPrefs] : [notifyPrefs, other];
+    const sound = sideSwitchSound(to, main, also);
+    if (sound) playUiSound(sound.id, sound.volume);
+  };
   /** The toggle: Work opens on Messages, Social on Home. */
   const chooseSide = (to: typeof side, origin?: { x: number; y: number }) => {
     // Only the person's own tap animates (docs/navigation.md → "Switch animation").
-    if (to !== getMenuSide()) playSideTransition(to, origin);
+    if (to !== getMenuSide()) {
+      playSideTransition(to, origin);
+      playSwitchSound(to);
+    }
     setMenuSide(to);
     const home: ModuleId =
       to === 'social' && network && !view.dual ? 'network-home' : SIDE_HOME[to];

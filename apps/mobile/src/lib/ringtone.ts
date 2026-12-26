@@ -43,6 +43,10 @@ const SOURCES: Record<string, number> = {
   'waiting-double': require('../../assets/sounds/waiting-double.mp3'),
   'ended-soft': require('../../assets/sounds/ended-soft.mp3'),
   'ended-chime': require('../../assets/sounds/ended-chime.mp3'),
+  // Work | Connect | Business switch (docs/navigation.md → "Switch sounds").
+  'switch-work': require('../../assets/sounds/switch-work.mp3'),
+  'switch-connect': require('../../assets/sounds/switch-connect.mp3'),
+  'switch-business': require('../../assets/sounds/switch-business.mp3'),
   ...ANNOUNCEMENT_SOURCES,
   // Notification tones (docs/notifications.md); also the push sounds of the notify-* channels.
   'tone-pop': require('../../assets/sounds/tone_pop.wav'),

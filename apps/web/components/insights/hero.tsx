@@ -227,7 +227,7 @@ function Ticker({ updates, onOpen }: { updates: HubUpdate[]; onOpen: (id: HubMet
         type="button"
         onClick={() => setPaused((p) => !p)}
         aria-label={paused ? 'Play the moving line of changes' : 'Pause the moving line of changes'}
-        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-black/30 transition hover:bg-black/45"
+        className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full bg-black/30 transition hover:bg-black/45"
       >
         {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
       </button>

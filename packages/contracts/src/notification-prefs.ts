@@ -418,6 +418,8 @@ export const NotificationPrefsSchema = z.object({
   showPreviews: z.boolean().default(true),
   /** Vibrate on phones. */
   vibrate: z.boolean().default(true),
+  /** A short sound when you switch between Work, Connect and Business (sideSwitchSound). */
+  switchSounds: z.boolean().default(true),
   categories: z
     .object(categoriesShape)
     .default(
@@ -466,6 +468,7 @@ export const NotificationPrefsPatchSchema = z
     popups: z.boolean(),
     showPreviews: z.boolean(),
     vibrate: z.boolean(),
+    switchSounds: z.boolean(),
     categories: z.partialRecord(NotificationCategorySchema, CategoryPrefSchema.partial()),
     priorityUserIds: z.array(ServerIdSchema).max(50),
     callsBypassDnd: z.boolean(),
@@ -898,6 +901,32 @@ export function soundProfileFrom(prefs: NotificationPrefs, id: string, name: str
 export function isMutedNow(prefs: NotificationPrefs, at: Date = new Date()): boolean {
   if (prefs.mutedUntil && Date.parse(prefs.mutedUntil) > at.getTime()) return true;
   return prefs.quietSchedules.some((q) => q.enabled && inDndSchedule(q, at));
+}
+
+/**
+ * The sound of each side of the menu switch (docs/navigation.md → "Switch sounds"), synthesised
+ * for SampConnect by scripts/make-ringtones.mjs --only=switch.
+ */
+export const SIDE_SWITCH_SOUNDS = {
+  work: 'switch-work',
+  social: 'switch-connect',
+  business: 'switch-business',
+} as const;
+
+/**
+ * The sound to play when a person taps a side, or null to stay silent: Switch sounds off,
+ * notification sounds off, volume 0, muted or in a quiet period. `also` holds the person's other
+ * loaded account, whose mute counts too (its volume and switches don't: Settings has one copy).
+ */
+export function sideSwitchSound(
+  side: keyof typeof SIDE_SWITCH_SOUNDS,
+  prefs: NotificationPrefs,
+  also: NotificationPrefs | null = null,
+  at: Date = new Date(),
+): { id: string; volume: number } | null {
+  if (!prefs.switchSounds || !prefs.sounds || prefs.volume <= 0) return null;
+  if (isMutedNow(prefs, at) || (also && isMutedNow(also, at))) return null;
+  return { id: SIDE_SWITCH_SOUNDS[side], volume: prefs.volume };
 }
 
 /** Quick mute choices (header mute button and Notification studio, web and phone). */

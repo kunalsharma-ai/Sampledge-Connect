@@ -1,18 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { I18nManager, Platform, StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { useT } from '@sampledge/i18n/react';
+import { sideSwitchSound } from '@sampledge/contracts';
+import { useI18n, useT } from '@sampledge/i18n/react';
 import { Text } from './Text';
 import { chooseSide, useMenuSide, type MenuSide } from '../state/menuSide';
-import { useConversations } from '../state/hooks';
+import { playOnce } from '../lib/ringtone';
+import { useCalls, useConversations } from '../state/hooks';
 import { useMissedCalls } from '../state/useCallLog';
+import { useNotificationPrefs } from '../state/useNotificationPrefs';
 import { useBusinessMe } from '../state/useBusiness';
 import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -31,6 +34,8 @@ export function SideSwitch() {
   const side = useMenuSide();
   const { conversations } = useConversations();
   const missed = useMissedCalls();
+  const [prefs] = useNotificationPrefs();
+  const calls = useCalls();
   const unread = conversations.reduce((n, x) => n + x.unread, 0);
   // Business (docs/business.md) only for people the owner gave it to.
   const business = useBusinessMe();
@@ -41,6 +46,20 @@ export function SideSwitch() {
       ? [{ id: 'business' as const, label: t('Business'), icon: 'storefront' as const }]
       : []),
   ];
+  const choose = (to: MenuSide, origin: { x: number; y: number }) => {
+    // Only a real switch sounds, and never into a call, where the microphone would pick it up.
+    if (to !== side && !calls.current) {
+      const sound = sideSwitchSound(to, prefs);
+      stopSound?.();
+      stopSound = sound ? playOnce(sound.id, sound.volume) : null;
+    }
+    chooseSide(to, origin);
+  };
+  // Three sides stack the icon over the name, so long names fit their share in every language.
+  const stacked = items.length > 2;
+  // Right-to-left: the first side is at the right, so the highlight slides the other way.
+  const { dir } = useI18n();
+  const rtl = Platform.OS === 'web' ? dir === 'rtl' : I18nManager.isRTL;
   // The highlight slides to the open side while the three sides' colours cross-fade in it.
   const [width, setWidth] = useState(0);
   const slot = width ? (width - GAP * (items.length - 1)) / items.length : 0;
@@ -52,11 +71,11 @@ export function SideSwitch() {
   const placed = useSharedValue(false);
   useEffect(() => {
     if (!slot) return;
-    const to = at * (slot + GAP);
+    const to = at * (slot + GAP) * (rtl ? -1 : 1);
     // The first time it is simply there.
     x.value = placed.value && !reducedMotion ? withSpring(to, { damping: 17, stiffness: 240 }) : to;
     placed.value = true;
-  }, [at, slot, reducedMotion, x, placed]);
+  }, [at, slot, rtl, reducedMotion, x, placed]);
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
     <View
@@ -92,13 +111,13 @@ export function SideSwitch() {
         return (
           <PressableScale
             key={it.id}
-            onPress={(e) => chooseSide(it.id, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY })}
+            onPress={(e) => choose(it.id, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY })}
             haptic
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
             accessibilityLabel={`${it.label}${waiting ? `, ${waiting} new` : ''}`}
             testID={`side-${it.id}`}
-            style={styles.item}
+            style={[styles.item, stacked && styles.stacked]}
           >
             <Ionicons
               name={on ? it.icon : (`${it.icon}-outline` as keyof typeof Ionicons.glyphMap)}
@@ -106,8 +125,12 @@ export function SideSwitch() {
               color={on ? (it.id === 'work' ? c.onAccent : '#fff') : c.textMuted}
             />
             <Text
-              variant="bodyStrong"
-              style={{ color: on ? (it.id === 'work' ? c.onAccent : '#fff') : c.textMuted }}
+              variant={stacked ? 'label' : 'bodyStrong'}
+              numberOfLines={1}
+              style={[
+                styles.label,
+                { color: on ? (it.id === 'work' ? c.onAccent : '#fff') : c.textMuted },
+              ]}
             >
               {it.label}
             </Text>
@@ -143,6 +166,9 @@ function ThumbColour({ on, colors }: { on: boolean; colors: [string, string] }) 
   );
 }
 
+/** Stops the last switch sound, so quick taps don't pile up. */
+let stopSound: (() => void) | null = null;
+
 const GAP = 4;
 const styles = StyleSheet.create({
   track: { position: 'absolute', top: 4, bottom: 4, left: 4, right: 4 },
@@ -164,10 +190,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: 'hidden',
   },
+  stacked: { flexDirection: 'column', gap: 2, paddingVertical: 7, paddingHorizontal: 2 },
+  label: { flexShrink: 1, maxWidth: '100%' },
   badge: {
     position: 'absolute',
     top: 2,
-    right: 8,
+    end: 4,
     minWidth: 16,
     height: 16,
     borderRadius: 8,
