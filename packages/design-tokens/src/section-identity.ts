@@ -380,7 +380,6 @@ const ALIASES: Record<string, SectionKey> = {
   network: 'people',
   content: 'feed',
   recordings: 'vault',
-  'work-insights': 'analytics',
   integrations: 'admin',
   'apps-admin': 'admin',
   branding: 'admin',

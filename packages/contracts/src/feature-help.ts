@@ -718,7 +718,7 @@ export const FEATURE_HELP = [
     category: 'discover',
     audience: 'everyone',
     summary: 'See how work is going: messages, calls, meetings, files, tasks and approvals.',
-    what: 'The Work side’s own section. Every figure with its change and its history, tasks finished on time, approvals, the busiest conversations and hours, for you or the whole organization. My work insights adds patterns, goals and reports about your own work.',
+    what: 'The Work side’s own section. Every figure with its change and its history, tasks finished on time, approvals, the busiest conversations and hours, for you or the whole organization.',
     why: 'Understand workload and plan better, for example by choosing the best time for announcements.',
     where: {
       web: 'Work > Work Analytics in the left navigation.',
@@ -728,7 +728,6 @@ export const FEATURE_HELP = [
       'Open Work Analytics and choose 7, 30 or 90 days.',
       'Switch between Organization and Just me (owners and admins).',
       'Select a card to see that figure day by day.',
-      'Open My work insights for your own goals, patterns and reports.',
     ],
     related: ['insights', 'inbox-dashboard'],
   },

@@ -233,7 +233,6 @@ for (const theme of THEMES) {
         'settings-recording',
         'insights',
         'analytics',
-        'work-insights',
         'tasks',
         'approvals',
         'projects',
