@@ -1,16 +1,19 @@
 'use client';
 import * as React from 'react';
 import { ExternalLink, Globe } from 'lucide-react';
-import { worldEventIdOf } from '@sampledge/contracts';
+import { achievementIdOf, worldEventIdOf } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 import { useLinkPreview } from '@/lib/link-previews';
 import { EventLinkCard } from '../calendy/link-card';
+import { AchievementLinkCard } from '../streaks/link-card';
 import { avatarUrl } from './helpers';
 
 /** The card under a message with a link: picture, site, title and description (WhatsApp style). */
 export function LinkPreviewCard({ url, own }: { url: string; own: boolean }) {
   // An event of ours is drawn from the calendar, live (docs/global-calendar.md → Sharing).
   const eventId = worldEventIdOf(url, window.location.origin);
+  const achievement = url.startsWith(window.location.origin) ? achievementIdOf(url) : null;
+  if (achievement) return <AchievementLinkCard postId={achievement} own={own} />;
   return eventId ? <EventLinkCard eventId={eventId} own={own} /> : <SiteCard url={url} own={own} />;
 }
 

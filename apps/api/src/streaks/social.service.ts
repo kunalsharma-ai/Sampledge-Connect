@@ -644,7 +644,7 @@ export class StreakSocialService implements SphereHooks {
     const me = await this.people.card(v.owner);
     if (!me) return;
     const subject =
-      kind === 'reward_reaction' ? `post:${post._id}#reactions` : `post:${post._id}#${commentId}`;
+      kind === 'reward_reaction' ? `post:${post._id}.reactions` : `post:${post._id}.${commentId}`;
     const t = this.db.for(post.tenantId);
     if (kind === 'reward_reaction')
       await t.notifications.deleteMany({ userId: post.userId, messageId: subject });
