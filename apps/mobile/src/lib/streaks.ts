@@ -1,5 +1,18 @@
 import {
   uuidv7,
+  type ACHIEVEMENT_REPORT_REASONS,
+  type AchievementComment,
+  type AchievementCompare,
+  type AchievementPost,
+  type AchievementProfile,
+  type AchievementReaction,
+  type ChallengePeople,
+  type CreateDuel,
+  type SimilarPerson,
+  type SphereHighlights,
+  type SpherePage,
+  type SphereQuery,
+  type StreakDuel,
   type BadgeInfo,
   type CommunityChallenge,
   type DayDetail,
@@ -31,6 +44,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState } from 'react-native';
 import { useWorkspace } from '../state/AppProvider';
 
+export type AchievementReportReason = (typeof ACHIEVEMENT_REPORT_REASONS)[number];
+const SPHERE = '/v1/streaks/sphere';
+const query = (q: object) =>
+  Object.entries(q)
+    .filter(([, v]) => v !== undefined && v !== '')
+    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+    .join('&');
+
 /** Streaks, XP and rewards on the phone (docs/streaks.md). */
 export function useStreaksApi() {
   const { engine } = useWorkspace();
@@ -44,11 +65,44 @@ export function useStreaksApi() {
         period: StreakBoardPeriod;
         circle: StreakBoardCircle;
         group?: string;
-      }) =>
-        engine.streaks<StreakLeaderboard>(
-          'GET',
-          `/v1/streaks/leaderboard?board=${q.board}&period=${q.period}&circle=${q.circle}${q.group ? `&group=${q.group}` : ''}`,
+        category?: string;
+        q?: string;
+        limit?: number;
+      }) => engine.streaks<StreakLeaderboard>('GET', `/v1/streaks/leaderboard?${query(q)}`),
+      // StreakSphere (docs/streaks.md → StreakSphere)
+      feed: (q: SphereQuery = {}) => engine.streaks<SpherePage>('GET', `${SPHERE}?${query(q)}`),
+      highlights: () => engine.streaks<SphereHighlights>('GET', `${SPHERE}/highlights`),
+      similar: () => engine.streaks<SimilarPerson[]>('GET', `${SPHERE}/similar`),
+      post: (id: string) => engine.streaks<AchievementPost>('GET', `${SPHERE}/posts/${id}`),
+      removePost: (id: string) => engine.streaks('DELETE', `${SPHERE}/posts/${id}`),
+      react: (id: string, reaction: AchievementReaction | null) =>
+        reaction
+          ? engine.streaks<AchievementPost>('PUT', `${SPHERE}/posts/${id}/reaction`, { reaction })
+          : engine.streaks<AchievementPost>('DELETE', `${SPHERE}/posts/${id}/reaction`),
+      comments: (id: string) =>
+        engine.streaks<AchievementComment[]>('GET', `${SPHERE}/posts/${id}/comments`),
+      comment: (id: string, text: string) =>
+        engine.streaks<AchievementComment>('POST', `${SPHERE}/posts/${id}/comments`, {
+          clientId: uuidv7(),
+          text,
+        }),
+      removeComment: (id: string) => engine.streaks('DELETE', `${SPHERE}/comments/${id}`),
+      report: (target: 'post' | 'comment', id: string, reason: AchievementReportReason) =>
+        engine.streaks('POST', `${SPHERE}/${target}s/${id}/report`, { reason }),
+      achiever: (id: string) => engine.streaks<AchievementProfile>('GET', `${SPHERE}/people/${id}`),
+      compare: (id: string) =>
+        engine.streaks<AchievementCompare>('GET', `${SPHERE}/people/${id}/compare`),
+      track: (id: string, on: boolean) =>
+        engine.streaks<{ tracking: boolean }>(
+          on ? 'PUT' : 'DELETE',
+          `${SPHERE}/people/${id}/track`,
         ),
+      challengePeople: (id: string) =>
+        engine.streaks<ChallengePeople>('GET', `${SPHERE}/challenges/${id}/people`),
+      duels: () => engine.streaks<StreakDuel[]>('GET', `${SPHERE}/duels`),
+      createDuel: (body: CreateDuel) => engine.streaks<StreakDuel>('POST', `${SPHERE}/duels`, body),
+      answerDuel: (id: string, answer: 'accept' | 'decline' | 'cancel') =>
+        engine.streaks<StreakDuel>('POST', `${SPHERE}/duels/${id}/${answer}`),
       history: () => engine.streaks<StreakHistory>('GET', '/v1/streaks/history'),
       moments: () => engine.streaks<StreakMoments>('GET', '/v1/streaks/moments'),
       calendar: () => engine.streaks<ActivityDay[]>('GET', '/v1/streaks/activity?days=371'),
@@ -226,6 +280,12 @@ export function useRewards() {
 export function useStreakDetails() {
   const api = useStreaksApi();
   return useLive(api.details);
+}
+
+/** Streak challenges between you and someone else, kept live. */
+export function useDuels() {
+  const api = useStreaksApi();
+  return useLive(api.duels);
 }
 
 /** Breaks, freezes, recoveries, milestones and ranks. */

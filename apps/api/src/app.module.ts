@@ -243,6 +243,9 @@ import {
   TrackedLinkPublicController,
 } from './business/marketing/campaigns.controller.js';
 import { StreaksService } from './streaks/streaks.service.js';
+import { StreakPeople } from './streaks/people.service.js';
+import { StreakSocialService } from './streaks/social.service.js';
+import { SphereController } from './streaks/social.controller.js';
 import { EngagementService } from './streaks/engagement.service.js';
 import {
   EngagementAdminController,
@@ -526,6 +529,7 @@ export class AppModule {
         BrainArenaController,
         BrainPacksController,
         GameRewardsController,
+        SphereController,
         StreaksController,
         EngagementAdminController,
         RewardsController,
@@ -725,6 +729,8 @@ export class AppModule {
         BrainPacksService,
         GameRanksService,
         StreaksService,
+        StreakPeople,
+        StreakSocialService,
         EngagementService,
         EngagementAdminService,
         RewardsService,

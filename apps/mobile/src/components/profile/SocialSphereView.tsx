@@ -1029,6 +1029,16 @@ function StreakCard({ userId, own }: { userId: string; own: boolean }) {
           Post, share a story or play a game today to start a streak. No pressure.
         </Text>
       ) : null}
+      <Pressable
+        onPress={() =>
+          router.push({ pathname: '/streaks/person', params: { id: userId } } as unknown as Href)
+        }
+        accessibilityRole="button"
+      >
+        <Text variant="meta" tone="accent">
+          {own ? 'See my achievement profile' : 'See all achievements, compare or challenge'}
+        </Text>
+      </Pressable>
     </Card>
   );
 }

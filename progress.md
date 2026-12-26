@@ -295,3 +295,13 @@ Console engagement.tsx; phone Flame/Moments/Journey. Tests: contracts engagement
 Decisions: activity streaks are separate from the SampConnect streak; a check-in alone doesn't keep
 it; ranks are permanent; outages protect days; points buy only looks and freezes.
 Pending: company settings on the phone (owners use web); check on real devices.
+
+# Progress: StreakSphere (branch claude/project-thread-n9wgkt)
+
+Done: contracts streak-social.ts; API people.service.ts (one visibility rule) + social.service.ts
+(feed, reactions, comments, duels, compare, tracking, reports), boards per category, migration 155;
+web components/streaks/{sphere,boards,achiever,duels,link-card}.tsx; phone Sphere/Boards/Duels +
+app/streaks/{person,share}.tsx; Console engagement-social.tsx. Tests: contracts, API streak-social.
+Decisions: default visibility Public for whoever never chose (Console can change it); privacy is
+checked on read; Wellness category off until a verified wellness activity exists.
+Pending: check on real devices; company settings on the phone (owners use web).
