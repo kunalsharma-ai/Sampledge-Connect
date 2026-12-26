@@ -168,11 +168,11 @@ describe('uploaded SVG icons', () => {
 });
 
 describe('changing icons', () => {
-  const start: IconPrefs = { items: { 'nav.calls': { style: 'duotone' } } };
+  const start: IconPrefs = { items: { 'nav.calls': { style: 'twotone' } } };
 
   it('changes several icons at once, clears a setting with null, and leaves the rest', () => {
     const p = changeIconLook(start, ['nav.messages', 'nav.tasks'], { size: 1.1, stroke: 2 });
-    expect(p.items!['nav.calls']).toEqual({ style: 'duotone' });
+    expect(p.items!['nav.calls']).toEqual({ style: 'twotone' });
     expect(changeIconLook(p, ['nav.tasks'], { size: null }).items!['nav.tasks']).toEqual({
       stroke: 2,
     });
@@ -185,7 +185,7 @@ describe('changing icons', () => {
   it('keeps icons someone changed when a pack is used, unless they say replace', () => {
     const pack = ICON_PACKS[0]!.id;
     const keep = applyIconPack(start, pack, 'app', ICON_REGISTRY, 'keep');
-    expect(keep.items!['nav.calls']).toEqual({ style: 'duotone' });
+    expect(keep.items!['nav.calls']).toEqual({ style: 'twotone' });
     expect(applyIconPack(start, pack, 'app', ICON_REGISTRY, 'replace').items).toBeUndefined();
     const one = applyIconPack({}, pack, { ids: ['nav.tasks'] }, ICON_REGISTRY, 'keep');
     expect(Object.keys(one.items!)).toEqual(['nav.tasks']);
