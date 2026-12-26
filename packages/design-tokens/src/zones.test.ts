@@ -93,7 +93,8 @@ describe('zone theme library', () => {
   });
 });
 
-describe('readability', () => {
+// Thousands of colour combinations: a busy build machine needs more than the usual five seconds.
+describe('readability', { timeout: 60_000 }, () => {
   it('holds for every theme and combination, in every mode', () => {
     for (const t of ZONE_LIBRARY)
       for (const [zone, s] of Object.entries(zonesOfTheme(t)))

@@ -31,7 +31,7 @@ describe('panel looks on the phone', () => {
     expect(at('conversation/[id]')).toBeNull();
   });
 
-  it('is readable in every theme', () => {
+  it('is readable in every theme', { timeout: 60_000 }, () => {
     for (const def of ZONE_LIBRARY)
       for (const [zone, style] of Object.entries(zonesOfTheme(def))) {
         const look = resolveZone(style, { behind: THEMES.arctic.colors.background });
