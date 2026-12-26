@@ -141,7 +141,7 @@ From then on the app creates each client's SampConnect organization and accounts
 
 **Company already uses SampConnect?** Before the app creates it, use **Link existing organization** on the same Console page. Type the company's SampConnect address name and its ID in the app. Everyone keeps their account and chats.
 
-**One company in both SampForce and SampCrew:** a SampConnect organization can belong to only one partner link. Choose one of the two apps for connection B and link the company there. Connect the other app with connection A. If both links are switched on for the same company, it can end up with two separate SampConnect organizations.
+**One company in several Samp apps:** it shares one SampConnect organization, so its people can chat with each other. When the second app creates the company, the SampConnect Console asks once under **Partner links → Same company?** ([company-chat.md](company-chat.md)). A company that already has two separate organizations stays as it is.
 
 **People created this way have no SampConnect password.** They enter through SampForce or SampCrew. To use the phone app or another browser, they press **Forgot password** once on the SampConnect sign-in page and choose one. This needs email sending to be set up.
 

@@ -260,6 +260,7 @@ import {
 } from './chat-spaces';
 import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
 import { useUnreadDivider } from '@/lib/unread';
+import { CompanyAppBadges } from '@/components/company-app-badges';
 import { embedCounts, embedded, useEmbedCircle, useEmbedUnread } from '@/lib/embed';
 import {
   COMMUNICATION_MODULES,
@@ -2893,13 +2894,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                           : undefined
                                       }
                                     >
-                                      <h1 className="truncate font-display text-h3 text-text">
-                                        {active.kind === 'personal' ? (
-                                          <PersonalSpaceTitle />
-                                        ) : (
-                                          conversationTitle(active, me, directory)
-                                        )}
-                                      </h1>
+                                      <div className="flex min-w-0 items-center gap-1.5">
+                                        <h1 className="truncate font-display text-h3 text-text">
+                                          {active.kind === 'personal' ? (
+                                            <PersonalSpaceTitle />
+                                          ) : (
+                                            conversationTitle(active, me, directory)
+                                          )}
+                                        </h1>
+                                        {active.kind === 'dm' ? (
+                                          <CompanyAppBadges
+                                            userId={active.memberIds.find((id) => id !== me)}
+                                          />
+                                        ) : null}
+                                      </div>
                                       <div className="h-4 min-w-0 text-meta text-text-subtle">
                                         {typingNames.length ? (
                                           <TypingIndicator

@@ -224,6 +224,23 @@ export class PartnerConsoleController {
     return this.partners.listOrgs(ctx, id);
   }
 
+  /** New clients that may be a company another Samp app already has here (docs/company-chat.md). */
+  @Get('company-matches')
+  companyMatches(@Ctx() ctx: TenantContext) {
+    return this.partners.companyMatches(ctx);
+  }
+
+  @Post('company-matches/:requestId')
+  @HttpCode(200)
+  decideCompany(
+    @Ctx() ctx: TenantContext,
+    @Param('requestId') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.partners.decideCompany(ctx, id, body, ip(req));
+  }
+
   /** Link an organization that already used SampConnect to this partner (nothing in it changes). */
   @Post(':id/orgs')
   adopt(
@@ -294,7 +311,13 @@ export class LaunchController {
     const link = await this.store
       .for(p.tenantId)
       .identity_links.findOne({ module: p.module, externalUserId: req.user.externalUserId });
-    if (!link) throw notFound('Connect user for this person');
+    // An app reaches its own people only while it has them, and the company, active (docs/company-chat.md).
+    if (
+      !link ||
+      link.partnerStatus === 'inactive' ||
+      !(await this.partners.mayLaunch(p.tenantId, p.module))
+    )
+      throw notFound('Connect user for this person');
     const user = await this.db
       .for(p.tenantId)
       .users.findOne({ _id: link.userId, status: 'active' });

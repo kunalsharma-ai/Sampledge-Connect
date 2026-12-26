@@ -30,6 +30,7 @@ import { useEngine } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { desktopApp } from '@/lib/desktop';
 import { firstTime, playTone } from '@/lib/notification-sounds';
+import { otherAppOf } from '@/lib/company-apps';
 import { embedAllows, embedHidden, embedNotify, embedded, onEmbedOpen } from '@/lib/embed';
 import { useMyStatus } from '@/lib/status';
 import { onOtherSpaceAlert, spaceLabel } from '@/lib/other-space';
@@ -272,6 +273,7 @@ export function NotificationCenter({
               title: shaped.title,
               body: shaped.body,
               kind: b.category === 'calls' ? 'call' : 'message',
+              app: otherAppOf(opts.actorId),
               target: b.target,
             });
           void playSound(id, sound, p.volume);

@@ -245,8 +245,8 @@ export interface MyPlanExpiry extends PlanExpiryState {
   message: string;
   /** Set when the plan was renewed after it ended: the app shows "Welcome back!" once per value. */
   renewedAt: string | null;
-  /** Renewal happens in SampForce for organizations made by SampForce, in SampBidx for those made by SampBidx. */
-  renewIn: 'sampconnect' | 'sampforce' | 'sampbidx';
+  /** Where the plan that rules is renewed: SampConnect itself, or the Samp app it came from. */
+  renewIn: 'sampconnect' | 'sampforce' | 'sampbidx' | 'samptrek';
 }
 
 /** One organization in the Console's "Expiring soon" list. */

@@ -130,9 +130,11 @@ export class DirectoryController {
     if (!tenantCan(ctx, 'directory.read')) {
       const partnerGuest =
         ctx.role === 'guest' &&
-        !!(await this.raw
-          .collection('identity_links')
-          .findOne({ tenantId: ctx.tenantId, module: 'sampforce', userId: ctx.userId }));
+        !!(await this.raw.collection('identity_links').findOne({
+          tenantId: ctx.tenantId,
+          module: { $in: ['sampforce', 'sampbidx', 'samptrek'] },
+          userId: ctx.userId,
+        }));
       if (!partnerGuest) throw forbidden();
       const mine = await t.conversation_members.find({ userId: ctx.userId }).toArray();
       const peers = await t.conversation_members
