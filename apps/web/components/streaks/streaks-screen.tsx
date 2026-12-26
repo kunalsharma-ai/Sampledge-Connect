@@ -18,17 +18,21 @@ import {
   Share2,
   Snowflake,
   Sparkles,
+  Star,
   Target,
   Trophy,
+  Users,
   Zap,
 } from 'lucide-react';
 import {
+  type AchievementPerson,
   type ShareStreakInput,
-  ALL_TIME_BOARDS,
+  AUDIENCE_INFO,
+  DEFAULT_STREAK_SOCIAL,
+  STREAK_AUDIENCES,
   BADGE_GROUPS,
   MAX_BREAK_DAYS,
   REWARD_BADGES,
-  STREAK_BOARD_INFO,
   STREAK_INFO,
   type ActivityDay,
   type BadgeInfo,
@@ -38,10 +42,6 @@ import {
   activityInfo,
   rankBadge,
   rankBadgeId,
-  type StreakBoard,
-  type StreakBoardCircle,
-  type StreakBoardPeriod,
-  type StreakLeaderboard,
   type StreakPrefs,
   type StreakView,
   type StreaksOverview,
@@ -59,8 +59,11 @@ import {
   PersonLink,
 } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
-import { useConversations, useEngine } from '@/lib/engine';
+import { BoardsTab, CommunityTab } from './boards';
+import { Duels } from './duels';
 import { LockerTab } from './locker';
+import { SphereTab } from './sphere';
+import { SphereProvider } from './sphere-context';
 import { FlameBadge, canRestore, fmtDay, restoreText } from './flame';
 import {
   CalendarSection,
@@ -78,10 +81,19 @@ import {
   useDetail,
   type Detail,
 } from './details';
-import { avatarUrl, conversationTitle } from '../workspace/helpers';
+import { avatarUrl } from '../workspace/helpers';
 
 type Tab =
-  'today' | 'challenges' | 'rewards' | 'boards' | 'badges' | 'locker' | 'year' | 'settings';
+  | 'sphere'
+  | 'today'
+  | 'community'
+  | 'challenges'
+  | 'rewards'
+  | 'boards'
+  | 'badges'
+  | 'locker'
+  | 'year'
+  | 'settings';
 export type StreakTarget = DailyMission['open'];
 
 /**
@@ -115,6 +127,10 @@ function useShareAchievement() {
 /** What a notification's subject opens (messageId of streak/reward notifications). */
 function detailForSubject(subject: string): { tab: Tab; detail: Detail | null } {
   const [k, id] = [subject.split(':')[0], subject.slice(subject.indexOf(':') + 1)];
+  if (k === 'post') return { tab: 'sphere', detail: null };
+  if (k === 'digest') return { tab: 'sphere', detail: null };
+  if (k === 'top10') return { tab: 'boards', detail: null };
+  if (k === 'duel' || k === 'newchallenge') return { tab: 'challenges', detail: null };
   if (k === 'badge') return { tab: 'badges', detail: { kind: 'badge', id } };
   if (k === 'challenge') return { tab: 'challenges', detail: null };
   if (k === 'climb') return { tab: 'boards', detail: null };
@@ -130,7 +146,10 @@ export function StreaksScreen({
   focus,
   onFocused,
   onGame,
+  onProfile,
 }: {
+  /** Open someone's full profile, on the side of the app it belongs to. */
+  onProfile?: (p: AchievementPerson) => void;
   onOpen?: (t: StreakTarget, id?: string) => void;
   /** A notification's subject (badge:…, streak:…, redeem:…) to open. */
   focus?: string | null;
@@ -162,6 +181,7 @@ export function StreaksScreen({
         onOpen={onOpen}
         focus={focus}
         onFocused={onFocused}
+        onProfile={onProfile}
       />
     </DetailProvider>
   );
@@ -175,7 +195,9 @@ function StreaksBody({
   onOpen,
   focus,
   onFocused,
+  onProfile,
 }: {
+  onProfile?: (p: AchievementPerson) => void;
   data: StreaksOverview | null;
   error: string | null;
   reload: () => Promise<void>;
@@ -184,16 +206,27 @@ function StreaksBody({
   focus?: string | null;
   onFocused?: () => void;
 }) {
-  const [tab, setTab] = React.useState<Tab>('today');
+  const api = useStreaksApi();
+  const [tab, setTab] = React.useState<Tab>('sphere');
+  /** An achievement or a duel a notification is about. */
+  const [subject, setSubject] = React.useState<{ kind: string; id: string } | null>(null);
+  const clearSubject = React.useCallback(() => setSubject(null), []);
   const { open } = useDetail();
   React.useEffect(() => {
     if (!focus) return;
     const f = detailForSubject(focus);
     setTab(f.tab);
+    const m = /^(post|duel):([a-f0-9]{24})/.exec(focus);
+    setSubject(m ? { kind: m[1]!, id: m[2]! } : null);
     if (f.detail) open(f.detail);
     onFocused?.();
   }, [focus, open, onFocused]);
-  return (
+  const keepVisible = async () => {
+    const visibility = data!.prefs.visibility;
+    setData((d) => (d ? { ...d, visibilityChosen: true } : d));
+    await api.setPrefs({ visibility }).catch(() => undefined);
+  };
+  const screen = (
     <main className="min-h-0 flex-1 overflow-y-auto" data-testid="streaks-screen">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
         <Hero data={data} tab={tab} setTab={setTab} />
@@ -207,16 +240,38 @@ function StreaksBody({
             are back.
           </p>
         ) : null}
+        {data && tab === 'sphere' ? (
+          <SphereTab
+            data={data}
+            focus={subject?.kind === 'post' ? subject.id : null}
+            onFocused={clearSubject}
+            onSettings={() => setTab('settings')}
+            onVisible={() => void keepVisible()}
+          />
+        ) : null}
+        {data && tab === 'community' ? <CommunityTab data={data} /> : null}
         {data && tab === 'today' ? <TodayTab data={data} onOpen={onOpen} reload={reload} /> : null}
-        {data && tab === 'challenges' ? <ChallengesTab data={data} /> : null}
+        {data && tab === 'challenges' ? (
+          <>
+            {data.social.visible && data.social.duels ? (
+              <Duels focus={subject?.kind === 'duel' ? subject.id : null} />
+            ) : null}
+            <ChallengesTab data={data} />
+          </>
+        ) : null}
         {data && tab === 'rewards' ? <RewardsTab /> : null}
         {data && tab === 'boards' ? <BoardsTab data={data} /> : null}
-        {data && tab === 'badges' ? <BadgesTab data={data} /> : null}
+        {data && tab === 'badges' ? <BadgesTab data={data} setData={setData} /> : null}
         {data && tab === 'locker' ? <LockerTab /> : null}
         {data && tab === 'year' ? <YearTab data={data} /> : null}
         {data && tab === 'settings' ? <SettingsTab data={data} setData={setData} /> : null}
       </div>
     </main>
+  );
+  return (
+    <SphereProvider social={data?.social ?? DEFAULT_STREAK_SOCIAL} onProfile={onProfile}>
+      {screen}
+    </SphereProvider>
   );
 }
 
@@ -302,14 +357,16 @@ function Hero({
   setTab: (t: Tab) => void;
 }) {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: 'today', label: 'Today', icon: <Flame /> },
+    { id: 'sphere', label: 'StreakSphere', icon: <Sparkles /> },
+    { id: 'today', label: 'My streaks', icon: <Flame /> },
+    { id: 'community', label: 'Community', icon: <Users /> },
+    { id: 'boards', label: 'Top Streakers', icon: <Trophy /> },
     {
       id: 'challenges',
       label: `Challenges${data?.challenges.length ? ` (${data.challenges.filter((c) => c.status === 'active').length})` : ''}`,
       icon: <Target />,
     },
     { id: 'rewards', label: 'Rewards', icon: <Gift /> },
-    { id: 'boards', label: 'Leaderboards', icon: <Trophy /> },
     { id: 'badges', label: `Badges${data ? ` (${data.badges.length})` : ''}`, icon: <Award /> },
     { id: 'locker', label: 'Locker', icon: <Gift /> },
     { id: 'year', label: 'Calendar', icon: <CalendarDays /> },
@@ -396,7 +453,11 @@ function Hero({
           ) : null}
         </div>
       </div>
-      <div className="relative mt-5 flex flex-wrap gap-1.5" role="tablist">
+      <div
+        className="scroll-fade-x relative -mx-2 mt-5 flex gap-1.5 overflow-x-auto px-2 pb-1"
+        role="tablist"
+        aria-label="Streaks & Rewards"
+      >
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -405,7 +466,7 @@ function Hero({
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={cn(
-              'flex items-center gap-1.5 rounded-full px-4 py-1.5 text-label font-semibold transition [&_svg]:size-4',
+              'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-label font-semibold transition [&_svg]:size-4',
               tab === t.id
                 ? 'bg-white text-[#db2777] shadow'
                 : 'bg-white/15 text-white hover:bg-white/25',
@@ -930,244 +991,6 @@ function HowItWorks({ data }: { data: StreaksOverview }) {
 
 // ─── leaderboards ─────────────────────────────────────────────────────────────
 
-function Chips<T extends string>({
-  value,
-  options,
-  onChange,
-  label,
-}: {
-  value: T;
-  options: { id: T; label: string }[];
-  onChange: (v: T) => void;
-  label: string;
-}) {
-  return (
-    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          role="radio"
-          aria-checked={value === o.id}
-          onClick={() => onChange(o.id)}
-          className={cn(
-            'rounded-full border px-3 py-1 text-meta font-semibold transition',
-            value === o.id
-              ? 'border-transparent bg-accent text-accent-fg shadow'
-              : 'border-border bg-surface text-text-muted hover:text-text',
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Places gained or lost since yesterday. */
-function Move({ n }: { n: number | null }) {
-  if (n === null) return <span className="w-9 text-center text-[11px] text-text-muted">new</span>;
-  if (!n) return <span className="w-9 text-center text-[11px] text-text-muted">–</span>;
-  return (
-    <span
-      className={cn(
-        'w-9 text-center text-[11px] font-bold',
-        n > 0 ? 'text-success' : 'text-danger',
-      )}
-      aria-label={n > 0 ? `Up ${n}` : `Down ${-n}`}
-    >
-      {n > 0 ? '▲' : '▼'} {Math.abs(n)}
-    </span>
-  );
-}
-
-function BoardsTab({ data: me }: { data: StreaksOverview }) {
-  const { session } = useAuth();
-  const { directory } = useEngine();
-  const groups = (useConversations() ?? []).filter((c) => c.kind !== 'dm' && !c.archivedAt);
-  const api = useStreaksApi();
-  const [board, setBoard] = React.useState<StreakBoard>('xp');
-  const [period, setPeriod] = React.useState<StreakBoardPeriod>('week');
-  const [circle, setCircle] = React.useState<StreakBoardCircle>('workspace');
-  const [group, setGroup] = React.useState('');
-  const allTime = ALL_TIME_BOARDS.includes(board);
-  const needGroup = circle === 'group' && !group;
-  const [data, setData] = React.useState<StreakLeaderboard | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  React.useEffect(() => {
-    let live = true;
-    setData(null);
-    if (needGroup) return;
-    api
-      .leaderboard({ board, period, circle, ...(circle === 'group' ? { group } : {}) })
-      .then((d) => live && (setData(d), setError(null)))
-      .catch((e) => live && setError((e as Error).message));
-    return () => {
-      live = false;
-    };
-  }, [api, board, period, circle, group, needGroup]);
-  const medal = ['🥇', '🥈', '🥉'];
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-4">
-        <Chips
-          label="Board"
-          value={board}
-          onChange={setBoard}
-          options={(Object.keys(STREAK_BOARD_INFO) as StreakBoard[]).map((b) => ({
-            id: b,
-            label: `${STREAK_BOARD_INFO[b].emoji} ${STREAK_BOARD_INFO[b].title}`,
-          }))}
-        />
-        <div className="flex flex-wrap gap-4">
-          {allTime ? null : (
-            <Chips
-              label="Period"
-              value={period}
-              onChange={setPeriod}
-              options={[
-                { id: 'day', label: 'Today' },
-                { id: 'week', label: 'This week' },
-                { id: 'month', label: 'This month' },
-                { id: 'all', label: 'All time' },
-              ]}
-            />
-          )}
-          <Chips
-            label="Circle"
-            value={circle}
-            onChange={setCircle}
-            options={[
-              { id: 'workspace', label: 'My workspace' },
-              { id: 'connections', label: 'My connections' },
-              { id: 'group', label: 'A group' },
-              ...(me.rules.boards.everyone ? [{ id: 'everyone' as const, label: 'Everyone' }] : []),
-            ]}
-          />
-          {circle === 'group' ? (
-            <select
-              aria-label="Group"
-              value={group}
-              onChange={(e) => setGroup(e.target.value)}
-              className="rounded-md border border-border bg-surface px-2 py-1 text-meta text-text"
-            >
-              <option value="">Pick a group</option>
-              {groups.map((c) => (
-                <option key={c.conversationId} value={c.conversationId}>
-                  {conversationTitle(c, session!.user.userId, directory)}
-                </option>
-              ))}
-            </select>
-          ) : null}
-        </div>
-        <p className="text-[11px] text-text-muted">
-          Only names, photos and verified scores are shown. People choose which boards they appear
-          on.
-        </p>
-      </div>
-      {error ? (
-        <StateView state="error" title="Leaderboard didn’t load" description={error} />
-      ) : null}
-      {needGroup ? (
-        <Empty text="Pick a group or channel you are in to compare with its members." />
-      ) : null}
-      {!data && !error && !needGroup ? <Skeleton /> : null}
-      {data ? (
-        <>
-          {data.rows.length >= 3 ? (
-            <div className="grid grid-cols-3 items-end gap-3">
-              {[1, 0, 2].map((idx) => {
-                const r = data.rows[idx]!;
-                return (
-                  <div
-                    key={r.userId}
-                    className={cn(
-                      'sc-pop-in flex flex-col items-center rounded-2xl border border-border bg-surface p-3 text-center shadow-sm',
-                      idx === 0 && 'pb-6 pt-5 ring-2 ring-[#fbbf24]/60',
-                    )}
-                    style={{ animationDelay: `${idx * 90}ms` }}
-                  >
-                    <span className="text-3xl">{medal[idx]}</span>
-                    <Avatar
-                      profileId={r.userId}
-                      name={r.name}
-                      src={avatarUrl(r.avatarUrl)}
-                      size={idx === 0 ? 'lg' : 'md'}
-                    />
-                    <p className="mt-1 line-clamp-1 text-label font-bold text-text">
-                      {r.me ? 'You' : <PersonLink userId={r.userId} name={r.name} />}
-                    </p>
-                    {r.title ? (
-                      <p className="line-clamp-1 text-[11px] text-text-muted">
-                        {r.title.emoji} {r.title.title}
-                      </p>
-                    ) : null}
-                    <p className="text-meta font-semibold text-accent">
-                      {r.score.toLocaleString()} {STREAK_BOARD_INFO[board].unit}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-          <ol className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
-            {data.rows.length === 0 ? (
-              <li className="p-6 text-center text-meta text-text-muted">
-                No scores yet in this circle. Be the first!
-              </li>
-            ) : null}
-            {data.rows.map((r) => (
-              <li
-                key={r.userId}
-                className={cn('flex items-center gap-3 px-4 py-2.5', r.me && 'bg-accent/10')}
-              >
-                <span className="w-8 text-center text-label font-black text-text-muted">
-                  {medal[r.rank - 1] ?? r.rank}
-                </span>
-                <Move n={r.move} />
-                <Avatar profileId={r.userId} name={r.name} src={avatarUrl(r.avatarUrl)} size="sm" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-label font-semibold text-text">
-                    {r.me ? `${r.name} (you)` : <PersonLink userId={r.userId} name={r.name} />}
-                    {r.handle ? (
-                      <span className="ms-1 font-normal text-text-muted">@{r.handle}</span>
-                    ) : null}
-                  </span>
-                  <span className="block truncate text-[11px] text-text-muted">
-                    {r.title ? `${r.title.emoji} ${r.title.title} · ` : ''}
-                    🏅 {r.badges}
-                  </span>
-                </span>
-                {r.streak ? (
-                  <span className="hidden text-meta font-semibold text-text sm:inline">
-                    🔥 {r.streak}
-                  </span>
-                ) : null}
-                <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted">
-                  Lv {r.level}
-                </span>
-                <span className="w-16 text-right text-label font-bold text-text">
-                  {r.score.toLocaleString()}
-                </span>
-              </li>
-            ))}
-          </ol>
-          {data.me && !data.rows.some((r) => r.me) ? (
-            <p className="text-center text-meta text-text-muted">
-              You are #{data.me.rank} with {data.me.score} {STREAK_BOARD_INFO[board].unit}.
-            </p>
-          ) : null}
-          {data.hiddenByPrefs ? (
-            <p className="text-center text-meta text-text-muted">
-              Your settings keep you off this board. Change it in Settings.
-            </p>
-          ) : null}
-        </>
-      ) : null}
-    </div>
-  );
-}
-
 // ─── badges ───────────────────────────────────────────────────────────────────
 
 const RARITY: Record<BadgeInfo['rarity'], string> = {
@@ -1181,29 +1004,44 @@ function BadgeTile({
   b,
   earned,
   onShare,
+  pinned = false,
+  onPin,
 }: {
+  /** On my showcase. */
+  pinned?: boolean;
+  /** Choosing the showcase: a tap adds or removes it. */
+  onPin?: () => void;
   b: BadgeInfo | EarnedBadge;
   earned: boolean;
   onShare?: () => void;
 }) {
   const { open } = useDetail();
+  const act = onPin ?? (() => open({ kind: 'badge', id: b.id }));
   return (
     <div
       title={b.description}
       role="button"
       tabIndex={0}
-      onClick={() => open({ kind: 'badge', id: b.id })}
+      aria-pressed={onPin ? pinned : undefined}
+      onClick={act}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          open({ kind: 'badge', id: b.id });
+          act();
         }
       }}
       className={cn(
         'group relative flex cursor-pointer flex-col items-center gap-1 rounded-2xl bg-surface p-3 text-center ring-2 transition hover:-translate-y-0.5',
         earned ? RARITY[b.rarity] : 'opacity-45 grayscale ring-border',
+        onPin && !pinned && 'opacity-60',
       )}
     >
+      {pinned ? (
+        <Star
+          className="absolute left-1.5 top-1.5 size-4 fill-[#f59e0b] text-[#f59e0b]"
+          aria-label="In your showcase"
+        />
+      ) : null}
       <span
         className={cn(
           'flex size-12 items-center justify-center rounded-full text-2xl',
@@ -1234,7 +1072,28 @@ function BadgeTile({
   );
 }
 
-function BadgesTab({ data }: { data: StreaksOverview }) {
+function BadgesTab({
+  data,
+  setData,
+}: {
+  data: StreaksOverview;
+  setData: React.Dispatch<React.SetStateAction<StreaksOverview | null>>;
+}) {
+  const api = useStreaksApi();
+  const { toast } = useToast();
+  const [choosing, setChoosing] = React.useState(false);
+  const picked = data.prefs.showcase;
+  const pin = async (id: string) => {
+    const showcase = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
+    if (showcase.length > 6)
+      return toast({ title: 'Six badges fit in the showcase', description: 'Take one out first.' });
+    setData((d) => (d ? { ...d, prefs: { ...d.prefs, showcase } } : d));
+    try {
+      await api.setPrefs({ showcase });
+    } catch (e) {
+      toast({ tone: 'danger', title: (e as Error).message });
+    }
+  };
   const earned = data.badges;
   const have = new Map(earned.map((b) => [b.id, b]));
   const { share } = useShareAchievement();
@@ -1246,6 +1105,16 @@ function BadgesTab({ data }: { data: StreaksOverview }) {
           <b>{earned.length}</b> badge{earned.length === 1 ? '' : 's'} earned. Badges are cosmetic:
           they show on your profile if you allow it.
         </p>
+        {earned.length ? (
+          <Button
+            size="sm"
+            variant={choosing ? 'primary' : 'secondary'}
+            className="ms-auto"
+            onClick={() => setChoosing(!choosing)}
+          >
+            {choosing ? `Done (${picked.length} of 6)` : 'Choose your showcase'}
+          </Button>
+        ) : null}
       </div>
       {BADGE_GROUPS.map((g) => {
         // Ranks and challenges are set in the Console; what you earned stays as it was.
@@ -1258,9 +1127,16 @@ function BadgesTab({ data }: { data: StreaksOverview }) {
                     b.group === 'ranks' && !data.ranks.some((x) => rankBadgeId(x.days) === b.id),
                 ),
               ]
-            : g.id === 'challenges'
-              ? earned.filter((b) => b.group === 'challenges')
-              : REWARD_BADGES.filter((b) => b.group === g.id);
+            : g.id === 'categories'
+              ? [
+                  ...data.categories,
+                  ...earned.filter(
+                    (b) => b.group === 'categories' && !data.categories.some((c) => c.id === b.id),
+                  ),
+                ]
+              : g.id === 'challenges'
+                ? earned.filter((b) => b.group === 'challenges')
+                : REWARD_BADGES.filter((b) => b.group === g.id);
         if (!list.length) return null;
         return (
           <section key={g.id}>
@@ -1275,6 +1151,8 @@ function BadgesTab({ data }: { data: StreaksOverview }) {
                   key={b.id}
                   b={have.get(b.id) ?? b}
                   earned={have.has(b.id)}
+                  pinned={picked.includes(b.id)}
+                  onPin={choosing && have.has(b.id) ? () => void pin(b.id) : undefined}
                   onShare={() => void share(b.id, { what: 'badge', badgeId: b.id })}
                 />
               ))}
@@ -1448,7 +1326,15 @@ function SettingsTab({
   const [breakDays, setBreakDays] = React.useState(7);
   const p = data.prefs;
   const save = async (patch: Partial<StreakPrefs>) => {
-    setData((d) => (d ? { ...d, prefs: { ...d.prefs, ...patch } } : d));
+    setData((d) =>
+      d
+        ? {
+            ...d,
+            prefs: { ...d.prefs, ...patch },
+            visibilityChosen: d.visibilityChosen || 'visibility' in patch,
+          }
+        : d,
+    );
     try {
       const prefs = await api.setPrefs(patch);
       setData((d) => (d ? { ...d, prefs } : d));
@@ -1463,26 +1349,54 @@ function SettingsTab({
       toast({ tone: 'danger', title: (e as Error).message });
     }
   };
-  const select = 'rounded-md border border-border bg-surface px-2 py-1.5 text-label text-text';
+  const select =
+    'max-w-[11rem] rounded-md border border-border bg-surface px-2 py-1.5 text-label text-text sm:max-w-none';
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
       <section className="rounded-2xl border border-border bg-surface px-4 py-2">
         <h3 className="pt-2 text-label font-bold text-text">Privacy</h3>
         <div className="divide-y divide-border">
           <Row
-            title="Who sees my streaks and level"
-            body="On your profile. Blocked people never see them."
+            title="Who sees my achievements"
+            body={`${AUDIENCE_INFO[p.visibility].hint}. Blocked people never see them.`}
           >
             <select
+              aria-label="Who sees my achievements"
               className={select}
               value={p.visibility}
               onChange={(e) =>
                 void save({ visibility: e.target.value as StreakPrefs['visibility'] })
               }
             >
-              <option value="everyone">Everyone</option>
+              {STREAK_AUDIENCES.map((a) => (
+                <option key={a} value={a}>
+                  {AUDIENCE_INFO[a].label}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row
+            title="My milestones on StreakSphere"
+            body="Seen only by the people above. You can take any single one off."
+          >
+            <Switch
+              label="My milestones on StreakSphere"
+              checked={p.feed}
+              onChange={(v) => void save({ feed: v })}
+            />
+          </Row>
+          <Row title="Who may react, comment and challenge me">
+            <select
+              aria-label="Who may react, comment and challenge me"
+              className={select}
+              value={p.interactions}
+              onChange={(e) =>
+                void save({ interactions: e.target.value as StreakPrefs['interactions'] })
+              }
+            >
+              <option value="everyone">Everyone who sees them</option>
               <option value="connections">Connections and colleagues</option>
-              <option value="only_me">Only me</option>
+              <option value="nobody">Nobody</option>
             </select>
           </Row>
           <Row title="Show my badges on my profile">
@@ -1550,6 +1464,24 @@ function SettingsTab({
               checked={p.boardAlerts}
               onChange={(v) => void save({ boardAlerts: v })}
             />
+          </Row>
+          <Row
+            title="News about others"
+            body="Big milestones of your connections, and of people you track."
+          >
+            <select
+              aria-label="News about others"
+              className={select}
+              value={p.friendNews}
+              onChange={(e) =>
+                void save({ friendNews: e.target.value as StreakPrefs['friendNews'] })
+              }
+            >
+              <option value="instant">As it happens</option>
+              <option value="daily">One summary a day</option>
+              <option value="weekly">One summary a week</option>
+              <option value="off">Never</option>
+            </select>
           </Row>
           <Row title="Celebration screens" body="Confetti when you hit a milestone or level up.">
             <Switch

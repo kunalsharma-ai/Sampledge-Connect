@@ -19,6 +19,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Text } from '../Text';
 import { DAY_LOOK, fmtShort, useDetail } from './Details';
+import { ChallengePeopleLine } from './Duels';
 import { Flame, moodOf, useTimeLeft } from './Flame';
 
 const MARK: Record<string, string> = {
@@ -361,6 +362,7 @@ function ChallengeCard({ x, today }: { x: StreakChallengeView; today: string }) 
         </Text>
       </View>
       <Track pct={x.pct} color={x.color} />
+      <ChallengePeopleLine id={x.id} />
     </View>
   );
 }

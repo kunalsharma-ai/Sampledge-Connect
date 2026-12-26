@@ -1209,6 +1209,31 @@ function LevelDetail() {
         <Note>Top level reached 👑</Note>
       )}
       <Bar done={x.today} goal={x.cap} label="points today (daily cap; bonuses are on top)" />
+      <ol className="flex flex-col gap-1" aria-label="Recognition levels">
+        {[...overview.levels]
+          .sort((a, b) => a.from - b.from)
+          .map((t) => (
+            <li
+              key={t.id}
+              className={cn(
+                'flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-label',
+                t.id === x.tier.id ? 'bg-accent/10 font-bold text-text' : 'text-text-muted',
+              )}
+            >
+              <span
+                className="flex size-8 items-center justify-center rounded-full text-lg"
+                style={{
+                  background: `${t.color}33`,
+                  boxShadow: x.level >= t.from ? `0 0 0 2px ${t.color}` : undefined,
+                }}
+              >
+                {t.emoji}
+              </span>
+              <span className="flex-1">{t.title}</span>
+              <span className="text-meta">{x.level >= t.from ? 'Reached' : `Level ${t.from}`}</span>
+            </li>
+          ))}
+      </ol>
       <Note>Your level follows lifetime points, so redeeming rewards never lowers it.</Note>
       {rewards ? (
         <Button variant="secondary" onClick={() => open({ kind: 'points' })}>

@@ -171,6 +171,23 @@ export class TenantDb {
     };
   }
 
+  /**
+   * StreakSphere (docs/streaks.md): one feed for people of every organization. StreakSocialService
+   * checks each owner's visibility before anything read here is sent.
+   */
+  get achievements() {
+    return {
+      posts: this.db.collection<TenantCollections['achievement_posts']>('achievement_posts'),
+      reactions:
+        this.db.collection<TenantCollections['achievement_reactions']>('achievement_reactions'),
+      comments:
+        this.db.collection<TenantCollections['achievement_comments']>('achievement_comments'),
+      reports: this.db.collection<TenantCollections['achievement_reports']>('achievement_reports'),
+      duels: this.db.collection<TenantCollections['achievement_duels']>('achievement_duels'),
+      tracks: this.db.collection<TenantCollections['achievement_tracks']>('achievement_tracks'),
+    };
+  }
+
   /** Global: leaderboards as they stood each day (docs/streaks.md → Leaderboards). */
   get streakBoardSnapshots(): Collection<StreakBoardSnapshotDoc> {
     return this.db.collection<StreakBoardSnapshotDoc>('streak_board_snapshots');
@@ -527,6 +544,12 @@ export class TenantDb {
       streak_events: c('streak_events'),
       streak_recoveries: c('streak_recoveries'),
       streak_challenges: c('streak_challenges'),
+      achievement_posts: c('achievement_posts'),
+      achievement_reactions: c('achievement_reactions'),
+      achievement_comments: c('achievement_comments'),
+      achievement_reports: c('achievement_reports'),
+      achievement_duels: c('achievement_duels'),
+      achievement_tracks: c('achievement_tracks'),
       friend_streaks: c('friend_streaks'),
       business_access: c('business_access'),
       business_profiles: c('business_profiles'),
