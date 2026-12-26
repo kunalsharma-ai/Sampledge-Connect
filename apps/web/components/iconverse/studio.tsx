@@ -93,7 +93,7 @@ const message = (e: unknown) =>
   (e as { error?: { message?: string } })?.error?.message ?? (e as Error)?.message ?? '';
 
 /**
- * Iconverse Studio, "Design Your Own Samp Connect Experience" (docs/iconverse.md). Everything is
+ * Iconverse Studio, "Design Your Own SampConnect Experience" (docs/iconverse.md). Everything is
  * tried here first: the live preview follows every change, "Preview" wears it in the whole app,
  * and only "Apply" saves it to the account.
  */

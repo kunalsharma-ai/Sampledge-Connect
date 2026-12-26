@@ -133,7 +133,7 @@ function Hero({ onMine }: { onMine: () => void }) {
     >
       <View style={styles.glow} pointerEvents="none" />
       <Text variant="title" style={{ color: '#FFFFFF' }} accessibilityRole="header">
-        Your Ideas Matter. Your Feedback Shapes Samp Connect.
+        Your Ideas Matter. Your Feedback Shapes SampConnect.
       </Text>
       <Text style={{ color: 'rgba(255,255,255,0.92)' }}>
         Tell us what works, ask anything, report a problem or suggest something new. You get a

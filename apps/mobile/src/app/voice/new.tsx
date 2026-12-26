@@ -557,7 +557,7 @@ function Sent({
           testID="voice-sent"
         >
           <Text variant="title" style={{ textAlign: 'center' }}>
-            Thank You for Making Samp Connect Better!
+            Thank You for Making SampConnect Better!
           </Text>
           <Text tone="muted" style={{ textAlign: 'center' }}>
             {saved || !pending

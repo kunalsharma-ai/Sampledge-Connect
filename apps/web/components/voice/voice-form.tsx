@@ -610,7 +610,7 @@ export function VoiceSent({
           </svg>
         </span>
       </span>
-      <h3 className="text-h2 text-text">Thank You for Making Samp Connect Better!</h3>
+      <h3 className="text-h2 text-text">Thank You for Making SampConnect Better!</h3>
       <p className="mt-1 max-w-md text-body text-text-muted">
         {saved
           ? 'Your voice has been heard. Your submission is now safely recorded.'
