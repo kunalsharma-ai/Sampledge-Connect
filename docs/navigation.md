@@ -148,6 +148,39 @@ Code: web `lib/side-transition.ts` (play/listen, sparkle layout, tests next to i
 `chooseSide(side, origin)`/`onSidePlay` in `state/menuSide.ts`, `components/SideTransition.tsx`
 mounted in `app/(tabs)/_layout.tsx` (Animated, native driver).
 
+### Switch layout
+
+Every side gets an equal share of the switch and the sliding highlight is exactly one share, so it
+can never cover a neighbour, whatever the width, the language or the text size. With three sides
+(Work, Connect and Business) the icon sits over a small name, so all three names stay visible in
+the side bar and on the phone; a name that is still too long ends in "…". Unread counts stay inside
+their own share. Right-to-left languages mirror the order and the direction the highlight slides.
+
+Before 2026-12-26 the open side was 2.4 times as wide as the others. The highlight and the buttons
+worked that width out differently (the buttons added their own padding), so the highlight ran into
+the next icon.
+
+### Switch sounds
+
+Tapping the switch plays a short sound with the picture, a different one for each side (Kunal
+2026-12-26). All three are SampConnect's own, made by
+`node scripts/make-ringtones.mjs --encode --only=switch`:
+
+- **Work**: a clean sweep and two sure wooden notes.
+- **Connect**: a bubble that bursts into a quick, warm run of sparkles.
+- **Business**: three rising steps, like the chart bars, closed by a golden chime.
+
+Rules (`sideSwitchSound()` in contracts `notification-prefs.ts`, shared by web and phone):
+
+- Only the person's own tap plays it, and only when the side really changes. A link, notification
+  or Back switches silently, like the picture.
+- **Settings → Notifications and sounds → Sounds → Switch sounds** turns it off
+  (`notificationPrefs.switchSounds`, on by default, synced to every device). It uses the
+  notification volume, and is silent while Notification sounds are off, while muted from the header
+  and in quiet periods. With both accounts loaded, a mute in either one silences it.
+- Never during a call, where the microphone would pick it up. The phone follows its silent switch.
+- A quick second tap replaces the first sound instead of playing over it.
+
 ## Web
 
 ### Main menu

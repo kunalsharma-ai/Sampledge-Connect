@@ -45,3 +45,32 @@ export async function playTone(key: string, id: string | null, volume: number): 
     return false;
   }
 }
+
+/**
+ * Short interface sounds (the Work | Connect | Business switch). They answer the person's own
+ * tap, so unlike notification tones they are never merged or skipped, and never hold a
+ * notification tone back. One player for all: a quick second tap replaces the first sound.
+ */
+const uiPlayers = new Map<string, HTMLAudioElement>();
+let uiPlaying: HTMLAudioElement | null = null;
+
+/** Loads a sound ahead of the tap, so it starts together with the animation. */
+export function preloadUiSound(id: string): HTMLAudioElement {
+  let a = uiPlayers.get(id);
+  if (!a) {
+    a = new Audio(soundUrl(id));
+    a.preload = 'auto';
+    uiPlayers.set(id, a);
+  }
+  return a;
+}
+
+export function playUiSound(id: string, volume: number) {
+  const a = preloadUiSound(id);
+  if (uiPlaying && uiPlaying !== a) uiPlaying.pause();
+  uiPlaying = a;
+  a.volume = Math.max(0.05, Math.min(1, volume / 100));
+  a.currentTime = 0;
+  // Sound is a bonus: a browser that refuses it still switches.
+  void a.play().catch(() => undefined);
+}

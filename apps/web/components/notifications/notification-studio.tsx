@@ -1176,6 +1176,13 @@ function SoundsTab() {
           checked={prefs.vibrate}
           onChange={(v) => save({ vibrate: v })}
         />
+        <Toggle
+          title="Switch sounds"
+          hint="A short sound when you switch between Work, Connect and Business."
+          checked={prefs.switchSounds}
+          onChange={(v) => save({ switchSounds: v })}
+          scope="app"
+        />
       </div>
       <Slider
         label="Volume"

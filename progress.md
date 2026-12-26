@@ -1,3 +1,13 @@
+# Progress: Switch layout and switch sounds (branch claude/project-thread-kljzon)
+
+Done: Work, Connect and Business share the switch equally on web and phone, so the highlight never
+covers a neighbour (any width, language, right-to-left); one original sound per side, with a Switch
+sounds setting. Docs: navigation.md → Switch layout, Switch sounds.
+Tests: web/e2e/side-switch.spec.ts, contracts notification-studio.test.ts.
+Decisions: equal shares instead of a wider open side; sounds are on by default, follow mute and
+volume, and never play during a call.
+Pending: listen on real phones.
+
 # Progress: Global events, clock and world clock in My Calendar (branch claude/project-thread-tc2hwq)
 
 Done: shared events (public, organization, department, team, chosen people) as one record each,

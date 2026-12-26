@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import type { Conversation, Notification } from '@sampledge/contracts';
+import type { Conversation, Notification, NotificationPrefs } from '@sampledge/contracts';
 import type { ConnectDb, SyncEngine } from '@sampledge/offline';
 import type { Space } from './auth';
 import type { DirectoryEntry } from './engine';
@@ -25,6 +25,10 @@ export interface AccountEntry {
   notifications: Notification[];
   notificationUnread: number;
   missedCalls: number;
+  /** Its notification settings (mute, volume), for sounds that belong to the whole app. */
+  notificationPrefs: NotificationPrefs | null;
+  /** On a call in this account. */
+  inCall: boolean;
   /**
    * Network only: people from your own organization, by network user id → their work user id.
    * Their chats count as internal.
@@ -73,6 +77,8 @@ export function publishAccount(space: Space, patch: Partial<AccountEntry> | null
       notifications: [],
       notificationUnread: 0,
       missedCalls: 0,
+      notificationPrefs: null,
+      inCall: false,
       colleagues: new Map(),
       connected: new Set(),
       call: () => Promise.reject(new Error('This account isn’t loaded')),
