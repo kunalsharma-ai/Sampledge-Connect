@@ -12,6 +12,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { LinkedIdentity } from '../network/linked-identity.js';
+import { IconsService } from '../icons/icons.service.js';
 
 /**
  * The person's app appearance: palette and light/dark mode from the header switcher, plus the
@@ -32,6 +33,7 @@ export class AppearanceController {
     private readonly db: TenantDb,
     private readonly realtime: RealtimePublisher,
     private readonly linked: LinkedIdentity,
+    private readonly icons: IconsService,
   ) {}
 
   /** The saved look: the organization user's, else (never set there) the linked one's. */
@@ -60,6 +62,7 @@ export class AppearanceController {
   async set(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<AppearanceState> {
     const patch = parse(AppearancePatchSchema, body);
     const { ids, appearance: saved } = await this.saved(ctx);
+    if (patch.icons) await this.icons.assertMayUse(ctx, patch.icons, saved?.icons);
     const merged: Record<string, unknown> = {
       ...(saved ?? DEFAULT_APPEARANCE),
       ...patch,

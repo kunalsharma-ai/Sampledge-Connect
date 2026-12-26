@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { cn } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import { useT } from '@sampledge/i18n/react';
+import { MenuGlyph } from '../iconverse/icon-view';
 import type { ModuleDef, ModuleId } from './modules';
 
 /**
@@ -29,7 +30,6 @@ export function SectionTabs({
     >
       {tabs.map((m) => {
         const on = m.id === active;
-        const Icon = m.icon;
         return (
           <button
             key={m.id}
@@ -42,7 +42,7 @@ export function SectionTabs({
               on ? 'text-text' : 'text-text-muted hover:text-text',
             )}
           >
-            <Icon className={cn('size-4', on && 'text-accent')} aria-hidden />
+            <MenuGlyph section={m.id} icon={m.icon} className={cn('size-4', on && 'text-accent')} />
             {t(m.tabLabel ?? m.label)}
             {on ? (
               <motion.span

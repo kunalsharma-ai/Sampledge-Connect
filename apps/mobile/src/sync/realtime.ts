@@ -109,6 +109,8 @@ type RealtimeEvents = {
   bookingProfile: { profile: BookingProfile };
   /** You picked a chat theme on one of your devices. */
   chatTheme: { themeId: string | null; refetch?: boolean };
+  /** Your icon collections or uploads changed (docs/iconverse.md). */
+  icons: Record<string, never>;
   /** Archived Chats setting or one of your reminders changed (docs/chat-spaces.md). */
   chatSpaces: { area: 'prefs' | 'reminders' };
   /** You picked an app palette or light/dark mode on one of your devices. */
@@ -313,6 +315,7 @@ export class RealtimeClient {
     socket.on('search:recent', (e) => this.events.emit('searchRecent', e));
     socket.on('gifs:changed', (e) => this.events.emit('gifPrefs', e));
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
+    socket.on('icons:changed', () => this.events.emit('icons', {}));
     socket.on('chat-prefs:changed', () => this.events.emit('chatSpaces', { area: 'prefs' }));
     socket.on('reminder:updated', () => this.events.emit('chatSpaces', { area: 'reminders' }));
     socket.on('appearance:changed', (e) => this.events.emit('appearance', e));

@@ -4,6 +4,9 @@ import { Tooltip, cn } from '@sampledge/ui';
 import { SIDE_SWITCH_SOUNDS } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
 import { preloadUiSound } from '../../lib/notification-sounds';
+import { iconEntry } from '@sampledge/contracts';
+import { customizeIcon } from '../iconverse/customize-icon';
+import { MenuGlyph } from '../iconverse/icon-view';
 import type { MenuSide } from './modules';
 
 /**
@@ -100,6 +103,13 @@ export function SideSwitcher({
                 const r = e.currentTarget.getBoundingClientRect();
                 onChange(it.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
               }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                customizeIcon(`side.${it.id === 'social' ? 'connect' : it.id}`, {
+                  x: e.clientX,
+                  y: e.clientY,
+                });
+              }}
               aria-label={`${it.label}${waiting ? `, ${t('{count} new', { count: waiting })}` : ''}`}
               data-testid={`side-${it.id}`}
               data-side={it.id}
@@ -115,7 +125,15 @@ export function SideSwitcher({
                   : 'text-text-muted hover:bg-surface-raised hover:text-text',
               )}
             >
-              <it.icon className={cn('size-4 shrink-0', on && 'sc-side-icon-on')} aria-hidden />
+              <MenuGlyph
+                entry={iconEntry(`side.${it.id === 'social' ? 'connect' : it.id}`)}
+                section={it.id === 'social' ? 'home' : 'messages'}
+                icon={it.icon}
+                size={stacked ? 18 : 16}
+                // On the coloured highlight a customized icon takes the label's colour.
+                current={on}
+                className={cn('size-4 shrink-0', on && 'sc-side-icon-on')}
+              />
               {expanded ? (
                 <span className={cn('truncate', stacked && 'max-w-full')} title={it.label}>
                   {it.label}

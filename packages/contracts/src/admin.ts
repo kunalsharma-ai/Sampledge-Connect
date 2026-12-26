@@ -155,6 +155,8 @@ const LABELS: Record<string, string> = {
   'tenant.created': 'Created the organization',
   'tenant.branding_updated': 'Changed branding',
   'tenant.chat_themes_updated': 'Changed chat theme rules',
+  'tenant.icon_rules_updated': 'Changed icon rules',
+  'tenant.icon_defaults_updated': 'Changed the workspace icons',
   'tenant.message_editing_updated': 'Changed message editing rules',
   'message.edited': 'Edited a message',
   'tenant.greetings_updated': 'Changed greeting card rules',

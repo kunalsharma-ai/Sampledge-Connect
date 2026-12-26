@@ -138,6 +138,7 @@ import {
   useUnreadCounts,
 } from '@/lib/engine';
 import { SystemNotices } from '@/components/system-notices';
+import { IconCustomizer } from '@/components/iconverse/customize-icon';
 import { overlayMessage, type LocalMessage } from '@sampledge/offline';
 import { EditHistoryDialog, EditMessageDialog } from './message-edit';
 import {
@@ -3739,6 +3740,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   directory={directory}
                 />
 
+                <IconCustomizer onOpenStudio={() => selectModule('settings-icons')} />
                 {arranging ? (
                   <MenuOrderDialog
                     modules={menuModules}

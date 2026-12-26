@@ -20,6 +20,7 @@ import { Chips } from '../components/Chips';
 import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
 import { useMenuSide } from '../state/menuSide';
+import { customizeTileIcon } from '../state/customizeIcon';
 import { TILE_LOOK, tileOrderId, useMenuTiles, type MenuTile } from '../state/menuTiles';
 import { useAppearanceChoice } from '../state/useAppearanceChoice';
 import { useBusinessMe } from '../state/useBusiness';
@@ -76,7 +77,8 @@ export default function ArrangeMenu() {
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
       >
         <Text tone="muted">
-          {t('Put the sections you use most at the top. Only your own menu changes.')}
+          {t('Put the sections you use most at the top. Only your own menu changes.')}{' '}
+          {t('Tap an icon to change how it looks.')}
         </Text>
         <Chips
           label={t('Menu')}
@@ -198,7 +200,18 @@ function Row({
             <Ionicons name="reorder-three" size={22} color={c.textSubtle} />
           </View>
         </GestureDetector>
-        <GradientIcon sectionKey={TILE_LOOK[tile.key] ?? tile.section} icon={tile.icon} size={32} />
+        <PressableScale
+          onPress={() => customizeTileIcon(tile)}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('Customize icon')}: ${t(tile.title)}`}
+          testID={`customize-${tileOrderId(tile)}`}
+        >
+          <GradientIcon
+            sectionKey={TILE_LOOK[tile.key] ?? tile.section}
+            icon={tile.icon}
+            size={32}
+          />
+        </PressableScale>
         <Text variant="label" numberOfLines={1} style={{ flex: 1 }}>
           {t(tile.title)}
         </Text>

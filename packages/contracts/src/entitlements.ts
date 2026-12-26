@@ -1008,6 +1008,13 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     choice: 'palettes',
   }),
   f({
+    key: 'personalisation.icon_studio',
+    label: 'Iconverse Studio',
+    category: 'personalisation',
+    description: 'Own icons for every section: packs, styles, colours, motion and uploaded SVG icons',
+    audiences: BOTH,
+  }),
+  f({
     key: 'creative.studio',
     label: 'Text & Status Studio',
     category: 'personalisation',

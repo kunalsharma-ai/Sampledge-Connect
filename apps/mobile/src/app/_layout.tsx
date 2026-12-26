@@ -144,6 +144,7 @@ function RootStack() {
                 name="settings/appearance"
                 options={{ title: 'Appearance & Personalisation' }}
               />
+              <Stack.Screen name="settings/icons" options={{ title: t('Iconverse Studio') }} />
               <Stack.Screen name="settings/app-icon" options={{ title: 'App icon' }} />
               <Stack.Screen name="settings/language" options={{ title: t('Language') }} />
               <Stack.Screen name="settings/translation" options={{ title: 'Translation' }} />

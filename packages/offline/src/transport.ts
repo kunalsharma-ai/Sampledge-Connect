@@ -108,6 +108,7 @@ export type ChangeEvent =
   | { type: 'pollVote'; messageId: string; optionIds: string[] }
   /** Your recent searches changed on one of your devices. */
   | { type: 'searchRecent'; recent: string[]; saving?: boolean }
+  | { type: 'icons' }
   | { type: 'chatTheme'; themeId: string | null; refetch?: boolean }
   | {
       type: 'appearance';
@@ -578,6 +579,7 @@ export class HttpSocketTransport implements Transport {
     s.on('bookmark:updated', (e) => this.handlers?.onChange?.({ type: 'bookmark', ...e }));
     s.on('search:recent', (e) => this.handlers?.onChange?.({ type: 'searchRecent', ...e }));
     s.on('chat-theme:changed', (e) => this.handlers?.onChange?.({ type: 'chatTheme', ...e }));
+    s.on('icons:changed', () => this.handlers?.onChange?.({ type: 'icons' }));
     s.on('chat-prefs:changed', (e) => this.handlers?.onChange?.({ type: 'chatPrefs', ...e }));
     s.on('reminder:updated', (reminder) =>
       this.handlers?.onChange?.({ type: 'reminder', reminder }),

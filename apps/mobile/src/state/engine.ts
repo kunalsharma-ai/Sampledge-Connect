@@ -77,6 +77,8 @@ import {
   type MyWorkingHours,
   type WorkingHours,
   applyChatThemeChange,
+  type IconStudioState,
+  type SaveIconCollection,
   chatThemeImagePath,
   resolveChatThemeChoice,
   type ChatThemeChange,
@@ -319,6 +321,7 @@ export interface EngineState {
 const HOURS_KEY = 'workingHours';
 /** Settings key for the server's copy of your chat theme and the organization's rules. */
 const THEME_KEY = 'chatTheme';
+const ICONS_KEY = 'iconverse';
 /** Settings key for the server's copy of your app palette and light/dark mode. */
 const APPEARANCE_KEY = 'appearance';
 const LANGUAGE_KEY = 'language';
@@ -454,6 +457,8 @@ export class ConnectEngine {
     workingHours: MyWorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
     chatTheme: ChatThemeState;
+    /** Icon rules, workspace icons, your collections or uploads changed. */
+    icons: IconStudioState;
     /** Your app palette or light/dark mode changed here or on another device. */
     appearance: Appearance | null;
     /**
@@ -683,6 +688,7 @@ export class ConnectEngine {
           'chatTheme',
           () => void this.refreshChatTheme().catch(() => undefined),
         ),
+        this.realtime.events.on('icons', () => void this.refreshIcons().catch(() => undefined)),
         this.realtime.events.on('appearance', (e) => void this.receiveAppearance(e.appearance)),
         this.realtime.events.on('notificationPrefs', (e) => {
           void this.store
@@ -1147,6 +1153,7 @@ export class ConnectEngine {
   /** An admin changed an organization setting on another device: pick it up here. */
   private async receiveTenant(area: TenantArea): Promise<void> {
     if (area === 'chat_themes') void this.refreshChatTheme().catch(() => undefined);
+    if (area === 'icons') void this.refreshIcons().catch(() => undefined);
     if (area === 'messages') void this.refreshMessageEditing().catch(() => undefined);
     if (area === 'greetings') void this.refreshGreetingPolicy().catch(() => undefined);
     if (area === 'files') void this.refreshFileSharing().catch(() => undefined);
@@ -2859,6 +2866,7 @@ export class ConnectEngine {
   refreshWork(): Promise<void> {
     if (!this.online) return Promise.resolve();
     void this.refreshAppearance().catch(() => undefined);
+    void this.refreshIcons().catch(() => undefined);
     void this.refreshLanguage().catch(() => undefined);
     if (this.inNetwork)
       // Saved messages, chat themes and the delete rules exist in the network too; the rest is
@@ -5175,6 +5183,29 @@ export class ConnectEngine {
   private async receiveLanguage(language: LanguageCode | null, live: boolean): Promise<void> {
     await this.store.setSetting(LANGUAGE_KEY, JSON.stringify(language));
     this.events.emit('language', { language, live });
+  }
+
+  /** What the server keeps beside your icons: rules, workspace icons, collections, uploads. */
+  async getIcons(): Promise<IconStudioState | null> {
+    const raw = await this.store.getSetting(ICONS_KEY);
+    return raw ? (JSON.parse(raw) as IconStudioState) : null;
+  }
+
+  private async refreshIcons(): Promise<void> {
+    await this.receiveIcons(await this.api.getIcons());
+  }
+
+  private async receiveIcons(state: IconStudioState): Promise<void> {
+    await this.store.setSetting(ICONS_KEY, JSON.stringify(state));
+    this.events.emit('icons', state);
+  }
+
+  async saveIconCollection(id: string, c: SaveIconCollection): Promise<void> {
+    await this.receiveIcons(await this.serverAction(() => this.api.saveIconCollection(id, c)));
+  }
+
+  async deleteIconCollection(id: string): Promise<void> {
+    await this.receiveIcons(await this.serverAction(() => this.api.deleteIconCollection(id)));
   }
 
   private async refreshChatTheme(): Promise<void> {

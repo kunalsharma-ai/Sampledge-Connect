@@ -247,6 +247,8 @@ export interface ServerToClientEvents {
   }) => void;
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
+  /** Your saved icon collections or uploaded icons changed: refetch GET /v1/me/icons. */
+  'icons:changed': (e: Record<string, never>) => void;
   /** Your keyboard shortcuts changed on one of your devices (docs/shortcuts.md). */
   'shortcuts:changed': (e: { prefs: import('./shortcuts.js').ShortcutPrefs }) => void;
   /** Your translation preferences changed on one of your devices (docs/translation.md). */
@@ -334,6 +336,8 @@ export const TENANT_AREAS = [
   'recordings',
   'minutes',
   'chat_themes',
+  /** Icon rules, the workspace's icons or a shared collection (docs/iconverse.md). */
+  'icons',
   'calls',
   /** Client Inbox channels (connectors), reply templates and inbox settings (SLA, teams). */
   'inbox',

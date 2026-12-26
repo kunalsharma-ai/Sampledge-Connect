@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { HomePrefsSchema } from './home.js';
 import { ChatDisplaySchema } from './chat-display.js';
+import { IconPrefsSchema } from './iconverse.js';
 import { MenuOrderSchema } from './menu-order.js';
 import { StickerPrefsSchema } from './stickers.js';
 import { LaunchGreetingPrefsSchema, SeasonPrefsSchema } from './seasons.js';
@@ -129,6 +130,8 @@ export const AppearanceSchema = z
     season: SeasonPrefsSchema.nullable().optional(),
     /** The greeting when SampConnect opens (docs/occasion-themes.md). */
     launchGreeting: LaunchGreetingPrefsSchema.nullable().optional(),
+    /** Your icons: packs, single icons, colours and motion (Iconverse Studio, iconverse.ts). */
+    icons: IconPrefsSchema.nullable().optional(),
   })
   .strict();
 export type Appearance = z.infer<typeof AppearanceSchema>;

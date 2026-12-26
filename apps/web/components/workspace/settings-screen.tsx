@@ -28,6 +28,8 @@ import { ShortcutsSettings } from '../shortcuts/shortcuts-settings';
 import { TranslationSettings } from '../translation/translation-settings';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
 import { useOrgBranding } from '@/lib/org-branding';
+import { MenuGlyph } from '../iconverse/icon-view';
+import { IconStudio } from '../iconverse/studio';
 import { settingsTabs, type ModuleDef, type ModuleId } from './modules';
 
 /**
@@ -100,7 +102,6 @@ export function SettingsFrame({
             <ul className="flex flex-col gap-0.5">
               {g.tabs.map((m) => {
                 const on = m.id === active;
-                const Icon = m.icon;
                 return (
                   <li key={m.id}>
                     <button
@@ -121,7 +122,7 @@ export function SettingsFrame({
                             : 'border-border bg-surface text-text-muted',
                         )}
                       >
-                        <Icon className="size-4" aria-hidden />
+                        <MenuGlyph section={m.id} icon={m.icon} className="size-4" />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-label text-text">
@@ -156,7 +157,6 @@ export function SettingsFrame({
           ) : null,
           ...g.tabs.map((m) => {
             const on = m.id === active;
-            const Icon = m.icon;
             return (
               <button
                 key={m.id}
@@ -172,7 +172,12 @@ export function SettingsFrame({
                     : 'border-border bg-surface text-text-muted',
                 )}
               >
-                <Icon className={cn('size-3.5', on && 'text-accent')} aria-hidden />
+                <MenuGlyph
+                  section={m.id}
+                  icon={m.icon}
+                  size={14}
+                  className={cn('size-3.5', on && 'text-accent')}
+                />
                 {t(m.tabLabel ?? m.label)}
               </button>
             );
@@ -188,6 +193,7 @@ export function SettingsFrame({
 export const PERSONAL_PANEL_IDS = [
   'settings',
   'settings-appearance',
+  'settings-icons',
   'settings-notifications',
   'settings-calls',
   'settings-privacy',
@@ -213,6 +219,10 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
   'settings-appearance': [
     'Appearance and language',
     'How SampConnect looks for you, chat themes, and the language it speaks.',
+  ],
+  'settings-icons': [
+    'Iconverse Studio',
+    'Design your own SampConnect: change every icon, its style, colours and movement.',
   ],
   'settings-notifications': [
     'Notifications and sounds',
@@ -276,7 +286,7 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
       className="min-w-0 flex-1 overflow-y-auto px-4 pb-24 pt-5 sm:px-8 md:pb-10"
       data-testid={`settings-panel-${tab}`}
     >
-      <div className="mx-auto w-full max-w-3xl">
+      <div className={cn('mx-auto w-full', tab === 'settings-icons' ? 'max-w-7xl' : 'max-w-3xl')}>
         <h1 className="font-display text-h2 text-text">{t(title)}</h1>
         <p className="mt-1 text-label font-normal text-text-muted">{t(description)}</p>
         <div className="mt-2">
@@ -312,6 +322,8 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
               <MenuOrderCard />
               <ChatThemesCard />
             </>
+          ) : tab === 'settings-icons' ? (
+            <IconStudio />
           ) : tab === 'settings-notifications' ? (
             <>
               <BrowserNotificationsCard />

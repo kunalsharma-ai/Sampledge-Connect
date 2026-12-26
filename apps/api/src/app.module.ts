@@ -249,6 +249,8 @@ import {
 } from './streaks/engagement-admin.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
+import { IconsController } from './icons/icons.controller.js';
+import { IconsService } from './icons/icons.service.js';
 import { TextStudioController } from './text-studio/text-studio.controller.js';
 import { TextStudioService } from './text-studio/text-studio.service.js';
 import { KnowledgeController } from './knowledge/knowledge.controller.js';
@@ -538,6 +540,7 @@ export class AppModule {
         TrackedLinkPublicController,
         ConsoleBusinessController,
         AvatarStudioController,
+        IconsController,
         TextStudioController,
         KnowledgeController,
         CalendyController,
@@ -736,6 +739,7 @@ export class AppModule {
         AutomationService,
         CampaignsService,
         AvatarStudioService,
+        IconsService,
         TextStudioService,
         KnowledgeService,
         KnowledgeJobs,
