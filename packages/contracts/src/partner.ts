@@ -3,20 +3,21 @@ import { DeviceInfoSchema } from './auth.js';
 import { ServerIdSchema } from './ids.js';
 
 /**
- * Partner provisioning (docs/sampforce-partner.md, docs/sampcrew-partner.md). A partner product
- * (SampForce, SampCrew) creates SampConnect organizations and people for its own customers, so
+ * Partner provisioning (docs/sampforce-partner.md, docs/sampcrew-partner.md, docs/sampbidx-partner.md). A partner
+ * product (SampForce, SampCrew, SampBidx) creates SampConnect organizations and people for its own customers, so
  * nobody registers twice. The partner key is made in the SampConnect Console and can only manage
  * organizations that partner created (or that a Console operator linked to it). It never reads
  * messages, files or calls.
  */
 
 export const PARTNER_KEY_PREFIX = 'pk_';
-/** The Sampledge products that can be partners. Each talks through its own module (`sampforce`, `sampcrew`). */
-export const PARTNER_PRODUCTS = ['sampforce', 'sampcrew'] as const;
+/** The Sampledge products that can be partners. Each talks through its own module (`sampforce`, `sampcrew`, `sampbidx`). */
+export const PARTNER_PRODUCTS = ['sampforce', 'sampcrew', 'sampbidx'] as const;
 export type PartnerProduct = (typeof PARTNER_PRODUCTS)[number];
 export const PARTNER_PRODUCT_NAMES: Record<PartnerProduct, string> = {
   sampforce: 'SampForce',
   sampcrew: 'SampCrew',
+  sampbidx: 'SampBidx',
 };
 /** People per bulk call. */
 export const PARTNER_PEOPLE_BATCH = 100;
