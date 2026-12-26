@@ -933,6 +933,30 @@ export const FEATURE_HELP = [
     related: ['chat-themes'],
   },
   {
+    id: 'your-voice',
+    title: 'Your Voice',
+    category: 'basics',
+    audience: 'everyone',
+    summary: 'Send feedback, ask a question, report a problem or share an idea, and follow it.',
+    what: 'One place for everything you want to tell us or your workspace’s admins. Every submission gets a reference, a status and its own conversation.',
+    why: 'Nothing gets lost, and you always see what happened with it.',
+    where: {
+      web: 'Your Voice in the left navigation, or the feedback button at the top of any screen.',
+      mobile: 'Me > Your Voice, or the feedback button at the top of the screen.',
+    },
+    how: [
+      'Choose what it is: feedback, a question, an idea, a problem or a thank you.',
+      'Write a title and a few words. Files, screenshots and the rest are optional.',
+      'Send it. You get a reference and hear from us in the bell.',
+      'Open My Voice to read answers, reply, add files or rate how it went.',
+    ],
+    tips: [
+      'IdeaSphere shows ideas people chose to share. Your support shows what matters, but it doesn’t guarantee that an idea is built.',
+      'Submissions are private. A public copy needs your permission and the team’s check.',
+    ],
+    related: ['search', 'devices'],
+  },
+  {
     id: 'devices',
     title: 'Devices',
     category: 'personal',

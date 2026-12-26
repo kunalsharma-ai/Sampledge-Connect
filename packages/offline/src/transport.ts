@@ -43,6 +43,7 @@ import type {
   PlatformChangedEvent,
   BusinessChangedEvent,
   SystemChangedEvent,
+  VoiceChangedEvent,
   ComplianceChangedEvent,
   RoomView,
   Stroke,
@@ -186,6 +187,8 @@ export type ChangeEvent =
   | { type: 'business'; area: BusinessChangedEvent['area']; id?: string }
   /** A Help center query you asked or handle changed (any device, admins, support). */
   | { type: 'support'; queryId: string }
+  /** Public ideas or a team's Your Voice settings changed (docs/your-voice.md). */
+  | ({ type: 'voice' } & VoiceChangedEvent)
   /** Security & Compliance changed (people with compliance access; docs/compliance.md). */
   | { type: 'compliance'; area: ComplianceChangedEvent['area'] }
   /** Birthdays, wishes, achievements or celebration settings changed (docs/celebrations.md). */
@@ -572,6 +575,7 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onChange?.({ type: 'entitlements', reason: e.reason }),
     );
     s.on('compliance:changed', (e) => this.handlers?.onChange?.({ type: 'compliance', ...e }));
+    s.on('voice:changed', (e) => this.handlers?.onChange?.({ type: 'voice', ...e }));
     s.on('support:changed', (e) =>
       this.handlers?.onChange?.({ type: 'support', queryId: e.queryId }),
     );

@@ -427,6 +427,8 @@ export interface PlatformAuditPage {
 }
 
 const PLATFORM_LABELS: Record<string, string> = {
+  'platform.voice_settings_changed': 'Your Voice settings changed',
+  'platform.voice_idea_changed': 'Public idea changed',
   'platform.permissions_password_policy_changed': 'Changed the password rules for everyone',
   'platform.org_terminated': 'Terminated an organization',
   'platform.org_reinstated': 'Reinstated a terminated organization',
@@ -576,7 +578,7 @@ export function platformAuditArea(action: string): PlatformAuditArea {
 
 export const PLATFORM_AUDIT_AREA_PATTERNS: Record<PlatformAuditArea, RegExp> = {
   organizations: /^platform\.org_/,
-  support: /^platform\.support/,
+  support: /^platform\.(support|voice_)/,
   billing: /^platform\.plan_/,
   accounts: /^platform\.(member_|admin_primary)/,
   features: /^platform\.(features?_|client_sections)/,

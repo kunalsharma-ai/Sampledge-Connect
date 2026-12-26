@@ -6,6 +6,7 @@ import { CommunitiesService } from './communities.service.js';
 import { NetworkGate } from './network-gate.js';
 import { NetworkService } from './network.service.js';
 import { StatusService } from './status.service.js';
+import { VoiceIdeasService } from '../voice/voice-ideas.service.js';
 
 type Table = keyof ScopedDb;
 
@@ -95,6 +96,7 @@ const THEIRS: [field: string, tables: Table[]][] = [
     ],
   ],
   ['authorId', ['birthday_wishes']],
+  ['requesterId', ['support_queries']],
   ['toUserId', ['game_cheers', 'network_requests']],
   ['fromUserId', ['network_requests']],
   ['inviterId', ['network_invites']],
@@ -123,6 +125,7 @@ export class SocialAccounts {
     private readonly statuses: StatusService,
     private readonly communities: CommunitiesService,
     private readonly attachments: AttachmentsService,
+    private readonly voice: VoiceIdeasService,
   ) {}
 
   isNetwork(tenantId: string) {
@@ -203,6 +206,7 @@ export class SocialAccounts {
       .find({ uploaderId: id, messageId: null, callRecordId: { $in: [null] }, deletedAt: null })
       .toArray())
       await this.attachments.erase(tenantId, a, id);
+    await this.voice.forget(tenantId, id);
     for (const [field, tables] of THEIRS)
       for (const t of tables)
         await (net[t] as { deleteMany(f: object): Promise<unknown> }).deleteMany({ [field]: id });

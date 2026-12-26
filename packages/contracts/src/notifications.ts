@@ -173,6 +173,14 @@ export const NOTIFICATION_KINDS = [
   'meeting_reminder',
   'meeting_response',
   'group_added',
+  // Your Voice (docs/your-voice.md). `voiceId` is the submission (or, for voice_idea, the public
+  // idea); `messageId` is `voice:<id>`. voice_reply: the team answered you; voice_status: it was
+  // received or moved on; voice_new: for the team, a new submission or follow-up; voice_idea: an
+  // idea you follow moved on or was discussed.
+  'voice_reply',
+  'voice_status',
+  'voice_new',
+  'voice_idea',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -203,6 +211,8 @@ export const NotificationSchema = z.object({
   crmContactId: ServerIdSchema.nullable().optional(),
   /** Knowledge Hub notifications: the note, page or notebook to open. */
   knowledgeId: ServerIdSchema.nullable().optional(),
+  /** Your Voice: the submission or public idea to open. */
+  voiceId: ServerIdSchema.nullable().optional(),
   /** My Calendar: the event and the day (YYYY-MM-DD) to open. */
   calendarEventId: ServerIdSchema.nullable().optional(),
   calendarDate: z.string().nullable().optional(),

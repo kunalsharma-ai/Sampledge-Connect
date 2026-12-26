@@ -389,7 +389,7 @@ export const HELP_FAQS: readonly HelpFaq[] = [
     category: 'admin',
     question: 'Where do I answer questions from my team?',
     answer:
-      'Help > Team questions (Administration > Help questions on the phone). Reply, set a status, or pass a question on to SampConnect support.',
+      'Your Voice > Team desk. Reply, set a status, assign it to someone, or pass it on to the SampConnect team.',
     adminOnly: true,
   },
 
@@ -399,7 +399,24 @@ export const HELP_FAQS: readonly HelpFaq[] = [
     category: 'basics',
     question: 'My question is not answered here. What now?',
     answer:
-      'Open Help > Ask a question. Choose your organization’s admins or SampConnect support, write your question and send it. You can follow the replies under My questions, and you are notified when someone answers.',
+      'Open Your Voice > Ask Us Anything. Choose your organization’s admins or the SampConnect team, write your question and send it. You can follow the replies under My Voice, and you are notified when someone answers.',
+    featureId: 'your-voice',
+  },
+  {
+    id: 'feedback-shortcut',
+    category: 'basics',
+    question: 'How do I report a problem without leaving my screen?',
+    answer:
+      'Select the feedback button at the top of any screen. It already knows which part of the app you are in. Send your words, add a screenshot if you like, and go on where you were.',
+    featureId: 'your-voice',
+  },
+  {
+    id: 'idea-public',
+    category: 'basics',
+    question: 'Can other people see what I send in Your Voice?',
+    answer:
+      'No, unless you allow it. Only you and the team you chose can read a submission. For ideas and thank-yous you can allow a public copy, with or without your name, and it appears only after the team has checked it.',
+    featureId: 'your-voice',
   },
 ];
 

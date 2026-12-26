@@ -51,7 +51,8 @@ export type SectionKey =
   | 'campaigns'
   | 'broadcasts'
   | 'automation'
-  | 'business-profile';
+  | 'business-profile'
+  | 'voice';
 
 export type SectionSpace = 'work' | 'network';
 
@@ -363,6 +364,12 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     work: { from: '#7E22CE', via: '#A855F7', to: '#F0ABFC' },
     motion: 'rise',
     scene: 'constellation',
+  },
+  voice: {
+    vibe: 'Coral to amber, warm and open',
+    work: { from: '#BE3455', via: '#E8604C', to: '#FDBA5B' },
+    motion: 'float',
+    scene: 'bubbles',
   },
   'business-profile': {
     vibe: 'Navy to teal, a shop front',

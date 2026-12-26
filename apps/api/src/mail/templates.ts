@@ -19,6 +19,7 @@ import {
   testMail,
   verificationCodeMail,
 } from './account-mail.js';
+import { voiceMail } from '../voice/voice.mail.js';
 import { SAMPCONNECT_BRAND, type MailBrand } from './layout.js';
 import type { OutgoingMail } from './mailer.service.js';
 
@@ -470,6 +471,57 @@ const TEMPLATES: Template[] = [
         title: 'A message about your plan',
         text: 'We can keep your workspace open for two more weeks while your order is approved.',
         extra: '',
+        link: `${s.base}/app`,
+      }),
+  },
+  {
+    id: 'voice_received',
+    group: 'people',
+    label: 'Your Voice: received',
+    when: 'Someone sends feedback, a question or an idea',
+    make: (s) =>
+      voiceMail({
+        to: s.to,
+        brand: s.org,
+        kind: 'received',
+        text: 'We received “Dark mode for the calendar”. Your reference is ID-7K3QF2.',
+        ref: 'ID-7K3QF2',
+        title: 'Dark mode for the calendar',
+        status: 'Submitted',
+        link: `${s.base}/app`,
+      }),
+  },
+  {
+    id: 'voice_reply',
+    group: 'people',
+    label: 'Your Voice: answered',
+    when: 'The team answers a submission',
+    make: (s) =>
+      voiceMail({
+        to: s.to,
+        brand: s.org,
+        kind: 'reply',
+        text: 'There is a new answer to “Dark mode for the calendar” (ID-7K3QF2).',
+        ref: 'ID-7K3QF2',
+        title: 'Dark mode for the calendar',
+        status: 'Answered',
+        link: `${s.base}/app`,
+      }),
+  },
+  {
+    id: 'voice_status',
+    group: 'people',
+    label: 'Your Voice: status',
+    when: 'A submission moves on (off until a team turns it on)',
+    make: (s) =>
+      voiceMail({
+        to: s.to,
+        brand: s.org,
+        kind: 'status',
+        text: '“Dark mode for the calendar” (ID-7K3QF2) is now: Resolved.',
+        ref: 'ID-7K3QF2',
+        title: 'Dark mode for the calendar',
+        status: 'Resolved',
         link: `${s.base}/app`,
       }),
   },

@@ -228,7 +228,7 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     group: 'work',
     generic: 'Work update',
     name: 'Tasks, approvals and alerts',
-    description: 'Tasks for you, approvals to decide, module alerts and support replies.',
+    description: 'Tasks for you, approvals to decide, module alerts and Your Voice answers.',
     tone: 'tone-ding',
     workOnly: true,
   },

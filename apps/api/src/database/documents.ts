@@ -406,6 +406,8 @@ export interface PlatformAuditDoc {
 }
 
 export interface UserDoc extends TenantOwned {
+  /** Email copies of Your Voice answers (docs/your-voice.md); absent = on. */
+  voiceEmail?: boolean;
   email: string;
   passwordHash: string;
   /** An admin or SampConnect reset the password: a new one must be chosen at next sign-in. */
@@ -1113,6 +1115,8 @@ export interface NotificationDoc extends TenantOwned {
   crmContactId?: string | null;
   /** Knowledge Hub: the note, page or notebook to open. */
   knowledgeId?: string | null;
+  /** Your Voice: the submission or public idea to open. */
+  voiceId?: string | null;
   /** My Calendar: the event and the day to open. */
   calendarEventId?: string | null;
   calendarDate?: string | null;
@@ -2101,8 +2105,68 @@ export interface BookmarkDoc extends TenantOwned {
   createdAt: Date;
 }
 
-/** A Help center query (docs/help-center.md). Replies are kept inline: a thread is short. */
+export interface VoiceFileDoc {
+  /** The account that uploaded it (SampConnect's team has its own). */
+  tenantId: string;
+  attachmentId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+/**
+ * A Your Voice submission (docs/your-voice.md); Help center questions are the same thing.
+ * Replies, notes and history are kept inline: a thread is short.
+ */
 export interface SupportQueryDoc extends TenantOwned {
+  ref: string;
+  kind: import('@sampledge/contracts').VoiceKind;
+  categoryId: string;
+  sectionId: string | null;
+  issueType: import('@sampledge/contracts').VoiceIssueType | null;
+  errorText: string | null;
+  device: import('@sampledge/contracts').VoiceDevice | null;
+  priority: import('@sampledge/contracts').VoicePriority;
+  escalated: boolean;
+  assigneeId: string | null;
+  files: VoiceFileDoc[];
+  /** Team only: never sent to the person who asked. */
+  notes: {
+    _id: string;
+    clientId: string;
+    scope: SupportRoute;
+    authorId: string;
+    authorName: string;
+    text: string;
+    createdAt: Date;
+  }[];
+  events: {
+    kind: import('@sampledge/contracts').VoiceEventKind;
+    side: SupportSide;
+    byId: string;
+    byName: string;
+    to: string | null;
+    at: Date;
+  }[];
+  share: 'private' | 'named' | 'anonymous';
+  ideaId: string | null;
+  mergedInto: { id: string; ref: string } | null;
+  rating: {
+    stars: number;
+    helpful: boolean | null;
+    solved: boolean | null;
+    comment: string;
+    suggestion: string;
+    at: Date;
+  } | null;
+  /** The workspace's team handled it before passing it on, so it stays on their desk. */
+  viaOrg: boolean;
+  firstReplyAt: Date | null;
+  resolvedAt: Date | null;
+  requesterReadAt: Date | null;
+  teamReadAt: Date | null;
+  /** Lower case: reference, title, name and email, for the desk's search. */
+  search: string;
   clientId: string;
   requesterId: string;
   subject: string;
@@ -2110,7 +2174,7 @@ export interface SupportQueryDoc extends TenantOwned {
   topic: SupportTopic;
   featureId: string | null;
   route: SupportRoute;
-  status: SupportStatus;
+  status: import('@sampledge/contracts').VoiceStatus;
   replies: {
     _id: string;
     clientId: string;
@@ -2118,12 +2182,81 @@ export interface SupportQueryDoc extends TenantOwned {
     authorId: string;
     authorName: string;
     text: string;
+    files?: VoiceFileDoc[];
+    helpful?: boolean | null;
     createdAt: Date;
   }[];
   createdAt: Date;
   updatedAt: Date;
   lastReplyAt: Date | null;
   lastReplySide: SupportSide | null;
+}
+
+/** The public copy of an idea or thank-you. Global: `scope` and `tenantId` say who sees it. */
+export interface VoiceIdeaDoc {
+  _id: string;
+  submissionId: string;
+  ref: string;
+  type: 'idea' | 'kudos';
+  scope: 'org' | 'all';
+  /** Of the person who wrote it. */
+  tenantId: string;
+  authorId: string;
+  /** Null: anonymous in public. */
+  authorName: string | null;
+  title: string;
+  description: string;
+  sectionId: string | null;
+  state: 'review' | 'live' | 'hidden';
+  stage: import('@sampledge/contracts').VoiceStage;
+  teamNote: string;
+  votes: number;
+  followers: number;
+  comments: number;
+  reactions: Partial<Record<import('@sampledge/contracts').VoiceReaction, number>>;
+  /** For Trending: support against age. */
+  hot: number;
+  createdAt: Date;
+  stageAt: Date;
+}
+/** One person and one idea. `person` is the same for their work and personal account. */
+export interface VoiceIdeaPersonDoc {
+  _id: string;
+  ideaId: string;
+  person: string;
+  tenantId: string;
+  userId: string;
+  vote: boolean;
+  follow: boolean;
+  reaction: import('@sampledge/contracts').VoiceReaction | null;
+  updatedAt: Date;
+}
+export interface VoiceCommentDoc {
+  _id: string;
+  ideaId: string;
+  clientId: string;
+  person: string;
+  tenantId: string;
+  userId: string;
+  authorName: string;
+  team: boolean;
+  text: string;
+  createdAt: Date;
+}
+export interface VoiceReportDoc {
+  _id: string;
+  ideaId: string;
+  commentId: string | null;
+  person: string;
+  reason: import('@sampledge/contracts').VoiceReportReason;
+  createdAt: Date;
+}
+/** `_id`: an organization, or `platform` for the SampConnect team. */
+export interface VoiceSettingsDoc {
+  _id: string;
+  settings: Record<string, unknown>;
+  updatedAt: Date;
+  updatedBy: string;
 }
 
 export interface ScheduledMessageDoc extends TenantOwned {
