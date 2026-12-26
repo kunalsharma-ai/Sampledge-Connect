@@ -455,6 +455,46 @@ export function sectionColors(
   };
 }
 
+/**
+ * A section's two strong stops for coloured cards and heroes: white text reads at 4.5:1 or
+ * better on both, and so on everything between them.
+ */
+export function sectionVivid(
+  key: SectionKey,
+  space: SectionSpace = 'work',
+  /** The other half of the palette, to tell cards of one section apart. */
+  other = false,
+): [string, string] {
+  const p = sectionPalette(key, space);
+  // Darkened towards the section's own deep stop first, so gold turns amber and not olive.
+  const deep = (c: string) =>
+    ensureContrast(ensureContrast(c, '#FFFFFF', 4.6, p.from), '#FFFFFF', 4.6, '#000000');
+  return other ? [deep(p.via), deep(p.to)] : [deep(p.from), deep(p.via)];
+}
+
+/**
+ * Each part of Analytics & Insights borrows one section's look (docs/insights.md → Design), so
+ * web and phone agree and no two neighbours share a colour. Keys are HubSectionId (contracts).
+ */
+export const INSIGHT_LOOKS = {
+  overview: 'insights',
+  insights: 'ai',
+  social: 'feed',
+  audience: 'apps',
+  content: 'crm',
+  engagement: 'notifications',
+  stories: 'my-calendy',
+  networking: 'communities',
+  communication: 'messages',
+  calls: 'calls',
+  groups: 'channels',
+  productivity: 'tasks',
+  streaks: 'streaks',
+  rewards: 'celebrations',
+  goals: 'projects',
+  reports: 'files',
+} as const satisfies Record<string, SectionKey>;
+
 /** CSS linear-gradient over a section's three stops. */
 export function sectionGradientCss(
   key: SectionKey,
@@ -490,6 +530,8 @@ export function sectionCssVars(
     '--sec-glow': c.glow,
     '--sec-wash': c.wash,
     '--sec-wash-2': c.wash2,
+    '--sec-vivid': `linear-gradient(135deg, ${sectionVivid(key, space).join(', ')})`,
+    '--sec-vivid-2': `linear-gradient(135deg, ${sectionVivid(key, space, true).join(', ')})`,
     '--sec-gradient': `linear-gradient(135deg, ${c.from} 0%, ${c.via} 55%, ${c.to} 100%)`,
   };
   if (opts.overrideAccent !== false) {

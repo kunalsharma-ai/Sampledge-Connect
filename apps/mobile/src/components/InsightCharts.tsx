@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { smoothPath } from '@sampledge/contracts';
+import { useId, useState, type ReactNode } from 'react';
 import { ScrollView, View, type LayoutChangeEvent } from 'react-native';
 import Svg, {
   Circle,
@@ -53,12 +54,15 @@ export function LineChartM({
   labels,
   series,
   height = 200,
+  smooth = false,
   formatLabel = (s) => s,
   formatValue = fmt,
 }: {
   labels: string[];
   series: MSeries[];
   height?: number;
+  /** Curves instead of straight lines; they never pass a value that isn't there. */
+  smooth?: boolean;
   formatLabel?: (s: string) => string;
   formatValue?: (n: number) => string;
 }) {
@@ -66,6 +70,8 @@ export function LineChartM({
   const c = theme.colors;
   const [width, onLayout] = useWidth();
   const [hover, setHover] = useState<number | null>(null);
+  // Two charts on one screen must not share a gradient.
+  const grad = `g${useId().replace(/\W/g, '')}`;
   const padL = 38;
   const padT = 8;
   const padB = 22;
@@ -96,7 +102,7 @@ export function LineChartM({
       <Svg width={width} height={height}>
         <Defs>
           {series.map((s, i) => (
-            <LinearGradient key={i} id={`g${i}`} x1="0" y1="0" x2="0" y2="1">
+            <LinearGradient key={i} id={`${grad}${i}`} x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor={colorOf(s, i)} stopOpacity={0.35} />
               <Stop offset="1" stopColor={colorOf(s, i)} stopOpacity={0} />
             </LinearGradient>
@@ -115,23 +121,28 @@ export function LineChartM({
         ))}
         {series.map((s, i) => {
           if (!s.values.length) return null;
-          const pts = s.values.map((v, j) => `${x(j)},${y(v)}`);
+          const pts = s.values.map((v, j): [number, number] => [x(j), y(v)]);
+          const line = smooth ? smoothPath(pts) : `M${pts.map((p) => p.join(',')).join(' L')}`;
+          const last = pts.at(-1)!;
           return (
             <G key={i}>
               {s.area ? (
                 <Path
-                  d={`M${x(0)},${y(0)} L${pts.join(' L')} L${x(s.values.length - 1)},${y(0)} Z`}
-                  fill={`url(#g${i})`}
+                  d={`${line} L${last[0]},${y(0)} L${x(0)},${y(0)} Z`}
+                  fill={`url(#${grad}${i})`}
                 />
               ) : null}
-              <Polyline
-                points={pts.join(' ')}
+              <Path
+                d={line}
                 fill="none"
                 stroke={s.dashed ? c.textSubtle : colorOf(s, i)}
-                strokeWidth={s.dashed ? 1.5 : 2.25}
+                strokeWidth={s.dashed ? 1.5 : smooth ? 3 : 2.25}
                 strokeDasharray={s.dashed ? '5 5' : undefined}
                 strokeLinejoin="round"
               />
+              {smooth && !s.dashed ? (
+                <Circle cx={last[0]} cy={last[1]} r={4.5} fill={colorOf(s, i)} />
+              ) : null}
             </G>
           );
         })}
@@ -453,6 +464,7 @@ export function RingM({
   size = 64,
   stroke = 7,
   color,
+  track,
   label,
   children,
 }: {
@@ -460,6 +472,8 @@ export function RingM({
   size?: number;
   stroke?: number;
   color?: string;
+  /** The part not filled yet. */
+  track?: string;
   label: string;
   children?: ReactNode;
 }) {
@@ -480,7 +494,7 @@ export function RingM({
           cy={size / 2}
           r={r}
           fill="none"
-          stroke={c.surfaceSunken}
+          stroke={track ?? c.surfaceSunken}
           strokeWidth={stroke}
         />
         {p > 0 ? (

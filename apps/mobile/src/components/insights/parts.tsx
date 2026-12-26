@@ -6,12 +6,14 @@ import {
   hubMetric,
   hubSections,
   hubValueText,
+  HUB_UPDATE_LABEL,
   rollupSeries,
   type HubBreakdown,
   type HubMetricId,
   type HubMetricValue,
   type HubSectionId,
   type HubSide,
+  type HubUpdate,
   type InsightGranularity,
   type InsightPeriod,
   type ResolvedPeriod,
@@ -26,12 +28,24 @@ import { useWorkspace } from '../../state/AppProvider';
 import { useNet } from '../../state/useNetwork';
 import { Button } from '../Button';
 import { Glass } from '../Glass';
-import { BarsM, DonutM, HBarsM, LineChartM, SparkM, useViz } from '../InsightCharts';
+import { BarsM, DonutM, HBarsM, LineChartM, useViz } from '../InsightCharts';
 import { Text } from '../Text';
+import {
+  Draw,
+  HUB_ICONS,
+  Look,
+  Rise,
+  ScrolledContext,
+  Vivid,
+  Wave,
+  useCountUp,
+  useVivid,
+  type IconName,
+} from './look';
 
 /** Building blocks every Analytics & Insights section uses on the phone (docs/insights.md). */
 
-export type IconName = keyof typeof Ionicons.glyphMap;
+export type { IconName };
 export interface Selection {
   period: InsightPeriod;
   from?: string;
@@ -174,40 +188,75 @@ export function Field({
   );
 }
 
+/** A line of the section's colour along the top of a card. */
+export function TopLine() {
+  const { accent } = useTheme().theme.colors;
+  return (
+    <LinearGradient
+      pointerEvents="none"
+      colors={[accent, alpha(accent, 0.1)]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 0 }}
+      style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 3 }}
+    />
+  );
+}
+
 export function Card({
   title,
   sub,
+  icon,
   onPress,
+  testID,
   children,
 }: {
   title: string;
   sub?: string;
+  icon?: IconName;
   onPress?: () => void;
-  children: ReactNode;
+  testID?: string;
+  children?: ReactNode;
 }) {
   const { theme } = useTheme();
+  const c = theme.colors;
   return (
-    <Glass style={{ padding: space.lg, gap: space.md }}>
-      <Pressable
-        disabled={!onPress}
-        onPress={onPress}
-        accessibilityRole={onPress ? 'button' : 'header'}
-        style={{ flexDirection: 'row', alignItems: 'center' }}
-      >
-        <View style={{ flex: 1 }}>
-          <Text variant="heading">{title}</Text>
-          {sub ? (
-            <Text variant="meta" tone="subtle">
-              {sub}
-            </Text>
+    <Rise>
+      <Glass style={{ padding: space.lg, gap: space.md, overflow: 'hidden' }}>
+        <TopLine />
+        <Pressable
+          testID={testID}
+          disabled={!onPress}
+          onPress={onPress}
+          accessibilityRole={onPress ? 'button' : 'header'}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}
+        >
+          {icon ? (
+            <View
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 11,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: c.accent,
+              }}
+            >
+              <Ionicons name={icon} size={19} color={c.onAccent} />
+            </View>
           ) : null}
-        </View>
-        {onPress ? (
-          <Ionicons name="chevron-forward" size={18} color={theme.colors.textSubtle} />
-        ) : null}
-      </Pressable>
-      {children}
-    </Glass>
+          <View style={{ flex: 1 }}>
+            <Text variant="heading">{title}</Text>
+            {sub ? (
+              <Text variant="meta" tone="subtle">
+                {sub}
+              </Text>
+            ) : null}
+          </View>
+          {onPress ? <Ionicons name="chevron-forward" size={18} color={c.accent} /> : null}
+        </Pressable>
+        {children}
+      </Glass>
+    </Rise>
   );
 }
 
@@ -238,108 +287,149 @@ export function EmptyNote({ icon, title, text }: { icon: IconName; title: string
   );
 }
 
-/** The change since the period before. No percentage without something to compare with. */
-export function Change({ id, v }: { id: HubMetricId; v: HubMetricValue }) {
+type Moved = Pick<HubUpdate, 'good' | 'kind' | 'change'>;
+/** The change since the period before. Null without something to compare with. */
+function moved(id: HubMetricId, v: HubMetricValue): Moved | null {
+  const ch = hubChange(id, v);
+  return (
+    ch && {
+      good: ch.good,
+      change: ch.text,
+      kind:
+        ch.text === 'New' ? 'new' : ch.direction > 0 ? 'up' : ch.direction < 0 ? 'down' : 'same',
+    }
+  );
+}
+
+/** A change in colour, arrow and words. `on` a strong gradient it sits on white. */
+export function ChangePill({ u, on, labelled }: { u: Moved; on?: 'vivid'; labelled?: boolean }) {
   const { theme } = useTheme();
   const c = theme.colors;
-  const ch = hubChange(id, v);
-  if (!ch) return null;
-  const color = ch.good === null ? c.textMuted : ch.good ? c.success : c.danger;
+  const color = on
+    ? u.good === null
+      ? '#374151'
+      : u.good
+        ? '#166534'
+        : '#B91C1C'
+    : u.good === null
+      ? c.textMuted
+      : u.good
+        ? c.success
+        : c.danger;
+  const word = HUB_UPDATE_LABEL[u.kind];
   return (
     <View
       accessible
-      accessibilityLabel={`${ch.text} since the previous period`}
+      accessibilityLabel={`${word}: ${u.change} since the previous period`}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 2,
-        backgroundColor: alpha(color, 0.15),
+        gap: 3,
+        backgroundColor: on ? '#FFFFFF' : alpha(color, 0.15),
         borderRadius: radius.pill,
-        paddingHorizontal: 6,
-        paddingVertical: 1,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
       }}
     >
-      {ch.direction ? (
-        <Ionicons name={ch.direction > 0 ? 'arrow-up' : 'arrow-down'} size={11} color={color} />
-      ) : null}
-      <Text variant="meta" style={{ color }}>
-        {ch.text}
+      <Ionicons
+        name={
+          u.kind === 'up'
+            ? 'arrow-up'
+            : u.kind === 'down'
+              ? 'arrow-down'
+              : u.kind === 'new'
+                ? 'sparkles'
+                : 'remove'
+        }
+        size={11}
+        color={color}
+      />
+      <Text variant="meta" style={{ color, fontWeight: '600' }}>
+        {labelled && u.kind !== 'new' && u.kind !== 'same' ? `${word} ${u.change}` : u.change}
       </Text>
     </View>
   );
 }
 
-/** The figures a section leads with: two to a row, with their trend. */
+export function Change({ id, v }: { id: HubMetricId; v: HubMetricValue }) {
+  const u = moved(id, v);
+  return u ? <ChangePill u={u} /> : null;
+}
+
+/** The figures a section leads with: two to a row, on their section's own gradient. */
 export function LeadCards({
   ids,
   values,
-  color,
 }: {
   ids: readonly HubMetricId[];
   values: Partial<Record<HubMetricId, HubMetricValue>>;
-  color: string | ((id: HubMetricId) => string);
 }) {
-  const { theme } = useTheme();
-  const c = theme.colors;
-  const hub = useHub();
+  const list = ids.filter((id) => values[id]);
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-      {ids.map((id) => {
-        const v = values[id];
-        if (!v) return null;
-        const info = hubMetric(id);
-        const tint = typeof color === 'string' ? color : color(id);
-        return (
-          <Pressable
-            key={id}
-            testID={`metric-${id}`}
-            accessibilityRole="button"
-            accessibilityLabel={`${info.label}: ${hubValueText(v.value, info.unit)}`}
-            onPress={() => hub.openMetric(id, v)}
-            style={({ pressed }) => ({
-              flexBasis: '47%',
-              flexGrow: 1,
-              minHeight: 104,
-              padding: space.md,
-              gap: 4,
-              borderRadius: radius.lg,
-              borderWidth: 1,
-              borderColor: c.border,
-              backgroundColor: c.surface,
-              overflow: 'hidden',
-              opacity: pressed ? 0.8 : 1,
-            })}
-          >
-            <LinearGradient
-              colors={[alpha(tint, theme.dark ? 0.26 : 0.16), alpha(tint, 0)]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <Text variant="meta" tone="muted" numberOfLines={1}>
-              {info.label}
-            </Text>
-            <Text variant="title" numberOfLines={1} adjustsFontSizeToFit>
-              {hubValueText(v.value, info.unit)}
-            </Text>
-            <View
-              style={{
-                marginTop: 'auto',
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              {hub.compare ? <Change id={id} v={v} /> : null}
-              <View />
-              {v.series && v.series.length > 1 && v.series.some((x) => x) ? (
-                <SparkM values={v.series} color={tint} />
-              ) : null}
-            </View>
-          </Pressable>
-        );
-      })}
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
+      {list.map((id, i) => (
+        <Rise key={id} index={i} style={{ flexBasis: '46%', flexGrow: 1 }}>
+          <LeadCard
+            id={id}
+            v={values[id]!}
+            other={i % 2 === 1 && hubMetric(id).section === hubMetric(list[i - 1]!).section}
+          />
+        </Rise>
+      ))}
     </View>
+  );
+}
+
+function LeadCard({ id, v, other }: { id: HubMetricId; v: HubMetricValue; other: boolean }) {
+  const hub = useHub();
+  const info = hubMetric(id);
+  const { fg } = useVivid(info.section);
+  const [width, setWidth] = useState(0);
+  const shown = useCountUp(v.value ?? 0);
+  const u = hub.compare ? moved(id, v) : null;
+  const curve = v.series && v.series.filter((x) => x).length > 2 ? v.series : null;
+  return (
+    <Pressable
+      testID={`metric-${id}`}
+      accessibilityRole="button"
+      accessibilityLabel={`${info.label}: ${hubValueText(v.value, info.unit)}${u ? `, ${u.change} since the previous period` : ''}`}
+      onPress={() => hub.openMetric(id, v)}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={({ pressed }) => ({
+        flexGrow: 1,
+        transform: [{ scale: pressed ? 0.97 : 1 }],
+      })}
+    >
+      <Vivid
+        section={info.section}
+        other={other}
+        style={{ flexGrow: 1, minHeight: 138, padding: space.md, gap: 2, borderRadius: radius.xl }}
+      >
+        <Ionicons
+          name={HUB_ICONS[info.section]}
+          size={92}
+          color="rgba(255,255,255,0.13)"
+          style={{ position: 'absolute', right: -18, top: -16 }}
+        />
+        {curve && width ? <Wave values={curve} width={width} height={46} strong /> : null}
+        <Text variant="label" numberOfLines={2} style={{ color: fg }}>
+          {info.label}
+        </Text>
+        <Text
+          variant="display"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={{ color: fg, fontSize: 30, lineHeight: 38 }}
+        >
+          {v.value === null ? '–' : hubValueText(shown, info.unit)}
+        </Text>
+        {u ? (
+          <View style={{ alignItems: 'flex-start' }}>
+            <ChangePill u={u} on="vivid" />
+          </View>
+        ) : null}
+      </Vivid>
+    </Pressable>
   );
 }
 
@@ -387,17 +477,7 @@ export function FigureRows({
   );
 }
 
-function MetricLine({
-  id,
-  v,
-  color,
-  height,
-}: {
-  id: HubMetricId;
-  v: HubMetricValue;
-  color?: string;
-  height?: number;
-}) {
+function MetricLine({ id, v, height }: { id: HubMetricId; v: HubMetricValue; height?: number }) {
   const hub = useHub();
   const info = hubMetric(id);
   const g = defaultGranularity(hub.range.days);
@@ -407,18 +487,21 @@ function MetricLine({
       ? rollupSeries(hub.range.compareFrom, v.previousSeries, g, info.level).slice(0, cur.length)
       : [];
   return (
-    <LineChartM
-      height={height}
-      labels={cur.map((p) => p.date)}
-      formatLabel={(l) => dateLabel(l, g)}
-      formatValue={(n) => hubValueText(n, info.unit)}
-      series={[
-        { label: info.label, values: cur.map((p) => p.value), area: true, color },
-        ...(prev.length
-          ? [{ label: 'Before', values: prev.map((p) => p.value), dashed: true }]
-          : []),
-      ]}
-    />
+    <Draw>
+      <LineChartM
+        smooth
+        height={height}
+        labels={cur.map((p) => p.date)}
+        formatLabel={(l) => dateLabel(l, g)}
+        formatValue={(n) => hubValueText(n, info.unit)}
+        series={[
+          { label: info.label, values: cur.map((p) => p.value), area: true },
+          ...(prev.length
+            ? [{ label: 'Before', values: prev.map((p) => p.value), dashed: true }]
+            : []),
+        ]}
+      />
+    </Draw>
   );
 }
 
@@ -426,11 +509,9 @@ function MetricLine({
 export function TrendCard({
   metrics,
   values,
-  color,
 }: {
   metrics: readonly HubMetricId[];
   values: Partial<Record<HubMetricId, HubMetricValue>>;
-  color?: string;
 }) {
   const hub = useHub();
   const [picked, setPicked] = useState<HubMetricId | null>(null);
@@ -440,26 +521,39 @@ export function TrendCard({
   const v = values[id]!;
   const empty = !v.series!.some((x) => x) && !(hub.compare && v.previousSeries?.some((x) => x));
   return (
-    <Card title="Over time" sub={hub.compare ? 'The dashed line is the period before' : undefined}>
-      {list.length > 1 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: space.xs }}
-        >
-          {list.map((m) => (
-            <Pill key={m} label={hubMetric(m).label} on={m === id} onPress={() => setPicked(m)} />
-          ))}
-        </ScrollView>
-      ) : null}
-      {empty ? (
-        <Text variant="meta" tone="muted">
-          Nothing recorded in this period yet. {hubMetric(id).how}
-        </Text>
-      ) : (
-        <MetricLine id={id} v={v} color={color} />
-      )}
-    </Card>
+    // The chart takes the colours of the figure on it.
+    <Look section={hubMetric(id).section}>
+      <Card
+        title="Over time"
+        icon="trending-up"
+        sub={hub.compare ? 'The dashed line is the period before' : undefined}
+      >
+        {list.length > 1 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: space.xs }}
+          >
+            {list.map((m) => (
+              <Pill
+                key={m}
+                label={hubMetric(m).label}
+                solid
+                on={m === id}
+                onPress={() => setPicked(m)}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
+        {empty ? (
+          <Text variant="meta" tone="muted">
+            Nothing recorded in this period yet. {hubMetric(id).how}
+          </Text>
+        ) : (
+          <MetricLine key={id} id={id} v={v} />
+        )}
+      </Card>
+    </Look>
   );
 }
 
@@ -487,17 +581,19 @@ export function BarsCard({
     points: rollupSeries(hub.range.from, values[m]!.series!, g, hubMetric(m).level),
   }));
   return (
-    <Card title={title} sub="Touch a bar for its numbers">
-      <BarsM
-        stacked={stacked}
-        labels={series[0]!.points.map((p) => p.date)}
-        formatLabel={(l) => dateLabel(l, g)}
-        series={series.map((s) => ({
-          label: s.label,
-          color: s.color,
-          values: s.points.map((p) => p.value),
-        }))}
-      />
+    <Card title={title} icon="stats-chart" sub="Touch a bar for its numbers">
+      <Draw>
+        <BarsM
+          stacked={stacked}
+          labels={series[0]!.points.map((p) => p.date)}
+          formatLabel={(l) => dateLabel(l, g)}
+          series={series.map((s) => ({
+            label: s.label,
+            color: s.color,
+            values: s.points.map((p) => p.value),
+          }))}
+        />
+      </Draw>
     </Card>
   );
 }
@@ -515,23 +611,25 @@ export function BreakdownCard({ b, donut }: { b: HubBreakdown | undefined; donut
         ]
       : items;
   return (
-    <Card title={b.title} sub={b.note}>
+    <Card title={b.title} sub={b.note} icon={donut ? 'pie-chart' : 'podium'}>
       {donut ? (
         <DonutM
           items={slices.map((i) => ({ label: i.label, value: i.count }))}
           centerLabel="in total"
         />
       ) : (
-        <HBarsM
-          items={items.slice(0, 8).map((i) => ({
-            key: i.key,
-            label: i.label,
-            value: i.count,
-            note: b.title.startsWith('Average')
-              ? undefined
-              : `(${Math.round((i.count / total) * 100)}%)`,
-          }))}
-        />
+        <Draw>
+          <HBarsM
+            items={items.slice(0, 8).map((i) => ({
+              key: i.key,
+              label: i.label,
+              value: i.count,
+              note: b.title.startsWith('Average')
+                ? undefined
+                : `(${Math.round((i.count / total) * 100)}%)`,
+            }))}
+          />
+        </Draw>
       )}
     </Card>
   );
@@ -583,7 +681,7 @@ export function Sheet({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ gap: space.md, paddingBottom: space.xl }}
           >
-            {children}
+            <ScrolledContext.Provider value={null}>{children}</ScrolledContext.Provider>
           </ScrollView>
         </View>
       </View>

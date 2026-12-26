@@ -102,6 +102,21 @@ on screen is read again.
 
 The older `GET /v1/network/insights` and `/report` stay for the home cards and older phone apps.
 
+### Design
+
+- Every section has its own colours, everywhere it is mentioned: `INSIGHT_LOOKS` (design tokens) maps
+  it to a section identity. Strong gradients come from `sectionVivid()`, which keeps white text at
+  4.5:1 or better. With Appearance → Section colours off, your accent is used.
+- Web: `components/insights/look.tsx`, `hero.tsx`, `updates.tsx`, `insights.css`. Phone: the same
+  names in `apps/mobile/src/components/insights`, with `Look`, `Vivid`, `Rise` and `Draw`.
+- The words are worked out once, in contracts: `hubHeadline()` (what a section opens with),
+  `hubUpdates()` (every change, labelled Up, New, Down or No change) and `hubLiveChanges()` (what
+  moved since the count that was on screen).
+- The curves in the hero and on the tiles are the section's own days. With fewer than three days of
+  activity there is no curve; nothing is ever drawn to fill a space.
+- Motion only uses transform and opacity. It stops off screen, when the tab is hidden and with
+  reduced motion, and the moving row on the web has a pause button.
+
 ## Definitions
 
 - **Engagement rate** = engagements ÷ impressions × 100. **Reach rate** = engagements ÷ unique people reached × 100.
