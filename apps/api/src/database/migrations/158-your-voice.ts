@@ -97,7 +97,8 @@ export const yourVoiceMigration: Migration = {
         key: { ref: 1 },
         name: 'ref',
         unique: true,
-        partialFilterExpression: { ref: { $type: 'string' } },
+        // Not `$type`: MongoDB couldn't use it for an exact lookup (docs/monitoring.md).
+        partialFilterExpression: { ref: { $gt: '' } },
       },
       { key: { tenantId: 1, status: 1, updatedAt: -1 }, name: 'org_status' },
       { key: { route: 1, status: 1, updatedAt: -1 }, name: 'platform_status' },
