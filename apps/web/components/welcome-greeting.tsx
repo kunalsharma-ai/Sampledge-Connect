@@ -1,39 +1,40 @@
 'use client';
 import * as React from 'react';
-import { pinnedSection } from '@/lib/section-url';
-import { AnimatePresence, motion } from 'motion/react';
-import { Moon, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react';
-import { Avatar } from '@sampledge/ui';
-import { useAuth } from '@/lib/auth';
 import {
+  WELCOME_TIMELINES,
   calendyDate,
-  greetingFor,
   occasionGreeting,
   returningLine,
-  welcomeLine,
+  welcomePlan,
+  type WelcomePlan,
 } from '@sampledge/contracts';
+import { useTheme } from '@sampledge/ui';
+import { apiRequest } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { DEVICE_ZONE } from '@/lib/calendy';
-import { desktopApp } from '@/lib/desktop';
 import { useCallScreenOpen } from '@/lib/call-screen';
-import { daysAway, greetingDue, type GreetingKind } from '@/lib/remember-me';
+import { desktopApp } from '@/lib/desktop';
+import { daysAway, greetingDue, greetingLikely } from '@/lib/remember-me';
+import { pinnedSection } from '@/lib/section-url';
 import { useActiveSeason, useSeasonPrefs, useSeasonStore } from '@/lib/seasons';
-import { AnimatedLogo, Confetti } from './brand';
-import { SeasonScene } from './seasons/season-layer';
+import {
+  cheered,
+  introSeen,
+  loadWelcomeNews,
+  markIntroSeen,
+  nextTurn,
+  playWelcomeSound,
+  setWelcomePlaying,
+  stopWelcomeSound,
+  type WelcomeNews,
+} from '@/lib/welcome';
 import { prefersReducedMotion } from './section/section-identity';
+import { WelcomeShow } from './welcome/show';
 import { avatarUrl } from './workspace/helpers';
-import { rich, useT } from '@sampledge/i18n/react';
 
-const ICON = { morning: Sunrise, afternoon: Sun, evening: Sunset, night: Moon } as const;
-const SKY = {
-  morning: 'from-[#F59E0B] via-[#F97316] to-[#EC4899]',
-  afternoon: 'from-[#3B82F6] via-[#06B6D4] to-[#14B8A6]',
-  evening: 'from-[#7C3AED] via-[#EC4899] to-[#F97316]',
-  night: 'from-[#1E3A8A] via-[#4C1D95] to-[#7C3AED]',
-} as const;
-
-/** Settings → Appearance: play the greeting now, as it will look. */
-export function previewGreeting() {
-  window.dispatchEvent(new Event('sampledge:greet'));
+/** Settings → Appearance: play the welcome now, the usual one or the full introduction. */
+export function previewGreeting(which: 'usual' | 'intro' = 'usual') {
+  window.dispatchEvent(new CustomEvent('sampledge:greet', { detail: which }));
 }
 
 /** The festival or special day to greet with: on the day itself, or while its theme runs. */
@@ -52,179 +53,169 @@ function useOccasion() {
   );
 }
 
+/** Resolves once the page can be seen: a tab opened in the background greets when you get there. */
+function whenVisible(): Promise<void> {
+  if (document.visibilityState === 'visible') return Promise.resolve();
+  return new Promise((done) => {
+    const on = () => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', on);
+      done();
+    };
+    document.addEventListener('visibilitychange', on);
+  });
+}
+
+interface Play {
+  id: number;
+  first: boolean;
+  away: number | null;
+  turn: number;
+  preview: boolean;
+}
+
 /**
- * "Good evening, Kunal!" when SampConnect opens (docs/occasion-themes.md → Greeting): after
- * signing in or up, and each time the app or its window is opened again, never when moving
- * around in it. It floats over the app while the app finishes loading behind it (it never
- * holds the app back), leaves on its own after a moment, and at once on any click or key.
+ * The welcome when SampConnect opens (docs/occasion-themes.md → Greeting): after signing in or
+ * up, and each time the app or its window is opened again, never when moving around in it. The
+ * app loads behind it (it never holds the app back), and any click or key opens it at once.
  */
 export function WelcomeGreeting() {
-  const t = useT();
   const auth = useAuth();
-  const { greeting: prefs, season } = useSeasonPrefs();
+  const { appearance, setAppearance, theme } = useTheme();
+  const { greeting: prefs } = useSeasonPrefs();
   const { greeting: allowed } = useSeasonStore();
   const active = useActiveSeason();
   const occasion = useOccasion();
   const inCall = useCallScreenOpen();
-  const [kind, setKind] = React.useState<GreetingKind | null>(null);
-  const [back, setBack] = React.useState<string | null>(null);
-  const live = React.useRef({ show: prefs.show, allowed });
-  live.current = { show: prefs.show, allowed };
+  const [play, setPlay] = React.useState<Play | null>(null);
+  // A plain cover for the moment before it starts, so the app doesn't flash up first.
+  const [cover, setCover] = React.useState(
+    () => prefs.show !== 'off' && allowed && !pinnedSection() && greetingLikely(),
+  );
+  const user = auth.session?.user;
+  const live = React.useRef({
+    show: prefs.show,
+    allowed,
+    userId: (auth.primary?.user ?? user)?.userId,
+    sound: prefs.sound,
+  });
+  live.current = {
+    show: prefs.show,
+    allowed,
+    userId: (auth.primary?.user ?? user)?.userId,
+    sound: prefs.sound,
+  };
+  const news = React.useRef<WelcomeNews | null>(null);
+  const token = auth.getAccessToken;
+  const tokenRef = React.useRef(token);
+  tokenRef.current = token;
+
   React.useEffect(() => {
     let gone = false;
+    let n = 0;
+    const start = (p: Omit<Play, 'id' | 'turn'>) => {
+      const id = ++n;
+      news.current = null;
+      if (!p.first)
+        void loadWelcomeNews(() => tokenRef.current()).then((v) => {
+          if (id === n) news.current = v;
+        });
+      setPlay({ ...p, id, turn: nextTurn() });
+      // The sound's own landing is made for the short welcome; the introduction lands later.
+      setTimeout(
+        () => id === n && !gone && playWelcomeSound(live.current.sound),
+        p.first ? WELCOME_TIMELINES.first.logo - WELCOME_TIMELINES.returning.logo : 0,
+      );
+    };
     const greet = async (reopened: boolean) => {
       // Not over a single section shown inside SampForce's page (its Meetings section).
       if (pinnedSection()) return;
-      const k = await greetingDue(live.current.allowed ? live.current.show : 'off', { reopened });
+      const { show, allowed, userId } = live.current;
+      const k = await greetingDue(allowed ? show : 'off', { reopened });
       const away = daysAway();
-      if (!k || gone) return;
-      setBack(returningLine(away));
-      setKind(k);
+      if (!k || !userId) return;
+      await whenVisible();
+      if (gone) return;
+      const first = k === 'signup' || !introSeen(userId);
+      markIntroSeen(userId);
+      start({ first, away, preview: false });
     };
     // After the saved settings are read (the theme provider does that in its own effect).
-    const start = setTimeout(() => {
-      if (!desktopApp() || document.visibilityState === 'visible') void greet(false);
+    const timer = setTimeout(() => {
+      if (!desktopApp() || document.visibilityState === 'visible')
+        void greet(false).finally(() => setCover(false));
+      else setCover(false);
     }, 0);
     const off = desktopApp()?.onShown?.(() => void greet(true));
-    const show = () => setKind('open');
+    const show = (e: Event) =>
+      start({ first: (e as CustomEvent).detail === 'intro', away: null, preview: true });
     window.addEventListener('sampledge:greet', show);
     return () => {
       gone = true;
-      clearTimeout(start);
+      clearTimeout(timer);
       off?.();
       window.removeEventListener('sampledge:greet', show);
     };
   }, []);
-  React.useEffect(() => {
-    if (!kind) return;
-    const t = setTimeout(() => setKind(null), 3000);
-    const off = () => setKind(null);
-    window.addEventListener('keydown', off);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener('keydown', off);
-    };
-  }, [kind]);
 
-  const user = auth.session?.user;
-  const g = user ? greetingFor(user.displayName, user.timeZone) : null;
-  const Icon = g ? ICON[g.part] : Sparkles;
-  const calm = prefs.motion === 'calm' || prefersReducedMotion();
-  const festive = active && !active.manual && occasion ? active.season : null;
+  const on = !!play && !!user && !inCall;
+  React.useEffect(() => {
+    setWelcomePlaying(on);
+    return () => setWelcomePlaying(false);
+  }, [on]);
+  // A call came up: the welcome makes room and doesn't come back after it.
+  React.useEffect(() => {
+    if (!inCall) return;
+    setPlay(null);
+    setCover(false);
+    stopWelcomeSound();
+  }, [inCall]);
+
+  if (!user || inCall) return null;
+  if (!play)
+    return cover ? (
+      <div className="fixed inset-0 z-[90] bg-bg" aria-hidden data-testid="welcome-cover" />
+    ) : null;
+
+  const plan = (): WelcomePlan => {
+    const p = welcomePlan({
+      name: user.displayName,
+      timeZone: user.timeZone,
+      turn: play.turn,
+      daysAway: returningLine(play.away) ? play.away : null,
+      first: play.first,
+      birthday: news.current?.birthday,
+      achievement: news.current?.achievement,
+      occasion,
+    });
+    const a = news.current?.achievement;
+    if (a && p.variant === 'achievement' && !play.preview) void cheered(a, token);
+    return p;
+  };
+  const setSound = (sound: boolean) => {
+    const launchGreeting = { ...prefs, sound };
+    setAppearance({ ...appearance, launchGreeting });
+    if (sound) playWelcomeSound(true);
+    else stopWelcomeSound();
+    void token()
+      .then((t) => apiRequest('PUT', '/v1/me/appearance', { token: t, body: { launchGreeting } }))
+      .catch(() => undefined);
+  };
   return (
-    <AnimatePresence>
-      {kind && g && user && !inCall ? (
-        <motion.div
-          key="greet"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0, transition: { duration: 0.35 } }}
-          onClick={() => setKind(null)}
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-bg/40 p-6 backdrop-blur-sm"
-          role="status"
-          aria-live="polite"
-          data-testid="welcome-greeting"
-        >
-          <motion.div
-            initial={calm ? { opacity: 0 } : { y: 24, scale: 0.94, opacity: 0 }}
-            animate={calm ? { opacity: 1 } : { y: 0, scale: 1, opacity: 1 }}
-            exit={calm ? { opacity: 0 } : { y: -12, scale: 0.98, opacity: 0 }}
-            transition={calm ? { duration: 0.3 } : { type: 'spring', stiffness: 260, damping: 24 }}
-            className="relative w-full max-w-md overflow-hidden rounded-[28px] border border-border bg-surface p-7 text-center shadow-2xl"
-          >
-            <div
-              className={`absolute inset-x-0 top-0 h-28 bg-gradient-to-r ${SKY[g.part]} opacity-90`}
-              style={
-                festive
-                  ? {
-                      backgroundImage: `linear-gradient(100deg, ${festive.colors[0]}, ${festive.colors[1]} 60%, ${festive.colors[2]})`,
-                    }
-                  : undefined
-              }
-              aria-hidden
-            />
-            {festive ? (
-              <SeasonScene season={festive} motion={calm ? 'off' : season.motion} contained />
-            ) : null}
-            <div
-              className="absolute inset-x-0 top-0 h-28 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.45),transparent_55%)]"
-              aria-hidden
-            />
-            <motion.span
-              initial={{ rotate: -40, scale: 0 }}
-              animate={{ rotate: 0, scale: 1 }}
-              transition={{ delay: 0.15, type: 'spring' }}
-              className="absolute end-6 top-5 text-white/90"
-              aria-hidden
-            >
-              <Icon className="size-8" />
-            </motion.span>
-            <div className="absolute start-5 top-4" aria-hidden>
-              <AnimatedLogo mode={calm ? 'intro' : 'celebrate'} className="size-12" />
-            </div>
-            {calm ? null : <Confetti />}
-            <div className="relative mt-14 flex justify-center">
-              <span
-                className="rounded-full p-1 ring-4 ring-surface"
-                style={{ background: 'conic-gradient(#12825C,#8FE0B6,#F5B83D,#0EA5A0,#12825C)' }}
-              >
-                <Avatar
-                  name={user.displayName}
-                  src={avatarUrl(user.avatarUrl) ?? undefined}
-                  size="lg"
-                />
-              </span>
-            </div>
-            <motion.h2
-              initial={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              transition={{ delay: 0.25, duration: 0.5 }}
-              className="mt-4 font-display text-h1 text-text"
-            >
-              {kind === 'signup'
-                ? rich(t('Welcome to {product}, {name}!'), {
-                    product: <span className="sc-gradient-text">SampConnect</span>,
-                    name: g.first,
-                  })
-                : occasion?.hello
-                  ? `${t(occasion.hello)}, ${g.first}!`
-                  : t(g.template, { name: g.first })}
-            </motion.h2>
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.35 }}
-              className="mt-2 text-body text-text-muted"
-            >
-              {kind === 'signup'
-                ? t('Your account is ready. Let’s get you connected.')
-                : (back ?? t(occasion?.hello ? occasion.note : welcomeLine(g.part)))}
-            </motion.p>
-            {kind !== 'signup' && occasion?.note && !occasion.hello ? (
-              <motion.p
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.5 }}
-                className="mx-auto mt-3 w-fit rounded-full border border-border bg-surface-raised px-3 py-1 text-label text-text"
-              >
-                <span aria-hidden>{occasion.emoji}</span> {occasion.note}
-              </motion.p>
-            ) : null}
-            <div
-              className="mx-auto mt-5 h-1 w-24 overflow-hidden rounded-full bg-border"
-              aria-hidden
-            >
-              <motion.div
-                className="h-full rounded-full bg-gradient-to-r from-[#0F6B4F] via-[#12825C] to-[#F5B83D]"
-                initial={{ scaleX: 0 }}
-                animate={{ scaleX: 1 }}
-                style={{ originX: 0 }}
-                transition={{ duration: 2.8, ease: 'linear' }}
-              />
-            </div>
-          </motion.div>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+    <WelcomeShow
+      key={play.id}
+      first={play.first}
+      plan={plan}
+      user={{ displayName: user.displayName, avatarUrl: avatarUrl(user.avatarUrl) ?? null }}
+      season={active && !active.manual && occasion ? active.season : null}
+      calm={prefs.motion === 'calm' || prefersReducedMotion()}
+      dark={theme.mode === 'dark'}
+      sound={!!prefs.sound}
+      onSound={setSound}
+      onDone={() => {
+        setPlay(null);
+        stopWelcomeSound();
+      }}
+    />
   );
 }

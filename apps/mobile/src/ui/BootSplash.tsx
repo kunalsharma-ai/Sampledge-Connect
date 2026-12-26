@@ -13,6 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { AnimatedLogo } from '../components/AnimatedLogo';
+import { useWelcome } from '../lib/welcome';
 import { Text } from '../components/Text';
 import { fonts, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -23,11 +24,18 @@ let shownThisLaunch = false;
 /**
  * Animated launch screen that takes over from the native splash: the SampConnect mark pops
  * in on royal blue, the name rises under it, then the whole layer lifts away to reveal the
- * app (about 1.3 s). Skipped with reduced motion.
+ * app (about 1.3 s). Skipped with reduced motion, and when the welcome animation plays: it
+ * starts with the logo itself (docs/occasion-themes.md → Welcome animation).
  */
 export function BootSplash() {
   const { reducedMotion } = useTheme();
   const [done, setDone] = useState(shownThisLaunch || reducedMotion);
+  const welcome = !!useWelcome();
+  useEffect(() => {
+    if (!welcome) return;
+    shownThisLaunch = true;
+    setDone(true);
+  }, [welcome]);
   const out = useSharedValue(0);
   useEffect(() => {
     if (done) return;
@@ -43,7 +51,7 @@ export function BootSplash() {
     opacity: 1 - out.value,
     transform: [{ scale: 1 + out.value * 0.08 }],
   }));
-  if (done) return null;
+  if (done || welcome) return null;
   return (
     <Animated.View style={[StyleSheet.absoluteFill, layer]} pointerEvents="none">
       <LinearGradient

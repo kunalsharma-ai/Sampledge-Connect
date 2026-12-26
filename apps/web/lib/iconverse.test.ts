@@ -48,6 +48,9 @@ describe('every icon can be customized (docs/iconverse.md)', () => {
   it('has an entry for every symbol the app draws', () => {
     const known = new Set(ICON_REGISTRY.map((e) => e.glyph));
     const missing = [...drawnSymbols()].filter((n) => !known.has(n));
-    expect(missing, 'add these to packages/contracts/src/iconverse-symbols.ts').toEqual([]);
+    expect(
+      missing,
+      'add these to packages/contracts/src/iconverse-symbols.ts, then run scripts/generate-icon-library.mjs',
+    ).toEqual([]);
   });
 });

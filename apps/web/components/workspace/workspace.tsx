@@ -124,6 +124,7 @@ import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { SafetyReportDialog, SafetySupportListener } from './safety-parts';
 import { useDailyCheckin } from '@/lib/streaks';
 import { StreakMomentsHost } from '../streaks/moment';
+import { useWelcomePlaying } from '@/lib/welcome';
 import { threadSummaries, useBookmarks } from '@/lib/bookmarks';
 import {
   UnsentNotesError,
@@ -1711,6 +1712,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (s === 'social' && isWorkplace()) return setModule('messages');
     if (s !== 'both' && s !== getMenuSide()) setMenuSide(s);
   }, [module, view.visible]);
+  const welcomePlaying = useWelcomePlaying();
   /** The switch's sound: Settings lives in the work account, so its choices count in both. */
   const playSwitchSound = (to: typeof side) => {
     // Never into a call, where the microphone would pick it up.
@@ -2181,7 +2183,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 {network ? <InsightsBeacon /> : null}
                 <KhDraftSync />
                 <StreakMomentsHost
-                  quiet={callLive}
+                  quiet={callLive || welcomePlaying}
                   inStreaks={module === 'streaks'}
                   onOpen={() => setModule('streaks')}
                 />

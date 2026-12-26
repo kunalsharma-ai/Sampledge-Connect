@@ -2,6 +2,32 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': '가능성으로 가득한 새로운 하루가 기다리고 있어요.',
+  Apps: '앱',
+  'Congratulations, {name}!': '축하합니다, {name}님!',
+  'Connect. Communicate. Collaborate. Celebrate.': '연결하고. 소통하고. 협업하고. 축하하세요.',
+  'Every connection brings a new opportunity.': '모든 만남은 새로운 기회가 됩니다.',
+  'Great to have you back, {name}!': '다시 만나서 반가워요, {name}님!',
+  'Great to see you again! Let’s make today meaningful.':
+    '다시 만나 반가워요! 오늘을 뜻깊게 만들어요.',
+  'Happy Birthday, {name}!': '생일 축하합니다, {name}님!',
+  'Let’s make something amazing happen.': '멋진 일을 만들어 봐요.',
+  'Ready to connect, collaborate and achieve more?':
+    '연결하고 협업하며 더 많이 이룰 준비가 되셨나요?',
+  'Rise and shine, {name}!': '상쾌한 아침이에요, {name}님!',
+  Skip: '건너뛰기',
+  Streaks: '연속 기록',
+  'Today is all about celebrating you.': '오늘은 당신을 축하하는 날입니다.',
+  'Welcome sound': '환영 소리',
+  'Your connections are always within reach.': '소중한 사람들은 언제나 가까이에 있어요.',
+  'Your connections. Your conversations. Your community.': '나의 인연. 나의 대화. 나의 커뮤니티.',
+  'Your journey starts here.': '여정이 여기서 시작됩니다.',
+  'Your latest achievement deserves a celebration.': '최근의 성취, 축하받을 만해요.',
+  'Your space. Your people. Your SampConnect.': '나의 공간. 나의 사람들. 나의 SampConnect.',
+  'Your world of connections starts here.': '연결의 세계가 여기서 시작됩니다.',
+  Posts: '게시물',
+  Calendar: '캘린더',
+  Games: '게임',
   ': done': ': 충족',
   ': not yet': ': 아직 아님',
   '{count} new': '새 알림 {count}개',

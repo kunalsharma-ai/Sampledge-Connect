@@ -2,6 +2,35 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': 'Một ngày mới đầy cơ hội đang chờ bạn.',
+  Apps: 'Ứng dụng',
+  'Congratulations, {name}!': 'Chúc mừng, {name}!',
+  'Connect. Communicate. Collaborate. Celebrate.': 'Kết nối. Trò chuyện. Hợp tác. Ăn mừng.',
+  'Every connection brings a new opportunity.': 'Mỗi kết nối mang đến một cơ hội mới.',
+  'Great to have you back, {name}!': 'Mừng bạn trở lại, {name}!',
+  'Great to see you again! Let’s make today meaningful.':
+    'Rất vui được gặp lại bạn! Hãy làm hôm nay thật ý nghĩa.',
+  'Happy Birthday, {name}!': 'Chúc mừng sinh nhật, {name}!',
+  'Let’s make something amazing happen.': 'Hãy cùng tạo nên điều tuyệt vời.',
+  'Ready to connect, collaborate and achieve more?':
+    'Sẵn sàng kết nối, hợp tác và đạt được nhiều hơn?',
+  'Rise and shine, {name}!': 'Dậy và tỏa sáng nào, {name}!',
+  Skip: 'Bỏ qua',
+  Streaks: 'Chuỗi ngày',
+  'Today is all about celebrating you.': 'Hôm nay là ngày dành riêng cho bạn.',
+  'Welcome sound': 'Âm thanh chào mừng',
+  'Your connections are always within reach.': 'Những người thân quen luôn ở gần bạn.',
+  'Your connections. Your conversations. Your community.':
+    'Kết nối của bạn. Cuộc trò chuyện của bạn. Cộng đồng của bạn.',
+  'Your journey starts here.': 'Hành trình của bạn bắt đầu tại đây.',
+  'Your latest achievement deserves a celebration.':
+    'Thành tích mới nhất của bạn xứng đáng được ăn mừng.',
+  'Your space. Your people. Your SampConnect.':
+    'Không gian của bạn. Mọi người của bạn. SampConnect của bạn.',
+  'Your world of connections starts here.': 'Thế giới kết nối của bạn bắt đầu tại đây.',
+  Posts: 'Bài viết',
+  Calendar: 'Lịch',
+  Games: 'Trò chơi',
   ': done': ': đạt',
   ': not yet': ': chưa đạt',
   '{count} new': '{count} mới',
