@@ -78,6 +78,7 @@ const SHARED: Nav[] = [
   ['profile', 'My profile', 'circle-user-round', 'contact-card', 'person-circle'],
   ['scan-profile', 'Scan Profile', 'qr-code', 'app-tiles', 'qr-code'],
   ['saved', 'Saved', 'bookmark', 'star-sparkle', 'bookmark'],
+  ['voice', 'Your Voice', 'message-square-heart', 'chat-lines', 'chatbox-ellipses'],
   ['help', 'Help and guides', 'life-buoy', 'headset-care', 'help-buoy'],
 ];
 /** Tabs inside a section, and the pages of Settings. */
