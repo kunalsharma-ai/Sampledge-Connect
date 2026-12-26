@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Build from the repository root: docker build -f apps/api/Dockerfile .
-FROM node:26.15.0-alpine AS base
+FROM node:26.15.1-alpine AS base
 # pnpm is a native program: run it here, so a broken download fails this step with a message
 # instead of being cached and stopping every later build without one.
 RUN npm install -g pnpm@12.21.0 \
@@ -17,7 +17,7 @@ COPY apps/api apps/api
 RUN pnpm --filter @sampledge/api... build \
  && pnpm --filter @sampledge/api deploy --prod --legacy /out
 
-FROM node:26.15.0-alpine AS runtime
+FROM node:26.15.1-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # Fonts for PDF minutes and chat exports in non-Latin scripts (Hindi and other Indic scripts,
