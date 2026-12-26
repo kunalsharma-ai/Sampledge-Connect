@@ -30,6 +30,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Chips } from '../../components/Chips';
@@ -103,19 +104,21 @@ function UsersScreen() {
       <Stack.Screen
         options={{
           title: 'Users',
-          headerRight: data?.can.add
-            ? () => (
-                <Pressable
-                  onPress={() => router.push('/admin/add-member')}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Add user"
-                  style={{ paddingHorizontal: space.sm }}
-                >
-                  <Ionicons name="person-add-outline" size={22} color={c.accent} />
-                </Pressable>
-              )
-            : undefined,
+          headerRight: withVoiceShortcut(
+            data?.can.add
+              ? () => (
+                  <Pressable
+                    onPress={() => router.push('/admin/add-member')}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Add user"
+                    style={{ paddingHorizontal: space.sm }}
+                  >
+                    <Ionicons name="person-add-outline" size={22} color={c.accent} />
+                  </Pressable>
+                )
+              : undefined,
+          ),
         }}
       />
       <View style={{ padding: space.lg, paddingBottom: space.sm, gap: space.sm }}>

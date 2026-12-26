@@ -15,6 +15,17 @@ describe('where a notification opens on the phone', () => {
     });
   });
 
+  it('opens Your Voice on your submission, the desk or the idea', () => {
+    const open = (kind: 'voice_reply' | 'voice_new' | 'voice_idea') =>
+      pushHref({ type: 'work', kind, voiceId: 'v1' }, 'me');
+    expect(open('voice_reply')).toEqual({ pathname: '/voice/[id]', params: { id: 'v1' } });
+    expect(open('voice_new')).toEqual({
+      pathname: '/voice/[id]',
+      params: { id: 'v1', desk: '1' },
+    });
+    expect(open('voice_idea')).toEqual({ pathname: '/voice/idea/[id]', params: { id: 'v1' } });
+  });
+
   it('opens tasks, approvals, call records and CRM contacts, not People', () => {
     expect(notificationHref({ ...base, kind: 'task', taskId: 't1' }, 'me')).toEqual({
       pathname: '/task/[id]',

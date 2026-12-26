@@ -215,10 +215,10 @@ export type ActionInput =
       /** The message's conversation, so it re-renders when the change lands. */
       conversationId?: string;
     }
-  /** A Help center question, reply or status change (sent in order, offline too). */
+  /** Your Voice: a submission, reply, rating, vote or comment (sent in order, offline too). */
   | {
       kind: 'support.act';
-      method: 'POST' | 'PATCH';
+      method: 'POST' | 'PUT' | 'PATCH';
       path: string;
       body: unknown;
       label: string;
@@ -339,6 +339,13 @@ export interface QueuedAction {
   enqueuedAt: number;
   input: ActionInput;
 }
+
+/** A Your Voice change waiting on this phone; `failed` = the server refused it. */
+export type PendingVoice = Extract<ActionInput, { kind: 'support.act' }> & {
+  id: string;
+  failed: boolean;
+  error: string | null;
+};
 
 /** Extra fields on records read from the cache. */
 export interface LocalWork {
@@ -1666,15 +1673,19 @@ export class WorkStore {
   }
 
   /** SampConnect Network changes still waiting, oldest first (shown as "Queued"). */
-  /** Help center questions and replies made here that have not reached the server yet. */
-  async pendingSupport(): Promise<Extract<ActionInput, { kind: 'support.act' }>[]> {
+  /** Your Voice changes made here that have not reached the server yet; refused ones stay. */
+  async pendingSupport(): Promise<PendingVoice[]> {
     return (
       await this.db.all<ActionRow>(
-        `SELECT * FROM actions WHERE target = 'support' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+        `SELECT * FROM actions WHERE target = 'support' ORDER BY enqueued_at, rowid`,
       )
     )
       .map(toAction)
-      .flatMap((a) => (a.input.kind === 'support.act' ? [a.input] : []));
+      .flatMap((a) =>
+        a.input.kind === 'support.act'
+          ? [{ ...a.input, id: a.id, failed: a.state === 'failed', error: a.lastError }]
+          : [],
+      );
   }
 
   /** Contacts stars made here and not sent yet. */

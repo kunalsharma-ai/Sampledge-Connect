@@ -276,6 +276,15 @@ const GROUP_PATH =
 const WORKSPACE_ADMIN_PATH =
   /^\/v1\/(workspace\/access|admin\/super-admins|admin\/people|admin\/role-permissions|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations|apps)(\/|$|\?)/;
 
+/** A picked file for Your Voice, still on this phone. */
+export interface VoiceUploadFile {
+  uri: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  route: 'org' | 'platform';
+}
+
 export type NetworkMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface DeviceRegistration {
   deviceId: string;
@@ -304,8 +313,10 @@ export interface ApiTransport {
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Your own sign-in security: two-step, history, other devices, rules (docs/sign-in.md). */
   mfa<T = unknown>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T>;
-  /** Help center queries (`/v1/support/...`). */
+  /** Your Voice: submissions, ideas and the workspace's desk (docs/your-voice.md). */
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Uploads a file for a submission or reply; answers its attachment id. */
+  voiceUpload(base: '/v1/voice' | '/v1/voice-desk', file: VoiceUploadFile): Promise<string>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** CareerSpace + SocialSphere calls (endorsements, uploads, AI writer, social side). */
@@ -866,7 +877,6 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body);
   }
 
-  /** Help center queries (`/v1/support/...`). */
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (
       !path.startsWith('/v1/schedule/') &&
@@ -878,8 +888,22 @@ export class HttpTransport implements ApiTransport {
   }
 
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!path.startsWith('/v1/support/')) throw new Error(`Not a support path: ${path}`);
+    if (!/^\/v1\/voice(-desk)?\//.test(path)) throw new Error(`Not a Your Voice path: ${path}`);
     return this.request<T>(method, path, body);
+  }
+
+  async voiceUpload(
+    base: '/v1/voice' | '/v1/voice-desk',
+    { uri, ...meta }: VoiceUploadFile,
+  ): Promise<string> {
+    const ticket = await this.request<UploadTicket>('POST', `${base}/uploads`, meta);
+    await this.putRaw(ticket.uploadUrl, uri, 'application/octet-stream');
+    await this.request(
+      'POST',
+      `/v1/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
+      undefined,
+    );
+    return ticket.attachment.attachmentId;
   }
 
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
@@ -2717,6 +2741,7 @@ export class NoServerTransport implements ApiTransport {
   work = async <T>(): Promise<T> => this.fail();
   mfa = async <T>(): Promise<T> => this.fail();
   support = async <T>(): Promise<T> => this.fail();
+  voiceUpload = async (): Promise<string> => this.fail();
   scan = async <T>(): Promise<T> => this.fail();
   identity = async <T>(): Promise<T> => this.fail();
   identityPutFile = async (): Promise<string> => this.fail();

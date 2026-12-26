@@ -11,6 +11,7 @@ import {
   type TranslationPrefs,
   type OnlineAlertEvent,
   type SupportChangedEvent,
+  type VoiceChangedEvent,
   type RoomView,
   type Stroke,
 } from '@sampledge/contracts';
@@ -160,8 +161,10 @@ type RealtimeEvents = {
   compliance: ComplianceChangedEvent;
   /** A Client Inbox conversation you can see changed (or you read it on another device). */
   inbox: InboxChangedEvent;
-  /** A Help center query you asked or handle changed. */
+  /** A Your Voice submission you sent or handle changed. */
   support: SupportChangedEvent;
+  /** Your Voice: an idea or its settings changed. */
+  voice: VoiceChangedEvent;
   /** Games hub (docs/games-hub.md): a room you're in, sketch strokes, your games or the rules. */
   gameRoom: RoomView;
   gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
@@ -350,6 +353,7 @@ export class RealtimeClient {
     socket.on('compliance:changed', (e) => this.events.emit('compliance', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));
+    socket.on('voice:changed', (e) => this.events.emit('voice', e));
     socket.on('session:expired', () => {
       this.stopRetry();
       this.expired = socket;

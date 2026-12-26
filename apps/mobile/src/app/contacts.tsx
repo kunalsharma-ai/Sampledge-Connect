@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { AvatarNameBadge } from '../components/AvatarStatus';
 import {
   CONTACT_FILTER_LABELS,
@@ -488,7 +489,7 @@ function ContactsScreen() {
       <Stack.Screen
         options={{
           title: 'Contacts',
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <View style={{ flexDirection: 'row', gap: 4 }}>
               <Pressable
                 accessibilityRole="button"
@@ -516,7 +517,7 @@ function ContactsScreen() {
                 <Ionicons name="person-remove-outline" size={20} color={c.textMuted} />
               </Pressable>
             </View>
-          ),
+          )),
         }}
       />
       {book.contacts === null ? (

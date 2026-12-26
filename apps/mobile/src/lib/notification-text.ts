@@ -89,6 +89,11 @@ const VERB: Record<NotificationKind, string> = {
   calendar_reminder: '· reminder from My Calendar',
   calendar_update: 'changed an event',
   special_day: '· a special day is near',
+  // Your Voice (docs/your-voice.md)
+  voice_reply: 'answered you in Your Voice',
+  voice_status: 'has news about your submission',
+  voice_new: 'wrote to your team in Your Voice',
+  voice_idea: 'has news about an idea',
   // Calls, meetings and groups
   call_missed: 'called you',
   meeting_invite: 'invited you to a meeting',

@@ -15,6 +15,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { Avatar } from '../../components/Avatar';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
@@ -58,7 +59,7 @@ export default function ScanProfile() {
       <Stack.Screen
         options={{
           title: 'Scan Profile',
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <Pressable
               onPress={() => router.push('/scan-profile/scan')}
               accessibilityRole="button"
@@ -67,7 +68,7 @@ export default function ScanProfile() {
             >
               <Ionicons name="scan" size={22} color={c.accent} />
             </Pressable>
-          ),
+          )),
         }}
       />
       <ScrollView

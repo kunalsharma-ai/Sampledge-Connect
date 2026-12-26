@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Screen } from '../components/Screen';
@@ -57,19 +58,21 @@ function BrowseChannels() {
       <Stack.Screen
         options={{
           title: 'Browse channels',
-          headerRight: canInWorkspace(role, 'channel.public.create')
-            ? () => (
-                <Pressable
-                  onPress={() => router.push('/new-conversation')}
-                  hitSlop={10}
-                  accessibilityRole="button"
-                  accessibilityLabel="New channel"
-                  style={{ paddingHorizontal: space.sm }}
-                >
-                  <Ionicons name="add-circle-outline" size={24} color={c.accent} />
-                </Pressable>
-              )
-            : undefined,
+          headerRight: withVoiceShortcut(
+            canInWorkspace(role, 'channel.public.create')
+              ? () => (
+                  <Pressable
+                    onPress={() => router.push('/new-conversation')}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel="New channel"
+                    style={{ paddingHorizontal: space.sm }}
+                  >
+                    <Ionicons name="add-circle-outline" size={24} color={c.accent} />
+                  </Pressable>
+                )
+              : undefined,
+          ),
         }}
       />
       <FlatList

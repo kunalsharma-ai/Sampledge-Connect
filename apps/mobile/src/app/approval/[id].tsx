@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { LocalApproval } from '../../db/work';
 import type { UpdateApprovalRequest } from '@sampledge/contracts';
+import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { SyncBanner } from '../../components/SyncBanner';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -179,7 +180,7 @@ function ApprovalDetail() {
       <Stack.Screen
         options={{
           title: 'Approval',
-          headerRight:
+          headerRight: withVoiceShortcut(
             canEdit && !edit
               ? () => (
                   <Pressable
@@ -199,6 +200,7 @@ function ApprovalDetail() {
                   </Pressable>
                 )
               : undefined,
+          ),
         }}
       />
       <KeyboardAvoidingView

@@ -21,6 +21,7 @@ export type NotificationLike = Pick<
       | 'callRecordId'
       | 'crmContactId'
       | 'knowledgeId'
+      | 'voiceId'
       | 'calendarEventId'
       | 'calendarDate'
       | 'meetingId'
@@ -44,6 +45,14 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.taskId) return { pathname: '/task/[id]', params: { id: n.taskId } };
   if (n.approvalId) return { pathname: '/approval/[id]', params: { id: n.approvalId } };
   // Knowledge Hub: the note, page or notebook.
+  // Your Voice (docs/your-voice.md): the idea, the desk's copy or your own submission.
+  if (n.voiceId)
+    return n.kind === 'voice_idea'
+      ? { pathname: '/voice/idea/[id]', params: { id: n.voiceId } }
+      : {
+          pathname: '/voice/[id]',
+          params: { id: n.voiceId, ...(n.kind === 'voice_new' ? { desk: '1' } : {}) },
+        };
   if (n.knowledgeId) return { pathname: '/knowledge/[id]', params: { id: n.knowledgeId } };
   // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
   if (n.postId)
@@ -144,8 +153,9 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
   const meetingId = s(data, 'meetingId');
   if (type === 'meeting' && meetingId)
     return { pathname: '/meeting/[id]', params: { id: meetingId } };
+  // Sent by servers from before Your Voice.
   if (type === 'support' && s(data, 'queryId'))
-    return { pathname: '/help/query/[id]', params: { id: s(data, 'queryId')! } };
+    return { pathname: '/voice/[id]', params: { id: s(data, 'queryId')! } };
   // A missed call: the call log, to call back from there.
   if (type === 'call.missed') return '/(tabs)/calls';
   if (type === 'presence.online' && s(data, 'userId'))
@@ -173,6 +183,7 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
         callRecordId: s(data, 'callRecordId'),
         crmContactId: s(data, 'crmContactId'),
         knowledgeId: s(data, 'knowledgeId'),
+        voiceId: s(data, 'voiceId'),
         calendarEventId: s(data, 'calendarEventId'),
         calendarDate: s(data, 'calendarDate'),
       },

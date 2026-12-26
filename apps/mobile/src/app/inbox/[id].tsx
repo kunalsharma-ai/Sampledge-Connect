@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { ConnectivityBanner } from '../../components/Connectivity';
 import {
   Pill,
@@ -155,7 +156,7 @@ function InboxConversationScreen() {
       <Stack.Screen
         options={{
           title: detail.client.name,
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <Pressable
               onPress={() => router.push(`/inbox/details/${conv.conversationId}`)}
               hitSlop={8}
@@ -165,7 +166,7 @@ function InboxConversationScreen() {
             >
               <Ionicons name="information-circle-outline" size={24} color={c.accent} />
             </Pressable>
-          ),
+          )),
         }}
       />
       <ConnectivityBanner />
