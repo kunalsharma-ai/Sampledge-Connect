@@ -245,6 +245,8 @@ export interface ServerToClientEvents {
     /** Set when per-chat themes, My themes or favourites changed too: refetch the state. */
     refetch?: boolean;
   }) => void;
+  /** Your saved zone themes, favourites or recent ones changed: refetch GET /v1/me/zone-themes. */
+  'zone-themes:changed': (e: Record<string, never>) => void;
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
   /** Your keyboard shortcuts changed on one of your devices (docs/shortcuts.md). */
@@ -334,6 +336,8 @@ export const TENANT_AREAS = [
   'recordings',
   'minutes',
   'chat_themes',
+  /** Organization zone themes or their rules (docs/trinity-themes.md). */
+  'zone_themes',
   'calls',
   /** Client Inbox channels (connectors), reply templates and inbox settings (SLA, teams). */
   'inbox',

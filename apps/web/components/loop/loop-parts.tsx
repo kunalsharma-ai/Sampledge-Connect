@@ -21,7 +21,7 @@ import {
   Vote,
   type LucideIcon,
 } from 'lucide-react';
-import { cn } from '@sampledge/ui';
+import { cn, useZoneSurface } from '@sampledge/ui';
 import type { LoopType } from '@sampledge/contracts';
 
 export const LOOP_ICONS: Record<string, LucideIcon> = {
@@ -87,6 +87,7 @@ export function LoopMenu({
   className?: string;
   testId?: string;
 }) {
+  const zone = useZoneSurface();
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
   const pop = React.useRef<HTMLDivElement>(null);
@@ -169,7 +170,9 @@ export function LoopMenu({
               ref={pop}
               role="menu"
               aria-label={label}
+              {...zone}
               style={{
+                ...zone.style,
                 position: 'fixed',
                 zIndex: 95,
                 top: pos?.top ?? 0,

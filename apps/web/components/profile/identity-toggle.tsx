@@ -10,6 +10,7 @@ import {
   type ModeLook,
   type ProfileMode,
 } from '@sampledge/contracts';
+import { ensureContrast, type Theme } from '@sampledge/design-tokens';
 import { cn } from '@sampledge/ui';
 
 /** Each mode's look: CareerSpace navy and gold, SocialSphere pink, violet and amber. */
@@ -37,9 +38,13 @@ export const MODE_LOOK: Record<
  * How a side's own look (palette, accent, cards, shape, pattern) is drawn: CSS variables and
  * data attributes on the profile, styled in globals.css (.sc-look). docs/identity.md.
  */
-export function lookStyle(look: ModeLook | undefined, mode: ProfileMode) {
+export function lookStyle(look: ModeLook | undefined, mode: ProfileMode, theme?: Theme) {
   const l = look ?? DEFAULT_MODE_LOOKS[mode];
-  const { colors, accent, ink } = modeColors(l);
+  const { colors, accent: picked, ink } = modeColors(l);
+  // Links in the look's accent stay readable on the theme or panel around them.
+  const accent = theme
+    ? ensureContrast(picked, theme.colors.surface, 4.5, theme.colors.text)
+    : picked;
   const [a, b, c] = colors;
   return {
     look: l,

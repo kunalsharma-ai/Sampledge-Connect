@@ -113,6 +113,8 @@ export type ChangeEvent =
       type: 'appearance';
       appearance: ({ palette: string; mode: string } & Record<string, unknown>) | null;
     }
+  /** Your saved zone themes changed on one of your devices (docs/trinity-themes.md). */
+  | { type: 'zoneThemes' }
   /** Your keyboard shortcuts changed on one of your devices (docs/shortcuts.md). */
   | { type: 'shortcuts'; prefs: unknown }
   /** Your translation preferences changed on one of your devices (docs/translation.md). */
@@ -582,6 +584,7 @@ export class HttpSocketTransport implements Transport {
     s.on('reminder:updated', (reminder) =>
       this.handlers?.onChange?.({ type: 'reminder', reminder }),
     );
+    s.on('zone-themes:changed', () => this.handlers?.onChange?.({ type: 'zoneThemes' }));
     s.on('appearance:changed', (e) => this.handlers?.onChange?.({ type: 'appearance', ...e }));
     s.on('notification-prefs:changed', (e) =>
       this.handlers?.onChange?.({ type: 'notificationPrefs', prefs: e.prefs }),

@@ -55,7 +55,16 @@ import {
   type CallTranscript,
   type CallTranscriptSegment,
 } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  StateView,
+  cn,
+  useToast,
+  PersonLink,
+  ZonePanel,
+} from '@sampledge/ui';
 import { PeoplePicker } from './work-ui';
 import {
   absoluteApiUrl,
@@ -347,7 +356,9 @@ export function CallRecordsScreen({
         </p>
       ) : null}
       <div className="flex min-h-0 flex-1">
-        <section
+        <ZonePanel
+          as="section"
+          zone="list"
           className={cn(
             'min-h-0 w-full shrink-0 overflow-y-auto border-r border-border lg:w-[400px]',
             open && 'hidden lg:block',
@@ -398,7 +409,7 @@ export function CallRecordsScreen({
               ) : null}
             </ul>
           )}
-        </section>
+        </ZonePanel>
         <section
           className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto', !open && 'hidden lg:block')}
         >

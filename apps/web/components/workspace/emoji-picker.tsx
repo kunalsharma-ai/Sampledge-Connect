@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { EMOJI_GROUPS, pushRecentEmoji, searchEmoji } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { cn, useZoneSurface } from '@sampledge/ui';
 import { Search, Smile } from 'lucide-react';
 
 const RECENT_KEY = 'sampconnect.recentEmoji';
@@ -224,6 +224,7 @@ export function EmojiButton({
   maxLength?: number;
   className?: string;
 }) {
+  const zone = useZoneSurface();
   const [open, setOpen] = React.useState(false);
   const btn = React.useRef<HTMLButtonElement>(null);
   const [pos, setPos] = React.useState<React.CSSProperties | null>(null);
@@ -287,7 +288,12 @@ export function EmojiButton({
       </button>
       {open && pos
         ? createPortal(
-            <EmojiPicker onPick={insert} onClose={close} className="" style={pos} />,
+            <EmojiPicker
+              onPick={insert}
+              onClose={close}
+              className=""
+              style={{ ...zone.style, ...pos }}
+            />,
             document.body,
           )
         : null}

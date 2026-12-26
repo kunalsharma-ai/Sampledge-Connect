@@ -1,4 +1,11 @@
-import { DEFAULT_THEME, getTheme, THEMES, themeToCssVars, type Theme } from './themes.js';
+import {
+  DEFAULT_THEME,
+  getTheme,
+  THEMES,
+  shadowVars,
+  themeToCssVars,
+  type Theme,
+} from './themes.js';
 import { fonts, layout, motion, radii, typeScale } from './scales.js';
 
 function block(selector: string, vars: Record<string, string>): string {
@@ -9,19 +16,10 @@ function block(selector: string, vars: Record<string, string>): string {
 }
 
 function themeVars(theme: Theme): Record<string, string> {
-  const c = theme.colors;
   return {
     'color-scheme': theme.mode,
     ...themeToCssVars(theme),
-    '--sc-shadow-sm': `0 1px 2px ${c.shadowColor}1F`,
-    '--sc-shadow-md':
-      theme.mode === 'dark'
-        ? `0 1px 0 0 rgb(255 255 255 / 4%) inset, 0 8px 24px -8px ${c.shadowColor}99`
-        : `0 1px 2px ${c.shadowColor}14, 0 8px 24px -12px ${c.shadowColor}29`,
-    '--sc-shadow-lg':
-      theme.mode === 'dark'
-        ? `0 1px 0 0 rgb(255 255 255 / 5%) inset, 0 24px 48px -16px ${c.shadowColor}B3`
-        : `0 2px 4px ${c.shadowColor}0F, 0 24px 48px -20px ${c.shadowColor}40`,
+    ...shadowVars(theme),
   };
 }
 

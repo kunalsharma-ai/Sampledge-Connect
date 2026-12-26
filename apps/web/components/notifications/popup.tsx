@@ -252,7 +252,12 @@ export function NotificationPopup({
   const s = look.style;
   const compact = s === 'compact' || s === 'minimal';
   const expanded = s === 'expanded';
-  const textMuted = surface.onColor ? 'rgba(255,255,255,0.82)' : undefined;
+  const textMuted = surface.onColor
+    ? 'rgba(255,255,255,0.82)'
+    : // A style with its own ink (white) keeps it on dark themes and panels too.
+      surface.style.color
+      ? '#475569'
+      : undefined;
   const avatarSize = s === 'compact' ? 'sm' : expanded ? 'lg' : 'md';
   const showAvatar = look.showAvatar && s !== 'minimal';
   const kindName = notificationCategoryInfo(data.category)?.name ?? '';

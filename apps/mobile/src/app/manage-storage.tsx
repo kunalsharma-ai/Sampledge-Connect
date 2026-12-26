@@ -544,7 +544,7 @@ function FileCell({
           <Ionicons name={KIND_ICON[f.kind]} size={28} color={KIND_COLOR[f.kind]} />
         )}
         <View style={[styles.check, { backgroundColor: checked ? c.accent : 'rgba(0,0,0,0.35)' }]}>
-          {checked ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}
+          {checked ? <Ionicons name="checkmark" size={14} color={c.onAccent} /> : null}
         </View>
         {f.held ? (
           <View style={styles.held}>

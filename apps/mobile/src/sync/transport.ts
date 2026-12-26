@@ -79,6 +79,9 @@ import {
   type ChatThemeState,
   type ChatThemeChange,
   type ChatThemeImageUpload,
+  type ZoneThemeChange,
+  type ZoneThemeState,
+  zoneThemeChangeRequest,
   chatThemeChangeRequest,
   type MessageEditHistory,
   type EditPollRequest,
@@ -454,6 +457,9 @@ export interface ApiTransport {
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState>;
   /** One change to your chat themes (all chats, one chat, My themes, favourites). */
   changeChatTheme(change: ChatThemeChange): Promise<ChatThemeState>;
+  /** Trinity Theme Studio's library: yours and the organization's (docs/trinity-themes.md). */
+  getZoneThemes(): Promise<ZoneThemeState>;
+  changeZoneThemes(change: ZoneThemeChange): Promise<ZoneThemeState>;
   /** Uploads a prepared JPEG for one of your own themes. */
   uploadChatThemeImage(localUri: string): Promise<ChatThemeImageUpload>;
   /** Notification studio: a tone of your own (raw audio), and deleting one. */
@@ -1569,6 +1575,15 @@ export class HttpTransport implements ApiTransport {
 
   changeChatTheme(change: ChatThemeChange): Promise<ChatThemeState> {
     const r = chatThemeChangeRequest(change);
+    return this.request(r.method, r.path, r.body);
+  }
+
+  getZoneThemes(): Promise<ZoneThemeState> {
+    return this.request('GET', '/v1/me/zone-themes', undefined);
+  }
+
+  changeZoneThemes(change: ZoneThemeChange): Promise<ZoneThemeState> {
+    const r = zoneThemeChangeRequest(change);
     return this.request(r.method, r.path, r.body);
   }
 
@@ -2873,6 +2888,8 @@ export class NoServerTransport implements ApiTransport {
   setChatTheme = async (): Promise<ChatThemeState> => this.fail();
   setChatThemePolicy = async (): Promise<ChatThemeState> => this.fail();
   changeChatTheme = async (): Promise<ChatThemeState> => this.fail();
+  getZoneThemes = async (): Promise<ZoneThemeState> => this.fail();
+  changeZoneThemes = async (): Promise<ZoneThemeState> => this.fail();
   uploadChatThemeImage = async (): Promise<ChatThemeImageUpload> => this.fail();
   uploadNotificationTone = async (): Promise<NotificationPrefsState> => this.fail();
   deleteNotificationTone = async (): Promise<NotificationPrefsState> => this.fail();

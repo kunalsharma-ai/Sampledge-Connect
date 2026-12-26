@@ -20,7 +20,17 @@ import {
   type IntegrationTestResult,
   type IntegrationView,
 } from '@sampledge/contracts';
-import { Switch, Badge, Button, Field, Input, StateView, cn, useToast } from '@sampledge/ui';
+import {
+  Switch,
+  Badge,
+  Button,
+  Field,
+  Input,
+  StateView,
+  cn,
+  useToast,
+  ZonePanel,
+} from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { SampledgeModulePanel } from './sampledge-module-panel';
@@ -170,7 +180,9 @@ export function IntegrationsScreen({
         />
       ) : (
         <div className="flex min-h-0 flex-1">
-          <nav
+          <ZonePanel
+            as="nav"
+            zone="list"
             aria-label="Integrations"
             className={cn(
               'min-h-0 w-full shrink-0 overflow-y-auto border-r border-border lg:block lg:w-[340px]',
@@ -233,7 +245,7 @@ export function IntegrationsScreen({
               );
             })}
             {!filtered.length ? <StateView state="empty" title="No matching integrations" /> : null}
-          </nav>
+          </ZonePanel>
 
           <section
             className={cn('min-w-0 flex-1 overflow-y-auto', current ? 'block' : 'hidden lg:block')}

@@ -88,6 +88,9 @@ export interface TenantDoc {
   /** GIF rules (see GifPolicySchema): Settings → Messages → GIFs. Missing = on with defaults. */
   gifPolicy?: Record<string, unknown>;
   /** Chat theme default and allowed list (see ChatThemePolicySchema); absent = all allowed. */
+  /** Trinity Theme Studio: the organization's rules and its own zone themes. */
+  zoneThemePolicy?: Record<string, unknown>;
+  zoneThemes?: Record<string, unknown>[];
   chatThemePolicy?: {
     defaultThemeId: string;
     allowed: string[] | null;
@@ -476,6 +479,13 @@ export interface UserDoc extends TenantOwned {
   /** Chosen chat theme (PUT /v1/me/chat-theme); absent = organization default. */
   chatTheme?: string | null;
   /** Personal per-chat themes, My themes and favourites (docs/chat-themes.md). */
+  /** Trinity Theme Studio: saved zone themes, favourites and recently used. */
+  zoneThemes?: {
+    mine?: Record<string, unknown>[];
+    favourites?: string[];
+    recent?: string[];
+    colors?: string[];
+  };
   chatThemes?: {
     perChat?: Record<string, string>;
     mine?: Record<string, unknown>[];

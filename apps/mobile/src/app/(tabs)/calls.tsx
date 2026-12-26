@@ -35,7 +35,7 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useCalls } from '../../state/hooks';
 import { useCallLog, useMissedCalls } from '../../state/useCallLog';
 import { useInNetwork } from '../../state/useNetwork';
-import { alpha, radius, space } from '../../theme/themes';
+import { readableOn, alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 import { useCallChoices, useFeatures } from '../../lib/features';
@@ -195,7 +195,7 @@ function Calls() {
     <Screen>
       <View style={styles.header}>
         <View style={[styles.logo, { backgroundColor: c.success }]}>
-          <Ionicons name="call" size={18} color="#fff" />
+          <Ionicons name="call" size={18} color={readableOn(c.success)} />
         </View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -271,12 +271,18 @@ function Calls() {
                 },
               ]}
             >
-              <Text variant="label" style={{ color: on ? '#fff' : c.textMuted }}>
+              <Text
+                variant="label"
+                style={{ color: on ? readableOn(red ? c.danger : c.accent) : c.textMuted }}
+              >
                 {FILTER_LABEL[f]}
               </Text>
               {red && missedInList > 0 && !on ? (
                 <View style={[styles.count, { backgroundColor: c.danger }]}>
-                  <Text variant="meta" style={{ color: '#fff', fontSize: 10, lineHeight: 14 }}>
+                  <Text
+                    variant="meta"
+                    style={{ color: readableOn(c.danger), fontSize: 10, lineHeight: 14 }}
+                  >
                     {missedInList}
                   </Text>
                 </View>
@@ -347,7 +353,7 @@ function Calls() {
                               { backgroundColor: c.success, borderColor: c.background },
                             ]}
                           >
-                            <Ionicons name="call" size={11} color="#fff" />
+                            <Ionicons name="call" size={11} color={readableOn(c.success)} />
                           </View>
                         </View>
                         <Text variant="meta" numberOfLines={1}>
@@ -437,7 +443,7 @@ function Calls() {
                     <Ionicons
                       name={e.media === 'video' ? 'videocam' : 'call'}
                       size={18}
-                      color="#fff"
+                      color={readableOn(c.success)}
                     />
                   </Pressable>
                 ) : (

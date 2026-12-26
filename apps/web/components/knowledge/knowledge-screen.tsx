@@ -44,7 +44,7 @@ import {
   type KhTree,
   type KhView,
 } from '@sampledge/contracts';
-import { Avatar, Button, Input, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, Input, cn, useToast, ZonePanel } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine } from '@/lib/engine';
 import { canAny, useWorkspaceAccess } from '@/lib/workspace-access';
@@ -327,7 +327,9 @@ export function KnowledgeScreen({
       </nav>
 
       <div className="flex min-h-0 min-w-0 flex-1">
-        <aside
+        <ZonePanel
+          as="aside"
+          zone="list"
           className="hidden w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface/50 p-3 lg:flex"
           aria-label="Knowledge Hub sections"
         >
@@ -430,7 +432,7 @@ export function KnowledgeScreen({
               Private until you share. Admins can’t open your notes.
             </div>
           </div>
-        </aside>
+        </ZonePanel>
 
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           {note ? (

@@ -12,6 +12,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { LinkedIdentity } from '../network/linked-identity.js';
+import { ZoneThemesService } from '../zone-themes/zone-themes.controller.js';
 
 /**
  * The person's app appearance: palette and light/dark mode from the header switcher, plus the
@@ -32,6 +33,7 @@ export class AppearanceController {
     private readonly db: TenantDb,
     private readonly realtime: RealtimePublisher,
     private readonly linked: LinkedIdentity,
+    private readonly zones: ZoneThemesService,
   ) {}
 
   /** The saved look: the organization user's, else (never set there) the linked one's. */
@@ -64,6 +66,9 @@ export class AppearanceController {
       ...(saved ?? DEFAULT_APPEARANCE),
       ...patch,
     };
+    // The organization's Theme Studio rules (docs/trinity-themes.md).
+    if (patch.trinity !== undefined)
+      merged.trinity = await this.zones.limit(ids[0]!, patch.trinity, saved?.trinity);
     for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k];
     const appearance: Appearance = parse(AppearanceSchema, merged);
     for (const id of ids) {

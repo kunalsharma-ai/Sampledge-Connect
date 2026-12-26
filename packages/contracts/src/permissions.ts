@@ -228,7 +228,7 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
   'ai.use': { label: 'Use the AI assistant', group: 'Organization' },
   'analytics.org': { label: 'See organization-wide analytics', group: 'Organization' },
   'themes.manage': {
-    label: 'Set chat theme and greeting card rules for everyone',
+    label: 'Set panel theme, chat theme and greeting card rules for everyone',
     group: 'Organization',
   },
   'work.manage': { label: 'Manage everyone’s tasks and approvals', group: 'People' },

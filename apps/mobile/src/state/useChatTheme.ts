@@ -26,7 +26,7 @@ export function useChatTheme(
   ctx: LookContext;
 } {
   const { engine } = useWorkspace();
-  const { theme } = useTheme();
+  const { theme, zone, appearance } = useTheme();
   const [state, setState] = useState<ChatThemeState | null>(null);
   useEffect(() => {
     let live = true;
@@ -44,13 +44,22 @@ export function useChatTheme(
     }),
     [state?.mine, shared, engine],
   );
-  const choice = state
+  // The right panel's own look draws the chat too, unless you asked to keep your theme for all
+  // chats. A theme picked for one chat, by you or for both, still shows in that chat.
+  const zoned =
+    !!conversationId &&
+    zone?.id === 'main' &&
+    !appearance.trinity?.chatTheme &&
+    !state?.perChat?.[conversationId] &&
+    !shared;
+  const picked = state
     ? resolveChatThemeChoice(
         { ...state, perChat: state.perChat ?? {}, mine: state.mine ?? [] },
         conversationId,
         shared,
       )
     : 'default';
+  const choice = zoned ? 'default' : picked;
   const look = useMemo(
     () => (choice === 'default' ? null : chatLook(choice, theme.colors, theme.dark, ctx)),
     [choice, theme, ctx],

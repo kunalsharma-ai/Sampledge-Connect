@@ -22,6 +22,8 @@ import { useTheme } from '../theme/ThemeProvider';
 import { PressableScale } from './PressableScale';
 import { GradientIcon } from './GradientIcon';
 import { useSectionLook } from './section';
+import { placeOfRoute } from '../lib/zones';
+import { ZoneFill, ZoneScope } from './zone';
 import { PersonAvatar } from '../components/Avatar';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import { useProfile } from '../state/hooks';
@@ -131,8 +133,18 @@ function TabGlyph({
  * chosen, badges pop when they change, and the raised royal-blue Create button opens the
  * Create sheet instead of a page. Frosted on iOS, solid elsewhere.
  */
-export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
-  const { theme, reducedMotion } = useTheme();
+export function TabBar(props: BottomTabBarProps) {
+  // The bar is the left panel of the open section (docs/trinity-themes.md).
+  const name = props.state.routes[props.state.index]?.name ?? 'index';
+  return (
+    <ZoneScope zone="nav" module={placeOfRoute(name, true)?.module ?? 'home'}>
+      <TabBarBody {...props} />
+    </ZoneScope>
+  );
+}
+
+function TabBarBody({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
+  const { theme, reducedMotion, zone } = useTheme();
   const c = theme.colors;
   const insets = useSafeAreaInsets();
   const [width, setWidth] = useState(0);
@@ -162,11 +174,13 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
         {
           paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 8 : 6),
           borderTopColor: c.border,
-          backgroundColor: Platform.OS === 'ios' ? 'transparent' : c.surface,
+          backgroundColor: zone ? c.background : Platform.OS === 'ios' ? 'transparent' : c.surface,
         },
       ]}
     >
-      {Platform.OS === 'ios' ? (
+      {zone ? (
+        <ZoneFill look={zone.look} />
+      ) : Platform.OS === 'ios' ? (
         <BlurView
           intensity={70}
           tint={theme.dark ? 'dark' : 'light'}

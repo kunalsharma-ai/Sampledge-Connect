@@ -106,7 +106,7 @@ export interface ThemeSeed {
   text: string;
 }
 
-function buildColors(seed: ThemeSeed, mode: 'dark' | 'light'): ThemeColors {
+export function buildColors(seed: ThemeSeed, mode: 'dark' | 'light'): ThemeColors {
   const dark = mode === 'dark';
   const { bg, surface, accent, accent2, text } = seed;
   const accentFg = pickForeground(accent, '#FFFFFF', dark ? bg : text);
@@ -891,6 +891,21 @@ export function themeToCssVars(theme: Theme): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(theme.colors)) out[`--sc-color-${kebab(k)}`] = v;
   return out;
+}
+
+/** Shadows tinted for a theme. */
+export function shadowVars(theme: Theme): Record<string, string> {
+  const c = theme.colors;
+  const dark = theme.mode === 'dark';
+  return {
+    '--sc-shadow-sm': `0 1px 2px ${c.shadowColor}1F`,
+    '--sc-shadow-md': dark
+      ? `0 1px 0 0 rgb(255 255 255 / 4%) inset, 0 8px 24px -8px ${c.shadowColor}99`
+      : `0 1px 2px ${c.shadowColor}14, 0 8px 24px -12px ${c.shadowColor}29`,
+    '--sc-shadow-lg': dark
+      ? `0 1px 0 0 rgb(255 255 255 / 5%) inset, 0 24px 48px -16px ${c.shadowColor}B3`
+      : `0 2px 4px ${c.shadowColor}0F, 0 24px 48px -20px ${c.shadowColor}40`,
+  };
 }
 
 /**
