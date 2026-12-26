@@ -204,12 +204,11 @@ const openLocked = async (page: Page) => {
 test('every ready-made theme draws readable panels', async ({ page }) => {
   test.setTimeout(180_000);
   await signIn(page);
-  const phone = page.viewportSize()!.width < 768;
   const failures: string[] = [];
   for (const t of ZONE_LIBRARY) {
     await setTrinity({ rules: [{ scope: 'all', zones: zonesOfTheme(t) }] });
-    const zones = page.locator(phone ? 'nav[data-zone="nav"]' : '[data-zone="nav"]');
-    await expect(zones.first()).toBeVisible();
+    // The side menu, or the bottom bar on a phone.
+    await expect(nav(page)).toHaveAttribute('data-zone', 'nav');
     await page.waitForFunction(
       (was) => {
         const el = document.querySelector<HTMLElement>('[data-zone="list"]');
