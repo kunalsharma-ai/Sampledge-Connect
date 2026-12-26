@@ -26,6 +26,7 @@ import {
   type PlanExpiryState,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { madeBySampbidx } from '../partner/made-by-sampbidx.js';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
@@ -250,7 +251,12 @@ export class PlanExpiryService {
       // "Welcome back!" is offered for a week after a renewal.
       renewedAt:
         renewedAt && Date.now() - renewedAt.getTime() < 7 * DAY ? renewedAt.toISOString() : null,
-      renewIn: k.input.source === 'partner' ? 'sampforce' : 'sampconnect',
+      renewIn:
+        k.input.source !== 'partner'
+          ? 'sampconnect'
+          : (await madeBySampbidx(this.db.raw, ctx.tenantId))
+            ? 'sampbidx'
+            : 'sampforce',
     };
   }
 
@@ -620,10 +626,11 @@ export class PlanExpiryService {
     const { endsAt } = parse(PlanExpiryRenewSchema, body);
     if (Date.parse(endsAt) <= Date.now())
       throw new AppError('VALIDATION_FAILED', 'Pick an end date in the future.');
+    const partner = (await madeBySampbidx(this.db.raw, tenantId)) ? 'SampBidx' : 'SampForce';
     if (t.partnerPlan)
       throw new AppError(
         'CONFLICT',
-        `${t.name} follows its SampForce plan. Renew it in SampForce, or use Extend here for a few days.`,
+        `${t.name} follows its ${partner} plan. Renew it in ${partner}, or use Extend here for a few days.`,
       );
     const sub = await this.db.for(tenantId).billing_subscriptions.findOne({});
     if (!sub?.planId || sub.provider !== 'manual')

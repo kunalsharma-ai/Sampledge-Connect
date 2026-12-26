@@ -32,6 +32,7 @@ import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MONGO_DB } from '../database/database.module.js';
+import { madeBySampbidx } from './made-by-sampbidx.js';
 import { WorkplaceService } from './workplace.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { ARGON2_OPTIONS, AuthService } from '../auth/auth.service.js';
@@ -58,6 +59,7 @@ import { IntegrationAccessService } from '../integration-hub/integration-access.
 const GRANTED: Record<PartnerProduct, string[]> = {
   sampforce: ['sampforce.calendar'],
   sampcrew: [],
+  sampbidx: [],
 };
 
 /** Keys made before SampCrew could be a partner have no product: they are SampForce's. */
@@ -312,10 +314,17 @@ export class PartnerService {
       'identity_links',
     );
     // The partner product that linked this person (SampForce or SampCrew); the circle is that product's people.
-    const own = await col.findOne(
-      { tenantId: ctx.tenantId, userId: ctx.userId, module: { $in: [...PARTNER_PRODUCTS] } },
-      { projection: { module: 1 } },
-    );
+    const linkedBy = (products: PartnerProduct[]) =>
+      col.findOne(
+        { tenantId: ctx.tenantId, userId: ctx.userId, module: { $in: products } },
+        { projection: { module: 1 } },
+      );
+    // The sampbidx module also links people without being a partner, so its links count first only in an organization
+    // SampBidx itself made, and otherwise only when no other partner product linked this person.
+    const others = PARTNER_PRODUCTS.filter((x) => x !== 'sampbidx');
+    const own = (await madeBySampbidx(this.raw, ctx.tenantId))
+      ? ((await linkedBy(['sampbidx'])) ?? (await linkedBy(others)))
+      : ((await linkedBy(others)) ?? (await linkedBy(['sampbidx'])));
     if (!own) return { linked: false, userIds: [] };
     const links = await col
       .find({ tenantId: ctx.tenantId, module: own.module }, { projection: { userId: 1 } })

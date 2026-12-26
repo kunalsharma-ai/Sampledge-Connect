@@ -25,15 +25,17 @@ const parseOrigins = (s: string) =>
 const PASTE_AT: Record<PartnerProduct, string> = {
   sampforce: 'SampForce: Console → Providers → SampConnect',
   sampcrew: 'SampCrew: Console Admin → Integrations → SampConnect',
+  sampbidx: 'SampBidx: Console → Feature & Integration Permissions → SampConnect',
 };
 const EXAMPLE: Record<PartnerProduct, string> = {
   sampforce: 'https://sampforce.yourcompany.com',
   sampcrew: 'https://sampcrew.yourcompany.com',
+  sampbidx: 'https://sampbidx.yourcompany.com',
 };
 
 /**
- * Partner links (docs/sampforce-partner.md, docs/sampcrew-partner.md): one key per Sampledge
- * product (SampForce, SampCrew) that creates its customers' organizations and people, and the
+ * Partner links (docs/sampforce-partner.md, docs/sampcrew-partner.md, docs/sampbidx-partner.md): one key per
+ * Sampledge product (SampForce, SampCrew, SampBidx) that creates its customers' organizations and people, and the
  * product's addresses allowed to show SampConnect inside their pages. Keys are shown once. This
  * page never shows anyone's messages.
  */
