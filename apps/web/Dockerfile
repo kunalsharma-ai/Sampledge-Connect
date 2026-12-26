@@ -5,7 +5,7 @@
 # gateway routes them), so the image works on any domain with the defaults below. Only set
 # NEXT_PUBLIC_API_URL / NEXT_PUBLIC_RTC_URL to point a build at another address; they are
 # compiled into the browser bundle, so they are build arguments.
-FROM node:26.15.0-alpine AS base
+FROM node:26.15.1-alpine AS base
 # pnpm is a native program: run it here, so a broken download fails this step with a message
 # instead of being cached and stopping every later build without one.
 RUN npm install -g pnpm@12.21.0 \
@@ -26,7 +26,7 @@ RUN pnpm install --frozen-lockfile --filter @sampledge/web...
 COPY apps/web apps/web
 RUN pnpm --filter @sampledge/web... build
 
-FROM node:26.15.0-alpine AS runtime
+FROM node:26.15.1-alpine AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app
