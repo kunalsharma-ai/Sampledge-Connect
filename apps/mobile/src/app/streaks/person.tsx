@@ -149,7 +149,7 @@ function Achiever() {
             ) : null}
             {d.can.compare ? (
               <Button
-                title={mode === 'compare' ? 'Back to profile' : 'Compare'}
+                title={mode === 'compare' ? 'Back' : 'Compare'}
                 kind="quiet"
                 onPress={() => setMode(mode === 'compare' ? 'profile' : 'compare')}
               />
@@ -223,7 +223,7 @@ function Body({ d }: { d: AchievementProfile }) {
                   {PERIOD[p.period]}
                 </Text>
                 <Text variant="meta" tone="muted">
-                  {p.activeDays} days
+                  {p.activeDays} day{p.activeDays === 1 ? '' : 's'}
                 </Text>
               </View>
             ))}

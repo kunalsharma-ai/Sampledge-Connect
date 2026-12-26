@@ -2715,7 +2715,8 @@ export interface AchievementReportDoc extends TenantOwned {
   targetId: string;
   reason: (typeof import('@sampledge/contracts').ACHIEVEMENT_REPORT_REASONS)[number];
   note: string | null;
-  status: 'open' | 'done';
+  /** `hidden`: taken down, and can be shown again. */
+  status: 'open' | 'hidden' | 'done';
   at: Date;
 }
 /** Two people keeping the same streak for some days. The tenant is the challenger's. */

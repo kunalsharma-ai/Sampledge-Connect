@@ -113,10 +113,8 @@ export function SphereTab({
         <Panel testID="visibility-note">
           <Text>
             Your streaks, badges and level are visible to{' '}
-            <Text variant="bodyStrong">
-              {AUDIENCE_INFO[data.prefs.visibility].hint.toLowerCase()}
-            </Text>
-            . What you did stays private: only the counts are shown.
+            <Text variant="bodyStrong">{AUDIENCE_INFO[data.prefs.visibility].inline}</Text>. What
+            you did stays private: only the counts are shown.
           </Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button title="Fine with me" onPress={onVisible} style={{ flex: 1 }} />

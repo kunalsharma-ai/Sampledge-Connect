@@ -1074,7 +1074,14 @@ export class StreakSocialService implements SphereHooks {
       ];
       head.forEach(([id, title, emoji, unit], i) => {
         const b = best(i);
-        if (b) out.highlights.push({ id, title, emoji, unit, ...b });
+        if (b)
+          out.highlights.push({
+            id,
+            title,
+            emoji,
+            unit: b.value === 1 ? unit.replace(/s$/, '') : unit,
+            ...b,
+          });
       });
       cats.forEach((c, i) => {
         const b = best(i + head.length);
@@ -1090,7 +1097,7 @@ export class StreakSocialService implements SphereHooks {
         emoji: '📈',
         person: hot.person,
         value: hot.reactionCount + hot.commentCount,
-        unit: 'cheers',
+        unit: hot.reactionCount + hot.commentCount === 1 ? 'cheer' : 'cheers',
       });
     const major = await this.db.achievements.posts
       .find({
@@ -1415,7 +1422,10 @@ export class StreakSocialService implements SphereHooks {
   /** Reported achievements and comments, newest first, with what was reported. */
   async reported(): Promise<AchievementReport[]> {
     const a = this.db.achievements;
-    const open = await a.reports.find({ status: 'open' }).sort({ at: -1 }).limit(200).toArray();
+    // Waiting ones first, then what was hidden, so a wrong decision can be taken back.
+    const newest = (status: 'open' | 'hidden', n: number) =>
+      a.reports.find({ status }).sort({ at: -1 }).limit(n).toArray();
+    const open = (await Promise.all([newest('open', 200), newest('hidden', 50)])).flat();
     const ids = (t: 'post' | 'comment') =>
       open.filter((r) => r.target === t).map((r) => r.targetId);
     const [posts, comments] = await Promise.all([
@@ -1472,8 +1482,8 @@ export class StreakSocialService implements SphereHooks {
         );
     }
     await a.reports.updateMany(
-      { target: req.target, targetId: id, status: 'open' },
-      { $set: { status: 'done' } },
+      { target: req.target, targetId: id, status: { $in: ['open', 'hidden'] } },
+      { $set: { status: hidden ? 'hidden' : 'done' } },
     );
     return req;
   }

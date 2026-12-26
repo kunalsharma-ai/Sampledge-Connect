@@ -423,9 +423,19 @@ describe('news and the Console', () => {
       `/v1/platform/engagement/reports/${c!.id}`,
       { target: 'comment', action: 'hide' },
     );
-    expect(left.body).toHaveLength(0);
+    expect(left.body).toMatchObject([{ id: c!.id, hidden: true }]);
     const p = await call<AchievementPost>(asha, 'GET', `/v1/streaks/sphere/posts/${post.id}`);
     expect(p.body.commentCount).toBe(0);
+    // A wrong decision can be taken back.
+    const back = await call<AchievementReport[]>(
+      admin,
+      'POST',
+      `/v1/platform/engagement/reports/${c!.id}`,
+      { target: 'comment', action: 'restore' },
+    );
+    expect(back.body).toHaveLength(0);
+    const again = await call<AchievementPost>(asha, 'GET', `/v1/streaks/sphere/posts/${post.id}`);
+    expect(again.body.commentCount).toBe(1);
   });
 
   it('the Console can switch each part off, and everything for everyone', async () => {

@@ -189,8 +189,8 @@ function VisibilityNote({
       data-testid="visibility-note"
     >
       <p className="min-w-0 flex-1 basis-64 text-label text-text">
-        Your streaks, badges and level are visible to <b>{who.hint.toLowerCase()}</b>. What you did
-        stays private: only the counts are shown.
+        Your streaks, badges and level are visible to <b>{who.inline}</b>. What you did stays
+        private: only the counts are shown.
       </p>
       <div className="flex gap-2">
         <Button size="sm" onClick={onVisible}>

@@ -26,11 +26,23 @@ const oid = z.string().regex(/^[a-f0-9]{24}$/);
 
 // ─── who sees it ──────────────────────────────────────────────────────────────
 
-export const AUDIENCE_INFO: Record<StreakAudience, { label: string; hint: string }> = {
-  everyone: { label: 'Public', hint: 'Everyone on SampConnect' },
-  connections: { label: 'Network only', hint: 'Your connections and your colleagues' },
-  accepted: { label: 'Connections only', hint: 'Only people whose connection you accepted' },
-  only_me: { label: 'Private', hint: 'Only you' },
+export const AUDIENCE_INFO: Record<
+  StreakAudience,
+  /** `inline`: the hint in the middle of a sentence. */
+  { label: string; hint: string; inline: string }
+> = {
+  everyone: { label: 'Public', hint: 'Everyone on SampConnect', inline: 'everyone on SampConnect' },
+  connections: {
+    label: 'Network only',
+    hint: 'Your connections and your colleagues',
+    inline: 'your connections and your colleagues',
+  },
+  accepted: {
+    label: 'Connections only',
+    hint: 'Only people whose connection you accepted',
+    inline: 'only people whose connection you accepted',
+  },
+  only_me: { label: 'Private', hint: 'Only you', inline: 'only you' },
 };
 export const INTERACTION_AUDIENCES = ['everyone', 'connections', 'nobody'] as const;
 export const FRIEND_NEWS = ['instant', 'daily', 'weekly', 'off'] as const;

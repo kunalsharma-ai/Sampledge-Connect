@@ -1349,15 +1349,16 @@ function SettingsTab({
       toast({ tone: 'danger', title: (e as Error).message });
     }
   };
-  const select = 'rounded-md border border-border bg-surface px-2 py-1.5 text-label text-text';
+  const select =
+    'max-w-[11rem] rounded-md border border-border bg-surface px-2 py-1.5 text-label text-text sm:max-w-none';
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
       <section className="rounded-2xl border border-border bg-surface px-4 py-2">
         <h3 className="pt-2 text-label font-bold text-text">Privacy</h3>
         <div className="divide-y divide-border">
           <Row
             title="Who sees my achievements"
-            body="Streaks, points, level and badges, everywhere on SampConnect. Blocked people never see them."
+            body={`${AUDIENCE_INFO[p.visibility].hint}. Blocked people never see them.`}
           >
             <select
               aria-label="Who sees my achievements"
@@ -1369,7 +1370,7 @@ function SettingsTab({
             >
               {STREAK_AUDIENCES.map((a) => (
                 <option key={a} value={a}>
-                  {AUDIENCE_INFO[a].label}: {AUDIENCE_INFO[a].hint.toLowerCase()}
+                  {AUDIENCE_INFO[a].label}
                 </option>
               ))}
             </select>

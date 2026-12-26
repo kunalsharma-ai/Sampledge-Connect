@@ -96,7 +96,7 @@ export function SocialPane({ draft, change }: P) {
           >
             {STREAK_AUDIENCES.map((a) => (
               <option key={a} value={a}>
-                {AUDIENCE_INFO[a].label}: {AUDIENCE_INFO[a].hint.toLowerCase()}
+                {AUDIENCE_INFO[a].label}: {AUDIENCE_INFO[a].inline}
               </option>
             ))}
           </select>

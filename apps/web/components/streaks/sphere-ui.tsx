@@ -53,7 +53,7 @@ export function RingPhoto({
         </span>
       </span>
       {alive ? (
-        <span className="pointer-events-none absolute -bottom-1 left-1/2 flex -translate-x-1/2 items-center rounded-full border-2 border-surface bg-[#c2410c] px-1.5 text-[10px] font-black leading-4 text-white">
+        <span className="pointer-events-none absolute -bottom-1.5 left-1/2 flex -translate-x-1/2 items-center whitespace-nowrap rounded-full border-2 border-surface bg-[#c2410c] px-1.5 text-[10px] font-black leading-4 text-white">
           🔥{days}
         </span>
       ) : null}

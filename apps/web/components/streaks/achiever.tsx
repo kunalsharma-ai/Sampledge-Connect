@@ -68,6 +68,7 @@ export function AchieverDialog({
       <DialogContent
         title={data ? `${data.person.name}’s achievements` : 'Achievements'}
         titleClassName="sr-only"
+        bodyClassName="mt-0"
         className="w-[min(760px,calc(100vw-1rem))] p-0"
         data-testid="achiever-dialog"
       >
