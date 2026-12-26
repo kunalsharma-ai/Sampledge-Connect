@@ -2,6 +2,33 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': '可能性に満ちた新しい一日が待っています。',
+  Apps: 'アプリ',
+  'Congratulations, {name}!': 'おめでとうございます、{name}さん！',
+  'Connect. Communicate. Collaborate. Celebrate.': 'つながる。話す。協力する。祝う。',
+  'Every connection brings a new opportunity.': 'すべてのつながりが新しいチャンスに。',
+  'Great to have you back, {name}!': 'お帰りなさい、{name}さん！',
+  'Great to see you again! Let’s make today meaningful.':
+    'またお会いできてうれしいです！今日を実りある一日に。',
+  'Happy Birthday, {name}!': 'お誕生日おめでとうございます、{name}さん！',
+  'Let’s make something amazing happen.': 'すばらしいことを始めましょう。',
+  'Ready to connect, collaborate and achieve more?': 'つながり、協力し、もっと先へ進みませんか？',
+  'Rise and shine, {name}!': 'さわやかな朝です、{name}さん！',
+  Skip: 'スキップ',
+  Streaks: '連続記録',
+  'Today is all about celebrating you.': '今日はあなたをお祝いする日です。',
+  'Welcome sound': 'ウェルカムサウンド',
+  'Your connections are always within reach.': '大切な人たちは、いつもすぐそばに。',
+  'Your connections. Your conversations. Your community.':
+    'あなたのつながり。あなたの会話。あなたのコミュニティ。',
+  'Your journey starts here.': 'あなたの旅はここから始まります。',
+  'Your latest achievement deserves a celebration.': '新しい達成をお祝いしましょう。',
+  'Your space. Your people. Your SampConnect.':
+    'あなたの場所。あなたの仲間。あなたの SampConnect。',
+  'Your world of connections starts here.': 'つながりの世界はここから始まります。',
+  Posts: '投稿',
+  Calendar: 'カレンダー',
+  Games: 'ゲーム',
   ': done': '：OK',
   ': not yet': '：未達成',
   '{count} new': '新着 {count} 件',

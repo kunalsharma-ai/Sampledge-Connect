@@ -80,6 +80,15 @@ function firstInThisWindow(): boolean {
   }
 }
 
+/** A quick look, changing nothing: is this window just being opened or signed in to? */
+export function greetingLikely(): boolean {
+  try {
+    return !!sessionStorage.getItem(GREET) || !sessionStorage.getItem(OPENED);
+  } catch {
+    return false;
+  }
+}
+
 /** Another window or tab of SampConnect is already open: this one isn't "opening the app". */
 async function openElsewhere(): Promise<boolean> {
   if (typeof navigator === 'undefined' || !navigator.locks) return false;

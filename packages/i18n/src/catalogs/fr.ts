@@ -2,6 +2,34 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': 'Une nouvelle journée pleine de possibilités vous attend.',
+  Apps: 'Applications',
+  'Congratulations, {name}!': 'Félicitations, {name} !',
+  'Connect. Communicate. Collaborate. Celebrate.': 'Se connecter. Échanger. Collaborer. Célébrer.',
+  'Every connection brings a new opportunity.': 'Chaque lien ouvre une nouvelle opportunité.',
+  'Great to have you back, {name}!': 'Ravi de vous retrouver, {name} !',
+  'Great to see you again! Let’s make today meaningful.':
+    'Content de vous revoir ! Donnons du sens à cette journée.',
+  'Happy Birthday, {name}!': 'Joyeux anniversaire, {name} !',
+  'Let’s make something amazing happen.': 'Faisons naître quelque chose d’incroyable.',
+  'Ready to connect, collaborate and achieve more?':
+    'Envie d’échanger, de collaborer et d’aller plus loin ?',
+  'Rise and shine, {name}!': 'Debout, {name}, une belle journée commence !',
+  Skip: 'Passer',
+  Streaks: 'Séries',
+  'Today is all about celebrating you.': 'Aujourd’hui, on vous célèbre.',
+  'Welcome sound': 'Son de bienvenue',
+  'Your connections are always within reach.': 'Vos proches sont toujours à portée de main.',
+  'Your connections. Your conversations. Your community.':
+    'Vos liens. Vos conversations. Votre communauté.',
+  'Your journey starts here.': 'Votre aventure commence ici.',
+  'Your latest achievement deserves a celebration.':
+    'Votre dernière réussite mérite d’être célébrée.',
+  'Your space. Your people. Your SampConnect.': 'Votre espace. Vos proches. Votre SampConnect.',
+  'Your world of connections starts here.': 'Votre univers de liens commence ici.',
+  Posts: 'Publications',
+  Calendar: 'Calendrier',
+  Games: 'Jeux',
   ': done': ': fait',
   ': not yet': ': pas encore',
   '{count} new': '{count} nouvelles',

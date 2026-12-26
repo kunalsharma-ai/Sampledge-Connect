@@ -929,6 +929,19 @@ export function sideSwitchSound(
   return { id: SIDE_SWITCH_SOUNDS[side], volume: prefs.volume };
 }
 
+/**
+ * The welcome animation's sound: only for people who turned it on, and then under the same
+ * rules as every other sound (notification sounds, volume, mute, quiet periods).
+ */
+export function welcomeSound(
+  on: boolean | undefined,
+  prefs: NotificationPrefs,
+  at: Date = new Date(),
+): { id: string; volume: number } | null {
+  if (!on || !prefs.sounds || prefs.volume <= 0 || isMutedNow(prefs, at)) return null;
+  return { id: 'welcome', volume: prefs.volume };
+}
+
 /** Quick mute choices (header mute button and Notification studio, web and phone). */
 export const MUTE_OPTIONS = [
   { id: '15m', label: '15 minutes' },

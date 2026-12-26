@@ -392,6 +392,8 @@ export const LaunchGreetingPrefsSchema = z
   .object({
     show: z.enum(['open', 'daily', 'off']).default('open'),
     motion: z.enum(['full', 'calm']).default('full'),
+    /** The welcome's own sound; off unless you turn it on. */
+    sound: z.boolean().optional(),
   })
   .strict();
 export type LaunchGreetingPrefs = z.infer<typeof LaunchGreetingPrefsSchema>;

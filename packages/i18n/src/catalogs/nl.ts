@@ -2,6 +2,33 @@
 import type { Catalog } from '../translate.js';
 
 const catalog: Catalog = {
+  'A new day of possibilities awaits.': 'Een nieuwe dag vol mogelijkheden wacht op je.',
+  Apps: 'Apps',
+  'Congratulations, {name}!': 'Gefeliciteerd, {name}!',
+  'Connect. Communicate. Collaborate. Celebrate.': 'Verbind. Praat. Werk samen. Vier het.',
+  'Every connection brings a new opportunity.': 'Elk contact brengt een nieuwe kans.',
+  'Great to have you back, {name}!': 'Fijn dat je terug bent, {name}!',
+  'Great to see you again! Let’s make today meaningful.':
+    'Leuk je weer te zien! Laten we er een waardevolle dag van maken.',
+  'Happy Birthday, {name}!': 'Fijne verjaardag, {name}!',
+  'Let’s make something amazing happen.': 'Laten we iets geweldigs doen.',
+  'Ready to connect, collaborate and achieve more?':
+    'Klaar om te verbinden, samen te werken en meer te bereiken?',
+  'Rise and shine, {name}!': 'Opstaan en stralen, {name}!',
+  Skip: 'Overslaan',
+  Streaks: 'Reeksen',
+  'Today is all about celebrating you.': 'Vandaag draait alles om jou.',
+  'Welcome sound': 'Welkomstgeluid',
+  'Your connections are always within reach.': 'Je contacten zijn altijd binnen bereik.',
+  'Your connections. Your conversations. Your community.':
+    'Jouw contacten. Jouw gesprekken. Jouw community.',
+  'Your journey starts here.': 'Jouw reis begint hier.',
+  'Your latest achievement deserves a celebration.': 'Je nieuwste prestatie verdient een feestje.',
+  'Your space. Your people. Your SampConnect.': 'Jouw plek. Jouw mensen. Jouw SampConnect.',
+  'Your world of connections starts here.': 'Jouw wereld van contacten begint hier.',
+  Posts: 'Berichten',
+  Calendar: 'Agenda',
+  Games: 'Games',
   ': done': ': klaar',
   ': not yet': ': nog niet',
   '{count} new': '{count} nieuw',
