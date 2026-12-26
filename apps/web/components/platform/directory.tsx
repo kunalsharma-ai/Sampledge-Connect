@@ -417,7 +417,7 @@ export function UsersTab({
                             ) : null}
                           </p>
                           <p className="max-w-[240px] truncate text-meta text-text-subtle">
-                            {p.email}
+                            {p.socialSideOf?.email || p.email}
                           </p>
                         </div>
                       </div>
@@ -453,14 +453,20 @@ export function UsersTab({
                               </span>
                             ) : (
                               <span className="max-w-[180px] truncate">
-                                {p.space === 'personal' ? 'Personal' : p.orgName}
+                                {p.socialSideOf
+                                  ? p.socialSideOf.orgName
+                                  : p.space === 'personal'
+                                    ? 'Personal'
+                                    : p.orgName}
                               </span>
                             )}
                           </span>
                           <span className="text-meta text-text-subtle">
-                            {p.space === 'personal'
-                              ? 'Network account'
-                              : ORG_ROLE_INFO[p.orgRole].label}
+                            {p.socialSideOf
+                              ? 'Connect side of a work account'
+                              : p.space === 'personal'
+                                ? 'Personal account'
+                                : ORG_ROLE_INFO[p.orgRole].label}
                           </span>
                         </div>
                       )}
@@ -556,7 +562,11 @@ export function UsersTab({
         {open ? (
           <DialogContent
             title={open.name}
-            description={`${open.space === 'personal' ? 'Personal account' : open.orgName} · ${open.email}`}
+            description={
+              open.socialSideOf
+                ? `Connect side of the work account at ${open.socialSideOf.orgName} · ${open.socialSideOf.email}`
+                : `${open.space === 'personal' ? 'Personal account' : open.orgName} · ${open.email}`
+            }
             className="w-[min(860px,calc(100vw-2rem))]"
           >
             <PersonDetail
@@ -670,7 +680,7 @@ function PersonDetail({
             {p.name}
             {p.isOwner ? <Badge tone="warning">Owner</Badge> : null}
             <Badge tone={p.space === 'personal' ? 'success' : 'accent'}>
-              {p.space === 'personal' ? 'Personal' : 'Work'}
+              {p.socialSideOf ? 'Connect side' : p.space === 'personal' ? 'Personal' : 'Work'}
             </Badge>
             {p.state !== 'active' ? (
               <AccountStateBadge account={{ state: p.state, hold: null }} />
@@ -691,8 +701,9 @@ function PersonDetail({
         {d.linked ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-meta text-text-muted">
             <Link2 className="size-3.5" aria-hidden />
-            Also has a {d.linked.space === 'personal' ? 'personal' : 'work'} account
-            {d.linked.space === 'work' ? ` at ${d.linked.orgName}` : ''}
+            {d.linked.space === 'personal'
+              ? 'Also has a Connect side'
+              : `Also has a work account at ${d.linked.orgName}`}
           </span>
         ) : null}
         {onDelete ? <DeleteButton person={p} onClick={onDelete} /> : null}

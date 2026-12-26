@@ -250,6 +250,54 @@ describe('organizations', () => {
     }
   });
 
+  it('says whose Social side a row is, and why it is closed once deleted', async () => {
+    const s = await join('Kim', 'member');
+    const link = () =>
+      api<Session & { error?: { message: string } }>(h, 'POST', '/v1/network/link', {
+        token: s.accessToken,
+        body: { device: device() },
+      });
+    const social = (await link()).body;
+    const net = social.tenant.tenantId;
+    const id = social.user.userId;
+    const side = { tenantId: org, userId: ids.Kim, orgName: 'Acme Research' };
+    const rows = await find('Kim');
+    expect(rows.find((p) => p.userId === id)).toMatchObject({ socialSideOf: side, methods: [] });
+    expect(rows.find((p) => p.userId === ids.Kim)).toMatchObject({ socialSideOf: null });
+    const d = await as<ConsoleAccountDetail>(boss, 'GET', base(net, id));
+    expect(d.body.socialSideOf).toMatchObject(side);
+
+    expect((await archive(net, id)).body.state).toBe('archived');
+    expect(await works(s), 'the work account is untouched').toBe(200);
+    const refused = await link();
+    expect(refused.status).toBe(403);
+    expect(refused.body.error?.message).toMatch(/console.*support to restore/);
+    expect(refused.body.error?.message).not.toMatch(/suspended/);
+    const back = await as<ManagedAccount>(boss, 'POST', `${base(net, id)}/actions`, {
+      action: 'reactivate',
+    });
+    expect(back.body.state).toBe('active');
+    expect((await link()).status).toBe(200);
+
+    // Left marked off by a restore that was cut short: opening it repairs the mark.
+    await db
+      .collection('network_profiles')
+      .updateOne({ userId: id }, { $set: { suspendedAt: new Date(), accountOff: true } });
+    expect((await link()).status).toBe(200);
+    // A moderator's suspension is never lifted that way.
+    await db
+      .collection('network_profiles')
+      .updateOne(
+        { userId: id },
+        { $set: { suspendedAt: new Date(), suspendedReason: 'private note', accountOff: false } },
+      );
+    const held = await link();
+    expect(held.status).toBe(403);
+    expect(held.body.error?.message).toMatch(/moderator suspended.*support/);
+    expect(held.body.error?.message).not.toContain('private note');
+    await archive(org, ids.Kim!);
+  });
+
   it('deletes the primary Super Admin only with someone to take over', async () => {
     const me = owner.user.userId;
     const alone = await archive(org, me);

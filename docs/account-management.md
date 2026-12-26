@@ -37,6 +37,18 @@ restores; `orgs.delete` also erases. Console Admins themselves are removed under
   tables to its list). A community they own goes to its most senior member, or closes when empty.
   Messages stay for the people who got them. The email can sign up again.
 
+- **Connect side of a work account**: a work account that opened Connect has a second row, marked "Connect
+  side of a work account" with the same name and email. It is not a duplicate. Deleting it closes
+  Connect for that person and leaves their work account alone; the dialog says so first. They then see
+  that it was switched off in the console and to ask SampConnect support, never "suspended".
+
+**Someone can't open Connect.** The message names the cause:
+
+1. "deleted or switched off in the SampConnect console": Users & identity, state **Archived**, find
+   their name, **Restore or delete**, then **Restore**.
+2. "A SampConnect moderator suspended": Platform safety, **Network reports**, the Suspended list,
+   **Restore**. The moderator's note is only shown there.
+
 API: `GET /v1/platform/orgs/:tenantId/accounts/:userId` (account, who can take over, legal hold), then
 the same `actions` and `DELETE` routes as for an organization. For a personal account, `:tenantId` is
 the one in the search result.
