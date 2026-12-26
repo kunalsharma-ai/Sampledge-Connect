@@ -18,6 +18,7 @@ import {
   CircleDashed,
   CornerUpLeft,
   Heart,
+  HeartHandshake,
   Medal,
   MessageCircle,
   MessageSquare,
@@ -164,6 +165,11 @@ export const NOTIFICATION_KIND: Record<
   loop_assigned: { icon: InfinityIcon, verb: 'assigned you a task in' },
   loop_due: { icon: InfinityIcon, verb: '· something of yours is due in' },
   loop_closed: { icon: InfinityIcon, verb: '· voting closed in' },
+  // Your Voice (docs/your-voice.md): no conversation; they open the submission or idea.
+  voice_reply: { icon: HeartHandshake, verb: 'answered you in Your Voice' },
+  voice_status: { icon: HeartHandshake, verb: 'has news about your submission' },
+  voice_new: { icon: HeartHandshake, verb: 'wrote to your team in Your Voice' },
+  voice_idea: { icon: HeartHandshake, verb: 'has news about an idea' },
   knowledge_shared: { icon: LibraryBig, verb: 'shared with you' },
   knowledge_comment: { icon: LibraryBig, verb: 'commented on' },
   // Sign-in protection (docs/sign-in.md): opens Settings › Sign-in and security.

@@ -7,6 +7,7 @@ import { SectionErrorBoundary } from '@/components/error-boundary';
 import {
   GamesHubScreen,
   StreaksScreen,
+  VoiceScreen,
   PublishingScreen,
   AvatarStudio,
   CelebrationsScreen,
@@ -74,6 +75,7 @@ import {
   Bookmark,
   Settings,
   LifeBuoy,
+  MessageSquareHeart,
   Keyboard,
   ListOrdered,
 } from 'lucide-react';
@@ -243,6 +245,9 @@ import {
 } from '@/lib/workspace-access';
 import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
+import { VoiceShortcut } from '../voice/voice-shortcut';
+import type { VoiceFocus } from '../voice/voice-screen';
+import { openVoiceShortcut } from '@/lib/voice';
 import { ConsoleMoved, usePlatformRole } from '../platform/console';
 import { UpgradePrompt, useMyEntitlements } from '../plans/usage';
 import { useComplianceMe } from '@/lib/compliance';
@@ -676,6 +681,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     searchHandoff = null;
   }, [module]);
   const [scheduleIn, setScheduleIn] = React.useState<string | null>(null);
+  const [voiceFocus, setVoiceFocus] = React.useState<VoiceFocus>({ view: 'home' });
   const [noteFocus, setNoteFocus] = React.useState<string | null>(null);
   const clearNoteFocus = React.useCallback(() => setNoteFocus(null), []);
   const [unsentNotes, setUnsentNotes] = React.useState(0);
@@ -1191,6 +1197,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
    * Open what a notification is about: a banner, a system notification click, or a link
    * (docs/notifications.md). One from the other account signed in here switches to it first.
    */
+  const openVoice = (f: VoiceFocus) => {
+    setVoiceFocus(f);
+    selectModuleRef.current('voice');
+  };
   const openTarget = (t: PushTarget) => {
     const str = (k: string) => (typeof t[k] === 'string' && t[k] ? (t[k] as string) : null);
     if ((t.space === 'network' || t.space === 'work') && t.space !== here) {
@@ -1245,7 +1255,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return setModule('people');
     }
     // A help question was answered (or a new one for admins).
-    if (t.type === 'support') return setModule('help');
+    if (t.type === 'support') return openVoice({ view: 'mine', id: str('queryId') });
+    const voiceId = str('voiceId');
+    if (voiceId)
+      return openVoice({
+        view:
+          str('kind') === 'voice_new' ? 'team' : str('kind') === 'voice_idea' ? 'ideas' : 'mine',
+        id: voiceId,
+      });
     // "X is online now" push: open your chat with them.
     if (t.type === 'presence.online' && typeof t.userId === 'string')
       return void messagePersonRef.current(t.userId);
@@ -2214,6 +2231,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       onSeeAllNotifications={() => setModule('notifications')}
                       onOpenNotificationSettings={() => setModule('settings-notifications')}
                       sectionId={navEntryOf(module, sideNav)}
+                      shortcut={(slim) =>
+                        navModules.some((m) => m.id === 'voice' && !m.locked) && !previewing ? (
+                          <VoiceShortcut
+                            slim={slim}
+                            screen={module}
+                            active={view.visible}
+                            onOpenSubmission={(id) => openVoice({ view: 'mine', id })}
+                          />
+                        ) : null
+                      }
                       sectionIcon={
                         sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.icon ?? mod?.icon
                       }
@@ -2677,7 +2704,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             myName={session!.user.displayName}
                             isAdmin={isAdmin}
                             online={state.online}
-                            network={network}
+                            onAsk={(featureId) =>
+                              openVoice({ view: 'write', kind: 'question', featureId })
+                            }
+                            onMine={() => openVoice({ view: 'mine' })}
+                          />
+                        ) : module === 'voice' ? (
+                          <VoiceScreen
+                            focus={voiceFocus}
+                            onFocus={setVoiceFocus}
+                            onHelp={() => setModule('help')}
                           />
                         ) : module === 'analytics' ? (
                           <AnalyticsScreen
@@ -3950,6 +3986,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       run: () => setModule('help'),
                     },
                     {
+                      id: 'a:voice',
+                      label: 'Send feedback, report a problem or share an idea',
+                      icon: MessageSquareHeart,
+                      run: () => openVoiceShortcut(),
+                    },
+                    {
                       id: 'a:shortcuts',
                       label: 'Keyboard shortcuts',
                       icon: Keyboard,
@@ -4132,6 +4174,7 @@ function MobileNav({
                 ['scan-profile', t('Scan Profile'), QrCode],
                 ['saved', t('Saved'), Bookmark],
                 ['settings', t('Settings'), Settings],
+                ['voice', t('Your Voice'), MessageSquareHeart],
                 ['help', t('Help'), LifeBuoy],
               ] as const
             ).map(([id, label, Icon]) => (
