@@ -1,5 +1,6 @@
 'use client';
 import { AvatarNameBadge } from '@/components/avatar/status';
+import { CompanyAppBadges } from '@/components/company-app-badges';
 import type * as React from 'react';
 import { motion } from 'motion/react';
 import { ChevronDown, Forward, Info, Megaphone, Pencil, X } from 'lucide-react';
@@ -345,6 +346,7 @@ function MemberRow({
             <PersonLink userId={id} name={nameOf(id, directory)} />
           </span>
           <AvatarNameBadge userId={id} />
+          <CompanyAppBadges userId={id} />
           {id === me ? <span className="text-text-subtle"> (you)</span> : null}
           {admin ? (
             <Badge tone="accent" className="ml-1.5 px-1.5 py-0 text-[10px]">

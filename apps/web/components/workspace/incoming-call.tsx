@@ -37,6 +37,7 @@ import { useAnnounceCallScreen } from '@/lib/call-screen';
 import { LogoMark } from '../brand';
 import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
 import { useCallChoices } from '@/lib/features';
+import { otherAppOf } from '@/lib/company-apps';
 import { embedAllows, embedHidden, embedNotify, embedded } from '@/lib/embed';
 
 /** Initials for the big avatar when the caller has no photo. */
@@ -603,6 +604,7 @@ function useBackgroundAlert(
             title: caller,
             body: `Incoming ${media === 'video' ? 'video' : 'voice'} call${where ? ` in ${where}` : ''}`,
             kind: 'call',
+            app: otherAppOf(ring?.callerId),
             target: { type: 'call', space, callId, conversationId },
           });
         return;

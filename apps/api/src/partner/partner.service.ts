@@ -6,6 +6,8 @@ import {
   CONSOLE_DECISION_MESSAGE,
   CONSOLE_DECISION_REASON,
   AdoptPartnerOrgSchema,
+  COMPANY_MATCH_REASON,
+  CompanyMatchDecisionSchema,
   CreatePartnerSchema,
   PARTNER_KEY_PREFIX,
   PARTNER_PRODUCT_NAMES,
@@ -14,6 +16,7 @@ import {
   PartnerPeopleUpsertSchema,
   SAMPFORCE_PROVIDER_ID,
   UpdatePartnerSchema,
+  type CompanyMatchView,
   type PartnerCircle,
   type PartnerCredentials,
   type PartnerMe,
@@ -32,11 +35,13 @@ import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MONGO_DB } from '../database/database.module.js';
-import { madeBySampbidx } from './made-by-sampbidx.js';
+import { possibleCompanies } from './company-match.js';
+import { mergeFeatures, partnerLinks, partnerProducts } from './partner-links.js';
 import { WorkplaceService } from './workplace.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { ARGON2_OPTIONS, AuthService } from '../auth/auth.service.js';
 import { SessionService } from '../auth/session.service.js';
+import { PlanExpiryService } from '../plan-expiry/plan-expiry.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { BillingService } from '../billing/billing.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -60,6 +65,7 @@ const GRANTED: Record<PartnerProduct, string[]> = {
   sampforce: ['sampforce.calendar'],
   sampcrew: [],
   sampbidx: [],
+  samptrek: [],
 };
 
 /** Keys made before SampCrew could be a partner have no product: they are SampForce's. */
@@ -89,9 +95,36 @@ export interface PartnerOrgDoc {
   origin?: 'created' | 'adopted';
   /** The partner's workplace switches for the whole organization (docs/sampcrew-partner.md → Workplace mode). */
   workplace?: PartnerWorkplaceFeatures | null;
+  /** Whether this app keeps the organization active (docs/company-chat.md). */
+  status?: 'active' | 'suspended';
   createdAt: Date;
   updatedAt: Date;
 }
+
+/** A new client that may be a company another Samp app already has here (docs/company-chat.md). */
+interface PartnerOrgRequestDoc {
+  _id: string;
+  partnerId: string;
+  externalOrgId: string;
+  name: string;
+  ownerEmail: string;
+  candidates: string[];
+  status: 'waiting' | 'joined' | 'separate';
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** One app's link to a person, with what that app last said about them. */
+interface PersonLink {
+  tenantId: string;
+  module: string;
+  externalUserId: string;
+  userId: string;
+  createdAt: Date;
+  partnerRole?: 'admin' | 'member' | 'guest';
+  partnerStatus?: 'active' | 'inactive';
+}
+const ROLE_RANK = { guest: 0, member: 1, admin: 2 } as const;
 
 export interface PartnerPrincipal {
   partnerId: string;
@@ -151,6 +184,7 @@ export class PartnerService {
     private readonly access: IntegrationAccessService,
     private readonly conversations: ConversationsService,
     private readonly apps: ApplicationsService,
+    private readonly planExpiry: PlanExpiryService,
   ) {}
 
   private get partners() {
@@ -158,6 +192,12 @@ export class PartnerService {
   }
   private get orgs() {
     return this.raw.collection<PartnerOrgDoc>('partner_orgs');
+  }
+  private get requests() {
+    return this.raw.collection<PartnerOrgRequestDoc>('partner_org_requests');
+  }
+  private get personLinks() {
+    return this.raw.collection<PersonLink>('identity_links');
   }
 
   // ─── Console: partner keys ────────────────────────────────────────────────
@@ -305,38 +345,49 @@ export class PartnerService {
   }
 
   /**
-   * The people of the same partner (SampForce or SampCrew) in this person's organization (identity links made by the
-   * partner), so SampConnect inside the partner's page notifies only for them. Same-organization people only; nobody
-   * from Network or another organization.
+   * The people of this person's company in any of its Samp apps (docs/company-chat.md), so SampConnect inside one of
+   * them notifies only for them. Same-organization people only; nobody from Network or another organization.
    */
   async circle(ctx: TenantContext): Promise<PartnerCircle> {
-    const col = this.raw.collection<{ tenantId: string; module: string; userId: string }>(
-      'identity_links',
-    );
-    // The partner product that linked this person (SampForce or SampCrew); the circle is that product's people.
-    const linkedBy = (products: PartnerProduct[]) =>
+    const col = this.personLinks;
+    const linkedBy = (products: readonly string[]) =>
       col.findOne(
-        { tenantId: ctx.tenantId, userId: ctx.userId, module: { $in: products } },
+        { tenantId: ctx.tenantId, userId: ctx.userId, module: { $in: [...products] } },
         { projection: { module: 1 } },
       );
-    // The sampbidx module also links people without being a partner, so its links count first only in an organization
-    // SampBidx itself made, and otherwise only when no other partner product linked this person.
-    const others = PARTNER_PRODUCTS.filter((x) => x !== 'sampbidx');
-    const own = (await madeBySampbidx(this.raw, ctx.tenantId))
-      ? ((await linkedBy(['sampbidx'])) ?? (await linkedBy(others)))
-      : ((await linkedBy(others)) ?? (await linkedBy(['sampbidx'])));
-    if (!own) return { linked: false, userIds: [] };
+    // The apps this organization is linked to. People can also be linked without their app being a partner here (a
+    // module connected by hand): then the circle is that one module's people, SampForce and SampCrew first.
+    let modules: string[] = await partnerProducts(this.raw, ctx.tenantId);
+    if (!modules.length || !(await linkedBy(modules))) {
+      const own = (await linkedBy(['sampforce', 'sampcrew'])) ?? (await linkedBy(['sampbidx']));
+      if (!own) return { linked: false, userIds: [], apps: {} };
+      modules = [own.module];
+    }
     const links = await col
-      .find({ tenantId: ctx.tenantId, module: own.module }, { projection: { userId: 1 } })
+      .find(
+        { tenantId: ctx.tenantId, module: { $in: modules }, partnerStatus: { $ne: 'inactive' } },
+        { projection: { userId: 1, module: 1 } },
+      )
       .limit(20_000)
       .toArray();
-    const ids = new Set(links.map((l) => l.userId));
-    ids.delete(ctx.userId);
     const active = await this.db
       .for(ctx.tenantId)
-      .users.find({ _id: { $in: [...ids] }, status: 'active' }, { projection: { _id: 1 } })
+      .users.find(
+        { _id: { $in: [...new Set(links.map((l) => l.userId))] }, status: 'active' },
+        { projection: { _id: 1 } },
+      )
       .toArray();
-    return { linked: true, userIds: active.map((u) => u._id).sort() };
+    const ids = new Set(active.map((u) => u._id));
+    const apps: PartnerCircle['apps'] = {};
+    if (modules.length > 1)
+      for (const l of links)
+        if (ids.has(l.userId)) {
+          const list = (apps[l.userId] ??= []);
+          const product = l.module as PartnerProduct;
+          if (!list.includes(product)) list.push(product);
+        }
+    ids.delete(ctx.userId);
+    return { linked: true, userIds: [...ids].sort(), apps };
   }
 
   // ─── Partner API ──────────────────────────────────────────────────────────
@@ -429,6 +480,7 @@ export class PartnerService {
     let created = false;
     let ownerUserId: string;
     if (!link) {
+      await this.assertNotSameCompany(p, externalOrgId, req);
       const t = await this.auth.provisionTenant({
         slug: slugFor(req.name),
         name: req.name,
@@ -445,6 +497,7 @@ export class PartnerService {
           externalOrgId,
           tenantId: t.tenant._id,
           origin: 'created',
+          status: req.status,
           createdAt: new Date(),
           updatedAt: new Date(),
         });
@@ -472,6 +525,7 @@ export class PartnerService {
         req.owner.email,
         'manual',
       );
+      await this.rememberPerson(link.tenantId, product, req.owner.externalUserId, 'admin', true);
       await this.audit.record({
         tenantId: link.tenantId,
         actorId: null,
@@ -489,19 +543,10 @@ export class PartnerService {
     if (!tenant) throw notFound('Organization');
     // Only SampConnect's console opens what it closed.
     await this.assertNotClosed(tenantId);
-    if (tenant.name !== req.name)
+    // The company's first app names it; another app's spelling of the name changes nothing.
+    if (tenant.name !== req.name && (tenant.partner?.partnerId ?? p.partnerId) === p.partnerId)
       await this.db.tenants.updateOne({ _id: tenantId }, { $set: { name: req.name } });
-    if (tenant.status !== req.status && (req.status === 'active' || req.status === 'suspended')) {
-      await this.db.tenants.updateOne({ _id: tenantId }, { $set: { status: req.status } });
-      if (req.status === 'suspended') {
-        const users = await this.db
-          .for(tenantId)
-          .users.find({}, { projection: { _id: 1 } })
-          .toArray();
-        for (const u of users)
-          await this.sessions.revokeAllForUser(tenantId, u._id, 'partner_suspended');
-      }
-    }
+    await this.applyOrgStatus(tenantId, tenant.status, link, req.status);
     await this.saveModule(product, tenantId, {
       widgetOrigins: partner.origins.join(','),
       ...(req.module
@@ -513,7 +558,7 @@ export class PartnerService {
     });
     if (req.features) {
       await this.orgs.updateOne({ _id: link._id }, { $set: { workplace: req.features } });
-      await this.workplace.applyRules(tenantId, { kind: 'workspace' }, req.features);
+      await this.applyOrgFeatures(tenantId);
     }
     let moduleKey: PartnerOrgResult['moduleKey'] = null;
     if (created || req.issueModuleKey) {
@@ -544,6 +589,106 @@ export class PartnerService {
       calendarKey,
       sso,
     };
+  }
+
+  /**
+   * Another Samp app may already have this company here (docs/company-chat.md). Then nothing is made until a Console
+   * Admin says once whether it is the same company; the partner tries again by itself and gets the answer.
+   */
+  private async assertNotSameCompany(
+    p: PartnerPrincipal,
+    externalOrgId: string,
+    req: { name: string; owner: { email: string } },
+  ) {
+    const key = { partnerId: p.partnerId, externalOrgId };
+    const known = await this.requests.findOne(key);
+    if (known?.status === 'separate') return;
+    const candidates = await possibleCompanies(this.raw, p.product, {
+      name: req.name,
+      ownerEmail: req.owner.email,
+    });
+    if (!candidates.length) {
+      if (known) await this.requests.deleteOne({ _id: known._id, status: 'waiting' });
+      return;
+    }
+    const now = new Date();
+    await this.requests.updateOne(
+      key,
+      {
+        $set: { name: req.name, ownerEmail: req.owner.email, candidates, updatedAt: now },
+        $setOnInsert: { _id: randomUUID(), status: 'waiting', createdAt: now },
+      },
+      { upsert: true },
+    );
+    throw new AppError(
+      'CONFLICT',
+      'This company may already use SampConnect through another Samp app. A Console Admin confirms it once in the SampConnect Console, under Partner links.',
+      { reason: COMPANY_MATCH_REASON },
+    );
+  }
+
+  /**
+   * Active while any of the company's apps keeps it active. When only one of several apps suspends it, the
+   * organization goes on; people who came only through that app are signed out and cannot be launched from it.
+   */
+  private async applyOrgStatus(
+    tenantId: string,
+    current: string,
+    link: PartnerOrgDoc,
+    wanted: 'active' | 'suspended',
+  ) {
+    const was = link.status ?? (current === 'suspended' ? 'suspended' : 'active');
+    if (link.status !== wanted)
+      await this.orgs.updateOne({ _id: link._id }, { $set: { status: wanted } });
+    const links = await partnerLinks(this.raw, tenantId);
+    const status = links.some((l) =>
+      l._id === link._id ? wanted === 'active' : l.status !== 'suspended',
+    )
+      ? 'active'
+      : 'suspended';
+    const users = () =>
+      this.db
+        .for(tenantId)
+        .users.find({}, { projection: { _id: 1 } })
+        .toArray();
+    if (current !== status) {
+      await this.db.tenants.updateOne({ _id: tenantId }, { $set: { status } });
+      if (status === 'suspended')
+        for (const u of await users())
+          await this.sessions.revokeAllForUser(tenantId, u._id, 'partner_suspended');
+    } else if (status === 'active' && wanted === 'suspended' && was !== 'suspended') {
+      const product = links.find((l) => l._id === link._id)!.product;
+      const rest = links.filter((l) => l._id !== link._id).map((l) => l.product as string);
+      const mine = await this.personLinks.distinct('userId', { tenantId, module: product });
+      const elsewhere = new Set(
+        await this.personLinks.distinct('userId', {
+          tenantId,
+          module: { $in: rest },
+          partnerStatus: { $ne: 'inactive' },
+        }),
+      );
+      for (const userId of mine)
+        if (!elsewhere.has(userId))
+          await this.sessions.revokeAllForUser(tenantId, userId, 'partner_suspended');
+    }
+    if (links.length > 1 && was !== wanted) await this.planExpiry.refreshPartnerPlan(tenantId);
+  }
+
+  /** The switches of all the company's apps together. */
+  private async applyOrgFeatures(tenantId: string) {
+    const links = await partnerLinks(this.raw, tenantId);
+    if (!links.some((l) => l.workplace)) return;
+    await this.workplace.applyRules(
+      tenantId,
+      { kind: 'workspace' },
+      mergeFeatures(links.map((l) => l.workplace)),
+    );
+  }
+
+  /** Whether this app may open SampConnect for its people here: it has not suspended the company itself. */
+  async mayLaunch(tenantId: string, product: string): Promise<boolean> {
+    const link = (await partnerLinks(this.raw, tenantId)).find((l) => l.product === product);
+    return link?.status !== 'suspended';
   }
 
   /**
@@ -695,6 +840,7 @@ export class PartnerService {
             person.externalUserId,
             r.userId,
             person.features,
+            await partnerProducts(this.raw, tenantId),
           );
         if (r.userId && person.dmWith?.length && person.status === 'active')
           await this.ensureDms(p.product, tenantId, r.userId, person.dmWith);
@@ -781,6 +927,13 @@ export class PartnerService {
           'manual',
         );
         const r = await this.applyChanges(tenantId, product, user._id, person);
+        await this.rememberPerson(
+          tenantId,
+          product,
+          person.externalUserId,
+          person.role,
+          wantsActive,
+        );
         return done(
           r === 'unchanged' ? 'linked' : r === 'deactivated' ? 'deactivated' : 'linked',
           user._id,
@@ -800,7 +953,22 @@ export class PartnerService {
     }
 
     const r = await this.applyChanges(tenantId, product, user._id, person);
+    await this.rememberPerson(tenantId, product, person.externalUserId, person.role, wantsActive);
     return done(r, user._id);
+  }
+
+  /** What this app says about the person, for when another app of the company speaks about them too. */
+  private async rememberPerson(
+    tenantId: string,
+    module: PartnerProduct,
+    externalUserId: string,
+    role: 'admin' | 'member' | 'guest',
+    active: boolean,
+  ) {
+    await this.personLinks.updateOne(
+      { tenantId, module, externalUserId },
+      { $set: { partnerRole: role, partnerStatus: active ? 'active' : 'inactive' } },
+    );
   }
 
   /**
@@ -893,6 +1061,7 @@ export class PartnerService {
       person.email,
       'manual',
     );
+    await this.rememberPerson(tenantId, product, person.externalUserId, person.role, true);
     await this.audit.record({
       tenantId,
       actorId: null,
@@ -903,7 +1072,11 @@ export class PartnerService {
     return user._id;
   }
 
-  /** Brings an existing account in line with the partner's record. The owner's role never changes. */
+  /**
+   * Brings an existing account in line with the partner's record. The owner's role never changes. Someone who uses
+   * several of the company's apps has one account (docs/company-chat.md): the first app that knows them gives the
+   * name, title, phone and email, the highest role counts, and the account ends when no app has them any more.
+   */
   private async applyChanges(
     tenantId: string,
     product: PartnerProduct,
@@ -914,12 +1087,17 @@ export class PartnerService {
     const user = (await t.users.findOne({ _id: userId }))!;
     const membership = await t.memberships.findOne({ userId });
     const set: Record<string, unknown> = {};
-    if (user.displayName !== person.name) set.displayName = person.name;
-    if ((person.title ?? null) !== (user.title ?? null) && person.title !== undefined)
+    const { others, leads } = await this.otherApps(tenantId, product, userId, person);
+    if (leads && user.displayName !== person.name) set.displayName = person.name;
+    if (
+      (leads || !user.title) &&
+      (person.title ?? null) !== (user.title ?? null) &&
+      person.title !== undefined
+    )
       set.title = person.title ?? null;
-    if (person.phone && (user as { phone?: string | null }).phone !== person.phone)
-      set.phone = person.phone;
-    if (user.email !== person.email) {
+    const phone = (user as { phone?: string | null }).phone;
+    if (person.phone && (leads || !phone) && phone !== person.phone) set.phone = person.phone;
+    if (leads && user.email !== person.email) {
       const clash = await t.users.findOne({ email: person.email, _id: { $ne: userId } } as never);
       if (clash)
         throw new AppError(
@@ -936,10 +1114,23 @@ export class PartnerService {
     if (wantsActive && user.status !== 'active') {
       set.status = 'active';
       set.removedAt = null;
-    } else if (!wantsActive && user.status === 'active' && membership?.role !== 'owner') {
+    } else if (
+      !wantsActive &&
+      !others.length &&
+      user.status === 'active' &&
+      membership?.role !== 'owner'
+    ) {
       set.status = 'deactivated';
       deactivated = true;
     }
+    // The highest role any app gives them. An app that has not said one yet keeps the role they have.
+    const role = [
+      ...(wantsActive ? [person.role] : []),
+      ...others.map((o) => o.partnerRole ?? (membership?.role === 'admin' ? 'admin' : 'member')),
+    ].reduce<'admin' | 'member' | 'guest'>(
+      (a, b) => (ROLE_RANK[b] > ROLE_RANK[a] ? b : a),
+      'guest',
+    );
     let roleChanged = false;
     // SampCrew's guest is only for accounts made as guests: neither kind is switched into the other, and it is told so.
     const guestSwitch = (membership?.role === 'guest') !== (person.role === 'guest');
@@ -952,14 +1143,14 @@ export class PartnerService {
       membership &&
       membership.role !== 'owner' &&
       !membership.roleLock &&
-      membership.role !== person.role &&
+      membership.role !== role &&
       // Someone already in the organization stays who they are when a partner also lists them as a guest.
-      !(person.role === 'guest' && membership.role !== 'guest') &&
-      wantsActive
+      !(role === 'guest' && membership.role !== 'guest') &&
+      (wantsActive || others.length > 0)
     ) {
       await t.memberships.updateOne(
         { userId },
-        { $set: { role: person.role, ...(person.role !== 'admin' ? { adminAccess: null } : {}) } },
+        { $set: { role, ...(role !== 'admin' ? { adminAccess: null } : {}) } },
       );
       roleChanged = true;
     }
@@ -974,16 +1165,52 @@ export class PartnerService {
       await this.sessions.revokeAllForUser(tenantId, userId, 'deactivated');
       for (const d of devices) this.realtime.disconnectSession(tenantId, userId, d._id);
     }
-    if (!Object.keys(set).length && !roleChanged) return 'unchanged';
+    // For the app that asked they are switched off, also when another app keeps the account.
+    const outcome = () => (deactivated || (!wantsActive && others.length) ? 'deactivated' : null);
+    if (!Object.keys(set).length && !roleChanged) return outcome() ?? 'unchanged';
     await this.sessions.invalidateMember(tenantId, userId);
     await this.audit.record({
       tenantId,
       actorId: null,
       action: 'member.updated_by_partner',
       target: { type: 'user', id: userId },
-      metadata: { ...set, ...(roleChanged ? { role: person.role } : {}) },
+      metadata: { ...set, ...(roleChanged ? { role } : {}) },
     });
-    return deactivated ? 'deactivated' : 'updated';
+    return outcome() ?? 'updated';
+  }
+
+  /** The company's other apps that have this person active, and whether this app leads (it knew them first). */
+  private async otherApps(
+    tenantId: string,
+    product: PartnerProduct,
+    userId: string,
+    person: { externalUserId: string; status: string },
+  ): Promise<{ others: PersonLink[]; leads: boolean }> {
+    const links = await partnerLinks(this.raw, tenantId);
+    const live = links
+      .filter((l) => l.product !== product && l.status !== 'suspended')
+      .map((l) => l.product as string);
+    if (!live.length) return { others: [], leads: true };
+    const [others, own] = await Promise.all([
+      this.personLinks
+        .find({
+          tenantId,
+          userId,
+          module: { $in: live },
+          partnerStatus: { $ne: 'inactive' },
+        })
+        .toArray(),
+      this.personLinks.findOne({
+        tenantId,
+        module: product,
+        externalUserId: person.externalUserId,
+      }),
+    ]);
+    const since = own?.createdAt.getTime() ?? Infinity;
+    return {
+      others,
+      leads: person.status === 'active' && others.every((o) => o.createdAt.getTime() > since),
+    };
   }
 
   // ─── Sign-out and existing organizations ──────────────────────────────────
@@ -1057,6 +1284,9 @@ export class PartnerService {
           .collection('identity_links')
           .countDocuments({ tenantId: l.tenantId, module: productOf(partner) }),
         createdAt: l.createdAt.toISOString(),
+        alsoIn: (await partnerProducts(this.raw, l.tenantId)).filter(
+          (x) => x !== productOf(partner),
+        ),
       });
     }
     return out;
@@ -1080,34 +1310,9 @@ export class PartnerService {
     if (!partner) throw notFound('Partner');
     const tenant = await this.db.tenants.findOne({ slug: req.tenantSlug });
     if (!tenant || (tenant as { kind?: string }).kind === 'network') throw notFound('Organization');
-    if (await this.orgs.findOne({ tenantId: tenant._id }))
-      throw new AppError('CONFLICT', 'This organization is already linked to a partner');
     if (await this.orgs.findOne({ partnerId, externalOrgId: req.externalOrgId }))
       throw new AppError('CONFLICT', 'The partner already uses that id for another organization');
-    const now = new Date();
-    try {
-      await this.orgs.insertOne({
-        _id: randomUUID(),
-        partnerId,
-        externalOrgId: req.externalOrgId,
-        tenantId: tenant._id,
-        origin: 'adopted',
-        createdAt: now,
-        updatedAt: now,
-      });
-    } catch (e) {
-      if (e instanceof MongoServerError && e.code === 11000)
-        throw new AppError('CONFLICT', 'This organization is already linked to a partner');
-      throw e;
-    }
-    const product = productOf(partner);
-    await this.db.tenants.updateOne({ _id: tenant._id }, {
-      $set: {
-        partner: { partnerId, name: partner.name, externalOrgId: req.externalOrgId },
-        ...(GRANTED[product].length ? { 'limits.grantedIntegrations': GRANTED[product] } : {}),
-      },
-    } as never);
-    await this.saveModule(product, tenant._id, { widgetOrigins: partner.origins.join(',') });
+    await this.linkOrg(partner, req.externalOrgId, tenant._id);
     await this.platformAudit.record({
       ctx,
       action: 'platform.partner_org_adopted',
@@ -1123,5 +1328,132 @@ export class PartnerService {
       metadata: { by: partner.name, externalOrgId: req.externalOrgId },
     });
     return (await this.listOrgs(ctx, partnerId)).find((o) => o.tenantId === tenant._id)!;
+  }
+
+  /** One more app for an organization that is already here. Its people, chats, files and settings stay as they are. */
+  private async linkOrg(partner: PartnerDoc, externalOrgId: string, tenantId: string) {
+    const product = productOf(partner);
+    const tenant = (await this.db.tenants.findOne({ _id: tenantId }))!;
+    const before = await partnerLinks(this.raw, tenantId);
+    if (before.some((l) => l.product === product))
+      throw new AppError('CONFLICT', 'This organization is already linked to a partner');
+    const now = new Date();
+    // Links from before several apps could share one say nothing about their own status.
+    await this.orgs.updateMany(
+      { tenantId, status: { $exists: false } },
+      {
+        $set: { status: tenant.status === 'suspended' ? 'suspended' : 'active' },
+      },
+    );
+    try {
+      await this.orgs.insertOne({
+        _id: randomUUID(),
+        partnerId: partner._id,
+        externalOrgId,
+        tenantId,
+        origin: 'adopted',
+        createdAt: now,
+        updatedAt: now,
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000)
+        throw new AppError('CONFLICT', 'This organization is already linked to a partner');
+      throw e;
+    }
+    await this.db.tenants.updateOne({ _id: tenantId }, {
+      $set: {
+        partner: tenant.partner ?? { partnerId: partner._id, name: partner.name, externalOrgId },
+      },
+      ...(GRANTED[product].length
+        ? { $addToSet: { 'limits.grantedIntegrations': { $each: GRANTED[product] } } }
+        : {}),
+    } as never);
+    await this.saveModule(product, tenantId, { widgetOrigins: partner.origins.join(',') });
+    await this.applyOrgFeatures(tenantId);
+  }
+
+  // ─── Console: one chat per company ────────────────────────────────────────
+
+  /** Clients that wait for a Console Admin to say whether another app already has the same company. */
+  async companyMatches(ctx: TenantContext): Promise<CompanyMatchView[]> {
+    await this.operators.assert(ctx, 'integrations.manage');
+    const rows = await this.requests
+      .find({ status: 'waiting' }, { sort: { createdAt: 1 }, limit: 200 })
+      .toArray();
+    const out: CompanyMatchView[] = [];
+    for (const q of rows) {
+      const partner = await this.partners.findOne({ _id: q.partnerId });
+      if (!partner) continue;
+      const candidates: CompanyMatchView['candidates'] = [];
+      for (const id of q.candidates) {
+        const t = await this.db.tenants.findOne({ _id: id });
+        if (!t) continue;
+        const tdb = this.db.for(id);
+        const owner = await tdb.memberships.findOne({ role: 'owner' });
+        candidates.push({
+          tenantId: id,
+          name: t.name,
+          slug: t.slug,
+          ownerEmail: owner
+            ? ((await tdb.users.findOne({ _id: owner.userId }))?.email ?? null)
+            : null,
+          people: await tdb.users.countDocuments({ status: 'active' }),
+          products: await partnerProducts(this.raw, id),
+        });
+      }
+      out.push({
+        requestId: q._id,
+        product: productOf(partner),
+        name: q.name,
+        ownerEmail: q.ownerEmail,
+        createdAt: q.createdAt.toISOString(),
+        candidates,
+      });
+    }
+    return out;
+  }
+
+  async decideCompany(
+    ctx: TenantContext,
+    requestId: string,
+    body: unknown,
+    ip: string | null,
+  ): Promise<CompanyMatchView[]> {
+    await this.operators.assert(ctx, 'integrations.manage');
+    const d = parse(CompanyMatchDecisionSchema, body);
+    const q = await this.requests.findOne({ _id: requestId, status: 'waiting' });
+    if (!q) throw notFound('Company');
+    const partner = await this.partners.findOne({ _id: q.partnerId });
+    if (!partner) throw notFound('Partner');
+    let tenant = null;
+    if (d.decision === 'join') {
+      if (!q.candidates.includes(d.tenantId)) throw notFound('Organization');
+      tenant = await this.db.tenants.findOne({ _id: d.tenantId });
+      if (!tenant) throw notFound('Organization');
+      await this.assertNotClosed(tenant._id);
+      await this.linkOrg(partner, q.externalOrgId, tenant._id);
+    }
+    await this.requests.updateOne(
+      { _id: q._id },
+      { $set: { status: tenant ? 'joined' : 'separate', updatedAt: new Date() } },
+    );
+    await this.platformAudit.record({
+      ctx,
+      action: tenant ? 'platform.company_joined' : 'platform.company_kept_separate',
+      target: tenant
+        ? { type: 'tenant', id: tenant._id, label: tenant.name }
+        : { type: 'partner', id: partner._id, label: q.name },
+      metadata: { partner: partner.name, name: q.name, externalOrgId: q.externalOrgId },
+      ip,
+    });
+    if (tenant)
+      await this.audit.record({
+        tenantId: tenant._id,
+        actorId: null,
+        action: 'tenant.partner_linked',
+        target: { type: 'tenant', id: tenant._id },
+        metadata: { by: partner.name, externalOrgId: q.externalOrgId },
+      });
+    return this.companyMatches(ctx);
   }
 }

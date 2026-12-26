@@ -69,6 +69,9 @@ export interface IdentityLinkDoc extends Owned {
   email: string | null;
   matchedBy: 'email' | 'manual';
   createdAt: Date;
+  /** What the partner app last said about this person (docs/company-chat.md); absent for links made by hand. */
+  partnerRole?: 'admin' | 'member' | 'guest';
+  partnerStatus?: 'active' | 'inactive';
 }
 
 export interface LinkedRecordDoc extends Owned {
