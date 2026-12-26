@@ -156,6 +156,9 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
       pathname: '/birthday/[id]',
       params: { id: kind === 'birthday_wish' ? selfId : s(data, 'userId')! },
     };
+  // An achievement's link (docs/streaks.md → StreakSphere).
+  if (kind === 'streak_card' && s(data, 'messageId'))
+    return { pathname: '/streaks', params: { focus: s(data, 'messageId')! } } as Href;
   if (type === 'game' && s(data, 'roomId') && !conversationId)
     return { pathname: '/games/room/[id]', params: { id: s(data, 'roomId')! } };
   // Everything with a kind (mentions, follows, posts, tasks, streaks, games...): as in Activity.
