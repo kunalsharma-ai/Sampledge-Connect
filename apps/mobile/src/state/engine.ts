@@ -4845,10 +4845,30 @@ export class ConnectEngine {
     await this.emitZoneThemes();
   }
 
-  private async refreshZoneThemes(): Promise<void> {
-    const s = await this.api.getZoneThemes();
-    await this.store.setSetting(ZONE_THEMES_KEY, JSON.stringify(s));
-    await this.emitZoneThemes();
+  private zoneThemesRead: Promise<void> | null = null;
+  private zoneThemesChanged = false;
+
+  /**
+   * One read at a time. A change that arrives during a read is read again afterwards: the answer
+   * on its way may be from before that change.
+   */
+  private refreshZoneThemes(): Promise<void> {
+    this.zoneThemesChanged = true;
+    this.zoneThemesRead ??= this.readZoneThemes();
+    return this.zoneThemesRead;
+  }
+
+  private async readZoneThemes(): Promise<void> {
+    try {
+      while (this.zoneThemesChanged) {
+        this.zoneThemesChanged = false;
+        const s = await this.api.getZoneThemes();
+        await this.store.setSetting(ZONE_THEMES_KEY, JSON.stringify(s));
+        await this.emitZoneThemes();
+      }
+    } finally {
+      this.zoneThemesRead = null;
+    }
   }
 
   private async emitZoneThemes(): Promise<void> {
