@@ -41,6 +41,14 @@ export interface SignInMethod {
   label: string;
 }
 
+/** The work account a Social side belongs to. */
+export interface SocialSideOf {
+  tenantId: string;
+  userId: string;
+  orgName: string;
+  email: string;
+}
+
 export interface DirectoryPerson {
   tenantId: string;
   userId: string;
@@ -54,6 +62,8 @@ export interface DirectoryPerson {
   /** The role as people see it (docs/hierarchy.md): owners and full admins are Super Admins. */
   orgRole: OrgStanding;
   isOwner: boolean;
+  /** Set when this is not a person of its own but the Social side of a work account. */
+  socialSideOf: SocialSideOf | null;
   status: 'active' | 'deactivated';
   state: AccountState;
   avatarUrl: string | null;

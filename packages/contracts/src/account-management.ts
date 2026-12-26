@@ -138,6 +138,8 @@ export interface ConsoleAccountDetail {
   account: ManagedAccount;
   /** A personal account, which belongs to no organization. */
   personal: boolean;
+  /** Only the Social side of this work account, which stays as it is. */
+  socialSideOf: import('./platform-directory.js').SocialSideOf | null;
   /** Whether you may also delete it permanently, from the archive. */
   canErase: boolean;
   /** A legal hold covers this person: they can be archived but not erased. */

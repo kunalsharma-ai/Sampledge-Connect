@@ -57,7 +57,7 @@ import { IntegrationSettingsService } from '../integration-settings/integration-
 import { sendSms } from '../integration-settings/sms.js';
 import { NetworkTenant } from './network-tenant.js';
 import { NetworkPolicyService } from './network-policy.service.js';
-import { NetworkGate } from './network-gate.js';
+import { NetworkGate, closedReason } from './network-gate.js';
 import { SafetyService } from '../safety/safety.service.js';
 import { DiscoveryIndexer } from './discovery-index.js';
 
@@ -339,7 +339,22 @@ export class NetworkService {
       );
       await this.indexer.reindex(profile.userId);
     }
-    if (profile.suspendedAt) throw forbidden('Your SampConnect Network account is suspended');
+    // Still marked off although neither account is any more (a restore that was cut short): no
+    // console button could lift that, so opening it does.
+    if (
+      profile.accountOff &&
+      (await net.users.findOne({ _id: profile.userId }, { projection: { status: 1 } }))?.status ===
+        'active'
+    ) {
+      await net.network_profiles.updateOne(
+        { _id: profile._id, accountOff: true },
+        { $set: { suspendedAt: null, suspendedReason: '', accountOff: false } },
+      );
+      this.gate.forget(profile.userId);
+      Object.assign(profile, { suspendedAt: null, accountOff: false });
+    }
+    const closed = closedReason(profile);
+    if (closed) throw forbidden(closed);
     // Pick up the organization profile photo (first link, or changed since).
     profile.avatarUrl = (await this.syncAvatar(ctx.tenantId, ctx.userId)) ?? profile.avatarUrl;
     const issued = await this.sessions.create({

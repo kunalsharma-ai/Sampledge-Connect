@@ -49,19 +49,23 @@ export function DeleteAccountDialog({
       </Dialog>
     );
 
-  const { account: a, personal } = d;
+  const { account: a, personal, socialSideOf: side } = d;
   const where = personal ? 'personal account' : orgName ? `account at ${orgName}` : 'account';
 
   if (a.state !== 'archived') {
     const stuck = a.primary && !d.replacements.length;
     return (
       <ConfirmDialog
-        title={`Delete ${a.displayName}?`}
-        what={`Their ${where} (${a.email}) moves to Archived: they are signed out everywhere and can’t sign in. ${
-          personal
-            ? 'Their profile, posts and statuses are hidden from everyone.'
-            : 'Their user place is free again.'
-        } Nothing is erased, and you can restore it.`}
+        title={side ? `Delete ${a.displayName}’s Connect side?` : `Delete ${a.displayName}?`}
+        what={
+          side
+            ? `This is not a second account. It is the Connect side of ${a.displayName}’s work account at ${side.orgName} (${side.email}). Their work account keeps working, but they can’t open Connect and their profile, posts and statuses are hidden from everyone. Nothing is erased, and you can restore it.`
+            : `Their ${where} (${a.email}) moves to Archived: they are signed out everywhere and can’t sign in. ${
+                personal
+                  ? 'Their profile, posts and statuses are hidden from everyone.'
+                  : 'Their user place is free again.'
+              } Nothing is erased, and you can restore it.`
+        }
         action="Delete"
         ready={!a.primary || !!next}
         onClose={onClose}
@@ -71,7 +75,11 @@ export function DeleteAccountDialog({
             reason,
             ...(a.primary ? { replacementId: next } : {}),
           });
-          onDone(`${a.displayName} was moved to Archived`);
+          onDone(
+            side
+              ? `${a.displayName}’s Connect side was moved to Archived`
+              : `${a.displayName} was moved to Archived`,
+          );
         }}
       >
         {stuck ? (
@@ -127,7 +135,9 @@ export function DeleteAccountDialog({
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
       <DialogContent
-        title={`${a.displayName} is archived`}
+        title={
+          side ? `${a.displayName}’s Connect side is archived` : `${a.displayName} is archived`
+        }
         description={`Deleted ${a.archived ? new Date(a.archived.at).toLocaleDateString() : ''}${
           a.archived?.reason ? `: “${a.archived.reason}”` : ''
         }. Everything is kept until you delete it permanently.`}
@@ -161,7 +171,11 @@ export function DeleteAccountDialog({
                 setError(null);
                 try {
                   await api.accountAction(tenantId, userId, { action: 'reactivate' });
-                  onDone(`${a.displayName} is restored and can sign in again`);
+                  onDone(
+                    side
+                      ? `${a.displayName} can open Connect again`
+                      : `${a.displayName} is restored and can sign in again`,
+                  );
                   onClose();
                 } catch (e) {
                   setError(errorText(e));

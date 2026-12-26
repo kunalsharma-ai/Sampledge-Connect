@@ -79,6 +79,7 @@ import { TenantDb, newId, type ScopedDb } from '../database/tenant-db.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { InsightsService } from '../insights/insights.service.js';
 import { NetworkService, toPerson } from '../network/network.service.js';
+import { closedReason } from '../network/network-gate.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { StatusService } from '../network/status.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -241,7 +242,8 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         'Join SampConnect Network from your work account to post and see posts',
         { reason: 'not_linked' },
       );
-    if (profile.suspendedAt) throw forbidden('Your SampConnect Network account is suspended');
+    const closed = closedReason(profile);
+    if (closed) throw forbidden(closed);
     return {
       net,
       profile,
