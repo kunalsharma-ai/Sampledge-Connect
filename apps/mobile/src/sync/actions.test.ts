@@ -11,7 +11,7 @@ import {
   DEFAULT_TRANSLATION_PREFS,
   type TranslationPrefs,
 } from '@sampledge/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_CALL_APPEARANCE,
   DEFAULT_DND_SCHEDULE,
@@ -1618,6 +1618,27 @@ describe('panel themes offline and across devices', () => {
     t.rt.events.emit('tenant', { area: 'zone_themes' });
     await new Promise((r) => setTimeout(r, 20));
     expect(seen.at(-1)).toBe(false);
+  });
+
+  it('ends on the newest rules when an older answer arrives last', async () => {
+    const t = await setup();
+    await t.online();
+    await new Promise((r) => setTimeout(r, 20));
+    const answer = (enabled: boolean) => ({
+      ...t.server.zoneThemes,
+      policy: { ...t.server.zoneThemes.policy, enabled },
+    });
+    const read = vi.spyOn(t.engine['api'], 'getZoneThemes');
+    read.mockImplementationOnce(async () => {
+      const old = answer(true);
+      await new Promise((r) => setTimeout(r, 40));
+      return old;
+    });
+    t.rt.events.emit('tenant', { area: 'zone_themes' });
+    t.server.zoneThemes = answer(false);
+    t.rt.events.emit('tenant', { area: 'zone_themes' });
+    await new Promise((r) => setTimeout(r, 80));
+    expect((await t.engine.getZoneThemes()).policy.enabled).toBe(false);
   });
 });
 

@@ -40,10 +40,20 @@ import { useEngine, useEngineChange } from './engine';
 const KEY = 'zoneThemes';
 type Listener = (s: ZoneThemeState) => void;
 /** One copy per account, like lib/chat-theme.ts. */
-const slots = new Map<string, { listeners: Set<Listener>; current: ZoneThemeState }>();
+type Slot = {
+  listeners: Set<Listener>;
+  current: ZoneThemeState;
+  /** The refresh under way, and whether something changed since it started. */
+  loading: Promise<void> | null;
+  again: boolean;
+};
+const slots = new Map<string, Slot>();
 function slot(key: string) {
   let s = slots.get(key);
-  if (!s) slots.set(key, (s = { listeners: new Set(), current: EMPTY_ZONE_THEME_STATE }));
+  if (!s) {
+    s = { listeners: new Set(), current: EMPTY_ZONE_THEME_STATE, loading: null, again: false };
+    slots.set(key, s);
+  }
   return s;
 }
 function publish(key: string, next: ZoneThemeState) {
@@ -90,7 +100,7 @@ export function useZoneThemes() {
     },
     [db],
   );
-  const refresh = React.useCallback(async () => {
+  const load = React.useCallback(async () => {
     try {
       let next = await apiRequest<ZoneThemeState>('GET', '/v1/me/zone-themes', {
         token: await getAccessToken(),
@@ -105,6 +115,22 @@ export function useZoneThemes() {
       /* offline: keep the cached copy */
     }
   }, [engine, getAccessToken, store]);
+  /**
+   * One read at a time. A change that arrives during a read is read again afterwards: the answer
+   * on its way may be from before that change.
+   */
+  const refresh = React.useCallback((): Promise<void> => {
+    const own = slot(db.name);
+    own.again = true;
+    own.loading ??= (async () => {
+      while (own.again) {
+        own.again = false;
+        await load();
+      }
+      own.loading = null;
+    })();
+    return own.loading;
+  }, [db, load]);
 
   const change = React.useCallback(
     async (c: ZoneThemeChange) => {

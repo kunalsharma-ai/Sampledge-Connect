@@ -172,13 +172,29 @@ test('follows the organization: one look for everyone, or none', async ({ page }
   await signIn(page);
   await expect.poll(() => look(page)).not.toContain('');
   const own = await look(page);
+  // On a slow connection the rules change while the new theme is still being read: the answer
+  // already on its way is out of date and must not be the last word.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  let reading = () => {};
+  const firstRead = new Promise<void>((r) => (reading = r));
+  await page.route('**/v1/me/zone-themes', async (route) => {
+    const response = await route.fetch();
+    reading();
+    await held;
+    await route.fulfill({ response });
+  });
   const id = 'companyblue1';
   await call('PUT', `/v1/admin/zone-themes/${id}`, {
     name: 'Company blue',
     zones: zonesOfTheme(ZONE_LIBRARY[0]!),
   });
   const rules = { enabled: true, personal: 'locked', collections: null, defaultThemeId: id };
+  await firstRead;
   await call('PUT', '/v1/admin/zone-themes', rules);
+  // Time for the second change to reach the page before the first answer does.
+  await page.waitForTimeout(1_000);
+  release();
   await expect.poll(() => look(page), { timeout: 15_000 }).not.toEqual(own);
   await openLocked(page);
   await call('PUT', '/v1/admin/zone-themes', { ...rules, enabled: false });
@@ -219,6 +235,17 @@ test('every ready-made theme draws readable panels', async ({ page }) => {
       },
       { style: '' },
     );
+    // Colours fade in, so a panel is see-through for its first moment.
+    await expect
+      .poll(() =>
+        page
+          .locator('[data-zone]')
+          .evaluateAll((els) =>
+            els.every((el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'),
+          ),
+      )
+      .toBe(true)
+      .catch(() => failures.push(`${t.name}: a panel is not painted`));
     const seen = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('[data-zone]')].map((el) => {
         const v = (k: string) => el.style.getPropertyValue(k).trim();
@@ -234,13 +261,10 @@ test('every ready-made theme draws readable panels', async ({ page }) => {
             ['own bubble', v('--sc-color-bubble-own-fg'), v('--sc-color-bubble-own')],
             ['other bubble', v('--sc-color-text'), v('--sc-color-bubble-other')],
           ],
-          // The panel really paints its own colour.
-          painted: getComputedStyle(el).backgroundColor,
         };
       }),
     );
     for (const z of seen) {
-      if (z.painted === 'rgba(0, 0, 0, 0)') failures.push(`${t.name} ${z.zone}: not painted`);
       for (const [what, ink, bg] of z.pairs as [string, string, string][])
         if (contrastRatio(ink.slice(0, 7), bg.slice(0, 7)) < 4.49)
           failures.push(`${t.name} ${z.zone}: ${what} ${ink} on ${bg}`);
