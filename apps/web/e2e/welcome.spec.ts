@@ -78,6 +78,19 @@ test('any key, or Skip, opens the app at once', async ({ page }) => {
   await expect(show(next)).toBeHidden({ timeout: 1500 });
 });
 
+test('a key pressed the moment it appears counts', async ({ page }) => {
+  await page.addInitScript(() =>
+    new MutationObserver((_, seen) => {
+      if (!document.querySelector('[data-testid="welcome-greeting"]')) return;
+      seen.disconnect();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    }).observe(document, { childList: true, subtree: true }),
+  );
+  await signIn(page);
+  await expect(show(page)).toBeVisible();
+  await expect(show(page)).toBeHidden({ timeout: 1500 });
+});
+
 test('is one calm picture with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await signIn(page);
