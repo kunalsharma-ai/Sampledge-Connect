@@ -15,14 +15,62 @@ import { useWorkspace } from './AppProvider';
 
 /** VibeLive on the phone (docs/vibelive.md): the same routes and live updates as the web. */
 
-/** Something the server has; read again when who is live changes and every `every` ms. */
-export function useLiveData<T>(path: string, every = 0) {
+/** Plans, rooms and recordings stand in several lists; a change you make shows in all of them. */
+const LISTED = /^\/(events|rooms|replays|explore|creators)\b/;
+const readers = new Set<() => void>();
+export type LiveSend = <T = unknown>(
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: unknown,
+) => Promise<T>;
+export function useLiveSend(): LiveSend {
   const { engine } = useWorkspace();
+  return useCallback(
+    async <T>(method: Parameters<LiveSend>[0], path: string, body?: unknown) => {
+      const got = await engine.live<T>(method, path, body);
+      if (method !== 'GET' && LISTED.test(path)) for (const again of readers) again();
+      return got;
+    },
+    [engine],
+  );
+}
+/** Runs something and keeps what went wrong, in words. */
+export function useAttempt() {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(async (what: () => Promise<unknown>): Promise<boolean> => {
+    setBusy(true);
+    setError(null);
+    try {
+      await what();
+      return true;
+    } catch (e) {
+      setError(netErrorText(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  return { error, busy, run };
+}
+
+/**
+ * Something the server has; read again when who is live changes and every `every` ms. `list`: a
+ * list of one broadcast, read again when it changes, at most every two seconds.
+ */
+export function useLiveData<T>(
+  path: string | null,
+  every = 0,
+  list?: { liveId: string; of: 'questions' | 'guests' },
+) {
+  const { engine } = useWorkspace();
+  const { liveId, of } = list ?? {};
   const [got, setGot] = useState<{ path: string; data: T } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const now = useRef(path);
   now.current = path;
   const reload = useCallback(async () => {
+    if (path === null) return;
     try {
       const data = await engine.live<T>('GET', path);
       if (now.current !== path) return;
@@ -34,22 +82,39 @@ export function useLiveData<T>(path: string, every = 0) {
   }, [engine, path]);
   useEffect(() => {
     void reload();
+    // The first change shows at once; a rush of votes doesn't become a rush of requests.
+    let votes = 0;
+    let soon: ReturnType<typeof setTimeout> | null = null;
     const off = engine.events.on('live', (e) => {
       if (!e || e.what === 'feed') void reload();
+      else if (e.what === 'lists' && e.liveId === liveId && e.list === of)
+        soon ??= setTimeout(
+          () => {
+            soon = null;
+            void reload();
+          },
+          2_000 * Math.min(1, votes++),
+        );
     });
+    const again = () => void reload();
+    if (path && LISTED.test(path)) readers.add(again);
     const t = every
       ? setInterval(() => AppState.currentState === 'active' && void reload(), every)
       : null;
     return () => {
       off();
+      readers.delete(again);
+      if (soon) clearTimeout(soon);
       if (t) clearInterval(t);
     };
-  }, [engine, reload, every]);
+  }, [engine, reload, every, path, liveId, of]);
   return { data: got?.path === path ? got.data : null, error, reload };
 }
 
+/** The picture of a broadcast, or of a plan or replay (`path`, e.g. `/events/<id>`). */
 export function useLivePicture(live: {
-  liveId: string;
+  liveId?: string;
+  path?: string;
   thumbAt?: string | null;
   hasCover: boolean;
 }) {
@@ -57,13 +122,14 @@ export function useLivePicture(live: {
   const [source, setSource] = useState<{ uri: string; headers: Record<string, string> } | null>(
     null,
   );
-  const { liveId, thumbAt, hasCover } = live;
+  const { thumbAt, hasCover } = live;
+  const base = live.path ?? `/${live.liveId}`;
   useEffect(() => {
     let on = true;
     const path = thumbAt
-      ? `/${liveId}/thumb?v=${encodeURIComponent(thumbAt)}`
+      ? `${base}/thumb?v=${encodeURIComponent(thumbAt)}`
       : hasCover
-        ? `/${liveId}/cover`
+        ? `${base}/cover`
         : null;
     if (!path) setSource(null);
     else
@@ -74,8 +140,20 @@ export function useLivePicture(live: {
     return () => {
       on = false;
     };
-  }, [engine, liveId, thumbAt, hasCover]);
+  }, [engine, base, thumbAt, hasCover]);
   return source;
+}
+
+/** Whole seconds until then, down to 0. */
+export function useLeft(iso: string | null): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!iso) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [iso]);
+  return iso ? Math.max(0, Math.ceil((Date.parse(iso) - now) / 1000)) : 0;
 }
 
 /** Seconds since then, ticking. */
@@ -171,7 +249,9 @@ export function useLiveRoom(liveId: string | null): LiveRoom {
           return setComments((have) => have.filter((c) => !e.commentIds.includes(c.commentId)));
         case 'you':
           if (e.you.what === 'removed') return setRemoved(true);
-          return setLive((v) => (v ? { ...v, mutedUntil: e.you.mutedUntil } : v));
+          return setLive((v) =>
+            v ? { ...v, mutedUntil: e.you.mutedUntil, ...(e.you.me ? { me: e.you.me } : {}) } : v,
+          );
         case 'reactions': {
           const counts = { ...e.counts };
           for (const [k, n] of Object.entries(mine.current) as [LiveReaction, number][]) {

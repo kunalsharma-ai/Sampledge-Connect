@@ -1,8 +1,12 @@
 import {
+  LIVE_SLOW_MODES,
+  LIVE_TITLE_MAX,
   liveLinkPath,
   liveDuration,
   uuidv7,
   type LiveComment,
+  type LiveModRight,
+  type LiveStageQueue,
   type LiveView,
   type LiveViewer,
   type UpdateLiveRequest,
@@ -23,13 +27,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { confirmThen } from '../../lib/confirm';
 import { shareLink } from '../../lib/shareLink';
 import { useApp, useWorkspace } from '../../state/AppProvider';
-import type { LiveRoom } from '../../state/useLive';
+import { useLiveData, useLiveSend, type LiveRoom } from '../../state/useLive';
 import { space } from '../../theme/themes';
 import { Avatar } from '../Avatar';
 import { Button } from '../Button';
 import { Chips } from '../Chips';
-import { SmallButton, netErrorText } from '../NetworkBits';
+import { Field, SmallButton, netErrorText } from '../NetworkBits';
 import { Text } from '../Text';
+import { BattleSheet, OnScreenCards, PollSheet, QuestionsSheet } from './LiveActivities';
+import { PeopleSheet } from './LiveTogether';
 import {
   FloatingReactions,
   LiveBadge,
@@ -38,6 +44,7 @@ import {
   LiveSheet,
   SheetRow,
   Since,
+  StageButton,
   Viewers,
 } from './LiveBits';
 
@@ -56,6 +63,7 @@ export function LiveStage({
   note,
   end,
   tools,
+  cards,
 }: {
   room: LiveRoom;
   picture: ReactNode;
@@ -63,6 +71,8 @@ export function LiveStage({
   /** Top right: Follow and close, or End. */
   end: ReactNode;
   tools: (report: (r: Report) => void) => ReactNode;
+  /** Invitations and the like, before the polls and battles. */
+  cards?: ReactNode;
 }) {
   // The screen stays on while a broadcast is open. A phone in power saving may refuse.
   useEffect(() => {
@@ -70,6 +80,9 @@ export function LiveStage({
     return () => void on.then(() => deactivateKeepAwake('live')).catch(() => undefined);
   }, []);
   const live = room.live!;
+  const may = (r: LiveModRight) => live.me.rights.includes(r);
+  const [asking, setAsking] = useState(false);
+  const busy = !!(live.battle || live.poll || live.question || live.me.consentAsked);
   const insets = useSafeAreaInsets();
   const { engine, selfId } = useWorkspace();
   const [replyTo, setReplyTo] = useState<LiveComment | null>(null);
@@ -132,6 +145,13 @@ export function LiveStage({
             <LiveBadge />
             <Viewers n={live.viewers} />
             <Since at={live.startedAt} />
+            {live.recording && live.recording.state !== 'asking' ? (
+              <View style={styles.pinned}>
+                <Text variant="meta" style={styles.white}>
+                  🔴 {live.recording.state === 'on' ? 'Recording' : 'Recorder starting'}
+                </Text>
+              </View>
+            ) : null}
           </View>
           {live.pinned ? (
             <Pressable
@@ -152,18 +172,29 @@ export function LiveStage({
               {said}
             </Text>
           ) : null}
-          <LiveComments room={room} onPick={setPicked} />
+          <OnScreenCards live={live} setLive={room.setLive} me={selfId}>
+            {cards}
+          </OnScreenCards>
+          <LiveComments room={room} onPick={setPicked} height={busy ? 96 : 220} />
           <LiveComposer room={room} replyTo={replyTo} onReplyDone={() => setReplyTo(null)} />
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: space.sm }}
           >
+            {live.allow.questions || may('questions') ? (
+              <StageButton
+                icon="help-circle-outline"
+                label="Questions"
+                onPress={() => setAsking(true)}
+              />
+            ) : null}
             {tools(setReport)}
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
 
+      {asking ? <QuestionsSheet live={live} onClose={() => setAsking(false)} /> : null}
       {picked ? (
         <LiveSheet title={mine ? 'Your comment' : name} onClose={() => setPicked(null)}>
           <Text tone="muted">{picked.text}</Text>
@@ -178,7 +209,7 @@ export function LiveStage({
                 }}
               />
             ) : null}
-            {live.isHost ? (
+            {may('comments') ? (
               <SheetRow
                 icon="pin-outline"
                 label={live.pinned?.commentId === picked.commentId ? 'Unpin' : 'Pin for everyone'}
@@ -192,7 +223,7 @@ export function LiveStage({
                 }
               />
             ) : null}
-            {mine || live.isHost ? (
+            {mine || may('comments') ? (
               <SheetRow
                 icon="trash-outline"
                 label="Delete"
@@ -200,33 +231,35 @@ export function LiveStage({
                 onPress={() => run(() => room.unsay(picked.commentId))}
               />
             ) : null}
+            {!mine && may('comments') && !picked.isHost ? (
+              <SheetRow
+                icon="chatbox-outline"
+                label={`Stop ${name}’s comments`}
+                onPress={() =>
+                  run(() => viewer(picked, 'mute'), `${name} can’t comment in this broadcast`)
+                }
+              />
+            ) : null}
+            {!mine && may('viewers') && !picked.isHost ? (
+              <SheetRow
+                icon="exit-outline"
+                label={`Remove ${name}`}
+                danger
+                onPress={() => run(() => viewer(picked, 'remove'), `${name} was removed`)}
+              />
+            ) : null}
             {!mine && live.isHost ? (
-              <>
-                <SheetRow
-                  icon="chatbox-outline"
-                  label={`Stop ${name}’s comments`}
-                  onPress={() =>
-                    run(() => viewer(picked, 'mute'), `${name} can’t comment in this broadcast`)
-                  }
-                />
-                <SheetRow
-                  icon="exit-outline"
-                  label={`Remove ${name}`}
-                  danger
-                  onPress={() => run(() => viewer(picked, 'remove'), `${name} was removed`)}
-                />
-                <SheetRow
-                  icon="ban-outline"
-                  label={`Block ${name}`}
-                  danger
-                  onPress={() =>
-                    run(async () => {
-                      await viewer(picked, 'block');
-                      room.hide(picked.author.userId);
-                    }, `${name} is blocked`)
-                  }
-                />
-              </>
+              <SheetRow
+                icon="ban-outline"
+                label={`Block ${name}`}
+                danger
+                onPress={() =>
+                  run(async () => {
+                    await viewer(picked, 'block');
+                    room.hide(picked.author.userId);
+                  }, `${name} is blocked`)
+                }
+              />
             ) : null}
             {!mine ? (
               <SheetRow
@@ -280,18 +313,74 @@ export function LiveStage({
   );
 }
 
-/** Shares the broadcast's link; the server still decides who may open it. */
+/** Buttons for whoever runs the broadcast or helps with guests. */
+export function StageTools({ live, setLive }: { live: LiveView; setLive: (v: LiveView) => void }) {
+  const send = useLiveSend();
+  const [open, setOpen] = useState<'people' | 'poll' | 'battle' | null>(null);
+  const guests = live.me.rights.includes('guests') && live.maxGuests > 0;
+  const boss = live.isHost || live.me.cohost;
+  const { data } = useLiveData<LiveStageQueue>(guests ? `/${live.liveId}/stage` : null, 0, {
+    liveId: live.liveId,
+    of: 'guests',
+  });
+  const asked = data?.asked.length ?? 0;
+  const close = () => setOpen(null);
+  return (
+    <>
+      {guests ? (
+        <View>
+          <StageButton
+            icon="person-add-outline"
+            label={asked ? `Guests, ${asked} asking to join` : 'Guests'}
+            onPress={() => setOpen('people')}
+          />
+          {asked ? (
+            <View style={styles.count} pointerEvents="none">
+              <Text variant="meta" style={{ color: '#1b1200' }}>
+                {asked}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      {boss && live.stage.length ? (
+        <StageButton
+          icon="grid-outline"
+          label={live.layout === 'auto' ? 'Show one person large' : 'Show everyone the same size'}
+          onPress={() =>
+            void send<LiveView>('PUT', `/${live.liveId}/layout`, {
+              layout: live.layout === 'auto' ? 'focus' : 'auto',
+            }).then(setLive, () => undefined)
+          }
+        />
+      ) : null}
+      {boss ? (
+        <StageButton
+          icon="stats-chart-outline"
+          label="Poll or quiz"
+          onPress={() => setOpen('poll')}
+        />
+      ) : null}
+      {boss && live.maxGuests && !live.battle?.open ? (
+        <StageButton icon="trophy-outline" label="Battle" onPress={() => setOpen('battle')} />
+      ) : null}
+      {open === 'people' ? <PeopleSheet live={live} onClose={close} /> : null}
+      {open === 'poll' ? <PollSheet live={live} setLive={setLive} onClose={close} /> : null}
+      {open === 'battle' ? <BattleSheet live={live} setLive={setLive} onClose={close} /> : null}
+    </>
+  );
+}
+
+/** Shares a link to a broadcast, plan, room or replay; the server decides who may open it. */
 export function useShareLive() {
   const { sessions } = useApp();
-  return (live: LiveView) =>
-    void shareLink(`${sessions.serverUrl}${liveLinkPath(live.liveId)}`, live.title).catch(
-      () => undefined,
-    );
+  return (id: string, title: string) =>
+    void shareLink(`${sessions.serverUrl}${liveLinkPath(id)}`, title).catch(() => undefined);
 }
 
 /** Who is watching. The host can stop comments, remove, let back in and block. */
 export function ViewersSheet({ live, onClose }: { live: LiveView; onClose: () => void }) {
-  const { engine } = useWorkspace();
+  const { engine, selfId } = useWorkspace();
   const [rows, setRows] = useState<LiveViewer[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const path = `/${live.liveId}/viewers`;
@@ -314,7 +403,7 @@ export function ViewersSheet({ live, onClose }: { live: LiveView; onClose: () =>
   return (
     <LiveSheet title={`${live.viewers} watching`} onClose={onClose}>
       {error ? <Text tone="danger">{error}</Text> : null}
-      <ScrollView>
+      <View>
         {rows && !rows.length ? <Text tone="muted">Nobody has joined yet.</Text> : null}
         {rows?.map((v) => (
           <View key={v.person.userId} style={{ paddingVertical: 8, gap: 8 }}>
@@ -329,7 +418,7 @@ export function ViewersSheet({ live, onClose }: { live: LiveView; onClose: () =>
                 </Text>
               </View>
             </View>
-            {live.isHost ? (
+            {live.me.rights.includes('viewers') && v.person.userId !== selfId ? (
               <View style={[styles.row, { flexWrap: 'wrap' }]}>
                 {v.removed ? (
                   <SmallButton title="Let back in" onPress={() => act(v, 'let_back')} />
@@ -340,24 +429,26 @@ export function ViewersSheet({ live, onClose }: { live: LiveView; onClose: () =>
                       onPress={() => act(v, v.mutedUntil ? 'unmute' : 'mute')}
                     />
                     <SmallButton title="Remove" onPress={() => act(v, 'remove')} />
-                    <SmallButton
-                      title="Block"
-                      onPress={() =>
-                        confirmThen(
-                          `Block ${v.person.displayName}?`,
-                          'They leave now and can’t find you or your broadcasts any more.',
-                          'Block',
-                          () => act(v, 'block'),
-                        )
-                      }
-                    />
+                    {live.isHost ? (
+                      <SmallButton
+                        title="Block"
+                        onPress={() =>
+                          confirmThen(
+                            `Block ${v.person.displayName}?`,
+                            'They leave now and can’t find you or your broadcasts any more.',
+                            'Block',
+                            () => act(v, 'block'),
+                          )
+                        }
+                      />
+                    ) : null}
                   </>
                 )}
               </View>
             ) : null}
           </View>
         ))}
-      </ScrollView>
+      </View>
     </LiveSheet>
   );
 }
@@ -378,14 +469,18 @@ export function DetailsSheet({ live, onClose }: { live: LiveView; onClose: () =>
   );
 }
 
-const SLOW = [0, 5, 10, 30, 60] as const;
 /** What viewers may do, changed while live. */
 export function SettingsSheet({ live, onClose }: { live: LiveView; onClose: () => void }) {
   const { engine } = useWorkspace();
   const [error, setError] = useState<string | null>(null);
-  const save = (patch: UpdateLiveRequest) =>
+  const [title, setTitle] = useState(live.title);
+  const [words, setWords] = useState((live.blockedWords ?? []).join(', '));
+  const save = (patch: UpdateLiveRequest, done?: () => void) =>
     void engine.live('PATCH', `/${live.liveId}`, patch).then(
-      () => setError(null),
+      () => {
+        setError(null);
+        done?.();
+      },
       (e) => setError(netErrorText(e)),
     );
   return (
@@ -394,6 +489,8 @@ export function SettingsSheet({ live, onClose }: { live: LiveView; onClose: () =
         [
           ['comments', 'Comment'],
           ['reactions', 'React'],
+          ['questions', 'Ask questions'],
+          ['guestRequests', 'Ask to come on screen'],
           ['audienceList', 'See who is watching'],
         ] as const
       ).map(([k, label]) => (
@@ -411,12 +508,35 @@ export function SettingsSheet({ live, onClose }: { live: LiveView; onClose: () =
       </Text>
       <Chips
         label="Slow mode"
-        options={SLOW.map((s) => ({ key: String(s), label: s ? `${s} s` : 'Off' }))}
+        options={LIVE_SLOW_MODES.map((s) => ({ key: String(s), label: s ? `${s} s` : 'Off' }))}
         selected={[String(live.slowModeSeconds)]}
         onToggle={(s) => save({ slowModeSeconds: Number(s) })}
       />
+      <Field label="Title" value={title} onChangeText={setTitle} maxLength={LIVE_TITLE_MAX} />
+      <Field
+        label="Blocked words"
+        hint="Separate with commas. Comments with these words are not sent."
+        value={words}
+        onChangeText={setWords}
+        autoCapitalize="none"
+      />
       {error ? <Text tone="danger">{error}</Text> : null}
-      <Button title="Done" onPress={onClose} />
+      <Button
+        title="Save"
+        disabled={!title.trim()}
+        onPress={() =>
+          save(
+            {
+              title: title.trim(),
+              blockedWords: words
+                .split(',')
+                .map((w) => w.trim())
+                .filter((w) => w.length > 1),
+            },
+            onClose,
+          )
+        }
+      />
     </LiveSheet>
   );
 }
@@ -434,6 +554,15 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 6,
+  },
+  count: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 20,
+    alignItems: 'center',
+    borderRadius: 10,
+    backgroundColor: '#F9A825',
   },
   said: {
     alignSelf: 'center',

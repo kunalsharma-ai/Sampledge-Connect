@@ -9,7 +9,6 @@ import {
   type LiveReaction,
   type LiveReactionCounts,
   type LiveSummary,
-  type LiveView,
   liveDuration,
 } from '@sampledge/contracts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -20,6 +19,7 @@ import {
   Image,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -43,6 +43,8 @@ export const CATEGORY_LOOK: Record<LiveCategory, [string, string]> = {
   gaming: ['#4527A0', '#00ACC1'],
   events: ['#B23A00', '#F9A825'],
   discussion: ['#2E5E3E', '#7CB342'],
+  interview: ['#8E3B46', '#E07A5F'],
+  webinar: ['#1A237E', '#5C6BC0'],
 };
 export const AUDIENCE_ICON: Record<LiveAudience, IconName> = {
   public: 'globe-outline',
@@ -80,7 +82,19 @@ export function Since({ at }: { at: string | null }) {
 }
 
 /** The broadcast's last picture, its cover, or the colours of its category. */
-export function LiveCover({ live, dim }: { live: LiveView; dim?: boolean }) {
+export function LiveCover({
+  live,
+  dim,
+}: {
+  live: {
+    category: LiveCategory;
+    liveId?: string;
+    path?: string;
+    thumbAt?: string | null;
+    hasCover: boolean;
+  };
+  dim?: boolean;
+}) {
   const source = useLivePicture(live);
   const [failed, setFailed] = useState<string | null>(null);
   return (
@@ -130,6 +144,58 @@ export function StageButton({
   );
 }
 
+/** Something going on, over the video. */
+export function StageCard({ children, gold }: { children: ReactNode; gold?: boolean }) {
+  return (
+    <View
+      style={[styles.card, gold && { borderColor: '#F9A825' }]}
+      accessibilityLiveRegion="polite"
+    >
+      {children}
+    </View>
+  );
+}
+/** A small button on such a card. */
+export function StagePill({
+  title,
+  icon,
+  onPress,
+  main,
+  disabled,
+  label,
+}: {
+  title?: string;
+  icon?: IconName;
+  onPress: () => void;
+  /** The one most people want. */
+  main?: boolean;
+  disabled?: boolean;
+  label?: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label ?? title}
+      accessibilityState={{ disabled: !!disabled }}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.stagePill,
+        main && { backgroundColor: '#fff' },
+        (pressed || disabled) && { opacity: 0.6 },
+      ]}
+    >
+      {icon ? <Ionicons name={icon} size={15} color={main ? '#0b1220' : '#fff'} /> : null}
+      {title ? (
+        <Text variant="label" style={{ color: main ? '#0b1220' : '#fff' }}>
+          {title}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
 /** A short message in the middle of the video. */
 export function StageNote({ icon, children }: { icon?: IconName; children: ReactNode }) {
   return (
@@ -170,7 +236,13 @@ export function LiveSheet({
         <Text variant="heading" accessibilityRole="header">
           {title}
         </Text>
-        {children}
+        <ScrollView
+          contentContainerStyle={{ gap: space.md }}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+        >
+          {children}
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -287,17 +359,20 @@ export function FloatingReactions({ listen }: { listen: LiveRoom['onReactions'] 
 export function LiveComments({
   room,
   onPick,
+  height,
 }: {
   room: LiveRoom;
   onPick: (c: LiveComment) => void;
+  height: number;
 }) {
+  const mods = room.live?.moderatorIds ?? [];
   const list = [...room.comments].reverse();
   return (
     <FlatList
       inverted
       data={list}
       keyExtractor={(c) => c.commentId}
-      style={{ maxHeight: 260 }}
+      style={{ maxHeight: height }}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 60 }}
@@ -319,7 +394,7 @@ export function LiveComments({
             ) : null}
             <Text variant="meta" style={{ color: '#fff', fontFamily: fonts.semibold }}>
               {c.author.displayName}
-              {c.isHost ? '  HOST' : ''}
+              {c.isHost ? '  HOST' : mods.includes(c.author.userId) ? '  MODERATOR' : ''}
               <Text variant="meta" style={{ color: '#d7dbe4' }}>
                 {'  '}
                 {new Date(c.createdAt).toLocaleTimeString([], {
@@ -466,6 +541,12 @@ export function SummaryCard({ s }: { s: LiveSummary }) {
     ['Comments', liveCount(s.comments)],
     ['Reactions', liveCount(s.reactionTotal)],
     ['New followers', liveCount(s.newFollowers)],
+    ['Questions', liveCount(s.questions)],
+    ['Guests on screen', liveCount(s.guests)],
+    ['Voted in polls', liveCount(s.pollVoters)],
+    ...(s.replayId
+      ? ([['Watched the replay', liveCount(s.replayViews)]] as [string, string][])
+      : []),
   ];
   const { theme } = useTheme();
   return (
@@ -487,6 +568,23 @@ export function SummaryCard({ s }: { s: LiveSummary }) {
 }
 
 export const styles = StyleSheet.create({
+  card: {
+    gap: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(20,26,42,0.95)',
+    padding: 12,
+  },
+  stagePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 34,
+    borderRadius: 17,
+    paddingHorizontal: 13,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

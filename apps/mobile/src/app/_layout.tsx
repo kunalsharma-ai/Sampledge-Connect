@@ -313,6 +313,11 @@ function RootStack() {
               <Stack.Screen name="help/index" options={{ title: 'Help' }} />
               <Stack.Screen name="live/index" options={{ title: 'VibeLive' }} />
               <Stack.Screen name="live/new" options={{ title: 'Go live' }} />
+              <Stack.Screen name="live/plan" options={{ title: 'Plan a broadcast' }} />
+              <Stack.Screen name="live/event/[id]" options={{ title: 'Planned broadcast' }} />
+              <Stack.Screen name="live/room/[id]" options={{ title: 'Community room' }} />
+              <Stack.Screen name="live/replay/[id]" options={{ title: 'Replay' }} />
+              <Stack.Screen name="live/creator/[id]" options={{ title: 'Creator' }} />
               <Stack.Screen
                 name="live/[id]"
                 options={{ headerShown: false, presentation: 'fullScreenModal' }}

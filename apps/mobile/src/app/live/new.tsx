@@ -7,24 +7,24 @@ import {
   LIVE_INVITE_MAX,
   LIVE_TITLE_MAX,
   LIVE_VIDEO,
+  LIVE_MODES,
   uuidv7,
-  type Connection,
   type CreateLiveRequest,
   type LiveAudience,
   type LiveCategory,
+  type LiveCommunityRoom,
+  type LiveEvent,
   type LiveQuality,
   type LiveJoin,
   type LiveSetup,
-  type NetworkPerson,
-  type PersonWithRelationship,
+  type LiveView,
 } from '@sampledge/contracts';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, router, useLocalSearchParams, type Href } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  AppState,
   BackHandler,
   Image,
   Modal,
@@ -35,19 +35,24 @@ import {
 } from 'react-native';
 import { CallVideo } from '../../calls/CallVideo';
 import { useBroadcast } from '../../calls/useLiveMedia';
-import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Chips } from '../../components/Chips';
 import {
   LiveCover,
   LiveSheet,
+  StageCard,
+  StagePill,
   StageButton,
   StageNote,
   SummaryCard,
 } from '../../components/live/LiveBits';
+import { DeviceButtons, useAway, type Broadcast } from '../../components/live/DeviceButtons';
+import { LiveGrid } from '../../components/live/LiveGrid';
+import { LivePeoplePick } from '../../components/live/LivePeoplePick';
 import {
   LiveStage,
   SettingsSheet,
+  StageTools,
   ViewersSheet,
   useShareLive,
 } from '../../components/live/LiveStage';
@@ -55,8 +60,7 @@ import { Empty, Field, SmallButton, netErrorText } from '../../components/Networ
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useWorkspace } from '../../state/AppProvider';
-import { useLiveData, useLiveRoom } from '../../state/useLive';
-import { useNet } from '../../state/useNetwork';
+import { useLiveData, useLiveRoom, useLiveSend } from '../../state/useLive';
 import { radius, space } from '../../theme/themes';
 import { withSection } from '../../ui/section';
 
@@ -65,12 +69,17 @@ const leave = () => router.replace('/live' as Href);
 /** Going live from the phone (docs/vibelive.md): set it up, count down, broadcast. */
 function GoLive() {
   const { engine } = useWorkspace();
+  const params = useLocalSearchParams<{ event?: string; room?: string }>();
   const setup = useLiveData<LiveSetup>('/setup');
-  if (!setup.data)
+  // A plan to start, or a room to go live in: the form is filled in from it.
+  const event = useLiveData<LiveEvent>(params.event ? `/events/${params.event}` : null);
+  const room = useLiveData<LiveCommunityRoom>(params.room ? `/rooms/${params.room}` : null);
+  const failed = setup.error ?? event.error ?? room.error;
+  if (!setup.data || (params.event && !event.data) || (params.room && !room.data))
     return (
       <Screen edges={['bottom']}>
-        {setup.error ? (
-          <Empty icon="cloud-offline-outline" title="Couldn’t open Go live" body={setup.error} />
+        {failed ? (
+          <Empty icon="cloud-offline-outline" title="Couldn’t open Go live" body={failed} />
         ) : (
           <ActivityIndicator style={{ marginTop: space.xl }} />
         )}
@@ -86,10 +95,18 @@ function GoLive() {
         />
       </Screen>
     );
-  return <Studio setup={setup.data} />;
+  return <Studio setup={setup.data} event={event.data} room={room.data} />;
 }
 
-function Studio({ setup }: { setup: LiveSetup }) {
+function Studio({
+  setup,
+  event,
+  room,
+}: {
+  setup: LiveSetup;
+  event: LiveEvent | null;
+  room: LiveCommunityRoom | null;
+}) {
   const { engine } = useWorkspace();
   const { continue: from } = useLocalSearchParams<{ continue?: string }>();
   // What was open when this screen opened: starting one here must not look like it.
@@ -98,19 +115,30 @@ function Studio({ setup }: { setup: LiveSetup }) {
     setup.qualities.includes('720p') ? '720p' : setup.qualities[0]!,
   );
   const host = useBroadcast(quality);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<LiveCategory>(setup.last?.category ?? 'social');
-  const [audience, setAudience] = useState<LiveAudience>(
-    setup.audiences.includes('followers') ? 'followers' : setup.audiences[0]!,
+  const [title, setTitle] = useState(event?.title ?? room?.name ?? '');
+  const [description, setDescription] = useState(event?.description ?? room?.description ?? '');
+  const [category, setCategory] = useState<LiveCategory>(
+    event?.category ?? room?.category ?? setup.last?.category ?? 'social',
   );
-  const [groupId, setGroupId] = useState<string | null>(null);
-  const [invited, setInvited] = useState<string[]>([]);
+  const [audience, setAudience] = useState<LiveAudience>(
+    event?.audience ??
+      room?.audience ??
+      (setup.audiences.includes('followers') ? 'followers' : setup.audiences[0]!),
+  );
+  const [groupId, setGroupId] = useState<string | null>(event?.groupId ?? null);
+  const [invited, setInvited] = useState<string[]>(event?.invitedUserIds ?? []);
   const [allow, setAllow] = useState({
     comments: setup.comments,
     reactions: setup.reactions,
     audienceList: false,
+    questions: true,
+    guestRequests: setup.maxGuests > 0,
+    ...LIVE_MODES[category]?.allow,
   });
+  const chooseCategory = (c: LiveCategory) => {
+    setCategory(c);
+    setAllow((a) => ({ ...a, ...LIVE_MODES[c]?.allow }));
+  };
   const [cover, setCover] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [count, setCount] = useState<number | null>(null);
@@ -136,13 +164,16 @@ function Studio({ setup }: { setup: LiveSetup }) {
         title: title.trim(),
         description: description.trim(),
         category,
-        language: setup.last?.language ?? 'en',
+        language: event?.language ?? room?.language ?? setup.last?.language ?? 'en',
         audience,
         groupId: audience === 'group' ? groupId : null,
         invitedUserIds: audience === 'private' ? invited : [],
         quality,
         orientation: 'portrait',
         allow,
+        slowModeSeconds: LIVE_MODES[category]?.slowModeSeconds ?? 0,
+        eventId: event?.eventId ?? null,
+        roomId: room?.roomId ?? event?.room?.roomId ?? null,
       };
       const j = await engine.live<LiveJoin>('POST', '', req);
       // A cover that doesn't arrive is no reason not to go live.
@@ -207,7 +238,22 @@ function Studio({ setup }: { setup: LiveSetup }) {
                   : 'Your broadcast has ended. Only you see these numbers.'}
           </Text>
           {host.summary ? <SummaryCard s={host.summary} /> : null}
+          {host.summary?.replayId ? (
+            <Text>
+              Your recording is being saved. Only you can see it until you choose who may watch.
+            </Text>
+          ) : null}
           <Button title="Done" onPress={leave} />
+          <Button
+            kind="quiet"
+            title={host.summary?.replayId ? 'Share the replay' : 'My broadcasts'}
+            onPress={() =>
+              router.replace({
+                pathname: '/live',
+                params: { tab: 'mine', mine: host.summary?.replayId ? 'recordings' : 'sessions' },
+              } as Href)
+            }
+          />
         </ScrollView>
       </Screen>
     );
@@ -311,19 +357,28 @@ function Studio({ setup }: { setup: LiveSetup }) {
             <Text tone="muted">You are not in a group yet.</Text>
           )
         ) : null}
-        {audience === 'private' ? <Invite value={invited} onChange={setInvited} /> : null}
+        {audience === 'private' ? (
+          <LivePeoplePick
+            label="Invite people"
+            max={LIVE_INVITE_MAX}
+            value={invited}
+            onChange={setInvited}
+          />
+        ) : null}
         <Text variant="heading">Category</Text>
         <Chips
           label="Category"
           options={LIVE_CATEGORIES.map((c) => ({ key: c.id, label: c.label }))}
           selected={[category]}
-          onToggle={setCategory}
+          onToggle={chooseCategory}
         />
         <Text variant="heading">Viewers may</Text>
         {(
           [
             ['comments', 'Comment', setup.comments],
             ['reactions', 'React', setup.reactions],
+            ['questions', 'Ask questions', true],
+            ['guestRequests', 'Ask to come on screen', setup.maxGuests > 0],
             ['audienceList', 'See who is watching', true],
           ] as const
         ).map(([k, label, can]) =>
@@ -363,8 +418,10 @@ function Studio({ setup }: { setup: LiveSetup }) {
         ) : null}
         <Button title="Go live now" icon="radio" busy={busy} onPress={() => void go()} />
         <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
-          Up to {setup.maxViewers} viewers and {setup.maxMinutes} minutes. Broadcasts are not
-          recorded.
+          Up to {setup.maxViewers} viewers and {setup.maxMinutes} minutes.{' '}
+          {setup.recording
+            ? 'Nothing is recorded unless you press Record.'
+            : 'Broadcasts are not recorded.'}
         </Text>
       </ScrollView>
       {count !== null ? (
@@ -378,34 +435,9 @@ function Studio({ setup }: { setup: LiveSetup }) {
   );
 }
 
-type Host = ReturnType<typeof useBroadcast>;
-
-function DeviceButtons({ host }: { host: Host }) {
-  return (
-    <>
-      <StageButton
-        icon={host.micOn ? 'mic' : 'mic-off'}
-        label={host.micOn ? 'Turn microphone off' : 'Turn microphone on'}
-        off={!host.micOn}
-        onPress={() => void host.setMic(!host.micOn)}
-      />
-      <StageButton
-        icon={host.camOn ? 'videocam' : 'videocam-off'}
-        label={host.camOn ? 'Turn camera off' : 'Turn camera on'}
-        off={!host.camOn}
-        onPress={() => void host.setCam(!host.camOn)}
-      />
-      <StageButton
-        icon="camera-reverse-outline"
-        label="Switch camera"
-        onPress={() => void host.flip().catch(() => undefined)}
-      />
-    </>
-  );
-}
-
-function OnAir({ host, liveId }: { host: Host; liveId: string }) {
-  const { engine } = useWorkspace();
+function OnAir({ host, liveId }: { host: Broadcast; liveId: string }) {
+  const { selfId } = useWorkspace();
+  const send = useLiveSend();
   const room = useLiveRoom(liveId);
   const { live } = room;
   const share = useShareLive();
@@ -429,17 +461,13 @@ function OnAir({ host, liveId }: { host: Host; liveId: string }) {
     });
     return () => s.remove();
   }, []);
-  // Phones stop the camera of an app that isn't on screen: viewers are told it is paused.
-  const now = useRef({ paused, hold });
-  now.current = { paused, hold };
-  useEffect(() => {
-    const s = AppState.addEventListener('change', (state) => {
-      if (state === 'background' && !now.current.paused)
-        void now.current.hold(true).catch(() => undefined);
-    });
-    return () => s.remove();
-  }, []);
+  useAway(host, () => !paused && void hold(true).catch(() => undefined));
 
+  const rec = live?.recording ?? null;
+  const record = (on: boolean) =>
+    attempt(async () =>
+      room.setLive(await send<LiveView>(on ? 'POST' : 'DELETE', `/${liveId}/recording`)),
+    );
   const attempt = (what: () => Promise<unknown>) => {
     setError(null);
     setBusy(true);
@@ -457,8 +485,20 @@ function OnAir({ host, liveId }: { host: Host; liveId: string }) {
           room={room}
           picture={
             <View style={StyleSheet.absoluteFill}>
-              {host.picture && host.camOn && !paused ? (
-                <CallVideo video={host.picture} mirror={host.front} />
+              {(host.camOn && !paused) || host.sharing || live.stage.length ? (
+                <LiveGrid
+                  live={live}
+                  people={host.people}
+                  me={{
+                    userId: selfId,
+                    mirror: host.front,
+                    sharing: host.sharing,
+                    media: {
+                      camera: host.camOn && !paused ? (host.picture ?? undefined) : undefined,
+                      mic: host.micOn,
+                    },
+                  }}
+                />
               ) : (
                 <LiveCover live={live} dim />
               )}
@@ -489,9 +529,34 @@ function OnAir({ host, liveId }: { host: Host; liveId: string }) {
           end={
             <StageButton icon="stop" label="End broadcast" danger onPress={() => setOpen('end')} />
           }
+          cards={
+            rec?.state === 'asking' ? (
+              <StageCard>
+                <Text style={{ color: '#fff' }}>
+                  {rec.refused.length
+                    ? `${rec.refused.join(', ')} said no to being recorded. Take them off the screen to record, or cancel.`
+                    : `Waiting for ${rec.waitingFor.join(', ')} to agree to the recording.`}
+                </Text>
+                <StagePill title="Don’t record" onPress={() => record(false)} />
+              </StageCard>
+            ) : null
+          }
           tools={() => (
             <>
-              <DeviceButtons host={host} />
+              <DeviceButtons
+                host={host}
+                may={{ mic: true, cam: true, screen: live.can.screen }}
+                onError={(e) => setError(netErrorText(e))}
+              />
+              <StageTools live={live} setLive={room.setLive} />
+              {live.can.record || rec ? (
+                <StageButton
+                  icon={rec ? 'stop-circle-outline' : 'recording-outline'}
+                  label={rec ? 'Stop recording' : 'Record'}
+                  off={!!rec}
+                  onPress={() => rec?.state !== 'stopping' && record(!rec)}
+                />
+              ) : null}
               <StageButton
                 icon={paused ? 'play' : 'pause'}
                 label={paused ? 'Continue' : 'Pause'}
@@ -502,7 +567,11 @@ function OnAir({ host, liveId }: { host: Host; liveId: string }) {
                 label="Audience"
                 onPress={() => setOpen('viewers')}
               />
-              <StageButton icon="share-social-outline" label="Share" onPress={() => share(live)} />
+              <StageButton
+                icon="share-social-outline"
+                label="Share"
+                onPress={() => share(live.liveId, live.title)}
+              />
               <StageButton
                 icon="options-outline"
                 label="Settings"
@@ -531,50 +600,6 @@ function OnAir({ host, liveId }: { host: Host; liveId: string }) {
           <Button title="Keep going" kind="quiet" onPress={() => setOpen(null)} />
         </LiveSheet>
       ) : null}
-    </View>
-  );
-}
-
-/** Connections and followers: the people the server lets you invite. */
-function Invite({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
-  const connections = useNet<Connection[]>('/v1/network/connections');
-  const follows = useNet<{ followers: PersonWithRelationship[] }>('/v1/network/follows');
-  const [q, setQ] = useState('');
-  const people = useMemo(() => {
-    const by = new Map<string, NetworkPerson>();
-    for (const p of [...(connections.data ?? []), ...(follows.data?.followers ?? [])])
-      by.set(p.person.userId, p.person);
-    return [...by.values()].sort((a, b) => a.displayName.localeCompare(b.displayName));
-  }, [connections.data, follows.data]);
-  const shown = people
-    .filter((p) => `${p.displayName} ${p.handle}`.toLowerCase().includes(q.trim().toLowerCase()))
-    .slice(0, 50);
-  if (!people.length) return <Text tone="muted">You can invite connections and followers.</Text>;
-  return (
-    <View style={{ gap: space.sm }}>
-      <Field
-        label={`Invite people (${value.length} chosen)`}
-        value={q}
-        onChangeText={setQ}
-        placeholder="Search"
-      />
-      {shown.map((p) => {
-        const on = value.includes(p.userId);
-        return (
-          <View key={p.userId} style={styles.row}>
-            <Avatar name={p.displayName} uri={p.avatarUrl} size={32} />
-            <Text style={{ flex: 1 }}>{p.displayName}</Text>
-            <Switch
-              value={on}
-              disabled={!on && value.length >= LIVE_INVITE_MAX}
-              onValueChange={() =>
-                onChange(on ? value.filter((id) => id !== p.userId) : [...value, p.userId])
-              }
-              accessibilityLabel={`Invite ${p.displayName}`}
-            />
-          </View>
-        );
-      })}
     </View>
   );
 }
