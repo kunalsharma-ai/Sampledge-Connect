@@ -584,7 +584,9 @@ function ChallengeDialog({
                   )}
                 >
                   <span className="w-6 text-center text-label tabular-nums text-text-muted">
-                    {p.status !== 'joined' ? '' : ((p.days ? ['🥇', '🥈', '🥉'][i] : null) ?? i + 1)}
+                    {p.status !== 'joined'
+                      ? ''
+                      : ((p.days ? ['🥇', '🥈', '🥉'][i] : null) ?? i + 1)}
                   </span>
                   <Face person={p} />
                   <span className="min-w-0 flex-1 truncate text-label font-normal text-text">

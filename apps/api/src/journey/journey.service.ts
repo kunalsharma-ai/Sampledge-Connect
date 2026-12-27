@@ -1459,11 +1459,9 @@ export class JourneyService {
   async seen(ctx: TenantContext, body: unknown): Promise<void> {
     const { ids } = parse(z.object({ ids: z.array(z.string().max(120)).max(20) }).strict(), body);
     const me = await this.store.me(ctx);
-    await this.store
-      .t(me.o)
-      .journey_profiles.updateOne({ userId: me.o.userId }, {
-        $pull: { moments: { id: { $in: ids } } },
-      } as never);
+    await this.store.t(me.o).journey_profiles.updateOne({ userId: me.o.userId }, {
+      $pull: { moments: { id: { $in: ids } } },
+    } as never);
     await this.store.ping(me.o);
   }
 

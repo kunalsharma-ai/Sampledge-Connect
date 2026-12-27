@@ -5304,10 +5304,7 @@ export interface JourneyProfileDoc extends TenantOwned {
   /** The streak as it stood on `asOf`; reading moves it on to today. */
   streak: { current: number; longest: number; asOf: string };
   future: Partial<
-    Record<
-      import('@sampledge/contracts').FutureHorizon,
-      import('@sampledge/contracts').FutureStop
-    >
+    Record<import('@sampledge/contracts').FutureHorizon, import('@sampledge/contracts').FutureStop>
   >;
   garden: import('@sampledge/contracts').GardenPast[];
   /** Celebrations not shown yet. */

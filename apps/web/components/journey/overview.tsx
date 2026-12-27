@@ -213,14 +213,12 @@ export function Overview({
       tone: '#ec4899',
       body: v.upcoming.length
         ? rows(
-            v.upcoming
-              .slice(0, 3)
-              .map((u) => ({
-                id: `${u.goalId}${u.id}`,
-                icon: u.icon,
-                text: u.title,
-                end: whenText(u.date, s.today),
-              })),
+            v.upcoming.slice(0, 3).map((u) => ({
+              id: `${u.goalId}${u.id}`,
+              icon: u.icon,
+              text: u.title,
+              end: whenText(u.date, s.today),
+            })),
           )
         : empty(
             v.overdue.length
@@ -266,14 +264,12 @@ export function Overview({
       tone: '#d4a017',
       body: s.recent.length
         ? rows(
-            s.recent
-              .slice(0, 3)
-              .map((r) => ({
-                id: r.id,
-                icon: r.icon,
-                text: r.title,
-                end: r.xp ? `+${r.xp} XP` : undefined,
-              })),
+            s.recent.slice(0, 3).map((r) => ({
+              id: r.id,
+              icon: r.icon,
+              text: r.title,
+              end: r.xp ? `+${r.xp} XP` : undefined,
+            })),
           )
         : empty('What you finish appears here.'),
     },

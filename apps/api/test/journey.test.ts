@@ -188,11 +188,9 @@ describe('habits', () => {
     await state(me);
     const x = await habit(me, { startDate: ago(5) });
     for (const n of [3, 4, 5]) await log(me, x.habitId, ago(n));
-    await db.raw
-      .collection('journey_habits')
-      .updateOne({ _id: x.habitId } as never, {
-        $set: { pauses: [{ from: ago(2), to: null }], status: 'paused' },
-      });
+    await db.raw.collection('journey_habits').updateOne({ _id: x.habitId } as never, {
+      $set: { pauses: [{ from: ago(2), to: null }], status: 'paused' },
+    });
     await as(me, 'PATCH', `/v1/journey/habits/${x.habitId}`, { status: 'active' });
     await log(me, x.habitId, today);
     expect((await state(me)).habits[0]!.streak.current).toBe(4);
