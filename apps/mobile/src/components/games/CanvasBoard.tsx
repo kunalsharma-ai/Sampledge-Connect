@@ -1,10 +1,22 @@
+import { GAMES_WITH_3D } from '@sampledge/game-boards/look';
 import { BOARD_RUNTIME_JS, boardRuntimeHtml } from '@sampledge/game-boards/runtime';
 import { type ElementRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { CanvasBoardProps, LudoBoardProps } from './canvasBoardTypes';
 
-const HTML = boardRuntimeHtml(BOARD_RUNTIME_JS);
+const FLAT = boardRuntimeHtml(BOARD_RUNTIME_JS);
+let deep: string | null = null;
+/** The page with the 3D scenes in it is bigger, so it is made only for games that have one. */
+function pageFor(has3d: boolean): string {
+  if (!has3d) return FLAT;
+  deep ??= boardRuntimeHtml(
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('@sampledge/game-boards/runtime-3d') as { BOARD_RUNTIME_3D_JS: string })
+      .BOARD_RUNTIME_3D_JS,
+  );
+  return deep;
+}
 
 /** A board from @sampledge/game-boards in a WebView: the same one the web shows. */
 function BoardFrame({
@@ -12,7 +24,9 @@ function BoardFrame({
   updates,
   onAction,
   label,
+  has3d = false,
 }: {
+  has3d?: boolean;
   /** The message that sets the board up; sent when the page is ready. */
   first: () => object | null;
   /** Sent whenever it changes, after the first. */
@@ -58,7 +72,7 @@ function BoardFrame({
       <WebView
         ref={web}
         // An address of its own, so the sound choice is remembered on this phone.
-        source={{ html: HTML, baseUrl: 'https://localhost/' }}
+        source={{ html: pageFor(has3d), baseUrl: 'https://localhost/' }}
         originWhitelist={['*']}
         onMessage={onMessage}
         scrollEnabled={false}
@@ -89,6 +103,7 @@ export function CanvasBoard({ rules, state, elapsed, onAction, locked, label }: 
   return (
     <BoardFrame
       label={label}
+      has3d={GAMES_WITH_3D.includes(rules.split('/')[0]!)}
       first={() => ({ type: 'init', rules, state, elapsed: elapsed(), locked })}
       updates={clock}
       onAction={onAction}

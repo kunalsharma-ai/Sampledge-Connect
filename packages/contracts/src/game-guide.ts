@@ -134,16 +134,20 @@ const GUIDE: Record<string, Entry> = {
   },
   festivecatch: {
     goal: 'Catch the good things falling from the sky and let the bad ones go.',
-    controls: ['Slide the basket with ← → or A D, or drag on the screen.'],
+    controls: [
+      'Slide the basket with ← → or A D. With a mouse or a finger, press and move: the basket follows.',
+    ],
     scoring: [
       'Good thing 10, shining one 50, up to ×5 as you catch them in a row.',
+      'A wave without a miss adds 100. In the bonus wave everything pays double and a miss costs nothing.',
       'Winning adds 300, plus 100 for each life left.',
     ],
     win: 'Catch the level’s share of the good things with a life left.',
-    time: 'Ends when the sky is empty.',
+    time: 'Three waves, each faster than the last, then a bonus wave.',
     tips: [
       'The next good thing is always within reach of the last: keep moving towards it.',
       'Missing one ends your streak but costs no life. A bad one does.',
+      '🧲 pulls good things in, ⏳ slows the sky, ✖️2️⃣ doubles points and 🛡️ takes one bad hit for you.',
     ],
     facts: {
       Lives: lives,

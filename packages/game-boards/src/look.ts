@@ -1,0 +1,49 @@
+/**
+ * How games look and sound on this device: 3D or 2D, picture quality, music and less movement
+ * (docs/games-hub.md → 3D and 2D). Kept per device, because it depends on what the device can do.
+ */
+export interface BoardLook {
+  view: '3d' | '2d';
+  quality: 'auto' | 'low' | 'medium' | 'high';
+  music: boolean;
+  /** Less movement: no camera moves, shakes or drifting backgrounds. */
+  calm: boolean;
+}
+/** Games with both a 3D and a 2D picture, by game id. */
+export const GAMES_WITH_3D: readonly string[] = ['festivecatch'];
+
+const KEY = 'sc.games.look';
+const listeners = new Set<() => void>();
+let kept: BoardLook | null = null;
+const wantsCalm = () =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function getLook(): BoardLook {
+  if (kept) return kept;
+  let saved: Partial<BoardLook> = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<BoardLook>;
+  } catch {
+    // nothing kept, or storage is blocked
+  }
+  kept = {
+    view: saved.view === '2d' ? '2d' : '3d',
+    quality: ['low', 'medium', 'high'].includes(saved.quality ?? '') ? saved.quality! : 'auto',
+    music: saved.music !== false,
+    calm: saved.calm ?? wantsCalm(),
+  };
+  return kept;
+}
+export function setLook(change: Partial<BoardLook>) {
+  kept = { ...getLook(), ...change };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(kept));
+  } catch {
+    // private mode: it lasts until the page closes
+  }
+  for (const l of listeners) l();
+}
+export function onLook(l: () => void) {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+}

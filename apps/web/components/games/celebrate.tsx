@@ -21,7 +21,7 @@ export function Countdown({ onDone, accent = '#6366F1' }: { onDone: () => void; 
   if (n < 0) return null;
   return (
     <div
-      className="absolute inset-0 z-10 flex justify-center rounded-2xl bg-black/45 pt-[18vh] backdrop-blur-[2px]"
+      className="pointer-events-none absolute inset-0 z-10 flex justify-center rounded-2xl bg-black/45 pt-[18vh] backdrop-blur-[2px]"
       role="status"
       aria-live="assertive"
       data-testid="game-countdown"

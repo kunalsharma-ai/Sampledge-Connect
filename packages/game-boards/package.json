@@ -14,6 +14,18 @@
     "./runtime": {
       "types": "./dist/runtime-source.d.ts",
       "default": "./dist/runtime-source.js"
+    },
+    "./three": {
+      "types": "./dist/three/index.d.ts",
+      "default": "./dist/three/index.js"
+    },
+    "./runtime-3d": {
+      "types": "./dist/runtime-3d-source.d.ts",
+      "default": "./dist/runtime-3d-source.js"
+    },
+    "./look": {
+      "types": "./dist/look.d.ts",
+      "default": "./dist/look.js"
     }
   },
   "files": [
@@ -24,9 +36,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@sampledge/contracts": "workspace:*"
+    "@sampledge/contracts": "workspace:*",
+    "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "rolldown": "1.5.1"
   }
 }

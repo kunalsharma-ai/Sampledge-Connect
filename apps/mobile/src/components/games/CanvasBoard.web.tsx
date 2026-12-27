@@ -17,6 +17,7 @@ export function CanvasBoard({ rules, state, elapsed, onAction, locked }: CanvasB
       act,
       ended: () => act({ tick: true }),
       locked: () => live.current.locked,
+      load3d: () => import('@sampledge/game-boards/three'),
     });
     v.set(live.current.state);
     view.current = v;

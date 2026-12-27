@@ -751,7 +751,13 @@ importers:
       '@sampledge/contracts':
         specifier: workspace:*
         version: link:../contracts
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
     devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
       rolldown:
         specifier: 1.5.1
         version: 1.5.1

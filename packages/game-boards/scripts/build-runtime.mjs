@@ -10,20 +10,23 @@ const contracts = fileURLToPath(import.meta.resolve('@sampledge/contracts')).rep
   'games-canvas.js',
 );
 
-const bundle = await rolldown({
-  input: 'src/runtime.ts',
-  platform: 'browser',
-  logLevel: 'warn',
-  resolve: { alias: { '@sampledge/contracts': contracts } },
-});
-const { output } = await bundle.generate({ format: 'iife', minify: true });
-const js = output[0].code;
-const file = 'dist/runtime-source.js';
-const src = await readFile(file, 'utf8');
-const next = src.replace(
-  /export const BOARD_RUNTIME_JS = '';/,
-  () => `export const BOARD_RUNTIME_JS = ${JSON.stringify(js)};`,
-);
-if (next === src) throw new Error('runtime placeholder not found in ' + file);
-await writeFile(file, next);
-console.log(`game boards runtime: ${(js.length / 1024).toFixed(0)} KB`);
+async function build(input, file, name) {
+  const bundle = await rolldown({
+    input,
+    platform: 'browser',
+    logLevel: 'warn',
+    resolve: { alias: { '@sampledge/contracts': contracts } },
+  });
+  const { output } = await bundle.generate({ format: 'iife', minify: true });
+  const js = output[0].code;
+  const src = await readFile(file, 'utf8');
+  const next = src.replace(
+    `export const ${name} = '';`,
+    () => `export const ${name} = ${JSON.stringify(js)};`,
+  );
+  if (next === src) throw new Error('runtime placeholder not found in ' + file);
+  await writeFile(file, next);
+  console.log(`${input}: ${(js.length / 1024).toFixed(0)} KB`);
+}
+await build('src/runtime.ts', 'dist/runtime-source.js', 'BOARD_RUNTIME_JS');
+await build('src/runtime-3d.ts', 'dist/runtime-3d-source.js', 'BOARD_RUNTIME_3D_JS');

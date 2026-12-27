@@ -15,6 +15,8 @@ export interface BoardOptions {
   ended(): void;
   /** Moves aren't taken now (counting down, paused, finishing). */
   locked(): boolean;
+  /** Loads the 3D scenes (their own download); without it the board is flat. */
+  load3d?(): Promise<typeof import('./three/index.js')>;
   /** The app's own sound switch. Without it the board shows its own button. */
   muted?(): boolean;
 }
@@ -28,7 +30,7 @@ export interface BoardView<S = unknown> {
 
 export const W = 800;
 export const H = 500;
-const reduced = () =>
+export const reduced = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Styles every board shares; added once per page. */
@@ -36,6 +38,10 @@ const CSS = `
 .gb{position:relative;display:flex;flex-direction:column;gap:10px;width:100%;font-family:inherit;color:#0f172a;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .gb *{box-sizing:border-box}
 .gb-stage{position:relative;width:100%;aspect-ratio:8/5;border-radius:18px;overflow:hidden;background:#0f172a;box-shadow:0 10px 30px rgba(15,23,42,.25);touch-action:none}
+.gb-stage:fullscreen{border-radius:0}
+.gb-3d{position:absolute;inset:0;opacity:0;transition:opacity .35s}
+.gb-3d.on{opacity:1}
+.gb-load{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:#fff;font-weight:700;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
 .gb-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .gb button{font:inherit;cursor:pointer;border:0;touch-action:manipulation}
 .gb button:focus-visible{outline:3px solid #6366f1;outline-offset:2px}
@@ -47,6 +53,15 @@ const CSS = `
 .gb-key.main{background:#6366f1;color:#fff;box-shadow:0 4px 0 #4338ca;min-width:110px}
 .gb-key.main.on,.gb-key.main:active{box-shadow:0 1px 0 #4338ca}
 .gb-sound{position:absolute;right:10px;bottom:10px;z-index:3;width:38px;height:38px;border-radius:12px!important;background:rgba(15,23,42,.55);color:#fff;font-size:17px!important}
+.gb-gear{position:absolute;right:10px;bottom:10px;z-index:4;width:38px;height:38px;border-radius:12px!important;background:rgba(15,23,42,.55);color:#fff;font-size:18px!important}
+.gb-stage{container-type:inline-size}
+@container (max-width:480px){.gb-gear,.gb-sound{width:30px!important;height:30px!important;font-size:14px!important;opacity:.75}}
+.gb-gear+.gb-sound,.gb-sound+.gb-gear{right:56px}
+.gb-panel{position:absolute;right:10px;bottom:56px;z-index:5;width:min(270px,calc(100% - 20px));max-height:calc(100% - 66px);overflow:auto;border-radius:16px;padding:12px;background:rgba(15,23,42,.94);color:#fff;font-size:13px;box-shadow:0 12px 34px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:9px;touch-action:auto}
+.gb-panel h3{margin:0;font-size:12px;font-weight:700;opacity:.75}
+.gb-seg{display:flex;gap:4px;padding:3px;border-radius:12px;background:rgba(255,255,255,.1)}
+.gb-seg button{flex:1;padding:7px 4px;border-radius:9px!important;background:transparent;color:#fff;font-weight:700;font-size:13px!important}
+.gb-seg button[aria-pressed=true]{background:#6366f1}
 .gb-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .gb-chip{padding:10px 14px;border-radius:14px!important;background:#fff;color:#0f172a;font-weight:700;border:2px solid #e2e8f0!important;transition:transform .12s,border-color .12s}
 .gb-chip:hover{transform:translateY(-2px)}
@@ -108,12 +123,25 @@ const TUNES: Record<string, Note[]> = {
   air: [[500, 60], [620, 60], [740, 80]],
   heart: [[660, 70], [880, 120]],
   flag: [[523, 70], [659, 70], [784, 120]],
+  shield: [[440, 60], [660, 60], [880, 120]],
+  block: [[300, 60, 'square'], [600, 90]],
+  magnet: [[392, 50], [523, 50], [659, 50], [784, 90]],
+  slow: [[784, 90], [587, 90], [440, 140]],
+  double: [[880, 60], [1175, 60], [1760, 120]],
+  clean: [[784, 70], [1047, 70], [1319, 70], [1568, 150]],
+  wave: [[523, 80], [784, 140]],
   bell: [[1320, 60], [1056, 90]],
   dice: [[300, 30, 'square'], [420, 30, 'square'], [260, 30, 'square'], [500, 40, 'square']],
   step: [[520, 35]],
   home: [[523, 70], [659, 70], [784, 70], [1047, 160]],
   stage: [[523, 90], [659, 90], [784, 90], [1047, 220]],
   lost: [[392, 130], [330, 130], [262, 240]],
+}; // prettier-ignore
+export type Mood = 'happy' | 'fast' | 'calm';
+const MOODS: Record<Mood, { ms: number; wave: OscillatorType; chords: number[][]; tune: number[] }> = {
+  happy: { ms: 210, wave: 'triangle', chords: [[3, 7, 10], [8, 12, 15], [10, 14, 17], [3, 7, 10]], tune: [1, 0, 1, 1, 0, 1, 1, 0] },
+  fast: { ms: 145, wave: 'square', chords: [[0, 3, 7], [8, 12, 15], [3, 7, 10], [10, 14, 17]], tune: [1, 1, 0, 1, 1, 0, 1, 0] },
+  calm: { ms: 380, wave: 'sine', chords: [[0, 4, 7], [5, 9, 12], [9, 12, 16], [7, 11, 14]], tune: [1, 0, 0, 1, 0, 1, 0, 0] },
 }; // prettier-ignore
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -171,7 +199,48 @@ export class Sound {
     show();
     return b;
   }
+  private beat: ReturnType<typeof setTimeout> | 0 = 0;
+  private step = 0;
+  /** A quiet tune made on the device: a walking bass and a few notes over four chords. */
+  music(on: boolean, mood: Mood = 'happy') {
+    if (!on) {
+      if (this.beat) clearTimeout(this.beat);
+      this.beat = 0;
+      return;
+    }
+    if (this.beat) return;
+    const m = MOODS[mood];
+    const play = () => {
+      this.beat = setTimeout(play, m.ms);
+      if ((this.muted ? this.muted() : !this.on) || document.hidden) return;
+      try {
+        this.ctx ??= new AudioContext();
+        if (this.ctx.state !== 'running') return void this.ctx.resume();
+        const k = this.step++;
+        const chord = m.chords[Math.floor(k / 8) % m.chords.length]!;
+        const note = (semi: number, vol: number, type: OscillatorType, len: number) => {
+          const at = this.ctx!.currentTime;
+          const o = this.ctx!.createOscillator();
+          const g = this.ctx!.createGain();
+          o.type = type;
+          o.frequency.value = 220 * 2 ** (semi / 12);
+          g.gain.setValueAtTime(0.0001, at);
+          g.gain.linearRampToValueAtTime(vol, at + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+          o.connect(g).connect(this.ctx!.destination);
+          o.start(at);
+          o.stop(at + len);
+        };
+        if (k % 4 === 0) note(chord[0]! - 12, 0.03, 'triangle', 0.5);
+        if (m.tune[k % m.tune.length]) note(chord[(k * 5 + (k >> 3)) % 3]! + (k % 3 === 0 ? 12 : 0), 0.014, m.wave, 0.35); // prettier-ignore
+      } catch {
+        // no sound on this device
+      }
+    };
+    play();
+  }
   close() {
+    this.music(false);
     void this.ctx?.close().catch(() => undefined);
   }
 }
@@ -199,6 +268,10 @@ export class Stage {
     this.io = new IntersectionObserver((x) => (this.seen = x.at(-1)!.isIntersecting));
     this.io.observe(this.el);
   }
+  /** Sizes the canvas to its place on the page. */
+  fit() {
+    this.size();
+  }
   private size() {
     const w = this.el.clientWidth;
     if (!w) return;
@@ -207,7 +280,8 @@ export class Stage {
     this.canvas.height = Math.round((w * k * H) / W);
     this.frame(performance.now(), true);
   }
-  private frame(time: number, once = false) {
+  /** Draws one frame now (over a 3D picture, whose loop calls this). */
+  frame(time: number, once = false) {
     const dt = Math.min(50, time - (this.last || time));
     if (!once) this.last = time;
     const k = this.canvas.width / W;

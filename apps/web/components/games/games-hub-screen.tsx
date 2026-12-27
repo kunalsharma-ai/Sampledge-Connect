@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import { ShareButton, SharedLinks } from './share-dialog';
+import { LookPicker } from './look-picker';
 import {
   BookOpen,
   Award,
@@ -821,6 +822,7 @@ function GameDetail({
               </div>
             </div>
           ) : null}
+          <LookPicker gameId={g.id} />
           {!isRoom && g.board === 'jigdi' ? (
             <JigdiPicturePicker
               custom={variant === 'custom'}

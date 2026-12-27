@@ -311,7 +311,7 @@ const canvasGame = (
     modes: ['solo', 'two', 'group'],
     players: { min: 2, max: 8 },
     difficulty: true,
-    solo: x.variants ? `${x.id}/${x.variants[0]!.id}` : x.id,
+    solo: x.id,
     room: 'arena',
     settings: { game: x.id },
     board: 'canvas',
@@ -365,10 +365,11 @@ export const HUB_GAMES: HubGame[] = [
     minutes: '2 min',
     colors: ['#DC2626', '#F59E0B'],
     howTo: [
-      'Slide the basket with ← → (or A / D), or drag on the screen.',
+      'Slide the basket with ← → (or A / D), or press and move: it follows your finger or mouse.',
       'Good things are 10 points and the shining one 50, worth up to five times more in a row.',
       'The odd one out (a rock, a cracker, a bee) costs a life. A heart gives one back.',
-      'Catch enough of the good things before the sky is empty: half on Beginner, three quarters on Impossible.',
+      'Catch the helpers: a magnet, slow time, double points and a shield.',
+      'Three waves, each faster, then a bonus wave. Catch enough of the good things to win: half on Beginner, three quarters on Impossible.',
     ],
     tags: ['catch', 'festival', 'christmas', 'diwali', 'holi', 'harvest', 'new year', 'seasonal'],
     genres: ['adventure', 'casual', 'arcade', 'reaction'],
@@ -1719,6 +1720,10 @@ const SOLO_TRIVIA: Record<string, SoloRules> = Object.fromEntries(
   ).map((c) => [`trivia-${c}`, triviaSolo(c, false)]),
 );
 
+/** The rules a new solo game is started with. The server names them here and nowhere else. */
+export const soloRulesId = (g: Pick<HubGame, 'solo'>, variant: string | null) =>
+  variant ? `${g.solo!}/${variant}` : g.solo!;
+
 /** Every single-player rule set by id (`vs:<kind>` = against the computer). */
 export function soloRules(id: string): SoloRules | null {
   if (id.startsWith('vs:')) {
@@ -1736,6 +1741,8 @@ export function soloRules(id: string): SoloRules | null {
   if (id.startsWith('quiz/')) return QUIZ_RULES[id] ?? null;
   // Quiz arena without a variant plays Classic on every topic.
   if (id === 'quiz') return QUIZ_RULES['quiz/classic.mixed']!;
+  // A game with seasons, without one named: its first.
+  if (id === 'festivecatch') return CANVAS_RULES[`festivecatch/${FESTIVE_THEMES[0].id}`]!;
   // Jigdi without a variant (older callers) plays Classic.
   if (id === 'jigdi') return NEW_PUZZLE_RULES['jigdi/classic']!;
   return (
