@@ -1,5 +1,5 @@
 import type { LearnShape } from '@sampledge/contracts';
-import { THREE, disposeTree } from '../games/webgl/kit';
+import { THREE, disposeTree } from '@sampledge/game-boards/three';
 import { SKY_THEMES, type SkyTheme, type SkyThemeId } from './globe-fx-themes';
 
 /**

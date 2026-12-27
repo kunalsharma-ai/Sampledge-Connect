@@ -67,7 +67,7 @@ function boxView(b: LearnBox, least: number): { at: [number, number]; span: numb
 /** 3D needs WebGL 2; everything else gets the flat map with the same layers. */
 let can3d: boolean | null = null;
 export async function globeWorks(): Promise<boolean> {
-  if (can3d == null) can3d = (await import('../games/webgl/kit')).webglSupport() === 'ok';
+  if (can3d == null) can3d = (await import('@sampledge/game-boards/three')).webglSupport() === 'ok';
   return can3d;
 }
 

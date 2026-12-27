@@ -1,5 +1,5 @@
 import { sunAt, whatIsAt } from '@sampledge/contracts';
-import { THREE, createStage } from '../games/webgl/kit';
+import { THREE, createStage } from '@sampledge/game-boards/three';
 import { createFx, createSlab, spherePoint, type Slab } from './globe-fx';
 import { drawOver, paintMap, type Project } from './map-paint';
 import {
