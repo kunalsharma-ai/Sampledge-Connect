@@ -86,7 +86,8 @@ in the organization who is also listed as a guest keeps their own role.
   `{ type: 'sampconnect:ready' }` once loaded.
 - SampForce posts `{ type: 'sampconnect:shown', shown }` when it opens or closes its SampConnect panel.
 - **Only SampForce people notify inside SampForce.** `GET /v1/me/partner-circle` (session) lists the other active people
-  of your organization that SampForce linked (identity links of module `sampforce`). Inside SampForce, tones, rings,
+  of your organization that SampForce, or another Samp app of the same company, linked
+  ([company-chat.md](company-chat.md)). Inside SampForce, tones, rings,
   vibration, pop-ups and the unread count on SampForce's icon come only from them (a chat counts when everyone else in
   it is one of them). Friends, Network and anyone else stay silent there, and your other account never alerts. The
   chats themselves stay open to everyone in the panel. Never a system notification inside SampForce.

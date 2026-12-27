@@ -209,6 +209,12 @@ function RenewActions({ state, compact }: { state: MyPlanExpiry; compact?: boole
         {t('Renew in SampBidx.')}
       </span>
     );
+  if (state.renewIn === 'samptrek')
+    return (
+      <span className="text-label text-text-subtle" data-testid="plan-renew-samptrek">
+        {t('Renew in SampTrek.')}
+      </span>
+    );
   return (
     <Button size="sm" onClick={() => open('billing')} data-testid="plan-renew">
       <RefreshCw className="size-3.5" aria-hidden />

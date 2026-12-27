@@ -575,7 +575,7 @@ describe('SampForce circle (who SampConnect notifies you about inside SampForce)
     const o = await api<{ linked: boolean; userIds: string[] }>(h, 'GET', '/v1/me/partner-circle', {
       token: outsider.accessToken,
     });
-    expect(o.body).toEqual({ linked: false, userIds: [] });
+    expect(o.body).toEqual({ linked: false, userIds: [], apps: {} });
     expect(r.body.userIds).not.toContain(outsider.user.userId);
     expect((await api(h, 'GET', '/v1/me/partner-circle')).status).toBe(401);
   });

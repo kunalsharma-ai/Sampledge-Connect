@@ -9,6 +9,7 @@ import {
   type WorkplaceMeeting,
   type WorkplaceSender,
 } from '@sampledge/contracts';
+import { mergeFeatures, partnerLinks } from './partner-links.js';
 import { MONGO_DB } from '../database/database.module.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
@@ -102,22 +103,30 @@ export class WorkplaceService {
     externalUserId: string,
     userId: string,
     features: PartnerWorkplaceFeatures,
+    /** The company's apps: what they allow this person together counts (docs/company-chat.md). */
+    apps: string[],
   ) {
     await this.links.updateOne(
       { tenantId, module, externalUserId },
       { $set: { workplace: features } },
     );
-    await this.applyRules(tenantId, { kind: 'member', userId }, features);
+    const links = await this.links
+      .find({ tenantId, userId, module: { $in: apps } }, { projection: { workplace: 1 } })
+      .toArray();
+    await this.applyRules(
+      tenantId,
+      { kind: 'member', userId },
+      links.length > 1 ? mergeFeatures(links.map((l) => l.workplace)) : features,
+    );
   }
 
   /** May this person open the whole app from the partner? Both the organization and the person must allow it. */
   async fullAllowed(tenantId: string, module: string, externalUserId: string): Promise<boolean> {
-    const [org, link] = await Promise.all([
-      this.raw
-        .collection<{ workplace?: PartnerWorkplaceFeatures | null }>('partner_orgs')
-        .findOne({ tenantId }, { projection: { workplace: 1 } }),
+    const [orgs, link] = await Promise.all([
+      partnerLinks(this.raw, tenantId),
       this.links.findOne({ tenantId, module, externalUserId }, { projection: { workplace: 1 } }),
     ]);
+    const org = orgs.find((o) => o.product === module);
     return org?.workplace?.fullApp !== false && link?.workplace?.fullApp !== false;
   }
 

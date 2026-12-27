@@ -73,6 +73,11 @@ describe('SampConnect inside SampForce', () => {
       { type: 'sampconnect:notify', id: 'n1', title: 'Meera', body: 'Hi', kind: 'message' },
       SAMPFORCE,
     );
+    embedNotify({ id: 'n2', title: 'Asha', body: 'Hi', kind: 'call', app: 'sampbidx', target: {} });
+    expect(parent.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'n2', title: 'Asha · SampBidx' }),
+      SAMPFORCE,
+    );
     from({ type: 'sampconnect:open', id: 'unknown' });
     from({ type: 'sampconnect:open', id: 'n1' }, 'https://evil.example');
     from({ type: 'sampconnect:open', id: 'n1' });

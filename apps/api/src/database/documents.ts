@@ -139,7 +139,11 @@ export interface TenantDoc {
     endsAt: Date | null;
     graceEndsAt: Date | null;
     updatedAt: Date;
+    /** The app whose plan this is; absent before several apps could share an organization. */
+    product?: import('@sampledge/contracts').PartnerProduct;
   } | null;
+  /** Every app's plan, by partner id; `partnerPlan` is the one that lasts longest (docs/company-chat.md). */
+  partnerPlans?: Record<string, NonNullable<TenantDoc['partnerPlan']>> | null;
   /** Plan expiry state and the Console Admin's choices for this organization (docs/plan-expiry.md). */
   planExpiry?: {
     override?: import('@sampledge/contracts').PlanExpiryOverride | null;
