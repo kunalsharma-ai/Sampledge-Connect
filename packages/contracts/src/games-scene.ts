@@ -39,6 +39,8 @@ export interface SceneGrid {
   fontScale?: number;
   /** Caption above the grid ("Your fleet", "Their waters"). */
   label?: string;
+  /** The whole board is one answer: tapping it does this (shown small, side by side). */
+  choice?: { action?: unknown; tone?: 'good' | 'bad' };
 }
 
 export interface SceneButton {

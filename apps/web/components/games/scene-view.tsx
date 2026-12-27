@@ -215,11 +215,26 @@ export function SceneView({
         </button>
       ) : null}
       {canvas && scene.canvas ? canvas : null}
-      {scene.grids?.length ? (
+      {scene.grids?.some((g) => !g.choice) ? (
         <div className="flex w-full flex-wrap items-start justify-center gap-6">
-          {scene.grids.map((g, i) => (
-            <Grid key={i} grid={g} onAction={act} disabled={disabled} />
-          ))}
+          {scene.grids.map((g, i) =>
+            g.choice ? null : (
+              <Grid
+                key={i}
+                grid={g}
+                onAction={act}
+                disabled={disabled}
+                max={scene.grids!.some((x) => x.choice) ? 190 : undefined}
+              />
+            ),
+          )}
+        </div>
+      ) : null}
+      {scene.grids?.some((g) => g.choice) ? (
+        <div className="grid w-full max-w-3xl grid-cols-2 gap-3 md:grid-cols-4">
+          {scene.grids.map((g, i) =>
+            g.choice ? <ChoiceBoard key={i} grid={g} onAction={act} disabled={disabled} /> : null,
+          )}
         </div>
       ) : null}
       {scene.buttons?.length ? (
@@ -289,7 +304,8 @@ function Countdown({ deadline, now }: { deadline: number; now?: () => number }) 
   );
 }
 
-function Grid({
+/** A board that is itself an answer: the whole picture is the button. */
+function ChoiceBoard({
   grid,
   onAction,
   disabled,
@@ -297,6 +313,52 @@ function Grid({
   grid: SceneGrid;
   onAction: (a: unknown) => void;
   disabled?: boolean;
+}) {
+  const { action, tone } = grid.choice!;
+  const open = action !== undefined && !disabled;
+  return (
+    <div
+      role="button"
+      tabIndex={open ? 0 : -1}
+      aria-disabled={!open}
+      aria-label={`Answer ${grid.label ?? ''}`}
+      data-testid="choice-board"
+      onClick={() => open && onAction(action)}
+      onKeyDown={(e) => {
+        if (!open || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onAction(action);
+      }}
+      className={cn(
+        'flex min-w-0 flex-col items-center rounded-2xl border-2 bg-surface p-3 transition',
+        open && 'cursor-pointer hover:-translate-y-0.5 hover:border-accent active:scale-95',
+        tone === 'good'
+          ? 'border-success bg-success/15'
+          : tone === 'bad'
+            ? 'border-danger bg-danger/15'
+            : 'border-border',
+        !open && !tone && 'opacity-60',
+      )}
+    >
+      <div className="pointer-events-none w-full" aria-hidden>
+        <Grid grid={grid} onAction={onAction} disabled max={150} />
+      </div>
+    </div>
+  );
+}
+
+function Grid({
+  grid,
+  onAction,
+  disabled,
+  max: widest = 560,
+}: {
+  grid: SceneGrid;
+  onAction: (a: unknown) => void;
+  disabled?: boolean;
+  /** Widest the board may get (px). */
+  max?: number;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [w, setW] = React.useState(0);
@@ -310,7 +372,7 @@ function Grid({
   }, []);
   const gap = grid.gap ?? 4;
   // Fit the board: at most 56px cells, at least 18px, never wider than the screen.
-  const max = Math.min(560, w || 480);
+  const max = Math.min(widest, w || 480);
   // Tall boards (falling blocks) also fit the window's height.
   const tall = typeof window === 'undefined' ? 900 : window.innerHeight;
   const byHeight =

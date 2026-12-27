@@ -99,6 +99,7 @@ function rotateItem(rand: Rand, d: Difficulty): PuzzleItem {
     label: 'Turn it in your mind',
     view: {
       prompt: 'Which one is the first shape, only turned?',
+      pickBoard: true,
       boards: [
         board(s, n, '#0F172A', 'The shape'),
         ...all.map((x, i) => board(x, n, color, LETTERS[i])),
@@ -155,6 +156,7 @@ function foldItem(rand: Rand, d: Difficulty): PuzzleItem {
       prompt: twice
         ? 'The right half is folded over the left, then the bottom over the top, and holes are punched. What does it look like opened?'
         : 'The right half is folded over the left and holes are punched. What does it look like opened?',
+      pickBoard: true,
       boards: [
         paper(
           build(n, (r, c) => holes.has(r * n + c)),

@@ -46,6 +46,8 @@ export interface PuzzleBoard {
 export interface PuzzleView {
   prompt?: string;
   boards?: PuzzleBoard[];
+  /** The boards after the first are the answers: tap a picture instead of a letter. */
+  pickBoard?: boolean;
   hero?: { text: string; bg?: string; fg?: string };
   lines?: string[];
   mark?: SceneMark;
@@ -546,8 +548,14 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
   const missed = new Set(s.missTaps);
   const want = it.kind === 'tap' || it.kind === 'set' ? new Set(it.answer as number[]) : null;
   const tapIdx = it.tapBoard ?? 0;
-  const grids = it.view.boards?.map((b, bi) =>
-    gridOf(b, (c, ci) => {
+  const pickBoard = it.kind === 'choice' && it.view.pickBoard;
+  const pickOf = (i: number): SceneGrid['choice'] =>
+    !review
+      ? { action: { answer: i } }
+      : { tone: i === it.answer ? 'good' : i === s.picked ? 'bad' : undefined };
+  const grids = it.view.boards?.map((b, bi) => ({
+    ...(pickBoard && bi > 0 ? { choice: pickOf(bi - 1) } : {}),
+    ...gridOf(b, (c, ci) => {
       const base = plain(c);
       if (!want || bi !== tapIdx) return base;
       if (found.has(ci))
@@ -561,12 +569,12 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
       if (review && want.has(ci)) return { ...base, ring: SCENE.warn };
       return review ? base : { ...base, action: { cell: ci } };
     }),
-  );
+  }));
 
   const right = it.kind === 'choice' ? (it.answer as number) : -1;
   const side = (grids?.length ?? 0) === 2 ? { gridsSideBySide: true } : {};
   const buttons =
-    it.kind === 'choice'
+    it.kind === 'choice' && !pickBoard
       ? it.options!.map((o, i) => ({
           label: o.label,
           hint: o.hint,

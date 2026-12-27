@@ -423,7 +423,7 @@ export interface BrainProgress {
   bestStreak: number;
   level: BrainLevelProgress;
   skills: SkillScore[];
-  /** Strongest skill with at least 3 games, null while there isn't one. */
+  /** Highest skill score (may still be an early estimate), null before the first game. */
   strongest: CognitiveSkill | null;
   /** Up to three skills to work on: the weakest played, then ones not tried yet. */
   improve: { skill: CognitiveSkill; score: number | null; game: string; why: string }[];
@@ -440,7 +440,7 @@ export function buildProgress(input: {
   const played = skills
     .filter((k) => k.score != null)
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  const strongest = played.find((k) => !k.provisional) ?? null;
+  const strongest = played[0] ?? null;
   const weak = played
     .filter((k) => k.skill !== strongest?.skill && (k.score ?? 0) < 85)
     .reverse()

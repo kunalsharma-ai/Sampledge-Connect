@@ -78,7 +78,7 @@ export function LevelLadder({ progress }: { progress: BrainProgress }) {
             </span>
             <span
               className={cn(
-                'text-[11px] leading-tight',
+                'text-[10px] leading-tight md:text-[11px]',
                 l.n === here.n ? 'font-bold' : 'text-text-muted',
               )}
             >
@@ -304,7 +304,13 @@ export function PerformanceDashboard() {
               value={
                 <span className="text-body">{best ? `${best.emoji} ${best.label}` : '–'}</span>
               }
-              hint={best ? undefined : 'Play one skill 3 times'}
+              hint={
+                best
+                  ? p.skills.find((s) => s.skill === p.strongest)?.provisional
+                    ? 'Early estimate'
+                    : undefined
+                  : 'Play a Brain Arena game'
+              }
             />
             <Stat
               icon="🏅"
