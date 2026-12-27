@@ -5,6 +5,7 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Text } from '../Text';
+import { SceneMarkView } from './SceneMarkView';
 import { playTune } from '../../lib/tune';
 
 /**
@@ -98,6 +99,7 @@ export function SceneView({
           ))}
         </View>
       ) : null}
+      {scene.mark ? <SceneMarkView mark={scene.mark} /> : null}
       {scene.hero ? (
         <Pressable
           disabled={disabled || scene.hero.action === undefined}

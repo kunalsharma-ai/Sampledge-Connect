@@ -79,6 +79,19 @@ export interface SceneStat {
   color?: string;
 }
 
+export interface SceneMark {
+  /** Path on the web app, such as `/logos/x.svg`: one shape, 24 by 24, drawn in `color`. */
+  src: string;
+  color: string;
+  bg: string;
+  /** What a screen reader says. Never gives the answer away. */
+  alt: string;
+  /** Tiles of a `side` by `side` grid laid over the drawing that are covered. */
+  cover?: { side: number; cells: number[] };
+  /** Round pieces rubbed out: centre and radius as a share of the width. */
+  gaps?: { x: number; y: number; r: number }[];
+}
+
 export interface Scene {
   /** One line of what is going on ("Your move", "Wait for green…"). */
   status?: string;
@@ -106,6 +119,8 @@ export interface Scene {
   lines?: { text: string; tone?: 'info' | 'good' | 'bad' | 'muted' }[];
   /** Big emoji or symbol in the middle (reaction pad, dice). */
   hero?: { text: string; bg?: string; fg?: string; action?: unknown; caption?: string };
+  /** A drawing served by the web app (Logo Challenge), whole or partly covered. */
+  mark?: SceneMark;
   /** Keyboard keys → actions (web arrow keys, letters). */
   keys?: Record<string, unknown>;
   /** Milliseconds until the device should send `tickAction` (falling blocks, timers). */

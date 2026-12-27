@@ -63,6 +63,7 @@ export const ARENA_TO_PERF: Record<string, PerfCategory | null> = {
   iq: 'logic',
   language: 'language',
   knowledge: 'language',
+  logos: 'attention',
   // Mixed collections count under the category of the game they wrap (or not at all).
   training: null,
   daily: null,
@@ -991,7 +992,7 @@ export function perfCategoryForGame(game: string, arena?: string | null): PerfCa
     [/math|arith|calc|number|sum|equation|percent|fraction/, 'math'],
     [/geo|flag|capital|map|country|landmark|continent/, 'geography'],
     [/memor|recall|sequence|simon|pairs/, 'memory'],
-    [/attent|reaction|spot|differen|focus|observ|odd-one|stroop/, 'attention'],
+    [/attent|logo|reaction|spot|differen|focus|observ|odd-one|stroop/, 'attention'],
     [/logic|tricky|iq|puzzle|pattern|reason|riddle|matrix/, 'logic'],
     [/lang|word|vocab|spell|grammar|knowledge|synonym|idiom/, 'language'],
   ];

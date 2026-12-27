@@ -164,6 +164,8 @@ export * from './brain-geo-data.js';
 export * from './brain-geo-landmarks.js';
 export * from './brain-geo-landmark-art.js';
 export * from './brain-geo.js';
+export * from './brain-logos.js';
+export { LOGO_BRANDS, LOGO_TOPICS, type LogoBrand, type LogoTopic } from './brain-logo-data.js';
 export * from './brain-asml.js';
 export type { PuzzleState } from './brain-kit.js';
 export * from './games-resume.js';

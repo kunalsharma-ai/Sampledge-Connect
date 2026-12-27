@@ -7,7 +7,13 @@
  * (`replaySolo`) before a score counts. Each game only writes its own item generator.
  */
 import { GameMoveError, seededRandom, shuffle } from './games-rules.js';
-import { SCENE, type Scene, type SceneCell, type SceneGrid } from './games-scene.js';
+import {
+  SCENE,
+  type Scene,
+  type SceneCell,
+  type SceneGrid,
+  type SceneMark,
+} from './games-scene.js';
 import {
   byLevel,
   clone,
@@ -42,6 +48,7 @@ export interface PuzzleView {
   boards?: PuzzleBoard[];
   hero?: { text: string; bg?: string; fg?: string };
   lines?: string[];
+  mark?: SceneMark;
   /** A tune played once on the device (Sound recognition). */
   sound?: Scene['sound'];
 }
@@ -72,6 +79,10 @@ export interface PuzzleItem {
   maxMisses?: number;
   /** stream: tap when a target shows, ignore the rest. */
   stream?: PuzzleFrames & { targets: boolean[] };
+  /** Shown in the review in place of the question's drawing (the whole logo). */
+  revealMark?: SceneMark;
+  /** text: small typing mistakes still count (never on Impossible). */
+  typos?: boolean;
   /** Shown after answering: why that is the answer. */
   explain: string;
   /** Overrides the game's time per question (0 = no limit). */
@@ -140,6 +151,24 @@ const norm = (v: string) =>
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[^a-z0-9]/g, '');
+
+/** One slip from 5 letters, two from 10 (a letter wrong, missing or too many). */
+export function nearly(want: string, got: string): boolean {
+  const room = want.length < 5 ? 0 : want.length < 10 ? 1 : 2;
+  if (!room || Math.abs(want.length - got.length) > room) return false;
+  let row = Array.from({ length: got.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= want.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= got.length; j++)
+      next[j] = Math.min(
+        row[j]! + 1,
+        next[j - 1]! + 1,
+        row[j - 1]! + (want[i - 1] === got[j - 1] ? 0 : 1),
+      );
+    row = next;
+  }
+  return row[got.length]! <= room;
+}
 
 const streamLength = (f: PuzzleFrames) => f.frames.length * (f.frameMs + (f.gapMs ?? 0));
 /** Which frame shows at `ms` into the stream, or -1 in a gap / after it. */
@@ -331,7 +360,9 @@ export function puzzleRules(
         settle(
           n,
           it,
-          (it.answer as string[]).some((x) => norm(x) === got),
+          (it.answer as string[]).some(
+            (x) => norm(x) === got || (!!it.typos && nearly(norm(x), got)),
+          ),
           t,
         );
         return n;
@@ -569,6 +600,7 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
       prompt: it.view.prompt,
       clues: it.view.lines,
       hero: it.view.hero,
+      mark: it.revealMark ?? it.view.mark,
       grids,
       ...side,
       buttons,
@@ -596,6 +628,7 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
     promptLabel,
     prompt: it.view.prompt,
     hero: it.view.hero,
+    mark: it.view.mark,
     sound: it.view.sound,
     grids,
     ...side,
