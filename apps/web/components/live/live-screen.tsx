@@ -1,81 +1,112 @@
 'use client';
 import * as React from 'react';
-import {
-  ArrowLeft,
-  Clock,
-  Eye,
-  Heart,
-  MessageCircle,
-  Radio,
-  Search,
-  Trash2,
-  UserPlus,
-} from 'lucide-react';
+import { ArrowLeft, Radio } from 'lucide-react';
 import {
   LIVE_CATEGORIES,
   LIVE_FILTERS,
-  LIVE_REACTIONS,
-  liveAudienceLabel,
-  liveCategoryLabel,
-  liveCount,
-  liveDuration,
   type LiveCategory,
+  type LiveCommunityRoom,
+  type LiveEvent,
   type LiveFilter,
-  type LiveMinePage,
+  type LiveOpen,
   type LivePage,
-  type LiveSummary,
-  type LiveView,
+  type LiveSetup,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, Input, cn, useToast } from '@sampledge/ui';
+import { Button, Dialog, DialogContent } from '@sampledge/ui';
+import { useAuth } from '@/lib/auth';
 import { liveHost, useLiveHost } from '@/lib/live-host';
-import { liveError, useLiveApi, useLiveData, useLivePicture, useSince } from '@/lib/live';
+import { useLiveApi, useLiveData } from '@/lib/live';
 import { ScreenHeader, Tabs } from '../network/ui';
 import { GoLive } from './go-live';
-import { END_REASON, HostStage, WatchStage } from './live-stage';
-import { AudienceTag, CATEGORY_LOOK, LiveBadge, LiveMark, LiveState, ViewerCount } from './live-ui';
+import { LiveCard, LiveSearch, liveChip, type LiveNav } from './live-cards';
+import { CreatorPage, ExploreTab } from './live-explore';
+import { MyLive, Summary, type MineTab } from './live-mine';
+import { EventDialog, PlanDialog, UpcomingTab } from './live-plans';
+import { ReplayPlayer } from './live-replays';
+import { RoomPage, RoomsTab } from './live-rooms';
+import { HostStage, WatchStage } from './live-stage';
+import { LiveMark, LiveState } from './live-ui';
 
-export type LiveTab = 'live' | 'go' | 'mine';
-
-const CHIP =
-  'shrink-0 rounded-full border px-3 py-1.5 text-label transition-colors focus-visible:outline-2 focus-visible:outline-accent';
-const chip = (on: boolean) =>
-  cn(
-    CHIP,
-    on
-      ? 'border-accent bg-accent text-accent-fg'
-      : 'border-border bg-surface text-text-muted hover:border-border-strong hover:text-text',
-  );
+type LiveTab = 'live' | 'explore' | 'go' | 'upcoming' | 'rooms' | 'mine';
+type LivePageOf = { what: 'room' | 'creator'; id: string };
+type Over =
+  { what: 'watch' | 'event' | 'replay'; id: string } | { what: 'plan'; event?: LiveEvent } | null;
 
 /**
  * VibeLive (docs/vibelive.md), on the Connect side only. `openId` comes from a notification or a
- * shared link.
+ * shared link: a broadcast, a plan, a room or a replay.
  */
 export function LiveScreen({
   active,
   openId,
   onOpened,
   onMessage,
+  onNotifications,
 }: {
   /** This account is the one on screen; the video never covers the other one. */
   active: boolean;
   openId: string | null;
   onOpened: () => void;
   onMessage: (userId: string) => void;
+  onNotifications: () => void;
 }) {
   const host = useLiveHost();
-  const [tab, setTab] = React.useState<LiveTab>('live');
-  const [watching, setWatching] = React.useState<string | null>(null);
+  const api = useLiveApi();
+  const me = useAuth().session!.user.userId;
+  const { data: setup } = useLiveData<LiveSetup>('/setup');
+  const [tab, setTabOnly] = React.useState<LiveTab>('live');
+  const [mine, setMine] = React.useState<MineTab>('sessions');
+  /** Pages opened from pages; Back takes the last one away. */
+  const [pages, setPages] = React.useState<LivePageOf[]>([]);
+  const [over, setOver] = React.useState<Over>(null);
+  const [from, setFrom] = React.useState<{ event?: LiveEvent; room?: LiveCommunityRoom }>({});
+  const setTab = React.useCallback((t: LiveTab) => {
+    setPages([]);
+    setFrom({});
+    setTabOnly(t);
+  }, []);
+  const close = React.useCallback(() => setOver(null), []);
+  const own = React.useCallback(() => {
+    setOver(null);
+    setTab('go');
+  }, [setTab]);
+  const nav: LiveNav = React.useMemo(() => {
+    const page = (p: LivePageOf) => {
+      setOver(null);
+      setPages((have) => (have.at(-1)?.id === p.id ? have : [...have, p].slice(-10)));
+    };
+    return {
+      watch: (id) => setOver({ what: 'watch', id }),
+      event: (id) => setOver({ what: 'event', id }),
+      replay: (id) => setOver({ what: 'replay', id }),
+      room: (id) => page({ what: 'room', id }),
+      creator: (id) => page({ what: 'creator', id }),
+      plan: (event) => setOver({ what: 'plan', event }),
+      go: (f) => {
+        own();
+        setFrom(f ?? {});
+      },
+    };
+  }, [own]);
   React.useEffect(() => {
     if (!openId) return;
-    setWatching(openId);
     onOpened();
-  }, [openId, onOpened]);
-  const close = React.useCallback(() => setWatching(null), []);
-  const own = React.useCallback(() => {
-    setWatching(null);
-    setTab('go');
-  }, []);
+    void api
+      .req<LiveOpen>('GET', `/open/${encodeURIComponent(openId)}`)
+      // Offline or refused: the broadcast's own screen says why.
+      .catch((): LiveOpen => ({ what: 'live', id: openId }))
+      .then((o) =>
+        o.what === 'live'
+          ? nav.watch(o.id)
+          : o.what === 'event'
+            ? nav.event(o.id)
+            : o.what === 'replay'
+              ? nav.replay(o.id)
+              : nav.room(o.id),
+      );
+  }, [openId, onOpened, api, nav]);
   const mineOpen = host.phase === 'live' && !!host.liveId;
+  const page = pages.at(-1);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -91,28 +122,88 @@ export function LiveScreen({
           onChange={setTab}
           items={[
             { id: 'live', label: 'Live' },
+            { id: 'explore', label: 'Explore' },
             { id: 'go', label: 'Go Live' },
+            { id: 'upcoming', label: 'Upcoming' },
+            { id: 'rooms', label: 'Rooms' },
             { id: 'mine', label: 'My Live' },
           ]}
         />
       </ScreenHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        {tab === 'live' ? (
-          <LiveNow onOpen={setWatching} onGoLive={() => setTab('go')} />
+      <div
+        key={page ? page.id : tab}
+        className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"
+        data-testid="live-body"
+      >
+        {page ? (
+          <>
+            <Button
+              variant="ghost"
+              className="mb-3"
+              onClick={() => setPages((p) => p.slice(0, -1))}
+              data-testid="live-back"
+            >
+              <ArrowLeft className="rtl:-scale-x-100" /> Back
+            </Button>
+            {page.what === 'room' ? (
+              <RoomPage
+                id={page.id}
+                nav={nav}
+                setup={setup}
+                onGone={() => setPages((p) => p.slice(0, -1))}
+              />
+            ) : (
+              <CreatorPage userId={page.id} nav={nav} onMessage={onMessage} />
+            )}
+          </>
+        ) : tab === 'live' ? (
+          <LiveNow onOpen={nav.watch} onGoLive={() => nav.go()} />
+        ) : tab === 'explore' ? (
+          <ExploreTab nav={nav} />
         ) : tab === 'go' ? (
-          <GoLive onLive={() => setTab('live')} />
+          <GoLive
+            key={from.event?.eventId ?? from.room?.roomId ?? ''}
+            from={from}
+            onLive={() => setTab('live')}
+            onPlan={() => nav.plan()}
+          />
+        ) : tab === 'upcoming' ? (
+          <UpcomingTab nav={nav} mayPlan={!!setup?.scheduling} />
+        ) : tab === 'rooms' ? (
+          <RoomsTab nav={nav} setup={setup} />
         ) : (
-          <MyLive onGoLive={() => setTab('go')} />
+          <MyLive
+            tab={mine}
+            onTab={setMine}
+            nav={nav}
+            me={me}
+            setup={setup}
+            onNotifications={onNotifications}
+          />
         )}
       </div>
       {active && mineOpen && !host.small ? <HostStage liveId={host.liveId!} /> : null}
-      {active && watching && !mineOpen ? (
+      {active && over?.what === 'watch' && !mineOpen ? (
         <WatchStage
-          key={watching}
-          liveId={watching}
+          key={over.id}
+          liveId={over.id}
           onClose={close}
           onMessage={onMessage}
           onOwn={own}
+        />
+      ) : null}
+      {active && over?.what === 'event' ? (
+        <EventDialog key={over.id} id={over.id} nav={nav} onClose={close} />
+      ) : null}
+      {active && over?.what === 'replay' ? (
+        <ReplayPlayer key={over.id} id={over.id} onClose={close} />
+      ) : null}
+      {active && over?.what === 'plan' && setup ? (
+        <PlanDialog
+          event={over.event}
+          setup={setup}
+          onClose={close}
+          onSaved={(e) => nav.event(e.eventId)}
         />
       ) : null}
       {host.phase === 'ended' && host.summary ? (
@@ -123,15 +214,21 @@ export function LiveScreen({
             className="w-[min(640px,calc(100vw-2rem))]"
           >
             <Summary s={host.summary} />
+            {host.summary.replayId ? (
+              <p className="mt-4 rounded-xl bg-surface-raised p-3 text-label font-normal text-text">
+                Your recording is being saved. Only you can see it until you choose who may watch.
+              </p>
+            ) : null}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <Button
                 variant="secondary"
                 onClick={() => {
-                  void liveHost.close();
+                  setMine(host.summary?.replayId ? 'recordings' : 'sessions');
                   setTab('mine');
+                  void liveHost.close();
                 }}
               >
-                My broadcasts
+                {host.summary.replayId ? 'Share the replay' : 'My broadcasts'}
               </Button>
               <Button onClick={() => void liveHost.close()}>Done</Button>
             </div>
@@ -139,57 +236,6 @@ export function LiveScreen({
         </Dialog>
       ) : null}
     </div>
-  );
-}
-
-// ─── who is live ────────────────────────────────────────────────────────────
-
-function LiveCard({ live, onOpen }: { live: LiveView; onOpen: () => void }) {
-  const picture = useLivePicture(live);
-  const seconds = useSince(live.startedAt);
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="group overflow-hidden rounded-2xl border border-border bg-surface text-start shadow-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none"
-      data-testid="live-card"
-    >
-      <span
-        className={cn(
-          'relative block aspect-video overflow-hidden bg-gradient-to-br',
-          CATEGORY_LOOK[live.category],
-        )}
-      >
-        {picture ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={picture} alt="" className="absolute inset-0 size-full object-cover" />
-        ) : (
-          <span className="absolute inset-0 grid place-items-center">
-            <Radio className="size-10 text-white/60" aria-hidden />
-          </span>
-        )}
-        <span className="absolute inset-x-0 top-0 flex items-center gap-1.5 p-2.5">
-          <LiveBadge />
-          <ViewerCount n={live.viewers} />
-          <span className="ms-auto rounded-md bg-black/55 px-2 py-1 text-[12px] font-semibold leading-none text-white tabular-nums">
-            {liveDuration(seconds)}
-          </span>
-        </span>
-      </span>
-      <span className="flex gap-3 p-3">
-        <Avatar name={live.host.displayName} src={live.host.avatarUrl} size="md" profile={false} />
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-label font-semibold text-text">{live.title}</span>
-          <span className="block truncate text-meta text-text-muted">
-            {live.isHost ? 'You' : live.host.displayName}
-          </span>
-          <span className="mt-1 flex flex-wrap items-center gap-x-3 text-text-subtle">
-            <span className="text-meta">{liveCategoryLabel(live.category)}</span>
-            <AudienceTag audience={live.audience} />
-          </span>
-        </span>
-      </span>
-    </button>
   );
 }
 
@@ -231,20 +277,7 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
       </div>
 
       <div className="space-y-3">
-        <label className="relative block max-w-md">
-          <Search
-            className="pointer-events-none absolute start-3 top-3 size-4 text-text-subtle"
-            aria-hidden
-          />
-          <Input
-            type="search"
-            className="ps-9"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Search by title or person"
-            aria-label="Search live broadcasts"
-          />
-        </label>
+        <LiveSearch value={text} onChange={setText} label="Search by title or person" />
         <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Show">
           {LIVE_FILTERS.map((f) => (
             <button
@@ -252,7 +285,7 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
               type="button"
               aria-pressed={filter === f.id}
               onClick={() => setFilter(f.id)}
-              className={chip(filter === f.id)}
+              className={liveChip(filter === f.id)}
             >
               {f.label}
             </button>
@@ -266,7 +299,7 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
               aria-pressed={category === c.id}
               title={c.hint}
               onClick={() => setCategory(category === c.id ? null : c.id)}
-              className={chip(category === c.id)}
+              className={liveChip(category === c.id)}
             >
               {c.label}
             </button>
@@ -324,212 +357,6 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-// ─── afterwards ─────────────────────────────────────────────────────────────
-
-export function Summary({ s }: { s: LiveSummary }) {
-  const tiles = [
-    ['People watched', liveCount(s.uniqueViewers)],
-    ['Most at once', liveCount(s.peakViewers)],
-    ['Average watch time', liveDuration(s.averageWatchSeconds)],
-    ['Total watch time', liveDuration(s.watchSeconds)],
-    ['Comments', `${liveCount(s.comments)}`],
-    ['People who commented', liveCount(s.commenters)],
-    ['Reactions', liveCount(s.reactionTotal)],
-    ['New followers', liveCount(s.newFollowers)],
-  ];
-  return (
-    <div className="space-y-4" data-testid="live-summary">
-      <p className="text-label font-normal text-text-muted">
-        {new Date(s.startedAt).toLocaleString(undefined, {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-        })}
-        , {liveDuration(s.durationSeconds)} long. {s.endReason ? `${END_REASON[s.endReason]}.` : ''}
-      </p>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {tiles.map(([label, value]) => (
-          <div key={label} className="flex flex-col-reverse rounded-xl bg-surface-raised p-3">
-            <dt className="text-meta text-text-muted">{label}</dt>
-            <dd className="text-h3 text-text tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {s.reactionTotal ? (
-        <ul className="flex flex-wrap gap-2" aria-label="Reactions">
-          {LIVE_REACTIONS.filter((r) => s.reactions[r.id]).map((r) => (
-            <li
-              key={r.id}
-              className="rounded-full border border-border px-3 py-1 text-label text-text"
-              aria-label={`${r.label}: ${s.reactions[r.id]}`}
-            >
-              {r.emoji} {liveCount(s.reactions[r.id]!)}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-function MineRow({ s, onOpen }: { s: LiveSummary; onOpen: () => void }) {
-  const picture = useLivePicture({ liveId: s.liveId, hasCover: s.hasCover });
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="flex w-full items-center gap-3 p-3 text-start hover:bg-surface-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:gap-4 sm:p-4"
-      data-testid="live-mine-row"
-    >
-      <span
-        className={cn(
-          'relative grid h-16 w-24 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br',
-          CATEGORY_LOOK[s.category],
-        )}
-      >
-        {picture ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={picture} alt="" className="absolute inset-0 size-full object-cover" />
-        ) : (
-          <Radio className="size-6 text-white/70" aria-hidden />
-        )}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-label font-semibold text-text">{s.title}</span>
-        <span className="block text-meta text-text-muted">
-          {new Date(s.startedAt).toLocaleString(undefined, {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-          })}
-          , {liveAudienceLabel(s.audience)}
-        </span>
-        <span className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-meta text-text-muted [&_svg]:size-3.5 [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1">
-          <span title="Length">
-            <Clock aria-label="Length" /> {liveDuration(s.durationSeconds)}
-          </span>
-          <span title="People watched">
-            <Eye aria-label="People watched" /> {liveCount(s.uniqueViewers)}
-          </span>
-          <span title="Comments">
-            <MessageCircle aria-label="Comments" /> {liveCount(s.comments)}
-          </span>
-          <span title="Reactions">
-            <Heart aria-label="Reactions" /> {liveCount(s.reactionTotal)}
-          </span>
-          <span title="New followers">
-            <UserPlus aria-label="New followers" /> {liveCount(s.newFollowers)}
-          </span>
-        </span>
-      </span>
-    </button>
-  );
-}
-
-function MyLive({ onGoLive }: { onGoLive: () => void }) {
-  const api = useLiveApi();
-  const { toast } = useToast();
-  const { data, error, reload } = useLiveData<LiveMinePage>('/mine');
-  const [more, setMore] = React.useState<LiveMinePage | null>(null);
-  const [open, setOpen] = React.useState<LiveSummary | null>(null);
-  const [sure, setSure] = React.useState(false);
-  const items = [
-    ...(data?.items ?? []),
-    ...(more?.items ?? []).filter((m) => !data?.items.some((d) => d.liveId === m.liveId)),
-  ];
-  const next = more ? more.next : data?.next;
-  if (open)
-    return (
-      <div className="mx-auto max-w-3xl space-y-4">
-        <Button variant="ghost" onClick={() => setOpen(null)}>
-          <ArrowLeft className="rtl:-scale-x-100" /> My broadcasts
-        </Button>
-        <div className="space-y-4 rounded-2xl border border-border bg-surface p-5 shadow-sm">
-          <h2 className="text-h2 text-text">{open.title}</h2>
-          <Summary s={open} />
-          <Button variant="outline" className="text-danger" onClick={() => setSure(true)}>
-            <Trash2 /> Delete
-          </Button>
-        </div>
-        {sure ? (
-          <Dialog open onOpenChange={(o) => !o && setSure(false)}>
-            <DialogContent
-              title="Delete this broadcast?"
-              description="Its numbers, comments and viewer list are erased. This can’t be undone."
-            >
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setSure(false)}>
-                  Keep it
-                </Button>
-                <Button
-                  variant="danger"
-                  onClick={() =>
-                    void api
-                      .req('DELETE', `/${open.liveId}`)
-                      .then(() => {
-                        setSure(false);
-                        setOpen(null);
-                        setMore(null);
-                        return reload();
-                      })
-                      .catch((e) => toast({ title: liveError(e), tone: 'danger' }))
-                  }
-                >
-                  Delete
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-        ) : null}
-      </div>
-    );
-  if (error && !data)
-    return (
-      <LiveState
-        kind="error"
-        title="Couldn’t load your broadcasts"
-        description={error}
-        action={{ label: 'Try again', onClick: () => void reload() }}
-      />
-    );
-  if (!data)
-    return <div className="h-64 animate-pulse rounded-2xl bg-surface-raised" role="status" />;
-  if (!items.length)
-    return (
-      <LiveState
-        kind="empty"
-        title="You haven’t been live yet"
-        description="After each broadcast you find its viewers, comments and reactions here."
-        action={{ label: 'Go live', onClick: onGoLive }}
-      />
-    );
-  return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
-        {items.map((s) => (
-          <li key={s.liveId}>
-            <MineRow s={s} onOpen={() => setOpen(s)} />
-          </li>
-        ))}
-      </ul>
-      {next ? (
-        <Button
-          variant="secondary"
-          className="mx-auto flex"
-          onClick={() =>
-            void api
-              .req<LiveMinePage>('GET', `/mine?before=${encodeURIComponent(next)}`)
-              .then((p) =>
-                setMore((m) => ({ items: [...(m?.items ?? []), ...p.items], next: p.next })),
-              )
-              .catch((e) => toast({ title: liveError(e), tone: 'danger' }))
-          }
-        >
-          Show more
-        </Button>
-      ) : null}
     </div>
   );
 }

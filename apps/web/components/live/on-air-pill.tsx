@@ -3,16 +3,20 @@ import * as React from 'react';
 import { liveHost, useLiveHost } from '@/lib/live-host';
 import { LiveBadge } from './live-ui';
 
-/** While you broadcast and look at another section: the way back, and a warning before leaving. */
+/**
+ * While you broadcast and look at another section: the way back, and a warning before leaving.
+ * A guest gets the warning only: another section takes them off the screen (live-stage.tsx).
+ */
 export function OnAirPill({ here, onOpen }: { here: boolean; onOpen: () => void }) {
   const { phase, small } = useLiveHost();
   const live = phase === 'live';
+  const seen = live || phase === 'guest';
   React.useEffect(() => {
-    if (!live) return;
+    if (!seen) return;
     const stay = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', stay);
     return () => window.removeEventListener('beforeunload', stay);
-  }, [live]);
+  }, [seen]);
   if (!live || (here && !small)) return null;
   return (
     <button

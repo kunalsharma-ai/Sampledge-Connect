@@ -8,6 +8,7 @@ import {
   LiveEventMeSchema,
   UpdateLiveEventSchema,
   calendyDate,
+  liveLinkPath,
   zonedParts,
   type LiveEvent,
   type LiveEventPage,
@@ -354,11 +355,11 @@ export class LiveEventsService {
       }
       if (moved)
         await this.live.notify(
-          saved,
+          { ...saved, title: `New time: ${saved.title}` },
           rows.filter((p) => p.going).map((p) => p.userId),
           e.hostId,
           'live_event',
-          'Moved to a new time',
+          'Planned broadcast',
         );
     }
     const added = people.guestIds.filter((g) => !e.guestIds.includes(g));
@@ -438,7 +439,7 @@ export class LiveEventsService {
       time: `${two(z.hour)}:${two(z.minute)}`,
       timeZone: e.timeZone,
       durationMinutes: e.minutes,
-      ...(web ? { link: `${web}/app?s=vibelive&live=${e._id}` } : {}),
+      ...(web ? { link: web + liveLinkPath(e._id) } : {}),
     };
   }
 

@@ -1262,7 +1262,8 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     const event = await lk.verifyWebhook(rawBody, authorization);
     if (!event) throw new AppError('UNAUTHENTICATED', 'Invalid webhook signature');
     void this.redis.set('calls:livekit:last-webhook', String(Date.now())).catch(() => undefined);
-    if (LIVE_ROOM.test(event.room?.name ?? '')) {
+    // The recorder's events name the room too (LiveKit 1.13); they go the recorder's way.
+    if (LIVE_ROOM.test(event.room?.name ?? '') && !event.event?.startsWith('egress_')) {
       for (const fn of this.liveRoomListeners) await fn(event);
       return;
     }

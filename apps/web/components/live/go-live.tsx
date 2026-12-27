@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import {
+  CalendarPlus,
   Camera,
   CameraOff,
   ImagePlus,
@@ -20,6 +21,7 @@ import {
   LIVE_COVER_MAX_BYTES,
   LIVE_DESCRIPTION_MAX,
   LIVE_INVITE_MAX,
+  LIVE_MODES,
   LIVE_SLOW_MODES,
   LIVE_TITLE_MAX,
   LIVE_VIDEO,
@@ -28,6 +30,8 @@ import {
   type CreateLiveRequest,
   type LiveAudience,
   type LiveCategory,
+  type LiveCommunityRoom,
+  type LiveEvent,
   type LiveOrientation,
   type LiveQuality,
   type LiveSetup,
@@ -42,13 +46,13 @@ import { useCalls } from '@/lib/calls';
 import { liveHost, useLiveHost } from '@/lib/live-host';
 import { liveError, useLiveApi, useLiveData } from '@/lib/live';
 import { useNet } from '@/lib/network';
-import { SelfView } from './live-stage';
+import { SelfView } from './live-self';
 import { AUDIENCE_ICON, LiveMark, LiveState, StageButton } from './live-ui';
 
-const SELECT =
+export const SELECT =
   'h-10 w-full rounded-md border border-border bg-surface-sunken px-2.5 text-body text-text focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
-const CARD = 'rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5';
-const LANGUAGES = [
+export const CARD = 'rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5';
+export const LANGUAGES = [
   'en',
   'hi',
   'bn',
@@ -86,7 +90,7 @@ const LANGUAGES = [
 ];
 
 /** A picture small enough for the server, without its hidden data (place, camera). */
-async function smallCover(file: File): Promise<Blob> {
+export async function smallCover(file: File): Promise<Blob> {
   const bmp = await createImageBitmap(file).catch(() => null);
   if (!bmp) throw new Error('Use a PNG, JPEG or WebP picture');
   for (const [side, q] of [
@@ -107,7 +111,7 @@ async function smallCover(file: File): Promise<Blob> {
 }
 
 /** How loud the microphone hears you, so a silent one is noticed before going live. */
-function MicMeter() {
+export function MicMeter() {
   const { audio, micOn } = useLiveHost();
   const bar = React.useRef<HTMLSpanElement>(null);
   const [heard, setHeard] = React.useState(false);
@@ -150,23 +154,37 @@ function MicMeter() {
   );
 }
 
-/** Connections and followers: the people the server lets you invite. */
-function InvitePicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+/** Connections and followers: the people the server lets you invite. Null while loading. */
+export function useKnownPeople(): NetworkPerson[] | null {
   const { data: connections } = useNet<Connection[]>('/v1/network/connections', ['connections']);
   const { data: follows } = useNet<{ followers: PersonWithRelationship[] }>('/v1/network/follows', [
     'follows',
   ]);
-  const [q, setQ] = React.useState('');
-  const people = React.useMemo(() => {
+  return React.useMemo(() => {
+    if (!connections || !follows) return null;
     const by = new Map<string, NetworkPerson>();
     for (const p of [...(connections ?? []), ...(follows?.followers ?? [])])
       by.set(p.person.userId, p.person);
     return [...by.values()].sort((a, b) => a.displayName.localeCompare(b.displayName));
   }, [connections, follows]);
+}
+
+export function InvitePicker({
+  value,
+  onChange,
+  max = LIVE_INVITE_MAX,
+}: {
+  value: string[];
+  onChange: (ids: string[]) => void;
+  max?: number;
+}) {
+  const known = useKnownPeople();
+  const people = known ?? [];
+  const [q, setQ] = React.useState('');
   const shown = people.filter((p) =>
     `${p.displayName} ${p.handle}`.toLowerCase().includes(q.trim().toLowerCase()),
   );
-  if (connections && follows && !people.length)
+  if (known && !people.length)
     return (
       <p className="text-label font-normal text-text-muted">
         You can invite connections and followers. Find people in People first.
@@ -196,7 +214,7 @@ function InvitePicker({ value, onChange }: { value: string[]; onChange: (ids: st
                 type="checkbox"
                 className="size-4 accent-accent"
                 checked={value.includes(p.userId)}
-                disabled={!value.includes(p.userId) && value.length >= LIVE_INVITE_MAX}
+                disabled={!value.includes(p.userId) && value.length >= max}
                 onChange={(e) =>
                   onChange(
                     e.target.checked ? [...value, p.userId] : value.filter((id) => id !== p.userId),
@@ -237,7 +255,21 @@ function Countdown({ onDone, onCancel }: { onDone: () => void; onCancel: () => v
   );
 }
 
-export function GoLive({ onLive }: { onLive: () => void }) {
+/** A plan to start, or a room to go live in: the form is filled in from it. */
+export interface LiveFrom {
+  event?: LiveEvent;
+  room?: LiveCommunityRoom;
+}
+
+export function GoLive({
+  from = {},
+  onLive,
+  onPlan,
+}: {
+  from?: LiveFrom;
+  onLive: () => void;
+  onPlan: () => void;
+}) {
   const { data: setup, error, reload } = useLiveData<LiveSetup>('/setup');
   if (error && !setup)
     return (
@@ -254,32 +286,39 @@ export function GoLive({ onLive }: { onLive: () => void }) {
         Getting your studio ready
       </p>
     );
-  return <Studio setup={setup} reload={reload} onLive={onLive} />;
+  return <Studio setup={setup} from={from} reload={reload} onLive={onLive} onPlan={onPlan} />;
 }
 
 function Studio({
   setup,
+  from: { event, room },
   reload,
   onLive,
+  onPlan,
 }: {
   setup: LiveSetup;
+  from: LiveFrom;
   reload: () => Promise<void>;
   onLive: () => void;
+  onPlan: () => void;
 }) {
+  const given = event ?? room;
   const api = useLiveApi();
   const host = useLiveHost();
   const { inCall } = useCalls();
   const { toast } = useToast();
   const id = React.useId();
-  const [title, setTitle] = React.useState('');
-  const [description, setDescription] = React.useState('');
-  const [category, setCategory] = React.useState<LiveCategory>(setup.last?.category ?? 'social');
-  const [language, setLanguage] = React.useState(setup.last?.language ?? 'en');
-  const [audience, setAudience] = React.useState<LiveAudience>(
-    setup.audiences.includes('followers') ? 'followers' : setup.audiences[0]!,
+  const [title, setTitle] = React.useState(event?.title ?? room?.name ?? '');
+  const [description, setDescription] = React.useState(event?.description ?? '');
+  const [category, setCategoryOnly] = React.useState<LiveCategory>(
+    given?.category ?? setup.last?.category ?? 'social',
   );
-  const [groupId, setGroupId] = React.useState(setup.groups[0]?.groupId ?? '');
-  const [invited, setInvited] = React.useState<string[]>([]);
+  const [language, setLanguage] = React.useState(given?.language ?? setup.last?.language ?? 'en');
+  const [audience, setAudience] = React.useState<LiveAudience>(
+    given?.audience ?? (setup.audiences.includes('followers') ? 'followers' : setup.audiences[0]!),
+  );
+  const [groupId, setGroupId] = React.useState(event?.groupId ?? setup.groups[0]?.groupId ?? '');
+  const [invited, setInvited] = React.useState<string[]>(event?.invitedUserIds ?? []);
   const best = setup.qualities.at(-1)!;
   const [quality, setQuality] = React.useState<LiveQuality>(
     setup.last?.quality && setup.qualities.includes(setup.last.quality) ? setup.last.quality : best,
@@ -294,8 +333,24 @@ function Studio({
     comments: true,
     reactions: true,
     audienceList: false,
+    questions: true,
+    guestRequests: true,
+    ...LIVE_MODES[category]?.allow,
   });
-  const [slow, setSlow] = React.useState(0);
+  const [slow, setSlow] = React.useState(LIVE_MODES[category]?.slowModeSeconds ?? 0);
+  /** Each kind of broadcast starts with what fits it. */
+  const setCategory = (c: LiveCategory) => {
+    setCategoryOnly(c);
+    setAllow({
+      comments: true,
+      reactions: true,
+      audienceList: false,
+      questions: true,
+      guestRequests: true,
+      ...LIVE_MODES[c]?.allow,
+    });
+    setSlow(LIVE_MODES[c]?.slowModeSeconds ?? 0);
+  };
   const [cover, setCover] = React.useState<{ blob: Blob; url: string } | null>(null);
   const [devices, setDevices] = React.useState<MediaDeviceInfo[]>([]);
   const [tried, setTried] = React.useState(false);
@@ -354,6 +409,8 @@ function Studio({
       orientation,
       allow,
       slowModeSeconds: slow,
+      eventId: event?.eventId ?? null,
+      roomId: room?.roomId ?? null,
     };
     try {
       await liveHost.prepare(api, req, cover?.blob ?? null);
@@ -607,6 +664,18 @@ function Studio({
           void go();
         }}
       >
+        {given ? (
+          <p
+            className="rounded-xl bg-accent-soft px-4 py-3 text-label text-text"
+            data-testid="live-from"
+          >
+            {event ? `Starting your plan “${event.title}”` : `Going live in ${room!.name}`}
+          </p>
+        ) : setup.scheduling ? (
+          <Button type="button" variant="outline" onClick={onPlan}>
+            <CalendarPlus /> Plan it for later instead
+          </Button>
+        ) : null}
         <div className={cn(CARD, 'space-y-4')}>
           <Field
             label="Title"
@@ -771,6 +840,8 @@ function Studio({
             [
               ['comments', 'Comments', 'Viewers can write comments'],
               ['reactions', 'Reactions', 'Viewers can send floating reactions'],
+              ['questions', 'Questions', 'Viewers can ask and vote for questions'],
+              ['guestRequests', 'Requests to join', 'Viewers can ask to come on screen'],
               ['audienceList', 'Show who is watching', 'Viewers can open the audience list'],
             ] as const
           ).map(([k, label, hint]) => (
@@ -822,8 +893,10 @@ function Studio({
             <Radio /> Go live now
           </Button>
           <p className="text-center text-meta text-text-muted">
-            Up to {setup.maxViewers} viewers and {setup.maxMinutes} minutes. Broadcasts are not
-            recorded.
+            Up to {setup.maxViewers} viewers and {setup.maxMinutes} minutes.{' '}
+            {setup.recording
+              ? 'Nothing is recorded unless you press Record.'
+              : 'Broadcasts are not recorded.'}
           </p>
         </div>
       </form>

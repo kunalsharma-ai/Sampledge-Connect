@@ -2432,6 +2432,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             openId={liveId}
                             onOpened={liveOpened}
                             onMessage={(id) => void messagePerson(id)}
+                            onNotifications={() => setModule('settings-notifications')}
                           />
                         ) : module === 'communities' && network ? (
                           <CommunitiesScreen onOpenConversation={openConversation} />

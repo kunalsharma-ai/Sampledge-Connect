@@ -26,12 +26,22 @@ export interface LiveApi {
   upload<T>(path: string, blob: Blob): Promise<T>;
 }
 
+/** Plans, rooms and recordings stand in several lists; a change you make shows in all of them. */
+const LISTED = /^\/(events|rooms|replays|explore|creators)\b/;
+const CHANGED = 'sc-live-changed';
+
 export function useLiveApi(): LiveApi {
   const { getAccessToken } = useAuth();
   return React.useMemo(
     () => ({
-      req: async (method, path = '', body) =>
-        apiRequest(method, LIVE_PATH + path, { token: await getAccessToken(), body }),
+      req: async <T>(method: string, path = '', body?: unknown) => {
+        const got = await apiRequest<T>(method, LIVE_PATH + path, {
+          token: await getAccessToken(),
+          body,
+        });
+        if (method !== 'GET' && LISTED.test(path)) window.dispatchEvent(new Event(CHANGED));
+        return got;
+      },
       upload: async (path, blob) =>
         apiUpload('PUT', LIVE_PATH + path, blob, await getAccessToken()),
     }),
@@ -42,8 +52,19 @@ export function useLiveApi(): LiveApi {
 export const liveError = (e: unknown): string =>
   e instanceof ApiFailure ? e.error.message : 'Something went wrong. Try again.';
 
-/** Something the server has, fetched again when `live:feed` says so, on reconnect and every `every` ms. */
-export function useLiveData<T>(path: string | null, every = 0) {
+/**
+ * Something the server has, fetched again when `live:feed` says so, on reconnect and every `every`
+ * ms. `list`: a list of one broadcast, read again when it changes, at most every two seconds, so
+ * a rush of votes doesn't become a rush of requests.
+ */
+export function useLiveData<T>(
+  path: string | null,
+  every = 0,
+  list?: { liveId: string; of: 'questions' | 'guests' },
+) {
+  const later = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(() => () => clearTimeout(later.current ?? undefined), []);
+  const read = React.useRef(0);
   const api = useLiveApi();
   const [got, setGot] = React.useState<{ path: string; data: T } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -51,6 +72,7 @@ export function useLiveData<T>(path: string | null, every = 0) {
   now.current = path;
   const reload = React.useCallback(async () => {
     if (path === null) return;
+    read.current = Date.now();
     try {
       const data = await api.req<T>('GET', path);
       if (now.current !== path) return;
@@ -69,38 +91,62 @@ export function useLiveData<T>(path: string | null, every = 0) {
     }, every);
     return () => clearInterval(t);
   }, [reload, every]);
+  React.useEffect(() => {
+    if (!path || !LISTED.test(path)) return;
+    const again = () => void reload();
+    window.addEventListener(CHANGED, again);
+    return () => window.removeEventListener(CHANGED, again);
+  }, [path, reload]);
   useEngineChange(['live'], (e) => {
     if (e.type === 'reconnected' || (e.type === 'live' && e.what === 'feed')) void reload();
+    else if (e.type === 'live' && e.what === 'lists' && list)
+      if (e.liveId === list.liveId && e.list === list.of && !later.current)
+        later.current = setTimeout(
+          () => {
+            later.current = null;
+            void reload();
+          },
+          Math.max(0, read.current + 2_000 - Date.now()),
+        );
   });
   return { data: got?.path === path ? got.data : null, error, reload };
 }
 
-/** A broadcast's picture; the address needs the person's sign-in, so it is fetched, not linked. */
+/**
+ * The picture of a broadcast, or of a plan or replay (`path`, e.g. `/events/<id>`). The address
+ * needs the person's sign-in, so it is fetched, not linked.
+ */
 export function useLivePicture(live: {
-  liveId: string;
+  liveId?: string;
+  path?: string;
   thumbAt?: string | null;
   hasCover: boolean;
 }): string | null {
   const { getAccessToken } = useAuth();
   const [url, setUrl] = React.useState<string | null>(null);
-  const { liveId, thumbAt, hasCover } = live;
+  const { thumbAt, hasCover } = live;
+  const path = live.path ?? `/${live.liveId}`;
   React.useEffect(() => {
     let on = true;
     let made: string | null = null;
     void (async () => {
-      const headers = { authorization: `Bearer ${await getAccessToken()}` };
-      for (const what of [thumbAt ? 'thumb' : null, hasCover ? 'cover' : null]) {
-        if (!what) continue;
-        const r = await fetch(
-          `${API_URL}${LIVE_PATH}/${liveId}/${what}${what === 'thumb' ? `?v=${encodeURIComponent(thumbAt!)}` : ''}`,
-          { headers },
-        ).catch(() => null);
-        if (!r?.ok) continue;
-        const blob = await r.blob();
-        if (!on) return;
-        made = URL.createObjectURL(blob);
-        setUrl(made);
-        return;
+      const wanted = [
+        ...(thumbAt ? [`thumb?v=${encodeURIComponent(thumbAt)}`] : []),
+        ...(hasCover ? ['cover'] : []),
+      ];
+      if (wanted.length) {
+        const headers = { authorization: `Bearer ${await getAccessToken()}` };
+        for (const what of wanted) {
+          const r = await fetch(`${API_URL}${LIVE_PATH}${path}/${what}`, { headers }).catch(
+            () => null,
+          );
+          if (!r?.ok) continue;
+          const blob = await r.blob();
+          if (!on) return;
+          made = URL.createObjectURL(blob);
+          setUrl(made);
+          return;
+        }
       }
       if (on) setUrl(null);
     })();
@@ -108,7 +154,7 @@ export function useLivePicture(live: {
       on = false;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [liveId, thumbAt, hasCover, getAccessToken]);
+  }, [path, thumbAt, hasCover, getAccessToken]);
   return url;
 }
 
@@ -198,8 +244,12 @@ export function useLiveRoom(liveId: string): LiveRoom {
       for (const fn of reactors.current) fn(counts);
     } else if (e.what === 'you') {
       if (e.you.what === 'removed') setRemoved(true);
-      else
-        setLive((v) => (v ? { ...v, mutedUntil: (e.you satisfies LiveYouEvent).mutedUntil } : v));
+      else {
+        const you: LiveYouEvent = e.you;
+        setLive((v) =>
+          v ? { ...v, mutedUntil: you.mutedUntil, ...(you.me ? { me: you.me } : {}) } : v,
+        );
+      }
     }
   });
 
@@ -273,19 +323,4 @@ export function useSince(iso: string | null): number {
   return iso ? Math.max(0, (now - Date.parse(iso)) / 1000) : 0;
 }
 
-export async function shareLive(live: {
-  liveId: string;
-  title: string;
-}): Promise<'shared' | 'copied'> {
-  const url = window.location.origin + liveLinkPath(live.liveId);
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try {
-      await navigator.share({ url, title: live.title, text: `Live on SampConnect: ${live.title}` });
-      return 'shared';
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return 'shared';
-    }
-  }
-  await navigator.clipboard.writeText(url);
-  return 'copied';
-}
+export const liveLink = (id: string) => window.location.origin + liveLinkPath(id);

@@ -612,6 +612,7 @@ export class HttpSocketTransport implements Transport {
     s.on('live:reactions', (e) =>
       this.handlers?.onChange?.({ type: 'live', what: 'reactions', ...e }),
     );
+    s.on('live:lists', (e) => this.handlers?.onChange?.({ type: 'live', what: 'lists', ...e }));
     s.on('live:you', (you) =>
       this.handlers?.onChange?.({ type: 'live', what: 'you', liveId: you.liveId, you }),
     );

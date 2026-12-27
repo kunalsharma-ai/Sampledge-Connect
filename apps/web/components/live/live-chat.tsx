@@ -19,7 +19,7 @@ import {
 import { liveError, type LiveRoom } from '@/lib/live';
 
 export interface CommentActions {
-  /** Host only. */
+  /** The host, and moderators with that right. */
   pin?(c: LiveComment | null): void;
   mute?(c: LiveComment): void;
   remove?(c: LiveComment): void;
@@ -44,19 +44,19 @@ function CommentMenu({
   onClose: () => void;
 }) {
   const { toast } = useToast();
-  const isHost = !!room.live?.isHost;
+  const manages = !!room.live?.me.rights.includes('comments');
   const pinned = room.live?.pinned?.commentId === c.commentId;
   const mine = c.author.userId === me;
   const name = c.author.displayName;
   const items: [string, () => void, boolean?][] = [
     ['Reply', () => onReply(c)],
-    ...(isHost && actions.pin
+    ...(actions.pin
       ? ([[pinned ? 'Unpin' : 'Pin for everyone', () => actions.pin!(pinned ? null : c)]] as [
           string,
           () => void,
         ][])
       : []),
-    ...(mine || isHost
+    ...(mine || manages
       ? ([
           [
             'Delete',
@@ -68,11 +68,10 @@ function CommentMenu({
         ] as [string, () => void][])
       : []),
   ];
-  if (!mine && isHost)
-    items.push(
-      ['Stop their comments', () => actions.mute?.(c)],
-      ['Remove from broadcast', () => actions.remove?.(c)],
-    );
+  if (!mine && !c.isHost) {
+    if (actions.mute) items.push(['Stop their comments', () => actions.mute!(c)]);
+    if (actions.remove) items.push(['Remove from broadcast', () => actions.remove!(c)]);
+  }
   if (!mine) {
     items.push(['Report comment', () => actions.report(c)]);
     if (!c.isHost) items.push([`Block ${name}`, () => actions.block(c), true]);
@@ -143,7 +142,7 @@ export function LiveComments({
           <span className="min-w-0 flex-1 break-words">
             <b>{live.pinned.author.displayName}</b> {live.pinned.text}
           </span>
-          {live.isHost ? (
+          {actions.pin ? (
             <button
               type="button"
               aria-label="Unpin"
@@ -198,6 +197,11 @@ export function LiveComments({
                   {c.isHost ? (
                     <span className="rounded bg-[#E0245E] px-1 text-[10px] font-bold uppercase text-white">
                       Host
+                    </span>
+                  ) : null}
+                  {live.moderatorIds.includes(c.author.userId) ? (
+                    <span className="rounded bg-[#15803D] px-1 text-[10px] font-bold uppercase text-white">
+                      Moderator
                     </span>
                   ) : null}
                   <time dateTime={c.createdAt}>

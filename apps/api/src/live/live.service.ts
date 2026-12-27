@@ -1069,7 +1069,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     const { net } = await this.asHost(ctx, liveId);
     await this.finish(net, liveId, 'host');
     const done = await net.live_sessions.findOne({ _id: liveId });
-    return done ? this.toSummary(done) : null;
+    return done ? (await this.summaries(net, [done]))[0]! : null;
   }
 
   /**

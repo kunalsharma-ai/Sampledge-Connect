@@ -1,11 +1,13 @@
 'use client';
 import * as React from 'react';
-import { Flag, RotateCcw } from 'lucide-react';
+import { Download, Flag, RotateCcw, Star, X } from 'lucide-react';
 import {
   DEFAULT_LIVE_SETTINGS,
+  LIVE_ANALYTICS_DAYS,
   LIVE_QUALITIES,
   LIVE_VIDEO,
   LiveSettingsSchema,
+  formatBytes,
   liveAudienceLabel,
   liveCount,
   liveDuration,
@@ -28,6 +30,7 @@ import {
 } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { API_URL } from '@/lib/config';
 import { LiveMark } from '../live/live-ui';
 import { errorText, usePlatformChange } from './api';
 import { when } from './console';
@@ -39,6 +42,18 @@ const NUMBERS = [
   ['maxMinutes', 'Longest broadcast, in minutes', 'It ends by itself then', 5, 720],
   ['hostGraceSeconds', 'Wait for a lost host, in seconds', 'Then the broadcast ends', 15, 600],
   ['keepCommentsDays', 'Keep comments, in days', 'The numbers stay', 1, 365],
+  ['maxGuests', 'Guests on screen', '0 switches guests off', 0, 8],
+] as const;
+const RECORDING = [
+  ['maxRecordings', 'Recordings at the same time', 'Each takes about 2 CPU cores', 1, 20],
+  ['keepRecordingDays', 'Keep recordings, in days', 'Then they are erased', 1, 3650],
+  ['recordingStorageMb', 'Space for one person, in MB', 'Full: no new recording', 100, 1_000_000],
+] as const;
+const BADGES = [
+  ['risingBroadcasts', 'Rising Creator', 'Broadcasts in 30 days', 1, 1000],
+  ['topicBroadcasts', 'Education and Gaming Host', 'Broadcasts on that topic', 1, 1000],
+  ['communityFollowers', 'Community Host', 'Followers of their room', 1, 100_000],
+  ['topViewers', 'Top Broadcaster', 'Viewers in 30 days', 1, 1_000_000],
 ] as const;
 
 type Ask =
@@ -56,6 +71,8 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
   const [ask, setAsk] = React.useState<Ask>(null);
   const [reason, setReason] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [days, setDays] = React.useState(30);
+  const [star, setStar] = React.useState('');
 
   const call = React.useCallback(
     async (method: string, path = '', body?: unknown) =>
@@ -110,6 +127,37 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
     }
   };
   const m = view.last30Days;
+  const number = <K extends string>(
+    [k, label, hint, min, max]: readonly [K, string, string, number, number],
+    value: number,
+    change: (n: number) => void,
+  ) => (
+    <Field key={k} label={label} htmlFor={`live-${k}`} hint={`${hint}. ${min} to ${max}.`}>
+      <Input
+        id={`live-${k}`}
+        type="number"
+        min={min}
+        max={max}
+        value={Number.isNaN(value) ? '' : value}
+        onChange={(e) => change(e.target.valueAsNumber)}
+      />
+    </Field>
+  );
+  const download = async () => {
+    try {
+      const res = await fetch(`${API_URL}/v1/platform/live/report?days=${days}`, {
+        headers: { authorization: `Bearer ${await getAccessToken()}` },
+      });
+      if (!res.ok) throw new Error('The report couldn’t be made. Try again.');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await res.blob());
+      a.download = `vibelive-${days}-days.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (e) {
+      toast({ title: errorText(e), tone: 'danger' });
+    }
+  };
   return (
     <div className="space-y-5" data-testid="console-live">
       <header className="flex flex-wrap items-center gap-3">
@@ -143,6 +191,23 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
           </div>
         ))}
       </dl>
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          aria-label="Report for"
+          value={days}
+          onChange={(e) => setDays(Number(e.target.value))}
+          className="h-9 rounded-md border border-border bg-surface-sunken px-2.5 text-label text-text"
+        >
+          {LIVE_ANALYTICS_DAYS.map((d) => (
+            <option key={d} value={d}>
+              Last {d} days
+            </option>
+          ))}
+        </select>
+        <Button size="sm" variant="secondary" disabled={!online} onClick={() => void download()}>
+          <Download /> Download report (CSV)
+        </Button>
+      </div>
 
       <section className={CARD} aria-labelledby="live-now-h">
         <h3 id="live-now-h" className="mb-3 text-h3 text-text">
@@ -219,6 +284,9 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
           [
             ['enabled', 'Going live', 'Off: no new broadcasts. Ones on air continue.'],
             ['publicAllowed', 'Public broadcasts', 'Off: only to followers, groups and so on.'],
+            ['screenShare', 'Screen sharing', 'By hosts, and guests the host allows.'],
+            ['scheduling', 'Planned broadcasts', 'With registration and reminders.'],
+            ['rooms', 'Community rooms', 'Off: no new rooms. Weekly plans stop.'],
           ] as const
         ).map(([k, label, hint]) => (
           <div key={k} className="flex items-center gap-3">
@@ -230,18 +298,7 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
           </div>
         ))}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {NUMBERS.map(([k, label, hint, min, max]) => (
-            <Field key={k} label={label} htmlFor={`live-${k}`} hint={`${hint}. ${min} to ${max}.`}>
-              <Input
-                id={`live-${k}`}
-                type="number"
-                min={min}
-                max={max}
-                value={Number.isNaN(s[k]) ? '' : s[k]}
-                onChange={(e) => set({ [k]: e.target.valueAsNumber })}
-              />
-            </Field>
-          ))}
+          {NUMBERS.map((n) => number(n, s[n[0]], (v) => set({ [n[0]]: v })))}
           <Field label="Best quality" htmlFor="live-quality" hint="Higher costs more traffic">
             <select
               id="live-quality"
@@ -257,11 +314,49 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
             </select>
           </Field>
         </div>
+        <div className="space-y-4 rounded-xl border border-border p-4">
+          <div className="flex items-center gap-3">
+            <span className="flex-1 text-label text-text">
+              Recording
+              <span className="block text-meta font-normal text-text-muted">
+                Off by default. Hosts press Record, and everyone on screen has to agree.{' '}
+                {view.recordings.count} saved now, {formatBytes(view.recordings.bytes)}
+                {view.recordings.now ? `, ${view.recordings.now} running` : ''}.
+              </span>
+            </span>
+            {view.recorderReady ? (
+              <Badge tone="success">Recorder ready</Badge>
+            ) : (
+              <Badge tone="warning">No recorder on this server</Badge>
+            )}
+            <Switch
+              label="Recording"
+              checked={s.recording}
+              onChange={(recording) => set({ recording })}
+            />
+          </div>
+          {s.recording ? (
+            <div className="grid gap-4 sm:grid-cols-3">
+              {RECORDING.map((n) => number(n, s[n[0]], (v) => set({ [n[0]]: v })))}
+            </div>
+          ) : null}
+        </div>
+        <details className="rounded-xl border border-border p-4">
+          <summary className="cursor-pointer text-label text-text">
+            What a creator badge takes
+          </summary>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {BADGES.map((n) =>
+              number(n, s.badges[n[0]], (v) => set({ badges: { ...s.badges, [n[0]]: v } })),
+            )}
+          </div>
+        </details>
         {valid ? (
           <p className="rounded-xl bg-surface-raised p-3 text-label font-normal text-text-muted">
             If every place is taken: about <b className="text-text">{livePeakMbps(s)} Mbps</b> going
             out of the server and {liveCount(s.maxConcurrent * s.maxViewers)} viewers. Plan about 1
-            CPU core and 1 GB of memory for every 50 to 100 viewers. Broadcasts are not recorded.
+            CPU core and 1 GB of memory for every 50 to 100 viewers
+            {s.recording ? ', and 2 more cores for each recording' : ''}.
           </p>
         ) : (
           <p className="text-label text-danger">Check the numbers above.</p>
@@ -289,6 +384,68 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
             </span>
           ) : null}
         </div>
+      </section>
+
+      <section className={`${CARD} space-y-4`} aria-labelledby="live-star-h">
+        <div>
+          <h3 id="live-star-h" className="text-h3 text-text">
+            Featured creators
+          </h3>
+          <p className="text-meta text-text-muted">
+            They get the Featured Creator badge and stand first in Explore.
+          </p>
+        </div>
+        {view.featured.length ? (
+          <ul className="flex flex-wrap gap-2">
+            {view.featured.map((p) => (
+              <li
+                key={p.userId}
+                className="inline-flex items-center gap-2 rounded-full border border-border py-1 pe-1 ps-1.5"
+              >
+                <Avatar name={p.displayName} src={p.avatarUrl} size="xs" profile={false} />
+                <span className="text-label text-text">{p.displayName}</span>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-7"
+                  aria-label={`Stop featuring ${p.displayName}`}
+                  title="Stop featuring"
+                  disabled={!online || busy}
+                  onClick={() =>
+                    void run(
+                      () => call('PUT', '/featured', { handle: p.handle, featured: false }),
+                      `${p.displayName} is no longer featured`,
+                    )
+                  }
+                >
+                  <X />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(
+              () => call('PUT', '/featured', { handle: star, featured: true }),
+              'Featured',
+            ).then((ok) => ok && setStar(''));
+          }}
+        >
+          <Field label="Connect ID" htmlFor="live-star">
+            <Input
+              id="live-star"
+              value={star}
+              placeholder="@name"
+              onChange={(e) => setStar(e.target.value)}
+            />
+          </Field>
+          <Button type="submit" variant="secondary" disabled={!star.trim() || !online || busy}>
+            <Star /> Feature
+          </Button>
+        </form>
       </section>
 
       {view.suspended.length ? (

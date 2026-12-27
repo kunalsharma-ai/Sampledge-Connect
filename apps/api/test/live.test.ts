@@ -172,7 +172,9 @@ const make = (over: Partial<CreateLiveRequest> = {}): CreateLiveRequest => ({
 /** What the media server does when somebody uses their ticket, webhook included. */
 async function hook(event: string, room: string, p: { identity: string; sid: string } | null) {
   const body = JSON.stringify(
-    p ? { event, room: { name: room }, participant: p } : { event, egressInfo: sfu.egressInfo() },
+    p
+      ? { event, room: { name: room }, participant: p }
+      : { event, room: { name: sfu.egressInfo().room_name }, egressInfo: sfu.egressInfo() },
   );
   const auth = await new SignJWT({ sha256: createHash('sha256').update(body).digest('base64') })
     .setProtectedHeader({ alg: 'HS256' })

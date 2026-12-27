@@ -7,11 +7,15 @@ import {
   Track,
   VideoPreset,
   createLocalAudioTrack,
+  createLocalScreenTracks,
   createLocalVideoTrack,
   type LocalAudioTrack,
+  type LocalTrack,
   type LocalVideoTrack,
 } from 'livekit-client';
 import {
+  LIVE_GUEST_VIDEO,
+  LIVE_SCREEN_VIDEO,
   LIVE_THUMB_EVERY_MS,
   LIVE_THUMB_MAX_BYTES,
   LIVE_VIDEO,
@@ -25,17 +29,25 @@ import {
 } from '@sampledge/contracts';
 import { loadDevicePrefs, saveDevicePrefs } from './call-devices';
 import type { LiveApi } from './live';
+import { followTracks, type LiveTracks } from './live-tracks';
 
 /**
- * This browser's own broadcast (docs/vibelive.md → Hosting). It lives outside the screens, so
- * opening another section never ends it; the screens only show and steer it.
+ * This browser's own broadcast (docs/vibelive.md → Hosting), or its place on screen in somebody
+ * else's. It lives outside the screens, so opening another section never ends it; the screens
+ * only show and steer it.
  */
 export interface HostState {
-  /** `ready`: connected and sending, nobody sees it before `start`. */
-  phase: 'off' | 'preview' | 'connecting' | 'ready' | 'live' | 'ended';
+  /** `ready`: connected and sending, nobody sees it before `start`. `guest`: in another's. */
+  phase: 'off' | 'preview' | 'connecting' | 'ready' | 'live' | 'guest' | 'ended';
   liveId: string | null;
   video: LocalVideoTrack | null;
   audio: LocalAudioTrack | null;
+  /** Your own screen, while you share it. */
+  screen: LocalTrack | null;
+  /** The others on screen. */
+  tracks: LiveTracks;
+  /** The browser waits for a tap before it plays them. */
+  soundBlocked: boolean;
   camOn: boolean;
   micOn: boolean;
   blur: boolean;
@@ -52,6 +64,9 @@ const OFF: HostState = {
   liveId: null,
   video: null,
   audio: null,
+  screen: null,
+  tracks: {},
+  soundBlocked: false,
   camOn: true,
   micOn: true,
   blur: false,
@@ -73,6 +88,13 @@ const mediaError = (e: unknown, what: 'camera' | 'microphone'): string => {
 };
 const layer = (l: LiveVideoLayer, tall: boolean) =>
   new VideoPreset(tall ? l.short : l.long, tall ? l.long : l.short, l.maxBitrate, l.fps);
+
+/** Put out, or the broadcast is over: not a lost connection. */
+const OUT = [
+  DisconnectReason.PARTICIPANT_REMOVED,
+  DisconnectReason.ROOM_DELETED,
+  DisconnectReason.ROOM_CLOSED,
+];
 
 class LiveHost {
   private state = OFF;
@@ -108,6 +130,7 @@ class LiveHost {
     const same = this.quality === quality && this.orientation === orientation;
     this.quality = quality;
     this.orientation = orientation;
+    if (this.state.phase === 'guest') return;
     if (this.state.phase === 'off' || this.state.phase === 'ended') {
       this.set({ ...OFF, phase: 'preview' });
       await Promise.all([this.openCamera(), this.openMic()]);
@@ -280,6 +303,84 @@ class LiveHost {
     }
   }
 
+  // ─── on screen in somebody else's broadcast ───────────────────────────────
+
+  /** After the preview: takes the place the host offered and sends. */
+  async joinAsGuest(api: LiveApi, liveId: string, consent: boolean): Promise<void> {
+    const turn = ++this.turn;
+    this.api = api;
+    this.set({ phase: 'connecting' });
+    try {
+      const r = await api.req<LiveJoin>('POST', `/${liveId}/stage/join`, { consent });
+      if (turn !== this.turn) return;
+      this.set({ liveId, phase: 'guest' });
+      await this.connect(r, turn);
+    } catch (e) {
+      if (turn !== this.turn) return;
+      await this.drop();
+      this.set({ phase: 'preview', liveId: null });
+      throw e;
+    }
+  }
+  async leaveAsGuest(): Promise<void> {
+    const { liveId, phase } = this.state;
+    if (phase !== 'guest') return;
+    await this.close();
+    await this.api!.req('POST', `/${liveId}/stage/leave`).catch(() => undefined);
+  }
+  /** The host changed what you may use; the media server has cut the rest already. */
+  async allowed(may: { mic: boolean; cam: boolean; screen: boolean }) {
+    if (this.state.phase !== 'guest' || !this.room) return;
+    this.may = may;
+    if (!may.screen && this.state.screen) await this.stopScreen();
+    await this.publish(this.room);
+  }
+  private may = { mic: true, cam: true, screen: true };
+
+  // ─── sharing the screen ───────────────────────────────────────────────────
+
+  /** The browser asks what to share: a screen, a window or a tab. Again = something else. */
+  async shareScreen(): Promise<void> {
+    if (!this.room) return;
+    const tracks = await createLocalScreenTracks({
+      audio: true,
+      resolution: {
+        width: LIVE_SCREEN_VIDEO.long,
+        height: LIVE_SCREEN_VIDEO.short,
+        frameRate: LIVE_SCREEN_VIDEO.fps,
+      },
+      contentHint: 'detail',
+    });
+    const room = this.room;
+    if (!room) return tracks.forEach((t) => t.stop());
+    await this.stopScreen();
+    const video = tracks.find((t) => t.kind === Track.Kind.Video)!;
+    // "Stop sharing" in the browser's own bar.
+    video.once('ended', () => void this.stopScreen());
+    for (const t of tracks)
+      await room.localParticipant.publishTrack(t, {
+        source: t === video ? Track.Source.ScreenShare : Track.Source.ScreenShareAudio,
+        simulcast: false,
+        videoEncoding: {
+          maxBitrate: LIVE_SCREEN_VIDEO.maxBitrate,
+          maxFramerate: LIVE_SCREEN_VIDEO.fps,
+        },
+      });
+    this.set({ screen: video });
+  }
+  async stopScreen(): Promise<void> {
+    const lp = this.room?.localParticipant;
+    this.state.screen?.stop();
+    this.set({ screen: null });
+    for (const s of [Track.Source.ScreenShare, Track.Source.ScreenShareAudio]) {
+      const t = lp?.getTrackPublication(s)?.track;
+      if (t) await lp!.unpublishTrack(t, true).catch(() => undefined);
+    }
+  }
+  startSound() {
+    void this.room?.startAudio();
+  }
+
   private async connect(r: LiveJoin, turn: number) {
     const room = new Room({
       dynacast: true,
@@ -287,17 +388,30 @@ class LiveHost {
       disconnectOnPageLeave: false,
       stopLocalTrackOnUnpublish: false,
     });
+    // Pictures can arrive before connecting is done.
+    let seen: LiveTracks = {};
+    followTracks(room, (tracks) => {
+      seen = tracks;
+      if (this.room === room) this.set({ tracks });
+    });
+    room.on(RoomEvent.AudioPlaybackStatusChanged, () =>
+      this.set({ soundBlocked: !room.canPlaybackAudio }),
+    );
     room.on(RoomEvent.Reconnecting, () => this.set({ link: 'reconnecting' }));
     room.on(RoomEvent.Reconnected, () => this.set({ link: 'ok' }));
     room.on(RoomEvent.Disconnected, (why) => {
       if (this.room !== room) return;
       this.room = null;
       if (why === DisconnectReason.DUPLICATE_IDENTITY) this.set({ link: 'elsewhere' });
-      else if (this.state.phase === 'live' && !this.ending) void this.comeBack(turn);
+      else if (this.state.phase === 'guest' && OUT.includes(why!)) void this.close();
+      else if (['live', 'guest'].includes(this.state.phase) && !this.ending)
+        void this.comeBack(turn);
     });
-    await room.connect(r.join.url, r.join.token, { autoSubscribe: false });
+    await room.connect(r.join.url, r.join.token, { autoSubscribe: true });
     if (turn !== this.turn) return void room.disconnect(false);
     this.room = room;
+    this.may = { mic: true, cam: true, screen: true };
+    this.set({ tracks: seen, soundBlocked: !room.canPlaybackAudio });
     window.addEventListener('pagehide', this.leave);
     await this.publish(room);
     this.set({ link: 'ok' });
@@ -309,9 +423,9 @@ class LiveHost {
   private async publish(room: Room) {
     const { video, audio } = this.state;
     const lp = room.localParticipant;
-    const v = LIVE_VIDEO[this.quality];
+    const v = this.state.phase === 'guest' ? LIVE_GUEST_VIDEO : LIVE_VIDEO[this.quality];
     const tall = this.orientation === 'portrait';
-    if (video && !lp.getTrackPublication(Track.Source.Camera))
+    if (video && this.may.cam && !lp.getTrackPublication(Track.Source.Camera))
       await lp.publishTrack(video, {
         source: Track.Source.Camera,
         simulcast: true,
@@ -319,7 +433,7 @@ class LiveHost {
         videoSimulcastLayers: v.lower.map((l) => layer(l, tall)),
         degradationPreference: 'balanced',
       });
-    if (audio && !lp.getTrackPublication(Track.Source.Microphone))
+    if (audio && this.may.mic && !lp.getTrackPublication(Track.Source.Microphone))
       await lp.publishTrack(audio, { source: Track.Source.Microphone, dtx: true, red: true });
   }
 
@@ -329,9 +443,14 @@ class LiveHost {
     for (let wait = 1_000; turn === this.turn; wait = Math.min(wait * 2, 10_000)) {
       try {
         const id = this.state.liveId!;
-        return await this.connect(await this.api!.req<LiveJoin>('POST', `/${id}/join`), turn);
+        const guest = this.state.phase === 'guest';
+        const path = guest ? `/${id}/stage/join` : `/${id}/join`;
+        return await this.connect(await this.api!.req<LiveJoin>('POST', path, {}), turn);
       } catch (e) {
-        if ((e as { status?: number }).status === 409) return this.over();
+        const { status } = e as { status?: number };
+        // The place on screen is gone; the broadcast itself goes on.
+        if (this.state.phase === 'guest' && status && status < 500) return this.close();
+        if (status === 409) return this.over();
         await new Promise((r) => setTimeout(r, wait));
       }
     }
@@ -374,6 +493,7 @@ class LiveHost {
     await this.drop();
     this.state.video?.stop();
     this.state.audio?.stop();
+    this.state.screen?.stop();
     this.set({ ...OFF, phase: summary ? 'ended' : 'off', summary });
   }
   private async drop() {

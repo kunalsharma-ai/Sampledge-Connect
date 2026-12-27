@@ -30,6 +30,8 @@ export const CATEGORY_LOOK: Record<LiveCategory, string> = {
   gaming: 'from-[#4527A0] to-[#00ACC1]',
   events: 'from-[#B23A00] to-[#F9A825]',
   discussion: 'from-[#2E5E3E] to-[#7CB342]',
+  interview: 'from-[#8E3B46] to-[#E07A5F]',
+  webinar: 'from-[#1A237E] to-[#5C6BC0]',
 };
 export const AUDIENCE_ICON: Record<LiveAudience, LucideIcon> = {
   public: Globe,
