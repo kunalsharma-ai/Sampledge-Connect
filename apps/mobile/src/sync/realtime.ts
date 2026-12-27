@@ -196,6 +196,8 @@ export class RealtimeClient {
     private readonly url: string,
     private readonly store: LocalStore,
     private readonly getToken: () => Promise<string | undefined>,
+    /** Any news from the server, before it is handled. */
+    private readonly onNews: () => void = () => undefined,
   ) {}
 
   get state(): SocketState {
@@ -245,6 +247,7 @@ export class RealtimeClient {
       this.startRenewing();
       this.events.emit('needsSync', undefined);
     };
+    socket.onAny(() => this.onNews());
     socket.on('connect', () => {
       if (readyTimer) clearTimeout(readyTimer);
       readyTimer = setTimeout(ready, SOCKET_READY_TIMEOUT_MS);

@@ -41,6 +41,10 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let running: Promise<void> | null = null;
 let linkChecked = false;
 let users = 0;
+/** When the last read finished, and how long another screen may use it. */
+let readAt = 0;
+let readFor = '';
+const FRESH_MS = 15_000;
 
 function publish(next: Snapshot) {
   snapshot = next;
@@ -128,6 +132,7 @@ export function refreshOtherAccount(sessions: SessionManager): Promise<void> {
     }
   })().finally(() => {
     running = null;
+    readAt = Date.now();
   });
   return running;
 }
@@ -138,8 +143,18 @@ export function useOtherAccount(sessions: SessionManager, space: Space): Snapsho
   useEffect(() => {
     listeners.add(setS);
     users++;
-    void refreshOtherAccount(sessions);
-    if (!timer) timer = setInterval(() => void refreshOtherAccount(sessions), 30_000);
+    // Several screens show it: one that opens right after another uses the same copy.
+    // Never across an account swap or another person signing in.
+    const who = `${sessions.primary?.user.userId ?? ''}|${space}`;
+    if (readFor.split('|')[0] !== who.split('|')[0])
+      publish({ other: null, colleagues: new Map(), connected: new Set() });
+    if (who !== readFor || Date.now() - readAt > FRESH_MS) void refreshOtherAccount(sessions);
+    readFor = who;
+    if (!timer)
+      timer = setInterval(() => {
+        // Nothing to keep current while the app is in the background; coming back refreshes.
+        if (AppState.currentState !== 'background') void refreshOtherAccount(sessions);
+      }, 30_000);
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') void refreshOtherAccount(sessions);
     });

@@ -2,7 +2,7 @@
 
 Done: five fixed tabs (Home, Connect, Create, Notifications, My Space); Connect hub with search,
 categories and shortcuts; the jumps to My Space or Home fixed at their causes; crowded headers use a
-menu; controls that ran off small screens fixed; shorter launch animation. Docs: navigation.md →
+menu; controls that ran off small screens fixed; shorter launch animation; repeated requests removed (opening the app 118 to 84). Docs: navigation.md →
 Phone, mobile-parity.md (feature checklist and next stages).
 Tests: mobile lib/tabs, lib/connectHub, lib/pushOpen, state/menuSide; contracts menu-order.
 Decisions: the side switch moved inside Connect and never navigates; Projects has no tile until the

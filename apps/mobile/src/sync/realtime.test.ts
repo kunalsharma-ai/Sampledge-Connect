@@ -9,6 +9,7 @@ class FakeSocket {
   active = false;
   tries = 0;
   io = { on: () => undefined };
+  onAny() {}
   private handlers = new Map<string, Handler>();
   on(e: string, h: Handler) {
     this.handlers.set(e, h);

@@ -70,6 +70,24 @@ screen at 320, 390 and 430 px. Flow = also used step by step there. Device = on 
 | Admin: members, audit, branding, integrations          | By permission | Preview | Owner and super admins; the server checks too          |
 | Business inbox, CRM, campaigns, broadcasts, automation | By permission |         | Shown to people given them                             |
 
+## Speed
+
+Measured 2026-12-27 in the web preview, light test account, before and after:
+
+| Step                        | Requests before | After | Limit |
+| --------------------------- | --------------- | ----- | ----- |
+| Open the app, first seconds | 118             | 84    | 85    |
+| Open Connect                | 14              | 0     | 0     |
+| Open Messages               | 9               | 8     | 8     |
+| Open a chat                 | 11              | 5     | 6     |
+| Open Notifications          | 5               | 0     | 0     |
+
+- Your plan and Business seat are read once per account and shared (`lib/sharedLoad.ts`), not once
+  per button. Use it for anything many components read.
+- The same read asked twice at one moment is one request (`HttpTransport`), unless the server sent
+  news in between.
+- The other account's chats are re-read at most every 15 seconds, and not in the background.
+
 ## Stages
 
 1. Navigation, jumps, off-screen controls (this one).
