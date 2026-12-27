@@ -3,21 +3,22 @@ import { DeviceInfoSchema } from './auth.js';
 import { ServerIdSchema } from './ids.js';
 
 /**
- * Partner provisioning (docs/sampforce-partner.md, docs/sampcrew-partner.md, docs/sampbidx-partner.md). A partner
- * product (SampForce, SampCrew, SampBidx) creates SampConnect organizations and people for its own customers, so
+ * Partner provisioning (docs/sampforce-partner.md, docs/sampcrew-partner.md, docs/sampbidx-partner.md,
+ * docs/company-chat.md). A partner product (SampForce, SampCrew, SampBidx, SampTrek) creates SampConnect organizations and people for its own customers, so
  * nobody registers twice. The partner key is made in the SampConnect Console and can only manage
  * organizations that partner created (or that a Console operator linked to it). It never reads
  * messages, files or calls.
  */
 
 export const PARTNER_KEY_PREFIX = 'pk_';
-/** The Sampledge products that can be partners. Each talks through its own module (`sampforce`, `sampcrew`, `sampbidx`). */
-export const PARTNER_PRODUCTS = ['sampforce', 'sampcrew', 'sampbidx'] as const;
+/** The Sampledge products that can be partners. Each talks through its own module (its id here). */
+export const PARTNER_PRODUCTS = ['sampforce', 'sampcrew', 'sampbidx', 'samptrek'] as const;
 export type PartnerProduct = (typeof PARTNER_PRODUCTS)[number];
 export const PARTNER_PRODUCT_NAMES: Record<PartnerProduct, string> = {
   sampforce: 'SampForce',
   sampcrew: 'SampCrew',
   sampbidx: 'SampBidx',
+  samptrek: 'SampTrek',
 };
 /** People per bulk call. */
 export const PARTNER_PEOPLE_BATCH = 100;
@@ -93,7 +94,40 @@ export interface PartnerOrgLinkView {
   origin: 'created' | 'adopted';
   people: number;
   createdAt: string;
+  /** Other Samp apps of the same company in this organization (docs/company-chat.md). */
+  alsoIn: PartnerProduct[];
 }
+
+/* ---------- One chat per company (docs/company-chat.md) ---------- */
+
+/**
+ * A new client of one Samp app that may be a company another app already has here. Nothing is made for it until a
+ * Console Admin says whether it is the same company.
+ */
+export interface CompanyMatchView {
+  requestId: string;
+  product: PartnerProduct;
+  name: string;
+  ownerEmail: string;
+  createdAt: string;
+  candidates: {
+    tenantId: string;
+    name: string;
+    slug: string;
+    ownerEmail: string | null;
+    people: number;
+    products: PartnerProduct[];
+  }[];
+}
+
+/** `join`: the same company, one organization for both apps. `separate`: another company, its own organization. */
+export const CompanyMatchDecisionSchema = z.discriminatedUnion('decision', [
+  z.object({ decision: z.literal('join'), tenantId: ServerIdSchema }),
+  z.object({ decision: z.literal('separate') }),
+]);
+export type CompanyMatchDecision = z.input<typeof CompanyMatchDecisionSchema>;
+/** `details.reason` of the 409 a partner gets while a company waits for that decision. */
+export const COMPANY_MATCH_REASON = 'company_confirmation';
 
 /* ---------- Workplace mode (docs/sampcrew-partner.md → Workplace mode) ---------- */
 
@@ -435,13 +469,14 @@ export interface SupportMessageResult {
 }
 
 /**
- * GET /v1/me/partner-circle: the people in your organization that your partner app (SampForce or SampCrew) linked
- * (docs/sampforce-partner.md → Inside SampForce). Shown inside it, SampConnect notifies only for them; opened on its
- * own, for everyone.
+ * GET /v1/me/partner-circle: the people of your company that any of its Samp apps linked (docs/company-chat.md).
+ * Shown inside one of them, SampConnect notifies only for these people; opened on its own, for everyone.
  */
 export interface PartnerCircle {
   /** Whether you yourself are linked by a partner app here (false: there is no circle for you). */
   linked: boolean;
-  /** SampConnect user ids of the same partner's other active people in your organization. */
+  /** SampConnect user ids of the other active people. */
   userIds: string[];
+  /** Which Samp apps each person uses, you included. Empty while the company uses only one. */
+  apps: Record<string, PartnerProduct[]>;
 }

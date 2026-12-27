@@ -42,7 +42,7 @@ Keys made before 2026-12-23 have no `product` and stay SampForce keys.
   the organization changes. The partner's next `PUT /v1/partner/orgs/{org}` with
   `issueModuleKey: true` gets its launch key, and its people calls link to the accounts that
   already have that email in the organization (`linked`), never a second account. An organization
-  can belong to one partner only.
+  can be linked to several Samp apps, once each ([company-chat.md](company-chat.md)).
 
 - **Incoming calls inside the partner page**: besides `{ type: 'sampconnect:unread', count }`, the
   embedded app now posts `{ type: 'sampconnect:call', ringing: true, callId, caller, media }` when a

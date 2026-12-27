@@ -15,9 +15,11 @@ import {
   messageSendTarget,
   orgRoleOf,
   parsePlanExpiryRules,
+  PARTNER_PRODUCT_NAMES,
   planExpiryOf,
   tenantCan,
   type MyPlanExpiry,
+  type PartnerProduct,
   type PlanExpiryConsoleView,
   type PlanExpiryEventKind,
   type PlanExpiryOrgRow,
@@ -26,7 +28,7 @@ import {
   type PlanExpiryState,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
-import { madeBySampbidx } from '../partner/made-by-sampbidx.js';
+import { longestPlan, partnerLinks } from '../partner/partner-links.js';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
@@ -254,9 +256,7 @@ export class PlanExpiryService {
       renewIn:
         k.input.source !== 'partner'
           ? 'sampconnect'
-          : (await madeBySampbidx(this.db.raw, ctx.tenantId))
-            ? 'sampbidx'
-            : 'sampforce',
+          : await this.renewIn(ctx.tenantId, k.tenant.partnerPlan?.product),
     };
   }
 
@@ -626,7 +626,7 @@ export class PlanExpiryService {
     const { endsAt } = parse(PlanExpiryRenewSchema, body);
     if (Date.parse(endsAt) <= Date.now())
       throw new AppError('VALIDATION_FAILED', 'Pick an end date in the future.');
-    const partner = (await madeBySampbidx(this.db.raw, tenantId)) ? 'SampBidx' : 'SampForce';
+    const partner = PARTNER_PRODUCT_NAMES[await this.renewIn(tenantId, t.partnerPlan?.product)];
     if (t.partnerPlan)
       throw new AppError(
         'CONFLICT',
@@ -684,6 +684,39 @@ export class PlanExpiryService {
 
   // ─── SampForce ─────────────────────────────────────────────────────────────
 
+  /** Where the plan that rules now is renewed. */
+  private async renewIn(tenantId: string, product?: PartnerProduct) {
+    const p = product ?? (await partnerLinks(this.db.raw, tenantId))[0]?.product;
+    return p === 'sampbidx' || p === 'samptrek' ? p : 'sampforce';
+  }
+
+  /** Of the plans of all the company's apps the longest rules: the chat locks only when every one has ended. */
+  async refreshPartnerPlan(tenantId: string) {
+    const t = await this.db.tenants.findOne({ _id: tenantId });
+    if (!t) return;
+    const links = await partnerLinks(this.db.raw, tenantId);
+    const plans = { ...t.partnerPlans };
+    // Dates sent before several apps could share an organization belong to its first app.
+    if (t.partnerPlan && !t.partnerPlan.product && links[0] && !plans[links[0].partnerId])
+      plans[links[0].partnerId] = t.partnerPlan;
+    const known = links
+      .filter((l) => plans[l.partnerId])
+      .map((l) => ({ ...plans[l.partnerId]!, product: l.product, off: l.status === 'suspended' }));
+    const live = known.filter((x) => !x.off);
+    const best = longestPlan(live.length ? live : known);
+    if (best) {
+      const { off: _off, ...partnerPlan } = best;
+      await this.db.tenants.updateOne(
+        { _id: tenantId },
+        {
+          $set: { partnerPlan, partnerPlans: plans },
+        },
+      );
+    }
+    this.forget(tenantId);
+    await this.sweep(new Date(), tenantId);
+  }
+
   /** `PUT /v1/partner/orgs/{id}/plan`: SampForce's plan dates now rule this organization's expiry. */
   async setPartnerPlan(partnerId: string, externalOrgIdRaw: string, body: unknown) {
     const externalOrgId = String(externalOrgIdRaw ?? '').trim();
@@ -697,7 +730,7 @@ export class PlanExpiryService {
       { _id: link.tenantId },
       {
         $set: {
-          partnerPlan: {
+          [`partnerPlans.${partnerId}`]: {
             planName: req.planName,
             endsAt: req.endsAt ? new Date(req.endsAt) : null,
             graceEndsAt: req.graceEndsAt ? new Date(req.graceEndsAt) : null,
@@ -709,8 +742,7 @@ export class PlanExpiryService {
         },
       },
     );
-    this.forget(link.tenantId);
-    await this.sweep(new Date(), link.tenantId);
+    await this.refreshPartnerPlan(link.tenantId);
     const state = (await this.stateOf(link.tenantId))!;
     return {
       tenantId: link.tenantId,

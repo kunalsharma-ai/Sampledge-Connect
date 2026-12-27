@@ -1,5 +1,6 @@
 'use client';
 import { AvatarNameBadge } from '@/components/avatar/status';
+import { CompanyAppBadges } from '@/components/company-app-badges';
 import * as React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -644,6 +645,7 @@ function MembersTab({
                     {id === me ? 'You' : <PersonLink userId={id} name={nameOf(id, directory)} />}
                   </span>
                   <AvatarNameBadge userId={id} />
+                  <CompanyAppBadges userId={id} />
                 </span>
                 <span className="block truncate text-meta text-text-subtle">
                   {u?.userStatus?.text ?? u?.title ?? ''}

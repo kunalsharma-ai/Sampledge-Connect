@@ -33,7 +33,10 @@ The partner product reuses the existing module `sampbidx` (`modules-catalog.ts`:
 organization that issued its own SampBidx key under Integrations keeps it, and nothing in it changes: the partner only
 reaches organizations it made, or that a Console operator links to it.
 
-That module links people without being a partner. So `GET /v1/me/partner-circle` counts `sampbidx` links first only in an
-organization SampBidx itself made; everywhere else a SampForce or SampCrew link still decides, as before.
+That module links people without being a partner. So `GET /v1/me/partner-circle` counts the apps an organization is linked
+to as a partner; a module connected by hand does not widen it.
+
+A client that already uses SampConnect through another Samp app shares one organization with it:
+[company-chat.md](company-chat.md).
 
 Tested in `apps/api/test/sampbidx-partner.test.ts`.

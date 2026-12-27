@@ -1,8 +1,13 @@
 'use client';
 import * as React from 'react';
-import type { PartnerCircle } from '@sampledge/contracts';
+import {
+  PARTNER_PRODUCT_NAMES,
+  type PartnerCircle,
+  type PartnerProduct,
+} from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
+import { setCompanyApps } from './company-apps';
 import { pinnedSection } from './section-url';
 
 /**
@@ -43,8 +48,8 @@ export function embedded(): boolean {
 
 /*
  * Inside SampForce (docs/sampforce-partner.md → Inside SampForce), SampConnect notifies only for the person's SampForce
- * circle: the other SampForce people of their organization, as SampConnect's server lists them
- * (GET /v1/me/partner-circle). Messages, calls and alerts from anyone else (friends, Network, other organizations) stay
+ * circle: the other people of their organization who use one of its Samp apps, as SampConnect's server lists them
+ * (GET /v1/me/partner-circle; docs/company-chat.md). Messages, calls and alerts from anyone else (friends, Network, other organizations) stay
  * silent there and do not count on SampForce's icon; the chats themselves stay open to everyone in the panel. Opened on
  * its own, SampConnect notifies for everyone as usual.
  */
@@ -58,14 +63,16 @@ export function setEmbedCircle(ids: readonly string[] | null) {
 
 /**
  * Loads the circle from SampConnect's server when shown inside SampForce (again every five minutes, as people join or
- * leave), and returns it; null until loaded and outside SampForce.
+ * leave), and returns it; null until loaded and outside SampForce. The same answer says which Samp apps each colleague
+ * uses, which is shown next to their name everywhere (lib/company-apps.ts).
  */
 export function useEmbedCircle(): readonly string[] | null {
   const { session, getAccessToken } = useAuth();
   const [ids, setIds] = React.useState<readonly string[] | null>(null);
   const userId = session?.user.userId ?? null;
   React.useEffect(() => {
-    if (!embedParent() || !userId) return;
+    if (!userId) return;
+    const inside = !!embedParent();
     let stop = false;
     const load = async () => {
       try {
@@ -73,6 +80,8 @@ export function useEmbedCircle(): readonly string[] | null {
           token: await getAccessToken(),
         });
         if (stop) return;
+        setCompanyApps(c.apps, userId);
+        if (!inside) return;
         setEmbedCircle(c.userIds);
         setIds(c.userIds);
       } catch {
@@ -84,6 +93,7 @@ export function useEmbedCircle(): readonly string[] | null {
     return () => {
       stop = true;
       clearInterval(id);
+      setCompanyApps({}, null);
     };
   }, [userId, getAccessToken]);
   return ids;
@@ -119,13 +129,15 @@ export function onEmbedOpen(fn: (target: Record<string, unknown>) => void): () =
 
 /**
  * Hands a circle notification to SampForce while its panel is closed: SampForce shows it as its own card and opens
- * the panel on it when clicked. Only the title, the text the person's preview settings allow, and an id travel.
+ * the panel on it when clicked. Only the title, the text the person's preview settings allow, and an id travel. For
+ * a colleague who works in another Samp app the title names that app.
  */
 export function embedNotify(n: {
   id: string;
   title: string;
   body: string;
   kind: 'message' | 'call';
+  app?: PartnerProduct | null;
   target: Record<string, unknown>;
 }) {
   const origin = embedParent();
@@ -133,8 +145,9 @@ export function embedNotify(n: {
   if (!origin || pinnedSection()) return;
   targets.set(n.id, n.target);
   if (targets.size > 100) targets.delete(targets.keys().next().value!);
+  const title = n.app ? `${n.title} · ${PARTNER_PRODUCT_NAMES[n.app]}` : n.title;
   window.parent.postMessage(
-    { type: 'sampconnect:notify', id: n.id, title: n.title, body: n.body, kind: n.kind },
+    { type: 'sampconnect:notify', id: n.id, title, body: n.body, kind: n.kind },
     origin,
   );
 }

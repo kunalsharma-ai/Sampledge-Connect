@@ -1,9 +1,11 @@
 'use client';
 import * as React from 'react';
-import { Building2, Copy, KeyRound, Link2 } from 'lucide-react';
+import { Building2, Copy, KeyRound, Link2, Users } from 'lucide-react';
 import {
   PARTNER_PRODUCT_NAMES,
   PARTNER_PRODUCTS,
+  type CompanyMatchDecision,
+  type CompanyMatchView,
   type PartnerCredentials,
   type PartnerOrgLinkView,
   type PartnerProduct,
@@ -26,16 +28,18 @@ const PASTE_AT: Record<PartnerProduct, string> = {
   sampforce: 'SampForce: Console → Providers → SampConnect',
   sampcrew: 'SampCrew: Console Admin → Integrations → SampConnect',
   sampbidx: 'SampBidx: Console → Feature & Integration Permissions → SampConnect',
+  samptrek: 'SampTrek: Console → Integrations → SampConnect',
 };
 const EXAMPLE: Record<PartnerProduct, string> = {
   sampforce: 'https://sampforce.yourcompany.com',
   sampcrew: 'https://sampcrew.yourcompany.com',
   sampbidx: 'https://sampbidx.yourcompany.com',
+  samptrek: 'https://samptrek.yourcompany.com',
 };
 
 /**
- * Partner links (docs/sampforce-partner.md, docs/sampcrew-partner.md, docs/sampbidx-partner.md): one key per
- * Sampledge product (SampForce, SampCrew, SampBidx) that creates its customers' organizations and people, and the
+ * Partner links (docs/sampforce-partner.md, docs/sampcrew-partner.md, docs/sampbidx-partner.md,
+ * docs/samptrek-partner.md): one key per Sampledge product (SampForce, SampCrew, SampBidx, SampTrek) that creates its customers' organizations and people, and the
  * product's addresses allowed to show SampConnect inside their pages. Keys are shown once. This
  * page never shows anyone's messages.
  */
@@ -65,6 +69,7 @@ export function PartnersTab({ online }: { online: boolean }) {
   if (!rows) return <p className="text-meta text-text-muted">Loading…</p>;
   return (
     <div className="flex max-w-3xl flex-col gap-8">
+      <CompanyMatches online={online} req={req} onDecided={load} />
       {PARTNER_PRODUCTS.map((product) => (
         <PartnerSection
           key={product}
@@ -80,6 +85,156 @@ export function PartnersTab({ online }: { online: boolean }) {
 }
 
 type Req = <T>(method: string, path: string, body?: unknown) => Promise<T>;
+
+/**
+ * "Is this the same company?" (docs/company-chat.md): a new client of one Samp app that another app may already have
+ * here waits until this is answered once. Together means one organization: their people can chat with each other.
+ */
+function CompanyMatches({
+  online,
+  req,
+  onDecided,
+}: {
+  online: boolean;
+  req: Req;
+  onDecided: () => void;
+}) {
+  const { toast } = useToast();
+  const [rows, setRows] = React.useState<CompanyMatchView[]>([]);
+  const [error, setError] = React.useState<string | null>(null);
+  const [joining, setJoining] = React.useState<{ requestId: string; tenantId: string } | null>(
+    null,
+  );
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    req<CompanyMatchView[]>('GET', '/v1/platform/partners/company-matches').then(setRows, (e) =>
+      setError(errorText(e)),
+    );
+  }, [req]);
+  const decide = async (requestId: string, body: CompanyMatchDecision, done: string) => {
+    setBusy(true);
+    try {
+      setRows(
+        await req<CompanyMatchView[]>(
+          'POST',
+          `/v1/platform/partners/company-matches/${requestId}`,
+          body,
+        ),
+      );
+      setJoining(null);
+      toast({ title: done });
+      onDecided();
+    } catch (e) {
+      toast({ title: errorText(e), tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (error)
+    return (
+      <p role="alert" className="text-sm text-danger">
+        Could not load the companies that wait for you: {error}
+      </p>
+    );
+  if (!rows.length) return null;
+  return (
+    <section className="flex flex-col gap-4" aria-labelledby="company-matches">
+      <div>
+        <h2 id="company-matches" className="flex items-center gap-2 text-lg font-semibold">
+          <Users className="size-5" aria-hidden /> Same company?
+        </h2>
+        <p className="text-meta text-text-muted">
+          A company that uses several Samp apps shares one organization here, so its people can chat
+          with each other whichever app they work in. Answer once for each company below. Its chat
+          starts by itself after that.
+        </p>
+      </div>
+      {rows.map((r) => {
+        const app = PARTNER_PRODUCT_NAMES[r.product];
+        return (
+          <Card key={r.requestId} className="flex flex-col gap-3 p-4" data-testid="company-match">
+            <p>
+              <span className="font-semibold">{r.name}</span> is new from {app}
+              <span className="text-text-muted"> (owner {r.ownerEmail})</span>
+            </p>
+            {r.candidates.map((c) => {
+              const also = c.products.map((p) => PARTNER_PRODUCT_NAMES[p]).join(' and ');
+              const asking = joining?.requestId === r.requestId && joining.tenantId === c.tenantId;
+              return (
+                <div
+                  key={c.tenantId}
+                  className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm"
+                >
+                  <p>
+                    <span className="font-medium">{c.name}</span>, already here from {also}
+                    <span className="text-text-muted">
+                      {' '}
+                      ({c.people} {c.people === 1 ? 'person' : 'people'}
+                      {c.ownerEmail ? `, owner ${c.ownerEmail}` : ''})
+                    </span>
+                  </p>
+                  {asking ? (
+                    <div className="flex flex-col gap-2" role="group" aria-label="Confirm">
+                      <p>
+                        Everyone from {r.name} in {app} joins {c.name} and can see and message its
+                        people. This cannot be undone here.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          disabled={!online || busy}
+                          onClick={() =>
+                            void decide(
+                              r.requestId,
+                              { decision: 'join', tenantId: c.tenantId },
+                              `${r.name} now shares one chat in ${also} and ${app}.`,
+                            )
+                          }
+                        >
+                          Yes, put them together
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => setJoining(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <Button
+                        disabled={!online || busy}
+                        onClick={() => setJoining({ requestId: r.requestId, tenantId: c.tenantId })}
+                      >
+                        Same company
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <div>
+              <Button
+                variant="secondary"
+                disabled={!online || busy}
+                onClick={() =>
+                  void decide(
+                    r.requestId,
+                    { decision: 'separate' },
+                    `${r.name} gets its own organization.`,
+                  )
+                }
+              >
+                {r.candidates.length > 1 ? 'None of these' : 'A different company'}
+              </Button>
+            </div>
+          </Card>
+        );
+      })}
+    </section>
+  );
+}
 
 function PartnerSection({
   product,
@@ -315,6 +470,7 @@ function PartnerOrgs({
               <th className="py-1 font-normal">{name} id</th>
               <th className="py-1 font-normal">People</th>
               <th className="py-1 font-normal">How</th>
+              <th className="py-1 font-normal">Also in</th>
             </tr>
           </thead>
           <tbody>
@@ -328,6 +484,9 @@ function PartnerOrgs({
                 <td className="py-1">{o.people}</td>
                 <td className="py-1">
                   {o.origin === 'adopted' ? 'Linked here' : `Made by ${name}`}
+                </td>
+                <td className="py-1">
+                  {o.alsoIn.map((p) => PARTNER_PRODUCT_NAMES[p]).join(', ') || '–'}
                 </td>
               </tr>
             ))}
