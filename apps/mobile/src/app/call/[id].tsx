@@ -139,7 +139,7 @@ export default function CallScreen() {
   const close = useCallback(() => {
     if (engine.calls.state.current?.call.callId === id) return;
     if (router.canGoBack()) router.back();
-    else router.replace('/');
+    else router.replace('/messages');
   }, [engine, id]);
   useEffect(() => {
     if (!call && navigation.isFocused()) close();

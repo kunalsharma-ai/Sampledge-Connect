@@ -26,6 +26,7 @@ import { OnlineAlertBanner } from '../components/team/OnlineAlertBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
 import { PendingAccountOpen } from '../lib/accountSwitch';
+import { AccountSwapCover } from '../components/AccountSwapCover';
 import { AppSwitchedOff } from '../components/AppSwitchedOff';
 import { TwoStepGate } from '../components/TwoStepGate';
 import { SeasonLayer } from '../components/SeasonLayer';
@@ -431,6 +432,7 @@ function RootStack() {
             <AppSwitchedOff />
           </>
         ) : null}
+        <AccountSwapCover />
         <BootSplash />
       </AppLockProvider>
     </PresenceReporter>

@@ -261,7 +261,11 @@ function BrandingScreen() {
                     autoCapitalize="characters"
                     maxLength={7}
                     accessibilityLabel={label}
-                    style={[input, { flex: 1 }, !HEX.test(d[key]) && { borderColor: c.danger }]}
+                    style={[
+                      input,
+                      { flex: 1, minWidth: 0 },
+                      !HEX.test(d[key]) && { borderColor: c.danger },
+                    ]}
                   />
                 </View>
               </View>

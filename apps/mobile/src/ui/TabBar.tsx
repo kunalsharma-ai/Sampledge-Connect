@@ -3,6 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { BRAND_GRADIENTS } from '@sampledge/design-tokens';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
@@ -30,54 +31,36 @@ import { ZoneFill, ZoneScope } from './zone';
 import { PersonAvatar } from '../components/Avatar';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import { useProfile } from '../state/hooks';
-import { useMenuSide } from '../state/menuSide';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
 /**
- * The five destinations of each side (docs/navigation.md → "Work and Social"). Work is about
- * talking and getting work done (Messages first, Calls next to it); Social opens on Home with
- * People next to it. Create, Notifications (one list for everything) and Me are on both. Other
- * tab routes exist for links but are not shown.
+ * The five destinations (docs/navigation.md → "Phone"), the same on every side so the bar never
+ * changes under your thumb: Home, Connect (every conversation and section), Create,
+ * Notifications and My Space. Other tab routes are opened from Connect or by link.
  */
-export const WORK_TABS = ['messages', 'calls', 'create', 'activity', 'profile'] as const;
-export const SOCIAL_TABS = ['index', 'people', 'create', 'activity', 'profile'] as const;
-/** Business (docs/business.md): only for people the owner gave it to. */
-export const BUSINESS_TABS = ['inbox', 'business', 'activity', 'profile'] as const;
-/** Every tab that can be on the bar. */
-export const TAB_ORDER = [
-  'index',
-  'messages',
-  'calls',
-  'people',
-  'create',
-  'activity',
-  'profile',
-  'inbox',
-  'business',
-] as const;
-export type TabName = (typeof TAB_ORDER)[number];
+export const BAR_TABS = ['index', 'connect', 'create', 'activity', 'profile'] as const;
+/** Tabs without a button light up the one they are opened from. */
+const OPENED_FROM: Record<string, (typeof BAR_TABS)[number]> = {
+  messages: 'connect',
+  calls: 'connect',
+  people: 'connect',
+  inbox: 'connect',
+  business: 'connect',
+};
+export type TabName = (typeof BAR_TABS)[number];
 
 /** The icon each tab stands for in Iconverse Studio (docs/iconverse.md). */
 const TAB_ICON: Partial<Record<TabName, string>> = {
   index: 'nav.home',
-  messages: 'nav.messages',
-  calls: 'nav.calls',
-  people: 'nav.people',
   activity: 'nav.notifications',
-  inbox: 'nav.business-inbox',
-  business: 'nav.crm',
 };
 
 const ICONS: Record<Exclude<TabName, 'create'>, [IconName, IconName]> = {
   index: ['home', 'home-outline'],
-  messages: ['chatbubbles', 'chatbubbles-outline'],
-  calls: ['call', 'call-outline'],
-  people: ['people', 'people-outline'],
+  connect: ['chatbubbles', 'chatbubbles-outline'],
   activity: ['notifications', 'notifications-outline'],
   profile: ['person-circle', 'person-circle-outline'],
-  inbox: ['file-tray-full', 'file-tray-full-outline'],
-  business: ['briefcase', 'briefcase-outline'],
 };
 
 export const TAB_BAR_HEIGHT = 58;
@@ -85,14 +68,10 @@ export const TAB_BAR_HEIGHT = 58;
 /** Each tab's section identity (design-tokens section-identity.ts). */
 const TAB_SECTION: Record<TabName, string> = {
   index: 'home',
-  messages: 'messages',
-  calls: 'calls',
-  people: 'people',
+  connect: 'messages',
   create: 'feed',
   activity: 'notifications',
   profile: 'profile',
-  inbox: 'client-inbox',
-  business: 'projects',
 };
 
 /**
@@ -139,6 +118,9 @@ function TabGlyph({
           },
         ]}
         numberOfLines={1}
+        maxFontSizeMultiplier={1.15}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
       >
         {label}
       </Text>
@@ -166,11 +148,11 @@ function TabBarBody({ state, descriptors, emitter, navigateToTab }: BottomTabBar
   const c = theme.colors;
   const insets = useSafeAreaInsets();
   const [width, setWidth] = useState(0);
-  const side = useMenuSide();
-  const routes = (side === 'work' ? WORK_TABS : side === 'business' ? BUSINESS_TABS : SOCIAL_TABS)
-    .map((n) => state.routes.find((r) => r.name === n))
-    .filter((r): r is (typeof state.routes)[number] => !!r);
-  const focusedName = state.routes[state.index]?.name;
+  const routes = BAR_TABS.map((n) => state.routes.find((r) => r.name === n)).filter(
+    (r): r is (typeof state.routes)[number] => !!r,
+  );
+  const openName = state.routes[state.index]?.name ?? 'index';
+  const focusedName = OPENED_FROM[openName] ?? openName;
   const activeSlot = Math.max(
     0,
     routes.findIndex((r) => r.name === focusedName),
@@ -241,7 +223,8 @@ function TabBarBody({ state, descriptors, emitter, navigateToTab }: BottomTabBar
                 target: route.key,
                 canPreventDefault: true,
               });
-              if (!focused && !e.defaultPrevented) navigateToTab(route.key);
+              // Connect while in Messages or Calls goes back up to the list of sections.
+              if (route.name !== openName && !e.defaultPrevented) navigateToTab(route.key);
             };
             const [on, off] = ICONS[route.name as keyof typeof ICONS] ?? [
               'ellipse',
@@ -251,7 +234,11 @@ function TabBarBody({ state, descriptors, emitter, navigateToTab }: BottomTabBar
               <PressableScale
                 key={route.key}
                 onPress={onPress}
-                onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
+                onLongPress={() => {
+                  emitter.emit({ type: 'tabLongPress', target: route.key });
+                  // A quick way into the chats from anywhere.
+                  if (route.name === 'connect') router.navigate('/messages');
+                }}
                 haptic
                 scaleTo={0.9}
                 accessibilityRole="tab"
@@ -327,7 +314,7 @@ function TabIcon({
 }
 
 /**
- * The Me tab shows your own photo with your availability dot (like LinkedIn's "Me" and
+ * My Space shows your own photo with your availability dot (like LinkedIn's "Me" and
  * Instagram's profile tab): it opens your account hub (profile, Scan Profile, availability,
  * settings). There is no separate Profile or Scan Profile entry anywhere else.
  */

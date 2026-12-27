@@ -13,7 +13,13 @@ export const MENU_ORDER_FEATURE = 'personalisation.menu_order';
 
 const Ids = z.array(z.string().regex(/^[a-z0-9-]{1,40}$/)).max(60);
 export const MenuOrderSchema = z
-  .object({ work: Ids.optional(), social: Ids.optional(), business: Ids.optional() })
+  .object({
+    work: Ids.optional(),
+    social: Ids.optional(),
+    business: Ids.optional(),
+    /** Your shortcuts at the top of the phone's Connect tab (docs/navigation.md → "Phone"). */
+    shortcuts: Ids.optional(),
+  })
   .strict();
 export type MenuOrder = z.infer<typeof MenuOrderSchema>;
 

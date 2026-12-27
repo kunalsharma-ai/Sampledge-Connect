@@ -290,6 +290,7 @@ const styles = StyleSheet.create({
   chip: { borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 },
   search: {
     flex: 1,
+    minWidth: 0,
     borderRadius: radius.pill,
     paddingHorizontal: space.md,
     paddingVertical: 8,

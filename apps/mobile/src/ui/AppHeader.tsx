@@ -1,4 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useT } from '@sampledge/i18n/react';
+import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { LogoMark } from '../components/AnimatedLogo';
@@ -105,6 +107,19 @@ export function HeaderButton({
         </View>
       ) : null}
     </PressableScale>
+  );
+}
+
+/** On a section opened from Connect that keeps the bottom bar: always goes up to Connect. */
+export function BackToConnect() {
+  const t = useT();
+  return (
+    <HeaderButton
+      icon="chevron-back"
+      label={t('Back to Connect')}
+      onPress={() => router.navigate('/connect')}
+      testID="back-to-connect"
+    />
   );
 }
 

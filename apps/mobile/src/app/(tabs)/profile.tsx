@@ -2,15 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { isWorkspaceOwner, type MyNetworkProfile } from '@sampledge/contracts';
 import { BRAND_GRADIENTS } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useIsFocused, type Href } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { useT } from '@sampledge/i18n/react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { PersonAvatar } from '../../components/Avatar';
-import { SideSwitch } from '../../components/SideSwitch';
-import { useMenuSide } from '../../state/menuSide';
 import { netErrorText } from '../../components/NetworkBits';
 import { StatusLine } from '../../components/StatusLine';
 import { Text } from '../../components/Text';
@@ -19,23 +17,27 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { openInAccount } from '../../lib/accountSwitch';
 import { useProfile, useRichProfile } from '../../state/hooks';
 import { ProfileCover } from '../../components/profile/ProfileCover';
-import { TILE_LOOK, tileIconEntry, useMenuTiles, type MenuTile } from '../../state/menuTiles';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
-import { customizeTileIcon } from '../../state/customizeIcon';
-import { IconsLiveContext } from '../../state/icons';
-import { GradientIcon } from '../../ui/GradientIcon';
 import { HeaderButton } from '../../ui/AppHeader';
 import { PressableScale } from '../../ui/PressableScale';
 import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
+/** One row of My Space: `account` opens it in the account it lives in. */
+interface Item {
+  icon: IconName;
+  title: string;
+  href: Href;
+  account?: 'work' | 'network';
+}
+
 /**
- * Profile: who you are (cover, photo, name, headline, status, counts), quick actions, your
- * spaces and tools as a grid of tiles, and the settings people actually open. Everything
- * else stays one tap away under "All settings and tools".
+ * My Space: everything that is yours (docs/navigation.md → "Phone"). Who you are at the top,
+ * then what you made and keep, your circles, and your account. Chats and the app's sections are
+ * in Connect, so the two never mix.
  */
 export default function ProfileTab() {
   const { theme, org } = useTheme();
@@ -73,36 +75,90 @@ export default function ProfileTab() {
   const access = useWorkspaceAccess();
   const superAdmin = !!work && canAdmin(access, work.user.role);
 
-  // Work | Social (docs/navigation.md → "Work and Social"): the tiles are the open side's
-  // sections. Work = communication and productivity; Social = engagement and community.
-  const side = useMenuSide();
-  // Customized icons move only while this tab is open.
-  const focused = useIsFocused();
-  const { tiles: sideTiles, canArrange } = useMenuTiles(side);
-  const tiles: MenuTile[] = [
-    ...sideTiles,
-    { key: 'saved', title: 'Saved', icon: 'bookmark', section: 'files', href: '/saved' },
-    { key: 'help', title: 'Help', icon: 'help-buoy', section: 'settings', href: '/help' },
-  ];
-
-  const settings: { icon: IconName; title: string; href: Href }[] = [
-    ...(network
-      ? [
-          {
-            icon: 'at-outline' as IconName,
-            title: 'Connect ID and discovery',
-            href: '/network/profile' as Href,
-          },
-        ]
-      : []),
-    // Everything else (and, for admins, the workspace) is in the one Settings area.
+  const lists: { title: string; items: Item[] }[] = [
     {
-      icon: 'settings-outline',
-      title: owner || superAdmin ? 'Settings and workspace admin' : 'All settings',
-      href: '/settings',
+      title: t('What you share and keep'),
+      items: [
+        { icon: 'newspaper-outline', title: t('My posts and media'), href: '/content' },
+        { icon: 'bookmark-outline', title: t('Saved messages'), href: '/saved' },
+        { icon: 'albums-outline', title: t('Saved items and reminders'), href: '/personal-items' },
+        { icon: 'time-outline', title: t('Scheduled messages'), href: '/scheduled' },
+        { icon: 'lock-closed-outline', title: t('My documents'), href: '/vault' as Href },
+        { icon: 'happy-outline', title: t('My avatar'), href: '/avatar' as Href },
+        { icon: 'flame-outline', title: t('Streaks and achievements'), href: '/streaks' as Href },
+      ],
     },
-    { icon: 'notifications-outline', title: 'Notifications', href: '/settings/notifications' },
-    { icon: 'lock-closed-outline', title: 'Privacy and security', href: '/settings/security' },
+    {
+      title: t('Your circles'),
+      items: [
+        ...(network || dual
+          ? [
+              {
+                icon: 'people-outline' as IconName,
+                title: t('My connections'),
+                href: '/people?tab=connections' as Href,
+                account: 'network' as const,
+              },
+            ]
+          : []),
+        {
+          icon: 'chatbubbles-outline',
+          title: t('My groups and channels'),
+          href: '/messages?filter=groups' as Href,
+        },
+        {
+          icon: 'calendar-number-outline',
+          title: t('My calendar and events'),
+          href: '/my-calendy' as Href,
+          account: 'work',
+        },
+      ],
+    },
+    {
+      title: t('Account'),
+      items: [
+        ...(network
+          ? [
+              {
+                icon: 'at-outline' as IconName,
+                title: t('Connect ID and discovery'),
+                href: '/network/profile' as Href,
+              },
+            ]
+          : []),
+        {
+          icon: 'notifications-outline',
+          title: t('Notifications'),
+          href: '/settings/notifications',
+        },
+        { icon: 'color-palette-outline', title: t('Appearance'), href: '/settings/appearance' },
+        {
+          icon: 'shield-checkmark-outline',
+          title: t('Privacy and security'),
+          href: '/settings/security',
+        },
+        ...(network || dual
+          ? [
+              {
+                icon: 'ban-outline' as IconName,
+                title: t('Blocked people'),
+                href: '/network/blocked' as Href,
+                account: 'network' as const,
+              },
+            ]
+          : []),
+        // Everything else (and, for admins, the workspace) is in the one Settings area.
+        {
+          icon: 'settings-outline',
+          title:
+            owner || superAdmin
+              ? t('Settings and workspace admin')
+              : t('All settings and sign out'),
+          href: '/settings',
+        },
+        { icon: 'help-buoy-outline', title: t('Help'), href: '/help' },
+      ],
+    },
   ];
 
   const share = async () => {
@@ -110,12 +166,12 @@ export default function ProfileTab() {
     const r = await shareLink(publicUrl, `${name} on SampConnect`);
     setShared(r === 'copied' ? 'Profile link copied' : null);
   };
-  const openTile = async (t: MenuTile) => {
-    if (!dual || !t.account) return router.push(t.href);
+  const openItem = async (item: Item) => {
+    if (!dual || !item.account) return router.push(item.href);
     setSpaceError(null);
     setOpening(true);
     try {
-      await openInAccount(sessions, t.account, t.href);
+      await openInAccount(sessions, item.account, item.href);
     } catch (e) {
       setSpaceError(netErrorText(e));
     } finally {
@@ -325,110 +381,33 @@ export default function ProfileTab() {
         </View>
       ) : null}
 
-      {/* Work | Social, where the Work ⇄ Network switch was */}
-      <View style={styles.section}>
-        <SideSwitch />
-      </View>
-
-      {/* The open side's sections */}
-      <View style={styles.section}>
-        <View style={styles.sectionHead}>
-          <Text variant="overline" tone="subtle">
-            {side === 'work' ? t('Work') : side === 'business' ? t('Business') : t('Connect')}
+      {lists.map((list) => (
+        <View key={list.title} style={styles.section}>
+          <Text variant="heading" accessibilityRole="header">
+            {list.title}
           </Text>
-          {canArrange ? (
-            <PressableScale
-              onPress={() => router.push('/arrange-menu' as Href)}
-              accessibilityRole="button"
-              hitSlop={8}
-              testID="arrange-menu"
-              style={styles.arrange}
-            >
-              <Ionicons name="swap-vertical" size={14} color={c.accent} />
-              <Text variant="meta" style={{ color: c.accent }}>
-                {t('Arrange')}
-              </Text>
-            </PressableScale>
-          ) : null}
-        </View>
-        <IconsLiveContext value={focused}>
-          <View style={styles.grid}>
-            {tiles.map((tile) => (
-              <View key={tile.key} style={styles.cell}>
-                <PressableScale
-                  onPress={() => void openTile(tile)}
-                  onLongPress={() => customizeTileIcon(tile)}
-                  haptic
-                  accessibilityRole="button"
-                  accessibilityLabel={tile.title}
-                  style={styles.tile}
-                >
-                  <GradientIcon
-                    sectionKey={TILE_LOOK[tile.key] ?? tile.section}
-                    entry={tileIconEntry(tile)}
-                    icon={tile.icon}
-                    size={46}
-                  />
-                  <Text variant="meta" numberOfLines={1} style={{ textAlign: 'center' }}>
-                    {tile.title}
-                  </Text>
-                  {tile.locked ? (
-                    <Ionicons
-                      name="lock-closed"
-                      size={12}
-                      color={c.warning}
-                      style={{ position: 'absolute', top: 2, right: 6 }}
-                      accessibilityLabel="Locked: not in your plan"
-                    />
-                  ) : null}
-                </PressableScale>
-              </View>
+          <View style={[styles.list, { backgroundColor: c.surface, borderColor: c.border }]}>
+            {list.items.map((item, i) => (
+              <PressableScale
+                key={item.title}
+                onPress={() => void openItem(item)}
+                scaleTo={0.98}
+                accessibilityRole="button"
+                style={[
+                  styles.row,
+                  i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+                ]}
+              >
+                <Ionicons name={item.icon} size={20} color={c.accent} />
+                <Text variant="bodyStrong" style={{ flex: 1 }}>
+                  {item.title}
+                </Text>
+                <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
+              </PressableScale>
             ))}
           </View>
-        </IconsLiveContext>
-      </View>
-
-      {/* Settings */}
-      <View style={styles.section}>
-        <Text variant="overline" tone="subtle">
-          Settings
-        </Text>
-        <View style={[styles.list, { backgroundColor: c.surface, borderColor: c.border }]}>
-          {settings.map((s, i) => (
-            <PressableScale
-              key={s.title}
-              onPress={() => router.push(s.href)}
-              scaleTo={0.98}
-              accessibilityRole="button"
-              style={[
-                styles.row,
-                i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-              ]}
-            >
-              <Ionicons name={s.icon} size={20} color={c.accent} />
-              <Text variant="bodyStrong" style={{ flex: 1 }}>
-                {s.title}
-              </Text>
-              <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
-            </PressableScale>
-          ))}
-          <PressableScale
-            onPress={() => router.push('/more')}
-            scaleTo={0.98}
-            accessibilityRole="button"
-            style={[
-              styles.row,
-              { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-            ]}
-          >
-            <Ionicons name="apps-outline" size={20} color={c.accent} />
-            <Text variant="bodyStrong" style={{ flex: 1 }}>
-              More tools
-            </Text>
-            <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
-          </PressableScale>
         </View>
-      </View>
+      ))}
     </ScrollView>
   );
 }
@@ -456,11 +435,6 @@ const styles = StyleSheet.create({
     borderRadius: 19,
   },
   section: { paddingHorizontal: space.lg, marginTop: space.xl, gap: space.sm },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  arrange: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -space.xs },
-  cell: { width: '25%', padding: space.xs },
-  tile: { alignItems: 'center', gap: 6, paddingVertical: space.sm },
   list: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   row: {
     flexDirection: 'row',

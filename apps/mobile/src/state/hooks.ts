@@ -70,26 +70,47 @@ export function useMessages(conversationId: string): {
   return state;
 }
 
+type Names = Record<string, string>;
+/** One shared copy of the names per workspace, so a screen opens with names instead of ids. */
+const nameMaps = new WeakMap<LocalStore, { names: Names | null; subs: Set<(n: Names) => void> }>();
+function nameMap(store: LocalStore) {
+  let entry = nameMaps.get(store);
+  if (!entry) {
+    const e = { names: null as Names | null, subs: new Set<(n: Names) => void>() };
+    const load = () =>
+      void store.getSetting('people').then((raw) => {
+        const names = raw ? (JSON.parse(raw) as Names) : {};
+        e.names = names;
+        e.subs.forEach((f) => f(names));
+      });
+    load();
+    // Sync rewrites the directory after each successful pass.
+    store.events.on('settings', ({ key }) => key === 'people' && load());
+    nameMaps.set(store, e);
+    entry = e;
+  }
+  return entry;
+}
+
 /**
  * Display names by user id, cached from GET /v1/users after each sync.
  * Falls back to a short id when the directory is unavailable (e.g. guest accounts).
  */
 export function usePeople(): (userId: string, opts?: { asWritten?: boolean }) => string {
   const { store, selfId } = useWorkspace();
-  const [people, setPeople] = useState<Record<string, string>>({});
+  const [people, setPeople] = useState<Names | null>(() => nameMap(store).names);
   useEffect(() => {
-    const load = () =>
-      void store
-        .getSetting('people')
-        .then((raw) => raw && setPeople(JSON.parse(raw) as Record<string, string>));
-    load();
-    // Sync rewrites the directory after each successful pass.
-    return store.events.on('settings', ({ key }) => key === 'people' && load());
+    const e = nameMap(store);
+    setPeople(e.names);
+    e.subs.add(setPeople);
+    return () => void e.subs.delete(setPeople);
   }, [store]);
   return useCallback(
     // asWritten: your own directory name (as others type it in @mentions) instead of "You".
     (id: string, opts?: { asWritten?: boolean }) =>
-      id === selfId && !opts?.asWritten ? 'You' : (people[id] ?? `Member ${id.slice(-4)}`),
+      id === selfId && !opts?.asWritten
+        ? 'You'
+        : (people?.[id] ?? (people ? `Member ${id.slice(-4)}` : '…')),
     [people, selfId],
   );
 }

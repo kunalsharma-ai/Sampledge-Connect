@@ -45,7 +45,11 @@ export function Chips<K extends string>({
             ]}
           >
             {multi && on ? <Ionicons name="checkmark" size={14} color={c.onAccent} /> : null}
-            <Text variant="label" style={{ color: on ? c.onAccent : c.text }}>
+            <Text
+              variant="label"
+              numberOfLines={1}
+              style={{ color: on ? c.onAccent : c.text, flexShrink: 1 }}
+            >
               {x.label}
             </Text>
           </Pressable>
@@ -60,6 +64,8 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
+    // A long name ends in … inside the pill instead of running off the screen.
+    maxWidth: '100%',
     gap: 4,
     paddingHorizontal: 14,
     paddingVertical: 7,

@@ -12,13 +12,13 @@ type RoutePlace = { module: string; zone: ZoneId };
 
 const TABS: Record<string, RoutePlace> = {
   index: { module: 'home', zone: 'main' },
+  connect: { module: 'home', zone: 'nav' },
   messages: { module: 'messages', zone: 'list' },
   calls: { module: 'calls', zone: 'list' },
   people: { module: 'people', zone: 'main' },
   create: { module: 'feed', zone: 'main' },
   activity: { module: 'notifications', zone: 'list' },
   profile: { module: 'profile', zone: 'main' },
-  more: { module: 'home', zone: 'nav' },
   inbox: { module: 'business-inbox', zone: 'list' },
   business: { module: 'crm', zone: 'main' },
 };

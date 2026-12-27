@@ -21,6 +21,7 @@ import {
   MAX_CHAT_NICKNAME,
   MAX_SECTION_NAME,
 } from '@sampledge/contracts';
+import { useT } from '@sampledge/i18n/react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -55,9 +56,9 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
 import { confirmThen } from '../../lib/confirm';
-import { AppHeader, HeaderButton } from '../../ui/AppHeader';
-import { HeaderMuteButton } from '../../ui/HeaderMute';
-import { ConnectShortcuts } from '../../ui/ConnectShortcuts';
+import { BackToConnect, AppHeader, HeaderButton } from '../../ui/AppHeader';
+import { HeaderMenu } from '../../ui/HeaderMenu';
+import { useHeaderMute } from '../../ui/HeaderMute';
 import {
   clearOtherChat,
   deleteOtherChat,
@@ -174,6 +175,7 @@ export default function Messages() {
   // Admin switch (docs/messaging.md): own sections and names for chats.
   const sectionsOn = featureUsable(useMyEntitlements().e, 'messaging.chat_sections');
   const { theme } = useTheme();
+  const t = useT();
   const c = theme.colors;
   const params = useLocalSearchParams<{ filter?: InboxFilter }>();
   const [filter, setFilter] = useState<InboxFilter>(
@@ -187,6 +189,7 @@ export default function Messages() {
   // Filter chips are hidden unless you turn them on (Kunal 2026-12-18), synced per person.
   const chipsShown = prefs.showFilters === true;
   const [menuFor, setMenuFor] = useState<Row | null>(null);
+  const mute = useHeaderMute();
   const [naming, setNaming] = useState<{ id: string; field: 'nickname' | 'section' } | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -199,7 +202,10 @@ export default function Messages() {
   const [followPeople, setFollowPeople] = useState<PersonHit[]>([]);
 
   useEffect(() => {
-    if (params.filter && INBOX_FILTERS.includes(params.filter)) setFilter(params.filter);
+    if (!params.filter) return;
+    if (INBOX_FILTERS.includes(params.filter)) setFilter(params.filter);
+    // Used once, so opening Groups again after clearing the filter filters again.
+    router.setParams({ filter: undefined });
   }, [params.filter]);
 
   // Public channels you have not joined live in Browse channels, not your list.
@@ -854,27 +860,44 @@ export default function Messages() {
                 >
                   <Ionicons name="arrow-back" size={22} color={c.text} />
                 </Pressable>
-              ) : undefined
+              ) : (
+                <BackToConnect />
+              )
             }
             right={
               <>
                 {filter !== 'archived' ? <FeatureHelp id="messages" /> : null}
-                <HeaderMuteButton />
-                <HeaderButton
-                  icon="checkmark-circle-outline"
-                  label="Select chats"
-                  onPress={() => setSelected(new Set())}
+                {mute.muted ? mute.button : null}
+                <HeaderMenu
+                  title={t('Messages')}
+                  items={[
+                    {
+                      key: 'select',
+                      label: t('Select chats'),
+                      icon: 'checkmark-circle-outline',
+                      onPress: () => setSelected(new Set()),
+                    },
+                    {
+                      key: 'manage',
+                      label: t('Chat management'),
+                      icon: 'options-outline',
+                      onPress: () => router.push('/chat-management'),
+                    },
+                    {
+                      key: 'channels',
+                      label: t('Browse channels'),
+                      icon: 'compass-outline',
+                      onPress: () => router.push('/channels'),
+                    },
+                    {
+                      key: 'mute',
+                      label: t('Mute notifications'),
+                      icon: 'notifications-off-outline',
+                      onPress: mute.open,
+                    },
+                  ]}
                 />
-                <HeaderButton
-                  icon="options-outline"
-                  label="Chat management"
-                  onPress={() => router.push('/chat-management')}
-                />
-                <HeaderButton
-                  icon="compass-outline"
-                  label="Browse channels"
-                  onPress={() => router.push('/channels')}
-                />
+                {mute.sheet}
                 <HeaderButton
                   icon="create-outline"
                   label="New conversation"
@@ -884,7 +907,6 @@ export default function Messages() {
               </>
             }
           />
-          {filter !== 'archived' ? <ConnectShortcuts /> : null}
         </>
       )}
       <ConnectivityBanner />

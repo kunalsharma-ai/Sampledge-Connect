@@ -7,7 +7,7 @@ import { gradientPoints, placeOfRoute, zonePlace, zoneTheme } from './zones';
 describe('panel looks on the phone', () => {
   it('knows which panel each screen is', () => {
     expect(placeOfRoute('messages', true)).toEqual({ module: 'messages', zone: 'list' });
-    expect(placeOfRoute('more', true)?.zone).toBe('nav');
+    expect(placeOfRoute('connect', true)?.zone).toBe('nav');
     expect(placeOfRoute('conversation/[id]')).toEqual({ module: 'messages', zone: 'main' });
     // The address leaves "index" out.
     expect(placeOfRoute('knowledge')).toEqual({ module: 'knowledge', zone: 'list' });

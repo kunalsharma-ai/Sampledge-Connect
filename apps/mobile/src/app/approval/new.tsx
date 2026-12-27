@@ -164,7 +164,7 @@ function NewApproval() {
                 placeholderTextColor={c.textSubtle}
                 keyboardType="decimal-pad"
                 accessibilityLabel="Amount"
-                style={[input, { flex: 1 }]}
+                style={[input, { flex: 1, minWidth: 0 }]}
               />
               <TextInput
                 value={currency}

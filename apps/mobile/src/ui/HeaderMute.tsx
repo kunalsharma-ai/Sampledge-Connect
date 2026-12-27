@@ -13,11 +13,22 @@ import { useTheme } from '../theme/ThemeProvider';
 import { HeaderButton } from './AppHeader';
 
 /**
- * Mute button for the tab headers (Home, Messages, Notifications): one tap opens the mute
- * sheet; while muted the bell-off icon turns amber. Same `mutedUntil` / "Mute calls too" as
+ * Mute button for a tab header: one tap opens the mute sheet; while muted the bell-off icon
+ * turns amber. A header with a ⋮ menu (useHeaderMute) shows it only while muted. Same `mutedUntil` / "Mute calls too" as
  * the Notification studio, saved to the account and synced live to every device.
  */
 export function HeaderMuteButton() {
+  const { button, sheet } = useHeaderMute();
+  return (
+    <>
+      {button}
+      {sheet}
+    </>
+  );
+}
+
+/** The mute button, its sheet, and a way to open the sheet from a menu. */
+export function useHeaderMute() {
   const t = useT();
   const { theme } = useTheme();
   const [prefs] = useNotificationPrefs();
@@ -29,8 +40,10 @@ export function HeaderMuteButton() {
     return () => clearInterval(id);
   }, []);
   const mute = activeMute(prefs);
-  return (
-    <>
+  return {
+    muted: !!mute,
+    open: () => setOpen(true),
+    button: (
       <HeaderButton
         icon={mute ? 'notifications-off' : 'notifications-off-outline'}
         label={mute ? mutedLabel(t, mute.until, mute.forever) : t('Mute notifications')}
@@ -38,9 +51,9 @@ export function HeaderMuteButton() {
         testID="header-mute"
         onPress={() => setOpen(true)}
       />
-      <MuteSheet visible={open} onClose={() => setOpen(false)} />
-    </>
-  );
+    ),
+    sheet: <MuteSheet visible={open} onClose={() => setOpen(false)} />,
+  };
 }
 
 /** "Muted until 18:30", "Muted until Thu 08:00" or "Muted until you turn it back on". */

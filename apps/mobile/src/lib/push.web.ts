@@ -22,7 +22,7 @@ export async function setupCallNotifications(): Promise<void> {}
 export async function setupToneChannels(): Promise<void> {}
 
 export function onPushOpened(
-  _cb: (data: Record<string, unknown>, action?: string) => void,
+  _cb: (data: Record<string, unknown>, action?: string) => void | 'later',
 ): () => void {
   return () => undefined;
 }

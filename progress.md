@@ -1,3 +1,14 @@
+# Progress: Phone app redesign, stage 1 (branch claude/project-thread-jezn0r)
+
+Done: five fixed tabs (Home, Connect, Create, Notifications, My Space); Connect hub with search,
+categories and shortcuts; the jumps to My Space or Home fixed at their causes; crowded headers use a
+menu; controls that ran off small screens fixed; shorter launch animation. Docs: navigation.md →
+Phone, mobile-parity.md (feature checklist and next stages).
+Tests: mobile lib/tabs, lib/connectHub, lib/pushOpen, state/menuSide; contracts menu-order.
+Decisions: the side switch moved inside Connect and never navigates; Projects has no tile until the
+phone has a screen; the old More page is gone (everything in it is in Connect or My Space).
+Pending: stages 2 to 6 in mobile-parity.md; Back key, push and calls on real phones.
+
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
 
 Done: own colours per section, moving hero with a headline and live changes, count-up tiles, "What

@@ -1203,7 +1203,9 @@ export default function ConversationScreen() {
                     ? 'Reply in thread'
                     : personal
                       ? 'Write a note, or add a file'
-                      : `Message ${title}`
+                      : conv?.kind === 'dm'
+                        ? `Message ${title.split(' ')[0]}`
+                        : 'Message'
                 }
                 // @mentions only where there is a group to mention in (not one-to-one chats).
                 members={conv?.kind === 'dm' || personal ? [] : members}

@@ -396,7 +396,7 @@ export default function EditProfile() {
                     placeholderTextColor={c.textSubtle}
                     maxLength={40}
                     accessibilityLabel="Mood text"
-                    style={[input, { flex: 1 }]}
+                    style={[input, { flex: 1, minWidth: 0 }]}
                   />
                 </View>
               </Section>
