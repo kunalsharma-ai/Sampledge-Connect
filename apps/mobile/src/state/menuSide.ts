@@ -1,11 +1,12 @@
-import { router, usePathname, type Href } from 'expo-router';
+import { usePathname } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { secureStorage } from '../db/secureStorage';
 
 /**
  * Work | Social on the phone (docs/navigation.md → "Work and Social"). Navigation only: the one
- * inbox, notification list and calls keep running whichever side is open. It decides the bottom
- * bar and the sections listed in the Work / Social tab. Remembered per person on this phone.
+ * inbox, notification list and calls keep running whichever side is open. It decides which
+ * sections the Connect tab lists; the bottom bar is the same five tabs on every side, and changing
+ * sides never moves you to another screen. Remembered per person on this phone.
  */
 export type MenuSide = 'work' | 'social' | 'business';
 
@@ -30,11 +31,8 @@ export function setMenuSide(side: MenuSide) {
   void secureStorage.set(keyFor(person), side).catch(() => undefined);
 }
 
-/**
- * Loads the side this person chose last on this phone (Work the first time). The app starts on
- * Home, so a person who left on Work is taken to Messages.
- */
-export async function loadMenuSide(who: string | null, path: string) {
+/** Loads the side this person chose last on this phone (Work the first time). */
+export async function loadMenuSide(who: string | null) {
   if (who === person && ready) return;
   person = who;
   const v = await secureStorage.get(keyFor(who)).catch(() => null);
@@ -45,7 +43,6 @@ export async function loadMenuSide(who: string | null, path: string) {
     current = next;
     emit();
   }
-  if (next !== 'social' && (path === '/' || path === '')) router.navigate(SIDE_HOME[next]);
 }
 
 export function useMenuSide(): MenuSide {
@@ -58,13 +55,6 @@ export function useMenuSide(): MenuSide {
     getMenuSide,
   );
 }
-
-/** Where each side opens: Work on Messages, Social on Home. */
-export const SIDE_HOME: Record<MenuSide, Href> = {
-  work: '/(tabs)/messages',
-  social: '/(tabs)',
-  business: '/(tabs)/inbox',
-};
 
 /**
  * The switch animation (components/SideTransition.tsx, docs/navigation.md → "Switch
@@ -87,21 +77,16 @@ export function onSidePlay(l: (p: SidePlay) => void): () => void {
   };
 }
 
-/** The toggle: switch and open the side's first page. */
+/** The toggle: the sections of that side, right where you are. */
 export function chooseSide(side: MenuSide, origin?: { x: number; y: number } | null) {
   if (side !== current) {
     const p: SidePlay = { id: ++playSeq, to: side, x: origin?.x ?? null, y: origin?.y ?? null };
     playListeners.forEach((l) => l(p));
   }
   setMenuSide(side);
-  router.navigate(SIDE_HOME[side]);
 }
 
 const WORK_PATHS = [
-  '/messages',
-  '/calls',
-  '/call-records',
-  '/contacts',
   '/team-status',
   '/channels',
   '/calendar',
@@ -117,8 +102,8 @@ const WORK_PATHS = [
   '/applications',
   '/vault',
   '/board',
-  '/conversation',
-  '/new-conversation',
+  '/projects',
+  '/project',
 ];
 const SOCIAL_PATHS = [
   '/posts',
@@ -140,9 +125,8 @@ const SOCIAL_PATHS = [
 ];
 const BUSINESS_PATHS = ['/inbox', '/business'];
 
-/** The side a screen belongs to, or null when it is on both (Files, Settings, profiles...). */
+/** The side a screen belongs to, or null when it is on both (Home, chats, Settings...). */
 export function sideOfPath(path: string): MenuSide | null {
-  if (path === '/' || path === '') return 'social';
   const hit = (list: string[]) => list.some((p) => path === p || path.startsWith(`${p}/`));
   // In-chat games (/games/new) open from a chat: they stay on Work.
   if (path.startsWith('/games/new')) return null;
@@ -153,8 +137,8 @@ export function sideOfPath(path: string): MenuSide | null {
 }
 
 /**
- * Mounted once: a link, notification or shortcut that opens a screen of the other side switches
- * the menu to it, so the bottom bar always matches what is on screen.
+ * Mounted once: a link, notification or shortcut that opens a section of the other side switches
+ * the Connect tab to it, so Back finds that section in the list.
  */
 export function SideFollowsRoute() {
   const path = usePathname();

@@ -1,10 +1,31 @@
 import type { BusinessChangedEvent, BusinessMe } from '@sampledge/contracts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { sharedLoad } from '../lib/sharedLoad';
 import { useApp } from './AppProvider';
+import type { ConnectEngine } from './engine';
 import { useInNetwork } from './useNetwork';
 import { getMenuSide, setMenuSide } from './menuSide';
 
 const OFF: BusinessMe = { enabled: false, seat: false, modules: [], canManage: false };
+const NONE = { ...OFF, loaded: true };
+const WAITING = { ...OFF, loaded: false };
+
+const businessMe = sharedLoad<ConnectEngine, BusinessMe & { loaded: boolean }>({
+  load: (engine) =>
+    engine.businessLoad<BusinessMe>('/v1/business/me').then(
+      (v) => ({ ...(v ?? OFF), loaded: true }),
+      (e: { status?: number; code?: string }) =>
+        e?.code === 'FORBIDDEN' || e?.status === 403 || e?.status === 401 ? NONE : undefined,
+    ),
+  watch: (engine, reload) => {
+    reload();
+    const offs = [
+      engine.events.on('business', (e) => (!e || e.area === 'access') && reload()),
+      engine.events.on('entitlements', reload),
+    ];
+    return () => offs.forEach((off) => off());
+  },
+});
 
 /**
  * Whether this person has the Business side (docs/business.md), and which modules. Only people
@@ -13,31 +34,13 @@ const OFF: BusinessMe = { enabled: false, seat: false, modules: [], canManage: f
 export function useBusinessMe(): BusinessMe & { loaded: boolean } {
   const { workspace, sessionState } = useApp();
   const network = useInNetwork();
-  const engine = workspace?.engine;
-  const [me, setMe] = useState<BusinessMe & { loaded: boolean }>({ ...OFF, loaded: false });
-  const load = useCallback(() => {
-    if (!engine || network || sessionState === 'demo') return setMe({ ...OFF, loaded: true });
-    engine
-      .businessLoad<BusinessMe>('/v1/business/me')
-      .then((v) => setMe({ ...(v ?? OFF), loaded: true }))
-      .catch((e: { status?: number; code?: string }) => {
-        if (e?.code === 'FORBIDDEN' || e?.status === 403 || e?.status === 401)
-          setMe({ ...OFF, loaded: true });
-      });
-  }, [engine, network, sessionState]);
-  useEffect(load, [load]);
-  useEffect(
-    () =>
-      engine
-        ? engine.events.on('business', (e) => (!e || e.area === 'access') && load())
-        : undefined,
-    [engine, load],
+  const engine = network || sessionState === 'demo' ? undefined : workspace?.engine;
+  const me = useSyncExternalStore(
+    useCallback((f) => (engine ? businessMe.subscribe(engine, f) : () => undefined), [engine]),
+    () => (engine ? businessMe.get(engine) : null),
   );
-  useEffect(
-    () => (engine ? engine.events.on('entitlements', () => load()) : undefined),
-    [engine, load],
-  );
-  return me;
+  // No Business in Network, the demo, or before the workspace is open.
+  return me ?? (network || sessionState === 'demo' ? NONE : WAITING);
 }
 
 /** Mounted once: someone whose Business was taken away is moved back to Work. */

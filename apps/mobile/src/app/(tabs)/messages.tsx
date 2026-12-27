@@ -23,8 +23,9 @@ import {
   MAX_CHAT_NICKNAME,
   MAX_SECTION_NAME,
 } from '@sampledge/contracts';
+import { useT } from '@sampledge/i18n/react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Modal,
@@ -39,6 +40,7 @@ import { ArchiveSettingsSheet, OptionsSheet } from '../../components/ChatSpaces'
 import { ConnectivityBanner } from '../../components/Connectivity';
 import { ConversationRow, relativeTime } from '../../components/ConversationRow';
 import { Screen } from '../../components/Screen';
+import { useTypingRows } from '../../state/useTypingRows';
 import { ConversationSkeleton } from '../../components/Skeleton';
 import { Text } from '../../components/Text';
 import type { LocalConversation } from '../../db/store';
@@ -57,9 +59,9 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
 import { confirmThen } from '../../lib/confirm';
-import { AppHeader, HeaderButton } from '../../ui/AppHeader';
-import { HeaderMuteButton } from '../../ui/HeaderMute';
-import { ConnectShortcuts } from '../../ui/ConnectShortcuts';
+import { BackToConnect, AppHeader, HeaderButton } from '../../ui/AppHeader';
+import { HeaderMenu } from '../../ui/HeaderMenu';
+import { useHeaderMute } from '../../ui/HeaderMute';
 import {
   clearOtherChat,
   deleteOtherChat,
@@ -198,6 +200,7 @@ export default function Messages() {
   // Admin switch (docs/messaging.md): own sections and names for chats.
   const sectionsOn = featureUsable(useMyEntitlements().e, 'messaging.chat_sections');
   const { theme } = useTheme();
+  const t = useT();
   const c = theme.colors;
   const params = useLocalSearchParams<{ filter?: InboxFilter }>();
   const [filter, setFilter] = useState<InboxFilter>(
@@ -211,6 +214,7 @@ export default function Messages() {
   // Filter chips are hidden unless you turn them on (Kunal 2026-12-18), synced per person.
   const chipsShown = prefs.showFilters === true;
   const [menuFor, setMenuFor] = useState<Row | null>(null);
+  const mute = useHeaderMute();
   const [naming, setNaming] = useState<{ id: string; field: 'nickname' | 'section' } | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -223,7 +227,10 @@ export default function Messages() {
   const [followPeople, setFollowPeople] = useState<PersonHit[]>([]);
 
   useEffect(() => {
-    if (params.filter && INBOX_FILTERS.includes(params.filter)) setFilter(params.filter);
+    if (!params.filter) return;
+    if (INBOX_FILTERS.includes(params.filter)) setFilter(params.filter);
+    // Used once, so opening Groups again after clearing the filter filters again.
+    router.setParams({ filter: undefined });
   }, [params.filter]);
 
   // Public channels you have not joined live in Browse channels, not your list.
@@ -246,8 +253,12 @@ export default function Messages() {
     const theirs: Row[] = (other?.conversations ?? [])
       .filter((x) => x.kind !== 'personal' && x.myRole && !x.myDeletedAt)
       .map((x) => ({
-        c: fromOther(x, label),
-        alone: { unread: 0, lastMessageAt: x.lastMessageAt ?? null, lastPreview: label },
+        c: fromOther(x, other!.previews.get(x.conversationId) ?? label),
+        alone: {
+          unread: 0,
+          lastMessageAt: x.lastMessageAt ?? null,
+          lastPreview: other!.previews.get(x.conversationId) ?? label,
+        },
         own: false,
         origin: originOf(other!.space, x.memberIds, other!.me, colleagues),
       }));
@@ -282,21 +293,24 @@ export default function Messages() {
         },
         c: {
           ...primary.c,
-          // The line under the name is the newest chat's.
-          lastPreview:
-            pickSideChat([primary, ...twins].filter((x) => x.own).map(sideChat), null)?.r.c
-              .lastPreview ?? primary.c.lastPreview,
           lastMessageAt: twins.reduce(
             (t, x) => laterOf(t, x.c.lastMessageAt),
             primary.c.lastMessageAt,
           ),
+          // The line under the name is the newest message of the two chats.
+          lastPreview: [primary, ...twins].reduce((a, b) =>
+            (b.c.lastMessageAt ?? '') > (a.c.lastMessageAt ?? '') ? b : a,
+          ).c.lastPreview,
           unread: twins.reduce((n, x) => n + x.c.unread, primary.c.unread),
         },
       };
     });
   }, [mine, other, appSpace, selfId, colleagues]);
-  const nameFor = (r: Row) =>
-    r.own ? nameOf : (id: string) => other?.people.get(id)?.name ?? nameOf(id);
+  const otherName = useCallback(
+    (id: string) => other?.people.get(id)?.name ?? nameOf(id),
+    [other, nameOf],
+  );
+  const nameFor = (r: Row) => (r.own ? nameOf : otherName);
   const meFor = (r: Row) => (r.own ? selfId : (other?.me ?? selfId));
   const counts = useMemo(() => {
     const n = (f: InboxFilter) =>
@@ -617,6 +631,10 @@ export default function Messages() {
       void engine.setChatView(x.conversationId, { markedUnread: !read });
     }
   };
+  const typingIn = useTypingRows(selfId, nameOf);
+  // Rows keep the handlers they were drawn with (see ConversationRow): these are always current.
+  const act = useRef({ openRow, toggleSelect, setMenuFor, archive, setRead, favourite });
+  act.current = { openRow, toggleSelect, setMenuFor, archive, setRead, favourite };
   const selecting = selected !== null;
   const picked = mine.filter((x) => selected?.has(x.conversationId));
   const allArchived = picked.length > 0 && picked.every((x) => x.myArchived);
@@ -934,27 +952,44 @@ export default function Messages() {
                 >
                   <Ionicons name="arrow-back" size={22} color={c.text} />
                 </Pressable>
-              ) : undefined
+              ) : (
+                <BackToConnect />
+              )
             }
             right={
               <>
                 {filter !== 'archived' ? <FeatureHelp id="messages" /> : null}
-                <HeaderMuteButton />
-                <HeaderButton
-                  icon="checkmark-circle-outline"
-                  label="Select chats"
-                  onPress={() => setSelected(new Set())}
+                {mute.muted ? mute.button : null}
+                <HeaderMenu
+                  title={t('Messages')}
+                  items={[
+                    {
+                      key: 'select',
+                      label: t('Select chats'),
+                      icon: 'checkmark-circle-outline',
+                      onPress: () => setSelected(new Set()),
+                    },
+                    {
+                      key: 'manage',
+                      label: t('Chat management'),
+                      icon: 'options-outline',
+                      onPress: () => router.push('/chat-management'),
+                    },
+                    {
+                      key: 'channels',
+                      label: t('Browse channels'),
+                      icon: 'compass-outline',
+                      onPress: () => router.push('/channels'),
+                    },
+                    {
+                      key: 'mute',
+                      label: t('Mute notifications'),
+                      icon: 'notifications-off-outline',
+                      onPress: mute.open,
+                    },
+                  ]}
                 />
-                <HeaderButton
-                  icon="options-outline"
-                  label="Chat management"
-                  onPress={() => router.push('/chat-management')}
-                />
-                <HeaderButton
-                  icon="compass-outline"
-                  label="Browse channels"
-                  onPress={() => router.push('/channels')}
-                />
+                {mute.sheet}
                 <HeaderButton
                   icon="create-outline"
                   label="New conversation"
@@ -964,7 +999,6 @@ export default function Messages() {
               </>
             }
           />
-          {filter !== 'archived' ? <ConnectShortcuts /> : null}
         </>
       )}
       <ConnectivityBanner />
@@ -1087,6 +1121,7 @@ export default function Messages() {
               <ConversationRow
                 c={r.c}
                 flame={r.c.kind === 'dm' ? flames.get(r.c.conversationId) : undefined}
+                typing={r.own ? typingIn(r.c.conversationId, r.c.kind === 'dm') : undefined}
                 nameOf={nameFor(r)}
                 selfId={meFor(r)}
                 origin={
@@ -1100,27 +1135,33 @@ export default function Messages() {
                         ? r.origin
                         : null
                 }
-                onOpen={() => openRow(r)}
+                onOpen={() => act.current.openRow(r)}
                 app={r.c.kind === 'dm' ? (appFilter ?? latestApp(r)) : null}
                 whoIs={whoIsOf(r)}
                 selecting={selecting && r.own}
                 selected={!!selected?.has(r.c.conversationId)}
-                onToggleSelect={() => toggleSelect(r.c.conversationId)}
-                onLongPress={() => setMenuFor(r)}
+                onToggleSelect={() => act.current.toggleSelect(r.c.conversationId)}
+                onLongPress={() => act.current.setMenuFor(r)}
                 onSwipe={
                   r.own
                     ? (a) =>
                         a === 'archive'
-                          ? archive([r.c.conversationId], !r.c.myArchived)
+                          ? act.current.archive([r.c.conversationId], !r.c.myArchived)
                           : a === 'read'
-                            ? setRead([r.c], r.c.unread > 0 || !!r.c.myView?.myMarkedUnreadAt)
-                            : favourite([r.c.conversationId], !r.c.myFavourite)
+                            ? act.current.setRead(
+                                [r.c],
+                                r.c.unread > 0 || !!r.c.myView?.myMarkedUnreadAt,
+                              )
+                            : act.current.favourite([r.c.conversationId], !r.c.myFavourite)
                     : undefined
                 }
               />
             </>
           )}
           contentContainerStyle={{ paddingBottom: 120 }}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={9}
           ListHeaderComponent={header}
           ListFooterComponent={footer}
           refreshControl={

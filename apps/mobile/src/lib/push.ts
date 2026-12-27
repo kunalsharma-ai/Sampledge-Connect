@@ -115,10 +115,11 @@ export function showsWhileOpen(data: Record<string, unknown> | undefined): boole
 /**
  * Pushes that arrive while the app is open are not shown by the OS (the in-app banner covers
  * them), except those from your other account (showsWhileOpen). Calls back with the push data when the person taps a notification, and which button
- * they pressed (`answer` / `decline` on call notifications), if any.
+ * they pressed (`answer` / `decline` on call notifications), if any. Each tap is handled once;
+ * `later` keeps it for the next subscriber (the account it belongs to is still opening).
  */
 export function onPushOpened(
-  cb: (data: Record<string, unknown>, action?: string) => void,
+  cb: (data: Record<string, unknown>, action?: string) => void | 'later',
 ): () => void {
   Notifications.setNotificationHandler({
     handleNotification: async (n) => {
@@ -134,10 +135,26 @@ export function onPushOpened(
   void setupCallNotifications();
   void setupToneChannels();
   const act = (id: string) => (id === Notifications.DEFAULT_ACTION_IDENTIFIER ? undefined : id);
+  const open = (r: Notifications.NotificationResponse) => {
+    const key = `${r.notification.request.identifier}:${r.notification.date}:${r.actionIdentifier}`;
+    if (key === openedResponse) return;
+    if (cb(r.notification.request.content.data ?? {}, act(r.actionIdentifier)) === 'later') return;
+    openedResponse = key;
+    try {
+      Notifications.clearLastNotificationResponse();
+    } catch {
+      // Not on this platform: the key above is enough while the app runs.
+    }
+  };
   const last = Notifications.getLastNotificationResponse();
-  if (last) cb(last.notification.request.content.data ?? {}, act(last.actionIdentifier));
-  const sub = Notifications.addNotificationResponseReceivedListener((r) =>
-    cb(r.notification.request.content.data ?? {}, act(r.actionIdentifier)),
-  );
+  if (last) open(last);
+  const sub = Notifications.addNotificationResponseReceivedListener(open);
   return () => sub.remove();
 }
+
+/**
+ * The tap already dealt with. The system keeps handing out the last tapped notification, and
+ * this subscribes again whenever the two accounts swap: without it, opening a chat of the other
+ * account reopened the old notification on top of it, or swapped straight back.
+ */
+let openedResponse: string | null = null;

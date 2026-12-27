@@ -7,14 +7,14 @@ import {
   type MyEntitlements,
 } from '@sampledge/contracts';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { planBlocks } from '../lib/planBlock';
 import { useApp } from '../state/AppProvider';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
-import { keepEntitlementsFresh } from '../lib/entitlementLoads';
+import { entitlements } from '../lib/entitlementLoads';
 
 /** A feature's name: the one the console gave it (docs/feature-control.md), or the built-in one. */
 export const featureLabel = (key: string, e?: MyEntitlements | null) =>
@@ -22,15 +22,14 @@ export const featureLabel = (key: string, e?: MyEntitlements | null) =>
 
 /** Your plan, features and usage (GET /v1/me/entitlements), live on every change. */
 export function useMyEntitlements(): { e: MyEntitlements | null; reload: () => void } {
-  const ws = useApp().workspace;
-  const [e, setE] = useState<MyEntitlements | null>(null);
+  const engine = useApp().workspace?.engine;
+  const e = useSyncExternalStore(
+    useCallback((f) => (engine ? entitlements.subscribe(engine, f) : () => undefined), [engine]),
+    () => (engine ? entitlements.get(engine) : null),
+  );
   const reload = useCallback(() => {
-    ws?.engine
-      .platform<MyEntitlements>('GET', '/v1/me/entitlements')
-      .then(setE)
-      .catch(() => undefined);
-  }, [ws]);
-  useEffect(() => (ws ? keepEntitlementsFresh(ws.engine, reload) : undefined), [ws, reload]);
+    if (engine) entitlements.reload(engine);
+  }, [engine]);
   return { e, reload };
 }
 

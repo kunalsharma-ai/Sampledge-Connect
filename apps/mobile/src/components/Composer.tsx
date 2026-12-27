@@ -228,6 +228,9 @@ export function Composer({
     typingIdle.current = setTimeout(stopTyping, TYPING_IDLE_MS);
   }, [text, engine, conversationId, editing, stopTyping]);
   useEffect(() => stopTyping, [stopTyping]);
+  useEffect(() => {
+    if (voice.active) return engine.showActivity(conversationId, 'recording');
+  }, [voice.active, engine, conversationId]);
 
   const query = activeMentionQuery(text);
   const suggestions = useMemo(

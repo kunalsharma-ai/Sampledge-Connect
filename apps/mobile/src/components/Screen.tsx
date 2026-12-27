@@ -1,10 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { ReturnToCall } from '../calls/ReturnToCall';
 import { useTheme } from '../theme/ThemeProvider';
 import { ZoneFill } from '../ui/zone';
 import { useTopInsetHandled } from './AppTopBar';
+
+const InScreen = createContext(false);
 
 /** Page background with a soft directional light, so layered glass surfaces have depth. */
 export function Screen({
@@ -17,6 +20,8 @@ export function Screen({
   style?: ViewStyle;
 }) {
   const { theme, zone } = useTheme();
+  // A screen inside a screen: the outer one already shows the "return to call" line.
+  const nested = useContext(InScreen);
   // Under the tabs' app bar, the bar already covers the status bar.
   const handled = useTopInsetHandled();
   const safeEdges = handled ? edges.filter((e) => e !== 'top') : edges;
@@ -35,7 +40,8 @@ export function Screen({
         />
       )}
       <SafeAreaView edges={safeEdges} style={[styles.fill, style]}>
-        {children}
+        {nested ? null : <ReturnToCall />}
+        <InScreen.Provider value={true}>{children}</InScreen.Provider>
       </SafeAreaView>
     </View>
   );

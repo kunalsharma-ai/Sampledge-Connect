@@ -6,6 +6,7 @@ import {
   unreadDivider,
   unreadDividerLabel,
   unreadFromAfterRead,
+  type TypingActivity,
 } from '@sampledge/contracts';
 import { useMyEntitlements } from '../../components/PlanBits';
 import { HeaderAvatar, useProfilePreview } from '../../components/ProfilePreviewSheet';
@@ -173,7 +174,9 @@ function Conversation() {
   const nameOf = usePeople();
   const { preview } = useProfilePreview();
   const { messages } = useMessages(id);
-  const [typers, setTypers] = useState<Record<string, number>>({});
+  const [typers, setTypers] = useState<
+    Record<string, { until: number; activity?: TypingActivity }>
+  >({});
   const firstRender = useRef(true);
   const list = useRef<FlatList<LocalMessage>>(null);
   const [sheetFor, setSheetFor] = useState<LocalMessage | null>(null);
@@ -323,13 +326,15 @@ function Conversation() {
         if (e.conversationId !== id || e.userId === selfId) return;
         setTypers((t) => {
           const next = { ...t };
-          if (e.typing) next[e.userId] = Date.now() + TYPING_TTL_MS;
+          if (e.typing)
+            next[e.userId] = { until: Date.now() + TYPING_TTL_MS, activity: e.activity };
           else delete next[e.userId];
           return next;
         });
       }),
     [engine, id, selfId],
   );
+  const anyoneTyping = Object.keys(typers).length > 0;
   // Their message arrived: they've stopped typing it (no wait for the "stopped" ping).
   const latest = messages[messages.length - 1];
   useEffect(() => {
@@ -343,15 +348,18 @@ function Conversation() {
     });
   }, [latest?.clientId, latest?.senderId]);
   useEffect(() => {
+    // Only while someone types: the whole chat is drawn again each time this changes.
+    if (!anyoneTyping) return;
     const t = setInterval(
       () =>
-        setTypers((cur) =>
-          Object.fromEntries(Object.entries(cur).filter(([, exp]) => exp > Date.now())),
-        ),
+        setTypers((cur) => {
+          const still = Object.entries(cur).filter(([, x]) => x.until > Date.now());
+          return still.length === Object.keys(cur).length ? cur : Object.fromEntries(still);
+        }),
       1000,
     );
     return () => clearInterval(t);
-  }, []);
+  }, [anyoneTyping]);
 
   useEffect(() => {
     const t = setTimeout(() => (firstRender.current = false), 300);
@@ -482,16 +490,16 @@ function Conversation() {
     },
     [saveTPrefs, tPrefs, tr],
   );
-  const jumpTo = useCallback(
-    (messageId: string) => {
-      const index = reversed.findIndex((m) => m.messageId === messageId);
-      if (index < 0) return;
-      list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
-      setHighlight(messageId);
-      setTimeout(() => setHighlight((h) => (h === messageId ? null : h)), 1600);
-    },
-    [reversed],
-  );
+  // Looked up when tapped, so a new message doesn't give every bubble a new handler.
+  const shownNow = useRef(reversed);
+  shownNow.current = reversed;
+  const jumpTo = useCallback((messageId: string) => {
+    const index = shownNow.current.findIndex((m) => m.messageId === messageId);
+    if (index < 0) return;
+    list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    setHighlight(messageId);
+    setTimeout(() => setHighlight((h) => (h === messageId ? null : h)), 1600);
+  }, []);
 
   // Opened from the pinned list, Saved or a notification: scroll to that message once it is
   // loaded (after a cold start it may arrive with the sync, a while after the chat opens).
@@ -740,7 +748,11 @@ function Conversation() {
                     {PERSONAL_SPACE_SUBTITLE}
                   </Text>
                 ) : typingNames.length ? (
-                  <TypingLine names={typingNames} direct={conv?.kind === 'dm'} />
+                  <TypingLine
+                    names={typingNames}
+                    direct={conv?.kind === 'dm'}
+                    activity={Object.values(typers)[0]?.activity}
+                  />
                 ) : conv?.kind === 'dm' && peer ? (
                   <StatusLine
                     userId={peer.userId}
@@ -938,14 +950,9 @@ function Conversation() {
             {conv ? <ChatModeToggle key={conv.conversationId} conv={conv} selfId={selfId} /> : null}
             <CallBanner
               call={liveCall && liveCall.callId !== calls.current?.call.callId ? liveCall : null}
-              inCall={!!liveCall && liveCall.callId === calls.current?.call.callId}
               error={calls.error}
               nameOf={nameOf}
               onJoin={(media) => void joinCall(media)}
-              onReturn={() =>
-                // Back to the call screen already in the stack (never a second copy of the call).
-                router.dismissTo({ pathname: '/call/[id]', params: { id: liveCall!.callId } })
-              }
               onDismissError={() => engine.calls.dismissError()}
             />
             {pins.length ? (
@@ -1054,6 +1061,9 @@ function Conversation() {
               data={reversed}
               keyExtractor={(m) => m.clientId}
               contentContainerStyle={{ paddingVertical: space.md }}
+              initialNumToRender={14}
+              maxToRenderPerBatch={8}
+              windowSize={9}
               renderItem={({ item, index }) => {
                 const older = reversed[index + 1];
                 const summary =
@@ -1157,7 +1167,11 @@ function Conversation() {
             />
           </View>
           <TypingBubble
-            people={Object.keys(typers).map((userId) => ({ userId, name: nameOf(userId) }))}
+            people={Object.entries(typers).map(([userId, t]) => ({
+              userId,
+              name: nameOf(userId),
+              activity: t.activity,
+            }))}
             direct={conv?.kind === 'dm'}
           />
           <UndoBar toast={undo} onDone={() => setUndo(null)} />
@@ -1261,7 +1275,9 @@ function Conversation() {
                       ? 'Write a note, or add a file'
                       : side
                         ? t('Message in {app}', { app: sideName(side) })
-                        : `Message ${title}`
+                        : conv?.kind === 'dm'
+                          ? `Message ${title.split(' ')[0]}`
+                          : 'Message'
                 }
                 // @mentions only where there is a group to mention in (not one-to-one chats).
                 members={conv?.kind === 'dm' || personal ? [] : members}

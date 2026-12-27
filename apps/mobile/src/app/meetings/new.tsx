@@ -410,7 +410,7 @@ function ScheduleMeeting() {
               autoCorrect={false}
               returnKeyType="done"
               accessibilityLabel="Guest email"
-              style={[field, { flex: 1 }]}
+              style={[field, { flex: 1, minWidth: 0 }]}
             />
             <Button
               title="Add"

@@ -13,20 +13,25 @@ import { NOTIFICATION_TOPIC_IDS, type NotificationTopic } from './notification-t
  * server, the web and the phone always agree.
  */
 export const NOTIFICATION_TOPICS: readonly { id: NotificationTopic; label: string }[] = [
-  { id: 'mentions', label: 'Mentions & replies' },
+  { id: 'messages', label: 'Messages' },
   { id: 'calls', label: 'Missed calls' },
-  { id: 'meetings', label: 'Meetings' },
+  { id: 'people', label: 'Connections' },
+  { id: 'comments', label: 'Comments' },
+  { id: 'likes', label: 'Likes' },
+  { id: 'mentions', label: 'Mentions & replies' },
   { id: 'groups', label: 'Groups' },
-  { id: 'people', label: 'People' },
+  { id: 'meetings', label: 'Meetings & events' },
+  { id: 'reminders', label: 'Reminders' },
+  { id: 'achievements', label: 'Achievements' },
   { id: 'posts', label: 'Posts & stories' },
   { id: 'work', label: 'Work' },
-  { id: 'games', label: 'Games & rewards' },
+  { id: 'games', label: 'Games' },
   { id: 'celebrations', label: 'Birthdays' },
   { id: 'system', label: 'System' },
 ];
 
 const TOPIC_OF: Record<NotificationCategory, NotificationTopic> = {
-  messages: 'mentions',
+  messages: 'messages',
   mentions: 'mentions',
   calls: 'calls',
   missed_calls: 'calls',
@@ -36,8 +41,8 @@ const TOPIC_OF: Record<NotificationCategory, NotificationTopic> = {
   connections: 'people',
   followers: 'people',
   online: 'people',
-  reactions: 'posts',
-  comments: 'posts',
+  reactions: 'likes',
+  comments: 'comments',
   shares: 'posts',
   posts: 'posts',
   stories: 'posts',
@@ -48,15 +53,17 @@ const TOPIC_OF: Record<NotificationCategory, NotificationTopic> = {
   work: 'work',
   loop: 'work',
   games: 'games',
-  streaks: 'games',
-  achievements: 'games',
+  streaks: 'achievements',
+  achievements: 'achievements',
   celebrations: 'celebrations',
-  reminders: 'system',
+  reminders: 'reminders',
   announcements: 'system',
   security: 'system',
 };
 
 export function notificationTopicOf(kind: NotificationKind | string): NotificationTopic {
+  // Something on your calendar, not a reminder you asked for.
+  if (kind === 'calendar_event') return 'meetings';
   return TOPIC_OF[notificationCategoryOf({ kind: kind as NotificationKind })];
 }
 

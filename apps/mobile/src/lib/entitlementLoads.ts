@@ -1,4 +1,6 @@
+import type { MyEntitlements } from '@sampledge/contracts';
 import type { ConnectEngine } from '../state/engine';
+import { sharedLoad } from './sharedLoad';
 
 /**
  * Keeps a copy of GET /v1/me/entitlements fresh: now, on every change, and each time the
@@ -21,3 +23,9 @@ export function keepEntitlementsFresh(
   ];
   return () => offs.forEach((off) => off());
 }
+
+/** The one copy every screen, switch and button reads. */
+export const entitlements = sharedLoad<ConnectEngine, MyEntitlements>({
+  load: (engine) => engine.platform<MyEntitlements>('GET', '/v1/me/entitlements'),
+  watch: keepEntitlementsFresh,
+});

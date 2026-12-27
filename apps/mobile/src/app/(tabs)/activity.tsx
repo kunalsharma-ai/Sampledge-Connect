@@ -30,8 +30,10 @@ import {
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
-import { VoiceShortcut } from '../../components/voice/VoiceShortcut';
-import { HeaderMuteButton } from '../../ui/HeaderMute';
+import { useFeatureShown } from '../../lib/features';
+import { AppHeader, HeaderButton } from '../../ui/AppHeader';
+import { HeaderMenu } from '../../ui/HeaderMenu';
+import { useHeaderMute } from '../../ui/HeaderMute';
 import { withSection } from '../../ui/section';
 import { OriginPill } from '../../components/ConversationRow';
 import { openInAccount } from '../../lib/accountSwitch';
@@ -266,6 +268,8 @@ function Activity() {
   );
   // Delete controls (docs/delete-controls.md): one (long-press), selected, or all of yours.
   const sel = useSelection();
+  const mute = useHeaderMute();
+  const feedback = useFeatureShown('voice.hub');
   const [confirm, setConfirm] = useState<string[] | 'all' | null>(null);
   const ownCount = items.filter((r) => r.own).length;
   const act = async (run: Promise<unknown>) => {
@@ -295,54 +299,74 @@ function Activity() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Text variant="title">{t('Alert')}</Text>
+      <AppHeader
+        title={t('Notifications')}
+        right={
+          <>
             <FeatureHelp id="notifications" />
-          </View>
-          <Text tone="muted">
-            {unread > 0 ? `${unread} unread` : 'Mentions and replies, newest first.'}
-          </Text>
-        </View>
-        <VoiceShortcut />
-        <HeaderMuteButton />
-        {ownCount > 0 ? (
-          <Pressable
-            onPress={() => (sel.on ? sel.stop() : sel.start())}
-            accessibilityRole="button"
-            accessibilityLabel={sel.on ? 'Done selecting' : 'Select notifications'}
-            hitSlop={8}
-            style={{ padding: 6 }}
-            testID="notif-select"
-          >
-            <Ionicons
-              name={sel.on ? 'close-circle-outline' : 'checkbox-outline'}
-              size={20}
-              color={sel.on ? c.accent : c.textMuted}
+            {mute.muted ? mute.button : null}
+            {sel.on ? (
+              <HeaderButton
+                icon="close"
+                label={t('Done selecting')}
+                onPress={sel.stop}
+                testID="notif-select"
+              />
+            ) : unread > 0 ? (
+              <HeaderButton
+                icon="checkmark-done"
+                label={t('Mark all read')}
+                tint={c.accent}
+                onPress={() => {
+                  void engine.markNotificationsRead({ all: true });
+                  if (other) void markOtherRead(sessions, 'all');
+                }}
+              />
+            ) : null}
+            <HeaderMenu
+              title={t('Notifications')}
+              items={[
+                ...(ownCount > 0
+                  ? [
+                      {
+                        key: 'select',
+                        label: t('Select notifications'),
+                        icon: 'checkmark-circle-outline' as const,
+                        onPress: sel.start,
+                      },
+                    ]
+                  : []),
+                {
+                  key: 'mute',
+                  label: t('Mute notifications'),
+                  icon: 'notifications-off-outline',
+                  onPress: mute.open,
+                },
+                {
+                  key: 'settings',
+                  label: t('Notification settings'),
+                  icon: 'settings-outline',
+                  onPress: () => router.push('/settings/notifications'),
+                },
+                ...(feedback
+                  ? [
+                      {
+                        key: 'feedback',
+                        label: t('Send feedback'),
+                        icon: 'chatbox-ellipses-outline' as const,
+                        onPress: () => router.push('/voice/new?quick=1'),
+                      },
+                    ]
+                  : []),
+              ]}
             />
-          </Pressable>
-        ) : null}
-        {unread > 0 && !sel.on ? (
-          <Pressable
-            onPress={() => {
-              void engine.markNotificationsRead({ all: true });
-              if (other) void markOtherRead(sessions, 'all');
-            }}
-            accessibilityRole="button"
-            hitSlop={8}
-            style={({ pressed }) => [
-              styles.markAll,
-              { backgroundColor: alpha(c.accent, pressed ? 0.2 : 0.12) },
-            ]}
-          >
-            <Ionicons name="checkmark-done" size={16} color={c.accent} />
-            <Text variant="label" tone="accent">
-              Mark all read
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
+            {mute.sheet}
+          </>
+        }
+      />
+      <Text tone="muted" variant="meta" style={{ paddingHorizontal: space.lg }}>
+        {unread > 0 ? t('{n} unread', { n: unread }) : t('You are all caught up.')}
+      </Text>
       {offline || feedError ? (
         <View style={[styles.note, { backgroundColor: alpha(c.warning, 0.12) }]}>
           <Ionicons
@@ -710,21 +734,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: 8,
     borderRadius: radius.md,
-  },
-  header: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-  },
-  markAll: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: space.md,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
   },
   note: {
     flexDirection: 'row',

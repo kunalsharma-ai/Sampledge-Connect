@@ -46,7 +46,8 @@ import {
 } from '../../calls/CallRecording';
 import { CameraEffects } from '../../calls/CameraEffects';
 import { JitsiCallView } from '../../calls/JitsiCallView';
-import { useCallMedia, type CallTile } from '../../calls/useCallMedia';
+import { useCallSession, useTalkedFor } from '../../calls/CallSession';
+import type { CallTile } from '../../calls/useCallMedia';
 import { nextVideoQuality } from '../../calls/videoQuality';
 import { playOnce, startLoop, stopLoop } from '../../lib/ringtone';
 import { useCallSounds } from '../../state/useCallSounds';
@@ -98,36 +99,10 @@ export default function CallScreen() {
     featureShown(features, 'calls.recording') || featureShown(features, 'calls.transcription');
   const myVoice = useVoiceEffect();
   const myVoiceOn = voiceEffectActive(myVoice);
-  const media = useCallMedia(isJitsi ? null : (call?.join ?? null), call?.media ?? 'audio', {
-    onTokenExpired: () => engine.calls.rejoin(),
-    call: call?.call ?? null,
-    // One-to-one: the other person hung up, so this side closes now (the server ends it too).
-    onPeerHungUp: () => {
-      leaving.current = true;
-      void engine.calls.leave();
-    },
-    onClosed: (why) => {
-      leaving.current = true;
-      void engine.calls.closed(why);
-    },
-  });
-  // Recordings, transcripts and notes (docs/call-records.md).
-  const recCtl = useCallRecord(call ? id : null);
-  const captions = useLiveCaptions(media.room, {
-    enabled: !!config?.captionsEnabled,
-    myName: nameOf(selfId, { asWritten: true }),
-    transcribe: (clip) => engine.calls.transcribeCaption(clip),
-    liveTranscript: liveTranscriptOn(recCtl.state?.record?.session),
-  });
-
-  // Couldn't connect, or dropped for good: the status screen takes over (docs/call-status.md).
-  const everConnected = useRef(false);
-  if (media.status === 'connected') everConnected.current = true;
-  useEffect(() => {
-    if (media.status !== 'failed' || !call || !isOneToOneCall(call.call)) return;
-    leaving.current = true;
-    engine.calls.connectionLost(everConnected.current ? 'disconnected' : 'failed');
-  }, [media.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sound, camera, recording and captions live outside this screen, so the call goes on when
+  // you leave it (calls/CallSession.tsx).
+  const session = useCallSession(id);
+  const media = session?.media ?? null;
 
   useEffect(() => {
     if (call) void store.getConversation(call.call.conversationId).then(setConv);
@@ -139,17 +114,20 @@ export default function CallScreen() {
   const close = useCallback(() => {
     if (engine.calls.state.current?.call.callId === id) return;
     if (router.canGoBack()) router.back();
-    else router.replace('/');
+    else router.replace('/messages');
   }, [engine, id]);
   useEffect(() => {
     if (!call && navigation.isFocused()) close();
   }, [call, navigation, close]);
   useFocusEffect(close);
 
-  // Leaving the screen any other way (system back) leaves the call.
+  // A Jitsi call is drawn on this screen, so it can't go on without it: leaving it hangs up.
+  // Any other call goes on; the bar at the top of every screen brings you back.
+  const jitsiNow = useRef(isJitsi);
+  jitsiNow.current = isJitsi;
   useEffect(
     () => () => {
-      if (!leaving.current && engine.calls.state.current?.call.callId === id)
+      if (!leaving.current && jitsiNow.current && engine.calls.state.current?.call.callId === id)
         void engine.calls.leave();
     },
     [engine, id],
@@ -178,17 +156,17 @@ export default function CallScreen() {
 
   // People in the room, then people still being rung.
   const tiles = useMemo(() => {
-    const inRoom = media.tiles.map((t) => ({ ...t, ringing: false }));
+    const inRoom = (media?.tiles ?? []).map((t) => ({ ...t, ringing: false }));
     const present = new Set(inRoom.map((t) => t.userId));
     if (!present.has(selfId))
       inRoom.unshift({
         userId: selfId,
         isLocal: true,
         speaking: false,
-        micOn: media.micOn,
+        micOn: media?.micOn ?? true,
         camOn: false,
-        handUp: media.handUp,
-        onHold: media.onHold,
+        handUp: !!media?.handUp,
+        onHold: !!media?.onHold,
         voiceFx: voiceEffectActive(myVoice) ? myVoice.label : null,
         video: null,
         weak: false,
@@ -212,7 +190,7 @@ export default function CallScreen() {
         ringing: true,
       }));
     return [...inRoom, ...ringing];
-  }, [media.tiles, media.micOn, media.handUp, media.onHold, myVoice, call, selfId]);
+  }, [media?.tiles, media?.micOn, media?.handUp, media?.onHold, myVoice, call, selfId]);
 
   // Someone else switched the call between voice and video: tell me, the camera stays mine.
   const kind = call?.call.media;
@@ -228,13 +206,10 @@ export default function CallScreen() {
     prevKind.current = kind;
   }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useCallCues(
-    media.status === 'connected',
-    !!call?.call.participants.some((p) => p.userId !== selfId && p.state === 'joined'),
-    !!call?.call.participants.some((p) => p.state === 'ringing'),
-  );
   const talkedFor = useTalkedFor(call?.call ?? null, now);
   if (!call) return null;
+  if (!session || !media) return <View style={[styles.fill, { backgroundColor: '#04302B' }]} />;
+  const { recCtl, captions } = session;
   /** Members by name; guests as "Name (guest)" so nobody mistakes them for colleagues. */
   const who = (id: string) => {
     if (!isGuestIdentity(id)) return nameOf(id);
@@ -243,6 +218,7 @@ export default function CallScreen() {
   };
   const chatUnread =
     conversations.find((x) => x.conversationId === call.call.conversationId)?.unread ?? 0;
+  const minimise = () => (router.canGoBack() ? router.back() : router.replace('/messages'));
   // The chat opens on top; the call keeps running underneath and "Back to call" returns here.
   const openChat = () =>
     router.push({ pathname: '/conversation/[id]', params: { id: call.call.conversationId } });
@@ -487,9 +463,17 @@ export default function CallScreen() {
         { backgroundColor: voice ? '#04302B' : '#05070D', paddingTop: insets.top },
       ]}
     >
-      <CameraEffects room={media.room} />
-      <VoiceEffectsInCall room={media.room} />
       <View style={styles.header}>
+        <Pressable
+          onPress={minimise}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Use the app while the call goes on"
+          testID="call-minimise"
+          style={styles.minimise}
+        >
+          <Ionicons name="chevron-down" size={26} color="#FFFFFF" />
+        </Pressable>
         <Text variant="heading" numberOfLines={1} style={{ color: '#FFFFFF' }}>
           {title}
         </Text>
@@ -1089,6 +1073,7 @@ const styles = StyleSheet.create({
     gap: 4,
     alignSelf: 'flex-start',
   },
+  minimise: { position: 'absolute', left: space.md, top: 0, padding: 6, zIndex: 1 },
   captions: { alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingBottom: space.sm },
   captionLine: {
     backgroundColor: 'rgba(0,0,0,0.75)',
@@ -1194,16 +1179,6 @@ const styles = StyleSheet.create({
   ctl: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
 });
 
-/**
- * The soft "calling" tone while the other side rings, a chime when someone answers and a
- * closing tone when you leave (each follows Ringtones and calls settings).
- */
-/** Keeps my voice effect on this call's microphone (and off once the call ends). */
-function VoiceEffectsInCall({ room }: { room: Parameters<typeof useVoiceEffectsInCall>[0] }) {
-  useVoiceEffectsInCall(room);
-  return <NoiseLevelSync />;
-}
-
 /** "Voice effect" tag next to someone whose voice is changed (everyone sees it). */
 function FxTag({ label, compact }: { label: string; compact?: boolean }) {
   return (
@@ -1230,40 +1205,5 @@ function FxTag({ label, compact }: { label: string; compact?: boolean }) {
         {label}
       </Text>
     </View>
-  );
-}
-
-/** Talking time, from the moment the call was picked up (not while it rang). */
-function useTalkedFor(call: Call | null, now: number): string {
-  const since = useRef<{ callId: string; at: number } | null>(null);
-  const picked = call ? callConnectedAt(call) : null;
-  if (call && picked && since.current?.callId !== call.callId)
-    since.current = { callId: call.callId, at: Math.min(picked.getTime(), Date.now()) };
-  return formatDuration(since.current ? Math.max(0, now - since.current.at) / 1000 : 0);
-}
-
-function useCallCues(connected: boolean, othersJoined: boolean, ringing: boolean) {
-  const [prefs] = useCallSounds();
-  const waiting = connected && !othersJoined && ringing && prefs.ringback;
-  useEffect(() => {
-    if (!waiting) return;
-    startLoop(prefs.ringbackTone, Math.round(prefs.volume * 0.6), false);
-    return () => stopLoop();
-  }, [waiting, prefs.volume, prefs.ringbackTone]);
-  const was = useRef(false);
-  useEffect(() => {
-    if (othersJoined && !was.current && connected) playOnce('connected', prefs.volume);
-    was.current = othersJoined;
-  }, [othersJoined, connected, prefs.volume]);
-  const latest = useRef(prefs);
-  latest.current = prefs;
-  const { engine } = useWorkspace();
-  useEffect(
-    () => () => {
-      // Unanswered or failed: the status screen speaks instead (no sound on top of it).
-      if (engine.calls.state.outcome || latest.current.endSound === 'none') return;
-      void playOnce(latest.current.endSound, latest.current.volume);
-    },
-    [engine],
   );
 }

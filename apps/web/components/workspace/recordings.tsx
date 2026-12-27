@@ -64,6 +64,7 @@ export function RecordClipDialog({
   onDone,
   className,
   sendOnly,
+  onRecording,
 }: {
   kind: ClipKind;
   open: boolean;
@@ -73,8 +74,16 @@ export function RecordClipDialog({
   className?: string;
   /** Only "Send" once recorded (no "Add to message", e.g. a voice message after a call). */
   sendOnly?: boolean;
+  /** True while it records, so the chat can show "Recording…". */
+  onRecording?: (on: boolean) => void;
 }) {
   const r = useClipRecorder(kind);
+  const recordingNow = r.state === 'recording';
+  React.useEffect(() => {
+    if (!recordingNow) return;
+    onRecording?.(true);
+    return () => onRecording?.(false);
+  }, [recordingNow, onRecording]);
   const video = React.useRef<HTMLVideoElement>(null);
   const supported = canRecord(kind);
 

@@ -17,6 +17,8 @@ import {
   type LiveView,
   type RoomView,
   type Stroke,
+  type TypingActivity,
+  type TypingEvent,
 } from '@sampledge/contracts';
 import type { GifPrefs } from '@sampledge/contracts';
 import type {
@@ -69,7 +71,7 @@ export type SocketState = 'disconnected' | 'connecting' | 'connected';
 
 type RealtimeEvents = {
   state: SocketState;
-  typing: { conversationId: string; userId: string; typing: boolean };
+  typing: TypingEvent;
   /** Someone's presence as you may see it (docs/presence.md). */
   presence: PresenceView;
   /** You changed your presence privacy or Away delay on another device. */
@@ -208,6 +210,8 @@ export class RealtimeClient {
     private readonly url: string,
     private readonly store: LocalStore,
     private readonly getToken: () => Promise<string | undefined>,
+    /** Any news from the server, before it is handled. */
+    private readonly onNews: () => void = () => undefined,
   ) {}
 
   get state(): SocketState {
@@ -257,6 +261,7 @@ export class RealtimeClient {
       this.startRenewing();
       this.events.emit('needsSync', undefined);
     };
+    socket.onAny(() => this.onNews());
     socket.on('connect', () => {
       if (readyTimer) clearTimeout(readyTimer);
       readyTimer = setTimeout(ready, SOCKET_READY_TIMEOUT_MS);
@@ -483,8 +488,9 @@ export class RealtimeClient {
     if (this.socket?.connected) this.socket.emit('presence:activity', { state });
   }
 
-  setTyping(conversationId: string, typing: boolean): void {
-    if (this.socket?.connected) this.socket.emit('typing:set', { conversationId, typing });
+  setTyping(conversationId: string, typing: boolean, activity?: TypingActivity): void {
+    if (this.socket?.connected)
+      this.socket.emit('typing:set', { conversationId, typing, activity });
   }
 
   /** VibeLive: this phone has a broadcast open. */

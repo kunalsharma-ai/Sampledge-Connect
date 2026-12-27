@@ -2,6 +2,8 @@ import type { CallLogEntry, CallLogFilter } from '@sampledge/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWorkspace } from './AppProvider';
 
+const asked = new WeakSet<object>();
+
 /** Missed calls since Calls was last opened on any device (the Calls tab badge). */
 export function useMissedCalls(): number {
   const { engine } = useWorkspace();
@@ -9,7 +11,11 @@ export function useMissedCalls(): number {
   useEffect(() => {
     let alive = true;
     void engine.missedCalls().then((v) => alive && setN(v));
-    void engine.refreshMissedCalls();
+    // Once per opened account; after that the engine keeps it current for everyone.
+    if (!asked.has(engine)) {
+      asked.add(engine);
+      void engine.refreshMissedCalls();
+    }
     const off = engine.events.on('callLog', (e) => setN(e.missedUnseen));
     return () => {
       alive = false;

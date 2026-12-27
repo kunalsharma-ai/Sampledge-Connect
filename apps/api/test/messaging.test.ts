@@ -305,6 +305,21 @@ describe('real-time delivery over Socket.IO', () => {
         userId: owner.user.userId,
         typing: true,
       });
+      // Recording a voice message says so; anything the server doesn't know is plain typing.
+      const recording = nextEvent(sRavi, 'typing:update');
+      sOwner.emit('typing:set', {
+        conversationId: dm.conversationId,
+        typing: true,
+        activity: 'recording',
+      });
+      expect(await recording).toMatchObject({ typing: true, activity: 'recording' });
+      const unknown = nextEvent(sRavi, 'typing:update');
+      sOwner.emit('typing:set', {
+        conversationId: dm.conversationId,
+        typing: true,
+        activity: 'dancing' as never,
+      });
+      expect(await unknown).not.toHaveProperty('activity');
     } finally {
       sOwner.close();
       sRavi.close();

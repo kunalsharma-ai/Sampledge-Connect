@@ -27,9 +27,12 @@ import type {
   LoopDraft,
   LoopOp,
   LoopResponse,
+  TypingActivity,
+  TypingEvent,
 } from '@sampledge/contracts';
 import { noteServerTime } from '../lib/server-clock';
 import {
+  TYPING_REFRESH_MS,
   applyGifChanges,
   EMPTY_GIF_PREFS,
   type GifMessageInput,
@@ -601,9 +604,10 @@ export class ConnectEngine {
       edit: (id, text, mentions) => api.editMessage(id, { content: { text, mentions } }),
       remove: (id, scope) => api.deleteMessage(id, scope),
       react: (req) => this.reactOne(req),
-      upload: async (f, conversationId) =>
-        (
-          await api.uploadFile(
+      upload: async (f, conversationId) => {
+        const done = this.showActivity(conversationId, 'uploading');
+        try {
+          const up = await api.uploadFile(
             {
               conversationId,
               fileName: f.fileName,
@@ -615,8 +619,12 @@ export class ConnectEngine {
               ...(f.recording && f.durationMs ? { durationMs: Math.round(f.durationMs) } : {}),
             },
             f.localUri,
-          )
-        ).attachmentId,
+          );
+          return up.attachmentId;
+        } finally {
+          done();
+        }
+      },
       runAction: (a) => this.runAction(a),
       refuseAction: (a, err) => this.refuseAction(a, err),
       canSend: () => this._state.networkUp && session.state === 'active',
@@ -6191,14 +6199,23 @@ export class ConnectEngine {
     }
   }
 
-  setTyping(conversationId: string, typing: boolean): void {
-    this.realtime?.setTyping(conversationId, typing);
+  setTyping(conversationId: string, typing: boolean, activity?: TypingActivity): void {
+    this.realtime?.setTyping(conversationId, typing, activity);
+  }
+
+  /** Says "recording" or "uploading a file" in a chat until the returned function is called. */
+  showActivity(conversationId: string, activity: TypingActivity): () => void {
+    const say = () => this.setTyping(conversationId, true, activity);
+    say();
+    const t = setInterval(say, TYPING_REFRESH_MS);
+    return () => {
+      clearInterval(t);
+      this.setTyping(conversationId, false);
+    };
   }
 
   /** Typing indicators from other members (realtime only; nothing is shown offline). */
-  onTyping(
-    listener: (e: { conversationId: string; userId: string; typing: boolean }) => void,
-  ): () => void {
+  onTyping(listener: (e: TypingEvent) => void): () => void {
     return this.realtime?.events.on('typing', listener) ?? (() => undefined);
   }
 

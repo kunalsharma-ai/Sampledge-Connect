@@ -24,7 +24,7 @@ import {
 import { AccessibilityInfo, Animated, Easing, Platform } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useWorkspace } from '../state/AppProvider';
-import { keepEntitlementsFresh } from './entitlementLoads';
+import { entitlements } from './entitlementLoads';
 
 /** Avatar Studio on the phone (docs/avatar-studio.md): same API and art as the web. */
 export function useAvatarApi() {
@@ -115,38 +115,13 @@ AccessibilityInfo.addEventListener?.('reduceMotionChanged', (r) => {
   notify();
 });
 
-// The workspace's avatar rules (Avatar Studio, stickers + packs, animation), fetched once and
-// shared by every bubble and picker; refreshed when the entitlements change.
-let rights: { engine: unknown; e: MyEntitlements | null } = { engine: null, e: null };
-const rightsSubs = new Set<() => void>();
-let rightsVersion = 0;
-
 /** Your entitlements as far as avatars go (null while loading = everything allowed). */
 export function useAvatarRights(): MyEntitlements | null {
   const { engine } = useWorkspace();
-  useSyncExternalStore(
-    (f) => {
-      rightsSubs.add(f);
-      return () => rightsSubs.delete(f);
-    },
-    () => rightsVersion,
+  return useSyncExternalStore(
+    useCallback((f) => entitlements.subscribe(engine, f), [engine]),
+    () => entitlements.get(engine),
   );
-  useEffect(() => {
-    if (rights.engine === engine) return;
-    rights = { engine, e: null };
-    const load = () =>
-      engine
-        .platform<MyEntitlements>('GET', '/v1/me/entitlements')
-        .then((e) => {
-          if (rights.engine !== engine) return;
-          rights = { engine, e };
-          rightsVersion++;
-          rightsSubs.forEach((f) => f());
-        })
-        .catch(() => undefined);
-    keepEntitlementsFresh(engine, () => void load());
-  }, [engine]);
-  return rights.engine === engine ? rights.e : null;
 }
 
 /** Whether avatars and stickers should move for you (and the workspace allows animation). */

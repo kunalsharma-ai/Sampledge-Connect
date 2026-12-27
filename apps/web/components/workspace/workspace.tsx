@@ -3684,7 +3684,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                           : null
                                       }
                                       onCancelReply={() => setReplyTo(null)}
-                                      onTyping={(t) => engine.setTyping(active.conversationId, t)}
+                                      onTyping={(t, doing) =>
+                                        engine.setTyping(active.conversationId, t, doing)
+                                      }
                                       prefill={prefill}
                                     />
                                   </div>
@@ -3769,7 +3771,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                         });
                                       }
                                 }
-                                onTyping={(t) => engine.setTyping(active.conversationId, t)}
+                                onTyping={(t, doing) =>
+                                  engine.setTyping(active.conversationId, t, doing)
+                                }
                                 onClose={() => setThreadRootId(null)}
                               />
                             ) : null}

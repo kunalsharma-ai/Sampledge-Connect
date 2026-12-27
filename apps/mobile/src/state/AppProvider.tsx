@@ -147,7 +147,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           });
       const realtime = demo
         ? null
-        : new RealtimeClient(s!.serverUrl, store, () => sessions.getAccessToken());
+        : new RealtimeClient(
+            s!.serverUrl,
+            store,
+            () => sessions.getAccessToken(),
+            () => (api as HttpTransport).forgetReads(),
+          );
       const engine = new ConnectEngine(store, api, sessions, realtime);
       if (cancelled) {
         await driver.close();

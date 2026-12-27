@@ -23,6 +23,7 @@ import { useInboxChannels, useInboxList } from '../../state/useInbox';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
+import { BackToConnect } from '../../ui/AppHeader';
 import { withSection } from '../../ui/section';
 
 /**
@@ -52,7 +53,8 @@ function Inbox() {
   if (!tenantCan(role, 'inbox.access') || list.error?.code === 'FORBIDDEN')
     return (
       <Screen>
-        <View style={styles.header}>
+        <View style={[styles.header, { justifyContent: 'flex-start', gap: space.sm }]}>
+          <BackToConnect />
           <Text variant="title">Business Inbox</Text>
         </View>
         <View style={styles.empty}>
@@ -82,8 +84,11 @@ function Inbox() {
   return (
     <Screen>
       <View style={styles.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Text variant="title">Business Inbox</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 }}>
+          <BackToConnect />
+          <Text variant="title" numberOfLines={1} style={{ flexShrink: 1 }}>
+            Business Inbox
+          </Text>
           <FeatureHelp id="client-inbox" />
         </View>
         <View style={{ flexDirection: 'row', gap: space.xs }}>

@@ -618,7 +618,7 @@ export const FEATURE_HELP = [
     why: 'Everyone on a project sees the same status and finds what they need in one place.',
     where: {
       web: 'Projects in the left navigation.',
-      mobile: 'Not on the phone app yet. Use the web app.',
+      mobile: 'Connect → Plan and get done → Projects.',
     },
     how: [
       'Create a project and add members.',
@@ -972,7 +972,7 @@ export const FEATURE_HELP = [
     why: 'Learn about any place in the world without leaving SampConnect. Every country has the same kind of page, wherever you live.',
     where: {
       web: 'Connect > Learning Hub in the left navigation.',
-      mobile: 'Me > Learning Hub.',
+      mobile: 'Connect → Learn and play → Learning Hub.',
     },
     how: [
       'Turn the globe and click a country to see its capital, people, currency and languages.',
@@ -998,7 +998,7 @@ export const FEATURE_HELP = [
     why: 'Talk to everyone at once: a town hall, a lesson, a demo or just a chat.',
     where: {
       web: 'Connect > VibeLive in the left navigation.',
-      mobile: 'Me > VibeLive, or Create (+) > Go live.',
+      mobile: 'Connect → Share and watch → VibeLive, or Create (+) > Go live.',
     },
     how: [
       'Open Go Live. Give it a title, choose a category and who can watch.',

@@ -315,7 +315,7 @@ export interface ApiTransport {
   network<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Any Client Inbox call (`/v1/inbox/...`, `/v1/connectors...`). */
   inbox<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
-  /** Tasks & Approvals hub (`/v1/tasks`, `/v1/approvals`, `/v1/boards`, `/v1/work/...`). */
+  /** Tasks & Approvals hub (`/v1/tasks`, `/v1/projects`, `/v1/approvals`, `/v1/boards`, `/v1/work/...`). */
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Your own sign-in security: two-step, history, other devices, rules (docs/sign-in.md). */
   mfa<T = unknown>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T>;
@@ -840,10 +840,24 @@ export interface HttpTransportOptions {
 }
 
 /** fetch-based client for the SampConnect API (`/v1/...`). */
+const structuredCopy = <T>(v: T): T =>
+  v && typeof v === 'object' ? (JSON.parse(JSON.stringify(v)) as T) : v;
+
 export class HttpTransport implements ApiTransport {
   private readonly fetchImpl: typeof fetch;
   /** The API base: the server address plus /api. */
   private readonly base: string;
+
+  /** Reads on their way, by account and path. */
+  private readonly reading = new Map<string, Promise<unknown>>();
+
+  /**
+   * Something changed on the server: a read already on its way may carry the old answer, so the
+   * next one asks again instead of joining it.
+   */
+  forgetReads(): void {
+    this.reading.clear();
+  }
 
   constructor(private readonly opts: HttpTransportOptions) {
     this.base = apiBaseFor(opts.baseUrl);
@@ -886,7 +900,11 @@ export class HttpTransport implements ApiTransport {
   }
 
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/(tasks|approvals|boards|approval-templates|work|analytics)(\/|\?|$)/.test(path))
+    if (
+      !/^\/v1\/(tasks|projects|approvals|boards|approval-templates|work|analytics)(\/|\?|$)/.test(
+        path,
+      )
+    )
       throw new Error(`Not a work path: ${path}`);
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
@@ -2721,7 +2739,43 @@ export class HttpTransport implements ApiTransport {
         tokenOverride ?? (await this.networkToken(path)) ?? (await this.opts.getAccessToken());
       if (!token) throw new TransportError('Not signed in', 'api', 'UNAUTHENTICATED');
       headers.authorization = `Bearer ${token}`;
+      // Several parts of a screen asking for the same thing at the same moment: one request.
+      if (method === 'GET') {
+        const key = `${token} ${path}`;
+        const joined = this.reading.get(key);
+        // Each gets its own copy, so none can change what another one shows.
+        if (joined) return structuredCopy((await joined) as T);
+        const mine = this.send<T>(method, path, undefined, headers, false);
+        this.reading.set(key, mine);
+        try {
+          return await mine;
+        } finally {
+          if (this.reading.get(key) === mine) this.reading.delete(key);
+        }
+      }
     }
+    if (method === 'GET') return this.send<T>(method, path, undefined, headers, false);
+    this.forgetReads();
+    try {
+      return await this.send<T>(
+        method,
+        path,
+        hasBody ? (raw ? (body as Blob) : JSON.stringify(body)) : undefined,
+        headers,
+        true,
+      );
+    } finally {
+      this.forgetReads();
+    }
+  }
+
+  private async send<T>(
+    method: string,
+    path: string,
+    body: string | Blob | undefined,
+    headers: Record<string, string>,
+    explain: boolean,
+  ): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.opts.timeoutMs ?? 20_000);
     let res: Response;
@@ -2729,7 +2783,7 @@ export class HttpTransport implements ApiTransport {
       res = await this.fetchImpl(apiUrl(this.base, path), {
         method,
         headers,
-        body: hasBody ? (raw ? body : JSON.stringify(body)) : undefined,
+        body,
         signal: controller.signal,
       });
     } catch (err) {
@@ -2760,7 +2814,7 @@ export class HttpTransport implements ApiTransport {
     const code = error?.code ?? codeForStatus(res.status);
     const retryAfter = error?.retryAfterMs ?? retryAfterHeader(res.headers.get('retry-after'));
     // Opening a screen quietly hides what isn't allowed; only something the person did explains.
-    if (method !== 'GET') reportPlanBlock(error?.message ?? '', error?.details);
+    if (explain) reportPlanBlock(error?.message ?? '', error?.details);
     throw new TransportError(
       error?.message ?? `HTTP ${res.status}`,
       failureKind(error?.details),

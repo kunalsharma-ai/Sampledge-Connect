@@ -16,10 +16,10 @@ import { moodTheme, type MoodTheme } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutUp } from 'react-native-reanimated';
-import Constants from 'expo-constants';
-import { devicePlatform, useApp, useWorkspace } from '../../state/AppProvider';
+import { openInAccount } from '../../lib/accountSwitch';
+import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useRichProfile } from '../../state/hooks';
 import { useAppearanceChoice } from '../../state/useAppearanceChoice';
 import { useInNetwork, useNet } from '../../state/useNetwork';
@@ -386,13 +386,9 @@ function useOpenPeople() {
       const href: Href = { pathname: '/people', params: { tab } };
       if (network) return router.push(href);
       try {
-        await sessions.openNetwork({
-          name: Constants.deviceName ?? `${Platform.OS} device`,
-          platform: devicePlatform,
-        });
-        setTimeout(() => router.push(href), 400);
-      } catch {
-        router.push('/profile');
+        await openInAccount(sessions, 'network', href);
+      } catch (e) {
+        Alert.alert('Couldn’t open People', (e as Error).message);
       }
     },
     [network, sessions],

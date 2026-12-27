@@ -28,6 +28,7 @@ import { Text } from '../../components/Text';
 import { useBusinessAct, useBusinessMe, useBusinessPath } from '../../state/useBusiness';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { BackToConnect } from '../../ui/AppHeader';
 import { withSection } from '../../ui/section';
 
 type Tab = 'pipeline' | 'contacts' | 'follow_ups';
@@ -46,7 +47,12 @@ function BusinessHome() {
   return (
     <Screen>
       <View style={bs.header}>
-        <Text variant="title">{crm ? 'CRM' : 'Business'}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 }}>
+          <BackToConnect />
+          <Text variant="title" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {crm ? 'CRM' : 'Business'}
+          </Text>
+        </View>
         <View style={{ flexDirection: 'row', gap: space.xs }}>
           {me.modules.includes('broadcasts') ? (
             <IconButton

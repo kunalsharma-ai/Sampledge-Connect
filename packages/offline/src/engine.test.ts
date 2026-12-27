@@ -13,7 +13,10 @@ import type { ChangeEvent } from './transport.js';
 import { FakeServer } from './fake-server.js';
 
 let n = 0;
-async function setup(server: FakeServer, opts: { name?: string; userId?: string } = {}) {
+async function setup(
+  server: FakeServer,
+  opts: { name?: string; userId?: string; maxAttempts?: number } = {},
+) {
   const name = opts.name ?? `test-db-${n++}`;
   const { db } = await openConnectDb(name);
   const onSessionExpired = vi.fn();
@@ -23,7 +26,7 @@ async function setup(server: FakeServer, opts: { name?: string; userId?: string 
     tenantId: 't1',
     userId: opts.userId ?? 'me',
     backoff: { baseMs: 5, capMs: 20, floorMs: 1 },
-    maxAttempts: 4,
+    maxAttempts: opts.maxAttempts ?? 4,
     syncDebounceMs: 5,
     onSessionExpired,
   });
@@ -356,7 +359,9 @@ describe('reactions', () => {
     const server = new FakeServer();
     server.addConversation('c1', ['me', 'b']);
     const msg = server.injectFrom('b', 'c1', 'hi');
-    const { db, engine } = await setup(server);
+    // Retries come milliseconds apart here: with only four, a busy machine could use them all up
+    // (and drop the reaction) before this test looks.
+    const { db, engine } = await setup(server, { maxAttempts: 10_000 });
     engine.setNetworkAvailable(true);
     server.online = false;
     await engine.react(msg, '🎉', 'add');

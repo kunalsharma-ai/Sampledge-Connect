@@ -14,6 +14,8 @@ import {
   PRESENCE_ACTIVITIES,
   platformCan,
   TYPING_TTL_MS,
+  typingActivityOf,
+  type TypingActivity,
   type Ack,
   type ClientToServerEvents,
   type PresenceActivity,
@@ -309,7 +311,7 @@ export class RealtimeGateway
   @SubscribeMessage('typing:set')
   async onTyping(
     @ConnectedSocket() socket: AppSocket,
-    @MessageBody() body: { conversationId?: unknown; typing?: unknown },
+    @MessageBody() body: { conversationId?: unknown; typing?: unknown; activity?: unknown },
   ) {
     const { ctx } = socket.data;
     const conversationId = body?.conversationId;
@@ -324,14 +326,24 @@ export class RealtimeGateway
         return;
       }
     }
-    await this.publishTyping(socket, conversationId, typing);
+    await this.publishTyping(socket, conversationId, typing, typingActivityOf(body.activity));
   }
 
-  private async publishTyping(socket: AppSocket, conversationId: string, typing: boolean) {
+  private async publishTyping(
+    socket: AppSocket,
+    conversationId: string,
+    typing: boolean,
+    activity?: TypingActivity,
+  ) {
     const { ctx } = socket.data;
     const open = (socket.data.typingIn ??= new Set<string>());
     const key = `typing:${ctx.tenantId}:${conversationId}:${ctx.userId}`;
-    const event = { conversationId, userId: ctx.userId, typing };
+    const event = {
+      conversationId,
+      userId: ctx.userId,
+      typing,
+      ...(typing && activity ? { activity } : {}),
+    };
     if (!typing) {
       open.delete(conversationId);
       await this.redis.del(key);

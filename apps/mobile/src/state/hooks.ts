@@ -5,7 +5,9 @@ import {
   type PresenceSettings,
   type PresenceView,
 } from '@sampledge/contracts';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { keepSame, oneAtATime } from '../lib/liveList';
+import { sharedLoad } from '../lib/sharedLoad';
 import type { CallsState } from './calls';
 import type {
   LocalConversation,
@@ -19,31 +21,31 @@ import type { RichProfile, TenantRole } from '@sampledge/contracts';
 import type { LocalBookingPage, LocalScheduled } from '../db/work';
 import { useApp, useWorkspace } from './AppProvider';
 
+/** Your chats on this phone: one read for everything that shows them. */
+const chatList = sharedLoad<LocalStore, LocalConversation[]>({
+  load: (store) => store.listConversations(),
+  watch: (store, reload) => {
+    reload();
+    const offs = [
+      store.events.on('conversations', reload),
+      store.events.on('messages', reload),
+      store.events.on('outbox', reload),
+    ];
+    return () => offs.forEach((off) => off());
+  },
+  bursts: true,
+  merge: (before, next) => keepSame(before, next, (c) => c.conversationId),
+});
+const NO_CHATS: LocalConversation[] = [];
+
 /** Re-reads from the local store whenever it reports a change. The UI never reads the network directly. */
 export function useConversations(): { conversations: LocalConversation[]; loading: boolean } {
   const { store } = useWorkspace();
-  const [state, setState] = useState<{ conversations: LocalConversation[]; loading: boolean }>({
-    conversations: [],
-    loading: true,
-  });
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      void store
-        .listConversations()
-        .then((conversations) => alive && setState({ conversations, loading: false }));
-    load();
-    const offs = [
-      store.events.on('conversations', load),
-      store.events.on('messages', load),
-      store.events.on('outbox', load),
-    ];
-    return () => {
-      alive = false;
-      offs.forEach((o) => o());
-    };
-  }, [store]);
-  return state;
+  const list = useSyncExternalStore(
+    useCallback((f) => chatList.subscribe(store, f), [store]),
+    () => chatList.get(store),
+  );
+  return useMemo(() => ({ conversations: list ?? NO_CHATS, loading: list === null }), [list]);
 }
 
 export function useMessages(conversationId: string): {
@@ -57,10 +59,14 @@ export function useMessages(conversationId: string): {
   });
   useEffect(() => {
     let alive = true;
-    const load = () =>
-      void store
-        .listMessages(conversationId)
-        .then((messages) => alive && setState({ messages, loading: false }));
+    const load = oneAtATime(async () => {
+      const next = await store.listMessages(conversationId);
+      if (!alive) return;
+      setState((was) => {
+        const messages = keepSame(was.messages, next, (m) => m.clientId);
+        return messages === was.messages && !was.loading ? was : { messages, loading: false };
+      });
+    });
     load();
     const off = store.events.on('messages', (e) => e.conversationId === conversationId && load());
     return () => {
@@ -71,26 +77,47 @@ export function useMessages(conversationId: string): {
   return state;
 }
 
+type Names = Record<string, string>;
+/** One shared copy of the names per workspace, so a screen opens with names instead of ids. */
+const nameMaps = new WeakMap<LocalStore, { names: Names | null; subs: Set<(n: Names) => void> }>();
+function nameMap(store: LocalStore) {
+  let entry = nameMaps.get(store);
+  if (!entry) {
+    const e = { names: null as Names | null, subs: new Set<(n: Names) => void>() };
+    const load = () =>
+      void store.getSetting('people').then((raw) => {
+        const names = raw ? (JSON.parse(raw) as Names) : {};
+        e.names = names;
+        e.subs.forEach((f) => f(names));
+      });
+    load();
+    // Sync rewrites the directory after each successful pass.
+    store.events.on('settings', ({ key }) => key === 'people' && load());
+    nameMaps.set(store, e);
+    entry = e;
+  }
+  return entry;
+}
+
 /**
  * Display names by user id, cached from GET /v1/users after each sync.
  * Falls back to a short id when the directory is unavailable (e.g. guest accounts).
  */
 export function usePeople(): (userId: string, opts?: { asWritten?: boolean }) => string {
   const { store, selfId } = useWorkspace();
-  const [people, setPeople] = useState<Record<string, string>>({});
+  const [people, setPeople] = useState<Names | null>(() => nameMap(store).names);
   useEffect(() => {
-    const load = () =>
-      void store
-        .getSetting('people')
-        .then((raw) => raw && setPeople(JSON.parse(raw) as Record<string, string>));
-    load();
-    // Sync rewrites the directory after each successful pass.
-    return store.events.on('settings', ({ key }) => key === 'people' && load());
+    const e = nameMap(store);
+    setPeople(e.names);
+    e.subs.add(setPeople);
+    return () => void e.subs.delete(setPeople);
   }, [store]);
   return useCallback(
     // asWritten: your own directory name (as others type it in @mentions) instead of "You".
     (id: string, opts?: { asWritten?: boolean }) =>
-      id === selfId && !opts?.asWritten ? 'You' : (people[id] ?? `Member ${id.slice(-4)}`),
+      id === selfId && !opts?.asWritten
+        ? 'You'
+        : (people?.[id] ?? (people ? `Member ${id.slice(-4)}` : '…')),
     [people, selfId],
   );
 }
@@ -121,32 +148,40 @@ export function chatLabel(
   return c.kind === 'dm' && c.group?.sharedApps?.length ? `${title} · SampConnect` : title;
 }
 
-/** The cached notification feed and unread count; both update live and work offline. */
-export function useNotifications(): {
+interface NotificationList {
   items: LocalNotification[];
   unread: number;
   loading: boolean;
-} {
+}
+const NO_NOTIFICATIONS: NotificationList = { items: [], unread: 0, loading: true };
+const notificationList = sharedLoad<LocalStore, NotificationList>({
+  load: async (store) => {
+    const [items, unread] = await Promise.all([
+      store.listNotifications(),
+      store.notificationUnread(),
+    ]);
+    return { items, unread, loading: false };
+  },
+  watch: (store, reload) => {
+    reload();
+    return store.events.on('notifications', reload);
+  },
+  bursts: true,
+  merge: (before, next) => {
+    const items = keepSame(before.items, next.items, (n) => n.notificationId);
+    return items === before.items && next.unread === before.unread ? before : { ...next, items };
+  },
+});
+
+/** The cached notification feed and unread count; both update live and work offline. */
+export function useNotifications(): NotificationList {
   const { store } = useWorkspace();
-  const [state, setState] = useState<{
-    items: LocalNotification[];
-    unread: number;
-    loading: boolean;
-  }>({ items: [], unread: 0, loading: true });
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      void Promise.all([store.listNotifications(), store.notificationUnread()]).then(
-        ([items, unread]) => alive && setState({ items, unread, loading: false }),
-      );
-    load();
-    const off = store.events.on('notifications', load);
-    return () => {
-      alive = false;
-      off();
-    };
-  }, [store]);
-  return state;
+  return (
+    useSyncExternalStore(
+      useCallback((f) => notificationList.subscribe(store, f), [store]),
+      () => notificationList.get(store),
+    ) ?? NO_NOTIFICATIONS
+  );
 }
 
 /** Live calls, the ringing call and the call you are in. */
