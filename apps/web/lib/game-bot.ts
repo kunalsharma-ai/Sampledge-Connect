@@ -3,17 +3,7 @@
  * for over a second, and the board must keep moving meanwhile. Where a worker can't start, the
  * same code runs in the page.
  */
-import { computerMove, seededRandom, type Difficulty, type RoomKind } from '@sampledge/contracts';
-
-export interface BotAsk {
-  kind: RoomKind;
-  g: unknown;
-  seat: number;
-  level: Difficulty;
-  seed: number;
-}
-export const answer = (a: BotAsk): unknown =>
-  computerMove(a.kind, a.g, a.seat, a.level, seededRandom(a.seed));
+import { answer, type BotAsk } from './game-bot-answer';
 
 let worker: Worker | null | undefined;
 let n = 0;
