@@ -15,6 +15,7 @@ import {
   type MyGames,
   type RoomView,
 } from '@sampledge/contracts';
+import { GAMES_WITH_3D } from '@sampledge/game-boards/look';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -316,7 +317,10 @@ function PlayTab({
         </ScrollView>
       </Section>
     ) : null;
-  const featured = visible.filter((g) => g.featured);
+  const featured = newest
+    .filter((g) => g.featured)
+    .concat(visible.filter((g) => g.featured && !g.addedAt))
+    .slice(0, 8);
   return (
     <>
       {featured.length ? (
@@ -561,6 +565,11 @@ function PlayTab({
             card(g, { sub: `${plays.get(g.id) ?? 0} plays` }),
           )}
           {row('🆕 Recently added', newest, undefined, (g) => card(g, { badge: 'New' }))}
+          {row(
+            '🧊 Play in 3D',
+            visible.filter((g) => GAMES_WITH_3D.includes(g.id)),
+            'Or in 2D',
+          )}
           {row('👥 Play with others', visible.filter(isMulti))}
           {row(
             '⚡ Quick games',

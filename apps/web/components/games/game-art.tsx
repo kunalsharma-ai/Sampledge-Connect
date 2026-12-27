@@ -13,6 +13,7 @@ import {
   type HubGame,
 } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
+import { GAMES_WITH_3D } from '@sampledge/game-boards/look';
 
 /** The card picture of a game: its category look plus a small picture of how it plays. */
 export function GameArt({ game, className }: { game: HubGame; className?: string }) {
@@ -144,6 +145,7 @@ export function GameCard({
           <GameArt game={g} className="transition duration-500 group-hover:scale-105" />
           <span className="absolute left-2 top-2 rounded-full bg-black/30 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
             {multiOf(g) ? 'Multiplayer' : 'Single player'}
+            {GAMES_WITH_3D.includes(g.id) ? ' · 3D' : ''}
           </span>
           {badge ? (
             <span className="sc-game-badge absolute bottom-2 left-2 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-slate-900 shadow">

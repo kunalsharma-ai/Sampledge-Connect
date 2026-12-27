@@ -532,7 +532,7 @@ function summary(s: RaceState): string {
   if (s.race === 'timetrial') return s.over ? `Finished in ${raceTime(s)}` : `Lap ${s.gate + 1}`;
   const share = Math.min(100, Math.floor((s.z / rcRoad(s).goal) * 100));
   if (RACES[s.race].traffic || RACES[s.race].rocks)
-    return s.over === 'won' ? `Reached the finish with ${s.near} near misses` : `${share}% of the way`;
+    return s.over === 'won' ? `Reached the finish with ${s.near} near miss${s.near === 1 ? "" : "es"}` : `${share}% of the way`;
   return s.over ? `Finished ${rcPlace(s.place)}` : `${rcPlace(s.place)} of ${s.rivals.length + 1}`;
 } // prettier-ignore
 

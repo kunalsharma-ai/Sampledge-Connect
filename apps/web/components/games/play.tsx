@@ -283,10 +283,6 @@ export function SoloRunner({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round]);
-  React.useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
-
   const status = rules && state !== null ? rules.status(state) : null;
   const done = !!status?.done;
 
@@ -296,7 +292,9 @@ export function SoloRunner({
       const t = Math.round(elapsed());
       const a = { ...(action as Record<string, unknown>), t };
       // Applied outside the state updater so a move is logged exactly once (React may call
-      // updaters twice); stateRef always holds the latest position.
+      // updaters twice); stateRef always holds the latest position. Never copy `state` back into
+      // it: a render behind quick key presses would bring back an older position, and the game
+      // on screen would no longer match its log.
       const cur = stateRef.current;
       if (cur === null || rules.status(cur).done) return;
       let next: unknown;
@@ -487,6 +485,7 @@ export function SoloRunner({
       clearBackup(sess.sessionId);
       setOpenId(s.sessionId);
     } else setOpenId(undefined);
+    stateRef.current = null;
     setState(null);
     setPaused(false);
     setConfirmRestart(false);
