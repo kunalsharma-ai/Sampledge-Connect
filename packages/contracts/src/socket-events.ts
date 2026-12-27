@@ -56,12 +56,30 @@ export const SOCKET_RENEW_INTERVAL_MS = 20_000;
 /** Longest wait for `session:ready` before a client treats the connection as ready anyway. */
 export const SOCKET_READY_TIMEOUT_MS = 4_000;
 
+/** What someone is doing in a chat besides writing. */
+export const TYPING_ACTIVITIES = ['recording', 'uploading'] as const;
+export type TypingActivity = (typeof TYPING_ACTIVITIES)[number];
+export const typingActivityOf = (x: unknown): TypingActivity | undefined =>
+  TYPING_ACTIVITIES.find((a) => a === x);
+
+export interface TypingEvent {
+  conversationId: string;
+  userId: string;
+  typing: boolean;
+  activity?: TypingActivity;
+}
+
 export interface ClientToServerEvents {
   'message:send': (req: SendMessageRequest, ack: (res: Ack<SendMessageAck>) => void) => void;
   /** Idempotent: adding an existing reaction or removing a missing one is a no-op. */
   'reaction:set': (req: SetReactionRequest, ack: (res: Ack<Message>) => void) => void;
   'receipt:ack': (req: AckReceiptRequest, ack: (res: Ack<Receipt>) => void) => void;
-  'typing:set': (req: { conversationId: string; typing: boolean }) => void;
+  /** `activity` says what they are doing when it isn't writing; left out = typing. */
+  'typing:set': (req: {
+    conversationId: string;
+    typing: boolean;
+    activity?: TypingActivity;
+  }) => void;
   /**
    * This app instance is being used ('active'), has had no input for your Away delay ('idle'),
    * or is hidden / in the background ('background'). Send on change only; the server dedupes.
@@ -94,7 +112,7 @@ export interface ServerToClientEvents {
   /** A message was edited, soft-deleted, or its reactions changed. */
   'message:updated': (message: Message) => void;
   'receipt:updated': (receipt: Receipt) => void;
-  'typing:update': (e: { conversationId: string; userId: string; typing: boolean }) => void;
+  'typing:update': (e: TypingEvent) => void;
   /**
    * Someone's presence changed, as you may see it (their privacy settings already applied).
    * Sent only to people allowed to see something; `status` null = hidden from you now.
@@ -382,13 +400,22 @@ export const TYPING_IDLE_MS = 3000;
  * The words under the animated dots, the same on web, desktop and phone:
  * "Typing…" (one-to-one), "Priya is typing…", "Priya and Ravi are typing…",
  * "Multiple people are typing…" (3 or more), "Someone is typing…" (name not known yet).
+ * One person recording or uploading: "Recording…", "Priya is uploading a file…".
  */
-export function typingLabel(names: readonly string[], opts: { direct?: boolean } = {}): string {
+export function typingLabel(
+  names: readonly string[],
+  opts: { direct?: boolean; activity?: TypingActivity } = {},
+): string {
   if (names.length === 0) return '';
   if (names.length === 1) {
-    if (opts.direct) return 'Typing…';
-    const n = names[0]!.trim();
-    return n ? `${n} is typing…` : 'Someone is typing…';
+    const doing =
+      opts.activity === 'recording'
+        ? 'recording…'
+        : opts.activity === 'uploading'
+          ? 'uploading a file…'
+          : 'typing…';
+    if (opts.direct) return doing[0]!.toUpperCase() + doing.slice(1);
+    return `${names[0]!.trim() || 'Someone'} is ${doing}`;
   }
   if (names.length === 2) {
     const [a, b] = names.map((n) => n.trim());

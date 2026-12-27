@@ -102,6 +102,8 @@ const WORK_PATHS = [
   '/applications',
   '/vault',
   '/board',
+  '/projects',
+  '/project',
 ];
 const SOCIAL_PATHS = [
   '/posts',

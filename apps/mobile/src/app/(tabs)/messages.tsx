@@ -23,7 +23,7 @@ import {
 } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Modal,
@@ -38,6 +38,7 @@ import { ArchiveSettingsSheet, OptionsSheet } from '../../components/ChatSpaces'
 import { ConnectivityBanner } from '../../components/Connectivity';
 import { ConversationRow, relativeTime } from '../../components/ConversationRow';
 import { Screen } from '../../components/Screen';
+import { useTypingRows } from '../../state/useTypingRows';
 import { ConversationSkeleton } from '../../components/Skeleton';
 import { Text } from '../../components/Text';
 import type { LocalConversation } from '../../db/store';
@@ -229,7 +230,7 @@ export default function Messages() {
     const theirs: Row[] = other.conversations
       .filter((x) => x.kind !== 'personal' && x.myRole && !x.myDeletedAt)
       .map((x) => ({
-        c: fromOther(x, label),
+        c: fromOther(x, other.previews.get(x.conversationId) ?? label),
         own: false,
         origin: originOf(other.space, x.memberIds, other.me, colleagues),
       }));
@@ -256,13 +257,20 @@ export default function Messages() {
             (t, x) => laterOf(t, x.c.lastMessageAt),
             primary.c.lastMessageAt,
           ),
+          // The line under the name is the newest message of the two chats.
+          lastPreview: [primary, ...twins].reduce((a, b) =>
+            (b.c.lastMessageAt ?? '') > (a.c.lastMessageAt ?? '') ? b : a,
+          ).c.lastPreview,
           unread: twins.reduce((n, x) => n + x.c.unread, primary.c.unread),
         },
       };
     });
   }, [mine, other, appSpace, selfId, colleagues]);
-  const nameFor = (r: Row) =>
-    r.own ? nameOf : (id: string) => other?.people.get(id)?.name ?? nameOf(id);
+  const otherName = useCallback(
+    (id: string) => other?.people.get(id)?.name ?? nameOf(id),
+    [other, nameOf],
+  );
+  const nameFor = (r: Row) => (r.own ? nameOf : otherName);
   const meFor = (r: Row) => (r.own ? selfId : (other?.me ?? selfId));
   const counts = useMemo(() => {
     const n = (f: InboxFilter) =>
@@ -543,6 +551,10 @@ export default function Messages() {
       void engine.setChatView(x.conversationId, { markedUnread: !read });
     }
   };
+  const typingIn = useTypingRows(selfId, nameOf);
+  // Rows keep the handlers they were drawn with (see ConversationRow): these are always current.
+  const act = useRef({ openRow, toggleSelect, setMenuFor, archive, setRead, favourite });
+  act.current = { openRow, toggleSelect, setMenuFor, archive, setRead, favourite };
   const selecting = selected !== null;
   const picked = mine.filter((x) => selected?.has(x.conversationId));
   const allArchived = picked.length > 0 && picked.every((x) => x.myArchived);
@@ -981,6 +993,7 @@ export default function Messages() {
               <ConversationRow
                 c={r.c}
                 flame={r.c.kind === 'dm' ? flames.get(r.c.conversationId) : undefined}
+                typing={r.own ? typingIn(r.c.conversationId, r.c.kind === 'dm') : undefined}
                 nameOf={nameFor(r)}
                 selfId={meFor(r)}
                 origin={
@@ -994,26 +1007,32 @@ export default function Messages() {
                         ? r.origin
                         : null
                 }
-                onOpen={r.own ? undefined : () => openRow(r)}
+                onOpen={r.own ? undefined : () => act.current.openRow(r)}
                 whoIs={whoIsOf(r)}
                 selecting={selecting && r.own}
                 selected={!!selected?.has(r.c.conversationId)}
-                onToggleSelect={() => toggleSelect(r.c.conversationId)}
-                onLongPress={() => setMenuFor(r)}
+                onToggleSelect={() => act.current.toggleSelect(r.c.conversationId)}
+                onLongPress={() => act.current.setMenuFor(r)}
                 onSwipe={
                   r.own
                     ? (a) =>
                         a === 'archive'
-                          ? archive([r.c.conversationId], !r.c.myArchived)
+                          ? act.current.archive([r.c.conversationId], !r.c.myArchived)
                           : a === 'read'
-                            ? setRead([r.c], r.c.unread > 0 || !!r.c.myView?.myMarkedUnreadAt)
-                            : favourite([r.c.conversationId], !r.c.myFavourite)
+                            ? act.current.setRead(
+                                [r.c],
+                                r.c.unread > 0 || !!r.c.myView?.myMarkedUnreadAt,
+                              )
+                            : act.current.favourite([r.c.conversationId], !r.c.myFavourite)
                     : undefined
                 }
               />
             </>
           )}
           contentContainerStyle={{ paddingBottom: 120 }}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={9}
           ListHeaderComponent={header}
           ListFooterComponent={footer}
           refreshControl={

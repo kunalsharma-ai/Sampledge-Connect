@@ -2,7 +2,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { CloudOff, RefreshCw, Wifi } from 'lucide-react';
 import { motion as tokens } from '@sampledge/design-tokens';
-import { typingLabel } from '@sampledge/contracts';
+import { typingLabel, type TypingActivity } from '@sampledge/contracts';
 import { cn } from '../cn.js';
 import { Avatar } from './avatar.js';
 
@@ -71,9 +71,12 @@ export function TypingDots({
 export function TypingIndicator({
   names,
   direct,
+  activity,
   className,
 }: {
   names: string[];
+  /** The one person is recording or uploading rather than writing. */
+  activity?: TypingActivity;
   /** One-to-one chat: just "Typing…", the header already says who. */
   direct?: boolean;
   className?: string;
@@ -86,7 +89,7 @@ export function TypingIndicator({
       data-testid="typing-indicator"
     >
       <TypingDots dotClassName="bg-accent" />
-      <span className="truncate">{typingLabel(names, { direct })}</span>
+      <span className="truncate">{typingLabel(names, { direct, activity })}</span>
     </div>
   );
 }
@@ -95,6 +98,8 @@ export interface TypingPerson {
   id: string;
   name: string;
   src?: string | null;
+  /** Recording or uploading rather than writing. */
+  activity?: TypingActivity;
 }
 
 /**
@@ -114,7 +119,7 @@ export function TypingBubble({
   const reduce = useReducedMotion();
   const label = typingLabel(
     people.map((p) => p.name.split(' ')[0] ?? ''),
-    { direct },
+    { direct, activity: people[0]?.activity },
   );
   const shown = people.slice(0, 3);
   return (
@@ -149,7 +154,7 @@ export function TypingBubble({
           </span>
           <span className="flex items-center gap-2 rounded-2xl rounded-bl-md border border-border/60 bg-surface-raised/95 px-3 py-2 shadow-sm backdrop-blur animate-[sc-typing-breathe_2.6s_ease-in-out_infinite] motion-reduce:animate-none">
             <TypingDots className="gap-1" dotClassName="size-2 bg-accent" />
-            {people.length > 1 ? (
+            {people.length > 1 || people[0]?.activity ? (
               <span className="max-w-[14rem] truncate text-[11px] font-medium text-text-muted">
                 {label}
               </span>

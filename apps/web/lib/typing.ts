@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { TYPING_IDLE_MS, TYPING_REFRESH_MS } from '@sampledge/contracts';
+import { TYPING_IDLE_MS, TYPING_REFRESH_MS, type TypingActivity } from '@sampledge/contracts';
 import type { TypingPerson } from '@sampledge/ui';
 import type { SyncEngine } from '@sampledge/offline';
 import type { DirectoryEntry } from './engine';
@@ -50,6 +50,42 @@ export function useTypingSignal(onTyping: (typing: boolean) => void, resetKey?: 
   return { ping, stop };
 }
 
+/** Says "recording" or "uploading a file" for as long as `activity` is set. */
+export function useActivitySignal(
+  activity: TypingActivity | null,
+  onTyping: (typing: boolean, activity?: TypingActivity) => void,
+  resetKey?: string | null,
+) {
+  const sendRef = React.useRef(onTyping);
+  sendRef.current = onTyping;
+  React.useEffect(() => {
+    if (!activity) return;
+    const send = sendRef.current; // "stopped" reaches the same chat after a switch
+    send(true, activity);
+    const t = setInterval(() => send(true, activity), TYPING_REFRESH_MS);
+    return () => {
+      clearInterval(t);
+      send(false);
+    };
+  }, [activity, resetKey]);
+}
+
+/** What the only person in `ids` is doing when it isn't writing. */
+export function useTypingActivity(
+  engine: SyncEngine,
+  conversationId: string | null | undefined,
+  ids: readonly string[],
+): TypingActivity | undefined {
+  const only = ids.length === 1 ? ids[0]! : null;
+  const read = () =>
+    conversationId && only ? engine.typingActivity(conversationId, only) : undefined;
+  return React.useSyncExternalStore(
+    React.useCallback((fn: () => void) => engine.onTyping(fn), [engine]),
+    read,
+    () => undefined,
+  );
+}
+
 /**
  * Ids of the people typing in a chat right now. The component redraws only when that changes:
  * the engine says so, there is no timer here (a timer in the workspace redrew the whole app
@@ -78,7 +114,12 @@ export function useTypingPeople(
   directory: Map<string, DirectoryEntry>,
   hide?: (userId: string) => boolean,
 ): TypingPerson[] {
-  return useTypingIds(engine, conversationId)
-    .filter((id) => id !== me && !hide?.(id))
-    .map((id) => ({ id, name: nameOf(id, directory), src: avatarOf(id, directory) }));
+  const ids = useTypingIds(engine, conversationId).filter((id) => id !== me && !hide?.(id));
+  const activity = useTypingActivity(engine, conversationId, ids);
+  return ids.map((id) => ({
+    id,
+    name: nameOf(id, directory),
+    src: avatarOf(id, directory),
+    activity,
+  }));
 }

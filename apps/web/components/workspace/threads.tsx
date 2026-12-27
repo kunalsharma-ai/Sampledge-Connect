@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { Bookmark, Hash, MessagesSquare, Pin, X } from 'lucide-react';
-import { featureUsable, type LoopDraft } from '@sampledge/contracts';
+import { featureUsable, type LoopDraft, type TypingActivity } from '@sampledge/contracts';
 import { useMyEntitlements } from '../plans/usage';
 import type {
   Attachment,
@@ -77,7 +77,7 @@ export function ThreadPanel({
     alsoInChat: boolean,
   ) => Promise<void>;
   onCreateAvatar?: () => void;
-  onTyping: (t: boolean) => void;
+  onTyping: (t: boolean, activity?: TypingActivity) => void;
   onClose: () => void;
 }) {
   const replies = threadReplies(messages, root.messageId!);

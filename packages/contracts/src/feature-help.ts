@@ -592,7 +592,7 @@ export const FEATURE_HELP = [
     why: 'Everyone on a project sees the same status and finds what they need in one place.',
     where: {
       web: 'Projects in the left navigation.',
-      mobile: 'Not on the phone app yet. Use the web app.',
+      mobile: 'Connect → Plan and get done → Projects.',
     },
     how: [
       'Create a project and add members.',

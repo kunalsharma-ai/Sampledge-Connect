@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { PERSONAL_SPACE_LABEL, PERSONAL_SPACE_SUBTITLE } from '@sampledge/contracts';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { useRef } from 'react';
+import { memo, useEffect, useReducer, useRef } from 'react';
 import type { LocalConversation } from '../db/store';
 import { conversationTitle } from '../state/hooks';
 import { space } from '../theme/themes';
@@ -28,9 +28,37 @@ export function relativeTime(iso: string | null): string {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
 
-export function ConversationRow({
+/** Keeps "5m" counting while the row itself has nothing new to draw. */
+function useRelativeTime(iso: string | null): string {
+  const label = relativeTime(iso);
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  const counting = label === 'now' || /^\d+m$/.test(label);
+  useEffect(() => {
+    if (!counting) return;
+    const t = setInterval(tick, 60_000);
+    return () => clearInterval(t);
+  }, [counting]);
+  return label;
+}
+
+type RowProps = Parameters<typeof ConversationRowImpl>[0];
+/**
+ * Drawn again only when what it shows changed. Handlers are left out on purpose: give it ones that
+ * look up the current screen when pressed, not ones that remember an old one.
+ */
+const HANDLERS = new Set(['onOpen', 'onLongPress', 'onToggleSelect', 'onSwipe']);
+export const ConversationRow = memo(ConversationRowImpl, (a: RowProps, b: RowProps) =>
+  (Object.keys({ ...a, ...b }) as (keyof RowProps)[]).every((k) =>
+    HANDLERS.has(k)
+      ? !a[k] === !b[k]
+      : Object.is(a[k], b[k]) || (k === 'flame' && JSON.stringify(a[k]) === JSON.stringify(b[k])),
+  ),
+);
+
+function ConversationRowImpl({
   c,
   nameOf,
+  typing,
   selfId,
   onLongPress,
   selecting = false,
@@ -55,6 +83,8 @@ export function ConversationRow({
   /** Opens the chat somewhere else (a chat of your other account). */
   onOpen?: () => void;
   nameOf: (id: string) => string;
+  /** "Typing…" (or recording, uploading) in place of the last message. */
+  typing?: string;
   selfId: string;
   /** Opens the chat's menu (archive, favourite, select). */
   onLongPress?: () => void;
@@ -68,6 +98,7 @@ export function ConversationRow({
   const { theme } = useTheme();
   const { preview } = useProfilePreview();
   const personal = c.kind === 'personal';
+  const when = useRelativeTime(c.lastMessageAt);
   const title = conversationTitle(c, nameOf, selfId);
   const isChannel = c.kind.startsWith('channel');
   const swipe = useRef<SwipeableMethods>(null);
@@ -184,21 +215,33 @@ export function ConversationRow({
             </Text>
           ) : null}
           <Text variant="meta" tone={c.unread ? 'accent' : 'subtle'}>
-            {relativeTime(c.lastMessageAt)}
+            {when}
           </Text>
         </View>
         <View style={styles.line}>
           {personal ? <Pill text={PERSONAL_SPACE_LABEL} icon="lock-closed" /> : null}
           {origin ? <OriginPill origin={origin} /> : null}
-          <Text
-            variant="label"
-            tone={isUnread ? 'default' : 'muted'}
-            numberOfLines={1}
-            style={[{ flex: 1 }, isUnread && { fontWeight: '600' }]}
-          >
-            {c.pending ? `${c.pending} queued · ` : ''}
-            {c.lastPreview || c.topic || (personal ? PERSONAL_SPACE_SUBTITLE : 'No messages yet')}
-          </Text>
+          {typing ? (
+            <Text
+              variant="label"
+              tone="accent"
+              numberOfLines={1}
+              style={{ flex: 1 }}
+              testID="row-typing"
+            >
+              {typing}
+            </Text>
+          ) : (
+            <Text
+              variant="label"
+              tone={isUnread ? 'default' : 'muted'}
+              numberOfLines={1}
+              style={[{ flex: 1 }, isUnread && { fontWeight: '600' }]}
+            >
+              {c.pending ? `${c.pending} queued · ` : ''}
+              {c.lastPreview || c.topic || (personal ? PERSONAL_SPACE_SUBTITLE : 'No messages yet')}
+            </Text>
+          )}
           {!c.unread && c.myView?.myMarkedUnreadAt ? (
             <View
               accessibilityLabel="Marked unread by you"

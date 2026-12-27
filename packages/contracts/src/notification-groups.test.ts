@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   groupNotifications,
   notificationKindsOf,
+  notificationTopicOf,
   replacesNotification,
 } from './notification-groups.js';
 import { NOTIFICATION_TOPICS } from './notification-groups.js';
@@ -31,6 +32,14 @@ describe('Alert list', () => {
   it('every kind belongs to exactly one topic', () => {
     const all = NOTIFICATION_TOPICS.flatMap((t) => notificationKindsOf(t.id));
     expect([...all].sort()).toEqual([...NOTIFICATION_KINDS].sort());
+  });
+
+  it('gives comments, likes, reminders and achievements a filter of their own', () => {
+    expect(
+      ['post_comment', 'status_like', 'reminder', 'streak_milestone', 'calendar_event'].map(
+        notificationTopicOf,
+      ),
+    ).toEqual(['comments', 'likes', 'reminders', 'achievements', 'meetings']);
   });
 
   it('folds likes on one post; not another post, another day, or read with unread', () => {

@@ -14,6 +14,8 @@ import {
   type VoiceChangedEvent,
   type RoomView,
   type Stroke,
+  type TypingActivity,
+  type TypingEvent,
 } from '@sampledge/contracts';
 import type { GifPrefs } from '@sampledge/contracts';
 import type {
@@ -65,7 +67,7 @@ export type SocketState = 'disconnected' | 'connecting' | 'connected';
 
 type RealtimeEvents = {
   state: SocketState;
-  typing: { conversationId: string; userId: string; typing: boolean };
+  typing: TypingEvent;
   /** Someone's presence as you may see it (docs/presence.md). */
   presence: PresenceView;
   /** You changed your presence privacy or Away delay on another device. */
@@ -462,8 +464,9 @@ export class RealtimeClient {
     if (this.socket?.connected) this.socket.emit('presence:activity', { state });
   }
 
-  setTyping(conversationId: string, typing: boolean): void {
-    if (this.socket?.connected) this.socket.emit('typing:set', { conversationId, typing });
+  setTyping(conversationId: string, typing: boolean, activity?: TypingActivity): void {
+    if (this.socket?.connected)
+      this.socket.emit('typing:set', { conversationId, typing, activity });
   }
 
   private async emitWithAck<T>(

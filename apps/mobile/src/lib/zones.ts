@@ -27,6 +27,7 @@ const TABS: Record<string, RoutePlace> = {
 const LISTS: Record<string, string> = {
   channels: 'channels',
   tasks: 'tasks',
+  projects: 'projects',
   approvals: 'approvals',
   'knowledge/index': 'knowledge',
   vault: 'vault',
@@ -54,6 +55,7 @@ const MODULES: Record<string, string> = {
   summary: 'messages',
   task: 'tasks',
   board: 'tasks',
+  project: 'projects',
   approval: 'approvals',
   knowledge: 'knowledge',
   files: 'vault',

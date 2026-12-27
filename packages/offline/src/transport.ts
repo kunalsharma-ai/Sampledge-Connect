@@ -32,6 +32,8 @@ import {
   type TenantArea,
   type AiProposal,
   type Reminder,
+  type TypingActivity,
+  type TypingEvent,
 } from '@sampledge/contracts';
 import type {
   GifPrefs,
@@ -72,7 +74,7 @@ export interface RealtimeHandlers {
   /** `updated`: an edit, deletion or other change to a message that already existed. */
   onMessage(m: Message, updated?: boolean): void;
   onReceipt(r: Receipt): void;
-  onTyping(e: { conversationId: string; userId: string; typing: boolean }): void;
+  onTyping(e: TypingEvent): void;
   onPresence(e: PresenceView): void;
   /** You changed your presence privacy or Away delay on another device (optional). */
   onPresenceSettings?(s: PresenceSettings): void;
@@ -256,7 +258,7 @@ export interface Transport {
   sync(req: SyncRequest): Promise<SyncResponse>;
   ackReceipt(req: AckReceiptRequest): Promise<Receipt>;
   react?(req: SetReactionRequest): Promise<Message>;
-  setTyping?(conversationId: string, typing: boolean): void;
+  setTyping?(conversationId: string, typing: boolean, activity?: TypingActivity): void;
   /** Tell the server whether this app is being used (presence; docs/presence.md). */
   setActivity?(state: PresenceActivity): void;
   /** Knowledge Hub: this device has a note open. Null when there is no live connection. */
@@ -393,8 +395,8 @@ export class HttpSocketTransport implements Transport {
     );
   }
 
-  setTyping(conversationId: string, typing: boolean) {
-    this.socket?.emit('typing:set', { conversationId, typing });
+  setTyping(conversationId: string, typing: boolean, activity?: TypingActivity) {
+    this.socket?.emit('typing:set', { conversationId, typing, activity });
   }
 
   setActivity(state: PresenceActivity) {

@@ -314,7 +314,7 @@ export interface ApiTransport {
   network<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Any Client Inbox call (`/v1/inbox/...`, `/v1/connectors...`). */
   inbox<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
-  /** Tasks & Approvals hub (`/v1/tasks`, `/v1/approvals`, `/v1/boards`, `/v1/work/...`). */
+  /** Tasks & Approvals hub (`/v1/tasks`, `/v1/projects`, `/v1/approvals`, `/v1/boards`, `/v1/work/...`). */
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Your own sign-in security: two-step, history, other devices, rules (docs/sign-in.md). */
   mfa<T = unknown>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T>;
@@ -891,7 +891,11 @@ export class HttpTransport implements ApiTransport {
   }
 
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/(tasks|approvals|boards|approval-templates|work|analytics)(\/|\?|$)/.test(path))
+    if (
+      !/^\/v1\/(tasks|projects|approvals|boards|approval-templates|work|analytics)(\/|\?|$)/.test(
+        path,
+      )
+    )
       throw new Error(`Not a work path: ${path}`);
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }

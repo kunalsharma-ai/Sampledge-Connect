@@ -6,22 +6,18 @@ import { Text } from '../components/Text';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
-/** Above the messages: a live call you can join (or return to), or why a call did not start. */
+/** Above the messages: a live call you can join, or why a call did not start. */
 export function CallBanner({
   call,
-  inCall,
   error,
   nameOf,
   onJoin,
-  onReturn,
   onDismissError,
 }: {
   call: Call | null;
-  inCall: boolean;
   error: string | null;
   nameOf: (id: string) => string;
   onJoin: (media: CallMedia) => void;
-  onReturn: () => void;
   onDismissError: () => void;
 }) {
   const { theme, motion } = useTheme();
@@ -48,22 +44,9 @@ export function CallBanner({
         </Pressable>
       </View>
     );
-  if (!call && !inCall) return null;
-  if (inCall)
-    return (
-      <Pressable
-        onPress={onReturn}
-        accessibilityRole="button"
-        style={[styles.bar, { backgroundColor: c.success, borderColor: c.success }]}
-      >
-        <Ionicons name="call" size={18} color="#FFFFFF" />
-        <Text variant="label" style={{ flex: 1, color: '#FFFFFF' }}>
-          You are in this call. Tap to return.
-        </Text>
-      </Pressable>
-    );
-  const joined = call!.participants.filter((p) => p.state === 'joined');
-  const video = call!.media === 'video';
+  if (!call) return null;
+  const joined = call.participants.filter((p) => p.state === 'joined');
+  const video = call.media === 'video';
   return (
     <Animated.View
       entering={motion.base ? FadeInUp.duration(motion.base) : undefined}
@@ -79,11 +62,11 @@ export function CallBanner({
         <Text variant="meta" tone="muted" numberOfLines={1}>
           {joined.length
             ? joined.map((p) => nameOf(p.userId)).join(', ')
-            : `Started by ${nameOf(call!.startedBy)}`}
+            : `Started by ${nameOf(call.startedBy)}`}
         </Text>
       </View>
       <Pressable
-        onPress={() => onJoin(call!.media)}
+        onPress={() => onJoin(call.media)}
         accessibilityRole="button"
         accessibilityLabel={`Join ${video ? 'video' : 'voice'} call`}
         style={({ pressed }) => [

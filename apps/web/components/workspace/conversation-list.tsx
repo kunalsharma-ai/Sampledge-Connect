@@ -77,7 +77,7 @@ import {
 } from '@sampledge/ui';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAuth } from '@/lib/auth';
-import { useTypingIds } from '@/lib/typing';
+import { useTypingActivity, useTypingIds } from '@/lib/typing';
 import { memoLatest } from '@/lib/memo-latest';
 import { apiRequest } from '@/lib/api';
 import { toApiUrl } from '@/lib/config';
@@ -1131,9 +1131,9 @@ function Row({
   const { previewProfile } = useProfileViewer();
   // WhatsApp/Instagram: the second line turns into animated "typing…" while someone writes.
   const { engine } = useEngine();
-  const typers = useTypingIds(engine, c.conversationId)
-    .filter((id) => id !== me)
-    .map((id) => nameOf(id, directory).split(' ')[0]!);
+  const typerIds = useTypingIds(engine, c.conversationId).filter((id) => id !== me);
+  const doing = useTypingActivity(engine, c.conversationId, typerIds);
+  const typers = typerIds.map((id) => nameOf(id, directory).split(' ')[0]!);
   const canArchive = c.myRole !== null;
   const isUnread = count > 0 || !!c.myMarkedUnreadAt;
   // Touch screens (tablet, phone browser): swipe right for read / unread, left to archive.
@@ -1348,7 +1348,12 @@ function Row({
             >
               {showOrigin ? <OriginChip origin={origin} kind={c.kind} /> : null}
               {typers.length && c.myRole !== null ? (
-                <TypingIndicator names={typers} direct={c.kind === 'dm'} className="text-meta" />
+                <TypingIndicator
+                  names={typers}
+                  direct={c.kind === 'dm'}
+                  activity={doing}
+                  className="text-meta"
+                />
               ) : (
                 <span className="truncate">
                   {c.myRole === null

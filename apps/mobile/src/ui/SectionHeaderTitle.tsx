@@ -69,6 +69,8 @@ const ROUTE_SECTIONS: Record<string, SectionKey> = {
   task: 'tasks',
   tasks: 'tasks',
   approval: 'tasks',
+  project: 'projects',
+  projects: 'projects',
   planned: 'tasks',
   files: 'vault',
   vault: 'vault',

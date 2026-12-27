@@ -22,8 +22,8 @@ export const HUB_CATEGORIES: Record<'work' | 'social' | 'business', readonly Hub
     {
       id: 'plan',
       title: 'Plan and get done',
-      hint: 'Meetings, tasks and approvals',
-      keys: ['meetings', 'tasks', 'approvals'],
+      hint: 'Meetings, tasks, approvals and projects',
+      keys: ['meetings', 'tasks', 'approvals', 'projects'],
     },
     {
       id: 'apps',

@@ -223,6 +223,7 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       ['channels', 'Channels', 'grid', 'messages', '/messages?filter=channels'],
       ['meetings', 'Calendar', 'videocam', 'meetings', '/calendar'],
       ['tasks', 'Tasks', 'checkbox', 'tasks', '/tasks'],
+      ['projects', 'Projects', 'folder-open', 'tasks', '/projects'],
     ] as const),
     ...(!dual && network
       ? []

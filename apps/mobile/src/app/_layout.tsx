@@ -15,6 +15,7 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { CallSessionHost } from '../calls/CallSession';
 import { IncomingCall } from '../calls/IncomingCall';
 import { PendingCall } from '../calls/PendingCall';
 import { CallOutcome } from '../calls/CallOutcome';
@@ -382,6 +383,16 @@ function RootStack() {
                 options={{ title: 'New task', presentation: 'modal' }}
               />
               <Stack.Screen name="approval/[id]" options={{ title: 'Approval' }} />
+              <Stack.Screen name="projects" options={{ title: 'Projects' }} />
+              <Stack.Screen name="project/[id]" options={{ title: 'Project' }} />
+              <Stack.Screen
+                name="project/edit"
+                options={{ title: 'New project', presentation: 'modal' }}
+              />
+              <Stack.Screen
+                name="project/add"
+                options={{ title: 'Add people', presentation: 'modal' }}
+              />
               <Stack.Screen name="board/[id]" options={{ title: 'Board' }} />
               <Stack.Screen
                 name="approval/new"
@@ -396,7 +407,6 @@ function RootStack() {
                 name="add-members/[id]"
                 options={{ title: 'Add people', presentation: 'modal' }}
               />
-              <Stack.Screen name="planned/[module]" options={{ title: '' }} />
               <Stack.Screen
                 name="call/[id]"
                 options={{
@@ -424,6 +434,7 @@ function RootStack() {
             <ActionRefusedBanner />
             <PlanBlockAlert />
             <PushOpenHandler />
+            <CallSessionHost />
             <PendingCall />
             <IncomingCall />
             <CallOutcome />

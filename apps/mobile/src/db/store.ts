@@ -467,6 +467,14 @@ const filesPreview = (
             : `📎 ${files[0]!.fileName}`
       : `📎 ${files.length} files`;
 
+/** The chat list's line for a message. */
+export const messagePreview = (m: Message): string =>
+  m.deletedAt
+    ? 'This message was deleted'
+    : m.messageType === 'system'
+      ? systemText(m.content.text, m.metadata ?? {})
+      : m.content.text || filesPreview(m.attachments ?? []);
+
 /** Message columns plus the kind of any pending edit/delete. */
 const MESSAGE_SELECT =
   'SELECT m.*, o.kind AS pending_op FROM messages m LEFT JOIN message_ops o ON o.client_id = m.client_id';
@@ -1450,11 +1458,7 @@ export class LocalStore {
         m.createdAt,
         m.createdAt,
         m.createdAt,
-        m.deletedAt
-          ? 'This message was deleted'
-          : m.messageType === 'system'
-            ? systemText(m.content.text, m.metadata ?? {})
-            : m.content.text || filesPreview(m.attachments ?? []),
+        messagePreview(m),
         m.conversationId,
       ],
     );
@@ -1689,7 +1693,7 @@ export class LocalStore {
     return this.hydrate(rows);
   }
 
-  async listConversations(): Promise<LocalConversation[]> {
+  async listConversations(only?: string): Promise<LocalConversation[]> {
     const rows = await this.db.all<{
       conversation_id: string;
       kind: ConversationKind;
@@ -1730,8 +1734,9 @@ export class LocalStore {
          END AS unread,
          (SELECT COUNT(*) FROM outbox o WHERE o.conversation_id = c.conversation_id) AS pending
        FROM conversations c
+       ${only ? 'WHERE c.conversation_id = ?' : ''}
        ORDER BY c.archived_at IS NOT NULL, COALESCE(c.last_message_at, '') DESC`,
-      [this.selfId],
+      only ? [this.selfId, only] : [this.selfId],
     );
     return rows.map((r) => ({
       conversationId: r.conversation_id,
@@ -1892,7 +1897,7 @@ export class LocalStore {
   }
 
   async getConversation(id: string): Promise<LocalConversation | undefined> {
-    return (await this.listConversations()).find((c) => c.conversationId === id);
+    return (await this.listConversations(id))[0];
   }
 
   /**

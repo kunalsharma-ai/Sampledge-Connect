@@ -616,7 +616,20 @@ function MessageBubbleImpl({
   );
 }
 
-export const MessageBubble = memo(MessageBubbleImpl);
+/** The names mentioned and the quoted message are rebuilt on every draw of the chat: compared by
+ * what they say, so a chat only draws the bubbles that changed. */
+const sameContent = (a: Props, b: Props) => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof Props)[]);
+  for (const k of keys) {
+    if (Object.is(a[k], b[k])) continue;
+    if ((k === 'mentioned' || k === 'reply') && JSON.stringify(a[k]) === JSON.stringify(b[k]))
+      continue;
+    return false;
+  }
+  return true;
+};
+
+export const MessageBubble = memo(MessageBubbleImpl, sameContent);
 
 /** A server-written event in the timeline (e.g. a call), shown centred rather than as a bubble. */
 function SystemEvent({ message: m, animate }: { message: LocalMessage; animate: boolean }) {

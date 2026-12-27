@@ -10,6 +10,12 @@ describe('typingLabel', () => {
     expect(typingLabel(['Priya', 'Ravi'])).toBe('Priya and Ravi are typing…');
     expect(typingLabel(['Priya', 'Ravi', 'Meera'])).toBe('Multiple people are typing…');
   });
+
+  it('says what one person is doing when it is not writing', () => {
+    expect(typingLabel(['Priya'], { direct: true, activity: 'recording' })).toBe('Recording…');
+    expect(typingLabel(['Priya'], { activity: 'uploading' })).toBe('Priya is uploading a file…');
+    expect(typingLabel([''], { activity: 'recording' })).toBe('Someone is recording…');
+  });
 });
 
 describe('showTyping privacy', () => {

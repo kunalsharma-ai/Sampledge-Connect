@@ -56,8 +56,8 @@ The Notifications screen is called **Alert** on web and phone (same section and 
 Everything below is live on all of a person's devices, and marks made offline are sent later.
 
 - **Views:** Needs you, All, Unread, Read and Archived (`GET /v1/notifications?view=`).
-- **Topics:** mentions and replies, missed calls, meetings, groups, people, posts, work, games,
-  birthdays and system (`?topic=`). `packages/contracts/src/notification-groups.ts` maps every
+- **Topics:** messages, missed calls, connections, comments, likes, mentions and replies, groups,
+  meetings and events, reminders, achievements, posts and stories, work, games, birthdays and system (`?topic=`). `packages/contracts/src/notification-groups.ts` maps every
   category to a topic, so a new kind lands in one on its own.
 - **Similar ones fold** into one row with "2 more like this": same kind, same chat or post, same
   day, same read state (`groupNotifications`). Anything that asks for an action keeps its own row.

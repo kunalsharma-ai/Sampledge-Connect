@@ -19,6 +19,7 @@ import { useProfile, useRichProfile } from '../../state/hooks';
 import { ProfileCover } from '../../components/profile/ProfileCover';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
+import { ReturnToCall } from '../../calls/ReturnToCall';
 import { useTheme } from '../../theme/ThemeProvider';
 import { HeaderButton } from '../../ui/AppHeader';
 import { PressableScale } from '../../ui/PressableScale';
@@ -180,25 +181,64 @@ export default function ProfileTab() {
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: c.background }}
-      contentContainerStyle={{ paddingBottom: 120 }}
-    >
-      {/* Cover: your real cover picture (framed as you set it) once you have one */}
-      {rich?.bannerUrl ? (
-        <ProfileCover
-          uri={rich.bannerUrl}
-          framing={rich.bannerFraming}
-          seed={name + selfId}
-          onPress={openMe}
-          testID="tab-profile-cover"
-        >
-          <View
-            style={[
-              styles.cover,
-              { position: 'absolute', left: 0, right: 0, top: insets.top + space.sm },
-            ]}
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <ReturnToCall underStatusBar />
+      <ScrollView
+        style={{ flex: 1, backgroundColor: c.background }}
+        contentContainerStyle={{ paddingBottom: 120 }}
+      >
+        {/* Cover: your real cover picture (framed as you set it) once you have one */}
+        {rich?.bannerUrl ? (
+          <ProfileCover
+            uri={rich.bannerUrl}
+            framing={rich.bannerFraming}
+            seed={name + selfId}
+            onPress={openMe}
+            testID="tab-profile-cover"
           >
+            <View
+              style={[
+                styles.cover,
+                { position: 'absolute', left: 0, right: 0, top: insets.top + space.sm },
+              ]}
+            >
+              <View style={styles.coverBar}>
+                <View style={{ flex: 1 }} />
+                {publicUrl ? (
+                  <HeaderButton
+                    icon="share-outline"
+                    label="Share profile"
+                    onDark
+                    onPress={() => void share()}
+                  />
+                ) : null}
+                <HeaderButton
+                  icon="create-outline"
+                  label="Edit profile"
+                  onDark
+                  onPress={() => router.push('/profile/edit')}
+                />
+                <HeaderButton
+                  icon="settings-outline"
+                  label="Settings"
+                  onDark
+                  onPress={() => router.push('/settings')}
+                />
+              </View>
+            </View>
+          </ProfileCover>
+        ) : (
+          <LinearGradient
+            colors={BRAND_GRADIENTS.aurora as unknown as [string, string, string]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.cover, { paddingTop: insets.top + space.sm, height: 150 + insets.top }]}
+          >
+            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
+              <Circle cx="88%" cy="20%" r="70" fill="rgba(255,255,255,0.10)" />
+              <Circle cx="10%" cy="95%" r="90" fill="rgba(255,255,255,0.06)" />
+              <Circle cx="70%" cy="80%" r="6" fill="#F5B43C" />
+            </Svg>
             <View style={styles.coverBar}>
               <View style={{ flex: 1 }} />
               {publicUrl ? (
@@ -222,193 +262,160 @@ export default function ProfileTab() {
                 onPress={() => router.push('/settings')}
               />
             </View>
-          </View>
-        </ProfileCover>
-      ) : (
-        <LinearGradient
-          colors={BRAND_GRADIENTS.aurora as unknown as [string, string, string]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.cover, { paddingTop: insets.top + space.sm, height: 150 + insets.top }]}
-        >
-          <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-            <Circle cx="88%" cy="20%" r="70" fill="rgba(255,255,255,0.10)" />
-            <Circle cx="10%" cy="95%" r="90" fill="rgba(255,255,255,0.06)" />
-            <Circle cx="70%" cy="80%" r="6" fill="#F5B43C" />
-          </Svg>
-          <View style={styles.coverBar}>
-            <View style={{ flex: 1 }} />
-            {publicUrl ? (
-              <HeaderButton
-                icon="share-outline"
-                label="Share profile"
-                onDark
-                onPress={() => void share()}
-              />
-            ) : null}
-            <HeaderButton
-              icon="create-outline"
-              label="Edit profile"
-              onDark
-              onPress={() => router.push('/profile/edit')}
-            />
-            <HeaderButton
-              icon="settings-outline"
-              label="Settings"
-              onDark
-              onPress={() => router.push('/settings')}
-            />
-          </View>
-        </LinearGradient>
-      )}
+          </LinearGradient>
+        )}
 
-      {/* Identity */}
-      <View style={styles.identity}>
-        <View style={[styles.avatarRing, { backgroundColor: c.background }]}>
-          <PressableScale
-            onPress={openMe}
-            accessibilityRole="button"
-            accessibilityLabel="View your profile"
-            testID="tab-profile-avatar"
-          >
-            <PersonAvatar userId={selfId} name={name} size={92} />
-          </PressableScale>
-        </View>
-        <Text variant="title" style={{ marginTop: space.sm }} numberOfLines={1}>
-          {name}
-        </Text>
-        {headline ? (
-          <Text tone="muted" numberOfLines={2}>
-            {headline}
+        {/* Identity */}
+        <View style={styles.identity}>
+          <View style={[styles.avatarRing, { backgroundColor: c.background }]}>
+            <PressableScale
+              onPress={openMe}
+              accessibilityRole="button"
+              accessibilityLabel="View your profile"
+              testID="tab-profile-avatar"
+            >
+              <PersonAvatar userId={selfId} name={name} size={92} />
+            </PressableScale>
+          </View>
+          <Text variant="title" style={{ marginTop: space.sm }} numberOfLines={1}>
+            {name}
           </Text>
-        ) : null}
-        {handle ? (
-          <Text variant="label" tone="accent">
-            {handle}
-          </Text>
-        ) : null}
-        {!network ? (
-          <StatusLine userId={selfId} status={me?.userStatus} schedule={me?.dndSchedule} />
-        ) : null}
-        {counts ? (
-          <View style={styles.counts}>
+          {headline ? (
+            <Text tone="muted" numberOfLines={2}>
+              {headline}
+            </Text>
+          ) : null}
+          {handle ? (
+            <Text variant="label" tone="accent">
+              {handle}
+            </Text>
+          ) : null}
+          {!network ? (
+            <StatusLine userId={selfId} status={me?.userStatus} schedule={me?.dndSchedule} />
+          ) : null}
+          {counts ? (
+            <View style={styles.counts}>
+              {(
+                [
+                  ['Connections', counts.connections, 'connections'],
+                  ['Followers', counts.followers, 'followers'],
+                  ['Following', counts.following, 'following'],
+                ] as const
+              ).map(([label, n, kind]) => (
+                <PressableScale
+                  key={label}
+                  onPress={() =>
+                    network
+                      ? router.push({
+                          pathname: '/people-list/[kind]',
+                          params: { kind, userId: 'me' },
+                        })
+                      : router.push('/network/profile')
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`${n} ${label}`}
+                  style={styles.count}
+                >
+                  <Text variant="heading" style={{ fontVariant: ['tabular-nums'] }}>
+                    {n}
+                  </Text>
+                  <Text variant="meta" tone="muted">
+                    {label}
+                  </Text>
+                </PressableScale>
+              ))}
+            </View>
+          ) : null}
+          {/* Your account in one place: profile, Scan Profile and availability */}
+          <View style={styles.buttons}>
             {(
               [
-                ['Connections', counts.connections, 'connections'],
-                ['Followers', counts.followers, 'followers'],
-                ['Following', counts.following, 'following'],
+                ['View profile', 'person-circle-outline', openMe, 'me-view-profile', true],
+                [
+                  'Scan Profile',
+                  'qr-code-outline',
+                  () => router.push('/scan-profile'),
+                  'me-scan-profile',
+                  false,
+                ],
+                [
+                  'Availability',
+                  'radio-button-on-outline',
+                  () => router.push('/settings/status'),
+                  'me-availability',
+                  false,
+                ],
               ] as const
-            ).map(([label, n, kind]) => (
+            ).map(([label, icon, onPress, testID, primary]) => (
               <PressableScale
                 key={label}
-                onPress={() =>
-                  network
-                    ? router.push({
-                        pathname: '/people-list/[kind]',
-                        params: { kind, userId: 'me' },
-                      })
-                    : router.push('/network/profile')
-                }
+                onPress={onPress}
+                haptic
+                testID={testID}
                 accessibilityRole="button"
-                accessibilityLabel={`${n} ${label}`}
-                style={styles.count}
+                style={[
+                  styles.btn,
+                  { backgroundColor: primary ? c.accent : alpha(c.accent, 0.12) },
+                ]}
               >
-                <Text variant="heading" style={{ fontVariant: ['tabular-nums'] }}>
-                  {n}
-                </Text>
-                <Text variant="meta" tone="muted">
+                <Ionicons name={icon} size={16} color={primary ? c.onAccent : c.accent} />
+                <Text
+                  variant="label"
+                  tone={primary ? undefined : 'accent'}
+                  style={primary ? { color: c.onAccent } : undefined}
+                >
                   {label}
                 </Text>
               </PressableScale>
             ))}
           </View>
-        ) : null}
-        {/* Your account in one place: profile, Scan Profile and availability */}
-        <View style={styles.buttons}>
-          {(
-            [
-              ['View profile', 'person-circle-outline', openMe, 'me-view-profile', true],
-              [
-                'Scan Profile',
-                'qr-code-outline',
-                () => router.push('/scan-profile'),
-                'me-scan-profile',
-                false,
-              ],
-              [
-                'Availability',
-                'radio-button-on-outline',
-                () => router.push('/settings/status'),
-                'me-availability',
-                false,
-              ],
-            ] as const
-          ).map(([label, icon, onPress, testID, primary]) => (
-            <PressableScale
-              key={label}
-              onPress={onPress}
-              haptic
-              testID={testID}
-              accessibilityRole="button"
-              style={[styles.btn, { backgroundColor: primary ? c.accent : alpha(c.accent, 0.12) }]}
-            >
-              <Ionicons name={icon} size={16} color={primary ? c.onAccent : c.accent} />
-              <Text
-                variant="label"
-                tone={primary ? undefined : 'accent'}
-                style={primary ? { color: c.onAccent } : undefined}
-              >
-                {label}
-              </Text>
-            </PressableScale>
-          ))}
-        </View>
-        {shared ? (
-          <Text variant="meta" tone="accent">
-            {shared}
-          </Text>
-        ) : null}
-      </View>
-
-      {opening || spaceError ? (
-        <View style={styles.section}>
-          {opening ? <ActivityIndicator color={c.accent} /> : null}
-          {spaceError ? (
-            <Text variant="label" tone="danger">
-              {spaceError}
+          {shared ? (
+            <Text variant="meta" tone="accent">
+              {shared}
             </Text>
           ) : null}
         </View>
-      ) : null}
 
-      {lists.map((list) => (
-        <View key={list.title} style={styles.section}>
-          <Text variant="heading" accessibilityRole="header">
-            {list.title}
-          </Text>
-          <View style={[styles.list, { backgroundColor: c.surface, borderColor: c.border }]}>
-            {list.items.map((item, i) => (
-              <PressableScale
-                key={item.title}
-                onPress={() => void openItem(item)}
-                scaleTo={0.98}
-                accessibilityRole="button"
-                style={[
-                  styles.row,
-                  i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-                ]}
-              >
-                <Ionicons name={item.icon} size={20} color={c.accent} />
-                <Text variant="bodyStrong" style={{ flex: 1 }}>
-                  {item.title}
-                </Text>
-                <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
-              </PressableScale>
-            ))}
+        {opening || spaceError ? (
+          <View style={styles.section}>
+            {opening ? <ActivityIndicator color={c.accent} /> : null}
+            {spaceError ? (
+              <Text variant="label" tone="danger">
+                {spaceError}
+              </Text>
+            ) : null}
           </View>
-        </View>
-      ))}
-    </ScrollView>
+        ) : null}
+
+        {lists.map((list) => (
+          <View key={list.title} style={styles.section}>
+            <Text variant="heading" accessibilityRole="header">
+              {list.title}
+            </Text>
+            <View style={[styles.list, { backgroundColor: c.surface, borderColor: c.border }]}>
+              {list.items.map((item, i) => (
+                <PressableScale
+                  key={item.title}
+                  onPress={() => void openItem(item)}
+                  scaleTo={0.98}
+                  accessibilityRole="button"
+                  style={[
+                    styles.row,
+                    i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+                  ]}
+                >
+                  <Ionicons name={item.icon} size={20} color={c.accent} />
+                  <Text variant="bodyStrong" style={{ flex: 1 }}>
+                    {item.title}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
+                </PressableScale>
+              ))}
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+    </View>
   );
 }
 

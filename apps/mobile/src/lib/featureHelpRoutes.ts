@@ -17,6 +17,7 @@ export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   'admin/messages': 'editing',
   forward: 'forwarding',
   tasks: 'tasks',
+  projects: 'projects',
   assistant: 'ai',
   'voice/index': 'your-voice',
   'inbox/dashboard': 'inbox-dashboard',
