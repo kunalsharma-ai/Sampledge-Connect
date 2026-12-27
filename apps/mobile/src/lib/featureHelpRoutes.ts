@@ -46,4 +46,5 @@ export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   'platform/index': 'platform',
   'admin/celebrations': 'celebrations',
   'my-calendy/index': 'my-calendy',
+  'journey/index': 'journey',
 };

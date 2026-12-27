@@ -296,18 +296,28 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 /** Replaces some colors for everything inside (a conversation's chat theme). */
 export function ThemeOverride({
   colors,
+  dark,
   children,
 }: {
   colors: Partial<Theme['colors']> | null;
+  /** Set when the colors turn light into dark, or the other way round. */
+  dark?: boolean;
   children: ReactNode;
 }) {
   const outer = useTheme();
   const value = useMemo(
     () =>
       colors
-        ? { ...outer, theme: { ...outer.theme, colors: { ...outer.theme.colors, ...colors } } }
+        ? {
+            ...outer,
+            theme: {
+              ...outer.theme,
+              dark: dark ?? outer.theme.dark,
+              colors: { ...outer.theme.colors, ...colors },
+            },
+          }
         : outer,
-    [outer, colors],
+    [outer, colors, dark],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

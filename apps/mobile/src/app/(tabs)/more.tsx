@@ -166,6 +166,12 @@ export default function More() {
               onPress={() => void go('work', '/my-calendy' as Href)}
             />
             <Row
+              icon="leaf-outline"
+              title="My Journey: your habits, goals and growth, private to you"
+              onPress={() => router.push('/journey' as Href)}
+              divider
+            />
+            <Row
               icon="balloon-outline"
               title="Celebrations: birthdays, wishes and achievements"
               onPress={() => router.push('/celebrations')}

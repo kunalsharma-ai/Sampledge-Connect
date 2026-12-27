@@ -1,5 +1,5 @@
 import type { Href } from 'expo-router';
-import type { Notification } from '@sampledge/contracts';
+import { journeyTarget, type Notification } from '@sampledge/contracts';
 
 /**
  * Where a notification opens on the phone (docs/notifications.md → Opening a notification).
@@ -83,6 +83,9 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
         ...(n.calendarDate ? { date: n.calendarDate } : {}),
       },
     } as Href;
+  // My Journey (docs/my-journey.md → Reminders): the habit, goal, review or share it is about.
+  if (n.kind.startsWith('journey_'))
+    return { pathname: '/journey', params: { ...journeyTarget(n.messageId) } } as Href;
   if (n.kind === 'achievement')
     return { pathname: '/celebrations', params: { tab: 'achievements' } };
   if (n.kind.startsWith('birthday_'))

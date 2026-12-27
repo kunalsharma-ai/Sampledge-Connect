@@ -1,5 +1,7 @@
 import type {
   CalendyFile,
+  JourneyFile,
+  JourneyChangedEvent,
   OnlineAlertEvent,
   PresenceActivity,
   PresenceSettings,
@@ -369,6 +371,7 @@ const CONTACTS_KEY = 'contacts:list';
 const CELEBR_PREFIX = 'celebr:';
 const celebrKey = (path: string) => `${CELEBR_PREFIX}${path}`;
 const CALENDY_PREFIX = 'calendy:';
+const JOURNEY_PREFIX = 'journey:';
 const KH_PREFIX = 'kh:';
 const khKey = (path: string) => `${KH_PREFIX}${path}`;
 const netKey = (path: string) => `${NET_PREFIX}${path}`;
@@ -523,6 +526,8 @@ export class ConnectEngine {
     celebration: { scope: string | null; userId: string | null };
     /** My Calendar or the occasion theme rules changed; the cached copies are fresh already. */
     calendy: null;
+    /** My Journey: null = this phone's copy or queue changed; a scope = the server's did. */
+    journey: JourneyChangedEvent | null;
     /** Shared events changed (docs/global-calendar.md): open screens read them again. */
     calendyWorld: null;
     /** Knowledge Hub items or rules changed (here, on another device, or after a reconnect). */
@@ -800,6 +805,12 @@ export class ConnectEngine {
           if (e?.scope === 'world') this.events.emit('calendyWorld', null);
           else void this.refreshCalendy();
         }),
+        this.realtime.events.on('journey', (e) => {
+          // The kept copy first, so a change just sent never jumps back for a moment.
+          if (e.scope === 'me')
+            void this.refreshJourney().then(() => this.events.emit('journey', e));
+          else this.events.emit('journey', e);
+        }),
         this.realtime.events.on('knowledge', (e) => void this.refreshKnowledge(e.itemIds ?? null)),
         this.realtime.events.on('vault', () => this.events.emit('vault', null)),
         this.realtime.events.on('contacts', () => void this.refreshContacts()),
@@ -889,6 +900,7 @@ export class ConnectEngine {
               this.refreshSupport(),
               this.refreshCelebrations(null, null),
               this.refreshCalendy(),
+              this.refreshJourney(),
               this.refreshKnowledge(null),
             ]),
           ),
@@ -911,6 +923,7 @@ export class ConnectEngine {
             this.refreshSupport(),
             this.refreshCelebrations(null, null),
             this.refreshCalendy(),
+            this.refreshJourney(),
             this.refreshKnowledge(null),
           ]),
         ),
@@ -1539,6 +1552,15 @@ export class ConnectEngine {
     await this.queue({ kind: 'task.create', localId, request: { ...req, clientRequestId } });
     this.events.emit('work', { kind: 'task' });
     return (await this.store.work.getTask(localId))!;
+  }
+
+  /** The same with a connection, for whoever needs the task's own id at once (My Journey). */
+  async createTaskNow(req: Omit<CreateTaskRequest, 'clientRequestId'>): Promise<Task> {
+    const t = await this.serverAction(() =>
+      this.api.createTask({ ...req, clientRequestId: uuidv7() }),
+    );
+    this.events.emit('work', { kind: 'task' });
+    return t;
   }
 
   async updateTask(taskId: string, req: UpdateTaskRequest): Promise<LocalTask | undefined> {
@@ -2650,6 +2672,9 @@ export class ConnectEngine {
       case 'celebrations.act':
         await this.api.celebrations(i.method, i.path, i.body);
         break;
+      case 'journey.act':
+        await this.api.journey(i.method, i.path, i.body);
+        break;
       case 'calendy.act':
         await this.api.calendy(i.method, i.path, i.body);
         break;
@@ -2752,6 +2777,13 @@ export class ConnectEngine {
       this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
     }
+    if (i.kind === 'journey.act') {
+      // The server's copy shows again (a day too long ago, a plan limit, a deleted habit...).
+      await this.store.work.complete(a);
+      this.afterAction(a);
+      this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
+      return;
+    }
     if (i.kind === 'calendy.act') {
       // The server's copy shows again (cancelled by its owner, guests no longer allowed...).
       await this.store.work.complete(a);
@@ -2831,6 +2863,7 @@ export class ConnectEngine {
       if (i.path.startsWith('/v1/calendy/world/')) this.events.emit('calendyWorld', null);
       else void this.refreshCalendy();
     }
+    if (i.kind === 'journey.act') void this.refreshJourney();
     if (i.kind === 'kh.act') void this.refreshKnowledge(i.itemId ? [i.itemId] : null);
     if (i.kind === 'contacts.act') void this.refreshContacts();
     if (i.kind === 'chat.act') void this.refreshChatSpaces();
@@ -3702,6 +3735,58 @@ export class ConnectEngine {
     this.events.emit('calendy', null);
     this.events.emit('calendyWorld', null);
   }
+
+  // ── My Journey (docs/my-journey.md) ──
+
+  async journeyCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(`${JOURNEY_PREFIX}${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** Reads the state from the server and keeps it; offline the kept copy stays. */
+  async journeyLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.journey<T>('GET', path).catch(() => undefined);
+      if (value) await this.store.setSetting(`${JOURNEY_PREFIX}${path}`, JSON.stringify(value));
+    }
+    return this.journeyCached<T>(path);
+  }
+
+  /** A read or change that needs the server's answer (sharing, focus timer, reports, files). */
+  journeyNow<T>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.journey<T>(method, path, body));
+  }
+
+  journeyUpload(name: string, mimeType: string, localUri: string): Promise<JourneyFile> {
+    return this.serverAction(() => this.api.journeyUpload(name, mimeType, localUri));
+  }
+
+  journeySource(path: string) {
+    return this.serverAction(() => this.api.journeySource(path));
+  }
+
+  /** Makes a change here at once and sends it when there is a connection. */
+  async journeyAct(input: Omit<Extract<ActionInput, { kind: 'journey.act' }>, 'kind'>) {
+    await this.queue({ kind: 'journey.act', ...input });
+    this.events.emit('journey', null);
+  }
+
+  journeyPending(): Promise<Extract<ActionInput, { kind: 'journey.act' }>[]> {
+    return this.store.work.pendingJourney();
+  }
+
+  /** Several reasons at once (a send and its live event) make one read. */
+  refreshJourney(): Promise<void> {
+    this.journeyRead ??= (async () => {
+      await new Promise((r) => setTimeout(r, 120));
+      this.journeyRead = null;
+      const keys = await this.store.settingKeys(JOURNEY_PREFIX);
+      await Promise.allSettled(keys.map((k) => this.journeyLoad(k.slice(JOURNEY_PREFIX.length))));
+      this.events.emit('journey', null);
+    })();
+    return this.journeyRead;
+  }
+  private journeyRead: Promise<void> | null = null;
 
   /** True when this workspace is SampConnect Network (a personal account, or the linked space). */
   get inNetwork(): boolean {

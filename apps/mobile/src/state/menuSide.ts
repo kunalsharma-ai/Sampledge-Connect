@@ -125,6 +125,7 @@ const SOCIAL_PATHS = [
   '/content',
   '/celebrations',
   '/my-calendy',
+  '/journey',
   '/birthday',
   '/insights',
   '/people',

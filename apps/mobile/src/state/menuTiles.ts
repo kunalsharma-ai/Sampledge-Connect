@@ -63,6 +63,7 @@ export const TILE_LOOK: Record<string, string> = {
   apps: 'apps',
   vault: 'vault',
   'my-calendy': 'my-calendy',
+  journey: 'journey',
   team: 'team-status',
   avatar: 'avatar',
   streaks: 'streaks',
@@ -248,6 +249,13 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       section: 'meetings',
       href: '/my-calendy' as Href,
       account: 'work',
+    },
+    {
+      key: 'journey',
+      title: 'My Journey',
+      icon: 'leaf',
+      section: 'home',
+      href: '/journey' as Href,
     },
     { key: 'feed', title: 'Feed', icon: 'newspaper', section: 'home', href: '/posts' },
     {
