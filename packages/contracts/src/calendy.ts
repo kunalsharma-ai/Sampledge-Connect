@@ -462,6 +462,8 @@ const Layers = z
     shared: z.boolean(),
     meetings: z.boolean(),
     birthdays: z.boolean(),
+    /** Goals and milestones of My Journey (docs/my-journey.md). */
+    journey: z.boolean(),
   })
   .strict();
 export type CalendyLayers = z.infer<typeof Layers>;
@@ -587,6 +589,7 @@ export function defaultCalendyPrefs(timeZone: string | null | undefined): Calend
       shared: true,
       meetings: true,
       birthdays: true,
+      journey: true,
     },
     specialReminders: { scope: 'major', daysBefore: [1, 0], hour: 9 },
     weekendDays: [0, 6],

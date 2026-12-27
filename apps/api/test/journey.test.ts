@@ -187,10 +187,11 @@ describe('habits', () => {
     await state(me);
     const x = await habit(me, { startDate: ago(5) });
     for (const n of [3, 4, 5]) await log(me, x.habitId, ago(n));
-    await db.raw.collection('journey_habits').updateOne(
-      { _id: x.habitId } as never,
-      { $set: { pauses: [{ from: ago(2), to: null }], status: 'paused' } },
-    );
+    await db.raw
+      .collection('journey_habits')
+      .updateOne({ _id: x.habitId } as never, {
+        $set: { pauses: [{ from: ago(2), to: null }], status: 'paused' },
+      });
     await as(me, 'PATCH', `/v1/journey/habits/${x.habitId}`, { status: 'active' });
     await log(me, x.habitId, today);
     expect((await state(me)).habits[0]!.streak.current).toBe(4);
@@ -211,7 +212,9 @@ describe('habits', () => {
     const s = await state(me);
     expect(s.habits).toHaveLength(0);
     expect(s.garden).toEqual([expect.objectContaining({ name: 'Piano', total: 1 })]);
-    expect(await db.raw.collection('journey_habit_days').countDocuments({ habitId: x.habitId })).toBe(0);
+    expect(
+      await db.raw.collection('journey_habit_days').countDocuments({ habitId: x.habitId }),
+    ).toBe(0);
   });
 });
 
@@ -237,8 +240,7 @@ describe('goals', () => {
       ],
     });
     expect(r.body.error).toBeUndefined();
-    const tick = (b: object) =>
-      as<JourneyGoal>(me, 'POST', `/v1/journey/goals/${goalId}/tick`, b);
+    const tick = (b: object) => as<JourneyGoal>(me, 'POST', `/v1/journey/goals/${goalId}/tick`, b);
     await tick({ milestoneId: 'm1', done: true });
     await tick({ milestoneId: 'm1', done: true });
     await tick({ stepId: 's1', done: true });
@@ -312,11 +314,9 @@ describe('plan, journal, focus, balance, boards', () => {
     expect((await start(sessionId)).body.status).toBe('running');
     expect((await start(uuidv7())).status).toBe(409);
     // Finishing at once gives nothing, whatever an app claims.
-    await db.raw
-      .collection('journey_focus')
-      .updateOne({ _id: sessionId } as never, {
-        $set: { runningSince: new Date(Date.now() - 26 * 60_000) },
-      });
+    await db.raw.collection('journey_focus').updateOne({ _id: sessionId } as never, {
+      $set: { runningSince: new Date(Date.now() - 26 * 60_000) },
+    });
     const s = await state(me);
     expect(s.focus).toBeNull();
     const after = await state(me);
@@ -433,7 +433,10 @@ describe('sharing', () => {
     });
     expect(made.body.error).toBeUndefined();
     expect((await state(ravi)).invites).toBe(1);
-    expect((await as(owner, 'PUT', `/v1/journey/challenges/${challengeId}/me`, { answer: 'join' })).status).toBe(404);
+    expect(
+      (await as(owner, 'PUT', `/v1/journey/challenges/${challengeId}/me`, { answer: 'join' }))
+        .status,
+    ).toBe(404);
     await as(ravi, 'PUT', `/v1/journey/challenges/${challengeId}/me`, {
       answer: 'join',
       anonymous: true,
@@ -552,7 +555,11 @@ describe('reports, settings and data', () => {
     expect((await as(owner, 'GET', '/v1/platform/journey')).status).toBe(403);
     const { policy } = view.body;
     const small = { ...policy.plus, goals: 1 };
-    await as(superAdmin, 'PUT', '/v1/platform/journey', { ...policy, plus: small, standard: small });
+    await as(superAdmin, 'PUT', '/v1/platform/journey', {
+      ...policy,
+      plus: small,
+      standard: small,
+    });
     const me = (await registerTenant(h)).session;
     const goal = () =>
       as(me, 'POST', '/v1/journey/goals', { goalId: uuidv7(), title: 'G', startDate: today });
@@ -571,9 +578,9 @@ describe('reports, settings and data', () => {
     const out = await raw(ravi, '/v1/journey/data');
     expect(await out.text()).toContain('"Walk"');
     expect((await as(ravi, 'POST', '/v1/journey/data/delete', {})).status).toBe(400);
-    expect(
-      (await as(ravi, 'POST', '/v1/journey/data/delete', { confirm: 'DELETE' })).status,
-    ).toBe(204);
+    expect((await as(ravi, 'POST', '/v1/journey/data/delete', { confirm: 'DELETE' })).status).toBe(
+      204,
+    );
     const s = await state(ravi);
     expect([s.habits.length, s.xp, s.badges.length]).toEqual([0, 0, 0]);
   });

@@ -108,32 +108,50 @@ export class JourneyService {
     const own = { userId: me.o.userId };
     const from = this.store.recentFrom(me.today);
     const monthStart = `${me.today.slice(0, 7)}-01`;
-    const [habitDocs, days, goalDocs, plan, journal, focus, focusDone, recent, used, limits, policy, social, cards, protectedNow] =
-      await Promise.all([
-        this.store.habits(me.o),
-        this.store.days(me.o, from),
-        this.store.goals(me.o),
-        t.journey_notes.findOne({ ...own, kind: 'plan', key: me.today }),
-        t.journey_notes.findOne(
-          { ...own, kind: 'journal', key: me.today },
-          { projection: { _id: 1 } },
-        ),
-        this.currentFocus(me),
-        t.journey_focus
-          .find({ ...own, day: me.today, status: { $in: ['done', 'stopped'] } })
-          .toArray(),
-        t.journey_events.find({ ...own, off: false }).sort({ day: -1, at: -1 }).limit(12).toArray(),
-        this.files.used(me.o),
-        this.policy.limits(ctx),
-        this.policy.current(),
-        this.social.brief(me),
-        this.people.cards([me.key]),
-        t.journey_habit_days.countDocuments({
-          ...own,
-          mark: 'protected',
-          date: { $gte: monthStart },
-        }),
-      ]);
+    const [
+      habitDocs,
+      days,
+      goalDocs,
+      plan,
+      journal,
+      focus,
+      focusDone,
+      recent,
+      used,
+      limits,
+      policy,
+      social,
+      cards,
+      protectedNow,
+    ] = await Promise.all([
+      this.store.habits(me.o),
+      this.store.days(me.o, from),
+      this.store.goals(me.o),
+      t.journey_notes.findOne({ ...own, kind: 'plan', key: me.today }),
+      t.journey_notes.findOne(
+        { ...own, kind: 'journal', key: me.today },
+        { projection: { _id: 1 } },
+      ),
+      this.currentFocus(me),
+      t.journey_focus
+        .find({ ...own, day: me.today, status: { $in: ['done', 'stopped'] } })
+        .toArray(),
+      t.journey_events
+        .find({ ...own, off: false })
+        .sort({ day: -1, at: -1 })
+        .limit(12)
+        .toArray(),
+      this.files.used(me.o),
+      this.policy.limits(ctx),
+      this.policy.current(),
+      this.social.brief(me),
+      this.people.cards([me.key]),
+      t.journey_habit_days.countDocuments({
+        ...own,
+        mark: 'protected',
+        date: { $gte: monthStart },
+      }),
+    ]);
     const by = daysByHabit(days);
     const habits = habitDocs.map((d) => this.store.liveHabit(d, by.get(d._id) ?? new Map(), me));
     const card = cards.get(me.key);
@@ -249,7 +267,8 @@ export class JourneyService {
         updatedAt: me.now,
       });
     } catch (e) {
-      if (isDuplicate(e)) throw new AppError('CONFLICT', 'That habit could not be saved. Try again.');
+      if (isDuplicate(e))
+        throw new AppError('CONFLICT', 'That habit could not be saved. Try again.');
       throw e;
     }
     doc = await this.store.restreakHabit(me, doc);
@@ -364,7 +383,8 @@ export class JourneyService {
     date: string,
     change: (had: HabitDay | undefined) => LogHabit,
   ): Promise<HabitDay> {
-    if (!canLogDay(date, me.today)) throw invalid('Only today and the last 7 days can be filled in');
+    if (!canLogDay(date, me.today))
+      throw invalid('Only today and the last 7 days can be filled in');
     const h = habitOut(d);
     if (date < h.startDate && !isPlanned(h, date)) throw invalid('The habit had not started yet');
     const t = this.store.t(me.o);
@@ -537,7 +557,10 @@ export class JourneyService {
     const moves = start === to ? rest : [...rest, { from: start, to }];
     await this.store
       .t(me.o)
-      .journey_habits.updateOne({ _id: id }, { $set: { moves: moves.slice(-100), updatedAt: me.now } });
+      .journey_habits.updateOne(
+        { _id: id },
+        { $set: { moves: moves.slice(-100), updatedAt: me.now } },
+      );
     await this.store.restreakHabit(me, { ...d, moves });
     await this.store.ping(me.o);
   }
@@ -647,7 +670,8 @@ export class JourneyService {
     try {
       await t.journey_goals.insertOne(doc);
     } catch (e) {
-      if (isDuplicate(e)) throw new AppError('CONFLICT', 'That goal could not be saved. Try again.');
+      if (isDuplicate(e))
+        throw new AppError('CONFLICT', 'That goal could not be saved. Try again.');
       throw e;
     }
     await this.writeLog(me, goalId, 'created', 'Goal created', 0);
@@ -723,7 +747,14 @@ export class JourneyService {
       const was = !!had.milestones.find((x) => x.id === m.id)?.done;
       if (m.done === was) continue;
       const key = `milestone:${id}:${m.id}`;
-      await this.writeLog(me, id, 'milestone', m.done ? `Reached: ${m.title}` : `Reopened: ${m.title}`, null, m.id);
+      await this.writeLog(
+        me,
+        id,
+        'milestone',
+        m.done ? `Reached: ${m.title}` : `Reopened: ${m.title}`,
+        null,
+        m.id,
+      );
       if (!m.done) {
         await this.store.uncount(me, key);
         continue;
@@ -748,18 +779,47 @@ export class JourneyService {
     for (const s of next.steps) {
       const was = had.steps.find((x) => x.id === s.id)?.status === 'done';
       if ((s.status === 'done') !== was)
-        await this.writeLog(me, id, 'step', was ? `Reopened: ${s.title}` : `Finished: ${s.title}`, null);
+        await this.writeLog(
+          me,
+          id,
+          'step',
+          was ? `Reopened: ${s.title}` : `Finished: ${s.title}`,
+          null,
+        );
     }
     if (had.currentValue !== next.currentValue)
-      await this.writeLog(me, id, 'progress', `${had.currentValue} → ${next.currentValue} ${next.unit}`.trim(), null);
+      await this.writeLog(
+        me,
+        id,
+        'progress',
+        `${had.currentValue} → ${next.currentValue} ${next.unit}`.trim(),
+        null,
+      );
     if (had.manual !== next.manual)
       await this.writeLog(me, id, 'progress', `${had.manual}% → ${next.manual}%`, next.manual);
     if (had.targetDate !== next.targetDate)
-      await this.writeLog(me, id, 'dates', `Target date: ${next.targetDate ?? 'none'} (was ${had.targetDate ?? 'none'})`, null);
+      await this.writeLog(
+        me,
+        id,
+        'dates',
+        `Target date: ${next.targetDate ?? 'none'} (was ${had.targetDate ?? 'none'})`,
+        null,
+      );
     if (had.status !== next.status) {
       const key = `goal:${id}`;
-      const words = { active: 'Goal is active again', paused: 'Goal paused', done: 'Goal reached', archived: 'Goal archived' };
-      await this.writeLog(me, id, 'status', words[next.status], next.status === 'done' ? 100 : null);
+      const words = {
+        active: 'Goal is active again',
+        paused: 'Goal paused',
+        done: 'Goal reached',
+        archived: 'Goal archived',
+      };
+      await this.writeLog(
+        me,
+        id,
+        'status',
+        words[next.status],
+        next.status === 'done' ? 100 : null,
+      );
       if (next.status === 'done') {
         const term = goalTerm(next.term);
         const extra = { weekly: 'goal_weekly', monthly: 'goal_monthly', yearly: 'goal_yearly' }[
@@ -781,7 +841,8 @@ export class JourneyService {
             text: next.title,
             icon: next.icon,
           });
-      } else if (had.status === 'done' && next.status !== 'archived') await this.store.uncount(me, key);
+      } else if (had.status === 'done' && next.status !== 'archived')
+        await this.store.uncount(me, key);
     }
     await this.store.badges(me);
   }
@@ -806,7 +867,11 @@ export class JourneyService {
     });
   }
 
-  async goalLog(ctx: TenantContext, id: string, q: Record<string, unknown>): Promise<GoalLogEntry[]> {
+  async goalLog(
+    ctx: TenantContext,
+    id: string,
+    q: Record<string, unknown>,
+  ): Promise<GoalLogEntry[]> {
     const me = await this.store.me(ctx);
     await this.goal(me, id);
     const before = typeof q.before === 'string' ? new Date(q.before) : null;
@@ -918,13 +983,26 @@ export class JourneyService {
   ): Promise<{ items: JournalEntry[]; more: boolean }> {
     const me = await this.store.me(ctx);
     const words =
-      typeof q.q === 'string' ? q.q.trim().slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+      typeof q.q === 'string'
+        ? q.q
+            .trim()
+            .slice(0, 80)
+            .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        : '';
     const month = typeof q.month === 'string' && /^\d{4}-\d{2}$/.test(q.month) ? q.month : null;
     const before = typeof q.before === 'string' ? parse(Ymd, q.before) : null;
     const limit = month ? 31 : 20;
     const fields = [
-      'achieved', 'wentWell', 'improve', 'learned', 'challenged', 'tomorrow',
-      'reflection', 'highlight', 'notes', 'gratitude',
+      'achieved',
+      'wentWell',
+      'improve',
+      'learned',
+      'challenged',
+      'tomorrow',
+      'reflection',
+      'highlight',
+      'notes',
+      'gratitude',
     ];
     const rows = await this.store
       .t(me.o)
@@ -1054,10 +1132,12 @@ export class JourneyService {
   }
   /** The one still going. One whose time ran out while no app was open is finished here. */
   private async currentFocus(me: Me): Promise<FocusSession | null> {
-    const f = await this.store.t(me.o).journey_focus.findOne(
-      { userId: me.o.userId, status: { $in: ['running', 'paused'] } },
-      { sort: { startedAt: -1 } },
-    );
+    const f = await this.store
+      .t(me.o)
+      .journey_focus.findOne(
+        { userId: me.o.userId, status: { $in: ['running', 'paused'] } },
+        { sort: { startedAt: -1 } },
+      );
     if (!f) return null;
     if (this.seconds(f, me.now) >= f.minutes * 60) {
       await this.endFocus(me, f, 'done');
@@ -1121,11 +1201,13 @@ export class JourneyService {
     status: 'done' | 'stopped',
   ): Promise<FocusSession> {
     const seconds = this.seconds(f, me.now);
-    const next = await this.store.t(me.o).journey_focus.findOneAndUpdate(
-      { _id: f._id, status: f.status },
-      { $set: { status, seconds, runningSince: null, endedAt: me.now } },
-      { returnDocument: 'after' },
-    );
+    const next = await this.store
+      .t(me.o)
+      .journey_focus.findOneAndUpdate(
+        { _id: f._id, status: f.status },
+        { $set: { status, seconds, runningSince: null, endedAt: me.now } },
+        { returnDocument: 'after' },
+      );
     if (!next)
       return this.focusOut(
         (await this.store.t(me.o).journey_focus.findOne({ _id: f._id })) ?? f,
@@ -1251,7 +1333,8 @@ export class JourneyService {
     const { challenges: max, people } = await this.policy.limits(ctx);
     await this.social.assertRoom(me, max, c.invite.length, people);
     if (c.invite.length) await this.entitlements.check(ctx, 'journey.sharing');
-    if (await this.social.exists(c.challengeId, me)) return this.social.challenge(ctx, c.challengeId);
+    if (await this.social.exists(c.challengeId, me))
+      return this.social.challenge(ctx, c.challengeId);
     await this.social.assertInvitable(ctx, me, c.invite);
     const habitId = await this.challengeHabit(ctx, me, c.habitId, c);
     await this.social.createChallenge(me, c, habitId);
@@ -1342,13 +1425,18 @@ export class JourneyService {
       JOURNEY_THEMES.find((t) => t.id === rest.look?.theme)?.premium ||
       !!(rest.look?.primary ?? rest.look?.secondary ?? rest.look?.accent);
     if (premium) await this.entitlements.check(ctx, 'journey.themes');
-    if (rest.categories && new Set(rest.categories.map((c) => c.id)).size !== rest.categories.length)
+    if (
+      rest.categories &&
+      new Set(rest.categories.map((c) => c.id)).size !== rest.categories.length
+    )
       throw invalid('Two categories have the same id');
     const prefs = mergeJourneyPrefs(me.prefs, rest);
-    await this.store.t(me.o).journey_profiles.updateOne(
-      { userId: me.o.userId },
-      { $set: { prefs, updatedAt: me.now, ...(frame === undefined ? {} : { frame }) } },
-    );
+    await this.store
+      .t(me.o)
+      .journey_profiles.updateOne(
+        { userId: me.o.userId },
+        { $set: { prefs, updatedAt: me.now, ...(frame === undefined ? {} : { frame }) } },
+      );
     const timing = (p: JourneyPrefs) =>
       JSON.stringify([p.timeZone, p.restDays, p.weekStart, p.notify, p.morningHour, p.eveningHour]);
     if (timing(prefs) !== timing(me.prefs)) {
@@ -1373,10 +1461,9 @@ export class JourneyService {
     const me = await this.store.me(ctx);
     await this.store
       .t(me.o)
-      .journey_profiles.updateOne(
-        { userId: me.o.userId },
-        { $pull: { moments: { id: { $in: ids } } } } as never,
-      );
+      .journey_profiles.updateOne({ userId: me.o.userId }, {
+        $pull: { moments: { id: { $in: ids } } },
+      } as never);
     await this.store.ping(me.o);
   }
 

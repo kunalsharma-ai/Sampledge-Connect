@@ -2,7 +2,6 @@ import { addDays, addMonths, dayDiff, dayRange } from './insights.js';
 import { calendyInstant } from './calendy.js';
 import {
   BALANCE_AREAS,
-
   FUTURE_HORIZONS,
   JOURNEY_BACKFILL_DAYS,
   SCORE_PARTS,
@@ -40,10 +39,14 @@ const weekday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
 const lastOfMonth = (d: string) => addDays(addMonths(`${d.slice(0, 7)}-01`, 1), -1);
 
 /** The first day of the week a date is in. */
-export const weekStartOf = (d: string, start: number) => addDays(d, -((weekday(d) - start + 7) % 7));
+export const weekStartOf = (d: string, start: number) =>
+  addDays(d, -((weekday(d) - start + 7) % 7));
 
 /** The plan that applied on a day: a change never rewrites what was expected before it. */
-function planOn(h: PlanOf, d: string): { schedule: HabitSchedule; restDays: number[]; startDate: string } {
+function planOn(
+  h: PlanOf,
+  d: string,
+): { schedule: HabitSchedule; restDays: number[]; startDate: string } {
   return h.past.find((p) => d <= p.until) ?? h;
 }
 /** "Times a week" or "times a month": any day will do, only the total matters. */
@@ -91,7 +94,10 @@ export const isRestDay = (h: PlanOf, d: string, restDays: readonly number[]) =>
   planOn(h, d).restDays.includes(weekday(d)) || restDays.includes(weekday(d));
 
 /** What a day needs. Step-by-step habits move towards their end value. */
-export function habitTarget(h: Pick<HabitFields, 'kind' | 'target' | 'progressive' | 'startDate' | 'checklist'>, d: string): number {
+export function habitTarget(
+  h: Pick<HabitFields, 'kind' | 'target' | 'progressive' | 'startDate' | 'checklist'>,
+  d: string,
+): number {
   if (h.kind === 'checklist') return h.checklist.length || 1;
   if (h.kind === 'yesno') return 1;
   if (h.kind !== 'progressive' || !h.progressive) return h.target;
@@ -152,14 +158,7 @@ export const canLogDay = (date: string, today: string) =>
   date <= today && dayDiff(date, today) <= JOURNEY_BACKFILL_DAYS;
 
 export type DayState =
-  | 'done'
-  | 'part'
-  | 'missed'
-  | 'rest'
-  | 'protected'
-  | 'open'
-  | 'upcoming'
-  | 'free';
+  'done' | 'part' | 'missed' | 'rest' | 'protected' | 'open' | 'upcoming' | 'free';
 /** `open`: today, still to do. `free`: nothing planned, or any day of the week will do. */
 export function habitDayState(
   h: PlanOf & Pick<HabitFields, 'kind' | 'target' | 'progressive' | 'checklist'>,
@@ -264,7 +263,13 @@ const until = (h: JourneyHabit) => (h.status === 'archived' ? h.updatedAt.slice(
  * What one habit asked and got on a day. A flexible habit asks its share only when its week or
  * month is judged, so a free Tuesday is never a miss: it counts on the days it was done.
  */
-function habitOn(h: JourneyHabit, d: string, day: HabitDay | undefined, today: string, rest: readonly number[]) {
+function habitOn(
+  h: JourneyHabit,
+  d: string,
+  day: HabitDay | undefined,
+  today: string,
+  rest: readonly number[],
+) {
   const end = until(h);
   if (end && d > end && !day?.done) return null;
   const s = habitDayState(h, d, day, today, rest);
@@ -341,7 +346,8 @@ export function habitsOn(
       if (h.status !== 'active') return false;
       const x = day(h.habitId);
       const s = habitDayState(h, date, x, today, restDays);
-      if (s === 'free') return !!x?.done || (date < today && isFlexible(h, date) && isPlanned(h, date));
+      if (s === 'free')
+        return !!x?.done || (date < today && isFlexible(h, date) && isPlanned(h, date));
       if (x?.done || !isFlexible(h, date) || !allDays) return true;
       // This week's (month's) total is reached: nothing more is asked.
       const from =
@@ -355,10 +361,17 @@ export function habitsOn(
 }
 
 /** Sum of a habit over its week or month, for the weekly and monthly targets. */
-export function habitSum(h: JourneyHabit, days: Iterable<HabitDay>, from: string, to: string): number {
+export function habitSum(
+  h: JourneyHabit,
+  days: Iterable<HabitDay>,
+  from: string,
+  to: string,
+): number {
   let n = 0;
-  const counts = h.kind === 'check' || h.kind === 'yesno' || h.kind === 'checklist' || h.kind === 'rating';
-  for (const d of days) if (d.date >= from && d.date <= to) n += counts ? (d.done ? 1 : 0) : d.value;
+  const counts =
+    h.kind === 'check' || h.kind === 'yesno' || h.kind === 'checklist' || h.kind === 'rating';
+  for (const d of days)
+    if (d.date >= from && d.date <= to) n += counts ? (d.done ? 1 : 0) : d.value;
   return Math.round(n * 100) / 100;
 }
 
@@ -457,7 +470,9 @@ export function tickGoal<T extends GoalFields>(g: T, t: GoalTick, at: string): T
           ? m
           : {
               ...m,
-              ...(t.done === undefined ? {} : { done: t.done, doneAt: t.done ? (m.doneAt ?? at) : null }),
+              ...(t.done === undefined
+                ? {}
+                : { done: t.done, doneAt: t.done ? (m.doneAt ?? at) : null }),
               ...(t.date === undefined ? {} : { date: t.date }),
             },
       ),
@@ -538,7 +553,10 @@ export function growthScore(o: {
   /** The last 30 days or more. */
   days: readonly JourneyDayStat[];
   goals: readonly JourneyGoal[];
-  challenges: readonly Pick<JourneyChallenge, 'startDate' | 'endDate' | 'myDays' | 'needDays' | 'days'>[];
+  challenges: readonly Pick<
+    JourneyChallenge,
+    'startDate' | 'endDate' | 'myDays' | 'needDays' | 'days'
+  >[];
   weights: JourneyPrefs['score'];
 }): JourneyScore {
   const { today } = o;
@@ -568,7 +586,9 @@ export function growthScore(o: {
             : !!x.date && x.date < today && x.date > addDays(today, -90),
         ),
   );
-  const running = o.challenges.filter((c) => c.startDate <= today && c.endDate >= addDays(today, -30));
+  const running = o.challenges.filter(
+    (c) => c.startDate <= today && c.endDate >= addDays(today, -30),
+  );
   const values: Record<(typeof SCORE_PARTS)[number]['id'], number | null> = {
     habits: rate(m.done, m.planned),
     goals: goalScores.length
@@ -597,7 +617,11 @@ export function growthScore(o: {
         )
       : null,
   };
-  const parts = SCORE_PARTS.map((p) => ({ id: p.id, value: values[p.id], weight: o.weights[p.id] }));
+  const parts = SCORE_PARTS.map((p) => ({
+    id: p.id,
+    value: values[p.id],
+    weight: o.weights[p.id],
+  }));
   const on = parts.filter((p) => p.value !== null && p.weight > 0);
   const all = on.reduce((n, p) => n + p.weight, 0);
   return {
@@ -725,13 +749,34 @@ export function journeyCalendar(o: {
     if (g.status === 'archived') continue;
     const base = { icon: g.icon, color: g.color, goalId: g.goalId };
     if (inside(g.targetDate))
-      out.push({ ...base, id: g.goalId, kind: 'goal', date: g.targetDate, title: g.title, state: open(g.targetDate, g.status === 'done') });
+      out.push({
+        ...base,
+        id: g.goalId,
+        kind: 'goal',
+        date: g.targetDate,
+        title: g.title,
+        state: open(g.targetDate, g.status === 'done'),
+      });
     for (const m of g.milestones)
       if (inside(m.date))
-        out.push({ ...base, id: m.id, kind: 'milestone', date: m.date, title: m.title, state: open(m.date, m.done) });
+        out.push({
+          ...base,
+          id: m.id,
+          kind: 'milestone',
+          date: m.date,
+          title: m.title,
+          state: open(m.date, m.done),
+        });
     for (const s of g.steps)
       if (inside(s.due))
-        out.push({ ...base, id: s.id, kind: 'step', date: s.due, title: s.title, state: open(s.due, s.status === 'done') });
+        out.push({
+          ...base,
+          id: s.id,
+          kind: 'step',
+          date: s.due,
+          title: s.title,
+          state: open(s.due, s.status === 'done'),
+        });
   }
   for (const c of o.challenges) {
     if (c.status !== 'joined') continue;
@@ -750,7 +795,9 @@ export function journeyCalendar(o: {
           state: what === 'ends' && c.finished ? 'done' : date < o.today ? 'done' : 'upcoming',
         });
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '99').localeCompare(b.time ?? '99'));
+  return out.sort(
+    (a, b) => a.date.localeCompare(b.date) || (a.time ?? '99').localeCompare(b.time ?? '99'),
+  );
 }
 export const futureDate = (h: FutureHorizon, setOn: string) =>
   addMonths(setOn, FUTURE_HORIZONS.find((x) => x.id === h)!.months);
@@ -773,7 +820,12 @@ export function refreshJourney(s: JourneyState): JourneyState {
   const goals = s.goals.map((g) => ({ ...g }));
   // Children first, so a parent sees their new progress.
   const depth = (g: JourneyGoal, seen = 0): number =>
-    seen > 5 ? seen : Math.max(0, ...goals.filter((x) => x.parentId === g.goalId).map((x) => 1 + depth(x, seen + 1)));
+    seen > 5
+      ? seen
+      : Math.max(
+          0,
+          ...goals.filter((x) => x.parentId === g.goalId).map((x) => 1 + depth(x, seen + 1)),
+        );
   for (const g of [...goals].sort((a, b) => depth(a) - depth(b))) {
     const linked = s.habits.filter((h) => h.goalId === g.goalId);
     g.progress = journeyGoalProgress(
@@ -790,7 +842,12 @@ export function refreshJourney(s: JourneyState): JourneyState {
   };
 }
 /** One habit day set by the person, drawn at once: its record, its streak and the totals. */
-export function applyHabitLog(s: JourneyState, habitId: string, date: string, change: LogHabit): JourneyState {
+export function applyHabitLog(
+  s: JourneyState,
+  habitId: string,
+  date: string,
+  change: LogHabit,
+): JourneyState {
   const h = s.habits.find((x) => x.habitId === habitId);
   if (!h) return s;
   const had = s.days.find((d) => d.habitId === habitId && d.date === date);
@@ -825,4 +882,3 @@ export function applyHabitLog(s: JourneyState, habitId: string, date: string, ch
     },
   };
 }
-

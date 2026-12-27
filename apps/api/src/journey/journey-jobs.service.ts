@@ -16,11 +16,7 @@ import {
 } from '@sampledge/contracts';
 import type { Redis } from 'ioredis';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
-import type {
-  JourneyGoalDoc,
-  JourneyHabitDoc,
-  JourneyProfileDoc,
-} from '../database/documents.js';
+import type { JourneyGoalDoc, JourneyHabitDoc, JourneyProfileDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { runJob } from '../health/jobs.js';
@@ -173,10 +169,12 @@ export class JourneyJobs implements OnModuleInit, OnModuleDestroy {
     const me = await this.who(d, now);
     const at = d.nextRemindAt!;
     const about = me && this.store.goalRemindAt(me, d, new Date(at.getTime() - 1))?.about;
-    const claimed = await this.db.for(d.tenantId).journey_goals.updateOne(
-      { _id: d._id, nextRemindAt: at },
-      { $set: { nextRemindAt: me ? (this.store.goalRemindAt(me, d, now)?.at ?? null) : null } },
-    );
+    const claimed = await this.db
+      .for(d.tenantId)
+      .journey_goals.updateOne(
+        { _id: d._id, nextRemindAt: at },
+        { $set: { nextRemindAt: me ? (this.store.goalRemindAt(me, d, now)?.at ?? null) : null } },
+      );
     if (!claimed.modifiedCount || !me || !about?.length || this.late(at, now)) return 0;
     const when = (date: string) => {
       const n = dayDiff(me.today, date);
@@ -189,7 +187,9 @@ export class JourneyJobs implements OnModuleInit, OnModuleDestroy {
       `${d.icon} ${d.title}`,
       about
         .slice(0, 3)
-        .map((x) => (x.kind === 'goal' ? `Target date ${when(x.date)}` : `${x.title}: ${when(x.date)}`))
+        .map((x) =>
+          x.kind === 'goal' ? `Target date ${when(x.date)}` : `${x.title}: ${when(x.date)}`,
+        )
         .join('. '),
       me.prefs.email.goals,
     );

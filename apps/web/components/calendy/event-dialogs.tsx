@@ -864,6 +864,7 @@ export function ItemDialog({
   onEdit,
   onOpenMeeting,
   onOpenBirthday,
+  onOpenJourney,
   onHideDay,
 }: {
   item: CalendyItem | null;
@@ -872,6 +873,7 @@ export function ItemDialog({
   onEdit: (s: EditorStart) => void;
   onOpenMeeting?: (id: string, startsAt: string) => void;
   onOpenBirthday?: (userId: string) => void;
+  onOpenJourney?: (goalId: string) => void;
   onHideDay: (id: string) => void;
 }) {
   const [asking, setAsking] = React.useState<'edit' | 'delete' | 'postpone' | null>(null);
@@ -977,6 +979,13 @@ export function ItemDialog({
               onClick={() => (onOpenMeeting?.(i.meetingId!, i.start.toISOString()), onClose())}
             >
               <Video /> Open in Calendar & Meetings
+            </Button>
+          </div>
+        ) : null}
+        {i.goalId && onOpenJourney ? (
+          <div className="flex justify-end">
+            <Button onClick={() => (onOpenJourney(i.goalId!), onClose())}>
+              Open in My Journey
             </Button>
           </div>
         ) : null}

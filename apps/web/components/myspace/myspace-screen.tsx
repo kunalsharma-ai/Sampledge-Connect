@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { sectionState } from '@sampledge/contracts';
 import { useMyEntitlements } from '../plans/usage';
+import { JourneyWidget } from '../journey/widget';
 import {
   ArrowDown,
   ArrowUp,
@@ -106,6 +107,7 @@ const SLOT_SECTION: Record<string, string> = {
   feed: 'feed',
   games: 'games',
   streaks: 'streaks',
+  journey: 'journey',
   avatar: 'avatar',
   communities: 'communities',
   insights: 'insights',
@@ -203,6 +205,8 @@ export function MySpaceScreen(p: MySpaceProps) {
         return <GamesWidget env={env} />;
       case 'streaks':
         return <StreaksWidget env={env} />;
+      case 'journey':
+        return <JourneyWidget env={env} />;
       case 'avatar':
         return <AvatarWidget env={env} />;
       case 'communities':

@@ -143,7 +143,11 @@ export class JourneyReports {
       xp: events.sum.xp,
       moods: moods.map((m) => {
         const d = m.data as Partial<JournalFields>;
-        return { date: m.key, mood: JOURNEY_MOODS.find((x) => x.id === d.mood)?.value ?? null, energy: d.energy ?? null };
+        return {
+          date: m.key,
+          mood: JOURNEY_MOODS.find((x) => x.id === d.mood)?.value ?? null,
+          energy: d.energy ?? null,
+        };
       }),
       longest,
     };
@@ -306,7 +310,13 @@ export class JourneyReports {
               nameOf.get(d.habitId) ?? '',
               d.value,
               d.target,
-              d.done ? 'Yes' : d.mark === 'rest' ? 'Rest' : d.mark === 'protected' ? 'Protected' : 'No',
+              d.done
+                ? 'Yes'
+                : d.mark === 'rest'
+                  ? 'Rest'
+                  : d.mark === 'protected'
+                    ? 'Protected'
+                    : 'No',
               d.note,
             ]),
         ],

@@ -212,11 +212,7 @@ export class JourneyController {
   }
   @Post('focus/:id/:action')
   @HttpCode(200)
-  changeFocus(
-    @Ctx() ctx: TenantContext,
-    @Param('id') id: string,
-    @Param('action') action: string,
-  ) {
+  changeFocus(@Ctx() ctx: TenantContext, @Param('id') id: string, @Param('action') action: string) {
     return this.journey.changeFocus(ctx, id, action);
   }
 

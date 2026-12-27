@@ -189,7 +189,8 @@ export class JourneyStore {
       for (const a of await this.streaks.accountsOf(o))
         if (a.tenantId !== o.tenantId) await this.adopt(a, o);
       profile =
-        (await this.t(o).journey_profiles.findOne({ userId: o.userId })) ?? (await this.make(o, tz));
+        (await this.t(o).journey_profiles.findOne({ userId: o.userId })) ??
+        (await this.make(o, tz));
     }
     const prefs = readJourneyPrefs(profile.prefs);
     const device = tz && safeTimeZone(tz) === tz ? tz : profile.tz;
@@ -206,7 +207,8 @@ export class JourneyStore {
 
   private async make(o: Owner, tz?: string): Promise<JourneyProfileDoc> {
     const now = new Date();
-    const zone = tz && safeTimeZone(tz) === tz ? tz : await this.streaks.tzFor(o.tenantId, o.userId);
+    const zone =
+      tz && safeTimeZone(tz) === tz ? tz : await this.streaks.tzFor(o.tenantId, o.userId);
     try {
       return await this.t(o).journey_profiles.insertOne({
         userId: o.userId,

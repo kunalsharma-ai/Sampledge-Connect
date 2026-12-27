@@ -42,6 +42,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
     expect(entries('social')).toEqual([
       'home',
       'my-calendy',
+      'journey',
       'feed',
       'streaks',
       'avatar',

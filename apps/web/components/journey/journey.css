@@ -1,0 +1,249 @@
+/* My Journey (docs/my-journey.md). Movement is transform and opacity only. */
+.jy {
+  --jy-ink: color-mix(in oklab, var(--jy-p) 62%, var(--sc-color-text));
+  --jy-good: #059669;
+  --jy-missed: #e8787c;
+  --jy-gold: #d4a017;
+  position: relative;
+  isolation: isolate;
+  color: var(--sc-color-text);
+  background: var(--sc-color-bg);
+}
+.jy-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.jy[data-bg='gradient'] .jy-sky::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      60% 50% at 8% 0%,
+      color-mix(in srgb, var(--jy-sky-a) 26%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      55% 55% at 95% 8%,
+      color-mix(in srgb, var(--jy-sky-b) 24%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      60% 60% at 60% 100%,
+      color-mix(in srgb, var(--jy-a) 14%, transparent),
+      transparent 70%
+    );
+}
+.jy[data-bg='soft'] .jy-sky::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--jy-p) 9%, transparent),
+    transparent 55%
+  );
+}
+.jy-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(2px);
+  opacity: 0.5;
+  background: radial-gradient(circle at 32% 28%, #fff, var(--jy-orb) 42%, transparent 72%);
+  animation: jy-drift 16s ease-in-out infinite alternate;
+}
+.jy:not([data-bg='gradient']) .jy-orb {
+  display: none;
+}
+@keyframes jy-drift {
+  to {
+    transform: translate3d(24px, 34px, 0) scale(1.12);
+  }
+}
+
+.jy-card {
+  position: relative;
+  min-width: 0;
+  border-radius: 1.25rem;
+  border: 1px solid var(--sc-color-border);
+  background: var(--sc-color-surface);
+  box-shadow: var(--sc-shadow-sm);
+}
+.jy[data-cards='glass'] .jy-card {
+  background: color-mix(in srgb, var(--sc-color-surface) 74%, transparent);
+  border-color: color-mix(in srgb, var(--sc-color-text) 11%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent),
+    0 10px 30px -18px color-mix(in srgb, var(--jy-p) 55%, #000);
+  backdrop-filter: blur(14px) saturate(1.25);
+}
+.jy[data-cards='soft'] .jy-card {
+  border-color: transparent;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--jy-p) 10%, var(--sc-color-surface)),
+    var(--sc-color-surface) 65%
+  );
+}
+button.jy-card,
+.jy-lift {
+  transition:
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.25s;
+}
+button.jy-card:hover,
+.jy-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 36px -20px color-mix(in srgb, var(--jy-tone, var(--jy-p)) 75%, #000);
+}
+.jy-hero {
+  color: #fff;
+  border: 0;
+  background: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--jy-sky-a) 68%, #0b1020),
+    color-mix(in srgb, var(--jy-p) 58%, #0b1020) 50%,
+    color-mix(in srgb, var(--jy-sky-b) 60%, #0b1020)
+  ) !important;
+  overflow: hidden;
+}
+/* Soft 3D tile behind an emoji. */
+.jy-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 30%;
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--c) 34%, #fff),
+    color-mix(in srgb, var(--c) 82%, #fff) 45%,
+    var(--c)
+  );
+  box-shadow:
+    inset 0 1.5px 1px rgb(255 255 255 / 0.65),
+    inset 0 -4px 7px rgb(0 0 0 / 0.18),
+    0 6px 14px -7px var(--c);
+}
+.jy-btn {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--jy-p) 88%, #fff),
+    color-mix(in srgb, var(--jy-p) 88%, #000)
+  ) !important;
+  color: #fff !important;
+}
+.jy-btn[data-light] {
+  color: #1c1917 !important;
+}
+.jy-nav[aria-current='page'] {
+  color: var(--sc-color-text);
+  background: color-mix(in srgb, var(--jy-p) 17%, transparent);
+  font-weight: 600;
+}
+.jy-chip {
+  border: 1px solid var(--sc-color-border);
+  color: var(--sc-color-text-muted);
+}
+.jy-chip[aria-pressed='true'],
+.jy-chip[aria-selected='true'],
+.jy-chip[aria-checked='true'] {
+  color: var(--sc-color-text);
+  font-weight: 600;
+  border-color: color-mix(in srgb, var(--jy-p) 70%, var(--sc-color-border));
+  background: color-mix(in srgb, var(--jy-p) 15%, transparent);
+}
+.jy-ring circle {
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.jy-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left;
+  transition: width 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.jy-in {
+  animation: jy-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes jy-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.jy-pop {
+  animation: jy-pop 0.5s cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+@keyframes jy-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+}
+.jy-flame {
+  transform-origin: 50% 90%;
+  animation: jy-flame 1.9s ease-in-out infinite alternate;
+}
+@keyframes jy-flame {
+  from {
+    transform: scale(0.97, 1) rotate(-1.5deg);
+  }
+  to {
+    transform: scale(1.04, 1.06) rotate(1.5deg);
+  }
+}
+.jy-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: jy-sway 4.5s ease-in-out infinite alternate;
+}
+@keyframes jy-sway {
+  from {
+    transform: rotate(-2.2deg);
+  }
+  to {
+    transform: rotate(2.2deg);
+  }
+}
+.jy-shine {
+  background-size: 220% 100%;
+  animation: jy-shine 3.5s linear infinite;
+}
+@keyframes jy-shine {
+  to {
+    background-position: -220% 0;
+  }
+}
+.jy-masonry {
+  columns: 220px;
+  column-gap: 0.85rem;
+}
+.jy-masonry > * {
+  break-inside: avoid;
+  margin-bottom: 0.85rem;
+}
+html[data-motion='reduced'] .jy *,
+html[data-motion='reduced'] .jy *::before {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .jy *,
+  html:not([data-motion='full']) .jy *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* Performance setting: no glass or drifting light. */
+html[data-effects='off'] .jy-orb {
+  display: none;
+}
+html[data-effects='off'] .jy .jy-card {
+  backdrop-filter: none;
+  background: var(--sc-color-surface);
+}

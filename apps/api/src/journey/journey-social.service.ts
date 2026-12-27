@@ -90,10 +90,10 @@ export class JourneySocial {
       const [members, linked] = await Promise.all([
         this.db
           .for(v.home)
-          .memberships.find(
-            { role: { $ne: 'guest' } } as never,
-            { projection: { userId: 1 }, limit: MAX_PEOPLE },
-          )
+          .memberships.find({ role: { $ne: 'guest' } } as never, {
+            projection: { userId: 1 },
+            limit: MAX_PEOPLE,
+          })
           .toArray(),
         (await this.network.scoped()).network_profiles
           .find({ homeTenantId: v.home }, { projection: { userId: 1, homeUserId: 1 } })
@@ -167,8 +167,7 @@ export class JourneySocial {
     ]);
     const all = challenges.map((c) => this.challengeOut(c, me, new Map()));
     return {
-      invites:
-        circles + all.filter((c) => c.status === 'invited' && c.endDate >= me.today).length,
+      invites: circles + all.filter((c) => c.status === 'invited' && c.endDate >= me.today).length,
       challenges: all.filter((c) => c.status === 'joined'),
     };
   }
@@ -229,7 +228,9 @@ export class JourneySocial {
       .limit(100)
       .toArray();
     const cards = await this.people.cards(
-      rows.flatMap((c) => c.people.filter((p) => !p.anonymous || p.key === me.key).map((p) => p.key)),
+      rows.flatMap((c) =>
+        c.people.filter((p) => !p.anonymous || p.key === me.key).map((p) => p.key),
+      ),
     );
     return rows.map((c) => this.challengeOut(c, me, cards));
   }
@@ -293,7 +294,13 @@ export class JourneySocial {
       ],
       createdAt: me.now,
     });
-    await this.tell(me, invite, `journey:challenge:${challengeId}`, 'Challenge', `Join me: ${c.title}`);
+    await this.tell(
+      me,
+      invite,
+      `journey:challenge:${challengeId}`,
+      'Challenge',
+      `Join me: ${c.title}`,
+    );
     await this.ping(invite);
   }
 
@@ -304,7 +311,9 @@ export class JourneySocial {
     if (c.ownerKey !== me.key) throw notFound('Challenge');
     if (c.endDate < me.today) throw invalid('This challenge is over');
     const fresh = [...new Set(people)].filter(
-      (k) => k !== me.key && !c.people.some((p) => p.key === k && p.status !== 'declined' && p.status !== 'left'),
+      (k) =>
+        k !== me.key &&
+        !c.people.some((p) => p.key === k && p.status !== 'declined' && p.status !== 'left'),
     );
     const { people: max } = await this.policy.limits(ctx);
     const there = c.people.filter((p) => p.status === 'joined' || p.status === 'invited').length;
@@ -331,10 +340,9 @@ export class JourneySocial {
   }
 
   private setMine(id: string, me: Me, set: Record<string, unknown>) {
-    return this.col.challenges.updateOne(
-      { _id: id, 'people.key': me.key },
-      { $set: Object.fromEntries(Object.entries(set).map(([k, v]) => [`people.$.${k}`, v])) } as never,
-    );
+    return this.col.challenges.updateOne({ _id: id, 'people.key': me.key }, {
+      $set: Object.fromEntries(Object.entries(set).map(([k, v]) => [`people.$.${k}`, v])),
+    } as never);
   }
   async join(me: Me, c: JourneyChallengeDoc, habitId: string, anonymous: boolean): Promise<void> {
     await this.setMine(c._id, me, { status: 'joined', habitId, anonymous });
@@ -351,10 +359,9 @@ export class JourneySocial {
   private unlink(o: Owner, challengeId: string) {
     return this.store
       .t(o)
-      .journey_habits.updateMany(
-        { userId: o.userId, challengeIds: challengeId },
-        { $pull: { challengeIds: challengeId } } as never,
-      );
+      .journey_habits.updateMany({ userId: o.userId, challengeIds: challengeId }, {
+        $pull: { challengeIds: challengeId },
+      } as never);
   }
   async removeChallenge(ctx: TenantContext, id: string): Promise<void> {
     const me = await this.store.me(ctx);
@@ -446,7 +453,9 @@ export class JourneySocial {
     await this.assertInvitable(ctx, me, fresh);
     const people: JourneyCircleDoc['people'] = [
       { key: me.key, status: 'joined' },
-      ...want.map((key) => had?.people.find((p) => p.key === key) ?? { key, status: 'invited' as const }),
+      ...want.map(
+        (key) => had?.people.find((p) => p.key === key) ?? { key, status: 'invited' as const },
+      ),
     ];
     const _id = had?._id ?? newId();
     if (had)
@@ -754,7 +763,13 @@ export class JourneySocial {
     const [out] = await this.sharesOut(ctx, me, [doc]);
     if (!out) throw notFound('That');
     const to = await this.receivers(doc);
-    await this.tell(me, to, `journey:share:${doc._id}`, 'Shared with you', `${out.icon} ${out.title}`);
+    await this.tell(
+      me,
+      to,
+      `journey:share:${doc._id}`,
+      'Shared with you',
+      `${out.icon} ${out.title}`,
+    );
     await this.ping([...to, me.key]);
     return out;
   }

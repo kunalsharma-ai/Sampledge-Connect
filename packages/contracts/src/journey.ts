@@ -176,7 +176,15 @@ export function habitProblem(h: HabitFields): string | null {
 export const newHabitFields = (o: Partial<HabitFields> & Pick<HabitFields, 'name' | 'startDate'>) =>
   ({
     ...structuredClone(HABIT_DEFAULTS),
-    schedule: { type: 'daily', days: [], dates: [], monthDays: [], every: 1, unit: 'day', times: 1 },
+    schedule: {
+      type: 'daily',
+      days: [],
+      dates: [],
+      monthDays: [],
+      every: 1,
+      unit: 'day',
+      times: 1,
+    },
     ...o,
   }) as HabitFields;
 
@@ -255,14 +263,67 @@ export const SnoozeSchema = z.object({ minutes: z.number().int().min(5).max(1440
 export const JOURNEY_BACKFILL_DAYS = 7;
 
 export const HABIT_IDEAS: readonly (Partial<HabitFields> & { name: string })[] = [
-  { name: 'Wake up at 6 AM', icon: '🌅', color: '#f59e0b', categoryId: 'personal', reminders: ['06:00'] },
-  { name: 'Drink 3 litres of water', icon: '💧', color: '#0ea5e9', categoryId: 'health', kind: 'quantity', unit: 'litres', target: 3 },
-  { name: 'Read 20 pages', icon: '📖', color: '#14b8b8', categoryId: 'learning', kind: 'count', unit: 'pages', target: 20 },
-  { name: 'Exercise for 45 minutes', icon: '🏋️', color: '#f9703e', categoryId: 'health', kind: 'duration', unit: 'min', target: 45 },
-  { name: 'Practise meditation', icon: '🧘', color: '#a78bfa', categoryId: 'wellness', kind: 'duration', unit: 'min', target: 10 },
-  { name: 'Learn a new language', icon: '🗣️', color: '#14b8b8', categoryId: 'learning', kind: 'duration', unit: 'min', target: 15 },
+  {
+    name: 'Wake up at 6 AM',
+    icon: '🌅',
+    color: '#f59e0b',
+    categoryId: 'personal',
+    reminders: ['06:00'],
+  },
+  {
+    name: 'Drink 3 litres of water',
+    icon: '💧',
+    color: '#0ea5e9',
+    categoryId: 'health',
+    kind: 'quantity',
+    unit: 'litres',
+    target: 3,
+  },
+  {
+    name: 'Read 20 pages',
+    icon: '📖',
+    color: '#14b8b8',
+    categoryId: 'learning',
+    kind: 'count',
+    unit: 'pages',
+    target: 20,
+  },
+  {
+    name: 'Exercise for 45 minutes',
+    icon: '🏋️',
+    color: '#f9703e',
+    categoryId: 'health',
+    kind: 'duration',
+    unit: 'min',
+    target: 45,
+  },
+  {
+    name: 'Practise meditation',
+    icon: '🧘',
+    color: '#a78bfa',
+    categoryId: 'wellness',
+    kind: 'duration',
+    unit: 'min',
+    target: 10,
+  },
+  {
+    name: 'Learn a new language',
+    icon: '🗣️',
+    color: '#14b8b8',
+    categoryId: 'learning',
+    kind: 'duration',
+    unit: 'min',
+    target: 15,
+  },
   { name: 'Finish my work targets', icon: '🎯', color: '#2563eb', categoryId: 'career' },
-  { name: 'Save money', icon: '🐖', color: '#d4a017', categoryId: 'finance', kind: 'quantity', target: 100 },
+  {
+    name: 'Save money',
+    icon: '🐖',
+    color: '#d4a017',
+    categoryId: 'finance',
+    kind: 'quantity',
+    target: 100,
+  },
 ];
 
 // ─── goals ───────────────────────────────────────────────────────────────────
@@ -508,7 +569,10 @@ export type JournalPrompt = (typeof JOURNAL_PROMPTS)[number]['id'];
 const text = line(5000).default('');
 export const JournalSchema = z
   .object({
-    mood: z.enum(JOURNEY_MOODS.map((m) => m.id) as [JourneyMood, ...JourneyMood[]]).nullable().default(null),
+    mood: z
+      .enum(JOURNEY_MOODS.map((m) => m.id) as [JourneyMood, ...JourneyMood[]])
+      .nullable()
+      .default(null),
     energy: z.number().int().min(1).max(5).nullable().default(null),
     achieved: text,
     wentWell: text,
@@ -539,7 +603,10 @@ const Row = z.object({ id: ROW, text: need(200, 'line'), done: z.boolean() }).st
 export const PlanSchema = z
   .object({
     priorities: z.array(Row).max(10).default([]),
-    blocks: z.array(Row.extend({ time: HM }).strict()).max(40).default([]),
+    blocks: z
+      .array(Row.extend({ time: HM }).strict())
+      .max(40)
+      .default([]),
     notes: line(4000).default(''),
   })
   .strict();
@@ -588,13 +655,55 @@ export interface FocusSession {
 // ─── balance wheel, future me, vision board ──────────────────────────────────
 
 export const BALANCE_AREAS = [
-  { id: 'career', name: 'Career', icon: '💼', color: '#2563eb', tip: 'Set one goal for work that you care about.' },
-  { id: 'health', name: 'Health', icon: '💪', color: '#f9703e', tip: 'A small daily habit helps more than a big plan.' },
-  { id: 'finances', name: 'Finances', icon: '💰', color: '#d4a017', tip: 'Start by writing down one money goal.' },
-  { id: 'relationships', name: 'Relationships', icon: '🤝', color: '#0d9488', tip: 'Plan time with someone you miss.' },
-  { id: 'learning', name: 'Learning', icon: '📚', color: '#14b8b8', tip: 'Fifteen minutes a day adds up quickly.' },
-  { id: 'family', name: 'Family', icon: '🏡', color: '#e0457b', tip: 'Put one family moment in your week.' },
-  { id: 'growth', name: 'Personal growth', icon: '🌱', color: '#8b5cf6', tip: 'Write a few lines in your journal tonight.' },
+  {
+    id: 'career',
+    name: 'Career',
+    icon: '💼',
+    color: '#2563eb',
+    tip: 'Set one goal for work that you care about.',
+  },
+  {
+    id: 'health',
+    name: 'Health',
+    icon: '💪',
+    color: '#f9703e',
+    tip: 'A small daily habit helps more than a big plan.',
+  },
+  {
+    id: 'finances',
+    name: 'Finances',
+    icon: '💰',
+    color: '#d4a017',
+    tip: 'Start by writing down one money goal.',
+  },
+  {
+    id: 'relationships',
+    name: 'Relationships',
+    icon: '🤝',
+    color: '#0d9488',
+    tip: 'Plan time with someone you miss.',
+  },
+  {
+    id: 'learning',
+    name: 'Learning',
+    icon: '📚',
+    color: '#14b8b8',
+    tip: 'Fifteen minutes a day adds up quickly.',
+  },
+  {
+    id: 'family',
+    name: 'Family',
+    icon: '🏡',
+    color: '#e0457b',
+    tip: 'Put one family moment in your week.',
+  },
+  {
+    id: 'growth',
+    name: 'Personal growth',
+    icon: '🌱',
+    color: '#8b5cf6',
+    tip: 'Write a few lines in your journal tonight.',
+  },
 ] as const;
 export type BalanceArea = (typeof BALANCE_AREAS)[number]['id'];
 const score = z.number().int().min(1).max(10);
@@ -651,7 +760,10 @@ export const BoardItemSchema = z
     big: z.boolean().default(false),
   })
   .strict()
-  .refine((i) => (i.kind === 'image' ? !!i.imageId : !!i.text.trim()), 'Add a picture or some words');
+  .refine(
+    (i) => (i.kind === 'image' ? !!i.imageId : !!i.text.trim()),
+    'Add a picture or some words',
+  );
 export type BoardItem = z.infer<typeof BoardItemSchema>;
 export const VisionBoardSchema = z
   .object({
@@ -678,11 +790,41 @@ export interface JourneyPerson {
 }
 const KEY = z.string().regex(/^[^:\s]{1,64}:[^:\s]{1,64}$/);
 export const CHALLENGE_IDEAS = [
-  { title: '7-Day Reading Challenge', icon: '📚', color: '#14b8b8', days: 7, habit: { name: 'Read 20 pages', kind: 'count', unit: 'pages', target: 20 } },
-  { title: '21-Day Fitness Challenge', icon: '🏃', color: '#f9703e', days: 21, habit: { name: 'Exercise for 30 minutes', kind: 'duration', unit: 'min', target: 30 } },
-  { title: '30-Day Meditation Challenge', icon: '🧘', color: '#a78bfa', days: 30, habit: { name: 'Meditate for 10 minutes', kind: 'duration', unit: 'min', target: 10 } },
-  { title: '30-Day Learning Challenge', icon: '🎓', color: '#2563eb', days: 30, habit: { name: 'Learn something new', kind: 'check', unit: '', target: 1 } },
-  { title: '100-Day Consistency Challenge', icon: '💯', color: '#d4a017', days: 100, habit: { name: 'Show up today', kind: 'check', unit: '', target: 1 } },
+  {
+    title: '7-Day Reading Challenge',
+    icon: '📚',
+    color: '#14b8b8',
+    days: 7,
+    habit: { name: 'Read 20 pages', kind: 'count', unit: 'pages', target: 20 },
+  },
+  {
+    title: '21-Day Fitness Challenge',
+    icon: '🏃',
+    color: '#f9703e',
+    days: 21,
+    habit: { name: 'Exercise for 30 minutes', kind: 'duration', unit: 'min', target: 30 },
+  },
+  {
+    title: '30-Day Meditation Challenge',
+    icon: '🧘',
+    color: '#a78bfa',
+    days: 30,
+    habit: { name: 'Meditate for 10 minutes', kind: 'duration', unit: 'min', target: 10 },
+  },
+  {
+    title: '30-Day Learning Challenge',
+    icon: '🎓',
+    color: '#2563eb',
+    days: 30,
+    habit: { name: 'Learn something new', kind: 'check', unit: '', target: 1 },
+  },
+  {
+    title: '100-Day Consistency Challenge',
+    icon: '💯',
+    color: '#d4a017',
+    days: 100,
+    habit: { name: 'Show up today', kind: 'check', unit: '', target: 1 },
+  },
 ] as const;
 export const CreateChallengeSchema = z
   .object({
@@ -764,7 +906,15 @@ export interface JourneyCircle {
   status: 'invited' | 'joined';
   people: (JourneyPerson & { status: 'invited' | 'joined' })[];
 }
-export const SHARE_KINDS = ['habit', 'goal', 'board', 'badge', 'streak', 'progress', 'wrapped'] as const;
+export const SHARE_KINDS = [
+  'habit',
+  'goal',
+  'board',
+  'badge',
+  'streak',
+  'progress',
+  'wrapped',
+] as const;
 export type ShareKind = (typeof SHARE_KINDS)[number];
 export const ShareSchema = z
   .object({
@@ -877,11 +1027,27 @@ export const JOURNEY_WIDGETS = ['habits', 'goals', 'streak', 'progress'] as cons
 export type JourneyWidget = (typeof JOURNEY_WIDGETS)[number];
 
 export const SCORE_PARTS = [
-  { id: 'habits', name: 'Habit consistency', how: 'Planned habit days you finished in the last 30 days' },
-  { id: 'goals', name: 'Goals on pace', how: 'Progress of active goals compared with the time that has passed' },
-  { id: 'milestones', name: 'Milestones reached', how: 'Milestones due in the last 90 days that are done' },
+  {
+    id: 'habits',
+    name: 'Habit consistency',
+    how: 'Planned habit days you finished in the last 30 days',
+  },
+  {
+    id: 'goals',
+    name: 'Goals on pace',
+    how: 'Progress of active goals compared with the time that has passed',
+  },
+  {
+    id: 'milestones',
+    name: 'Milestones reached',
+    how: 'Milestones due in the last 90 days that are done',
+  },
   { id: 'weekly', name: 'This week', how: 'Planned habit days finished in the last 7 days' },
-  { id: 'monthly', name: 'Active days', how: 'Days in the last 30 with something finished, 20 or more is full' },
+  {
+    id: 'monthly',
+    name: 'Active days',
+    how: 'Days in the last 30 with something finished, 20 or more is full',
+  },
   { id: 'challenges', name: 'Challenges', how: 'Days done in the challenges you are in' },
 ] as const;
 export type ScorePart = (typeof SCORE_PARTS)[number]['id'];
@@ -1071,23 +1237,127 @@ const badge = (
 ): JourneyBadge => ({ id, name, icon, of, need, how, color });
 export const JOURNEY_BADGES: readonly JourneyBadge[] = [
   badge('first-step', 'First Step', '👣', 'habit', 1, 'Complete your first habit', '#10b981'),
-  badge('seven-day', 'Seven-Day Warrior', '⚔️', 'streak', 7, 'Keep your streak for 7 days', '#f97316'),
-  badge('thirty-day', '30-Day Legend', '🏔️', 'streak', 30, 'Keep your streak for 30 days', '#e11d48'),
-  badge('hundred-day', '100-Day Icon', '💯', 'streak', 100, 'Keep your streak for 100 days', '#7c3aed'),
-  badge('consistency', 'Consistency Champion', '🎖️', 'perfect', 20, 'Finish everything planned on 20 days', '#d4a017'),
-  badge('early-bird', 'Early Bird', '🐦', 'early', 10, 'Complete 10 habits before 8 in the morning', '#0ea5e9'),
+  badge(
+    'seven-day',
+    'Seven-Day Warrior',
+    '⚔️',
+    'streak',
+    7,
+    'Keep your streak for 7 days',
+    '#f97316',
+  ),
+  badge(
+    'thirty-day',
+    '30-Day Legend',
+    '🏔️',
+    'streak',
+    30,
+    'Keep your streak for 30 days',
+    '#e11d48',
+  ),
+  badge(
+    'hundred-day',
+    '100-Day Icon',
+    '💯',
+    'streak',
+    100,
+    'Keep your streak for 100 days',
+    '#7c3aed',
+  ),
+  badge(
+    'consistency',
+    'Consistency Champion',
+    '🎖️',
+    'perfect',
+    20,
+    'Finish everything planned on 20 days',
+    '#d4a017',
+  ),
+  badge(
+    'early-bird',
+    'Early Bird',
+    '🐦',
+    'early',
+    10,
+    'Complete 10 habits before 8 in the morning',
+    '#0ea5e9',
+  ),
   badge('goal-crusher', 'Goal Crusher', '🥊', 'goal', 5, 'Reach 5 goals', '#8b5cf6'),
-  badge('weekly-winner', 'Weekly Winner', '🗓️', 'goal_weekly', 4, 'Reach 4 weekly goals', '#2563eb'),
-  badge('monthly-master', 'Monthly Master', '🌙', 'goal_monthly', 3, 'Reach 3 monthly goals', '#4f46e5'),
-  badge('yearly-achiever', 'Yearly Achiever', '🏆', 'goal_yearly', 1, 'Reach a yearly goal', '#d4a017'),
+  badge(
+    'weekly-winner',
+    'Weekly Winner',
+    '🗓️',
+    'goal_weekly',
+    4,
+    'Reach 4 weekly goals',
+    '#2563eb',
+  ),
+  badge(
+    'monthly-master',
+    'Monthly Master',
+    '🌙',
+    'goal_monthly',
+    3,
+    'Reach 3 monthly goals',
+    '#4f46e5',
+  ),
+  badge(
+    'yearly-achiever',
+    'Yearly Achiever',
+    '🏆',
+    'goal_yearly',
+    1,
+    'Reach a yearly goal',
+    '#d4a017',
+  ),
   badge('milestones', 'Milestone Maker', '🚩', 'milestone', 10, 'Reach 10 milestones', '#ec4899'),
-  badge('focus-champion', 'Focus Champion', '⏱️', 'focus_minutes', 600, 'Focus for 10 hours', '#0891b2'),
-  badge('learning-explorer', 'Learning Explorer', '🔭', 'learning', 25, 'Complete 25 learning habits', '#14b8b8'),
+  badge(
+    'focus-champion',
+    'Focus Champion',
+    '⏱️',
+    'focus_minutes',
+    600,
+    'Focus for 10 hours',
+    '#0891b2',
+  ),
+  badge(
+    'learning-explorer',
+    'Learning Explorer',
+    '🔭',
+    'learning',
+    25,
+    'Complete 25 learning habits',
+    '#14b8b8',
+  ),
   badge('hundred-habits', 'Century Club', '💎', 'habit', 100, 'Complete 100 habit days', '#059669'),
-  badge('thousand-habits', 'Thousand Steps', '🌍', 'habit', 1000, 'Complete 1,000 habit days', '#be123c'),
-  badge('storyteller', 'Storyteller', '📔', 'journal', 14, 'Write in your journal on 14 days', '#a78bfa'),
+  badge(
+    'thousand-habits',
+    'Thousand Steps',
+    '🌍',
+    'habit',
+    1000,
+    'Complete 1,000 habit days',
+    '#be123c',
+  ),
+  badge(
+    'storyteller',
+    'Storyteller',
+    '📔',
+    'journal',
+    14,
+    'Write in your journal on 14 days',
+    '#a78bfa',
+  ),
   badge('challenger', 'Challenger', '🏁', 'challenge', 1, 'Finish a challenge', '#f59e0b'),
-  badge('balanced', 'Balanced Life', '☯️', 'balance', 3, 'Check your life balance 3 times', '#0d9488'),
+  badge(
+    'balanced',
+    'Balanced Life',
+    '☯️',
+    'balance',
+    3,
+    'Check your life balance 3 times',
+    '#0d9488',
+  ),
 ];
 export const journeyBadge = (id: string) => JOURNEY_BADGES.find((b) => b.id === id) ?? null;
 
@@ -1214,7 +1484,15 @@ export interface JourneyAnalytics {
   /** The period of the same length before it. */
   before: { planned: number; done: number };
   bestWeekday: { day: number; rate: number } | null;
-  habits: { habitId: string; name: string; icon: string; color: string; planned: number; done: number; longest: number }[];
+  habits: {
+    habitId: string;
+    name: string;
+    icon: string;
+    color: string;
+    planned: number;
+    done: number;
+    longest: number;
+  }[];
   categories: { id: string; name: string; color: string; planned: number; done: number }[];
   goals: { reached: number; active: number; milestones: number };
   focusMinutes: number;

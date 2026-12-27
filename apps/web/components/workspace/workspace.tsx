@@ -27,6 +27,7 @@ import {
   ProjectsScreen,
   TasksScreen,
   CalendyScreen,
+  JourneyScreen,
   KnowledgeScreen,
   AnalyticsScreen,
   InsightsScreen,
@@ -42,6 +43,7 @@ import {
   SearchScreen,
   MenuOrderDialog,
 } from './lazy-sections';
+import type { JourneyFocus } from '../journey/journey-screen';
 import { ARRANGE_MENU_EVENT } from '@/lib/menu-order';
 import * as React from 'react';
 import { useT } from '@sampledge/i18n/react';
@@ -239,6 +241,7 @@ import {
 } from '../section/section-identity';
 import {
   isWorkspaceOwner,
+  journeyTarget,
   type ShortcutActionId,
   type TenantPermission,
 } from '@sampledge/contracts';
@@ -1099,6 +1102,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
     date: string | null;
   } | null>(null);
   const clearCalendyFocus = React.useCallback(() => setCalendyFocus(null), []);
+  // My Journey (docs/my-journey.md): the section and thing a notification or date leads to.
+  const [journeyFocus, setJourneyFocus] = React.useState<JourneyFocus | null>(null);
+  const clearJourneyFocus = React.useCallback(() => setJourneyFocus(null), []);
+  const openJourney = (at: JourneyFocus) => {
+    setJourneyFocus(at);
+    setModule('journey');
+  };
   useOnScreenEvent<string>(OPEN_ACHIEVEMENT_EVENT, (postId) => {
     setStreaksFocus(`post:${postId}`);
     setModule('streaks');
@@ -1129,6 +1139,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setCalendyFocus({ eventId: n.calendarEventId ?? null, date: n.calendarDate ?? null });
       return setModule('my-calendy');
     }
+    if (n.kind.startsWith('journey_')) return openJourney(journeyTarget(n.messageId));
     if (n.kind === 'storage_alert' || n.kind === 'vault_backup' || n.kind === 'vault_expiry')
       return openVault(n.kind, n.messageId);
     // Business → Automation "Notify the team" (docs/automation.md): opens the CRM contact.
@@ -1252,6 +1263,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setSocialPostId(str('postId'));
       return setModule('publishing');
     }
+    if (t.type === 'journey') return openJourney(journeyTarget(str('messageId')));
     if (t.type === 'vault') return openVault(str('kind') ?? '', str('messageId'));
     // Games hub (a chat game has its chat instead): the room, or the hub (daily challenges).
     if (t.type === 'game' && (str('roomId') || !str('conversationId'))) {
@@ -2632,8 +2644,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               setModule('meetings');
                             }}
                             onOpenBirthday={openBirthday}
+                            onOpenJourney={(id) => openJourney({ section: 'goals', id })}
                             onScheduleMeeting={network ? undefined : () => setScheduleIn('')}
                           />
+                        ) : module === 'journey' ? (
+                          <JourneyScreen focus={journeyFocus} onFocusHandled={clearJourneyFocus} />
                         ) : module === 'knowledge' ? (
                           <KnowledgeScreen
                             focusId={noteFocus}

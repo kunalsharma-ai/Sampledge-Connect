@@ -1,10 +1,6 @@
 import { Readable } from 'node:stream';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import {
-  BOOKING_FILE_TYPES,
-  JOURNEY_FILE_MAX_BYTES,
-  type JourneyFile,
-} from '@sampledge/contracts';
+import { BOOKING_FILE_TYPES, JOURNEY_FILE_MAX_BYTES, type JourneyFile } from '@sampledge/contracts';
 import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
 import { AppError, notFound } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
