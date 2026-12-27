@@ -1134,6 +1134,7 @@ export interface NotificationDoc extends TenantOwned {
   knowledgeId?: string | null;
   /** Your Voice: the submission or public idea to open. */
   voiceId?: string | null;
+  liveId?: string | null;
   /** My Calendar: the event and the day to open. */
   calendarEventId?: string | null;
   calendarDate?: string | null;
@@ -2267,6 +2268,89 @@ export interface VoiceReportDoc {
   person: string;
   reason: import('@sampledge/contracts').VoiceReportReason;
   createdAt: Date;
+}
+/** VibeLive (docs/vibelive.md): one broadcast, in the SampConnect Network tenant. */
+export interface LiveSessionDoc extends TenantOwned {
+  hostId: string;
+  clientLiveId: string;
+  /** Present until it ends: one broadcast at a time per person (unique index). */
+  open?: true;
+  state: import('@sampledge/contracts').LiveState;
+  title: string;
+  description: string;
+  category: import('@sampledge/contracts').LiveCategory;
+  language: string;
+  audience: import('@sampledge/contracts').LiveAudience;
+  /** The group whose members may watch (audience `group`). */
+  groupId: string | null;
+  invitedUserIds: string[];
+  /** The host's organization when they went live (audience `colleagues`). */
+  homeTenantId: string | null;
+  quality: import('@sampledge/contracts').LiveQuality;
+  orientation: import('@sampledge/contracts').LiveOrientation;
+  allow: import('@sampledge/contracts').LiveAllow;
+  slowModeSeconds: number;
+  blockedWords: string[];
+  room: string;
+  maxViewers: number;
+  /** When the time limit ends it; set on going live. */
+  endsAt: Date | null;
+  paused: boolean;
+  /** Since when the host's connection is gone. */
+  hostAwayAt: Date | null;
+  pinnedCommentId: string | null;
+  coverKey: string | null;
+  thumbAt: Date | null;
+  viewers: number;
+  peakViewers: number;
+  comments: number;
+  reactions: import('@sampledge/contracts').LiveReactionCounts;
+  createdAt: Date;
+  startedAt: Date | null;
+  endedAt: Date | null;
+  endReason: import('@sampledge/contracts').LiveEndReason | null;
+  /** Counted once, when it ended. */
+  totals?: {
+    uniqueViewers: number;
+    watchSeconds: number;
+    commenters: number;
+    newFollowers: number;
+  };
+  eraseCommentsAt?: Date;
+}
+/** One person watching one broadcast, however many devices or times they join. */
+export interface LiveViewerDoc extends TenantOwned {
+  liveId: string;
+  userId: string;
+  /** The media server's ids of the connections open now. */
+  conns: string[];
+  online: boolean;
+  /** Since when they are watching without a break. */
+  since: Date | null;
+  watchMs: number;
+  /** Connections made in all; 0 for somebody who never watched (muted before they could). */
+  joins: number;
+  firstAt: Date;
+  lastAt: Date;
+  /** The host's decisions about them, for this broadcast only. */
+  removed: boolean;
+  mutedUntil: Date | null;
+}
+export interface LiveCommentDoc extends TenantOwned {
+  liveId: string;
+  userId: string;
+  clientCommentId: string;
+  text: string;
+  replyTo: { commentId: string; userId: string; name: string; text: string } | null;
+  createdAt: Date;
+  deletedAt: Date | null;
+}
+/** Somebody the SampConnect team doesn't let go live. */
+export interface LiveSuspensionDoc extends TenantOwned {
+  userId: string;
+  reason: string;
+  at: Date;
+  byName: string;
 }
 /** `_id`: an organization, or `platform` for the SampConnect team. */
 export interface VoiceSettingsDoc {
@@ -3822,6 +3906,10 @@ export interface TenantCollections {
   inbox_settings: InboxSettingsDoc;
   bookmarks: BookmarkDoc;
   support_queries: SupportQueryDoc;
+  live_sessions: LiveSessionDoc;
+  live_viewers: LiveViewerDoc;
+  live_comments: LiveCommentDoc;
+  live_suspensions: LiveSuspensionDoc;
   search_history: SearchHistoryDoc;
   user_avatars: UserAvatarDoc;
   profile_endorsements: ProfileEndorsementDoc;
@@ -3981,7 +4069,7 @@ export interface NetworkBlockDoc extends TenantOwned {
 
 export interface NetworkReportDoc extends TenantOwned {
   reporterId: string;
-  targetType: 'user' | 'status' | 'community' | 'message' | 'post' | 'comment';
+  targetType: import('@sampledge/contracts').ReportTarget;
   targetId: string;
   reason: string;
   details: string;

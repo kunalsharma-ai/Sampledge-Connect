@@ -103,6 +103,9 @@ function shownState(c: CallDoc, p: CallParticipantDoc, now: number): CallPartici
 }
 
 /** LiveKit Egress (the server recorder) joins rooms with its egress id as identity. */
+/** Rooms of VibeLive broadcasts: `sc_<tenantId>_live-<id>` (docs/vibelive.md). */
+const LIVE_ROOM = /^sc_[^_]+_live-/;
+
 /** A LiveKit webhook's track is a shared screen's picture (its sound is a separate track). */
 export function isScreenShareTrack(track?: { source?: string | number } | null): boolean {
   // JSON webhooks name the source; binary-decoded ones give its number (SCREEN_SHARE = 3).
@@ -1259,7 +1262,18 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     const event = await lk.verifyWebhook(rawBody, authorization);
     if (!event) throw new AppError('UNAUTHENTICATED', 'Invalid webhook signature');
     void this.redis.set('calls:livekit:last-webhook', String(Date.now())).catch(() => undefined);
+    if (LIVE_ROOM.test(event.room?.name ?? '')) {
+      for (const fn of this.liveRoomListeners) await fn(event);
+      return;
+    }
     await this.applySfuEvent(event);
+  }
+
+  private readonly liveRoomListeners = new Set<(e: LiveKitWebhookEvent) => Promise<void>>();
+  /** VibeLive's rooms run on the same media server; its service gets their verified events. */
+  onLiveRoomEvent(fn: (e: LiveKitWebhookEvent) => Promise<void>): () => void {
+    this.liveRoomListeners.add(fn);
+    return () => this.liveRoomListeners.delete(fn);
   }
 
   async applySfuEvent(event: LiveKitWebhookEvent): Promise<void> {

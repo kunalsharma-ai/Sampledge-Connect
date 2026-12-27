@@ -936,6 +936,30 @@ export const FEATURE_HELP = [
     related: ['chat-themes'],
   },
   {
+    id: 'vibelive',
+    title: 'VibeLive',
+    category: 'basics',
+    audience: 'everyone',
+    summary: 'Go live from your phone or computer, and watch people you follow.',
+    what: 'Live video for one host and many viewers, with comments and floating reactions. It is on the Connect side.',
+    why: 'Talk to everyone at once: a town hall, a lesson, a demo or just a chat.',
+    where: {
+      web: 'Connect > VibeLive in the left navigation.',
+      mobile: 'Me > VibeLive, or Create (+) > Go live.',
+    },
+    how: [
+      'Open Go Live. Give it a title, choose a category and who can watch.',
+      'Check your camera and microphone, then press Go live now. Viewers see you after the countdown.',
+      'Use the controls to mute, pause, pin a comment, slow comments down or remove somebody.',
+      'Press End to finish. You get the real numbers of the broadcast.',
+    ],
+    tips: [
+      'Only the audience you choose can find or open the broadcast, even with the link.',
+      'If your connection drops, viewers wait for a short while and you can carry on.',
+    ],
+    related: ['your-voice'],
+  },
+  {
     id: 'your-voice',
     title: 'Your Voice',
     category: 'basics',

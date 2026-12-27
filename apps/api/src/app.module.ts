@@ -180,6 +180,11 @@ import {
   VoiceDeskController,
   VoicePlatformController,
 } from './voice/voice.controller.js';
+import { LiveConsoleController, LiveController } from './live/live.controller.js';
+import { LiveChatService } from './live/live-chat.service.js';
+import { LiveConsoleService } from './live/live-console.service.js';
+import { LiveService } from './live/live.service.js';
+import { LiveSettingsService } from './live/live-settings.service.js';
 import { VoiceDeskService } from './voice/voice-desk.service.js';
 import { VoiceIdeasService } from './voice/voice-ideas.service.js';
 import { VoiceService } from './voice/voice.service.js';
@@ -521,6 +526,8 @@ export class AppModule {
         BookmarksController,
         LinkPreviewsController,
         SupportController,
+        LiveController,
+        LiveConsoleController,
         VoiceController,
         VoiceDeskController,
         VoicePlatformController,
@@ -722,6 +729,10 @@ export class AppModule {
         VoiceService,
         VoiceDeskService,
         VoiceIdeasService,
+        LiveSettingsService,
+        LiveService,
+        LiveChatService,
+        LiveConsoleService,
         VoiceSettingsService,
         SearchService,
         FilesService,

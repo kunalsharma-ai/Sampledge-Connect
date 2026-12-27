@@ -4,6 +4,8 @@ export const conversationRoom = (tenantId: string, conversationId: string) =>
   `t:${tenantId}:c:${conversationId}`;
 /** Everyone who has a Knowledge Hub note open right now. */
 export const knowledgeRoom = (tenantId: string, itemId: string) => `t:${tenantId}:kh:${itemId}`;
+/** Everyone watching a broadcast (docs/vibelive.md). */
+export const liveRoom = (tenantId: string, liveId: string) => `t:${tenantId}:live:${liveId}`;
 export const tenantRoom = (tenantId: string) => `t:${tenantId}:all`;
 /** Console Admins with the moderation permission, across tenants: the Network moderation queue. */
 export const moderatorsRoom = () => 'platform:moderators';

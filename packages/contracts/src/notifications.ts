@@ -195,6 +195,11 @@ export const NOTIFICATION_KINDS = [
   'voice_status',
   'voice_new',
   'voice_idea',
+  // VibeLive (docs/vibelive.md). `liveId` is the broadcast and `messageId` is `live:<id>`.
+  // live_started: someone you follow or are connected with went live; live_invite: you were
+  // invited to a private broadcast that just started.
+  'live_started',
+  'live_invite',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -227,6 +232,8 @@ export const NotificationSchema = z.object({
   knowledgeId: ServerIdSchema.nullable().optional(),
   /** Your Voice: the submission or public idea to open. */
   voiceId: ServerIdSchema.nullable().optional(),
+  /** VibeLive: the broadcast to open. */
+  liveId: ServerIdSchema.nullable().optional(),
   /** My Calendar: the event and the day (YYYY-MM-DD) to open. */
   calendarEventId: ServerIdSchema.nullable().optional(),
   calendarDate: z.string().nullable().optional(),

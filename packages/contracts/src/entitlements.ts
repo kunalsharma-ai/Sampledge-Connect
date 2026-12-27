@@ -798,6 +798,47 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: BOTH,
     dependsOn: ['voice.hub'],
   }),
+  // VibeLive (docs/vibelive.md). A rule on somebody's workspace counts for them too.
+  f({
+    key: 'live.hub',
+    label: 'VibeLive',
+    category: 'social',
+    description: 'Watch live broadcasts on the Connect side',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'live.broadcast',
+    label: 'Go live',
+    category: 'social',
+    description: 'Start a live broadcast',
+    audiences: BOTH,
+    units: USES,
+    dependsOn: ['live.hub'],
+  }),
+  f({
+    key: 'live.public',
+    label: 'Public broadcasts',
+    category: 'social',
+    description: 'Broadcast to anyone on SampConnect, not only to people you know',
+    audiences: BOTH,
+    dependsOn: ['live.broadcast'],
+  }),
+  f({
+    key: 'live.comments',
+    label: 'Live comments',
+    category: 'social',
+    description: 'Comment on live broadcasts',
+    audiences: BOTH,
+    dependsOn: ['live.hub'],
+  }),
+  f({
+    key: 'live.reactions',
+    label: 'Live reactions',
+    category: 'social',
+    description: 'Send floating reactions during a broadcast',
+    audiences: BOTH,
+    dependsOn: ['live.hub'],
+  }),
   // My Calendar, the personal calendar on the Connect side.
   f({
     key: 'calendar.personal',

@@ -41,6 +41,7 @@ const TOPIC_OF: Record<NotificationCategory, NotificationTopic> = {
   shares: 'posts',
   posts: 'posts',
   stories: 'posts',
+  live: 'posts',
   publishing: 'posts',
   work: 'work',
   loop: 'work',

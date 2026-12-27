@@ -18,6 +18,7 @@ import {
   type ClientToServerEvents,
   type PresenceActivity,
   type ServerToClientEvents,
+  LiveReactSchema,
 } from '@sampledge/contracts';
 import { AppError, toApiError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -31,6 +32,7 @@ import { RealtimePublisher } from './realtime.publisher.js';
 import {
   conversationRoom,
   knowledgeRoom,
+  liveRoom,
   tenantRoom,
   userRoom,
   moderatorsRoom,
@@ -44,6 +46,7 @@ import { PlatformAdmins } from '../common/platform-admins.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { PresenceService } from '../presence/presence.service.js';
+import { LiveChatService } from '../live/live-chat.service.js';
 import { KnowledgeSharingService } from '../knowledge/knowledge-sharing.service.js';
 
 interface SocketData {
@@ -94,6 +97,7 @@ export class RealtimeGateway
     private readonly platformAdmins: PlatformAdmins,
     private readonly presence: PresenceService,
     private readonly knowledge: KnowledgeSharingService,
+    private readonly live: LiveChatService,
     private readonly entitlements: EntitlementsService,
     private readonly metrics: Metrics,
     private readonly maintenance: MaintenanceService,
@@ -419,6 +423,43 @@ export class RealtimeGateway
       anchor: at(body.anchor),
       head: at(body.head),
     });
+  }
+
+  /** VibeLive: the comments, reactions and numbers of a broadcast you may watch. */
+  @SubscribeMessage('live:enter')
+  onLiveEnter(@ConnectedSocket() socket: AppSocket, @MessageBody() body: { liveId?: unknown }) {
+    return this.counted(socket, async () => {
+      const { ctx } = socket.data;
+      const room = liveRoom(ctx.tenantId, String(body?.liveId ?? ''));
+      // One at a time on each device.
+      for (const r of socket.rooms)
+        if (r !== room && r.startsWith(liveRoom(ctx.tenantId, ''))) await socket.leave(r);
+      try {
+        const view = await this.live.enter(ctx, String(body?.liveId ?? ''));
+        if (view.state !== 'ended') await socket.join(room);
+        return view;
+      } catch (e) {
+        await socket.leave(room);
+        throw e;
+      }
+    });
+  }
+
+  @SubscribeMessage('live:leave')
+  async onLiveLeave(
+    @ConnectedSocket() socket: AppSocket,
+    @MessageBody() body: { liveId?: unknown },
+  ) {
+    await socket.leave(liveRoom(socket.data.ctx.tenantId, String(body?.liveId ?? '')));
+  }
+
+  @SubscribeMessage('live:react')
+  async onLiveReact(@ConnectedSocket() socket: AppSocket, @MessageBody() body: unknown) {
+    const r = LiveReactSchema.safeParse(body);
+    const { ctx } = socket.data;
+    // In the room = allowed to watch it; being removed takes them out of the room.
+    if (!r.success || !socket.rooms.has(liveRoom(ctx.tenantId, r.data.liveId))) return;
+    await this.live.react(ctx, r.data.liveId, r.data.kind, r.data.n).catch(() => undefined);
   }
 
   /** This device is in use / idle / in the background (see contracts presence.ts). */
