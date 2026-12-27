@@ -89,6 +89,7 @@ const PUBLIC = new Set([
   'POST /v1/auth/launch/exchange',
   // Which partner pages may show SampConnect (the web server's frame-ancestors); addresses only.
   'GET /v1/public/embed-origins',
+  'GET /v1/public/samp-apps/:key/logo', // a Samp app's uploaded logo, nothing else
   'POST /oidc/requests/:rid/approve', // httpOnly hand-off cookie for that one app
   'GET /v1/billing/plans', // marketing page pricing
   'GET /v1/system/status', // whether maintenance is on or planned, as shown to everyone (docs/maintenance.md)
