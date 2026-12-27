@@ -2,6 +2,8 @@
  * How games look and sound on this device: 3D or 2D, picture quality, music and less movement
  * (docs/games-hub.md → 3D and 2D). Kept per device, because it depends on what the device can do.
  */
+import { RACE_IDS } from '@sampledge/contracts';
+
 export interface BoardLook {
   view: '3d' | '2d';
   quality: 'auto' | 'low' | 'medium' | 'high';
@@ -11,9 +13,16 @@ export interface BoardLook {
   /** Chess: the board and the piece shapes. */
   chessBoard: string;
   chessPieces: 'classic' | 'modern' | 'royal';
+  /** Racing: the paint of your car (number in PAINTS). */
+  paint: number;
 }
 /** Games with both a 3D and a 2D picture, by game id. */
-export const GAMES_WITH_3D: readonly string[] = ['festivecatch', 'chess', 'chesspuzzles'];
+export const GAMES_WITH_3D: readonly string[] = [
+  'festivecatch',
+  'chess',
+  'chesspuzzles',
+  ...RACE_IDS,
+];
 
 const KEY = 'sc.games.look';
 const listeners = new Set<() => void>();
@@ -38,6 +47,7 @@ export function getLook(): BoardLook {
     chessPieces: ['classic', 'modern', 'royal'].includes(saved.chessPieces ?? '')
       ? saved.chessPieces!
       : 'classic',
+    paint: Number.isInteger(saved.paint) ? saved.paint! : 0,
   };
   return kept;
 }

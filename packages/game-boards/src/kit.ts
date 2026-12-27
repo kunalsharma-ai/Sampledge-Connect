@@ -112,6 +112,8 @@ type Note = [hz: number, ms: number, type?: OscillatorType];
 const TUNES: Record<string, Note[]> = {
   jump: [[330, 60], [520, 70]],
   hop: [[420, 45]],
+  near: [[1180, 35], [1560, 60]],
+  land: [[150, 50, 'square'], [110, 60, 'triangle']],
   coin: [[988, 50], [1319, 90]],
   gem: [[784, 60], [988, 60], [1319, 130]],
   box: [[523, 50], [784, 90]],

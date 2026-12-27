@@ -1,3 +1,6 @@
+import { RACE_IDS } from '@sampledge/contracts';
+import { racingPainter } from './racing.js';
+import { PAINTS } from './road-view.js';
 import {
   coinQuestPainter,
   festiveCatchPainter,
@@ -66,6 +69,14 @@ export function mountBoard(rules: string, o: BoardOptions): BoardView {
         return styleMatchBoard(o);
       case 'salonrush':
         return salonRushBoard(o);
+      case 'cityrace':
+      case 'formula':
+      case 'highwayrush':
+      case 'motorush':
+      case 'driftpass':
+      case 'dunerally':
+      case 'timetrial':
+        return realtimeBoard(rules, o, racingPainter('Racing'));
       default:
         throw new Error(`No board for ${rules}`);
     }
@@ -75,6 +86,7 @@ export function mountBoard(rules: string, o: BoardOptions): BoardView {
     GAMES_WITH_3D.includes(id!) && !!o.load3d,
     board as () => BoardView,
     id === 'chesspuzzles',
+    (RACE_IDS as readonly string[]).includes(id!),
   );
 }
 
@@ -84,6 +96,7 @@ function withLook(
   has3d: boolean,
   open: () => BoardView,
   chess = false,
+  racing = false,
 ): BoardView {
   let state: unknown;
   let had = false;
@@ -91,7 +104,7 @@ function withLook(
   let shown = false;
   const key = () => {
     const l = getLook();
-    return `${l.view}.${l.quality}.${l.calm}${chess ? `.${l.chessBoard}.${l.chessPieces}` : ''}`;
+    return `${l.view}.${l.quality}.${l.calm}${racing ? `.${l.paint}` : ''}${chess ? `.${l.chessBoard}.${l.chessPieces}` : ''}`;
   };
   let was = key();
   const dress = () => {
@@ -146,7 +159,19 @@ function withLook(
         row.append(b);
       }
       box.append(el('h3', '', 'Board'), row);
-    } else pick('Music', l.music, [[true, 'On'], [false, 'Off']], (v) => setLook({ music: v })); // prettier-ignore
+    } else if (racing) {
+      const row = el('div', 'gb-swatches');
+      PAINTS.forEach((color, i) => {
+        const b = el('button');
+        b.setAttribute('aria-label', `Paint ${i + 1}`);
+        b.setAttribute('aria-pressed', String(i === l.paint));
+        b.style.background = color;
+        b.onclick = () => setLook({ paint: i });
+        row.append(b);
+      });
+      box.append(el('h3', '', 'Your paint'), row);
+    }
+    if (!chess) pick('Music', l.music, [[true, 'On'], [false, 'Off']], (v) => setLook({ music: v })); // prettier-ignore
     pick('Movement', l.calm, [[false, 'Full'], [true, 'Less']], (v) => setLook({ calm: v })); // prettier-ignore
     return box;
   };

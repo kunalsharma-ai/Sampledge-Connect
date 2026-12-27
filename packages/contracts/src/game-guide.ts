@@ -30,6 +30,7 @@ import {
   sgCourse,
   tdCourse,
 } from './games-adventure.js';
+import { RACES, RACE_IDS, rcDriftGoal, rcNeed, rcRoad, type RaceId } from './games-racing.js';
 import { snClient, snPass, srDay, stRound } from './games-style.js';
 import { GEO_LEVELS, SPRINT_TARGET } from './brain-geo.js';
 import { mathSprintTarget } from './brain-math.js';
@@ -99,7 +100,147 @@ const NUMBERS = 'Tap an answer, or press its number key.';
 const CLOCK_SCORE = 'Every second takes a point off, and a finished game always earns something.';
 const NO_CLOCK = 'No time limit. Your time only affects the score.';
 
+/** The road of a race on one level. */
+const RACE = Object.fromEntries(
+  RACE_IDS.map((race) => [race, (difficulty: Difficulty) => rcRoad({ race, seed: 7, difficulty })]),
+) as Record<RaceId, (d: Difficulty) => ReturnType<typeof rcRoad>>;
+
 const GUIDE: Record<string, Entry> = {
+  // ------------------------------------------------------------ racing
+  cityrace: {
+    goal: 'Finish two laps of the city in a winning place.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: [
+      'Coin 10. Your final place adds the most: 80 for each rival behind you, and 200 more for winning.',
+    ],
+    win: 'Take the flag in the place your level asks for.',
+    time: 'About two minutes.',
+    tips: [
+      'Brake before the bend, not in it.',
+      'Keep the nitro for a straight with a rival just ahead.',
+    ],
+    facts: {
+      'Place needed': (_s, d) => ['', '1st', 'Top 2', 'Top 3'][rcNeed(d)]!,
+      'Computer drivers': () => RACES.cityrace.rivals,
+    },
+  },
+  formula: {
+    goal: 'Finish two laps of the fast circuit in a winning place.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: [
+      'Coin 10. Your final place adds the most: 80 for each rival behind you, and 200 more for winning.',
+    ],
+    win: 'Take the flag in the place your level asks for.',
+    time: 'About two minutes.',
+    tips: [
+      'Small touches: these cars turn far quicker than the road cars.',
+      'One trip over the grass costs more than any corner taken slowly.',
+    ],
+    facts: {
+      'Place needed': (_s, d) => ['', '1st', 'Top 2', 'Top 3'][rcNeed(d)]!,
+      'Computer drivers': () => RACES.formula.rivals,
+    },
+  },
+  highwayrush: {
+    goal: 'Reach the end of the highway before the clock or your lives run out.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: ['Near miss 15, times the misses in a row. Coin 10.'],
+    win: 'Reach the end of the road.',
+    time: 'About two minutes.',
+    tips: [
+      'Look two cars ahead and pick your gap early.',
+      'Near misses fill the nitro, so brave driving also makes you faster.',
+    ],
+    facts: {
+      Lives: lives,
+      'Time at the start': (_s, d) => ticks(RACE.highwayrush(d).ticks),
+      'Extra time per checkpoint': (_s, d) => ticks(RACE.highwayrush(d).bonus),
+    },
+  },
+  motorush: {
+    goal: 'Ride through the traffic to the end of the road before time runs out.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: ['Near miss 15, times the misses in a row. Coin 10. Passing a rider scores too.'],
+    win: 'Reach the end of the road.',
+    time: 'About two minutes.',
+    tips: [
+      'The bike fits between two cars in neighbouring lanes.',
+      'Use nitro only when the next gap is already clear.',
+    ],
+    facts: {
+      Lives: lives,
+      'Time at the start': (_s, d) => ticks(RACE.motorush(d).ticks),
+      'Extra time per checkpoint': (_s, d) => ticks(RACE.motorush(d).bonus),
+    },
+  },
+  driftpass: {
+    goal: 'Bank enough drift points on the way down the pass.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'Drift: hold ↓ or S while you steer in a bend.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: [
+      'A drift grows while you slide and is banked when you straighten up.',
+      'Drifts linked one after the other are worth up to twice as much.',
+    ],
+    win: 'Reach the goal before the finish line.',
+    time: 'About two minutes.',
+    tips: [
+      'Start the drift as the bend begins, and let go of the brake when it opens.',
+      'Bank a big drift early instead of risking the edge.',
+    ],
+    facts: { 'Drift points needed': (_s, d) => n(rcDriftGoal(d)) },
+  },
+  dunerally: {
+    goal: 'Cross the dunes and reach the flag in time.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: ['Coin 10, a clean landing 30. Passing a buggy scores too.'],
+    win: 'Reach the flag with at least one life left.',
+    time: 'About two minutes.',
+    tips: [
+      'A ramp carries you over the rocks behind it.',
+      'The sand beside the track is slower, but safer than a rock.',
+    ],
+    facts: {
+      Lives: lives,
+      'Time at the start': (_s, d) => ticks(RACE.dunerally(d).ticks),
+      'Extra time per checkpoint': (_s, d) => ticks(RACE.dunerally(d).bonus),
+    },
+  },
+  timetrial: {
+    goal: 'Drive two laps faster than the medal times.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: ['A medal, a clean run and every coin add points.'],
+    win: 'Beat the time your level asks for: bronze on Beginner and Easy, silver on Medium and Hard, gold above that.',
+    time: 'About two minutes.',
+    tips: [
+      'Use the first lap to learn where the cones are.',
+      'Cut a bend from outside to inside and out again: it is the shortest fast line.',
+    ],
+    facts: {
+      Gold: (_s, d) => ticks(RACE.timetrial(d).medals[0]),
+      Bronze: (_s, d) => ticks(RACE.timetrial(d).medals[2]),
+    },
+  },
   // ------------------------------------------------------------ adventure & style
   coinquest: {
     goal: 'Run through three stages, collect coins and reach each gate in time.',

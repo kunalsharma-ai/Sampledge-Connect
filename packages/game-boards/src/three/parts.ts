@@ -186,3 +186,86 @@ export function drift(n: number, box: V3, color: string, size: number, seed = 1)
     },
   };
 }
+
+/**
+ * A model as one or two meshes: everything under `g` is merged with its colours kept, glowing
+ * parts apart. Fifty of them cost fifty draws instead of a thousand, or two as an InstancedMesh.
+ */
+export function bake(g: THREE.Object3D): {
+  solid: THREE.BufferGeometry;
+  glow: THREE.BufferGeometry | null;
+} {
+  g.updateMatrixWorld(true);
+  const lists = [[], []] as { geo: THREE.BufferGeometry; color: THREE.Color }[][];
+  g.traverse((o) => {
+    const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    if (!m.isMesh) return;
+    const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrixWorld); // prettier-ignore
+    lists[(m.material.emissiveIntensity ?? 1) !== 1 || m.material.emissive.getHex() ? 1 : 0]!.push({ geo, color: m.material.color }); // prettier-ignore
+  });
+  const join = (xs: { geo: THREE.BufferGeometry; color: THREE.Color }[]) => {
+    if (!xs.length) return null;
+    const n = xs.reduce((a, x) => a + x.geo.attributes.position!.count, 0);
+    const pos = new Float32Array(n * 3);
+    const nor = new Float32Array(n * 3);
+    const col = new Float32Array(n * 3);
+    let at = 0;
+    for (const { geo, color } of xs) {
+      const k = geo.attributes.position!.count;
+      pos.set(geo.attributes.position!.array, at * 3);
+      nor.set(geo.attributes.normal!.array, at * 3);
+      for (let i = 0; i < k; i++) col.set([color.r, color.g, color.b], (at + i) * 3);
+      at += k;
+      geo.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return out;
+  };
+  return { solid: join(lists[0]!)!, glow: join(lists[1]!) };
+}
+/** Shared materials for baked models. */
+export const bakedMats = (o: { metal?: number; rough?: number } = {}) => ({
+  solid: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: o.metal ?? 0.1, roughness: o.rough ?? 0.6 }),
+  glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+}); // prettier-ignore
+
+/** Many copies of one model; `put` them again every frame. */
+export class Crowd {
+  readonly group = new THREE.Group();
+  private sets: THREE.InstancedMesh[] = [];
+  private n = 0;
+  private dummy = new THREE.Object3D();
+  constructor(model: THREE.Object3D, readonly max: number, mats: ReturnType<typeof bakedMats>, shadow = true) {
+    const b = bake(model);
+    for (const [geo, mat] of [[b.solid, mats.solid], [b.glow, mats.glow]] as const) {
+      if (!geo) continue;
+      const m = new THREE.InstancedMesh(geo, mat, max);
+      m.castShadow = shadow && mat === mats.solid;
+      m.frustumCulled = false;
+      this.sets.push(m);
+      this.group.add(m);
+    }
+  }
+  begin() {
+    this.n = 0;
+  }
+  put(x: number, y: number, z: number, ry = 0, size = 1, rz = 0, rx = 0) {
+    if (this.n >= this.max) return;
+    const d = this.dummy;
+    d.position.set(x, y, z);
+    d.rotation.set(rx, ry, rz);
+    d.scale.setScalar(size);
+    d.updateMatrix();
+    for (const m of this.sets) m.setMatrixAt(this.n, d.matrix);
+    this.n++;
+  }
+  end() {
+    for (const m of this.sets) {
+      m.count = this.n;
+      m.instanceMatrix.needsUpdate = true;
+    }
+  }
+} // prettier-ignore

@@ -32,13 +32,22 @@ export const CATEGORY_LOOKS: Record<HubCategory, CategoryLook> = {
     tagline: 'Fast hands, bright lights',
     board: { bg: '#0F172A', frame: '#7C3AED', cell: '#1E293B', glow: '#22D3EE' },
   },
+  racing: {
+    from: '#0F172A',
+    to: '#DC2626',
+    accent: '#FDE047',
+    ink: '#FFFFFF',
+    pattern: 'horizon',
+    tagline: 'Lights out, foot down',
+    board: { bg: '#0F172A', frame: '#DC2626', cell: '#1E293B', glow: '#FDE047' },
+  },
   sports: {
     from: '#15803D',
     to: '#0369A1',
     accent: '#BBF7D0',
     ink: '#FFFFFF',
     pattern: 'waves',
-    tagline: 'Timing wins the match',
+    tagline: 'Pick your shot, win the match',
     board: { bg: '#F0FDF4', frame: '#16A34A', cell: '#FFFFFF', glow: '#86EFAC' },
   },
   arcade3d: {
@@ -420,6 +429,70 @@ function motif(g: HubGame, seed: number): ArtShape[] {
     ...(stroke ? { stroke, sw } : {}),
     o,
   });
+  if (g.category === 'racing' && g.board === 'canvas') {
+    // The road running away to the horizon, with this race's own machine and scenery.
+    const [ground, road, car, extra] = (
+      {
+        cityrace: ['#334155', '#475569', '#2563EB', 'city'],
+        formula: ['#15803D', '#3F3F46', '#DC2626', 'open'],
+        highwayrush: ['#4D7C0F', '#52525B', '#0EA5E9', 'traffic'],
+        motorush: ['#0F766E', '#3F3F46', '#EA580C', 'bike'],
+        driftpass: ['#4C1D95', '#57534E', '#DB2777', 'drift'],
+        dunerally: ['#D97706', '#B45309', '#FDE047', 'dune'],
+        timetrial: ['#0F766E', '#475569', '#1D4ED8', 'clock'],
+      } as Record<string, [string, string, string, string]>
+    )[id]!;
+    const back: ArtShape[] =
+      extra === 'city'
+        ? [14, 30, 47, 104, 120, 136].map((x, k) => R(x, 20 + ((k * 7) % 13), 13, 34, '#1E293B', 1))
+        : extra === 'dune'
+          ? [path('M0,50 q30,-24 60,0 q30,-18 60,0 q20,-12 40,0 v6 H0 Z', '#F59E0B')]
+          : [
+              path(
+                'M0,50 L26,28 L48,46 L84,22 L112,46 L134,30 L160,50 Z',
+                '#1E3A5F',
+                undefined,
+                1,
+                0.7,
+              ),
+            ];
+    const machine: ArtShape[] =
+      extra === 'bike'
+        ? [
+            R(77, 72, 6, 20, '#0F172A', 3),
+            R(71, 62, 18, 14, car, 5),
+            C(80, 56, 6, '#F8FAFC'),
+            R(75, 78, 10, 3, '#FCA5A5', 1),
+          ]
+        : extra === 'open'
+          ? [
+              R(56, 74, 11, 16, '#0F172A', 3),
+              R(93, 74, 11, 16, '#0F172A', 3),
+              R(70, 68, 20, 20, car, 5),
+              R(58, 62, 44, 5, car, 2),
+              C(80, 68, 5, '#F8FAFC'),
+            ]
+          : [
+              R(58, 80, 9, 11, '#0F172A', 2),
+              R(93, 80, 9, 11, '#0F172A', 2),
+              path('M62,72 L67,59 H93 L98,72 Z', '#0F172A', car, 2),
+              R(56, 70, 48, 16, car, 4),
+              R(59, 74, 9, 4, '#FCA5A5', 1),
+              R(92, 74, 9, 4, '#FCA5A5', 1),
+              R(73, 77, 14, 5, '#F8FAFC', 1),
+            ];
+    return [
+      ...back,
+      R(0, 50, 160, 50, ground),
+      path('M70,50 h20 L146,100 H14 Z', road, '#F8FAFC', 1.5),
+      path('M80,53 v5 M80,63 v8', 'none', '#FDE047', 2),
+      ...(extra === 'traffic' ? [R(62, 54, 10, 8, '#F97316', 2), R(92, 58, 13, 10, '#A3E635', 2)] : []),
+      ...(extra === 'dune' ? [path('M108,74 l16,-10 l12,10 Z', '#78350F'), C(34, 70, 6, '#78350F')] : []),
+      ...(extra === 'drift' ? [path('M20,98 q22,-22 40,-14 M36,100 q22,-18 40,-12', 'none', '#0F172A', 3, 0.7)] : []),
+      ...(extra === 'clock' ? [path('M36,84 l5,-14 l5,14 Z M116,84 l5,-14 l5,14 Z', '#F97316'), T(134, 28, '⏱️', 18)] : []),
+      ...machine,
+    ]; // prettier-ignore
+  }
   if (id === 'coinquest')
     // A little fox jumping between ledges, coins and a bouncy Boing.
     return [

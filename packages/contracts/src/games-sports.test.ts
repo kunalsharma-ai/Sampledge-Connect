@@ -22,7 +22,7 @@ function sweetT(s: PenaltyState): number {
 describe('Sports & racing', () => {
   it('are listed with rules and art', () => {
     for (const id of ['penalty', 'superover', 'dragrace']) {
-      expect(HUB_GAME_BY_ID[id]?.category).toBe('sports');
+      expect(HUB_GAME_BY_ID[id]?.category).toBe(id === 'dragrace' ? 'racing' : 'sports');
       expect(soloRules(id)).not.toBeNull();
       expect(gameArt(id).length).toBeGreaterThan(4);
     }

@@ -38,6 +38,7 @@ import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
 import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
 import { FESTIVE_THEMES } from './games-adventure.js';
 import { CANVAS_RULES } from './games-canvas.js';
+import { RACE_SKIES } from './games-racing.js';
 import { BRAIN_BATTLE_RULES } from './brain-battle.js';
 import { brainGame, brainRules } from './brain-registry.js';
 import { ARCADE_RULES } from './games-arcade.js';
@@ -59,7 +60,8 @@ export const HUB_CATEGORIES = [
   { id: 'trivia', title: 'Trivia & knowledge', emoji: '🧠' },
   { id: 'social', title: 'Multiplayer & social', emoji: '🎲' },
   { id: 'strategy', title: 'Strategy', emoji: '♟️' },
-  { id: 'sports', title: 'Sports & racing', emoji: '🏁' },
+  { id: 'racing', title: 'Racing', emoji: '🏎️' },
+  { id: 'sports', title: 'Sports', emoji: '⚽' },
   { id: 'casual', title: 'Quick & casual', emoji: '⚡' },
   { id: 'team', title: 'Team building', emoji: '🤝' },
 ] as const;
@@ -81,10 +83,16 @@ export const GAME_GENRES = [
   { id: '3d', title: '3D', emoji: '🧊' },
   { id: 'webgl', title: 'WebGL', emoji: '✨' },
   { id: 'adventure', title: 'Adventure', emoji: '🗺️' },
+  { id: 'racing', title: 'Racing', emoji: '🏎️' },
+  { id: 'action', title: 'Action', emoji: '🔥' },
+  { id: 'sports', title: 'Sports', emoji: '⚽' },
   { id: 'style', title: 'Style', emoji: '💇' },
 ] as const;
 export type GameGenre = (typeof GAME_GENRES)[number]['id'];
 const GENRE_IDS: Partial<Record<GameGenre, readonly string[]>> = {
+  racing: ['dragrace'],
+  action: ['neonrush', 'coinquest', 'skyglider', 'hophome'],
+  sports: ['penalty', 'superover'],
   arcade: [
     'blockdrop',
     'blockfit',
@@ -316,10 +324,153 @@ const canvasGame = (
     room: 'arena',
     settings: { game: x.id },
     board: 'canvas',
-    addedAt: '2026-12-23',
+    addedAt: x.addedAt ?? '2026-12-23',
   });
 
 export const HUB_GAMES: HubGame[] = [
+  // Racing (2026-12-27, docs/games-racing.md): one engine, seven kinds of race.
+  canvasGame({
+    id: 'cityrace',
+    title: 'City Circuit',
+    emoji: '🏎️',
+    blurb:
+      'Two laps through the city against five drivers. Corner cleanly, save your nitro, take the flag.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#2563EB', '#F97316'],
+    howTo: [
+      'Your car pulls away by itself. Steer with ← → (or A / D), or hold the left or right half of the picture.',
+      'Brake with ↓ or S before a sharp bend. Space or ↑ fires the nitro you have saved.',
+      'Coins are 10 points, a blue canister fills the nitro, and every car you pass is worth more.',
+      'Finish in the top three to win. On Expert it takes second place, on Impossible only first.',
+    ],
+    tags: ['racing', 'cars', 'street', 'circuit', 'driving', 'nitro'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+    featured: true,
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'formula',
+    title: 'Formula Sprint',
+    emoji: '🏁',
+    blurb: 'Open-wheel cars, huge speed and seven rivals. Two laps, no room for mistakes.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#DC2626', '#1E293B'],
+    howTo: [
+      'Steer with ← → (or A / D). These cars turn quickly, so use small touches.',
+      'Leaving the road costs two thirds of your speed. Brake with ↓ before the tight bends.',
+      'Follow close behind a rival, then use nitro (Space or ↑) to pass on the straight.',
+      'Finish in the top three to win. On Expert it takes second place, on Impossible only first.',
+    ],
+    tags: ['racing', 'cars', 'formula', 'open wheel', 'circuit', 'driving', 'speed'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'highwayrush',
+    title: 'Highway Rush',
+    emoji: '🚗',
+    blurb:
+      'Weave through busy traffic to the next checkpoint. The closer you pass, the more it pays.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#0EA5E9', '#475569'],
+    howTo: [
+      'Steer with ← → (or A / D) and brake with ↓. Space or ↑ is nitro.',
+      'Passing close to a car is a near miss: 15 points, more for each one in a row, and a little nitro.',
+      'A crash costs one of three lives and nearly all of your speed.',
+      'Every checkpoint adds time. Reach the end before the clock or your lives run out.',
+    ],
+    tags: ['racing', 'cars', 'traffic', 'highway', 'endless', 'driving', 'obstacle avoidance'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+    featured: true,
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'motorush',
+    title: 'Moto Rush',
+    emoji: '🏍️',
+    blurb: 'A fast motorcycle, narrow gaps and three riders to beat.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#EA580C', '#0F766E'],
+    howTo: [
+      'Lean with ← → (or A / D). The bike is thin, so it fits between the lanes.',
+      'Near misses pay more in a row and fill the nitro. Fire it with Space or ↑.',
+      'A crash costs one of three lives. Hearts on the road give one back.',
+      'Reach the end of the road before the clock runs out.',
+    ],
+    tags: ['racing', 'motorcycle', 'bike', 'traffic', 'driving', 'speed'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'driftpass',
+    title: 'Drift Pass',
+    emoji: '🌀',
+    blurb: 'A mountain road made for sliding. Link your drifts and hold them as long as you dare.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#7C3AED', '#DB2777'],
+    howTo: [
+      'In a bend, hold ↓ (or S) while you steer to start a drift.',
+      'Points pile up while you slide and are banked when you straighten up. Link drifts for a bonus.',
+      'Leave the road and the drift you were building is lost.',
+      'Bank enough drift points before the finish. The level sets how many.',
+    ],
+    tags: ['racing', 'cars', 'drift', 'mountain', 'driving', 'skill'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'dunerally',
+    title: 'Dune Rally',
+    emoji: '🏜️',
+    blurb: 'Off the tarmac: ramps, rocks and deep sand, with three buggies on your tail.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#D97706', '#92400E'],
+    howTo: [
+      'Steer with ← → (or A / D), brake with ↓, nitro with Space or ↑.',
+      'Drive onto a ramp to fly over rocks. A clean landing is a bonus.',
+      'Rocks cost one of four lives. The sand beside the track is slower, but you can use it.',
+      'Pass the checkpoints in time and reach the flag.',
+    ],
+    tags: ['racing', 'off-road', 'rally', 'buggy', 'desert', 'jump', 'driving'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'timetrial',
+    title: 'Time Trial',
+    emoji: '⏱️',
+    blurb: 'Just you, the cones and the clock. Find the perfect line for gold.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#0D9488', '#1D4ED8'],
+    howTo: [
+      'Steer with ← → (or A / D), brake with ↓, nitro with Space or ↑.',
+      'Every cone you hit slows you down. A clean run is a bonus.',
+      'Two laps of the same road: learn it on the first, attack on the second.',
+      'Beat the bronze time to win. Medium and Hard ask for silver, Expert and Impossible for gold.',
+    ],
+    tags: ['racing', 'cars', 'time attack', 'cones', 'driving', 'precision'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+
+    addedAt: '2026-12-27',
+  }),
   // Adventure and style games (2026-12-23, docs/games-adventure.md): animated boards on web and phone.
   canvasGame({
     id: 'coinquest',
@@ -1018,7 +1169,7 @@ export const HUB_GAMES: HubGame[] = [
     solo: 'flood',
     addedAt: '2026-12-18',
   }),
-  // Sports & racing (docs/games-hub.md → Sports & racing)
+  // Sports (docs/games-hub.md → Sports & racing)
   g({
     id: 'penalty',
     title: 'Penalty shootout',
@@ -1066,7 +1217,7 @@ export const HUB_GAMES: HubGame[] = [
     title: 'Drag race',
     emoji: '🏎️',
     blurb: 'Launch on green and shift in the green zone, five times. Beat the rival to the line.',
-    category: 'sports',
+    category: 'racing',
     modes: ['solo'],
     players: ONE,
     minutes: '30 s',

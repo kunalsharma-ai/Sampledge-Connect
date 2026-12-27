@@ -380,8 +380,8 @@ describe('in the hub', () => {
         expect(soloRules(soloRulesId(g, v)), `${g.id} ${v}`).not.toBeNull();
   });
   const games = HUB_GAMES.filter((g) => g.board === 'canvas');
-  it('nine games, each with rules, its own card art and an arena', () => {
-    expect(games).toHaveLength(9);
+  it('every game, each with rules, its own card art and an arena', () => {
+    expect(games.length).toBeGreaterThanOrEqual(16);
     // The generic motif is the category's; each of these has its own.
     const art = new Set(games.map((g) => JSON.stringify(gameArt(g).slice(-6))));
     expect(art.size).toBe(games.length);
