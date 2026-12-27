@@ -24,6 +24,7 @@ export function StatusLine({
   status,
   schedule,
   center,
+  oneLine,
   fallback,
 }: {
   /** Show this person's live presence ("Available now", "Offline · Last seen …") too. */
@@ -31,6 +32,8 @@ export function StatusLine({
   status: UserStatus | null | undefined;
   schedule: DndSchedule | null | undefined;
   center?: boolean;
+  /** A chat's header has room for one line only: cut the end instead of running over the title. */
+  oneLine?: boolean;
   /** Shown when no status is set (for example "Set a status"). */
   fallback?: string;
 }) {
@@ -44,6 +47,7 @@ export function StatusLine({
         view={view}
         status={status}
         center={center}
+        oneLine={oneLine}
         now={now}
         fallback={fallback}
       />
@@ -89,12 +93,14 @@ function PresenceStatusLine({
   view,
   status,
   center,
+  oneLine,
   now,
   fallback,
 }: {
   view: PresenceView | undefined;
   status: UserStatus | null | undefined;
   center?: boolean;
+  oneLine?: boolean;
   now: Date;
   fallback?: string;
 }) {
@@ -103,14 +109,21 @@ function PresenceStatusLine({
   const line = [presenceLine(view, now), custom].filter(Boolean).join(' · ') || fallback;
   if (!line) return null;
   return (
-    <View style={[styles.wrap, center && { justifyContent: 'center' }]} testID="presence-line">
+    <View
+      style={[
+        styles.wrap,
+        center && { justifyContent: 'center' },
+        oneLine && { flexWrap: 'nowrap', maxWidth: '100%' },
+      ]}
+      testID="presence-line"
+    >
       {view?.status ? (
         <PresenceBadge status={view.status} size={10} ring={false} label={presenceLabelOf(view)} />
       ) : null}
       <Text
         variant="meta"
         tone="default"
-        numberOfLines={2}
+        numberOfLines={oneLine ? 1 : 2}
         style={center ? { textAlign: 'center' } : { flexShrink: 1 }}
       >
         {line}

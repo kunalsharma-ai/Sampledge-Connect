@@ -137,6 +137,13 @@ export function playOnce(id: string, volume: number): () => void {
   }
 }
 
+let stopSwitch: (() => void) | null = null;
+/** A switch's sound (sections, apps in a chat). One at a time: a quick second tap replaces the first. */
+export function playSwitch(sound: { id: string; volume: number } | null): void {
+  stopSwitch?.();
+  stopSwitch = sound ? playOnce(sound.id, sound.volume) : null;
+}
+
 /**
  * The voice announcement for a call that wasn't picked up (docs/call-status.md): the busy
  * tone first for "busy", then the recorded voice in the chosen language, voice and speed.

@@ -71,9 +71,11 @@ export function SideTile({
   );
 }
 
-/** Messages of the side you leave slide away for this long before the other side comes in. */
+/** Messages of the side you leave are gone after this long; only then does the other side open. */
 const LEAVE_MS = 170;
-const WAVE_MS = 950;
+/** The logo's moment (sc-side-logo in globals.css). The new messages come in after it, never under it. */
+const WAVE_MS = 760;
+const ARRIVE_MS = 520;
 /** Last switch in this tab: the Social side opens in the other account, which plays the arrival. */
 let lastSwitch: { side: ChatSide; at: number } | null = null;
 
@@ -81,9 +83,10 @@ export interface DockSwitch {
   /** The tab shown as chosen (moves at once, before the chat opens). */
   shown: ChatSide;
   busy: boolean;
-  leaving: boolean;
-  /** Set while the colour spreads over the chat; `n` restarts the animation. */
-  wave: { side: ChatSide; n: number } | null;
+  /** `out`: no messages on screen, the logo plays. `in`: the new side's messages come in. */
+  phase: 'out' | 'in' | undefined;
+  /** Set while the logo plays; `n` restarts it and `late` is how much of it has already played (ms). */
+  wave: { side: ChatSide; n: number; late: number } | null;
   go: (to: ChatSide) => void;
 }
 
@@ -115,26 +118,40 @@ export function useDockSwitch(
   }, [dock?.personKey, current, visible]);
 
   const spread = React.useCallback(
-    (side: ChatSide) => {
-      if (!reduced) setWave({ side, n: ++n.current });
+    (side: ChatSide, late = 0) => {
+      if (!reduced && late < WAVE_MS) setWave({ side, n: ++n.current, late });
     },
     [reduced],
   );
   React.useEffect(() => {
     if (!wave) return;
-    const id = setTimeout(() => setWave(null), WAVE_MS);
+    const id = setTimeout(() => setWave(null), WAVE_MS - wave.late);
     return () => clearTimeout(id);
   }, [wave]);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!visible || !dock || !lastSwitch || Date.now() - lastSwitch.at > 1200) return;
-    if (lastSwitch.side === dock.current) spread(dock.current);
+    // The other account goes on where the first one was, so the logo plays once.
+    if (lastSwitch.side === dock.current) spread(dock.current, Date.now() - lastSwitch.at);
     lastSwitch = null;
   }, [visible, dock, spread]);
+
+  const out = leaving || !!wave;
+  const was = React.useRef(out);
+  const [arriving, setArriving] = React.useState(false);
+  React.useLayoutEffect(() => {
+    if (was.current === out) return;
+    was.current = out;
+    setArriving(!out);
+    if (out) return;
+    const id = setTimeout(() => setArriving(false), ARRIVE_MS);
+    return () => clearTimeout(id);
+  }, [out]);
 
   const go = async (to: ChatSide) => {
     if (!dock || picked || to === dock.current) return;
     setPicked(to);
     setLeaving(true);
+    const at = Date.now();
     spread(to);
     // Only this tap sounds: a side that opens by itself, or on another device, never does.
     playSound(to);
@@ -159,7 +176,7 @@ export function useDockSwitch(
         if (x.id !== 'social' && x.conversation)
           rememberMode(x.conversation.conversationId, to === 'social' ? 'social' : 'work');
       if (to !== 'social') rememberSide(dock.peer, to);
-      if (crossing) lastSwitch = { side: to, at: Date.now() };
+      if (crossing) lastSwitch = { side: to, at };
       onOpen({
         space: to === 'social' ? 'network' : 'work',
         type: 'message',
@@ -176,7 +193,13 @@ export function useDockSwitch(
     }
   };
 
-  return { shown: picked ?? current, busy: !!picked, leaving, wave, go: (to) => void go(to) };
+  return {
+    shown: picked ?? current,
+    busy: !!picked,
+    phase: out ? 'out' : arriving ? 'in' : undefined,
+    wave,
+    go: (to) => void go(to),
+  };
 }
 
 /**
@@ -187,8 +210,6 @@ export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; na
   const t = useT();
   const reduced = useReducedMotion();
   const ref = React.useRef<HTMLDivElement>(null);
-  // Both accounts' chats stay mounted: each has its own thumb.
-  const thumb = React.useId();
   // With many apps the row scrolls: the chosen one stays in sight, also when it is opened from elsewhere.
   React.useEffect(() => {
     const row = ref.current?.parentElement;
@@ -255,23 +276,15 @@ export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; na
                 onClick={() => sw.go(tab.id)}
                 className="group/tab relative flex h-10 items-center rounded-[14px] px-[5px] outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                {on ? (
-                  <motion.span
-                    layoutId={`dock-thumb-${thumb}`}
-                    aria-hidden
-                    className="sc-side-fill absolute inset-0"
-                    style={{ ...sideVars(tab.id), borderRadius: 14 }}
-                    transition={spring}
-                  />
-                ) : null}
-                {sw.wave?.side === tab.id ? (
-                  <span
-                    key={sw.wave.n}
-                    aria-hidden
-                    className="sc-dock-ring absolute inset-0"
-                    style={sideVars(tab.id)}
-                  />
-                ) : null}
+                {/* The colour opens inside its own tab: nothing slides over the other logos. */}
+                <motion.span
+                  aria-hidden
+                  className="sc-side-fill absolute inset-0 rounded-[14px]"
+                  style={sideVars(tab.id)}
+                  initial={false}
+                  animate={{ opacity: on ? 1 : 0 }}
+                  transition={{ duration: reduced ? 0 : 0.22 }}
+                />
                 <motion.span
                   className={cn(
                     'relative transition-transform duration-200 motion-reduce:transition-none',
@@ -280,9 +293,9 @@ export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; na
                   animate={
                     on && !reduced
                       ? {
-                          y: [0, -8, 1, 0],
-                          rotate: [0, -16, 9, 0],
-                          scale: [0.8, 1.28, 0.94, 1],
+                          y: [0, -2, 0],
+                          rotate: [0, -10, 6, 0],
+                          scale: [0.86, 1.12, 1],
                         }
                       : { y: 0, rotate: 0, scale: 1 }
                   }
@@ -298,7 +311,7 @@ export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; na
                   transition={spring}
                   aria-hidden
                 >
-                  <span className="block pl-2 pr-1.5">{label}</span>
+                  <span className="block max-w-[10.5rem] truncate pl-2 pr-1.5">{label}</span>
                 </motion.span>
                 {tab.unread && !on ? (
                   <span
@@ -323,7 +336,7 @@ export function SideBackdrop({ side, wave }: { side: ChatSide; wave: DockSwitch[
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
       <span className="sc-side-glow absolute inset-0" />
-      <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.05]">
+      <span className="sc-side-watermark absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
         {side === 'sc' ? (
           <LogoMark className="size-60" tile={false} />
         ) : (
@@ -348,7 +361,7 @@ export function SideBurst({ wave }: { wave: DockSwitch['wave'] }) {
       aria-hidden
       data-testid="side-burst"
       className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
-      style={sideVars(wave.side)}
+      style={{ ...sideVars(wave.side), '--late': `${-wave.late}ms` } as React.CSSProperties}
     >
       <span className="sc-side-burst">
         <span className="sc-side-burst__ring" />
@@ -361,30 +374,26 @@ export function SideBurst({ wave }: { wave: DockSwitch['wave'] }) {
         <span className="sc-side-burst__logo">
           <SideTile side={wave.side} size={88} className="shadow-xl" />
         </span>
+        <span className="sc-side-burst__name sc-side-fill">{sideName(wave.side)}</span>
       </span>
     </div>
   );
 }
 
-/** Says where the messages go, for a few seconds after you open or switch the chat. */
-export function SidePill({ side }: { side: ChatSide }) {
+/**
+ * Tells screen readers where the messages go now. On screen the open tab, the colours and "Message Manish in SampForce"
+ * say it, so nothing has to lie over the messages.
+ */
+export function SideStatus({ side }: { side: ChatSide }) {
   const t = useT();
   return (
-    <div className="pointer-events-none relative z-10 h-0">
-      <div
-        key={side}
-        role="status"
-        data-testid="chat-side-pill"
-        className="sc-side-pill absolute left-1/2 top-3 flex items-center gap-2 whitespace-nowrap rounded-full border bg-surface py-1 pl-1.5 pr-3.5 text-meta font-semibold text-text shadow-md"
-      >
-        <SideTile side={side} size={22} />
-        {side === 'sc'
-          ? t('Only in SampConnect')
-          : side === 'social'
-            ? t('Private to you two')
-            : t('This chat is in {app}', { app: sideName(side) })}
-      </div>
-    </div>
+    <span role="status" className="sr-only" data-testid="chat-side-status">
+      {side === 'sc'
+        ? t('Only in SampConnect')
+        : side === 'social'
+          ? t('Private to you two')
+          : t('This chat is in {app}', { app: sideName(side) })}
+    </span>
   );
 }
 

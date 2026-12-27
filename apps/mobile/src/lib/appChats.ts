@@ -43,6 +43,11 @@ export const appChatOf = (c: Kept): AppChat => ({
 
 export const sideName = chatSideName;
 export const sideColors = chatSideColors;
+/** For the one-line message box: a long app name is cut, so the hint never runs into a second line. */
+export const shortSideName = (side: ChatSide): string => {
+  const name = sideName(side);
+  return name.length > 14 ? `${name.slice(0, 12).trimEnd()}…` : name;
+};
 
 const between = (chats: readonly AppChat[], peer: string) =>
   chats.filter(

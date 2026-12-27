@@ -2159,12 +2159,35 @@ img[data-broken] {
   );
   scrollbar-width: none;
 }
+/* The whole chat takes the app's colours; a theme you picked for this one chat stays, with a glow at the top. */
 .sc-side-glow {
+  background:
+    radial-gradient(
+      120% 65% at 0 0,
+      color-mix(in srgb, var(--sc-side) 20%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      120% 65% at 100% 100%,
+      color-mix(in srgb, var(--sc-side-2) 20%, transparent),
+      transparent
+    ),
+    color-mix(in srgb, var(--sc-side) 5%, transparent);
+}
+.sc-side[data-own-theme] .sc-side-glow {
   background: radial-gradient(
     90% 50% at 50% 0,
     color-mix(in srgb, var(--sc-side) 15%, transparent),
     transparent
   );
+}
+.sc-side-watermark {
+  opacity: 0.05;
+  transition: opacity 0.3s ease;
+}
+.sc-side[data-switch='out'] .sc-side-watermark {
+  opacity: 0;
+  transition: none;
 }
 /* Your bubbles, the message box and Send take the side's colour; a theme you picked for this one chat keeps its bubbles. */
 .sc-side:not([data-own-theme]) .sc-bubble-own {
@@ -2178,31 +2201,6 @@ img[data-broken] {
 .sc-side [data-composer-send] {
   background: linear-gradient(135deg, var(--sc-side), var(--sc-side-2));
   color: #fff;
-}
-.sc-side-pill {
-  border-color: color-mix(in srgb, var(--sc-side) 60%, var(--sc-color-border));
-  transform: translateX(-50%);
-  animation: sc-side-pill 4.5s ease both;
-}
-@keyframes sc-side-pill {
-  0% {
-    opacity: 0;
-    transform: translateX(-50%) scale(0.8);
-  }
-  6% {
-    opacity: 1;
-    transform: translateX(-50%) scale(1.04);
-  }
-  9%,
-  90% {
-    opacity: 1;
-    transform: translateX(-50%);
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(-50%) translateY(-8px);
-    visibility: hidden;
-  }
 }
 .sc-side-wave {
   position: absolute;
@@ -2229,45 +2227,46 @@ img[data-broken] {
     opacity: 0;
   }
 }
-/* The tapped tab: its outline opens and fades. */
-.sc-dock-ring {
-  border-radius: 14px;
-  box-shadow: 0 0 0 2px var(--sc-side);
-  animation: sc-dock-ring 0.6s ease-out both;
-}
-@keyframes sc-dock-ring {
-  from {
-    opacity: 0.9;
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.25, 1.5);
-  }
-}
-/* The app's logo lands in the middle of the chat with a ring and sparks, then lets the messages through. */
+/*
+ * The app's logo, its name, a ring and sparks, alone in the middle of the chat: the messages you leave are gone before
+ * it lands and the other side's come in after it (`data-switch`), so nothing ever lies over anything.
+ */
 .sc-side-burst {
   position: absolute;
   left: 50%;
-  top: 42%;
+  top: 50%;
   width: 0;
   height: 0;
 }
+@media (max-height: 560px) {
+  .sc-side-burst {
+    transform: scale(0.55);
+  }
+}
 .sc-side-burst__logo,
-.sc-side-burst__ring {
+.sc-side-burst__name {
   position: absolute;
   left: 0;
   top: 0;
+  animation: sc-side-logo 0.76s var(--late, 0ms) cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
-.sc-side-burst__logo {
-  animation: sc-side-logo 0.92s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+.sc-side-burst__name {
+  top: 74px;
+  border-radius: 999px;
+  padding: 4px 14px;
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+  animation-name: sc-side-name;
 }
 .sc-side-burst__ring {
-  width: 150px;
-  height: 150px;
-  margin: -75px;
+  position: absolute;
+  width: 230px;
+  height: 230px;
+  margin: -115px;
   border-radius: 50%;
   border: 4px solid var(--sc-side);
-  animation: sc-side-ring 0.7s 0.12s ease-out both;
+  animation: sc-side-ring 0.56s calc(var(--late, 0ms) + 120ms) ease-out both;
 }
 .sc-side-burst i {
   position: absolute;
@@ -2277,7 +2276,7 @@ img[data-broken] {
   height: 10px;
   border-radius: 50%;
   background: var(--sc-side);
-  animation: sc-side-spark 0.72s 0.14s cubic-bezier(0.15, 0.7, 0.3, 1) both;
+  animation: sc-side-spark 0.6s calc(var(--late, 0ms) + 120ms) cubic-bezier(0.15, 0.7, 0.3, 1) both;
 }
 .sc-side-burst i:nth-of-type(3n) {
   background: #fbbf24;
@@ -2286,80 +2285,102 @@ img[data-broken] {
   background: var(--sc-side-2);
 }
 @keyframes sc-side-logo {
-  0% {
+  0%,
+  12% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.2) rotate(-35deg);
+    transform: translate(-50%, -50%) scale(0.3) rotate(-30deg);
   }
-  38% {
+  45% {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1.14) rotate(6deg);
+    transform: translate(-50%, -50%) scale(1.1) rotate(5deg);
   }
-  55%,
-  72% {
+  60%,
+  82% {
     opacity: 1;
     transform: translate(-50%, -50%);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(1.5);
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+}
+@keyframes sc-side-name {
+  0%,
+  25% {
+    opacity: 0;
+    transform: translate(-50%, 0);
+  }
+  50%,
+  82% {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%);
   }
 }
 @keyframes sc-side-ring {
   from {
     opacity: 0.9;
-    transform: scale(0.35);
+    transform: scale(0.6);
   }
   to {
     opacity: 0;
-    transform: scale(1.5);
+    transform: scale(1.25);
   }
 }
 @keyframes sc-side-spark {
   0% {
     opacity: 0;
-    transform: rotate(var(--a)) translateY(-30px) scale(0.4);
+    transform: rotate(var(--a)) translateY(-70px) scale(0.4);
   }
   25% {
     opacity: 1;
   }
   100% {
     opacity: 0;
-    transform: rotate(var(--a)) translateY(calc(-150px * var(--far))) scale(0.5);
+    transform: rotate(var(--a)) translateY(calc(-175px * var(--far))) scale(0.5);
   }
 }
-html[data-motion='reduced'] :is(.sc-side-wave, .sc-dock-ring, .sc-side-burst) {
+html[data-motion='reduced'] :is(.sc-side-wave, .sc-side-burst) {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .sc-side-wave,
-  .sc-dock-ring,
   .sc-side-burst {
     display: none;
   }
 }
-/* Switching: the messages you leave slide away, the other side's rise in one after the other. */
-.sc-side[data-switch='out'] [role='log'] {
+/* Switching: the messages you leave go, then the other side's rise in one after the other. */
+.sc-side[data-switch='out'] :is([role='log'], [data-testid='side-empty']) {
   opacity: 0;
-  transform: translateX(-30px);
-  transition:
-    opacity 0.16s ease,
-    transform 0.16s ease;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+/* Crossing to or from Social: the account that comes on screen must not fade its messages out under the logo. */
+.sc-side[data-switch='out'][data-late] :is([role='log'], [data-testid='side-empty']) {
+  transition: none;
+}
+.sc-side[data-switch='in'] :is([role='log'], [data-testid='side-empty']) {
+  animation: sc-side-show 0.2s ease both;
 }
 .sc-side[data-switch='in'] [role='log'] .sc-bubble {
-  animation: sc-side-rise 0.36s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: sc-side-rise 0.34s cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 .sc-side[data-switch='in'] [role='log'] > :nth-last-child(1 of :has(.sc-bubble)) .sc-bubble {
-  animation-delay: 0.16s;
+  animation-delay: 0.15s;
 }
 .sc-side[data-switch='in'] [role='log'] > :nth-last-child(2 of :has(.sc-bubble)) .sc-bubble {
-  animation-delay: 0.11s;
+  animation-delay: 0.1s;
 }
 .sc-side[data-switch='in'] [role='log'] > :nth-last-child(3 of :has(.sc-bubble)) .sc-bubble {
-  animation-delay: 0.06s;
+  animation-delay: 0.05s;
 }
-/* A side opened for the first time: its welcome waits for the logo to land. */
-.sc-side[data-switch='in'] [data-testid='side-empty'] {
-  animation: sc-side-rise 0.3s 0.6s ease-out both;
+@keyframes sc-side-show {
+  from {
+    opacity: 0;
+  }
 }
 @keyframes sc-side-rise {
   from {

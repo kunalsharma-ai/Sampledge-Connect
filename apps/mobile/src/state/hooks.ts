@@ -38,6 +38,14 @@ const chatList = sharedLoad<LocalStore, LocalConversation[]>({
 });
 const NO_CHATS: LocalConversation[] = [];
 
+/**
+ * What was last read from this phone's database. A screen that opens starts from it, so switching between a person's
+ * chats never shows a moment without the app switch, their name line or the app's background.
+ */
+const lastProfiles = new WeakMap<object, Map<string, DirectoryUser>>();
+export const knownConversation = (store: LocalStore, id: string): LocalConversation | undefined =>
+  chatList.get(store)?.find((c) => c.conversationId === id);
+
 /** Re-reads from the local store whenever it reports a change. The UI never reads the network directly. */
 export function useConversations(): { conversations: LocalConversation[]; loading: boolean } {
   const { store } = useWorkspace();
@@ -254,7 +262,8 @@ export function useAvatarUri(userId?: string | null): string | null {
 /** One person's profile card from the copy on this phone (kept current). */
 export function useProfile(userId: string): DirectoryUser | null {
   const { store, engine, selfId } = useWorkspace();
-  const [u, setU] = useState<DirectoryUser | null>(null);
+  const known = lastProfiles.get(store)?.get(userId) ?? null;
+  const [u, setU] = useState<DirectoryUser | null>(known);
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -268,7 +277,14 @@ export function useProfile(userId: string): DirectoryUser | null {
                   ? ((JSON.parse(raw) as DirectoryUser[]).find((x) => x.userId === userId) ?? null)
                   : null,
               )
-      ).then((x) => alive && setU(x));
+      ).then((x) => {
+        if (!alive) return;
+        const seen = lastProfiles.get(store) ?? new Map<string, DirectoryUser>();
+        if (x) seen.set(userId, x);
+        else seen.delete(userId);
+        lastProfiles.set(store, seen);
+        setU(x);
+      });
     load();
     const offs = [
       store.events.on('settings', ({ key }) => key === 'directory' && load()),
@@ -279,7 +295,8 @@ export function useProfile(userId: string): DirectoryUser | null {
       offs.forEach((o) => o());
     };
   }, [store, engine, selfId, userId]);
-  return u;
+  // While the chat itself is still loading, its person is asked for a moment later than the first draw.
+  return u?.userId === userId ? u : known;
 }
 
 /**
