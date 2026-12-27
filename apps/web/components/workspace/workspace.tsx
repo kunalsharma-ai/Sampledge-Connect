@@ -115,7 +115,7 @@ import {
   SideBackdrop,
   SideBurst,
   SideEmptyState,
-  SidePill,
+  SideStatus,
   SideTile,
   useDockSwitch,
 } from './chat-dock';
@@ -2956,15 +2956,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               )}
                               style={dock ? sideVars(dockSwitch.shown) : undefined}
                               data-side={dock ? dock.current : undefined}
-                              data-switch={
-                                !dock
-                                  ? undefined
-                                  : dockSwitch.leaving
-                                    ? 'out'
-                                    : dockSwitch.wave
-                                      ? 'in'
-                                      : undefined
-                              }
+                              data-switch={dock ? dockSwitch.phase : undefined}
+                              data-late={dockSwitch.wave?.late ? '' : undefined}
                               data-own-theme={
                                 active &&
                                 (active.sharedTheme || chatThemes.perChat[active.conversationId])
@@ -3359,12 +3352,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   {/* The conversation stays mounted under the other tabs, so the
                                 scroll position and the draft are where you left them. */}
                                   <div className={tabHere === 'chat' ? 'contents' : 'hidden'}>
-                                    {dock && !dockSwitch.leaving ? (
-                                      <SidePill
-                                        key={`pill-${active.conversationId}`}
-                                        side={dock.current}
-                                      />
-                                    ) : null}
+                                    {dock ? <SideStatus side={dock.current} /> : null}
                                     <Timeline
                                       emptyState={
                                         dock && dock.current !== 'social' ? (

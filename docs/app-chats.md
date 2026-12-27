@@ -16,7 +16,10 @@ only in that person's SampForce chat, and a personal chat stays in SampConnect.
   organization (messaging.md → Work and Social mode).
 
 - **Switching** has a picture and a sound. The tab opens to its logo and name, the logo lands in the middle of the chat
-  with a ring and sparks in the app's colours, that colour spreads, and the app's own sound plays.
+  with a ring and sparks in the app's colours, the whole chat background becomes the app's, and its own sound plays.
+- **Nothing overlaps while switching** (Kunal, 2026-12-27). The messages you leave go first, the logo plays alone, then
+  the other side's messages come in (web `data-switch`, phone `HiddenInBurst`). Only one switch sound plays at a time: a
+  new tap stops the last one. With many apps the row scrolls, and a long name ends in "…".
 
 ## Adding an app
 

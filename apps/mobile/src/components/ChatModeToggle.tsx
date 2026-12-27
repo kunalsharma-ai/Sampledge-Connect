@@ -224,7 +224,7 @@ export function ChatModeToggle({ conv, selfId }: { conv: LocalConversation; self
   if (tabs.length) {
     const current: ChatSide = mode === 'social' ? 'social' : (conv.group?.app ?? 'sc');
     return (
-      <View style={{ alignItems: 'center', gap: 2 }}>
+      <View style={{ gap: 2 }}>
         <ChatDock
           tabs={canSwitch ? [...tabs, { id: 'social', conversationId: social, unread: 0 }] : tabs}
           current={current}
@@ -232,11 +232,21 @@ export function ChatModeToggle({ conv, selfId }: { conv: LocalConversation; self
           onGo={goSide}
         />
         {error ? (
-          <Text variant="meta" tone="danger" accessibilityLiveRegion="polite">
+          <Text
+            variant="meta"
+            tone="danger"
+            accessibilityLiveRegion="polite"
+            style={{ textAlign: 'center' }}
+          >
             {error}
           </Text>
         ) : mode === 'social' ? (
-          <Text variant="meta" tone="muted" testID="chat-mode-private">
+          <Text
+            variant="meta"
+            tone="muted"
+            testID="chat-mode-private"
+            style={{ textAlign: 'center' }}
+          >
             Your organization can’t see this side
           </Text>
         ) : null}

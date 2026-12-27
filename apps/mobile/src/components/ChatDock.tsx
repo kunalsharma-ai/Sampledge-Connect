@@ -5,7 +5,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import Animated, {
-  FadeIn,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
@@ -13,14 +12,14 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { sideColors, sideName, type SideTab } from '../lib/appChats';
-import { playOnce } from '../lib/ringtone';
+import { playSwitch } from '../lib/ringtone';
 import { useCalls } from '../state/hooks';
 import { useNotificationPrefs } from '../state/useNotificationPrefs';
 import { usePartnerApps } from '../state/usePartnerApps';
 import { alpha, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { LogoMark } from './AnimatedLogo';
-import { playSideBurst } from './SideBurst';
+import { HiddenInBurst, playSideBurst } from './SideBurst';
 import { SampAppLogo } from './SampAppLogo';
 import { Text } from './Text';
 
@@ -65,18 +64,17 @@ const roomFor = (side: ChatSide): number => {
   const name = sideName(side);
   const usual = LABEL[side];
   if (usual && (side === 'sc' || side === 'social' || name.toLowerCase() === side)) return usual;
-  return [...name].reduce(
+  const room = [...name].reduce(
     (n, ch) =>
       n + (/[mwMW@]/.test(ch) ? 13.5 : /[A-Z]/.test(ch) ? 10.5 : /[ijlt1 .]/.test(ch) ? 5.5 : 7.8),
     12,
   );
+  // A long name ends in … and leaves room for the logos beside it.
+  return Math.min(150, room);
 };
 const SPRING = { stiffness: 320, damping: 24 };
 /** The last switch: the chat it opened starts its animation from the tab you left. */
 let moved: { from: ChatSide; to: ChatSide; at: number } | null = null;
-
-/** Quick switching: the next sound replaces the one still playing. */
-let stopSound: (() => void) | null = null;
 
 function Tab({
   tab,
@@ -112,9 +110,9 @@ function Tab({
   const fill = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, open.value * 1.4)) }));
   const logo = useAnimatedStyle(() => ({
     transform: [
-      { translateY: -7 * jump.value },
-      { rotate: `${-14 * jump.value}deg` },
-      { scale: 1 + 0.28 * jump.value },
+      { translateY: -2 * jump.value },
+      { rotate: `${-10 * jump.value}deg` },
+      { scale: 1 + 0.12 * jump.value },
     ],
   }));
   const name = sideName(tab.id);
@@ -210,9 +208,7 @@ export function ChatDock({
     setShown(to);
     playSideBurst(to);
     // Only this tap sounds, and never into a call, where the microphone would pick it up.
-    const sound = calls.current ? null : switchSound(chatSideSound(to), prefs);
-    stopSound?.();
-    stopSound = sound ? playOnce(sound.id, sound.volume) : null;
+    playSwitch(calls.current ? null : switchSound(chatSideSound(to), prefs));
     if (!(await onGo(to))) {
       moved = null;
       setShown(current);
@@ -256,35 +252,78 @@ export function ChatDock({
   );
 }
 
-/** Behind the messages: the side's glow and its faint logo. */
-export function SideBackdrop({ side }: { side: ChatSide }) {
+/**
+ * Behind the messages: the whole chat in the side's colours and its faint logo. `soft` = you picked a theme for this one
+ * chat, which stays, with a glow at the top. The faint logo waits while the big one plays.
+ */
+export function SideBackdrop({ side, soft }: { side: ChatSide; soft: boolean }) {
   const { reducedMotion } = useTheme();
   const [color] = sideColors(side);
+  // Another side of the chat opens as a new screen: its colours come in over those you just left.
+  const [from] = useState(() =>
+    lastBackdrop &&
+    lastBackdrop.side !== side &&
+    Date.now() - (lastBackdrop.left ?? Date.now()) < 1500
+      ? lastBackdrop.side
+      : null,
+  );
+  useEffect(() => {
+    const mine = { side, left: null as number | null };
+    lastBackdrop = mine;
+    return () => {
+      mine.left = Date.now();
+    };
+  }, [side]);
+  const p = useSharedValue(reducedMotion ? 1 : 0);
+  useEffect(() => {
+    p.value = withTiming(1, { duration: reducedMotion ? 0 : 450 });
+  }, [p, reducedMotion]);
+  const coming = useAnimatedStyle(() => ({ opacity: p.value }));
+  const going = useAnimatedStyle(() => ({ opacity: 1 - p.value }));
   return (
-    <Animated.View
-      pointerEvents="none"
-      entering={reducedMotion ? undefined : FadeIn.duration(450)}
-      style={StyleSheet.absoluteFill}
-    >
-      <LinearGradient
-        colors={[alpha(color, 0.2), alpha(color, 0)]}
-        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '55%' }}
-      />
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          { alignItems: 'center', justifyContent: 'center', opacity: 0.06 },
-        ]}
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {from ? (
+        <Animated.View style={[StyleSheet.absoluteFill, going]}>
+          <SideWash side={from} soft={soft} />
+        </Animated.View>
+      ) : null}
+      <Animated.View style={[StyleSheet.absoluteFill, coming]}>
+        <SideWash side={side} soft={soft} />
+      </Animated.View>
+      <HiddenInBurst
+        style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}
       >
-        {side === 'social' ? (
-          <Ionicons name="sparkles" size={170} color={color} />
-        ) : side === 'sc' ? (
-          <LogoMark size={200} tile={false} />
-        ) : (
-          <SampAppLogo app={side} size={180} entrance={false} float={false} decorative initial />
-        )}
-      </View>
-    </Animated.View>
+        <View style={{ opacity: 0.06 }}>
+          {side === 'social' ? (
+            <Ionicons name="sparkles" size={170} color={color} />
+          ) : side === 'sc' ? (
+            <LogoMark size={200} tile={false} />
+          ) : (
+            <SampAppLogo app={side} size={180} entrance={false} float={false} decorative initial />
+          )}
+        </View>
+      </HiddenInBurst>
+    </View>
+  );
+}
+
+/** The side on screen, or the one just left (`left` = when). */
+let lastBackdrop: { side: ChatSide; left: number | null } | null = null;
+
+function SideWash({ side, soft }: { side: ChatSide; soft: boolean }) {
+  const [color, second] = sideColors(side);
+  return (
+    <LinearGradient
+      colors={
+        soft
+          ? [alpha(color, 0.18), alpha(color, 0), alpha(color, 0)]
+          : [alpha(color, 0.24), alpha(color, 0.07), alpha(second, 0.2)]
+      }
+      locations={[0, 0.5, 1]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 0.35, y: 1 }}
+      style={StyleSheet.absoluteFill}
+    />
   );
 }
 
@@ -297,7 +336,14 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
   },
-  tab: { height: 38, paddingHorizontal: 5, justifyContent: 'center' },
+  // Clipped: while two tabs open and close, no name runs over the next logo.
+  tab: {
+    height: 38,
+    paddingHorizontal: 5,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderRadius: 14,
+  },
   fill: { borderRadius: 14, overflow: 'hidden' },
   separator: { width: 1, height: 22, marginHorizontal: 4 },
   unread: {
