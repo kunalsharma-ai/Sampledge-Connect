@@ -1,5 +1,5 @@
 import { toApiUrl } from '@/lib/config';
-import { guestSenderName } from '@sampledge/contracts';
+import { guestSenderName, PARTNER_PRODUCT_NAMES } from '@sampledge/contracts';
 import type { Conversation } from '@sampledge/contracts';
 import type { DirectoryEntry } from '@/lib/engine';
 import { getActive, personal, t } from '@sampledge/i18n';
@@ -20,6 +20,16 @@ export function conversationTitle(
     .filter((id) => id !== me)
     .map((id) => dir.get(id)?.displayName?.split(' ')[0] ?? t('Someone'));
   return names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
+}
+
+/**
+ * A chat's name with the Samp app it belongs to ("Meera Shah · SampForce"), for places that list or name chats one by
+ * one: the same person has a separate chat in each app (docs/app-chats.md).
+ */
+export function chatLabel(c: Conversation, me: string, dir: Map<string, DirectoryEntry>): string {
+  const title = conversationTitle(c, me, dir);
+  if (c.app) return `${title} · ${PARTNER_PRODUCT_NAMES[c.app]}`;
+  return c.kind === 'dm' && c.sharedApps?.length ? `${title} · SampConnect` : title;
 }
 
 /** Absolute URL of a profile photo path from the API (`/v1/avatars/...`), or null. */

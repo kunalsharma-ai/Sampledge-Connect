@@ -10,6 +10,7 @@ export const NotifyLevelSchema = z.enum(NOTIFY_LEVELS);
 export type NotifyLevel = z.infer<typeof NotifyLevelSchema>;
 export const SetNotifyLevelRequestSchema = z.object({ level: NotifyLevelSchema });
 import { ServerIdSchema } from './ids.js';
+import { PARTNER_PRODUCTS } from './partner.js';
 import { ChatBackgroundAdjustSchema, SharedChatThemeSchema } from './chat-themes.js';
 import { ConversationRoleSchema } from './permissions.js';
 import { GroupIconSchema, GroupInviteSchema, GroupSettingsSchema } from './groups.js';
@@ -79,6 +80,13 @@ export const ConversationSchema = z.object({
    * Work and Social mode). The app folds the two into one row with a Work/Social toggle.
    */
   socialOf: z.object({ conversationId: z.string() }).nullable().optional(),
+  /**
+   * Direct chats: the Samp app this chat belongs to (docs/app-chats.md). Each app has its own chat between two people,
+   * and shows only that one. Absent = SampConnect only.
+   */
+  app: z.enum(PARTNER_PRODUCTS).optional(),
+  /** Direct chats: the Samp apps both people use, which the chat's switch offers. Absent = none. */
+  sharedApps: z.array(z.enum(PARTNER_PRODUCTS)).optional(),
   /** Team chat of that room: the team number. Absent or null = everyone in the room. */
   gameTeam: z.number().int().nonnegative().nullable().optional(),
   /** Highest changeSequence assigned in this conversation. */
@@ -158,7 +166,12 @@ const ChannelName = z
   .regex(/^[\p{L}\p{N}][\p{L}\p{N} _.-]*$/u, 'use letters, numbers, spaces, - _ .');
 
 export const CreateConversationRequestSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('dm'), memberIds: z.array(ServerIdSchema).length(1) }),
+  z.object({
+    kind: z.literal('dm'),
+    memberIds: z.array(ServerIdSchema).length(1),
+    /** That app's own chat; null = the SampConnect-only one. Left out: the one used last (docs/app-chats.md). */
+    app: z.enum(PARTNER_PRODUCTS).nullable().optional(),
+  }),
   z.object({
     kind: z.literal('group'),
     /** Everyone besides you: one person is enough (WhatsApp-style). */

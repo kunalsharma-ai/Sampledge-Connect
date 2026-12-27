@@ -16,6 +16,7 @@ import {
   PEOPLE_PERMISSIONS,
   TENANT_PERMISSIONS,
   orgState,
+  type PartnerProduct,
   type SessionPolicy,
   type TenantPermission,
   type TenantRole,
@@ -261,6 +262,8 @@ export class SessionService {
     method?: string;
     /** A workplace session (DeviceDoc.context). */
     context?: 'workplace';
+    /** Opened inside this Samp app (DeviceDoc.viaApp). */
+    viaApp?: PartnerProduct;
   }) {
     const remember = params.remember !== false;
     // Platform safety: a banned or suspended person gets no new session (docs/safety.md).
@@ -293,6 +296,7 @@ export class SessionService {
       ...(remember ? {} : { remember: false }),
       ...(params.method ? { signInMethod: params.method } : {}),
       ...(params.context ? { context: params.context } : {}),
+      ...(params.viaApp ? { viaApp: params.viaApp } : {}),
       createdAt: now,
       lastSeenAt: now,
       revokedAt: null,
@@ -463,7 +467,7 @@ export class SessionService {
     const key = `sess:${claims.tid}:${claims.sid}`;
     let cached = await this.redis.get(key);
     // "<deviceId>", then "workplace" (a workplace session, DeviceDoc.context) and
-    // "app:mobile" / "app:desktop" (which app signed in) when they apply; "0" = ended.
+    // "via:<Samp app>" (DeviceDoc.viaApp), "app:mobile" / "app:desktop" (which app signed in) when they apply; "0" = ended.
     if (cached === null) {
       const s = await t.devices.findOne({ _id: claims.sid });
       const active = !!s && !s.revokedAt && s.userId === claims.sub;
@@ -471,6 +475,7 @@ export class SessionService {
         ? [
             s!.deviceId,
             ...(s!.context === 'workplace' ? ['workplace'] : []),
+            ...(s!.viaApp ? [`via:${s!.viaApp}`] : []),
             ...(appOf(s!.platform) ? [`app:${appOf(s!.platform)}`] : []),
           ].join(' ')
         : '0';
@@ -483,9 +488,11 @@ export class SessionService {
     if (member.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Account deactivated');
     await this.safety.assertActive(claims.tid, claims.sub);
     const app = marks.find((x) => x?.startsWith('app:'))?.slice(4) as TenantContext['app'];
+    const via = marks.find((x) => x?.startsWith('via:'))?.slice(4) as TenantContext['viaApp'];
     return {
       ...(await this.context(claims, member)),
       deviceId,
+      ...(via ? { viaApp: via } : {}),
       ...(marks.includes('workplace') ? { context: 'workplace' as const } : {}),
       ...(app ? { app } : {}),
     };

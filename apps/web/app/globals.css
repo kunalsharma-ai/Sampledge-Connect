@@ -2131,6 +2131,140 @@ img[data-broken] {
   );
 }
 
+/* The side a chat is on (docs/app-chats.md): SampConnect, a Samp app or Social. --sc-side / --sc-side-2 are its colours. */
+@property --sc-side {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0b7a5a;
+}
+@property --sc-side-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0a6249;
+}
+.sc-side {
+  transition:
+    --sc-side 0.4s ease,
+    --sc-side-2 0.4s ease;
+}
+.sc-side-fill {
+  background: linear-gradient(135deg, var(--sc-side), var(--sc-side-2));
+  box-shadow: 0 5px 18px -4px color-mix(in srgb, var(--sc-side) 55%, transparent);
+}
+.sc-dock-row {
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--sc-side) 9%, transparent)
+  );
+  scrollbar-width: none;
+}
+.sc-side-glow {
+  background: radial-gradient(
+    90% 50% at 50% 0,
+    color-mix(in srgb, var(--sc-side) 15%, transparent),
+    transparent
+  );
+}
+/* Your bubbles, the message box and Send take the side's colour; a theme you picked for this one chat keeps its bubbles. */
+.sc-side:not([data-own-theme]) .sc-bubble-own {
+  background-color: var(--sc-side);
+  background-image: linear-gradient(135deg, var(--sc-side), var(--sc-side-2));
+  color: #fff;
+}
+.sc-side [data-composer-box] {
+  border-color: var(--sc-side);
+}
+.sc-side [data-composer-send] {
+  background: linear-gradient(135deg, var(--sc-side), var(--sc-side-2));
+  color: #fff;
+}
+.sc-side-pill {
+  border-color: color-mix(in srgb, var(--sc-side) 60%, var(--sc-color-border));
+  transform: translateX(-50%);
+  animation: sc-side-pill 4.5s ease both;
+}
+@keyframes sc-side-pill {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.8);
+  }
+  6% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.04);
+  }
+  9%,
+  90% {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-8px);
+    visibility: hidden;
+  }
+}
+.sc-side-wave {
+  position: absolute;
+  left: 50%;
+  top: -20px;
+  width: 160vmax;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    transparent 48%,
+    color-mix(in srgb, var(--sc-side) 60%, transparent) 69%,
+    transparent 71%
+  );
+  animation: sc-side-wave 0.72s cubic-bezier(0.2, 0.6, 0.3, 1) both;
+}
+@keyframes sc-side-wave {
+  from {
+    transform: translate(-50%, -50%) scale(0.05);
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1.15);
+    opacity: 0;
+  }
+}
+/* Switching: the messages you leave slide away, the other side's rise in one after the other. */
+.sc-side[data-switch='out'] [role='log'] {
+  opacity: 0;
+  transform: translateX(-30px);
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+.sc-side[data-switch='in'] [role='log'] .sc-bubble {
+  animation: sc-side-rise 0.36s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.sc-side[data-switch='in'] [role='log'] > :nth-last-child(1 of :has(.sc-bubble)) .sc-bubble {
+  animation-delay: 0.16s;
+}
+.sc-side[data-switch='in'] [role='log'] > :nth-last-child(2 of :has(.sc-bubble)) .sc-bubble {
+  animation-delay: 0.11s;
+}
+.sc-side[data-switch='in'] [role='log'] > :nth-last-child(3 of :has(.sc-bubble)) .sc-bubble {
+  animation-delay: 0.06s;
+}
+@keyframes sc-side-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-side-wave,
+  .sc-side[data-switch] [role='log'],
+  .sc-side[data-switch] [role='log'] .sc-bubble {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}
+
 /* A call screen is up: toasts and message pop-ups move up, clear of its hang-up button. */
 html[data-call-screen] [data-toasts],
 html[data-call-screen] [data-testid='missed-call'],

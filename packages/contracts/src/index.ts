@@ -109,6 +109,7 @@ export * from './celebrations.js';
 export * from './chat-spaces.js';
 export * from './same-person.js';
 export * from './social-side.js';
+export * from './app-chats.js';
 export * from './links.js';
 export * from './message-lifecycle.js';
 export * from './delete-controls.js';

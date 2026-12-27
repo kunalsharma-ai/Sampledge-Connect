@@ -69,11 +69,12 @@ const activity = (externalUserId: string, preview = false) =>
     `/v1/partner/orgs/${ORG}/people/${externalUserId}/workplace-activity${preview ? '?preview=1' : ''}`,
   );
 
-const dm = async (from: Session, toUserId: string) =>
+/** Their chat in SampCrew, or the SampConnect-only one with `app: null` (docs/app-chats.md). */
+const dm = async (from: Session, toUserId: string, app: 'sampcrew' | null = 'sampcrew') =>
   (
     await api<Conversation>(h, 'POST', '/v1/conversations', {
       token: from.accessToken,
-      body: { kind: 'dm', memberIds: [toUserId] },
+      body: { kind: 'dm', memberIds: [toUserId], app },
     })
   ).body;
 const send = async (from: Session, conversationId: string, text: string) =>
@@ -195,8 +196,11 @@ describe('workplace activity (what SampCrew may show)', () => {
     const fromColleague = await dm(sessions['crew-colleague']!, kunal);
     await send(sessions['crew-colleague']!, fromColleague.conversationId, 'Lunch at 1?');
     await send(sessions['crew-colleague']!, fromColleague.conversationId, 'Or 2?');
-    const fromUnlinked = await dm(unlinked, kunal);
+    const fromUnlinked = await dm(unlinked, kunal, null);
     await send(unlinked, fromUnlinked.conversationId, 'Not a SampCrew colleague');
+    // Written in SampConnect only: SampCrew's page never shows or counts it.
+    const priv = await dm(sessions['crew-colleague']!, kunal, null);
+    await send(sessions['crew-colleague']!, priv.conversationId, 'Only in SampConnect');
 
     const a = await activity('crew-kunal');
     expect(a.status).toBe(200);
@@ -207,6 +211,7 @@ describe('workplace activity (what SampCrew may show)', () => {
     ]);
     expect(a.body.chats.every((c) => c.last.preview === null)).toBe(true);
     expect(JSON.stringify(a.body)).not.toContain('Not a SampCrew colleague');
+    expect(a.body.chats.map((c) => c.conversationId)).not.toContain(priv.conversationId);
 
     const withPreview = await activity('crew-kunal', true);
     expect(

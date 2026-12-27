@@ -33,6 +33,7 @@ import {
   knowledgeRoom,
   tenantRoom,
   userRoom,
+  viaRoom,
   moderatorsRoom,
   platformRoom,
 } from './rooms.js';
@@ -155,6 +156,7 @@ export class RealtimeGateway
         ? [userRoom(ctx.tenantId, ctx.userId)]
         : [userRoom(ctx.tenantId, ctx.userId), tenantRoom(ctx.tenantId)],
     );
+    if (ctx.viaApp) await socket.join(viaRoom(ctx.tenantId, ctx.viaApp));
     if (!isNetwork) {
       const role = await this.platformAdmins.roleOf(ctx).catch(() => null);
       if (role) await socket.join(platformRoom());
@@ -165,8 +167,13 @@ export class RealtimeGateway
       .for(ctx.tenantId)
       .conversation_members.find({ userId: ctx.userId }, { projection: { conversationId: 1 } })
       .toArray();
-    if (mine.length)
-      await socket.join(mine.map((m) => conversationRoom(ctx.tenantId, m.conversationId)));
+    // Inside a Samp app: only the chats it shows (docs/app-chats.md).
+    const shown = ctx.viaApp
+      ? new Set((await this.conversations.listReadable(ctx)).map((c) => c.conversationId))
+      : null;
+    const rooms = shown ? mine.filter((m) => shown.has(m.conversationId)) : mine;
+    if (rooms.length)
+      await socket.join(rooms.map((m) => conversationRoom(ctx.tenantId, m.conversationId)));
     await this.presence.deviceConnected(ctx, socket.id);
     // Every room is joined: the client may start catching up now (nothing sent from here on
     // can slip between its sync and its rooms).

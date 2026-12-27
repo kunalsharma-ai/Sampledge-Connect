@@ -37,6 +37,7 @@ import { ConversationsService } from '../conversations/conversations.service.js'
 import { MONGO_DB } from '../database/database.module.js';
 import { possibleCompanies } from './company-match.js';
 import { mergeFeatures, partnerLinks, partnerProducts } from './partner-links.js';
+import { AppLinksService } from '../conversations/app-links.service.js';
 import { WorkplaceService } from './workplace.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { ARGON2_OPTIONS, AuthService } from '../auth/auth.service.js';
@@ -185,6 +186,7 @@ export class PartnerService {
     private readonly conversations: ConversationsService,
     private readonly apps: ApplicationsService,
     private readonly planExpiry: PlanExpiryService,
+    private readonly appLinks: AppLinksService,
   ) {}
 
   private get partners() {
@@ -360,7 +362,7 @@ export class PartnerService {
     let modules: string[] = await partnerProducts(this.raw, ctx.tenantId);
     if (!modules.length || !(await linkedBy(modules))) {
       const own = (await linkedBy(['sampforce', 'sampcrew'])) ?? (await linkedBy(['sampbidx']));
-      if (!own) return { linked: false, userIds: [], apps: {} };
+      if (!own) return { linked: false, userIds: [], apps: {}, via: ctx.viaApp ?? null };
       modules = [own.module];
     }
     const links = await col
@@ -387,7 +389,7 @@ export class PartnerService {
           if (!list.includes(product)) list.push(product);
         }
     ids.delete(ctx.userId);
-    return { linked: true, userIds: [...ids].sort(), apps };
+    return { linked: true, userIds: [...ids].sort(), apps, via: ctx.viaApp ?? null };
   }
 
   // ─── Partner API ──────────────────────────────────────────────────────────
@@ -638,8 +640,10 @@ export class PartnerService {
     wanted: 'active' | 'suspended',
   ) {
     const was = link.status ?? (current === 'suspended' ? 'suspended' : 'active');
-    if (link.status !== wanted)
+    if (link.status !== wanted) {
       await this.orgs.updateOne({ _id: link._id }, { $set: { status: wanted } });
+      this.appLinks.forget(tenantId);
+    }
     const links = await partnerLinks(this.raw, tenantId);
     const status = links.some((l) =>
       l._id === link._id ? wanted === 'active' : l.status !== 'suspended',
@@ -761,8 +765,12 @@ export class PartnerService {
       role: me.role,
       workspaceId: me.workspaceId,
     } as TenantContext;
+    // The app's own chat with that person (docs/app-chats.md); modules that are no partner app have none.
+    const app = (await this.appLinks.sharedNow(tenantId, userId, link.userId)).find(
+      (a) => a === product,
+    );
     try {
-      return (await this.conversations.create(ctx, { kind: 'dm', memberIds: [link.userId] }))
+      return (await this.conversations.create(ctx, { kind: 'dm', memberIds: [link.userId], app }))
         .conversationId;
     } catch (e) {
       if (e instanceof AppError) return null;
@@ -797,7 +805,7 @@ export class PartnerService {
         workspaceId: me.workspaceId,
       } as TenantContext;
       try {
-        await this.conversations.create(ctx, { kind: 'dm', memberIds: [other] });
+        await this.conversations.create(ctx, { kind: 'dm', memberIds: [other], app: product });
       } catch (e) {
         // A deactivated person, or a rule that refuses: that chat is skipped, the rest are made.
         if (!(e instanceof AppError)) throw e;
@@ -857,6 +865,7 @@ export class PartnerService {
         });
       }
     }
+    this.appLinks.forget(tenantId);
     if (changed.length) {
       void this.billing.syncSeats(tenantId);
       for (const userId of changed)

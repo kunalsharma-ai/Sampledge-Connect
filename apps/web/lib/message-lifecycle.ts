@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import type {
+  AppChatSide,
   ChatMode,
   Conversation,
   DeleteScope,
@@ -144,7 +145,8 @@ export function useDeleteMessages() {
 
 export const LIFECYCLE_EVENT = 'sc:message-lifecycle';
 export interface LifecycleSide {
-  mode: ChatMode;
+  /** What it is called in the dialog: work, social, or one app's chat (docs/app-chats.md). */
+  mode: ChatMode | AppChatSide;
   clear: () => Promise<unknown>;
   remove: () => Promise<unknown>;
   /** Set when it is a chat of the account on screen (Undo is offered). */

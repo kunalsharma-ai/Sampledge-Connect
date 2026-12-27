@@ -80,7 +80,7 @@ export function useEmbedCircle(): readonly string[] | null {
           token: await getAccessToken(),
         });
         if (stop) return;
-        setCompanyApps(c.apps, userId);
+        setCompanyApps(c.apps, userId, c.via ?? null);
         if (!inside) return;
         setEmbedCircle(c.userIds);
         setIds(c.userIds);

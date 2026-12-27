@@ -74,6 +74,7 @@ import { ContactsService } from './contacts/contacts.service.js';
 import { AppearanceController } from './directory/appearance.controller.js';
 import { LanguageController } from './directory/language.controller.js';
 import { ShortcutsController } from './directory/shortcuts.controller.js';
+import { AppLinksService } from './conversations/app-links.service.js';
 import { ConversationsService } from './conversations/conversations.service.js';
 import { ConversationDeleteService } from './conversations/conversation-delete.service.js';
 import {
@@ -706,6 +707,7 @@ export class AppModule {
         ApplicationsService,
         OidcService,
         IntegrationHubService,
+        AppLinksService,
         ConversationsService,
         ConversationDeleteService,
         MessagesService,

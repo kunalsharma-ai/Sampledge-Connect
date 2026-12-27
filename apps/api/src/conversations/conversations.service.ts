@@ -16,10 +16,12 @@ import {
   MAX_CHAT_SECTIONS,
   MAX_PINNED_CHATS,
   UpdateConversationRequestSchema,
+  PARTNER_PRODUCT_NAMES,
   PERSONAL_SPACE_NAME,
   isValidChannelName,
   conversationCan,
   groupAllows,
+  hiddenInApp,
   isGroupAdmin,
   tenantCan,
   type GroupAction,
@@ -27,16 +29,18 @@ import {
   type ConversationAccess,
   type ConversationPermission,
   type ConversationRole,
+  type PartnerProduct,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { ConversationDoc, ConversationMemberDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
-import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { RealtimePublisher, appsHiding } from '../realtime/realtime.publisher.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SafetyService } from '../safety/safety.service.js';
 import { NetworkRules } from '../network/network-rules.js';
+import { AppLinksService } from './app-links.service.js';
 
 export interface LoadedConversation {
   conversation: ConversationDoc;
@@ -53,6 +57,7 @@ export class ConversationsService {
     private readonly networkRules: NetworkRules,
     private readonly notifications: NotificationsService,
     private readonly safety: SafetyService,
+    private readonly appLinks: AppLinksService,
   ) {}
 
   /** Tell people they were added to a group or channel (never blocks the change itself). */
@@ -85,6 +90,8 @@ export class ConversationsService {
     ]);
     // Deleted for everyone (docs/delete-controls.md): gone until restored.
     if (!conversation || conversation.deletedAt) throw notFound('Conversation');
+    // Opened inside a Samp app: another app's chats, and SampConnect-only ones, don't exist there.
+    if (await this.hiddenHere(ctx, conversation)) throw notFound('Conversation');
     const access: ConversationAccess = {
       conversationRole: membership?.role ?? null,
       tenantRole: ctx.role,
@@ -109,11 +116,35 @@ export class ConversationsService {
     }
     if (permission === 'message.send' && membership?.readOnly)
       throw forbidden('Guests can read this project but not post in it');
+    if (permission === 'message.send' && conversation.app)
+      await this.assertStillInApp(ctx, conversation, conversation.app);
     if (permission === 'message.send')
       await this.networkRules.assertCanSend(ctx, conversation, () =>
         this.memberIds(ctx.tenantId, conversationId),
       );
     return { conversation, membership, access };
+  }
+
+  /** Whether a session opened inside a Samp app leaves this chat out (docs/app-chats.md). */
+  async hiddenHere(
+    ctx: Pick<TenantContext, 'tenantId' | 'viaApp'>,
+    c: Pick<ConversationDoc, '_id' | 'kind' | 'app' | 'dmKey'>,
+  ): Promise<boolean> {
+    if (!ctx.viaApp || c.kind !== 'dm') return false;
+    const sharedApps = c.app
+      ? []
+      : await this.appLinks.shared(ctx.tenantId, (c.dmKey ?? '').split(':').slice(0, 2));
+    return hiddenInApp(ctx.viaApp, { kind: c.kind, app: c.app, sharedApps });
+  }
+
+  /** A message for an app only goes to someone who is in that app now. */
+  private async assertStillInApp(ctx: TenantContext, c: ConversationDoc, app: PartnerProduct) {
+    const [a, b] = (c.dmKey ?? '').split(':');
+    if (a && b && (await this.appLinks.sharedNow(ctx.tenantId, a, b)).includes(app)) return;
+    const name = PARTNER_PRODUCT_NAMES[app];
+    throw forbidden(
+      `One of you no longer uses ${name}, so this ${name} chat is read-only. Use another app or SampConnect to write.`,
+    );
   }
 
   /**
@@ -214,6 +245,7 @@ export class ConversationsService {
   ): Promise<Conversation> {
     const ids = memberIds ?? (await this.memberIds(ctx.tenantId, c._id));
     const grouped = c.kind !== 'dm' && c.kind !== 'personal';
+    const sharedApps = c.kind === 'dm' ? await this.appLinks.shared(ctx.tenantId, ids) : [];
     const adminIds = grouped ? (adminIdsIn ?? (await this.adminIds(ctx.tenantId, c._id))) : [];
     const mine =
       me === undefined
@@ -249,6 +281,8 @@ export class ConversationsService {
       ...(c.disappearingSeconds ? { disappearingSeconds: c.disappearingSeconds } : {}),
       ...(c.gameId ? { gameId: c.gameId } : {}),
       ...(c.gameRoomId ? { gameRoomId: c.gameRoomId, gameTeam: c.gameTeam ?? null } : {}),
+      ...(c.app ? { app: c.app } : {}),
+      ...(sharedApps.length ? { sharedApps } : {}),
       ...(c.socialOf ? { socialOf: { conversationId: c.socialOf.conversationId } } : {}),
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),
@@ -346,7 +380,7 @@ export class ConversationsService {
         );
       }
     }
-    return Promise.all(
+    const list = await Promise.all(
       convs.map((c) =>
         this.toDto(
           ctx,
@@ -357,6 +391,8 @@ export class ConversationsService {
         ),
       ),
     );
+    const via = ctx.viaApp;
+    return via ? list.filter((c) => !hiddenInApp(via, c)) : list;
   }
 
   async create(ctx: TenantContext, input: unknown): Promise<Conversation> {
@@ -413,7 +449,9 @@ export class ConversationsService {
       if (others.length !== 1)
         throw new AppError('VALIDATION_FAILED', 'A direct message needs exactly one other person');
       await this.networkRules.assertCanDm(ctx, others[0]!);
-      const dmKey = [ctx.userId, others[0]!].sort().join(':');
+      const pair = [ctx.userId, others[0]!].sort().join(':');
+      const app = await this.appFor(ctx, others[0]!, pair, req.app);
+      const dmKey = app ? `${pair}:${app}` : pair;
       const existing = await t.conversations.findOne({ dmKey });
       if (existing) return this.toDto(ctx, existing);
       try {
@@ -423,6 +461,7 @@ export class ConversationsService {
           name: null,
           topic: null,
           dmKey,
+          ...(app ? { app } : {}),
           createdBy: ctx.userId,
           createdAt: now,
           archivedAt: null,
@@ -486,6 +525,47 @@ export class ConversationsService {
     });
     if (!opts.quiet) this.tellAdded(ctx, c, others);
     return this.announce(ctx, c, members);
+  }
+
+  /**
+   * Which of the chats between two people to open (docs/app-chats.md). An app was picked: both must be in it. Inside an
+   * app: its own chat. Nothing picked: the chat they used last, else the SampConnect-only one.
+   */
+  private async appFor(
+    ctx: TenantContext,
+    otherId: string,
+    pair: string,
+    picked: PartnerProduct | null | undefined,
+  ): Promise<PartnerProduct | null> {
+    const via = ctx.viaApp;
+    if (picked === null && !via) return null;
+    const shared = await this.appLinks.sharedNow(ctx.tenantId, ctx.userId, otherId);
+    const refuse = (app: PartnerProduct) =>
+      forbidden(
+        `This person isn't in ${PARTNER_PRODUCT_NAMES[app]} with you. Message them from SampConnect.`,
+      );
+    if (via) {
+      if (picked && picked !== via) throw refuse(picked);
+      if (shared.includes(via)) return via;
+      // Colleagues who share no app at all keep their one chat, which shows in every app.
+      if (shared.length || picked) throw refuse(via);
+      return null;
+    }
+    const t = this.db.for(ctx.tenantId);
+    if (picked) {
+      if (shared.includes(picked)) return picked;
+      // Someone left the app: the chat they had there still opens to read.
+      if (await t.conversations.findOne({ dmKey: `${pair}:${picked}` })) return picked;
+      throw refuse(picked);
+    }
+    if (!shared.length) return null;
+    const [last] = await t.conversations
+      .find(
+        { dmKey: { $in: [pair, ...shared.map((a) => `${pair}:${a}`)] } },
+        { sort: { lastMessageAt: -1, createdAt: -1 }, limit: 1, projection: { app: 1 } },
+      )
+      .toArray();
+    return last?.app ?? null;
   }
 
   /**
@@ -570,10 +650,15 @@ export class ConversationsService {
 
   /** Joins members' sockets to the conversation and sends each of them the conversation. */
   async announce(ctx: TenantContext, c: ConversationDoc, members: string[]) {
+    const hiddenVias = appsHiding({
+      kind: c.kind,
+      app: c.app,
+      sharedApps: c.kind === 'dm' ? await this.appLinks.shared(ctx.tenantId, members) : [],
+    });
     const adminIds =
       c.kind === 'dm' || c.kind === 'personal' ? [] : await this.adminIds(ctx.tenantId, c._id);
     for (const userId of members) {
-      this.realtime.joinConversation(ctx.tenantId, userId, c._id);
+      this.realtime.joinConversation(ctx.tenantId, userId, c._id, hiddenVias);
       const membership = await this.db
         .for(ctx.tenantId)
         .conversation_members.findOne({ conversationId: c._id, userId });

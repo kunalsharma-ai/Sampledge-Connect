@@ -33,7 +33,7 @@ import { toApiUrl } from '@/lib/config';
 import { formatBytes } from '@/lib/uploads';
 import { PersonalSpaceIcon } from '../workspace/chat-spaces';
 import { fileStyle } from '../workspace/draft-tray';
-import { avatarOf, conversationTitle, formatDay, nameOf } from '../workspace/helpers';
+import { avatarOf, chatLabel, formatDay, nameOf } from '../workspace/helpers';
 
 /** Vault files dragged inside the section, onto a folder. */
 export const VAULT_DRAG = 'application/x-sampconnect-vault';
@@ -587,7 +587,7 @@ export function ShareDialog({
         !c.myReadOnly &&
         (c.postingPolicy !== 'moderators' || c.myRole === 'owner' || c.myRole === 'moderator'),
     )
-    .map((c) => ({ c, title: conversationTitle(c, me, directory) }))
+    .map((c) => ({ c, title: chatLabel(c, me, directory) }))
     .filter(({ title }) => title.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => (b.c.lastMessageAt ?? '').localeCompare(a.c.lastMessageAt ?? ''));
   return (

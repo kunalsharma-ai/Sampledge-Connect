@@ -479,4 +479,6 @@ export interface PartnerCircle {
   userIds: string[];
   /** Which Samp apps each person uses, you included. Empty while the company uses only one. */
   apps: Record<string, PartnerProduct[]>;
+  /** This session was opened inside a Samp app: only that app's chats are in it (docs/app-chats.md). */
+  via: PartnerProduct | null;
 }

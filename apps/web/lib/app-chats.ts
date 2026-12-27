@@ -1,0 +1,119 @@
+'use client';
+import * as React from 'react';
+import {
+  CHAT_SIDE_COLORS,
+  PARTNER_PRODUCT_NAMES,
+  appChatSide,
+  appChatSides,
+  type AppChatSide,
+  type ChatSide,
+  type Conversation,
+  type PartnerProduct,
+} from '@sampledge/contracts';
+import { useAccountEntry } from './accounts';
+import { useViaApp } from './company-apps';
+import { embedded } from './embed';
+import type { ChatSides } from './social-side';
+
+/**
+ * The app switch of a direct chat (docs/app-chats.md): one person, a separate chat in SampConnect, in each Samp app you
+ * both use, and on the Social side.
+ */
+export interface DockTab {
+  id: ChatSide;
+  /** The chat of that side; null until it is first opened. */
+  conversation: Conversation | null;
+  unread: number;
+}
+export interface AppDock {
+  /** Stays the same while you switch between the sides. */
+  personKey: string;
+  current: ChatSide;
+  tabs: DockTab[];
+  /** The apps you both use now. */
+  shared: readonly PartnerProduct[];
+  /** The colleague's work user id. */
+  peer: string;
+}
+
+export const sideName = (side: ChatSide): string =>
+  side === 'sc' ? 'SampConnect' : side === 'social' ? 'Social' : PARTNER_PRODUCT_NAMES[side];
+
+/** "Meera Shah · SampForce": who, and which app's chat it is. */
+export const withApp = (name: string, app: PartnerProduct | null | undefined): string =>
+  app ? `${name} · ${PARTNER_PRODUCT_NAMES[app]}` : name;
+
+/** The two colours of a side as CSS variables (`.sc-side` in globals.css reads them). */
+export const sideVars = (side: ChatSide): React.CSSProperties =>
+  ({
+    '--sc-side': CHAT_SIDE_COLORS[side][0],
+    '--sc-side-2': CHAT_SIDE_COLORS[side][1],
+  }) as React.CSSProperties;
+
+export function useAppDock(
+  active: Conversation | null | undefined,
+  sides: ChatSides | null,
+  space: 'work' | 'network',
+  me: string,
+  conversations: Conversation[] | undefined,
+  unread: Map<string, number>,
+): AppDock | null {
+  const work = useAccountEntry(space === 'network' ? 'work' : null);
+  const via = useViaApp();
+  return React.useMemo(() => {
+    // Opened inside an app, SampConnect shows that app's chats only: there is nothing to switch.
+    if (!active || active.kind !== 'dm' || via || embedded()) return null;
+    const peer =
+      space === 'work' ? active.memberIds.find((id) => id !== me) : (sides?.workUserId ?? null);
+    if (!peer) return null;
+    const chats = ((space === 'work' ? conversations : work?.conversations) ?? []).filter(
+      (c) => c.kind === 'dm' && c.memberIds.includes(peer) && !c.archivedAt,
+    );
+    const counts = space === 'work' ? unread : (work?.unread ?? new Map<string, number>());
+    const shared = chats.find((c) => c.sharedApps?.length)?.sharedApps ?? [];
+    const apps = appChatSides(
+      shared,
+      chats.map((c) => c.app),
+    );
+    if (apps.length < 2) return null;
+    const tabs: DockTab[] = apps.map((id) => {
+      const c = chats.find((x) => appChatSide(x) === id) ?? null;
+      return {
+        id,
+        conversation: c,
+        unread: c ? (counts.get(c.conversationId) ?? 0) : 0,
+      };
+    });
+    if (sides?.canSwitch)
+      tabs.push({ id: 'social', conversation: sides.social, unread: sides.unread.social });
+    const current: ChatSide = space === 'network' ? 'social' : appChatSide(active);
+    for (const t of tabs) if (t.id === current) t.unread = 0;
+    return { personKey: `person:${peer}`, current, tabs, shared, peer };
+  }, [active, sides, space, me, conversations, unread, work, via]);
+}
+
+/** The side each person's chat was last left on, on this device. */
+const SIDE_KEY = 'sampconnect.chatSides';
+function readSides(): Record<string, string> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(SIDE_KEY) ?? '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+export const lastSideOf = (peer: string): AppChatSide | null => {
+  const v = readSides()[peer];
+  return v && Object.hasOwn(CHAT_SIDE_COLORS, v) && v !== 'social' ? (v as AppChatSide) : null;
+};
+export function rememberSide(peer: string, side: AppChatSide) {
+  const { [peer]: _old, ...rest } = readSides();
+  try {
+    localStorage.setItem(
+      SIDE_KEY,
+      JSON.stringify(Object.fromEntries([[peer, side], ...Object.entries(rest).slice(0, 199)])),
+    );
+  } catch {
+    /* storage blocked: rows open on their newest chat */
+  }
+}

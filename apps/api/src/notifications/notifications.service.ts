@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { MongoBulkWriteError, MongoServerError } from 'mongodb';
 import {
+  PARTNER_PRODUCT_NAMES,
+  hiddenInApp,
   stripFormatting,
   ArchiveNotificationsRequestSchema,
   ListNotificationsQuerySchema,
@@ -39,6 +41,7 @@ import {
   shapePreview,
   reactionLabel,
 } from '@sampledge/contracts';
+import { AppLinksService } from '../conversations/app-links.service.js';
 import type { Redis } from 'ioredis';
 import { REDIS } from '../redis/redis.module.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -57,6 +60,10 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+
+/** "Manish Arora · SampForce": a chat that belongs to a Samp app says so (docs/app-chats.md). */
+const inApp = (name: string, c: Pick<ConversationDoc, 'app'>) =>
+  c.app ? `${name} · ${PARTNER_PRODUCT_NAMES[c.app]}` : name;
 
 export const toNotification = (n: NotificationDoc): Notification => ({
   notificationId: n._id,
@@ -160,6 +167,7 @@ export class NotificationsService {
     private readonly network: NetworkTenant,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly entitlements: EntitlementsService,
+    private readonly appLinks: AppLinksService,
   ) {}
 
   /**
@@ -332,7 +340,7 @@ export class NotificationsService {
     const senderName = sender?.displayName ?? 'Someone';
     const title =
       conversation.kind === 'dm'
-        ? senderName
+        ? inApp(senderName, conversation)
         : `${senderName} in ${conversation.kind === 'group' ? (conversation.name ?? 'a group') : `#${conversation.name ?? 'channel'}`}`;
     const byUser = new Map(created.map((n) => [n.userId, n]));
     const unread = new Map<string, number>();
@@ -1902,7 +1910,7 @@ export class NotificationsService {
       ),
       t.conversations.findOne(
         { _id: message.conversationId },
-        { projection: { kind: 1, name: 1 } },
+        { projection: { kind: 1, name: 1, app: 1 } },
       ),
       t.users.findOne({ _id: reactorId }, { projection: { displayName: 1 } }),
     ]);
@@ -1910,7 +1918,7 @@ export class NotificationsService {
     const who = reactor?.displayName ?? 'Someone';
     const where =
       conversation.kind === 'dm'
-        ? ''
+        ? inApp('', conversation)
         : ` in ${conversation.kind === 'group' ? (conversation.name ?? 'a group') : `#${conversation.name ?? 'channel'}`}`;
     const preview = previewOf(message);
     // Avatar reactions read as their emoji and name: "Reacted 👍 Thumbs up to your message".
@@ -1947,7 +1955,26 @@ export class NotificationsService {
         { projection: { conversationId: 1 } },
       )
       .toArray();
-    return new Set(rows.map((r) => r.conversationId));
+    const mine = rows.map((r) => r.conversationId);
+    const via = ctx.viaApp;
+    if (!via || !mine.length) return new Set(mine);
+    // Inside a Samp app, another app's chats notify nobody (docs/app-chats.md).
+    const dms = await this.db
+      .for(ctx.tenantId)
+      .conversations.find(
+        { _id: { $in: mine }, kind: 'dm' },
+        { projection: { app: 1, dmKey: 1, kind: 1 } },
+      )
+      .toArray();
+    const hidden = new Set<string>();
+    for (const c of dms) {
+      const sharedApps = await this.appLinks.shared(
+        ctx.tenantId,
+        (c.dmKey ?? '').split(':').slice(0, 2),
+      );
+      if (hiddenInApp(via, { kind: 'dm', app: c.app, sharedApps })) hidden.add(c._id);
+    }
+    return new Set(mine.filter((id) => !hidden.has(id)));
   }
 
   private async unreadCount(ctx: TenantContext): Promise<number> {

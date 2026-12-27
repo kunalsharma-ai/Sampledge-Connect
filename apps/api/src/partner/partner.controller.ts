@@ -24,8 +24,10 @@ import {
   CreateLaunchRequestSchema,
   LaunchExchangeRequestSchema,
   PARTNER_PRODUCT_NAMES,
+  PARTNER_PRODUCTS,
   type LaunchTicket,
   type PartnerMe,
+  type PartnerProduct,
   type WorkplaceActivity,
   type Session,
 } from '@sampledge/contracts';
@@ -35,6 +37,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { AuthService } from '../auth/auth.service.js';
 import { meta } from '../auth/auth.controller.js';
+import { ConversationsService } from '../conversations/conversations.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { WorkplaceService } from './workplace.service.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -281,6 +284,8 @@ interface PendingLaunch {
   module: string;
   /** A workplace session (docs/sampcrew-partner.md → Workplace mode). */
   context?: 'workplace';
+  /** Shown inside this Samp app (docs/app-chats.md). */
+  viaApp?: PartnerProduct;
 }
 
 /**
@@ -301,6 +306,7 @@ export class LaunchController {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly workplace: WorkplaceService,
     private readonly partners: PartnerService,
+    private readonly conversations: ConversationsService,
   ) {}
 
   @Post('v1/integration/launch')
@@ -350,6 +356,16 @@ export class LaunchController {
         .conversation_members.findOne({ conversationId: req.conversationId, userId: user._id });
       if (!member) throw notFound('Conversation');
     }
+    const viaApp =
+      req.view === 'embed' || mode !== 'full'
+        ? PARTNER_PRODUCTS.find((x) => x === p.module)
+        : undefined;
+    // The app can't open a chat that belongs to another app (docs/app-chats.md).
+    if (req.conversationId && viaApp) {
+      const c = await this.db.for(p.tenantId).conversations.findOne({ _id: req.conversationId });
+      if (!c || (await this.conversations.hiddenHere({ tenantId: p.tenantId, viaApp }, c)))
+        throw notFound('Conversation');
+    }
     const code = randomBytes(32).toString('base64url');
     const pending: PendingLaunch = {
       tenantId: p.tenantId,
@@ -361,6 +377,7 @@ export class LaunchController {
       ...(mode === 'workplace' || mode === 'communication'
         ? { context: 'workplace' as const }
         : {}),
+      ...(viaApp ? { viaApp } : {}),
     };
     await this.redis.set(`launch:x:${code}`, JSON.stringify(pending), 'EX', LAUNCH_TTL_S);
     const web = (this.cfg.PUBLIC_WEB_URL ?? '').replace(/\/+$/, '');
@@ -399,7 +416,10 @@ export class LaunchController {
       { deviceId: x.device.deviceId, name: p.deviceName, platform: x.device.platform },
       meta(req),
       'launch',
-      p.context ? { context: p.context } : {},
+      {
+        ...(p.context ? { context: p.context } : {}),
+        ...(p.viaApp ? { viaApp: p.viaApp } : {}),
+      },
     );
     await this.audit.record({
       tenantId: p.tenantId,

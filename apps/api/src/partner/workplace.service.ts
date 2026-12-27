@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import {
+  PARTNER_PRODUCTS,
   WORKPLACE_FEATURE_KEYS,
   type PartnerWorkplaceFeatures,
   type WorkplaceActivity,
@@ -10,6 +11,7 @@ import {
   type WorkplaceSender,
 } from '@sampledge/contracts';
 import { mergeFeatures, partnerLinks } from './partner-links.js';
+import { ConversationsService } from '../conversations/conversations.service.js';
 import { MONGO_DB } from '../database/database.module.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
@@ -42,6 +44,7 @@ export class WorkplaceService {
     @Inject(MONGO_DB) private readonly raw: Db,
     private readonly db: TenantDb,
     private readonly entitlements: EntitlementsService,
+    private readonly conversations: ConversationsService,
   ) {}
 
   private get links() {
@@ -189,8 +192,14 @@ export class WorkplaceService {
         lastMessageAt: { $gte: new Date(now.getTime() - CHAT_WINDOW_MS) },
       } as never)
       .toArray();
+    // Another app's chats (and SampConnect-only ones) are not this app's to announce (docs/app-chats.md).
+    const viaApp = PARTNER_PRODUCTS.find((x) => x === module);
+    const hidden = await Promise.all(
+      convs.map((c) => this.conversations.hiddenHere({ tenantId, viaApp }, c)),
+    );
     const workChats = convs.filter(
-      (c) => !c.deletedAt && !c.communityId && !c.gameId && !c.gameRoomId && !c.socialOf,
+      (c, i) =>
+        !hidden[i] && !c.deletedAt && !c.communityId && !c.gameId && !c.gameRoomId && !c.socialOf,
     );
     const receipts = await t.message_receipts
       .find({ userId, conversationId: { $in: workChats.map((c) => c._id) } })
@@ -272,7 +281,10 @@ export class WorkplaceService {
     for (const call of live) {
       const p = call.participants.find((x) => x.userId === userId);
       if (!p || (p.ringUntil && p.ringUntil < now)) continue;
-      const conv = convs.find((c) => c._id === call.conversationId);
+      const conv =
+        convs.find((c) => c._id === call.conversationId) ??
+        (await t.conversations.findOne({ _id: call.conversationId }));
+      if (conv && (await this.conversations.hiddenHere({ tenantId, viaApp }, conv))) continue;
       calls.push({
         callId: call._id,
         conversationId: call.conversationId,
