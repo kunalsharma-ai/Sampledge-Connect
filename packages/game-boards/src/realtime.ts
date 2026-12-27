@@ -228,12 +228,15 @@ export function realtimeBoard<S extends GameRun>(
         finger = 0;
       });
   }
-  if (paint.press)
+  if (paint.press) {
+    // The whole picture is there to be touched: its buttons move up beside the score.
+    el.classList.add('gb-top');
     stage.el.addEventListener('pointerdown', (e) => {
       if (e.target instanceof HTMLButtonElement || o.locked() || !live || live.over) return;
       const a = paint.press!(stage.at(e), live);
       if (a) o.act(a);
     });
+  }
   if (paint.swipe) {
     let from: { x: number; y: number } | null = null;
     stage.el.addEventListener('pointerdown', (e) => (from = stage.at(e)));

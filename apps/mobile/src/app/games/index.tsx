@@ -7,6 +7,7 @@ import {
   HUB_GAME_BY_ID,
   filterHubGames,
   genresIn,
+  mixGames,
   type GameGenre,
   hubGameTitle,
   type HubCategory,
@@ -567,13 +568,19 @@ function PlayTab({
           {row('🆕 Recently added', newest, undefined, (g) => card(g, { badge: 'New' }))}
           {row(
             '🧊 Play in 3D',
-            visible.filter((g) => GAMES_WITH_3D.includes(g.id)),
+            mixGames(
+              visible.filter((g) => GAMES_WITH_3D.includes(g.id)),
+              '3d',
+            ),
             'Or in 2D',
           )}
-          {row('👥 Play with others', visible.filter(isMulti))}
+          {row('👥 Play with others', mixGames(visible.filter(isMulti), 'others'))}
           {row(
             '⚡ Quick games',
-            visible.filter((g) => minutesOf(g) <= 3),
+            mixGames(
+              visible.filter((g) => minutesOf(g) <= 3),
+              'quick',
+            ),
             '3 min or less',
           )}
           {row(

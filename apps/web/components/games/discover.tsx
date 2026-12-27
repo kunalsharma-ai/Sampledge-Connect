@@ -26,6 +26,7 @@ import {
   HUB_MODE_LABELS,
   filterHubGames,
   genresIn,
+  mixGames,
   type GameGenre,
   hubGameTitle,
   type GamesHub,
@@ -407,20 +408,26 @@ export function DiscoverTab({
             icon={<Box />}
             title="Play in 3D"
             sub="Or in 2D, whichever you like"
-            games={visible.filter((g) => has3d(g.id))}
+            games={mixGames(
+              visible.filter((g) => has3d(g.id)),
+              '3d',
+            )}
             render={(g) => card(g)}
           />
           <Row
             icon={<Users />}
             title="Play with others"
-            games={visible.filter(isMulti)}
+            games={mixGames(visible.filter(isMulti), 'others')}
             render={(g) => card(g)}
           />
           <Row
             icon={<Zap />}
             title="Quick games"
             sub="Done in 3 minutes or less"
-            games={visible.filter((g) => minutesOf(g) <= 3)}
+            games={mixGames(
+              visible.filter((g) => minutesOf(g) <= 3),
+              'quick',
+            )}
             render={(g) => card(g)}
           />
           <Row

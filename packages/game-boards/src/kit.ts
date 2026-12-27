@@ -49,7 +49,7 @@ const CSS = `
 .gb-pad{display:flex;justify-content:space-between;gap:10px}
 .gb-pad>div{display:flex;gap:10px}
 .gb-aim{flex-wrap:wrap;align-items:center}
-.gb-slider{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700;color:inherit;min-width:120px}
+.gb-slider{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700;color:#0f172a;background:#e2e8f0;border-radius:12px;padding:6px 10px;min-width:120px}
 .gb-slider input{width:100%;accent-color:#6366f1;touch-action:none}
 .gb-key:disabled{opacity:.45}
 .gb-key{min-width:64px;height:58px;border-radius:16px!important;background:#e2e8f0;color:#0f172a;white-space:nowrap;font-size:24px!important;font-weight:800;box-shadow:0 4px 0 #94a3b8;transition:transform .08s,box-shadow .08s}
@@ -62,6 +62,9 @@ const CSS = `
 .gb-stage{container-type:inline-size}
 @container (max-width:480px){.gb-gear,.gb-sound{width:30px!important;height:30px!important;font-size:14px!important;opacity:.75}}
 .gb-gear+.gb-sound,.gb-sound+.gb-gear{right:56px}
+.gb-top .gb-gear,.gb-top .gb-sound{bottom:auto;top:16px;right:18%!important}
+.gb-top .gb-sound{right:calc(18% + 44px)!important}
+@container (max-width:480px){.gb-top .gb-gear,.gb-top .gb-sound{top:5px}.gb-top .gb-sound{right:calc(18% + 34px)!important}}
 .gb-panel{position:absolute;right:10px;bottom:56px;z-index:5;width:min(270px,calc(100% - 20px));max-height:calc(100% - 66px);overflow:auto;border-radius:16px;padding:12px;background:rgba(15,23,42,.94);color:#fff;font-size:13px;box-shadow:0 12px 34px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:9px;touch-action:auto}
 .gb-panel h3{margin:0;font-size:12px;font-weight:700;opacity:.75}
 .gb-seg{display:flex;gap:4px;padding:3px;border-radius:12px;background:rgba(255,255,255,.1)}

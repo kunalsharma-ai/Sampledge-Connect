@@ -1960,6 +1960,12 @@ export const HUB_GAME_BY_ID: Record<string, HubGame> = Object.fromEntries(
 );
 
 /** Search and filter the catalogue. */
+/** A list in its own steady order per row, so rows on the dashboard don't all open the same. */
+export function mixGames(games: readonly HubGame[], row: string): HubGame[] {
+  const at = (g: HubGame) =>
+    [...(row + g.id)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+  return [...games].sort((a, b) => at(a) - at(b));
+}
 export function filterHubGames(
   games: HubGame[],
   f: {

@@ -34,5 +34,9 @@ hand is what stopped the game from opening before.
   don't race in arenas.
 - Levels change lives, time, speed and obstacles. The exact numbers are in the Game guide.
 
+Everything that happens in a run goes through the log. The app keeps the latest position in `stateRef` and
+never copies React state back into it: a render behind quick key presses would lose a move, and the server
+would refuse the finished game.
+
 Add one: rules with `create/apply/status/view`, an entry in `HUB_GAMES`, a board in `game-boards`, words
 in `game-guide.ts`. Start it through `assertGame`, as every game does.

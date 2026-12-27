@@ -119,9 +119,15 @@ and sending fewer ticks cannot slow a game down.
 | Seed sow         | Two players or vs computer: sow seeds round 12 pits, last seed in your store plays again, an empty pit captures across | computer looks 1 → 12 moves ahead (docs/games-ai.md)                                                                       |
 | Colour flood     | Solo: change the corner region's colour to flood the board within the move limit                                       | board 10 → 16, 4 → 6 colours, fewer spare moves; walls on Impossible                                                       |
 
+## Racing, action, sports and Mahjong Pairs
+
+Twenty games added 2026-12-27: [games-racing.md](games-racing.md), [games-action.md](games-action.md),
+[games-sports.md](games-sports.md). Racing has its own category; drag race moved there.
+
 ## 3D and 2D
 
-Games with a 3D scene (Festive Catch, Chess, Chess puzzles) also have a flat picture. The gear on the
+Games with a 3D scene (`GAMES_WITH_3D`: Festive Catch, Chess, Chess puzzles, and the racing, action and
+sports games) also have a flat picture. The gear on the
 board changes 3D or 2D, quality (Auto, Low, Medium, High), music and calm movement. The choice is kept
 on the device (`sc.games.look`, `packages/game-boards/src/look.ts`). A device without WebGL gets 2D by
 itself, "Reduce motion" starts calm, and Auto lowers the quality when frames come late. Scenes live in
@@ -156,10 +162,10 @@ query, nothing runs in the background.
 ## Dashboard
 
 The Play tab (`components/games/discover.tsx`, phone `app/games/index.tsx`) shows a featured
-carousel, Continue playing, invites, today's challenges, search with players/mode filters and a
+carousel (the eight newest featured games), Continue playing, invites, today's challenges, search with players/mode filters and a
 sort (Recommended, Most played, Newest, Quickest, A to Z), category chips in each category's own
 colours, then rows: Your favourites, Recently played, Recommended for you, Trending this week, Most
-played, Recently added, Play with others, Quick games, Puzzles and brain training and Browse by
+played, Recently added, Play in 3D, Play with others, Quick games, Puzzles and brain training and Browse by
 category. Every card has its own picture (`gameArt` in `games-art.ts`, the same shapes drawn by
 `GameArt` on web and phone) and a star for Favourites.
 
@@ -174,7 +180,7 @@ category. Every card has its own picture (`gameArt` in `games-art.ts`, the same 
 ### Kinds of game and the info card
 
 Under the category chips sits a **Kind of game** row: Arcade, Strategy, Puzzle, Brain, Memory,
-Multiplayer, Competitive, Trivia & quiz, Word, Casual, Reaction, 3D and WebGL (`GAME_GENRES`). A
+Multiplayer, Competitive, Trivia & quiz, Word, Casual, Reaction, 3D, WebGL, Racing, Action and Sports (`GAME_GENRES`). A
 game can be several kinds (`gameGenres(g)`: a map by id, plus what its modes imply; a game can add
 more with `HubGame.genres`, e.g. `['3d', 'webgl']`). Only kinds that have at least one game are
 shown (`genresIn`). `filterHubGames(..., { genre })` filters by kind.

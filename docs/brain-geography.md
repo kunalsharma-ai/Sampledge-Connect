@@ -17,7 +17,7 @@ Two areas of the Brain & Skills Arena ([brain-arena.md](brain-arena.md)) on the 
 | Continent Challenge    | `brain-geo-continent`  | Hard and up show only the flag                                                                                                                           |
 | Neighbours Challenge   | `brain-geo-neighbours` | Who borders it?, Odd one out                                                                                                                             |
 | World Knowledge        | `brain-geo-world`      | Mixed (also listed under Knowledge and Flags)                                                                                                            |
-| Guess the Flag         | `brain-flag-guess`     | Whole world, Europe, Asia, Africa, The Americas, Oceania                                                                                                 |
+| Guess the Flag         | `brain-flag-guess`     | Type the name (every level), Streak run (one mistake ends it), Whole world, Europe, Asia, Africa, The Americas, Oceania                                  |
 | Find the Flag          | `brain-flag-match`     | Country → pick its flag; same regions                                                                                                                    |
 | Flag Sprint            | `brain-flag-sprint`    | One clock for the game; wrong answers cost 3 seconds; reach the level's target                                                                           |
 | Flag Pairs             | `brain-flag-pairs`     | Boards of flags to match to names                                                                                                                        |

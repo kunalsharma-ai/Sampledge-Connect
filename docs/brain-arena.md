@@ -34,6 +34,8 @@ Nine games: Quick Calculation (add/sub/mul/div/mixed), Mental Math Chain, Multip
 
 "Suggested for you" is rule-based and labelled "Not AI": one game from each arena you haven't tried, then your most played games.
 
+Logos have their own page: [brain-logos.md](brain-logos.md).
+
 ## Adding games (other arena threads)
 
 1. Contracts: export a `BrainGame[]` (id `brain-…`, `arena`, `skills`, `howTo`, colours) and add it to `BRAIN_GAMES`; add your rules to `BRAIN_RULE_TABLES` (or a resolver for free-form variants with `variantPattern`).

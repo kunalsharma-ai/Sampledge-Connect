@@ -1,14 +1,15 @@
 # Progress: Games and Brain Arena transformation (branch claude/project-thread-pem6y2)
 
-Done (part 1): Festive Catch fixed and rebuilt (waves, helpers, bonus wave) in 3D and 2D; look settings
-(3D/2D, quality, music, calm movement); chess with a new computer, 3D and 2D boards, clocks, undo, hints,
-playing Black, two players on one device, 256 puzzles with a daily run; web and phone.
-Docs: games-hub.md (3D and 2D, Chess, Chess puzzles), games-ai.md → Chess, games-adventure.md.
-Tests: contracts games-chess, games-chess-puzzles, games-canvas, games-hub, games-ai; api games-hub.
-Decisions: 3D scenes load only when used; the computer thinks on the device, never on the server; the
-level names are ours and not a measured rating; games on one device earn no points.
-Pending: part 2 Brain Arena (logo challenge, flag modes, 10 levels, dashboard); part 3 racing, action and
-sports games; a check on real phones.
+Done: Festive Catch fixed and rebuilt; look settings (3D/2D, quality, music, calm); chess in 3D and 2D with 256
+puzzles; Logo Challenge, typed flags, flag streaks, nine more brain games; ten levels, eight skills and the
+Gaming & Brain Performance Dashboard; seven races, four action games, eight sports (all 3D and 2D) and Mahjong
+Pairs; 3D labels and row, newest featured games. Web and phone.
+Docs: games-hub.md, games-racing.md, games-action.md, games-sports.md, games-ai.md, games-adventure.md,
+brain-logos.md, brain-performance.md (Levels and skills, Dashboard).
+Tests: contracts games-_, brain-_; api games-hub, brain-performance, brain-games.
+Decisions: 3D scenes load only when used; the device plays and the server replays the log once; games with
+others are arenas (same course, best checked result); Mahjong has no 3D view on purpose; no migration.
+Pending: check on real phones; side-by-side live racing would need a server that runs the race.
 
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
 
