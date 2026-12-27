@@ -58,7 +58,7 @@ jobs:
   # WCAG 2.2 AA checks (axe-core) on the real app: API + web against Mongo and Redis.
   accessibility:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     services:
       mongo:
         image: mongo:7

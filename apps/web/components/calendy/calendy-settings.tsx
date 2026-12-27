@@ -380,7 +380,7 @@ export function CalendySettings({
         </p>
         <div className="divide-y divide-border">
           {CALENDY_LAYERS.filter(
-            (l) => world || ['personal', 'meetings', 'birthdays'].includes(l.id),
+            (l) => world || ['personal', 'meetings', 'birthdays', 'journey'].includes(l.id),
           ).map((l) => {
             const id = l.id as keyof typeof p.layers;
             return (

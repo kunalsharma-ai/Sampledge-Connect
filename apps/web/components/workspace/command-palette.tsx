@@ -15,7 +15,7 @@ import {
 import type { Conversation } from '@sampledge/contracts';
 import { Kbd, cn, useZoneSurface } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
-import { conversationTitle } from './helpers';
+import { chatLabel } from './helpers';
 
 export interface PaletteAction {
   id: string;
@@ -63,7 +63,7 @@ export function CommandPalette({
     ...conversations
       // A game room's chat lives inside the game, never in the inbox (docs/games-hub.md).
       .filter((c) => !c.gameRoomId)
-      .map((c) => ({ c, title: conversationTitle(c, me, directory) }))
+      .map((c) => ({ c, title: chatLabel(c, me, directory) }))
       .filter(({ title }) => !needle || title.toLowerCase().includes(needle))
       .slice(0, 8)
       .map(({ c, title }) => ({

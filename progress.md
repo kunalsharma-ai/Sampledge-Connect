@@ -1,3 +1,70 @@
+# Progress: Learning Hub (branch claude/project-thread-52d06l)
+
+Done: all six phases. Globe, 250 country pages, regions, 32,000 cities; library of about 13,500 things
+with sources; science topics, space, facts; quizzes marked by the server, paths, badges, My learning;
+one design and animation system; console desk (look, articles, corrections, usage, coverage); phone
+through a safe bridge. Migration 160. Docs: learning-hub.md.
+Tests: contracts learning and learning-library, api learning.test.ts, mobile learnBridge, web/e2e
+learning-hub.spec.ts.
+Decisions: Connect side only; no home country and one neutral map; facts are files, not requests;
+Wikidata instead of UNESCO's list (not free to copy); no exchange rates without a checked live source.
+Pending: check on real phones and the installed desktop app.
+
+# Progress: VibeLive, live broadcasts on Connect (branch claude/project-thread-g76luh)
+
+Done, all phases, web and phone: live, comments, reactions, real counts, guests, spotlight, moderators,
+questions, screen sharing, polls, quizzes, battles, plans, rooms, recording with consent, replays, Explore,
+creator pages with earned badges, numbers, reports, Console. Migration 159. Docs: vibelive.md.
+Tests: api/test/live.test.ts, contracts live*.test.ts, mobile lib/liveLink.test.ts.
+Decisions: LiveKit from calls is reused; counts come from the video server, never from an app; limits
+start at 3 broadcasts x 100 viewers, 720p, 2 hours; recording is off until the Console turns it on.
+Pending: real phones, load test. Not built: handing the host role over, a delivery network, iPhone
+screen sharing.
+
+# Progress: My Journey (branch claude/project-thread-wt8t2j)
+
+Done: habits, Goal Studio, planner, calendar, streaks, focus, garden, balance, Future Me, vision
+boards, journal, challenges, sharing and groups, achievements, analytics, reports, My Year, settings;
+web and phone, MySpace widget, My Calendar layer, reminders, Console limits. Migration 160-my-journey.
+Docs: my-journey.md. Tests: api/test/journey.test.ts, contracts journey-logic and journey-view.
+Decisions: private by default, never readable by admins or the Console; belongs to the network
+identity; streak days are only protected when the person asks; no AI.
+Pending: check on real phones; home-screen widgets need a native build.
+
+# Progress: Games and Brain Arena transformation (branch claude/project-thread-pem6y2)
+
+Done: Festive Catch fixed and rebuilt; look settings (3D/2D, quality, music, calm); chess in 3D and 2D with 256
+puzzles; Logo Challenge, typed flags, flag streaks, nine more brain games; ten levels, eight skills and the
+Gaming & Brain Performance Dashboard; seven races, four action games, eight sports (all 3D and 2D) and Mahjong
+Pairs; 3D labels and row, newest featured games. Web and phone.
+Docs: games-hub.md, games-racing.md, games-action.md, games-sports.md, games-ai.md, games-adventure.md,
+brain-logos.md, brain-performance.md (Levels and skills, Dashboard).
+Then (Kunal: every game in 3D and 2D): a 3D table for all scene games, exhibits for flags, globe and
+keyboard, stadium, cricket ground and strip, 3D for the adventure and salon games, 2D for the three
+WebGL games, all of it in the phone app too. Docs: games-hub.md → 3D and 2D.
+Tests: web games-in-3d; contracts games-table-pictures, games-_, brain-_; api games-hub, brain-performance, brain-games.
+Decisions: 3D scenes load only when used; the device plays and the server replays the log once; games with
+others are arenas (same course, best checked result); no migration.
+Pending: check on real phones; side-by-side live racing would need a server that runs the race.
+
+# Progress: A separate chat for each Samp app (branch claude/project-thread-os4e4x)
+
+Done: switch with app logos in a chat (SampConnect, shared apps, Social), one chat per app, app filters and badges in the
+list, notifications and calls that name the app, only the app's own chats inside an app; web and phone. Migration 159. Apps with name, logo, colour and sound from the
+Console (new ones need no code; migration 160); animation and sound on every switch.
+Docs: app-chats.md. Switch rule: messages out, logo alone, messages in; one sound at a time.
+Tests: api/test/samp-apps.test.ts, api/test/app-chats.test.ts, contracts app-chats.test.ts, mobile appChats.test.ts, web/e2e/chat-modes.spec.ts.
+Decisions: separate histories, not one mixed timeline; old chats go to the app both people use; no app picked and no chat
+yet means SampConnect-only; groups and channels stay outside apps.
+Pending: check on real phones and inside each live Samp app.
+
+# Progress: Phone app redesign (branch claude/project-thread-jezn0r)
+
+Done: stages 1-6 in docs/mobile-parity.md (tabs + Connect hub, speed, chats and calls, notification
+filters, Projects, polish, regression in the web preview).
+Decisions: Connect only filters, it never switches sides; a call lives outside its screen.
+Pending: real Android and iPhone; system call screen; Jitsi calls can't be minimised.
+
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
 
 Done: own colours per section, moving hero with a headline and live changes, count-up tiles, "What

@@ -7,6 +7,7 @@ import {
   HUB_GAME_BY_ID,
   roomScene,
   type GameKind,
+  type ChessState,
   type LudoState,
   type RoomActionRequest,
   type RoomView,
@@ -22,8 +23,10 @@ import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
 import { BrainBattlePanel } from '../../../components/brain/BattlePanel';
 import { ArenaRunPanel } from '../../../components/games/ArenaRun';
-import { LudoBoard } from '../../../components/games/CanvasBoard';
+import { ChessTable } from '../../../components/games/CanvasBoard';
+import { LudoTable } from '../../../components/games/LudoTable';
 import { ShareResult } from '../../../components/games/ShareResult';
+import { ClassicTable } from '../../../components/games/ClassicTable';
 import { SceneView } from '../../../components/games/SceneView';
 import { GuestChat, GuestLinkPanel } from '../../../components/games/GuestLink';
 import { RoomChatButton } from '../../../components/games/RoomChat';
@@ -221,20 +224,50 @@ function RoomScreen() {
     const live = room.status === 'active';
     const canPlay = live && !busy && room.mySeat !== null;
     let board: React.ReactNode = null;
-    if (isClassic(room.kind))
+    if (room.kind === 'chess')
       board = (
-        <Board
-          g={classicView(room.kind, room.board, room.seats, room.toMove, !live, room.version)}
-          seat={room.mySeat ?? 0}
-          canPlay={canPlay && myTurn}
+        <ChessTable
+          state={{
+            view: room.board as ChessState,
+            names: [first(room.seats[0]!), first(room.seats[1]!)],
+            seat: room.mySeat,
+            myTurn: canPlay && myTurn,
+            over: !live,
+            running: live,
+            ink: theme.colors.text,
+          }}
+          now={now}
           onMove={onMove}
-          nameOf={nameOf}
-          self={selfId}
+        />
+      );
+    else if (isClassic(room.kind))
+      board = (
+        <ClassicTable
+          kind={room.kind as GameKind}
+          board={room.board}
+          version={room.version}
+          context={{
+            seat: room.mySeat ?? -1,
+            canPlay: canPlay && myTurn,
+            names: room.seats.map(first),
+            done: !live,
+          }}
+          onMove={onMove}
+          flat={
+            <Board
+              g={classicView(room.kind, room.board, room.seats, room.toMove, !live, room.version)}
+              seat={room.mySeat ?? 0}
+              canPlay={canPlay && myTurn}
+              onMove={onMove}
+              nameOf={nameOf}
+              self={selfId}
+            />
+          }
         />
       );
     else if (room.kind === 'ludo')
       board = (
-        <LudoBoard
+        <LudoTable
           view={room.board as LudoState}
           names={room.seats.map(first)}
           seat={room.mySeat}
@@ -247,6 +280,7 @@ function RoomScreen() {
       if (sc)
         board = (
           <SceneView
+            game={room.kind}
             scene={sc}
             onAction={onMove}
             disabled={!canPlay}

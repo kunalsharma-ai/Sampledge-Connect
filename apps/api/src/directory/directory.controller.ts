@@ -17,7 +17,12 @@ import { type Db, MongoServerError } from 'mongodb';
 import { MONGO_DB } from '../database/database.module.js';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
-import { InviteMemberRequestSchema, type OrgRole, tenantCan } from '@sampledge/contracts';
+import {
+  partnerApps,
+  InviteMemberRequestSchema,
+  type OrgRole,
+  tenantCan,
+} from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
@@ -132,7 +137,12 @@ export class DirectoryController {
         ctx.role === 'guest' &&
         !!(await this.raw.collection('identity_links').findOne({
           tenantId: ctx.tenantId,
-          module: { $in: ['sampforce', 'sampbidx', 'samptrek'] },
+          // SampCrew's guests are its own support people, who see nobody.
+          module: {
+            $in: partnerApps()
+              .map((a) => a.key)
+              .filter((k) => k !== 'sampcrew'),
+          },
           userId: ctx.userId,
         }));
       if (!partnerGuest) throw forbidden();

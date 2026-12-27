@@ -64,6 +64,8 @@ export const ROUTE_RULES: RouteRule[] = [
     req.body?.loop ? 'messaging.loop' : 'messaging.chat',
   ),
   P('POST', '/v1/apps/:id/launch', 'apps.hub'),
+  // Learning Hub (docs/learning-hub.md): a round is one use; saved things stay readable.
+  P('POST', '/v1/learning/rounds', 'learning.quiz'),
   P('POST', '/v1/conversations', (req) =>
     String(req.body?.kind ?? 'group') === 'dm'
       ? null
@@ -88,11 +90,38 @@ export const ROUTE_RULES: RouteRule[] = [
   P('PATCH', '/v1/calendy/world/events/:id', 'calendar.publish'),
   P('POST', '/v1/calendy/world/events/:id/comments', 'calendar.world'),
   P('PUT', '/v1/calendy/world/events/:id/me', 'calendar.world'),
+  // My Journey (docs/my-journey.md). Reading, taking out and deleting your own records is never
+  // refused, so nobody loses what they wrote when a plan changes.
+  P('POST', '/v1/journey/habits', 'journey.habits'),
+  P('PATCH', '/v1/journey/habits/:id', 'journey.habits'),
+  P('PUT', '/v1/journey/habits/:id/days/:date', 'journey.habits'),
+  P('POST', '/v1/journey/goals', 'journey.goals'),
+  P('PATCH', '/v1/journey/goals/:id', 'journey.goals'),
+  P('POST', '/v1/journey/goals/:id/tick', 'journey.goals'),
+  P('PUT', '/v1/journey/plans/:date', 'journey.planner'),
+  P('PUT', '/v1/journey/reviews/:key', 'journey.planner'),
+  P('PUT', '/v1/journey/journal/:date', 'journey.journal'),
+  P('POST', '/v1/journey/focus', 'journey.focus'),
+  P('PUT', '/v1/journey/balance/:date', 'journey.growth'),
+  P('PUT', '/v1/journey/future/:horizon', 'journey.growth'),
+  Q('GET', '/v1/journey/wrapped/:year', 'journey.growth'),
+  P('PUT', '/v1/journey/boards/:id', 'journey.vision'),
+  P('POST', '/v1/journey/challenges', 'journey.challenges'),
+  P('PUT', '/v1/journey/challenges/:id/me', (req) =>
+    req.body?.answer === 'join' ? 'journey.challenges' : null,
+  ),
+  P('POST', '/v1/journey/circles', 'journey.sharing'),
+  P('POST', '/v1/journey/shares', 'journey.sharing'),
+  Q('GET', '/v1/journey/analytics', 'journey.analytics'),
+  P('GET', '/v1/journey/report', 'journey.export'),
   // Your Voice (docs/your-voice.md). Reading your own submissions and answers is never refused.
   P('POST', '/v1/voice/submissions', 'voice.hub'),
   Q('GET', '/v1/voice/ideas', 'voice.ideas'),
   P('PUT', '/v1/voice/ideas/:id/me', 'voice.ideas'),
   P('POST', '/v1/voice/ideas/:id/comments', 'voice.ideas'),
+  // VibeLive (docs/vibelive.md); reactions come over the socket and are checked there.
+  P('POST', '/v1/network/live', 'live.broadcast'),
+  P('POST', '/v1/network/live/:id/comments', 'live.comments'),
   P('POST', '/v1/games/solo', (req) =>
     brainGame(String(req.body?.game ?? '')) ? 'brain.arena' : 'games.hub',
   ),

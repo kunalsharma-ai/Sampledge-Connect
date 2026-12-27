@@ -499,6 +499,7 @@ const styles = StyleSheet.create({
   },
   text: {
     flex: 1,
+    minWidth: 0,
     fontFamily: fonts.regular,
     fontSize: 16,
     paddingHorizontal: space.md,

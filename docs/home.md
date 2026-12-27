@@ -122,7 +122,7 @@ Achievements (profile completion, badges), Social Insights (only you), Social Ci
 lists, one-tap templates), Social Memory Lane (posts, friendships, communities on their
 anniversary) and Social Calendar (birthdays + event posts).
 
-**Customise MySpace** (web dialog, phone `app/myspace/customise.tsx`): order, hide, pin (up to
+**Customise MySpace** (web dialog; phone: Customise Home, `app/myspace/customise.tsx`): order, hide, pin (up to
 4, shown first), compact or expanded cards, animations on/off (reduced motion always wins) and
 the feed's opening tab. Saved as `Appearance.home.myspace` (`MySpacePrefsSchema`), synced to every
 device; `mySpaceLayout()` places widgets added later in their default spot.
@@ -169,7 +169,7 @@ statuses.
   `lib/notifications.ts` has `markDone`. Older pieces (social-overview.tsx, whats-new.tsx) are
   still used by other screens.
 - Phone: `apps/mobile/src/components/home/HomeDashboard.tsx` (usePhoneAttention, NeedsYouCard,
-  ComingUpCard, ProgressStrip); `app/(tabs)/index.tsx` is now MySpace (see above);
+  ComingUpCard, ProgressStrip); `app/(tabs)/index.tsx` is now MySpace (see above), called Home on the phone (navigation.md);
   `engine.markNotificationsDone`, `store.markNotificationsDoneLocally`.
 - API: `NotificationsService.complete` / `markDone`, hooks in celebrations, tasks, approvals and
   network services.

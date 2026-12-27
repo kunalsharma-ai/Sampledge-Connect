@@ -3,6 +3,7 @@
  * White's side) and 63 = h1. Pieces are one letter: upper case White (KQRBNP), lower case Black,
  * '' empty. White is seat 0 and moves first.
  */
+import type { Difficulty } from './games-solo.js';
 
 export type ChessColor = 'w' | 'b';
 
@@ -23,8 +24,169 @@ export interface ChessState {
   seen?: Record<string, number>;
   result: null | {
     winner: ChessColor | null;
-    reason: 'checkmate' | 'stalemate' | 'fifty-move' | 'repetition' | 'material';
+    reason: 'checkmate' | 'stalemate' | 'fifty-move' | 'repetition' | 'material' | 'time';
   };
+  /** Which seat plays White (seat 0 unless said otherwise). */
+  white?: 0 | 1;
+  clock?: ChessClock;
+  /**
+   * Against the computer (its level) or two people on one device: moves can be taken back. Never
+   * set in a room, where a move stands once the other player has seen it.
+   */
+  solo?: Difficulty | 'local';
+  /** Earlier positions, to take moves back, and moves taken back, to play again (solo only). */
+  past?: ChessPast[];
+  redo?: ChessMove[];
+  /** How many times moves were taken back: the win is worth less for each. */
+  undos?: number;
+}
+/** Board (`.` = empty), castling, en passant, halfmove, last move, captured by White and Black, and the move played. */
+export type ChessPast = [
+  board: string,
+  castling: string,
+  ep: number | null,
+  halfmove: number,
+  last: [number, number] | null,
+  w: string,
+  b: string,
+  move: [from: number, to: number, promotion: string],
+];
+
+/** What each computer level is called at the chess board. */
+export const CHESS_LEVELS: Record<Difficulty, string> = {
+  beginner: 'Beginner',
+  easy: 'Casual',
+  medium: 'Club player',
+  hard: 'Advanced',
+  expert: 'Master',
+  impossible: 'Grandmaster',
+};
+/** Time controls, as "minutes+seconds added per move". */
+export const CHESS_CLOCKS = [
+  { id: 'none', title: 'No clock', minutes: 0, add: 0 },
+  { id: '1+0', title: 'Bullet 1 min', minutes: 1, add: 0 },
+  { id: '3+2', title: 'Blitz 3 + 2', minutes: 3, add: 2 },
+  { id: '5+3', title: 'Blitz 5 + 3', minutes: 5, add: 3 },
+  { id: '10+0', title: 'Rapid 10 min', minutes: 10, add: 0 },
+  { id: '15+10', title: 'Rapid 15 + 10', minutes: 15, add: 10 },
+  { id: '30+0', title: 'Classic 30 min', minutes: 30, add: 0 },
+] as const;
+export type ChessClockId = (typeof CHESS_CLOCKS)[number]['id'];
+export interface ChessClock {
+  id: ChessClockId;
+  /** Added after each move (ms). */
+  add: number;
+  /** What White and Black have left (ms). */
+  left: [number, number];
+  /** When the side to move started thinking; null until White's first move. */
+  at: number | null;
+}
+export function chessClock(id: unknown): ChessClock | undefined {
+  const c = CHESS_CLOCKS.find((x) => x.id === id);
+  if (!c?.minutes) return undefined;
+  const ms = c.minutes * 60_000;
+  return { id: c.id, add: c.add * 1000, left: [ms, ms], at: null };
+}
+/** When the side to move runs out of time, or null while no clock runs. */
+export const chessFlagAt = (s: ChessState): number | null =>
+  s.clock && s.clock.at !== null && !s.result
+    ? s.clock.at + s.clock.left[s.turn === 'w' ? 0 : 1]
+    : null;
+/** Time left for White and Black at `now`. */
+export function chessTimes(s: ChessState, now: number): [number, number] | null {
+  if (!s.clock) return null;
+  const left: [number, number] = [...s.clock.left];
+  const k = s.turn === 'w' ? 0 : 1;
+  if (s.clock.at !== null && !s.result)
+    left[k] = Math.max(0, left[k] - Math.max(0, now - s.clock.at));
+  return left;
+}
+/** The side to move is out of time: they lose, unless the other side has only a king. */
+export function chessFlag(s: ChessState): ChessState {
+  const other: ChessColor = s.turn === 'w' ? 'b' : 'w';
+  const alone = !s.board.some((p) => p && p.toLowerCase() !== 'k' && colorOf(p) === other);
+  const left: [number, number] = [...s.clock!.left];
+  left[s.turn === 'w' ? 0 : 1] = 0;
+  return {
+    ...s,
+    clock: { ...s.clock!, left, at: null },
+    result: { winner: alone ? null : other, reason: 'time' },
+  };
+}
+export const chessSeat = (s: Pick<ChessState, 'white'>, color: ChessColor): 0 | 1 =>
+  ((color === 'w' ? 0 : 1) ^ (s.white ?? 0)) as 0 | 1;
+export const chessColorOf = (s: Pick<ChessState, 'white'>, seat: number): ChessColor =>
+  seat === (s.white ?? 0) ? 'w' : 'b';
+
+/** Takes back one move. */
+function unplay(s: ChessState): ChessState {
+  const past = [...s.past!];
+  const [board, castling, ep, halfmove, last, w, b, move] = past.pop()!;
+  const seen = { ...(s.seen ?? {}) };
+  const key = positionKey(s);
+  if ((seen[key] ?? 0) > 1) seen[key]! -= 1;
+  else delete seen[key];
+  return {
+    ...s,
+    board: board.split('').map((c) => (c === '.' ? '' : c)),
+    turn: s.turn === 'w' ? 'b' : 'w',
+    castling,
+    ep,
+    halfmove,
+    history: s.history.slice(0, -1),
+    last: last ? { from: last[0], to: last[1] } : null,
+    captured: { w: w.split(''), b: b.split('') },
+    seen,
+    result: null,
+    past,
+    redo: [
+      ...(s.redo ?? []),
+      { from: move[0], to: move[1], ...(move[2] ? { promotion: move[2] as 'q' } : {}) },
+    ],
+  };
+}
+/** The player whose move it becomes: seat 0 against the computer, anyone on a shared board. */
+const theirTurn = (s: ChessState) => s.solo === 'local' || chessSeat(s, s.turn) === 0;
+export function chessCanUndo(s: ChessState): boolean {
+  if (!s.solo || s.solo === 'impossible' || s.result || !s.past?.length) return false;
+  // As Black, the computer's first move can't be taken back.
+  return s.solo === 'local' || s.past.length > (chessSeat(s, 'w') === 0 ? 0 : 1);
+}
+/** Back to your last move (over the computer's reply). */
+export function chessUndo(s: ChessState): ChessState {
+  if (!chessCanUndo(s)) throw new Error('There is nothing to take back');
+  let n = unplay(s);
+  while (!theirTurn(n) && n.past!.length) n = unplay(n);
+  return { ...n, undos: (s.undos ?? 0) + 1 };
+}
+export const chessCanRedo = (s: ChessState) => !!s.solo && !s.result && !!s.redo?.length;
+export function chessRedo(s: ChessState): ChessState {
+  if (!chessCanRedo(s)) throw new Error('There is nothing to play again');
+  const left = [...s.redo!];
+  let n = s;
+  do n = chessPlay(n, left.pop()!);
+  while (left.length && !theirTurn(n) && !n.result);
+  return { ...n, redo: left };
+}
+
+/** A position from its FEN (puzzles). */
+export function chessFromFen(fen: string): ChessState {
+  const [rows, turn, castling, ep] = fen.split(' ');
+  const board = rows!
+    .replace(/\//g, '')
+    .replace(/\d/g, (n) => '.'.repeat(Number(n)))
+    .split('')
+    .map((c) => (c === '.' ? '' : c));
+  const s: ChessState = {
+    ...chessSetup(),
+    board,
+    turn: turn === 'b' ? 'b' : 'w',
+    castling: !castling || castling === '-' ? '' : castling,
+    ep: !ep || ep === '-' ? null : FILES.indexOf(ep[0]!) + (8 - Number(ep[1])) * 8,
+    seen: {},
+  };
+  s.seen![positionKey(s)] = 1;
+  return s;
 }
 
 export interface ChessMove {
@@ -64,7 +226,7 @@ export function chessSetup(): ChessState {
   return s;
 }
 
-function positionKey(s: ChessState): string {
+export function positionKey(s: ChessState): string {
   return `${s.board.map((p) => p || '_').join('')} ${s.turn} ${s.castling} ${s.ep ?? '-'}`;
 }
 
@@ -330,6 +492,7 @@ export function chessPlay(s: ChessState, m: ChessMove): ChessState {
   }
   const pawn = p.toLowerCase() === 'p';
   const next: ChessState = {
+    ...s,
     board,
     turn: s.turn === 'w' ? 'b' : 'w',
     castling,
@@ -343,6 +506,24 @@ export function chessPlay(s: ChessState, m: ChessMove): ChessState {
     },
     seen: { ...(s.seen ?? {}) },
     result: null,
+    ...(s.solo
+      ? {
+          redo: [],
+          past: [
+            ...(s.past ?? []),
+            [
+              s.board.map((x) => x || '.').join(''),
+              s.castling,
+              s.ep,
+              s.halfmove,
+              s.last ? [s.last.from, s.last.to] : null,
+              s.captured.w.join(''),
+              s.captured.b.join(''),
+              [match.from, match.to, match.promotion ?? ''],
+            ] as ChessPast,
+          ],
+        }
+      : {}),
   };
   const key = positionKey(next);
   next.seen![key] = (next.seen![key] ?? 0) + 1;

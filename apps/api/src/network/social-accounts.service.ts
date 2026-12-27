@@ -2,11 +2,14 @@ import { Injectable } from '@nestjs/common';
 import type { SocialSideOf } from '@sampledge/contracts';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { TenantDb, type ScopedDb } from '../database/tenant-db.js';
+import { JourneyFiles } from '../journey/journey-files.service.js';
+import { JourneySocial } from '../journey/journey-social.service.js';
 import { PostsService } from '../posts/posts.service.js';
 import { CommunitiesService } from './communities.service.js';
 import { NetworkGate } from './network-gate.js';
 import { NetworkService } from './network.service.js';
 import { StatusService } from './status.service.js';
+import { LiveService } from '../live/live.service.js';
 import { VoiceIdeasService } from '../voice/voice-ideas.service.js';
 
 type Table = keyof ScopedDb;
@@ -67,6 +70,15 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'studio_designs',
       'studio_prefs',
       'calendy_prefs',
+      'journey_profiles',
+      'journey_habits',
+      'journey_habit_days',
+      'journey_goals',
+      'journey_goal_log',
+      'journey_events',
+      'journey_notes',
+      'journey_focus',
+      'journey_boards',
       'kh_comments',
       'kh_template_prefs',
       'kh_marks',
@@ -105,6 +117,21 @@ const THEIRS: [field: string, tables: Table[]][] = [
     ],
   ],
   ['authorId', ['birthday_wishes']],
+  [
+    'userId',
+    [
+      'live_viewers',
+      'live_comments',
+      'live_suspensions',
+      'live_questions',
+      'live_votes',
+      'live_event_people',
+      'live_room_people',
+      'live_room_posts',
+      'live_replay_views',
+      'live_creators',
+    ],
+  ],
   ['requesterId', ['support_queries']],
   ['toUserId', ['game_cheers', 'network_requests']],
   ['fromUserId', ['network_requests']],
@@ -168,6 +195,9 @@ export class SocialAccounts {
     private readonly communities: CommunitiesService,
     private readonly attachments: AttachmentsService,
     private readonly voice: VoiceIdeasService,
+    private readonly live: LiveService,
+    private readonly journey: JourneySocial,
+    private readonly journeyFiles: JourneyFiles,
   ) {}
 
   isNetwork(tenantId: string) {
@@ -254,6 +284,9 @@ export class SocialAccounts {
       .toArray())
       await this.attachments.erase(tenantId, a, id);
     await this.voice.forget(tenantId, id);
+    await this.live.forget(id);
+    await this.journey.forget(`${tenantId}:${id}`);
+    await this.journeyFiles.forget(tenantId, id);
     for (const [field, tables] of THEIRS)
       for (const t of tables)
         await (net[t] as { deleteMany(f: object): Promise<unknown> }).deleteMany({ [field]: id });

@@ -41,6 +41,7 @@ import {
   CircleUserRound,
   QrCode,
   SlidersHorizontal,
+  Sprout,
   Stamp,
   Radar,
   ShieldEllipsis,
@@ -64,8 +65,10 @@ import {
   Workflow,
   AppWindow,
   Brain,
+  Earth,
   LibraryBig,
   Vault,
+  Radio,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -84,6 +87,7 @@ export type ModuleId =
   | 'approvals'
   | 'knowledge'
   | 'my-calendy'
+  | 'journey'
   | 'brain'
   | 'notifications'
   | 'saved'
@@ -104,11 +108,13 @@ export type ModuleId =
   | 'communities'
   | 'games'
   | 'streaks'
+  | 'live'
   | 'avatar'
   | 'publishing'
   | 'celebrations'
   | 'help'
   | 'voice'
+  | 'learning'
   | 'profile'
   | 'scan-profile'
   | 'insights'
@@ -423,6 +429,8 @@ export const MODULES: ModuleDef[] = [
   // My Calendar (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
   // accounts it always opens in the work one (accountOf), so its events never seem to vanish.
   { id: 'my-calendy', label: 'My Calendar', icon: CalendarHeart, built: true },
+  // My Journey (docs/my-journey.md): private habits, goals and growth, one for the person.
+  { id: 'journey', label: 'My Journey', icon: Sprout, built: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   // Social publishing to your own accounts (docs/social-publishing.md).
@@ -475,6 +483,8 @@ export const MODULES: ModuleDef[] = [
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
+  // Learning Hub (docs/learning-hub.md).
+  { id: 'learning', label: 'Learning Hub', icon: Earth, built: true },
   // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   // Work's own figures (docs/analytics.md): on the Work side only, never in Connect's Insights.
@@ -542,6 +552,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // My Calendar (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
   // accounts it always opens in the work one (accountOf), so its events never seem to vanish.
   { id: 'my-calendy', label: 'My Calendar', icon: CalendarHeart, built: true },
+  // My Journey (docs/my-journey.md): private habits, goals and growth, one for the person.
+  { id: 'journey', label: 'My Journey', icon: Sprout, built: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   // Social publishing to your own accounts (docs/social-publishing.md).
@@ -557,6 +569,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Each account has its own Vault (docs/vault.md).
   { id: 'vault', label: 'Vault', icon: Vault, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
+  // VibeLive (docs/vibelive.md; Kunal 2026-12-27: on the Connect side only).
+  { id: 'live', label: 'VibeLive', icon: Radio, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
@@ -565,6 +579,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
+  { id: 'learning', label: 'Learning Hub', icon: Earth, built: true },
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   {
     id: 'content',
@@ -604,7 +619,7 @@ export function tabsOf(
  * Communities, which open with your SampConnect Network identity. The same list shows whichever
  * account is on screen; `ACCOUNT_OF` says which account renders an entry.
  */
-const NETWORK_ENTRIES: ModuleId[] = ['people', 'communities'];
+const NETWORK_ENTRIES: ModuleId[] = ['people', 'live', 'communities'];
 export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDef[] {
   const out: ModuleDef[] = [];
   for (const m of org) {
@@ -625,7 +640,8 @@ export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDe
  * only; the network account was refused with a 403).
  */
 export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
-  if (id === 'people' || id === 'communities' || id === 'network-home') return 'network';
+  if (id === 'people' || id === 'communities' || id === 'live' || id === 'network-home')
+    return 'network';
   if (
     [
       'messages',
@@ -650,7 +666,9 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'scan-profile',
       'games',
       'brain',
+      'learning',
       'streaks',
+      'journey',
       'avatar',
       'publishing',
       'knowledge',
@@ -692,7 +710,10 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'home',
   'network-home',
   'my-calendy',
+  'journey',
   'feed',
+  // VibeLive (docs/vibelive.md).
+  'live',
   // Streaks, XP and rewards (docs/streaks.md).
   'streaks',
   // Avatar Studio (docs/avatar-studio.md).
@@ -706,6 +727,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'games',
   // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
   'brain',
+  // Learning Hub (docs/learning-hub.md): the world, on the Connect side only.
+  'learning',
   'people',
   // Your Voice (docs/your-voice.md).
   'voice',

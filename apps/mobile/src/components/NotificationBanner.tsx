@@ -1,3 +1,4 @@
+import { sideName } from '../lib/appChats';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Vibration, View } from 'react-native';
@@ -165,6 +166,8 @@ export function NotificationBanner() {
     () =>
       engine.events.on('notification', (n) => {
         if (n.conversationId && path.current === `/conversation/${n.conversationId}`) return;
+        // The broadcast itself asks, with its own buttons.
+        if (n.kind === 'live_guest_invite' && path.current === `/live/${n.liveId}`) return;
         // The meeting reminder has its own banner with Join.
         if (n.kind === 'meeting_reminder') return;
         const category = notificationCategoryOf({ kind: n.kind });
@@ -172,7 +175,14 @@ export function NotificationBanner() {
           void (
             n.conversationId ? store.getConversation(n.conversationId) : Promise.resolve(null)
           ).then((conv) => {
-            const where = conv ? conversationTitle(conv, nameOf, selfId) : '';
+            const where =
+              conv?.kind === 'dm'
+                ? conv.group?.app
+                  ? sideName(conv.group.app)
+                  : ''
+                : conv
+                  ? conversationTitle(conv, nameOf, selfId)
+                  : '';
             const self = n.actorId === selfId;
             const who = self ? 'You' : (n.actorName ?? nameOf(n.actorId));
             const verb = notificationVerb(n.kind, self);

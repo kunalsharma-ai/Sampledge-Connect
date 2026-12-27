@@ -3,6 +3,7 @@ import {
   TYPING_LANGUAGES,
   TYPING_MODES,
   TYPING_TARGETS,
+  keyboardShow,
   parseTypingVariant,
   typingNumbers,
   typingStats,
@@ -10,12 +11,14 @@ import {
   typingTimeline,
   type TypingState,
 } from '@sampledge/contracts';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useBrainApi, useBrainRun, useTicker } from '../../lib/brain';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
+import { ExhibitBox } from '../games/ExhibitBox';
+import { LookSwitch } from '../games/LookSwitch';
 import { LineChart, RunFrame, StatTile } from './BrainBits';
 import type { BrainBoardProps } from './MathBoard';
 
@@ -42,6 +45,7 @@ export function TypingBoard({ game, difficulty, variant, onExit }: BrainBoardPro
   const elapsed = playing ? run.now() : s?.done ? s.secs * 1000 : 0;
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [last, setLast] = useState<{ key: string; ok: boolean; at: number } | null>(null);
 
   // The clock ends the test: one "end" action stamped at the limit.
   useEffect(() => {
@@ -57,6 +61,8 @@ export function TypingBoard({ game, difficulty, variant, onExit }: BrainBoardPro
   }, [run.phase]);
 
   const press = (ch: string) => {
+    const ok = ch === s?.text[s.typed.length];
+    setLast((l) => ({ key: ch, ok, at: (l?.at ?? 0) + 1 }));
     if (run.phase === 'ready') {
       run.begin();
       return run.act({ k: ch }, 0);
@@ -73,6 +79,9 @@ export function TypingBoard({ game, difficulty, variant, onExit }: BrainBoardPro
   const from = s ? Math.max(0, s.text.lastIndexOf(' ', Math.max(0, pos - 60)) + 1) : 0;
   const to = s ? Math.min(s.text.length, pos + 160) : 0;
 
+  const next = s?.text[pos];
+  const keys = useMemo(() => keyboardShow(next, last), [next, last]);
+
   return (
     <RunFrame
       game={game}
@@ -87,6 +96,7 @@ export function TypingBoard({ game, difficulty, variant, onExit }: BrainBoardPro
         contentContainerStyle={{ padding: space.lg, gap: space.md }}
         keyboardShouldPersistTaps="always"
       >
+        <LookSwitch />
         <Text variant="meta" tone="muted">
           {lang.flag} {lang.title} · {mode.emoji} {mode.title} · {fmtSecs(v.secs)}
           {difficulty === 'expert' ? ' · Corrections only in the current word' : ''}
@@ -178,6 +188,7 @@ export function TypingBoard({ game, difficulty, variant, onExit }: BrainBoardPro
                 }}
               />
             </Pressable>
+            <ExhibitBox show={keys} flat={null} label="Keyboard" ratio={0.44} />
             <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
               {note ??
                 (s.startT === null

@@ -3,11 +3,11 @@ import * as React from 'react';
 import {
   PERF_BOARDS,
   PERF_CATEGORY_INFO,
-  PERF_LEVEL_INFO,
   type BrainPerfMe,
   type PerfBoard,
   type PerfBoardPeriod,
   type PerfBoardScope,
+  BRAIN_LEVELS,
 } from '@sampledge/contracts';
 import { Avatar, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useBrainPerfApi, useBrainPerfLive } from '@/lib/brain-performance';
@@ -224,7 +224,7 @@ export function PerfLeaderboard({ me, onPrefs }: { me: BrainPerfMe; onPrefs: () 
                 <div className="text-meta text-text-muted">{e.department ?? '—'}</div>
                 <div className="text-title font-black tabular-nums">{e.score}</div>
                 <div className="text-meta">
-                  {PERF_LEVEL_INFO[e.level].badge} {PERF_LEVEL_INFO[e.level].label}
+                  {BRAIN_LEVELS[e.brainLevel - 1]!.badge} {BRAIN_LEVELS[e.brainLevel - 1]!.label}
                 </div>
               </div>
             ) : (
@@ -281,7 +281,8 @@ export function PerfLeaderboard({ me, onPrefs }: { me: BrainPerfMe; onPrefs: () 
                     </td>
                     <td className="p-3 text-right font-bold tabular-nums">{e.score}</td>
                     <td className="p-3">
-                      {PERF_LEVEL_INFO[e.level].badge} {PERF_LEVEL_INFO[e.level].label}
+                      {BRAIN_LEVELS[e.brainLevel - 1]!.badge}{' '}
+                      {BRAIN_LEVELS[e.brainLevel - 1]!.label}
                     </td>
                     <td className="p-3 text-right tabular-nums">{e.points.toLocaleString('en')}</td>
                     <td className="p-3 text-right tabular-nums">{e.games}</td>

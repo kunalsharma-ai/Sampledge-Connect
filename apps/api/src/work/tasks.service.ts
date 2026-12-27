@@ -8,7 +8,7 @@ import {
   CreateWorkUploadRequestSchema,
   ListTasksQuerySchema,
   LogTimeRequestSchema,
-  MODULE_CATALOG,
+  moduleDef,
   UpdateTaskRequestSchema,
   tenantCan,
   type BulkUpdateTasksResponse,
@@ -555,7 +555,7 @@ export class TasksService {
   /** Chat-to-task in a linked conversation: create the task in the module too (live mode). */
   private async pushToModule(tenantId: string, t: TaskDoc): Promise<TaskDoc> {
     const rec = t.record!;
-    const auto = MODULE_CATALOG[rec.module].actions.find((a) => a.automatic === 'task.created');
+    const auto = moduleDef(rec.module).actions.find((a) => a.automatic === 'task.created');
     if (!auto) return t;
     const creator = await this.db.for(tenantId).users.findOne({ _id: t.createdBy });
     const assignees = await this.db

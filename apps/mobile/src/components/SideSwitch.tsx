@@ -13,7 +13,7 @@ import { iconEntry, sideSwitchSound } from '@sampledge/contracts';
 import { useI18n, useT } from '@sampledge/i18n/react';
 import { Text } from './Text';
 import { chooseSide, useMenuSide, type MenuSide } from '../state/menuSide';
-import { playOnce } from '../lib/ringtone';
+import { playSwitch } from '../lib/ringtone';
 import { useCalls, useConversations } from '../state/hooks';
 import { useMissedCalls } from '../state/useCallLog';
 import { useNotificationPrefs } from '../state/useNotificationPrefs';
@@ -53,9 +53,7 @@ export function SideSwitch() {
   const choose = (to: MenuSide, origin: { x: number; y: number }) => {
     // Only a real switch sounds, and never into a call, where the microphone would pick it up.
     if (to !== side && !calls.current) {
-      const sound = sideSwitchSound(to, prefs);
-      stopSound?.();
-      stopSound = sound ? playOnce(sound.id, sound.volume) : null;
+      playSwitch(sideSwitchSound(to, prefs));
     }
     chooseSide(to, origin);
   };
@@ -207,9 +205,6 @@ function ThumbColour({ on, colors }: { on: boolean; colors: [string, string] }) 
     </Animated.View>
   );
 }
-
-/** Stops the last switch sound, so quick taps don't pile up. */
-let stopSound: (() => void) | null = null;
 
 const GAP = 4;
 const styles = StyleSheet.create({

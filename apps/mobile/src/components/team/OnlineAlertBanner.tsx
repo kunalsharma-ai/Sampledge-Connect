@@ -1,3 +1,4 @@
+import { chatWith } from '../../lib/appChats';
 import { Ionicons } from '@expo/vector-icons';
 import type { OnlineAlertEvent } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -50,12 +51,8 @@ export function OnlineAlertBanner() {
 
   const message = async () => {
     setShown(null);
-    const dm = conversations.find(
-      (x) => x.kind === 'dm' && x.memberIds.includes(shown.userId) && x.memberIds.length === 2,
-    );
-    const id =
-      dm?.conversationId ??
-      (await engine.createConversation({ kind: 'dm', memberIds: [shown.userId] }));
+    const dm = chatWith(conversations, shown.userId);
+    const id = dm ?? (await engine.createConversation({ kind: 'dm', memberIds: [shown.userId] }));
     router.push({ pathname: '/conversation/[id]', params: { id } });
   };
 

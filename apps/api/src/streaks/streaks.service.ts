@@ -358,11 +358,12 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
 
   // ─── identity ───────────────────────────────────────────────────────────────
 
-  /** The streak owner for an account (cached for a few minutes). */
-  async ownerOf(tenantId: string, userId: string): Promise<Owner> {
+  /** The streak owner for an account (cached for a few minutes; `fresh` asks again if unlinked). */
+  async ownerOf(tenantId: string, userId: string, fresh = false): Promise<Owner> {
     const k = `${tenantId}:${userId}`;
     const hit = this.owners.get(k);
-    if (hit && Date.now() - hit.at < OWNER_TTL_MS) return hit.o;
+    if (hit && Date.now() - hit.at < OWNER_TTL_MS && !(fresh && hit.o.tenantId === tenantId))
+      return hit.o;
     let o: Owner = { tenantId, userId };
     if (!(await this.network.isNetwork(tenantId))) {
       const net = await this.network.scoped();
@@ -378,7 +379,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Accounts that should hear about an owner's changes (the network id and its work login). */
-  private async accountsOf(o: Owner): Promise<Owner[]> {
+  async accountsOf(o: Owner): Promise<Owner[]> {
     const out = [o];
     if (await this.network.isNetwork(o.tenantId)) {
       const net = await this.network.scoped();

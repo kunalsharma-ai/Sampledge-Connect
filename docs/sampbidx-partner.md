@@ -40,3 +40,8 @@ A client that already uses SampConnect through another Samp app shares one organ
 [company-chat.md](company-chat.md).
 
 Tested in `apps/api/test/sampbidx-partner.test.ts`.
+
+## A separate chat for each app (2026-12-27)
+
+Inside the app people see only the direct chats of that app, and `conversationId` of another app's chat answers 404 at
+launch. What to check on the app's side: [app-chats.md](app-chats.md).

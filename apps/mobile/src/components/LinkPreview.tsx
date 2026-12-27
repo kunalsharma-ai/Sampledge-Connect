@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Image, Linking, Pressable, Text as RNText, StyleSheet, View } from 'react-native';
+import { Image, Pressable, Text as RNText, StyleSheet, View } from 'react-native';
 import {
   achievementIdOf,
   splitLinks,
@@ -9,6 +9,7 @@ import {
   type LinkPreview,
 } from '@sampledge/contracts';
 import { router, type Href } from 'expo-router';
+import { useOpenLink } from '../lib/openLink';
 import { useWorkspace } from '../state/AppProvider';
 import { useWorldActions, useWorldEvent } from '../state/useWorld';
 import { alpha, radius, space } from '../theme/themes';
@@ -19,6 +20,7 @@ import { Text } from './Text';
 
 /** Message text with its links underlined and tappable (opened in the browser). */
 export function LinkedText({ text, color }: { text: string; color: string }) {
+  const openLink = useOpenLink();
   const parts = splitLinks(text);
   if (parts.length === 1 && !parts[0]!.href) return <>{text}</>;
   return (
@@ -28,7 +30,7 @@ export function LinkedText({ text, color }: { text: string; color: string }) {
           <RNText
             key={i}
             style={{ color, textDecorationLine: 'underline' }}
-            onPress={() => void Linking.openURL(p.href!)}
+            onPress={() => openLink(p.href!)}
             accessibilityRole="link"
           >
             {p.text}
@@ -147,6 +149,7 @@ function EventLinkCard({ eventId }: { eventId: string }) {
 
 /** Any other link: picture, site, title and description. */
 function SiteCard({ url, own }: { url: string; own: boolean }) {
+  const openLink = useOpenLink();
   const { engine } = useWorkspace();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -165,7 +168,7 @@ function SiteCard({ url, own }: { url: string; own: boolean }) {
   if (!p) return null;
   return (
     <Pressable
-      onPress={() => void Linking.openURL(p.url)}
+      onPress={() => openLink(p.url)}
       accessibilityRole="link"
       accessibilityLabel={`${p.title ?? p.domain}, open link`}
       testID="link-preview"

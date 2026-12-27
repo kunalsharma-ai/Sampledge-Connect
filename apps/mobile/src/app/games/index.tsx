@@ -7,6 +7,7 @@ import {
   HUB_GAME_BY_ID,
   filterHubGames,
   genresIn,
+  mixGames,
   type GameGenre,
   hubGameTitle,
   type HubCategory,
@@ -15,6 +16,7 @@ import {
   type MyGames,
   type RoomView,
 } from '@sampledge/contracts';
+import { WORLDS_3D } from '@sampledge/game-boards/look';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -34,6 +36,7 @@ import { ContinuePlaying } from '../../components/games/ContinuePlaying';
 import { ShareResult } from '../../components/games/ShareResult';
 import { PerGameRecords, RecordCard } from '../../components/games/MyRecord';
 import { PlayerNameCard } from '../../components/games/PlayerName';
+import { PerformanceDashboard } from '../../components/brain/performance/PerformanceDashboard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useGamesApi, useGamesHub, useGamePeople } from '../../lib/gamesHub';
@@ -114,7 +117,7 @@ function GamesHome() {
                 ['fame', 'Hall of Fame'],
                 ['challenges', 'Challenges'],
                 ['board', 'Leaderboard'],
-                ['me', 'My stats'],
+                ['me', 'My dashboard'],
                 ['guide', 'Game guide'],
               ] as [Tab, string][]
             ).map(([id, label]) => (
@@ -159,7 +162,14 @@ function GamesHome() {
         ) : null}
         {hub && tab === 'rooms' ? <Rooms rooms={[...hub.rooms, ...hub.openRooms]} /> : null}
         {hub && tab === 'board' ? <Board /> : null}
-        {hub && tab === 'me' ? <Me /> : null}
+        {hub && tab === 'me' ? (
+          <>
+            <PerformanceDashboard
+              onGame={(id) => router.push({ pathname: '/brain/game', params: { id } } as never)}
+            />
+            <Me />
+          </>
+        ) : null}
       </ScrollView>
     </Screen>
   );
@@ -190,7 +200,9 @@ function Section({
 }) {
   return (
     <View style={{ gap: space.sm }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+      <View
+        style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 }}
+      >
         <Text variant="title">{title}</Text>
         {sub ? (
           <Text variant="meta" tone="muted">
@@ -308,7 +320,10 @@ function PlayTab({
         </ScrollView>
       </Section>
     ) : null;
-  const featured = visible.filter((g) => g.featured);
+  const featured = newest
+    .filter((g) => g.featured)
+    .concat(visible.filter((g) => g.featured && !g.addedAt))
+    .slice(0, 8);
   return (
     <>
       {featured.length ? (
@@ -553,10 +568,21 @@ function PlayTab({
             card(g, { sub: `${plays.get(g.id) ?? 0} plays` }),
           )}
           {row('🆕 Recently added', newest, undefined, (g) => card(g, { badge: 'New' }))}
-          {row('👥 Play with others', visible.filter(isMulti))}
+          {row(
+            '🧊 3D worlds',
+            mixGames(
+              visible.filter((g) => WORLDS_3D.includes(g.id)),
+              '3d',
+            ),
+            'Every game plays in 3D or 2D',
+          )}
+          {row('👥 Play with others', mixGames(visible.filter(isMulti), 'others'))}
           {row(
             '⚡ Quick games',
-            visible.filter((g) => minutesOf(g) <= 3),
+            mixGames(
+              visible.filter((g) => minutesOf(g) <= 3),
+              'quick',
+            ),
             '3 min or less',
           )}
           {row(

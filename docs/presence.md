@@ -87,6 +87,8 @@ desktop and phone. It is an in-chat signal only: it never creates a notification
   "Typing…" (one-to-one), "Priya is typing…", "Priya and Ravi are typing…", "Multiple people are
   typing…" (3+), "Someone is typing…" (name not known). Dots are CSS/Reanimated transform +
   opacity only (no layout work) and stand still with reduced motion.
+- **Recording and uploading:** `typing:set` may carry `activity: 'recording' | 'uploading'`; the
+  words become "Recording…" or "Uploading a file…". Older apps ignore it and show "Typing…".
 - **Sending:** apps emit `typing:set {conversationId, typing: true}` on the first keystroke,
   repeat it every `TYPING_REFRESH_MS` (2.5 s) while you keep writing, and send `typing: false`
   after `TYPING_IDLE_MS` (3 s) of quiet, on send, on an empty box, on leaving the chat and when

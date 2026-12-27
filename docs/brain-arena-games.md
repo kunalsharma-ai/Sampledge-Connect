@@ -17,6 +17,10 @@ page covers the games these four sections add.
 Existing games are listed by id (`BRAIN_ASML_REUSED`), never copied. Number sequences belong to
 the maths arena, so Sequence completion here uses letters, days and months only.
 
+Added 2026-12-27 (`brain-mind.ts`): Shape rotation, Fold and punch, Switch, Multitask, Risk and reward, Space
+and astronomy, Famous people, Historical events, Science lab. Shapes and bets are made and checked by code, so
+there is always exactly one right answer.
+
 ## How they work
 
 - **One engine** (`packages/contracts/src/brain-kit.ts`, `puzzleRules`): a run is a list of

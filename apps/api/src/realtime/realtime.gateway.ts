@@ -14,10 +14,13 @@ import {
   PRESENCE_ACTIVITIES,
   platformCan,
   TYPING_TTL_MS,
+  typingActivityOf,
+  type TypingActivity,
   type Ack,
   type ClientToServerEvents,
   type PresenceActivity,
   type ServerToClientEvents,
+  LiveReactSchema,
 } from '@sampledge/contracts';
 import { AppError, toApiError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -31,8 +34,10 @@ import { RealtimePublisher } from './realtime.publisher.js';
 import {
   conversationRoom,
   knowledgeRoom,
+  liveRoom,
   tenantRoom,
   userRoom,
+  viaRoom,
   moderatorsRoom,
   platformRoom,
 } from './rooms.js';
@@ -44,6 +49,7 @@ import { PlatformAdmins } from '../common/platform-admins.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { PresenceService } from '../presence/presence.service.js';
+import { LiveChatService } from '../live/live-chat.service.js';
 import { KnowledgeSharingService } from '../knowledge/knowledge-sharing.service.js';
 
 interface SocketData {
@@ -94,6 +100,7 @@ export class RealtimeGateway
     private readonly platformAdmins: PlatformAdmins,
     private readonly presence: PresenceService,
     private readonly knowledge: KnowledgeSharingService,
+    private readonly live: LiveChatService,
     private readonly entitlements: EntitlementsService,
     private readonly metrics: Metrics,
     private readonly maintenance: MaintenanceService,
@@ -155,6 +162,7 @@ export class RealtimeGateway
         ? [userRoom(ctx.tenantId, ctx.userId)]
         : [userRoom(ctx.tenantId, ctx.userId), tenantRoom(ctx.tenantId)],
     );
+    if (ctx.viaApp) await socket.join(viaRoom(ctx.tenantId, ctx.viaApp));
     if (!isNetwork) {
       const role = await this.platformAdmins.roleOf(ctx).catch(() => null);
       if (role) await socket.join(platformRoom());
@@ -165,8 +173,13 @@ export class RealtimeGateway
       .for(ctx.tenantId)
       .conversation_members.find({ userId: ctx.userId }, { projection: { conversationId: 1 } })
       .toArray();
-    if (mine.length)
-      await socket.join(mine.map((m) => conversationRoom(ctx.tenantId, m.conversationId)));
+    // Inside a Samp app: only the chats it shows (docs/app-chats.md).
+    const shown = ctx.viaApp
+      ? new Set((await this.conversations.listReadable(ctx)).map((c) => c.conversationId))
+      : null;
+    const rooms = shown ? mine.filter((m) => shown.has(m.conversationId)) : mine;
+    if (rooms.length)
+      await socket.join(rooms.map((m) => conversationRoom(ctx.tenantId, m.conversationId)));
     await this.presence.deviceConnected(ctx, socket.id);
     // Every room is joined: the client may start catching up now (nothing sent from here on
     // can slip between its sync and its rooms).
@@ -298,7 +311,7 @@ export class RealtimeGateway
   @SubscribeMessage('typing:set')
   async onTyping(
     @ConnectedSocket() socket: AppSocket,
-    @MessageBody() body: { conversationId?: unknown; typing?: unknown },
+    @MessageBody() body: { conversationId?: unknown; typing?: unknown; activity?: unknown },
   ) {
     const { ctx } = socket.data;
     const conversationId = body?.conversationId;
@@ -313,14 +326,24 @@ export class RealtimeGateway
         return;
       }
     }
-    await this.publishTyping(socket, conversationId, typing);
+    await this.publishTyping(socket, conversationId, typing, typingActivityOf(body.activity));
   }
 
-  private async publishTyping(socket: AppSocket, conversationId: string, typing: boolean) {
+  private async publishTyping(
+    socket: AppSocket,
+    conversationId: string,
+    typing: boolean,
+    activity?: TypingActivity,
+  ) {
     const { ctx } = socket.data;
     const open = (socket.data.typingIn ??= new Set<string>());
     const key = `typing:${ctx.tenantId}:${conversationId}:${ctx.userId}`;
-    const event = { conversationId, userId: ctx.userId, typing };
+    const event = {
+      conversationId,
+      userId: ctx.userId,
+      typing,
+      ...(typing && activity ? { activity } : {}),
+    };
     if (!typing) {
       open.delete(conversationId);
       await this.redis.del(key);
@@ -419,6 +442,43 @@ export class RealtimeGateway
       anchor: at(body.anchor),
       head: at(body.head),
     });
+  }
+
+  /** VibeLive: the comments, reactions and numbers of a broadcast you may watch. */
+  @SubscribeMessage('live:enter')
+  onLiveEnter(@ConnectedSocket() socket: AppSocket, @MessageBody() body: { liveId?: unknown }) {
+    return this.counted(socket, async () => {
+      const { ctx } = socket.data;
+      const room = liveRoom(ctx.tenantId, String(body?.liveId ?? ''));
+      // One at a time on each device.
+      for (const r of socket.rooms)
+        if (r !== room && r.startsWith(liveRoom(ctx.tenantId, ''))) await socket.leave(r);
+      try {
+        const view = await this.live.enter(ctx, String(body?.liveId ?? ''));
+        if (view.state !== 'ended') await socket.join(room);
+        return view;
+      } catch (e) {
+        await socket.leave(room);
+        throw e;
+      }
+    });
+  }
+
+  @SubscribeMessage('live:leave')
+  async onLiveLeave(
+    @ConnectedSocket() socket: AppSocket,
+    @MessageBody() body: { liveId?: unknown },
+  ) {
+    await socket.leave(liveRoom(socket.data.ctx.tenantId, String(body?.liveId ?? '')));
+  }
+
+  @SubscribeMessage('live:react')
+  async onLiveReact(@ConnectedSocket() socket: AppSocket, @MessageBody() body: unknown) {
+    const r = LiveReactSchema.safeParse(body);
+    const { ctx } = socket.data;
+    // In the room = allowed to watch it; being removed takes them out of the room.
+    if (!r.success || !socket.rooms.has(liveRoom(ctx.tenantId, r.data.liveId))) return;
+    await this.live.react(ctx, r.data.liveId, r.data.kind, r.data.n).catch(() => undefined);
   }
 
   /** This device is in use / idle / in the background (see contracts presence.ts). */

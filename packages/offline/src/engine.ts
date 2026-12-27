@@ -29,6 +29,9 @@ import {
   publicLoop,
   type LoopDraft,
   type LoopView,
+  type LiveReaction,
+  type TypingActivity,
+  type TypingEvent,
 } from '@sampledge/contracts';
 import type { NetworkChangedEvent } from '@sampledge/contracts';
 import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
@@ -170,6 +173,7 @@ export class SyncEngine {
   private reconnectAttempt = 0;
   private stopped = false;
   readonly typing = new Map<string, Map<string, number>>();
+  private typingActivities = new Map<string, TypingActivity | undefined>();
   private typingListeners = new Set<() => void>();
   /** Live presence as pushed by the server (already filtered by each person's privacy). */
   readonly presence = new Map<string, PresenceView>();
@@ -269,6 +273,16 @@ export class SyncEngine {
   }
   noteCursor(itemId: string, anchor: number | null, head: number | null) {
     this.transport.noteCursor?.(itemId, anchor, head);
+  }
+
+  enterLive(liveId: string) {
+    return this.transport.enterLive?.(liveId) ?? Promise.resolve(null);
+  }
+  leaveLive(liveId: string) {
+    this.transport.leaveLive?.(liveId);
+  }
+  reactLive(liveId: string, kind: LiveReaction, n: number) {
+    this.transport.reactLive?.(liveId, kind, n);
   }
 
   onChange(fn: (e: ChangeEvent) => void): () => void {
@@ -1048,11 +1062,14 @@ export class SyncEngine {
     this.scheduleSync(this.opts.syncDebounceMs ?? 1500);
   }
 
-  private applyTyping(e: { conversationId: string; userId: string; typing: boolean }) {
+  private applyTyping(e: TypingEvent) {
     const m = this.typing.get(e.conversationId) ?? new Map<string, number>();
     if (e.typing) m.set(e.userId, this.now() + TYPING_TTL_MS);
     else m.delete(e.userId);
     this.typing.set(e.conversationId, m);
+    const who = `${e.conversationId}:${e.userId}`;
+    if (e.typing) this.typingActivities.set(who, e.activity);
+    else this.typingActivities.delete(who);
     this.emitTyping();
     // A "stopped" that never arrives: look again once this entry has run out.
     if (e.typing) setTimeout(() => this.emitTyping(), TYPING_TTL_MS + 20);
@@ -1300,8 +1317,13 @@ export class SyncEngine {
     }
   }
 
-  setTyping(conversationId: string, typing: boolean) {
-    this.transport.setTyping?.(conversationId, typing);
+  setTyping(conversationId: string, typing: boolean, activity?: TypingActivity) {
+    this.transport.setTyping?.(conversationId, typing, activity);
+  }
+
+  /** What someone in `typingIn` is doing when it isn't writing (recording, uploading). */
+  typingActivity(conversationId: string, userId: string): TypingActivity | undefined {
+    return this.typingActivities.get(`${conversationId}:${userId}`);
   }
 
   typingIn(conversationId: string): string[] {

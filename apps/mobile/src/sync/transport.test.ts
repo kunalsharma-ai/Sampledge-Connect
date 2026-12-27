@@ -132,4 +132,28 @@ describe('HttpTransport', () => {
     expect(e.kind).toBe('network');
     expect(e.retryable).toBe(true);
   });
+
+  it('sends one request for the same read asked twice at once, and asks again after a change', async () => {
+    const answers: ((r: Response) => void)[] = [];
+    const { t, calls } = transport(() => new Promise<Response>((r) => answers.push(r)));
+    const read = () => t.platformRequest<{ n: number }>('GET', '/v1/me/entitlements');
+    const wait = () => new Promise((r) => setTimeout(r));
+    const [a, b] = [read(), read()];
+    await wait();
+    expect(calls).toHaveLength(1);
+    // Something changed on the server: this read must not get the answer already on its way.
+    t.forgetReads();
+    const c = read();
+    await wait();
+    expect(calls).toHaveLength(2);
+    answers[0]!(json(200, { n: 1 }));
+    answers[1]!(json(200, { n: 2 }));
+    const [one, two, three] = await Promise.all([a, b, c]);
+    expect([one.n, two.n, three.n]).toEqual([1, 1, 2]);
+    expect(one).not.toBe(two);
+    // Nothing is kept once it has arrived.
+    void read();
+    await wait();
+    expect(calls).toHaveLength(3);
+  });
 });

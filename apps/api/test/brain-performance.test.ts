@@ -1,6 +1,11 @@
 import { MongoClient, type Db } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { uuidv7, type PerfBoardResponse, type Session } from '@sampledge/contracts';
+import {
+  uuidv7,
+  type PerfBoardResponse,
+  type PerformanceOverview,
+  type Session,
+} from '@sampledge/contracts';
 import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
 
 let h: Harness;
@@ -78,8 +83,41 @@ describe('brain performance center', () => {
     expect(me.snapshot.iqStyle).toBeGreaterThanOrEqual(70);
     expect(me.snapshot.totals.runs).toBe(10);
     expect(me.disclaimer).toContain('not a clinical');
+    expect(me.progress.skills).toHaveLength(8);
+    expect(me.progress.xp).toBeGreaterThan(0);
+    expect(me.progress.strongest).toBeTruthy();
     expect(me.prefs.leaderboard).toBe('off');
     expect(me.history.length).toBe(1);
+  });
+
+  it('counts each verified run once in Brain XP, also when two reads overlap', async () => {
+    const xp = async () =>
+      (await call<any>(ravi, 'GET', '/v1/brain/performance/me')).body.progress.xp as number;
+    const first = await xp();
+    expect(await xp()).toBe(first);
+    await seed(ravi, 1, { at: new Date(Date.now() + 500) });
+    const [a, b] = await Promise.all([xp(), xp()]);
+    expect(a).toBe(b);
+    expect(await xp()).toBe(a);
+  });
+
+  it('shows one dashboard for all games and the arena, with my own numbers', async () => {
+    await seed(meera, 3, { game: 'merge', points: 5, score: 900, elapsedMs: 600_000 });
+    await seed(meera, 2, {});
+    const o = (await call<PerformanceOverview>(meera, 'GET', '/v1/brain/performance/overview'))
+      .body;
+    expect(o.totals).toMatchObject({ games: 5, brainGames: 2, wins: 5, points: 115 });
+    expect(o.totals.hours).toBeCloseTo(0.5, 0);
+    expect(o.weekly).toHaveLength(8);
+    expect(o.weekly.reduce((n, w) => n + w.games, 0)).toBe(5);
+    expect(o.records[0]).toMatchObject({ game: 'merge', bestScore: 900, played: 3 });
+    expect(o.people.kind).toBe('colleagues');
+    expect(o.people.rows.find((r) => r.me)?.points).toBe(115);
+    const none = (await call<PerformanceOverview>(owner, 'GET', '/v1/brain/performance/overview'))
+      .body;
+    expect(none.totals).toMatchObject({ games: 0, hours: 0 });
+    expect(none.progress).toMatchObject({ xp: 0, strongest: null, level: { level: 1 } });
+    await db.collection('game_scores').deleteMany({ userId: meera.user.userId as never });
   });
 
   it('there is no way to post a score', async () => {
@@ -176,15 +214,19 @@ describe('brain performance center', () => {
   });
 
   it('tracking off: games played during the pause never count', async () => {
+    // The Brain XP test adds a run half a second ahead: let it pass, or it may land in the pause.
+    await new Promise((r) => setTimeout(r, 600));
+    const runs = (await call<any>(ravi, 'GET', '/v1/brain/performance/me')).body.snapshot.totals
+      .runs as number;
     const cur = (await call<any>(owner, 'GET', '/v1/brain/performance/settings')).body;
     await call(owner, 'PUT', '/v1/brain/performance/settings', { ...cur.settings, enabled: false });
     await seed(ravi, 5, { at: new Date(Date.now() + 100) });
     await new Promise((r) => setTimeout(r, 300));
     let me = (await call<any>(ravi, 'GET', '/v1/brain/performance/me')).body;
     expect(me.rules.enabled).toBe(false);
-    expect(me.snapshot.totals.runs).toBe(10);
+    expect(me.snapshot.totals.runs).toBe(runs);
     await call(owner, 'PUT', '/v1/brain/performance/settings', { ...cur.settings, enabled: true });
     me = (await call<any>(ravi, 'GET', '/v1/brain/performance/me')).body;
-    expect(me.snapshot.totals.runs).toBe(10);
+    expect(me.snapshot.totals.runs).toBe(runs);
   });
 });

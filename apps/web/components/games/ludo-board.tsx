@@ -1,19 +1,19 @@
 'use client';
 /**
- * Ludo on the web: Ludo Royal in 3D (docs/games-3d.md), or the flat animated board (the phone's)
- * when the device has no WebGL or you prefer it. Both only show the position and send moves.
+ * Ludo on the web: Ludo Royal in 3D (docs/games-3d.md), or the flat animated board when
+ * the device has no WebGL or you prefer it. Both only show the position and send moves.
  */
 import * as React from 'react';
-import { Box, Camera, Dices, Square } from 'lucide-react';
+import { Camera, Dices } from 'lucide-react';
 import { LUDO_GOAL } from '@sampledge/contracts';
 import { ludoBoard, type BoardView, type LudoBoardState } from '@sampledge/game-boards';
 import { Button, cn } from '@sampledge/ui';
 import { useGameMuted } from '@/lib/shortcuts';
 import { useBoardKeys } from './canvas-board';
-import type { LudoCamera, LudoRoyalView } from './webgl/ludo-royal';
+import { LookSwitch, useGameLook } from './look-picker';
+import type { LudoCamera, LudoRoyalView } from '@sampledge/game-boards/three';
 import { hasWebgl } from './webgl/webgl-board';
 
-const FLAT_KEY = 'sampconnect.games.ludoFlat';
 const HUES = ['#C6362F', '#238252', '#D49A1A', '#2261A8'];
 const CAMERAS: LudoCamera[] = ['tilted', 'top', 'low'];
 
@@ -28,13 +28,10 @@ export default function LudoBoard({
   const live = React.useRef({ onMove, muted, state });
   live.current = { onMove, muted, state };
   const [can3d] = React.useState(hasWebgl);
-  const [flat, setFlat] = React.useState(() => {
-    try {
-      return !can3d || localStorage.getItem(FLAT_KEY) === '1';
-    } catch {
-      return !can3d;
-    }
-  });
+  const look = useGameLook();
+  const [broken, setBroken] = React.useState(false);
+  const flat = !can3d || broken || look.view === '2d';
+  const { quality } = look;
   const [cam, setCam] = React.useState(0);
   const [ready, setReady] = React.useState(false);
   React.useEffect(() => {
@@ -52,20 +49,20 @@ export default function LudoBoard({
     setReady(false);
     if (flat) show(ludoBoard(o));
     else
-      void import('./webgl/ludo-royal')
+      void import('@sampledge/game-boards/three')
         .then(({ mountLudoRoyal }) => {
           if (gone) return;
-          royal.current = mountLudoRoyal({ ...o, onLost: () => setFlat(true) });
+          royal.current = mountLudoRoyal({ ...o, onLost: () => setBroken(true) });
           show(royal.current);
         })
-        .catch(() => !gone && setFlat(true));
+        .catch(() => !gone && setBroken(true));
     return () => {
       gone = true;
       royal.current = null;
       view.current?.dispose();
       view.current = null;
     };
-  }, [flat]);
+  }, [flat, quality]);
   const key = JSON.stringify(state);
   React.useEffect(() => view.current?.set(JSON.parse(key) as LudoBoardState), [key]);
   useBoardKeys(view as React.RefObject<BoardView<never> | null>);
@@ -74,24 +71,13 @@ export default function LudoBoard({
   if (!can3d || flat)
     return (
       <div className="flex w-full flex-col gap-2" data-testid="ludo-flat">
+        {can3d ? <LookSwitch className="self-end" /> : null}
         <div key="flat" ref={host} className="w-full" />
-        {can3d ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="self-end"
-            onClick={() => {
-              localStorage.setItem(FLAT_KEY, '0');
-              setFlat(false);
-            }}
-          >
-            <Box /> 3D board
-          </Button>
-        ) : null}
       </div>
     );
   return (
     <div className="flex w-full flex-col gap-3" data-testid="ludo-royal">
+      <LookSwitch className="-my-1 self-end" />
       <div
         className="relative w-full overflow-hidden rounded-2xl border border-white/10 bg-[#1c262c] shadow-2xl"
         style={{ aspectRatio: '16 / 11', minHeight: 340, maxHeight: '74vh' }}
@@ -141,17 +127,6 @@ export default function LudoBoard({
             }}
           >
             <Camera />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="secondary"
-            aria-label="Flat board"
-            onClick={() => {
-              localStorage.setItem(FLAT_KEY, '1');
-              setFlat(true);
-            }}
-          >
-            <Square />
           </Button>
         </div>
       </div>

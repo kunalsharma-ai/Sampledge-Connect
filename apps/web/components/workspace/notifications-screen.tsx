@@ -31,6 +31,7 @@ import {
   UserPlus,
   UserRoundPlus,
   Gamepad2,
+  Sprout,
   Trophy,
   Zap,
   Send as SendIcon,
@@ -51,6 +52,7 @@ import {
   MailOpen,
   PhoneMissed,
   Users,
+  Radio,
 } from 'lucide-react';
 import { DeleteConfirm, useSelection } from './delete-confirm';
 import {
@@ -169,10 +171,27 @@ export const NOTIFICATION_KIND: Record<
   calendar_invite: { icon: CalendarHeart, verb: 'invited you to an event' },
   calendar_update: { icon: CalendarHeart, verb: 'has news about an event' },
   special_day: { icon: CalendarHeart, verb: '· a special day' },
+  // My Journey (docs/my-journey.md): the words are in the preview.
+  journey_habit: { icon: Sprout, verb: '· a habit of yours' },
+  journey_goal: { icon: Sprout, verb: '· a date in My Journey' },
+  journey_review: { icon: Sprout, verb: '· time to look back' },
+  journey_streak: { icon: Flame, verb: '· keep your streak' },
+  journey_reward: { icon: Trophy, verb: '· something you achieved' },
+  journey_social: { icon: Sprout, verb: 'in My Journey' },
   loop_update: { icon: InfinityIcon, verb: 'updated a Loop component in' },
   loop_assigned: { icon: InfinityIcon, verb: 'assigned you a task in' },
   loop_due: { icon: InfinityIcon, verb: '· something of yours is due in' },
   loop_closed: { icon: InfinityIcon, verb: '· voting closed in' },
+  // VibeLive (docs/vibelive.md): they open the broadcast.
+  live_started: { icon: Radio, verb: 'is live' },
+  live_invite: { icon: Radio, verb: 'invited you to watch live' },
+  live_guest_invite: { icon: Radio, verb: 'invited you on screen in their broadcast' },
+  live_guest_request: { icon: Radio, verb: 'asks to join your broadcast' },
+  live_moderator: { icon: Radio, verb: 'made you a moderator on VibeLive' },
+  live_mention: { icon: Radio, verb: 'mentioned you in their broadcast' },
+  live_event: { icon: Radio, verb: 'planned a broadcast' },
+  live_reminder: { icon: Radio, verb: '· the broadcast starts soon' },
+  live_replay: { icon: Radio, verb: 'shared the replay of a broadcast' },
   // Your Voice (docs/your-voice.md): no conversation; they open the submission or idea.
   voice_reply: { icon: HeartHandshake, verb: 'answered you in Your Voice' },
   voice_status: { icon: HeartHandshake, verb: 'has news about your submission' },

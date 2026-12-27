@@ -74,6 +74,7 @@ import { ContactsService } from './contacts/contacts.service.js';
 import { AppearanceController } from './directory/appearance.controller.js';
 import { LanguageController } from './directory/language.controller.js';
 import { ShortcutsController } from './directory/shortcuts.controller.js';
+import { AppLinksService } from './conversations/app-links.service.js';
 import { ConversationsService } from './conversations/conversations.service.js';
 import { ConversationDeleteService } from './conversations/conversation-delete.service.js';
 import {
@@ -180,6 +181,22 @@ import {
   VoiceDeskController,
   VoicePlatformController,
 } from './voice/voice.controller.js';
+import {
+  LiveAroundController,
+  LiveConsoleController,
+  LiveController,
+  LiveReplayFileController,
+} from './live/live.controller.js';
+import { LiveActivitiesService } from './live/live-activities.service.js';
+import { LiveChatService } from './live/live-chat.service.js';
+import { LiveConsoleService } from './live/live-console.service.js';
+import { LiveEventsService } from './live/live-events.service.js';
+import { LiveInsightsService } from './live/live-insights.service.js';
+import { LiveRecordingsService } from './live/live-recordings.service.js';
+import { LiveRoomsService } from './live/live-rooms.service.js';
+import { LiveStageService } from './live/live-stage.service.js';
+import { LiveService } from './live/live.service.js';
+import { LiveSettingsService } from './live/live-settings.service.js';
 import { VoiceDeskService } from './voice/voice-desk.service.js';
 import { VoiceIdeasService } from './voice/voice-ideas.service.js';
 import { VoiceService } from './voice/voice.service.js';
@@ -272,6 +289,9 @@ import { KnowledgeJobs } from './knowledge/knowledge.jobs.js';
 import { KnowledgeAccess } from './knowledge/knowledge-access.js';
 import { KnowledgeExportService } from './knowledge/knowledge-export.service.js';
 import { KnowledgeSharingService } from './knowledge/knowledge-sharing.service.js';
+import { LearningAdminController, LearningController } from './learning/learning.controller.js';
+import { LearningConsoleService } from './learning/learning-console.service.js';
+import { LearningService } from './learning/learning.service.js';
 import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
 import { CalendyService } from './calendy/calendy.service.js';
 import { SeasonsService } from './calendy/seasons.service.js';
@@ -287,6 +307,18 @@ import { CalendarPolicyService } from './calendy/calendar-policy.service.js';
 import { HolidaysService } from './calendy/holidays.service.js';
 import { WorldEventsService } from './calendy/world-events.service.js';
 import { WorldJobs } from './calendy/world-jobs.service.js';
+import { JourneyFiles } from './journey/journey-files.service.js';
+import { JourneyJobs } from './journey/journey-jobs.service.js';
+import { JourneyPolicyService } from './journey/journey-policy.service.js';
+import { JourneyReports } from './journey/journey-reports.service.js';
+import { JourneySocial } from './journey/journey-social.service.js';
+import { JourneyStore } from './journey/journey-store.js';
+import {
+  JourneyAdminController,
+  JourneyController,
+  JourneySocialController,
+} from './journey/journey.controller.js';
+import { JourneyService } from './journey/journey.service.js';
 import { WorldModerationService } from './calendy/world-moderation.service.js';
 import { WorldNotices } from './calendy/world-notices.service.js';
 import { VaultController } from './vault/vault.controller.js';
@@ -380,11 +412,15 @@ import { IntegrationApiController } from './integrations/integration-api.control
 import {
   EmbedOriginsController,
   PartnerCircleController,
+  SampAppLogoController,
+  SampAppsConsoleController,
+  SampAppsController,
   LaunchController,
   PartnerApiController,
   PartnerConsoleController,
   PartnerKeyGuard,
 } from './partner/partner.controller.js';
+import { SampAppsService } from './partner/samp-apps.service.js';
 import { PartnerService } from './partner/partner.service.js';
 import { WorkplaceService } from './partner/workplace.service.js';
 import { PartnerSupportService } from './partner/partner-support.service.js';
@@ -521,6 +557,10 @@ export class AppModule {
         BookmarksController,
         LinkPreviewsController,
         SupportController,
+        LiveAroundController,
+        LiveController,
+        LiveReplayFileController,
+        LiveConsoleController,
         VoiceController,
         VoiceDeskController,
         VoicePlatformController,
@@ -561,8 +601,13 @@ export class AppModule {
         IconsController,
         TextStudioController,
         KnowledgeController,
+        JourneySocialController,
+        JourneyController,
+        JourneyAdminController,
         CalendyController,
         SeasonsAdminController,
+        LearningController,
+        LearningAdminController,
         PublicWorldEventController,
         WorldEventsController,
         CalendarFilesController,
@@ -600,6 +645,9 @@ export class AppModule {
         PartnerConsoleController,
         EmbedOriginsController,
         PartnerCircleController,
+        SampAppLogoController,
+        SampAppsConsoleController,
+        SampAppsController,
         LaunchController,
         IntegrationsController,
         WorkController,
@@ -706,6 +754,7 @@ export class AppModule {
         ApplicationsService,
         OidcService,
         IntegrationHubService,
+        AppLinksService,
         ConversationsService,
         ConversationDeleteService,
         MessagesService,
@@ -722,6 +771,16 @@ export class AppModule {
         VoiceService,
         VoiceDeskService,
         VoiceIdeasService,
+        LiveSettingsService,
+        LiveService,
+        LiveChatService,
+        LiveStageService,
+        LiveActivitiesService,
+        LiveRecordingsService,
+        LiveEventsService,
+        LiveRoomsService,
+        LiveInsightsService,
+        LiveConsoleService,
         VoiceSettingsService,
         SearchService,
         FilesService,
@@ -773,12 +832,21 @@ export class AppModule {
         KnowledgeExportService,
         CalendyService,
         SeasonsService,
+        LearningService,
+        LearningConsoleService,
         CalendarFilesService,
         CalendarMail,
         CalendarPolicyService,
         HolidaysService,
         WorldEventsService,
         WorldJobs,
+        JourneyStore,
+        JourneyFiles,
+        JourneyPolicyService,
+        JourneySocial,
+        JourneyReports,
+        JourneyJobs,
+        JourneyService,
         WorldModerationService,
         WorldNotices,
         VaultService,
@@ -829,6 +897,7 @@ export class AppModule {
         ModuleKeysService,
         ModuleKeyGuard,
         PartnerService,
+        SampAppsService,
         WorkplaceService,
         PartnerSupportService,
         PartnerKeyGuard,

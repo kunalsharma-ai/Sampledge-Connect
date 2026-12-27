@@ -1,3 +1,6 @@
+import type { ChatSide } from '@sampledge/contracts';
+import { sideColors, sideName } from '../lib/appChats';
+import { SideTile } from './ChatDock';
 import { useAvatarRights } from '../lib/avatar';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -96,7 +99,10 @@ export function Composer({
   mode,
   onCancelMode,
   thread,
+  side = null,
 }: {
+  /** The app this chat goes to: its colour on the box and Send, its logo on Send (docs/app-chats.md). */
+  side?: ChatSide | null;
   conversationId: string;
   placeholder: string;
   /** Conversation members other than you, for @mention suggestions. */
@@ -222,6 +228,9 @@ export function Composer({
     typingIdle.current = setTimeout(stopTyping, TYPING_IDLE_MS);
   }, [text, engine, conversationId, editing, stopTyping]);
   useEffect(() => stopTyping, [stopTyping]);
+  useEffect(() => {
+    if (voice.active) return engine.showActivity(conversationId, 'recording');
+  }, [voice.active, engine, conversationId]);
 
   const query = activeMentionQuery(text);
   const suggestions = useMemo(
@@ -938,7 +947,10 @@ export function Composer({
         <View
           style={[
             styles.field,
-            { backgroundColor: c.surfaceRaised, borderColor: over ? c.danger : c.border },
+            {
+              backgroundColor: c.surfaceRaised,
+              borderColor: over ? c.danger : side ? sideColors(side)[0] : c.border,
+            },
           ]}
         >
           {!editing ? (
@@ -1031,10 +1043,25 @@ export function Composer({
                 onLongPress={canSchedule ? openSchedule : undefined}
                 disabled={!canSend}
                 accessibilityRole="button"
-                accessibilityLabel={editing ? 'Save edit' : 'Send message'}
-                style={[styles.send, { backgroundColor: c.accent }]}
+                accessibilityLabel={
+                  editing
+                    ? 'Save edit'
+                    : side
+                      ? `Send message in ${sideName(side)}`
+                      : 'Send message'
+                }
+                style={[
+                  styles.send,
+                  { backgroundColor: side ? sideColors(side)[0] : c.accent },
+                  side && !editing && styles.sendSide,
+                ]}
               >
-                <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={18} color={c.onAccent} />
+                {side && !editing ? <SideTile side={side} size={24} /> : null}
+                <Ionicons
+                  name={editing ? 'checkmark' : 'arrow-up'}
+                  size={18}
+                  color={side ? '#fff' : c.onAccent}
+                />
               </Pressable>
             </Animated.View>
           )}
@@ -1147,5 +1174,6 @@ const styles = StyleSheet.create({
     minWidth: 180,
   },
   attachRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md },
+  sendSide: { width: 60, flexDirection: 'row', gap: 5 },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 });

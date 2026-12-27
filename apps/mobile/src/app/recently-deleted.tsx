@@ -12,7 +12,7 @@ import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
 import { confirmThen } from '../lib/confirm';
 import { useApp, useWorkspace } from '../state/AppProvider';
-import { conversationTitle, useConversations, usePeople } from '../state/hooks';
+import { chatLabel, useConversations, usePeople } from '../state/hooks';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -76,7 +76,7 @@ export default function RecentlyDeleted() {
   const where = (i: RecentlyDeletedItem) => {
     if (i.conversationName) return i.conversationName;
     const conv = conversations.find((x) => x.conversationId === i.conversationId);
-    return conv ? conversationTitle(conv, nameOf, selfId) : t('Chat');
+    return conv ? chatLabel(conv, nameOf, selfId) : t('Chat');
   };
   const shown = (items ?? []).filter((i) => {
     const f = FILTERS.find((x) => x.key === filter)!;

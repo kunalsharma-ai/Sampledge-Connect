@@ -229,7 +229,9 @@ function Section({
   return (
     <View style={{ gap: space.xs }} testID={testID}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
-        <Text variant="bodyStrong">{title}</Text>
+        <Text variant="bodyStrong" style={{ flexShrink: 1 }}>
+          {title}
+        </Text>
         {scope ? <Scope kind={scope} /> : null}
       </View>
       {hint ? (
@@ -784,7 +786,7 @@ function SoundsTab() {
         <Toggle title="Vibrate" value={prefs.vibrate} onChange={(v) => save({ vibrate: v })} />
         <Toggle
           title="Switch sounds"
-          hint="A short sound when you switch between Work, Connect and Business."
+          hint="A short sound when you switch between Work, Connect and Business, or between apps in a chat."
           value={prefs.switchSounds}
           onChange={(v) => save({ switchSounds: v })}
         />

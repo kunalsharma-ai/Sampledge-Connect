@@ -28,6 +28,7 @@ import {
   calendyDate,
   calendyInstant,
   calendyItems,
+  journeyForCalendar,
   calendyMonthDays,
   calendyWeekDays,
   daysBetweenYmd,
@@ -54,6 +55,8 @@ import { FeatureHelp } from '../feature-help';
 import { useMyEntitlements } from '../plans/usage';
 import { SectionAmbientArt } from '../section/section-ambient';
 import { SectionIcon } from '../section/section-identity';
+import { useFeatureShown } from '@/lib/features';
+import { useJourney } from '@/lib/journey';
 import { selectClass } from '../workspace/work-ui';
 import { CalendySettings } from './calendy-settings';
 import { ClockDashboard } from './clock';
@@ -91,7 +94,7 @@ const FILTERS = [
 ] as const;
 type Filter = (typeof FILTERS)[number]['id'];
 /** "Mine" is everything that is about you, whichever list it comes from. */
-const MINE: CalendyLayer[] = ['personal', 'meetings', 'birthdays', 'special'];
+const MINE: CalendyLayer[] = ['personal', 'meetings', 'birthdays', 'journey', 'special'];
 const FOCUS = [
   { id: 'all', label: 'All' },
   { id: 'personal', label: 'My Calendar' },
@@ -166,6 +169,7 @@ export function CalendyScreen({
   onFocusHandled,
   onOpenMeeting,
   onOpenBirthday,
+  onOpenJourney,
   onScheduleMeeting,
 }: {
   directory: Map<string, DirectoryEntry>;
@@ -176,6 +180,8 @@ export function CalendyScreen({
   onFocusHandled: () => void;
   onOpenMeeting: (id: string, startsAt: string) => void;
   onOpenBirthday: (userId: string) => void;
+  /** A goal of My Journey (docs/my-journey.md). */
+  onOpenJourney?: (goalId: string) => void;
   onScheduleMeeting?: () => void;
 }) {
   const calendy = useCalendy();
@@ -258,6 +264,8 @@ export function CalendyScreen({
     far ? last : to,
   );
   const shared = useWorldFeed(worldOn, far ? first : from, far ? last : to);
+  const journeyOn = useFeatureShown('journey.goals') && prefs.layers.journey && !!onOpenJourney;
+  const { s: journey } = useJourney(journeyOn);
   const bdays = useCelebrations<UpcomingBirthdays>('/v1/celebrations/birthdays', ['birthdays']);
   const base = React.useMemo(() => {
     const b = bdays.data;
@@ -270,8 +278,34 @@ export function CalendyScreen({
       meetings,
       world: shared,
       birthdays: b ? [...b.today, ...b.tomorrow, ...b.soon, ...b.later] : [],
+      journey:
+        journeyOn && journey
+          ? journeyForCalendar(
+              journey,
+              far && first < today ? first : from,
+              far && last > ahead ? last : to,
+            )
+          : [],
     };
-  }, [events, prefs, me, zone, specialDays, meetings, shared, bdays.data]);
+  }, [
+    events,
+    prefs,
+    me,
+    zone,
+    specialDays,
+    meetings,
+    shared,
+    bdays.data,
+    journeyOn,
+    journey,
+    far,
+    first,
+    last,
+    from,
+    to,
+    today,
+    ahead,
+  ]);
   const everything = React.useMemo(
     () =>
       far
@@ -930,6 +964,7 @@ export function CalendyScreen({
         onEdit={setEditor}
         onOpenMeeting={onOpenMeeting}
         onOpenBirthday={onOpenBirthday}
+        onOpenJourney={onOpenJourney}
         onHideDay={(id) => {
           void calendy.actions.prefs({ hidden: [...prefs.hidden, id] });
           toast({ title: 'Hidden. Bring it back in My Calendar settings.' });

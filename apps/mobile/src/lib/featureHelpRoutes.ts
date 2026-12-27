@@ -17,8 +17,10 @@ export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   'admin/messages': 'editing',
   forward: 'forwarding',
   tasks: 'tasks',
+  projects: 'projects',
   assistant: 'ai',
   'voice/index': 'your-voice',
+  'live/index': 'vibelive',
   'inbox/dashboard': 'inbox-dashboard',
   'inbox/settings': 'client-inbox',
   'inbox/channels/index': 'inbox-channels',
@@ -46,4 +48,5 @@ export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   'platform/index': 'platform',
   'admin/celebrations': 'celebrations',
   'my-calendy/index': 'my-calendy',
+  'journey/index': 'journey',
 };

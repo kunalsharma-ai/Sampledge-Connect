@@ -973,6 +973,147 @@ const SWITCHES = {
       { room: 0.2, db: -8 },
     );
   },
+
+  // Switching a chat to another app (docs/app-chats.md → Switch sounds): one voice per app, all under a second.
+  // Ids are PARTNER_APP_SOUNDS in contracts partner-apps.ts; `app-home` is the SampConnect-only side.
+  /** SampConnect: a soft bubble that lands on a warm, homely third. */
+  'app-home'() {
+    return shot(
+      0.8,
+      (b) => {
+        place(b, 0, bubble(hz('D4'), hz('D5'), 0.16), 0.55, -0.2);
+        place(b, 0.09, mallet(hz('G4'), 0.6, { decay: 6, seed: 41 }), 0.6, -0.15);
+        place(b, 0.18, mallet(hz('B4'), 0.6, { decay: 5.5, seed: 42 }), 0.65, 0.15);
+        place(b, 0.18, glass(hz('D6'), 0.55, { decay: 6 }), 0.22, 0.3);
+      },
+      { room: 0.18, db: -8 },
+    );
+  },
+  /** Spark: a quick zap upwards and a bright power chord of plucks. */
+  'app-bolt'() {
+    return shot(
+      0.85,
+      (b) => {
+        place(b, 0, bubble(hz('A4'), hz('A6'), 0.1), 0.35, -0.3);
+        place(b, 0, whoosh(0.18, 3200, 51), 0.35, -0.4);
+        ['E5', 'B5', 'E6'].forEach((n, i) =>
+          place(
+            b,
+            0.08 + i * 0.035,
+            pluck(hz(n), 0.6, { damp: 0.995, bright: 0.7, seed: 52 + i }),
+            0.55,
+            (i - 1) * 0.35,
+          ),
+        );
+        place(b, 0.18, glass(hz('B6'), 0.5, { decay: 6 }), 0.2, 0.3);
+      },
+      { room: 0.16, db: -8 },
+    );
+  },
+  /** Together: three hands on a marimba, one after the other, closing on the same chord. */
+  'app-crew'() {
+    return shot(
+      0.95,
+      (b) => {
+        ['C5', 'E5', 'G5'].forEach((n, i) =>
+          place(b, i * 0.07, mallet(hz(n), 0.5, { decay: 8, seed: 61 + i }), 0.55, (i - 1) * 0.6),
+        );
+        for (const [i, n] of ['C5', 'E5', 'G5', 'C6'].entries())
+          place(b, 0.26, mallet(hz(n), 0.65, { decay: 5.5, seed: 65 + i }), 0.38, (i - 1.5) * 0.3);
+      },
+      { room: 0.2, db: -8 },
+    );
+  },
+  /** Deal: two dry knocks of the auctioneer's hammer, then the coin rings. */
+  'app-gavel'() {
+    return shot(
+      0.95,
+      (b) => {
+        place(b, 0, mallet(hz('G3'), 0.25, { decay: 20, seed: 71 }), 0.95, -0.15);
+        place(b, 0.12, mallet(hz('G3'), 0.25, { decay: 20, seed: 72 }), 0.95, 0.15);
+        place(b, 0.23, bell(hz('B5'), 0.6, { ratio: 2, index: 0.9, decay: 6 }), 0.42, -0.1);
+        place(b, 0.29, bell(hz('E6'), 0.65, { ratio: 2, index: 0.9, decay: 4.8 }), 0.48, 0.15);
+      },
+      { room: 0.18, db: -8 },
+    );
+  },
+  /** Path: a breeze and four light steps up the hill. */
+  'app-trail'() {
+    return shot(
+      0.95,
+      (b) => {
+        place(b, 0, whoosh(0.45, 1800, 81), 0.35, 0.4);
+        ['A4', 'C5', 'E5', 'A5'].forEach((n, i) =>
+          place(
+            b,
+            0.03 + i * 0.08,
+            pluck(hz(n), 0.6, { damp: 0.993, bright: 0.4, seed: 82 + i }),
+            0.5 + i * 0.04,
+            -0.45 + i * 0.3,
+          ),
+        );
+        place(b, 0.27, glass(hz('E6'), 0.6, { decay: 5 }), 0.22, 0.3);
+      },
+      { room: 0.24, db: -8 },
+    );
+  },
+  /** Glow: a soft chord that opens like a light, for any app. */
+  'app-glow'() {
+    return shot(
+      0.95,
+      (b) => {
+        place(b, 0, tone([hz('F4'), hz('C5')], 0.6, { attack: 0.05, release: 0.45 }), 0.3);
+        place(b, 0.04, glass(hz('A5'), 0.75, { decay: 4.2 }), 0.42, -0.25);
+        place(b, 0.13, glass(hz('C6'), 0.75, { decay: 4.2 }), 0.42, 0.25);
+      },
+      { room: 0.24, db: -8 },
+    );
+  },
+  /** Spring: a playful bounce, higher each time. */
+  'app-spring'() {
+    return shot(
+      0.8,
+      (b) => {
+        ['C5', 'E5', 'A5'].forEach((n, i) =>
+          place(b, i * 0.095, bubble(hz(n) * 0.72, hz(n) * 1.1, 0.12), 0.5, (i - 1) * 0.35),
+        );
+        place(b, 0.24, mallet(hz('A5'), 0.5, { decay: 7, seed: 91 }), 0.55, 0.1);
+      },
+      { room: 0.16, db: -8 },
+    );
+  },
+  /** Wave: air rolls from left to right over two low, round notes. */
+  'app-wave'() {
+    return shot(
+      0.95,
+      (b) => {
+        place(b, 0, whoosh(0.4, 1100, 101), 0.55, -0.7);
+        place(b, 0.14, whoosh(0.4, 1500, 102), 0.45, 0.7);
+        place(b, 0.06, mallet(hz('D4'), 0.7, { decay: 5, seed: 103 }), 0.7, -0.3);
+        place(b, 0.2, mallet(hz('A4'), 0.7, { decay: 5, seed: 104 }), 0.65, 0.3);
+      },
+      { room: 0.26, db: -8 },
+    );
+  },
+  /** Crystal: glass sparkles falling into place. */
+  'app-crystal'() {
+    return shot(
+      0.95,
+      (b) => {
+        ['E7', 'B6', 'G6', 'E6'].forEach((n, i) =>
+          place(
+            b,
+            i * 0.055,
+            glass(hz(n), 0.6, { decay: 5.5 }),
+            0.26 + i * 0.05,
+            i % 2 ? 0.5 : -0.5,
+          ),
+        );
+        place(b, 0.22, bell(hz('E5'), 0.7, { ratio: 3, index: 0.6, decay: 5 }), 0.35);
+      },
+      { room: 0.26, db: -8 },
+    );
+  },
 };
 
 // ---------- welcome animation (docs/occasion-themes.md → Welcome animation) --------------------

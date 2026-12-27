@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import './calendy.css';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   CALENDY_LOOKS,

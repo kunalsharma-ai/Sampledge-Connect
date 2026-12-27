@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useFeatureShown } from '../../lib/features';
 import { voiceSectionOfPath } from '../../lib/voiceSection';
 import { alpha } from '../../theme/themes';
+import type { HeaderMenuItem } from '../../ui/HeaderMenu';
 import { useTheme } from '../../theme/ThemeProvider';
 
 /**
@@ -15,20 +16,13 @@ import { useTheme } from '../../theme/ThemeProvider';
  */
 export function VoiceShortcut() {
   const { theme } = useTheme();
-  const t = useT();
-  const path = usePathname();
-  const shown = useFeatureShown('voice.hub');
-  if (!shown || path === '/voice' || path.startsWith('/voice/')) return null;
+  const item = useVoiceMenuItem();
+  if (!item) return null;
   return (
     <Pressable
-      onPress={() =>
-        router.push({
-          pathname: '/voice/new',
-          params: { quick: '1', section: voiceSectionOfPath(path) ?? '' },
-        })
-      }
+      onPress={item.onPress}
       accessibilityRole="button"
-      accessibilityLabel={t('Send feedback')}
+      accessibilityLabel={item.label}
       testID="voice-shortcut"
       hitSlop={6}
       style={({ pressed }) => [
@@ -36,9 +30,27 @@ export function VoiceShortcut() {
         { backgroundColor: pressed ? alpha(theme.colors.text, 0.08) : 'transparent' },
       ]}
     >
-      <Ionicons name="chatbox-ellipses-outline" size={21} color={theme.colors.text} />
+      <Ionicons name={item.icon} size={21} color={theme.colors.text} />
     </Pressable>
   );
+}
+
+/** The same shortcut as a line in a header's ⋮ menu, for headers with buttons of their own. */
+export function useVoiceMenuItem(): HeaderMenuItem | null {
+  const t = useT();
+  const path = usePathname();
+  const shown = useFeatureShown('voice.hub');
+  if (!shown || path === '/voice' || path.startsWith('/voice/')) return null;
+  return {
+    key: 'feedback',
+    label: t('Send feedback'),
+    icon: 'chatbox-ellipses-outline',
+    onPress: () =>
+      router.push({
+        pathname: '/voice/new',
+        params: { quick: '1', section: voiceSectionOfPath(path) ?? '' },
+      }),
+  };
 }
 
 /** `headerRight` of a screen that has its own buttons there: the shortcut comes first. */

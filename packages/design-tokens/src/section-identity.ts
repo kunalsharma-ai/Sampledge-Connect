@@ -22,6 +22,7 @@ export type SectionKey =
   | 'tasks'
   | 'knowledge'
   | 'my-calendy'
+  | 'journey'
   | 'client-inbox'
   | 'files'
   | 'vault'
@@ -52,7 +53,9 @@ export type SectionKey =
   | 'broadcasts'
   | 'automation'
   | 'business-profile'
-  | 'voice';
+  | 'voice'
+  | 'learning'
+  | 'live';
 
 export type SectionSpace = 'work' | 'network';
 
@@ -177,6 +180,13 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     network: { from: '#4C1D95', via: '#8B5CF6', to: '#F0ABFC' },
     motion: 'rise',
     scene: 'lines',
+  },
+  journey: {
+    vibe: 'Deep violet through fresh green to sunlight, a plant growing towards the sky',
+    work: { from: '#5B21B6', via: '#059669', to: '#FACC15' },
+    network: { from: '#5B21B6', via: '#059669', to: '#FACC15' },
+    motion: 'rise',
+    scene: 'orbs',
   },
   'my-calendy': {
     vibe: 'Dawn violet to warm coral and gold, a day passing over the sky',
@@ -365,11 +375,23 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     motion: 'rise',
     scene: 'constellation',
   },
+  learning: {
+    vibe: 'Deep navy to royal blue, the Earth from space',
+    work: { from: '#0B1F5E', via: '#1D4ED8', to: '#60A5FA' },
+    motion: 'float',
+    scene: 'bubbles',
+  },
   voice: {
     vibe: 'Coral to amber, warm and open',
     work: { from: '#BE3455', via: '#E8604C', to: '#FDBA5B' },
     motion: 'float',
     scene: 'bubbles',
+  },
+  live: {
+    vibe: 'Hot pink to violet, a stage light',
+    work: { from: '#7A1FA2', via: '#E0245E', to: '#FF8A5C' },
+    motion: 'pulse',
+    scene: 'rings',
   },
   'business-profile': {
     vibe: 'Navy to teal, a shop front',

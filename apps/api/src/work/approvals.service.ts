@@ -10,7 +10,7 @@ import {
   ListApprovalsQuerySchema,
   ResubmitApprovalRequestSchema,
   UpdateApprovalRequestSchema,
-  MODULE_CATALOG,
+  moduleDef,
   formatFact,
   tenantCan,
   type Approval,
@@ -912,7 +912,7 @@ export class ApprovalsService {
     if (a.status === 'changes_requested') return;
     void this.webhooks.emit(tenantId, 'approval.decided', toApproval(a), a.record?.module ?? null);
     if (a.record && a.status !== 'cancelled') {
-      const auto = MODULE_CATALOG[a.record.module].actions.find(
+      const auto = moduleDef(a.record.module).actions.find(
         (x) => x.automatic === 'approval.decided',
       );
       if (auto)

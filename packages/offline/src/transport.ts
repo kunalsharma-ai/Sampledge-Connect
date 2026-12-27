@@ -32,9 +32,12 @@ import {
   type TenantArea,
   type AiProposal,
   type Reminder,
+  type TypingActivity,
+  type TypingEvent,
 } from '@sampledge/contracts';
 import type {
   GifPrefs,
+  JourneyChangedEvent,
   KhChangedEvent,
   KhCursorEvent,
   KhPresenceEvent,
@@ -44,6 +47,9 @@ import type {
   BusinessChangedEvent,
   SystemChangedEvent,
   VoiceChangedEvent,
+  LiveChange,
+  LiveReaction,
+  LiveView,
   ComplianceChangedEvent,
   RoomView,
   Stroke,
@@ -72,7 +78,7 @@ export interface RealtimeHandlers {
   /** `updated`: an edit, deletion or other change to a message that already existed. */
   onMessage(m: Message, updated?: boolean): void;
   onReceipt(r: Receipt): void;
-  onTyping(e: { conversationId: string; userId: string; typing: boolean }): void;
+  onTyping(e: TypingEvent): void;
   onPresence(e: PresenceView): void;
   /** You changed your presence privacy or Away delay on another device (optional). */
   onPresenceSettings?(s: PresenceSettings): void;
@@ -190,6 +196,8 @@ export type ChangeEvent =
   | { type: 'business'; area: BusinessChangedEvent['area']; id?: string }
   /** A Help center query you asked or handle changed (any device, admins, support). */
   | { type: 'support'; queryId: string }
+  /** The Samp apps' names, logos or colours changed: refetch GET /v1/me/samp-apps (docs/app-chats.md). */
+  | { type: 'sampApps' }
   /** Public ideas or a team's Your Voice settings changed (docs/your-voice.md). */
   | ({ type: 'voice' } & VoiceChangedEvent)
   /** Security & Compliance changed (people with compliance access; docs/compliance.md). */
@@ -217,13 +225,19 @@ export type ChangeEvent =
   | ({ type: 'knowledgePresence' } & KhPresenceEvent)
   | ({ type: 'knowledgeCursor' } & KhCursorEvent)
   /** My Calendar events or settings, or the occasion theme rules (docs/my-calendy.md). */
+  /** Learning Hub: the console changed its look or its articles. */
+  | { type: 'learning' }
   | { type: 'calendy'; scope: 'events' | 'prefs' | 'seasons' | 'world'; eventId?: string }
+  /** My Journey (docs/my-journey.md): your own records, or what is shared with you. */
+  | ({ type: 'journey' } & JourneyChangedEvent)
   /** Your Vault changed (docs/vault.md): files, folders or the backup reminder. */
   | { type: 'vault'; scope: 'files' | 'folders' | 'prefs' }
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */
   | { type: 'notificationDone'; messageId: string; doneLabel: string }
   /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
   | { type: 'social'; scope: 'accounts' | 'posts'; postId?: string }
+  /** VibeLive (docs/vibelive.md): the broadcast this device has open, or who is live. */
+  | ({ type: 'live' } & LiveChange)
   | { type: 'reconnected' }
   | { type: 'action'; key: string; ok: boolean; result?: unknown; error?: ApiError };
 
@@ -256,13 +270,17 @@ export interface Transport {
   sync(req: SyncRequest): Promise<SyncResponse>;
   ackReceipt(req: AckReceiptRequest): Promise<Receipt>;
   react?(req: SetReactionRequest): Promise<Message>;
-  setTyping?(conversationId: string, typing: boolean): void;
+  setTyping?(conversationId: string, typing: boolean, activity?: TypingActivity): void;
   /** Tell the server whether this app is being used (presence; docs/presence.md). */
   setActivity?(state: PresenceActivity): void;
   /** Knowledge Hub: this device has a note open. Null when there is no live connection. */
   openNote?(itemId: string, editing: boolean): Promise<(KhPresenceEvent & { key: string }) | null>;
   closeNote?(itemId: string): void;
   noteCursor?(itemId: string, anchor: number | null, head: number | null): void;
+  /** VibeLive: this device has a broadcast open. Null when there is no live connection. */
+  enterLive?(liveId: string): Promise<LiveView | null>;
+  leaveLive?(liveId: string): void;
+  reactLive?(liveId: string, kind: LiveReaction, n: number): void;
   /** Any authenticated REST call (used by the action queue). */
   request?<T>(method: string, path: string, body?: unknown): Promise<T>;
   connect?(handlers: RealtimeHandlers): void;
@@ -349,7 +367,8 @@ export class HttpSocketTransport implements Transport {
       | 'reaction:set'
       | 'session:renew'
       | 'link:check'
-      | 'knowledge:open',
+      | 'knowledge:open'
+      | 'live:enter',
     payload: unknown,
     timeoutMs = this.opts.timeoutMs ?? 15_000,
   ): Promise<T> {
@@ -393,8 +412,8 @@ export class HttpSocketTransport implements Transport {
     );
   }
 
-  setTyping(conversationId: string, typing: boolean) {
-    this.socket?.emit('typing:set', { conversationId, typing });
+  setTyping(conversationId: string, typing: boolean, activity?: TypingActivity) {
+    this.socket?.emit('typing:set', { conversationId, typing, activity });
   }
 
   setActivity(state: PresenceActivity) {
@@ -411,6 +430,16 @@ export class HttpSocketTransport implements Transport {
   }
   noteCursor(itemId: string, anchor: number | null, head: number | null) {
     if (this.socket?.connected) this.socket.emit('knowledge:cursor', { itemId, anchor, head });
+  }
+
+  async enterLive(liveId: string) {
+    return this.connected ? this.emit<LiveView>('live:enter', { liveId }) : null;
+  }
+  leaveLive(liveId: string) {
+    this.socket?.emit('live:leave', { liveId });
+  }
+  reactLive(liveId: string, kind: LiveReaction, n: number) {
+    if (this.socket?.connected) this.socket.emit('live:react', { liveId, kind, n });
   }
 
   /**
@@ -564,7 +593,9 @@ export class HttpSocketTransport implements Transport {
     s.on('avatar:changed', (e) => this.handlers?.onChange?.({ type: 'avatar', scope: e.scope }));
     s.on('gifs:changed', (e) => this.handlers?.onChange?.({ type: 'gifs', prefs: e.prefs }));
     s.on('studio:changed', (e) => this.handlers?.onChange?.({ type: 'studio', scope: e.scope }));
+    s.on('learning:changed', () => this.handlers?.onChange?.({ type: 'learning' }));
     s.on('calendy:changed', (e) => this.handlers?.onChange?.({ type: 'calendy', ...e }));
+    s.on('journey:changed', (e) => this.handlers?.onChange?.({ type: 'journey', ...e }));
     s.on('knowledge:changed', (e) => this.handlers?.onChange?.({ type: 'knowledge', ...e }));
     s.on('knowledge:presence', (e) =>
       this.handlers?.onChange?.({ type: 'knowledgePresence', ...e }),
@@ -578,6 +609,25 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onChange?.({ type: 'entitlements', reason: e.reason }),
     );
     s.on('compliance:changed', (e) => this.handlers?.onChange?.({ type: 'compliance', ...e }));
+    s.on('live:feed', (e) => this.handlers?.onChange?.({ type: 'live', what: 'feed', ...e }));
+    s.on('live:status', (status) =>
+      this.handlers?.onChange?.({ type: 'live', what: 'status', liveId: status.liveId, status }),
+    );
+    s.on('live:viewers', (e) => this.handlers?.onChange?.({ type: 'live', what: 'viewers', ...e }));
+    s.on('live:comments', (e) =>
+      this.handlers?.onChange?.({ type: 'live', what: 'comments', ...e }),
+    );
+    s.on('live:comment_removed', (e) =>
+      this.handlers?.onChange?.({ type: 'live', what: 'removed', ...e }),
+    );
+    s.on('live:reactions', (e) =>
+      this.handlers?.onChange?.({ type: 'live', what: 'reactions', ...e }),
+    );
+    s.on('live:lists', (e) => this.handlers?.onChange?.({ type: 'live', what: 'lists', ...e }));
+    s.on('live:you', (you) =>
+      this.handlers?.onChange?.({ type: 'live', what: 'you', liveId: you.liveId, you }),
+    );
+    s.on('samp-apps:changed', () => this.handlers?.onChange?.({ type: 'sampApps' }));
     s.on('voice:changed', (e) => this.handlers?.onChange?.({ type: 'voice', ...e }));
     s.on('support:changed', (e) =>
       this.handlers?.onChange?.({ type: 'support', queryId: e.queryId }),

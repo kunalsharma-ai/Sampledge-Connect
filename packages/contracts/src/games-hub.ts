@@ -7,6 +7,7 @@
  */
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
+import { CHESS_LEVELS } from './games-chess.js';
 import { BOTS, BOT_CANDIDATES } from './games-ai.js';
 import { TRIVIA_CATEGORY_NAMES, type TriviaCategory } from './games-hub-content.js';
 import { PARTY_RULES, type RoomRules, type SceneCtx } from './games-party.js';
@@ -37,6 +38,9 @@ import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
 import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
 import { FESTIVE_THEMES } from './games-adventure.js';
 import { CANVAS_RULES } from './games-canvas.js';
+import { DASH_THEMES } from './games-action.js';
+import { TILE_TABLES } from './games-tiles.js';
+import { RACE_SKIES } from './games-racing.js';
 import { BRAIN_BATTLE_RULES } from './brain-battle.js';
 import { brainGame, brainRules } from './brain-registry.js';
 import { ARCADE_RULES } from './games-arcade.js';
@@ -58,7 +62,8 @@ export const HUB_CATEGORIES = [
   { id: 'trivia', title: 'Trivia & knowledge', emoji: '🧠' },
   { id: 'social', title: 'Multiplayer & social', emoji: '🎲' },
   { id: 'strategy', title: 'Strategy', emoji: '♟️' },
-  { id: 'sports', title: 'Sports & racing', emoji: '🏁' },
+  { id: 'racing', title: 'Racing', emoji: '🏎️' },
+  { id: 'sports', title: 'Sports', emoji: '⚽' },
   { id: 'casual', title: 'Quick & casual', emoji: '⚡' },
   { id: 'team', title: 'Team building', emoji: '🤝' },
 ] as const;
@@ -80,10 +85,16 @@ export const GAME_GENRES = [
   { id: '3d', title: '3D', emoji: '🧊' },
   { id: 'webgl', title: 'WebGL', emoji: '✨' },
   { id: 'adventure', title: 'Adventure', emoji: '🗺️' },
+  { id: 'racing', title: 'Racing', emoji: '🏎️' },
+  { id: 'action', title: 'Action', emoji: '🔥' },
+  { id: 'sports', title: 'Sports', emoji: '⚽' },
   { id: 'style', title: 'Style', emoji: '💇' },
 ] as const;
 export type GameGenre = (typeof GAME_GENRES)[number]['id'];
 const GENRE_IDS: Partial<Record<GameGenre, readonly string[]>> = {
+  racing: ['dragrace'],
+  action: ['neonrush', 'coinquest', 'skyglider', 'hophome'],
+  sports: ['penalty', 'superover'],
   arcade: [
     'blockdrop',
     'blockfit',
@@ -234,7 +245,7 @@ export interface HubGame {
   variants?: readonly { id: string; title: string; emoji: string; blurb: string }[];
   /**
    * Draws itself instead of a scene: 'jigdi' (web and phone boards), 'webgl' (Three.js 3D
-   * games, web and desktop only; docs/games-3d.md), 'canvas' (the adventure and style games,
+   * games; docs/games-3d.md), 'canvas' (the adventure and style games,
    * drawn by @sampledge/game-boards on web and phone; docs/games-adventure.md).
    */
   board?: 'jigdi' | 'webgl' | 'canvas';
@@ -311,14 +322,401 @@ const canvasGame = (
     modes: ['solo', 'two', 'group'],
     players: { min: 2, max: 8 },
     difficulty: true,
-    solo: x.variants ? `${x.id}/${x.variants[0]!.id}` : x.id,
+    solo: x.id,
     room: 'arena',
     settings: { game: x.id },
     board: 'canvas',
-    addedAt: '2026-12-23',
+    addedAt: x.addedAt ?? '2026-12-23',
   });
 
 export const HUB_GAMES: HubGame[] = [
+  // Action (2026-12-27, docs/games-action.md).
+  canvasGame({
+    id: 'templedash',
+    title: 'Temple Dash',
+    emoji: '🏃',
+    blurb: 'Run through a crumbling temple: change lanes, jump the gaps and slide under the beams.',
+    category: 'adventure',
+    minutes: '2 min',
+    colors: ['#15803D', '#B45309'],
+    howTo: [
+      'Change lane with ← →, jump with ↑ or Space and slide with ↓. On a phone, swipe.',
+      'Jump low walls and holes, slide under beams, and go round the pillars.',
+      'Coins are 10 and gems 50, worth up to five times more in a row.',
+      'Magnets, shields and double points help you to the gate at the end.',
+    ],
+    tags: ['runner', 'endless runner', 'temple', 'run', 'jump', 'slide', 'obstacle'],
+    genres: ['action', 'arcade', '3d', 'reaction'],
+    variants: DASH_THEMES,
+    featured: true,
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'starvoyager',
+    title: 'Star Voyager',
+    emoji: '🚀',
+    blurb: 'Fly through glowing rings and dodge drifting rocks on the way to the space station.',
+    category: 'adventure',
+    minutes: '2 min',
+    colors: ['#312E81', '#DB2777'],
+    howTo: [
+      'Fly with the arrow keys or WASD, or let the ship follow your finger.',
+      'Rings are 40 points, and up to five times more when you miss none.',
+      'Rocks cost a life. A shield takes one hit for you, and a boost doubles the rings.',
+      'Reach the station with enough rings to win.',
+    ],
+    tags: ['space', 'fly', 'ship', 'rings', 'asteroids', 'flying'],
+    genres: ['action', 'arcade', '3d', 'reaction'],
+    featured: true,
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'skybounce',
+    title: 'Sky Bounce',
+    emoji: '🦊',
+    blurb: 'Bounce from ledge to ledge, up and up, until you are above the clouds.',
+    category: 'adventure',
+    minutes: '1 min',
+    colors: ['#0EA5E9', '#22C55E'],
+    howTo: [
+      'You bounce by yourself. Steer with ← → or by holding a side of the picture.',
+      'Leave on one side and you come in on the other.',
+      'Sandy ledges break after one bounce, blue ones move, and springs throw you high.',
+      'Land on storm clouds from above to pop them. Falling costs a life.',
+    ],
+    tags: ['jump', 'platform', 'bounce', 'climb', 'jumping'],
+    genres: ['action', 'arcade', '3d', 'reaction'],
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'stormsurvivor',
+    title: 'Storm Survivor',
+    emoji: '⛈️',
+    blurb: 'Lightning, rolling rocks and a whirlwind that follows you. Last until the sky clears.',
+    category: 'adventure',
+    minutes: '1 min',
+    colors: ['#1E293B', '#CA8A04'],
+    howTo: [
+      'Run with the arrow keys or WASD, or towards your finger.',
+      'Leave the yellow circles before the lightning strikes.',
+      'Pick up enough crystals before the storm is over.',
+      'Four waves, each one faster. Shields, hearts and slow time help.',
+    ],
+    tags: ['survival', 'dodge', 'storm', 'lightning', 'arena'],
+    genres: ['action', 'arcade', '3d', 'reaction'],
+    addedAt: '2026-12-27',
+  }),
+  // Sports (2026-12-27, docs/games-sports.md).
+  canvasGame({
+    id: 'pool',
+    title: 'Pocket Pool',
+    emoji: '🎱',
+    blurb:
+      'A full frame of pool against the computer: plain balls for you, stripes for it, the black last.',
+    category: 'sports',
+    minutes: '4 min',
+    colors: ['#0F766E', '#6B21A8'],
+    howTo: [
+      'Pull back on the picture and let go. Or turn with ← →, set the power with ↑ ↓ and press Space.',
+      'Pot your seven plain balls, then the black. A pot gives you another shot.',
+      'Hitting a stripe first or potting the white is a foul and ends your turn.',
+      'Potting the black too early loses the frame.',
+    ],
+    tags: ['pool', 'billiards', 'snooker', '8 ball', 'cue', 'pockets'],
+    genres: ['sports', '3d', 'arcade', 'strategy'],
+    featured: true,
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'carrom',
+    title: 'Carrom Club',
+    emoji: '🟠',
+    blurb: 'Flick the striker, pocket your light pieces first and take the queen for a bonus.',
+    category: 'sports',
+    minutes: '3 min',
+    colors: ['#B45309', '#7C2D12'],
+    howTo: [
+      'Move the striker along the line, then pull back and let go. On a keyboard: A D to move, ← → to aim, ↑ ↓ for power, Space to flick.',
+      'Pocket your six light pieces before the computer pockets its dark ones.',
+      'A pocketed piece gives you another turn. The red queen is worth 150.',
+      'Pocket the striker and one of your pieces comes back.',
+    ],
+    tags: ['carrom', 'carom', 'board', 'striker', 'queen', 'flick'],
+    genres: ['sports', '3d', 'arcade', 'strategy'],
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'bowling',
+    title: 'Tenpin Bowling',
+    emoji: '🎳',
+    blurb: 'Ten frames, real scoring, strikes and spares. Read the lane and bend the ball.',
+    category: 'sports',
+    minutes: '3 min',
+    colors: ['#7C3AED', '#DC2626'],
+    howTo: [
+      'Pull back and let go, or set your place, aim, power and spin and press Bowl.',
+      'A strike counts the next two balls as well, a spare the next one.',
+      'The arrows show how the lane pulls the ball. Aim or spin against it.',
+      'Beginner and Easy have bumpers instead of gutters.',
+    ],
+    tags: ['bowling', 'pins', 'strike', 'spare', 'tenpin'],
+    genres: ['sports', '3d', 'arcade'],
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'minigolf',
+    title: 'Mini Golf',
+    emoji: '⛳',
+    blurb: 'Nine little holes with sand, ponds, slopes and sliding gates.',
+    category: 'sports',
+    minutes: '4 min',
+    colors: ['#16A34A', '#0EA5E9'],
+    howTo: [
+      'Pull back on the picture and let go. Or turn with ← →, set the power with ↑ ↓ and press Space.',
+      'Use the walls: a good bounce saves a stroke.',
+      'Sand slows the ball, slopes push it, and water costs a stroke.',
+      'Finish the round within the strokes your level allows.',
+    ],
+    tags: ['golf', 'putt', 'crazy golf', 'holes', 'par'],
+    genres: ['sports', '3d', 'arcade'],
+    featured: true,
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'hoops',
+    title: 'Hoop Hero',
+    emoji: '🏀',
+    blurb: '75 seconds on the court. Find your range and keep the net swinging.',
+    category: 'sports',
+    minutes: '75 s',
+    colors: ['#EA580C', '#1D4ED8'],
+    howTo: [
+      'Pull back on the picture and let go. Or turn with ← →, set the power with ↑ ↓ and press Space.',
+      'A clean basket is a swish and pays more. So do baskets in a row.',
+      'You shoot from a new place after every basket.',
+      'From Hard up the hoop slides from side to side.',
+    ],
+    tags: ['basketball', 'hoop', 'shoot', 'three pointer'],
+    genres: ['sports', '3d', 'arcade', 'reaction'],
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'bullseye',
+    title: 'Bean Bag Bullseye',
+    emoji: '🎯',
+    blurb: 'Twelve bean bags, one board, and a breeze that will not keep still.',
+    category: 'sports',
+    minutes: '2 min',
+    colors: ['#DC2626', '#0284C7'],
+    howTo: [
+      'Pull back on the picture and let go. Or turn with ← →, set the power with ↑ ↓ and press Space.',
+      'The middle is 10 points, the outer ring 2.',
+      'Read the wind at the top right and aim against it.',
+      'From Medium up the board slides while you aim.',
+    ],
+    tags: ['target', 'throw', 'aim', 'precision', 'bean bag'],
+    genres: ['sports', '3d', 'arcade'],
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'pingpong',
+    title: 'Table Tennis',
+    emoji: '🏓',
+    blurb: 'Fast rallies against the computer. First to seven, two points clear.',
+    category: 'sports',
+    minutes: '2 min',
+    colors: ['#1D4ED8', '#DC2626'],
+    howTo: [
+      'Get your bat to the ball with ← →, or put your finger where you want it. You hit by yourself.',
+      'Keep moving as you hit to send the ball to that side.',
+      'Hold ↑ (or Hard) to hit it hard. On a low ball that can go long.',
+      'The rally gets faster the longer it lasts.',
+    ],
+    tags: ['ping pong', 'table tennis', 'racket', 'rally'],
+    genres: ['sports', '3d', 'arcade', 'reaction'],
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'badminton',
+    title: 'Badminton',
+    emoji: '🏸',
+    blurb: 'Cover the whole court, lift it deep and smash when it is high.',
+    category: 'sports',
+    minutes: '3 min',
+    colors: ['#15803D', '#0F766E'],
+    howTo: [
+      'Run with the arrow keys or WASD, or towards your finger. You hit by yourself.',
+      'Be in the ring when the shuttle comes down.',
+      'Move left or right as you hit to aim. Forward plays it hard when it is high, back drops it short.',
+      'First to seven, two points clear.',
+    ],
+    tags: ['badminton', 'shuttle', 'racket', 'smash', 'rally'],
+    genres: ['sports', '3d', 'arcade', 'reaction'],
+    addedAt: '2026-12-27',
+  }),
+  // Mahjong Pairs (2026-12-27, docs/games-sports.md).
+  canvasGame({
+    id: 'mahjong',
+    title: 'Mahjong Pairs',
+    emoji: '🀄',
+    blurb: 'Find matching tiles that are free on one side and clear the table layer by layer.',
+    category: 'strategy',
+    minutes: '5 min',
+    colors: ['#0F766E', '#DC2626'],
+    howTo: [
+      'Tap two tiles with the same face to take them away.',
+      'A tile is free when nothing lies on it and its left or right side is open.',
+      'Pairs taken quickly one after the other are worth more.',
+      'Hints show a pair and Shuffle lays the tiles out again. Every deal can be solved.',
+    ],
+    tags: ['mahjong', 'tiles', 'solitaire', 'pairs', 'matching'],
+    genres: ['strategy', 'puzzle', 'brain', 'casual'],
+    variants: TILE_TABLES,
+    addedAt: '2026-12-27',
+  }),
+  // Racing (2026-12-27, docs/games-racing.md): one engine, seven kinds of race.
+  canvasGame({
+    id: 'cityrace',
+    title: 'City Circuit',
+    emoji: '🏎️',
+    blurb:
+      'Two laps through the city against five drivers. Corner cleanly, save your nitro, take the flag.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#2563EB', '#F97316'],
+    howTo: [
+      'Your car pulls away by itself. Steer with ← → (or A / D), or hold the left or right half of the picture.',
+      'Brake with ↓ or S before a sharp bend. Space or ↑ fires the nitro you have saved.',
+      'Coins are 10 points, a blue canister fills the nitro, and every car you pass is worth more.',
+      'Finish in the top three to win. On Expert it takes second place, on Impossible only first.',
+    ],
+    tags: ['racing', 'cars', 'street', 'circuit', 'driving', 'nitro'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+    featured: true,
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'formula',
+    title: 'Formula Sprint',
+    emoji: '🏁',
+    blurb: 'Open-wheel cars, huge speed and seven rivals. Two laps, no room for mistakes.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#DC2626', '#1E293B'],
+    howTo: [
+      'Steer with ← → (or A / D). These cars turn quickly, so use small touches.',
+      'Leaving the road costs two thirds of your speed. Brake with ↓ before the tight bends.',
+      'Follow close behind a rival, then use nitro (Space or ↑) to pass on the straight.',
+      'Finish in the top three to win. On Expert it takes second place, on Impossible only first.',
+    ],
+    tags: ['racing', 'cars', 'formula', 'open wheel', 'circuit', 'driving', 'speed'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'highwayrush',
+    title: 'Highway Rush',
+    emoji: '🚗',
+    blurb:
+      'Weave through busy traffic to the next checkpoint. The closer you pass, the more it pays.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#0EA5E9', '#475569'],
+    howTo: [
+      'Steer with ← → (or A / D) and brake with ↓. Space or ↑ is nitro.',
+      'Passing close to a car is a near miss: 15 points, more for each one in a row, and a little nitro.',
+      'A crash costs one of three lives and nearly all of your speed.',
+      'Every checkpoint adds time. Reach the end before the clock or your lives run out.',
+    ],
+    tags: ['racing', 'cars', 'traffic', 'highway', 'endless', 'driving', 'obstacle avoidance'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+    featured: true,
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'motorush',
+    title: 'Moto Rush',
+    emoji: '🏍️',
+    blurb: 'A fast motorcycle, narrow gaps and three riders to beat.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#EA580C', '#0F766E'],
+    howTo: [
+      'Lean with ← → (or A / D). The bike is thin, so it fits between the lanes.',
+      'Near misses pay more in a row and fill the nitro. Fire it with Space or ↑.',
+      'A crash costs one of three lives. Hearts on the road give one back.',
+      'Reach the end of the road before the clock runs out.',
+    ],
+    tags: ['racing', 'motorcycle', 'bike', 'traffic', 'driving', 'speed'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'driftpass',
+    title: 'Drift Pass',
+    emoji: '🌀',
+    blurb: 'A mountain road made for sliding. Link your drifts and hold them as long as you dare.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#7C3AED', '#DB2777'],
+    howTo: [
+      'In a bend, hold ↓ (or S) while you steer to start a drift.',
+      'Points pile up while you slide and are banked when you straighten up. Link drifts for a bonus.',
+      'Leave the road and the drift you were building is lost.',
+      'Bank enough drift points before the finish. The level sets how many.',
+    ],
+    tags: ['racing', 'cars', 'drift', 'mountain', 'driving', 'skill'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'dunerally',
+    title: 'Dune Rally',
+    emoji: '🏜️',
+    blurb: 'Off the tarmac: ramps, rocks and deep sand, with three buggies on your tail.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#D97706', '#92400E'],
+    howTo: [
+      'Steer with ← → (or A / D), brake with ↓, nitro with Space or ↑.',
+      'Drive onto a ramp to fly over rocks. A clean landing is a bonus.',
+      'Rocks cost one of four lives. The sand beside the track is slower, but you can use it.',
+      'Pass the checkpoints in time and reach the flag.',
+    ],
+    tags: ['racing', 'off-road', 'rally', 'buggy', 'desert', 'jump', 'driving'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+
+    addedAt: '2026-12-27',
+  }),
+  canvasGame({
+    id: 'timetrial',
+    title: 'Time Trial',
+    emoji: '⏱️',
+    blurb: 'Just you, the cones and the clock. Find the perfect line for gold.',
+    category: 'racing',
+    minutes: '2 min',
+    colors: ['#0D9488', '#1D4ED8'],
+    howTo: [
+      'Steer with ← → (or A / D), brake with ↓, nitro with Space or ↑.',
+      'Every cone you hit slows you down. A clean run is a bonus.',
+      'Two laps of the same road: learn it on the first, attack on the second.',
+      'Beat the bronze time to win. Medium and Hard ask for silver, Expert and Impossible for gold.',
+    ],
+    tags: ['racing', 'cars', 'time attack', 'cones', 'driving', 'precision'],
+    genres: ['racing', '3d', 'arcade', 'reaction'],
+    variants: RACE_SKIES,
+
+    addedAt: '2026-12-27',
+  }),
   // Adventure and style games (2026-12-23, docs/games-adventure.md): animated boards on web and phone.
   canvasGame({
     id: 'coinquest',
@@ -365,10 +763,11 @@ export const HUB_GAMES: HubGame[] = [
     minutes: '2 min',
     colors: ['#DC2626', '#F59E0B'],
     howTo: [
-      'Slide the basket with ← → (or A / D), or drag on the screen.',
+      'Slide the basket with ← → (or A / D), or press and move: it follows your finger or mouse.',
       'Good things are 10 points and the shining one 50, worth up to five times more in a row.',
       'The odd one out (a rock, a cracker, a bee) costs a life. A heart gives one back.',
-      'Catch enough of the good things before the sky is empty: half on Beginner, three quarters on Impossible.',
+      'Catch the helpers: a magnet, slow time, double points and a shield.',
+      'Three waves, each faster, then a bonus wave. Catch enough of the good things to win: half on Beginner, three quarters on Impossible.',
     ],
     tags: ['catch', 'festival', 'christmas', 'diwali', 'holi', 'harvest', 'new year', 'seasonal'],
     genres: ['adventure', 'casual', 'arcade', 'reaction'],
@@ -462,7 +861,7 @@ export const HUB_GAMES: HubGame[] = [
     tags: ['salon', 'grooming', 'time', 'management', 'customers', 'makeover'],
     genres: ['style', 'reaction', 'casual'],
   }),
-  // 3D & WebGL (2026-12-18, docs/games-3d.md): drawn with Three.js on web and desktop.
+  // 3D & WebGL (2026-12-18, docs/games-3d.md): drawn with Three.js.
   g({
     id: 'neonrush',
     title: 'Neon Rush 3D',
@@ -684,16 +1083,40 @@ export const HUB_GAMES: HubGame[] = [
     id: 'chess',
     title: 'Chess',
     emoji: '♟️',
-    blurb: 'The full game. Take on the computer or a colleague.',
+    blurb: 'The full game in 3D or 2D. Six computer levels, clocks, and boards to choose from.',
     category: 'strategy',
     modes: ['computer', 'two'],
     players: { min: 2, max: 2 },
     minutes: '20+ min',
     difficulty: true,
     colors: ['#334155', '#0F766E'],
-    howTo: ['Tap a piece to see where it can go.', 'Checkmate the other king to win.'],
+    howTo: [
+      'Tap a piece to see where it can go, or drag it there.',
+      'Checkmate the other king to win.',
+      'In 3D, drag beside the pieces to walk round the board and scroll or pinch to come closer.',
+      'Play White or Black, with or without a clock. Undo and hints lower the points for a win.',
+    ],
     tags: ['board', 'strategy'],
     room: 'chess',
+    featured: true,
+  }),
+  canvasGame({
+    id: 'chesspuzzles',
+    title: 'Chess puzzles',
+    emoji: '♞',
+    blurb: 'Find the one move that forces checkmate. Five positions, from mate in one to three.',
+    category: 'strategy',
+    minutes: '5 min',
+    colors: ['#7C3AED', '#334155'],
+    howTo: [
+      'Tap a piece, then the square it goes to. The other side answers by itself.',
+      'Each puzzle says how many moves you have until mate.',
+      'A wrong move costs one of three lives. A hint or a wrong move halves that puzzle’s points.',
+      'There is a new set every day in the daily challenge, the same for everyone.',
+    ],
+    tags: ['chess', 'checkmate', 'tactics', 'board', 'puzzle', 'daily'],
+    genres: ['strategy', 'puzzle'],
+    daily: true,
     featured: true,
   }),
   g({
@@ -992,7 +1415,7 @@ export const HUB_GAMES: HubGame[] = [
     solo: 'flood',
     addedAt: '2026-12-18',
   }),
-  // Sports & racing (docs/games-hub.md → Sports & racing)
+  // Sports (docs/games-hub.md → Sports & racing)
   g({
     id: 'penalty',
     title: 'Penalty shootout',
@@ -1040,7 +1463,7 @@ export const HUB_GAMES: HubGame[] = [
     title: 'Drag race',
     emoji: '🏎️',
     blurb: 'Launch on green and shift in the green zone, five times. Beat the rival to the line.',
-    category: 'sports',
+    category: 'racing',
     modes: ['solo'],
     players: ONE,
     minutes: '30 s',
@@ -1537,6 +1960,12 @@ export const HUB_GAME_BY_ID: Record<string, HubGame> = Object.fromEntries(
 );
 
 /** Search and filter the catalogue. */
+/** A list in its own steady order per row, so rows on the dashboard don't all open the same. */
+export function mixGames(games: readonly HubGame[], row: string): HubGame[] {
+  const at = (g: HubGame) =>
+    [...(row + g.id)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+  return [...games].sort((a, b) => at(a) - at(b));
+}
 export function filterHubGames(
   games: HubGame[],
   f: {
@@ -1592,13 +2021,20 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
         kind,
         seats,
         level,
-        g: rules.setup(seats, seededRandom(seed), { now: 0, settings: {} }),
+        g: rules.setup(seats, seededRandom(seed), { now: 0, settings: { solo: level } }),
         moves: 0,
         lastT: 0,
       };
     },
     apply(s, a) {
       if (rules.outcome(s.g as never)) throw new GameMoveError('The game is over');
+      const t = typeof a?.t === 'number' ? Math.max(s.lastT, a.t) : s.lastT;
+      // Someone ran out of time (games with a clock).
+      if (a?.tick) {
+        const at = rules.deadline?.(s.g as never) ?? null;
+        if (at === null || at > t || !rules.tick) throw new GameMoveError('Time isn’t up yet');
+        return { ...s, g: rules.tick(s.g as never, t), lastT: t };
+      }
       const seat = typeof a?.seat === 'number' ? a.seat : 0;
       if (!Number.isInteger(seat) || seat < 0 || seat >= s.seats)
         throw new GameMoveError('Unknown seat');
@@ -1607,9 +2043,9 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
         : rules.toMove(s.g as never).includes(seat);
       if (!may) throw new GameMoveError('It’s not your turn');
       const n = clone(s);
-      n.g = rules.play(n.g as never, seat, a?.move ?? {});
+      n.g = rules.play(n.g as never, seat, a?.move ?? {}, t);
       n.moves += 1;
-      n.lastT = Math.max(n.lastT, typeof a?.t === 'number' ? a.t : 0);
+      n.lastT = t;
       return n;
     },
     status(s) {
@@ -1617,7 +2053,8 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
       const won = !!o && o.winners.length === 1 && o.winners[0] === 0;
       // Tied at the top with the computer; two computers tying above you is a loss.
       const draw = !!o && !won && (!o.winners.length || (o.draw && o.winners.includes(0)));
-      const base = byLevel(s.level, 60, 100, 200, 300, 450, 700);
+      const worth = rules.worth?.(s.g as never) ?? 1;
+      const base = Math.round(byLevel(s.level, 60, 100, 200, 300, 450, 700) * worth);
       return {
         done: !!o,
         won,
@@ -1705,6 +2142,14 @@ export function botMove(
   return move === null ? null : { seat, move };
 }
 
+/** A level's name in one game (chess has its own names for its computers). */
+export const levelName = (game: string, d: Difficulty): string =>
+  game === 'chess' ? CHESS_LEVELS[d] : DIFFICULTY_LABELS[d];
+
+/** Games two people can share on one device: nothing on the board is secret. */
+export const LOCAL_ROOMS: readonly RoomKind[] = ['chess', 'checkers', 'connect4', 'tictactoe', 'dots', 'flip', 'seedsow']; // prettier-ignore
+export const localGameOk = (g: Pick<HubGame, 'room'>) => !!g.room && LOCAL_ROOMS.includes(g.room);
+
 const SOLO_TRIVIA: Record<string, SoloRules> = Object.fromEntries(
   (
     [
@@ -1718,6 +2163,10 @@ const SOLO_TRIVIA: Record<string, SoloRules> = Object.fromEntries(
     ] as TriviaCategory[]
   ).map((c) => [`trivia-${c}`, triviaSolo(c, false)]),
 );
+
+/** The rules a new solo game is started with. The server names them here and nowhere else. */
+export const soloRulesId = (g: Pick<HubGame, 'solo'>, variant: string | null) =>
+  variant ? `${g.solo!}/${variant}` : g.solo!;
 
 /** Every single-player rule set by id (`vs:<kind>` = against the computer). */
 export function soloRules(id: string): SoloRules | null {
@@ -1736,6 +2185,8 @@ export function soloRules(id: string): SoloRules | null {
   if (id.startsWith('quiz/')) return QUIZ_RULES[id] ?? null;
   // Quiz arena without a variant plays Classic on every topic.
   if (id === 'quiz') return QUIZ_RULES['quiz/classic.mixed']!;
+  // A game with seasons, without one named: its first.
+  if (id === 'festivecatch') return CANVAS_RULES[`festivecatch/${FESTIVE_THEMES[0].id}`]!;
   // Jigdi without a variant (older callers) plays Classic.
   if (id === 'jigdi') return NEW_PUZZLE_RULES['jigdi/classic']!;
   return (
@@ -2409,7 +2860,7 @@ export function applyRoomAction(
         ? rules.mayAct(n.state as never, seat, move)
         : rules.toMove(n.state as never).includes(seat);
       if (!may) err('It’s not your turn');
-      n.state = rules.play(n.state as never, seat, move);
+      n.state = rules.play(n.state as never, seat, move, ms);
       n.moves += 1;
       n.lastMove = { by: actorId, text: rules.describe?.(n.state as never) ?? null, at };
       events.push('moved');
@@ -2432,7 +2883,7 @@ export function applyRoomAction(
           const move = computerMove(n.kind, n.state, seat, computerLevel(n), rand);
           // No legal move at all can't happen in these games; giving up the seat keeps it going.
           if (move === null) return { room: r, events, touched };
-          n.state = rules.play(n.state as never, seat, move);
+          n.state = rules.play(n.state as never, seat, move, ms);
           n.moves += 1;
           n.lastMove = {
             by: n.seats[seat]!,

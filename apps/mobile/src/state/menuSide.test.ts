@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('expo-router', () => ({ router: { navigate: vi.fn() }, usePathname: () => '/' }));
+vi.mock('expo-router', () => ({ usePathname: () => '/' }));
 vi.mock('../db/secureStorage', () => ({
   secureStorage: { get: async () => null, set: async () => undefined },
 }));
@@ -9,10 +9,7 @@ const { sideOfPath } = await import('./menuSide');
 
 describe('Work | Social on the phone (docs/navigation.md)', () => {
   it('maps screens to their side', () => {
-    expect(sideOfPath('/messages')).toBe('work');
     expect(sideOfPath('/vault')).toBe('work');
-    expect(sideOfPath('/conversation/abc')).toBe('work');
-    expect(sideOfPath('/calls')).toBe('work');
     expect(sideOfPath('/approvals')).toBe('work');
     expect(sideOfPath('/work-analytics')).toBe('work');
     expect(sideOfPath('/work-insights')).toBe('work');
@@ -20,7 +17,6 @@ describe('Work | Social on the phone (docs/navigation.md)', () => {
     expect(sideOfPath('/approval/1')).toBe('work');
     expect(sideOfPath('/calendar')).toBe('work');
     expect(sideOfPath('/team-status')).toBe('work');
-    expect(sideOfPath('/')).toBe('social');
     expect(sideOfPath('/posts/123')).toBe('social');
     expect(sideOfPath('/celebrations')).toBe('social');
     expect(sideOfPath('/network/communities')).toBe('social');
@@ -35,6 +31,11 @@ describe('Work | Social on the phone (docs/navigation.md)', () => {
     expect(sideOfPath('/settings/appearance')).toBeNull();
     expect(sideOfPath('/profile')).toBeNull();
     expect(sideOfPath('/activity')).toBeNull();
+    // Home, chats and calls are the same on both sides: reading them never flips the menu.
+    expect(sideOfPath('/')).toBeNull();
+    expect(sideOfPath('/messages')).toBeNull();
+    expect(sideOfPath('/conversation/abc')).toBeNull();
+    expect(sideOfPath('/calls')).toBeNull();
     expect(sideOfPath('/games/new')).toBeNull();
   });
 });

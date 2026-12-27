@@ -4,7 +4,7 @@ import {
   DIFFICULTIES,
   DIFFICULTY_COLORS,
   DIFFICULTY_EMOJI,
-  DIFFICULTY_LABELS,
+  levelName,
   gameArt,
   type ArtShape,
   type Difficulty,
@@ -157,7 +157,10 @@ export function GameCard({
       <View>
         <GameArt game={g} style={styles.art} />
         <View style={[styles.pill, { left: 6, top: 6 }]}>
-          <Text style={styles.pillText}>{multiOf(g) ? 'Multiplayer' : 'Solo'}</Text>
+          <Text style={styles.pillText}>
+            {multiOf(g) ? 'Multiplayer' : 'Solo'}
+            {' · 3D + 2D'}
+          </Text>
         </View>
         <View style={[styles.pill, { right: 6, bottom: 6 }]}>
           <Text style={styles.pillText}>⏱ {g.minutes}</Text>
@@ -210,9 +213,11 @@ export function GameCard({
 
 /** The six-level picker; Impossible has its own look and says what changes. */
 export function LevelPicker({
+  game = '',
   value,
   onChange,
 }: {
+  game?: string;
   value: Difficulty;
   onChange: (d: Difficulty) => void;
 }) {
@@ -227,7 +232,7 @@ export function LevelPicker({
             <>
               <Text style={{ fontSize: 20 }}>{DIFFICULTY_EMOJI[d]}</Text>
               <Text variant="meta" style={{ color: on ? '#fff' : c.text, fontWeight: '700' }}>
-                {DIFFICULTY_LABELS[d]}
+                {levelName(game, d)}
               </Text>
             </>
           );

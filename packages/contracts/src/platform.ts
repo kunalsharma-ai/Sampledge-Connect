@@ -427,6 +427,12 @@ export interface PlatformAuditPage {
 }
 
 const PLATFORM_LABELS: Record<string, string> = {
+  'platform.moderation_live_settings': 'VibeLive settings changed',
+  'platform.moderation_live_stopped': 'Live broadcast stopped',
+  'platform.moderation_live_suspended': 'Suspended somebody from going live',
+  'platform.moderation_live_restored': 'Allowed somebody to go live again',
+  'platform.moderation_live_featured': 'Featured live creator changed',
+  'platform.moderation_live_report': 'Live broadcast report downloaded',
   'platform.voice_settings_changed': 'Your Voice settings changed',
   'platform.voice_idea_changed': 'Public idea changed',
   'platform.permissions_password_policy_changed': 'Changed the password rules for everyone',
@@ -527,9 +533,13 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.activity_exported': 'Exported activity',
   'platform.moderation_content_policy': 'Changed the Content Studio rules',
   'platform.moderation_occasion_themes': 'Changed the occasion theme rules',
+  'platform.learning_policy': 'Changed how the Learning Hub looks and what it shows',
+  'platform.learning_article': 'Changed a Learning Hub article',
+  'platform.learning_report': 'Answered a correction for the Learning Hub',
   'platform.moderation_calendar_policy': 'Changed who may publish public events',
   'platform.moderation_calendar_event': 'Reviewed a public calendar event',
   'platform.game_rewards_changed': 'Changed the game reward rules',
+  'platform.journey_changed': 'Changed the My Journey limits',
   'platform.engagement_changed': 'Changed the streak and reward rules',
   'platform.engagement_protected': 'Changed the protected days for streaks',
   'platform.engagement_corrected': 'Corrected someone’s streak or points',

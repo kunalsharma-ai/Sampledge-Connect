@@ -1,11 +1,13 @@
+import { chatWith } from '../lib/appChats';
 import { Ionicons } from '@expo/vector-icons';
 import type { NetworkPerson } from '@sampledge/contracts';
+import { useT } from '@sampledge/i18n/react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { personLine } from '../lib/network';
-import { useWorkspace } from '../state/AppProvider';
+import { useApp, useWorkspace } from '../state/AppProvider';
 import { useConversations } from '../state/hooks';
 import { TransportError } from '../sync/transport';
 import { alpha, fonts, radius, space } from '../theme/themes';
@@ -236,6 +238,24 @@ export function Empty({
   );
 }
 
+/** A network screen with nothing to show: offline, or online but the server didn't answer. */
+export function NotLoaded({ offlineBody, onRetry }: { offlineBody: string; onRetry: () => void }) {
+  const t = useT();
+  const online = useApp().engineState?.networkUp ?? false;
+  if (!online)
+    return <Empty icon="cloud-offline-outline" title={t('Not loaded yet')} body={offlineBody} />;
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Empty
+        icon="refresh-outline"
+        title={t('This didn’t load')}
+        body={t('Your connection is fine. Try again in a moment.')}
+      />
+      <SmallButton title={t('Try again')} onPress={onRetry} />
+    </View>
+  );
+}
+
 /** A community's tile: its first letter on its colour. */
 export function CommunityAvatar({
   name,
@@ -278,15 +298,8 @@ export function useMessagePerson(): {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const message = async (userId: string) => {
-    const dm = conversations.find(
-      (x) =>
-        x.kind === 'dm' &&
-        x.memberIds.includes(userId) &&
-        x.memberIds.includes(selfId) &&
-        x.memberIds.length === 2,
-    );
-    if (dm)
-      return router.push({ pathname: '/conversation/[id]', params: { id: dm.conversationId } });
+    const dm = chatWith(conversations, userId);
+    if (dm) return router.push({ pathname: '/conversation/[id]', params: { id: dm } });
     setBusy(true);
     setError(null);
     try {

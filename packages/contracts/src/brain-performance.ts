@@ -63,6 +63,7 @@ export const ARENA_TO_PERF: Record<string, PerfCategory | null> = {
   iq: 'logic',
   language: 'language',
   knowledge: 'language',
+  logos: 'attention',
   // Mixed collections count under the category of the game they wrap (or not at all).
   training: null,
   daily: null,
@@ -944,6 +945,8 @@ export interface PerfBoardEntry {
   team: string | null;
   score: number;
   level: PerfLevel;
+  /** Challenge level 1-10 (BRAIN_LEVELS). */
+  brainLevel: number;
   points: number;
   games: number;
   me: boolean;
@@ -991,7 +994,7 @@ export function perfCategoryForGame(game: string, arena?: string | null): PerfCa
     [/math|arith|calc|number|sum|equation|percent|fraction/, 'math'],
     [/geo|flag|capital|map|country|landmark|continent/, 'geography'],
     [/memor|recall|sequence|simon|pairs/, 'memory'],
-    [/attent|reaction|spot|differen|focus|observ|odd-one|stroop/, 'attention'],
+    [/attent|logo|reaction|spot|differen|focus|observ|odd-one|stroop/, 'attention'],
     [/logic|tricky|iq|puzzle|pattern|reason|riddle|matrix/, 'logic'],
     [/lang|word|vocab|spell|grammar|knowledge|synonym|idiom/, 'language'],
   ];
@@ -1001,6 +1004,8 @@ export function perfCategoryForGame(game: string, arena?: string | null): PerfCa
 /** GET /v1/brain/performance/me */
 export interface BrainPerfMe {
   snapshot: PerfSnapshot;
+  /** Lifetime Brain XP, the ten challenge levels and the eight skill scores. */
+  progress: import('./brain-progress.js').BrainProgress;
   history: { day: string; index: number | null; iqStyle: number | null }[];
   prefs: BrainPerfPrefs;
   rank: { rank: number; of: number; optedIn: boolean } | null;

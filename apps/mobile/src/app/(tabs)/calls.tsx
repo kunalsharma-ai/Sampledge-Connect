@@ -12,6 +12,7 @@ import {
   type CallLogFilter,
   type CallTimeline,
 } from '@sampledge/contracts';
+import { useT } from '@sampledge/i18n/react';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AudioClip } from '../../components/MediaClips';
@@ -37,6 +38,8 @@ import { useCallLog, useMissedCalls } from '../../state/useCallLog';
 import { useInNetwork } from '../../state/useNetwork';
 import { readableOn, alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { AppHeader, BackToConnect, HeaderButton } from '../../ui/AppHeader';
+import { HeaderMenu } from '../../ui/HeaderMenu';
 import { withSection } from '../../ui/section';
 import { useCallChoices, useFeatures } from '../../lib/features';
 import { featureUsable } from '@sampledge/contracts';
@@ -125,6 +128,7 @@ function when(iso: string): string {
  * got or missed, with one-tap call back. Opening it clears the missed-calls badge everywhere.
  */
 function Calls() {
+  const t = useT();
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -193,59 +197,47 @@ function Calls() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <View style={[styles.logo, { backgroundColor: c.success }]}>
-          <Ionicons name="call" size={18} color={readableOn(c.success)} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Text variant="title">Calls</Text>
+      <AppHeader
+        title={t('Calls')}
+        left={<BackToConnect />}
+        right={
+          <>
             <FeatureHelp id="call-history" />
-          </View>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Recordings and transcripts"
-          hitSlop={8}
-          onPress={() => router.push('/call-records')}
-          style={[styles.recBtn, { borderColor: c.border }]}
-          testID="open-call-records"
-        >
-          <Ionicons name="recording-outline" size={16} color={c.accent} />
-          <Text variant="label" tone="accent">
-            Recordings
-          </Text>
-        </Pressable>
-        {log.items?.length ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={sel.on ? 'Done selecting' : 'Select calls'}
-            hitSlop={8}
-            disabled={offline}
-            onPress={() => (sel.on ? sel.stop() : sel.start())}
-            style={{ padding: 6, opacity: offline ? 0.4 : 1 }}
-            testID="calls-select"
-          >
-            <Ionicons
-              name={sel.on ? 'close-circle-outline' : 'checkbox-outline'}
-              size={20}
-              color={sel.on ? c.accent : c.textMuted}
+            <HeaderButton
+              icon="recording-outline"
+              label={t('Recordings and transcripts')}
+              onPress={() => router.push('/call-records')}
+              testID="open-call-records"
             />
-          </Pressable>
-        ) : null}
-        {log.items?.length && !sel.on ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Clear call log"
-            hitSlop={8}
-            disabled={offline}
-            onPress={() => setConfirm('all')}
-            style={{ padding: 6, opacity: offline ? 0.4 : 1 }}
-          >
-            <Ionicons name="trash-outline" size={20} color={c.textMuted} />
-          </Pressable>
-        ) : null}
-      </View>
+            {sel.on ? (
+              <HeaderButton
+                icon="close"
+                label={t('Done selecting')}
+                onPress={sel.stop}
+                testID="calls-select"
+              />
+            ) : log.items?.length && !offline ? (
+              <HeaderMenu
+                title={t('Calls')}
+                items={[
+                  {
+                    key: 'select',
+                    label: t('Select calls'),
+                    icon: 'checkmark-circle-outline',
+                    onPress: sel.start,
+                  },
+                  {
+                    key: 'clear',
+                    label: t('Clear call log'),
+                    icon: 'trash-outline',
+                    onPress: () => setConfirm('all'),
+                  },
+                ]}
+              />
+            ) : null}
+          </>
+        }
+      />
 
       <ScrollView
         horizontal
@@ -904,29 +896,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     marginTop: space.sm,
-  },
-  recBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  header: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-  },
-  logo: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   filters: { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.sm },
   chip: {

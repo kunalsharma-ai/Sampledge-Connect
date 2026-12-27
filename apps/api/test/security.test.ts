@@ -89,6 +89,7 @@ const PUBLIC = new Set([
   'POST /v1/auth/launch/exchange',
   // Which partner pages may show SampConnect (the web server's frame-ancestors); addresses only.
   'GET /v1/public/embed-origins',
+  'GET /v1/public/samp-apps/:key/logo', // a Samp app's uploaded logo, nothing else
   'POST /oidc/requests/:rid/approve', // httpOnly hand-off cookie for that one app
   'GET /v1/billing/plans', // marketing page pricing
   'GET /v1/system/status', // whether maintenance is on or planned, as shown to everyone (docs/maintenance.md)
@@ -96,6 +97,7 @@ const PUBLIC = new Set([
   'POST /v1/evidence/verify',
   'POST /v1/billing/stripe/webhook', // Stripe signature
   'GET /v1/branding/public/:slug', // sign-in page branding
+  'GET /v1/live-replays/:tenantId/:id', // plays a VibeLive replay; the signed link, given out after the audience check, is the permission (docs/vibelive.md)
   'GET /v1/gifs/media/:sig/:payload', // provider GIF picture through our server; the signed link is the capability (docs/gifs.md)
   'GET /v1/branding/logo/:tenantId', // company logo image for emails, guest pages and the console (public like the sign-in brand)
   'POST /v1/calls/livekit/webhook', // LiveKit signature

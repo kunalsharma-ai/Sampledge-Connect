@@ -26,10 +26,17 @@ export const GamesHubScreen = dynamic(
   () => import('../games/games-hub-screen').then((m) => m.GamesHubScreen),
   { loading },
 );
+export const LearningSection = dynamic(
+  () => import('../learning/section').then((m) => m.LearningSection),
+  { loading },
+);
 export const VoiceScreen = dynamic(
   () => import('../voice/voice-screen').then((m) => m.VoiceScreen),
   { loading },
 );
+export const LiveScreen = dynamic(() => import('../live/live-screen').then((m) => m.LiveScreen), {
+  loading,
+});
 export const StreaksScreen = dynamic(
   () => import('../streaks/streaks-screen').then((m) => m.StreaksScreen),
   { loading },
@@ -102,6 +109,10 @@ export const KnowledgeScreen = dynamic(
 );
 export const CalendyScreen = dynamic(
   () => import('../calendy/calendy-screen').then((m) => m.CalendyScreen),
+  { loading },
+);
+export const JourneyScreen = dynamic(
+  () => import('../journey/journey-screen').then((m) => m.JourneyScreen),
   { loading },
 );
 export const AnalyticsScreen = dynamic(

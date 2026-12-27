@@ -15,6 +15,13 @@ describe('where a notification opens on the phone', () => {
     });
   });
 
+  it('opens a broadcast someone started or invited you to', () => {
+    for (const kind of ['live_started', 'live_invite'])
+      expect(pushHref({ type: 'network', kind, notificationId: 'n1', liveId: 'l1' }, 'me')).toEqual(
+        { pathname: '/live/[id]', params: { id: 'l1' } },
+      );
+  });
+
   it('opens Your Voice on your submission, the desk or the idea', () => {
     const open = (kind: 'voice_reply' | 'voice_new' | 'voice_idea') =>
       pushHref({ type: 'work', kind, voiceId: 'v1' }, 'me');
@@ -96,5 +103,12 @@ describe('where a notification opens on the phone', () => {
     expect(
       notificationHref({ ...base, kind: 'special_day', calendarDate: '2026-12-25' }, 'me'),
     ).toEqual({ pathname: '/my-calendy', params: { date: '2026-12-25' } });
+  });
+
+  it('opens My Journey at the habit or goal it is about', () => {
+    const href = { pathname: '/journey', params: { section: 'goals', id: 'g1' } };
+    expect(
+      notificationHref({ ...base, kind: 'journey_goal', messageId: 'journey:goal:g1' }, 'me'),
+    ).toEqual(href);
   });
 });

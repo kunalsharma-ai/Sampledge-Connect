@@ -1,50 +1,11 @@
 'use client';
 import * as React from 'react';
+import { KEY_ROWS, keyColor, keyFor, keyboardShow } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
+import { LookSwitch } from '../../games/look-picker';
+import { ExhibitBox } from '../exhibit-box';
 
-/** A QWERTY keyboard that lights the next key and flashes keys as they are pressed. */
-const ROWS: { k: string; s?: string; w?: number }[][] = [
-  '`1234567890-='.split('').map((k, i) => ({ k, s: '~!@#$%^&*()_+'[i] })),
-  [...'qwertyuiop'.split('').map((k) => ({ k })), { k: '[', s: '{' }, { k: ']', s: '}' }],
-  [...'asdfghjkl'.split('').map((k) => ({ k })), { k: ';', s: ':' }, { k: "'", s: '"' }],
-  [
-    ...'zxcvbnm'.split('').map((k) => ({ k })),
-    { k: ',', s: '<' },
-    { k: '.', s: '>' },
-    { k: '/', s: '?' },
-  ],
-];
-/** Fingers by column (home row colours, like a typing tutor). */
-const FINGER = [
-  '#f472b6',
-  '#f472b6',
-  '#fb923c',
-  '#facc15',
-  '#4ade80',
-  '#4ade80',
-  '#38bdf8',
-  '#38bdf8',
-  '#a78bfa',
-  '#f472b6',
-  '#f472b6',
-  '#f472b6',
-  '#f472b6',
-];
-
-/** The key (and whether Shift is needed) for a character; accents map to their base letter. */
-export function keyFor(ch: string | undefined): { key: string | null; shift: boolean } {
-  if (!ch) return { key: null, shift: false };
-  if (ch === ' ') return { key: ' ', shift: false };
-  const base = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const lower = base.toLowerCase();
-  for (const row of ROWS)
-    for (const x of row) {
-      if (x.k === lower) return { key: x.k, shift: base !== lower };
-      if (x.s === base) return { key: x.k, shift: true };
-    }
-  return { key: null, shift: false };
-}
-
+/** A keyboard that lights the next key and flashes keys as they are pressed. */
 export function Keyboard({
   next,
   flash,
@@ -64,24 +25,25 @@ export function Keyboard({
     const id = window.setTimeout(() => setDown(null), 140);
     return () => window.clearTimeout(id);
   }, [flash]);
+  const show = React.useMemo(() => keyboardShow(next, flash), [next, flash]);
   const keyEl = (x: { k: string; s?: string }, col: number) => (
     <div
       key={x.k}
       className="sc-kbd-key relative flex h-10 min-w-0 flex-1 items-center justify-center rounded-md border border-white/10 bg-white/5 text-label font-semibold uppercase text-slate-200"
       data-next={want.key === x.k || undefined}
       data-down={down?.key === x.k ? (down.ok ? 'good' : 'bad') : undefined}
-      style={{ borderBottom: `3px solid ${FINGER[Math.min(col, FINGER.length - 1)]}55` }}
+      style={{ borderBottom: `3px solid ${keyColor(col)}55` }}
     >
       {x.k}
     </div>
   );
-  return (
+  const flat = (
     <div
       className="mx-auto w-full max-w-3xl select-none rounded-2xl border border-white/10 bg-slate-900/80 p-3 shadow-inner"
       aria-hidden
       data-testid="typing-keyboard"
     >
-      {ROWS.map((row, r) => (
+      {KEY_ROWS.map((row, r) => (
         <div key={r} className="mb-1.5 flex gap-1.5" style={{ paddingLeft: `${r * 2.2}%` }}>
           {r === 3 ? (
             <div
@@ -113,6 +75,12 @@ export function Keyboard({
           space
         </div>
       </div>
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-2">
+      <LookSwitch className="self-end" />
+      <ExhibitBox show={show} flat={flat} ratio={0.42} label="Keyboard" />
     </div>
   );
 }

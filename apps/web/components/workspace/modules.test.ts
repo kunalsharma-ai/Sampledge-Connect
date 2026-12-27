@@ -42,7 +42,9 @@ describe('Work | Social menu (docs/navigation.md)', () => {
     expect(entries('social')).toEqual([
       'home',
       'my-calendy',
+      'journey',
       'feed',
+      'live',
       'streaks',
       'avatar',
       'publishing',
@@ -51,6 +53,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'communities',
       'games',
       'brain',
+      'learning',
       'people',
       'voice',
     ]);

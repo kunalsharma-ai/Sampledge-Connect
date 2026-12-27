@@ -13,8 +13,13 @@ import {
   cqTimeLeft,
   CQ_STAGES,
   fcAt,
+  FC_POWERS,
   fcItems,
+  fcPct,
+  fcPull,
   fcTarget,
+  fcTimes,
+  type FcPower,
   hhLanes,
   hhThings,
   hhTime,
@@ -47,6 +52,12 @@ const LEFT_RIGHT: Painter<never>['pad'] = [
   ['◀', 'Left', KEY.left, 'left'],
   ['▶', 'Right', KEY.right, 'left'],
 ];
+/** Words for what happened, above the middle of the 3D picture. */
+const say =
+  (words: Record<string, string>): Painter<never>['say'] =>
+  (e, sp) => {
+    if (words[e.k]) sp.label(W / 2, H * 0.3, words[e.k]!);
+  };
 const GOLD = ['#fde047', '#facc15', '#fff7c2'];
 const RED = ['#fb7185', '#e11d48', '#fecdd3'];
 
@@ -165,6 +176,8 @@ export const coinQuestPainter = (): Painter<CoinQuestState> => {
   let stage = -1;
   return {
     label: 'Coin Quest',
+    scene: 'world',
+    say: say({ gem: '+50', box: '+60', stomp: 'Boing!', flag: 'Restart point!' }),
     keys: ARROWS,
     pad: [...LEFT_RIGHT, ['⤒ Jump', 'Jump', KEY.up, 'right', true]],
     fx(e, sp) {
@@ -182,10 +195,6 @@ export const coinQuestPainter = (): Painter<CoinQuestState> => {
       const same = p.stage === s.stage && Math.abs(p.x - s.x) < 2000;
       const hx = ((same ? lerp(p.x, s.x, k) : s.x) / TILE) * Q;
       const hy = ((same ? lerp(p.y, s.y, k) : s.y) / TILE) * Q;
-      if (stage !== s.stage) {
-        stage = s.stage;
-        banner = 2200;
-      }
       const old = cam;
       cam = camera(hx, CQ.w * Q);
       const L = LOOKS[s.stage]!;
@@ -311,6 +320,12 @@ export const coinQuestPainter = (): Painter<CoinQuestState> => {
         pip(c, hx + (CQ.pw / TILE) * Q * 0.5, hy + (CQ.ph / TILE) * Q, s.face, (hx / Q) * 4.2, !s.ground, Math.floor(time / 150) % 22 === 0); // prettier-ignore
       c.restore();
       sparks.draw(c, dt, old - cam);
+    },
+    hud({ c, s, dt }) {
+      if (stage !== s.stage) {
+        stage = s.stage;
+        banner = 2200;
+      }
       hud(c, `🪙 ${s.coins}   ${s.pts}`, `⏱ ${cqTimeLeft(s)}`, s.lives);
       if ((banner -= dt) > 0) {
         c.globalAlpha = Math.min(1, banner / 500);
@@ -331,6 +346,8 @@ export const skyGliderPainter = (): Painter<SkyGliderState> => {
   const trail: { x: number; y: number }[] = [];
   return {
     label: 'Sky Glider',
+    scene: 'world',
+    say: say({ gem: 'Big star!', hurt: 'Bump!' }),
     keys: { ArrowUp: KEY.up, w: KEY.up, ' ': KEY.up },
     pad: [['⤒ Hold to climb', 'Climb', KEY.up, 'right', true]],
     touch: () => KEY.up,
@@ -432,6 +449,10 @@ export const skyGliderPainter = (): Painter<SkyGliderState> => {
         c.restore();
       }
       sparks.draw(c, dt, X(0, x) - X(0, old));
+    },
+    hud({ c, s }) {
+      const course = sgCourse(s.seed, s.difficulty);
+      const day = Math.min(1, s.x / course.goal);
       rr(c, 150, H - 20, 500, 8, 4, 'rgba(15,23,42,.35)');
       rr(c, 150, H - 20, 500 * day, 8, 4, '#fde047');
       text(c, '🪂', 150 + 500 * day, H - 18, 18);
@@ -453,30 +474,86 @@ export const festiveCatchPainter = (): Painter<FestiveCatchState> => {
   const X = (v: number) => (v / FC.w) * W;
   const Y = (v: number) => (v / FC.h) * H;
   let squash = 0;
+  let banner: { text: string; sub: string; left: number } | null = null;
   return {
     label: 'Festive Catch',
+    scene: 'festivecatch',
+    mood: 'happy',
     keys: { ArrowLeft: KEY.left, a: KEY.left, ArrowRight: KEY.right, d: KEY.right },
     pad: [
       ['◀', 'Left', KEY.left, 'left'],
       ['▶', 'Right', KEY.right, 'right'],
     ],
-    touch: (at, s) => {
-      const off = at.x - X(s.x + s.vx * 3);
-      return off > 14 ? KEY.right : off < -14 ? KEY.left : 0;
-    },
-    fx(e, sp) {
+    // The basket goes to the finger (or the held mouse) and stops there.
+    point: (at) => ({
+      to: Math.max(0, Math.min(FC.w, Math.round(((at.x / W) * FC.w) / 100) * 100)),
+    }),
+    lift: { to: null },
+    fx(e, sp, s) {
       const x = X(e.x);
       const y = Y(e.y);
       if (e.k === 'coin' || e.k === 'gem') {
         squash = 1;
         sp.burst(x, y, e.k === 'gem' ? GOLD : ['#fff', '#fde68a', '#fb7185'], e.k === 'gem' ? 20 : 8, 120); // prettier-ignore
-        if (e.k === 'gem') sp.label(x, y - 20, 'Wonderful!');
-      } else if (e.k === 'hurt') (sp.burst(x, y, RED, 20), sp.label(x, y - 20, 'Ouch!'));
+        const n = (e.k === 'gem' ? 50 : 10) * fcTimes(s) * (s.double > s.tick ? 2 : 1) * (s.wave === FC.waves - 1 ? 2 : 1); // prettier-ignore
+        sp.label(x, y - 24, e.k === 'gem' ? `Wonderful! +${n}` : `+${n}`, e.k === 'gem' ? '#fde047' : '#fff'); // prettier-ignore
+        if (s.streak > 0 && s.streak % 6 === 0 && s.streak <= 24)
+          banner = { text: `Points ×${fcTimes(s)}`, sub: `${s.streak} in a row`, left: 900 };
+      } else if (e.k === 'hurt') (sp.burst(x, y, RED, 20), sp.label(x, y - 20, 'Ouch!', '#fecdd3'));
       else if (e.k === 'heart') sp.label(x, y - 20, 'Extra life!', '#fecdd3');
+      else if (e.k === 'block') sp.label(x, y - 20, 'Blocked!', '#bae6fd');
+      else if (e.k in FC_POWERS)
+        sp.label(x, y - 20, `${FC_POWERS[e.k as FcPower].title}!`, '#a7f3d0');
       else if (e.k === 'miss') sp.burst(x, y, ['#94a3b8'], 5, 70);
+      else if (e.k === 'clean') banner = { text: 'Clean wave!', sub: '+100', left: 1300 };
+      else if (e.k === 'wave')
+        banner =
+          s.wave === FC.waves - 1
+            ? { text: 'Bonus wave!', sub: 'Everything pays double', left: 1900 }
+            : { text: `Wave ${s.wave + 1}`, sub: 'Faster now', left: 1600 };
       else if (e.k === 'stage') sp.burst(W / 2, 200, ['#fde047', '#f472b6', '#38bdf8', '#4ade80'], 50, 340); // prettier-ignore
     },
-    draw({ c, s, p, k, dt, time, tick, sparks }) {
+    hud({ c, s, dt }) {
+      const theme = FESTIVE_THEMES.find((t) => t.id === s.theme)!;
+      const seen = s.caught + s.missed;
+      const pct = seen ? fcPct(s) : 100;
+      const goal = fcTarget(s.difficulty);
+      hud(c, `${theme.emoji} ${s.caught}   ${s.pts}${fcTimes(s) > 1 ? `  ×${fcTimes(s)}` : ''}`, `Wave ${Math.min(FC.waves, s.wave + 1)}/${FC.waves}   ${pct}%`, s.lives); // prettier-ignore
+      // How much you caught against how much you need.
+      rr(c, W - 172, 52, 160, 8, 4, 'rgba(15,23,42,.55)');
+      rr(c, W - 172, 52, 1.6 * pct, 8, 4, pct >= goal ? '#4ade80' : '#fb923c');
+      rr(c, W - 173 + 1.6 * goal, 48, 3, 16, 1.5, '#fff');
+      let px = 14;
+      for (const id of ['magnet', 'slow', 'double'] as const) {
+        const left = s[id] - s.tick;
+        if (left <= 0) continue;
+        rr(c, px, 54, 62, 30, 15, 'rgba(15,23,42,.6)');
+        text(
+          c,
+          FC_POWERS[id].emoji,
+          px + (id === 'double' ? 24 : 17),
+          69,
+          id === 'double' ? 13 : 16,
+        );
+        rr(c, px + 34, 66, 22, 6, 3, 'rgba(255,255,255,.25)');
+        rr(c, px + 34, 66, (22 * left) / FC_POWERS[id].ticks, 6, 3, '#fde047');
+        px += 68;
+      }
+      if (banner && (banner.left -= dt) > 0) {
+        c.globalAlpha = Math.min(1, banner.left / 300);
+        c.lineWidth = 8;
+        c.lineJoin = 'round';
+        c.strokeStyle = 'rgba(15,23,42,.55)';
+        c.font = '900 46px system-ui,sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.strokeText(banner.text, W / 2, 170);
+        text(c, banner.text, W / 2, 170, 46, '#fff', 'center', 900);
+        text(c, banner.sub, W / 2, 210, 20, '#fde68a');
+        c.globalAlpha = 1;
+      }
+    },
+    draw({ c, s, p, k, dt, time, sparks }) {
       const L = SEASONS[s.theme];
       const theme = FESTIVE_THEMES.find((t) => t.id === s.theme)!;
       sky(c, [...L.sky]);
@@ -506,18 +583,21 @@ export const festiveCatchPainter = (): Painter<FestiveCatchState> => {
       c.fillStyle = L.ground;
       c.fillRect(0, Y(FC.floor) + 34, W, H);
       const items = fcItems(s.seed, s.difficulty);
-      for (let i = s.next; i < items.length && items[i]!.at <= tick; i++) {
+      const fall = lerp(p.fall, s.fall, k);
+      for (let i = s.next; i < items.length && items[i]!.at <= fall; i++) {
         if (s.done.includes(i)) continue;
         const o = items[i]!;
-        const at = fcAt(o, tick);
+        const at = fcAt(o, fall, fcPull(s));
         const x = X(at.x);
         const y = Y(at.y);
         if (o.kind === 'best') disc(c, x, y, 28 + Math.sin(time / 120) * 3, 'rgba(253,224,71,.35)');
         if (o.kind === 'bad') disc(c, x, y, 24, 'rgba(15,23,42,.45)');
+        const power = o.kind in FC_POWERS ? FC_POWERS[o.kind as FcPower] : null;
+        if (power) disc(c, x, y, 26 + Math.sin(time / 120) * 2, 'rgba(56,189,248,.75)');
         c.save();
         c.translate(x, y);
         c.rotate(Math.sin(time / 300 + i) * 0.3);
-        text(c, o.kind === 'heart' ? '❤️' : o.kind === 'best' ? theme.best : o.kind === 'bad' ? theme.bad : theme.good[o.look]!, 0, 0, 36); // prettier-ignore
+        text(c, power ? power.emoji : o.kind === 'heart' ? '❤️' : o.kind === 'best' ? theme.best : o.kind === 'bad' ? theme.bad : theme.good[o.look]!, 0, 0, power ? (o.kind === 'double' ? 18 : 28) : 36); // prettier-ignore
         c.restore();
       }
       // The basket.
@@ -527,7 +607,7 @@ export const festiveCatchPainter = (): Painter<FestiveCatchState> => {
       squash = Math.max(0, squash - dt / 160);
       c.save();
       c.translate(bx, by + 34);
-      c.rotate((s.vx / 190) * 0.12);
+      c.rotate((s.vx / 230) * 0.12);
       c.scale(1 + squash * 0.1, 1 - squash * 0.14);
       c.strokeStyle = '#92400e';
       c.lineWidth = 5;
@@ -559,8 +639,12 @@ export const festiveCatchPainter = (): Painter<FestiveCatchState> => {
       rr(c, -10, -34, 20, 14, 5, '#e11d48');
       c.restore();
       sparks.draw(c, dt);
-      const seen = s.caught + s.missed;
-      hud(c, `${theme.emoji} ${s.caught}   ${s.pts}`, `${seen ? Math.floor((s.caught * 100) / seen) : 100}% of ${fcTarget(s.difficulty)}%`, s.lives); // prettier-ignore
+      if (s.shield) {
+        disc(c, bx, by + 6, 64, 'rgba(56,189,248,.18)');
+        c.strokeStyle = 'rgba(125,211,252,.8)';
+        c.lineWidth = 3;
+        c.stroke();
+      }
     },
   };
 };
@@ -573,6 +657,8 @@ export const treasureDivePainter = (): Painter<TreasureDiveState> => {
   let cam = 0;
   return {
     label: 'Treasure Dive',
+    scene: 'world',
+    say: say({ gem: 'Treasure!', air: 'Air!' }),
     keys: ARROWS,
     pad: [...LEFT_RIGHT, ['▲', 'Up', KEY.up, 'right'], ['▼', 'Down', KEY.down, 'right']],
     fx(e, sp) {
@@ -750,6 +836,9 @@ export const treasureDivePainter = (): Painter<TreasureDiveState> => {
       c.restore();
       sparks.draw(c, dt);
       void old;
+    },
+    hud({ c, s, time }) {
+      const course = tdCourse(s.seed, s.difficulty);
       const air = Math.max(0, s.air / course.airTicks);
       rr(c, W - 34, 60, 18, 200, 9, 'rgba(15,23,42,.6)');
       rr(c, W - 31, 63 + 194 * (1 - air), 12, 194 * air, 6, air < 0.25 ? (Math.floor(time / 200) % 2 ? '#fb7185' : '#e11d48') : '#38bdf8'); // prettier-ignore
@@ -760,7 +849,7 @@ export const treasureDivePainter = (): Painter<TreasureDiveState> => {
       } else {
         // Points towards the nearest treasure that isn't on screen.
         const next = course.chests.filter((_, i) => !s.got.includes(i)).sort((a, b) => Math.abs(a.y - s.y) - Math.abs(b.y - s.y))[0]; // prettier-ignore
-        const ny = next ? P(next.y) - cam : 0;
+        const ny = next ? P(next.y) - Math.max(0, Math.min(TD.h * T - H, P(s.y) - H * 0.45)) : 0;
         if (next && (ny < 0 || ny > H)) text(c, ny < 0 ? '▲' : '▼', P(next.x), ny < 0 ? 62 : H - 22, 24, '#fde047'); // prettier-ignore
       }
       hud(c, `💰 ${s.got.length}/${course.need}   ${s.pts}`, `${Math.max(0, Math.round(s.y / TILE) - TD.sea)} m`, s.lives); // prettier-ignore
@@ -808,6 +897,8 @@ export const hopHomePainter = (): Painter<HopHomeState> => {
   let at = '';
   return {
     label: 'Hop Home',
+    scene: 'world',
+    say: say({ coin: '+30', hurt: 'Splat!', stage: 'Home!' }),
     keys: { ...ARROWS },
     pad: [
       ...LEFT_RIGHT,
@@ -929,6 +1020,8 @@ export const hopHomePainter = (): Painter<HopHomeState> => {
       oval(c, sx, sy + 13, 13, 5, 'rgba(15,23,42,.3)');
       frog(c, sx, sy - hop * 9, 36, turn, hop);
       sparks.draw(c, dt);
+    },
+    hud({ c, s }) {
       const left = tickSecs(hhTime(s.difficulty) - (s.tick - s.from));
       hud(c, `🐸 ${s.homes.length}/${HH.laps}   ${s.pts}`, `⏱ ${left}`, s.lives, H - 46);
     },

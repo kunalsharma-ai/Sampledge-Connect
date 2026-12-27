@@ -30,7 +30,8 @@ import { useEngine } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { desktopApp } from '@/lib/desktop';
 import { firstTime, playTone } from '@/lib/notification-sounds';
-import { otherAppOf } from '@/lib/company-apps';
+import { withApp } from '@/lib/app-chats';
+import { otherAppOf, viaApp } from '@/lib/company-apps';
 import { embedAllows, embedHidden, embedNotify, embedded, onEmbedOpen } from '@/lib/embed';
 import { useMyStatus } from '@/lib/status';
 import { onOtherSpaceAlert, spaceLabel } from '@/lib/other-space';
@@ -331,6 +332,8 @@ export function NotificationCenter({
         const conv = n.conversationId
           ? live.current.conversations.find((c) => c.conversationId === n.conversationId)
           : null;
+        // Opened inside an app: a chat it doesn't have here belongs to another app.
+        if (n.conversationId && !conv && viaApp()) return;
         const self = n.actorId === me;
         const verb = NOTIFICATION_KIND[n.kind] ? verbOf(n, self) : 'sent you a notification';
         const where = conv ? ` ${conv.name ?? ''}`.trimEnd() : '';
@@ -343,7 +346,7 @@ export function NotificationCenter({
               ...(n.kind === 'calendar_reminder' || n.kind === 'special_day'
                 ? { title: 'My Calendar', body: n.preview }
                 : {
-                    title: self ? 'You' : actor.name,
+                    title: self ? 'You' : withApp(actor.name, conv?.app),
                     body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
                   }),
               avatar: actor.avatar,
@@ -385,7 +388,8 @@ export function NotificationCenter({
         if (!kind || level !== 'all') return;
         // Looking at that chat right now: nothing to tell.
         if (visible() && L.messagesOpen && L.activeConversationId === m.conversationId) return;
-        const sender = nameOf(m.senderId, L.directory);
+        // The title names the app the chat belongs to: "Meera Shah · SampForce" (docs/app-chats.md).
+        const sender = withApp(nameOf(m.senderId, L.directory), conv.app);
         void handle(
           [m.messageId],
           {

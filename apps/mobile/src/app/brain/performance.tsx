@@ -12,6 +12,7 @@ function Performance() {
         onPractise={(category) =>
           router.push({ pathname: '/brain', params: { category } } as never)
         }
+        onGame={(id) => router.push({ pathname: '/brain/game', params: { id } } as never)}
       />
     </Screen>
   );

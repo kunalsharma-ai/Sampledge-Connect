@@ -33,6 +33,7 @@ import { RealtimeClient } from '../sync/realtime';
 import { HttpTransport, NoServerTransport } from '../sync/transport';
 import { DEMO_SELF, seedDemo } from './demoSeed';
 import { ConnectEngine, type EngineState } from './engine';
+import { useLoadPartnerApps } from './usePartnerApps';
 
 interface Workspace {
   store: LocalStore;
@@ -146,7 +147,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           });
       const realtime = demo
         ? null
-        : new RealtimeClient(s!.serverUrl, store, () => sessions.getAccessToken());
+        : new RealtimeClient(
+            s!.serverUrl,
+            store,
+            () => sessions.getAccessToken(),
+            () => (api as HttpTransport).forgetReads(),
+          );
       const engine = new ConnectEngine(store, api, sessions, realtime);
       if (cancelled) {
         await driver.close();
@@ -198,6 +204,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       win?.removeEventListener('offline', down);
     };
   }, [workspace]);
+
+  useLoadPartnerApps(sessions, workspace?.engine ?? null);
 
   const signOut = useCallback(async () => {
     const ws = openDb.current;

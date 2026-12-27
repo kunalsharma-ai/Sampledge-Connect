@@ -1,4 +1,4 @@
-import type { TenantPermission, TenantRole } from '@sampledge/contracts';
+import type { PartnerProduct, TenantPermission, TenantRole } from '@sampledge/contracts';
 
 /**
  * The authenticated principal. Constructed only from a verified access token
@@ -32,4 +32,6 @@ export interface TenantContext {
   preview?: { id: string };
   /** A workplace session (opened from SampCrew's workplace view): organization routes only. */
   context?: 'workplace';
+  /** Opened inside this Samp app: only its own chats are in reach (docs/app-chats.md). */
+  viaApp?: PartnerProduct;
 }

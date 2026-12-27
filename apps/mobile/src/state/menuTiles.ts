@@ -16,7 +16,6 @@ import { useTheme } from '../theme/ThemeProvider';
 import { useApp } from './AppProvider';
 import { entryForTile } from './icons';
 import type { MenuSide } from './menuSide';
-import { MODULES } from './modules';
 import { useBusinessMe } from './useBusiness';
 import { useInNetwork } from './useNetwork';
 
@@ -26,6 +25,7 @@ const TILE_SECTION: Record<string, string> = {
   team: 'team-status',
   comm: 'communities',
   invite: 'people',
+  groups: 'messages',
 };
 
 export interface MenuTile {
@@ -39,13 +39,12 @@ export interface MenuTile {
   account?: 'work' | 'network';
 }
 
-const moduleHref = (key: string): Href | null => {
-  const m = MODULES.find((x) => x.key === key);
-  return m && m.status === 'available' && m.href ? (m.href as Href) : null;
-};
-
 /** Each hub tile in the look of the section it opens (design-tokens section-identity.ts). */
 export const TILE_LOOK: Record<string, string> = {
+  messages: 'messages',
+  calls: 'calls',
+  groups: 'messages',
+  knowledge: 'knowledge',
   day: 'home',
   people: 'people',
   comm: 'communities',
@@ -60,13 +59,16 @@ export const TILE_LOOK: Record<string, string> = {
   saved: 'saved',
   help: 'help',
   voice: 'voice',
+  live: 'live',
   apps: 'apps',
   vault: 'vault',
   'my-calendy': 'my-calendy',
+  journey: 'journey',
   team: 'team-status',
   avatar: 'avatar',
   streaks: 'streaks',
   brain: 'brain',
+  learning: 'learning',
   'business-inbox': 'business-inbox',
   crm: 'crm',
   campaigns: 'campaigns',
@@ -128,7 +130,7 @@ const BUSINESS_TILES: (Omit<MenuTile, 'account'> & { module: BusinessModuleKey }
 
 /** The id a tile is saved under in your menu order: the web's section id where both have it. */
 export const tileOrderId = (t: Pick<MenuTile, 'key'>) =>
-  t.key === 'invite' ? 'invite' : (TILE_SECTION[t.key] ?? t.key);
+  t.key === 'invite' || t.key === 'groups' ? t.key : (TILE_SECTION[t.key] ?? t.key);
 
 /** The icon a tile stands for in Iconverse Studio: the same one as on the web. */
 export const tileIconEntry = (t: MenuTile): IconEntry | null =>
@@ -148,6 +150,15 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
   const people: MenuTile[] =
     network || dual
       ? [
+          // VibeLive (docs/vibelive.md): on the Connect side only.
+          {
+            key: 'live',
+            title: 'VibeLive',
+            icon: 'radio',
+            section: 'statuses',
+            href: '/live' as Href,
+            account: 'network',
+          },
           {
             key: 'people',
             title: 'People',
@@ -176,16 +187,35 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       : [];
   const { e: mine } = useMyEntitlements();
   const workTool = (
-    list: readonly (readonly [string, string, IconName, SectionId])[],
+    list: readonly (readonly [string, string, IconName, SectionId, Href])[],
   ): MenuTile[] =>
     !dual && network
       ? []
-      : list.flatMap(([key, title, icon, section]): MenuTile[] => {
-          // AI and admin: the owner, or a super admin given those powers (server enforces).
-          const href = moduleHref(key) ?? (`/planned/${key}` as Href);
-          return [{ key, title, icon, section, href, account: 'work' }];
-        });
+      : list.map(([key, title, icon, section, href]) => ({
+          key,
+          title,
+          icon,
+          section,
+          href,
+          account: 'work',
+        }));
   const workTiles: MenuTile[] = [
+    // One inbox and one call log for both accounts (docs/unified-app.md).
+    {
+      key: 'messages',
+      title: 'Messages',
+      icon: 'chatbubbles',
+      section: 'messages',
+      href: '/messages?filter=all' as Href,
+    },
+    { key: 'calls', title: 'Calls', icon: 'call', section: 'calls', href: '/calls' as Href },
+    {
+      key: 'groups',
+      title: 'Groups',
+      icon: 'people-circle',
+      section: 'messages',
+      href: '/messages?filter=groups' as Href,
+    },
     {
       key: 'contacts',
       title: 'Contacts',
@@ -202,10 +232,10 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       account: 'work',
     },
     ...workTool([
-      ['channels', 'Channels', 'grid', 'messages'],
-      ['meetings', 'Calendar', 'videocam', 'meetings'],
-      ['projects', 'Projects', 'briefcase', 'tasks'],
-      ['tasks', 'Tasks', 'checkbox', 'tasks'],
+      ['channels', 'Channels', 'grid', 'messages', '/messages?filter=channels'],
+      ['meetings', 'Calendar', 'videocam', 'meetings', '/calendar'],
+      ['tasks', 'Tasks', 'checkbox', 'tasks', '/tasks'],
+      ['projects', 'Projects', 'folder-open', 'tasks', '/projects'],
     ] as const),
     ...(!dual && network
       ? []
@@ -238,7 +268,14 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
     } as MenuTile,
     // Each account has its own Vault (docs/vault.md).
     { key: 'vault', title: 'Vault', icon: 'lock-closed', section: 'files', href: '/vault' as Href },
-    ...workTool([['recordings', 'Recordings', 'recording', 'calls']] as const),
+    {
+      key: 'knowledge',
+      title: 'Knowledge Hub',
+      icon: 'library',
+      section: 'files',
+      href: '/knowledge' as Href,
+    },
+    ...workTool([['recordings', 'Recordings', 'recording', 'calls', '/recordings']] as const),
   ];
   const socialTiles: MenuTile[] = [
     {
@@ -248,6 +285,13 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       section: 'meetings',
       href: '/my-calendy' as Href,
       account: 'work',
+    },
+    {
+      key: 'journey',
+      title: 'My Journey',
+      icon: 'leaf',
+      section: 'home',
+      href: '/journey' as Href,
     },
     { key: 'feed', title: 'Feed', icon: 'newspaper', section: 'home', href: '/posts' },
     {
@@ -291,6 +335,14 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       icon: 'bulb',
       section: 'communities',
       href: '/brain' as Href,
+    },
+    // Learning Hub (docs/learning-hub.md).
+    {
+      key: 'learning',
+      title: 'Learning Hub',
+      icon: 'earth',
+      section: 'communities',
+      href: '/learning' as Href,
     },
     {
       key: 'insights',

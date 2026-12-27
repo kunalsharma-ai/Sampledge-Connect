@@ -1,6 +1,6 @@
 /**
  * The three 3D (WebGL) games of the Games hub (docs/games-3d.md): Neon Rush 3D, Color Clash 3D
- * and Mind Matrix 3D. The web and desktop apps draw them with Three.js; everything that decides
+ * and Mind Matrix 3D. The apps draw them with Three.js, or flat; everything that decides
  * the score lives here as pure, deterministic rules so the server can replay a run once at the
  * end (same contract as every other solo game: create / apply / status / scene).
  *
@@ -1341,9 +1341,7 @@ export const arena: RoomRules<ArenaState> = {
         ? 'Match over'
         : mine
           ? 'Your run is in. Waiting for the others'
-          : isWebglGame(v.game as string)
-            ? 'Play your run on the web or desktop app (3D games need WebGL)'
-            : 'Play your run: the best score wins',
+          : 'Play your run: the best score wins',
       statusTone: mine || v.over ? 'good' : 'info',
       deadline: v.over ? undefined : (v.ends as number),
       stats: runs.map((r, k) => ({

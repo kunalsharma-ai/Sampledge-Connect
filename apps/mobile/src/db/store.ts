@@ -341,23 +341,36 @@ function parseChatView(raw: string | null | undefined): LocalChatView | null {
 
 export type LocalGroupInfo = Pick<
   Conversation,
-  'icon' | 'adminIds' | 'ownerId' | 'groupSettings' | 'invite' | 'gameRoomId' | 'socialOf'
+  | 'icon'
+  | 'adminIds'
+  | 'ownerId'
+  | 'groupSettings'
+  | 'invite'
+  | 'gameRoomId'
+  | 'socialOf'
+  // Direct chats: the Samp app it belongs to, and those you both use (docs/app-chats.md).
+  | 'app'
+  | 'sharedApps'
 >;
 
 const groupInfoOf = (c: Conversation): string | null =>
-  c.kind === 'dm' || c.kind === 'personal'
-    ? null
-    : JSON.stringify({
-        icon: c.icon,
-        adminIds: c.adminIds,
-        ownerId: c.ownerId,
-        groupSettings: c.groupSettings,
-        invite: c.invite,
-        // A game room's own chat lives inside the game, not in the inbox (docs/games-hub.md).
-        ...(c.gameRoomId ? { gameRoomId: c.gameRoomId } : {}),
-        // The Social side of a work group (docs/messaging.md → Work and Social mode).
-        ...(c.socialOf ? { socialOf: c.socialOf } : {}),
-      });
+  c.kind === 'dm'
+    ? c.app || c.sharedApps?.length
+      ? JSON.stringify({ app: c.app, sharedApps: c.sharedApps })
+      : null
+    : c.kind === 'personal'
+      ? null
+      : JSON.stringify({
+          icon: c.icon,
+          adminIds: c.adminIds,
+          ownerId: c.ownerId,
+          groupSettings: c.groupSettings,
+          invite: c.invite,
+          // A game room's own chat lives inside the game, not in the inbox (docs/games-hub.md).
+          ...(c.gameRoomId ? { gameRoomId: c.gameRoomId } : {}),
+          // The Social side of a work group (docs/messaging.md → Work and Social mode).
+          ...(c.socialOf ? { socialOf: c.socialOf } : {}),
+        });
 
 function parseGroupInfo(raw: string | null | undefined): LocalGroupInfo | null {
   if (!raw) return null;
@@ -466,6 +479,14 @@ const filesPreview = (
             ? '⏺ Call recording'
             : `📎 ${files[0]!.fileName}`
       : `📎 ${files.length} files`;
+
+/** The chat list's line for a message. */
+export const messagePreview = (m: Message): string =>
+  m.deletedAt
+    ? 'This message was deleted'
+    : m.messageType === 'system'
+      ? systemText(m.content.text, m.metadata ?? {})
+      : m.content.text || filesPreview(m.attachments ?? []);
 
 /** Message columns plus the kind of any pending edit/delete. */
 const MESSAGE_SELECT =
@@ -1450,11 +1471,7 @@ export class LocalStore {
         m.createdAt,
         m.createdAt,
         m.createdAt,
-        m.deletedAt
-          ? 'This message was deleted'
-          : m.messageType === 'system'
-            ? systemText(m.content.text, m.metadata ?? {})
-            : m.content.text || filesPreview(m.attachments ?? []),
+        messagePreview(m),
         m.conversationId,
       ],
     );
@@ -1689,7 +1706,7 @@ export class LocalStore {
     return this.hydrate(rows);
   }
 
-  async listConversations(): Promise<LocalConversation[]> {
+  async listConversations(only?: string): Promise<LocalConversation[]> {
     const rows = await this.db.all<{
       conversation_id: string;
       kind: ConversationKind;
@@ -1730,8 +1747,9 @@ export class LocalStore {
          END AS unread,
          (SELECT COUNT(*) FROM outbox o WHERE o.conversation_id = c.conversation_id) AS pending
        FROM conversations c
+       ${only ? 'WHERE c.conversation_id = ?' : ''}
        ORDER BY c.archived_at IS NOT NULL, COALESCE(c.last_message_at, '') DESC`,
-      [this.selfId],
+      only ? [this.selfId, only] : [this.selfId],
     );
     return rows.map((r) => ({
       conversationId: r.conversation_id,
@@ -1892,7 +1910,7 @@ export class LocalStore {
   }
 
   async getConversation(id: string): Promise<LocalConversation | undefined> {
-    return (await this.listConversations()).find((c) => c.conversationId === id);
+    return (await this.listConversations(id))[0];
   }
 
   /**

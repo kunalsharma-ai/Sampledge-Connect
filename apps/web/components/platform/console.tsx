@@ -10,7 +10,9 @@ import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
 import { EngagementTab } from './engagement';
 import { CalendarTab } from './calendar-tab';
+import { JourneyTab } from './journey-tab';
 import { SeasonsTab } from './seasons-tab';
+import { LearningTab } from './learning-desk';
 import * as React from 'react';
 import {
   Activity,
@@ -79,6 +81,7 @@ import {
   SafetySettingsTab,
 } from './safety';
 import { FeatureHelp } from '../feature-help';
+import { PlatformLiveTab } from './live-tab';
 import { PlatformVoiceTab } from '../voice/voice-desk';
 import { ConsoleAccountTab } from './account-tab';
 
@@ -115,8 +118,11 @@ type Tab =
   | 'integration-health'
   | 'moderation'
   | 'content'
+  | 'learning'
   | 'seasons'
+  | 'live'
   | 'calendar'
+  | 'journey'
   | 'email'
   | 'integrations'
   | 'partners'
@@ -174,6 +180,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'safety-settings', label: 'Enforcement settings', needs: 'safety.review' },
   { id: 'safety-audit', label: 'Safety audit log', needs: 'safety.review' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
+  { id: 'live', label: 'VibeLive', needs: 'content.manage' },
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
   { id: 'calendar', label: 'Global calendar', needs: 'content.manage' },
   { id: 'email', label: 'Email (SMTP)', needs: 'integrations.manage' },
@@ -191,8 +198,10 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'f-ai', label: 'AI features', needs: 'overview.view' },
   { id: 'f-personalisation', label: 'Themes, icons & looks', needs: 'overview.view' },
   { id: 'f-platform', label: 'Storage & uploads', needs: 'overview.view' },
+  { id: 'learning', label: 'Learning Hub', needs: 'overview.view' },
   { id: 'games', label: 'Game rewards', needs: 'games.manage' },
   { id: 'engagement', label: 'Streaks & rewards', needs: 'engagement.manage' },
+  { id: 'journey', label: 'My Journey', needs: 'engagement.manage' },
   { id: 'account', label: 'My account', needs: 'overview.view' },
 ];
 
@@ -267,8 +276,11 @@ const GROUPS: {
       'f-workspace',
       'f-ai',
       'f-personalisation',
+      'learning',
       'games',
       'engagement',
+      'live',
+      'journey',
     ],
   },
   {
@@ -640,8 +652,14 @@ export function PlatformConsole({
               <PlatformModeration online={online} />
             ) : current === 'content' ? (
               <ContentPolicyTab me={me} online={online} />
+            ) : current === 'live' ? (
+              <PlatformLiveTab online={online} />
             ) : current === 'seasons' ? (
               <SeasonsTab online={online} />
+            ) : current === 'learning' ? (
+              <LearningTab online={online} canEdit={platformCan(me.role, 'content.manage')} />
+            ) : current === 'journey' ? (
+              <JourneyTab online={online} />
             ) : current === 'calendar' ? (
               <CalendarTab online={online} />
             ) : current === 'integrations' ? (

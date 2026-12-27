@@ -1,0 +1,399 @@
+/*
+ * The Learning Hub's design and movement (docs/learning-hub.md → Design). Colours come in as
+ * --lh-* from kit.tsx; every animation is here, moves only transform and opacity, and stops with
+ * data-lh-motion="off" (the console, Settings → Appearance or the device asks for it).
+ */
+.lh {
+  --lh-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --lh-accent: var(--lh-ink);
+}
+:root[style*='color-scheme: dark'] .lh {
+  --lh-accent: var(--lh-ink-dark);
+}
+.lh-text {
+  color: var(--lh-accent);
+}
+.lh-soft {
+  background: color-mix(in srgb, var(--lh-accent) 11%, transparent);
+}
+.lh-fill {
+  background: linear-gradient(120deg, var(--lh-deep), var(--lh-mid));
+  color: #fff;
+}
+.lh-line {
+  background: linear-gradient(90deg, var(--lh-mid), var(--lh-spark), var(--lh-bright));
+}
+
+/* ── header ── */
+.lh-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(125deg, var(--lh-deep) 20%, var(--lh-mid) 100%);
+}
+.lh-hero-light {
+  position: absolute;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+}
+.lh-hero-light::before,
+.lh-hero-light::after {
+  content: '';
+  position: absolute;
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: 0.4;
+  animation: lh-drift 18s ease-in-out infinite alternate;
+}
+.lh-hero-light::before {
+  right: 2%;
+  top: -12%;
+  background: radial-gradient(closest-side, var(--lh-spark), transparent);
+}
+.lh-hero-light::after {
+  left: 28%;
+  bottom: -28%;
+  opacity: 0.28;
+  background: radial-gradient(closest-side, var(--lh-bright), transparent);
+  animation-duration: 25s;
+  animation-direction: alternate-reverse;
+}
+svg.lh-pattern {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  color: #fff;
+  opacity: 0.13;
+  pointer-events: none;
+  mask-image: linear-gradient(100deg, transparent 25%, #000 90%);
+}
+.lh-floats {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.lh-floats span {
+  position: absolute;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  opacity: 0.16;
+  animation: lh-bob 9s ease-in-out infinite alternate;
+}
+.lh-star {
+  animation: lh-twinkle 4s ease-in-out infinite alternate;
+}
+@keyframes lh-drift {
+  to {
+    transform: translate3d(-9%, 8%, 0) scale(1.15);
+  }
+}
+@keyframes lh-bob {
+  from {
+    transform: translate3d(0, 10px, 0) rotate(-7deg);
+  }
+  to {
+    transform: translate3d(0, -12px, 0) rotate(8deg);
+  }
+}
+@keyframes lh-twinkle {
+  from {
+    opacity: 0.25;
+  }
+}
+
+/* ── entrances ── */
+.lh-word {
+  display: inline-block;
+  animation: lh-word 0.7s var(--lh-ease) backwards;
+  animation-delay: calc(var(--i) * 55ms + 80ms);
+}
+@keyframes lh-word {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em) rotate(2deg);
+  }
+}
+.lh-page {
+  overflow-x: clip; /* cards that slide in from the side */
+  animation: lh-page 0.42s var(--lh-ease) backwards;
+}
+@keyframes lh-page {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.lh-reveal {
+  transition:
+    opacity 0.6s var(--lh-ease),
+    transform 0.7s var(--lh-ease);
+  transition-delay: calc(var(--i, 0) * 60ms);
+}
+.lh-reveal[data-seen='no'] {
+  opacity: 0;
+  transform: translateY(22px);
+}
+.lh-reveal[data-seen='no'][data-from='left'] {
+  transform: translateX(-26px);
+}
+.lh-reveal[data-seen='no'][data-from='right'] {
+  transform: translateX(26px);
+}
+.lh-reveal[data-seen='no'][data-from='zoom'] {
+  transform: scale(0.92);
+}
+.lh-reveal[data-seen='no'][data-from='flip'] {
+  transform: perspective(900px) rotateX(-18deg) translateY(16px);
+}
+
+/* ── cards ── */
+.lh-card {
+  position: relative;
+  border: 1px solid var(--color-border);
+  border-radius: 1.25rem;
+  background: var(--color-surface);
+}
+.lh-card.lh-fill {
+  border-color: transparent;
+  background: linear-gradient(120deg, var(--lh-deep), var(--lh-mid));
+}
+.lh-press {
+  overflow: hidden;
+  text-align: left;
+  transition:
+    transform 0.35s var(--lh-ease),
+    box-shadow 0.35s,
+    border-color 0.2s;
+}
+.lh-press::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    15rem circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in srgb, var(--lh-spark) 26%, transparent),
+    transparent 70%
+  );
+  transition: opacity 0.3s;
+}
+@media (hover: hover) {
+  .lh-press:hover {
+    border-color: color-mix(in srgb, var(--lh-accent) 55%, transparent);
+    box-shadow: 0 14px 34px -18px color-mix(in srgb, var(--lh-mid) 80%, transparent);
+    transform: translateY(-3px);
+  }
+  .lh-press:hover::after {
+    opacity: 1;
+  }
+  .lh-press:hover .lh-zoom {
+    transform: scale(1.06);
+  }
+  .lh-press:hover .lh-wag {
+    animation: lh-wag 0.6s var(--lh-ease);
+  }
+  [data-lh-tilt='on'] .lh-tilt:hover {
+    transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-3px);
+  }
+}
+.lh-press:active {
+  transform: scale(0.98);
+}
+.lh-zoom {
+  transition: transform 0.7s var(--lh-ease);
+}
+@keyframes lh-wag {
+  40% {
+    transform: rotate(-9deg) scale(1.12);
+  }
+  70% {
+    transform: rotate(6deg) scale(1.06);
+  }
+}
+
+/* ── flags, bars, rings, waiting ── */
+.lh-flag {
+  animation: lh-flag 0.9s var(--lh-ease) 0.12s backwards;
+  transform-origin: 0 50%;
+}
+@keyframes lh-flag {
+  from {
+    opacity: 0;
+    transform: perspective(800px) rotateY(-70deg);
+  }
+}
+.lh-grow {
+  transform-origin: 0 50%;
+  transition: transform 1s var(--lh-ease);
+  transition-delay: calc(var(--i, 0) * 60ms);
+}
+[data-seen='no'] .lh-grow {
+  transform: scaleX(0);
+}
+.lh-ring {
+  transition: stroke-dashoffset 1.1s var(--lh-ease);
+}
+.lh-wait {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--color-surface-raised);
+}
+.lh-wait::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--lh-accent) 16%, transparent) 50%,
+    transparent 70%
+  );
+  animation: lh-wait 1.4s linear infinite;
+}
+@keyframes lh-wait {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ── answers ── */
+.lh-right {
+  animation: lh-right 0.5s var(--lh-ease);
+}
+.lh-wrong {
+  animation: lh-wrong 0.4s linear;
+}
+.lh-pop {
+  animation: lh-pop 0.5s var(--lh-ease) backwards;
+}
+@keyframes lh-right {
+  45% {
+    transform: scale(1.035);
+  }
+}
+@keyframes lh-wrong {
+  25%,
+  75% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+}
+@keyframes lh-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* ── sideways lists ── */
+.lh-shelf {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 0.25rem;
+  padding: 0.35rem 0.25rem 0.75rem;
+  margin-inline: -0.25rem;
+  scrollbar-width: none;
+}
+.lh-shelf::-webkit-scrollbar {
+  display: none;
+}
+.lh-shelf > * {
+  flex: none;
+  scroll-snap-align: start;
+}
+.lh-orbit {
+  animation: lh-orbit linear infinite;
+}
+@keyframes lh-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── less movement ── */
+[data-lh-motion='calm'] .lh-hero-light::before,
+[data-lh-motion='calm'] .lh-hero-light::after,
+[data-lh-motion='calm'] .lh-floats span,
+[data-lh-motion='calm'] .lh-star,
+.lh[data-lh-ambient='off'] .lh-hero-light::before,
+.lh[data-lh-ambient='off'] .lh-hero-light::after,
+.lh[data-lh-ambient='off'] .lh-star {
+  animation: none;
+}
+[data-lh-motion='calm'] .lh-press:hover {
+  transform: none;
+}
+.lh[data-lh-motion='off'] *,
+.lh[data-lh-motion='off'] *::before,
+.lh[data-lh-motion='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.lh[data-lh-motion='off'] .lh-press {
+  transform: none !important;
+}
+
+/* ── cards that turn ── */
+.lh-turn {
+  transform-style: preserve-3d;
+  transition: transform 0.7s var(--lh-ease);
+}
+.lh-turn[data-turned='yes'] {
+  transform: rotateY(180deg);
+}
+.lh-face,
+.lh-hero.lh-face,
+.lh-card.lh-face {
+  position: absolute;
+  backface-visibility: hidden;
+}
+.lh-back {
+  transform: rotateY(180deg);
+}
+.lh-draw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lh-draw 1.1s var(--lh-ease) backwards;
+}
+@keyframes lh-draw {
+  from {
+    opacity: 0;
+    transform: scale(0.86) rotate(-3deg);
+  }
+}
+
+/* ── the hub's motto: light runs over it ── */
+.lh-shine {
+  color: transparent;
+  background: linear-gradient(90deg, #bae6fd 0 35%, #fff 45%, #a5f3fc 55%, #bae6fd 65%) 0 0 / 260%
+    100%;
+  background-clip: text;
+  animation: lh-shine 6s linear infinite;
+}
+@keyframes lh-shine {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -130% 0;
+  }
+}

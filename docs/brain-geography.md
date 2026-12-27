@@ -17,7 +17,7 @@ Two areas of the Brain & Skills Arena ([brain-arena.md](brain-arena.md)) on the 
 | Continent Challenge    | `brain-geo-continent`  | Hard and up show only the flag                                                                                                                           |
 | Neighbours Challenge   | `brain-geo-neighbours` | Who borders it?, Odd one out                                                                                                                             |
 | World Knowledge        | `brain-geo-world`      | Mixed (also listed under Knowledge and Flags)                                                                                                            |
-| Guess the Flag         | `brain-flag-guess`     | Whole world, Europe, Asia, Africa, The Americas, Oceania                                                                                                 |
+| Guess the Flag         | `brain-flag-guess`     | Type the name (every level), Streak run (one mistake ends it), Whole world, Europe, Asia, Africa, The Americas, Oceania                                  |
 | Find the Flag          | `brain-flag-match`     | Country → pick its flag; same regions                                                                                                                    |
 | Flag Sprint            | `brain-flag-sprint`    | One clock for the game; wrong answers cost 3 seconds; reach the level's target                                                                           |
 | Flag Pairs             | `brain-flag-pairs`     | Boards of flags to match to names                                                                                                                        |
@@ -78,7 +78,8 @@ correct, wrong, accuracy, average answer time, best streak and score for the res
 
 - Web: `apps/web/components/brain/geo/` (`GeoBoard`, `WorldMap` with drag/scroll/pinch zoom and
   - / − / reset, `Flag`, `Outline`, `LandmarkArt`). Keys 1–9 choose, Enter = Next.
-- Phone: `apps/mobile/src/components/brain/geo/GeoBoard.tsx` (react-native-svg; flags, map and
+- 3D: globe, waving flags, outline and landmark come from the shared exhibits (games-hub.md → 3D and 2D).
+- Phone: `apps/mobile/src/components/brain/geo/GeoRun.tsx` and `GeoBoard.tsx` (react-native-svg; flags, map and
   outlines load from the server's public files).
 - Apps without the board fall back to the rules' plain scene (emoji flags, buttons, typed box).
 

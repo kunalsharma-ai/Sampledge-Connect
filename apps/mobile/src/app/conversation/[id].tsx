@@ -6,6 +6,7 @@ import {
   unreadDivider,
   unreadDividerLabel,
   unreadFromAfterRead,
+  type TypingActivity,
 } from '@sampledge/contracts';
 import { useMyEntitlements } from '../../components/PlanBits';
 import { HeaderAvatar, useProfilePreview } from '../../components/ProfilePreviewSheet';
@@ -78,6 +79,13 @@ import { pickChatImage } from '../../lib/chatImage';
 import { useSharedChatImage } from '../../lib/sharedChatImage';
 import { customImagesAllowed, isSharedChatThemeChoice } from '@sampledge/contracts';
 import { Button } from '../../components/Button';
+import { useT } from '@sampledge/i18n/react';
+import type { ChatSide } from '@sampledge/contracts';
+import { SideBackdrop } from '../../components/ChatDock';
+import { HiddenInBurst } from '../../components/SideBurst';
+import { shortSideName, sideColors, sideName, sideTabs } from '../../lib/appChats';
+import { usePartnerApps } from '../../state/usePartnerApps';
+import { useOtherAccount } from '../../state/useOtherAccount';
 import { canPostIn, isUnjoinedChannel } from '../../lib/access';
 import { formatSendAt } from '../../lib/schedule';
 import { useMessageTranslations, useTranslationPrefs } from '../../state/useTranslation';
@@ -94,6 +102,7 @@ import {
 import { deleteForEveryoneBlockedReason, disappearingLabel } from '@sampledge/contracts';
 import {
   conversationTitle,
+  knownConversation,
   useCalls,
   useMessages,
   usePeople,
@@ -107,15 +116,49 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useCallChoices } from '../../lib/features';
 
+/** Moving to another side of the chat (docs/app-chats.md) stays on this screen with a fresh chat in it. */
 export default function ConversationScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <Conversation key={id} />;
+}
+
+function Conversation() {
   const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
   const { theme } = useTheme();
   const editRules = useMessageEditing();
   const deviceChatImage = useChatImageSlot(id);
   const deviceAllImage = useChatImageSlot(null);
   const { store, engine, selfId } = useWorkspace();
-  const [conv, setConv] = useState<LocalConversation | undefined>();
+  const [conv, setConv] = useState<LocalConversation | undefined>(() =>
+    knownConversation(store, id),
+  );
   const chat = useChatTheme(id, conv?.sharedTheme);
+  // Which app this chat is in: its colours, unless you picked a theme for this one chat (docs/app-chats.md).
+  const { space: appSpace, sessions: appSessions } = useApp();
+  const { other: otherAccount, colleagues } = useOtherAccount(appSessions, appSpace);
+  usePartnerApps();
+  const side = useMemo<ChatSide | null>(() => {
+    if (conv?.kind !== 'dm') return null;
+    if (appSpace === 'work')
+      return conv.group?.app ?? (conv.group?.sharedApps?.length ? 'sc' : null);
+    const peerId = colleagues.get(conv.memberIds.find((m) => m !== selfId) ?? '');
+    const tabs =
+      peerId && otherAccount?.space === 'work'
+        ? sideTabs(
+            otherAccount.conversations.map((v) => ({
+              ...v,
+              lastMessageAt: v.lastMessageAt ?? null,
+              unread: 0,
+            })),
+            peerId,
+          )
+        : [];
+    return tabs.length ? 'social' : null;
+  }, [conv, appSpace, colleagues, otherAccount, selfId]);
+  const sideBubble =
+    side && !chat.state?.perChat?.[id] && !isSharedChatThemeChoice(chat.look?.id)
+      ? sideColors(side)[0]
+      : null;
   const signedUrl = useCallback((a: string) => engine.attachmentUrl(a), [engine]);
   // The chat's shared picture (everyone in it sees it) wins over pictures kept on this phone.
   const sharedImage = useSharedChatImage(conv, signedUrl);
@@ -135,7 +178,9 @@ export default function ConversationScreen() {
   const nameOf = usePeople();
   const { preview } = useProfilePreview();
   const { messages } = useMessages(id);
-  const [typers, setTypers] = useState<Record<string, number>>({});
+  const [typers, setTypers] = useState<
+    Record<string, { until: number; activity?: TypingActivity }>
+  >({});
   const firstRender = useRef(true);
   const list = useRef<FlatList<LocalMessage>>(null);
   const [sheetFor, setSheetFor] = useState<LocalMessage | null>(null);
@@ -285,13 +330,15 @@ export default function ConversationScreen() {
         if (e.conversationId !== id || e.userId === selfId) return;
         setTypers((t) => {
           const next = { ...t };
-          if (e.typing) next[e.userId] = Date.now() + TYPING_TTL_MS;
+          if (e.typing)
+            next[e.userId] = { until: Date.now() + TYPING_TTL_MS, activity: e.activity };
           else delete next[e.userId];
           return next;
         });
       }),
     [engine, id, selfId],
   );
+  const anyoneTyping = Object.keys(typers).length > 0;
   // Their message arrived: they've stopped typing it (no wait for the "stopped" ping).
   const latest = messages[messages.length - 1];
   useEffect(() => {
@@ -305,15 +352,18 @@ export default function ConversationScreen() {
     });
   }, [latest?.clientId, latest?.senderId]);
   useEffect(() => {
+    // Only while someone types: the whole chat is drawn again each time this changes.
+    if (!anyoneTyping) return;
     const t = setInterval(
       () =>
-        setTypers((cur) =>
-          Object.fromEntries(Object.entries(cur).filter(([, exp]) => exp > Date.now())),
-        ),
+        setTypers((cur) => {
+          const still = Object.entries(cur).filter(([, x]) => x.until > Date.now());
+          return still.length === Object.keys(cur).length ? cur : Object.fromEntries(still);
+        }),
       1000,
     );
     return () => clearInterval(t);
-  }, []);
+  }, [anyoneTyping]);
 
   useEffect(() => {
     const t = setTimeout(() => (firstRender.current = false), 300);
@@ -321,12 +371,18 @@ export default function ConversationScreen() {
   }, []);
 
   const title = conv ? conversationTitle(conv, nameOf, selfId) : '';
+  const t = useT();
+  // An app chat stays to read once one of you left that app.
+  const leftApp =
+    conv?.group?.app && conv.group.sharedApps && !conv.group.sharedApps.includes(conv.group.app)
+      ? conv.group.app
+      : null;
   const personal = conv?.kind === 'personal';
   // Room for the name in the header: the width minus the back arrow and the icons shown.
   const { width: screenWidth } = useWindowDimensions();
   const headerIcons =
-    2 +
-    (conv && conv.myRole !== null ? 1 : 0) +
+    1 +
+    (conv && conv.myRole !== null && conv.notifyLevel !== 'all' ? 1 : 0) +
     (personal ? 1 : callsOn && conv && conv.myRole !== null && !conv.archivedAt ? 2 : 0);
   const headerRoom = Math.max(110, screenWidth - 72 - headerIcons * 39);
   // A DM with someone you blocked: no composer, an Unblock instead (personal space).
@@ -438,16 +494,16 @@ export default function ConversationScreen() {
     },
     [saveTPrefs, tPrefs, tr],
   );
-  const jumpTo = useCallback(
-    (messageId: string) => {
-      const index = reversed.findIndex((m) => m.messageId === messageId);
-      if (index < 0) return;
-      list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
-      setHighlight(messageId);
-      setTimeout(() => setHighlight((h) => (h === messageId ? null : h)), 1600);
-    },
-    [reversed],
-  );
+  // Looked up when tapped, so a new message doesn't give every bubble a new handler.
+  const shownNow = useRef(reversed);
+  shownNow.current = reversed;
+  const jumpTo = useCallback((messageId: string) => {
+    const index = shownNow.current.findIndex((m) => m.messageId === messageId);
+    if (index < 0) return;
+    list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    setHighlight(messageId);
+    setTimeout(() => setHighlight((h) => (h === messageId ? null : h)), 1600);
+  }, []);
 
   // Opened from the pinned list, Saved or a notification: scroll to that message once it is
   // loaded (after a cold start it may arrive with the sync, a while after the chat opens).
@@ -633,6 +689,7 @@ export default function ConversationScreen() {
   return (
     <ChatThemeScope
       look={chat.look}
+      own={sideBubble}
       halo={
         chatImage
           ? (chat.look?.base ?? theme.colors.background)
@@ -695,9 +752,14 @@ export default function ConversationScreen() {
                     {PERSONAL_SPACE_SUBTITLE}
                   </Text>
                 ) : typingNames.length ? (
-                  <TypingLine names={typingNames} direct={conv?.kind === 'dm'} />
+                  <TypingLine
+                    names={typingNames}
+                    direct={conv?.kind === 'dm'}
+                    activity={Object.values(typers)[0]?.activity}
+                  />
                 ) : conv?.kind === 'dm' && peer ? (
                   <StatusLine
+                    oneLine
                     userId={peer.userId}
                     status={peer.userStatus}
                     schedule={peer.dndSchedule}
@@ -754,42 +816,23 @@ export default function ConversationScreen() {
                           </Pressable>
                         ))
                     : null}
-                  {conv.myRole !== null ? (
+                  {conv.myRole !== null && conv.notifyLevel !== 'all' ? (
                     <Pressable
                       onPress={() => setNotifyOpen(true)}
                       hitSlop={10}
                       accessibilityRole="button"
                       accessibilityLabel={`Notifications: ${
-                        conv.notifyLevel === 'all'
-                          ? 'all activity'
-                          : conv.notifyLevel === 'mentions'
-                            ? 'mentions only'
-                            : 'off'
+                        conv.notifyLevel === 'mentions' ? 'mentions only' : 'off'
                       }`}
                       style={{ paddingHorizontal: space.sm }}
                     >
                       <Ionicons
                         name={NOTIFY_ICON[conv.notifyLevel]}
                         size={22}
-                        color={
-                          conv.notifyLevel === 'all' ? theme.colors.accent : theme.colors.warning
-                        }
+                        color={theme.colors.warning}
                       />
                     </Pressable>
                   ) : null}
-                  <Pressable
-                    onPress={openInfo}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel="Conversation details"
-                    style={{ paddingHorizontal: space.sm }}
-                  >
-                    <Ionicons
-                      name="information-circle-outline"
-                      size={23}
-                      color={theme.colors.accent}
-                    />
-                  </Pressable>
                   <Pressable
                     onPress={() => setMoreOpen(true)}
                     hitSlop={10}
@@ -816,6 +859,30 @@ export default function ConversationScreen() {
           title={title}
           onClose={() => setMoreOpen(false)}
           options={[
+            {
+              key: 'details',
+              label: 'Chat details',
+              icon: 'information-circle-outline',
+              testID: 'menu-details',
+              onPress: () => {
+                setMoreOpen(false);
+                openInfo();
+              },
+            },
+            ...(conv?.myRole == null
+              ? []
+              : [
+                  {
+                    key: 'notify',
+                    label: 'Notifications',
+                    icon: NOTIFY_ICON[conv.notifyLevel],
+                    testID: 'menu-notifications',
+                    onPress: () => {
+                      setMoreOpen(false);
+                      setNotifyOpen(true);
+                    },
+                  },
+                ]),
             {
               key: 'search',
               label: 'Search in this chat',
@@ -893,14 +960,9 @@ export default function ConversationScreen() {
             {conv ? <ChatModeToggle key={conv.conversationId} conv={conv} selfId={selfId} /> : null}
             <CallBanner
               call={liveCall && liveCall.callId !== calls.current?.call.callId ? liveCall : null}
-              inCall={!!liveCall && liveCall.callId === calls.current?.call.callId}
               error={calls.error}
               nameOf={nameOf}
               onJoin={(media) => void joinCall(media)}
-              onReturn={() =>
-                // Back to the call screen already in the stack (never a second copy of the call).
-                router.dismissTo({ pathname: '/call/[id]', params: { id: liveCall!.callId } })
-              }
               onDismissError={() => engine.calls.dismissError()}
             />
             {pins.length ? (
@@ -994,124 +1056,138 @@ export default function ConversationScreen() {
           ) : null}
           <View style={{ flex: 1 }}>
             <ChatBackdrop look={chat.look} image={chatImage} />
-            <FlatList
-              ref={list}
-              inverted
-              onScroll={(e) => (atBottom.current = e.nativeEvent.contentOffset.y < 80)}
-              scrollEventThrottle={64}
-              onScrollToIndexFailed={(e) =>
-                list.current?.scrollToOffset({
-                  offset: e.averageItemLength * e.index,
-                  animated: true,
-                })
-              }
-              data={reversed}
-              keyExtractor={(m) => m.clientId}
-              contentContainerStyle={{ paddingVertical: space.md }}
-              renderItem={({ item, index }) => {
-                const older = reversed[index + 1];
-                const summary =
-                  !threadRoot && item.messageId ? summaries.get(item.messageId) : undefined;
-                const bubble = (
-                  <MessageBubble
-                    message={item}
-                    own={item.senderId === selfId}
-                    senderName={guestSenderLabel(item.metadata) ?? nameOf(item.senderId)}
-                    selfId={selfId}
-                    showSender={
-                      !older ||
-                      older.senderId !== item.senderId ||
-                      older.messageType === 'system' ||
-                      !!item.replyTo
-                    }
-                    animate={!firstRender.current}
-                    mentioned={item.mentions.map((userId) => ({
-                      userId,
-                      name: nameOf(userId, { asWritten: true }),
-                    }))}
-                    reply={replyPreview(item)}
-                    highlighted={!!item.messageId && item.messageId === highlight}
-                    onOpenActions={setSheetFor}
-                    onPressReply={jumpTo}
-                    onToggleReaction={react}
-                    nameOf={nameOf}
-                    onPressSender={preview}
-                    myLanguage={appLanguage}
-                    translation={
-                      item.messageId && tr.views.get(item.messageId)?.text === item.text
-                        ? tr.views.get(item.messageId)
-                        : undefined
-                    }
-                    translationPrefs={tPrefs}
-                    translationTarget={target}
-                    canTranslate={canTranslate}
-                    onTranslate={translateOne}
-                    onToggleTranslation={toggleTranslation}
-                    onHideTranslation={hideTranslation}
-                    onNeverTranslate={neverTranslate}
-                  />
-                );
-                const line =
-                  unreadLine && unreadLine.beforeId === item.clientId ? (
-                    <UnreadLine count={unreadLine.count} />
-                  ) : null;
-                if (!summary)
-                  return line ? (
+            {side ? <SideBackdrop side={side} soft={!sideBubble} /> : null}
+            <HiddenInBurst style={{ flex: 1 }}>
+              <FlatList
+                ref={list}
+                inverted
+                onScroll={(e) => (atBottom.current = e.nativeEvent.contentOffset.y < 80)}
+                scrollEventThrottle={64}
+                onScrollToIndexFailed={(e) =>
+                  list.current?.scrollToOffset({
+                    offset: e.averageItemLength * e.index,
+                    animated: true,
+                  })
+                }
+                data={reversed}
+                keyExtractor={(m) => m.clientId}
+                contentContainerStyle={{ paddingVertical: space.md }}
+                initialNumToRender={14}
+                maxToRenderPerBatch={8}
+                windowSize={9}
+                renderItem={({ item, index }) => {
+                  const older = reversed[index + 1];
+                  const summary =
+                    !threadRoot && item.messageId ? summaries.get(item.messageId) : undefined;
+                  const bubble = (
+                    <MessageBubble
+                      message={item}
+                      own={item.senderId === selfId}
+                      senderName={guestSenderLabel(item.metadata) ?? nameOf(item.senderId)}
+                      selfId={selfId}
+                      showSender={
+                        !older ||
+                        older.senderId !== item.senderId ||
+                        older.messageType === 'system' ||
+                        !!item.replyTo
+                      }
+                      animate={!firstRender.current}
+                      mentioned={item.mentions.map((userId) => ({
+                        userId,
+                        name: nameOf(userId, { asWritten: true }),
+                      }))}
+                      reply={replyPreview(item)}
+                      highlighted={!!item.messageId && item.messageId === highlight}
+                      onOpenActions={setSheetFor}
+                      onPressReply={jumpTo}
+                      onToggleReaction={react}
+                      nameOf={nameOf}
+                      onPressSender={preview}
+                      myLanguage={appLanguage}
+                      translation={
+                        item.messageId && tr.views.get(item.messageId)?.text === item.text
+                          ? tr.views.get(item.messageId)
+                          : undefined
+                      }
+                      translationPrefs={tPrefs}
+                      translationTarget={target}
+                      canTranslate={canTranslate}
+                      onTranslate={translateOne}
+                      onToggleTranslation={toggleTranslation}
+                      onHideTranslation={hideTranslation}
+                      onNeverTranslate={neverTranslate}
+                    />
+                  );
+                  const line =
+                    unreadLine && unreadLine.beforeId === item.clientId ? (
+                      <UnreadLine count={unreadLine.count} />
+                    ) : null;
+                  if (!summary)
+                    return line ? (
+                      <View>
+                        {line}
+                        {bubble}
+                      </View>
+                    ) : (
+                      bubble
+                    );
+                  const own = item.senderId === selfId;
+                  return (
                     <View>
                       {line}
                       {bubble}
+                      <Pressable
+                        onPress={() => openThread(item.messageId!)}
+                        accessibilityRole="button"
+                        testID="thread-summary"
+                        style={[styles.threadSummary, own ? { alignSelf: 'flex-end' } : null]}
+                      >
+                        <Ionicons
+                          name="chatbubbles-outline"
+                          size={14}
+                          color={theme.colors.accent}
+                        />
+                        <Text
+                          variant="meta"
+                          style={{ color: theme.colors.accent, fontWeight: '600' }}
+                        >
+                          {summary.count === 1 ? '1 reply' : `${summary.count} replies`}
+                        </Text>
+                        <Text
+                          variant="meta"
+                          tone="subtle"
+                          numberOfLines={1}
+                          style={{ flexShrink: 1 }}
+                        >
+                          {summary.people
+                            .slice(0, 2)
+                            .map((u) => nameOf(u).split(' ')[0])
+                            .join(', ')}
+                          {summary.people.length > 2 ? ` +${summary.people.length - 2}` : ''}
+                        </Text>
+                      </Pressable>
                     </View>
-                  ) : (
-                    bubble
                   );
-                const own = item.senderId === selfId;
-                return (
-                  <View>
-                    {line}
-                    {bubble}
-                    <Pressable
-                      onPress={() => openThread(item.messageId!)}
-                      accessibilityRole="button"
-                      testID="thread-summary"
-                      style={[styles.threadSummary, own ? { alignSelf: 'flex-end' } : null]}
-                    >
-                      <Ionicons name="chatbubbles-outline" size={14} color={theme.colors.accent} />
-                      <Text
-                        variant="meta"
-                        style={{ color: theme.colors.accent, fontWeight: '600' }}
-                      >
-                        {summary.count === 1 ? '1 reply' : `${summary.count} replies`}
-                      </Text>
-                      <Text
-                        variant="meta"
-                        tone="subtle"
-                        numberOfLines={1}
-                        style={{ flexShrink: 1 }}
-                      >
-                        {summary.people
-                          .slice(0, 2)
-                          .map((u) => nameOf(u).split(' ')[0])
-                          .join(', ')}
-                        {summary.people.length > 2 ? ` +${summary.people.length - 2}` : ''}
-                      </Text>
-                    </Pressable>
-                  </View>
-                );
-              }}
-              ListEmptyComponent={
-                <Text
-                  tone="muted"
-                  style={{ textAlign: 'center', padding: space.xl, transform: [{ scaleY: -1 }] }}
-                >
-                  {conv && isUnjoinedChannel(conv)
-                    ? 'No messages in this channel yet.'
-                    : 'No messages saved on this device yet. Say hello.'}
-                </Text>
-              }
-            />
+                }}
+                ListEmptyComponent={
+                  <Text
+                    tone="muted"
+                    style={{ textAlign: 'center', padding: space.xl, transform: [{ scaleY: -1 }] }}
+                  >
+                    {conv && isUnjoinedChannel(conv)
+                      ? 'No messages in this channel yet.'
+                      : 'No messages saved on this device yet. Say hello.'}
+                  </Text>
+                }
+              />
+            </HiddenInBurst>
           </View>
           <TypingBubble
-            people={Object.keys(typers).map((userId) => ({ userId, name: nameOf(userId) }))}
+            people={Object.entries(typers).map(([userId, t]) => ({
+              userId,
+              name: nameOf(userId),
+              activity: t.activity,
+            }))}
             direct={conv?.kind === 'dm'}
           />
           <UndoBar toast={undo} onDone={() => setUndo(null)} />
@@ -1164,6 +1240,15 @@ export default function ConversationScreen() {
                 You’re a guest in this project: you can read but not post.
               </Text>
             </View>
+          ) : leftApp ? (
+            <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>
+              <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+                {t(
+                  '{name} and you are no longer both in {app}. You can read this chat, and write in SampConnect.',
+                  { name: title.split(' ')[0] ?? title, app: sideName(leftApp) },
+                )}
+              </Text>
+            </View>
           ) : conv && !canPostIn(conv, tenantRole) ? (
             <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>
               <View style={{ flexDirection: 'row', gap: space.sm, justifyContent: 'center' }}>
@@ -1198,12 +1283,17 @@ export default function ConversationScreen() {
               <Composer
                 thread={threadRoot ? { rootId: threadRoot, alsoInChat: threadAlso } : undefined}
                 conversationId={id}
+                side={side}
                 placeholder={
                   threadRoot
                     ? 'Reply in thread'
                     : personal
                       ? 'Write a note, or add a file'
-                      : `Message ${title}`
+                      : side
+                        ? t('Message in {app}', { app: shortSideName(side) })
+                        : conv?.kind === 'dm'
+                          ? `Message ${title.split(' ')[0]}`
+                          : 'Message'
                 }
                 // @mentions only where there is a group to mention in (not one-to-one chats).
                 members={conv?.kind === 'dm' || personal ? [] : members}

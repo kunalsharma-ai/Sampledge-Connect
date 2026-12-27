@@ -17,6 +17,7 @@ import {
 } from '@sampledge/contracts';
 import { Button, StateView, Switch, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useCompetitionLive } from '@/lib/game-competition';
+import { PerformanceDashboard } from '../brain/performance/progress';
 import { useMissionsApi, type MissionsAdminView } from '@/lib/game-missions';
 
 function Card({
@@ -357,6 +358,7 @@ export function GamingDashboardPanel({ onMissions }: { onMissions: () => void })
   return (
     <div className="flex flex-col gap-4" data-testid="gaming-dashboard">
       <h2 className="text-headline font-black">Welcome back, {d.name} 👋</h2>
+      <PerformanceDashboard />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {tile(
           'Rank this week',

@@ -60,7 +60,8 @@ import { devicePlatform, useApp } from '../state/AppProvider';
 import { TransportError } from '../sync/transport';
 import { fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
-import { takePendingOpen } from '../lib/accountSwitch';
+import { returnAfterSwap } from '../lib/accountSwitch';
+import { OpeningPage } from '../components/AccountSwapCover';
 import { PublicAppeal } from '../components/PublicAppeal';
 
 /** Whether this server is being updated (docs/maintenance.md); null while it is being typed. */
@@ -196,12 +197,9 @@ export default function SignIn() {
     if (!(signedIn || nothingToDo) || !workspace) return;
     // Signed in with a password after "I already have an account": link that social sign-in.
     void sessions.primaryToken().then(claimPendingSocial);
-    // Opening a chat or screen of your other account (one app, docs/unified-app.md).
-    const next = takePendingOpen(sessions.space);
-    if (next) {
-      router.replace('/');
-      setTimeout(() => router.push(next), 300);
-    } else if (router.canGoBack()) router.back();
+    // Your two accounts swapped (one app, docs/unified-app.md): back to the tab you were on.
+    if (!signedIn && !router.canGoBack()) returnAfterSwap(sessions.space);
+    else if (router.canGoBack()) router.back();
     else router.replace('/');
   }, [signedIn, nothingToDo, workspace]);
 
@@ -369,6 +367,9 @@ export default function SignIn() {
   const field = (props: TextInputProps & { label: string }) => (
     <AuthField icon={FIELD_ICONS[props.label]} {...props} />
   );
+
+  // Signed in already: the other account is opening, so there is no form to show.
+  if (nothingToDo && !signedIn && !busy) return <OpeningPage />;
 
   return (
     <Screen>

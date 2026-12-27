@@ -29,6 +29,12 @@ import type {
   FeatureCatalogueDoc,
   FeatureChangeDoc,
   SectionLayoutDoc,
+  LearnArticleDoc,
+  LearnMeDoc,
+  LearnPolicyDoc,
+  LearnReportDoc,
+  LearnRoundDoc,
+  LearnSeenDoc,
   OccasionThemesDoc,
   OidcKeyDoc,
   PlatformAdminDoc,
@@ -211,6 +217,28 @@ export class TenantDb {
     };
   }
 
+  /** My Journey sweeps: reminders due, any tenant (docs/my-journey.md). */
+  get journeyDue() {
+    return {
+      profiles: this.db.collection<TenantCollections['journey_profiles']>('journey_profiles'),
+      habits: this.db.collection<TenantCollections['journey_habits']>('journey_habits'),
+      goals: this.db.collection<TenantCollections['journey_goals']>('journey_goals'),
+      files: this.db.collection<TenantCollections['journey_files']>('journey_files'),
+    };
+  }
+
+  /**
+   * My Journey's challenges, groups and shares join people of different organizations. Only
+   * journey/social.service.ts reads them, always for somebody who is in them.
+   */
+  get journeyShared() {
+    return {
+      challenges: this.db.collection<TenantCollections['journey_challenges']>('journey_challenges'),
+      circles: this.db.collection<TenantCollections['journey_circles']>('journey_circles'),
+      shares: this.db.collection<TenantCollections['journey_shares']>('journey_shares'),
+    };
+  }
+
   /**
    * Shared events (docs/global-calendar.md) cross organizations by design. Only
    * calendy/world-events.service.ts reads them, always with the reader's audience filter.
@@ -240,6 +268,18 @@ export class TenantDb {
   /** Calendar publishing rules: the console's and each organization's. */
   get calendarPolicies(): Collection<CalendarPolicyDoc> {
     return this.db.collection<CalendarPolicyDoc>('calendar_policies');
+  }
+
+  /** Global: Learning Hub. Only learning/ reads these; a person's record is found by the person. */
+  get learning() {
+    return {
+      me: this.db.collection<LearnMeDoc>('learn_me'),
+      rounds: this.db.collection<LearnRoundDoc>('learn_rounds'),
+      seen: this.db.collection<LearnSeenDoc>('learn_seen'),
+      policy: this.db.collection<LearnPolicyDoc>('learn_policy'),
+      articles: this.db.collection<LearnArticleDoc>('learn_articles'),
+      reports: this.db.collection<LearnReportDoc>('learn_reports'),
+    };
   }
 
   /** Global: the console's occasion theme rules. */
@@ -461,6 +501,21 @@ export class TenantDb {
       inbox_settings: c('inbox_settings'),
       bookmarks: c('bookmarks'),
       support_queries: c('support_queries'),
+      live_sessions: c('live_sessions'),
+      live_viewers: c('live_viewers'),
+      live_comments: c('live_comments'),
+      live_suspensions: c('live_suspensions'),
+      live_questions: c('live_questions'),
+      live_polls: c('live_polls'),
+      live_votes: c('live_votes'),
+      live_events: c('live_events'),
+      live_event_people: c('live_event_people'),
+      live_rooms: c('live_rooms'),
+      live_room_people: c('live_room_people'),
+      live_room_posts: c('live_room_posts'),
+      live_replays: c('live_replays'),
+      live_replay_views: c('live_replay_views'),
+      live_creators: c('live_creators'),
       search_history: c('search_history'),
       user_avatars: c('user_avatars'),
       profile_endorsements: c('profile_endorsements'),
@@ -606,6 +661,19 @@ export class TenantDb {
       calendy_events: c('calendy_events'),
       calendy_prefs: c('calendy_prefs'),
       calendar_files: c('calendar_files'),
+      journey_profiles: c('journey_profiles'),
+      journey_habits: c('journey_habits'),
+      journey_habit_days: c('journey_habit_days'),
+      journey_goals: c('journey_goals'),
+      journey_goal_log: c('journey_goal_log'),
+      journey_events: c('journey_events'),
+      journey_notes: c('journey_notes'),
+      journey_focus: c('journey_focus'),
+      journey_boards: c('journey_boards'),
+      journey_files: c('journey_files'),
+      journey_challenges: c('journey_challenges'),
+      journey_circles: c('journey_circles'),
+      journey_shares: c('journey_shares'),
       vault_folders: c('vault_folders'),
       vault_marks: c('vault_marks'),
       vault_activity: c('vault_activity'),

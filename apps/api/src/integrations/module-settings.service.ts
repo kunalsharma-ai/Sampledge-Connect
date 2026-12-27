@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import {
-  MODULE_CATALOG,
+  moduleDef,
   SAMPLEDGE_MODULES,
   type IntegrationProviderDef,
   type IntegrationValues,
@@ -27,7 +27,7 @@ export interface ModuleSettings {
 }
 
 export function moduleProviderDef(m: SampledgeModule): IntegrationProviderDef {
-  const def = MODULE_CATALOG[m];
+  const def = moduleDef(m);
   return {
     id: providerId(m),
     label: def.name,
@@ -108,10 +108,19 @@ export class ModuleSettingsService implements OnModuleInit {
     private readonly settings: IntegrationSettingsService,
     @Inject(MONGO_DB) private readonly db: Db,
   ) {
-    for (const m of SAMPLEDGE_MODULES)
-      this.settings.register(moduleProviderDef(m), {
-        test: (values) => this.testConnection(m, values),
-      });
+    for (const m of SAMPLEDGE_MODULES) this.ensure(m);
+  }
+
+  /** Settings of an app added in the Console work like the others', without a place in the admins' list. */
+  ensure(m: SampledgeModule) {
+    if (this.settings.has(providerId(m))) return;
+    this.settings.register(
+      {
+        ...moduleProviderDef(m),
+        ...(SAMPLEDGE_MODULES.includes(m) ? {} : { unlisted: true }),
+      },
+      { test: (values) => this.testConnection(m, values) },
+    );
   }
 
   onModuleInit() {
@@ -119,6 +128,7 @@ export class ModuleSettingsService implements OnModuleInit {
   }
 
   async get(tenantId: string, m: SampledgeModule): Promise<ModuleSettings> {
+    this.ensure(m);
     const r = await this.settings.get(tenantId, providerId(m));
     const v = r?.values ?? {};
     return {
@@ -138,7 +148,7 @@ export class ModuleSettingsService implements OnModuleInit {
 
   /** What live mode still needs, in words an admin understands. */
   missing(s: ModuleSettings): string[] {
-    const name = MODULE_CATALOG[s.module].name;
+    const name = moduleDef(s.module).name;
     const out: string[] = [];
     if (!s.signingSecret) out.push('Event signing secret');
     if (!s.baseUrl) out.push(`${name} API base URL`);
@@ -165,7 +175,7 @@ export class ModuleSettingsService implements OnModuleInit {
     m: SampledgeModule,
     values: IntegrationValues,
   ): Promise<{ ok: boolean; message: string }> {
-    const name = MODULE_CATALOG[m].name;
+    const name = moduleDef(m).name;
     const baseUrl = str(values.baseUrl)?.replace(/\/+$/, '');
     const apiKey = str(values.apiKey);
     const secret = str(values.signingSecret);

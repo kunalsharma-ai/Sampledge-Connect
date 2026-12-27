@@ -1,5 +1,5 @@
 import type { Href } from 'expo-router';
-import type { Notification } from '@sampledge/contracts';
+import { journeyTarget, type Notification } from '@sampledge/contracts';
 
 /**
  * Where a notification opens on the phone (docs/notifications.md → Opening a notification).
@@ -22,6 +22,7 @@ export type NotificationLike = Pick<
       | 'crmContactId'
       | 'knowledgeId'
       | 'voiceId'
+      | 'liveId'
       | 'calendarEventId'
       | 'calendarDate'
       | 'meetingId'
@@ -44,6 +45,8 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.callRecordId) return { pathname: '/call-records/[id]', params: { id: n.callRecordId } };
   if (n.taskId) return { pathname: '/task/[id]', params: { id: n.taskId } };
   if (n.approvalId) return { pathname: '/approval/[id]', params: { id: n.approvalId } };
+  // VibeLive: the broadcast itself.
+  if (n.liveId) return { pathname: '/live/[id]', params: { id: n.liveId } } as Href;
   // Knowledge Hub: the note, page or notebook.
   // Your Voice (docs/your-voice.md): the idea, the desk's copy or your own submission.
   if (n.voiceId)
@@ -83,6 +86,9 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
         ...(n.calendarDate ? { date: n.calendarDate } : {}),
       },
     } as Href;
+  // My Journey (docs/my-journey.md → Reminders): the habit, goal, review or share it is about.
+  if (n.kind.startsWith('journey_'))
+    return { pathname: '/journey', params: { ...journeyTarget(n.messageId) } } as Href;
   if (n.kind === 'achievement')
     return { pathname: '/celebrations', params: { tab: 'achievements' } };
   if (n.kind.startsWith('birthday_'))
@@ -187,6 +193,7 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
         crmContactId: s(data, 'crmContactId'),
         knowledgeId: s(data, 'knowledgeId'),
         voiceId: s(data, 'voiceId'),
+        liveId: s(data, 'liveId'),
         calendarEventId: s(data, 'calendarEventId'),
         calendarDate: s(data, 'calendarDate'),
       },

@@ -30,6 +30,7 @@ export function SceneBrainBoard({ game, difficulty, variant, onExit }: BrainBoar
       <ScrollView contentContainerStyle={{ padding: space.lg }}>
         {scene ? (
           <SceneView
+            game={game.id}
             scene={scene}
             disabled={!playing}
             now={run.now}

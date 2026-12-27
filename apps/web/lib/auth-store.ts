@@ -1,7 +1,7 @@
 import { Dexie, type EntityTable } from 'dexie';
 import { uuidv7, type Session } from '@sampledge/contracts';
 import { desktopApp } from './desktop';
-import { isWorkplace } from './workplace';
+import { isWorkplace, ownName } from './workplace';
 
 /** Persisted session (survives reloads and offline starts). The access token stays in memory only. */
 export type SessionSlot = 'current' | 'network';
@@ -33,8 +33,8 @@ class AuthDb extends Dexie {
       scope === 'console'
         ? 'sampconnect-console:auth'
         : scope === 'workplace'
-          ? 'sampconnect-workplace:auth'
-          : 'sampledge-connect:auth',
+          ? ownName('sampconnect-workplace:auth')
+          : ownName('sampledge-connect:auth'),
     );
     this.version(1).stores({ session: 'id' });
   }
@@ -106,7 +106,8 @@ export async function clearSession(slot?: SessionSlot, scope: AuthScope = 'app')
 /** Stable per-installation device id. */
 export function deviceId(): string {
   // The workplace view (lib/workplace.ts) is its own device: signing in there never ends the full app's session.
-  const key = isWorkplace() ? 'sampledge.deviceId.workplace' : 'sampledge.deviceId';
+  // So is each Samp app that shows SampConnect in its page.
+  const key = ownName(isWorkplace() ? 'sampledge.deviceId.workplace' : 'sampledge.deviceId');
   try {
     let id = localStorage.getItem(key);
     if (!id) {

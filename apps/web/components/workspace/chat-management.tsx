@@ -36,7 +36,7 @@ import { chatActionsFor, useArchive, useChatPrefs } from '@/lib/chat-spaces';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { openLifecycle, useRecentlyDeletedApi } from '@/lib/message-lifecycle';
 import { openAppearanceStudio } from './appearance-studio';
-import { avatarOf, conversationTitle } from './helpers';
+import { avatarOf, chatLabel } from './helpers';
 import { NotifyLevelMenu } from './notify-level-menu';
 
 type Filter = 'all' | 'favourites' | 'muted' | 'archived' | 'disappearing' | 'themed' | 'groups';
@@ -122,7 +122,7 @@ export function ChatManagementScreen({
   const chats = conversations.filter(
     (c) => c.kind !== 'personal' && !c.myDeletedAt && !c.gameRoomId,
   );
-  const title = (c: Conversation) => conversationTitle(c, me, directory);
+  const title = (c: Conversation) => chatLabel(c, me, directory);
   const themed = (c: Conversation) => !!c.sharedTheme || !!themes.perChat[c.conversationId];
   const counts = {
     archived: chats.filter((c) => c.myArchivedAt).length,

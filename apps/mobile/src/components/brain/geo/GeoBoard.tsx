@@ -11,7 +11,7 @@ import {
 } from '@sampledge/contracts';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { memo, type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   PanResponder,
   Pressable,
@@ -22,6 +22,10 @@ import {
 } from 'react-native';
 import Svg, { Circle, G, Path, Rect, SvgUri, SvgXml } from 'react-native-svg';
 import { useApp } from '../../../state/AppProvider';
+import { useDeep } from '../../../lib/gameLook';
+import type { Exhibit } from '../../games/canvasBoardTypes';
+import { ExhibitBox } from '../../games/ExhibitBox';
+import { LookSwitch } from '../../games/LookSwitch';
 import { Text } from '../../Text';
 
 /**
@@ -67,6 +71,133 @@ function useJson<T>(key: 'world' | 'outlines', origin: string): T | null {
     };
   }, [key, origin]);
   return v;
+}
+
+const flagText = new Map<string, Promise<string>>();
+/** The flags' drawings for the 3D pictures: undefined while loading, null if one can't be had. */
+function useFlagSvgs(codes: readonly string[]): string[] | null | undefined {
+  const origin = useOrigin();
+  const key = codes.join();
+  const [got, setGot] = useState<{ key: string; svgs: string[] | null } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    const one = (c: string) => {
+      const kept = flagText.get(c);
+      if (kept) return kept;
+      const p = fetch(`${origin}/flags/${c.toUpperCase()}.svg`).then((r) => {
+        if (!r.ok) throw new Error('flag');
+        return r.text();
+      });
+      flagText.set(c, p);
+      p.catch(() => flagText.delete(c));
+      return p;
+    };
+    Promise.all(key.split(',').map(one))
+      .then((svgs) => live && setGot({ key, svgs }))
+      .catch(() => live && setGot({ key, svgs: null }));
+    return () => {
+      live = false;
+    };
+  }, [key, origin]);
+  return got?.key === key ? got.svgs : undefined;
+}
+
+function FlagStage({ code, twist, flat }: { code: string; twist?: GeoTwist; flat: ReactNode }) {
+  const svgs = useFlagSvgs(useMemo(() => [code], [code]));
+  const { crop, gray } = twist ?? {};
+  const show = useMemo<Exhibit | null | undefined>(
+    () => svgs && { kind: 'flag', svg: svgs[0]!, crop, gray },
+    [svgs, crop, gray],
+  );
+  return <ExhibitBox show={show} flat={flat} label="Flag" ratio={0.7} />;
+}
+function OutlineStage({ code, rotate, flat }: { code: string; rotate?: number; flat: ReactNode }) {
+  const all = useJson<Record<string, string>>('outlines', useOrigin());
+  const d = all?.[code];
+  const show = useMemo<Exhibit | null | undefined>(
+    () => (d ? { kind: 'outline', d, rotate } : all ? null : undefined),
+    [d, all, rotate],
+  );
+  return <ExhibitBox show={show} flat={flat} label="Country outline" ratio={0.8} />;
+}
+function LandmarkStage({ svg, flat }: { svg: string; flat: ReactNode }) {
+  const show = useMemo<Exhibit>(() => ({ kind: 'picture', svg }), [svg]);
+  return <ExhibitBox show={show} flat={flat} label="Landmark" ratio={0.75} />;
+}
+/** The globe you turn and tap, or the flat map. */
+function Globe({
+  id,
+  flat,
+  onPick,
+  highlight,
+  pin,
+  focus,
+  noBorders,
+  selected,
+  right,
+  wrong,
+}: {
+  id: string;
+  flat: ReactNode;
+  onPick?: (code: string) => void;
+  highlight?: string;
+  pin?: [number, number];
+  focus?: string | null;
+  noBorders?: boolean;
+  selected?: readonly string[];
+  right?: readonly string[];
+  wrong?: string | null;
+}) {
+  const map = useJson<World>('world', useOrigin());
+  const pickable = !!onPick;
+  const show = useMemo<Exhibit | undefined>(
+    () =>
+      map
+        ? {
+            kind: 'globe',
+            id,
+            map,
+            highlight,
+            pin,
+            focus,
+            noBorders,
+            pickable,
+            selected,
+            right,
+            wrong,
+          }
+        : undefined,
+    [map, id, highlight, pin, focus, noBorders, pickable, selected, right, wrong],
+  );
+  return <ExhibitBox show={show} flat={flat} label="Globe" ratio={1} onPick={onPick} zoom />;
+}
+function FlagRow({
+  items,
+  onPick,
+  flat,
+}: {
+  items: { code: string; open: boolean; state?: 'on' | 'gone' }[];
+  onPick: (code: string) => void;
+  flat: ReactNode;
+}) {
+  const key = JSON.stringify(items);
+  const codes = useMemo(() => (JSON.parse(key) as typeof items).map((i) => i.code), [key]);
+  const svgs = useFlagSvgs(codes);
+  const show = useMemo<Exhibit | null | undefined>(
+    () =>
+      svgs && {
+        kind: 'flags',
+        items: (JSON.parse(key) as typeof items).map((x, i) => ({
+          id: x.code,
+          svg: svgs[i]!,
+          open: x.open,
+          state: x.state,
+        })),
+      },
+    [svgs, key],
+  );
+  return <ExhibitBox show={show} flat={flat} label="Flags to choose from" ratio={0.8} onPick={onPick} />; // prettier-ignore
 }
 
 export function GeoFlag({ code, twist, width }: { code: string; twist?: GeoTwist; width: number }) {
@@ -411,6 +542,7 @@ export function GeoBoard({
         </View>
       ) : (
         <>
+          <LookSwitch />
           <Stage q={q} s={s} width={W} reviewing={reviewing} act={act} />
           <Text variant="overline" style={[styles.white, { opacity: 0.7, textAlign: 'center' }]}>
             {q.label}
@@ -456,37 +588,41 @@ function Stage({
   act: (a: Record<string, unknown>) => void;
 }) {
   const sh = q.show;
+  const { deep } = useDeep();
+  // Questions in words: the world turns, and flies to the country once you have answered.
+  const spin =
+    deep && GEO_BY_CODE[q.subject] && !s.game.startsWith('brain-flag') ? (
+      <Globe id={String(s.i)} right={reviewing ? [q.subject] : undefined} flat={null} />
+    ) : null;
   if (q.input === 'map' || q.input === 'multi' || sh.map) {
     const answer = Array.isArray(q.answer)
       ? (q.answer as string[])
       : typeof q.answer === 'string'
         ? [q.answer]
         : [];
-    return (
-      <GeoMap
-        highlight={sh.map?.highlight}
-        pin={sh.map?.pin}
-        focus={sh.map?.focus ?? null}
-        noBorders={sh.twist?.noBorders}
-        selected={q.input === 'multi' && !reviewing ? s.picks : []}
-        right={reviewing && (q.input === 'map' || q.input === 'multi') ? answer : undefined}
-        wrong={reviewing && q.input === 'map' && !s.last!.ok ? codeOf(s.last!.given) : null}
-        onPick={
-          reviewing
-            ? undefined
-            : q.input === 'map'
-              ? (c) => act({ map: c })
-              : q.input === 'multi'
-                ? (c) => c !== q.subject && act({ toggle: c })
-                : undefined
-        }
-      />
-    );
+    const look = {
+      highlight: sh.map?.highlight,
+      pin: sh.map?.pin,
+      focus: sh.map?.focus ?? null,
+      noBorders: sh.twist?.noBorders,
+      selected: q.input === 'multi' && !reviewing ? s.picks : [],
+      right: reviewing && (q.input === 'map' || q.input === 'multi') ? answer : undefined,
+      wrong: reviewing && q.input === 'map' && !s.last!.ok ? codeOf(s.last!.given) : null,
+      onPick: reviewing
+        ? undefined
+        : q.input === 'map'
+          ? (c: string) => act({ map: c })
+          : q.input === 'multi'
+            ? (c: string) => c !== q.subject && act({ toggle: c })
+            : undefined,
+    };
+    return <Globe id={String(s.i)} {...look} flat={<GeoMap {...look} />} />;
   }
   if (sh.clues) {
     const shown = reviewing ? sh.clues : sh.clues.slice(0, s.clues);
     return (
       <View style={{ gap: 6 }}>
+        {spin}
         {shown.map((c, i) => (
           <View key={i} style={styles.clue}>
             <Text variant="label" style={styles.white}>{`${i + 1}.`}</Text>
@@ -518,23 +654,40 @@ function Stage({
   const big = Math.min(width, 300);
   if (sh.flag)
     return (
-      <View style={{ alignItems: 'center' }}>
-        <GeoFlag code={sh.flag} twist={sh.twist} width={big * 0.85} />
-      </View>
+      <FlagStage
+        code={sh.flag}
+        twist={sh.twist}
+        flat={
+          <View style={{ alignItems: 'center' }}>
+            <GeoFlag code={sh.flag} twist={sh.twist} width={big * 0.85} />
+          </View>
+        }
+      />
     );
   if (sh.outline)
     return (
-      <View style={{ alignItems: 'center' }}>
-        <GeoOutline code={sh.outline} twist={sh.twist} size={big * 0.8} />
-      </View>
+      <OutlineStage
+        code={sh.outline}
+        rotate={sh.twist?.rotate}
+        flat={
+          <View style={{ alignItems: 'center' }}>
+            <GeoOutline code={sh.outline} twist={sh.twist} size={big * 0.8} />
+          </View>
+        }
+      />
     );
   if (sh.landmark && GEO_LANDMARK_ART[sh.landmark])
     return (
-      <View style={{ alignItems: 'center', borderRadius: 16, overflow: 'hidden' }}>
-        <SvgXml xml={GEO_LANDMARK_ART[sh.landmark]!} width={width} height={(width * 2) / 3} />
-      </View>
+      <LandmarkStage
+        svg={GEO_LANDMARK_ART[sh.landmark]!}
+        flat={
+          <View style={{ alignItems: 'center', borderRadius: 16, overflow: 'hidden' }}>
+            <SvgXml xml={GEO_LANDMARK_ART[sh.landmark]!} width={width} height={(width * 2) / 3} />
+          </View>
+        }
+      />
     );
-  return null;
+  return q.input === 'choice' || q.input === 'text' ? spin : null;
 }
 
 function Answer({
@@ -553,7 +706,7 @@ function Answer({
   const [flag, setFlag] = useState<string | null>(null);
   if (q.input === 'choice') {
     const flagOpts = q.options!.some((o) => o.flag);
-    return (
+    const list = (
       <View
         style={[
           styles.choices,
@@ -580,6 +733,14 @@ function Answer({
           </Pressable>
         ))}
       </View>
+    );
+    if (!flagOpts) return list;
+    return (
+      <FlagRow
+        items={q.options!.map((o) => ({ code: o.flag!, open: true }))}
+        onPick={(c) => act({ pick: q.options!.findIndex((o) => o.flag === c) })}
+        flat={list}
+      />
     );
   }
   if (q.input === 'text')
@@ -634,23 +795,32 @@ function Answer({
     );
     return (
       <View style={{ gap: 10 }}>
-        <View style={styles.wrap}>
-          {codes.map((c) => (
-            <Pressable
-              key={c}
-              disabled={s.matched.includes(c)}
-              onPress={() => setFlag(c)}
-              style={[
-                styles.pairFlag,
-                flag === c && styles.sel,
-                s.matched.includes(c) && { opacity: 0.3 },
-              ]}
-              accessibilityLabel="Flag"
-            >
-              <GeoFlag code={c} width={(width - 48) / 3} />
-            </Pressable>
-          ))}
-        </View>
+        <FlagRow
+          items={codes.map((c) => {
+            const done = s.matched.includes(c);
+            return { code: c, open: !done, state: done ? 'gone' : flag === c ? 'on' : undefined };
+          })}
+          onPick={setFlag}
+          flat={
+            <View style={styles.wrap}>
+              {codes.map((c) => (
+                <Pressable
+                  key={c}
+                  disabled={s.matched.includes(c)}
+                  onPress={() => setFlag(c)}
+                  style={[
+                    styles.pairFlag,
+                    flag === c && styles.sel,
+                    s.matched.includes(c) && { opacity: 0.3 },
+                  ]}
+                  accessibilityLabel="Flag"
+                >
+                  <GeoFlag code={c} width={(width - 48) / 3} />
+                </Pressable>
+              ))}
+            </View>
+          }
+        />
         <View style={styles.wrap}>
           {names.map((c) => (
             <Pressable

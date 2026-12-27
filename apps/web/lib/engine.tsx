@@ -15,6 +15,7 @@ import {
   type EngineState,
   type LocalMessage,
 } from '@sampledge/offline';
+import { ownName } from './workplace';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
 import { loadSession } from './auth-store';
@@ -89,7 +90,7 @@ export function EngineProvider({
     void (async () => {
       // The console's preview gets nothing live and keeps nothing: its own empty, throwaway store.
       const preview = auth.scope === 'preview';
-      const name = dbNameFor(session.tenant.tenantId, session.user.userId);
+      const name = ownName(dbNameFor(session.tenant.tenantId, session.user.userId));
       const { db } = await openConnectDb(preview ? `${name}:preview` : name);
       const transport = new HttpSocketTransport({
         baseUrl: API_URL,
@@ -207,7 +208,7 @@ export function EngineProvider({
         )
           .filter((s) => !!s)
           .flatMap((s) => [
-            dbNameFor(s.tenant.tenantId, s.user.userId),
+            ownName(dbNameFor(s.tenant.tenantId, s.user.userId)),
             `sampledge-connect:network:${s.tenant.tenantId}:${s.user.userId}`,
           ])
           .filter((n) => n !== db.name);

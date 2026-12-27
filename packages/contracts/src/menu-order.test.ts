@@ -30,6 +30,7 @@ describe('menu order', () => {
 
   it('accepts only plain section ids', () => {
     expect(MenuOrderSchema.safeParse({ work: ['team-status'] }).success).toBe(true);
+    expect(MenuOrderSchema.safeParse({ shortcuts: ['calls'] }).success).toBe(true);
     expect(MenuOrderSchema.safeParse({ work: ['<b>'] }).success).toBe(false);
     expect(MenuOrderSchema.safeParse({ other: ['a'] }).success).toBe(false);
   });

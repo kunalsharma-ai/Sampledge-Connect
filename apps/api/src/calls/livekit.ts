@@ -58,6 +58,8 @@ export interface VideoGrant {
   canPublishData?: boolean;
   canPublishSources?: ('camera' | 'microphone' | 'screen_share' | 'screen_share_audio')[];
   canUpdateOwnMetadata?: boolean;
+  /** Nobody else in the room is told about this participant (VibeLive viewers). */
+  hidden?: boolean;
   roomRecord?: boolean;
 }
 
@@ -177,12 +179,17 @@ export class LiveKitClient {
 
   /** Identities currently connected to a room. A room that doesn't exist has nobody in it. */
   async listParticipants(room: string): Promise<string[]> {
-    const res = await this.twirp<{ participants?: { identity: string }[] }>(
+    return (await this.participants(room)).map((p) => p.identity);
+  }
+
+  /** The same with each connection's own id, hidden participants (VibeLive viewers) included. */
+  async participants(room: string): Promise<{ identity: string; sid: string }[]> {
+    const res = await this.twirp<{ participants?: { identity: string; sid?: string }[] }>(
       'ListParticipants',
       { room },
       { room, roomAdmin: true },
     );
-    return (res?.participants ?? []).map((p) => p.identity);
+    return (res?.participants ?? []).map((p) => ({ identity: p.identity, sid: p.sid ?? '' }));
   }
 
   /** Rooms are created explicitly (auto_create is off), so a stale token can't reopen an ended call. */
@@ -210,7 +217,7 @@ export class LiveKitClient {
   async updatePermission(
     room: string,
     identity: string,
-    permission: { canPublishSources: string[] },
+    permission: { canPublishSources: string[]; data?: boolean },
   ): Promise<void> {
     await this.twirp(
       'UpdateParticipant',
@@ -219,9 +226,10 @@ export class LiveKitClient {
         identity,
         permission: {
           can_subscribe: true,
-          can_publish: true,
-          can_publish_data: true,
-          can_update_metadata: true,
+          // No sources would mean "any source" to LiveKit.
+          can_publish: permission.canPublishSources.length > 0,
+          can_publish_data: permission.data ?? true,
+          can_update_metadata: permission.data ?? true,
           can_publish_sources: permission.canPublishSources.map((s) => s.toUpperCase()),
         },
       },

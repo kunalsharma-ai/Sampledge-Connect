@@ -108,15 +108,6 @@ export function ArenaRunPanel({
   if (room.mySeat === null || v.runs[room.mySeat] || v.over) return null;
   const g = HUB_GAME_BY_ID[room.game];
   const card = [styles.card, { backgroundColor: theme.colors.surfaceRaised }];
-  if (g?.board === 'webgl')
-    return (
-      <View style={card} testID="webgl-only">
-        <Text variant="label">🕹️ Play your run on the web or desktop app</Text>
-        <Text variant="meta" tone="muted">
-          {g.title} is drawn in real 3D (WebGL). The standings show here as everyone finishes.
-        </Text>
-      </View>
-    );
   if (phase === 'ready')
     return (
       <View style={card} testID="arena-ready">

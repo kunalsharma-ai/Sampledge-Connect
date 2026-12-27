@@ -100,6 +100,9 @@ export const NOTIFICATION_CATEGORY_IDS = [
   'publishing',
   'followers',
   'stories',
+  'live',
+  'live_stage',
+  'live_events',
   'streaks',
   'achievements',
   'communities',
@@ -302,6 +305,30 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     tone: 'tone-note',
   },
   {
+    id: 'live',
+    group: 'social',
+    generic: 'Live now',
+    name: 'VibeLive broadcasts',
+    description: 'People you follow go live, and invitations to private broadcasts.',
+    tone: 'tone-sparkle',
+  },
+  {
+    id: 'live_stage',
+    group: 'social',
+    generic: 'VibeLive invitation',
+    name: 'VibeLive guests and moderators',
+    description: 'You are asked on screen, made a moderator or mentioned; viewers ask to join you.',
+    tone: 'tone-sparkle',
+  },
+  {
+    id: 'live_events',
+    group: 'social',
+    generic: 'Upcoming broadcast',
+    name: 'VibeLive plans and replays',
+    description: 'Planned broadcasts, reminders before they start, and new replays.',
+    tone: 'tone-note',
+  },
+  {
     id: 'streaks',
     group: 'play',
     generic: 'Streak update',
@@ -418,7 +445,7 @@ export const NotificationPrefsSchema = z.object({
   showPreviews: z.boolean().default(true),
   /** Vibrate on phones. */
   vibrate: z.boolean().default(true),
-  /** A short sound when you switch between Work, Connect and Business (sideSwitchSound). */
+  /** A short sound when you switch between Work, Connect and Business, or between apps in a chat (switchSound). */
   switchSounds: z.boolean().default(true),
   categories: z
     .object(categoriesShape)
@@ -607,6 +634,15 @@ const KIND_CATEGORY: Partial<
   post_new: 'posts',
   post_published: 'posts',
   post_failed: 'posts',
+  live_started: 'live',
+  live_invite: 'live',
+  live_guest_invite: 'live_stage',
+  live_guest_request: 'live_stage',
+  live_moderator: 'live_stage',
+  live_mention: 'live_stage',
+  live_event: 'live_events',
+  live_reminder: 'live_events',
+  live_replay: 'live_events',
   status: 'stories',
   status_expiring: 'stories',
   status_expired: 'stories',
@@ -624,6 +660,12 @@ const KIND_CATEGORY: Partial<
   calendar_invite: 'meetings',
   calendar_event: 'reminders',
   calendar_update: 'meetings',
+  journey_habit: 'reminders',
+  journey_goal: 'reminders',
+  journey_review: 'reminders',
+  journey_streak: 'streaks',
+  journey_reward: 'achievements',
+  journey_social: 'achievements',
   game_invite: 'games',
   game_joined: 'games',
   game_declined: 'games',
@@ -676,6 +718,7 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   support: 'work',
   sampforce: 'work',
   celebration: 'celebrations',
+  journey: 'reminders',
   'presence.online': 'online',
   game: 'games',
   loop: 'loop',
@@ -924,9 +967,19 @@ export function sideSwitchSound(
   also: NotificationPrefs | null = null,
   at: Date = new Date(),
 ): { id: string; volume: number } | null {
+  return switchSound(SIDE_SWITCH_SOUNDS[side], prefs, also, at);
+}
+
+/** The same rules for any switch sound, such as an app's in a chat (docs/app-chats.md → Switch sounds). */
+export function switchSound(
+  id: string,
+  prefs: NotificationPrefs,
+  also: NotificationPrefs | null = null,
+  at: Date = new Date(),
+): { id: string; volume: number } | null {
   if (!prefs.switchSounds || !prefs.sounds || prefs.volume <= 0) return null;
   if (isMutedNow(prefs, at) || (also && isMutedNow(also, at))) return null;
-  return { id: SIDE_SWITCH_SOUNDS[side], volume: prefs.volume };
+  return { id, volume: prefs.volume };
 }
 
 /**

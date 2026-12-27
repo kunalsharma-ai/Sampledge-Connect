@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
   Easing,
 } from 'react-native-reanimated';
-import { typingLabel } from '@sampledge/contracts';
+import { typingLabel, type TypingActivity } from '@sampledge/contracts';
 import { PersonAvatar } from './Avatar';
 import { Text } from './Text';
 import { useTheme } from '../theme/ThemeProvider';
@@ -64,10 +64,19 @@ export function TypingDots({ color, size = 6 }: { color?: string; size?: number 
 }
 
 /** Header line under the chat name: dots + "Typing…" / "Priya is typing…". */
-export function TypingLine({ names, direct }: { names: string[]; direct?: boolean }) {
+export function TypingLine({
+  names,
+  direct,
+  activity,
+}: {
+  names: string[];
+  direct?: boolean;
+  /** The one person is recording or uploading rather than writing. */
+  activity?: TypingActivity;
+}) {
   const { theme } = useTheme();
   if (!names.length) return null;
-  const label = typingLabel(names, { direct });
+  const label = typingLabel(names, { direct, activity });
   return (
     <View style={styles.line} accessibilityLiveRegion="polite" accessibilityLabel={label}>
       <TypingDots size={5} />
@@ -87,7 +96,7 @@ export function TypingBubble({
   direct,
   testID = 'typing-bubble',
 }: {
-  people: { userId: string; name: string }[];
+  people: { userId: string; name: string; activity?: TypingActivity }[];
   direct?: boolean;
   testID?: string;
 }) {
@@ -96,7 +105,7 @@ export function TypingBubble({
   if (!people.length) return null;
   const label = typingLabel(
     people.map((p) => p.name.split(' ')[0] ?? ''),
-    { direct },
+    { direct, activity: people[0]?.activity },
   );
   return (
     <Animated.View
@@ -123,7 +132,7 @@ export function TypingBubble({
       </View>
       <View style={[styles.bubble, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}>
         <TypingDots />
-        {people.length > 1 ? (
+        {people.length > 1 || people[0]?.activity ? (
           <Text variant="meta" tone="muted" numberOfLines={1} style={{ maxWidth: 200 }}>
             {label}
           </Text>

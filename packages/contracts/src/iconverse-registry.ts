@@ -51,7 +51,9 @@ const WORK: Nav[] = [
 const CONNECT: Nav[] = [
   ['home', 'MySpace', 'house', 'home-warm', 'home'],
   ['my-calendy', 'My Calendar', 'calendar-heart', 'calendar-love', 'calendar-number'],
+  ['journey', 'My Journey', 'sprout', 'sprout-grow', 'leaf'],
   ['feed', 'Feed', 'newspaper', 'feed-scroll', 'newspaper'],
+  ['live', 'VibeLive', 'radio', 'video-live', 'radio'],
   ['streaks', 'Streaks & Rewards', 'flame', 'flame-streak', 'flame'],
   ['avatar', 'Avatar Studio', 'face-slightly-smiling', 'people-wave', 'happy'],
   ['publishing', 'Publishing', 'send', 'plane-send', 'megaphone'],
@@ -60,6 +62,7 @@ const CONNECT: Nav[] = [
   ['communities', 'Communities', 'users-round', 'people-circle', 'people'],
   ['games', 'Games', 'gamepad-2', 'gamepad-play', 'game-controller'],
   ['brain', 'Brain Arena', 'brain', 'brain-spark', 'bulb'],
+  ['learning', 'Learning Hub', 'earth', 'globe-spin', 'earth'],
   ['people', 'People', 'user-round-plus', 'people-wave', 'person-add'],
 ];
 const BUSINESS: Nav[] = [

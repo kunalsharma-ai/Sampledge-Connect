@@ -471,6 +471,7 @@ export function CalendyItemSheet({
   onEdit,
   onOpenMeeting,
   onOpenBirthday,
+  onOpenJourney,
   onDuplicate,
   onNote,
 }: {
@@ -481,6 +482,7 @@ export function CalendyItemSheet({
   onEdit: (i: CalendyItem, only: boolean) => void;
   onOpenMeeting: (id: string) => void;
   onOpenBirthday: (userId: string) => void;
+  onOpenJourney: (goalId: string) => void;
   onDuplicate: (e: CalendyEvent) => void;
   onNote: (n: { text: string; bad?: boolean; action?: { label: string; go: () => void } }) => void;
 }) {
@@ -574,6 +576,13 @@ export function CalendyItemSheet({
                 title="Send a wish"
                 icon="gift-outline"
                 onPress={() => done(() => onOpenBirthday(item.userId!))}
+              />
+            ) : null}
+            {item.goalId ? (
+              <Button
+                title="Open in My Journey"
+                icon="leaf-outline"
+                onPress={() => done(() => onOpenJourney(item.goalId!))}
               />
             ) : null}
             {e ? (

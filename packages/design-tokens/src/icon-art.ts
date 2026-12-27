@@ -362,6 +362,19 @@ export const ICON_ART: IconArt[] = [
       'beat',
     ],
   ]),
+  a(
+    'sprout-grow',
+    'Growing sprout',
+    'time social',
+    'journey habit goal growth plant garden',
+    'bounce',
+    [
+      ['b', 'M12 13c0-4 2.500-7 8-7.500C20 10.500 17 13 12 13z', 'beat'],
+      ['l', 'M12 10.500C11.700 7 9 4.800 4.500 4.500 4.800 8.700 7.500 10.800 12 10.500z', 'beat'],
+      ['d', 'M12 21v-10.500'],
+      ['d', 'M6 21c1.500-1.700 3.500-2.500 6-2.500s4.500.8 6 2.500'],
+    ],
+  ),
   a('clock-run', 'Running clock', 'time', 'time hours', 'rotate', [
     ['b', c(12, 12, 9)],
     ['d', 'M12 12V6.500', 'spin'],

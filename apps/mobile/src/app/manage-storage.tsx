@@ -331,8 +331,10 @@ function ManageStorageScreen() {
                 borderColor: c.border,
               }}
             >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text variant="meta">{data.workspace.name} workspace</Text>
+              <View style={{ flexDirection: 'row', gap: space.sm }}>
+                <Text variant="meta" numberOfLines={1} style={{ flex: 1 }}>
+                  {data.workspace.name} workspace
+                </Text>
                 <Text variant="meta" tone="muted">
                   {formatBytes(data.workspace.usedBytes)} of{' '}
                   {data.workspace.capacityBytes === null

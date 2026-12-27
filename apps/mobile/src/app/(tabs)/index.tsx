@@ -1,5 +1,4 @@
 import {
-  MYSPACE_TAGLINE,
   mySpaceLayout,
   type MyNetworkProfile,
   type MySpaceFeedTab,
@@ -7,12 +6,13 @@ import {
   type MySpaceSlot,
   type MySpaceSummary,
 } from '@sampledge/contracts';
+import { useT } from '@sampledge/i18n/react';
 import { router, type Href } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { ConnectivityBanner } from '../../components/Connectivity';
+import { useFeatureShown } from '../../lib/features';
 import { Screen } from '../../components/Screen';
-import { Text } from '../../components/Text';
 import { Rise } from '../../components/home/Dashboard';
 import { usePhoneAttention } from '../../components/home/HomeDashboard';
 import {
@@ -26,27 +26,31 @@ import { isUnjoinedChannel } from '../../lib/access';
 import type { LocalNotification } from '../../db/store';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useConversations, useNotifications, usePeople } from '../../state/hooks';
+import { notificationHref } from '../../lib/notification-routes';
 import { useNet } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { AppHeader, HeaderButton } from '../../ui/AppHeader';
+import { SearchPill, Shortcuts } from '../../ui/Shortcuts';
 import { HeaderMuteButton } from '../../ui/HeaderMute';
 
 /** Work items never show on MySpace (Kunal: no work/CRM look on the Connect side). */
 const WORK_KINDS = /^(task|approval|meeting|project|calendar|booking|prospect)/;
 
 /**
- * MySpace: the Connect side's social dashboard (docs/home.md → MySpace). Stories, quick
+ * Home: search, greeting, your shortcuts, then the social dashboard the web calls MySpace
+ * (docs/home.md → MySpace). Stories, quick
  * actions, what waits for you, today's mission, the feed with its tabs, the activity radar,
  * friends, messages, games, streaks, avatar, communities, discover, achievements, private
  * insights, circles, memories and the social calendar, in the order the person saved in
  * Customise MySpace (synced with the web). Widgets mount as they scroll into view.
  */
-export default function MySpace() {
+export default function Home() {
+  const t = useT();
   const { theme } = useTheme();
   const c = theme.colors;
   const { session, sessionState } = useApp();
-  const { engine } = useWorkspace();
+  const { engine, selfId } = useWorkspace();
   const demo = sessionState === 'demo';
   const { conversations } = useConversations();
   const notes = useNotifications();
@@ -64,7 +68,11 @@ export default function MySpace() {
   const [refreshing, setRefreshing] = useState(false);
 
   const prefs: MySpacePrefs = look.prefs.myspace ?? {};
-  const slots = useMemo(() => mySpaceLayout(prefs), [prefs]);
+  const journey = useFeatureShown('journey.hub');
+  const slots = useMemo(
+    () => mySpaceLayout(prefs).filter((s) => journey || s.id !== 'journey'),
+    [prefs, journey],
+  );
   const [feedTab, setFeedTab] = useState<MySpaceFeedTab | null>(null);
 
   const unread = conversations
@@ -73,9 +81,8 @@ export default function MySpace() {
   const social = useMemo(() => notes.items.filter((n) => !WORK_KINDS.test(n.kind)), [notes.items]);
   const openNotification = (n: LocalNotification) => {
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
-    if (n.conversationId)
-      return router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
-    router.push('/activity');
+    // The exact screen it is about, as in Notifications (lib/notification-routes.ts).
+    router.push(notificationHref(n, selfId));
   };
   const attention = usePhoneAttention({
     look,
@@ -142,15 +149,14 @@ export default function MySpace() {
   const header = (
     <View style={{ gap: space.md }}>
       <ConnectivityBanner />
+      <SearchPill />
       <MoodHero
         look={look}
         name={look.profile?.displayName ?? name}
-        context={me.data ? `MySpace · @${me.data.handle}` : 'MySpace'}
+        context={me.data ? `@${me.data.handle}` : t('Home')}
         chips={chips}
       />
-      <Text variant="meta" tone="subtle" style={{ textAlign: 'center' }} testID="myspace-tagline">
-        {MYSPACE_TAGLINE}
-      </Text>
+      <Shortcuts />
       {!demo && !linked && summary.data ? <JoinNetworkCard theme={look.theme} /> : null}
     </View>
   );
@@ -167,17 +173,10 @@ export default function MySpace() {
         brand
         right={
           <>
-            <HeaderButton icon="search" label="Search" onPress={() => router.push('/search')} />
             <HeaderMuteButton />
             <HeaderButton
-              icon="paper-plane-outline"
-              label="Chats"
-              count={unread}
-              onPress={() => router.push('/messages')}
-            />
-            <HeaderButton
               icon="options-outline"
-              label="Customise MySpace"
+              label={t('Customise Home')}
               onPress={() => router.push('/myspace/customise')}
             />
           </>

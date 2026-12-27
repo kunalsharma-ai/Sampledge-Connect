@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import {
   uuidv7,
   type Circle,
@@ -8,6 +7,7 @@ import {
   type NetworkProfile,
   type PersonWithRelationship,
 } from '@sampledge/contracts';
+import { useT } from '@sampledge/i18n/react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -15,6 +15,7 @@ import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import {
   Empty,
+  NotLoaded,
   PersonRow,
   QueuedTag,
   Section,
@@ -38,6 +39,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
 import { Discover } from '../../components/DiscoverBits';
 import { PeopleSearchBar } from '../../components/PeopleSearch';
+import { AppHeader, BackToConnect } from '../../ui/AppHeader';
 import { withSection } from '../../ui/section';
 
 type Tab = 'find' | 'requests' | 'connections' | 'followers' | 'following';
@@ -45,6 +47,7 @@ type Requests = { incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }
 
 /** People in SampConnect Network: find by Connect ID, requests, connections and followers. */
 function People() {
+  const t = useT();
   const { theme } = useTheme();
   const params = useLocalSearchParams<{ tab?: Tab }>();
   const [tab, setTab] = useState<Tab>(params.tab ?? 'find');
@@ -61,15 +64,21 @@ function People() {
   const waiting = requests.data ? withPendingRequests(requests.data, pending).incoming.length : 0;
   return (
     <Screen>
+      <AppHeader
+        title={t('People')}
+        left={<BackToConnect />}
+        right={<FeatureHelp id="network-people" />}
+      />
       <ScrollView
-        contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 120 }}
+        contentContainerStyle={{
+          paddingHorizontal: space.lg,
+          paddingTop: space.xs,
+          gap: space.lg,
+          paddingBottom: 120,
+        }}
         keyboardShouldPersistTaps="handled"
       >
         <View style={{ gap: space.xs }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Text variant="display">People</Text>
-            <FeatureHelp id="network-people" />
-          </View>
           <Text tone="muted">Find anyone on SampConnect, inside or outside your organization.</Text>
         </View>
         <PeopleSearchBar
@@ -135,7 +144,11 @@ function People() {
               />
             ) : null}
             {tab === 'requests' ? (
-              <RequestLists data={requests.data} loading={requests.loading} />
+              <RequestLists
+                data={requests.data}
+                loading={requests.loading}
+                onRetry={() => void requests.reload()}
+              />
             ) : null}
             {tab === 'connections' ? <Connections /> : null}
             {tab === 'followers' ? <Followers show="followers" /> : null}
@@ -166,7 +179,16 @@ function People() {
   );
 }
 
-function RequestLists({ data, loading }: { data: Requests | undefined; loading: boolean }) {
+function RequestLists({
+  data,
+  loading,
+  onRetry,
+}: {
+  data: Requests | undefined;
+  loading: boolean;
+  onRetry: () => void;
+}) {
+  const t = useT();
   const { engine } = useWorkspace();
   const pending = useNetPending();
   const [circles, setCircles] = useState<Record<string, Circle>>({});
@@ -174,11 +196,7 @@ function RequestLists({ data, loading }: { data: Requests | undefined; loading: 
   if (loading && !lists) return <ActivityIndicator style={{ marginTop: space.lg }} />;
   if (!lists)
     return (
-      <Empty
-        icon="cloud-offline-outline"
-        title="Not loaded yet"
-        body="Requests show here once you’ve been online."
-      />
+      <NotLoaded offlineBody={t('Requests show here once you’ve been online.')} onRetry={onRetry} />
     );
   const respond = (r: ConnectionRequest, accept: boolean) => {
     const circle = circles[r.requestId] ?? r.circle;

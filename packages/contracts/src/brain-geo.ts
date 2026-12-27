@@ -403,7 +403,7 @@ type Ctx = { r: Rand; L: GeoLevel; d: Difficulty; variant: string; used: Set<str
 const ALL = GEO_COUNTRIES;
 const pickOne = <T>(xs: readonly T[], r: Rand): T => xs[Math.floor(r() * xs.length)]!;
 const inRegion = (c: GeoCountry, region: string) =>
-  region === 'world' || region === 'all'
+  region === 'world' || region === 'all' || region === 'type' || region === 'streak'
     ? true
     : region === 'americas'
       ? c.continents[0] === 'NA' || c.continents[0] === 'SA'
@@ -529,7 +529,7 @@ const twistOutline = (ctx: Ctx): GeoTwist | undefined =>
 type Maker = (ctx: Ctx) => GeoQuestion | null;
 
 const regionLabel = (v: string) =>
-  v === 'world'
+  v === 'world' || v === 'type' || v === 'streak'
     ? 'Whole world'
     : v === 'americas'
       ? 'The Americas'
@@ -904,7 +904,7 @@ const MAKERS: Record<string, Maker> = {
   'brain-flag-guess': (ctx) => {
     const c = subject(ctx, () => true, ctx.variant);
     return countryChoice(
-      ctx,
+      ctx.variant === 'type' ? { ...ctx, L: { ...ctx.L, typed: true } } : ctx,
       c,
       {
         ask: 'Which country does this flag belong to?',
@@ -920,7 +920,7 @@ const MAKERS: Record<string, Maker> = {
             : ''
         }`,
       },
-      { flags: true, text: true, ok: (x) => inRegion(x, ctx.variant) || ctx.variant === 'world' },
+      { flags: true, text: true, ok: (x) => inRegion(x, ctx.variant) },
     );
   },
 
@@ -1065,6 +1065,12 @@ const SPRINT_MS = (d: Difficulty) => byLevel(d, 90_000, 75_000, 60_000, 60_000, 
 export const SPRINT_TARGET = (d: Difficulty) => byLevel(d, 8, 12, 15, 18, 20, 25);
 const SPRINT_WRONG_MS = 3_000;
 
+/** Flags in a row for a win in the Streak run. */
+export const STREAK_TARGET = (d: Difficulty) => byLevel(d, 5, 8, 10, 12, 14, 16);
+const STREAK_MAX = 60;
+const isStreak = (s: { game: string; variant: string }) =>
+  s.game === 'brain-flag-guess' && s.variant === 'streak';
+
 /** Questions in one game: the level's count, fewer for boards and landmarks. */
 const countFor = (game: GeoGameId, d: Difficulty) =>
   game === 'brain-flag-pairs'
@@ -1086,7 +1092,7 @@ export function geoDeal(
   const ctx: Ctx = { r: seededRandom(seed), L: GEO_LEVELS[d], d, variant, used: new Set() };
   const make = MAKERS[game]!;
   const qs: GeoQuestion[] = [];
-  const n = countFor(game, d);
+  const n = isStreak({ game, variant }) ? STREAK_MAX : countFor(game, d);
   for (let k = 0; k < n * 3 && qs.length < n; k++) {
     let q: GeoQuestion | null;
     try {
@@ -1150,10 +1156,10 @@ function check(
   return fail('Not a question you answer at once');
 }
 
-/** Ends the game. A sprint keeps only the questions it reached, so accuracy = right / answered. */
+/** Ends the game. A sprint or streak run keeps only the questions it reached, so accuracy = right / answered. */
 function endGame(s: GeoState): GeoState {
   s.over = true;
-  if (s.endT !== null) s.qs = s.qs.slice(0, s.i);
+  if (s.endT !== null || isStreak(s)) s.qs = s.qs.slice(0, s.i);
   return s;
 }
 
@@ -1221,7 +1227,7 @@ export function geoRules(
         score: 0,
         streak: 0,
         bestStreak: 0,
-        lives: game === 'brain-flag-sprint' ? null : L.lives,
+        lives: game === 'brain-flag-sprint' ? null : isStreak({ game, variant }) ? 1 : L.lives,
         clues: startClues(d),
         picks: [],
         matched: [],
@@ -1340,17 +1346,25 @@ export function geoRules(
         ? s.qs.reduce((n, q) => n + (q.answer as string[]).length, 0)
         : s.qs.length;
       const acc = s.correct / Math.max(1, s.qs.length);
+      const streak = isStreak(s);
       const won =
-        s.over && (sprint ? s.correct >= SPRINT_TARGET(s.d) : s.lives !== 0 && acc >= 0.6);
+        s.over &&
+        (streak
+          ? s.correct >= STREAK_TARGET(s.d)
+          : sprint
+            ? s.correct >= SPRINT_TARGET(s.d)
+            : s.lives !== 0 && acc >= 0.6);
       return {
         done: s.over,
         won,
         score: s.score,
         summary: sprint
           ? `${s.correct} flags · ${answered ? Math.round((100 * s.correct) / answered) : 0}% right`
-          : s.lives === 0
-            ? `Out of lives · ${s.correct} right`
-            : `${pairs ? s.right : s.correct} of ${pairs ? total : s.qs.length} right · ${s.score} points`,
+          : streak
+            ? `${s.correct} flags in a row`
+            : s.lives === 0
+              ? `Out of lives · ${s.correct} right`
+              : `${pairs ? s.right : s.correct} of ${pairs ? total : s.qs.length} right · ${s.score} points`,
       };
     },
 
@@ -1474,6 +1488,13 @@ const REGION_VARIANTS = [
     emoji: '🗽',
     blurb: 'North, Central and South America and the Caribbean.',
   },
+  {
+    id: 'na',
+    title: 'North America',
+    emoji: '🍁',
+    blurb: 'With Central America and the Caribbean.',
+  },
+  { id: 'sa', title: 'South America', emoji: '🦙', blurb: 'From Colombia to Argentina.' },
   { id: 'oc', title: 'Oceania', emoji: '🏝️', blurb: 'Australia and the Pacific islands.' },
 ] as const;
 
@@ -1715,7 +1736,16 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     ],
     tags: ['flag', 'flags', 'guess'],
     skills: ['Flags', 'Visual recognition'],
-    variants: REGION_VARIANTS,
+    variants: [
+      ...REGION_VARIANTS,
+      { id: 'type', title: 'Type the name', emoji: '⌨️', blurb: 'No choices, on every level.' },
+      {
+        id: 'streak',
+        title: 'Streak run',
+        emoji: '🔥',
+        blurb: 'One mistake ends it. How far can you go?',
+      },
+    ],
   },
   {
     id: 'brain-flag-match',

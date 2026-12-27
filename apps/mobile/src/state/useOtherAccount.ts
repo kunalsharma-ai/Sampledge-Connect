@@ -4,11 +4,15 @@ import { AppState, Platform } from 'react-native';
 import {
   apiBaseFor,
   type Conversation,
+  type Message,
   type NetworkColleague,
   type Notification,
   type NotificationPage,
+  type SyncRequest,
+  type SyncResponse,
 } from '@sampledge/contracts';
 import type { SessionManager, Space } from '../auth/session';
+import { messagePreview } from '../db/store';
 import { devicePlatform } from './AppProvider';
 
 /**
@@ -22,6 +26,8 @@ export interface OtherAccount {
   /** Your user id in that account. */
   me: string;
   conversations: Conversation[];
+  /** Each chat's last message, as the chat list shows it. */
+  previews: Map<string, string>;
   people: Map<string, { name: string; avatarUrl: string | null; handle?: string | null }>;
   notifications: Notification[];
   unreadNotifications: number;
@@ -41,6 +47,72 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let running: Promise<void> | null = null;
 let linkChecked = false;
 let users = 0;
+/** When the last read finished, and how long another screen may use it. */
+let readAt = 0;
+let readFor = '';
+const FRESH_MS = 15_000;
+
+/** The last lines already read, per chat, with the change they were read at. */
+let lines = new Map<string, { seq: number; at: string | null; text: string | null }>();
+let linesOf = '';
+/** A few changes back: the newest one is often a reaction or an edit of an older message. */
+const LOOK_BACK = 10;
+
+/**
+ * Last message of each chat that changed since the last look, in one request. Reads only: it
+ * sends no receipts, so nobody sees "delivered" or "read" because of the chat list.
+ */
+async function readLines(
+  base: string,
+  token: string,
+  me: string,
+  chats: Conversation[],
+): Promise<Map<string, string>> {
+  if (linesOf !== me) lines = new Map();
+  linesOf = me;
+  const changed = chats.filter(
+    (c) => c.lastChangeSequence > 0 && lines.get(c.conversationId)?.seq !== c.lastChangeSequence,
+  );
+  // The server takes 500 cursors; a chat without one would send its whole recent history.
+  if (changed.length && chats.length <= 500) {
+    const fresh = new Set(changed);
+    const body: SyncRequest = {
+      cursors: chats.map((c) => ({
+        conversationId: c.conversationId,
+        afterChangeSequence: fresh.has(c)
+          ? Math.max(0, c.lastChangeSequence - LOOK_BACK)
+          : c.lastChangeSequence,
+      })),
+      limitPerConversation: LOOK_BACK * 2,
+    };
+    const r = await fetch(`${apiBaseFor(base)}/v1/sync`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (r.ok) {
+      const got = new Map(
+        ((await r.json()) as SyncResponse).results.map((x) => [x.conversationId, x.changes]),
+      );
+      for (const c of changed) {
+        const newest = (got.get(c.conversationId) ?? [])
+          .filter((m) => !m.hiddenForMe)
+          .reduce<Message | null>((a, m) => (a && a.createdAt >= m.createdAt ? a : m), null);
+        // Only older messages changed: the line read before still stands, if there is one.
+        const was = lines.get(c.conversationId);
+        // (The server notes the chat's time just before it writes the message.)
+        const text =
+          newest && newest.createdAt >= (c.lastMessageAt ?? '')
+            ? messagePreview(newest) || null
+            : was && was.at === c.lastMessageAt
+              ? was.text
+              : null;
+        lines.set(c.conversationId, { seq: c.lastChangeSequence, at: c.lastMessageAt, text });
+      }
+    }
+  }
+  return new Map([...lines].flatMap(([id, l]) => (l.text ? [[id, l.text] as const] : [])));
+}
 
 function publish(next: Snapshot) {
   snapshot = next;
@@ -93,6 +165,7 @@ export function refreshOtherAccount(sessions: SessionManager): Promise<void> {
         >(base, '/v1/users', token).catch(() => []),
         get<NotificationPage>(base, '/v1/notifications?limit=30', token).catch(() => null),
       ]);
+      const chats = conversations.filter((c) => !c.myDeletedAt);
       let { colleagues, connected } = snapshot;
       const net = await sessions.networkToken();
       if (net)
@@ -102,13 +175,17 @@ export function refreshOtherAccount(sessions: SessionManager): Promise<void> {
             connected = new Set(r.colleagues.filter((c) => c.connected).map((c) => c.workUserId));
           })
           .catch(() => undefined);
+      const previews = await readLines(base, token, me.user.userId, chats).catch(
+        () => new Map<string, string>(),
+      );
       publish({
         colleagues,
         connected,
         other: {
           space,
           me: me.user.userId,
-          conversations: conversations.filter((c) => !c.myDeletedAt),
+          conversations: chats,
+          previews,
           people: new Map(
             dir.map((u) => [
               u.userId,
@@ -128,6 +205,7 @@ export function refreshOtherAccount(sessions: SessionManager): Promise<void> {
     }
   })().finally(() => {
     running = null;
+    readAt = Date.now();
   });
   return running;
 }
@@ -138,8 +216,18 @@ export function useOtherAccount(sessions: SessionManager, space: Space): Snapsho
   useEffect(() => {
     listeners.add(setS);
     users++;
-    void refreshOtherAccount(sessions);
-    if (!timer) timer = setInterval(() => void refreshOtherAccount(sessions), 30_000);
+    // Several screens show it: one that opens right after another uses the same copy.
+    // Never across an account swap or another person signing in.
+    const who = `${sessions.primary?.user.userId ?? ''}|${space}`;
+    if (readFor.split('|')[0] !== who.split('|')[0])
+      publish({ other: null, colleagues: new Map(), connected: new Set() });
+    if (who !== readFor || Date.now() - readAt > FRESH_MS) void refreshOtherAccount(sessions);
+    readFor = who;
+    if (!timer)
+      timer = setInterval(() => {
+        // Nothing to keep current while the app is in the background; coming back refreshes.
+        if (AppState.currentState !== 'background') void refreshOtherAccount(sessions);
+      }, 30_000);
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') void refreshOtherAccount(sessions);
     });
@@ -212,6 +300,23 @@ async function callWith<T>(
   if (!res.ok) throw new Error(data?.error?.message ?? `Something went wrong (HTTP ${res.status})`);
   return data as T;
 }
+
+/** Reads as your work account, whichever side is on screen. */
+export const workRead = async <T>(sessions: SessionManager, path: string) =>
+  callWith<T>(
+    sessions,
+    await (sessions.space === 'network' ? sessions.otherToken() : sessions.getAccessToken()),
+    'GET',
+    path,
+  );
+
+/** As your work account, from the Network side (docs/app-chats.md). */
+export const workCall = async <T>(
+  sessions: SessionManager,
+  method: string,
+  path: string,
+  body?: unknown,
+) => callWith<T>(sessions, await sessions.otherToken(), method, path, body);
 
 /** As your SampConnect Network identity (Social mode, docs/messaging.md). */
 export const networkCall = async <T>(

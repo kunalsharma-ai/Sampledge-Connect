@@ -195,12 +195,12 @@ function Rules() {
             {Object.keys(draft.gameTimers).length || 'none'}.
           </p>
         </Card>
-        <Card title="Levels (all thresholds must be met)">
+        <Card title="Recent form (all thresholds must be met)">
           <div className="overflow-x-auto">
             <table className="w-full text-meta">
               <thead className="text-text-muted">
                 <tr className="text-left">
-                  <th>Level</th>
+                  <th>Form</th>
                   <th>Index</th>
                   <th>Games</th>
                   <th>Points</th>

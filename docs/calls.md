@@ -359,6 +359,13 @@ The phone app has the same voice screen and controls (mute, speaker, keypad, hol
 record on the server, switch to video, chat). Recording on the phone itself is not available;
 use server recording.
 
+### Using the app during a call (phone)
+
+The minimise button on the call screen, or Back, leaves the screen and keeps the call. A strip at
+the top of every screen shows who you are talking to and for how long; tap it to return. The call
+lives in `calls/CallSession.tsx` (one host in the root layout), so never hold a room in a screen.
+Jitsi calls run inside their own screen and still end when it closes.
+
 ## Call quality and hanging up
 
 ### Hanging up a one-to-one call ends it for both people

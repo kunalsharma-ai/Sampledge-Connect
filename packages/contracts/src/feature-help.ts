@@ -533,6 +533,32 @@ export const FEATURE_HELP = [
     related: ['projects', 'home'],
   },
   {
+    id: 'journey',
+    title: 'My Journey',
+    category: 'personal',
+    audience: 'everyone',
+    summary: 'Your habits, goals, journal and growth in one private place.',
+    what: 'Track habits in eight ways, set goals with milestones and action plans, plan your day, focus with a timer, write a journal and watch your progress grow, from a garden to a yearly report.',
+    why: 'Small steps add up when you can see them. Everything is private until you share one thing yourself.',
+    where: {
+      web: 'My Journey in the Connect menu.',
+      mobile: 'More > My Journey.',
+    },
+    how: [
+      'Open My Habits and select New habit, or start from an idea.',
+      'Tap a habit when it is done. Numbers, minutes and checklists fill up as you go.',
+      'Open Goal Studio to set a goal, add milestones and link habits to it.',
+      'Open Streak Center to plan rest days or cover a missed day with a protection credit.',
+      'Open Settings in My Journey for colours, categories, reminders and what the overview shows.',
+    ],
+    tips: [
+      'Admins and SampConnect cannot see your habits, goals or journal.',
+      'Missed days never take anything away from your garden. It waits for you.',
+      'Rest days you plan never count against you.',
+    ],
+    related: ['my-calendy', 'home'],
+  },
+  {
     id: 'my-calendy',
     title: 'My Calendar',
     category: 'personal',
@@ -592,7 +618,7 @@ export const FEATURE_HELP = [
     why: 'Everyone on a project sees the same status and finds what they need in one place.',
     where: {
       web: 'Projects in the left navigation.',
-      mobile: 'Not on the phone app yet. Use the web app.',
+      mobile: 'Connect → Plan and get done → Projects.',
     },
     how: [
       'Create a project and add members.',
@@ -934,6 +960,59 @@ export const FEATURE_HELP = [
       'On iPhone and Android, App icon changes the home-screen icon. In a browser only the tab icon can change.',
     ],
     related: ['chat-themes'],
+  },
+  {
+    id: 'learning-hub',
+    title: 'Learning Hub',
+    category: 'discover',
+    audience: 'everyone',
+    summary:
+      'Explore the world on a 3D globe, read about every country, and practise with quizzes.',
+    what: 'A globe you can turn, zoom and click, a page for every country, region and city, a library of heritage, food, culture, history, people, nature, inventions, science and space, and quizzes, learning paths and badges.',
+    why: 'Learn about any place in the world without leaving SampConnect. Every country has the same kind of page, wherever you live.',
+    where: {
+      web: 'Connect > Learning Hub in the left navigation.',
+      mobile: 'Connect → Learn and play → Learning Hub.',
+    },
+    how: [
+      'Turn the globe and click a country to see its capital, people, currency and languages.',
+      'Press a region of that country for its capital and cities, or open the country page for everything.',
+      'Search for a country or city, or ask a question such as “Capital of Japan”.',
+      'Open a category to browse it, and press Save on anything you want to keep.',
+      'Take the daily challenge, a quiz or a learning path. My learning shows your results, badges and saved things.',
+    ],
+    tips: [
+      'Switch between satellite, political, physical and terrain maps with the layers button.',
+      'What you save, open and answer is private. You can switch the history off in My learning.',
+      'Facts come with their source and year. When we have no source, the page says “Information not yet available”.',
+    ],
+    related: ['search'],
+  },
+  {
+    id: 'vibelive',
+    title: 'VibeLive',
+    category: 'basics',
+    audience: 'everyone',
+    summary: 'Go live from your phone or computer, and watch people you follow.',
+    what: 'Live video with guests on screen, comments, questions, polls and battles, plus planned broadcasts, community rooms and replays. It is on the Connect side.',
+    why: 'Talk to everyone at once: a town hall, a lesson, a demo or just a chat.',
+    where: {
+      web: 'Connect > VibeLive in the left navigation.',
+      mobile: 'Connect → Share and watch → VibeLive, or Create (+) > Go live.',
+    },
+    how: [
+      'Open Go Live. Give it a title, choose a category and who can watch.',
+      'Check your camera and microphone, then press Go live now. Viewers see you after the countdown.',
+      'Bring viewers on screen, share your screen, answer questions or start a poll or a battle. Mute, pause or remove somebody at any time.',
+      'Press End to finish. You get the real numbers of the broadcast.',
+      'Plan the next one in Upcoming: people register and get a reminder.',
+    ],
+    tips: [
+      'Only the audience you choose can find or open the broadcast, even with the link.',
+      'If your connection drops, viewers wait for a short while and you can carry on.',
+      'A recording needs the yes of every guest, and only you see it until you share it.',
+    ],
+    related: ['your-voice'],
   },
   {
     id: 'your-voice',

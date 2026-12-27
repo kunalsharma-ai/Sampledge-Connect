@@ -269,7 +269,16 @@ export const REPORT_REASONS = [
 ] as const;
 export const ReportSchema = z.object({
   ...Action,
-  targetType: z.enum(['user', 'status', 'community', 'message', 'post', 'comment']),
+  targetType: z.enum([
+    'user',
+    'status',
+    'community',
+    'message',
+    'post',
+    'comment',
+    'live',
+    'live_comment',
+  ]),
   targetId: ServerIdSchema,
   reason: z.enum(REPORT_REASONS),
   details: z.string().trim().max(1000).default(''),
@@ -529,6 +538,8 @@ export const REPORT_TARGETS = [
   'message',
   'post',
   'comment',
+  'live',
+  'live_comment',
 ] as const;
 export type ReportTarget = (typeof REPORT_TARGETS)[number];
 export const REPORT_STATUSES = ['open', 'actioned', 'dismissed'] as const;

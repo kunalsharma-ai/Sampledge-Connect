@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   colleagueKey,
+  type AppChatSide,
+  type ChatSide,
   type ChatMode,
   type Conversation,
   type SocialSideStatus,
@@ -10,9 +12,18 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { LocalConversation } from '../db/store';
+import { appChatOf, rememberSide, sideTabs, type AppChat } from '../lib/appChats';
+import { useConversations } from '../state/hooks';
+import { router } from 'expo-router';
+import { ChatDock } from './ChatDock';
 import { openInAccount } from '../lib/accountSwitch';
-import { useApp } from '../state/AppProvider';
-import { networkCall, refreshOtherAccount, useOtherAccount } from '../state/useOtherAccount';
+import { useApp, useWorkspace } from '../state/AppProvider';
+import {
+  networkCall,
+  refreshOtherAccount,
+  useOtherAccount,
+  workCall,
+} from '../state/useOtherAccount';
 import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
@@ -113,6 +124,55 @@ export function ChatModeToggle({ conv, selfId }: { conv: LocalConversation; self
     };
   }, [ask, id, sessions]);
 
+  // A separate chat in each Samp app you both use (docs/app-chats.md): the switch then has every side.
+  const { conversations } = useConversations();
+  const { engine } = useWorkspace();
+  const appPeer = mode === 'work' ? peer : workUserId;
+  const tabs = direct && appPeer ? sideTabs(workChats(), appPeer) : [];
+  function workChats(): AppChat[] {
+    if (mode === 'work') return conversations.map(appChatOf);
+    return other?.space === 'work'
+      ? other.conversations.map((v) => ({
+          ...v,
+          lastMessageAt: v.lastMessageAt ?? null,
+          unread: 0,
+        }))
+      : [];
+  }
+  const goSide = async (to: ChatSide): Promise<boolean> => {
+    if (to === 'social') return go('social');
+    setBusy(true);
+    setError(null);
+    try {
+      const app = to === 'sc' ? null : to;
+      let open = tabs.find((v) => v.id === to)?.conversationId ?? null;
+      if (!open) {
+        const body = { kind: 'dm' as const, memberIds: [appPeer!], app };
+        if (mode === 'work') open = await engine.createConversation(body);
+        else {
+          open = (await workCall<Conversation>(sessions, 'POST', '/v1/conversations', body))
+            .conversationId;
+          void refreshOtherAccount(sessions);
+        }
+      }
+      rememberSide(appPeer!, to as AppChatSide);
+      // Let the tab open before the chat changes under it.
+      await new Promise((r) => setTimeout(r, reduced ? 0 : 160));
+      if (mode === 'work') router.setParams({ id: open, focus: undefined });
+      else
+        await openInAccount(sessions, 'work', {
+          pathname: '/conversation/[id]',
+          params: { id: open },
+        });
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t switch. Try again when online.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const x = useSharedValue(mode === 'social' ? SEGMENT : 0);
   const [shown, setShown] = useState<ChatMode>(mode);
   const slide = (to: ChatMode) => {
@@ -121,21 +181,23 @@ export function ChatModeToggle({ conv, selfId }: { conv: LocalConversation; self
   };
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
 
-  const go = async (to: ChatMode) => {
-    if (busy || to === mode) return;
+  const go = async (to: ChatMode): Promise<boolean> => {
+    if (busy || to === mode) return false;
     setBusy(true);
     setError(null);
     slide(to);
     try {
       await new Promise((r) => setTimeout(r, reduced ? 0 : SLIDE_MS));
-      if (to === 'work')
-        return await openInAccount(
+      if (to === 'work') {
+        await openInAccount(
           sessions,
           'work',
           work
             ? { pathname: '/conversation/[id]', params: { id: work } }
             : { pathname: '/person/[id]', params: { id: workUserId! } },
         );
+        return true;
+      }
       let open = social;
       if (!open) {
         const made = await networkCall<Conversation>(sessions, 'POST', '/v1/network/social-side', {
@@ -148,15 +210,49 @@ export function ChatModeToggle({ conv, selfId }: { conv: LocalConversation; self
         pathname: '/conversation/[id]',
         params: { id: open },
       });
+      return true;
     } catch (e) {
       slide(mode);
       setError(e instanceof Error ? e.message : 'Couldn’t switch. Try again when online.');
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
   if (!direct && !group) return null;
+  if (tabs.length) {
+    const current: ChatSide = mode === 'social' ? 'social' : (conv.group?.app ?? 'sc');
+    return (
+      <View style={{ gap: 2 }}>
+        <ChatDock
+          tabs={canSwitch ? [...tabs, { id: 'social', conversationId: social, unread: 0 }] : tabs}
+          current={current}
+          busy={busy}
+          onGo={goSide}
+        />
+        {error ? (
+          <Text
+            variant="meta"
+            tone="danger"
+            accessibilityLiveRegion="polite"
+            style={{ textAlign: 'center' }}
+          >
+            {error}
+          </Text>
+        ) : mode === 'social' ? (
+          <Text
+            variant="meta"
+            tone="muted"
+            testID="chat-mode-private"
+            style={{ textAlign: 'center' }}
+          >
+            Your organization can’t see this side
+          </Text>
+        ) : null}
+      </View>
+    );
+  }
   if (!canSwitch) {
     // Someone outside your organization: a Social chat with no Work side.
     if (mode !== 'social' || sessions.isPersonal) return null;

@@ -22,6 +22,8 @@ export const NOTIFICATION_OPEN_TYPES = [
   'support',
   // Vault storage, backup and end-date notices (docs/vault.md).
   'vault',
+  // My Journey: the habit, goal, review or invitation in `messageId` (docs/my-journey.md).
+  'journey',
 ] as const;
 const OPEN_TYPES: ReadonlySet<string> = new Set(NOTIFICATION_OPEN_TYPES);
 
@@ -40,6 +42,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['crm', 'crmContactId'],
   ['note', 'knowledgeId'],
   ['voice', 'voiceId'],
+  ['live', 'liveId'],
   ['cal', 'calendarEventId'],
   ['day', 'calendarDate'],
   ['person', 'actorId'],
@@ -80,6 +83,7 @@ export function notificationLink(data: NotificationTarget): string {
   set('crm', 'crmContactId');
   set('note', 'knowledgeId');
   set('voice', 'voiceId');
+  set('live', 'liveId');
   set('cal', 'calendarEventId');
   set('day', 'calendarDate');
   // The person it is about, when there is nothing more specific to open.
@@ -111,7 +115,7 @@ export function notificationTargetFromQuery(q: URLSearchParams): NotificationTar
   else if (t.conversationId) t.type = 'message';
   else if (t.meetingId) t.type = 'meeting';
   else if (t.taskId || t.approvalId || t.knowledgeId || t.voiceId) t.type = 'work';
-  else if (t.actorId || t.postId || t.statusId) t.type = 'network';
+  else if (t.actorId || t.postId || t.statusId || t.liveId) t.type = 'network';
   const type = q.get('t');
   if (type && OPEN_TYPES.has(type)) t.type = type;
   return Object.keys(t).length ? t : null;
@@ -132,6 +136,7 @@ export function isNotificationLink(q: URLSearchParams): boolean {
     q.get('rec') ||
     q.get('note') ||
     q.get('voice') ||
+    q.get('live') ||
     q.get('cal') ||
     q.get('day') ||
     q.get('room')
@@ -152,6 +157,7 @@ export function notificationTargetOf(
         | 'crmContactId'
         | 'knowledgeId'
         | 'voiceId'
+        | 'liveId'
         | 'calendarEventId'
         | 'calendarDate'
         | 'callId'
@@ -187,6 +193,7 @@ export function notificationTargetOf(
     'crmContactId',
     'knowledgeId',
     'voiceId',
+    'liveId',
     'calendarEventId',
     'calendarDate',
     'callId',

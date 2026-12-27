@@ -39,6 +39,7 @@ when the app or browser tab is closed. This covers both accounts (work and perso
 | "Remind me"                                                                                          | reminders                          | `notifyReminder`                                                      |
 | My Calendar: event reminders, festivals and special days                                             | reminders                          | `CalendyService.sweep` (docs/my-calendy.md)                           |
 | My Calendar: invited to an event, an event changed or answered                                       | meetings                           | `CalendyService.notify`                                               |
+| VibeLive: live now, invitations, requests to join, moderator, mentions, plans, reminders, replays    | live                               | `LiveService` (docs/vibelive.md)                                      |
 | Your Voice: answers, status, new submissions (team), news about ideas                                | work                               | `VoiceService`, `VoiceIdeasService` (docs/your-voice.md)              |
 | Colleague online now (off by default)                                                                | online                             | team status                                                           |
 
@@ -56,8 +57,8 @@ The Notifications screen is called **Alert** on web and phone (same section and 
 Everything below is live on all of a person's devices, and marks made offline are sent later.
 
 - **Views:** Needs you, All, Unread, Read and Archived (`GET /v1/notifications?view=`).
-- **Topics:** mentions and replies, missed calls, meetings, groups, people, posts, work, games,
-  birthdays and system (`?topic=`). `packages/contracts/src/notification-groups.ts` maps every
+- **Topics:** messages, missed calls, connections, comments, likes, mentions and replies, groups,
+  meetings and events, reminders, achievements, posts and stories, work, games, birthdays and system (`?topic=`). `packages/contracts/src/notification-groups.ts` maps every
   category to a topic, so a new kind lands in one on its own.
 - **Similar ones fold** into one row with "2 more like this": same kind, same chat or post, same
   day, same read state (`groupNotifications`). Anything that asks for an action keeps its own row.

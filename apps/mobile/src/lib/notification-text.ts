@@ -91,6 +91,13 @@ const VERB: Record<NotificationKind, string> = {
   business_alert: '· from a Business workflow',
   security_sign_in: 'signed in on a new device',
   plan_expiry: '· your plan',
+  // My Journey (docs/my-journey.md): the preview says what it is about.
+  journey_habit: '· a habit of yours',
+  journey_goal: '· a date in My Journey',
+  journey_review: '· time to look back',
+  journey_streak: '· keep your streak',
+  journey_reward: '· something you achieved',
+  journey_social: 'in My Journey',
   // My Calendar (docs/my-calendy.md): the preview says what and when.
   calendar_event: 'announced an event',
   calendar_invite: 'invited you to an event',
@@ -110,6 +117,16 @@ const VERB: Record<NotificationKind, string> = {
   meeting_reminder: '· your meeting starts soon',
   meeting_response: 'answered your invitation',
   group_added: 'added you to a group',
+  // VibeLive (docs/vibelive.md)
+  live_started: 'is live now',
+  live_invite: 'invited you to a live broadcast',
+  live_guest_invite: 'invited you on screen in their broadcast',
+  live_guest_request: 'asks to join your broadcast',
+  live_moderator: 'made you a moderator on VibeLive',
+  live_mention: 'mentioned you in their broadcast',
+  live_event: 'planned a broadcast',
+  live_reminder: '· the broadcast starts soon',
+  live_replay: 'shared the replay of a broadcast',
 };
 
 export function notificationVerb(kind: NotificationKind, self = false): string {

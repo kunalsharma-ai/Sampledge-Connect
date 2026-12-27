@@ -21,6 +21,13 @@ export class BrainPerformanceController {
     return this.perf.me(ctx, Number(tz ?? 0));
   }
 
+  /** Gaming & Brain Performance Dashboard: all games plus the arena, own numbers only. */
+  @Get('overview')
+  @Header('Cache-Control', 'no-store')
+  overview(@Ctx() ctx: TenantContext) {
+    return this.perf.overview(ctx);
+  }
+
   /** Leaderboard opt-in (off by default). */
   @Put('prefs')
   prefs(@Ctx() ctx: TenantContext, @Body() body: unknown) {

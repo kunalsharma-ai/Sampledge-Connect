@@ -7,6 +7,7 @@
 import * as React from 'react';
 import {
   GAME_KINDS,
+  type ChessState,
   type GameKind,
   type GameView,
   type LudoState,
@@ -16,10 +17,15 @@ import {
 import { useToast } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { GameBoard } from '../workspace/games';
+import type { ChessTableProps } from './chess-table';
+import { ClassicTable } from './classic-table';
 import { SceneView } from './scene-view';
 
 /** Ludo Royal (docs/games-3d.md): its own chunk, downloaded when a Ludo game opens. */
 const LudoBoard = React.lazy(() => import('./ludo-board'));
+
+/** Chess: its own chunk too (docs/games-hub.md → Chess). */
+const ChessTable = React.lazy(() => import('./chess-table'));
 
 export const isClassic = (kind: string): kind is GameKind =>
   (GAME_KINDS as readonly string[]).includes(kind);
@@ -63,6 +69,7 @@ export function GameTable({
   scene,
   now,
   canvas,
+  chess,
 }: {
   kind: string;
   board: unknown;
@@ -81,7 +88,31 @@ export function GameTable({
   scene: Scene | null;
   now?: () => number;
   canvas?: React.ReactNode;
+  /** What a chess table adds: the clock, undo and hints, both sides on one device. */
+  chess?: Partial<Pick<ChessTableProps, 'running' | 'thinking' | 'hint' | 'tools' | 'both'>>;
 }) {
+  if (kind === 'chess')
+    return (
+      <React.Suspense
+        fallback={
+          <div className="grid h-72 w-full place-items-center text-text-muted">
+            Setting the board…
+          </div>
+        }
+      >
+        <ChessTable
+          view={board as ChessState}
+          names={names}
+          seat={seat}
+          myTurn={canPlay && toMove.includes(me)}
+          over={done}
+          onMove={onMove}
+          now={now}
+          running={!done}
+          {...chess}
+        />
+      </React.Suspense>
+    );
   if (kind === 'ludo')
     return (
       <React.Suspense
@@ -122,7 +153,7 @@ export function GameTable({
       startedAt: null,
       endedAt: null,
     };
-    return (
+    const flat = (
       <GameBoard
         g={g}
         me={me}
@@ -132,9 +163,26 @@ export function GameTable({
         directory={directory}
       />
     );
+    return (
+      <ClassicTable
+        kind={kind}
+        board={board}
+        version={version}
+        context={{ seat: seat ?? -1, canPlay, names, done }}
+        onMove={onMove}
+        flat={flat}
+      />
+    );
   }
   return scene ? (
-    <SceneView scene={scene} onAction={onMove} disabled={!canPlay} now={now} canvas={canvas} />
+    <SceneView
+      game={kind}
+      scene={scene}
+      onAction={onMove}
+      disabled={!canPlay}
+      now={now}
+      canvas={canvas}
+    />
   ) : null;
 }
 

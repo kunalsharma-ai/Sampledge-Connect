@@ -5,7 +5,7 @@ import type { DateOrder, NumberStyle, RegionChoice } from '@sampledge/contracts'
  * screen from one place. The apps format through `Intl` and `toLocale…String` with no locale,
  * meaning "the way this person reads it"; `installRegion` makes that include their choices.
  *
- * - Nothing changes until something is chosen: each call then goes straight to the platform.
+ * - Nothing changes until something is chosen: each call then gives what the platform gives.
  * - A call that names a locale itself (machine formats, files, 'en-CA' dates) is never touched,
  *   apart from the app's own formatters, which name the active language and say so (`personal`).
  */
@@ -212,8 +212,15 @@ export function installRegion(): void {
       locales?: Locales,
       options?: Intl.DateTimeFormatOptions,
     ) {
-      if (!(region.clock || region.dateOrder) || !isPersonal(locales) || isNaN(this.getTime()))
-        return plain.call(this, locales, options);
+      if (!isPersonal(locales) || isNaN(this.getTime())) return plain.call(this, locales, options);
+      // Nothing chosen: the platform's own words, from one formatter kept per kind. Asking the
+      // platform afresh builds a new one for every time shown, which made long chats slow. The
+      // offset is in the key, so travelling to another time zone starts a new one.
+      if (!(region.clock || region.dateOrder))
+        return made(
+          `p|${name}|${new Date().getTimezoneOffset()}|${JSON.stringify(options)}`,
+          () => new DTF(undefined, filled[name](options)),
+        ).format(this as never);
       const f = made(`${name}|${String(locales)}|${JSON.stringify(options)}`, () => {
         return new RegionDateTimeFormat(locales, filled[name](options));
       });

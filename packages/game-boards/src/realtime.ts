@@ -12,7 +12,11 @@ import {
   type BoardOptions,
   type BoardView,
   type Ctx,
+  type Mood,
 } from './kit.js';
+import { aimer, type Aim, type AimRules } from './aim.js';
+import { getLook } from './look.js';
+import type { Scene3d, SceneId } from './three/index.js';
 
 export interface Frame<S> {
   c: Ctx;
@@ -25,20 +29,40 @@ export interface Frame<S> {
   /** Fractional step, for things that move by the clock. */
   tick: number;
   sparks: Sparks;
+  /** Your aim, while it is your shot. */
+  aim: Aim | null;
 }
 export interface Painter<S extends GameRun> {
   label: string;
   draw(f: Frame<S>): void;
+  /** The score line and banners, drawn over the 2D and the 3D picture alike. */
+  hud?(f: Frame<S>): void;
+  /** Its 3D scene (packages/game-boards/src/three), when it has one. */
+  scene?: SceneId;
+  mood?: Mood;
+  /** Sends where the finger or held mouse is instead of holding keys towards it. */
+  point?(at: { x: number; y: number }, s: S): object;
+  /** What to send when it lifts. */
+  lift?: object;
   /** Sparks and labels for something that just happened. */
   fx?(e: AdventureEvent, sparks: Sparks, s: S): void;
+  /** Labels in 3D instead of `fx`, when that puts things where they are in the 2D picture. */
+  say?(e: AdventureEvent, sparks: Sparks, s: S): void;
   /** Buttons under the picture: [label, name, key bit, place, main?]. */
   pad: [string, string, number, 'left' | 'right', boolean?][];
   keys: Record<string, number>;
   /** Touching the picture: key bits to hold for a finger at x, y (null = none). */
   touch?(at: { x: number; y: number }, s: S): number;
   /** One press = one move instead of held keys (Hop Home). */
-  tap?(bit: number): object;
+  tap?(bit: number, s: S): object | null;
+  /** A touch on the picture = one move. */
+  press?(at: { x: number; y: number }, s: S): object | null;
+  /** The same for thing number `i` of a 3D picture, and the thing the keyboard stands on. */
+  choose?(i: number): object | null;
+  focus?(): number | null;
   swipe?: boolean;
+  /** Games with a shot: pull back and let go (aim.ts). */
+  aim?: AimRules<S>;
 }
 
 /** Runs one of the real-time games: the clock, input, sounds and effects are the same for all. */
@@ -57,11 +81,17 @@ export function realtimeBoard<S extends GameRun>(
   const held = new Map<string, number>();
   let finger = 0;
   let sent = 0;
+  let at: { x: number; y: number } | null = null;
+  let pointed = '';
+  let pointedAt = 0;
   const heard = new Set<string>();
+  const shots = paint.aim ? aimer(paint.aim, { act: (a) => o.act(a), locked: () => o.locked(), state: () => live }) : null; // prettier-ignore
   const mask = () => [...held.values()].reduce((a, b) => a | b, finger);
   const press = (from: string, bit: number, down: boolean) => {
     if (paint.tap) {
-      if (down && !o.locked()) o.act(paint.tap(bit));
+      if (!down || o.locked() || !live || live.over) return;
+      const a = paint.tap(bit, live);
+      if (a) o.act(a);
       return;
     }
     if (down) held.set(from, bit);
@@ -75,30 +105,50 @@ export function realtimeBoard<S extends GameRun>(
     }
     const t = o.now();
     if (!o.locked() && !live.over) {
-      if (!paint.tap && mask() !== sent) {
+      if (!paint.tap && !shots && mask() !== sent) {
         sent = mask();
         o.act({ keys: sent });
+      }
+      // Worked out every frame: the hero moves under a finger that stays still.
+      if (at && paint.touch) finger = paint.touch(at, live);
+      if (paint.point && time - pointedAt > 45) {
+        const go = at ? paint.point(at, live) : pointed ? paint.lift! : null;
+        const key = at && go ? JSON.stringify(go) : '';
+        if (go && key !== pointed) {
+          pointed = key;
+          pointedAt = time;
+          o.act(go);
+        }
       }
       if (Math.floor(t / STEP_MS) > live.tick) {
         prev = live;
         live = rules.apply(live, { tick: true, t: Math.max(t, live.lastT) }) as S;
       }
     }
+    shots?.step(dt);
+    sound.music(getLook().music && !o.locked() && !live.over, paint.mood);
     for (const e of live.ev) {
       const key = `${e.at}.${e.k}.${e.x}.${e.y}`;
       if (heard.has(key)) continue;
       heard.add(key);
       sound.play(e.k);
-      paint.fx?.(e, sparks, live);
+      if (scene && paint.say) paint.say(e, sparks, live);
+      else paint.fx?.(e, sparks, live);
     }
     if (live.over && !over && !o.locked()) {
       over = true;
       o.ended();
     }
-    const at = live.over ? live.tick : Math.min(live.tick, t / STEP_MS - 1);
+    const upTo = live.over ? live.tick : Math.min(live.tick, t / STEP_MS - 1);
     const span = live.tick - prev.tick;
-    const k = span > 0 ? Math.max(0, Math.min(1, (at - prev.tick) / span)) : 1;
-    paint.draw({ c, s: live, p: prev, k, dt, time, tick: Math.max(0, at), sparks });
+    const k = span > 0 ? Math.max(0, Math.min(1, (upTo - prev.tick) / span)) : 1;
+    const f = { c, s: live, p: prev, k, dt, time, tick: Math.max(0, upTo), sparks, aim: shots?.aim() ?? null }; // prettier-ignore
+    if (scene) {
+      scene.update({ ...f, dt: dt / 1000, cursor: paint.focus?.() ?? null });
+      c.clearRect(0, 0, W, H);
+      sparks.draw(c, dt);
+    } else paint.draw(f);
+    paint.hud?.(f);
     if (live.over) {
       c.fillStyle = 'rgba(15,23,42,.45)';
       c.fillRect(0, 0, W, H);
@@ -107,6 +157,46 @@ export function realtimeBoard<S extends GameRun>(
     }
   });
   el.append(stage.el);
+  let gone = false;
+  let scene: Scene3d<S> | null = null;
+  const flat = () => {
+    scene?.dispose();
+    scene = null;
+    box?.remove();
+    box = null;
+    if (!gone) stage.start();
+  };
+  let box: HTMLDivElement | null = null;
+  const want3d = !!paint.scene && !!o.load3d && getLook().view === '3d';
+  if (want3d) {
+    box = document.createElement('div');
+    box.className = 'gb-3d';
+    const wait = document.createElement('div');
+    wait.className = 'gb-load';
+    wait.textContent = 'Loading the 3D scene…';
+    stage.el.prepend(box);
+    stage.el.append(wait);
+    o.load3d!()
+      .then(async (m) => {
+        // The world is built from the position, so wait for the first one.
+        while (!live && !gone) await new Promise((r) => setTimeout(r, 30));
+        if (gone) return;
+        scene = m.openScene<S>(paint.scene!, box!, live!, {
+          look: getLook(),
+          frame: () => stage.frame(performance.now()),
+          onLost: () => {
+            flat();
+          },
+        });
+        stage.fit();
+        box!.classList.add('on');
+      })
+      .catch(() => {
+        if (gone) return;
+        flat();
+      })
+      .finally(() => wait.remove());
+  }
   stage.el.append(sound.button());
   if (paint.pad.length) {
     const pad = document.createElement('div');
@@ -117,14 +207,43 @@ export function realtimeBoard<S extends GameRun>(
     pad.append(sides.left, sides.right);
     el.append(pad);
   }
-  if (paint.touch) {
+  if (shots) el.append(shots.pad);
+  if (paint.touch || paint.point || shots) {
     const move = (e: PointerEvent) => {
-      if (live && e.buttons) finger = paint.touch!(stage.at(e), live);
+      if (!e.buttons) return;
+      at = stage.at(e);
+      if (e.type === 'pointerdown') shots?.down(at);
+      else shots?.move(at);
     };
-    stage.el.addEventListener('pointerdown', move);
+    stage.el.addEventListener('pointerdown', (e) => {
+      if (e.target instanceof HTMLButtonElement) return;
+      e.preventDefault();
+      try {
+        // Keeps following when the finger slides off the picture.
+        stage.el.setPointerCapture(e.pointerId);
+      } catch {
+        // the pointer is already gone
+      }
+      move(e);
+    });
     stage.el.addEventListener('pointermove', move);
-    for (const t of ['pointerup', 'pointercancel', 'pointerleave'] as const)
-      stage.el.addEventListener(t, () => (finger = 0));
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+      stage.el.addEventListener(t, () => {
+        shots?.up(t === 'pointercancel');
+        at = null;
+        finger = 0;
+      });
+  }
+  if (paint.press) {
+    // The whole picture is there to be touched: its buttons move up beside the score.
+    el.classList.add('gb-top');
+    stage.el.addEventListener('pointerdown', (e) => {
+      if (e.target instanceof HTMLButtonElement || o.locked() || !live || live.over) return;
+      const p = stage.at(e);
+      const i = scene?.pick?.(p.x / W, p.y / H);
+      const a = i === undefined ? paint.press!(p, live) : i === null ? null : paint.choose!(i);
+      if (a) o.act(a);
+    });
   }
   if (paint.swipe) {
     let from: { x: number; y: number } | null = null;
@@ -142,10 +261,12 @@ export function realtimeBoard<S extends GameRun>(
   // Keys can't stay stuck down when the window loses focus.
   const blur = () => {
     held.clear();
+    shots?.clear();
+    at = null;
     finger = 0;
   };
   window.addEventListener('blur', blur);
-  stage.start();
+  if (!want3d) stage.start();
   return {
     set(s) {
       if (!live) {
@@ -156,16 +277,23 @@ export function realtimeBoard<S extends GameRun>(
         for (const e of s.ev) heard.add(`${e.at}.${e.k}.${e.x}.${e.y}`);
         prev = s;
       } else if (live.tick < s.tick) prev = live;
+      // The picture may already be a few steps past the checked copy: catch it up, so nothing
+      // on screen ever jumps back.
+      else if (live.tick > s.tick && !s.over)
+        s = rules.apply(s, { tick: true, t: Math.max(s.lastT, live.tick * STEP_MS) }) as S;
       live = s;
     },
     key(key, down) {
+      if (shots) return shots.key(key, down);
       const bit = paint.keys[key.length === 1 ? key.toLowerCase() : key];
       if (bit === undefined) return false;
       press(`key-${key.toLowerCase()}`, bit, down);
       return true;
     },
     dispose() {
+      gone = true;
       window.removeEventListener('blur', blur);
+      scene?.dispose();
       stage.stop();
       sound.close();
       el.remove();

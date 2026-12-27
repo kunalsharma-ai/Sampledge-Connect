@@ -5,7 +5,15 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Text } from '../Text';
+import { useDeep } from '../../lib/gameLook';
+import { SceneTable } from './CanvasBoard';
+import type { SceneParts } from './canvasBoardTypes';
+import { LookSwitch } from './LookSwitch';
+import { SceneMarkView } from './SceneMarkView';
 import { playTune } from '../../lib/tune';
+
+/** What the 3D table takes over until it says otherwise. */
+const ALL: SceneParts = { prompt: false, hero: true, grids: true, buttons: true };
 
 /**
  * Draws any Games hub scene on the phone (docs/games-hub.md): the same pure scene the web
@@ -17,8 +25,17 @@ export function SceneView({
   disabled,
   now,
   canvas,
+  game,
+  flat,
+  deep: always,
 }: {
   scene: Scene;
+  /** Game id: gives the scene its 3D table and the 3D or 2D switch. */
+  game?: string;
+  /** The game's own flat board, for games that don't use the scene in 2D. */
+  flat?: React.ReactNode;
+  /** 3D whatever the setting (a chat card opened in 3D). */
+  deep?: boolean;
   onAction: (a: unknown) => void;
   disabled?: boolean;
   now?: () => number;
@@ -29,6 +46,11 @@ export function SceneView({
   const act = (a: unknown) => {
     if (!disabled && a !== undefined) onAction(a);
   };
+  const look = useDeep();
+  const [flatOnly, setFlatOnly] = useState(false);
+  const [parts, setParts] = useState(ALL);
+  const deep = !!game && (always ?? look.deep) && !flatOnly && !scene.canvas;
+  const hides = (part: keyof SceneParts) => deep && parts[part];
   const tone =
     scene.statusTone === 'good'
       ? c.success
@@ -37,6 +59,7 @@ export function SceneView({
         : scene.statusTone === 'warn'
           ? c.warning
           : c.accent;
+  if (flat && !deep) return <>{flat}</>;
   return (
     <View style={styles.wrap} testID="game-scene">
       {scene.sound ? <SceneTune sound={scene.sound} /> : null}
@@ -69,7 +92,8 @@ export function SceneView({
           ))}
         </View>
       ) : null}
-      {scene.prompt ? (
+      {game && !scene.canvas && !flatOnly && always === undefined ? <LookSwitch /> : null}
+      {scene.prompt && !hides('prompt') ? (
         <View style={{ alignItems: 'center', gap: 2 }}>
           {scene.promptLabel ? (
             <Text variant="overline" tone="accent">
@@ -98,7 +122,18 @@ export function SceneView({
           ))}
         </View>
       ) : null}
-      {scene.hero ? (
+      {scene.mark ? <SceneMarkView mark={scene.mark} /> : null}
+      {deep ? (
+        <SceneTable
+          game={game!}
+          scene={scene}
+          disabled={!!disabled}
+          onAction={act}
+          onShows={setParts}
+          onFailed={() => setFlatOnly(true)}
+        />
+      ) : null}
+      {scene.hero && !hides('hero') ? (
         <Pressable
           disabled={disabled || scene.hero.action === undefined}
           onPressIn={() => act(scene.hero?.action)}
@@ -116,18 +151,61 @@ export function SceneView({
         </Pressable>
       ) : null}
       {canvas && scene.canvas ? canvas : null}
-      {scene.gridsSideBySide && scene.grids?.length === 2 ? (
+      {hides('grids') ? null : scene.gridsSideBySide && scene.grids?.length === 2 ? (
         <View style={{ flexDirection: 'row', gap: 8, alignSelf: 'center' }}>
           {scene.grids.map((g, i) => (
             <Grid key={i} grid={g} onAction={act} disabled={disabled} count={2} half />
           ))}
         </View>
       ) : (
-        scene.grids?.map((g, i) => (
-          <Grid key={i} grid={g} onAction={act} disabled={disabled} count={scene.grids!.length} />
-        ))
+        scene.grids?.map((g, i) =>
+          g.choice ? null : (
+            <Grid
+              key={i}
+              grid={g}
+              onAction={act}
+              disabled={disabled}
+              count={scene.grids!.length}
+              max={scene.grids!.some((x) => x.choice) ? 170 : undefined}
+            />
+          ),
+        )
       )}
-      {scene.buttons?.length ? (
+      {!hides('grids') && scene.grids?.some((g) => g.choice) ? (
+        <View style={styles.choices}>
+          {scene.grids.map((g, i) => {
+            if (!g.choice) return null;
+            const { action, tone } = g.choice;
+            const open = action !== undefined && !disabled;
+            const col = tone === 'good' ? c.success : tone === 'bad' ? c.danger : c.border;
+            return (
+              <Pressable
+                key={i}
+                accessibilityRole="button"
+                accessibilityLabel={`Answer ${g.label ?? ''}`}
+                accessibilityState={{ disabled: !open }}
+                disabled={!open}
+                onPress={() => act(action)}
+                testID="choice-board"
+                style={[
+                  styles.choice,
+                  { borderColor: col, backgroundColor: tone ? alpha(col, 0.15) : c.surface },
+                  !open && !tone && { opacity: 0.6 },
+                ]}
+              >
+                <View
+                  pointerEvents="none"
+                  importantForAccessibility="no-hide-descendants"
+                  accessibilityElementsHidden
+                >
+                  <Grid grid={g} onAction={act} disabled count={1} max={130} />
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {scene.buttons?.length && !hides('buttons') ? (
         <Buttons
           buttons={scene.buttons}
           layout={scene.buttonLayout}
@@ -197,6 +275,7 @@ function Grid({
   disabled,
   count,
   half,
+  max = 520,
 }: {
   grid: SceneGrid;
   onAction: (a: unknown) => void;
@@ -204,19 +283,21 @@ function Grid({
   count: number;
   /** One of two boards shown side by side. */
   half?: boolean;
+  /** Widest the board may get. */
+  max?: number;
 }) {
   const { width, height } = useWindowDimensions();
   const { theme } = useTheme();
   const gap = grid.gap ?? 4;
   const avail = half
     ? Math.min((width - space.lg * 2 - 16) / 2, 260)
-    : Math.min(width - space.lg * 2 - 8, 520);
+    : Math.min(width - space.lg * 2 - 8, max);
   const byHeight =
     grid.rows > 10
       ? Math.floor((height * (count > 1 ? 0.3 : 0.55) - gap * (grid.rows + 1)) / grid.rows)
       : 60;
   const cell = Math.max(
-    12,
+    grid.rows === 1 ? 6 : 12,
     Math.min(60, byHeight, Math.floor((avail - gap * (grid.cols + 1)) / grid.cols)),
   );
   const r = gap <= 2 ? 2 : cell < 26 ? 4 : 8;
@@ -510,6 +591,8 @@ function InputBox({
 }
 
 const styles = StyleSheet.create({
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
+  choice: { borderWidth: 2, borderRadius: 16, padding: 10, alignItems: 'center' },
   wheel: { width: 220, height: 220, borderRadius: 110, alignSelf: 'center' },
   wheelKey: {
     position: 'absolute',

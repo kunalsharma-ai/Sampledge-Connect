@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { MongoBulkWriteError, MongoServerError } from 'mongodb';
 import {
+  partnerAppName,
+  hiddenInApp,
   stripFormatting,
   ArchiveNotificationsRequestSchema,
   ListNotificationsQuerySchema,
@@ -39,6 +41,7 @@ import {
   shapePreview,
   reactionLabel,
 } from '@sampledge/contracts';
+import { AppLinksService } from '../conversations/app-links.service.js';
 import type { Redis } from 'ioredis';
 import { REDIS } from '../redis/redis.module.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -58,6 +61,10 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 
+/** "Manish Arora · SampForce": a chat that belongs to a Samp app says so (docs/app-chats.md). */
+const inApp = (name: string, c: Pick<ConversationDoc, 'app'>) =>
+  c.app ? `${name} · ${partnerAppName(c.app)}` : name;
+
 export const toNotification = (n: NotificationDoc): Notification => ({
   notificationId: n._id,
   kind: n.kind,
@@ -74,6 +81,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.crmContactId ? { crmContactId: n.crmContactId } : {}),
   ...(n.knowledgeId ? { knowledgeId: n.knowledgeId } : {}),
   ...(n.voiceId ? { voiceId: n.voiceId } : {}),
+  ...(n.liveId ? { liveId: n.liveId } : {}),
   ...(n.calendarEventId ? { calendarEventId: n.calendarEventId } : {}),
   ...(n.calendarDate ? { calendarDate: n.calendarDate } : {}),
   ...(n.callId ? { callId: n.callId } : {}),
@@ -160,6 +168,7 @@ export class NotificationsService {
     private readonly network: NetworkTenant,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly entitlements: EntitlementsService,
+    private readonly appLinks: AppLinksService,
   ) {}
 
   /**
@@ -332,7 +341,7 @@ export class NotificationsService {
     const senderName = sender?.displayName ?? 'Someone';
     const title =
       conversation.kind === 'dm'
-        ? senderName
+        ? inApp(senderName, conversation)
         : `${senderName} in ${conversation.kind === 'group' ? (conversation.name ?? 'a group') : `#${conversation.name ?? 'channel'}`}`;
     const byUser = new Map(created.map((n) => [n.userId, n]));
     const unread = new Map<string, number>();
@@ -1621,6 +1630,8 @@ export class NotificationsService {
       callId?: string;
       meetingId?: string;
       voiceId?: string;
+      liveId?: string;
+      actorAvatarUrl?: string | null;
       preview: string;
       push: { title: string; body: string; data: Record<string, unknown> };
     },
@@ -1644,6 +1655,8 @@ export class NotificationsService {
             ...(e.callId ? { callId: e.callId } : {}),
             ...(e.meetingId ? { meetingId: e.meetingId } : {}),
             ...(e.voiceId ? { voiceId: e.voiceId } : {}),
+            ...(e.liveId ? { liveId: e.liveId } : {}),
+            ...(e.actorAvatarUrl ? { actorAvatarUrl: e.actorAvatarUrl } : {}),
             preview: e.preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
             createdAt: now,
             readAt: null,
@@ -1902,7 +1915,7 @@ export class NotificationsService {
       ),
       t.conversations.findOne(
         { _id: message.conversationId },
-        { projection: { kind: 1, name: 1 } },
+        { projection: { kind: 1, name: 1, app: 1 } },
       ),
       t.users.findOne({ _id: reactorId }, { projection: { displayName: 1 } }),
     ]);
@@ -1910,7 +1923,7 @@ export class NotificationsService {
     const who = reactor?.displayName ?? 'Someone';
     const where =
       conversation.kind === 'dm'
-        ? ''
+        ? inApp('', conversation)
         : ` in ${conversation.kind === 'group' ? (conversation.name ?? 'a group') : `#${conversation.name ?? 'channel'}`}`;
     const preview = previewOf(message);
     // Avatar reactions read as their emoji and name: "Reacted 👍 Thumbs up to your message".
@@ -1947,7 +1960,26 @@ export class NotificationsService {
         { projection: { conversationId: 1 } },
       )
       .toArray();
-    return new Set(rows.map((r) => r.conversationId));
+    const mine = rows.map((r) => r.conversationId);
+    const via = ctx.viaApp;
+    if (!via || !mine.length) return new Set(mine);
+    // Inside a Samp app, another app's chats notify nobody (docs/app-chats.md).
+    const dms = await this.db
+      .for(ctx.tenantId)
+      .conversations.find(
+        { _id: { $in: mine }, kind: 'dm' },
+        { projection: { app: 1, dmKey: 1, kind: 1 } },
+      )
+      .toArray();
+    const hidden = new Set<string>();
+    for (const c of dms) {
+      const sharedApps = await this.appLinks.shared(
+        ctx.tenantId,
+        (c.dmKey ?? '').split(':').slice(0, 2),
+      );
+      if (hiddenInApp(via, { kind: 'dm', app: c.app, sharedApps })) hidden.add(c._id);
+    }
+    return new Set(mine.filter((id) => !hidden.has(id)));
   }
 
   private async unreadCount(ctx: TenantContext): Promise<number> {
@@ -2094,6 +2126,9 @@ const TEST_TEXT: Record<NotificationCategory, string> = {
   online: 'a colleague or friend is online now',
   followers: 'someone started following you',
   stories: 'a new story from someone you follow',
+  live: 'someone you follow is live',
+  live_stage: 'you are invited to a broadcast',
+  live_events: 'a planned broadcast',
   streaks: 'your 7-day streak is waiting for today’s activity',
   achievements: 'you unlocked a new badge',
   communities: 'a new event in your community',
@@ -2121,6 +2156,9 @@ const TEST_TITLE: Record<NotificationCategory, string> = {
   online: 'Online now',
   followers: 'New follower',
   stories: 'New story',
+  live: 'Live now',
+  live_stage: 'VibeLive invitation',
+  live_events: 'Upcoming broadcast',
   streaks: 'Keep your streak',
   achievements: 'Achievement unlocked',
   communities: 'Community event',

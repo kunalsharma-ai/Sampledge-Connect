@@ -65,7 +65,7 @@ export interface ComposerHandle {
   addShared(file: DraggedFile): void;
 }
 import { RecordClipDialog } from './recordings';
-import { useTypingSignal } from '@/lib/typing';
+import { useActivitySignal, useTypingSignal } from '@/lib/typing';
 import { CodeDisplayMenu, CodeLanguagePicker } from './code-snippet';
 import { useChatDisplay } from '@/lib/chat-display';
 import { TemporaryPicker, TemporaryPill } from './temporary';
@@ -75,7 +75,7 @@ import { ShortcutKeys } from '../shortcuts/keys';
 import { CHAT_GUTTER, avatarUrl } from './helpers';
 import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 import { useFeatures } from '@/lib/features';
-import { featureShown } from '@sampledge/contracts';
+import { featureShown, type TypingActivity } from '@sampledge/contracts';
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'voice', icon: Mic, label: 'Record a voice message' },
@@ -131,7 +131,10 @@ export function Composer({
   dropZone = 'self',
   draftKey,
   gifs,
+  sendMark,
 }: {
+  /** On the Send button, in place of its arrow: the app this chat goes to (docs/app-chats.md). */
+  sendMark?: React.ReactNode;
   placeholder: string;
   disabled?: boolean;
   disabledReason?: string;
@@ -149,7 +152,7 @@ export function Composer({
   gifs?: { config: GifConfig | null; onSend: (item: GifItem, caption: string) => void };
   /** Offers temporary messages (view once, limited, timed, expiring; docs/temporary-messages.md). */
   temporary?: boolean;
-  onTyping: (typing: boolean) => void;
+  onTyping: (typing: boolean, activity?: TypingActivity) => void;
   members?: MentionCandidate[];
   /** @mentions (the @ button and the member list). Off in one-to-one chats. */
   mentions?: boolean;
@@ -390,6 +393,7 @@ export function Composer({
   React.useImperativeHandle(handleRef, () => ({ addFiles, addShared }), [addFiles, addShared]);
 
   const [recordKind, setRecordKind] = React.useState<ClipKind | null>(null);
+  const [recordingNow, setRecordingNow] = React.useState(false);
   const [sendWhenReady, setSendWhenReady] = React.useState(false);
   const addRecording = (clip: RecordedClip, sendNow: boolean) => {
     if (drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE) return;
@@ -496,6 +500,11 @@ export function Composer({
     });
   }, [prefill]);
   const { ping: pingTyping, stop: stopTyping } = useTypingSignal(onTyping, conversationId);
+  useActivitySignal(
+    recordingNow ? 'recording' : drafts.some((d) => d.state === 'uploading') ? 'uploading' : null,
+    onTyping,
+    conversationId,
+  );
   // Code snippet mode: the box takes code (Enter adds a line, Ctrl+Enter sends) and the
   // message goes out as a ``` snippet in the chosen or detected language.
   const display = useChatDisplay();
@@ -790,6 +799,7 @@ export function Composer({
           ) : null}
         </AnimatePresence>
         <div
+          data-composer-box
           onDragOver={(e) => {
             if (dropZone !== 'self' || offline || !e.dataTransfer.types.includes('Files')) return;
             e.preventDefault();
@@ -849,6 +859,7 @@ export function Composer({
               open
               onOpenChange={(o) => !o && setRecordKind(null)}
               onDone={addRecording}
+              onRecording={setRecordingNow}
             />
           ) : null}
           <input
@@ -1246,10 +1257,11 @@ export function Composer({
                 type="button"
                 onClick={() => void submit()}
                 disabled={!canSend}
+                data-composer-send
                 aria-label={offline ? 'Queue message' : 'Send message'}
                 className="flex h-9 items-center gap-2 rounded-md bg-accent px-3.5 text-label text-accent-fg shadow-sm transition-[transform,opacity,background-color] duration-[var(--sc-duration-fast)] hover:-translate-y-px hover:bg-accent-hover disabled:translate-y-0 disabled:opacity-40"
               >
-                <SendHorizontal className="size-4" />
+                {sendMark ?? <SendHorizontal className="size-4" />}
                 <span className="hidden sm:inline">{offline ? 'Queue' : 'Send'}</span>
               </button>
             </div>

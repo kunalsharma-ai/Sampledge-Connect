@@ -12,8 +12,13 @@ import {
   type OnlineAlertEvent,
   type SupportChangedEvent,
   type VoiceChangedEvent,
+  type LiveChange,
+  type LiveReaction,
+  type LiveView,
   type RoomView,
   type Stroke,
+  type TypingActivity,
+  type TypingEvent,
 } from '@sampledge/contracts';
 import type { GifPrefs } from '@sampledge/contracts';
 import type {
@@ -29,6 +34,7 @@ import type {
   ComplianceChangedEvent,
   NetworkChangedEvent,
   CalendyChangedEvent,
+  JourneyChangedEvent,
   CelebrationChangedEvent,
   ContactsChangedEvent,
   Ack,
@@ -65,7 +71,7 @@ export type SocketState = 'disconnected' | 'connecting' | 'connected';
 
 type RealtimeEvents = {
   state: SocketState;
-  typing: { conversationId: string; userId: string; typing: boolean };
+  typing: TypingEvent;
   /** Someone's presence as you may see it (docs/presence.md). */
   presence: PresenceView;
   /** You changed your presence privacy or Away delay on another device. */
@@ -150,6 +156,10 @@ type RealtimeEvents = {
   celebration: CelebrationChangedEvent;
   /** My Calendar events or settings, or the occasion theme rules (docs/my-calendy.md). */
   calendy: CalendyChangedEvent;
+  /** The console changed the Learning Hub (docs/learning-hub.md). */
+  learning: undefined;
+  /** My Journey: yours, or something shared with you (docs/my-journey.md). */
+  journey: JourneyChangedEvent;
   /** Your Contacts changed on one of your devices (favourites, your number). */
   contacts: ContactsChangedEvent;
   /** Platform operators: the SampConnect Network report queue or suspensions changed. */
@@ -167,8 +177,12 @@ type RealtimeEvents = {
   inbox: InboxChangedEvent;
   /** A Your Voice submission you sent or handle changed. */
   support: SupportChangedEvent;
+  /** The Samp apps' names, logos or colours changed (docs/app-chats.md). */
+  sampApps: undefined;
   /** Your Voice: an idea or its settings changed. */
   voice: VoiceChangedEvent;
+  /** VibeLive (docs/vibelive.md): the broadcast open on this phone, or who is live. */
+  live: LiveChange;
   /** Games hub (docs/games-hub.md): a room you're in, sketch strokes, your games or the rules. */
   gameRoom: RoomView;
   gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
@@ -196,6 +210,8 @@ export class RealtimeClient {
     private readonly url: string,
     private readonly store: LocalStore,
     private readonly getToken: () => Promise<string | undefined>,
+    /** Any news from the server, before it is handled. */
+    private readonly onNews: () => void = () => undefined,
   ) {}
 
   get state(): SocketState {
@@ -245,6 +261,7 @@ export class RealtimeClient {
       this.startRenewing();
       this.events.emit('needsSync', undefined);
     };
+    socket.onAny(() => this.onNews());
     socket.on('connect', () => {
       if (readyTimer) clearTimeout(readyTimer);
       readyTimer = setTimeout(ready, SOCKET_READY_TIMEOUT_MS);
@@ -339,7 +356,9 @@ export class RealtimeClient {
     socket.on('transcript:changed', (e) => this.events.emit('transcript', e));
     socket.on('network:changed', (e) => this.events.emit('network', e));
     socket.on('celebration:changed', (e) => this.events.emit('celebration', e));
+    socket.on('learning:changed', () => this.events.emit('learning', undefined));
     socket.on('calendy:changed', (e) => this.events.emit('calendy', e));
+    socket.on('journey:changed', (e) => this.events.emit('journey', e));
     socket.on('contacts:changed', (e) => this.events.emit('contacts', e));
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
@@ -359,7 +378,17 @@ export class RealtimeClient {
     socket.on('compliance:changed', (e) => this.events.emit('compliance', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));
+    socket.on('samp-apps:changed', () => this.events.emit('sampApps', undefined));
     socket.on('voice:changed', (e) => this.events.emit('voice', e));
+    const live = (e: LiveChange) => this.events.emit('live', e);
+    socket.on('live:feed', (e) => live({ what: 'feed', ...e }));
+    socket.on('live:status', (status) => live({ what: 'status', liveId: status.liveId, status }));
+    socket.on('live:viewers', (e) => live({ what: 'viewers', ...e }));
+    socket.on('live:comments', (e) => live({ what: 'comments', ...e }));
+    socket.on('live:comment_removed', (e) => live({ what: 'removed', ...e }));
+    socket.on('live:reactions', (e) => live({ what: 'reactions', ...e }));
+    socket.on('live:lists', (e) => live({ what: 'lists', ...e }));
+    socket.on('live:you', (you) => live({ what: 'you', liveId: you.liveId, you }));
     socket.on('session:expired', () => {
       this.stopRetry();
       this.expired = socket;
@@ -459,12 +488,24 @@ export class RealtimeClient {
     if (this.socket?.connected) this.socket.emit('presence:activity', { state });
   }
 
-  setTyping(conversationId: string, typing: boolean): void {
-    if (this.socket?.connected) this.socket.emit('typing:set', { conversationId, typing });
+  setTyping(conversationId: string, typing: boolean, activity?: TypingActivity): void {
+    if (this.socket?.connected)
+      this.socket.emit('typing:set', { conversationId, typing, activity });
+  }
+
+  /** VibeLive: this phone has a broadcast open. */
+  async enterLive(liveId: string): Promise<LiveView> {
+    return unwrap(await this.emitWithAck('live:enter', { liveId }));
+  }
+  leaveLive(liveId: string): void {
+    this.socket?.emit('live:leave', { liveId });
+  }
+  reactLive(liveId: string, kind: LiveReaction, n: number): void {
+    if (this.socket?.connected) this.socket.emit('live:react', { liveId, kind, n });
   }
 
   private async emitWithAck<T>(
-    event: 'message:send' | 'receipt:ack' | 'reaction:set' | 'session:renew',
+    event: 'message:send' | 'receipt:ack' | 'reaction:set' | 'session:renew' | 'live:enter',
     payload: unknown,
   ): Promise<Ack<T>> {
     const socket = this.socket;

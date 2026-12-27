@@ -22,11 +22,13 @@ export function useMyCard() {
     async (cachedOnly = false) => {
       try {
         const c = await engine.scanCard({ cachedOnly });
+        // An empty phone copy says nothing yet: the server's answer is still on its way.
+        if (!c && cachedOnly) return;
         setCard(c);
         setError(c ? null : 'Your card needs a connection the first time.');
+        setLoading(false);
       } catch (e) {
         setError(errText(e));
-      } finally {
         setLoading(false);
       }
     },

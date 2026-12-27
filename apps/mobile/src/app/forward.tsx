@@ -9,7 +9,7 @@ import { Text } from '../components/Text';
 import type { LocalConversation, LocalMessage } from '../db/store';
 import { forwardFrom, forwardSnapshot, forwardTargets } from '../lib/forward';
 import { useWorkspace } from '../state/AppProvider';
-import { conversationTitle, useConversations, usePeople } from '../state/hooks';
+import { chatLabel, useConversations, usePeople } from '../state/hooks';
 import { alpha, fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -44,12 +44,12 @@ export default function Forward() {
   }, [store, clientId]);
 
   const from = conversations.find((x) => x.conversationId === source?.conversationId);
-  const titleOf = (x: LocalConversation) => conversationTitle(x, nameOf, selfId);
+  const titleOf = (x: LocalConversation) => chatLabel(x, nameOf, selfId);
   const targets = useMemo(() => {
     if (!from) return [];
     const q = filter.trim().toLowerCase();
     return forwardTargets(from, conversations).filter(
-      (x) => !q || conversationTitle(x, nameOf, selfId).toLowerCase().includes(q),
+      (x) => !q || chatLabel(x, nameOf, selfId).toLowerCase().includes(q),
     );
   }, [from, conversations, filter, nameOf, selfId]);
   const full = picked.length >= MAX_FORWARD_TARGETS;

@@ -2,6 +2,7 @@ import { reportPlanBlock } from '../lib/planBlock';
 import { reportMaintenance } from '../lib/systemNotices';
 import {
   type CalendyFile,
+  type JourneyFile,
   type TemporaryView,
   type CallLogFilter,
   type LeaveVoicemailRequest,
@@ -314,7 +315,7 @@ export interface ApiTransport {
   network<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Any Client Inbox call (`/v1/inbox/...`, `/v1/connectors...`). */
   inbox<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
-  /** Tasks & Approvals hub (`/v1/tasks`, `/v1/approvals`, `/v1/boards`, `/v1/work/...`). */
+  /** Tasks & Approvals hub (`/v1/tasks`, `/v1/projects`, `/v1/approvals`, `/v1/boards`, `/v1/work/...`). */
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Your own sign-in security: two-step, history, other devices, rules (docs/sign-in.md). */
   mfa<T = unknown>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T>;
@@ -333,6 +334,11 @@ export interface ApiTransport {
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
   celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** My Journey (`/v1/journey...`, docs/my-journey.md). */
+  journey<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  journeyUpload(name: string, mimeType: string, localUri: string): Promise<JourneyFile>;
+  /** Where a file or report of My Journey is read, and the header that allows it. */
+  journeySource(path: string): Promise<{ url: string; headers: Record<string, string> }>;
   /** My Calendar and the occasion theme rules (`/v1/calendy...`, docs/my-calendy.md). */
   calendy<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   calendyUpload(name: string, mimeType: string, localUri: string): Promise<CalendyFile>;
@@ -341,6 +347,9 @@ export interface ApiTransport {
   knowledge<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Vault: your documents and received files (`/v1/vault...`, docs/vault.md). */
   vault<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  live<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  livePicture(path: string): Promise<{ uri: string; headers: Record<string, string> }>;
+  liveCover(liveId: string, uri: string): Promise<void>;
   /** Uploads a file on this phone into the Vault. */
   vaultUpload(req: VaultUploadRequest, localUri: string): Promise<Attachment>;
   /** Contacts (`/v1/contacts...`); photo links made absolute. */
@@ -831,10 +840,24 @@ export interface HttpTransportOptions {
 }
 
 /** fetch-based client for the SampConnect API (`/v1/...`). */
+const structuredCopy = <T>(v: T): T =>
+  v && typeof v === 'object' ? (JSON.parse(JSON.stringify(v)) as T) : v;
+
 export class HttpTransport implements ApiTransport {
   private readonly fetchImpl: typeof fetch;
   /** The API base: the server address plus /api. */
   private readonly base: string;
+
+  /** Reads on their way, by account and path. */
+  private readonly reading = new Map<string, Promise<unknown>>();
+
+  /**
+   * Something changed on the server: a read already on its way may carry the old answer, so the
+   * next one asks again instead of joining it.
+   */
+  forgetReads(): void {
+    this.reading.clear();
+  }
 
   constructor(private readonly opts: HttpTransportOptions) {
     this.base = apiBaseFor(opts.baseUrl);
@@ -877,7 +900,11 @@ export class HttpTransport implements ApiTransport {
   }
 
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/(tasks|approvals|boards|approval-templates|work|analytics)(\/|\?|$)/.test(path))
+    if (
+      !/^\/v1\/(tasks|projects|approvals|boards|approval-templates|work|analytics)(\/|\?|$)/.test(
+        path,
+      )
+    )
       throw new Error(`Not a work path: ${path}`);
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
@@ -954,6 +981,28 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
+  /** My Journey (`/v1/journey...`). */
+  journey<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/journey(?=[/?]|$)/.test(path)) throw new Error(`Not a My Journey path: ${path}`);
+    // Photos of the people you share with come as API paths; the phone needs them absolute.
+    return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  /** A picture or file for My Journey; it stays once the goal, board or day using it is saved. */
+  async journeyUpload(name: string, mimeType: string, localUri: string): Promise<JourneyFile> {
+    const body = await this.putRaw('/v1/journey/files', localUri, mimeType, 'POST', {
+      'x-file-name': encodeURIComponent(name),
+    });
+    return JSON.parse(body) as JourneyFile;
+  }
+
+  async journeySource(path: string): Promise<{ url: string; headers: Record<string, string> }> {
+    return {
+      url: apiUrl(this.base, `/v1/journey/${path}`),
+      headers: { authorization: `Bearer ${(await this.opts.getAccessToken()) ?? ''}` },
+    };
+  }
+
   /** My Calendar and the occasion theme rules (`/v1/calendy...`). */
   calendy<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!/^\/v1\/calendy(?=[/?]|$)/.test(path)) throw new Error(`Not a My Calendar path: ${path}`);
@@ -975,6 +1024,25 @@ export class HttpTransport implements ApiTransport {
       url: apiUrl(this.base, `/v1/calendy/files/${encodeURIComponent(fileId)}`),
       headers: { authorization: `Bearer ${(await this.opts.getAccessToken()) ?? ''}` },
     };
+  }
+
+  /** VibeLive (`/v1/network/live...`, docs/vibelive.md). */
+  live<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    return this.request<T>(method, `/v1/network/live${path}`, body).then((r) =>
+      withAbsoluteMedia(r, this.base),
+    );
+  }
+
+  /** A broadcast's picture is only for people who may watch it, so it is asked for signed in. */
+  async livePicture(path: string): Promise<{ uri: string; headers: Record<string, string> }> {
+    return {
+      uri: apiUrl(this.base, `/v1/network/live${path}`),
+      headers: { authorization: `Bearer ${(await this.opts.getAccessToken()) ?? ''}` },
+    };
+  }
+
+  async liveCover(liveId: string, uri: string): Promise<void> {
+    await this.putRaw(`/v1/network/live/${liveId}/cover`, uri, 'image/jpeg');
   }
 
   /** Vault (`/v1/vault...`, docs/vault.md). */
@@ -2671,7 +2739,43 @@ export class HttpTransport implements ApiTransport {
         tokenOverride ?? (await this.networkToken(path)) ?? (await this.opts.getAccessToken());
       if (!token) throw new TransportError('Not signed in', 'api', 'UNAUTHENTICATED');
       headers.authorization = `Bearer ${token}`;
+      // Several parts of a screen asking for the same thing at the same moment: one request.
+      if (method === 'GET') {
+        const key = `${token} ${path}`;
+        const joined = this.reading.get(key);
+        // Each gets its own copy, so none can change what another one shows.
+        if (joined) return structuredCopy((await joined) as T);
+        const mine = this.send<T>(method, path, undefined, headers, false);
+        this.reading.set(key, mine);
+        try {
+          return await mine;
+        } finally {
+          if (this.reading.get(key) === mine) this.reading.delete(key);
+        }
+      }
     }
+    if (method === 'GET') return this.send<T>(method, path, undefined, headers, false);
+    this.forgetReads();
+    try {
+      return await this.send<T>(
+        method,
+        path,
+        hasBody ? (raw ? (body as Blob) : JSON.stringify(body)) : undefined,
+        headers,
+        true,
+      );
+    } finally {
+      this.forgetReads();
+    }
+  }
+
+  private async send<T>(
+    method: string,
+    path: string,
+    body: string | Blob | undefined,
+    headers: Record<string, string>,
+    explain: boolean,
+  ): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.opts.timeoutMs ?? 20_000);
     let res: Response;
@@ -2679,7 +2783,7 @@ export class HttpTransport implements ApiTransport {
       res = await this.fetchImpl(apiUrl(this.base, path), {
         method,
         headers,
-        body: hasBody ? (raw ? body : JSON.stringify(body)) : undefined,
+        body,
         signal: controller.signal,
       });
     } catch (err) {
@@ -2710,7 +2814,7 @@ export class HttpTransport implements ApiTransport {
     const code = error?.code ?? codeForStatus(res.status);
     const retryAfter = error?.retryAfterMs ?? retryAfterHeader(res.headers.get('retry-after'));
     // Opening a screen quietly hides what isn't allowed; only something the person did explains.
-    if (method !== 'GET') reportPlanBlock(error?.message ?? '', error?.details);
+    if (explain) reportPlanBlock(error?.message ?? '', error?.details);
     throw new TransportError(
       error?.message ?? `HTTP ${res.status}`,
       failureKind(error?.details),
@@ -2780,7 +2884,14 @@ export class NoServerTransport implements ApiTransport {
   identityPutFile = async (): Promise<string> => this.fail();
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
+  journey = async <T>(): Promise<T> => this.fail();
+  journeyUpload = async (): Promise<JourneyFile> => this.fail();
+  journeySource = async (): Promise<{ url: string; headers: Record<string, string> }> =>
+    this.fail();
   calendy = async <T>(): Promise<T> => this.fail();
+  live = async <T>(): Promise<T> => this.fail();
+  livePicture = async (): Promise<{ uri: string; headers: Record<string, string> }> => this.fail();
+  liveCover = async (): Promise<void> => this.fail();
   calendyUpload = async (): Promise<CalendyFile> => this.fail();
   calendyFile = async (): Promise<{ url: string; headers: Record<string, string> }> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();

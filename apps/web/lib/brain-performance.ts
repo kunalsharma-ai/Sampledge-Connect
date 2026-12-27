@@ -5,6 +5,7 @@ import type {
   BrainPerfMe,
   BrainPerfReport,
   BrainPerfSettings,
+  PerformanceOverview,
   PerfBoardResponse,
   PerfBoardScope,
 } from '@sampledge/contracts';
@@ -22,6 +23,7 @@ export function useBrainPerfApi() {
     return {
       me: () =>
         call<BrainPerfMe>('GET', `/v1/brain/performance/me?tz=${-new Date().getTimezoneOffset()}`),
+      overview: () => call<PerformanceOverview>('GET', '/v1/brain/performance/overview'),
       setPrefs: (leaderboard: PerfBoardScope) =>
         call<{ leaderboard: PerfBoardScope }>('PUT', '/v1/brain/performance/prefs', {
           leaderboard,

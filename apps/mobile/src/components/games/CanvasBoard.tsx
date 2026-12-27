@@ -1,10 +1,43 @@
-import { BOARD_RUNTIME_JS, boardRuntimeHtml } from '@sampledge/game-boards/runtime';
+import { boardRuntimeHtml } from '@sampledge/game-boards/runtime';
 import { type ElementRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import type { CanvasBoardProps, LudoBoardProps } from './canvasBoardTypes';
+import { setLook, useGameLook, type BoardLook } from '../../lib/gameLook';
+import type {
+  CanvasBoardProps,
+  ChessTableProps,
+  ExhibitFrameProps,
+  LudoBoardProps,
+  SceneParts,
+  SceneTableProps,
+} from './canvasBoardTypes';
+import { ZoomKeys } from './ZoomKeys';
 
-const HTML = boardRuntimeHtml(BOARD_RUNTIME_JS);
+let page: string | null = null;
+/** The page with every board and the 3D scenes in it, made when the first game opens. */
+function boardPage(): string {
+  page ??= boardRuntimeHtml(
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('@sampledge/game-boards/runtime-3d') as { BOARD_RUNTIME_3D_JS: string })
+      .BOARD_RUNTIME_3D_JS,
+  );
+  return page;
+}
+interface Note {
+  type: string;
+  action?: unknown;
+  height?: number;
+  key?: string;
+  move?: unknown;
+  look?: BoardLook;
+  parts?: SceneParts;
+  id?: string;
+  i?: number;
+  x?: number;
+  y?: number;
+  travel?: number;
+  on?: boolean;
+}
 
 /** A board from @sampledge/game-boards in a WebView: the same one the web shows. */
 function BoardFrame({
@@ -12,6 +45,10 @@ function BoardFrame({
   updates,
   onAction,
   label,
+  also,
+  onNote,
+  testID = 'canvas-board',
+  drags,
 }: {
   /** The message that sets the board up; sent when the page is ready. */
   first: () => object | null;
@@ -19,7 +56,15 @@ function BoardFrame({
   updates: object;
   onAction: (a: unknown) => void;
   label: string;
+  /** A second message, sent on its own when it changes. */
+  also?: object | null;
+  /** Anything else the board says. */
+  onNote?: (m: Note) => void;
+  testID?: string;
+  /** Dragging belongs to the board, not to the page (Android). */
+  drags?: boolean;
 }) {
+  const look = useGameLook();
   const web = useRef<ElementRef<typeof WebView>>(null);
   const [ready, setReady] = useState(false);
   const [height, setHeight] = useState(0);
@@ -29,6 +74,10 @@ function BoardFrame({
     web.current?.injectJavaScript(
       `window.__board&&window.__board.receive(${JSON.stringify(m)});true;`,
     );
+  // The look goes first, so a board opens the way it was left; the board sends its own changes.
+  useEffect(() => {
+    if (ready) send({ type: 'look', look });
+  }, [ready, look]);
   useEffect(() => {
     const m = ready ? first() : null;
     if (m) send(m);
@@ -38,8 +87,11 @@ function BoardFrame({
   useEffect(() => {
     if (ready) send(updates);
   }, [ready, updates]);
+  useEffect(() => {
+    if (ready && also) send(also);
+  }, [ready, also]);
   const onMessage = (e: WebViewMessageEvent) => {
-    let m: { type: string; action?: unknown; height?: number };
+    let m: Note;
     try {
       m = JSON.parse(e.nativeEvent.data);
     } catch {
@@ -48,20 +100,24 @@ function BoardFrame({
     if (m.type === 'ready') setReady(true);
     else if (m.type === 'act') act.current(m.action);
     else if (m.type === 'size' && m.height) setHeight(m.height);
+    else if (m.type === 'look' && m.look) {
+      if (JSON.stringify(m.look) !== JSON.stringify(look)) setLook(m.look);
+    } else onNote?.(m);
   };
   return (
     <View
       style={{ width: '100%', height: Math.max(height, 240) }}
       accessibilityLabel={label}
-      testID="canvas-board"
+      testID={testID}
     >
       <WebView
         ref={web}
         // An address of its own, so the sound choice is remembered on this phone.
-        source={{ html: HTML, baseUrl: 'https://localhost/' }}
+        source={{ html: boardPage(), baseUrl: 'https://localhost/' }}
         originWhitelist={['*']}
         onMessage={onMessage}
         scrollEnabled={false}
+        nestedScrollEnabled={drags}
         javaScriptEnabled
         domStorageEnabled
         mediaPlaybackRequiresUserAction={false}
@@ -104,4 +160,111 @@ export function LudoBoard({ onMove, ...state }: LudoBoardProps) {
     setMsg({ type: 'ludo', state: JSON.parse(key) });
   }, [key]);
   return <BoardFrame label="Ludo" first={() => null} updates={msg} onAction={onMove} />;
+}
+
+/** The chess board on the phone (docs/games-hub.md → Chess), in 3D or flat as you choose. */
+export function ChessTable({ state, now, onMove, think, onThought }: ChessTableProps) {
+  const key = JSON.stringify(state);
+  const [msg, setMsg] = useState<object>({});
+  useEffect(() => {
+    setMsg({ type: 'chess', state: { ...JSON.parse(key), now: now() } });
+  }, [key, now]);
+  const [ask, setAsk] = useState<object | null>(null);
+  const wanted = think?.key;
+  useEffect(() => {
+    setAsk(think ? { type: 'think', ...think } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
+  return (
+    <BoardFrame
+      label="Chess"
+      first={() => null}
+      updates={msg}
+      onAction={onMove}
+      also={ask}
+      onNote={(m) => m.type === 'thought' && m.key && onThought?.(m.key, m.move)}
+    />
+  );
+}
+
+/** What of a scene the 3D picture draws; clocks and scores around it are left out. */
+function drawn({
+  lines: _l,
+  stats: _s,
+  status: _t,
+  controls: _c,
+  keys: _k,
+  ...scene
+}: SceneTableProps['scene']) {
+  return scene;
+}
+/** A scene game on the 3D table (docs/games-hub.md → 3D and 2D). */
+export function SceneTable({
+  game,
+  scene,
+  disabled,
+  onAction,
+  onShows,
+  onFailed,
+}: SceneTableProps) {
+  const key = JSON.stringify({ type: 'table', game, scene: drawn(scene), disabled });
+  const [msg, setMsg] = useState<object>({});
+  useEffect(() => {
+    setMsg(JSON.parse(key));
+  }, [key]);
+  return (
+    <BoardFrame
+      label="Game table"
+      testID="scene-3d"
+      first={() => null}
+      updates={msg}
+      onAction={onAction}
+      onNote={(m) => {
+        if (m.type === 'shows' && m.parts) onShows(m.parts);
+        else if (m.type === 'failed') onFailed();
+      }}
+    />
+  );
+}
+
+/** A question's picture in 3D: flag, outline, landmark, globe, jigsaw. */
+export function ExhibitFrame({
+  show,
+  label,
+  ratio,
+  maxHeight,
+  onPick,
+  onDrop,
+  onHold,
+  onFailed,
+  zoom,
+}: ExhibitFrameProps) {
+  // The countries of the globe are big: they go over once.
+  const map = show?.kind === 'globe' ? show.map : null;
+  const [msg, setMsg] = useState<object>({});
+  useEffect(() => {
+    if (show) setMsg({ type: 'exhibit', show: show.kind === 'globe' ? { ...show, map: undefined } : show, ratio, maxHeight }); // prettier-ignore
+  }, [show, ratio, maxHeight]);
+  const [step, setStep] = useState<object | null>(null);
+  if (!show) return <View style={{ height: 240, justifyContent: 'center' }}><ActivityIndicator /></View>; // prettier-ignore
+  return (
+    <View style={{ width: '100%' }}>
+      <BoardFrame
+        label={label}
+        testID="exhibit-3d"
+        first={() => (map ? { type: 'map', map } : null)}
+        updates={msg}
+        also={step}
+        onAction={() => {}}
+        onNote={(m) => {
+          if (m.type === 'pick' && m.id) onPick?.(m.id);
+          else if (m.type === 'drop') onDrop?.(m.i!, m.x!, m.y!, m.travel!);
+          else if (m.type === 'hold') onHold?.(!!m.on);
+          else if (m.type === 'failed') onFailed();
+        }}
+        drags={show.kind === 'globe' || show.kind === 'jigsaw'}
+      />
+      {zoom ? <ZoomKeys zoom={(k) => setStep({ type: 'zoom', k })} /> : null}
+    </View>
+  );
 }

@@ -58,6 +58,8 @@ const TARGET: Record<ModerationReport['targetType'], string> = {
   message: 'Message',
   post: 'Post',
   comment: 'Comment on a post',
+  live: 'Live broadcast',
+  live_comment: 'Comment on a live broadcast',
 };
 const ACTION: Record<
   ModerationActionKind,
@@ -109,7 +111,10 @@ const when = (iso: string) =>
 function actionsFor(r: ModerationReport, kind: 'platform' | 'community'): ModerationActionKind[] {
   const out: ModerationActionKind[] = [];
   if (r.targetState === 'active') {
-    if (r.targetType === 'message' || (kind === 'platform' && r.targetType === 'status'))
+    if (
+      r.targetType === 'message' ||
+      (kind === 'platform' && ['status', 'live', 'live_comment'].includes(r.targetType))
+    )
       out.push('remove_content');
   }
   if (kind === 'platform') {

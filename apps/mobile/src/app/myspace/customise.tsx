@@ -20,7 +20,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { PressableScale } from '../../ui/PressableScale';
 
 /**
- * Customise MySpace: order, hide and pin sections, compact or expanded cards, animations and
+ * Customise Home: order, hide and pin sections, compact or expanded cards, animations and
  * the feed tab it opens on. Saved in Appearance (synced to the web and your other devices).
  */
 export default function CustomiseMySpace() {
@@ -48,7 +48,7 @@ export default function CustomiseMySpace() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: 'Customise MySpace' }} />
+      <Stack.Screen options={{ title: 'Customise Home' }} />
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}>
         <View style={{ gap: space.sm }}>
           <Text variant="overline" tone="subtle">
@@ -172,7 +172,7 @@ export default function CustomiseMySpace() {
         <PressableScale
           onPress={() =>
             Alert.alert(
-              'Reset MySpace?',
+              'Reset Home?',
               'Order, pins, hidden sections and card size go back to the default.',
               [
                 { text: 'Cancel', style: 'cancel' },

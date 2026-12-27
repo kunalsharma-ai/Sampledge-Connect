@@ -44,7 +44,11 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'apps', label: 'My Applications', side: 'work', features: ['apps.hub'] },
   { id: 'home', label: 'MySpace', side: 'social', features: [], required: true },
   { id: 'my-calendy', label: 'My Calendar', side: 'social', features: ['calendar.personal'] },
+  // My Journey (docs/my-journey.md): habits, goals, journal and growth.
+  { id: 'journey', label: 'My Journey', side: 'social', features: ['journey.hub'] },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
+  // VibeLive (docs/vibelive.md): live broadcasts, on the Connect side only.
+  { id: 'live', label: 'VibeLive', side: 'social', features: ['live.hub'] },
   { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: ['streaks.rewards'] },
   { id: 'avatar', label: 'Avatar Studio', side: 'social', features: ['avatar.studio'] },
   { id: 'publishing', label: 'Publishing', side: 'social', features: ['social.publishing'] },
@@ -59,6 +63,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'games', label: 'Games', side: 'social', features: ['games.hub'] },
   { id: 'brain', label: 'Brain Arena', side: 'social', features: ['brain.arena'] },
   { id: 'people', label: 'People', side: 'social', features: ['professional.discovery'] },
+  // Learning Hub (docs/learning-hub.md): the globe, every country, facts about the world.
+  { id: 'learning', label: 'Learning Hub', side: 'social', features: ['learning.hub'] },
   // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
   { id: 'voice', label: 'Your Voice', side: 'social', features: ['voice.hub'] },
   // Business shows only to people with a Business seat; these can hide a module for everyone.

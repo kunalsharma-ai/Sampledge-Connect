@@ -14,7 +14,7 @@ import { useConversations, useEngine } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { Switch } from '../network/profile';
 import { OnlineAlertSettings } from '../team-status/online-alert-settings';
-import { avatarOf, nameOf } from './helpers';
+import { avatarOf, chatLabel, nameOf } from './helpers';
 import { NotifyLevelMenu } from './notify-level-menu';
 import { NotificationStudio } from '../notifications/notification-studio';
 
@@ -166,7 +166,7 @@ function PerChatLevels() {
         <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
           {changed.map((c) => {
             const other = c.kind === 'dm' ? c.memberIds.find((id) => id !== me) : null;
-            const name = other ? nameOf(other, directory) : (c.name ?? 'Group');
+            const name = other ? chatLabel(c, me, directory) : (c.name ?? 'Group');
             return (
               <li key={c.conversationId} className="flex items-center gap-3 px-3 py-2">
                 <Avatar src={other ? avatarOf(other, directory) : null} name={name} size="sm" />

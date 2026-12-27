@@ -31,13 +31,14 @@ export const ARENA_EXTRA_TILES: ArenaExtraTile[] = [
     id: 'performance',
     title: 'Brain Performance Center',
     blurb:
-      'Your game-based performance score, level, category scores, progress and leaderboard (private until you opt in)',
+      'Your level from Beginner to Brain Champion, eight skill scores, progress and leaderboard (private until you opt in)',
     emoji: '🧠',
     colors: ['#8B5CF6', '#EC4899'],
     // The 7 dashboard categories share their ids with arena categories.
     open: (go) =>
       React.createElement(BrainPerformanceCenter, {
         onPractise: (category) => go.arena(category as BrainCategoryId),
+        onGame: go.game,
       }),
   },
   {

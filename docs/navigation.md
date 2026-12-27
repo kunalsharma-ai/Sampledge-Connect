@@ -44,7 +44,7 @@ on the phone.
 | Calls                    | Feed (· My content)              |
 | Contacts                 | Celebrations                     |
 | Team status              | Insights                         |
-| Teams & Channels         | Communities                      |
+| Teams & Channels         | Communities, VibeLive            |
 | Calendar & Meetings      | Games (once the Games hub lands) |
 | Projects                 | People                           |
 | Tasks                    |                                  |
@@ -56,6 +56,7 @@ on the phone.
 
 - **My Calendar** ([my-calendy.md](my-calendy.md)) is in Connect, after MySpace: a person's own events,
   reminders and special days. Work meetings stay in Calendar & Meetings.
+- **Learning Hub** ([learning-hub.md](learning-hub.md)) is in Connect only, after Brain Arena.
 - AI Assistant, Workspace admin, Integrations, Billing, Branding and Security & Compliance are
   not menu entries: they are tabs of the one **Settings** area ([settings.md](settings.md)).
 - **Vault** ([vault.md](vault.md)) replaced Files. It is its own entry in Work and is never part
@@ -84,14 +85,13 @@ and holds Business Inbox, CRM and Business profile. Business entries never appea
 
 Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `BUSINESS_ENTRIES`, `menuForSide()`, `sideOf()` in
 `apps/web/components/workspace/modules.ts` (tests next to it); the switch is
-`components/workspace/side-switcher.tsx`. Phone: `state/menuSide.ts`, `components/SideSwitch.tsx`,
-`WORK_TABS`/`SOCIAL_TABS` in `ui/TabBar.tsx`.
+`components/workspace/side-switcher.tsx`. Phone: `state/menuSide.ts`, `components/SideSwitch.tsx`.
 
 ### Your menu order
 
 Everyone arranges their own Work, Connect and Business menus (Kunal 2026-12-23): **Arrange menu**
 at the bottom of the side menu, in the More sheet, in Settings → Appearance, and **Arrange** on
-the phone's Me tab. Drag a section, or use its up and down arrows (keyboard and screen readers),
+the phone's Connect tab. Drag a section, or use its up and down arrows (keyboard and screen readers),
 or Move to top. It saves by itself; **Restore default order** puts one side back.
 
 - Saved as `appearance.menuOrder` (`{ work?, social?, business? }`, lists of section ids), so it
@@ -109,7 +109,7 @@ phone `state/menuTiles.ts` and `app/arrange-menu.tsx`.
 
 ### Your own icons
 
-Right-click a section or a side of the switch, or use the icon button in Arrange menu (phone: hold a tile on Me), to change its icon. A new section needs a row in the icon registry: see [iconverse.md](iconverse.md).
+Right-click a section or a side of the switch, or use the icon button in Arrange menu (phone: hold a tile on Connect), to change its icon. A new section needs a row in the icon registry: see [iconverse.md](iconverse.md).
 
 ### Switch animation
 
@@ -184,6 +184,7 @@ Rules (`sideSwitchSound()` in contracts `notification-prefs.ts`, shared by web a
   and in quiet periods. With both accounts loaded, a mute in either one silences it.
 - Never during a call, where the microphone would pick it up. The phone follows its silent switch.
 - A quick second tap replaces the first sound instead of playing over it.
+- The app switch inside a chat follows the same rules, with a sound for each app (app-chats.md → Switch sounds).
 
 ## Web
 
@@ -243,18 +244,32 @@ communication, Workspace, Help). See [settings.md](settings.md).
 
 ## Phone
 
-Bottom bar per side: **Work: Messages · Calls · Create (+) · Notifications · Me**;
-**Connect: MySpace · People · Create (+) · Notifications · Me**. Narrow web windows: Work = Messages,
-Calls, Contacts, Notifications, More; Connect = MySpace, Feed, People, Notifications, More. The Me tab shows your own photo
-with your availability dot. It opens your account hub:
+Five tabs that never change (Kunal 2026-12-27): **Home · Connect · Create (+) · Notifications ·
+My Space**. The app opens on Home. The Work | Connect | Business switch sits inside Connect and
+only chooses which sections are listed there; it never changes the bar or moves you by itself.
 
-- **View profile**, **Scan Profile** and **Availability** buttons under your name, and an Edit
-  button on the cover.
-- The **Work | Connect** switch, then the open side's sections as tiles. Work: Contacts,
-  Team status, Channels, Calendar, Projects, Tasks, Approvals, Work Analytics, Vault, Recordings (owner: Assistant, Admin).
-  Social: Feed, Celebrations, Insights, People, Communities, Invite, Your day.
-  Saved and Help on both. People tiles open in Network, work tiles in your organization.
-- The settings people open most, and **All settings and tools** for the rest.
+- **Home**: search, greeting and mood, your shortcuts, then the cards of MySpace on the web
+  (home.md). Customise Home orders, hides and pins the cards.
+- **Connect** (`app/(tabs)/connect.tsx`): Find a feature, your shortcuts (Edit, up to 8, synced as
+  `appearance.menuOrder.shortcuts`), the switch, then that side's sections in named categories
+  (`lib/connectHub.ts`). A category shows one row until "Show all". It lists only what
+  `useMenuTiles` allows; a section no category knows goes under More, so a new one is never lost:
+  add its key to `HUB_CATEGORIES`.
+- **Messages, Calls, People, Business Inbox and CRM** keep the bottom bar, light up Connect and have
+  a back arrow to it. Hold the Connect tab to jump straight to Messages.
+- **My Space** (`app/(tabs)/profile.tsx`): your profile, posts and media, saved things, documents,
+  connections, groups, calendar, privacy and settings (with Sign out). No work sections.
+- A section with no screen on the phone has no tile: nothing opens a "planned" page.
+
+### Never move someone by surprise
+
+- `lib/tabs.ts` is the one place that says which tab a screen belongs to and what is above it.
+  Android Back follows the tabs you visited, then the tab above, and leaves the app from Home.
+- Opening something of your other account closes one local database and opens the other. The tab
+  you were on is remembered and put back underneath, behind a calm cover
+  (`lib/accountSwitch.ts`, `components/AccountSwapCover.tsx`). Never `replace('/')` after a swap.
+- A tapped notification opens once (`lib/push.ts`), with its own tab under it.
+- When something can't open, say so where the person is. Never send them to another tab.
 
 ## Refresh keeps your place
 

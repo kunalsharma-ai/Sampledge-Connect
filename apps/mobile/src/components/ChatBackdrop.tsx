@@ -154,8 +154,11 @@ export function useChatHalo() {
 export function ChatThemeScope({
   look,
   halo = null,
+  own = null,
   children,
 }: {
+  /** Your bubbles in the colour of the app this chat is in (white text; docs/app-chats.md). */
+  own?: string | null;
   look: ChatLook | null;
   /** The base color to halo text with, when a picture is showing. */
   halo?: string | null;
@@ -171,9 +174,12 @@ export function ChatThemeScope({
             bubbleOther: look.bubbleOther,
             bubbleOtherText: look.bubbleOtherFg,
             glow: ['transparent', 'transparent'] as [string, string],
+            ...(own ? { bubbleOwn: own, bubbleOwnText: '#ffffff' } : {}),
           }
-        : null,
-    [look],
+        : own
+          ? { bubbleOwn: own, bubbleOwnText: '#ffffff' }
+          : null,
+    [look, own],
   );
   return (
     <HaloContext.Provider value={halo}>

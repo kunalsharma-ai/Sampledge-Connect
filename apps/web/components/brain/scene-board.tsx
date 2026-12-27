@@ -51,6 +51,7 @@ export default function SceneBrainBoard({
       <div className="mx-auto w-full max-w-3xl px-4 py-5">
         {scene ? (
           <SceneView
+            game={game.id}
             scene={scene}
             disabled={!playing}
             now={run.now}

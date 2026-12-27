@@ -1,6 +1,7 @@
 'use client';
-import { PARTNER_PRODUCT_NAMES } from '@sampledge/contracts';
+import { partnerAppName } from '@sampledge/contracts';
 import { useCompanyApps } from '@/lib/company-apps';
+import { usePartnerApps } from '@/lib/partner-apps';
 import { SampAppLogo } from './samp-app-logo';
 
 /**
@@ -15,8 +16,9 @@ export function CompanyAppBadges({
   size?: number;
 }) {
   const apps = useCompanyApps(userId);
+  usePartnerApps();
   if (!apps.length) return null;
-  const names = apps.map((a) => PARTNER_PRODUCT_NAMES[a]).join(', ');
+  const names = apps.map(partnerAppName).join(', ');
   return (
     <span
       className="inline-flex shrink-0 items-center gap-1 align-middle"
@@ -26,7 +28,16 @@ export function CompanyAppBadges({
       data-testid="company-app-badges"
     >
       {apps.map((a) => (
-        <SampAppLogo key={a} app={a} size={size} still entrance={false} hover={false} decorative />
+        <SampAppLogo
+          key={a}
+          app={a}
+          size={size}
+          still
+          entrance={false}
+          hover={false}
+          decorative
+          initial
+        />
       ))}
     </span>
   );

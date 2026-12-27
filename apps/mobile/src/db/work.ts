@@ -235,6 +235,14 @@ export type ActionInput =
       body?: unknown;
       label: string;
     }
+  /** A change in My Journey (docs/my-journey.md); new habits, goals and notes carry their own id. */
+  | {
+      kind: 'journey.act';
+      method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      path: string;
+      body?: unknown;
+      label: string;
+    }
   /** A My Calendar event, answer or setting (docs/my-calendy.md); a new event carries its own id. */
   | {
       kind: 'calendy.act';
@@ -393,6 +401,7 @@ type CacheKind =
   | 'support'
   | 'celebrations'
   | 'calendy'
+  | 'journey'
   | 'contacts';
 /** Things that can be created on this device before the server knows them. */
 export type LocalKind = 'task' | 'approval' | 'scheduled' | 'poll' | 'booking';
@@ -509,6 +518,8 @@ const targetOf = (a: ActionInput): string => {
       return 'celebrations';
     case 'calendy.act':
       return 'calendy';
+    case 'journey.act':
+      return 'journey';
     case 'kh.act':
       return 'knowledge';
     case 'contacts.act':
@@ -761,6 +772,7 @@ export class WorkStore {
         case 'support.act':
         case 'celebrations.act':
         case 'calendy.act':
+        case 'journey.act':
         case 'kh.act':
         case 'contacts.act':
         case 'inbox.reply':
@@ -1770,6 +1782,17 @@ export class WorkStore {
     )
       .map(toAction)
       .flatMap((a) => (a.input.kind === 'celebrations.act' ? [a.input] : []));
+  }
+
+  /** My Journey changes made here and not sent yet. */
+  async pendingJourney(): Promise<Extract<ActionInput, { kind: 'journey.act' }>[]> {
+    return (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'journey' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    )
+      .map(toAction)
+      .flatMap((a) => (a.input.kind === 'journey.act' ? [a.input] : []));
   }
 
   /** My Calendar changes made here and not sent yet. */

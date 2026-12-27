@@ -1,7 +1,8 @@
-import { usePathname } from 'expo-router';
+import { router, usePathname, type Href } from 'expo-router';
 import { Tabs } from 'expo-router/tabs';
 import { useEffect } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, BackHandler, View } from 'react-native';
+import { isTabPath, rememberTab, tabAbove } from '../../lib/tabs';
 import { setInsightSender } from '../../lib/insights';
 import { useDailyCheckin } from '../../lib/streaks';
 import { useApp, useWorkspace } from '../../state/AppProvider';
@@ -19,11 +20,13 @@ import { SideTransition } from '../../components/SideTransition';
 import { BusinessSideGuard } from '../../state/useBusiness';
 
 /**
- * Mobile-first navigation: five destinations on a custom bar, per Work | Social side
- * (docs/navigation.md → "Work and Social"): Work = Messages, Calls, Create, Notifications, Me;
- * Social = Home, People, Create, Notifications, Me. Other tab routes (Calls, Inbox, People, More) stay reachable by link from
- * Profile, Connect and Home but are not on the bar. The bar draws only TAB_ORDER, so they need
- * no `href: null`, which on the web made links to them fall back to Home.
+ * Mobile-first navigation (docs/navigation.md → "Phone"): five destinations on a custom bar that
+ * never changes. Messages, Calls, People and the Business tabs are opened from Connect and light
+ * it up. The bar draws only BAR_TABS, so the others need no `href: null`, which on the web made
+ * links to them fall back to Home.
+ *
+ * Back goes to the tab you came from (`history`). The router's default was the first tab, so
+ * Back in Messages on Android threw you out to Home.
  */
 export default function TabsLayout() {
   const t = useT();
@@ -44,10 +47,21 @@ export default function TabsLayout() {
   const person = sessions.primary?.user.userId ?? session?.user.userId ?? null;
   const path = usePathname();
   useEffect(() => {
-    void loadMenuSide(person, path);
-    // Only when the person changes: later routes are followed by SideFollowsRoute.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void loadMenuSide(person);
   }, [person]);
+  // The two accounts swap back to this tab (lib/accountSwitch.ts).
+  useEffect(() => rememberTab(path), [path]);
+  // Nothing left to go back to (opened from a notification or link): up one level, then out.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!isTabPath(path) || router.canGoBack()) return false;
+      const up = tabAbove(path);
+      if (!up) return false;
+      router.navigate(up as Href);
+      return true;
+    });
+    return () => sub.remove();
+  }, [path]);
   // Platform safety (docs/safety.md): someone who wrote that they are struggling sees support,
   // never a punishment.
   useEffect(
@@ -69,31 +83,26 @@ export default function TabsLayout() {
           tabBar={(props) => <TabBar {...props} />}
           screenOptions={{ headerShown: false }}
           screenLayout={zoneTabLayout}
+          backBehavior="history"
         >
-          <Tabs.Screen name="index" options={{ title: 'MySpace' }} />
+          <Tabs.Screen name="index" options={{ title: t('Home') }} />
           <Tabs.Screen
-            name="messages"
-            options={{ title: t('Messages'), tabBarBadge: badge(unread) }}
+            name="connect"
+            options={{ title: t('Connect'), tabBarBadge: badge(unread + missed) }}
           />
           <Tabs.Screen name="create" options={{ title: t('Create') }} />
           <Tabs.Screen
             name="activity"
             options={{
-              title: t('Alert'),
+              title: t('Notifications'),
               tabBarBadge: badge(activity + (requests.data?.incoming.length ?? 0)),
             }}
           />
-          <Tabs.Screen name="profile" options={{ title: t('Me') }} />
-          <Tabs.Screen name="calls" options={{ title: t('Calls'), tabBarBadge: badge(missed) }} />
+          <Tabs.Screen name="profile" options={{ title: t('My Space') }} />
+          <Tabs.Screen name="messages" options={{ title: t('Messages') }} />
+          <Tabs.Screen name="calls" options={{ title: t('Calls') }} />
           <Tabs.Screen name="inbox" options={{ title: 'Business Inbox' }} />
-          <Tabs.Screen
-            name="people"
-            options={{
-              title: t('People'),
-              tabBarBadge: badge(requests.data?.incoming.length ?? 0),
-            }}
-          />
-          <Tabs.Screen name="more" options={{ title: 'More' }} />
+          <Tabs.Screen name="people" options={{ title: t('People') }} />
           <Tabs.Screen name="business" options={{ title: t('CRM') }} />
         </Tabs>
       </WithSystemNotices>

@@ -40,6 +40,9 @@ export class SyncEngine {
     let rounds = 0;
     let changesApplied = 0;
     let more = true;
+    // The first sync on this phone: names come with the chats, not after them, so nobody shows
+    // as "Member e7f5" while the messages download.
+    const names = (await this.store.getSetting('people')) ? null : this.refreshDirectory();
     while (more && rounds < maxRounds) {
       rounds++;
       const cursors = await this.store.cursors();
@@ -66,7 +69,7 @@ export class SyncEngine {
       }
     }
     const evicted = await this.store.enforceQuota();
-    await this.refreshDirectory();
+    await (names ?? this.refreshDirectory());
     await this.store.setSetting('sync.lastSuccessAt', new Date().toISOString());
     return { rounds, changesApplied, evicted };
   }

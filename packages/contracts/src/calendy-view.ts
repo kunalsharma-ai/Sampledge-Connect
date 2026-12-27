@@ -10,10 +10,12 @@ import {
 import { worldCategory, type WorldAudience, type WorldEvent } from './world-events.js';
 import { addDaysYmd, specialDaysBetween, type SpecialDay } from './special-days.js';
 
+import type { JourneyCalendarItem } from './journey.js';
+
 /** What My Calendar draws, worked out the same way on web and phone (docs/my-calendy.md). */
 export interface CalendyItem {
   key: string;
-  kind: 'event' | 'meeting' | 'birthday' | 'special' | 'world';
+  kind: 'event' | 'meeting' | 'birthday' | 'special' | 'world' | 'journey';
   /** Which calendar it belongs to. */
   layer: CalendyLayer;
   title: string;
@@ -34,6 +36,8 @@ export interface CalendyItem {
   meetingId?: string;
   /** Birthdays: whose. */
   userId?: string;
+  /** My Journey: the goal it belongs to. */
+  goalId?: string;
   /** You said no to this invitation. */
   declined?: boolean;
   /** An invitation you haven't answered. */
@@ -47,7 +51,15 @@ export interface CalendyItem {
 }
 
 export type CalendyLayer =
-  'personal' | 'global' | 'organization' | 'team' | 'shared' | 'meetings' | 'birthdays' | 'special';
+  | 'personal'
+  | 'global'
+  | 'organization'
+  | 'team'
+  | 'shared'
+  | 'meetings'
+  | 'birthdays'
+  | 'journey'
+  | 'special';
 export const CALENDY_LAYERS: { id: CalendyLayer; label: string; hint: string; color: string }[] = [
   { id: 'personal', label: 'My events', hint: 'Yours, and invitations', color: '#059669' },
   { id: 'global', label: 'Global', hint: 'Public events worldwide', color: '#0369A1' },
@@ -56,6 +68,12 @@ export const CALENDY_LAYERS: { id: CalendyLayer; label: string; hint: string; co
   { id: 'shared', label: 'Shared with me', hint: 'Events with chosen people', color: '#C2410C' },
   { id: 'meetings', label: 'Work meetings', hint: 'From Calendar & Meetings', color: '#0E7490' },
   { id: 'birthdays', label: 'Birthdays', hint: 'Of people you know', color: '#DB2777' },
+  {
+    id: 'journey',
+    label: 'My Journey',
+    hint: 'Your goals, milestones and steps',
+    color: '#8B5CF6',
+  },
 ];
 export const layerOfAudience = (kind: WorldAudience): CalendyLayer =>
   kind === 'public'
@@ -87,6 +105,8 @@ export function calendyItems(o: {
   birthdays?: { userId: string; displayName: string; month: number; day: number }[];
   /** Shared events (GET /v1/calendy/world/feed). */
   world?: WorldEvent[];
+  /** Read from My Journey when drawn, never copied, so nothing is there twice. */
+  journey?: JourneyCalendarItem[];
 }): CalendyItem[] {
   const { zone } = o;
   const { layers } = o.prefs;
@@ -193,6 +213,20 @@ export function calendyItems(o: {
             ...day(date),
           });
       }
+  if (layers.journey)
+    for (const j of o.journey ?? [])
+      if (j.date >= o.from && j.date <= o.to)
+        out.push({
+          key: `j:${j.id}`,
+          kind: 'journey',
+          layer: 'journey',
+          title: j.title,
+          emoji: j.kind === 'milestone' ? '🚩' : j.icon,
+          color: j.color,
+          goalId: j.goalId,
+          ...(j.state === 'done' ? { done: true } : {}),
+          ...day(j.date),
+        });
   const rank = (i: CalendyItem) => (i.kind === 'special' ? 0 : i.allDay ? 1 : 2);
   return out.sort(
     (x, y) =>

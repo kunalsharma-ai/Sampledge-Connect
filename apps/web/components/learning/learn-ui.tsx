@@ -1,0 +1,373 @@
+'use client';
+import * as React from 'react';
+import {
+  Atom,
+  BookOpen,
+  CalendarDays,
+  Clock,
+  Coins,
+  Flag as FlagIcon,
+  Gamepad2,
+  Globe,
+  Landmark,
+  Languages,
+  Leaf,
+  Lightbulb,
+  Map as MapIcon,
+  Mountain,
+  Palette,
+  ScrollText,
+  Search,
+  Sparkles,
+  Star,
+  Telescope,
+  UsersRound,
+  Utensils,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  LEARN_FIELDS,
+  LEARN_KINDS,
+  learnNorm,
+  learnSearch,
+  type LearnHit,
+  type LearnIndex,
+  type LearnModuleId,
+} from '@sampledge/contracts';
+import { cn } from '@sampledge/ui';
+import { loadSearch, useLoaded, type SearchRow } from '@/lib/learning';
+import { Flag } from '../brain/geo/geo-visuals';
+import { paletteVars, useCategory } from './kit';
+
+/** Each category's sign (docs/learning-hub.md → Design). */
+export const MODULE_ICON: Record<LearnModuleId, LucideIcon> = {
+  globe: Globe,
+  countries: BookOpen,
+  flags: FlagIcon,
+  atlas: Mountain,
+  time: Clock,
+  heritage: Landmark,
+  history: ScrollText,
+  culture: Palette,
+  food: Utensils,
+  languages: Languages,
+  people: UsersRound,
+  money: Coins,
+  science: Atom,
+  space: Telescope,
+  nature: Leaf,
+  inventions: Lightbulb,
+  facts: Sparkles,
+  challenges: Gamepad2,
+  daily: CalendarDays,
+  paths: MapIcon,
+};
+
+/** A category's sign; one made in the console gets a star. */
+export function ModuleTile({
+  id,
+  bare,
+  className,
+}: {
+  id: string;
+  /** Only the sign, in the colour around it. */
+  bare?: boolean;
+  className?: string;
+}) {
+  const Icon = MODULE_ICON[id as LearnModuleId] ?? Star;
+  const c = useCategory(id);
+  if (bare) return <Icon aria-hidden className={cn('size-6', className)} strokeWidth={2} />;
+  return (
+    <span
+      aria-hidden
+      style={paletteVars(c.palette)}
+      className={cn(
+        'lh lh-fill flex size-12 shrink-0 items-center justify-center rounded-2xl shadow-md',
+        className,
+      )}
+    >
+      <Icon className="lh-wag size-6" strokeWidth={2} />
+    </span>
+  );
+}
+
+/** Ideas under an empty search box: regions, a comparison, questions. */
+const IDEAS = [
+  'Capital cities of Canada',
+  'Provinces of China',
+  'Compare cities in Australia and Germany',
+  'Which countries use the Euro?',
+  'Time difference between Nairobi and Tokyo',
+];
+
+/**
+ * Search with suggestions as you type. Works like a combobox: arrows choose, Enter opens, Escape
+ * closes. Everything runs on this device.
+ */
+export function LearnSearch({
+  index,
+  onOpen,
+  onThing,
+  onFocus,
+  placeholder = 'Search countries, regions, cities or ask',
+  className,
+  onDark,
+  ideas = true,
+}: {
+  index: LearnIndex | null;
+  onOpen: (hit: LearnHit) => void;
+  /** Also finds dishes, people, monuments, topics…, and opens them with this. */
+  onThing?: (row: SearchRow) => void;
+  /** Cities load the first time somebody searches. */
+  onFocus?: () => void;
+  placeholder?: string;
+  className?: string;
+  onDark?: boolean;
+  /** Example questions while the box is empty. */
+  ideas?: boolean;
+}) {
+  const [q, setQ] = React.useState('');
+  const [open, setOpen] = React.useState(false);
+  const [at, setAt] = React.useState(0);
+  const id = React.useId();
+  const box = React.useRef<HTMLDivElement>(null);
+  const field = React.useRef<HTMLInputElement>(null);
+  const slow = React.useDeferredValue(q);
+  const found = React.useMemo(
+    () => (index && slow.trim() ? learnSearch(index, slow, { limit: 8 }) : null),
+    [index, slow],
+  );
+  const [used, setUsed] = React.useState(false);
+  const rows = useLoaded(loadSearch, used && !!onThing).data;
+  const hits = React.useMemo<(LearnHit | ThingHit)[]>(() => {
+    const places = found?.hits ?? [];
+    const things = rows && onThing ? findThings(rows, slow) : [];
+    // Both kinds get room; what starts with the words comes first.
+    return [...places.slice(0, things.length ? 5 : 8), ...things];
+  }, [found, rows, slow, onThing]);
+  React.useEffect(() => setAt(0), [slow]);
+  React.useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+  const pick = (h: LearnHit | ThingHit) => {
+    setOpen(false);
+    setQ('');
+    field.current?.blur();
+    if (h.kind === 'thing') onThing?.(h.row);
+    else onOpen(h);
+  };
+  return (
+    <div ref={box} className={cn('relative', className)}>
+      <Search
+        aria-hidden
+        className={cn(
+          'pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2',
+          onDark ? 'text-slate-300' : 'text-text-subtle',
+        )}
+      />
+      <input
+        ref={field}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+        aria-activedescendant={open && hits.length ? `${id}-${at}` : undefined}
+        aria-label="Search Learning Hub"
+        autoComplete="off"
+        value={q}
+        placeholder={placeholder}
+        data-testid="learn-search"
+        onChange={(e) => {
+          setQ(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => {
+          onFocus?.();
+          setUsed(true);
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setOpen(false);
+          else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            setOpen(true);
+            const n = hits.length;
+            if (n) setAt((i) => (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
+          } else if (e.key === 'Enter' && index && q.trim()) {
+            e.preventDefault();
+            // A fast typist is ahead of the list: then search what is in the box.
+            const h = slow === q ? hits[at] : learnSearch(index, q, { limit: 1 }).hits[0];
+            if (h) pick(h);
+          }
+        }}
+        className={cn(
+          'h-11 w-full rounded-xl border pl-9 pr-9 text-body shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          onDark
+            ? 'border-white/25 bg-slate-950/90 text-white placeholder:text-slate-300'
+            : 'border-input-border bg-input text-text placeholder:text-text-subtle',
+        )}
+      />
+      {q ? (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            setQ('');
+            field.current?.focus();
+          }}
+          className={cn(
+            'absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md',
+            onDark ? 'text-slate-200 hover:bg-white/15' : 'text-text-muted hover:bg-surface-raised',
+          )}
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+      ) : null}
+      {open && (ideas || q.trim()) ? (
+        <div
+          id={`${id}-list`}
+          role="listbox"
+          aria-label="Search results"
+          className="absolute inset-x-0 top-full z-40 mt-2 max-h-[min(26rem,60vh)] overflow-y-auto rounded-xl border border-border bg-surface p-2 text-left text-text shadow-xl"
+        >
+          {found?.answer ? (
+            <div
+              role="note"
+              data-testid="learn-answer"
+              className="mb-1 rounded-lg bg-accent-soft px-3 py-2"
+            >
+              <p className="text-body font-semibold">{found.answer.title}</p>
+              <p className="text-label font-normal text-text-muted">{found.answer.text}</p>
+            </div>
+          ) : null}
+          {hits.map((h, i) => (
+            <button
+              key={
+                h.kind === 'thing'
+                  ? h.row[0]
+                  : h.kind === 'country'
+                    ? h.country.code
+                    : h.kind === 'city'
+                      ? `${h.city.name}${h.city.at}`
+                      : h.id
+              }
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={i === at}
+              type="button"
+              onPointerMove={() => setAt(i)}
+              onClick={() => pick(h)}
+              className={cn(
+                'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left',
+                i === at && 'bg-surface-raised',
+              )}
+            >
+              <HitRow hit={h} />
+            </button>
+          ))}
+          {q.trim() && found && !hits.length && !found.answer ? (
+            <p className="px-3 py-4 text-label font-normal text-text-muted">
+              Nothing found for “{q.trim()}”. Try a country, a city, a dish, a person or a monument.
+            </p>
+          ) : null}
+          {!q.trim()
+            ? IDEAS.map((x) => (
+                <button
+                  key={x}
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  onClick={() => {
+                    setQ(x);
+                    field.current?.focus();
+                  }}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-label font-normal text-text-muted hover:bg-surface-raised"
+                >
+                  <Search className="size-4" aria-hidden />
+                  {x}
+                </button>
+              ))
+            : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+interface ThingHit {
+  kind: 'thing';
+  row: SearchRow;
+}
+const norms = new WeakMap<SearchRow[], string[]>();
+/** Up to six things whose name starts with the words, then those that have them further on. */
+function findThings(rows: SearchRow[], text: string): ThingHit[] {
+  const word = learnNorm(text);
+  if (word.length < 2) return [];
+  let names = norms.get(rows);
+  if (!names) norms.set(rows, (names = rows.map((r) => learnNorm(r[1]))));
+  const first: number[] = [];
+  const later: number[] = [];
+  for (const [i, n] of names.entries()) {
+    if (n.startsWith(word)) first.push(i);
+    else if (n.includes(` ${word}`)) later.push(i);
+    if (first.length === 6) break;
+  }
+  return [...first, ...later].slice(0, 6).map((i) => ({ kind: 'thing', row: rows[i]! }));
+}
+function HitRow({ hit }: { hit: LearnHit | ThingHit }) {
+  if (hit.kind === 'thing') {
+    const [, name, shelf, kind] = hit.row;
+    return (
+      <>
+        <ModuleTile
+          id={shelf === 'topic' ? 'science' : shelf}
+          className="size-8 rounded-lg shadow-none"
+        />
+        <Two
+          a={name}
+          b={
+            shelf === 'topic'
+              ? LEARN_FIELDS[kind as keyof typeof LEARN_FIELDS]
+              : (LEARN_KINDS[shelf][kind]?.[0] ?? '')
+          }
+        />
+      </>
+    );
+  }
+  if (hit.kind === 'continent')
+    return (
+      <>
+        <Globe className="size-6 text-accent" aria-hidden />
+        <Two a={hit.name} b="Continent" />
+      </>
+    );
+  const country = hit.country;
+  return (
+    <>
+      <Flag code={country.code} className="w-8 shrink-0 rounded-sm" alt="" />
+      {hit.kind === 'city' ? (
+        <Two
+          a={hit.city.name}
+          b={`${hit.city.capital === 2 ? 'Capital of' : 'City in'} ${country.name}`}
+        />
+      ) : hit.kind === 'region' ? (
+        <Two a={hit.name} b={`${hit.type}, ${country.name}`} />
+      ) : (
+        <Two
+          a={country.name}
+          b={country.capitals[0] ? `Capital: ${country.capitals[0].name}` : ''}
+        />
+      )}
+    </>
+  );
+}
+const Two = ({ a, b }: { a: string; b: string }) => (
+  <span className="min-w-0">
+    <span className="block truncate text-label text-text">{a}</span>
+    <span className="block truncate text-meta font-normal text-text-muted">{b}</span>
+  </span>
+);

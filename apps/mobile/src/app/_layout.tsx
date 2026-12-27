@@ -15,6 +15,7 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { CallSessionHost } from '../calls/CallSession';
 import { IncomingCall } from '../calls/IncomingCall';
 import { PendingCall } from '../calls/PendingCall';
 import { CallOutcome } from '../calls/CallOutcome';
@@ -23,9 +24,11 @@ import { ActionRefusedBanner } from '../components/ActionRefusedBanner';
 import { PlanBlockAlert } from '../components/PlanBits';
 import { MeetingReminderBanner } from '../components/MeetingReminderBanner';
 import { OnlineAlertBanner } from '../components/team/OnlineAlertBanner';
+import { SideBurst } from '../components/SideBurst';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
 import { PendingAccountOpen } from '../lib/accountSwitch';
+import { AccountSwapCover } from '../components/AccountSwapCover';
 import { AppSwitchedOff } from '../components/AppSwitchedOff';
 import { TwoStepGate } from '../components/TwoStepGate';
 import { SeasonLayer } from '../components/SeasonLayer';
@@ -215,6 +218,8 @@ function RootStack() {
               />
               <Stack.Screen name="channels" options={{ title: 'Browse channels' }} />
               <Stack.Screen name="meetings/index" options={{ title: 'Meetings' }} />
+              {/* My Journey (docs/my-journey.md), Connect side. */}
+              <Stack.Screen name="journey/index" options={{ title: 'My Journey' }} />
               {/* My Calendar (docs/my-calendy.md), Connect side. */}
               <Stack.Screen name="my-calendy/index" options={{ title: 'My Calendar' }} />
               <Stack.Screen
@@ -311,6 +316,18 @@ function RootStack() {
               <Stack.Screen name="chat-management" options={{ title: 'Chat management' }} />
               <Stack.Screen name="personal-items" options={{ title: 'Saved items' }} />
               <Stack.Screen name="help/index" options={{ title: 'Help' }} />
+              <Stack.Screen name="learning/index" options={{ title: 'Learning Hub' }} />
+              <Stack.Screen name="live/index" options={{ title: 'VibeLive' }} />
+              <Stack.Screen name="live/new" options={{ title: 'Go live' }} />
+              <Stack.Screen name="live/plan" options={{ title: 'Plan a broadcast' }} />
+              <Stack.Screen name="live/event/[id]" options={{ title: 'Planned broadcast' }} />
+              <Stack.Screen name="live/room/[id]" options={{ title: 'Community room' }} />
+              <Stack.Screen name="live/replay/[id]" options={{ title: 'Replay' }} />
+              <Stack.Screen name="live/creator/[id]" options={{ title: 'Creator' }} />
+              <Stack.Screen
+                name="live/[id]"
+                options={{ headerShown: false, presentation: 'fullScreenModal' }}
+              />
               <Stack.Screen name="voice/index" options={{ title: 'Your Voice' }} />
               <Stack.Screen
                 name="voice/new"
@@ -381,6 +398,16 @@ function RootStack() {
                 options={{ title: 'New task', presentation: 'modal' }}
               />
               <Stack.Screen name="approval/[id]" options={{ title: 'Approval' }} />
+              <Stack.Screen name="projects" options={{ title: 'Projects' }} />
+              <Stack.Screen name="project/[id]" options={{ title: 'Project' }} />
+              <Stack.Screen
+                name="project/edit"
+                options={{ title: 'New project', presentation: 'modal' }}
+              />
+              <Stack.Screen
+                name="project/add"
+                options={{ title: 'Add people', presentation: 'modal' }}
+              />
               <Stack.Screen name="board/[id]" options={{ title: 'Board' }} />
               <Stack.Screen
                 name="approval/new"
@@ -395,7 +422,6 @@ function RootStack() {
                 name="add-members/[id]"
                 options={{ title: 'Add people', presentation: 'modal' }}
               />
-              <Stack.Screen name="planned/[module]" options={{ title: '' }} />
               <Stack.Screen
                 name="call/[id]"
                 options={{
@@ -417,12 +443,14 @@ function RootStack() {
             <SeasonsSync />
             <SeasonLayer />
             <SystemNoticesSync />
+            <SideBurst />
             <NotificationBanner />
             <OnlineAlertBanner />
             <MeetingReminderBanner />
             <ActionRefusedBanner />
             <PlanBlockAlert />
             <PushOpenHandler />
+            <CallSessionHost />
             <PendingCall />
             <IncomingCall />
             <CallOutcome />
@@ -431,6 +459,7 @@ function RootStack() {
             <AppSwitchedOff />
           </>
         ) : null}
+        <AccountSwapCover />
         <BootSplash />
       </AppLockProvider>
     </PresenceReporter>

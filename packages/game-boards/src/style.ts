@@ -24,6 +24,8 @@ import {
   type SnipState,
   type StyleMatchState,
 } from '@sampledge/contracts';
+import { getLook, type BoardLook } from './look.js';
+import type { Showroom, SnipPicture, SnipShot } from './three/index.js';
 import {
   H,
   Sound,
@@ -100,7 +102,74 @@ function live<S extends GameRun>(
     stop: () => clearInterval(timer),
   };
 }
+/** The 3D picture of one of these boards in `place`, if it is wanted and works here. */
+function into3d<T extends { dispose(): void }>(
+  o: BoardOptions,
+  place: HTMLElement,
+  open: (m: Three, box: HTMLElement, x: { look: BoardLook; onLost(): void }) => T,
+  /** It opened, or it didn't (or stopped): the flat picture does the work. */
+  change: (view: T | null) => void,
+) {
+  let view: T | null = null;
+  let gone = false;
+  const wanted = getLook().view === '3d' && !!o.load3d;
+  const box = el('div', 'gb-3d');
+  const stop = () => {
+    view?.dispose();
+    view = null;
+    box.remove();
+  };
+  if (wanted) {
+    const wait = el('div', 'gb-load', 'Loading the 3D scene…');
+    place.prepend(box);
+    place.append(wait);
+    o.load3d!()
+      .then((m) => {
+        if (gone) return;
+        view = open(m, box, {
+          look: getLook(),
+          onLost: () => {
+            stop();
+            if (!gone) change(null);
+          },
+        });
+        box.classList.add('on');
+        change(view);
+      })
+      .catch(() => {
+        stop();
+        if (!gone) change(null);
+      })
+      .finally(() => wait.remove());
+  }
+  return {
+    wanted,
+    get view() {
+      return view;
+    },
+    dispose() {
+      gone = true;
+      stop();
+    },
+  };
+}
+type Three = typeof import('./three/index.js');
 const CSS = `
+.gb-room{position:relative}
+.gb-room>.gb-3d{border-radius:20px;overflow:hidden}
+.gs-on{aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#1e1147;box-shadow:0 10px 30px rgba(15,23,42,.25)}
+.gs-on .gs-scene{position:absolute;inset:0;gap:0}
+.gs-on .gs-card{background:none;box-shadow:none;border-radius:0;padding:14px 8px;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.7);font-size:16px}
+.gs-on .gs-card img,.gs-on .gs-shut{opacity:0}
+.sr-room.sr-on{aspect-ratio:8/5;padding:0;background:#fbd3e6}
+.sr-on .sr-wait{position:absolute;left:14px;top:8px;z-index:1;pointer-events:none}
+.sr-on .sr-wait .w{opacity:0;width:30px}
+.sr-on .sr-chairs{position:absolute;inset:0;gap:0;margin:0}
+.sr-on .sr-chair{background:none!important;border-radius:0!important;box-shadow:none!important;min-height:0;transform:none!important;justify-content:flex-end;padding:0 6px 12px!important}
+.sr-on .sr-chair img,.sr-on .sr-chair .seat,.sr-on .sr-work{display:none}
+.sr-on .sr-chair .gs-bar{position:absolute;left:12%;right:12%;top:27%;width:auto!important;box-shadow:0 1px 5px rgba(15,23,42,.35)}
+.sr-on .sr-need{background:rgba(255,255,255,.86);border-radius:16px;padding:0 10px;box-shadow:0 3px 10px rgba(15,23,42,.22)}
+.sr-on .sr-chair:focus-visible{outline:3px solid #db2777;outline-offset:-6px;border-radius:22px!important}
 .gs-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:#0f172a}
 .gs-pill{background:#0f172a;color:#fff;border-radius:999px;padding:6px 14px;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
 .gs-bar{flex:1;min-width:120px;height:10px;border-radius:9px;background:#e2e8f0;overflow:hidden}
@@ -141,7 +210,7 @@ const CSS = `
 .sr-tool{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px!important;border-radius:16px!important;background:#fff;border:3px solid #e2e8f0!important;color:#0f172a;font-weight:800;font-size:12px!important}
 .sr-tool i{font-style:normal;font-size:28px;line-height:1.1}
 .sr-tool.on{border-color:#db2777!important;background:#fdf2f8;transform:translateY(-3px)}
-@media (max-width:560px){.gs-scene{gap:8px}.gs-card{padding:8px;font-size:12px}.gs-opt{width:48px;height:48px}.gs-part b{width:54px;font-size:11px}.sr-chair{min-height:180px;padding:6px!important}.sr-need{font-size:15px;gap:2px}.sr-need .now{font-size:22px;padding:0 3px}.gb-chip{padding:8px 11px}}
+@media (max-width:560px){.sr-room.sr-on{aspect-ratio:1}.gs-on{aspect-ratio:4/3}.gs-on .gs-card{font-size:13px}.gs-scene{gap:8px}.gs-card{padding:8px;font-size:12px}.gs-opt{width:48px;height:48px}.gs-part b{width:54px;font-size:11px}.sr-chair{min-height:180px;padding:6px!important}.sr-need{font-size:15px;gap:2px}.sr-need .now{font-size:22px;padding:0 3px}.gb-chip{padding:8px 11px}}
 `;
 function styles() {
   if (document.getElementById('gs-css')) return;
@@ -232,18 +301,22 @@ export function snipStudioBoard(o: BoardOptions): BoardView<SnipState> {
   const client = (s: SnipState): SnClient => snClient(s.seed, s.difficulty, s.client);
   const stage = new Stage((c, dt, time) => {
     const s = g.state;
-    sky(c, ['#fdf2f8', '#ede9fe']);
+    const deep = !!three?.view;
+    if (deep) c.clearRect(0, 0, W, H);
+    else sky(c, ['#fdf2f8', '#ede9fe']);
     if (!s) return;
     const cl = client(s);
     // The salon: tiles, mirror and lights.
-    c.fillStyle = 'rgba(124,58,237,.07)';
-    for (let x = 0; x < 14; x++) for (let y = 0; y < 9; y++) if ((x + y) % 2) c.fillRect(x * 60, y * 60, 60, 60); // prettier-ignore
-    rr(c, 20, 8, 500, 486, 40, 'rgba(255,255,255,.75)');
-    for (let q = 0; q < 6; q++) disc(c, 30, 40 + q * 84, 8, Math.floor(time / 500 + q) % 2 ? '#fde047' : '#fef9c3'); // prettier-ignore
     const colour = s.dyed === null ? cl.colour : cl.dyes[s.dyed]!;
-    person(c, cl.skin, 1, time, s.stage === 'finish' ? 'happy' : 'calm');
-    for (let i = 0; i < cl.hair.length; i++)
-      if (cl.hair[i] && !s.cut.includes(i)) tuft(c, i % SN.w, Math.floor(i / SN.w), colour);
+    if (!deep) {
+      c.fillStyle = 'rgba(124,58,237,.07)';
+      for (let x = 0; x < 14; x++) for (let y = 0; y < 9; y++) if ((x + y) % 2) c.fillRect(x * 60, y * 60, 60, 60); // prettier-ignore
+      rr(c, 20, 8, 500, 486, 40, 'rgba(255,255,255,.75)');
+      for (let q = 0; q < 6; q++) disc(c, 30, 40 + q * 84, 8, Math.floor(time / 500 + q) % 2 ? '#fde047' : '#fef9c3'); // prettier-ignore
+      person(c, cl.skin, 1, time, s.stage === 'finish' ? 'happy' : 'calm');
+      for (let i = 0; i < cl.hair.length; i++)
+        if (cl.hair[i] && !s.cut.includes(i)) tuft(c, i % SN.w, Math.floor(i / SN.w), colour);
+    }
     if (s.stage === 'cut') {
       // The outline on the picture: the edge between hair to keep and everything else.
       c.setLineDash([7, 6]);
@@ -270,7 +343,7 @@ export function snipStudioBoard(o: BoardOptions): BoardView<SnipState> {
       c.stroke();
       c.setLineDash([]);
     }
-    if (s.stage === 'wash')
+    if (s.stage === 'wash' && !deep)
       cl.bubbles.forEach((b, i) => {
         if (s.rubbed.includes(i)) return;
         const r = 24 + Math.sin(time / 260 + i) * 2;
@@ -290,7 +363,7 @@ export function snipStudioBoard(o: BoardOptions): BoardView<SnipState> {
         falling.splice(i, 1);
         continue;
       }
-      oval(c, f.x, f.y, 7, 11, colour, f.a);
+      if (!deep) oval(c, f.x, f.y, 7, 11, colour, f.a);
     }
     // The picture the client brought.
     rr(c, 548, 14, 238, 344, 20, '#fff');
@@ -327,7 +400,15 @@ export function snipStudioBoard(o: BoardOptions): BoardView<SnipState> {
     const share = Math.max(0, Math.min(1, left / cl.ticks));
     bar(410, share, share < 0.25 ? '#f43f5e' : '#38bdf8', `${tickSecs(left)} seconds left`);
     bar(446, s.stage === 'wash' ? s.rubbed.length / SN.bubbles : gone / 100, '#22c55e', s.stage === 'wash' ? `Washing: ${s.rubbed.length} of ${SN.bubbles}` : `Trimmed ${gone}%  ·  slips ${s.slips}`); // prettier-ignore
-    if (s.stage === 'wash') text(c, '🧽', hand.x, hand.y, 44);
+    if (deep) {
+      if (s.stage === 'cut') {
+        c.strokeStyle = 'rgba(219,39,119,.8)';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(hand.x, hand.y, CELL * 1.2, 0, 7);
+        c.stroke();
+      }
+    } else if (s.stage === 'wash') text(c, '🧽', hand.x, hand.y, 44);
     else if (s.stage === 'cut') {
       c.save();
       c.translate(hand.x, hand.y);
@@ -348,6 +429,28 @@ export function snipStudioBoard(o: BoardOptions): BoardView<SnipState> {
       text(c, s.over === 'won' ? '💈 Happy clients!' : '✂️ More practice!', W / 2, H / 2, 32);
     }
   });
+  let three: { view: SnipPicture | null; wanted: boolean; dispose(): void } | null = null;
+  /** What the 3D picture shows now. */
+  const shot = (): SnipShot | null => {
+    const s = g.state;
+    if (!s) return null;
+    const cl = client(s);
+    const key = `${s.client}.${s.cut.length}`;
+    if (key !== grown.key) grown = { key, hair: cl.hair.map((v, i) => !!v && !s.cut.includes(i)) };
+    return {
+      hair: grown.hair,
+      cols: SN.w,
+      colour: s.dyed === null ? cl.colour : cl.dyes[s.dyed]!,
+      skin: cl.skin,
+      happy: s.stage === 'finish',
+      bubbles: s.stage === 'wash' ? cl.bubbles.filter((_, i) => !s.rubbed.includes(i)) : [],
+      hand,
+      tool: s.stage === 'wash' ? 'sponge' : s.stage === 'cut' ? 'scissors' : null,
+      snip: performance.now() - snipAt < 120,
+      falling,
+    };
+  };
+  let grown: { key: string; hair: boolean[] } = { key: '', hair: [] };
   const work = (at: { x: number; y: number }) => {
     const s = g.state;
     if (!s || s.over || o.locked()) return;
@@ -438,7 +541,13 @@ export function snipStudioBoard(o: BoardOptions): BoardView<SnipState> {
   if (typeof snd !== 'string') snd.style.cssText = 'right:auto;left:10px';
   box.append(stage.el, row);
   stage.el.append(snd);
-  stage.start();
+  three = into3d(
+    o,
+    stage.el,
+    (m, b, x) => m.snipPicture(b, { x: cx, y: cy }, shot, { ...x, frame: () => stage.frame(performance.now()) }), // prettier-ignore
+    (view) => (view ? stage.fit() : stage.start()),
+  );
+  if (!three.wanted) stage.start();
   return {
     set: g.set,
     key(key, isDown) {
@@ -463,6 +572,7 @@ export function snipStudioBoard(o: BoardOptions): BoardView<SnipState> {
     },
     dispose() {
       g.stop();
+      three?.dispose();
       stage.stop();
       sound.close();
       box.remove();
@@ -496,19 +606,18 @@ export function styleMatchBoard(o: BoardOptions): BoardView<StyleMatchState> {
   scene.append(left, right);
   const parts = el('div', 'gs-parts');
   const row = el('div', 'gb-row');
-  const wrap = el('div');
-  wrap.style.position = 'relative';
+  const wrap = el('div', 'gb-room');
   wrap.append(scene);
   box.append(top, wrap, parts, row);
   const snd = sound.button();
   wrap.append(snd);
   const pics = new Map<string, string>();
-  const pic = (a: AvatarSpec) => {
-    const key = JSON.stringify(a);
+  const pic = (a: AvatarSpec, cutout = false) => {
+    const key = `${cutout}${JSON.stringify(a)}`;
     let u = pics.get(key);
     if (!u) {
       if (pics.size > 80) pics.clear();
-      pics.set(key, (u = avatarDataUrl(a)));
+      pics.set(key, (u = avatarDataUrl(a, { cutout })));
     }
     return u;
   };
@@ -543,8 +652,17 @@ export function styleMatchBoard(o: BoardOptions): BoardView<StyleMatchState> {
       if (k !== null && k !== undefined) wearing[p.part] = p.options[k];
     });
     const now = { ...(wearing as unknown as AvatarSpec), topAccent: '#FFFFFF' };
+    const perfect = !!s.shown && s.shown.right === s.shown.of;
+    const guest: AvatarSpec = perfect ? { ...now, expression: 'heart-eyes' } : now;
+    if (three.view) {
+      three.view.set([
+        { pic: pic(r.look, true), shut: !open },
+        { pic: pic(guest, true), happy: perfect },
+      ]);
+      if (perfect) three.view.cheer(1);
+    }
     const img = el('img');
-    img.src = pic(plain(s.shown && s.shown.right === s.shown.of ? { ...now, expression: 'heart-eyes' } : now)); // prettier-ignore
+    img.src = pic(plain(guest));
     img.alt = 'Your guest now';
     right.replaceChildren(document.createTextNode('Your guest'), img);
     if (s.shown) {
@@ -592,6 +710,19 @@ export function styleMatchBoard(o: BoardOptions): BoardView<StyleMatchState> {
     ready.onclick = () => !o.locked() && o.act({ check: true });
     row.replaceChildren(peek, ready);
   };
+  const three = into3d<Showroom>(
+    o,
+    wrap,
+    (m, b, x) => {
+      wrap.classList.add('gs-on');
+      return m.showroom(b, 'style', 2, { ...x, frame() {} }, wrap.clientWidth / wrap.clientHeight);
+    },
+    (view) => {
+      wrap.classList.toggle('gs-on', !!view);
+      was = '';
+      if (g.state) show(g.state);
+    },
+  );
   const g = live<StyleMatchState>('stylematch', o, sound, show);
   return {
     set: g.set,
@@ -605,6 +736,7 @@ export function styleMatchBoard(o: BoardOptions): BoardView<StyleMatchState> {
     },
     dispose() {
       g.stop();
+      three.dispose();
       sound.close();
       box.remove();
     },
@@ -623,7 +755,7 @@ export function salonRushBoard(o: BoardOptions): BoardView<SalonRushState> {
   const combo = el('span', 'gs-pill');
   combo.style.background = '#db2777';
   top.append(pill, lives, combo);
-  const room = el('div', 'sr-room');
+  const room = el('div', 'sr-room gb-room');
   const wait = el('div', 'sr-wait');
   const chairs = el('div', 'sr-chairs');
   room.append(wait, chairs, sound.button());
@@ -642,9 +774,31 @@ export function salonRushBoard(o: BoardOptions): BoardView<SalonRushState> {
     });
   };
   const pics = new Map<string, string>();
-  const pic = (id: string, a: AvatarSpec) => {
-    if (!pics.has(id)) pics.set(id, avatarDataUrl(plain(a)));
-    return pics.get(id)!;
+  const pic = (id: string, a: AvatarSpec, cutout = false) => {
+    const key = `${id}${cutout ? '.cut' : ''}`;
+    if (!pics.has(key)) pics.set(key, avatarDataUrl(cutout ? a : plain(a), { cutout }));
+    return pics.get(key)!;
+  };
+  let three: { view: Showroom | null; dispose(): void } | null = null;
+  let seen = '';
+  /** Who sits and who waits, in 3D. */
+  const people = (s: SalonRushState) => {
+    if (!three?.view || !day) return;
+    const list = s.chairs.map((c) => {
+      if (!c) return { pic: null };
+      const guest = day!.guests[c.g]!;
+      const happy = c.step >= guest.needs.length;
+      return {
+        pic: happy ? pic(`a${c.g}`, guest.after, true) : pic(`b${c.g}`, guest.before, true),
+        busy: !happy && c.busy > s.tick && c.step > 0,
+        happy,
+      };
+    });
+    const key = `${s.chairs.map((c, i) => (c ? `${c.g}${list[i]!.busy}${list[i]!.happy}` : '')).join()}|${s.queue.map((q) => q.g).join()}`; // prettier-ignore
+    if (key === seen) return;
+    seen = key;
+    list.forEach((x, i) => x.happy && three!.view!.cheer(i));
+    three.view.set(list, s.queue.map((q) => pic(`b${q.g}`, day!.guests[q.g]!.before, true))); // prettier-ignore
   };
   const build = (d: NonNullable<typeof day>) => {
     chairs.style.gridTemplateColumns = `repeat(${d.chairs},1fr)`;
@@ -668,9 +822,23 @@ export function salonRushBoard(o: BoardOptions): BoardView<SalonRushState> {
       tools.append(b);
     });
     pick(0);
+    three = into3d<Showroom>(
+      o,
+      room,
+      (m, b, x) => {
+        room.classList.add('sr-on');
+        return m.showroom(b, 'rush', d.chairs, { ...x, frame() {} }, room.clientWidth / room.clientHeight); // prettier-ignore
+      },
+      (view) => {
+        room.classList.toggle('sr-on', !!view);
+        seen = '';
+        if (g.state) people(g.state);
+      },
+    );
   };
   const show = (s: SalonRushState) => {
     if (!day) build((day = srDay(s.seed, s.difficulty)));
+    people(s);
     pill.textContent = `😊 ${s.served}/${day.guests.length} · ${s.pts}`;
     lives.textContent = `❤️ ${s.lives}`;
     combo.textContent = `🔥 ${s.combo}`;
@@ -746,6 +914,7 @@ export function salonRushBoard(o: BoardOptions): BoardView<SalonRushState> {
     },
     dispose() {
       g.stop();
+      three?.dispose();
       sound.close();
       box.remove();
     },

@@ -1,4 +1,5 @@
 import type { SampledgeModule } from './integrations.js';
+import { partnerAppName } from './partner-apps.js';
 import type { ApprovalCategory, TaskKind, TaskPriority } from './work.js';
 
 /**
@@ -1040,13 +1041,27 @@ export const MODULE_CATALOG: Record<SampledgeModule, ModuleDef> = {
   },
 };
 
+/** A module's catalogue entry; an app added in the Console has only its name (docs/app-chats.md → Adding an app). */
+export const moduleDef = (module: string): ModuleDef =>
+  (MODULE_CATALOG as Partial<Record<string, ModuleDef>>)[module] ?? {
+    id: module as SampledgeModule,
+    name: partnerAppName(module),
+    category: 'Samp app',
+    description: 'Added in the SampConnect Console',
+    restrictedRecordTypes: [],
+    recordTypes: [],
+    features: [],
+    events: [],
+    actions: [],
+  };
+
 export function moduleEventDef(module: SampledgeModule, type: string): ModuleEventDef | null {
-  return MODULE_CATALOG[module].events.find((e) => e.type === type) ?? null;
+  return moduleDef(module).events.find((e) => e.type === type) ?? null;
 }
 
 /** HR and finance records get private conversations limited to the people involved. */
 export function isRestrictedRecord(module: SampledgeModule, recordType: string): boolean {
-  return MODULE_CATALOG[module].restrictedRecordTypes.includes(recordType);
+  return moduleDef(module).restrictedRecordTypes.includes(recordType);
 }
 
 /** Formats a fact value for a card ("€18,750.00", "24 Nov 2026"). */

@@ -265,7 +265,8 @@ export function WelcomeShow(props: WelcomeShowProps) {
     const id = setTimeout(() => latest.current.onDone(), out);
     return () => clearTimeout(id);
   }, [leaving, out]);
-  React.useEffect(() => {
+  // In place the moment the picture is: on a busy phone a key would get lost before an effect runs.
+  React.useLayoutEffect(() => {
     // Any key except the ones that move to, or press, the two buttons.
     const key = (e: KeyboardEvent) => {
       if (['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;

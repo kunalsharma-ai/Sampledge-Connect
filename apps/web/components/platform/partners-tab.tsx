@@ -2,10 +2,11 @@
 import * as React from 'react';
 import { Building2, Copy, KeyRound, Link2, Users } from 'lucide-react';
 import {
-  PARTNER_PRODUCT_NAMES,
-  PARTNER_PRODUCTS,
+  partnerAppName,
+  setPartnerApps,
   type CompanyMatchDecision,
   type CompanyMatchView,
+  type PartnerAppView,
   type PartnerCredentials,
   type PartnerOrgLinkView,
   type PartnerProduct,
@@ -14,7 +15,9 @@ import {
 import { Button, Card, Field, Input, StateView, useToast } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { withLogoUrls } from '@/lib/partner-apps';
 import { errorText } from './api';
+import { SampApps } from './samp-apps';
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString() : 'Never');
 const parseOrigins = (s: string) =>
@@ -24,28 +27,23 @@ const parseOrigins = (s: string) =>
     .filter(Boolean);
 
 /** Where each product's admins paste the key (their own Console). */
-const PASTE_AT: Record<PartnerProduct, string> = {
+const PASTE_AT: Record<string, string> = {
   sampforce: 'SampForce: Console → Providers → SampConnect',
   sampcrew: 'SampCrew: Console Admin → Integrations → SampConnect',
   sampbidx: 'SampBidx: Console → Feature & Integration Permissions → SampConnect',
   samptrek: 'SampTrek: Console → Integrations → SampConnect',
 };
-const EXAMPLE: Record<PartnerProduct, string> = {
-  sampforce: 'https://sampforce.yourcompany.com',
-  sampcrew: 'https://sampcrew.yourcompany.com',
-  sampbidx: 'https://sampbidx.yourcompany.com',
-  samptrek: 'https://samptrek.yourcompany.com',
-};
 
 /**
  * Partner links (docs/sampforce-partner.md, docs/sampcrew-partner.md, docs/sampbidx-partner.md,
- * docs/samptrek-partner.md): one key per Sampledge product (SampForce, SampCrew, SampBidx, SampTrek) that creates its customers' organizations and people, and the
+ * docs/samptrek-partner.md): one key per Samp app (docs/app-chats.md → Adding an app) that creates its customers' organizations and people, and the
  * product's addresses allowed to show SampConnect inside their pages. Keys are shown once. This
  * page never shows anyone's messages.
  */
 export function PartnersTab({ online }: { online: boolean }) {
   const { getAccessToken } = useAuth();
   const [rows, setRows] = React.useState<PartnerView[] | null>(null);
+  const [apps, setApps] = React.useState<PartnerAppView[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   const req = React.useCallback(
@@ -53,24 +51,42 @@ export function PartnersTab({ online }: { online: boolean }) {
       apiRequest<T>(method, path, { token: await getAccessToken(), body }),
     [getAccessToken],
   );
+  const takeApps = React.useCallback((list: PartnerAppView[]) => {
+    const shown = withLogoUrls(list);
+    setPartnerApps(shown);
+    setApps(shown);
+  }, []);
   const load = React.useCallback(() => {
-    req<PartnerView[]>('GET', '/v1/platform/partners').then(
-      (r) => {
+    Promise.all([
+      req<PartnerView[]>('GET', '/v1/platform/partners'),
+      req<PartnerAppView[]>('GET', '/v1/platform/samp-apps'),
+    ]).then(
+      ([r, a]) => {
         setRows(r);
+        takeApps(a);
         setError(null);
       },
       (e) => setError(errorText(e)),
     );
-  }, [req]);
+  }, [req, takeApps]);
   React.useEffect(load, [load]);
 
   if (error)
     return <StateView state="error" title="Could not load the partner links" description={error} />;
-  if (!rows) return <p className="text-meta text-text-muted">Loading…</p>;
+  if (!rows || !apps) return <p className="text-meta text-text-muted">Loading…</p>;
   return (
     <div className="flex max-w-3xl flex-col gap-8">
       <CompanyMatches online={online} req={req} onDecided={load} />
-      {PARTNER_PRODUCTS.map((product) => (
+      <SampApps
+        apps={apps}
+        online={online}
+        req={req}
+        onChange={(list) => {
+          takeApps(list);
+          load();
+        }}
+      />
+      {apps.map(({ key: product }) => (
         <PartnerSection
           key={product}
           product={product}
@@ -150,7 +166,7 @@ function CompanyMatches({
         </p>
       </div>
       {rows.map((r) => {
-        const app = PARTNER_PRODUCT_NAMES[r.product];
+        const app = partnerAppName(r.product);
         return (
           <Card key={r.requestId} className="flex flex-col gap-3 p-4" data-testid="company-match">
             <p>
@@ -158,7 +174,7 @@ function CompanyMatches({
               <span className="text-text-muted"> (owner {r.ownerEmail})</span>
             </p>
             {r.candidates.map((c) => {
-              const also = c.products.map((p) => PARTNER_PRODUCT_NAMES[p]).join(' and ');
+              const also = c.products.map(partnerAppName).join(' and ');
               const asking = joining?.requestId === r.requestId && joining.tenantId === c.tenantId;
               return (
                 <div
@@ -250,7 +266,7 @@ function PartnerSection({
   reload: () => void;
 }) {
   const { toast } = useToast();
-  const name = PARTNER_PRODUCT_NAMES[product];
+  const name = partnerAppName(product);
   const [shown, setShown] = React.useState<string | null>(null);
   const live = rows.find((p) => !p.revokedAt) ?? null;
   const [origins, setOrigins] = React.useState(live ? live.origins.join('\n') : '');
@@ -286,7 +302,8 @@ function PartnerSection({
           <p className="font-medium">Copy the key now: it is not shown again.</p>
           <code className="break-all rounded bg-surface-2 p-2 text-sm">{shown}</code>
           <p className="text-meta text-text-muted">
-            Paste it in {PASTE_AT[product]}, with this SampConnect address.
+            Paste it in {PASTE_AT[product] ?? `${name}’s SampConnect settings`}, with this
+            SampConnect address.
           </p>
           <div>
             <Button
@@ -374,7 +391,7 @@ function PartnerSection({
         <Field
           label="Addresses allowed to show SampConnect inside their pages"
           htmlFor={`partner-origins-${product}`}
-          hint={`One per line, like ${EXAMPLE[product]}. Every other site is refused.`}
+          hint={`One per line, like https://${product}.yourcompany.com. Every other site is refused.`}
         >
           <textarea
             id={`partner-origins-${product}`}
@@ -423,7 +440,7 @@ function PartnerOrgs({
   req: Req;
 }) {
   const { toast } = useToast();
-  const name = PARTNER_PRODUCT_NAMES[partner.product];
+  const name = partnerAppName(partner.product);
   const [orgs, setOrgs] = React.useState<PartnerOrgLinkView[] | null>(null);
   const [slug, setSlug] = React.useState('');
   const [externalOrgId, setExternalOrgId] = React.useState('');
@@ -485,9 +502,7 @@ function PartnerOrgs({
                 <td className="py-1">
                   {o.origin === 'adopted' ? 'Linked here' : `Made by ${name}`}
                 </td>
-                <td className="py-1">
-                  {o.alsoIn.map((p) => PARTNER_PRODUCT_NAMES[p]).join(', ') || '–'}
-                </td>
+                <td className="py-1">{o.alsoIn.map(partnerAppName).join(', ') || '–'}</td>
               </tr>
             ))}
           </tbody>

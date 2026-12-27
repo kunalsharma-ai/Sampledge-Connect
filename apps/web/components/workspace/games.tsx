@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Crown, Flag, Gamepad2, RotateCcw, Trophy, Users, X } from 'lucide-react';
+import { Box, Crown, Flag, Gamepad2, RotateCcw, Trophy, Users, X } from 'lucide-react';
 import {
   C4_COLS,
   C4_ROWS,
@@ -9,9 +9,7 @@ import {
   GAME_KINDS,
   RPS_PICKS,
   checkersMoves,
-  chessLegalMoves,
   gameOf,
-  inCheck,
   type ChessState,
   type CheckersState,
   type Conversation,
@@ -391,6 +389,50 @@ function statusLine(g: GameView, me: string, dir: Dir): string {
 // ---------------------------------------------------------------- the card in the chat
 
 /** A game inside the timeline: invite, live board, result and rematch. */
+/** One card at a time is in 3D, however many games a chat holds: a phone has room for few. */
+let deepCard: string | null = null;
+const deepWatch = new Set<() => void>();
+const onDeep = (f: () => void) => {
+  deepWatch.add(f);
+  return () => void deepWatch.delete(f);
+};
+const openDeep = (id: string | null) => {
+  deepCard = id;
+  for (const f of deepWatch) f();
+};
+const ClassicTable = React.lazy(() =>
+  import('../games/classic-table').then((m) => ({ default: m.ClassicTable })),
+);
+function DeepBoard(p: BoardProps) {
+  const { g, seat, canPlay, onMove, directory, me } = p;
+  const names = g.players.map((u) => first(u, directory, me));
+  const done = g.status !== 'active';
+  return (
+    <React.Suspense fallback={<div className="h-64 w-full animate-pulse rounded-2xl bg-surface" />}>
+      {g.kind === 'chess' ? (
+        <ChessTable
+          view={g.board as ChessState}
+          names={names}
+          seat={seat}
+          myTurn={canPlay}
+          over={done}
+          onMove={onMove}
+        />
+      ) : (
+        <ClassicTable
+          deep
+          kind={g.kind}
+          board={g.board}
+          version={g.version}
+          context={{ seat, canPlay, names, done }}
+          onMove={onMove}
+          flat={<GameBoard {...p} />}
+        />
+      )}
+    </React.Suspense>
+  );
+}
+
 export function GameCard({
   message,
   game: g,
@@ -415,6 +457,11 @@ export function GameCard({
   const playing = seat >= 0;
   const myTurn = g.status === 'active' && g.toMove.includes(me);
   const canPlay = myTurn && !busy && !offline;
+  const deep = React.useSyncExternalStore(
+    onDeep,
+    () => deepCard === id,
+    () => false,
+  );
 
   const act = async (body: Parameters<typeof gamesApi.act>[2]) => {
     setBusy(true);
@@ -548,15 +595,40 @@ export function GameCard({
       </div>
 
       {g.status === 'active' || g.status === 'finished' ? (
-        <div className="flex justify-center px-3 py-3">
-          <GameBoard
-            g={g}
-            me={me}
-            seat={seat}
-            canPlay={canPlay}
-            onMove={move}
-            directory={directory}
-          />
+        <div className="flex flex-col items-center px-3 py-3">
+          <button
+            type="button"
+            aria-pressed={deep}
+            onClick={() => openDeep(deep ? null : id)}
+            data-testid="card-3d"
+            className={cn(
+              'mb-2 flex items-center gap-1 self-end rounded-full border px-2.5 py-1 text-meta font-semibold transition',
+              deep
+                ? 'border-accent bg-accent-soft text-accent'
+                : 'border-border text-text-muted hover:border-accent',
+            )}
+          >
+            <Box className="size-3.5" /> {deep ? '3D on' : 'Play in 3D'}
+          </button>
+          {deep ? (
+            <DeepBoard
+              g={g}
+              me={me}
+              seat={seat}
+              canPlay={canPlay}
+              onMove={move}
+              directory={directory}
+            />
+          ) : (
+            <GameBoard
+              g={g}
+              me={me}
+              seat={seat}
+              canPlay={canPlay}
+              onMove={move}
+              directory={directory}
+            />
+          )}
         </div>
       ) : null}
 
@@ -811,136 +883,21 @@ function ConnectFour({ g, canPlay, onMove }: BoardProps) {
   );
 }
 
-const PIECE: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-
-function Chess({ g, seat, canPlay, onMove }: BoardProps) {
-  const s = g.board as ChessState;
-  const [sel, setSel] = React.useState<number | null>(null);
-  const [promo, setPromo] = React.useState<{ from: number; to: number } | null>(null);
-  const flip = seat === 1;
-  const order = Array.from({ length: 64 }, (_, i) => (flip ? 63 - i : i));
-  const myColor = seat === 1 ? 'b' : 'w';
-  const targets = React.useMemo(() => (sel === null ? [] : chessLegalMoves(s, sel)), [s, sel]);
-  React.useEffect(() => setSel(null), [g.version]);
-  const checkSq = inCheck(s) ? s.board.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
-  const click = (i: number) => {
-    if (!canPlay) return;
-    const p = s.board[i]!;
-    const mine = p && (p === p.toUpperCase() ? 'w' : 'b') === myColor;
-    const t = targets.filter((m) => m.to === i);
-    if (sel !== null && t.length) {
-      if (t.some((m) => m.promotion)) setPromo({ from: sel, to: i });
-      else onMove({ from: sel, to: i });
-      setSel(null);
-      return;
-    }
-    setSel(mine ? i : null);
-  };
+const ChessTable = React.lazy(() => import('../games/chess-table'));
+function Chess({ g, me, seat, canPlay, onMove, directory }: BoardProps) {
   return (
-    <div className="space-y-2">
-      <Captured pieces={flip ? s.captured.w : s.captured.b} />
-      <div
-        className="relative grid grid-cols-8 overflow-hidden rounded-lg border-4 border-[#3F2D1F] shadow-lg"
-        data-testid="chess-board"
-      >
-        {order.map((i) => {
-          const r = Math.floor(i / 8);
-          const c = i % 8;
-          const dark = (r + c) % 2 === 1;
-          const p = s.board[i]!;
-          const target = targets.some((m) => m.to === i);
-          const last = s.last && (s.last.from === i || s.last.to === i);
-          return (
-            <button
-              key={i}
-              type="button"
-              aria-label={`${'abcdefgh'[c]}${8 - r}${p ? ` ${p === p.toUpperCase() ? 'white' : 'black'} ${PIECE[p.toLowerCase()]}` : ''}`}
-              onClick={() => click(i)}
-              className={cn(
-                'relative flex size-10 items-center justify-center text-[30px] leading-none',
-                canPlay ? 'cursor-pointer' : 'cursor-default',
-              )}
-              style={{
-                background:
-                  sel === i
-                    ? '#F6E05E'
-                    : i === checkSq
-                      ? '#F87171'
-                      : last
-                        ? dark
-                          ? '#BACA44'
-                          : '#E8EB98'
-                        : dark
-                          ? '#B58863'
-                          : '#F0D9B5',
-              }}
-            >
-              {p ? (
-                <span
-                  style={{
-                    color: p === p.toUpperCase() ? '#FFFFFF' : '#1F1F1F',
-                    textShadow:
-                      p === p.toUpperCase()
-                        ? '0 0 1px #000, 0 1px 2px rgba(0,0,0,.6)'
-                        : '0 1px 1px rgba(255,255,255,.35)',
-                  }}
-                >
-                  {PIECE[p.toLowerCase()]}
-                </span>
-              ) : null}
-              {target ? (
-                <span
-                  className={cn(
-                    'absolute rounded-full',
-                    p ? 'inset-0.5 border-4 border-black/25' : 'size-3 bg-black/25',
-                  )}
-                />
-              ) : null}
-            </button>
-          );
-        })}
-        {promo ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/50">
-            <div className="flex gap-1 rounded-xl bg-surface-raised p-2 shadow-xl">
-              {(['q', 'r', 'b', 'n'] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  aria-label={`Promote to ${k}`}
-                  className="flex size-12 items-center justify-center rounded-lg text-4xl hover:bg-accent/15"
-                  onClick={() => {
-                    onMove({ ...promo, promotion: k });
-                    setPromo(null);
-                  }}
-                >
-                  {PIECE[k]}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-      </div>
-      <Captured pieces={flip ? s.captured.b : s.captured.w} />
-      {s.history.length ? (
-        <p className="max-w-[320px] truncate text-meta text-text-muted" title={s.history.join(' ')}>
-          {s.history
-            .slice(-8)
-            .map((h, i, a) => {
-              const n = s.history.length - a.length + i;
-              return n % 2 === 0 ? `${n / 2 + 1}. ${h}` : h;
-            })
-            .join(' ')}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-function Captured({ pieces }: { pieces: string[] }) {
-  return (
-    <div className="flex h-5 items-center gap-0.5 text-lg leading-none text-text-muted">
-      {pieces.map((p, i) => (
-        <span key={i}>{PIECE[p.toLowerCase()]}</span>
-      ))}
+    <div className="w-[min(340px,72vw)]">
+      <React.Suspense fallback={<div className="aspect-square w-full rounded-lg bg-surface" />}>
+        <ChessTable
+          small
+          view={g.board as ChessState}
+          names={g.players.map((u) => first(u, directory, me))}
+          seat={seat}
+          myTurn={canPlay}
+          over={g.status !== 'active'}
+          onMove={onMove}
+        />
+      </React.Suspense>
     </div>
   );
 }

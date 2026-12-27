@@ -1,7 +1,7 @@
 import type { Ionicons } from '@expo/vector-icons';
 import type { FeatureHelpId } from '@sampledge/contracts';
 import type { SectionKey } from '@sampledge/design-tokens';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { FeatureHelp } from '../components/FeatureHelp';
 import { Text } from '../components/Text';
 import { fonts, space } from '../theme/themes';
@@ -43,8 +43,10 @@ export const SECTION_IONICON: Record<SectionKey, IconName> = {
   help: 'help-buoy',
   settings: 'settings',
   streaks: 'flame',
+  journey: 'leaf',
   avatar: 'happy',
   brain: 'bulb',
+  learning: 'earth',
   'team-status': 'radio',
   apps: 'apps',
   'business-inbox': 'mail',
@@ -54,6 +56,7 @@ export const SECTION_IONICON: Record<SectionKey, IconName> = {
   automation: 'git-branch',
   'business-profile': 'storefront',
   voice: 'chatbox-ellipses',
+  live: 'radio',
 };
 
 /** Stack routes (first path segment) and the section they belong to. */
@@ -69,6 +72,8 @@ const ROUTE_SECTIONS: Record<string, SectionKey> = {
   task: 'tasks',
   tasks: 'tasks',
   approval: 'tasks',
+  project: 'projects',
+  projects: 'projects',
   planned: 'tasks',
   files: 'vault',
   vault: 'vault',
@@ -81,8 +86,10 @@ const ROUTE_SECTIONS: Record<string, SectionKey> = {
   'work-analytics': 'analytics',
   celebrations: 'celebrations',
   'my-calendy': 'my-calendy',
+  journey: 'journey',
   games: 'games',
   brain: 'games',
+  learning: 'learning',
   publishing: 'publishing',
   birthday: 'celebrations',
   greeting: 'celebrations',
@@ -96,6 +103,7 @@ const ROUTE_SECTIONS: Record<string, SectionKey> = {
   platform: 'platform',
   help: 'help',
   voice: 'voice',
+  live: 'live',
   saved: 'saved',
   'personal-items': 'saved',
   pinned: 'saved',
@@ -126,8 +134,17 @@ export function SectionHeaderTitle({
   help?: FeatureHelpId;
 }) {
   const { theme } = useTheme();
+  // Between the back arrow and two header buttons, on the smallest phones too.
+  const { width } = useWindowDimensions();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, maxWidth: 270 }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.sm,
+        maxWidth: Math.min(270, width - 150),
+      }}
+    >
       <GradientIcon sectionKey={section} icon={SECTION_IONICON[section]} size={28} />
       <Text
         numberOfLines={1}

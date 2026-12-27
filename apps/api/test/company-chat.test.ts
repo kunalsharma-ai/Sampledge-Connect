@@ -331,7 +331,12 @@ describe('other companies', () => {
     moduleKeys.samptrek = r.body.moduleKey!.connectApiKey;
     expect(moduleKeys.samptrek).toMatch(/^sk_samptrek_/);
     const tom = await signIn('samptrek', 't_1');
-    expect(await circle(tom)).toEqual({ linked: true, userIds: [], apps: {} });
+    expect(await circle(tom)).toEqual({
+      linked: true,
+      userIds: [],
+      apps: {},
+      via: 'samptrek',
+    });
   });
 
   it('are never held when nothing matches, also with a public mail address', async () => {

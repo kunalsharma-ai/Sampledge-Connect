@@ -147,7 +147,7 @@ export function realtime<S extends GameRun>(def: {
       summary: def.summary(s),
     }),
     scene: (s) => ({
-      status: s.over ? (s.over === 'won' ? 'You made it!' : 'Out of lives') : def.summary(s),
+      status: s.over ? (s.over === 'won' ? 'You made it!' : s.lives > 0 ? 'So close' : 'Out of lives') : def.summary(s), // prettier-ignore
       stats: def.stats(s),
     }),
   };
@@ -653,102 +653,191 @@ export const FESTIVE_THEMES = [
   { id: 'newyear', title: 'New year', emoji: '🎉', blurb: 'Party in the sky', good: ['🎈', '🧁', '🎀', '🎵'], best: '🌟', bad: '💣' },
 ] as const; // prettier-ignore
 export type FestiveTheme = (typeof FESTIVE_THEMES)[number]['id'];
-export const FC = { w: 16_000, h: 10_000, basket: 1900, floor: 8900 } as const;
+export const FC = {
+  w: 16_000,
+  h: 10_000,
+  basket: 1900,
+  floor: 8900,
+  /** The last wave is the bonus: only good things, and they pay double. */
+  waves: 4,
+  /** How far the magnet pulls. */
+  pull: 4200,
+} as const;
+/** What the falling helpers do, and for how many steps. */
+export const FC_POWERS = {
+  magnet: { emoji: '🧲', title: 'Magnet', ticks: 400 },
+  slow: { emoji: '⏳', title: 'Slow time', ticks: 300 },
+  double: { emoji: '✖️2️⃣', title: 'Double points', ticks: 400 },
+  shield: { emoji: '🛡️', title: 'Shield', ticks: 0 },
+} as const;
+export type FcPower = keyof typeof FC_POWERS;
+const FC_POWER_IDS = Object.keys(FC_POWERS) as FcPower[];
 export interface FcItem {
-  /** Step it appears, where, how fast it falls and sways. */
+  /** Fall clock it appears at (two a step, one while time is slowed), where, speed and sway. */
   at: number;
   x: number;
   v: number;
   sway: number;
-  kind: 'good' | 'best' | 'bad' | 'heart';
+  kind: 'good' | 'best' | 'bad' | 'heart' | FcPower;
   look: number;
+  wave: number;
 }
 export interface FestiveCatchState extends GameRun {
   game: 'festivecatch';
   theme: FestiveTheme;
   x: number;
   vx: number;
+  /** Where a finger or the mouse wants the basket, or null while keys steer. */
+  to: number | null;
+  /** The fall clock: slowed time only slows what falls. */
+  fall: number;
   /** Items dealt with so far (caught or landed); the rest are still to come. */
   done: number[];
   /** First item not dealt with yet. */
   next: number;
   streak: number;
+  best: number;
   caught: number;
   missed: number;
+  wave: number;
+  /** The step each helper runs out; `shield` is on until something bad hits it. */
+  magnet: number;
+  slow: number;
+  double: number;
+  shield: boolean;
+  /** Good things missed in this wave (a clean wave pays a bonus). */
+  slips: number;
 }
 export const fcItems = remember((seed, d): FcItem[] => {
   const rand = seededRandom((seed ^ 0x7c3d) >>> 0);
-  const n = byLevel(d, 50, 60, 72, 84, 96, 110);
+  const per = byLevel(d, 14, 18, 22, 26, 30, 34);
   const out: FcItem[] = [];
-  let at = 40;
+  let at = 80;
   let x = 8000;
-  for (let i = 0; i < n; i++) {
-    const p = rand();
-    const kind: FcItem['kind'] =
-      i > 4 && p < byLevel(d, 0.08, 0.13, 0.18, 0.22, 0.26, 0.3)
-        ? 'bad'
-        : p > 0.985
-          ? 'heart'
-          : p > 0.91
-            ? 'best'
-            : 'good';
-    // The next one is always within reach of the last.
-    x = Math.max(900, Math.min(FC.w - 900, x + Math.floor((rand() - 0.5) * 9000)));
-    out.push({
-      at,
-      x,
-      v: byLevel(d, 46, 54, 64, 74, 84, 94) + Math.floor((i / n) * 22),
-      sway: kind === 'bad' ? 0 : Math.floor(rand() * byLevel(d, 200, 400, 600, 800, 900, 1000)),
-      kind,
-      look: Math.floor(rand() * 4),
-    });
-    at += byLevel(d, 62, 54, 46, 40, 35, 31) - Math.floor((i / n) * 8);
+  let sincePower = 0;
+  for (let wave = 0; wave < FC.waves; wave++) {
+    const bonus = wave === FC.waves - 1;
+    const n = bonus ? 12 : per;
+    for (let i = 0; i < n; i++) {
+      const p = rand();
+      sincePower += 1;
+      let kind: FcItem['kind'] = 'good';
+      if (bonus) kind = p > 0.7 ? 'best' : 'good';
+      else if (sincePower > 12 && p > 0.55) {
+        kind = FC_POWER_IDS[Math.floor(rand() * FC_POWER_IDS.length)]!;
+        sincePower = 0;
+      } else if (i > 2 && p < byLevel(d, 0.08, 0.13, 0.18, 0.22, 0.26, 0.3)) kind = 'bad';
+      else if (p > 0.985) kind = 'heart';
+      else if (p > 0.91) kind = 'best';
+      // The next one is always within reach of the last.
+      x = Math.max(900, Math.min(FC.w - 900, x + Math.floor((rand() - 0.5) * (bonus ? 5000 : 9000)))); // prettier-ignore
+      const sway = kind === 'bad' ? 0 : Math.floor(rand() * byLevel(d, 200, 400, 600, 800, 900, 1000)); // prettier-ignore
+      out.push({
+        at,
+        // Swaying never takes it off the picture.
+        x: Math.max(700 + sway, Math.min(FC.w - 700 - sway, x)),
+        v: byLevel(d, 42, 50, 58, 67, 76, 86) + wave * 9,
+        sway,
+        kind,
+        look: Math.floor(rand() * 4),
+        wave,
+      });
+      at += 2 * (bonus ? 22 : byLevel(d, 62, 54, 46, 40, 35, 31) - wave * 3);
+    }
+    // A breath between waves.
+    at += 150;
   }
   return out;
 });
-/** Where an item is on a step. */
-export const fcAt = (o: FcItem, tick: number) => ({
-  x: o.x + (o.sway ? sweep(o.sway * 2, 16, tick - o.at, o.sway) - o.sway : 0),
-  y: -600 + (tick - o.at) * o.v,
-});
+/** Where an item is on the fall clock; a magnet draws good things to the basket as they land. */
+export const fcAt = (o: FcItem, fall: number, pull: number | null = null) => {
+  const y = -600 + Math.floor(((fall - o.at) * o.v) / 2);
+  let x = o.x + (o.sway ? sweep(o.sway * 2, 8, fall - o.at, o.sway) - o.sway : 0);
+  if (pull !== null && o.kind !== 'bad' && y > 4500 && Math.abs(pull - x) < FC.pull)
+    x += Math.trunc(((pull - x) * Math.min(3400, y - 4500)) / 3400);
+  return { x, y };
+};
+export const fcPull = (s: FestiveCatchState) => (s.magnet > s.tick ? s.x : null);
 /** Share of the good things to catch for a win. */
 export const fcTarget = (d: Difficulty) => byLevel(d, 50, 55, 60, 65, 70, 75);
+export const fcPct = (s: Pick<FestiveCatchState, 'caught' | 'missed'>) =>
+  Math.floor((s.caught * 100) / Math.max(1, s.caught + s.missed));
+/** Points are worth more the longer the streak. */
+export const fcTimes = (s: Pick<FestiveCatchState, 'streak'>) =>
+  Math.min(5, 1 + Math.floor(s.streak / 6));
+function fcMove(s: FestiveCatchState) {
+  const top = 230;
+  let dir = (s.keys & KEY.right ? 1 : 0) - (s.keys & KEY.left ? 1 : 0);
+  if (!dir && s.to !== null) {
+    // Follow the finger: straight there, slowing down for the last bit, never past it.
+    const off = s.to - s.x;
+    if (Math.abs(off) <= top) {
+      s.x = s.to;
+      s.vx = Math.trunc(off / 2);
+      return;
+    }
+    dir = off > 0 ? 1 : -1;
+    s.vx = Math.max(-top, Math.min(top, s.vx + dir * (s.vx * dir < 0 ? 90 : 45)));
+    if (Math.abs(s.vx) > Math.abs(off)) s.vx = off;
+  } else
+    s.vx = dir
+      ? Math.max(-top, Math.min(top, s.vx + dir * (s.vx * dir < 0 ? 55 : 24)))
+      : Math.abs(s.vx) <= 30
+        ? 0
+        : s.vx - Math.sign(s.vx) * 30;
+  s.x += s.vx;
+}
 function fcStep(s: FestiveCatchState) {
   const items = fcItems(s.seed, s.difficulty);
-  const dir = (s.keys & KEY.right ? 1 : 0) - (s.keys & KEY.left ? 1 : 0);
-  s.vx = dir
-    ? Math.max(-190, Math.min(190, s.vx + dir * (s.vx * dir < 0 ? 40 : 18)))
-    : Math.abs(s.vx) <= 22
-      ? 0
-      : s.vx - Math.sign(s.vx) * 22;
-  s.x = Math.max(FC.basket / 2, Math.min(FC.w - FC.basket / 2, s.x + s.vx));
-  for (let i = s.next; i < items.length && items[i]!.at <= s.tick; i++) {
+  fcMove(s);
+  const edge = FC.basket / 2;
+  if (s.x < edge || s.x > FC.w - edge) {
+    s.x = Math.max(edge, Math.min(FC.w - edge, s.x));
+    s.vx = 0;
+  }
+  s.fall += s.slow > s.tick ? 1 : 2;
+  const pull = fcPull(s);
+  for (let i = s.next; i < items.length && items[i]!.at <= s.fall; i++) {
     if (has(s.done, i)) continue;
     const o = items[i]!;
-    const p = fcAt(o, s.tick);
+    const p = fcAt(o, s.fall, pull);
     if (p.y < FC.floor - 700) continue;
-    if (p.y <= FC.floor && Math.abs(p.x - s.x) <= FC.basket / 2 + 250) {
+    if (Math.abs(p.x - s.x) <= FC.basket / 2 + 250) {
       s.done.push(i);
       if (o.kind === 'bad') {
         s.streak = 0;
+        if (s.shield) {
+          s.shield = false;
+          happen(s, 'block', p.x, p.y);
+          continue;
+        }
         hurt(s, p.x, p.y, 0);
         if (s.over) return;
       } else if (o.kind === 'heart') {
         s.lives = Math.min(9, s.lives + 1);
         happen(s, 'heart', p.x, p.y);
+      } else if (o.kind === 'shield') {
+        s.shield = true;
+        happen(s, 'shield', p.x, p.y);
+      } else if (o.kind === 'magnet' || o.kind === 'slow' || o.kind === 'double') {
+        s[o.kind] = s.tick + FC_POWERS[o.kind].ticks;
+        happen(s, o.kind, p.x, p.y);
       } else {
         s.streak += 1;
+        s.best = Math.max(s.best, s.streak);
         s.caught += 1;
         s.coins += 1;
         s.right += 1;
-        s.pts += (o.kind === 'best' ? 50 : 10) * Math.min(5, 1 + Math.floor(s.streak / 6));
+        s.pts += (o.kind === 'best' ? 50 : 10) * fcTimes(s) * (s.double > s.tick ? 2 : 1) * (o.wave === FC.waves - 1 ? 2 : 1); // prettier-ignore
         happen(s, o.kind === 'best' ? 'gem' : 'coin', p.x, p.y);
       }
     } else if (p.y > FC.floor) {
       s.done.push(i);
-      if (o.kind === 'good' || o.kind === 'best') {
+      // The bonus wave is only for extra points: a miss there costs nothing.
+      if ((o.kind === 'good' || o.kind === 'best') && o.wave < FC.waves - 1) {
         s.streak = 0;
         s.missed += 1;
+        s.slips += 1;
         s.wrong += 1;
         happen(s, 'miss', p.x, FC.floor);
       }
@@ -758,9 +847,18 @@ function fcStep(s: FestiveCatchState) {
     s.done.splice(s.done.indexOf(s.next), 1);
     s.next += 1;
   }
+  const now = items[s.next]?.wave ?? FC.waves;
+  if (now > s.wave) {
+    if (!s.slips) {
+      s.pts += 100;
+      happen(s, 'clean', s.x, FC.floor - 2200);
+    }
+    s.slips = 0;
+    s.wave = now;
+    if (now < FC.waves) happen(s, 'wave', FC.w / 2, 4200);
+  }
   if (s.next >= items.length) {
-    const pct = Math.floor((s.caught * 100) / Math.max(1, s.caught + s.missed));
-    s.over = pct >= fcTarget(s.difficulty) ? 'won' : 'lost';
+    s.over = fcPct(s) >= fcTarget(s.difficulty) ? 'won' : 'lost';
     if (s.over === 'won') s.pts += 300 + 100 * s.lives;
     happen(s, s.over === 'won' ? 'stage' : 'lost', s.x, FC.floor);
   }
@@ -773,14 +871,32 @@ const festive = (theme: FestiveTheme) =>
       theme,
       x: 8000,
       vx: 0,
+      to: null,
+      fall: 0,
       done: [],
       next: 0,
       streak: 0,
+      best: 0,
       caught: 0,
       missed: 0,
+      wave: 0,
+      magnet: 0,
+      slow: 0,
+      double: 0,
+      shield: false,
+      slips: 0,
     }),
     step: fcStep,
-    summary: (s) => `Caught ${s.caught} of ${s.caught + s.missed}`,
+    // The finger's place, sent as it moves; null when it lifts.
+    act(s, a) {
+      if (a.to !== null && !isInt(a.to, 0, FC.w)) return false;
+      s.to = a.to as number | null;
+      return true;
+    },
+    summary: (s) =>
+      s.over === 'lost' && s.lives > 0
+        ? `Caught ${fcPct(s)}%, needed ${fcTarget(s.difficulty)}%`
+        : `Caught ${s.caught} of ${s.caught + s.missed} · best streak ${s.best}`,
     stats: (s) => [
       { label: 'Score', value: String(s.pts) },
       { label: 'Caught', value: `${s.caught}/${s.caught + s.missed}` },
