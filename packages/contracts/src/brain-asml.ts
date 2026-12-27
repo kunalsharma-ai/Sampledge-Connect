@@ -7,6 +7,7 @@ import { ATTENTION_RULES } from './brain-attention.js';
 import { MEMORY_RULES } from './brain-memory.js';
 import { LOGIC_CATALOGUE, LOGIC_RULES } from './brain-logic.js';
 import { LANGUAGE_CATALOGUE, LANGUAGE_RULES } from './brain-language.js';
+import { MIND_CATALOGUE, MIND_RULES } from './brain-mind.js';
 import type { BrainCategoryId, BrainGame } from './brain-arena.js';
 import type { SoloRules } from './games-solo.js';
 export type { PuzzleState } from './brain-kit.js';
@@ -19,6 +20,7 @@ export const BRAIN_ASML_RULES = {
   ...MEMORY_RULES,
   ...LOGIC_RULES,
   ...LANGUAGE_RULES,
+  ...MIND_RULES,
 } satisfies Record<string, SoloRules & { stats(s: unknown): Record<string, number> }>;
 
 const ONE = { min: 1, max: 1 };
@@ -285,7 +287,7 @@ export const BRAIN_ASML_GAMES: AsmlGame[] = [
     { minutes: '1-2' },
   ),
 
-  ...[...LOGIC_CATALOGUE, ...LANGUAGE_CATALOGUE].map((row) =>
+  ...[...LOGIC_CATALOGUE, ...LANGUAGE_CATALOGUE, ...MIND_CATALOGUE].map((row) =>
     game(
       row[0] as AsmlArena,
       row[1] as keyof typeof BRAIN_ASML_RULES,

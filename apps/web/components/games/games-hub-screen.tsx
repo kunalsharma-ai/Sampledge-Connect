@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
 import { ShareButton, SharedLinks } from './share-dialog';
+import { ChessOptions, readChessChoice, type ChessChoice } from './chess-options';
+import { LookPicker } from './look-picker';
 import {
   BookOpen,
   Award,
@@ -24,6 +26,7 @@ import {
 } from 'lucide-react';
 import {
   guestGameOk,
+  localGameOk,
   maxComputers,
   roomComputersOk,
   anyGameById,
@@ -69,7 +72,7 @@ import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useGamesApi, useGamesHub, usePlayerName } from '@/lib/games-hub';
 import { avatarOf, avatarUrl, nameOf } from '../workspace/helpers';
 import { OutcomePill, PerGameRecords, RecordCard } from './my-record';
-import { RoomScreen, SoloRunner, type SoloExtra } from './play';
+import { LocalRunner, RoomScreen, SoloRunner, type SoloExtra } from './play';
 import { JigdiPicturePicker } from './jigdi-board';
 import { ContinuePlaying } from './continue-playing';
 import { ChallengesTab, CompetitionAdmin } from './challenges';
@@ -96,6 +99,7 @@ type View =
       daily?: boolean;
       resumeId?: string;
     } & SoloExtra)
+  | { kind: 'local'; game: HubGame; chess?: ChessChoice }
   | { kind: 'room'; roomId: string };
 type Tab =
   | 'play'
@@ -250,8 +254,11 @@ export function GamesHubScreen({
             art={view.art}
             photo={view.photo}
             computers={view.computers}
+            chess={view.chess}
             onExit={back}
           />
+        ) : view.kind === 'local' ? (
+          <LocalRunner game={view.game} chess={view.chess} onExit={back} />
         ) : view.kind === 'room' ? (
           <RoomScreen
             key={view.roomId}
@@ -345,6 +352,10 @@ export function GamesHubScreen({
             onSolo={(mode, difficulty, extra) => {
               setDetail(null);
               setView({ kind: 'solo', game: detail, mode, difficulty, ...extra });
+            }}
+            onLocal={(chess) => {
+              setDetail(null);
+              setView({ kind: 'local', game: detail, chess });
             }}
             onRoom={(roomId) => {
               setDetail(null);
@@ -537,6 +548,7 @@ function GameDetail({
   onClose,
   onSolo,
   onRoom,
+  onLocal,
   onResume,
 }: {
   game: HubGame;
@@ -544,6 +556,8 @@ function GameDetail({
   onClose: () => void;
   onResume: (x: UnfinishedGame) => void;
   onSolo: (mode: 'solo' | 'computer', d: Difficulty, extra: SoloExtra) => void;
+  /** Two people on this device. */
+  onLocal: (chess?: ChessChoice) => void;
   onRoom: (roomId: string) => void;
 }) {
   const api = useGamesApi();
@@ -572,7 +586,10 @@ function GameDetail({
   // Computers at the table, and friends without an account (docs/game-guests.md).
   const [computers, setComputers] = React.useState(mode === 'computer' ? 1 : 0);
   const [guests, setGuests] = React.useState(false);
-  const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
+  // Two people on this device: nothing to set up or send.
+  const [here, setHere] = React.useState(false);
+  const [chess, setChess] = React.useState(readChessChoice);
+  const isRoom = !here && (mode === 'two' || mode === 'group' || mode === 'teams');
   // Rooms can't use solo-only options (Quiz arena: Survival): fall back to the first other one.
   React.useEffect(() => {
     if (!g.axes || !isRoom) return;
@@ -627,6 +644,7 @@ function GameDetail({
         ...(mode === 'teams'
           ? { teams: invite.map((u, i) => teams[u] ?? (i % 2 === 0 ? 1 : 0)), hostTeam: 0 }
           : {}),
+        ...(g.id === 'chess' ? { settings: { clock: chess.clock } } : {}),
         ...(g.settings
           ? {
               settings: {
@@ -718,10 +736,22 @@ function GameDetail({
             <div className="mb-1.5 text-label font-semibold">How do you want to play?</div>
             <div className="flex flex-wrap gap-2">
               {g.modes.map((m) => (
-                <Chip key={m} active={mode === m} onClick={() => setMode(m)}>
-                  {HUB_MODE_LABELS[m]}
+                <Chip
+                  key={m}
+                  active={!here && mode === m}
+                  onClick={() => {
+                    setHere(false);
+                    setMode(m);
+                  }}
+                >
+                  {m === 'two' && localGameOk(g) ? 'Online' : HUB_MODE_LABELS[m]}
                 </Chip>
               ))}
+              {localGameOk(g) ? (
+                <Chip active={here} onClick={() => setHere(true)}>
+                  Two players, this device
+                </Chip>
+              ) : null}
               {g.modes.includes('two') && hub?.settings.publicRooms ? (
                 <Button
                   size="sm"
@@ -736,7 +766,10 @@ function GameDetail({
               ) : null}
             </div>
           </div>
-          {mostComputers > leastComputers ? (
+          {g.id === 'chess' ? (
+            <ChessOptions value={chess} onChange={setChess} colour={!here && !isRoom} />
+          ) : null}
+          {!here && mostComputers > leastComputers ? (
             <div>
               <div className="mb-1.5 text-label font-semibold">Computer players</div>
               <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Computer players">
@@ -751,10 +784,10 @@ function GameDetail({
               </div>
             </div>
           ) : null}
-          {(!isRoom || g.room === 'arena' || robots > 0) && g.difficulty ? (
+          {!here && (!isRoom || g.room === 'arena' || robots > 0) && g.difficulty ? (
             <div>
               <div className="mb-1.5 text-label font-semibold">Difficulty</div>
-              <LevelPicker value={difficulty} onChange={setDifficulty} />
+              <LevelPicker game={g.id} value={difficulty} onChange={setDifficulty} />
             </div>
           ) : null}
           {g.axes
@@ -821,6 +854,7 @@ function GameDetail({
               </div>
             </div>
           ) : null}
+          <LookPicker gameId={g.id} />
           {!isRoom && g.board === 'jigdi' ? (
             <JigdiPicturePicker
               custom={variant === 'custom'}
@@ -914,12 +948,15 @@ function GameDetail({
               <Button
                 disabled={g.board === 'jigdi' && variant === 'custom' && !photo}
                 onClick={() =>
-                  onSolo(mode as 'solo' | 'computer', difficulty, {
-                    variant,
-                    computers: mode === 'computer' ? robots : undefined,
-                    art: g.board === 'jigdi' && variant !== 'custom' ? art : null,
-                    photo: variant === 'custom' ? photo : null,
-                  })
+                  here
+                    ? onLocal(g.id === 'chess' ? chess : undefined)
+                    : onSolo(mode as 'solo' | 'computer', difficulty, {
+                        variant,
+                        computers: mode === 'computer' ? robots : undefined,
+                        art: g.board === 'jigdi' && variant !== 'custom' ? art : null,
+                        photo: variant === 'custom' ? photo : null,
+                        chess: g.id === 'chess' ? chess : undefined,
+                      })
                 }
                 data-testid="play-now"
               >

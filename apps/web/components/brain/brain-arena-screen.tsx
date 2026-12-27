@@ -700,14 +700,14 @@ function GamePage({
                   aria-checked={level === d}
                   onClick={() => setLevel(d)}
                   className={cn(
-                    'rounded-xl border-2 p-2 text-center transition',
+                    'min-w-0 overflow-hidden rounded-xl border-2 px-0.5 py-2 text-center transition sm:px-2',
                     level === d
                       ? 'border-accent bg-accent/10'
                       : 'border-transparent bg-surface-raised hover:border-border-strong',
                   )}
                   data-testid={`brain-level-${d}`}
                 >
-                  <LevelBadge d={d} />
+                  <LevelBadge d={d} className="px-1.5 text-[11px] sm:px-2.5 sm:text-meta" />
                 </button>
               ))}
             </div>

@@ -78,6 +78,7 @@ const DAILY_ARENAS: BrainCategoryId[] = [
   'language',
   'geography',
   'flags',
+  'logos',
   'tricky',
   'iq',
   'training',

@@ -4,11 +4,15 @@ import {
   GameMoveError,
   HUB_GAME_BY_ID,
   ROOM_RULES,
+  BOT_THINK_MS,
+  CHESS_CLOCKS,
   botMove,
   botSeat,
+  levelName,
   seededRandom,
   soloProgress,
   soloRules,
+  type ChessState,
   type Difficulty,
   type GameKind,
   type Scene,
@@ -32,7 +36,8 @@ import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Button } from '../../components/Button';
 import { RewardBreakdownView } from '../../components/games/CompanyBoard';
 import { Board } from '../../components/games/GameCard';
-import { CanvasBoard, LudoBoard } from '../../components/games/CanvasBoard';
+import { CanvasBoard, ChessTable, LudoBoard } from '../../components/games/CanvasBoard';
+import type { ChessThought } from '../../components/games/canvasBoardTypes';
 import { ShareResult } from '../../components/games/ShareResult';
 import { SceneView } from '../../components/games/SceneView';
 import { Screen } from '../../components/Screen';
@@ -89,6 +94,9 @@ function PlayGame() {
     art?: string;
     photo?: string;
     computers?: string;
+    /** Chess: the colour you play and the clock. */
+    side?: string;
+    clock?: string;
   }>();
   const game = HUB_GAME_BY_ID[p.game]!;
   const mode = p.mode === 'computer' ? 'computer' : 'solo';
@@ -122,6 +130,9 @@ function PlayGame() {
   const [counting, setCounting] = useState(0);
   const [photo, setPhoto] = useState<string | null>(p.photo ?? null);
   const [scrollOn, setScrollOn] = useState(true);
+  // Chess: what the board is asked to work out, and the hint it found.
+  const [think, setThink] = useState<ChessThought | null>(null);
+  const [hint, setHint] = useState<{ at: number; from: number; to: number } | null>(null);
   // One rules object per game: a new one on every render would restart the computer's
   // "thinking" timer each time the clock ticks, so it could wait forever to move.
   const rulesId = sess?.rules ?? null;
@@ -167,6 +178,14 @@ function PlayGame() {
               // keep the dealt picture
             }
           }
+        }
+        // Chess: your colour and clock are the first line of the game.
+        if (!s.log.length && s.rules === 'vs:chess' && !openId && (p.side || p.clock)) {
+          const white = p.side === 'black' || (p.side === 'random' && Math.random() < 0.5) ? 1 : 0;
+          const clock = CHESS_CLOCKS.some((x) => x.id === p.clock) ? p.clock : 'none';
+          const a = { seat: 0, move: { setup: { white, clock } }, t: 0 };
+          st = r.apply(st, a);
+          log.current.push(a);
         }
         if (s.rules === 'jigdi/custom')
           setPhoto(
@@ -244,12 +263,63 @@ function PlayGame() {
     const id = setTimeout(() => {
       const vs = stateRef.current as VersusState | null;
       if (!vs) return;
+      // Chess thinks inside the board's page, where it runs many times faster.
+      if (vs.kind === 'chess') {
+        setThink({
+          key: `${vs.moves}.move`,
+          g: vs.g as ChessState,
+          level: vs.level,
+          seed: (sess.seed ^ (vs.moves * 2654435761)) >>> 0,
+          ms: BOT_THINK_MS[vs.level],
+        });
+        return;
+      }
       const rand = seededRandom((sess.seed ^ (vs.moves * 2654435761)) >>> 0);
       const m = botMove(vs, rand);
       if (m) applyRef.current({ seat: m.seat, move: m.move });
     }, 500);
     return () => clearTimeout(id);
   }, [state, sess, mode, paused, counting, done]);
+
+  // The board has no answer for a while (it is still loading, or was closed): think here instead.
+  useEffect(() => {
+    if (!think?.key.endsWith('.move') || paused) return;
+    const id = setTimeout(() => {
+      const vs = stateRef.current as VersusState | null;
+      if (!vs || think.key !== `${vs.moves}.move`) return;
+      const m = botMove(vs, seededRandom(think.seed));
+      if (m) applyRef.current({ seat: m.seat, move: m.move });
+    }, 9000);
+    return () => clearTimeout(id);
+  }, [think, paused]);
+  const onThought = (key: string, move: unknown) => {
+    const vs = stateRef.current as VersusState | null;
+    if (!vs || !move) return;
+    const seat = botSeat(vs);
+    if (key === `${vs.moves}.move` && seat !== null) applyRef.current({ seat, move });
+    else if (key === `${vs.moves}.hint`)
+      setHint({ at: vs.moves, ...(move as { from: number; to: number }) });
+  };
+  const onChessMove = (m: unknown) => {
+    apply({ seat: 0, move: m });
+    const vs = stateRef.current as VersusState;
+    if ((m as { hint?: boolean } | null)?.hint && botSeat(vs) === null)
+      setThink({ key: `${vs.moves}.hint`, g: vs.g as ChessState, level: 'expert', seed: 1, ms: 900 }); // prettier-ignore
+  };
+  // A game with a clock of its own (chess): someone runs out of time.
+  const flagAt =
+    mode === 'computer' && state !== null && !done
+      ? (ROOM_RULES[(state as VersusState).kind]!.deadline?.((state as VersusState).g as never) ??
+        null)
+      : null;
+  useEffect(() => {
+    if (flagAt === null || paused || counting) return;
+    const id = setTimeout(
+      () => applyRef.current({ tick: true }),
+      Math.max(0, flagAt - elapsed()) + 30,
+    );
+    return () => clearTimeout(id);
+  }, [flagAt, paused, counting, elapsed]);
 
   const scene: Scene | null = useMemo(
     () => (rules && state !== null && mode === 'solo' ? rules.scene(state, elapsed()) : null),
@@ -385,37 +455,58 @@ function PlayGame() {
     const players = [selfId, ...robots.map(computerId)];
     const names = ['You', ...robots.map((k) => (vs.seats > 2 ? `Computer ${k + 1}` : 'Computer'))];
     const myTurn = !done && toMove.includes(0);
-    board = isClassic(vs.kind) ? (
-      <Board
-        g={classicView(
-          vs.kind,
-          view,
-          players,
-          toMove.map((s) => players[s]!),
-          done,
-          vs.moves,
-        )}
-        seat={0}
-        canPlay={myTurn && !paused}
-        onMove={(m) => apply({ seat: 0, move: m })}
-        nameOf={(u) => (u === selfId ? nameOf(u) : names[players.indexOf(u)]!)}
-        self={selfId}
-      />
-    ) : vs.kind === 'ludo' ? (
-      <LudoBoard
-        view={view as LudoState}
-        names={names}
-        seat={0}
-        myTurn={myTurn && !paused && !counting}
-        onMove={(m) => apply({ seat: 0, move: m })}
-      />
-    ) : r.scene ? (
-      <SceneView
-        scene={r.scene(view, 0, { now: Date.now(), names, local: {}, myTurn })}
-        onAction={(m) => apply({ seat: 0, move: m })}
-        disabled={!myTurn || paused}
-      />
-    ) : null;
+    const help = vs.level !== 'impossible';
+    board =
+      vs.kind === 'chess' ? (
+        <ChessTable
+          state={{
+            view: view as ChessState,
+            names: ['You', 'Computer'],
+            seat: 0,
+            myTurn: myTurn && !paused && !counting,
+            over: done,
+            running: !paused && !counting && !done,
+            thinking: !done && !myTurn,
+            hint: hint?.at === vs.moves ? { from: hint.from, to: hint.to } : null,
+            tools: { undo: help, hint: help },
+            ink: theme.colors.text,
+          }}
+          now={elapsed}
+          onMove={onChessMove}
+          think={think}
+          onThought={onThought}
+        />
+      ) : isClassic(vs.kind) ? (
+        <Board
+          g={classicView(
+            vs.kind,
+            view,
+            players,
+            toMove.map((s) => players[s]!),
+            done,
+            vs.moves,
+          )}
+          seat={0}
+          canPlay={myTurn && !paused}
+          onMove={(m) => apply({ seat: 0, move: m })}
+          nameOf={(u) => (u === selfId ? nameOf(u) : names[players.indexOf(u)]!)}
+          self={selfId}
+        />
+      ) : vs.kind === 'ludo' ? (
+        <LudoBoard
+          view={view as LudoState}
+          names={names}
+          seat={0}
+          myTurn={myTurn && !paused && !counting}
+          onMove={(m) => apply({ seat: 0, move: m })}
+        />
+      ) : r.scene ? (
+        <SceneView
+          scene={r.scene(view, 0, { now: Date.now(), names, local: {}, myTurn })}
+          onAction={(m) => apply({ seat: 0, move: m })}
+          disabled={!myTurn || paused}
+        />
+      ) : null;
   }
 
   const t = Math.floor(elapsed() / 1000);
@@ -440,7 +531,7 @@ function PlayGame() {
             </Text>
             <Text variant="meta" style={{ color: '#fff', opacity: 0.9 }}>
               {mode === 'computer' ? 'Vs computer' : daily ? 'Daily challenge' : 'Solo'}
-              {game.difficulty && !daily ? ` · ${difficulty}` : ''}
+              {game.difficulty && !daily ? ` · ${levelName(game.id, difficulty)}` : ''}
               {!result ? ` · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : ''}
             </Text>
           </View>

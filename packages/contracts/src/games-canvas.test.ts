@@ -30,7 +30,7 @@ import {
   type SnipState,
   type StyleMatchState,
 } from './games-style.js';
-import { HUB_GAMES, soloRules } from './games-hub.js';
+import { HUB_GAMES, soloRules, soloRulesId } from './games-hub.js';
 import { gameArt } from './games-art.js';
 import { replayWebgl, arena } from './games-3d.js';
 import { DIFFICULTIES, type Difficulty } from './games-solo.js';
@@ -121,9 +121,9 @@ function basket(
   // Where to be for the next few good things, tried out against what else is falling.
   const items = fcItems(s.seed, s.difficulty);
   const coming = items
-    .map((o, i) => ({ o, i, land: Math.ceil((FC.floor + 200) / o.v) + o.at }))
+    .map((o, i) => ({ o, i, land: Math.ceil((2 * (FC.floor + 200)) / o.v) + o.at }))
     .slice(s.next)
-    .filter(({ o, i }) => o.at <= s.tick + 20 && !s.done.includes(i))
+    .filter(({ o, i }) => o.at <= s.fall + 40 && !s.done.includes(i))
     .sort((a, b) => a.land - b.land);
   const spots = coming
     .slice(0, 4)
@@ -313,10 +313,75 @@ describe('style games', () => {
   });
 });
 
+describe('Festive Catch', () => {
+  const r = CANVAS_RULES['festivecatch/winter']!;
+  const at = (s: unknown, tick: number, a: object = { tick: true }) =>
+    r.apply(s, { ...a, t: tick * STEP_MS }) as FestiveCatchState;
+  it('the basket goes to the finger and stops there', () => {
+    for (const to of [1200, 9000, 9100, 15000]) {
+      let s = at(r.create(3, 'easy'), 1, { to });
+      const from = Math.sign(to - s.x);
+      for (let k = 2; k < 120; k++) {
+        s = at(s, k);
+        expect(Math.sign(to - s.x) * from, 'never past it').toBeGreaterThanOrEqual(0);
+      }
+      expect(s.x).toBe(to);
+    }
+    expect(() => at(r.create(3, 'easy'), 1, { to: -5 })).toThrow();
+    expect(() => at(r.create(3, 'easy'), 1, { to: '900' })).toThrow();
+  });
+  it('helpers work: shield, magnet, slow time and double points', () => {
+    const base = r.create(3, 'easy') as FestiveCatchState;
+    const items = fcItems(3, 'easy');
+    /** Just before item `i` lands on the basket, with nothing else due. */
+    const before = (i: number, extra: Partial<FestiveCatchState>) => {
+      const o = items[i]!;
+      const fall = o.at + Math.ceil((2 * (FC.floor + 100)) / o.v);
+      const next = i;
+      const others = items.map((_, k) => k).filter((k) => k > i && k < i + 6);
+      return { ...base, fall, next, done: others, wave: o.wave, x: fcAt(o, fall + 2).x, ...extra };
+    };
+    const bad = items.findIndex((o) => o.kind === 'bad');
+    const good = items.findIndex((o) => o.kind === 'good');
+    expect(at(before(bad, {}), 1).lives).toBe(base.lives - 1);
+    const kept = at(before(bad, { shield: true }), 1);
+    expect([kept.lives, kept.shield]).toEqual([base.lives, false]);
+    expect(at(before(good, {}), 1).pts).toBe(10);
+    expect(at(before(good, { double: 99 }), 1).pts).toBe(20);
+    const far = before(good, {});
+    const x = far.x + (far.x > 8000 ? -2600 : 2600);
+    expect(at({ ...far, x }, 1).caught).toBe(0);
+    expect(at({ ...far, x, magnet: 99 }, 1).caught).toBe(1);
+    expect(at({ ...base, slow: 99 }, 10).fall).toBe(10);
+    expect(at(base, 10).fall).toBe(20);
+  });
+  it('doing nothing loses, and says why', () => {
+    const s = play<FestiveCatchState>('festivecatch/lights', 4, 'beginner', 50, () => null);
+    expect(s.over).toBe('lost');
+    expect(r.status(s).summary).toMatch(/needed 50%|Caught/);
+  });
+  it('every level has waves, helpers and a bonus wave of only good things', () => {
+    for (const d of DIFFICULTIES)
+      for (let seed = 1; seed < 30; seed++) {
+        const items = fcItems(seed, d);
+        expect(new Set(items.map((o) => o.wave)).size).toBe(FC.waves);
+        expect(items.every((o) => o.x - o.sway >= 0 && o.x + o.sway <= FC.w)).toBe(true);
+        const last = items.filter((o) => o.wave === FC.waves - 1);
+        expect(last.every((o) => o.kind === 'good' || o.kind === 'best')).toBe(true);
+        expect(items.some((o) => ['magnet', 'slow', 'double', 'shield'].includes(o.kind))).toBe(true); // prettier-ignore
+      }
+  });
+});
+
 describe('in the hub', () => {
+  it('every game and way to play starts: the rules the server names exist', () => {
+    for (const g of HUB_GAMES.filter((x) => x.solo))
+      for (const v of g.variants?.map((x) => x.id) ?? [null])
+        expect(soloRules(soloRulesId(g, v)), `${g.id} ${v}`).not.toBeNull();
+  });
   const games = HUB_GAMES.filter((g) => g.board === 'canvas');
-  it('eight games, each with rules, its own card art and an arena', () => {
-    expect(games).toHaveLength(8);
+  it('every game, each with rules, its own card art and an arena', () => {
+    expect(games.length).toBeGreaterThanOrEqual(16);
     // The generic motif is the category's; each of these has its own.
     const art = new Set(games.map((g) => JSON.stringify(gameArt(g).slice(-6))));
     expect(art.size).toBe(games.length);

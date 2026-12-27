@@ -5,6 +5,7 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Text } from '../Text';
+import { SceneMarkView } from './SceneMarkView';
 import { playTune } from '../../lib/tune';
 
 /**
@@ -98,6 +99,7 @@ export function SceneView({
           ))}
         </View>
       ) : null}
+      {scene.mark ? <SceneMarkView mark={scene.mark} /> : null}
       {scene.hero ? (
         <Pressable
           disabled={disabled || scene.hero.action === undefined}
@@ -123,10 +125,53 @@ export function SceneView({
           ))}
         </View>
       ) : (
-        scene.grids?.map((g, i) => (
-          <Grid key={i} grid={g} onAction={act} disabled={disabled} count={scene.grids!.length} />
-        ))
+        scene.grids?.map((g, i) =>
+          g.choice ? null : (
+            <Grid
+              key={i}
+              grid={g}
+              onAction={act}
+              disabled={disabled}
+              count={scene.grids!.length}
+              max={scene.grids!.some((x) => x.choice) ? 170 : undefined}
+            />
+          ),
+        )
       )}
+      {scene.grids?.some((g) => g.choice) ? (
+        <View style={styles.choices}>
+          {scene.grids.map((g, i) => {
+            if (!g.choice) return null;
+            const { action, tone } = g.choice;
+            const open = action !== undefined && !disabled;
+            const col = tone === 'good' ? c.success : tone === 'bad' ? c.danger : c.border;
+            return (
+              <Pressable
+                key={i}
+                accessibilityRole="button"
+                accessibilityLabel={`Answer ${g.label ?? ''}`}
+                accessibilityState={{ disabled: !open }}
+                disabled={!open}
+                onPress={() => act(action)}
+                testID="choice-board"
+                style={[
+                  styles.choice,
+                  { borderColor: col, backgroundColor: tone ? alpha(col, 0.15) : c.surface },
+                  !open && !tone && { opacity: 0.6 },
+                ]}
+              >
+                <View
+                  pointerEvents="none"
+                  importantForAccessibility="no-hide-descendants"
+                  accessibilityElementsHidden
+                >
+                  <Grid grid={g} onAction={act} disabled count={1} max={130} />
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
       {scene.buttons?.length ? (
         <Buttons
           buttons={scene.buttons}
@@ -197,6 +242,7 @@ function Grid({
   disabled,
   count,
   half,
+  max = 520,
 }: {
   grid: SceneGrid;
   onAction: (a: unknown) => void;
@@ -204,13 +250,15 @@ function Grid({
   count: number;
   /** One of two boards shown side by side. */
   half?: boolean;
+  /** Widest the board may get. */
+  max?: number;
 }) {
   const { width, height } = useWindowDimensions();
   const { theme } = useTheme();
   const gap = grid.gap ?? 4;
   const avail = half
     ? Math.min((width - space.lg * 2 - 16) / 2, 260)
-    : Math.min(width - space.lg * 2 - 8, 520);
+    : Math.min(width - space.lg * 2 - 8, max);
   const byHeight =
     grid.rows > 10
       ? Math.floor((height * (count > 1 ? 0.3 : 0.55) - gap * (grid.rows + 1)) / grid.rows)
@@ -510,6 +558,8 @@ function InputBox({
 }
 
 const styles = StyleSheet.create({
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
+  choice: { borderWidth: 2, borderRadius: 16, padding: 10, alignItems: 'center' },
   wheel: { width: 220, height: 220, borderRadius: 110, alignSelf: 'center' },
   wheelKey: {
     position: 'absolute',

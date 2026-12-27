@@ -3,7 +3,8 @@
  * Arena. Words are written here; every number that depends on the level is read from the real
  * rules (a fresh game is dealt on each level), so the guide can't drift from the game.
  */
-import { DIFFICULTIES, DIFFICULTY_LABELS, type Difficulty } from './games-solo.js';
+import { CHESS_PUZZLE_MIX } from './games-chess-puzzles.js';
+import { DIFFICULTIES, DIFFICULTY_LABELS, difficultyRank, type Difficulty } from './games-solo.js';
 import {
   AWAY_MS,
   HUB_GAMES,
@@ -29,6 +30,11 @@ import {
   sgCourse,
   tdCourse,
 } from './games-adventure.js';
+import { bounceCourse, dashCourse, stormNeed, stormTicks, voyageNeed } from './games-action.js';
+import { bowlBumpers, bowlNeed, golfLimit, golfPar } from './games-table.js';
+import { RALLY, bagNeed, hoopNeed } from './games-throw.js';
+import { tilesTicks } from './games-tiles.js';
+import { RACES, RACE_IDS, rcDriftGoal, rcNeed, rcRoad, type RaceId } from './games-racing.js';
 import { snClient, snPass, srDay, stRound } from './games-style.js';
 import { GEO_LEVELS, SPRINT_TARGET } from './brain-geo.js';
 import { mathSprintTarget } from './brain-math.js';
@@ -98,7 +104,393 @@ const NUMBERS = 'Tap an answer, or press its number key.';
 const CLOCK_SCORE = 'Every second takes a point off, and a finished game always earns something.';
 const NO_CLOCK = 'No time limit. Your time only affects the score.';
 
+/** The road of a race on one level. */
+const RACE = Object.fromEntries(
+  RACE_IDS.map((race) => [race, (difficulty: Difficulty) => rcRoad({ race, seed: 7, difficulty })]),
+) as Record<RaceId, (d: Difficulty) => ReturnType<typeof rcRoad>>;
+
 const GUIDE: Record<string, Entry> = {
+  // ------------------------------------------------------------ action
+  templedash: {
+    goal: 'Run to the gate at the end of the temple.',
+    controls: [
+      'Lanes: ← → or A D. Jump: ↑, W or Space. Slide: ↓ or S.',
+      'On a phone: swipe, or use the buttons under the picture.',
+    ],
+    scoring: [
+      'Coin 10, gem 50, up to ×5 for coins in a row. Every obstacle passed 5.',
+      'Reaching the gate adds 400, plus 150 for each life left.',
+    ],
+    win: 'Reach the gate with at least one life left.',
+    tips: [
+      'The coins always lead through a gap: follow them when it gets fast.',
+      'Press down in the air to land early and slide at once.',
+    ],
+    facts: { Lives: lives, Distance: (_s, d) => `${n(dashCourse(7, d).goal)} m` },
+  },
+  starvoyager: {
+    goal: 'Fly through enough rings and dock at the station.',
+    controls: ['Arrow keys or W A S D. The ship also follows a finger or a held mouse button.'],
+    scoring: [
+      'Ring 40, up to ×5 without missing one, doubled while you boost. Crystal 10.',
+      'Docking adds 400, plus 100 for each life left.',
+    ],
+    win: 'Reach the station with the rings your level asks for.',
+    tips: [
+      'The crystals mark the line from one ring to the next.',
+      'The yellow ring is always the next one.',
+    ],
+    facts: { Lives: lives, 'Rings needed': (s) => voyageNeed(s) },
+  },
+  skybounce: {
+    goal: 'Bounce up to the finish height before time runs out.',
+    controls: ['Steer: ← → or A D, or hold the left or right half of the picture.'],
+    scoring: [
+      'Star 10, gem 40, more in a row. New ledge 5. Popped cloud 60.',
+      'Finishing adds 300, 150 for each life left and 5 for each second left.',
+    ],
+    win: 'Reach the height with at least one life left.',
+    tips: [
+      'Leaving on one side is often the shortest way across.',
+      'Look where you will land, not where you are.',
+    ],
+    facts: { Lives: lives, Height: (_s, d) => `${bounceCourse(7, d).goal} m` },
+  },
+  stormsurvivor: {
+    goal: 'Last until the storm is over and collect enough crystals.',
+    controls: ['Arrow keys or W A S D, or run towards your finger.'],
+    scoring: [
+      'Crystal 50. Every rock and lightning bolt you get away from 5. Each wave 100.',
+      'Lasting it out adds 300, plus 100 for each life left.',
+    ],
+    win: 'Stay alive to the end with the crystals your level asks for.',
+    tips: [
+      'Lightning aims at where you stand: keep moving.',
+      'Stay near the middle, so there is always a way out.',
+    ],
+    facts: {
+      Lives: lives,
+      'Crystals needed': (_s, d) => stormNeed(d),
+      Length: (_s, d) => ticks(stormTicks(d)),
+    },
+  },
+  // ------------------------------------------------------------ sports
+  pool: {
+    goal: 'Pot your seven plain balls and then the black.',
+    controls: [
+      'Pull back on the picture and let go: the further back, the harder.',
+      'Keyboard: ← → aim, ↑ ↓ power, Space plays. The same buttons are under the picture.',
+    ],
+    scoring: [
+      'Each ball 100, plus 25 for every one in a row.',
+      'Winning adds 400, plus 60 for each stripe still on the table.',
+    ],
+    win: 'Pot the black after all your plain balls.',
+    time: '30 seconds for a shot. Three missed turns in a row lose the frame.',
+    tips: [
+      'Soft shots keep the white near your next ball.',
+      'The yellow dots show where your ball will go (not on Hard and up).',
+    ],
+    facts: {
+      'Computer’s aim': (_s, d) =>
+        ['Shaky', 'Unsteady', 'Fair', 'Good', 'Very good', 'Nearly perfect'][
+          DIFFICULTIES.indexOf(d)
+        ]!,
+    },
+  },
+  carrom: {
+    goal: 'Pocket your six light pieces before the computer pockets its dark ones.',
+    controls: [
+      'Pull back on the picture and let go: the further back, the harder.',
+      'Keyboard: ← → aim, ↑ ↓ power, Space plays. The same buttons are under the picture.',
+      'Move the striker with A D or the slider.',
+    ],
+    scoring: [
+      'Each piece 100, plus 25 for every one in a row. The queen 150.',
+      'Winning adds 400, plus 60 for each dark piece left.',
+    ],
+    win: 'Be the first with none of your pieces left.',
+    time: '30 seconds for a shot. Three missed turns in a row lose the game.',
+    tips: [
+      'Move the striker first: a straight shot beats a thin cut.',
+      'Leave the queen until it is easy.',
+    ],
+    facts: {
+      'Computer’s aim': (_s, d) =>
+        ['Shaky', 'Unsteady', 'Fair', 'Good', 'Very good', 'Nearly perfect'][
+          DIFFICULTIES.indexOf(d)
+        ]!,
+    },
+  },
+  bowling: {
+    goal: 'Knock down as many pins as you can in ten frames.',
+    controls: [
+      'Pull back on the picture and let go: the further back, the harder.',
+      'Keyboard: ← → aim, ↑ ↓ power, Space plays. The same buttons are under the picture.',
+      'Set where you stand and the spin with the sliders under the picture.',
+    ],
+    scoring: [
+      'Real tenpin scoring: a strike adds the next two balls, a spare the next one.',
+      'Your points are ten times the score on the sheet.',
+    ],
+    win: 'Reach the score your level asks for.',
+    time: '25 seconds for a ball.',
+    tips: [
+      'Hit just beside the front pin, not straight on.',
+      'For a spare, stand in line with the pins that are left.',
+    ],
+    facts: {
+      'Score to win': (_s, d) => bowlNeed(d),
+      Gutters: (_s, d) => (bowlBumpers(d) ? 'Bumpers' : 'Open'),
+    },
+  },
+  minigolf: {
+    goal: 'Finish nine holes in as few strokes as you can.',
+    controls: [
+      'Pull back on the picture and let go: the further back, the harder.',
+      'Keyboard: ← → aim, ↑ ↓ power, Space plays. The same buttons are under the picture.',
+    ],
+    scoring: [
+      'Par on a hole 150, 60 more for each stroke under. Hole in one 400.',
+      'Finishing within the limit adds 400.',
+    ],
+    win: 'Finish the round within the strokes your level allows.',
+    time: '45 seconds for a stroke.',
+    tips: ['Wait for the red block to move away.', 'A slow ball drops in, a fast one jumps over.'],
+    facts: { 'Strokes allowed': (_s, d) => golfLimit(d), Par: () => golfPar },
+  },
+  hoops: {
+    goal: 'Make enough baskets before the time is up.',
+    controls: [
+      'Pull back on the picture and let go: the further back, the harder.',
+      'Keyboard: ← → aim, ↑ ↓ power, Space plays. The same buttons are under the picture.',
+    ],
+    scoring: ['Two-point shot 20, three-point shot 30, swish 10 more, and up to 25 more in a row.'],
+    win: 'Make the baskets your level asks for.',
+    time: '75 seconds.',
+    tips: [
+      'The dots show the start of the flight. The rest is up to you.',
+      'The same power always carries the same distance: remember it.',
+    ],
+    facts: {
+      'Baskets needed': (_s, d) => hoopNeed(d),
+      Hoop: (_s, d) => (difficultyRank(d) > 2 ? 'Moves' : 'Still'),
+    },
+  },
+  bullseye: {
+    goal: 'Score with twelve bean bags.',
+    controls: [
+      'Pull back on the picture and let go: the further back, the harder.',
+      'Keyboard: ← → aim, ↑ ↓ power, Space plays. The same buttons are under the picture.',
+    ],
+    scoring: ['The middle is worth 10, then 8, 6, 4 and 2. Your points are ten times that.'],
+    win: 'Reach the score your level asks for.',
+    time: '20 seconds for a throw.',
+    tips: [
+      'Watch the windsock before every throw.',
+      'The board stays at one distance for two throws: use the first to learn it.',
+    ],
+    facts: {
+      'Score to win': (_s, d) => bagNeed(d),
+      Board: (_s, d) => (difficultyRank(d) > 1 ? 'Moves' : 'Still'),
+    },
+  },
+  pingpong: {
+    goal: 'Win the match against the computer.',
+    controls: [
+      'Move: ← → or A D, or put your finger where the bat should be.',
+      'Hit hard: hold ↑, W or Space.',
+    ],
+    scoring: [
+      'Every point 100 and more for a long rally. Every hit 5.',
+      'Winning adds 300, and 40 for each point you are ahead.',
+    ],
+    win: 'First to seven with two points more (eleven at the latest).',
+    tips: [
+      'Go to the ring first, then lean to the side the computer is not on.',
+      'Hard shots win points, but only on a high ball.',
+    ],
+    facts: {
+      'Computer’s speed': (_s, d) =>
+        ['Slow', 'Easy', 'Steady', 'Quick', 'Fast', 'Lightning'][DIFFICULTIES.indexOf(d)]!,
+      'Points to win': () => RALLY.pingpong.to,
+    },
+  },
+  badminton: {
+    goal: 'Win the match against the computer.',
+    controls: ['Run: arrow keys or W A S D, or run towards your finger.'],
+    scoring: [
+      'Every point 100 and more for a long rally. Every hit 5.',
+      'Winning adds 300, and 40 for each point you are ahead.',
+    ],
+    win: 'First to seven with two points more (eleven at the latest).',
+    tips: [
+      'Go back to the middle after every shot.',
+      'A short one after a deep one is hard to reach.',
+    ],
+    facts: {
+      'Computer’s speed': (_s, d) =>
+        ['Slow', 'Easy', 'Steady', 'Quick', 'Fast', 'Lightning'][DIFFICULTIES.indexOf(d)]!,
+      'Points to win': () => RALLY.badminton.to,
+    },
+  },
+  mahjong: {
+    goal: 'Take away all the tiles, two of a kind at a time.',
+    controls: [
+      'Tap or click a tile, then its twin.',
+      'Keyboard: arrows move, Space picks, H is a hint and X shuffles.',
+    ],
+    scoring: [
+      'Pair 20, and 5 more for each quick pair in a row.',
+      'Clearing the table adds 200, 2 for each second left and 30 for each unused hint and shuffle.',
+    ],
+    win: 'Clear the table before time runs out.',
+    tips: [
+      'Open the long rows and the high stacks first.',
+      'When three of a kind are free, take the two that open the most.',
+    ],
+    facts: {
+      'Different faces': (s) => new Set(s.faces).size,
+      Hints: (s) => s.hints,
+      Shuffles: (s) => s.mixes,
+      Time: (s) => ticks(tilesTicks(s)),
+    },
+  },
+  // ------------------------------------------------------------ racing
+  cityrace: {
+    goal: 'Finish two laps of the city in a winning place.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: [
+      'Coin 10. Your final place adds the most: 80 for each rival behind you, and 200 more for winning.',
+    ],
+    win: 'Take the flag in the place your level asks for.',
+    time: 'About two minutes.',
+    tips: [
+      'Brake before the bend, not in it.',
+      'Keep the nitro for a straight with a rival just ahead.',
+    ],
+    facts: {
+      'Place needed': (_s, d) => ['', '1st', 'Top 2', 'Top 3'][rcNeed(d)]!,
+      'Computer drivers': () => RACES.cityrace.rivals,
+    },
+  },
+  formula: {
+    goal: 'Finish two laps of the fast circuit in a winning place.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: [
+      'Coin 10. Your final place adds the most: 80 for each rival behind you, and 200 more for winning.',
+    ],
+    win: 'Take the flag in the place your level asks for.',
+    time: 'About two minutes.',
+    tips: [
+      'Small touches: these cars turn far quicker than the road cars.',
+      'One trip over the grass costs more than any corner taken slowly.',
+    ],
+    facts: {
+      'Place needed': (_s, d) => ['', '1st', 'Top 2', 'Top 3'][rcNeed(d)]!,
+      'Computer drivers': () => RACES.formula.rivals,
+    },
+  },
+  highwayrush: {
+    goal: 'Reach the end of the highway before the clock or your lives run out.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: ['Near miss 15, times the misses in a row. Coin 10.'],
+    win: 'Reach the end of the road.',
+    time: 'About two minutes.',
+    tips: [
+      'Look two cars ahead and pick your gap early.',
+      'Near misses fill the nitro, so brave driving also makes you faster.',
+    ],
+    facts: {
+      Lives: lives,
+      'Time at the start': (_s, d) => ticks(RACE.highwayrush(d).ticks),
+      'Extra time per checkpoint': (_s, d) => ticks(RACE.highwayrush(d).bonus),
+    },
+  },
+  motorush: {
+    goal: 'Ride through the traffic to the end of the road before time runs out.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: ['Near miss 15, times the misses in a row. Coin 10. Passing a rider scores too.'],
+    win: 'Reach the end of the road.',
+    time: 'About two minutes.',
+    tips: [
+      'The bike fits between two cars in neighbouring lanes.',
+      'Use nitro only when the next gap is already clear.',
+    ],
+    facts: {
+      Lives: lives,
+      'Time at the start': (_s, d) => ticks(RACE.motorush(d).ticks),
+      'Extra time per checkpoint': (_s, d) => ticks(RACE.motorush(d).bonus),
+    },
+  },
+  driftpass: {
+    goal: 'Bank enough drift points on the way down the pass.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'Drift: hold ↓ or S while you steer in a bend.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: [
+      'A drift grows while you slide and is banked when you straighten up.',
+      'Drifts linked one after the other are worth up to twice as much.',
+    ],
+    win: 'Reach the goal before the finish line.',
+    time: 'About two minutes.',
+    tips: [
+      'Start the drift as the bend begins, and let go of the brake when it opens.',
+      'Bank a big drift early instead of risking the edge.',
+    ],
+    facts: { 'Drift points needed': (_s, d) => n(rcDriftGoal(d)) },
+  },
+  dunerally: {
+    goal: 'Cross the dunes and reach the flag in time.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: ['Coin 10, a clean landing 30. Passing a buggy scores too.'],
+    win: 'Reach the flag with at least one life left.',
+    time: 'About two minutes.',
+    tips: [
+      'A ramp carries you over the rocks behind it.',
+      'The sand beside the track is slower, but safer than a rock.',
+    ],
+    facts: {
+      Lives: lives,
+      'Time at the start': (_s, d) => ticks(RACE.dunerally(d).ticks),
+      'Extra time per checkpoint': (_s, d) => ticks(RACE.dunerally(d).bonus),
+    },
+  },
+  timetrial: {
+    goal: 'Drive two laps faster than the medal times.',
+    controls: [
+      'Steer: ← → or A D. Brake: ↓ or S. Nitro: Space, ↑ or W.',
+      'On a phone: hold the left or right half of the picture, or use the buttons under it.',
+    ],
+    scoring: ['A medal, a clean run and every coin add points.'],
+    win: 'Beat the time your level asks for: bronze on Beginner and Easy, silver on Medium and Hard, gold above that.',
+    time: 'About two minutes.',
+    tips: [
+      'Use the first lap to learn where the cones are.',
+      'Cut a bend from outside to inside and out again: it is the shortest fast line.',
+    ],
+    facts: {
+      Gold: (_s, d) => ticks(RACE.timetrial(d).medals[0]),
+      Bronze: (_s, d) => ticks(RACE.timetrial(d).medals[2]),
+    },
+  },
   // ------------------------------------------------------------ adventure & style
   coinquest: {
     goal: 'Run through three stages, collect coins and reach each gate in time.',
@@ -134,16 +526,20 @@ const GUIDE: Record<string, Entry> = {
   },
   festivecatch: {
     goal: 'Catch the good things falling from the sky and let the bad ones go.',
-    controls: ['Slide the basket with ← → or A D, or drag on the screen.'],
+    controls: [
+      'Slide the basket with ← → or A D. With a mouse or a finger, press and move: the basket follows.',
+    ],
     scoring: [
       'Good thing 10, shining one 50, up to ×5 as you catch them in a row.',
+      'A wave without a miss adds 100. In the bonus wave everything pays double and a miss costs nothing.',
       'Winning adds 300, plus 100 for each life left.',
     ],
     win: 'Catch the level’s share of the good things with a life left.',
-    time: 'Ends when the sky is empty.',
+    time: 'Three waves, each faster than the last, then a bonus wave.',
     tips: [
       'The next good thing is always within reach of the last: keep moving towards it.',
       'Missing one ends your streak but costs no life. A bad one does.',
+      '🧲 pulls good things in, ⏳ slows the sky, ✖️2️⃣ doubles points and 🛡️ takes one bad hit for you.',
     ],
     facts: {
       Lives: lives,
@@ -672,13 +1068,38 @@ const GUIDE: Record<string, Entry> = {
   // ------------------------------------------------------------ against others
   chess: {
     goal: 'Trap the other king.',
-    controls: ['Tap a piece to see its moves, then tap a square.'],
-    scoring: ['A win is what counts. Reward points depend on the level.'],
-    win: 'Checkmate. Stalemate, repetition and too few pieces are draws.',
+    controls: [
+      'Tap a piece to see its moves, then tap a square, or drag the piece there.',
+      'With a keyboard: arrow keys to move, Enter to pick up and put down.',
+      'In 3D, drag beside the pieces to turn the board. Scroll or pinch to come closer.',
+    ],
+    scoring: [
+      'A win is what counts. Reward points depend on the level.',
+      'Each undo or hint takes a tenth off a win against the computer. The top level has neither.',
+    ],
+    win: 'Checkmate, or the other side running out of time. Stalemate, repetition and too few pieces are draws.',
+    time: 'None, or a clock from 1 to 30 minutes each.',
     tips: [
       'Bring out knights and bishops early and castle.',
       'Before each move, ask what it leaves open.',
     ],
+  },
+  chesspuzzles: {
+    goal: 'Find the move that forces checkmate, five times.',
+    controls: ['Tap a piece, then a square, or drag it. The other side answers by itself.'],
+    scoring: [
+      '100 for each move of the mate, plus up to 40 more per move for answering quickly.',
+      'A hint or a wrong move halves that puzzle.',
+    ],
+    win: 'Solve four of the five (three on Beginner and Easy) with a life left.',
+    tips: [
+      'Look at every check first, then at every capture.',
+      'In longer mates the first move is often a quiet one that takes away the last way out.',
+    ],
+    facts: {
+      Lives: (s) => s.lives,
+      'Longest mate': (_s, d) => `${Math.max(...CHESS_PUZZLE_MIX[d])} moves`,
+    },
   },
   checkers: {
     goal: 'Take all the other pieces, or leave them without a move.',
@@ -834,7 +1255,7 @@ const GUIDE: Record<string, Entry> = {
 const COMPUTER: Partial<Record<RoomKind, string[]>> = {
   tictactoe: ['Mostly random', 'Sees some wins and blocks', 'Always wins or blocks when it can', 'Nearly perfect', 'Perfect', 'Perfect, and sets traps'],
   connect4: ['Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 4 moves ahead', 'Looks 6 moves ahead', 'Looks up to 9 moves ahead', 'Looks up to 12 moves ahead'],
-  chess: ['Looks 1 move ahead, often careless', 'Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 3 moves ahead', 'Looks up to 4 moves ahead', 'Looks up to 5 moves ahead'],
+  chess: ['Looks 1 move ahead, often careless', 'Looks 2 moves ahead, with slips', 'Looks 3 moves ahead', 'Looks 5 moves ahead', 'Looks up to 8 moves ahead', 'Looks as far as time allows, often 10 moves'],
   checkers: ['Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 4 moves ahead', 'Looks 6 moves ahead', 'Looks up to 8 moves ahead', 'Looks up to 10 moves ahead'],
   flip: ['Looks 1 move ahead, often careless', 'Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 3 moves ahead', 'Looks 5 moves ahead and solves the end', 'Looks 6 moves ahead and solves the end'],
   seedsow: ['Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 4 moves ahead', 'Looks 6 moves ahead', 'Looks up to 9 moves ahead', 'Looks up to 12 moves ahead'],

@@ -41,25 +41,36 @@ Code: `packages/contracts/src/games-ai.ts` (the computers), `botSeat` / `botMove
 
 ## Per game
 
-| Game                | Beginner → Easy                            | Medium                                      | Hard                                           | Expert → Impossible                                                                   |
-| ------------------- | ------------------------------------------ | ------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Tic-tac-toe         | random, sees wins/blocks only sometimes    | always wins/blocks, 30 % loose              | perfect, 10 % loose                            | perfect (memoised minimax); Impossible picks lines that set traps                     |
-| Four in a row       | depth 1-2                                  | depth 4                                     | depth 6                                        | depth 9 / 12, never misses a win or block                                             |
-| Chess               | 1-ply, big noise                           | 2-ply + capture search                      | 3-ply + captures                               | 4 / 5-ply alpha-beta, piece-square tables, real mate/stalemate/repetition at the root |
-| Checkers            | depth 1-2                                  | depth 4                                     | depth 6                                        | depth 8 / 10 with multi-jumps                                                         |
-| Flip                | depth 1                                    | depth 2                                     | depth 3                                        | depth 5 / 6, last 8 / 12 moves solved exactly                                         |
-| Seed sow            | depth 1-2                                  | depth 4                                     | depth 6                                        | depth 9 / 12 with extra turns                                                         |
-| Dots and boxes      | misses boxes, random                       | takes boxes, safe lines, hands over least   | + exact endgame (13 lines left)                | exact endgame from 16 / 19 lines left (double-crosses)                                |
-| Memory              | remembers seen cards 30-45 %, forgets fast | 70 %, turns unseen cards                    | 88 %                                           | 96 % / never forgets; never peeks                                                     |
-| Guess the word      | frequent letters                           | words from the hint list that fit the board | 90 % best letter                               | best letter, solves when one word fits                                                |
-| Fleet strike        | random, follows hits sometimes             | hunt + target, checkerboard                 | + line direction, skips squares ships can't be | probability map of every ship still afloat                                            |
-| Ludo                | random / grabs captures                    | progress                                    | + keeps tokens out of reach                    | + average of the next player's best reply; Impossible plans bonus rolls               |
-| Dominoes            | random / heaviest                          | keep tiles for open ends                    | + starve the other player of matching numbers  | Impossible blocks harder near the end                                                 |
-| Rock paper scissors | random                                     | counters your favourite                     | what you play after the same pick              | whichever habit guess has been right lately                                           |
+| Game                | Beginner → Easy                                  | Medium                                      | Hard                                           | Expert → Impossible                                                        |
+| ------------------- | ------------------------------------------------ | ------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------- |
+| Tic-tac-toe         | random, sees wins/blocks only sometimes          | always wins/blocks, 30 % loose              | perfect, 10 % loose                            | perfect (memoised minimax); Impossible picks lines that set traps          |
+| Four in a row       | depth 1-2                                        | depth 4                                     | depth 6                                        | depth 9 / 12, never misses a win or block                                  |
+| Chess               | 1-2 plies, large noise, 35 % / 14 % random moves | 3 plies, 25,000 positions, opening book     | 5 plies, 60,000 positions                      | 8 plies / as deep as 1.2 million positions or the time cap allow, no noise |
+| Checkers            | depth 1-2                                        | depth 4                                     | depth 6                                        | depth 8 / 10 with multi-jumps                                              |
+| Flip                | depth 1                                          | depth 2                                     | depth 3                                        | depth 5 / 6, last 8 / 12 moves solved exactly                              |
+| Seed sow            | depth 1-2                                        | depth 4                                     | depth 6                                        | depth 9 / 12 with extra turns                                              |
+| Dots and boxes      | misses boxes, random                             | takes boxes, safe lines, hands over least   | + exact endgame (13 lines left)                | exact endgame from 16 / 19 lines left (double-crosses)                     |
+| Memory              | remembers seen cards 30-45 %, forgets fast       | 70 %, turns unseen cards                    | 88 %                                           | 96 % / never forgets; never peeks                                          |
+| Guess the word      | frequent letters                                 | words from the hint list that fit the board | 90 % best letter                               | best letter, solves when one word fits                                     |
+| Fleet strike        | random, follows hits sometimes                   | hunt + target, checkerboard                 | + line direction, skips squares ships can't be | probability map of every ship still afloat                                 |
+| Ludo                | random / grabs captures                          | progress                                    | + keeps tokens out of reach                    | + average of the next player's best reply; Impossible plans bonus rolls    |
+| Dominoes            | random / heaviest                                | keep tiles for open ends                    | + starve the other player of matching numbers  | Impossible blocks harder near the end                                      |
+| Rock paper scissors | random                                           | counters your favourite                     | what you play after the same pick              | whichever habit guess has been right lately                                |
 
 Rock paper scissors and the dice/tile games (Ludo, Dominoes) stay partly luck by nature: against
 a truly random player no level can do better than chance at RPS; higher levels win by learning
 real people's habits (tested with a cycling and a rock-heavy player).
+
+### Chess
+
+`games-chess-engine.ts`: 0x88 board, iterative deepening alpha-beta with a transposition table, quiet
+search of captures, and a small opening book of our own lines. The numbers per level are
+`CHESS_STRENGTH`. The level names people see are `CHESS_LEVELS` (Beginner, Casual, Club player,
+Advanced, Master, Grandmaster); they are names for our six levels, not a measured rating. On the web
+it thinks in a worker (`lib/game-bot-worker.ts`) and in the phone app inside the board's WebView, so
+the page never freezes. The server never searches; it only checks that every move is legal.
+`games-chess.test.ts` compares move counts with the published perft numbers and checks that each level
+up to Hard beats the one below. The matrix below was measured before this engine.
 
 ## Tests
 

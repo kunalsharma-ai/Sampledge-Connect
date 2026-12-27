@@ -13,7 +13,7 @@
 import type { HubGame } from './games-hub.js';
 import type { SoloRules } from './games-solo.js';
 
-/** The fifteen arena categories (Kunal's brief, 2026-12-18), each with its own look. */
+/** The arena categories (Kunal's briefs, 2026-12-18 and 2026-12-27), each with its own look. */
 export const BRAIN_CATEGORIES = [
   {
     id: 'iq',
@@ -68,6 +68,15 @@ export const BRAIN_CATEGORIES = [
     tagline: 'Every national flag, matched and timed',
     colors: ['#DC2626', '#1D4ED8'],
     pattern: 'stripes',
+  },
+  {
+    id: 'logos',
+    title: 'Logos & Brands',
+    short: 'Logos',
+    emoji: '🏷️',
+    tagline: 'Name the company behind the logo',
+    colors: ['#0F172A', '#F59E0B'],
+    pattern: 'dots',
   },
   {
     id: 'memory',

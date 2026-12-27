@@ -31,6 +31,19 @@ Decisions: private by default, never readable by admins or the Console; belongs 
 identity; streak days are only protected when the person asks; no AI.
 Pending: check on real phones; home-screen widgets need a native build.
 
+# Progress: Games and Brain Arena transformation (branch claude/project-thread-pem6y2)
+
+Done: Festive Catch fixed and rebuilt; look settings (3D/2D, quality, music, calm); chess in 3D and 2D with 256
+puzzles; Logo Challenge, typed flags, flag streaks, nine more brain games; ten levels, eight skills and the
+Gaming & Brain Performance Dashboard; seven races, four action games, eight sports (all 3D and 2D) and Mahjong
+Pairs; 3D labels and row, newest featured games. Web and phone.
+Docs: games-hub.md, games-racing.md, games-action.md, games-sports.md, games-ai.md, games-adventure.md,
+brain-logos.md, brain-performance.md (Levels and skills, Dashboard).
+Tests: contracts games-_, brain-_; api games-hub, brain-performance, brain-games.
+Decisions: 3D scenes load only when used; the device plays and the server replays the log once; games with
+others are arenas (same course, best checked result); Mahjong has no 3D view on purpose; no migration.
+Pending: check on real phones; side-by-side live racing would need a server that runs the race.
+
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
 
 Done: own colours per section, moving hero with a headline and live changes, count-up tiles, "What

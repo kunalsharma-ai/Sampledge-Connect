@@ -32,13 +32,22 @@ export const CATEGORY_LOOKS: Record<HubCategory, CategoryLook> = {
     tagline: 'Fast hands, bright lights',
     board: { bg: '#0F172A', frame: '#7C3AED', cell: '#1E293B', glow: '#22D3EE' },
   },
+  racing: {
+    from: '#0F172A',
+    to: '#DC2626',
+    accent: '#FDE047',
+    ink: '#FFFFFF',
+    pattern: 'horizon',
+    tagline: 'Lights out, foot down',
+    board: { bg: '#0F172A', frame: '#DC2626', cell: '#1E293B', glow: '#FDE047' },
+  },
   sports: {
     from: '#15803D',
     to: '#0369A1',
     accent: '#BBF7D0',
     ink: '#FFFFFF',
     pattern: 'waves',
-    tagline: 'Timing wins the match',
+    tagline: 'Pick your shot, win the match',
     board: { bg: '#F0FDF4', frame: '#16A34A', cell: '#FFFFFF', glow: '#86EFAC' },
   },
   arcade3d: {
@@ -420,6 +429,162 @@ function motif(g: HubGame, seed: number): ArtShape[] {
     ...(stroke ? { stroke, sw } : {}),
     o,
   });
+  if (g.category === 'racing' && g.board === 'canvas') {
+    // The road running away to the horizon, with this race's own machine and scenery.
+    const [ground, road, car, extra] = (
+      {
+        cityrace: ['#334155', '#475569', '#2563EB', 'city'],
+        formula: ['#15803D', '#3F3F46', '#DC2626', 'open'],
+        highwayrush: ['#4D7C0F', '#52525B', '#0EA5E9', 'traffic'],
+        motorush: ['#0F766E', '#3F3F46', '#EA580C', 'bike'],
+        driftpass: ['#4C1D95', '#57534E', '#DB2777', 'drift'],
+        dunerally: ['#D97706', '#B45309', '#FDE047', 'dune'],
+        timetrial: ['#0F766E', '#475569', '#1D4ED8', 'clock'],
+      } as Record<string, [string, string, string, string]>
+    )[id]!;
+    const back: ArtShape[] =
+      extra === 'city'
+        ? [14, 30, 47, 104, 120, 136].map((x, k) => R(x, 20 + ((k * 7) % 13), 13, 34, '#1E293B', 1))
+        : extra === 'dune'
+          ? [path('M0,50 q30,-24 60,0 q30,-18 60,0 q20,-12 40,0 v6 H0 Z', '#F59E0B')]
+          : [
+              path(
+                'M0,50 L26,28 L48,46 L84,22 L112,46 L134,30 L160,50 Z',
+                '#1E3A5F',
+                undefined,
+                1,
+                0.7,
+              ),
+            ];
+    const machine: ArtShape[] =
+      extra === 'bike'
+        ? [
+            R(77, 72, 6, 20, '#0F172A', 3),
+            R(71, 62, 18, 14, car, 5),
+            C(80, 56, 6, '#F8FAFC'),
+            R(75, 78, 10, 3, '#FCA5A5', 1),
+          ]
+        : extra === 'open'
+          ? [
+              R(56, 74, 11, 16, '#0F172A', 3),
+              R(93, 74, 11, 16, '#0F172A', 3),
+              R(70, 68, 20, 20, car, 5),
+              R(58, 62, 44, 5, car, 2),
+              C(80, 68, 5, '#F8FAFC'),
+            ]
+          : [
+              R(58, 80, 9, 11, '#0F172A', 2),
+              R(93, 80, 9, 11, '#0F172A', 2),
+              path('M62,72 L67,59 H93 L98,72 Z', '#0F172A', car, 2),
+              R(56, 70, 48, 16, car, 4),
+              R(59, 74, 9, 4, '#FCA5A5', 1),
+              R(92, 74, 9, 4, '#FCA5A5', 1),
+              R(73, 77, 14, 5, '#F8FAFC', 1),
+            ];
+    return [
+      ...back,
+      R(0, 50, 160, 50, ground),
+      path('M70,50 h20 L146,100 H14 Z', road, '#F8FAFC', 1.5),
+      path('M80,53 v5 M80,63 v8', 'none', '#FDE047', 2),
+      ...(extra === 'traffic' ? [R(62, 54, 10, 8, '#F97316', 2), R(92, 58, 13, 10, '#A3E635', 2)] : []),
+      ...(extra === 'dune' ? [path('M108,74 l16,-10 l12,10 Z', '#78350F'), C(34, 70, 6, '#78350F')] : []),
+      ...(extra === 'drift' ? [path('M20,98 q22,-22 40,-14 M36,100 q22,-18 40,-12', 'none', '#0F172A', 3, 0.7)] : []),
+      ...(extra === 'clock' ? [path('M36,84 l5,-14 l5,14 Z M116,84 l5,-14 l5,14 Z', '#F97316'), T(134, 28, '⏱️', 18)] : []),
+      ...machine,
+    ]; // prettier-ignore
+  }
+  if (id === 'templedash')
+    return [
+      path('M66,30 h28 L136,100 H24 Z', '#D6D3C4', '#5F6B46', 2),
+      path('M75,30 L60,100 M85,30 L100,100', 'none', '#8B8F74', 1.4),
+      path('M52,72 h28 v14 h-32 Z', '#8B8F74', '#4D7C0F', 2),
+      R(97, 38, 3, 24, '#7C5A30'), R(118, 38, 3, 24, '#7C5A30'), R(95, 38, 28, 10, '#4D7C0F', 2),
+      T(82, 66, '🏃', 24),
+      C(80, 38, 3.4, '#FDE047'), C(81, 30, 2.6, '#FDE047'),
+      C(16, 34, 14, '#2F8A43'), R(14, 44, 4, 30, '#7A5230'), C(146, 30, 14, '#2F8A43'), R(144, 42, 4, 30, '#7A5230'),
+    ]; // prettier-ignore
+  if (id === 'starvoyager')
+    return [
+      ...[[14, 14], [40, 30], [66, 12], [120, 16], [148, 34], [20, 78], [134, 86], [96, 90]].map(([x, y]) => C(x!, y!, 1.2, '#FFFFFF', 0.9)),
+      C(30, 34, 12, '#FB923C'), path('M12,38 q18,8 36,-8', 'none', '#FDE68A', 2.4),
+      path('M96,24 a22,22 0 1 0 0.1,0 Z', 'none', '#FDE047', 5),
+      path('M128,30 a9,9 0 1 0 0.1,0 Z', 'none', '#A78BFA', 3),
+      path('M60,84 L84,58 L90,82 L78,80 Z', '#E2E8F0', '#6366F1', 2), path('M60,84 l-10,6 l8,-14 Z', '#67E8F9'),
+      path('M128,70 l10,-6 l10,6 l-2,12 l-12,2 Z', '#8B7D74'),
+    ]; // prettier-ignore
+  if (id === 'skybounce')
+    return [
+      C(26, 24, 10, '#FFFFFF', 0.8), C(38, 26, 8, '#FFFFFF', 0.8), C(132, 40, 10, '#FFFFFF', 0.8), C(120, 42, 8, '#FFFFFF', 0.8),
+      R(18, 86, 40, 7, '#4ADE80', 3), R(64, 68, 34, 7, '#60A5FA', 3), R(106, 82, 34, 7, '#FCD9A4', 3), R(92, 26, 34, 7, '#4ADE80', 3),
+      path('M72,66 q-20,-30 6,-34', 'none', '#FFFFFF', 1.6, 0.8),
+      T(82, 44, '🦊', 22), T(110, 22, '⭐', 12), T(38, 80, '⭐', 11),
+    ]; // prettier-ignore
+  if (id === 'stormsurvivor')
+    return [
+      path('M20,70 a60,24 0 1 0 120,0 a60,24 0 1 0 -120,0 Z', '#84A35A', '#A8A29E', 3),
+      C(48, 20, 13, '#475569'), C(66, 16, 16, '#475569'), C(86, 20, 13, '#475569'), C(112, 18, 12, '#475569'),
+      path('M70,28 l-12,20 h9 l-7,20 l20,-26 h-10 l8,-14 Z', '#FDE047'),
+      path('M46,72 a16,6 0 1 0 32,0 a16,6 0 1 0 -32,0 Z', 'none', '#FDE047', 2.4),
+      T(106, 80, '🏃', 20), path('M126,58 l5,-7 l5,7 l-5,7 Z', '#22D3EE'),
+    ]; // prettier-ignore
+  if (id === 'pool')
+    return [
+      R(14, 22, 132, 62, '#6B3A1A', 6), R(21, 29, 118, 48, '#12895D', 3),
+      ...[[22, 30], [80, 29], [138, 30], [22, 76], [80, 77], [138, 76]].map(([x, y]) => C(x!, y!, 4.6, '#0A0A0A')),
+      path('M8,74 L52,58', 'none', '#E7C08A', 3), C(58, 56, 5, '#FFFFFF'),
+      ...([[96, 52, '#F59E0B'], [106, 46, '#2563EB'], [106, 58, '#DC2626'], [116, 40, '#7C3AED'], [116, 52, '#111827'], [116, 64, '#0D9488']] as const).map(([x, y, c]) => C(x, y, 5, c)),
+    ]; // prettier-ignore
+  if (id === 'carrom')
+    return [
+      R(38, 8, 84, 84, '#4A2511', 5), R(45, 15, 70, 70, '#E8C48A', 2),
+      ...[[48, 18], [112, 18], [48, 82], [112, 82]].map(([x, y]) => C(x!, y!, 5, '#1C1917')),
+      path('M56,72 h48 M56,76 h48', 'none', '#7C2D12', 1), path('M66,50 a14,14 0 1 0 28,0 a14,14 0 1 0 -28,0 Z', 'none', '#7C2D12', 1.2),
+      C(80, 50, 4.4, '#DC2626'), C(72, 46, 4.4, '#FFFBEB'), C(88, 46, 4.4, '#262626'), C(80, 59, 4.4, '#FFFBEB'), C(72, 55, 4.4, '#262626'), C(88, 55, 4.4, '#FFFBEB'),
+      C(80, 74, 6, '#2563EB'), C(80, 74, 3, '#DBEAFE'),
+    ]; // prettier-ignore
+  if (id === 'bowling')
+    return [
+      path('M66,22 h28 L128,100 H32 Z', '#E0A96B', '#7C2D12', 2), path('M76,22 L62,100 M84,22 L98,100', 'none', '#C68642', 1.2),
+      ...[[70, 24], [77, 24], [84, 24], [91, 24], [73.5, 30], [80.5, 30], [87.5, 30]].flatMap(([x, y]) => [R(x! - 2.4, y! - 9, 4.8, 12, '#FFFFFF', 2.4), R(x! - 2.4, y! - 6, 4.8, 1.6, '#DC2626')]),
+      C(82, 74, 13, '#7C3AED'), C(78, 69, 1.8, '#0F172A'), C(84, 68, 1.8, '#0F172A'), C(82, 73, 1.8, '#0F172A'),
+    ]; // prettier-ignore
+  if (id === 'minigolf')
+    return [
+      path('M14,60 h76 v-34 h54 v60 H14 Z', '#4CC27A', '#B7791F', 4), R(40, 66, 26, 14, '#F1D79A', 6), R(98, 62, 24, 14, '#38BDF8', 7),
+      C(128, 40, 5, '#0B1210'), path('M128,40 V12', 'none', '#FFFFFF', 2), path('M128,12 l16,6 l-16,6 Z', '#EF4444'),
+      C(26, 72, 4.4, '#FFFFFF'), path('M31,70 L84,58', 'none', '#FFFFFF', 1.6, 0.8),
+    ]; // prettier-ignore
+  if (id === 'hoops')
+    return [
+      R(94, 10, 46, 32, '#FFFFFF', 3), path('M108,20 h18 v13 h-18 Z', 'none', '#EF4444', 2),
+      path('M102,43 h30', 'none', '#F97316', 4), path('M104,45 l5,20 M112,45 l2,20 M122,45 l-2,20 M130,45 l-5,20 M106,53 h22 M108,60 h18', 'none', '#FFFFFF', 1.2),
+      path('M34,76 Q66,-8 108,34', 'none', '#FFFFFF', 1.6, 0.6),
+      C(38, 74, 14, '#EA7A2A'), path('M24,74 h28 M38,60 v28 M29,63 q8,11 0,22 M47,63 q-8,11 0,22', 'none', '#3F1D0B', 1.4),
+    ]; // prettier-ignore
+  if (id === 'bullseye')
+    return [
+      R(66, 10, 72, 72, '#7C4A21', 4), ...(['#FFFFFF', '#38BDF8', '#22C55E', '#F59E0B', '#EF4444'] as const).map((c, i) => C(102, 46, 32 - i * 6.2, c)),
+      R(72, 82, 5, 16, '#5B3716'), R(127, 82, 5, 16, '#5B3716'),
+      path('M20,82 Q46,10 94,42', 'none', '#FFFFFF', 1.6, 0.7), path('M12,80 q12,-10 22,0 q-10,12 -22,0 Z', '#7C3AED', '#FDE047', 1.4), path('M96,40 q6,-6 12,0 q-5,7 -12,0 Z', '#7C3AED', '#FDE047', 1.2),
+    ]; // prettier-ignore
+  if (id === 'pingpong')
+    return [
+      path('M46,36 h68 L146,88 H14 Z', '#1D4ED8', '#FFFFFF', 2.4), path('M80,36 V88', 'none', '#FFFFFF', 1.4),
+      path('M30,58 h100 v-9 h-100 Z', '#E2E8F0', '#FFFFFF', 1, 0.6),
+      C(46, 68, 14, '#DC2626'), path('M37,79 l-9,12', 'none', '#B7791F', 5), C(112, 30, 9, '#0F172A'), path('M118,37 l6,7', 'none', '#B7791F', 3.4),
+      C(84, 40, 4, '#FFFFFF'), path('M88,36 q10,-8 18,-6', 'none', '#FFFFFF', 1.4, 0.7),
+    ]; // prettier-ignore
+  if (id === 'badminton')
+    return [
+      path('M50,34 h60 L142,94 H18 Z', '#15803D', '#FFFFFF', 2.2), path('M40,54 h80 M80,54 V94', 'none', '#FFFFFF', 1.4), path('M26,58 v-22 h108 v22', 'none', '#E2E8F0', 2), R(27, 36, 106, 9, '#E2E8F0', 0, 0.4),
+      path('M44,56 a13,16 -30 1 0 1,0 Z', 'none', '#F43F5E', 3), path('M38,84 l-8,14', 'none', '#0F172A', 3),
+      path('M100,14 l16,-6 l2,14 Z', '#FFFFFF', '#CBD5E1', 1), C(99, 18, 4, '#F8FAFC'),
+    ]; // prettier-ignore
+  if (id === 'mahjong')
+    return [[36, 34], [66, 34], [96, 34], [51, 56], [81, 56], [66, 12]].flatMap(([x, y], i) => [
+      R(x! + 3, y! + 3, 26, 34, '#0F9F6E', 4), R(x!, y!, 26, 34, '#FFFDF5', 4),
+      ...(i % 3 === 0 ? [C(x! + 13, y! + 17, 7, '#C81E3A'), C(x! + 13, y! + 17, 3.4, '#FFFDF5')] : i % 3 === 1 ? [R(x! + 7, y! + 8, 3.4, 18, '#15803D', 1.6), R(x! + 15, y! + 8, 3.4, 18, '#15803D', 1.6)] : [T(x! + 13, y! + 23, '✿', 17, '#DB2777')]),
+    ]); // prettier-ignore
   if (id === 'coinquest')
     // A little fox jumping between ledges, coins and a bouncy Boing.
     return [
@@ -652,7 +817,7 @@ function motif(g: HubGame, seed: number): ArtShape[] {
     );
     return out;
   }
-  if (id === 'chess' || id === 'checkers') {
+  if (id === 'chess' || id === 'chesspuzzles' || id === 'checkers') {
     const out = grid(
       4,
       56,
@@ -662,8 +827,8 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       0,
     );
     out.push(
-      T(72, 33, id === 'chess' ? '♞' : '⛀', 16, '#111827'),
-      T(104, 66, id === 'chess' ? '♛' : '⛂', 16, '#FFFFFF'),
+      T(72, 33, id === 'checkers' ? '⛀' : '♞', 16, '#111827'),
+      T(104, 66, id === 'checkers' ? '⛂' : id === 'chess' ? '♛' : '♚', 16, '#FFFFFF'),
     );
     return out;
   }

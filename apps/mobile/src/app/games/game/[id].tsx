@@ -15,6 +15,9 @@ import {
   JIGDI_PACKS,
   type Difficulty,
   type HubMode,
+  CHESS_CLOCKS,
+  localGameOk,
+  type ChessClockId,
 } from '@sampledge/contracts';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'react-native';
@@ -81,10 +84,14 @@ function GameDetail() {
   // Computers at the table, and friends without an account (docs/game-guests.md).
   const [computers, setComputers] = useState(0);
   const [guests, setGuests] = useState(false);
+  // Two people on this phone, and chess: your colour and the clock.
+  const [here, setHere] = useState(false);
+  const [side, setSide] = useState<'white' | 'black' | 'random'>('white');
+  const [timer, setTimer] = useState<ChessClockId>('none');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!g) return null;
-  const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
+  const isRoom = !here && (mode === 'two' || mode === 'group' || mode === 'teams');
   // Rooms can't use solo-only options (Quiz arena: Survival): use the first other one.
   const axisNow = (g.axes ?? []).map((ax, i) => {
     const o = ax.options.find((x) => x.id === axis[i]);
@@ -141,6 +148,7 @@ function GameDetail() {
         ...(mode === 'teams'
           ? { teams: invite.map((_, i) => (i % 2 === 0 ? 1 : 0)), hostTeam: 0 }
           : {}),
+        ...(g.id === 'chess' ? { settings: { clock: timer } } : {}),
         ...(g.settings
           ? {
               settings: {
@@ -244,7 +252,17 @@ function GameDetail() {
       {g.resumable ? <ContinuePlaying game={g.id} title="You have an unfinished game" /> : null}
       <Text variant="label">How do you want to play?</Text>
       <View style={styles.row}>
-        {g.modes.map((m) => chip(mode === m, HUB_MODE_LABELS[m], () => setMode(m)))}
+        {g.modes.map((m) =>
+          chip(
+            !here && mode === m,
+            m === 'two' && localGameOk(g) ? 'Online' : HUB_MODE_LABELS[m],
+            () => {
+              setHere(false);
+              setMode(m);
+            },
+          ),
+        )}
+        {localGameOk(g) ? chip(here, 'Two players, this phone', () => setHere(true)) : null}
       </View>
       {g.modes.includes('two') && hub?.settings.publicRooms ? (
         <Button
@@ -256,7 +274,25 @@ function GameDetail() {
           accessibilityLabel="Quick match: play whoever is waiting for this game"
         />
       ) : null}
-      {mostComputers > leastComputers ? (
+      {g.id === 'chess' && !here && !isRoom ? (
+        <>
+          <Text variant="label">You play</Text>
+          <View style={styles.row}>
+            {chip(side === 'white', '♔ White', () => setSide('white'))}
+            {chip(side === 'black', '♚ Black', () => setSide('black'))}
+            {chip(side === 'random', '🎲 Either', () => setSide('random'))}
+          </View>
+        </>
+      ) : null}
+      {g.id === 'chess' ? (
+        <>
+          <Text variant="label">Clock</Text>
+          <View style={styles.row}>
+            {CHESS_CLOCKS.map((x) => chip(timer === x.id, x.title, () => setTimer(x.id)))}
+          </View>
+        </>
+      ) : null}
+      {!here && mostComputers > leastComputers ? (
         <>
           <Text variant="label">Computer players</Text>
           <View style={styles.row}>
@@ -267,10 +303,10 @@ function GameDetail() {
           </View>
         </>
       ) : null}
-      {(!isRoom || g.room === 'arena' || robots > 0) && g.difficulty ? (
+      {!here && (!isRoom || g.room === 'arena' || robots > 0) && g.difficulty ? (
         <>
           <Text variant="label">Difficulty</Text>
-          <LevelPicker value={difficulty} onChange={setDifficulty} />
+          <LevelPicker game={g.id} value={difficulty} onChange={setDifficulty} />
         </>
       ) : null}
       {(g.axes ?? []).map((ax, k) => (
@@ -440,7 +476,12 @@ function GameDetail() {
           title="Play now"
           icon="play"
           disabled={g.board === 'jigdi' && variant === 'custom' && !photo}
-          onPress={() =>
+          onPress={() => {
+            if (here)
+              return router.replace({
+                pathname: '/games/local',
+                params: { game: g.id, clock: timer },
+              } as never);
             router.replace({
               pathname: '/games/play',
               params: {
@@ -453,9 +494,10 @@ function GameDetail() {
                   ? { art: String(art) }
                   : {}),
                 ...(variant === 'custom' && photo ? { photo } : {}),
+                ...(g.id === 'chess' && mode === 'computer' ? { side, clock: timer } : {}),
               },
-            })
-          }
+            });
+          }}
         />
       )}
     </View>

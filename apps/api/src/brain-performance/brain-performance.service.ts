@@ -1,24 +1,31 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MongoServerError } from 'mongodb';
 import {
+  ACHIEVEMENTS,
   BRAIN_PERFORMANCE_DISCLAIMER,
   BrainPerfPrefsSchema,
   BrainPerfSettingsSchema,
   DEFAULT_BRAIN_PERF_SETTINGS,
+  EMPTY_BRAIN_XP,
   IQ_STYLE_LABEL,
   PERF_BOARDS,
   PERF_BOARD_PERIODS,
   PERF_BOARD_SCOPES,
   PERF_CATEGORIES,
   PERF_LEVEL_INFO,
+  buildProgress,
   buildSnapshot,
   categoryScore,
   brainIndex,
+  brainLevelFor,
   BRAIN_GAMES,
+  foldXp,
+  hubGameTitle,
   perfCategoryForGame,
   tenantCan,
   type BrainPerfSettings,
   type BrainRun,
+  type BrainXpState,
   type Difficulty,
   type PerfBoard,
   type PerfBoardEntry,
@@ -26,17 +33,21 @@ import {
   type PerfBoardResponse,
   type PerfBoardScope,
   type PerfSnapshot,
+  type PerformanceOverview,
 } from '@sampledge/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { BrainSnapshotDoc, GameScoreDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { GameRanksService } from '../games-hub/game-ranks.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 
 const SCOPE_ORDER: PerfBoardScope[] = [...PERF_BOARD_SCOPES];
 const RUN_LIMIT = 3000;
+const DAY_MS = 86_400_000;
+const WEEKS = 8;
 
 /**
  * Brain Performance Center (docs/brain-performance.md), on the Connect side of the app. Work
@@ -52,6 +63,7 @@ export class BrainPerformanceService {
     private readonly network: NetworkTenant,
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
+    private readonly ranks: GameRanksService,
   ) {}
 
   // ---------------------------------------------------------------- settings
@@ -221,8 +233,68 @@ export class BrainPerformanceService {
     return { points: agg?.points ?? 0, games: agg?.games ?? 0 };
   }
 
+  /**
+   * Lifetime Brain XP. Each verified run is folded in once: only rows newer than the stored total
+   * are read, so opening a dashboard costs the same however long someone has played. The write
+   * never moves the total backwards when two reads overlap (both work out the same numbers).
+   */
+  private async xp(
+    tenantId: string,
+    userId: string,
+    settings: BrainPerfSettings,
+  ): Promise<BrainXpState> {
+    const t = this.db.for(tenantId);
+    const [doc, pauses] = await Promise.all([
+      t.brain_snapshots.findOne({ userId }, { projection: { xp: 1 } }),
+      this.pauses(tenantId),
+    ]);
+    let state = doc?.xp ?? EMPTY_BRAIN_XP;
+    let after = new Date(state.upTo);
+    for (;;) {
+      const rows = await t.game_scores
+        .find(
+          { userId, game: { $regex: '^brain-' }, at: { $gt: after } },
+          { sort: { at: 1 }, limit: RUN_LIMIT },
+        )
+        .toArray();
+      const last = rows[rows.length - 1];
+      if (!last) break;
+      after = last.at;
+      state = foldXp(
+        state,
+        rows.flatMap((r) => {
+          if (pauses.some((p) => r.at >= p.from && (!p.to || r.at < p.to))) return [];
+          const run = scoreRowToRun(r);
+          return run ? [{ ...run, daily: r.daily != null }] : [];
+        }),
+        settings,
+      );
+      if (rows.length < RUN_LIMIT) break;
+    }
+    if (state !== doc?.xp)
+      await t.brain_snapshots.updateOne(
+        {
+          userId,
+          $or: [{ 'xp.upTo': { $exists: false } }, { 'xp.upTo': { $lt: state.upTo } }],
+        },
+        { $set: { xp: state } },
+      );
+    return state;
+  }
+
+  /** Snapshot plus levels and skills, from one read of the recent runs. */
+  private async refreshAll(tenantId: string, userId: string, tzOffsetMin = 0) {
+    const { snap, runs, settings, now } = await this.compute(tenantId, userId, tzOffsetMin);
+    const state = await this.xp(tenantId, userId, settings);
+    return { snapshot: snap, progress: buildProgress({ state, runs, now, settings }) };
+  }
+
   /** Recompute one person's snapshot (records 2-4) and today's history row. */
   async refresh(tenantId: string, userId: string, tzOffsetMin = 0): Promise<PerfSnapshot> {
+    return (await this.compute(tenantId, userId, tzOffsetMin)).snap;
+  }
+
+  private async compute(tenantId: string, userId: string, tzOffsetMin: number) {
     const { settings, version } = await this.settings(tenantId);
     const now = new Date();
     const [runs, wallet] = await Promise.all([
@@ -275,14 +347,18 @@ export class BrainPerformanceService {
         { upsert: true },
       );
     }
-    return snap;
+    return { snap, runs, settings, now };
   }
 
   // ---------------------------------------------------------------- my dashboard
 
   async me(ctx: TenantContext, tzOffsetMin = 0) {
     const personal = await this.network.isNetwork(ctx.tenantId);
-    const snapshot = await this.refresh(ctx.tenantId, ctx.userId, clampTz(tzOffsetMin));
+    const { snapshot, progress } = await this.refreshAll(
+      ctx.tenantId,
+      ctx.userId,
+      clampTz(tzOffsetMin),
+    );
     const { settings, version } = await this.settings(ctx.tenantId);
     const t = this.db.for(ctx.tenantId);
     const [mine, history] = await Promise.all([
@@ -292,6 +368,7 @@ export class BrainPerformanceService {
     const board = await this.myRank(ctx.tenantId, ctx.userId, settings);
     return {
       snapshot,
+      progress,
       history: history.reverse().map((h) => ({ day: h.day, index: h.index, iqStyle: h.iqStyle })),
       prefs: { leaderboard: mine?.leaderboard ?? 'off' },
       rank: board,
@@ -309,6 +386,145 @@ export class BrainPerformanceService {
       iqStyleLabel: IQ_STYLE_LABEL,
       canManage: !personal && tenantCan(ctx, 'tenant.manage'),
       canReport: !personal && (tenantCan(ctx, 'tenant.manage') || tenantCan(ctx, 'analytics.org')),
+    };
+  }
+
+  /**
+   * The Gaming & Brain Performance Dashboard: every game this person finished, the arena levels
+   * and skills, and this month's points among colleagues (work) or connections (personal).
+   */
+  async overview(ctx: TenantContext, now = new Date()): Promise<PerformanceOverview> {
+    const t = this.db.for(ctx.tenantId);
+    const personal = await this.network.isNetwork(ctx.tenantId);
+    const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const from = new Date(monday.getTime() - (WEEKS - 1) * 7 * DAY_MS);
+    const ms = { $ifNull: ['$elapsedMs', 0] };
+    const [{ progress }, [facts], badges, badgeCount, board, friends] = await Promise.all([
+      this.refreshAll(ctx.tenantId, ctx.userId),
+      t.game_scores
+        .aggregate<{
+          games: {
+            _id: string;
+            n: number;
+            wins: number;
+            ms: number;
+            points: number;
+            best: number;
+            fast: number | null;
+          }[];
+          weeks: { _id: number; n: number; brain: number; ms: number; points: number }[];
+        }>([
+          { $match: { userId: ctx.userId } },
+          {
+            $facet: {
+              games: [
+                {
+                  $group: {
+                    _id: '$game',
+                    n: { $sum: 1 },
+                    wins: { $sum: { $cond: ['$won', 1, 0] } },
+                    ms: { $sum: ms },
+                    points: { $sum: { $max: [0, '$points'] } },
+                    best: { $max: '$score' },
+                    fast: {
+                      $min: { $cond: [{ $and: ['$won', { $gt: [ms, 0] }] }, '$elapsedMs', null] },
+                    },
+                  },
+                },
+                { $sort: { n: -1, _id: 1 } },
+              ],
+              weeks: [
+                { $match: { at: { $gte: from } } },
+                {
+                  $group: {
+                    _id: { $floor: { $divide: [{ $subtract: ['$at', from] }, 7 * DAY_MS] } },
+                    n: { $sum: 1 },
+                    brain: {
+                      $sum: {
+                        $cond: [{ $regexMatch: { input: '$game', regex: '^brain-' } }, 1, 0],
+                      },
+                    },
+                    ms: { $sum: ms },
+                    points: { $sum: { $max: [0, '$points'] } },
+                  },
+                },
+              ],
+            },
+          },
+        ])
+        .toArray(),
+      t.game_achievements.find({ userId: ctx.userId }, { sort: { at: -1 }, limit: 8 }).toArray(),
+      t.game_achievements.countDocuments({ userId: ctx.userId }),
+      this.ranks.board(ctx, { period: 'month', limit: 100 }),
+      personal
+        ? t.network_connections
+            .find({ userId: ctx.userId }, { projection: { otherUserId: 1 }, limit: 500 })
+            .toArray()
+        : null,
+    ]);
+    const games = facts?.games ?? [];
+    const total = (k: 'n' | 'wins' | 'ms' | 'points') => games.reduce((a, g) => a + g[k], 0);
+    const known = friends && new Set([ctx.userId, ...friends.map((f) => f.otherUserId)]);
+    const people = [...board.rows, ...(board.mine ? [board.mine] : [])]
+      .filter((r) => !known || known.has(r.userId))
+      .map((r, i) => ({ ...r, rank: known ? i + 1 : r.rank }));
+    const top = people.slice(0, 5);
+    const me = people.find((r) => r.me);
+    if (me && !top.includes(me)) top.push(me);
+    return {
+      totals: {
+        games: total('n'),
+        brainGames: games.filter((g) => g._id.startsWith('brain-')).reduce((a, g) => a + g.n, 0),
+        wins: total('wins'),
+        hours: Math.round(total('ms') / 360_000) / 10,
+        points: total('points'),
+        achievements: badgeCount,
+      },
+      progress,
+      weekly: Array.from({ length: WEEKS }, (_, i) => {
+        const w = facts?.weeks.find((x) => x._id === i);
+        return {
+          from: new Date(from.getTime() + i * 7 * DAY_MS).toISOString().slice(0, 10),
+          games: w?.n ?? 0,
+          brain: w?.brain ?? 0,
+          minutes: Math.round((w?.ms ?? 0) / 60_000),
+          points: w?.points ?? 0,
+        };
+      }),
+      records: games
+        .filter((g) => g.wins > 0 || g.best > 0)
+        .slice(0, 6)
+        .map((g) => ({
+          game: g._id,
+          title: hubGameTitle(g._id),
+          played: g.n,
+          wins: g.wins,
+          bestScore: g.best,
+          fastestMs: g.fast,
+        })),
+      achievements: badges.map((b) => {
+        const info = ACHIEVEMENTS.find((x) => x.id === b.achievementId);
+        return {
+          id: b.achievementId,
+          title: info?.title ?? b.achievementId,
+          emoji: info?.emoji ?? '🏅',
+          at: b.at.toISOString(),
+        };
+      }),
+      people: {
+        kind: personal ? 'friends' : 'colleagues',
+        rows: top.map((r) => ({
+          rank: r.rank,
+          userId: r.userId,
+          name: r.name,
+          avatarUrl: r.avatarUrl,
+          points: r.points,
+          played: r.played,
+          wins: r.wins,
+          me: r.me,
+        })),
+      },
     };
   }
 
@@ -443,6 +659,7 @@ export class BrainPerformanceService {
           team: teamOf(r.userId),
           score: Math.round(score(r)),
           level: r.level,
+          brainLevel: brainLevelFor(r.xp?.xp ?? 0, r.xp?.skills.length ?? 0).level,
           points: r.points,
           games: r.games,
           me: r.userId === ctx.userId,
@@ -478,7 +695,10 @@ export class BrainPerformanceService {
   private async refreshStale(tenantId: string) {
     const t = this.db.for(tenantId);
     const snaps = await t.brain_snapshots
-      .find({ leaderboard: { $ne: 'off' } }, { projection: { userId: 1, computedAt: 1 } })
+      .find(
+        { leaderboard: { $ne: 'off' } },
+        { projection: { userId: 1, computedAt: 1, 'xp.upTo': 1 } },
+      )
       .toArray();
     if (!snaps.length) return;
     const since = new Date(Math.min(...snaps.map((s) => s.computedAt.getTime())));
@@ -495,8 +715,12 @@ export class BrainPerformanceService {
       ])
       .toArray();
     const computed = new Map(snaps.map((s) => [s.userId, s.computedAt.getTime()]));
-    const stale = latest.filter((l) => l.at.getTime() > (computed.get(l._id) ?? 0)).slice(0, 30);
-    for (const l of stale) await this.refresh(tenantId, l._id);
+    const stale = new Set([
+      ...latest.filter((l) => l.at.getTime() > (computed.get(l._id) ?? 0)).map((l) => l._id),
+      // Snapshots from before Brain XP existed.
+      ...snaps.filter((s) => !s.xp).map((s) => s.userId),
+    ]);
+    for (const id of [...stale].slice(0, 30)) await this.refreshAll(tenantId, id);
   }
 
   // ---------------------------------------------------------------- reports

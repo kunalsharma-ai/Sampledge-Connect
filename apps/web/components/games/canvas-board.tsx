@@ -73,6 +73,7 @@ export default function CanvasBoard({
       ended: () => live.current.onAction({ tick: true }),
       locked: () => live.current.locked,
       muted: () => live.current.muted,
+      load3d: () => import('@sampledge/game-boards/three'),
     });
     v.set(first.current);
     view.current = v;

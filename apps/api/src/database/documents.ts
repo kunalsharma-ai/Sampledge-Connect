@@ -5254,6 +5254,8 @@ export interface BrainSnapshotDoc extends TenantOwned {
   lastRunAt: Date | null;
   rulesVersion: number;
   computedAt: Date;
+  /** Lifetime Brain XP: verified runs folded in once each (absent until the first read). */
+  xp?: import('@sampledge/contracts').BrainXpState;
 }
 /** Brain Arena content pack (docs/brain-arena.md → Content packs). _id = 24 hex. */
 export interface BrainPackDoc extends TenantOwned {

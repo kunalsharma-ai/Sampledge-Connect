@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { BarChart3, Info, Settings2, Trophy } from 'lucide-react';
 import {
+  BRAIN_LEVELS,
   CHALLENGE_LENGTHS,
   PERF_CATEGORY_INFO,
   PERF_LEVELS,
@@ -27,6 +28,7 @@ import {
 } from './parts';
 import { PerfLeaderboard } from './leaderboard';
 import { PerfAdmin } from './admin';
+import { LevelLadder, SkillGrid } from './progress';
 import './performance.css';
 
 type Tab = 'overview' | 'leaderboard' | 'admin';
@@ -37,8 +39,11 @@ type Tab = 'overview' | 'leaderboard' | 'admin';
  */
 export function BrainPerformanceCenter({
   onPractise,
+  onGame,
 }: {
   onPractise?: (category: PerfCategory, mode: PerfMode) => void;
+  /** Opens one game's page (Practise on a skill). */
+  onGame?: (id: string) => void;
 }) {
   const api = useBrainPerfApi();
   const { data, error, reload } = useBrainPerfLive(api.me);
@@ -98,7 +103,7 @@ export function BrainPerformanceCenter({
           don&apos;t change these scores.
         </div>
       ) : null}
-      {tab === 'overview' ? <Overview data={data} onPractise={onPractise} /> : null}
+      {tab === 'overview' ? <Overview data={data} onPractise={onPractise} onGame={onGame} /> : null}
       {tab === 'leaderboard' ? <PerfLeaderboard me={data} onPrefs={reload} /> : null}
       {tab === 'admin' ? <PerfAdmin me={data} /> : null}
       <p className="text-center text-meta text-text-subtle">{data.disclaimer}</p>
@@ -109,13 +114,15 @@ export function BrainPerformanceCenter({
 function Overview({
   data,
   onPractise,
+  onGame,
 }: {
   data: BrainPerfMe;
   onPractise?: (category: PerfCategory, mode: PerfMode) => void;
+  onGame?: (id: string) => void;
 }) {
   const s = data.snapshot;
-  const lvl = PERF_LEVEL_INFO[s.level.level];
-  const next = s.level.next ? PERF_LEVEL_INFO[s.level.next] : null;
+  const lvl = BRAIN_LEVELS[data.progress.level.level - 1]!;
+  const form = PERF_LEVEL_INFO[s.level.level];
   const index = useCountUp(s.index);
   const [period, setPeriod] = React.useState<'weekly' | 'monthly'>('weekly');
   const [how, setHow] = React.useState(false);
@@ -165,7 +172,7 @@ function Overview({
                   className="mt-1 text-meta font-extrabold uppercase tracking-widest"
                   style={{ color: lvl.colors[0] }}
                 >
-                  {lvl.label} level
+                  {lvl.label}
                 </div>
               </div>
             </ScoreRing>
@@ -174,7 +181,13 @@ function Overview({
                 className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-label font-bold text-white shadow"
                 style={{ background: `linear-gradient(90deg, ${lvl.colors[0]}, ${lvl.colors[1]})` }}
               >
-                {lvl.badge} {lvl.label}
+                {lvl.badge} {data.progress.xp.toLocaleString('en')} Brain XP
+              </span>
+              <span
+                className="rounded-full border border-border bg-surface px-3 py-1 text-label"
+                title={`From your games in the last ${data.rules.windowDays} days`}
+              >
+                Recent form <b>{form.label}</b>
               </span>
               <span
                 className="rounded-full border border-border bg-surface px-3 py-1 text-label"
@@ -240,71 +253,14 @@ function Overview({
             />
           </div>
         </div>
-        {/* Level ladder */}
-        <div
-          className="relative mt-6 rounded-2xl border border-border bg-surface/70 p-4 backdrop-blur"
-          data-testid="bp-levels"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-label font-semibold">
-              {next ? (
-                <>
-                  Next: {next.badge} {next.label} · {Math.round(s.level.progress * 100)}%
-                </>
-              ) : (
-                'Top level reached'
-              )}
-            </div>
-            {s.level.needs.length ? (
-              <div className="text-meta text-text-muted">
-                Still needed: {s.level.needs.join(' · ')}
-              </div>
-            ) : null}
-          </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-border">
-            <div
-              className="bp-bar h-full rounded-full"
-              style={{
-                width: `${Math.round(s.level.progress * 100)}%`,
-                background: `linear-gradient(90deg, ${lvl.colors[0]}, ${(next ?? lvl).colors[1]})`,
-              }}
-            />
-          </div>
-          <ol className="mt-3 grid grid-cols-7 gap-1">
-            {PERF_LEVELS.map((l, i) => {
-              const info = PERF_LEVEL_INFO[l];
-              const here = PERF_LEVELS.indexOf(s.level.level);
-              return (
-                <li
-                  key={l}
-                  className="flex flex-col items-center gap-1 text-center"
-                  title={`${info.label}: index ${data.rules.levels[l].minIndex}+, ${data.rules.levels[l].minPoints.toLocaleString('en')} points`}
-                >
-                  <span
-                    className={cn(
-                      'grid size-9 place-items-center rounded-full text-lg',
-                      i <= here ? 'shadow-md' : 'opacity-40 grayscale',
-                    )}
-                    style={{
-                      background: `linear-gradient(135deg, ${info.colors[0]}, ${info.colors[1]})`,
-                    }}
-                  >
-                    {info.badge}
-                  </span>
-                  <span
-                    className={cn(
-                      'text-[10px] leading-tight',
-                      i === here ? 'font-bold' : 'text-text-muted',
-                    )}
-                  >
-                    {l === 'genius' ? 'Genius-Level' : info.label}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+        <div className="mt-6">
+          <LevelLadder progress={data.progress} />
         </div>
       </section>
+
+      <Section title="Skill scores" subtitle={data.progress.note}>
+        <SkillGrid progress={data.progress} onGame={onGame} />
+      </Section>
 
       {/* 2. Intelligence categories */}
       <Section
@@ -553,13 +509,39 @@ function HowItWorks({ data }: { data: BrainPerfMe }) {
         <b>not a validated IQ result</b>.
       </p>
       <p>
-        <b>5. Levels</b> need every threshold at once, so one lucky game can&apos;t make you an
-        Expert, and old games drop out of the window so no label is permanent:
+        <b>5. Brain XP and the ten levels.</b> Every verified game adds XP for correct answers,
+        accuracy and pace, multiplied by difficulty, plus bonuses for wins in a row, daily
+        challenges and beating your own best (at most {data.progress.dailyCap} a day). Higher levels
+        also ask you to try more of the eight skills. XP never goes down.
       </p>
       <table className="w-full text-meta">
         <thead>
           <tr className="text-left text-text-muted">
             <th>Level</th>
+            <th>Brain XP</th>
+            <th>Skills tried</th>
+          </tr>
+        </thead>
+        <tbody>
+          {BRAIN_LEVELS.map((l) => (
+            <tr key={l.id}>
+              <td>
+                {l.badge} {l.label}
+              </td>
+              <td>{l.minXp.toLocaleString('en')}+</td>
+              <td>{l.minSkills || '–'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        <b>6. Recent form</b> looks only at the last {r.windowDays} days and needs every threshold
+        at once, so it can go up and down:
+      </p>
+      <table className="w-full text-meta">
+        <thead>
+          <tr className="text-left text-text-muted">
+            <th>Form</th>
             <th>Index</th>
             <th>Games</th>
             <th>Points</th>

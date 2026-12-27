@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import {
+  Box,
   CalendarCheck,
   ChevronLeft,
   ChevronRight,
@@ -25,6 +26,7 @@ import {
   HUB_MODE_LABELS,
   filterHubGames,
   genresIn,
+  mixGames,
   type GameGenre,
   hubGameTitle,
   type GamesHub,
@@ -39,6 +41,7 @@ import { useGamesApi } from '@/lib/games-hub';
 import { ContinuePlaying } from './continue-playing';
 import { GameOfTheDayCard } from './missions';
 import { GameArt, GameCard } from './game-art';
+import { has3d } from './look-picker';
 import './games.css';
 import { prefersReducedMotion } from '@/lib/motion-pref';
 
@@ -180,7 +183,11 @@ export function DiscoverTab({
   const invites = hub.rooms.filter(
     (r) => r.status === 'lobby' && r.members.some((m) => m.status === 'invited' && m.userId === me),
   );
-  const featured = visible.filter((g) => g.featured);
+  // The newest first, and few enough to look at.
+  const featured = newest
+    .filter((g) => g.featured)
+    .concat(visible.filter((g) => g.featured && !g.addedAt))
+    .slice(0, 8);
   const newIds = new Set(newest.slice(0, 8).map((g) => g.id));
 
   return (
@@ -398,16 +405,29 @@ export function DiscoverTab({
             render={(g) => card(g, { badge: 'New' })}
           />
           <Row
+            icon={<Box />}
+            title="Play in 3D"
+            sub="Or in 2D, whichever you like"
+            games={mixGames(
+              visible.filter((g) => has3d(g.id)),
+              '3d',
+            )}
+            render={(g) => card(g)}
+          />
+          <Row
             icon={<Users />}
             title="Play with others"
-            games={visible.filter(isMulti)}
+            games={mixGames(visible.filter(isMulti), 'others')}
             render={(g) => card(g)}
           />
           <Row
             icon={<Zap />}
             title="Quick games"
             sub="Done in 3 minutes or less"
-            games={visible.filter((g) => minutesOf(g) <= 3)}
+            games={mixGames(
+              visible.filter((g) => minutesOf(g) <= 3),
+              'quick',
+            )}
             render={(g) => card(g)}
           />
           <Row

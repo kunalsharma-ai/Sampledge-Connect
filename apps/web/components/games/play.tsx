@@ -20,8 +20,8 @@ import {
   GameMoveError,
   HUB_GAME_BY_ID,
   ROOM_RULES,
-  botMove,
   botSeat,
+  levelName,
   guestGameOk,
   roomComputersOk,
   roomScene,
@@ -36,6 +36,7 @@ import {
   type SoloSession,
   type Stroke,
   type VersusState,
+  type RoomKind,
   type WebglGameId,
 } from '@sampledge/contracts';
 import { Avatar, Button, cn, useToast, PersonLink } from '@sampledge/ui';
@@ -50,7 +51,9 @@ import { GameTable, isClassic, playerEntry, roomDirectory, useRoomNews } from '.
 import { GuideButton } from './game-guide';
 import { ShareButton } from './share-dialog';
 import { GuestChat, GuestLinkPanel } from './guest-link';
+import { askComputer } from '@/lib/game-bot';
 import { avatarOf, nameOf } from '../workspace/helpers';
+import { chessSetupMove, type ChessChoice } from './chess-options';
 import { RoomChatDock } from './room-chat';
 import { SceneView } from './scene-view';
 import { useGameKeys } from './game-keys';
@@ -76,6 +79,8 @@ export type SoloExtra = {
   photo?: string | null;
   /** Computers at the table (games for more than two). */
   computers?: number;
+  /** Chess: your colour and the clock. */
+  chess?: ChessChoice;
 };
 
 type Dir = Map<string, DirectoryEntry>;
@@ -140,6 +145,7 @@ export function SoloRunner({
   art,
   photo: pickedPhoto,
   computers,
+  chess,
 }: {
   game: HubGame;
   mode: 'solo' | 'computer';
@@ -248,6 +254,12 @@ export function SoloRunner({
             }
           }
         }
+        // Chess: your colour and clock are the first line of the game.
+        if (!good.length && s.rules === 'vs:chess' && chess && !openId) {
+          const a = { seat: 0, move: chessSetupMove(chess), t: 0 };
+          st = r.apply(st, a);
+          good.push(a);
+        }
         if (s.rules === 'jigdi/custom') {
           if (pickedPhoto && !openId) keepJigdiPhoto(s.sessionId, pickedPhoto);
           else setPhoto(readJigdiPhoto(s.sessionId));
@@ -271,10 +283,6 @@ export function SoloRunner({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round]);
-  React.useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
-
   const status = rules && state !== null ? rules.status(state) : null;
   const done = !!status?.done;
 
@@ -284,7 +292,9 @@ export function SoloRunner({
       const t = Math.round(elapsed());
       const a = { ...(action as Record<string, unknown>), t };
       // Applied outside the state updater so a move is logged exactly once (React may call
-      // updaters twice); stateRef always holds the latest position.
+      // updaters twice); stateRef always holds the latest position. Never copy `state` back into
+      // it: a render behind quick key presses would bring back an older position, and the game
+      // on screen would no longer match its log.
       const cur = stateRef.current;
       if (cur === null || rules.status(cur).done) return;
       let next: unknown;
@@ -314,15 +324,54 @@ export function SoloRunner({
     if (!sess || mode !== 'computer' || paused || counting || done || state === null) return;
     if (botSeat(state as VersusState) === null) return;
     const delay = 450 + (((sess.seed >>> 0) + (state as VersusState).moves * 97) % 400);
+    let stale = false;
     const id = setTimeout(() => {
       const vs = stateRef.current as VersusState | null;
-      if (!vs) return;
-      const rand = seededRandom((sess.seed ^ (vs.moves * 2654435761)) >>> 0);
-      const m = botMove(vs, rand);
-      if (m) applyRef.current({ seat: m.seat, move: m.move });
+      const seat = vs && botSeat(vs);
+      if (!vs || seat === null) return;
+      const seed = (sess.seed ^ (vs.moves * 2654435761)) >>> 0;
+      void askComputer({ kind: vs.kind, g: vs.g, seat, level: vs.level, seed }).then((move) => {
+        // You may have taken a move back, or left, while it thought.
+        if (!stale && stateRef.current === vs && move) applyRef.current({ seat, move });
+      });
     }, delay);
-    return () => clearTimeout(id);
+    return () => {
+      stale = true;
+      clearTimeout(id);
+    };
   }, [state, sess, mode, paused, counting, done]);
+
+  // A game with a clock of its own (chess): someone runs out of time.
+  const flagAt =
+    mode === 'computer' && state !== null && !done
+      ? (ROOM_RULES[(state as VersusState).kind]!.deadline?.((state as VersusState).g as never) ??
+        null)
+      : null;
+  React.useEffect(() => {
+    if (flagAt === null || paused || counting) return;
+    const id = setTimeout(
+      () => applyRef.current({ tick: true }),
+      Math.max(0, flagAt - elapsed()) + 30,
+    );
+    return () => clearTimeout(id);
+  }, [flagAt, paused, counting, elapsed]);
+
+  // Chess hints: worked out on this device; the game only remembers that you asked.
+  const [hint, setHint] = React.useState<{ from: number; to: number } | null>(null);
+  const plays = mode === 'computer' && state !== null ? (state as VersusState).moves : 0;
+  const hintFor = React.useRef(-1);
+  React.useEffect(() => {
+    if (plays !== hintFor.current) setHint(null);
+  }, [plays]);
+  const onVersusMove = (m: unknown) => {
+    apply({ seat: 0, move: m });
+    const vs = stateRef.current as VersusState;
+    if (!(m as { hint?: boolean } | null)?.hint || botSeat(vs) !== null) return;
+    hintFor.current = vs.moves;
+    void askComputer({ kind: vs.kind, g: vs.g, seat: 0, level: 'expert', seed: 1 }).then((x) => {
+      if (x && hintFor.current === vs.moves) setHint(x as { from: number; to: number });
+    });
+  };
 
   const scene: Scene | null = React.useMemo(() => {
     if (!rules || state === null) return null;
@@ -436,6 +485,7 @@ export function SoloRunner({
       clearBackup(sess.sessionId);
       setOpenId(s.sessionId);
     } else setOpenId(undefined);
+    stateRef.current = null;
     setState(null);
     setPaused(false);
     setConfirmRestart(false);
@@ -454,12 +504,12 @@ export function SoloRunner({
     onPause: sess && !done && !result && !paused ? togglePause : null,
     onResume: paused && !result ? togglePause : null,
     onRestart: sess && !daily && !confirmRestart ? restart : null,
-    sound: game.board === 'canvas' || game.id === 'ludo',
+    sound: game.board === 'canvas' || game.id === 'ludo' || game.id === 'chess',
   });
 
   const sub = [
     mode === 'computer' ? 'Vs computer' : daily ? 'Daily challenge' : 'Solo',
-    game.difficulty && !daily ? difficulty[0]!.toUpperCase() + difficulty.slice(1) : null,
+    game.difficulty && !daily ? levelName(game.id, difficulty) : null,
     !result && sess ? fmtTime(elapsed()) : null,
   ]
     .filter(Boolean)
@@ -490,7 +540,14 @@ export function SoloRunner({
         done={done}
         version={vs.moves}
         canPlay={myTurn && !paused && !counting}
-        onMove={(m) => apply({ seat: 0, move: m })}
+        onMove={onVersusMove}
+        now={elapsed}
+        chess={{
+          running: !paused && !counting && !done,
+          thinking: !done && !myTurn,
+          hint,
+          tools: { undo: vs.level !== 'impossible', hint: vs.level !== 'impossible' },
+        }}
         directory={dir}
         scene={
           isClassic(vs.kind) || !r.scene
@@ -506,7 +563,11 @@ export function SoloRunner({
       {...keys.surfaceProps}
       className={cn(
         'mx-auto flex w-full flex-col gap-4 p-4',
-        game.board === 'jigdi' ? 'max-w-6xl' : realtime(game) ? 'max-w-5xl' : 'max-w-4xl',
+        game.board === 'jigdi'
+          ? 'max-w-6xl'
+          : realtime(game) || game.id === 'chess'
+            ? 'max-w-5xl'
+            : 'max-w-4xl',
         keys.surfaceProps.className,
       )}
       data-testid="solo-runner"
@@ -676,6 +737,143 @@ export function SoloRunner({
           }
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * Two people taking turns on this device (docs/games-hub.md → One device). It stays here: no
+ * points, no record, nothing sent.
+ */
+export function LocalRunner({
+  game,
+  chess,
+  onExit,
+}: {
+  game: HubGame;
+  chess?: ChessChoice;
+  onExit: () => void;
+}) {
+  const kind = game.room as RoomKind;
+  const rules = ROOM_RULES[kind]!;
+  const started = React.useRef(0);
+  const now = React.useCallback(() => Date.now() - started.current, []);
+  const { toast } = useToast();
+  const begin = React.useCallback(() => {
+    started.current = Date.now();
+    return rules.setup(2, seededRandom(Date.now() >>> 0), {
+      now: 0,
+      settings: { solo: 'local', clock: chess?.clock },
+    });
+  }, [rules, chess]);
+  const [g, setG] = React.useState<unknown>(begin);
+  const [n, setN] = React.useState(0);
+  const outcome = rules.outcome(g as never);
+  const toMove = rules.toMove(g as never);
+  const turn = toMove[0] ?? 0;
+  const names = kind === 'chess' ? ['White', 'Black'] : ['Player 1', 'Player 2'];
+  const ids = ['local-1', 'local-2'];
+  const directory = React.useMemo(
+    () => new Map(ids.map((id, i) => [id, playerEntry(id, names[i]!)])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kind],
+  );
+  const flagAt = rules.deadline?.(g as never) ?? null;
+  React.useEffect(() => {
+    if (flagAt === null) return;
+    const id = setTimeout(
+      () => setG((x: unknown) => rules.tick!(x as never, now())),
+      Math.max(0, flagAt - now()) + 30,
+    );
+    return () => clearTimeout(id);
+  }, [flagAt, rules, now]);
+  const move = (m: unknown) => {
+    try {
+      // Undo and redo are always seat 0's to ask for; a shared board takes them from anyone.
+      const free = !!(m as { undo?: boolean; redo?: boolean })?.undo || !!(m as { redo?: boolean })?.redo; // prettier-ignore
+      setG(rules.play(g as never, free ? 0 : turn, m, now()));
+      setN((x) => x + 1);
+    } catch (e) {
+      if (e instanceof GameMoveError) toast({ title: e.message, tone: 'danger' });
+      else throw e;
+    }
+  };
+  const again = () => {
+    setG(begin());
+    setN(0);
+  };
+  const keys = useGameKeys({
+    category: game.category,
+    onExit,
+    onRestart: again,
+    sound: kind === 'chess',
+  });
+  const view = rules.view(g as never, turn);
+  return (
+    <div
+      {...keys.surfaceProps}
+      className={cn(
+        'mx-auto flex w-full max-w-5xl flex-col gap-4 p-4',
+        keys.surfaceProps.className,
+      )}
+      data-testid="local-runner"
+    >
+      <GameHeader
+        game={game}
+        sub="Two players, this device"
+        onBack={onExit}
+        right={
+          <div className="flex gap-1">
+            {keys.buttons}
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="text-white hover:bg-white/20 hover:text-white"
+              aria-label="Restart"
+              onClick={again}
+            >
+              <RotateCcw />
+            </Button>
+          </div>
+        }
+      />
+      {outcome ? (
+        <ResultCard
+          game={game}
+          won={outcome.winners.length === 1}
+          title={outcome.winners.length === 1 ? `${names[outcome.winners[0]!]} won!` : 'A draw'}
+          summary={`${outcome.reason[0]!.toUpperCase()}${outcome.reason.slice(1)}. Games on one device earn no points.`}
+          onAgain={again}
+          onExit={onExit}
+        />
+      ) : null}
+      <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-4">
+        {!outcome && kind !== 'chess' ? (
+          <div className="text-label font-semibold">{names[turn]}’s turn</div>
+        ) : null}
+        <GameTable
+          kind={kind}
+          board={view}
+          players={ids}
+          names={names}
+          me={ids[turn]!}
+          seat={kind === 'chess' ? 0 : turn}
+          toMove={toMove.map((k) => ids[k]!)}
+          done={!!outcome}
+          version={n}
+          canPlay={!outcome}
+          onMove={move}
+          directory={directory}
+          now={now}
+          chess={{ both: true, tools: { undo: true } }}
+          scene={
+            isClassic(kind) || !rules.scene
+              ? null
+              : rules.scene(view, turn, { now: Date.now(), names, local: {}, myTurn: !outcome })
+          }
+        />
+      </div>
+      <HowTo game={game} detailsRef={keys.howToRef} />
     </div>
   );
 }

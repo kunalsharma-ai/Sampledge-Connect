@@ -14,6 +14,14 @@ levels.
 | Style Match   | Remember a look, then dress the guest                                    |
 | Salon Rush    | Give every guest their treatments before they lose patience              |
 
+## Festive Catch
+
+Three waves that get faster and a bonus wave where everything is good and pays double. Move with the
+mouse, a finger, the arrow keys or the buttons. Helpers fall too: a magnet, a shield and others listed in
+the Game guide. Catches in a row raise the multiplier, and missing nothing in a wave pays a bonus. A miss
+in the bonus wave costs nothing. The session's rules name is made only by `soloRulesId`; building it by
+hand is what stopped the game from opening before.
+
 ## How it works
 
 - Rules: `packages/contracts/src/games-adventure.ts` and `games-style.ts`. Fixed 20 ms steps in whole
@@ -25,6 +33,10 @@ levels.
 - With other people: arena rooms. Everyone plays the same course and the best score wins. Computers
   don't race in arenas.
 - Levels change lives, time, speed and obstacles. The exact numbers are in the Game guide.
+
+Everything that happens in a run goes through the log. The app keeps the latest position in `stateRef` and
+never copies React state back into it: a render behind quick key presses would lose a move, and the server
+would refuse the finished game.
 
 Add one: rules with `create/apply/status/view`, an entry in `HUB_GAMES`, a board in `game-boards`, words
 in `game-guide.ts`. Start it through `assertGame`, as every game does.

@@ -69,6 +69,7 @@ import {
   LOBBY_TTL_MS,
   type RoomMember,
   replaySolo,
+  soloRulesId,
   roomView,
   tenantCan,
   CreateChallengeRequestSchema,
@@ -751,7 +752,16 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       })),
       settings: Object.fromEntries(
         Object.entries(req.settings).filter(([k]) =>
-          ['category', 'count', 'seconds', 'rounds', 'difficulty', 'prompt', 'variant'].includes(k),
+          [
+            'category',
+            'count',
+            'seconds',
+            'rounds',
+            'difficulty',
+            'prompt',
+            'variant',
+            'clock',
+          ].includes(k),
         ),
       ),
       max,
@@ -1713,9 +1723,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         rules:
           req.mode === 'computer'
             ? `vs:${game.id}${req.computers > 1 ? `/${req.computers + 1}` : ''}`
-            : variant
-              ? `${game.solo!}/${variant}`
-              : game.solo!,
+            : soloRulesId(game, variant),
         mode: req.mode,
         difficulty,
         seed,

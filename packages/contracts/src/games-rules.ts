@@ -5,7 +5,20 @@
  * Apps use the same helpers to highlight legal moves.
  */
 import { MEMORY_FACES, QUIZ_QUESTIONS, WORD_BANK } from './games-content.js';
-import { chessPlay, chessSetup, type ChessState } from './games-chess.js';
+import {
+  chessCanRedo,
+  chessCanUndo,
+  chessClock,
+  chessFlag,
+  chessFlagAt,
+  chessPlay,
+  chessRedo,
+  chessSeat,
+  chessSetup,
+  chessUndo,
+  type ChessMove,
+  type ChessState,
+} from './games-chess.js';
 
 /** A refused move. `message` is shown to the player as is. */
 export class GameMoveError extends Error {}
@@ -33,7 +46,8 @@ export interface GameRules<S = any> {
   /** Seats that may act now (several at once in simultaneous games). */
   toMove(s: S): number[];
   /** Applies a move by a seat; throws GameMoveError when it isn't allowed. Must not mutate. */
-  play(s: S, seat: number, move: any): S;
+  /** `now` is the clock `setup` got its time from (games with a clock of their own). */
+  play(s: S, seat: number, move: any, now?: number): S;
   /** What players may see; `seat` = whose screen (games with hidden hands or fleets). */
   view(s: S, seat?: number): unknown;
   outcome(s: S): GameOutcome | null;
@@ -47,6 +61,8 @@ export interface GameRules<S = any> {
   deadline?(s: S): number | null;
   /** Moves the game on once `deadline` has passed. */
   tick?(s: S, now: number): S;
+  /** Share of the points a win against the computer is worth (help taken along the way). */
+  worth?(s: S): number;
   /** A player left mid-game: carry on without them (games for 3+). */
   drop?(s: S, seat: number): S;
 }
@@ -205,30 +221,83 @@ const connect4: GameRules<ConnectFourState> = {
 
 // ---------------------------------------------------------------- Chess
 
+/** A move, or against the computer and on a shared board: colour and clock first, undo and redo. */
+export type ChessTableMove =
+  | ChessMove
+  | { setup: { white?: 0 | 1; clock?: string } }
+  | { undo: true }
+  | { redo: true }
+  | { hint: true };
+/** After taking moves back the clock runs for whoever is to move now. */
+const restart = (s: ChessState, now: number): ChessState =>
+  s.clock && s.clock.at !== null ? { ...s, clock: { ...s.clock, at: now } } : s;
+
 const chess: GameRules<ChessState> = {
-  setup: () => chessSetup(),
-  toMove: (s) => (s.result ? [] : [s.turn === 'w' ? 0 : 1]),
-  play(s, seat, move: { from: number; to: number; promotion?: 'q' | 'r' | 'b' | 'n' }) {
-    if ((s.turn === 'w' ? 0 : 1) !== seat) fail('It’s not your move');
-    const from = int(move?.from, 0, 63, 'piece');
-    const to = int(move?.to, 0, 63, 'square');
-    const promotion = ['q', 'r', 'b', 'n'].includes(move?.promotion ?? '')
-      ? move.promotion
-      : undefined;
+  setup(_seats, _rand, opts) {
+    const o = opts?.settings ?? {};
+    const clock = chessClock(o.clock);
+    return {
+      ...chessSetup(),
+      ...(o.white === 1 ? { white: 1 as const } : {}),
+      ...(clock ? { clock } : {}),
+      ...(typeof o.solo === 'string' ? { solo: o.solo as ChessState['solo'], past: [] } : {}),
+    };
+  },
+  toMove: (s) => (s.result ? [] : [chessSeat(s, s.turn)]),
+  // Choosing colour and clock, and taking moves back, don't wait for your turn.
+  mayAct: (s, seat, move) =>
+    !s.result &&
+    (chessSeat(s, s.turn) === seat ||
+      (!!s.solo && seat === 0 && !!(move?.setup || move?.undo || move?.redo || move?.hint))),
+  play(s, seat, move: ChessTableMove, now = 0) {
+    const flagAt = chessFlagAt(s);
+    if (flagAt !== null && now > flagAt) return chessFlag(s);
     try {
-      return chessPlay(s, { from, to, promotion });
+      if ('undo' in move && move.undo) return restart(chessUndo(s), now);
+      if ('redo' in move && move.redo) return restart(chessRedo(s), now);
+      // A hint is worked out on the device; here it only counts as help.
+      if ('hint' in move && move.hint) {
+        if (!s.solo || s.solo === 'impossible') fail('No hints in this game');
+        return { ...s, undos: (s.undos ?? 0) + 1 };
+      }
+      if ('setup' in move && move.setup) {
+        if (!s.solo || s.history.length || s.past?.length || s.undos)
+          fail('The game has already started');
+        return chess.setup(2, () => 0, {
+          settings: { solo: s.solo, white: move.setup.white, clock: move.setup.clock },
+        });
+      }
+      if (chessSeat(s, s.turn) !== seat) fail('It’s not your move');
+      const m = move as ChessMove;
+      const from = int(m?.from, 0, 63, 'piece');
+      const to = int(m?.to, 0, 63, 'square');
+      const promotion = ['q', 'r', 'b', 'n'].includes(m?.promotion ?? '') ? m.promotion : undefined;
+      const n = chessPlay(s, { from, to, promotion });
+      if (!s.clock) return n;
+      const k = s.turn === 'w' ? 0 : 1;
+      const left: [number, number] = [...s.clock.left];
+      if (s.clock.at !== null) left[k] -= Math.max(0, now - s.clock.at);
+      left[k] += s.clock.add;
+      return { ...n, clock: { ...s.clock, left, at: n.result ? null : now } };
     } catch (e) {
       return fail(e instanceof Error ? e.message : 'That move isn’t allowed');
     }
   },
+  deadline: chessFlagAt,
+  tick(s, now) {
+    const at = chessFlagAt(s);
+    return at !== null && at <= now ? chessFlag(s) : s;
+  },
+  worth: (s) => Math.max(0.4, 1 - 0.1 * (s.undos ?? 0)),
   view: (s) => {
-    const { seen: _seen, ...rest } = s;
-    return rest;
+    const { seen: _seen, past: _past, redo: _redo, ...rest } = s;
+    return s.solo ? { ...rest, canUndo: chessCanUndo(s), canRedo: chessCanRedo(s) } : rest;
   },
   outcome(s) {
     if (!s.result) return null;
     const reasons = {
       checkmate: 'checkmate',
+      time: 'out of time',
       stalemate: 'stalemate',
       'fifty-move': 'fifty-move rule',
       repetition: 'threefold repetition',
@@ -236,7 +305,7 @@ const chess: GameRules<ChessState> = {
     } as const;
     return s.result.winner
       ? {
-          winners: [s.result.winner === 'w' ? 0 : 1],
+          winners: [chessSeat(s, s.result.winner)],
           draw: false,
           scores: null,
           reason: reasons[s.result.reason],

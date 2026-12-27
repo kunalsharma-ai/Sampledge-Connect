@@ -4,6 +4,7 @@ import {
   GAME_CATALOG,
   RPS_PICKS,
   checkersMoves,
+  chessColorOf,
   chessLegalMoves,
   inCheck,
   type ChessState,
@@ -14,9 +15,11 @@ import {
   type GameView,
   type RpsPick,
 } from '@sampledge/contracts';
+import { chessTheme, pieceSvg } from '@sampledge/game-boards/chess-pieces';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { SvgXml } from 'react-native-svg';
 import { useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -420,13 +423,13 @@ function ConnectFour({ g, canPlay, onMove }: BoardProps) {
   );
 }
 
-const PIECE: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+const WALNUT = chessTheme('walnut');
 function Chess({ g, seat, canPlay, onMove }: BoardProps) {
   const s = g.board as ChessState;
   const [sel, setSel] = useState<number | null>(null);
   useEffect(() => setSel(null), [g.version]);
-  const flip = seat === 1;
-  const myColor = seat === 1 ? 'b' : 'w';
+  const myColor = chessColorOf(s, seat);
+  const flip = myColor === 'b';
   const targets = useMemo(() => (sel === null ? [] : chessLegalMoves(s, sel)), [s, sel]);
   const checkSq = inCheck(s) ? s.board.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
   const tap = (i: number) => {
@@ -484,19 +487,7 @@ function Chess({ g, seat, canPlay, onMove }: BoardProps) {
                 },
               ]}
             >
-              {p ? (
-                <Text
-                  style={{
-                    fontSize: 26,
-                    lineHeight: 32,
-                    color: p === p.toUpperCase() ? '#fff' : '#1F1F1F',
-                    textShadowColor: p === p.toUpperCase() ? '#000' : 'transparent',
-                    textShadowRadius: 2,
-                  }}
-                >
-                  {PIECE[p.toLowerCase()]}
-                </Text>
-              ) : null}
+              {p ? <SvgXml xml={pieceSvg('classic', p, WALNUT)} width="92%" height="92%" /> : null}
               {target ? <View style={[styles.dot, p && styles.dotRing]} /> : null}
             </Pressable>
           );

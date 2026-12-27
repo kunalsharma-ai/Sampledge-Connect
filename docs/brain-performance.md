@@ -121,3 +121,25 @@ most 3,000 of one person's rows through the `{tenantId, userId, at}` index. No b
 Presets per mode: Easy 120 s, Medium 90 s, Hard 60 s, Impossible 30 s (`TIMER_PRESETS`), plus
 challenge lengths 15 s, 30 s, 60 s, 2 min, 5 min, 10 min and unlimited (`CHALLENGE_LENGTHS`).
 Owners change them in Rules; `timerFor(settings, game, difficulty)` gives the arena the limit.
+
+## Levels and skills
+
+`packages/contracts/src/brain-progress.ts`. Every verified arena run is folded once into a small running
+total. **Brain XP** comes from right answers, accuracy and pace at the level played, with bonuses for wins
+in a row, a daily challenge and beating your own best; 400 a day at most. XP never goes down.
+
+Ten levels: Beginner, Explorer (150 XP), Thinker (500), Strategist (1,200), Analyst (2,500), Genius (4,500),
+Mastermind (7,500), Grandmaster (12,000), Elite Intelligence (18,000), Brain Champion (27,000). Each also asks
+for a number of different skills, so one game alone doesn't lead to the top.
+
+Eight **skill scores** describe recent play: memory, logic, mathematics, observation, reasoning, verbal,
+spatial, reaction. They can go down. The names of the levels are ours. `BRAIN_PROGRESS_NOTE` (game results,
+not intelligence and not an IQ test) stands next to them everywhere.
+
+## Dashboard
+
+**Gaming & Brain Performance Dashboard**: `GET /v1/brain/performance/overview`, shown in Brain Arena and in
+Games → My dashboard, on web and phone.
+It shows games, wins, hours played, points and achievements, the level path, the eight skills, a week-by-week
+chart, personal records and this month's points among the people you can play with. Every figure is counted
+from finished games; someone who hasn't played sees an empty state and no made-up numbers.
