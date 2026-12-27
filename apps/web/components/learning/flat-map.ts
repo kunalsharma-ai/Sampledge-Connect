@@ -106,6 +106,8 @@ export function createFlatMap(input: EngineInput): MapEngine {
       scale,
       hover,
       selected: o.selected,
+      region: o.region,
+      hoverRegion: o.hoverRegion,
       marker: o.marker,
       style: o.style,
       dark: o.dark,
@@ -152,8 +154,9 @@ export function createFlatMap(input: EngineInput): MapEngine {
       },
       hover: (x, y) => {
         over.style.cursor = 'grab';
-        const s = whatIsAt(input.world, ...spot(x, y));
-        input.onHover(s, x, y);
+        const at = spot(x, y);
+        const s = whatIsAt(input.world, ...at);
+        input.onHover(s, x, y, at);
         if (s.code !== hover) {
           hover = s.code;
           wake();

@@ -337,6 +337,8 @@ export function createGlobe(input: EngineInput): MapEngine {
       scale: scaleOf(dist),
       hover,
       selected: o.selected,
+      region: o.region,
+      hoverRegion: o.hoverRegion,
       marker: o.marker,
       style: o.style,
       dark: true,
@@ -387,7 +389,7 @@ export function createGlobe(input: EngineInput): MapEngine {
         const at = spot(x, y);
         const s = at ? whatIsAt(input.world, ...at) : null;
         over.style.cursor = s && (s.code || s.area) ? 'pointer' : 'grab';
-        input.onHover(s, x, y);
+        input.onHover(s, x, y, at ?? undefined);
         if ((s?.code ?? null) !== hover) {
           hover = s?.code ?? null;
           wake();

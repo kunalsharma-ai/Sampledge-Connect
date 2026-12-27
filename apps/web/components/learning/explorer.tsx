@@ -21,17 +21,21 @@ import {
   LEARN_MISSING,
   learnNumber,
   learnShort,
+  learnKinds,
   learnStatus,
+  learnThe,
   type LearnArea,
   type LearnCity,
   type LearnCountry,
   type LearnHit,
   type LearnIndex,
+  type LearnRegion,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
-import { loadCities } from '@/lib/learning';
+import { loadCities, useRegions, type RegionMap } from '@/lib/learning';
 import { Flag, LandmarkArt } from '../brain/geo/geo-visuals';
 import { LearnSearch } from './learn-ui';
+import { RegionBrowser, RegionFacts } from './regions';
 import {
   WorldMap,
   type MapLayers,
@@ -41,7 +45,9 @@ import {
 } from './world-map';
 
 export type Focus =
-  { kind: 'country'; code: string; landmark?: string } | { kind: 'city'; city: LearnCity } | null;
+  | { kind: 'country'; code: string; landmark?: string; region?: string }
+  | { kind: 'city'; city: LearnCity }
+  | null;
 
 const STYLES: { id: MapStyle; label: string }[] = [
   { id: 'satellite', label: 'Satellite' },
@@ -52,6 +58,7 @@ const STYLES: { id: MapStyle; label: string }[] = [
 const LAYERS: { id: keyof MapLayers; label: string }[] = [
   { id: 'borders', label: 'Country borders' },
   { id: 'names', label: 'Country names' },
+  { id: 'regions', label: 'States and regions' },
   { id: 'capitals', label: 'Capitals' },
   { id: 'cities', label: 'Cities' },
   { id: 'nature', label: 'Rivers, lakes and mountains' },
@@ -60,6 +67,7 @@ export const START_LAYERS: MapLayers = {
   borders: true,
   names: true,
   capitals: true,
+  regions: true,
   cities: false,
   nature: false,
   night: false,
@@ -128,6 +136,9 @@ export function Explorer({
 
   const country = focus?.kind === 'country' ? byCode.get(focus.code) : undefined;
   const city = focus?.kind === 'city' ? focus.city : undefined;
+  const regionId = focus?.kind === 'country' ? (focus.region ?? null) : null;
+  const regions = useRegions(country?.code);
+  const region = regionId ? regions.data?.byId.get(regionId) : undefined;
   const marker = React.useMemo<Marker | null>(
     () =>
       city
@@ -139,9 +150,10 @@ export function Explorer({
   );
   // Go where the focus is; again when the kind of map changes, because it starts afresh.
   React.useEffect(() => {
-    if (country) map.current?.go({ country });
+    if (country && regionId) map.current?.go({ region: regionId });
+    else if (country) map.current?.go({ country });
     else if (city) map.current?.go({ at: city.at, span: 9 });
-  }, [country, city, isFlat]);
+  }, [country, regionId, city, isFlat]);
   React.useEffect(() => {
     const on = () => setFull(document.fullscreenElement === root.current);
     document.addEventListener('fullscreenchange', on);
@@ -152,7 +164,12 @@ export function Explorer({
     setArea(null);
     if (h.kind === 'continent') onOpenContinent(h.id);
     else if (h.kind === 'city') setFocus({ kind: 'city', city: h.city });
-    else setFocus({ kind: 'country', code: h.country.code });
+    else
+      setFocus({
+        kind: 'country',
+        code: h.country.code,
+        region: h.kind === 'region' ? h.id : undefined,
+      });
   };
   const clear = () => {
     setFocus(null);
@@ -174,14 +191,18 @@ export function Explorer({
         style={style}
         layers={layers}
         selected={country?.code ?? null}
+        region={regionId}
         marker={marker}
         handle={map}
         spin={!start}
+        // On a phone the panel takes the lower part, so the place stays in sight above it.
+        className={country || city || area ? 'max-md:h-[57%]' : undefined}
         onNo3d={noNo3d}
-        onPick={(spot) => {
+        onPick={(spot, picked) => {
           setMenu(false);
           setArea(spot.area);
-          if (spot.code) setFocus({ kind: 'country', code: spot.code });
+          if (spot.code)
+            setFocus({ kind: 'country', code: spot.code, region: picked ?? undefined });
           else setFocus(null);
         }}
       />
@@ -355,7 +376,7 @@ export function Explorer({
         <aside
           aria-live="polite"
           data-testid="learn-panel"
-          className="absolute inset-x-3 bottom-3 z-20 max-h-[55%] overflow-y-auto rounded-2xl border border-border bg-surface p-4 shadow-2xl md:inset-x-auto md:bottom-auto md:left-3 md:top-20 md:max-h-[calc(100%-6.5rem)] md:w-80"
+          className="absolute inset-x-3 bottom-3 z-20 max-h-[42%] overflow-y-auto rounded-2xl border border-border bg-surface p-4 shadow-2xl md:inset-x-auto md:bottom-auto md:left-3 md:top-20 md:max-h-[calc(100%-6.5rem)] md:w-80"
         >
           <button
             type="button"
@@ -372,8 +393,19 @@ export function Explorer({
               onOpen={(code) => setFocus({ kind: 'country', code })}
             />
           ) : null}
-          {country ? (
+          {country && region ? (
+            <RegionPeek
+              region={region}
+              country={country}
+              map={regions.data!}
+              onCountry={() => setFocus({ kind: 'country', code: country.code })}
+              onOwn={(code) => onOpenCountry(code)}
+              onOpen={() => onOpenCountry(country.code)}
+            />
+          ) : country ? (
             <CountryPeek
+              regions={regions.data}
+              onRegion={(id) => setFocus({ kind: 'country', code: country.code, region: id })}
               country={country}
               byCode={byCode}
               landmark={focus?.kind === 'country' ? focus.landmark : undefined}
@@ -428,11 +460,15 @@ function CountryPeek({
   country: c,
   byCode,
   landmark,
+  regions,
+  onRegion,
   onOpen,
 }: {
   country: LearnCountry;
   byCode: Map<string, LearnCountry>;
   landmark?: string;
+  regions: RegionMap | null;
+  onRegion: (id: string) => void;
   onOpen: () => void;
 }) {
   const mark = GEO_LANDMARKS.find((m) => m.id === landmark);
@@ -482,7 +518,49 @@ function CountryPeek({
       <Button className="mt-4 w-full" onClick={onOpen} data-testid="learn-open-country">
         Open the country page
       </Button>
+      {regions?.regions.length ? (
+        <section className="mt-4 border-t border-border pt-3">
+          <h3 className="text-label text-text">{learnKinds(regions.regions)}</h3>
+          <p className="mb-2 text-meta font-normal text-text-muted">
+            {regions.world ? 'Press one here or on the map.' : 'Press one to read about it.'}
+          </p>
+          <RegionBrowser regions={regions.regions} onPick={onRegion} compact />
+        </section>
+      ) : null}
     </>
+  );
+}
+
+function RegionPeek({
+  region: r,
+  country: c,
+  map,
+  onCountry,
+  onOwn,
+  onOpen,
+}: {
+  region: LearnRegion;
+  country: LearnCountry;
+  map: RegionMap;
+  onCountry: () => void;
+  onOwn: (code: string) => void;
+  onOpen: () => void;
+}) {
+  return (
+    <div data-testid="learn-region">
+      <button
+        type="button"
+        onClick={onCountry}
+        className="mr-8 flex items-center gap-2 rounded-md text-label text-text-muted hover:text-text"
+      >
+        <ArrowLeft className="size-4" aria-hidden />
+        <Flag code={c.code} className="w-7 rounded-sm" alt="" /> {c.name}
+      </button>
+      <RegionFacts region={r} map={map} onOwn={onOwn} />
+      <Button className="mt-4 w-full" variant="secondary" onClick={onOpen}>
+        Open the page of {learnThe(c.name)}
+      </Button>
+    </div>
   );
 }
 

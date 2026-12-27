@@ -78,9 +78,11 @@ export function ModuleTile({ id, className }: { id: LearnModuleId; className?: s
   );
 }
 
-/** Three ideas under an empty search box: a place, a question, a comparison. */
+/** Ideas under an empty search box: regions, a comparison, questions. */
 const IDEAS = [
-  'Capital of Japan',
+  'Capital cities of Canada',
+  'Provinces of China',
+  'Compare cities in Australia and Germany',
   'Which countries use the Euro?',
   'Time difference between Nairobi and Tokyo',
 ];
@@ -93,7 +95,7 @@ export function LearnSearch({
   index,
   onOpen,
   onFocus,
-  placeholder = 'Search countries, cities or ask a question',
+  placeholder = 'Search countries, regions, cities or ask',
   className,
   onDark,
 }: {
@@ -239,7 +241,7 @@ export function LearnSearch({
           ))}
           {q.trim() && found && !hits.length && !found.answer ? (
             <p className="px-3 py-4 text-label font-normal text-text-muted">
-              Nothing found for “{q.trim()}”. Try a country, a city or a capital.
+              Nothing found for “{q.trim()}”. Try a country, a region, a city or a capital.
             </p>
           ) : null}
           {!q.trim()
@@ -282,6 +284,8 @@ function HitRow({ hit }: { hit: LearnHit }) {
           a={hit.city.name}
           b={`${hit.city.capital === 2 ? 'Capital of' : 'City in'} ${country.name}`}
         />
+      ) : hit.kind === 'region' ? (
+        <Two a={hit.name} b={`${hit.type}, ${country.name}`} />
       ) : (
         <Two
           a={country.name}

@@ -7,6 +7,9 @@ export interface EngineOptions {
   layers: MapLayers;
   dark: boolean;
   selected: string | null;
+  /** The chosen region of the selected country, and the one under the pointer. */
+  region: string | null;
+  hoverRegion: string | null;
   marker: { at: [number, number]; name: string } | null;
   pictures: Pictures;
 }
@@ -17,7 +20,7 @@ export interface EngineInput {
   /** Read on every frame: cities and natural features arrive later. */
   data: () => LabelData;
   options: EngineOptions;
-  onHover: (spot: LearnSpot | null, x: number, y: number) => void;
+  onHover: (spot: LearnSpot | null, x: number, y: number, at?: [number, number]) => void;
   onPick: (spot: LearnSpot, at: [number, number]) => void;
   onLost?: () => void;
   /** The small globe on the first page: turns slowly, leaves scrolling to the page. */

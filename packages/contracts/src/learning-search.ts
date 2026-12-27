@@ -7,11 +7,13 @@ import {
   LEARN_CONTINENTS,
   learnList,
   learnNumber,
+  learnKinds,
   learnShort,
   learnThe,
   type LearnCity,
   type LearnContinent,
   type LearnCountry,
+  type LearnRegionRow,
 } from './learning.js';
 import { zoneClock, zoneDifference } from './world-clock.js';
 
@@ -27,6 +29,7 @@ export const learnNorm = (s: string) =>
 export type LearnHit =
   | { kind: 'country'; country: LearnCountry; matched?: string }
   | { kind: 'city'; city: LearnCity; country: LearnCountry }
+  | { kind: 'region'; id: string; name: string; type: string; country: LearnCountry }
   | { kind: 'continent'; id: LearnContinent; name: string };
 export interface LearnAnswer {
   title: string;
@@ -50,9 +53,14 @@ export interface LearnIndex {
   countries: LearnCountry[];
   byCode: Map<string, LearnCountry>;
   cities: LearnCity[];
+  regions: LearnRegionRow[];
 }
 
-export function learnIndex(countries: LearnCountry[], cities: LearnCity[] = []): LearnIndex {
+export function learnIndex(
+  countries: LearnCountry[],
+  cities: LearnCity[] = [],
+  regions: LearnRegionRow[] = [],
+): LearnIndex {
   const byCode = new Map(countries.map((c) => [c.code, c]));
   const keys = (...names: (string | undefined)[]) => [
     ...new Set(names.filter((n): n is string => !!n).map(learnNorm)),
@@ -88,7 +96,18 @@ export function learnIndex(countries: LearnCountry[], cities: LearnCity[] = []):
         : [];
     }),
   ];
-  return { entries, countries, byCode, cities };
+  for (const [id, name, code, type, local] of regions) {
+    const country = byCode.get(code);
+    if (!country) continue;
+    entries.push({
+      // "Bavaria", "Bavaria state", "Bayern"
+      keys: keys(name, local || undefined, name.includes(type) ? undefined : `${name} ${type}`),
+      hit: { kind: 'region', id, name, type, country },
+      // A region comes after a country or a big city of the same name.
+      weight: 0.2 + Math.min(0.2, (country.pop?.v ?? 0) / 5e9),
+    });
+  }
+  return { entries, countries, byCode, cities, regions };
 }
 
 /** Letters to change, add, drop or swap, stopping once it passes `max`. */
@@ -144,7 +163,7 @@ function find(index: LearnIndex, text: string, limit: number): LearnHit[] {
 }
 
 const FILLER =
-  /^(please )?(show|explore|open|find|go to|tell me|teach me|where is|where are|what is|what are|whats|who is|learn|about|history of|the|all|me|map of)\s+/;
+  /^(please )?(show|list|see|explore|discover|compare|open|find|go to|tell me|teach me|where is|where are|what is|what are|whats|who is|learn|about|history of|the|all|me|map of)\s+/;
 const strip = (s: string) => {
   let out = s;
   for (let i = 0; i < 8; i++) {
@@ -155,10 +174,17 @@ const strip = (s: string) => {
   return out.trim();
 };
 
-const countryOf = (index: LearnIndex, text: string): LearnCountry | null => {
+/** The country meant; `only` = the words must name a country, not a city in it. */
+const countryOf = (index: LearnIndex, text: string, only = false): LearnCountry | null => {
   const hit = find(index, strip(text), 1)[0];
-  return hit?.kind === 'country' ? hit.country : hit?.kind === 'city' ? hit.country : null;
+  return hit?.kind === 'country' || (!only && hit?.kind === 'city') ? hit.country : null;
 };
+const REGIONS_OF =
+  /^(?:all )?(?:states?|provinces?|regions?|prefectures?|counties|cantons?|districts?|departments?|governorates?|territories|municipalities|oblasts?|emirates?|parishes|divisions?|administrative regions?|union territories)(?: and (?:union )?territories)? (?:of|in) (.+)$/;
+const some = (list: string[]) =>
+  list.length > 12
+    ? `${list.slice(0, 12).join(', ')} and ${list.length - 12} more`
+    : learnList(list);
 /** A place with a clock: a city first ("Delhi"), or a country with one time zone. */
 const zoneOf = (
   index: LearnIndex,
@@ -178,10 +204,7 @@ const zoneOf = (
     ? { name: city.city.name, zone: city.city.zone!, code: city.country.code }
     : null;
 };
-const names = (cs: LearnCountry[]) => {
-  const n = cs.map((c) => c.name);
-  return n.length > 12 ? `${n.slice(0, 12).join(', ')} and ${n.length - 12} more` : learnList(n);
-};
+const names = (cs: LearnCountry[]) => some(cs.map((c) => c.name));
 const byPeople = (a: LearnCountry, b: LearnCountry) => (b.pop?.v ?? 0) - (a.pop?.v ?? 0);
 
 const clock = (at: Date, zone: string) => {
@@ -295,6 +318,67 @@ export function learnAnswer(
         countries: hits.map((c) => c.code),
       };
     }
+  }
+
+  // "states of India", "all prefectures of Japan", "explore provinces of China"
+  const asked = strip(q);
+  if ((m = REGIONS_OF.exec(asked))) {
+    const c = countryOf(index, m[1]!);
+    const list = c ? index.regions.filter((r) => r[2] === c.code) : [];
+    if (c && list.length)
+      return {
+        title: `${c.name} has ${learnKinds(list.map((r) => ({ type: r[3] })))}`,
+        text: some(list.map((r) => r[1])),
+        countries: [c.code],
+      };
+  }
+  // "cities in Japan", "compare cities in Australia and Germany"
+  if ((m = /^(?:(?:big|biggest|largest|major|main) )?cities (?:in|of) (.+)$/.exec(asked))) {
+    const whole = countryOf(index, m[1]!, true);
+    const found = whole
+      ? [whole]
+      : m[1]!.split(/ and | with | vs /).map((x) => countryOf(index, x, true));
+    const list = found.filter((c): c is LearnCountry => !!c?.cities.length);
+    if (list.length && list.length === found.length)
+      return {
+        title: `Largest cities of ${learnList(list.map((c) => learnThe(c.name)))}`,
+        text: list
+          .map(
+            (c) =>
+              `${list.length > 1 ? `${c.name}: ` : ''}${c.cities
+                .slice(0, list.length > 1 ? 4 : 8)
+                .map((x) => `${x.name} (${learnShort(x.pop)})`)
+                .join(', ')}`,
+          )
+          .join('. '),
+        countries: list.map((c) => c.code),
+      };
+  }
+  // "capital cities of Canada": the country's and its regions'
+  if ((m = /^(?:capitals|capital cities)(?: cities)? (?:of|in) (.+)$/.exec(asked))) {
+    const c = countryOf(index, m[1]!);
+    const list = c ? index.regions.filter((r) => r[2] === c.code && r[5]) : [];
+    if (c?.capitals.length && list.length)
+      return {
+        title: `${learnList(c.capitals.map((x) => x.name))}, ${c.capitals.length > 1 ? 'capitals' : 'capital'} of ${learnThe(c.name)}`,
+        text: `Regions: ${some(list.map((r) => (r[5] === r[1] ? r[1] : `${r[5]} (${r[1]})`)))}`,
+        countries: [c.code],
+      };
+  }
+  // "capital of Bavaria", "capital of Punjab" (there are two)
+  if ((m = /^capital(?: city)? of (.+)$/.exec(asked)) && !countryOf(index, m[1]!)) {
+    const word = strip(m[1]!);
+    const list = index.regions.filter(
+      (r) => r[5] && (learnNorm(r[1]) === word || learnNorm(r[4]) === word),
+    );
+    if (list.length)
+      return {
+        title: learnList([...new Set(list.map((r) => r[5]))]),
+        text: `Capital or administrative centre of ${learnList(
+          list.map((r) => `${r[1]}, ${index.byCode.get(r[2])?.name}`),
+        )}`,
+        countries: [...new Set(list.map((r) => r[2]))],
+      };
   }
 
   // "<fact> of <country>", or "<country> <fact>".

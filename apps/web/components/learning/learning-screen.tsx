@@ -77,9 +77,11 @@ export function LearningScreen({
   const open = (h: LearnHit) =>
     h.kind === 'country'
       ? go({ at: 'country', code: h.country.code })
-      : h.kind === 'city'
-        ? go({ at: 'globe', focus: { kind: 'city', city: h.city } })
-        : go({ at: 'countries', continent: h.id });
+      : h.kind === 'region'
+        ? go({ at: 'globe', focus: { kind: 'country', code: h.country.code, region: h.id } })
+        : h.kind === 'city'
+          ? go({ at: 'globe', focus: { kind: 'city', city: h.city } })
+          : go({ at: 'countries', continent: h.id });
   React.useEffect(() => {
     if (!onLeave) return;
     const on = () => (trail.length > 1 || view.at !== 'home' ? back() : onLeave());
@@ -126,7 +128,9 @@ export function LearningScreen({
           byCode={byCode}
           onBack={back}
           onCountry={(code) => go({ at: 'country', code })}
-          onMap={() => go({ at: 'globe', focus: { kind: 'country', code: country.code } })}
+          onMap={(region) =>
+            go({ at: 'globe', focus: { kind: 'country', code: country.code, region } })
+          }
           onSurprise={lucky}
           onContinent={(continent) => go({ at: 'countries', continent })}
         />

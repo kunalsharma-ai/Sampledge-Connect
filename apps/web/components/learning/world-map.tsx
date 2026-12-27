@@ -1,8 +1,14 @@
 'use client';
 import * as React from 'react';
-import type { LearnCountry, LearnSpot } from '@sampledge/contracts';
+import {
+  whatIsAt,
+  type LearnBox,
+  type LearnCountry,
+  type LearnRegion,
+  type LearnSpot,
+} from '@sampledge/contracts';
 import { StateView, Button, cn, useTheme } from '@sampledge/ui';
-import { loadCities, loadPhysical, loadWorld, useLoaded } from '@/lib/learning';
+import { loadCities, loadPhysical, loadWorld, useLoaded, useRegions } from '@/lib/learning';
 import { prefersReducedMotion } from '@/lib/motion-pref';
 import { Flag } from '../brain/geo/geo-visuals';
 import {
@@ -21,7 +27,13 @@ import type { EngineInput, MapEngine } from './map-engine';
 export type { MapLayers, MapStyle } from './map-paint';
 export interface WorldMapHandle {
   /** Fly to a country, a point, or (null) back to the whole world. */
-  go(to: { country: LearnCountry } | { at: [number, number]; span: number } | null): void;
+  go(
+    to:
+      | { country: LearnCountry }
+      | { region: string }
+      | { at: [number, number]; span: number }
+      | null,
+  ): void;
   zoom(factor: number): void;
 }
 export type Marker = { at: [number, number]; name: string };
@@ -33,8 +45,11 @@ export function countryView(
 ): { at: [number, number]; span: number } {
   const b = boxes?.get(c.code);
   if (!b) return { at: c.at, span: 6 };
+  return boxView(b, 1.4);
+}
+function boxView(b: LearnBox, least: number): { at: [number, number]; span: number } {
   const lat = (b[1] + b[3]) / 2;
-  const span = Math.max(b[3] - b[1], (b[2] - b[0]) * Math.cos((lat * Math.PI) / 180), 1.4);
+  const span = Math.max(b[3] - b[1], (b[2] - b[0]) * Math.cos((lat * Math.PI) / 180), least);
   return { at: [lat, (b[0] + b[2]) / 2], span: Math.min(95, span * 1.15) };
 }
 
@@ -55,6 +70,7 @@ export function WorldMap({
   style,
   layers,
   selected,
+  region = null,
   marker = null,
   onPick,
   onNo3d,
@@ -68,8 +84,10 @@ export function WorldMap({
   style: MapStyle;
   layers: MapLayers;
   selected: string | null;
+  /** The chosen region of the selected country. */
+  region?: string | null;
   marker?: Marker | null;
-  onPick: (spot: LearnSpot, at: [number, number]) => void;
+  onPick: (spot: LearnSpot, region: string | null) => void;
   /** 3D can't run here (or stopped): show the flat map instead. */
   onNo3d: () => void;
   handle?: React.Ref<WorldMapHandle>;
@@ -85,8 +103,15 @@ export function WorldMap({
   const world = useLoaded(loadWorld);
   const nature = useLoaded(loadPhysical, layers.nature || style === 'physical').data;
   const cities = useLoaded(loadCities, layers.cities).data;
+  const regions = useRegions(small ? null : selected).data;
   const [pictures, setPictures] = React.useState<Pictures>({});
-  const [tip, setTip] = React.useState<{ spot: LearnSpot; x: number; y: number } | null>(null);
+  const [tip, setTip] = React.useState<{
+    spot: LearnSpot;
+    region?: LearnRegion;
+    x: number;
+    y: number;
+  } | null>(null);
+  const hoverRegion = tip?.region?.id ?? null;
   const byCode = React.useMemo(() => new Map(countries.map((c) => [c.code, c])), [countries]);
 
   const paths = React.useMemo(
@@ -94,7 +119,8 @@ export function WorldMap({
     [world.data, countries],
   );
   const data = React.useRef<LabelData | null>(null);
-  if (world.data) data.current = { countries, cities: cities ?? [], nature, world: world.data };
+  if (world.data)
+    data.current = { countries, cities: cities ?? [], nature, world: world.data, regions };
 
   // Pictures are only downloaded for the style on screen, smaller ones for small screens.
   const wanted = [PICTURE_OF[style], layers.night ? ('night' as const) : null].filter((x) => !!x);
@@ -114,9 +140,14 @@ export function WorldMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, small]);
 
-  const options = { style, layers, dark, selected, marker, pictures };
-  const latest = React.useRef({ options, onPick, onNo3d });
-  latest.current = { options, onPick, onNo3d };
+  const options = { style, layers, dark, selected, region, hoverRegion, marker, pictures };
+  /** The region at a point, when its country is the selected one. */
+  const regionAt = (spot: LearnSpot, at?: [number, number]) =>
+    at && layers.regions && regions?.world && spot.code === regions.code
+      ? whatIsAt(regions.world, ...at).code
+      : null;
+  const latest = React.useRef({ options, onPick, onNo3d, regionAt });
+  latest.current = { options, onPick, onNo3d, regionAt };
 
   React.useEffect(() => {
     if (!paths || !world.data || !host.current) return;
@@ -128,8 +159,12 @@ export function WorldMap({
       world: world.data,
       data: () => data.current!,
       options: latest.current.options,
-      onHover: (spot, x, y) => setTip(spot && (spot.code || spot.area) ? { spot, x, y } : null),
-      onPick: (spot, at) => latest.current.onPick(spot, at),
+      onHover: (spot, x, y, at) => {
+        if (!spot || !(spot.code || spot.area)) return setTip(null);
+        const id = latest.current.regionAt(spot, at);
+        setTip({ spot, region: id ? data.current!.regions!.byId.get(id) : undefined, x, y });
+      },
+      onPick: (spot, at) => latest.current.onPick(spot, latest.current.regionAt(spot, at)),
       onLost: () => latest.current.onNo3d(),
       small,
       spin,
@@ -160,40 +195,52 @@ export function WorldMap({
   }, [paths, world.data, flat, small, spin]);
 
   React.useEffect(() => {
-    engine.current?.set({ style, layers, dark, selected, marker, pictures });
-  }, [ready, style, layers, dark, selected, marker, pictures]);
+    engine.current?.set({
+      style,
+      layers,
+      dark,
+      selected,
+      region,
+      hoverRegion,
+      marker,
+      pictures,
+    });
+  }, [ready, style, layers, dark, selected, region, hoverRegion, marker, pictures]);
   React.useEffect(() => {
     if (paths && nature) {
       addNature(paths, nature);
       engine.current?.redraw();
     }
   }, [ready, paths, nature]);
-  React.useEffect(() => engine.current?.set({}), [ready, cities]);
+  React.useEffect(() => engine.current?.set({}), [ready, cities, regions]);
 
-  // Asked to go somewhere before the map was ready: go once it is.
+  // Asked to go somewhere before the map (or the region's borders) was ready: go once it is.
   const pending = React.useRef<Parameters<WorldMapHandle['go']>[0]>(null);
+  const goTo = (to: Parameters<WorldMapHandle['go']>[0]) => {
+    pending.current = null;
+    if (!engine.current || !world.data) pending.current = to;
+    else if (to && 'region' in to) {
+      const shape = regions?.world?.shapes.find((s) => s.code === to.region);
+      const home = selected ? byCode.get(selected) : undefined;
+      if (shape) engine.current.fly(boxView(shape.main, 0.25));
+      else if (!regions) pending.current = to;
+      // We have no border for it: its country then.
+      else if (home) engine.current.fly(countryView(home, shapeBoxes(world.data)));
+    } else
+      engine.current.fly(
+        to && 'country' in to ? countryView(to.country, shapeBoxes(world.data)) : to,
+      );
+  };
+  const goLatest = React.useRef(goTo);
+  goLatest.current = goTo;
   React.useImperativeHandle(
     handle,
-    () => ({
-      go(to) {
-        if (!engine.current || !world.data) {
-          pending.current = to;
-          return;
-        }
-        engine.current.fly(
-          to && 'country' in to ? countryView(to.country, shapeBoxes(world.data)) : to,
-        );
-      },
-      zoom: (f) => engine.current?.zoom(f),
-    }),
-    [world.data],
+    () => ({ go: (to) => goLatest.current(to), zoom: (f) => engine.current?.zoom(f) }),
+    [],
   );
   React.useEffect(() => {
-    const to = pending.current;
-    if (!ready || !to || !world.data) return;
-    pending.current = null;
-    engine.current?.fly('country' in to ? countryView(to.country, shapeBoxes(world.data)) : to);
-  }, [ready, world.data]);
+    if (ready && pending.current) goLatest.current(pending.current);
+  }, [ready, world.data, regions]);
 
   const keys = (e: React.KeyboardEvent) => {
     const m = engine.current;
@@ -208,15 +255,16 @@ export function WorldMap({
       '=': () => m.zoom(1.5),
       '-': () => m.zoom(1 / 1.5),
       '0': () => m.fly(null),
-      Enter: async () => {
-        const { whatIsAt } = await import('@sampledge/contracts');
+      Enter: () => {
         const at = m.centre();
-        if (world.data) onPick(whatIsAt(world.data, ...at), at);
+        if (!world.data) return;
+        const spot = whatIsAt(world.data, ...at);
+        onPick(spot, regionAt(spot, at));
       },
     }[e.key];
     if (!run) return;
     e.preventDefault();
-    void run();
+    run();
   };
 
   const country = tip?.spot.code ? byCode.get(tip.spot.code) : undefined;
@@ -224,7 +272,7 @@ export function WorldMap({
     <div
       ref={host}
       role="application"
-      aria-label="World map. Arrow keys move, plus and minus zoom, zero shows the whole world, Enter opens the country in the middle."
+      aria-label="World map. Arrow keys move, plus and minus zoom, zero shows the whole world, Enter opens the country or region in the middle."
       tabIndex={0}
       onKeyDown={keys}
       data-testid="world-map"
@@ -259,6 +307,7 @@ export function WorldMap({
         >
           <span className="flex items-center gap-2">
             {country ? <Flag code={country.code} className="w-6 rounded-sm" /> : null}
+            {tip.region ? `${tip.region.name}, ` : ''}
             {country?.name ?? tip.spot.area?.name}
           </span>
           {tip.spot.area ? (

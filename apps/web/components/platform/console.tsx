@@ -11,6 +11,7 @@ import { GameRewardsTab } from './game-rewards';
 import { EngagementTab } from './engagement';
 import { CalendarTab } from './calendar-tab';
 import { SeasonsTab } from './seasons-tab';
+import { LearningTab } from './learning-tab';
 import * as React from 'react';
 import {
   Activity,
@@ -115,6 +116,7 @@ type Tab =
   | 'integration-health'
   | 'moderation'
   | 'content'
+  | 'learning'
   | 'seasons'
   | 'calendar'
   | 'email'
@@ -191,6 +193,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'f-ai', label: 'AI features', needs: 'overview.view' },
   { id: 'f-personalisation', label: 'Themes, icons & looks', needs: 'overview.view' },
   { id: 'f-platform', label: 'Storage & uploads', needs: 'overview.view' },
+  { id: 'learning', label: 'Learning Hub coverage', needs: 'overview.view' },
   { id: 'games', label: 'Game rewards', needs: 'games.manage' },
   { id: 'engagement', label: 'Streaks & rewards', needs: 'engagement.manage' },
   { id: 'account', label: 'My account', needs: 'overview.view' },
@@ -267,6 +270,7 @@ const GROUPS: {
       'f-workspace',
       'f-ai',
       'f-personalisation',
+      'learning',
       'games',
       'engagement',
     ],
@@ -642,6 +646,8 @@ export function PlatformConsole({
               <ContentPolicyTab me={me} online={online} />
             ) : current === 'seasons' ? (
               <SeasonsTab online={online} />
+            ) : current === 'learning' ? (
+              <LearningTab />
             ) : current === 'calendar' ? (
               <CalendarTab online={online} />
             ) : current === 'integrations' ? (

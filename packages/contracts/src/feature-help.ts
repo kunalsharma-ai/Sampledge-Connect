@@ -949,7 +949,8 @@ export const FEATURE_HELP = [
     },
     how: [
       'Turn the globe and click a country to see its capital, people, currency and languages.',
-      'Open the country page for clocks, cities, neighbours and sources.',
+      'Press a state, province or other region of that country to see its capital and cities.',
+      'Open the country page for clocks, regions, cities, neighbours and sources.',
       'Search for a country or city, or ask a question such as “Capital of Japan”.',
       'Press Surprise me to go somewhere new.',
     ],

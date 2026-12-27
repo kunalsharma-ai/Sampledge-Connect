@@ -21,6 +21,7 @@ import {
 import { Button, cn } from '@sampledge/ui';
 import { loadWorld, useLoaded } from '@/lib/learning';
 import { Flag, LandmarkArt } from '../brain/geo/geo-visuals';
+import { CountryCities, CountryRegions } from './regions';
 
 /** The outline of a country's main part, from the same borders as the globe. */
 function Shape({ code, className }: { code: string; className?: string }) {
@@ -199,7 +200,7 @@ export function CountryPage({
   byCode: Map<string, LearnCountry>;
   onBack: () => void;
   onCountry: (code: string) => void;
-  onMap: () => void;
+  onMap: (region?: string) => void;
   onSurprise: () => void;
   onContinent: (id: keyof typeof LEARN_CONTINENTS) => void;
 }) {
@@ -219,6 +220,9 @@ export function CountryPage({
     'naturalearth',
     'countrycoder',
     'flags',
+    'iso',
+    'geoboundaries',
+    'geonames',
   ]);
   if (c.pop?.src === 'worldbank' || c.gdp) used.add('worldbank');
   const people = c.pop ? `${c.pop.y}${popRank ? `, number ${popRank} among countries` : ''}` : '';
@@ -271,7 +275,7 @@ export function CountryPage({
           </div>
         </div>
         <div className="relative mt-5 flex flex-wrap gap-2">
-          <Button onClick={onMap} className="bg-white text-[#0a1a4f] hover:bg-sky-100">
+          <Button onClick={() => onMap()} className="bg-white text-[#0a1a4f] hover:bg-sky-100">
             <Globe aria-hidden /> See it on the globe
           </Button>
           <Button
@@ -387,7 +391,14 @@ export function CountryPage({
             <p className="text-label font-normal text-text-subtle">{LEARN_MISSING}</p>
           )}
         </Card>
-        <Card title="Largest cities" source="naturalearth">
+        <Card
+          title="Regions"
+          source={['iso', 'cldr', 'geoboundaries', 'naturalearth']}
+          className="lg:col-span-2"
+        >
+          <CountryRegions key={c.code} code={c.code} name={c.name} onPick={onMap} />
+        </Card>
+        <Card title="Largest urban areas" source="naturalearth">
           {c.cities.length ? (
             <>
               <ol className="space-y-2">
@@ -408,12 +419,15 @@ export function CountryPage({
                 ))}
               </ol>
               <p className="mt-3 text-meta font-normal text-text-muted">
-                Estimated people in the urban area. The source doesn’t state a year.
+                Estimated people in the whole urban area. The source doesn’t state a year.
               </p>
             </>
           ) : (
             <p className="text-label font-normal text-text-subtle">{LEARN_MISSING}</p>
           )}
+        </Card>
+        <Card title="Cities and towns" source="geonames">
+          <CountryCities key={c.code} code={c.code} />
         </Card>
         <Card title="Neighbours" source="sampconnect">
           {c.borders.length ? (
@@ -459,7 +473,7 @@ export function CountryPage({
           <h2 className="text-h3 text-text">{LEARN_MISSING}</h2>
           <p className="mt-2 text-label font-normal text-text-muted">
             We only show facts we can trace to a source. Still to come for {c.name}:{' '}
-            {NOT_YET.join(', ').toLowerCase()}, regions, culture, food and history.
+            {NOT_YET.join(', ').toLowerCase()}, culture, food and history.
           </p>
         </section>
         <section className="rounded-2xl border border-border p-5">

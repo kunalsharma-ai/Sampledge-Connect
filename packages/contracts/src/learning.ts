@@ -4,15 +4,20 @@
  * plain files by the web app, so browsing costs the API nothing.
  */
 import type { GeoContinent } from './brain-geo-data.js';
+import type { LearnTopo } from './learning-map.js';
 
 /** Raise after every rebuild of apps/web/public/learn: browsers keep the files until it changes. */
-export const LEARN_DATA_VERSION = 1;
+export const LEARN_DATA_VERSION = 2;
 export const LEARN_FILES = {
   world: '/learn/geo/world.json',
   physical: '/learn/geo/physical.json',
   countries: '/learn/data/countries.json',
   cities: '/learn/data/cities.json',
+  regions: '/learn/data/regions.json',
+  coverage: '/learn/data/coverage.json',
 } as const;
+/** One country's regions, their borders and its cities. */
+export const learnRegionFile = (code: string) => `/learn/data/regions/${code}.json`;
 export const learnFile = (path: string) => `${path}?v=${LEARN_DATA_VERSION}`;
 
 /** Shown wherever a record has no verified value. Nothing is ever filled in by guessing. */
@@ -93,6 +98,27 @@ export const LEARN_SOURCES = {
     url: 'https://visibleearth.nasa.gov',
     licence: 'Public domain',
     gives: 'Satellite and night pictures, and heights for the relief',
+    checked: CHECKED,
+  },
+  iso: {
+    name: 'ISO 3166-2, from the iso-codes project',
+    url: 'https://salsa.debian.org/iso-codes-team/iso-codes',
+    licence: 'LGPL 2.1 or later',
+    gives: 'The list of states, provinces and regions, and what each country calls them',
+    checked: CHECKED,
+  },
+  geoboundaries: {
+    name: 'geoBoundaries',
+    url: 'https://www.geoboundaries.org',
+    licence: 'Open licences that differ by country, shown with each map',
+    gives: 'Borders of states, provinces and regions',
+    checked: CHECKED,
+  },
+  geonames: {
+    name: 'GeoNames',
+    url: 'https://www.geonames.org',
+    licence: 'CC BY 4.0',
+    gives: 'Cities and towns with their population, and the capitals of regions',
     checked: CHECKED,
   },
   flags: {
@@ -214,6 +240,75 @@ export const learnCity = (r: LearnCityRow): LearnCity => ({
   zone: r[8],
   aka: r[9],
 });
+
+// ─── states, provinces and regions ──────────────────────────────────────────
+
+/** A country's own first-level division, under its own kind of name: prefecture, state, canton… */
+export interface LearnRegion {
+  /** ISO 3166-2, when ISO lists it. */
+  code?: string;
+  id: string;
+  name: string;
+  /** The local name, or ISO's own spelling when it differs. */
+  local?: string;
+  type: string;
+  /** This place has a page of its own (Hong Kong, Guadeloupe, Åland). */
+  own?: string;
+  /** [lat, lon] well inside it; missing when we have no border for it. */
+  at?: [number, number];
+  /** Capital or administrative centre. */
+  seat?: string;
+  seatAt?: [number, number];
+  /** The level below, where ISO lists one: provinces of a region, counties of England. */
+  parts?: string[];
+  /** Set when its status is disputed, in neutral words. */
+  note?: string;
+}
+/** name, lat, lon, people, place in `regions` (-1 = not known) */
+export type LearnTownRow = [string, number, number, number, number];
+export interface LearnRegionsFile {
+  regions: LearnRegion[];
+  cities: LearnTownRow[];
+  topo: LearnTopo | null;
+  borders: { name: string; from: string; licence: string; year: string } | null;
+}
+/** id, name, country, type, local name, capital (empty = not known) */
+export type LearnRegionRow = [string, string, string, string, string, string];
+/** What we have for one country (docs/learning-hub.md → Coverage). */
+export interface LearnCoverage {
+  code: string;
+  regions: number;
+  /** Regions with a border on the map. */
+  drawn: number;
+  /** Regions with a known capital, of `need` that have no page of their own. */
+  seats: number;
+  need: number;
+  cities: number;
+  from: string | null;
+}
+
+const PLURAL: [RegExp, string][] = [
+  [/([^aeiou])y$/i, '$1ies'],
+  [/(s|x|ch|sh)$/i, '$1es'],
+  [/$/, 's'],
+];
+export const learnPlural = (word: string, n: number) => {
+  if (n === 1) return word;
+  const [from, to] = PLURAL.find(([r]) => r.test(word))!;
+  return word.replace(from, to);
+};
+/** "43 prefectures, 2 urban prefectures and 2 more", in the country's own words. */
+export function learnKinds(regions: { type: string }[]): string {
+  const n = new Map<string, number>();
+  for (const r of regions) n.set(r.type, (n.get(r.type) ?? 0) + 1);
+  const sorted = [...n].sort((a, b) => b[1] - a[1]);
+  const shown = sorted.length > 4 ? sorted.slice(0, 3) : sorted;
+  const rest = sorted.slice(shown.length).reduce((sum, [, k]) => sum + k, 0);
+  return learnList([
+    ...shown.map(([type, k]) => `${k} ${learnPlural(type, k).toLowerCase()}`),
+    ...(rest ? [`${rest} more`] : []),
+  ]);
+}
 
 // ─── words and numbers ──────────────────────────────────────────────────────
 

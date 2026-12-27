@@ -84,7 +84,7 @@ test('explore the world on the globe and the flat map', async ({ page }, info) =
     await expect(page.getByTestId('learn-panel')).toHaveCount(0);
     const box = (await map(page).boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(page.getByTestId('learn-panel')).toContainText('Canberra');
+    await expect(page.getByTestId('learn-panel')).toContainText('Australia');
     if (view === '3d') {
       await page.getByTestId('learn-3d').click();
       await page.waitForTimeout(2000);
@@ -118,4 +118,51 @@ test('every country has the same page', async ({ page }, info) => {
   expect(first.length).toBeGreaterThan(7);
   for (const name of ['India', 'Brazil', 'France', 'South Africa', 'Canada', 'Tuvalu'])
     expect(await parts(name), name).toEqual(first);
+});
+
+test('the regions and cities of a country, on the map and on its page', async ({ page }, info) => {
+  const shot = async (name: string) => {
+    if (!SHOTS) return;
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png` });
+  };
+  const panel = page.getByTestId('learn-panel');
+  await openHub(page);
+  // A region from another part of the world opens straight from search.
+  await search(page).fill('Bahia');
+  await page.getByRole('option', { name: /Bahia State, Brazil/ }).click();
+  await expect(panel.getByRole('heading', { name: 'Bahia', exact: true })).toBeVisible();
+  await expect(panel).toContainText('Salvador');
+  await shot('region-bahia');
+
+  // From the country to one of its own kind of regions, by list and by map.
+  await search(page).fill('Japan');
+  await page.keyboard.press('Enter');
+  await expect(panel).toContainText('47 prefectures');
+  await shot('japan-regions');
+  await panel.getByRole('searchbox', { name: 'Find a region' }).fill('hokk');
+  await panel.getByRole('button', { name: /Hokkaid/ }).click();
+  await expect(panel).toContainText('Sapporo');
+  await page.waitForTimeout(3000);
+  await panel.getByRole('button', { name: 'Japan', exact: true }).click();
+  await expect(panel).toContainText('47 prefectures');
+
+  await search(page).fill('Australia');
+  await page.keyboard.press('Enter');
+  await expect(panel).toContainText('Canberra');
+  await page.waitForTimeout(3000);
+  const box = (await map(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByTestId('learn-region')).toContainText('Northern Territory');
+  await shot('region-by-click');
+
+  await page.getByRole('button', { name: 'Open the page of Australia' }).click();
+  const article = page.getByTestId('learn-country');
+  await expect(article).toContainText('Australia has 6 states and 2 territories.');
+  await article.getByRole('searchbox', { name: 'Find a city or a region' }).fill('tasmania');
+  await expect(article).toContainText('Launceston');
+  if (SHOTS) {
+    await article.getByTestId('learn-regions').scrollIntoViewIfNeeded();
+    await shot('page-regions');
+  }
 });

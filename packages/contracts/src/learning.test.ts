@@ -6,12 +6,17 @@ import {
   LEARN_CONTINENTS,
   LEARN_FILES,
   learnCity,
+  learnKinds,
+  learnRegionFile,
   learnIntro,
   learnOfDay,
   learnRank,
   learnStatus,
   type LearnCityRow,
   type LearnCountry,
+  type LearnCoverage,
+  type LearnRegionRow,
+  type LearnRegionsFile,
 } from './learning.js';
 import { readWorld, sunAt, whatIsAt, type LearnTopo } from './learning-map.js';
 import { learnIndex, learnSearch } from './learning-search.js';
@@ -200,5 +205,75 @@ describe('daily picks', () => {
     );
     expect(seen.size).toBe(list.length);
     expect(learnOfDay([], '2026-12-27')).toBeUndefined();
+  });
+});
+
+describe('the regions of every country', () => {
+  const files = new Map(
+    countries.map((c) => [c.code, load<LearnRegionsFile>(learnRegionFile(c.code))]),
+  );
+  const kinds = (code: string) => learnKinds(files.get(code)!.regions);
+  const rows = load<LearnRegionRow[]>(LEARN_FILES.regions);
+  const index = learnIndex(countries, cities, rows);
+  const answer = (q: string) => learnSearch(index, q).answer;
+
+  it("use each country's own structure and words", () => {
+    expect(kinds('JP')).toBe('47 prefectures');
+    expect(kinds('IN')).toBe('28 states and 8 union territories');
+    expect(kinds('CN')).toBe(
+      '22 provinces, 5 autonomous regions, 4 municipalities and 2 special administrative regions',
+    );
+    expect(kinds('CA')).toBe('10 provinces and 3 territories');
+    expect(kinds('KE')).toBe('47 counties');
+    expect(kinds('CH')).toBe('26 cantons');
+    expect(kinds('US')).toMatch(/^50 states/);
+    expect(kinds('AU')).toBe('6 states and 2 territories');
+    expect(kinds('BR')).toBe('26 states and 1 federal district');
+  });
+  it('are found on the map where they are', () => {
+    const at = (code: string, lat: number, lon: number) =>
+      whatIsAt(readWorld(files.get(code)!.topo!), lat, lon).code;
+    expect(at('DE', 48.137, 11.575)).toBe('DE-BY');
+    expect(at('IN', 10.52, 76.21)).toBe('IN-KL');
+    expect(at('US', 34.05, -118.24)).toBe('US-CA');
+    expect(at('BR', -12.97, -38.45)).toBe('BR-BA');
+    expect(at('ZA', -33.93, 18.42)).toBe('ZA-WC');
+    expect(at('AU', -37.81, 144.96)).toBe('AU-VIC');
+    expect(at('IR', 35.69, 51.39)).toBe('IR-23');
+  });
+  it('agree with the search list and the coverage counts', () => {
+    const coverage = load<LearnCoverage[]>(LEARN_FILES.coverage);
+    expect(coverage).toHaveLength(250);
+    expect(rows).toHaveLength(coverage.reduce((n, c) => n + c.regions, 0));
+    for (const c of coverage) {
+      const f = files.get(c.code)!;
+      expect(f.regions, c.code).toHaveLength(c.regions);
+      expect(
+        f.regions.filter((r) => r.at),
+        c.code,
+      ).toHaveLength(c.drawn);
+      expect(f.cities, c.code).toHaveLength(c.cities);
+      // Borders always say where they come from.
+      expect(!!f.topo, c.code).toBe(!!f.borders);
+      if (f.borders) expect(f.borders.licence, c.code).toBeTruthy();
+      for (const r of f.regions) {
+        expect(r.name, r.id).toMatch(/^[^²³†]+$/);
+        if (r.own) expect(by.has(r.own), r.id).toBe(true);
+      }
+    }
+  });
+  it('are found by name, local script and question, wherever they are', () => {
+    const first = (q: string) => learnSearch(index, q).hits[0];
+    expect(first('Bayern')).toMatchObject({ kind: 'region', id: 'DE-BY' });
+    expect(first('Guangdong')).toMatchObject({ kind: 'region', id: 'CN-GD' });
+    expect(first('Georgia')).toMatchObject({ kind: 'country' });
+    expect(answer('Explore all states of India')?.title).toMatch(/28 states/);
+    expect(answer('Discover cities in Japan')?.text).toMatch(/^Tokyo/);
+    expect(answer('Explore provinces of China')?.countries).toEqual(['CN']);
+    expect(answer('Compare cities in Australia and Germany')?.countries).toEqual(['AU', 'DE']);
+    expect(answer('Find the capital cities of Canada')?.text).toContain('Edmonton (Alberta)');
+    expect(answer('capital of Bavaria')?.title).toBe('Munich');
+    expect(answer('capital of Punjab')?.title).toBe('Chandigarh and Lahore');
+    expect(answer('population of California')).toBeNull();
   });
 });

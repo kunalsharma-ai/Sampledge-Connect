@@ -6,7 +6,7 @@ import type {
   LearnWorld,
 } from '@sampledge/contracts';
 import { learnFile } from '@sampledge/contracts';
-import type { LearnPhysical } from '@/lib/learning';
+import type { LearnPhysical, RegionMap } from '@/lib/learning';
 
 /**
  * Draws the world on a canvas (docs/learning-hub.md → The map). One painter for everything: the
@@ -18,6 +18,8 @@ export interface MapLayers {
   borders: boolean;
   names: boolean;
   capitals: boolean;
+  /** States, provinces and other regions of the selected country. */
+  regions: boolean;
   cities: boolean;
   nature: boolean;
   night: boolean;
@@ -357,6 +359,8 @@ export interface LabelData {
   cities: LearnCity[];
   nature: LearnPhysical | null;
   world: LearnWorld;
+  /** Of the selected country. */
+  regions?: RegionMap | null;
 }
 
 const widths = new Map<string, number>();
@@ -372,6 +376,8 @@ export function drawOver(
     scale: number;
     hover: string | null;
     selected: string | null;
+    region?: string | null;
+    hoverRegion?: string | null;
     marker?: { at: [number, number]; name: string } | null;
     style: MapStyle;
     dark: boolean;
@@ -382,8 +388,14 @@ export function drawOver(
   },
 ) {
   g.clearRect(0, 0, width, height);
-  const outline = (code: string, fill: string, line: string, px: number) => {
-    for (const s of data.world.shapes) {
+  const outline = (
+    code: string,
+    fill: string,
+    line: string,
+    px: number,
+    shapes = data.world.shapes,
+  ) => {
+    for (const s of shapes) {
       if (s.code !== code) continue;
       const path = new Path2D();
       let whole = true;
@@ -416,6 +428,34 @@ export function drawOver(
   if (o.outlines && o.selected) {
     outline(o.selected, 'rgba(250,204,21,0.2)', 'rgba(250,204,21,0.45)', 6);
     outline(o.selected, 'rgba(0,0,0,0)', '#facc15', 2);
+  }
+
+  const regions = o.layers.regions && data.regions?.code === o.selected ? data.regions : null;
+  if (regions?.world) {
+    const { shapes, borders, disputed } = regions.world;
+    if (o.hoverRegion && o.hoverRegion !== o.region)
+      outline(o.hoverRegion, 'rgba(255,255,255,0.28)', '#ffffff', 1.2, shapes);
+    const line = (lines: LearnLine[], dash: number[]) => {
+      const path = new Path2D();
+      for (const l of lines) {
+        let open = false;
+        for (let i = 0; i < l.length; i += 2) {
+          const p = project(l[i + 1]!, l[i]!);
+          if (p) path[open ? 'lineTo' : 'moveTo'](p[0], p[1]);
+          open = !!p;
+        }
+      }
+      g.setLineDash(dash);
+      g.stroke(path);
+      g.setLineDash([]);
+    };
+    g.lineJoin = 'round';
+    g.lineWidth = 1;
+    g.strokeStyle =
+      o.style === 'satellite' || o.dark ? 'rgba(255,255,255,0.7)' : 'rgba(30,41,99,0.6)';
+    line(borders, []);
+    line(disputed, [4, 3]);
+    if (o.region) outline(o.region, 'rgba(56,189,248,0.38)', '#38bdf8', 2.6, shapes);
   }
 
   const taken: [number, number, number, number][] = [];
@@ -472,6 +512,41 @@ export function drawOver(
       text(o.marker.name, p[0] + 11, p[1], `700 13px ${FONT}`, 15, ink, 'left');
     }
   }
+  if (regions) {
+    const chosen = o.region ? regions.byId.get(o.region) : undefined;
+    const seat = chosen?.seatAt && project(...chosen.seatAt);
+    if (seat && text(chosen!.seat!, seat[0] + 8, seat[1], `700 12px ${FONT}`, 14, ink, 'left'))
+      dot(seat[0], seat[1], 4, '#facc15', '#1e293b');
+    if (chosen) {
+      const at = regions.regions.indexOf(chosen);
+      let n = 0;
+      for (const [name, lat, lon, , of] of regions.cities) {
+        if (of !== at || name === chosen.seat || n > 9) continue;
+        const p = project(lat, lon);
+        if (p && text(name, p[0] + 7, p[1], `500 11px ${FONT}`, 13, ink, 'left')) {
+          dot(p[0], p[1], 2.6, '#ffffff', '#1d4ed8');
+          n++;
+        }
+      }
+    }
+    for (const s of regions.world?.shapes ?? []) {
+      const r = regions.byId.get(s.code);
+      const p = r?.at && project(...r.at);
+      if (!p) continue;
+      const on = r.id === o.region || r.id === o.hoverRegion;
+      // A name shows once its region is wide enough to carry it.
+      const size = Math.max((s.main[2] - s.main[0]) * 0.7, s.main[3] - s.main[1]) * o.scale;
+      if (on || size > 44)
+        text(
+          r.name,
+          p[0],
+          p[1],
+          `${on ? 700 : 600} ${on ? 13 : 11}px ${FONT}`,
+          13,
+          on ? '#7dd3fc' : ink,
+        );
+    }
+  }
   if (o.layers.names) {
     const boxes = shapeBoxes(data.world);
     const ranked = rankedCountries(data.countries);
@@ -479,6 +554,8 @@ export function drawOver(
       const b = boxes.get(c.code);
       const size = b ? Math.max((b[2] - b[0]) * 0.7, b[3] - b[1]) * o.scale : 0;
       const on = c.code === o.selected || c.code === o.hover;
+      // Close up, the names of its regions say more than its own.
+      if (regions?.world && on && size > 150) continue;
       // A name shows once its country is wide enough to carry it.
       if (!on && size < (o.small ? 60 : 34)) continue;
       const p = project(...c.at);

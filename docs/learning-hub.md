@@ -35,6 +35,24 @@ globe paints a sharp patch for the part on screen once the view rests, and stops
 nothing moves. Without WebGL 2, or with the feature `learning.globe` off, people get the flat map.
 Keyboard: arrows, `+`, `-`, `0`, Enter. With reduced motion nothing flies or spins.
 
+### Regions
+
+Selecting a country loads its own file, `data/regions/<code>.json`: its states, provinces,
+prefectures, counties or whatever it has, in its own words ("47 prefectures"), with borders, capital
+and cities. Press a region on either map, in the panel, on the country's page (`regions.tsx`) or in
+search. Rules:
+
+- One recipe for all countries (`build-regions.mjs`). The list and the kind of region come from
+  ISO 3166-2; seven countries use its second level because the first is only a grouping.
+- A region that is also a place of its own (Hong Kong, Guadeloupe, Åland) links to that page. Regions
+  that ISO lists under a country but whose status is disputed as a whole (Taiwan, Kosovo) only have
+  their own page.
+- Borders come from geoBoundaries or Natural Earth, whichever covers more of the list **and** keeps
+  to the neutral world map. A shape that lies mostly in another country is not drawn. The panel says
+  who made the borders and their year.
+- A region in a disputed area carries the same neutral note as the world map.
+- Capitals need two sources that agree, or a clear one, or are in the reviewed list `SEAT`.
+
 ### The phone
 
 The phone's screen shows the web page `/world` in a web view, so the globe and the facts are the
@@ -47,11 +65,12 @@ Static files in `apps/web/public/learn`, cached by the browser under `LEARN_DATA
 database and no API calls. A visitor loads about 275 KB (compressed) of borders and facts, then one
 picture (56 to 527 KB); cities, rivers and the night picture load when used.
 
-| File                                      | Built by                             | From                                                                                               |
-| ----------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `geo/world.json`, `geo/physical.json`     | `scripts/learning/build-data.mjs`    | Natural Earth                                                                                      |
-| `data/countries.json`, `data/cities.json` | the same                             | Natural Earth, World Bank, CLDR, world-countries, IANA time zones, and our reviewed geography data |
-| `img/*.webp`                              | `scripts/learning/build-imagery.mjs` | NASA Blue Marble and Black Marble                                                                  |
+| File                                                             | Built by                             | From                                                                                               |
+| ---------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `geo/world.json`, `geo/physical.json`                            | `scripts/learning/build-data.mjs`    | Natural Earth                                                                                      |
+| `data/countries.json`, `data/cities.json`                        | the same                             | Natural Earth, World Bank, CLDR, world-countries, IANA time zones, and our reviewed geography data |
+| `data/regions/*.json`, `data/regions.json`, `data/coverage.json` | `scripts/learning/build-regions.mjs` | ISO 3166-2, CLDR, geoBoundaries, Natural Earth, GeoNames                                           |
+| `img/*.webp`                                                     | `scripts/learning/build-imagery.mjs` | NASA Blue Marble and Black Marble                                                                  |
 
 To refresh: follow the steps at the top of each script, then raise `LEARN_DATA_VERSION`. The build
 prints what is missing per field. world-countries is under the ODbL: its records stay credited, and
@@ -61,13 +80,18 @@ the derived file stays open under the same licence.
 
 Feature management → Learning Hub: `learning.hub` (the section) and `learning.globe` (3D).
 
+### Coverage
+
+Features & modules → Learning Hub coverage (`learning-tab.tsx`): per country, which facts are missing,
+how many regions have borders and a capital, and how many cities we have. The same measure for all,
+counted from the files people read.
+
 ## Tests
 
 `packages/contracts/src/learning.test.ts` checks the real files (every record, points in countries
-from all continents, neutral areas, answers). `apps/web/e2e/learning-hub.spec.ts` runs the app: both
+from all continents, neutral areas, answers, and the regions of every country). `apps/web/e2e/learning-hub.spec.ts` runs the app: both
 maps, search, and that countries from six continents have the same page.
 
 ## Next
 
-Regions of every country and coverage in the Console, then culture, food, history and monuments,
-then knowledge topics, then quizzes and learning paths, then the content desk in the Console.
+Culture, food, history and monuments, then knowledge topics, then quizzes and learning paths, then the content desk in the Console.
