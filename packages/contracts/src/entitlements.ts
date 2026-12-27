@@ -784,6 +784,22 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     dependsOn: ['knowledge.hub'],
   }),
   f({
+    key: 'learning.hub',
+    label: 'Learning Hub',
+    category: 'social',
+    description:
+      'Explore every country and territory: maps, flags, capitals, languages, currencies',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'learning.globe',
+    label: '3D globe',
+    category: 'social',
+    description: 'The 3D globe in Learning Hub; without it people see the flat map',
+    audiences: BOTH,
+    dependsOn: ['learning.hub'],
+  }),
+  f({
     key: 'voice.hub',
     label: 'Your Voice',
     category: 'workspace',

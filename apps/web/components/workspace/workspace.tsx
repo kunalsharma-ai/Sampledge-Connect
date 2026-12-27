@@ -7,6 +7,7 @@ import { SectionErrorBoundary } from '@/components/error-boundary';
 import {
   GamesHubScreen,
   StreaksScreen,
+  LearningScreen,
   VoiceScreen,
   PublishingScreen,
   AvatarStudio,
@@ -2379,6 +2380,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                           : 'games',
                               );
                             }}
+                          />
+                        ) : module === 'learning' ? (
+                          <LearningScreen
+                            onOpenBrain={
+                              navModules.some((m) => m.id === 'brain' && !m.locked)
+                                ? () => selectModule('brain')
+                                : undefined
+                            }
                           />
                         ) : module === 'brain' ? (
                           <BrainArenaScreen />

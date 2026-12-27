@@ -60,6 +60,7 @@ const CONNECT: Nav[] = [
   ['communities', 'Communities', 'users-round', 'people-circle', 'people'],
   ['games', 'Games', 'gamepad-2', 'gamepad-play', 'game-controller'],
   ['brain', 'Brain Arena', 'brain', 'brain-spark', 'bulb'],
+  ['learning', 'Learning Hub', 'earth', 'globe-spin', 'earth'],
   ['people', 'People', 'user-round-plus', 'people-wave', 'person-add'],
 ];
 const BUSINESS: Nav[] = [

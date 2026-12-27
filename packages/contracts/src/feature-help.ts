@@ -936,6 +936,30 @@ export const FEATURE_HELP = [
     related: ['chat-themes'],
   },
   {
+    id: 'learning-hub',
+    title: 'Learning Hub',
+    category: 'discover',
+    audience: 'everyone',
+    summary: 'Explore the world on a 3D globe and read about every country and territory.',
+    what: 'A globe you can turn, zoom and click, a page for every country and territory, all their flags, and a search that answers simple questions.',
+    why: 'Learn about any place in the world without leaving SampConnect. Every country has the same kind of page, wherever you live.',
+    where: {
+      web: 'Connect > Learning Hub in the left navigation.',
+      mobile: 'Me > Learning Hub.',
+    },
+    how: [
+      'Turn the globe and click a country to see its capital, people, currency and languages.',
+      'Open the country page for clocks, cities, neighbors and sources.',
+      'Search for a country or city, or ask a question such as “Capital of Japan”.',
+      'Press Surprise me to go somewhere new.',
+    ],
+    tips: [
+      'Switch between satellite, political, physical and terrain maps with the layers button.',
+      'Facts come with their source and year. When we have no source, the page says “Information not yet available”.',
+    ],
+    related: ['search'],
+  },
+  {
     id: 'your-voice',
     title: 'Your Voice',
     category: 'basics',
