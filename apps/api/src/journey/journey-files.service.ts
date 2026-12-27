@@ -12,6 +12,12 @@ import type { Owner } from '../streaks/people.service.js';
 
 const DAY = 86_400_000;
 const PICTURES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+/** Photos are made smaller as WebP by the web app before they are sent. */
+const TYPES: Record<string, string> = {
+  ...BOOKING_FILE_TYPES,
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
 export const isPicture = (mimeType: string) => PICTURES.has(mimeType);
 
 /**
@@ -57,7 +63,7 @@ export class JourneyFiles {
   ): Promise<JourneyFile> {
     await this.rateLimit.consume('journey_file', `${o.tenantId}:${o.userId}`);
     const mimeType = type.split(';')[0]!.trim().toLowerCase();
-    const ext = BOOKING_FILE_TYPES[mimeType];
+    const ext = TYPES[mimeType];
     if (!ext)
       throw new AppError(
         'VALIDATION_FAILED',

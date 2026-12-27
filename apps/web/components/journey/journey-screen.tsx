@@ -407,7 +407,7 @@ function Moments({ api }: { api: JourneyApi & Pick<Journey, 's'> }) {
       <div
         role="status"
         data-testid="moments"
-        className="jy-card jy-in fixed bottom-20 left-1/2 z-40 w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 !bg-surface p-4 shadow-lg md:bottom-6"
+        className="jy-card jy-in !fixed bottom-20 left-1/2 z-40 w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 !bg-surface p-4 shadow-lg md:bottom-6"
       >
         <ul className="flex flex-col gap-3 pe-6">
           {list.slice(0, 3).map((m) => (

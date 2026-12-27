@@ -31,23 +31,18 @@ import {
 } from './ui';
 
 /** The person's picture with the frame they unlocked. */
-export function FramedFace({ j, size = 76 }: { j: Pick<Journey, 's'>; size?: number }) {
+export function FramedFace({ j }: { j: Pick<Journey, 's'> }) {
   const f = JOURNEY_FRAMES.find((x) => x.id === j.s.frame);
   return (
     <span
-      className="grid shrink-0 place-items-center rounded-full [&_*]:!rounded-full"
+      className="inline-grid shrink-0 rounded-full p-1 [&_*]:!rounded-full"
       style={{
-        width: size,
-        height: size,
-        padding: 4,
         background: f
           ? `conic-gradient(${f.colors[0]}, ${f.colors[1]}, ${f.colors[0]})`
           : 'rgb(255 255 255 / .35)',
       }}
     >
-      <span className="grid size-full place-items-center overflow-hidden bg-surface [&>*]:!size-full">
-        <Face person={j.s.me} size="md" />
-      </span>
+      <Face person={j.s.me} size="lg" />
     </span>
   );
 }

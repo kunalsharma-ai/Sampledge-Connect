@@ -34,6 +34,8 @@ import { useEngine, useEngineChange } from './engine';
  */
 const CACHE = 'journey';
 const KEY = 'journey|';
+/** Reads about to start: MySpace draws the card in several columns, one read serves them all. */
+const starting = new WeakMap<object, Promise<void>>();
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export function useJourney(on = true) {
@@ -64,8 +66,17 @@ export function useJourney(on = true) {
   const reload = React.useCallback(async () => {
     const before = sentRef.current;
     try {
-      const v = await request<JourneyState>('GET', `?tz=${encodeURIComponent(DEVICE_ZONE)}`);
-      await db.meta.put({ key: CACHE, value: v });
+      let next = starting.get(db);
+      if (!next) {
+        next = (async () => {
+          await new Promise((r) => setTimeout(r, 20));
+          starting.delete(db);
+          const v = await request<JourneyState>('GET', `?tz=${encodeURIComponent(DEVICE_ZONE)}`);
+          await db.meta.put({ key: CACHE, value: v });
+        })();
+        starting.set(db, next);
+      }
+      await next;
       setSent((l) => l.filter((a) => !before.includes(a)));
       setError(null);
     } catch (e) {

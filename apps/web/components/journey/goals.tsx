@@ -72,6 +72,7 @@ import {
   plural,
   rowId,
   shortDay,
+  whenIn,
   whenText,
 } from './ui';
 
@@ -250,7 +251,7 @@ export function GoalsPage({
                     {late ? (
                       <span className="text-danger">{plural(late, 'date')} passed</span>
                     ) : next ? (
-                      `Next: ${next.title}, ${whenText(next.date, s.today).toLowerCase()}`
+                      `Next: ${next.title}, ${whenIn(next.date, s.today)}`
                     ) : g.milestones.length ? (
                       `${done} of ${plural(g.milestones.length, 'milestone')}`
                     ) : (

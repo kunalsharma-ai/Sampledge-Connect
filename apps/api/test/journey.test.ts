@@ -396,6 +396,13 @@ describe('sharing', () => {
     });
     const file = (await up.json()) as JourneyFile;
     expect(up.status).toBe(201);
+    // The web app makes photos smaller as WebP before it sends them.
+    const webp = await raw(asha, '/v1/journey/files', {
+      method: 'POST',
+      body: Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64'),
+      headers: { 'content-type': 'image/webp', 'x-file-name': 'beach.webp' },
+    });
+    expect(webp.status).toBe(201);
     const boardId = uuidv7();
     const board = {
       title: 'Someday',

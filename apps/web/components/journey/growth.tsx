@@ -547,7 +547,7 @@ export function FuturePage({ j, go }: { j: Journey; go: Go }) {
           <span className="absolute -start-[13px] top-0 size-6 rounded-full border-4 border-surface bg-[var(--jy-p)]" />
           <p className="text-label text-text">Today</p>
           <p className="text-meta text-text-muted">
-            {plural(j.view.goals.length, 'active goal')}, {plural(s.streak.current, 'day')} streak
+            {plural(j.view.goals.length, 'active goal')}, {s.streak.current}-day streak
           </p>
         </li>
         {FUTURE_HORIZONS.map((h, i) => {
@@ -694,7 +694,7 @@ export function AchievementsPage({ j, share }: { j: Journey; share?: Share }) {
       text="Earned only by what you really finish. Points can’t be bought."
     >
       <section className="jy-card jy-hero flex flex-wrap items-center gap-5 p-5">
-        <FramedFace j={j} size={84} />
+        <FramedFace j={j} />
         <div className="min-w-0 flex-1 basis-56">
           <p className="font-display text-h2 font-bold">Level {level}</p>
           <p className="text-label font-normal text-white/85">

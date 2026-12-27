@@ -1014,7 +1014,7 @@ export function Face({
   size = 'sm',
 }: {
   person: Pick<JourneyPerson, 'name' | 'avatarUrl'>;
-  size?: 'xs' | 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
 }) {
   return (
     <Avatar
@@ -1097,6 +1097,9 @@ export function whenText(d: string, today: string): string {
   if (n < 0) return `${-n} days ago`;
   return n < 15 ? `In ${n} days` : shortDay(d);
 }
+/** The same inside a sentence: "in 3 days", but "Jul 15". */
+export const whenIn = (d: string, today: string) =>
+  whenText(d, today).replace(/^(Today|Tomorrow|Yesterday|In )/, (w) => w.toLowerCase());
 export const lastDays = (today: string, n: number) =>
   Array.from({ length: n }, (_, i) => addDays(today, i - n + 1));
 /** A row id made on this device. */

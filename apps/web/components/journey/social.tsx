@@ -42,6 +42,7 @@ import {
   flip,
   plural,
   shortDay,
+  whenIn,
   whenText,
 } from './ui';
 import { BoardView } from './vision';
@@ -70,10 +71,10 @@ function useRun() {
 
 const LEFT = (c: JourneyChallenge, today: string) =>
   today < c.startDate
-    ? `Starts ${whenText(c.startDate, today).toLowerCase()}`
+    ? `Starts ${whenIn(c.startDate, today)}`
     : today > c.endDate
       ? 'Over'
-      : `Ends ${whenText(c.endDate, today).toLowerCase()}`;
+      : `Ends ${whenIn(c.endDate, today)}`;
 export function ChallengesPage({ j, canInvite }: { j: Journey; canInvite: boolean }) {
   const { s } = j;
   const got = useJourneyData<JourneyChallenge[]>(j, '/challenges', 'both');
@@ -583,7 +584,7 @@ function ChallengeDialog({
                   )}
                 >
                   <span className="w-6 text-center text-label tabular-nums text-text-muted">
-                    {p.status !== 'joined' ? '' : (['🥇', '🥈', '🥉'][i] ?? i + 1)}
+                    {p.status !== 'joined' ? '' : ((p.days ? ['🥇', '🥈', '🥉'][i] : null) ?? i + 1)}
                   </span>
                   <Face person={p} />
                   <span className="min-w-0 flex-1 truncate text-label font-normal text-text">

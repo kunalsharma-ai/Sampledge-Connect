@@ -50,9 +50,8 @@
 .jy-orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(2px);
-  opacity: 0.5;
-  background: radial-gradient(circle at 32% 28%, #fff, var(--jy-orb) 42%, transparent 72%);
+  opacity: 0.28;
+  background: radial-gradient(circle at 40% 35%, var(--jy-orb), transparent 68%);
   animation: jy-drift 16s ease-in-out infinite alternate;
 }
 .jy:not([data-bg='gradient']) .jy-orb {
