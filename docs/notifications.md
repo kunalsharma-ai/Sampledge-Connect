@@ -39,6 +39,7 @@ when the app or browser tab is closed. This covers both accounts (work and perso
 | "Remind me"                                                                                          | reminders                          | `notifyReminder`                                                      |
 | My Calendar: event reminders, festivals and special days                                             | reminders                          | `CalendyService.sweep` (docs/my-calendy.md)                           |
 | My Calendar: invited to an event, an event changed or answered                                       | meetings                           | `CalendyService.notify`                                               |
+| VibeLive: live now, invitations, requests to join, moderator, mentions, plans, reminders, replays    | live                               | `LiveService` (docs/vibelive.md)                                      |
 | Your Voice: answers, status, new submissions (team), news about ideas                                | work                               | `VoiceService`, `VoiceIdeasService` (docs/your-voice.md)              |
 | Colleague online now (off by default)                                                                | online                             | team status                                                           |
 

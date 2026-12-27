@@ -165,6 +165,8 @@ export function NotificationBanner() {
     () =>
       engine.events.on('notification', (n) => {
         if (n.conversationId && path.current === `/conversation/${n.conversationId}`) return;
+        // The broadcast itself asks, with its own buttons.
+        if (n.kind === 'live_guest_invite' && path.current === `/live/${n.liveId}`) return;
         // The meeting reminder has its own banner with Join.
         if (n.kind === 'meeting_reminder') return;
         const category = notificationCategoryOf({ kind: n.kind });

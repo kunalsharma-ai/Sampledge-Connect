@@ -195,6 +195,22 @@ export const NOTIFICATION_KINDS = [
   'voice_status',
   'voice_new',
   'voice_idea',
+  // VibeLive (docs/vibelive.md). `liveId` is the broadcast (or the planned one, replay or room) and `messageId` is `live:<id>`.
+  // live_started: someone you follow or are connected with went live; live_invite: you were
+  // invited to a private broadcast that just started.
+  'live_started',
+  'live_invite',
+  // live_guest_invite: come on screen; live_guest_request: for the host, a viewer asks to;
+  // live_moderator: you help run a broadcast or room; live_mention: the host mentioned you;
+  // live_event: somebody planned a broadcast for you; live_reminder: it starts soon;
+  // live_replay: the recording of a broadcast you watched is ready.
+  'live_guest_invite',
+  'live_guest_request',
+  'live_moderator',
+  'live_mention',
+  'live_event',
+  'live_reminder',
+  'live_replay',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -227,6 +243,8 @@ export const NotificationSchema = z.object({
   knowledgeId: ServerIdSchema.nullable().optional(),
   /** Your Voice: the submission or public idea to open. */
   voiceId: ServerIdSchema.nullable().optional(),
+  /** VibeLive: the broadcast to open. */
+  liveId: ServerIdSchema.nullable().optional(),
   /** My Calendar: the event and the day (YYYY-MM-DD) to open. */
   calendarEventId: ServerIdSchema.nullable().optional(),
   calendarDate: z.string().nullable().optional(),

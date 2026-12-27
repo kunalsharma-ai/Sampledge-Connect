@@ -4,6 +4,7 @@ import type { Call, ServerToClientEvents } from '@sampledge/contracts';
 import {
   conversationRoom,
   knowledgeRoom,
+  liveRoom,
   moderatorsRoom,
   platformRoom,
   tenantRoom,
@@ -87,6 +88,22 @@ export class RealtimePublisher {
   closeKnowledge(tenantId: string, itemIds: string[]) {
     const rooms = itemIds.map((id) => knowledgeRoom(tenantId, id));
     if (rooms.length) this.safe(() => this.server?.in(rooms).socketsLeave(rooms));
+  }
+
+  /** Everyone watching a broadcast, the host included. */
+  toLive<E extends keyof Events>(
+    tenantId: string,
+    liveId: string,
+    event: E,
+    ...args: Parameters<Events[E]>
+  ) {
+    this.safe(() => this.server?.to(liveRoom(tenantId, liveId)).emit(event, ...args));
+  }
+
+  /** Nothing more of this broadcast reaches one person, or anyone once it is over. */
+  leaveLive(tenantId: string, liveId: string, userId?: string) {
+    const room = liveRoom(tenantId, liveId);
+    this.safe(() => this.server?.in(userId ? userRoom(tenantId, userId) : room).socketsLeave(room));
   }
 
   /** Everyone signed in to the organization (all users, all devices). */

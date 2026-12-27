@@ -74,6 +74,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.crmContactId ? { crmContactId: n.crmContactId } : {}),
   ...(n.knowledgeId ? { knowledgeId: n.knowledgeId } : {}),
   ...(n.voiceId ? { voiceId: n.voiceId } : {}),
+  ...(n.liveId ? { liveId: n.liveId } : {}),
   ...(n.calendarEventId ? { calendarEventId: n.calendarEventId } : {}),
   ...(n.calendarDate ? { calendarDate: n.calendarDate } : {}),
   ...(n.callId ? { callId: n.callId } : {}),
@@ -1621,6 +1622,8 @@ export class NotificationsService {
       callId?: string;
       meetingId?: string;
       voiceId?: string;
+      liveId?: string;
+      actorAvatarUrl?: string | null;
       preview: string;
       push: { title: string; body: string; data: Record<string, unknown> };
     },
@@ -1644,6 +1647,8 @@ export class NotificationsService {
             ...(e.callId ? { callId: e.callId } : {}),
             ...(e.meetingId ? { meetingId: e.meetingId } : {}),
             ...(e.voiceId ? { voiceId: e.voiceId } : {}),
+            ...(e.liveId ? { liveId: e.liveId } : {}),
+            ...(e.actorAvatarUrl ? { actorAvatarUrl: e.actorAvatarUrl } : {}),
             preview: e.preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
             createdAt: now,
             readAt: null,
@@ -2094,6 +2099,9 @@ const TEST_TEXT: Record<NotificationCategory, string> = {
   online: 'a colleague or friend is online now',
   followers: 'someone started following you',
   stories: 'a new story from someone you follow',
+  live: 'someone you follow is live',
+  live_stage: 'you are invited to a broadcast',
+  live_events: 'a planned broadcast',
   streaks: 'your 7-day streak is waiting for today’s activity',
   achievements: 'you unlocked a new badge',
   communities: 'a new event in your community',
@@ -2121,6 +2129,9 @@ const TEST_TITLE: Record<NotificationCategory, string> = {
   online: 'Online now',
   followers: 'New follower',
   stories: 'New story',
+  live: 'Live now',
+  live_stage: 'VibeLive invitation',
+  live_events: 'Upcoming broadcast',
   streaks: 'Keep your streak',
   achievements: 'Achievement unlocked',
   communities: 'Community event',

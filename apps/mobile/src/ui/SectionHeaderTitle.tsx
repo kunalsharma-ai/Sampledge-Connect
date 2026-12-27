@@ -55,6 +55,7 @@ export const SECTION_IONICON: Record<SectionKey, IconName> = {
   automation: 'git-branch',
   'business-profile': 'storefront',
   voice: 'chatbox-ellipses',
+  live: 'radio',
 };
 
 /** Stack routes (first path segment) and the section they belong to. */
@@ -98,6 +99,7 @@ const ROUTE_SECTIONS: Record<string, SectionKey> = {
   platform: 'platform',
   help: 'help',
   voice: 'voice',
+  live: 'live',
   saved: 'saved',
   'personal-items': 'saved',
   pinned: 'saved',

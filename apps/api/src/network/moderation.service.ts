@@ -27,6 +27,8 @@ import { NetworkService, toPerson } from './network.service.js';
 import { PostsService } from '../posts/posts.service.js';
 import { SafetyService } from '../safety/safety.service.js';
 import { StatusService } from './status.service.js';
+import { LiveService } from '../live/live.service.js';
+import { LiveChatService } from '../live/live-chat.service.js';
 
 const SUSPENDED = { $type: 'date' } as const;
 const clip = (s: string, n = 600) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -55,6 +57,8 @@ export class ModerationService {
     private readonly statuses: StatusService,
     private readonly posts: PostsService,
     private readonly communities: CommunitiesService,
+    private readonly live: LiveService,
+    private readonly liveChat: LiveChatService,
     private readonly messages: MessagesService,
     private readonly sessions: SessionService,
     private readonly gate: NetworkGate,
@@ -74,7 +78,7 @@ export class ModerationService {
     const req = parse(ReportSchema, input);
     return this.network.once(ctx, req.clientActionId, async () => {
       await this.rateLimit.consume('network_request', `report:${ctx.userId}`);
-      const t = await this.resolveTarget(net, ctx.userId, req.targetType, req.targetId);
+      const t = await this.resolveTarget(net, ctx, req.targetType, req.targetId);
       if (t.subjectUserId === ctx.userId && req.targetType === 'user')
         throw new AppError('VALIDATION_FAILED', "You can't report yourself");
       const doc = await net.network_reports.insertOne({
@@ -123,10 +127,11 @@ export class ModerationService {
   /** The reporter must be able to see it; captures whose it is and what it said. */
   private async resolveTarget(
     net: ScopedDb,
-    reporterId: string,
+    ctx: TenantContext,
     type: NetworkReportDoc['targetType'],
     id: string,
   ): Promise<{ subjectUserId: string | null; communityId: string | null; snapshot: string }> {
+    const reporterId = ctx.userId;
     if (type === 'user') {
       const p = await net.network_profiles.findOne({ userId: id });
       if (!p || (await this.network.hiddenFor(reporterId)).has(id)) throw notFound('Person');
@@ -156,6 +161,18 @@ export class ModerationService {
       const c = await this.posts.commentVisibleTo(reporterId, id);
       if (!c) throw notFound('Comment');
       return { subjectUserId: c.authorId, communityId: null, snapshot: clip(c.text) };
+    }
+    if (type === 'live') {
+      const l = await this.live.visibleTo(ctx, id);
+      return {
+        subjectUserId: l.hostId,
+        communityId: null,
+        snapshot: clip(`[Live] ${[l.title, l.description].filter(Boolean).join(' · ')}`),
+      };
+    }
+    if (type === 'live_comment') {
+      const c = await this.liveChat.visibleTo(ctx, id);
+      return { subjectUserId: c.userId, communityId: null, snapshot: clip(c.text) };
     }
     if (type === 'community') {
       const c = await net.communities.findOne({ _id: id });
@@ -297,14 +314,21 @@ export class ModerationService {
     const removedMsgs = new Set(msgs.filter((m) => m.deletedAt).map((m) => m._id));
     const liveMsgs = new Set(msgs.map((m) => m._id));
     const liveStatuses = new Set(statuses.map((s) => s._id));
-    const [postRows, commentRows] = await Promise.all([
+    const [postRows, commentRows, liveRows, liveCommentRows] = await Promise.all([
       net.posts.find({ _id: { $in: byType('post') } }, { projection: { _id: 1 } }).toArray(),
       net.post_comments
         .find({ _id: { $in: byType('comment') } }, { projection: { _id: 1 } })
         .toArray(),
+      net.live_sessions
+        .find({ _id: { $in: byType('live') }, open: true }, { projection: { _id: 1 } })
+        .toArray(),
+      net.live_comments
+        .find({ _id: { $in: byType('live_comment') }, deletedAt: null }, { projection: { _id: 1 } })
+        .toArray(),
     ]);
     const livePosts = new Set(postRows.map((p) => p._id));
     const liveComments = new Set(commentRows.map((c) => c._id));
+    const onAir = new Set([...liveRows, ...liveCommentRows].map((l) => l._id));
     const openCount = new Map(open.map((o) => [o._id, o.n]));
     return rows.map((r) => {
       const subject = r.subjectUserId ? people.get(r.subjectUserId) : undefined;
@@ -316,6 +340,7 @@ export class ModerationService {
       if (r.targetType === 'community' && !community) targetState = 'removed';
       if (r.targetType === 'post' && !livePosts.has(r.targetId)) targetState = 'removed';
       if (r.targetType === 'comment' && !liveComments.has(r.targetId)) targetState = 'removed';
+      if (r.targetType.startsWith('live') && !onAir.has(r.targetId)) targetState = 'removed';
       if (
         targetState === 'active' &&
         (subject?.suspendedAt || (r.targetType !== 'user' && community?.suspendedAt))
@@ -394,10 +419,14 @@ export class ModerationService {
             await this.posts.removeAsModerator(r.targetId, mod.ctx.userId);
           } else if (r.targetType === 'comment' && mod.kind === 'platform') {
             await this.posts.removeCommentAsModerator(r.targetId);
+          } else if (r.targetType === 'live' && mod.kind === 'platform') {
+            await this.live.finish(net, r.targetId, 'moderator');
+          } else if (r.targetType === 'live_comment' && mod.kind === 'platform') {
+            await this.liveChat.removeAsModerator(net, r.targetId);
           } else
             throw new AppError(
               'VALIDATION_FAILED',
-              'Only messages, status updates, posts and comments can be removed. Suspend the person or community instead.',
+              'Only messages, status updates, posts, comments and live broadcasts can be removed. Suspend the person or community instead.',
             );
           break;
         case 'suspend_user':

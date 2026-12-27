@@ -10,6 +10,17 @@ Decisions: Connect side only; no home country and one neutral map; facts are fil
 Wikidata instead of UNESCO's list (not free to copy); no exchange rates without a checked live source.
 Pending: check on real phones and the installed desktop app.
 
+# Progress: VibeLive, live broadcasts on Connect (branch claude/project-thread-g76luh)
+
+Done, all phases, web and phone: live, comments, reactions, real counts, guests, spotlight, moderators,
+questions, screen sharing, polls, quizzes, battles, plans, rooms, recording with consent, replays, Explore,
+creator pages with earned badges, numbers, reports, Console. Migration 159. Docs: vibelive.md.
+Tests: api/test/live.test.ts, contracts live*.test.ts, mobile lib/liveLink.test.ts.
+Decisions: LiveKit from calls is reused; counts come from the video server, never from an app; limits
+start at 3 broadcasts x 100 viewers, 720p, 2 hours; recording is off until the Console turns it on.
+Pending: real phones, load test. Not built: handing the host role over, a delivery network, iPhone
+screen sharing.
+
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
 
 Done: own colours per section, moving hero with a headline and live changes, count-up tiles, "What

@@ -95,6 +95,9 @@ export const ROUTE_RULES: RouteRule[] = [
   Q('GET', '/v1/voice/ideas', 'voice.ideas'),
   P('PUT', '/v1/voice/ideas/:id/me', 'voice.ideas'),
   P('POST', '/v1/voice/ideas/:id/comments', 'voice.ideas'),
+  // VibeLive (docs/vibelive.md); reactions come over the socket and are checked there.
+  P('POST', '/v1/network/live', 'live.broadcast'),
+  P('POST', '/v1/network/live/:id/comments', 'live.comments'),
   P('POST', '/v1/games/solo', (req) =>
     brainGame(String(req.body?.game ?? '')) ? 'brain.arena' : 'games.hub',
   ),

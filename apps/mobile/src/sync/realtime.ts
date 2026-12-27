@@ -12,6 +12,9 @@ import {
   type OnlineAlertEvent,
   type SupportChangedEvent,
   type VoiceChangedEvent,
+  type LiveChange,
+  type LiveReaction,
+  type LiveView,
   type RoomView,
   type Stroke,
 } from '@sampledge/contracts';
@@ -171,6 +174,8 @@ type RealtimeEvents = {
   support: SupportChangedEvent;
   /** Your Voice: an idea or its settings changed. */
   voice: VoiceChangedEvent;
+  /** VibeLive (docs/vibelive.md): the broadcast open on this phone, or who is live. */
+  live: LiveChange;
   /** Games hub (docs/games-hub.md): a room you're in, sketch strokes, your games or the rules. */
   gameRoom: RoomView;
   gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
@@ -363,6 +368,15 @@ export class RealtimeClient {
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));
     socket.on('voice:changed', (e) => this.events.emit('voice', e));
+    const live = (e: LiveChange) => this.events.emit('live', e);
+    socket.on('live:feed', (e) => live({ what: 'feed', ...e }));
+    socket.on('live:status', (status) => live({ what: 'status', liveId: status.liveId, status }));
+    socket.on('live:viewers', (e) => live({ what: 'viewers', ...e }));
+    socket.on('live:comments', (e) => live({ what: 'comments', ...e }));
+    socket.on('live:comment_removed', (e) => live({ what: 'removed', ...e }));
+    socket.on('live:reactions', (e) => live({ what: 'reactions', ...e }));
+    socket.on('live:lists', (e) => live({ what: 'lists', ...e }));
+    socket.on('live:you', (you) => live({ what: 'you', liveId: you.liveId, you }));
     socket.on('session:expired', () => {
       this.stopRetry();
       this.expired = socket;
@@ -466,8 +480,19 @@ export class RealtimeClient {
     if (this.socket?.connected) this.socket.emit('typing:set', { conversationId, typing });
   }
 
+  /** VibeLive: this phone has a broadcast open. */
+  async enterLive(liveId: string): Promise<LiveView> {
+    return unwrap(await this.emitWithAck('live:enter', { liveId }));
+  }
+  leaveLive(liveId: string): void {
+    this.socket?.emit('live:leave', { liveId });
+  }
+  reactLive(liveId: string, kind: LiveReaction, n: number): void {
+    if (this.socket?.connected) this.socket.emit('live:react', { liveId, kind, n });
+  }
+
   private async emitWithAck<T>(
-    event: 'message:send' | 'receipt:ack' | 'reaction:set' | 'session:renew',
+    event: 'message:send' | 'receipt:ack' | 'reaction:set' | 'session:renew' | 'live:enter',
     payload: unknown,
   ): Promise<Ack<T>> {
     const socket = this.socket;

@@ -41,6 +41,9 @@ const TOPIC_OF: Record<NotificationCategory, NotificationTopic> = {
   shares: 'posts',
   posts: 'posts',
   stories: 'posts',
+  live: 'posts',
+  live_stage: 'posts',
+  live_events: 'posts',
   publishing: 'posts',
   work: 'work',
   loop: 'work',
@@ -134,4 +137,7 @@ export const OWN_MEETING_VERB: Partial<Record<NotificationKind, string>> = {
   voice_reply: 'have an answer in Your Voice',
   voice_status: 'have news about your submission',
   voice_idea: 'have news about an idea',
+  // VibeLive: your own plan and your own recording (docs/vibelive.md).
+  live_reminder: 'have a broadcast to start soon',
+  live_replay: 'have a new recording ready',
 };

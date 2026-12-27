@@ -1,3 +1,4 @@
+import type { LiveChange, LiveReaction, LiveView } from '@sampledge/contracts';
 import type {
   CalendyFile,
   OnlineAlertEvent,
@@ -504,6 +505,8 @@ export class ConnectEngine {
     inbox: { conversationId: string | null };
     /** Your Voice changed (here, on another device, or by a team): open screens read again. */
     support: { queryId: string | null };
+    /** VibeLive changed; null after a reconnect (docs/vibelive.md). */
+    live: LiveChange | null;
     /**
      * Call history changed (a call you're in, or Calls opened, removed or cleared on any of
      * your devices). `missedUnseen` is the badge.
@@ -768,6 +771,11 @@ export class ConnectEngine {
         ),
         this.realtime.events.on('support', (e) => this.refreshSupport(e.queryId)),
         this.realtime.events.on('voice', () => this.refreshSupport()),
+        this.realtime.events.on('live', (e) => this.events.emit('live', e)),
+        this.realtime.events.on(
+          'state',
+          (s) => s === 'connected' && this.events.emit('live', null),
+        ),
         this.realtime.events.on('callRecord', (e) => this.events.emit('callRecord', e)),
         this.realtime.events.on(
           'state',
@@ -3377,6 +3385,29 @@ export class ConnectEngine {
   /** Tells open Your Voice screens to read again (a live change, a send or a reconnect). */
   refreshSupport(queryId: string | null = null): void {
     this.events.emit('support', { queryId });
+  }
+
+  // ------------------------------------------------------------ VibeLive (docs/vibelive.md)
+
+  /** Nothing here is queued: a broadcast is now or not at all. */
+  live<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path = '', body?: unknown) {
+    return this.api.live<T>(method, path, body);
+  }
+  livePicture(path: string) {
+    return this.api.livePicture(path);
+  }
+  liveCover(liveId: string, uri: string) {
+    return this.api.liveCover(liveId, uri);
+  }
+  /** Follow a broadcast's comments, counts and reactions; null without a live connection. */
+  async enterLive(liveId: string): Promise<LiveView | null> {
+    return this.realtime ? this.realtime.enterLive(liveId) : null;
+  }
+  leaveLive(liveId: string): void {
+    this.realtime?.leaveLive(liveId);
+  }
+  reactLive(liveId: string, kind: LiveReaction, n: number): void {
+    this.realtime?.reactLive(liveId, kind, n);
   }
 
   // ------------------------------------------------------------ Contacts (docs/contacts.md)

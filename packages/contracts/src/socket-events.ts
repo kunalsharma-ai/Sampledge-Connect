@@ -86,6 +86,14 @@ export interface ClientToServerEvents {
   'knowledge:close': (req: { itemId: string }) => void;
   /** Where the caret is, for the others who have the note open; null when it left. */
   'knowledge:cursor': (req: { itemId: string; anchor: number | null; head: number | null }) => void;
+  /** VibeLive: comments, reactions and numbers of this broadcast, until `live:leave`. */
+  'live:enter': (
+    req: { liveId: string },
+    ack: (res: Ack<import('./live.js').LiveView>) => void,
+  ) => void;
+  'live:leave': (req: { liveId: string }) => void;
+  /** Taps are added up on the device and sent at most once a second. */
+  'live:react': (req: { liveId: string; kind: string; n: number }) => void;
 }
 
 export interface ServerToClientEvents {
@@ -202,6 +210,16 @@ export interface ServerToClientEvents {
   'support:changed': (e: SupportChangedEvent) => void;
   /** Your Voice: public ideas or the settings changed; refetch what is open. */
   'voice:changed': (e: import('./voice.js').VoiceChangedEvent) => void;
+  // VibeLive (docs/vibelive.md). `live:feed`: somebody you know went live or stopped; refetch the
+  // list. `live:you`: something the host did about you. The rest go to everyone watching.
+  'live:feed': (e: { liveId: string }) => void;
+  'live:status': (e: import('./live.js').LiveStatus) => void;
+  'live:viewers': (e: import('./live.js').LiveViewersEvent) => void;
+  'live:comments': (e: import('./live.js').LiveCommentsEvent) => void;
+  'live:comment_removed': (e: import('./live.js').LiveCommentRemovedEvent) => void;
+  'live:reactions': (e: import('./live.js').LiveReactionsEvent) => void;
+  'live:you': (e: import('./live.js').LiveYouEvent) => void;
+  'live:lists': (e: { liveId: string; list: 'questions' | 'guests' }) => void;
   /** Console Admins (Console Admin area): refetch that area. `me`: your own role changed. */
   'platform:changed': (e: PlatformChangedEvent) => void;
   /** Maintenance or announcements changed (docs/maintenance.md); refetched on reconnect too. */

@@ -122,6 +122,16 @@ const POLICIES = {
   /** Your Voice: submissions and replies, and votes, comments and reports, per person. */
   voice_submit: { points: 30, duration: 3600 },
   voice_engage: { points: 120, duration: 600 },
+  /** VibeLive: new broadcasts, opening one, and comments, per person. */
+  live_start: { points: 20, duration: 3600 },
+  live_join: { points: 60, duration: 60 },
+  live_comment: { points: 20, duration: 20 },
+  live_question: { points: 5, duration: 60 },
+  live_vote: { points: 40, duration: 60 },
+  /** Asking to come on screen, and inviting. */
+  live_ask: { points: 15, duration: 60 },
+  /** Plans, rooms and messages in rooms. */
+  live_plan: { points: 30, duration: 600 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 

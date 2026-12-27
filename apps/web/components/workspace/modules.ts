@@ -67,6 +67,7 @@ import {
   Earth,
   LibraryBig,
   Vault,
+  Radio,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -105,6 +106,7 @@ export type ModuleId =
   | 'communities'
   | 'games'
   | 'streaks'
+  | 'live'
   | 'avatar'
   | 'publishing'
   | 'celebrations'
@@ -561,6 +563,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Each account has its own Vault (docs/vault.md).
   { id: 'vault', label: 'Vault', icon: Vault, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
+  // VibeLive (docs/vibelive.md; Kunal 2026-12-27: on the Connect side only).
+  { id: 'live', label: 'VibeLive', icon: Radio, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
@@ -609,7 +613,7 @@ export function tabsOf(
  * Communities, which open with your SampConnect Network identity. The same list shows whichever
  * account is on screen; `ACCOUNT_OF` says which account renders an entry.
  */
-const NETWORK_ENTRIES: ModuleId[] = ['people', 'communities'];
+const NETWORK_ENTRIES: ModuleId[] = ['people', 'live', 'communities'];
 export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDef[] {
   const out: ModuleDef[] = [];
   for (const m of org) {
@@ -630,7 +634,8 @@ export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDe
  * only; the network account was refused with a 403).
  */
 export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
-  if (id === 'people' || id === 'communities' || id === 'network-home') return 'network';
+  if (id === 'people' || id === 'communities' || id === 'live' || id === 'network-home')
+    return 'network';
   if (
     [
       'messages',
@@ -699,6 +704,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'network-home',
   'my-calendy',
   'feed',
+  // VibeLive (docs/vibelive.md).
+  'live',
   // Streaks, XP and rewards (docs/streaks.md).
   'streaks',
   // Avatar Studio (docs/avatar-studio.md).

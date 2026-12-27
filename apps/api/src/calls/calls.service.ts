@@ -103,6 +103,9 @@ function shownState(c: CallDoc, p: CallParticipantDoc, now: number): CallPartici
 }
 
 /** LiveKit Egress (the server recorder) joins rooms with its egress id as identity. */
+/** Rooms of VibeLive broadcasts: `sc_<tenantId>_live-<id>` (docs/vibelive.md). */
+const LIVE_ROOM = /^sc_[^_]+_live-/;
+
 /** A LiveKit webhook's track is a shared screen's picture (its sound is a separate track). */
 export function isScreenShareTrack(track?: { source?: string | number } | null): boolean {
   // JSON webhooks name the source; binary-decoded ones give its number (SCREEN_SHARE = 3).
@@ -1259,13 +1262,35 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     const event = await lk.verifyWebhook(rawBody, authorization);
     if (!event) throw new AppError('UNAUTHENTICATED', 'Invalid webhook signature');
     void this.redis.set('calls:livekit:last-webhook', String(Date.now())).catch(() => undefined);
+    // The recorder's events name the room too (LiveKit 1.13); they go the recorder's way.
+    if (LIVE_ROOM.test(event.room?.name ?? '') && !event.event?.startsWith('egress_')) {
+      for (const fn of this.liveRoomListeners) await fn(event);
+      return;
+    }
     await this.applySfuEvent(event);
+  }
+
+  private readonly liveRoomListeners = new Set<(e: LiveKitWebhookEvent) => Promise<void>>();
+  /** VibeLive's rooms run on the same media server; its service gets their verified events. */
+  onLiveRoomEvent(fn: (e: LiveKitWebhookEvent) => Promise<void>): () => void {
+    this.liveRoomListeners.add(fn);
+    return () => this.liveRoomListeners.delete(fn);
+  }
+
+  private readonly liveEgressListeners = new Set<(e: EgressInfo) => Promise<void>>();
+  /** The recorder's news, for VibeLive's recordings. */
+  onLiveEgress(fn: (e: EgressInfo) => Promise<void>): () => void {
+    this.liveEgressListeners.add(fn);
+    return () => this.liveEgressListeners.delete(fn);
   }
 
   async applySfuEvent(event: LiveKitWebhookEvent): Promise<void> {
     if (event.event?.startsWith('egress_')) {
       const info = normalizeEgress(event.egressInfo ?? event.egress_info);
-      if (info) await this.applyEgress(info);
+      if (info) {
+        await this.applyEgress(info);
+        for (const fn of this.liveEgressListeners) await fn(info);
+      }
       return;
     }
     const room = event.room?.name;

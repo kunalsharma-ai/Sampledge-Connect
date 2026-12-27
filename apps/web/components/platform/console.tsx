@@ -80,6 +80,7 @@ import {
   SafetySettingsTab,
 } from './safety';
 import { FeatureHelp } from '../feature-help';
+import { PlatformLiveTab } from './live-tab';
 import { PlatformVoiceTab } from '../voice/voice-desk';
 import { ConsoleAccountTab } from './account-tab';
 
@@ -118,6 +119,7 @@ type Tab =
   | 'content'
   | 'learning'
   | 'seasons'
+  | 'live'
   | 'calendar'
   | 'email'
   | 'integrations'
@@ -176,6 +178,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'safety-settings', label: 'Enforcement settings', needs: 'safety.review' },
   { id: 'safety-audit', label: 'Safety audit log', needs: 'safety.review' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
+  { id: 'live', label: 'VibeLive', needs: 'content.manage' },
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
   { id: 'calendar', label: 'Global calendar', needs: 'content.manage' },
   { id: 'email', label: 'Email (SMTP)', needs: 'integrations.manage' },
@@ -273,6 +276,7 @@ const GROUPS: {
       'learning',
       'games',
       'engagement',
+      'live',
     ],
   },
   {
@@ -644,6 +648,8 @@ export function PlatformConsole({
               <PlatformModeration online={online} />
             ) : current === 'content' ? (
               <ContentPolicyTab me={me} online={online} />
+            ) : current === 'live' ? (
+              <PlatformLiveTab online={online} />
             ) : current === 'seasons' ? (
               <SeasonsTab online={online} />
             ) : current === 'learning' ? (

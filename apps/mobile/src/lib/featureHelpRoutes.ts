@@ -19,6 +19,7 @@ export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   tasks: 'tasks',
   assistant: 'ai',
   'voice/index': 'your-voice',
+  'live/index': 'vibelive',
   'inbox/dashboard': 'inbox-dashboard',
   'inbox/settings': 'client-inbox',
   'inbox/channels/index': 'inbox-channels',

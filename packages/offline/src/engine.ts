@@ -29,6 +29,7 @@ import {
   publicLoop,
   type LoopDraft,
   type LoopView,
+  type LiveReaction,
 } from '@sampledge/contracts';
 import type { NetworkChangedEvent } from '@sampledge/contracts';
 import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
@@ -269,6 +270,16 @@ export class SyncEngine {
   }
   noteCursor(itemId: string, anchor: number | null, head: number | null) {
     this.transport.noteCursor?.(itemId, anchor, head);
+  }
+
+  enterLive(liveId: string) {
+    return this.transport.enterLive?.(liveId) ?? Promise.resolve(null);
+  }
+  leaveLive(liveId: string) {
+    this.transport.leaveLive?.(liveId);
+  }
+  reactLive(liveId: string, kind: LiveReaction, n: number) {
+    this.transport.reactLive?.(liveId, kind, n);
   }
 
   onChange(fn: (e: ChangeEvent) => void): () => void {

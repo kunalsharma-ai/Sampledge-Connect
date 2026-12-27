@@ -13,6 +13,7 @@ import {
   AvatarStudio,
   CelebrationsScreen,
   CommunitiesScreen,
+  LiveScreen,
   ComplianceScreen,
   BillingScreen,
   BrandingScreen,
@@ -251,6 +252,7 @@ import {
 } from '@/lib/workspace-access';
 import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
+import { OnAirPill } from '../live/on-air-pill';
 import { VoiceShortcut } from '../voice/voice-shortcut';
 import type { VoiceFocus } from '../voice/voice-screen';
 import { openVoiceShortcut } from '@/lib/voice';
@@ -688,6 +690,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     searchHandoff = null;
   }, [module]);
   const [scheduleIn, setScheduleIn] = React.useState<string | null>(null);
+  const [liveId, setLiveId] = React.useState<string | null>(null);
+  const liveOpened = React.useCallback(() => setLiveId(null), []);
   const [voiceFocus, setVoiceFocus] = React.useState<VoiceFocus>({ view: 'home' });
   const [noteFocus, setNoteFocus] = React.useState<string | null>(null);
   const clearNoteFocus = React.useCallback(() => setNoteFocus(null), []);
@@ -1267,6 +1271,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
     // A help question was answered (or a new one for admins).
     if (t.type === 'support') return openVoice({ view: 'mine', id: str('queryId') });
+    // VibeLive is on the Connect side only (docs/vibelive.md).
+    if (str('liveId')) {
+      if (!network) return openTarget({ space: 'network', type: 'network', liveId: str('liveId') });
+      setLiveId(str('liveId'));
+      return setModule('live');
+    }
     const voiceId = str('voiceId');
     if (voiceId)
       return openVoice({
@@ -2426,6 +2436,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       }),
                                   }
                             }
+                          />
+                        ) : module === 'live' && network ? (
+                          <LiveScreen
+                            active={view.visible}
+                            openId={liveId}
+                            onOpened={liveOpened}
+                            onMessage={(id) => void messagePerson(id)}
+                            onNotifications={() => setModule('settings-notifications')}
                           />
                         ) : module === 'communities' && network ? (
                           <CommunitiesScreen onOpenConversation={openConversation} />
@@ -3833,6 +3851,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     isAdmin={isAdmin}
                     startSide={side}
                     onClose={() => setArranging(false)}
+                  />
+                ) : null}
+                {view.visible ? (
+                  <OnAirPill
+                    here={network && module === 'live'}
+                    onOpen={() => selectModule('live')}
                   />
                 ) : null}
                 <MobileNav

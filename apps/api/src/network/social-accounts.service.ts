@@ -7,6 +7,7 @@ import { CommunitiesService } from './communities.service.js';
 import { NetworkGate } from './network-gate.js';
 import { NetworkService } from './network.service.js';
 import { StatusService } from './status.service.js';
+import { LiveService } from '../live/live.service.js';
 import { VoiceIdeasService } from '../voice/voice-ideas.service.js';
 
 type Table = keyof ScopedDb;
@@ -105,6 +106,21 @@ const THEIRS: [field: string, tables: Table[]][] = [
     ],
   ],
   ['authorId', ['birthday_wishes']],
+  [
+    'userId',
+    [
+      'live_viewers',
+      'live_comments',
+      'live_suspensions',
+      'live_questions',
+      'live_votes',
+      'live_event_people',
+      'live_room_people',
+      'live_room_posts',
+      'live_replay_views',
+      'live_creators',
+    ],
+  ],
   ['requesterId', ['support_queries']],
   ['toUserId', ['game_cheers', 'network_requests']],
   ['fromUserId', ['network_requests']],
@@ -168,6 +184,7 @@ export class SocialAccounts {
     private readonly communities: CommunitiesService,
     private readonly attachments: AttachmentsService,
     private readonly voice: VoiceIdeasService,
+    private readonly live: LiveService,
   ) {}
 
   isNetwork(tenantId: string) {
@@ -254,6 +271,7 @@ export class SocialAccounts {
       .toArray())
       await this.attachments.erase(tenantId, a, id);
     await this.voice.forget(tenantId, id);
+    await this.live.forget(id);
     for (const [field, tables] of THEIRS)
       for (const t of tables)
         await (net[t] as { deleteMany(f: object): Promise<unknown> }).deleteMany({ [field]: id });

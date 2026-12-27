@@ -24,6 +24,7 @@ import type {
   NetworkProfile,
   PersonWithRelationship,
   Relationship,
+  ReportTarget,
 } from '@sampledge/contracts';
 import {
   Badge,
@@ -481,7 +482,7 @@ export function ReportDialog({
   blockName,
   onSent,
 }: {
-  targetType: 'user' | 'status' | 'community' | 'message' | 'post' | 'comment';
+  targetType: ReportTarget;
   targetId: string;
   name: string;
   open: boolean;
