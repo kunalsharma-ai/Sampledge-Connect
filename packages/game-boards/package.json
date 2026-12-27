@@ -27,6 +27,14 @@
       "types": "./dist/chess-pieces.d.ts",
       "default": "./dist/chess-pieces.js"
     },
+    "./flat-3d": {
+      "types": "./dist/flat-3d.d.ts",
+      "default": "./dist/flat-3d.js"
+    },
+    "./runs": {
+      "types": "./dist/runs.d.ts",
+      "default": "./dist/runs.js"
+    },
     "./look": {
       "types": "./dist/look.d.ts",
       "default": "./dist/look.js"

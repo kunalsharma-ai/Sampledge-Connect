@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 // Only the boards' part of contracts is needed; skipping the barrel keeps the bundle small.
 const contracts = fileURLToPath(import.meta.resolve('@sampledge/contracts')).replace(
   /index\.js$/,
-  'games-canvas.js',
+  'games-boards.js',
 );
 
 async function build(input, file, name) {

@@ -3,13 +3,18 @@ import * as React from 'react';
 import { ArrowRight, Check, Flame, Heart, Lightbulb, Timer, X } from 'lucide-react';
 import {
   GEO_BY_CODE,
+  GEO_LANDMARK_ART,
   GEO_LEVELS,
   geoFlagEmoji,
   type GeoQuestion,
   type GeoState,
+  type GeoTwist,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
-import { WorldMap } from './world-map';
+import { LookSwitch, useGameLook } from '../../games/look-picker';
+import { ExhibitBox, type Exhibit } from '../exhibit-box';
+import { useFlagSvgs, useGeoOutlines, useGeoWorld } from './geo-assets';
+import { WorldMap, ZoomButtons } from './world-map';
 import { Flag, LandmarkArt, Outline } from './geo-visuals';
 import './geo.css';
 
@@ -83,6 +88,7 @@ export function GeoBoard({
       <div className="geo-backdrop" aria-hidden />
       <div className="relative flex flex-col gap-4 p-3 sm:p-5">
         <TopBar s={s} left={left} frac={frac} />
+        <LookSwitch className="-my-1 self-end" />
         <Stage q={q} s={s} act={act} reviewing={!!reviewing} />
         <div className="text-center">
           <div className="text-meta font-semibold uppercase tracking-wider text-white/70">
@@ -201,34 +207,58 @@ function Stage({
   reviewing: boolean;
 }) {
   const show = q.show;
+  const look = useGameLook();
+  // Questions in words: the world turns, and flies to the country once you have answered.
+  const spin =
+    look.view === '3d' && GEO_BY_CODE[q.subject] && !s.game.startsWith('brain-flag') ? (
+      <Globe
+        id={String(s.i)}
+        right={reviewing ? [q.subject] : undefined}
+        flat={null}
+        className="mx-auto max-w-xl"
+      />
+    ) : null;
+  const answers = Array.isArray(q.answer)
+    ? (q.answer as string[])
+    : typeof q.answer === 'string'
+      ? [q.answer]
+      : [];
   if (q.input === 'map' || q.input === 'multi' || show.map) {
-    const answerCodes = Array.isArray(q.answer)
-      ? (q.answer as string[])
-      : typeof q.answer === 'string'
-        ? [q.answer]
-        : [];
     const wrongPick = reviewing && q.input === 'map' && !s.last!.ok ? codeOf(s.last!.given) : null;
+    const onPick = reviewing
+      ? undefined
+      : q.input === 'map'
+        ? (code: string) => act({ map: code })
+        : q.input === 'multi'
+          ? (code: string) => code !== q.subject && act({ toggle: code })
+          : undefined;
+    const reveal =
+      reviewing && (q.input === 'map' || q.input === 'multi')
+        ? { right: answers, wrong: wrongPick }
+        : undefined;
+    const selected = q.input === 'multi' && !reviewing ? s.picks : [];
     return (
-      <WorldMap
-        key={`${s.i}-${reviewing}`}
+      <Globe
+        id={String(s.i)}
         highlight={show.map?.highlight}
         pin={show.map?.pin}
         focus={show.map?.focus ?? null}
         noBorders={show.twist?.noBorders}
-        selected={q.input === 'multi' && !reviewing ? s.picks : []}
-        reveal={
-          reviewing && (q.input === 'map' || q.input === 'multi')
-            ? { right: answerCodes, wrong: wrongPick }
-            : undefined
-        }
-        onPick={
-          reviewing
-            ? undefined
-            : q.input === 'map'
-              ? (code) => act({ map: code })
-              : q.input === 'multi'
-                ? (code) => code !== q.subject && act({ toggle: code })
-                : undefined
+        selected={selected}
+        right={reveal?.right}
+        wrong={reveal?.wrong}
+        onPick={onPick}
+        flat={
+          <WorldMap
+            key={`${s.i}-${reviewing}`}
+            highlight={show.map?.highlight}
+            pin={show.map?.pin}
+            focus={show.map?.focus ?? null}
+            noBorders={show.twist?.noBorders}
+            selected={selected}
+            reveal={reveal}
+            onPick={onPick}
+          />
         }
       />
     );
@@ -236,51 +266,240 @@ function Stage({
   if (show.clues) {
     const shown = reviewing ? show.clues : show.clues.slice(0, s.clues);
     return (
-      <div className="mx-auto grid w-full max-w-3xl gap-2 sm:grid-cols-2" data-testid="geo-clues">
-        {shown.map((c, i) => (
-          <div
-            key={i}
-            className="geo-pop flex items-center gap-3 rounded-2xl bg-white/12 p-3 text-white ring-1 ring-white/15"
-            style={{ animationDelay: `${i * 40}ms` }}
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/20 text-label font-bold">
-              {i + 1}
-            </span>
-            {c === '#outline' ? (
-              <Outline code={q.subject} className="h-24 w-24" />
-            ) : c === '#flag' ? (
-              <Flag code={q.subject} className="w-24" />
-            ) : (
-              <span className="text-body">{c}</span>
-            )}
-          </div>
-        ))}
-        {!reviewing && s.clues < show.clues.length ? (
-          <button
-            type="button"
-            onClick={() => act({ clue: true })}
-            className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/30 p-3 text-body font-semibold text-white/85 transition hover:border-white/60 hover:bg-white/5"
-            data-testid="geo-more-clue"
-          >
-            <Lightbulb className="h-5 w-5 text-amber-300" /> Another clue{' '}
-            <span className="text-label text-white/60">(−12 points)</span>
-          </button>
-        ) : null}
-      </div>
+      <>
+        {spin}
+        <div className="mx-auto grid w-full max-w-3xl gap-2 sm:grid-cols-2" data-testid="geo-clues">
+          {shown.map((c, i) => (
+            <div
+              key={i}
+              className="geo-pop flex items-center gap-3 rounded-2xl bg-white/12 p-3 text-white ring-1 ring-white/15"
+              style={{ animationDelay: `${i * 40}ms` }}
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/20 text-label font-bold">
+                {i + 1}
+              </span>
+              {c === '#outline' ? (
+                <Outline code={q.subject} className="h-24 w-24" />
+              ) : c === '#flag' ? (
+                <Flag code={q.subject} className="w-24" />
+              ) : (
+                <span className="text-body">{c}</span>
+              )}
+            </div>
+          ))}
+          {!reviewing && s.clues < show.clues.length ? (
+            <button
+              type="button"
+              onClick={() => act({ clue: true })}
+              className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/30 p-3 text-body font-semibold text-white/85 transition hover:border-white/60 hover:bg-white/5"
+              data-testid="geo-more-clue"
+            >
+              <Lightbulb className="h-5 w-5 text-amber-300" /> Another clue{' '}
+              <span className="text-label text-white/60">(−12 points)</span>
+            </button>
+          ) : null}
+        </div>
+      </>
     );
   }
   if (show.flag)
-    return <Flag code={show.flag} twist={show.twist} className="geo-pop mx-auto w-64 sm:w-80" />;
-  if (show.outline)
     return (
-      <Outline
-        code={show.outline}
+      <FlagStage
+        code={show.flag}
         twist={show.twist}
-        className="geo-pop mx-auto h-56 w-56 sm:h-64 sm:w-64"
+        flat={<Flag code={show.flag} twist={show.twist} className="geo-pop mx-auto w-64 sm:w-80" />}
       />
     );
-  if (show.landmark) return <LandmarkArt id={show.landmark} className="geo-pop mx-auto max-w-md" />;
-  return null;
+  if (show.outline)
+    return (
+      <OutlineStage
+        code={show.outline}
+        rotate={show.twist?.rotate}
+        flat={
+          <Outline
+            code={show.outline}
+            twist={show.twist}
+            className="geo-pop mx-auto h-56 w-56 sm:h-64 sm:w-64"
+          />
+        }
+      />
+    );
+  if (show.landmark)
+    return (
+      <LandmarkStage
+        id={show.landmark}
+        flat={<LandmarkArt id={show.landmark} className="geo-pop mx-auto max-w-md" />}
+      />
+    );
+  return q.input === 'choice' || q.input === 'text' ? spin : null;
+}
+
+const STAGE = 'mx-auto max-w-2xl';
+
+/** The globe you turn and tap, or the flat map. */
+function Globe({
+  flat,
+  onPick,
+  id,
+  highlight,
+  pin,
+  focus,
+  noBorders,
+  selected,
+  right,
+  wrong,
+  className,
+}: {
+  flat: React.ReactNode;
+  onPick?: (code: string) => void;
+  id: string;
+  highlight?: string;
+  pin?: [number, number];
+  focus?: string | null;
+  noBorders?: boolean;
+  selected?: readonly string[];
+  right?: readonly string[];
+  wrong?: string | null;
+  className?: string;
+}) {
+  const { data: map, error } = useGeoWorld();
+  const pickable = !!onPick;
+  const show = React.useMemo<Exhibit | null | undefined>(
+    () =>
+      map
+        ? {
+            kind: 'globe',
+            id,
+            map,
+            highlight,
+            pin,
+            focus,
+            noBorders,
+            pickable,
+            selected,
+            right,
+            wrong,
+          }
+        : error
+          ? null
+          : undefined,
+    [map, error, id, highlight, pin, focus, noBorders, pickable, selected, right, wrong],
+  );
+  return (
+    <ExhibitBox
+      show={show}
+      flat={flat}
+      label="Globe"
+      ratio={0.66}
+      maxHeight={460}
+      onPick={onPick}
+      className={className ?? 'mx-auto max-w-3xl'}
+      tools={(view) => (
+        <ZoomButtons zoom={(k) => view()?.zoom(k)} home={() => view()?.home()} what="globe" />
+      )}
+    />
+  );
+}
+function FlagStage({
+  code,
+  twist,
+  flat,
+}: {
+  code: string;
+  twist?: GeoTwist;
+  flat: React.ReactNode;
+}) {
+  const svgs = useFlagSvgs(React.useMemo(() => [code], [code]));
+  const { crop, gray } = twist ?? {};
+  const show = React.useMemo<Exhibit | null | undefined>(
+    () => svgs && { kind: 'flag', svg: svgs[0]!, crop, gray },
+    [svgs, crop, gray],
+  );
+  return <ExhibitBox show={show} flat={flat} label="Flag" maxHeight={340} className={STAGE} />;
+}
+function OutlineStage({
+  code,
+  rotate,
+  flat,
+}: {
+  code: string;
+  rotate?: number;
+  flat: React.ReactNode;
+}) {
+  const { data, error } = useGeoOutlines();
+  const d = data?.[code];
+  const show = React.useMemo<Exhibit | null | undefined>(
+    () => (d ? { kind: 'outline', d, rotate } : data || error ? null : undefined),
+    [d, data, error, rotate],
+  );
+  return (
+    <ExhibitBox show={show} flat={flat} label="Country outline" maxHeight={340} className={STAGE} />
+  );
+}
+function LandmarkStage({ id, flat }: { id: string; flat: React.ReactNode }) {
+  const show = React.useMemo<Exhibit | null>(
+    () => (GEO_LANDMARK_ART[id] ? { kind: 'picture', svg: GEO_LANDMARK_ART[id] } : null),
+    [id],
+  );
+  return <ExhibitBox show={show} flat={flat} label="Landmark" maxHeight={360} className={STAGE} />;
+}
+/** Flags to tap, standing in a row. Buttons for them stay on the page for keys and readers. */
+function FlagRow({
+  items,
+  onPick,
+  buttons,
+}: {
+  items: { code: string; open: boolean; state?: 'on' | 'good' | 'bad' | 'gone' }[];
+  onPick: (code: string) => void;
+  /** The flat flags. */
+  buttons: React.ReactNode;
+}) {
+  const look = useGameLook();
+  const [spot, setSpot] = React.useState<number | null>(null);
+  const key = JSON.stringify(items);
+  const codes = React.useMemo(() => (JSON.parse(key) as typeof items).map((i) => i.code), [key]);
+  const svgs = useFlagSvgs(codes);
+  const show = React.useMemo<Exhibit | null | undefined>(
+    () =>
+      svgs && {
+        kind: 'flags',
+        items: (JSON.parse(key) as typeof items).map((x, i) => ({
+          id: x.code,
+          svg: svgs[i]!,
+          open: x.open,
+          state: x.state ?? (i === spot ? 'on' : undefined),
+        })),
+      },
+    [svgs, key, spot],
+  );
+  const box = React.useRef<HTMLDivElement>(null);
+  return (
+    <div className="w-full">
+      <ExhibitBox
+        show={show}
+        flat={buttons}
+        label="Flags to choose from"
+        ratio={0.6}
+        maxHeight={380}
+        onPick={onPick}
+        className="mx-auto max-w-3xl"
+      />
+      {look.view === '3d' && show !== null ? (
+        <div
+          ref={box}
+          className="sr-only"
+          onFocus={(e) => {
+            if (!e.target.matches(':focus-visible')) return;
+            const all = [...box.current!.querySelectorAll('button')];
+            setSpot(all.indexOf(e.target as unknown as HTMLButtonElement));
+          }}
+          onBlur={() => setSpot(null)}
+        >
+          {buttons}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 const codeOf = (name: string) =>
@@ -301,7 +520,7 @@ function Answer({
   React.useEffect(() => setText(''), [s.i]);
   if (q.input === 'choice') {
     const flags = q.options!.some((o) => o.flag);
-    return (
+    const list = (
       <div
         className={cn(
           'mx-auto grid w-full max-w-3xl gap-2',
@@ -333,6 +552,14 @@ function Answer({
           </button>
         ))}
       </div>
+    );
+    if (!flags) return list;
+    return (
+      <FlagRow
+        items={q.options!.map((o) => ({ code: o.flag!, open: !disabled }))}
+        onPick={(c) => act({ pick: q.options!.findIndex((o) => o.flag === c) })}
+        buttons={list}
+      />
     );
   }
   if (q.input === 'text') {
@@ -431,27 +658,36 @@ function Pairs({
   };
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-4 sm:grid-cols-2" data-testid="geo-pairs">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {codes.map((c) => {
+      <FlagRow
+        items={codes.map((c) => {
           const done = s.matched.includes(c);
-          return (
-            <button
-              key={c}
-              type="button"
-              disabled={done}
-              onClick={() => setFlag(c)}
-              className={cn(
-                'rounded-xl bg-white/90 p-1.5 shadow transition',
-                flag === c && 'ring-4 ring-amber-300',
-                done && 'opacity-30',
-              )}
-              aria-label="Flag"
-            >
-              <Flag code={c} />
-            </button>
-          );
+          return { code: c, open: !done, state: done ? 'gone' : flag === c ? 'on' : undefined };
         })}
-      </div>
+        onPick={setFlag}
+        buttons={
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {codes.map((c) => {
+              const done = s.matched.includes(c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  disabled={done}
+                  onClick={() => setFlag(c)}
+                  className={cn(
+                    'rounded-xl bg-white/90 p-1.5 shadow transition',
+                    flag === c && 'ring-4 ring-amber-300',
+                    done && 'opacity-30',
+                  )}
+                  aria-label="Flag"
+                >
+                  <Flag code={c} />
+                </button>
+              );
+            })}
+          </div>
+        }
+      />
       <div className="grid grid-cols-2 gap-2 content-start">
         {names.map((c) => {
           const done = s.matched.includes(c);

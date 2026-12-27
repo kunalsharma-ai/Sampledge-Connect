@@ -52,6 +52,12 @@ const LEFT_RIGHT: Painter<never>['pad'] = [
   ['◀', 'Left', KEY.left, 'left'],
   ['▶', 'Right', KEY.right, 'left'],
 ];
+/** Words for what happened, above the middle of the 3D picture. */
+const say =
+  (words: Record<string, string>): Painter<never>['say'] =>
+  (e, sp) => {
+    if (words[e.k]) sp.label(W / 2, H * 0.3, words[e.k]!);
+  };
 const GOLD = ['#fde047', '#facc15', '#fff7c2'];
 const RED = ['#fb7185', '#e11d48', '#fecdd3'];
 
@@ -170,6 +176,8 @@ export const coinQuestPainter = (): Painter<CoinQuestState> => {
   let stage = -1;
   return {
     label: 'Coin Quest',
+    scene: 'world',
+    say: say({ gem: '+50', box: '+60', stomp: 'Boing!', flag: 'Restart point!' }),
     keys: ARROWS,
     pad: [...LEFT_RIGHT, ['⤒ Jump', 'Jump', KEY.up, 'right', true]],
     fx(e, sp) {
@@ -187,10 +195,6 @@ export const coinQuestPainter = (): Painter<CoinQuestState> => {
       const same = p.stage === s.stage && Math.abs(p.x - s.x) < 2000;
       const hx = ((same ? lerp(p.x, s.x, k) : s.x) / TILE) * Q;
       const hy = ((same ? lerp(p.y, s.y, k) : s.y) / TILE) * Q;
-      if (stage !== s.stage) {
-        stage = s.stage;
-        banner = 2200;
-      }
       const old = cam;
       cam = camera(hx, CQ.w * Q);
       const L = LOOKS[s.stage]!;
@@ -316,6 +320,12 @@ export const coinQuestPainter = (): Painter<CoinQuestState> => {
         pip(c, hx + (CQ.pw / TILE) * Q * 0.5, hy + (CQ.ph / TILE) * Q, s.face, (hx / Q) * 4.2, !s.ground, Math.floor(time / 150) % 22 === 0); // prettier-ignore
       c.restore();
       sparks.draw(c, dt, old - cam);
+    },
+    hud({ c, s, dt }) {
+      if (stage !== s.stage) {
+        stage = s.stage;
+        banner = 2200;
+      }
       hud(c, `🪙 ${s.coins}   ${s.pts}`, `⏱ ${cqTimeLeft(s)}`, s.lives);
       if ((banner -= dt) > 0) {
         c.globalAlpha = Math.min(1, banner / 500);
@@ -336,6 +346,8 @@ export const skyGliderPainter = (): Painter<SkyGliderState> => {
   const trail: { x: number; y: number }[] = [];
   return {
     label: 'Sky Glider',
+    scene: 'world',
+    say: say({ gem: 'Big star!', hurt: 'Bump!' }),
     keys: { ArrowUp: KEY.up, w: KEY.up, ' ': KEY.up },
     pad: [['⤒ Hold to climb', 'Climb', KEY.up, 'right', true]],
     touch: () => KEY.up,
@@ -437,6 +449,10 @@ export const skyGliderPainter = (): Painter<SkyGliderState> => {
         c.restore();
       }
       sparks.draw(c, dt, X(0, x) - X(0, old));
+    },
+    hud({ c, s }) {
+      const course = sgCourse(s.seed, s.difficulty);
+      const day = Math.min(1, s.x / course.goal);
       rr(c, 150, H - 20, 500, 8, 4, 'rgba(15,23,42,.35)');
       rr(c, 150, H - 20, 500 * day, 8, 4, '#fde047');
       text(c, '🪂', 150 + 500 * day, H - 18, 18);
@@ -641,6 +657,8 @@ export const treasureDivePainter = (): Painter<TreasureDiveState> => {
   let cam = 0;
   return {
     label: 'Treasure Dive',
+    scene: 'world',
+    say: say({ gem: 'Treasure!', air: 'Air!' }),
     keys: ARROWS,
     pad: [...LEFT_RIGHT, ['▲', 'Up', KEY.up, 'right'], ['▼', 'Down', KEY.down, 'right']],
     fx(e, sp) {
@@ -818,6 +836,9 @@ export const treasureDivePainter = (): Painter<TreasureDiveState> => {
       c.restore();
       sparks.draw(c, dt);
       void old;
+    },
+    hud({ c, s, time }) {
+      const course = tdCourse(s.seed, s.difficulty);
       const air = Math.max(0, s.air / course.airTicks);
       rr(c, W - 34, 60, 18, 200, 9, 'rgba(15,23,42,.6)');
       rr(c, W - 31, 63 + 194 * (1 - air), 12, 194 * air, 6, air < 0.25 ? (Math.floor(time / 200) % 2 ? '#fb7185' : '#e11d48') : '#38bdf8'); // prettier-ignore
@@ -828,7 +849,7 @@ export const treasureDivePainter = (): Painter<TreasureDiveState> => {
       } else {
         // Points towards the nearest treasure that isn't on screen.
         const next = course.chests.filter((_, i) => !s.got.includes(i)).sort((a, b) => Math.abs(a.y - s.y) - Math.abs(b.y - s.y))[0]; // prettier-ignore
-        const ny = next ? P(next.y) - cam : 0;
+        const ny = next ? P(next.y) - Math.max(0, Math.min(TD.h * T - H, P(s.y) - H * 0.45)) : 0;
         if (next && (ny < 0 || ny > H)) text(c, ny < 0 ? '▲' : '▼', P(next.x), ny < 0 ? 62 : H - 22, 24, '#fde047'); // prettier-ignore
       }
       hud(c, `💰 ${s.got.length}/${course.need}   ${s.pts}`, `${Math.max(0, Math.round(s.y / TILE) - TD.sea)} m`, s.lives); // prettier-ignore
@@ -876,6 +897,8 @@ export const hopHomePainter = (): Painter<HopHomeState> => {
   let at = '';
   return {
     label: 'Hop Home',
+    scene: 'world',
+    say: say({ coin: '+30', hurt: 'Splat!', stage: 'Home!' }),
     keys: { ...ARROWS },
     pad: [
       ...LEFT_RIGHT,
@@ -997,6 +1020,8 @@ export const hopHomePainter = (): Painter<HopHomeState> => {
       oval(c, sx, sy + 13, 13, 5, 'rgba(15,23,42,.3)');
       frog(c, sx, sy - hop * 9, 36, turn, hop);
       sparks.draw(c, dt);
+    },
+    hud({ c, s }) {
       const left = tickSecs(hhTime(s.difficulty) - (s.tick - s.from));
       hud(c, `🐸 ${s.homes.length}/${HH.laps}   ${s.pts}`, `⏱ ${left}`, s.lives, H - 46);
     },

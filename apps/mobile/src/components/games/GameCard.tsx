@@ -17,7 +17,7 @@ import {
 } from '@sampledge/contracts';
 import { chessTheme, pieceSvg } from '@sampledge/game-boards/chess-pieces';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useWorkspace } from '../../state/AppProvider';
@@ -26,6 +26,8 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { PersonAvatar } from '../Avatar';
 import { Button } from '../Button';
 import { Text } from '../Text';
+import { ChessTable } from './CanvasBoard';
+import { ClassicTable } from './ClassicTable';
 
 export const SEAT_COLORS = [
   '#3B82F6',
@@ -45,6 +47,18 @@ const seatColor = (kind: GameKind, seat: number) =>
       : kind === 'checkers'
         ? ['#DC2626', '#111827'][seat]!
         : SEAT_COLORS[seat % SEAT_COLORS.length]!;
+
+// One card at a time plays in 3D: each 3D board is a drawing of its own.
+let deepCard: string | null = null;
+const deepListeners = new Set<() => void>();
+const onDeep = (f: () => void) => {
+  deepListeners.add(f);
+  return () => void deepListeners.delete(f);
+};
+const openDeep = (id: string | null) => {
+  deepCard = id;
+  for (const f of deepListeners) f();
+};
 
 type NameOf = (userId: string) => string;
 const firstName = (u: string, nameOf: NameOf, self: string) =>
@@ -128,6 +142,11 @@ export function GameCard({
     !g.declined.includes(selfId) &&
     g.players.length < g.maxPlayers;
   const scores = (g.board as { scores?: number[] } | null)?.scores ?? null;
+  // Off until you ask: a chat can show many boards, and each 3D one is a drawing of its own.
+  const deep = useSyncExternalStore(onDeep, () => !!messageId && deepCard === messageId);
+  const board = (
+    <Board g={g} seat={seat} canPlay={canPlay} onMove={move} nameOf={nameOf} self={selfId} />
+  );
   const won = g.result?.winners.includes(selfId);
 
   return (
@@ -207,7 +226,55 @@ export function GameCard({
 
       {g.status === 'active' || g.status === 'finished' ? (
         <View style={styles.boardWrap}>
-          <Board g={g} seat={seat} canPlay={canPlay} onMove={move} nameOf={nameOf} self={selfId} />
+          {messageId ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: deep }}
+              onPress={() => openDeep(deep ? null : messageId)}
+              hitSlop={8}
+              style={[styles.deep, { borderColor: deep ? c.accent : c.border }]}
+              testID="card-3d"
+            >
+              <Text variant="label" style={{ color: deep ? c.accent : c.textMuted }}>
+                {deep ? '3D on' : 'Play in 3D'}
+              </Text>
+            </Pressable>
+          ) : null}
+          {deep && g.kind === 'chess' ? (
+            <ChessTable
+              state={{
+                view: g.board as ChessState,
+                names: [0, 1].map((i) => firstName(g.players[i]!, nameOf, selfId)) as [
+                  string,
+                  string,
+                ],
+                seat: seat < 0 ? null : seat,
+                myTurn: canPlay,
+                over: g.status !== 'active',
+                running: g.status === 'active',
+                ink: c.text,
+              }}
+              now={Date.now}
+              onMove={move}
+            />
+          ) : deep ? (
+            <ClassicTable
+              kind={g.kind}
+              board={g.board}
+              version={g.version}
+              context={{
+                seat,
+                canPlay,
+                names: g.players.map((u) => firstName(u, nameOf, selfId)),
+                done: g.status === 'finished',
+              }}
+              onMove={move}
+              flat={board}
+              deep
+            />
+          ) : (
+            board
+          )}
         </View>
       ) : null}
 
@@ -965,6 +1032,14 @@ const styles = StyleSheet.create({
   dashed: { borderWidth: 1, borderStyle: 'dashed' },
   ring: { borderRadius: 14, padding: 2 },
   boardWrap: { alignItems: 'center', padding: space.sm },
+  deep: {
+    alignSelf: 'flex-end',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: space.sm,
+  },
   result: {
     flexDirection: 'row',
     alignItems: 'center',

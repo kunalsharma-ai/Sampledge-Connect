@@ -705,7 +705,7 @@ export function SoloRunner({
               />
             </React.Suspense>
           ) : scene ? (
-            <SceneView scene={scene} onAction={apply} disabled={done || counting} />
+            <SceneView game={game.id} scene={scene} onAction={apply} disabled={done || counting} />
           ) : (
             board
           )}

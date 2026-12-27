@@ -4,13 +4,18 @@ import { Check, Delete, X, Lightbulb } from 'lucide-react';
 import {
   MIN_ANSWER_MS,
   checkMathAnswer,
+  isMathKey,
   mathStats,
+  mathTable,
+  mathTyped,
   type MathQuestion,
   type MathRoundState,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
 import { useBrainRun } from '@/lib/brain';
 import type { BrainBoardProps } from '../registry';
+import { LookSwitch, useGameLook } from '../../games/look-picker';
+import { SceneView } from '../../games/scene-view';
 import { RunFrame, StatTile } from '../run-frame';
 
 /** Format a question's right answer for people (choices by label, fractions as written). */
@@ -124,6 +129,7 @@ export default function MathBoard({ game, difficulty, variant, onExit, onAgain }
         {q && s ? (
           <QuestionCard
             key={s.i}
+            game={game.id}
             q={q}
             sinceQ={sinceQ}
             stepMs={q.steps ? s.showMs / q.steps.length : 0}
@@ -163,6 +169,7 @@ export default function MathBoard({ game, difficulty, variant, onExit, onAgain }
 }
 
 function QuestionCard({
+  game,
   q,
   sinceQ,
   stepMs,
@@ -170,6 +177,7 @@ function QuestionCard({
   disabled,
   flash,
 }: {
+  game: string;
   q: MathQuestion;
   sinceQ: number;
   stepMs: number;
@@ -180,6 +188,7 @@ function QuestionCard({
 }) {
   const [value, setValue] = React.useState('');
   const input = React.useRef<HTMLInputElement>(null);
+  const deep = useGameLook().view === '3d';
   const showing = q.steps && sinceQ < 0;
   React.useEffect(() => {
     if (!showing && !disabled) input.current?.focus();
@@ -190,23 +199,54 @@ function QuestionCard({
   };
 
   // Chain: one step at a time, nothing left on screen.
-  if (q.steps && showing) {
-    const total = q.steps.length * stepMs;
-    const k = Math.min(q.steps.length - 1, Math.floor((sinceQ + total) / stepMs));
+  const total = (q.steps?.length ?? 0) * stepMs;
+  const k = Math.min((q.steps?.length ?? 1) - 1, Math.floor((sinceQ + total) / stepMs));
+  const step = q.steps && showing ? q.steps[k]! : null;
+  const table = React.useMemo(() => mathTable(q, value, step), [q, value, step]);
+  if (deep)
     return (
       <div
-        className="flex h-72 flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-orange-500 to-purple-700 text-white shadow-xl"
-        data-testid="math-chain"
+        className={cn(
+          'rounded-3xl',
+          flash === true && 'sc-math-good',
+          flash === false && 'sc-math-bad',
+        )}
+        data-testid="math-table"
       >
-        <div className="text-meta opacity-80">
-          Step {k + 1} of {q.steps.length}: keep the total in your head
-        </div>
+        {step !== null ? (
+          <p className="text-center text-meta text-text-muted">
+            Step {k + 1} of {q.steps!.length}: keep the total in your head
+          </p>
+        ) : null}
+        <SceneView
+          game={game}
+          scene={table}
+          disabled={disabled}
+          onAction={(a) => {
+            if (isMathKey(a)) setValue((v) => mathTyped(v, a.mathKey));
+            else onAnswer((a as { a: unknown }).a);
+          }}
+        />
+      </div>
+    );
+  if (q.steps && showing) {
+    return (
+      <div className="flex flex-col gap-2">
+        <LookSwitch className="self-end" />
         <div
-          key={k}
-          className="sc-chain-step text-[5rem] font-black"
-          style={{ ['--step-ms' as string]: `${stepMs}ms` }}
+          className="flex h-72 flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-orange-500 to-purple-700 text-white shadow-xl"
+          data-testid="math-chain"
         >
-          {q.steps[k]}
+          <div className="text-meta opacity-80">
+            Step {k + 1} of {q.steps.length}: keep the total in your head
+          </div>
+          <div
+            key={k}
+            className="sc-chain-step text-[5rem] font-black"
+            style={{ ['--step-ms' as string]: `${stepMs}ms` }}
+          >
+            {q.steps[k]}
+          </div>
         </div>
       </div>
     );
@@ -221,6 +261,7 @@ function QuestionCard({
       )}
       data-testid="math-question"
     >
+      <LookSwitch className="-my-4 self-end" />
       <div className="text-meta font-semibold uppercase tracking-wide text-text-muted">
         {q.label}
       </div>

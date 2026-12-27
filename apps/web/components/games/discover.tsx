@@ -41,7 +41,7 @@ import { useGamesApi } from '@/lib/games-hub';
 import { ContinuePlaying } from './continue-playing';
 import { GameOfTheDayCard } from './missions';
 import { GameArt, GameCard } from './game-art';
-import { has3d } from './look-picker';
+import { WORLDS_3D } from '@sampledge/game-boards/look';
 import './games.css';
 import { prefersReducedMotion } from '@/lib/motion-pref';
 
@@ -406,10 +406,10 @@ export function DiscoverTab({
           />
           <Row
             icon={<Box />}
-            title="Play in 3D"
-            sub="Or in 2D, whichever you like"
+            title="3D worlds"
+            sub="Every game plays in 3D or 2D"
             games={mixGames(
-              visible.filter((g) => has3d(g.id)),
+              visible.filter((g) => WORLDS_3D.includes(g.id)),
               '3d',
             )}
             render={(g) => card(g)}

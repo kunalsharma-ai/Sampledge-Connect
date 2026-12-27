@@ -7,11 +7,13 @@ import {
   type JigdiState,
   type SceneStat,
 } from '@sampledge/contracts';
+import { Asset } from 'expo-asset';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PanResponder,
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -21,7 +23,11 @@ import {
 import Svg, { ClipPath, Defs, G, Image as SvgImage, Path, Rect } from 'react-native-svg';
 import { JIGDI_IMAGES } from '../../../assets/games/jigdi';
 import { Text } from '../Text';
+import { useDeep } from '../../lib/gameLook';
 import { useTheme } from '../../theme/ThemeProvider';
+import type { Exhibit } from './canvasBoardTypes';
+import { ExhibitBox } from './ExhibitBox';
+import { LookSwitch } from './LookSwitch';
 
 /** The picture of a Jigdi game: a pack picture, or your own photo kept on this phone. */
 export function jigdiSource(art: number, photo?: string | null): ImageSourcePropType | null {
@@ -35,6 +41,31 @@ const photoFile = (sessionId: string) => {
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   return new File(dir, `${sessionId}.jpg`);
 };
+/** The picture as a data URL for the 3D board: its page can't read files of the app. */
+function usePictureData(src: ImageSourcePropType | null, on: boolean): string | null {
+  const [got, setGot] = useState<{ src: ImageSourcePropType; data: string } | null>(null);
+  useEffect(() => {
+    if (!src || !on) return;
+    let live = true;
+    void (async () => {
+      let uri = (src as { uri?: string }).uri;
+      if (!uri) {
+        const a = await Asset.fromModule(src as number).downloadAsync();
+        uri = a.localUri ?? a.uri;
+      }
+      // In a browser the address itself will do.
+      const type = /\.webp/i.test(uri) ? 'webp' : /\.png/i.test(uri) ? 'png' : 'jpeg';
+      const data =
+        Platform.OS === 'web' ? uri : `data:image/${type};base64,${await new File(uri).base64()}`;
+      if (live) setGot({ src, data });
+    })().catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [src, on]);
+  return got && got.src === src ? got.data : null;
+}
+
 /** Keep your photo for a Custom game on this phone (for Resume). Nothing is uploaded. */
 export function keepJigdiPhoto(sessionId: string, uri: string): string {
   try {
@@ -94,7 +125,9 @@ export function JigdiBoard({
   const H = W * 0.75;
   const cw = W / Math.max(1, s.cols);
   const ch = H / Math.max(1, s.rows);
-  const src = jigdiSource(s.art, photo);
+  const src = useMemo(() => jigdiSource(s.art, photo), [s.art, photo]);
+  const { deep } = useDeep();
+  const data = usePictureData(src, deep);
 
   // Tray under the board: a shuffled grid of smaller pieces.
   const tray = useMemo(() => {
@@ -138,8 +171,30 @@ export function JigdiBoard({
   const grab = useRef<{ i: number; ox: number; oy: number; fx0: number; fy0: number } | null>(null);
   // Handlers are made once per piece (so pieces don't redraw while one moves) and read the
   // latest position through this ref.
-  const live = useRef({ s, disabled, cw, ch, H, tray, spotOf, onAction, onDragging });
-  live.current = { s, disabled, cw, ch, H, tray, spotOf, onAction, onDragging };
+  /** A piece was let go: turned, put in place, or left where it lies. */
+  const drop = (i: number, x: number, y: number, travel: number) => {
+    if (disabled || s.placed[i]) return;
+    if (travel < 6) {
+      if (s.rotating && s.rot[i]) onAction({ rotate: i });
+      return;
+    }
+    const tx = (i % s.cols) * cw;
+    const ty = Math.floor(i / s.cols) * ch;
+    const near = Math.abs(x - tx) < cw * 0.3 && Math.abs(y - ty) < ch * 0.3;
+    if (near) {
+      onAction({ place: i });
+      if (!s.rot[i]) {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        setMoved(({ [i]: _, ...rest }) => rest);
+        return;
+      }
+    }
+    const onBoard = y + ch / 2 < H && y + ch / 2 > 0;
+    if (onBoard && !near) onAction({ miss: true });
+    setMoved((m) => ({ ...m, [i]: { x, y, s: onBoard ? 1 : (tray.spots.get(i)?.s ?? 1) } }));
+  };
+  const live = useRef({ disabled, s, cw, ch, spotOf, onDragging, drop });
+  live.current = { disabled, s, cw, ch, spotOf, onDragging, drop };
   const responders = useRef(new Map<string, ReturnType<typeof PanResponder.create>>());
   const responderFor = (i: number) => {
     const key = `${s.level}-${i}`;
@@ -180,32 +235,12 @@ export function JigdiBoard({
         });
       },
       onPanResponderRelease: (_e, g) => {
-        const { s, cw, ch, H, tray, onAction, onDragging } = live.current;
-        onDragging?.(false);
+        live.current.onDragging?.(false);
         const gr = grab.current;
         grab.current = null;
         setDrag(null);
         if (!gr) return;
-        if (Math.abs(g.dx) + Math.abs(g.dy) < 6) {
-          if (s.rotating && s.rot[i]) onAction({ rotate: i });
-          return;
-        }
-        const x = gr.fx0 + g.dx - gr.ox;
-        const y = gr.fy0 + g.dy - gr.oy;
-        const tx = (i % s.cols) * cw;
-        const ty = Math.floor(i / s.cols) * ch;
-        const near = Math.abs(x - tx) < cw * 0.3 && Math.abs(y - ty) < ch * 0.3;
-        if (near) {
-          onAction({ place: i });
-          if (!s.rot[i]) {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-            setMoved(({ [i]: _, ...rest }) => rest);
-            return;
-          }
-        }
-        const onBoard = y + ch / 2 < H && y + ch / 2 > 0;
-        if (onBoard && !near) onAction({ miss: true });
-        setMoved((m) => ({ ...m, [i]: { x, y, s: onBoard ? 1 : (tray.spots.get(i)?.s ?? 1) } }));
+        live.current.drop(i, gr.fx0 + g.dx - gr.ox, gr.fy0 + g.dy - gr.oy, Math.abs(g.dx) + Math.abs(g.dy)); // prettier-ignore
       },
       onPanResponderTerminate: () => {
         live.current.onDragging?.(false);
@@ -217,6 +252,57 @@ export function JigdiBoard({
   const pct = jigdiPercent(s);
   const order = Array.from({ length: count }, (_, i) => i).sort(
     (a, b) => (s.placed[a] ? 0 : drag?.i === a ? 2 : 1) - (s.placed[b] ? 0 : drag?.i === b ? 2 : 1),
+  );
+  // The 3D board: the same places, in the units of a 1200 wide picture.
+  const k = W ? 1200 / W : 1;
+  const paths = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => jigdiPiecePath(s, i, 1200 / s.cols, 900 / s.rows)),
+    // The cut only changes with a new picture.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [s.h, s.v, count],
+  );
+  const ghost = s.preview ? (peek ? 0.55 : 0.12) : 0;
+  const show = useMemo<Exhibit | undefined>(
+    () =>
+      W
+        ? {
+            kind: 'jigsaw',
+            w: 1200,
+            h: 900,
+            cols: s.cols,
+            rows: s.rows,
+            paths,
+            img: data,
+            ghost,
+            placed: s.placed,
+            rot: s.rot,
+            spots: Array.from({ length: count }, (_, i) => {
+              const at = moved[i] ?? tray.spots.get(i)!;
+              return { x: at.x * k, y: at.y * k, s: at.s };
+            }),
+            tray: { x: 0, y: (H + 8) * k, w: 1200, h: (tray.height + 16) * k },
+            hint: s.hint,
+            open: !disabled,
+          }
+        : undefined,
+    [
+      W,
+      H,
+      k,
+      s.cols,
+      s.rows,
+      s.placed,
+      s.rot,
+      s.hint,
+      paths,
+      data,
+      ghost,
+      count,
+      moved,
+      tray,
+      disabled,
+    ],
   );
   const onLayout = (e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width);
 
@@ -271,80 +357,92 @@ export function JigdiBoard({
           Your photo stays on the phone you picked it on. Open this game there to see it.
         </Text>
       ) : null}
-      <View onLayout={onLayout} style={{ height: W ? H + 16 + tray.height + 8 : 200 }}>
-        {W ? (
-          <>
-            <View
-              testID="jigdi-area"
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  height: H,
-                  borderRadius: 8,
-                  borderWidth: 3,
-                  borderColor: '#F97316',
-                  backgroundColor: '#FFF7ED',
-                  overflow: 'hidden',
-                },
-              ]}
-            >
-              {src && s.preview ? (
-                <Svg width={W} height={H}>
-                  <SvgImage
-                    href={src}
-                    width={W}
-                    height={H}
-                    preserveAspectRatio="xMidYMid slice"
-                    opacity={peek ? 0.55 : 0.12}
-                  />
-                </Svg>
-              ) : null}
-            </View>
-            <View
-              style={[
-                styles.tray,
-                { top: H + 8, height: tray.height + 16, backgroundColor: c.surfaceRaised },
-              ]}
-            />
-            {s.hint !== null ? (
-              <Svg
-                width={cw * 1.6}
-                height={ch * 1.6}
-                viewBox={`${-cw * 0.3} ${-ch * 0.3} ${cw * 1.6} ${ch * 1.6}`}
-                style={{
-                  position: 'absolute',
-                  left: (s.hint % s.cols) * cw - cw * 0.3,
-                  top: Math.floor(s.hint / s.cols) * ch - ch * 0.3,
-                }}
-                pointerEvents="none"
-              >
-                <Path
-                  d={jigdiPiecePath(s, s.hint, cw, ch)}
-                  fill="#FACC15"
-                  fillOpacity={0.3}
-                  stroke="#EAB308"
-                  strokeWidth={2}
-                  strokeDasharray="6 4"
+      <LookSwitch />
+      <View onLayout={onLayout} />
+      <ExhibitBox
+        show={show}
+        label={`Jigsaw, ${pct}% done`}
+        ratio={W ? Math.round(((H + tray.height + 30) / W) * 100) / 100 : 1.4}
+        maxHeight={900}
+        onHold={onDragging}
+        onDrop={(i, x, y, travel) => drop(i, x / k, y / k, travel / k)}
+        flat={
+          <View style={{ height: W ? H + 16 + tray.height + 8 : 200 }}>
+            {W ? (
+              <>
+                <View
+                  testID="jigdi-area"
+                  style={[
+                    StyleSheet.absoluteFill,
+                    {
+                      height: H,
+                      borderRadius: 8,
+                      borderWidth: 3,
+                      borderColor: '#F97316',
+                      backgroundColor: '#FFF7ED',
+                      overflow: 'hidden',
+                    },
+                  ]}
+                >
+                  {src && s.preview ? (
+                    <Svg width={W} height={H}>
+                      <SvgImage
+                        href={src}
+                        width={W}
+                        height={H}
+                        preserveAspectRatio="xMidYMid slice"
+                        opacity={peek ? 0.55 : 0.12}
+                      />
+                    </Svg>
+                  ) : null}
+                </View>
+                <View
+                  style={[
+                    styles.tray,
+                    { top: H + 8, height: tray.height + 16, backgroundColor: c.surfaceRaised },
+                  ]}
                 />
-              </Svg>
+                {s.hint !== null ? (
+                  <Svg
+                    width={cw * 1.6}
+                    height={ch * 1.6}
+                    viewBox={`${-cw * 0.3} ${-ch * 0.3} ${cw * 1.6} ${ch * 1.6}`}
+                    style={{
+                      position: 'absolute',
+                      left: (s.hint % s.cols) * cw - cw * 0.3,
+                      top: Math.floor(s.hint / s.cols) * ch - ch * 0.3,
+                    }}
+                    pointerEvents="none"
+                  >
+                    <Path
+                      d={jigdiPiecePath(s, s.hint, cw, ch)}
+                      fill="#FACC15"
+                      fillOpacity={0.3}
+                      stroke="#EAB308"
+                      strokeWidth={2}
+                      strokeDasharray="6 4"
+                    />
+                  </Svg>
+                ) : null}
+                {order.map((i) => (
+                  <PieceView
+                    key={`${s.level}-${i}`}
+                    i={i}
+                    s={s}
+                    W={W}
+                    H={H}
+                    at={spotOf(i)}
+                    src={src}
+                    lifted={drag?.i === i}
+                    hint={s.hint === i}
+                    handlers={s.placed[i] ? undefined : responderFor(i).panHandlers}
+                  />
+                ))}
+              </>
             ) : null}
-            {order.map((i) => (
-              <PieceView
-                key={`${s.level}-${i}`}
-                i={i}
-                s={s}
-                W={W}
-                H={H}
-                at={spotOf(i)}
-                src={src}
-                lifted={drag?.i === i}
-                hint={s.hint === i}
-                handlers={s.placed[i] ? undefined : responderFor(i).panHandlers}
-              />
-            ))}
-          </>
-        ) : null}
-      </View>
+          </View>
+        }
+      />
     </View>
   );
 }

@@ -1,4 +1,3 @@
-import { GAMES_WITH_3D } from '@sampledge/game-boards/look';
 import { Ionicons } from '@expo/vector-icons';
 import {
   CATEGORY_LOOKS,
@@ -160,7 +159,7 @@ export function GameCard({
         <View style={[styles.pill, { left: 6, top: 6 }]}>
           <Text style={styles.pillText}>
             {multiOf(g) ? 'Multiplayer' : 'Solo'}
-            {GAMES_WITH_3D.includes(g.id) ? ' · 3D' : ''}
+            {' · 3D + 2D'}
           </Text>
         </View>
         <View style={[styles.pill, { right: 6, bottom: 6 }]}>

@@ -9,7 +9,7 @@
  */
 import { GameMoveError, seededRandom, shuffle } from './games-rules.js';
 import { byLevel, difficultyRank, type Difficulty } from './games-solo.js';
-import type { Scene } from './games-scene.js';
+import { SCENE, type Scene, type SceneCell } from './games-scene.js';
 import type { BrainGame, BrainRules } from './brain-arena.js';
 
 export type MathAnswerKind = 'number' | 'choice' | 'fraction' | 'expr';
@@ -1155,6 +1155,87 @@ function mathScene(s: MathRoundState, t: number): Scene {
           },
         }),
     clock: true,
+  };
+}
+
+/** A tap on the maths table that only fills in the answer; everything else is a move. */
+export type MathKey = { mathKey: string };
+export const isMathKey = (a: unknown): a is MathKey =>
+  typeof (a as MathKey | null)?.mathKey === 'string';
+/** The answer so far after a key: signs, numbers, `del`; tapped numbers of a puzzle join with +. */
+export function mathTyped(value: string, key: string): string {
+  if (key === 'del') return value.slice(0, -1);
+  if (key.startsWith('#')) return `${value}${/\d$/.test(value) ? '+' : ''}${key.slice(1)}`;
+  return (value + key).slice(0, 40);
+}
+/**
+ * A maths question as things on a table (docs/games-hub.md → 3D and 2D): the sum in blocks, and
+ * answers or a keypad to tap. `step` is the line of a chain that shows now, if one does.
+ */
+export function mathTable(q: MathQuestion, value: string, step: string | null): Scene {
+  if (step !== null) return { hero: { text: step, bg: '#F97316', fg: SCENE.white } };
+  const label = { status: q.label };
+  if (q.kind === 'choice')
+    return {
+      ...label,
+      hero: { text: q.prompt },
+      buttons: q.choices!.map((c, i) => ({ label: c, action: { a: i } })),
+      buttonLayout: 'grid',
+    };
+  // The answer stands in the sum itself where there is a gap for it, or else in a row of its own.
+  const words = /[a-z]{2}/i.test(q.prompt);
+  const text = words
+    ? q.prompt
+    : q.prompt.includes('?')
+      ? q.prompt.replace('?', value || '?')
+      : `${q.prompt} = ${value || '?'}`;
+  const key = (k: string, label = k, bg = '#4F46E5') => ({
+    text: label,
+    bg,
+    fg: SCENE.white,
+    bold: true,
+    action: { mathKey: k },
+  });
+  const signs =
+    q.kind === 'expr' ? ['+', '-', '×', '÷', '(', ')'] : q.kind === 'fraction' ? ['/'] : ['-', '.'];
+  const enter = { text: '✓', bg: SCENE.good, fg: SCENE.white, bold: true, action: { a: value } };
+  const cells: SceneCell[] = [
+    ...(q.numbers
+      ? q.numbers.map((n) => key(`#${n}`, String(n), '#DB2777'))
+      : [...'1234567890'].map((k) => key(k))),
+    ...signs.map((k) => key(k, k === '-' ? '−' : k, '#0284C7')),
+    key('del', '⌫', '#B45309'),
+    value ? enter : { ...enter, bg: '#64748B', action: undefined },
+  ];
+  // Three rows of five keys.
+  while (cells.length < 15) cells.splice(-2, 0, { bg: SCENE.board });
+  const typed = value.length > 7 ? `…${value.slice(-6)}` : value;
+  return {
+    ...label,
+    hero: { text },
+    grids: [
+      ...(words
+        ? [
+            {
+              cols: 7,
+              rows: 1,
+              cells: Array.from({ length: 7 }, (_, i) => ({
+                text: typed[i] ?? '',
+                bg: typed[i] ? '#FDE68A' : SCENE.cell,
+                fg: SCENE.ink,
+                bold: true,
+              })),
+            },
+          ]
+        : []),
+      { cols: 5, rows: 3, cells },
+    ],
+    keys: Object.fromEntries([
+      ...[...'0123456789', ...signs].map((k) => [k, { mathKey: k }]),
+      ...(q.kind === 'expr' ? [['*', { mathKey: '×' }], ['/', { mathKey: '÷' }]] : []), // prettier-ignore
+      ['Backspace', { mathKey: 'del' }],
+      ...(value ? [['Enter', { a: value }]] : []),
+    ]),
   };
 }
 

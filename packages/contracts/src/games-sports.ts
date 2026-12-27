@@ -5,7 +5,13 @@
  * and art; timing comes from the play clock in each action (`t`), so the server's replay checks
  * every press against the same clock the player saw.
  */
-import { SCENE, type Scene, type SceneCell } from './games-scene.js';
+import {
+  type CricketStroke,
+  type PenaltyShot,
+  SCENE,
+  type Scene,
+  type SceneCell,
+} from './games-scene.js';
 import {
   byLevel,
   clone,
@@ -61,6 +67,8 @@ export interface PenaltyState {
   lastTone: 'good' | 'bad' | 'info';
   score: number;
   lastT: number;
+  /** The last kick, for the 3D picture. */
+  shot?: PenaltyShot;
 }
 
 const ROUNDS = 5;
@@ -157,6 +165,21 @@ export const penalty: SoloRules<PenaltyState> = {
         goal = sweet || rand01(n) < 0.85;
         n.last = goal ? `Goal! He went ${COLS[dive]}` : 'Wide of the post';
       }
+      const end = goal
+        ? 'goal'
+        : top && p > n.sweet[1] + 0.12
+          ? 'over'
+          : dive === col || p < 0.3
+            ? 'save'
+            : 'wide';
+      n.shot = {
+        n: (n.shot?.n ?? 0) + 1,
+        you: true,
+        col,
+        top,
+        dive: end === 'save' ? col : dive,
+        end,
+      };
       n.lastTone = goal ? 'good' : 'bad';
       n.you.push(goal);
       n.yourCols.push(col);
@@ -194,6 +217,14 @@ export const penalty: SoloRules<PenaltyState> = {
       goal = true;
       n.last = dive === null ? 'Too slow: they scored' : `Goal. They went ${COLS[col]}`;
     }
+    n.shot = {
+      n: (n.shot?.n ?? 0) + 1,
+      you: false,
+      col,
+      top: n.kick < 3,
+      dive,
+      end: miss ? 'wide' : goal ? 'goal' : 'save',
+    };
     n.lastTone = goal ? 'bad' : 'good';
     n.them.push(goal);
     n.round += 1;
@@ -298,6 +329,20 @@ export const penalty: SoloRules<PenaltyState> = {
           : []),
       ],
       grids,
+      stage: {
+        kind: 'penalty',
+        now: t,
+        phase: s.phase,
+        aim: s.aim,
+        from: s.phaseT,
+        period: s.period,
+        sweet: s.sweet,
+        kickMs: s.kickMs,
+        hint: s.phase === 'keep' ? s.hint : null,
+        you: s.you,
+        them: s.them,
+        shot: s.shot ?? null,
+      },
       controls:
         s.phase === 'power'
           ? [{ label: '⚽ Shoot', action: { shoot: true }, tone: 'primary' }]
@@ -377,6 +422,8 @@ export interface CricketState {
   score: number;
   lastT: number;
   over: boolean;
+  /** The last ball, for the 3D picture. */
+  stroke?: CricketStroke;
 }
 
 export const superover: SoloRules<CricketState> = {
@@ -477,6 +524,21 @@ export const superover: SoloRules<CricketState> = {
             ? `${runs} run${runs > 1 ? 's' : ''}`
             : 'Dot ball';
     }
+    n.stroke = {
+      n: n.i + 1,
+      shot,
+      runs,
+      end:
+        shot === 'leave' && !out
+          ? 'left'
+          : shot === 'leave' || !shot || timing === 'miss'
+            ? out
+              ? 'bowled'
+              : 'missed'
+            : out
+              ? 'caught'
+              : 'hit',
+    };
     n.runs += runs;
     if (out) n.wickets += 1;
     n.score += runs * 20 + (timing === 'perfect' ? 10 : 0);
@@ -531,6 +593,19 @@ export const superover: SoloRules<CricketState> = {
       grids: [
         { cols: 12, rows: 1, gap: 1, bg: '#16A34A', cells: pitch, fontScale: 0.6, label: 'Pitch' },
       ],
+      ...(ball || s.stroke
+        ? {
+            stage: {
+              kind: 'cricket' as const,
+              now: t,
+              release: s.over ? null : s.release,
+              travel: ball?.travel ?? 1000,
+              line: ball?.line ?? 'middle',
+              length: ball?.length ?? 'good',
+              shot: s.stroke ?? null,
+            },
+          }
+        : {}),
       controls: s.over
         ? []
         : s.release === null
@@ -773,6 +848,21 @@ export const dragrace: SoloRules<DragState> = {
           label: 'You · rival',
         },
       ],
+      stage: {
+        kind: 'drag',
+        now: t,
+        green: s.green,
+        launched: s.launch !== null,
+        // Over the line: whoever was slower is as far behind as their time says.
+        you: s.falseStart ? 0 : s.over && s.finish ? Math.min(1, s.rival / s.finish) : yours,
+        rival: s.over && s.finish ? Math.min(1, s.finish / s.rival) : rivalF,
+        gear: s.gear,
+        revs: r,
+        band: [lo, hi],
+        nitro: s.nitro === 'on',
+        over: s.over,
+        won: s.finish !== null && s.finish < s.rival,
+      },
       lines: s.shifts.map((x, i) => ({
         text: `${i === 0 && x.startsWith('🚫') ? '' : `Shift ${i + 1}: `}${x}`,
         tone: x.startsWith('✅') ? 'good' : x.includes('🔴') || x.includes('🐢') ? 'bad' : 'muted',

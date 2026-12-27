@@ -1441,6 +1441,8 @@ export interface RenderAvatarOptions {
    * person is drawn small). Default true.
    */
   caption?: boolean;
+  /** Only the person, with nothing behind or around them (a figure in a 3D scene). */
+  cutout?: boolean;
   /** Show the nameplate (avatar cards); profile pictures leave it out. */
   nameplate?: boolean;
   /** Prefix for <defs> ids so several avatars can share one document. */
@@ -1474,8 +1476,8 @@ export function renderAvatarSvg(saved: AvatarSpec, o: RenderAvatarOptions = {}):
   const hijab = spec.headwear === 'hijab';
   const fp = facePath(g);
   const parts = [
-    o.sticker ? '' : background(spec, p),
-    o.sticker ? '' : festivalBack(spec, p),
+    o.sticker || o.cutout ? '' : background(spec, p),
+    o.sticker || o.cutout ? '' : festivalBack(spec, p),
     // Stickers draw the person a little smaller, fading out at the waist, so props held in
     // front (laptop, cake, popcorn) and the caption underneath both have room.
     o.sticker
@@ -1514,9 +1516,9 @@ export function renderAvatarSvg(saved: AvatarSpec, o: RenderAvatarOptions = {}):
         ? `<g transform="translate(36 6) scale(0.86)">${festivalFront(spec)}</g>`
         : ''
       : festivalFront(spec),
-    o.sticker ? '' : lighting(spec, p),
+    o.sticker || o.cutout ? '' : lighting(spec, p),
     o.sticker ? effect(o.sticker.effect) : '',
-    o.sticker ? '' : frame(spec, p),
+    o.sticker || o.cutout ? '' : frame(spec, p),
   ];
   if (o.nameplate && spec.nameplate && !o.sticker) {
     const t = esc(spec.nameplate);

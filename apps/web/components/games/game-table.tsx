@@ -18,6 +18,7 @@ import { useToast } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { GameBoard } from '../workspace/games';
 import type { ChessTableProps } from './chess-table';
+import { ClassicTable } from './classic-table';
 import { SceneView } from './scene-view';
 
 /** Ludo Royal (docs/games-3d.md): its own chunk, downloaded when a Ludo game opens. */
@@ -152,7 +153,7 @@ export function GameTable({
       startedAt: null,
       endedAt: null,
     };
-    return (
+    const flat = (
       <GameBoard
         g={g}
         me={me}
@@ -162,9 +163,26 @@ export function GameTable({
         directory={directory}
       />
     );
+    return (
+      <ClassicTable
+        kind={kind}
+        board={board}
+        version={version}
+        context={{ seat: seat ?? -1, canPlay, names, done }}
+        onMove={onMove}
+        flat={flat}
+      />
+    );
   }
   return scene ? (
-    <SceneView scene={scene} onAction={onMove} disabled={!canPlay} now={now} canvas={canvas} />
+    <SceneView
+      game={kind}
+      scene={scene}
+      onAction={onMove}
+      disabled={!canPlay}
+      now={now}
+      canvas={canvas}
+    />
   ) : null;
 }
 

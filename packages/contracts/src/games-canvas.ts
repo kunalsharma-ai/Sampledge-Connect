@@ -1,6 +1,6 @@
 /**
  * The games `@sampledge/game-boards` draws (docs/games-adventure.md), by rules id. This file is
- * also all of contracts that the phone's board bundle needs, so keep its imports small.
+ * also most of what the phone's board bundle needs (games-boards.ts), so keep its imports small.
  */
 import { ACTION_RULES } from './games-action.js';
 import { ADVENTURE_RULES } from './games-adventure.js';
@@ -23,7 +23,7 @@ export const CANVAS_RULES: Record<string, SoloRules> = {
   chesspuzzles: chessPuzzles,
 };
 
-// What the boards read besides the rules (the phone bundle resolves contracts to this file).
+// What the boards read besides the rules (the phone bundle resolves contracts to games-boards.ts).
 export * from './games-action.js';
 export * from './games-adventure.js';
 export * from './games-racing.js';

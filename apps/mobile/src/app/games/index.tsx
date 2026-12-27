@@ -16,7 +16,7 @@ import {
   type MyGames,
   type RoomView,
 } from '@sampledge/contracts';
-import { GAMES_WITH_3D } from '@sampledge/game-boards/look';
+import { WORLDS_3D } from '@sampledge/game-boards/look';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -200,7 +200,9 @@ function Section({
 }) {
   return (
     <View style={{ gap: space.sm }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+      <View
+        style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 }}
+      >
         <Text variant="title">{title}</Text>
         {sub ? (
           <Text variant="meta" tone="muted">
@@ -567,12 +569,12 @@ function PlayTab({
           )}
           {row('🆕 Recently added', newest, undefined, (g) => card(g, { badge: 'New' }))}
           {row(
-            '🧊 Play in 3D',
+            '🧊 3D worlds',
             mixGames(
-              visible.filter((g) => GAMES_WITH_3D.includes(g.id)),
+              visible.filter((g) => WORLDS_3D.includes(g.id)),
               '3d',
             ),
-            'Or in 2D',
+            'Every game plays in 3D or 2D',
           )}
           {row('👥 Play with others', mixGames(visible.filter(isMulti), 'others'))}
           {row(

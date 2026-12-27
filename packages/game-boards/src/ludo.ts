@@ -19,9 +19,11 @@ import {
   root,
   rr,
   text,
+  type BoardOptions,
   type BoardView,
   type Ctx,
 } from './kit.js';
+import { getLook, onLook } from './look.js';
 
 /** What a Ludo board shows: the game everyone can see, who sits where, and your seat. */
 export interface LudoBoardState {
@@ -292,6 +294,65 @@ export function ludoBoard(o: {
       stage.stop();
       sound.close();
       box.remove();
+    },
+  };
+}
+
+/** Ludo Royal in 3D or the flat board, whichever the look says; it follows a change at once. */
+export function mountLudo(
+  host: HTMLElement,
+  load3d: BoardOptions['load3d'],
+  act: (move: object) => void,
+): BoardView<LudoBoardState> {
+  let view: BoardView<LudoBoardState> | null = null;
+  let last: LudoBoardState | null = null;
+  let broken = false;
+  let over = false;
+  let turn = 0;
+  let was = '';
+  const show = (v: BoardView<LudoBoardState>) => {
+    view = v;
+    if (last) v.set(last);
+  };
+  const open = () => {
+    const { view: want, quality } = getLook();
+    const deep = want === '3d' && !broken && !!load3d;
+    const key = deep ? quality : '2d';
+    if (key === was || over) return;
+    was = key;
+    const mine = ++turn;
+    view?.dispose();
+    view = null;
+    host.replaceChildren();
+    if (!deep) return show(ludoBoard({ host, act }));
+    const box = document.createElement('div');
+    box.style.cssText = 'width:100%;aspect-ratio:1/1;max-height:640px;border-radius:20px;overflow:hidden;background:#1c262c'; // prettier-ignore
+    host.append(box);
+    const flat = () => {
+      broken = true;
+      open();
+    };
+    void (load3d() as Promise<typeof import('./three/index.js')>)
+      .then((t) => {
+        if (mine !== turn || over) return;
+        if (t.webglSupport() === 'none') return flat();
+        const v = t.mountLudoRoyal({ host: box, act, onLost: flat });
+        show(v);
+      })
+      .catch(() => mine === turn && flat());
+  };
+  open();
+  const off = onLook(open);
+  return {
+    set(s) {
+      last = s;
+      view?.set(s);
+    },
+    key: (k, down) => view?.key(k, down) ?? false,
+    dispose() {
+      over = true;
+      off();
+      view?.dispose();
     },
   };
 }

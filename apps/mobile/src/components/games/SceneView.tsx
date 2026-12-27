@@ -5,8 +5,15 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Text } from '../Text';
+import { useDeep } from '../../lib/gameLook';
+import { SceneTable } from './CanvasBoard';
+import type { SceneParts } from './canvasBoardTypes';
+import { LookSwitch } from './LookSwitch';
 import { SceneMarkView } from './SceneMarkView';
 import { playTune } from '../../lib/tune';
+
+/** What the 3D table takes over until it says otherwise. */
+const ALL: SceneParts = { prompt: false, hero: true, grids: true, buttons: true };
 
 /**
  * Draws any Games hub scene on the phone (docs/games-hub.md): the same pure scene the web
@@ -18,8 +25,17 @@ export function SceneView({
   disabled,
   now,
   canvas,
+  game,
+  flat,
+  deep: always,
 }: {
   scene: Scene;
+  /** Game id: gives the scene its 3D table and the 3D or 2D switch. */
+  game?: string;
+  /** The game's own flat board, for games that don't use the scene in 2D. */
+  flat?: React.ReactNode;
+  /** 3D whatever the setting (a chat card opened in 3D). */
+  deep?: boolean;
   onAction: (a: unknown) => void;
   disabled?: boolean;
   now?: () => number;
@@ -30,6 +46,11 @@ export function SceneView({
   const act = (a: unknown) => {
     if (!disabled && a !== undefined) onAction(a);
   };
+  const look = useDeep();
+  const [flatOnly, setFlatOnly] = useState(false);
+  const [parts, setParts] = useState(ALL);
+  const deep = !!game && (always ?? look.deep) && !flatOnly && !scene.canvas;
+  const hides = (part: keyof SceneParts) => deep && parts[part];
   const tone =
     scene.statusTone === 'good'
       ? c.success
@@ -38,6 +59,7 @@ export function SceneView({
         : scene.statusTone === 'warn'
           ? c.warning
           : c.accent;
+  if (flat && !deep) return <>{flat}</>;
   return (
     <View style={styles.wrap} testID="game-scene">
       {scene.sound ? <SceneTune sound={scene.sound} /> : null}
@@ -70,7 +92,8 @@ export function SceneView({
           ))}
         </View>
       ) : null}
-      {scene.prompt ? (
+      {game && !scene.canvas && !flatOnly && always === undefined ? <LookSwitch /> : null}
+      {scene.prompt && !hides('prompt') ? (
         <View style={{ alignItems: 'center', gap: 2 }}>
           {scene.promptLabel ? (
             <Text variant="overline" tone="accent">
@@ -100,7 +123,17 @@ export function SceneView({
         </View>
       ) : null}
       {scene.mark ? <SceneMarkView mark={scene.mark} /> : null}
-      {scene.hero ? (
+      {deep ? (
+        <SceneTable
+          game={game!}
+          scene={scene}
+          disabled={!!disabled}
+          onAction={act}
+          onShows={setParts}
+          onFailed={() => setFlatOnly(true)}
+        />
+      ) : null}
+      {scene.hero && !hides('hero') ? (
         <Pressable
           disabled={disabled || scene.hero.action === undefined}
           onPressIn={() => act(scene.hero?.action)}
@@ -118,7 +151,7 @@ export function SceneView({
         </Pressable>
       ) : null}
       {canvas && scene.canvas ? canvas : null}
-      {scene.gridsSideBySide && scene.grids?.length === 2 ? (
+      {hides('grids') ? null : scene.gridsSideBySide && scene.grids?.length === 2 ? (
         <View style={{ flexDirection: 'row', gap: 8, alignSelf: 'center' }}>
           {scene.grids.map((g, i) => (
             <Grid key={i} grid={g} onAction={act} disabled={disabled} count={2} half />
@@ -138,7 +171,7 @@ export function SceneView({
           ),
         )
       )}
-      {scene.grids?.some((g) => g.choice) ? (
+      {!hides('grids') && scene.grids?.some((g) => g.choice) ? (
         <View style={styles.choices}>
           {scene.grids.map((g, i) => {
             if (!g.choice) return null;
@@ -172,7 +205,7 @@ export function SceneView({
           })}
         </View>
       ) : null}
-      {scene.buttons?.length ? (
+      {scene.buttons?.length && !hides('buttons') ? (
         <Buttons
           buttons={scene.buttons}
           layout={scene.buttonLayout}

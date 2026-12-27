@@ -19,18 +19,27 @@ import {
 } from './chess.js';
 import { CHESS_THEMES, PIECE_SETS } from './chess-pieces.js';
 import { el, type BoardOptions, type BoardView } from './kit.js';
-import { GAMES_WITH_3D, getLook, onLook, setLook, type BoardLook } from './look.js';
+import { getLook, onLook, setLook, type BoardLook } from './look.js';
 import { realtimeBoard } from './realtime.js';
 import { salonRushBoard, snipStudioBoard, styleMatchBoard } from './style.js';
 
 export type { BoardOptions, BoardView } from './kit.js';
 export { Sound } from './kit.js';
 export * from './look.js';
+export { mountTable, type SceneParts, type TableOptions, type TableView } from './table.js';
+export {
+  mountExhibit,
+  type Exhibit,
+  type ExhibitOptions,
+  type ExhibitView,
+  type GlobeMap,
+} from './exhibit.js';
 export {
   ludoBoard,
   ludoChanges,
   ludoPath,
   ludoSpot,
+  mountLudo,
   LUDO_HUES,
   type LudoBoardState,
 } from './ludo.js';
@@ -110,7 +119,7 @@ export function mountBoard(rules: string, o: BoardOptions): BoardView {
   };
   return withLook(
     o,
-    GAMES_WITH_3D.includes(id!) && !!o.load3d,
+    !!o.load3d,
     board as () => BoardView,
     id === 'chesspuzzles',
     (RACE_IDS as readonly string[]).includes(id!),
@@ -118,7 +127,7 @@ export function mountBoard(rules: string, o: BoardOptions): BoardView {
 }
 
 /** Adds the look and sound panel, and opens the board again when the picture changes. */
-function withLook(
+export function withLook(
   o: { host: HTMLElement },
   has3d: boolean,
   open: () => BoardView,
@@ -135,7 +144,7 @@ function withLook(
   };
   let was = key();
   const dress = () => {
-    const stage = o.host.querySelector('.gb-stage');
+    const stage = o.host.querySelector('.gb-stage, .gb-room');
     if (!stage) return;
     const gear = el('button', 'gb-gear', '⚙');
     gear.setAttribute('aria-label', 'Look and sound');

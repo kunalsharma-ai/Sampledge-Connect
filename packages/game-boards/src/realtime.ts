@@ -46,6 +46,8 @@ export interface Painter<S extends GameRun> {
   lift?: object;
   /** Sparks and labels for something that just happened. */
   fx?(e: AdventureEvent, sparks: Sparks, s: S): void;
+  /** Labels in 3D instead of `fx`, when that puts things where they are in the 2D picture. */
+  say?(e: AdventureEvent, sparks: Sparks, s: S): void;
   /** Buttons under the picture: [label, name, key bit, place, main?]. */
   pad: [string, string, number, 'left' | 'right', boolean?][];
   keys: Record<string, number>;
@@ -55,6 +57,9 @@ export interface Painter<S extends GameRun> {
   tap?(bit: number, s: S): object | null;
   /** A touch on the picture = one move. */
   press?(at: { x: number; y: number }, s: S): object | null;
+  /** The same for thing number `i` of a 3D picture, and the thing the keyboard stands on. */
+  choose?(i: number): object | null;
+  focus?(): number | null;
   swipe?: boolean;
   /** Games with a shot: pull back and let go (aim.ts). */
   aim?: AimRules<S>;
@@ -127,7 +132,8 @@ export function realtimeBoard<S extends GameRun>(
       if (heard.has(key)) continue;
       heard.add(key);
       sound.play(e.k);
-      paint.fx?.(e, sparks, live);
+      if (scene && paint.say) paint.say(e, sparks, live);
+      else paint.fx?.(e, sparks, live);
     }
     if (live.over && !over && !o.locked()) {
       over = true;
@@ -138,7 +144,7 @@ export function realtimeBoard<S extends GameRun>(
     const k = span > 0 ? Math.max(0, Math.min(1, (upTo - prev.tick) / span)) : 1;
     const f = { c, s: live, p: prev, k, dt, time, tick: Math.max(0, upTo), sparks, aim: shots?.aim() ?? null }; // prettier-ignore
     if (scene) {
-      scene.update({ ...f, dt: dt / 1000 });
+      scene.update({ ...f, dt: dt / 1000, cursor: paint.focus?.() ?? null });
       c.clearRect(0, 0, W, H);
       sparks.draw(c, dt);
     } else paint.draw(f);
@@ -233,7 +239,9 @@ export function realtimeBoard<S extends GameRun>(
     el.classList.add('gb-top');
     stage.el.addEventListener('pointerdown', (e) => {
       if (e.target instanceof HTMLButtonElement || o.locked() || !live || live.over) return;
-      const a = paint.press!(stage.at(e), live);
+      const p = stage.at(e);
+      const i = scene?.pick?.(p.x / W, p.y / H);
+      const a = i === undefined ? paint.press!(p, live) : i === null ? null : paint.choose!(i);
       if (a) o.act(a);
     });
   }

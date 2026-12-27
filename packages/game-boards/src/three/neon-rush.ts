@@ -3,6 +3,7 @@
  * @sampledge/contracts (games-3d.ts): this file only draws the device's copy, moved on to the
  * current play time every frame, and turns keys, taps and swipes into moves.
  */
+import { getLook } from '../look.js';
 import {
   NR_FINISH,
   NR_JUMP,
@@ -31,7 +32,7 @@ import {
   starField,
   type GameView,
   type GameViewOptions,
-} from './kit';
+} from './kit.js';
 
 const LANE_W = 2.4;
 const laneX = (lane: number) => (lane - (NR_LANES - 1) / 2) * LANE_W;
@@ -65,6 +66,7 @@ export function mountNeonRush(o: GameViewOptions): GameView {
   const stage = createStage(o.host, {
     background: zone0.sky,
     fov: 62,
+    want: getLook().quality,
     frame: (dt) => frame(dt),
     onLost: o.onLost,
   });

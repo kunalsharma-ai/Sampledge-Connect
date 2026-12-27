@@ -11,6 +11,9 @@ const SHAPES = {
   rock: () => new THREE.DodecahedronGeometry(0.5, 0),
   cyl: () => new THREE.CylinderGeometry(0.5, 0.5, 1, 20),
   cone: () => new THREE.ConeGeometry(0.5, 1, 18),
+  /** A cut stone's top and point, with flat faces. */
+  crown: () => faceted(new THREE.CylinderGeometry(0.28, 0.5, 1, 8)),
+  spike: () => faceted(new THREE.ConeGeometry(0.5, 1, 8)),
   ring: () => new THREE.TorusGeometry(0.42, 0.08, 10, 28),
   arch: () => new THREE.TorusGeometry(0.42, 0.08, 10, 24, Math.PI),
   dome: () => new THREE.SphereGeometry(0.5, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2),
@@ -22,6 +25,12 @@ const SHAPES = {
 } as const;
 export type Shape = keyof typeof SHAPES;
 
+function faceted(g: THREE.BufferGeometry) {
+  const f = g.toNonIndexed();
+  f.computeVertexNormals();
+  g.dispose();
+  return f;
+}
 function starPath(R: number, r: number) {
   const s = new THREE.Shape();
   for (let i = 0; i < 10; i++) {

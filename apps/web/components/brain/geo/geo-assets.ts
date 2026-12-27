@@ -73,3 +73,33 @@ export function geoProject(world: GeoWorld, lat: number, lon: number): [number, 
   const k = Math.min((world.w - 2 * pad) / (2 * 2.7379), (world.h - 2 * pad) / (2 * 1.4224));
   return [world.w / 2 + x * k, world.h / 2 - y * k];
 }
+
+const flagText = new Map<string, Promise<string>>();
+/** The flags' drawings for the 3D pictures; undefined until all are here, null if one can't be had. */
+export function useFlagSvgs(codes: readonly string[]): string[] | null | undefined {
+  const key = codes.join();
+  const [got, setGot] = React.useState<{ key: string; svgs: string[] | null } | null>(null);
+  React.useEffect(() => {
+    if (!key) return;
+    let live = true;
+    const one = (c: string) => {
+      let p = flagText.get(c);
+      if (!p) {
+        p = fetch(flagUrl(c), { cache: 'force-cache' }).then((r) => {
+          if (!r.ok) throw new Error('No flag');
+          return r.text();
+        });
+        flagText.set(c, p);
+        p.catch(() => flagText.delete(c));
+      }
+      return p;
+    };
+    Promise.all(key.split(',').map(one))
+      .then((svgs) => live && setGot({ key, svgs }))
+      .catch(() => live && setGot({ key, svgs: null }));
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return got?.key === key ? got.svgs : undefined;
+}

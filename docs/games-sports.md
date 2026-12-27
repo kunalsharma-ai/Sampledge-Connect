@@ -31,5 +31,5 @@ picture.
 `packages/contracts/src/games-tiles.ts`. Three tables of 80, 90 and 140 tiles. A tile is free when nothing
 lies on it and its left or right side is open. Every deal is built backwards from the empty table, so it
 can always be solved. When no pair is left, a shuffle is used by itself; with none left the game is over.
-It has no 3D view on purpose: the tiles are drawn with depth and stay easy to read. The faces are our own
+In 3D the tiles stand on a green table (`three/tiles.ts`); in 2D they are drawn with depth. The faces are our own
 drawings.
