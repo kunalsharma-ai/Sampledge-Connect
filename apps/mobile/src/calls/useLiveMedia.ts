@@ -252,48 +252,51 @@ export function useBroadcast(quality: LiveQuality) {
     [engine, close],
   );
 
-  const connect = useCallback(async (): Promise<void> => {
-    const j = await engine.live<LiveJoin>('POST', `/${id.current}/join`);
-    const r = new Room({ dynacast: true, stopLocalTrackOnUnpublish: false });
-    r.on(RoomEvent.Reconnecting, () => setLink('lost'))
-      .on(RoomEvent.Reconnected, () => setLink('on'))
-      .on(RoomEvent.Disconnected, (why) => {
-        if (room.current !== r || over.current || ending.current) return;
-        room.current = null;
-        if (why === DisconnectReason.DUPLICATE_IDENTITY) return setLink('elsewhere');
-        void (async () => {
-          setLink('lost');
-          for (let wait = 1_000; !over.current; wait = Math.min(wait * 2, 10_000))
-            try {
-              return await connect();
-            } catch (e) {
-              if (refused(e)) return ended();
-              await later(wait);
-            }
-        })();
-      });
-    await startCallAudio();
-    await r.connect(j.join.url, j.join.token, { autoSubscribe: false });
-    if (over.current) return void r.disconnect();
-    room.current = r;
-    const q = LIVE_VIDEO[j.live.quality];
-    const { video: v, audio: a } = tracks.current;
-    if (v)
-      await r.localParticipant.publishTrack(v, {
-        source: Track.Source.Camera,
-        simulcast: true,
-        videoEncoding: { maxBitrate: q.top.maxBitrate, maxFramerate: q.top.fps },
-        videoSimulcastLayers: q.lower.map(layerOf),
-        degradationPreference: 'balanced',
-      });
-    if (a)
-      await r.localParticipant.publishTrack(a, {
-        source: Track.Source.Microphone,
-        dtx: true,
-        red: true,
-      });
-    setLink('on');
-  }, [engine, ended]);
+  const connect = useCallback(
+    async (given?: LiveJoin): Promise<void> => {
+      const j = given ?? (await engine.live<LiveJoin>('POST', `/${id.current}/join`));
+      const r = new Room({ dynacast: true, stopLocalTrackOnUnpublish: false });
+      r.on(RoomEvent.Reconnecting, () => setLink('lost'))
+        .on(RoomEvent.Reconnected, () => setLink('on'))
+        .on(RoomEvent.Disconnected, (why) => {
+          if (room.current !== r || over.current || ending.current) return;
+          room.current = null;
+          if (why === DisconnectReason.DUPLICATE_IDENTITY) return setLink('elsewhere');
+          void (async () => {
+            setLink('lost');
+            for (let wait = 1_000; !over.current; wait = Math.min(wait * 2, 10_000))
+              try {
+                return await connect();
+              } catch (e) {
+                if (refused(e)) return ended();
+                await later(wait);
+              }
+          })();
+        });
+      await startCallAudio();
+      await r.connect(j.join.url, j.join.token, { autoSubscribe: false });
+      if (over.current) return void r.disconnect();
+      room.current = r;
+      const q = LIVE_VIDEO[j.live.quality];
+      const { video: v, audio: a } = tracks.current;
+      if (v)
+        await r.localParticipant.publishTrack(v, {
+          source: Track.Source.Camera,
+          simulcast: true,
+          videoEncoding: { maxBitrate: q.top.maxBitrate, maxFramerate: q.top.fps },
+          videoSimulcastLayers: q.lower.map(layerOf),
+          degradationPreference: 'balanced',
+        });
+      if (a)
+        await r.localParticipant.publishTrack(a, {
+          source: Track.Source.Microphone,
+          dtx: true,
+          red: true,
+        });
+      setLink('on');
+    },
+    [engine, ended],
+  );
 
   return {
     phase,
@@ -312,12 +315,18 @@ export function useBroadcast(quality: LiveQuality) {
     summary,
     open,
     ended,
-    /** `fresh`: a broadcast just made; otherwise one continued from another device. */
-    go: async (newId: string, fresh: boolean) => {
+    /**
+     * `fresh`: not on air yet. The camera is connected first and then `countdown` runs, so the
+     * first viewers see a picture at once. Without it, one is continued from another device.
+     */
+    go: async (j: LiveJoin, countdown?: () => Promise<void>) => {
+      const newId = j.live.liveId;
+      const fresh = j.live.state === 'starting';
       id.current = newId;
       setPhase('connecting');
       try {
-        await connect();
+        await connect(j);
+        await countdown?.();
         if (fresh) await engine.live('POST', `/${newId}/start`);
         setLiveId(newId);
         setPhase('live');
@@ -332,7 +341,7 @@ export function useBroadcast(quality: LiveQuality) {
         throw e;
       }
     },
-    bringBack: connect,
+    bringBack: () => connect(),
     end: async () => {
       ending.current = true;
       try {

@@ -272,6 +272,7 @@ const GROUPS: {
       'f-personalisation',
       'games',
       'engagement',
+      'live',
     ],
   },
   {

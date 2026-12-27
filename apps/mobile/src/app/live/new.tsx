@@ -13,8 +13,8 @@ import {
   type LiveAudience,
   type LiveCategory,
   type LiveQuality,
+  type LiveJoin,
   type LiveSetup,
-  type LiveView,
   type NetworkPerson,
   type PersonWithRelationship,
 } from '@sampledge/contracts';
@@ -114,7 +114,7 @@ function Studio({ setup }: { setup: LiveSetup }) {
   const [cover, setCover] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [count, setCount] = useState<number | null>(null);
-  const made = useRef<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const problem = !title.trim()
     ? 'Give your broadcast a title'
@@ -129,11 +129,7 @@ function Studio({ setup }: { setup: LiveSetup }) {
   const go = async () => {
     if (problem) return setError(problem);
     setError(null);
-    for (let n = LIVE_COUNTDOWN_SECONDS; n > 0; n--) {
-      setCount(n);
-      await new Promise((r) => setTimeout(r, 1_000));
-    }
-    setCount(0);
+    setBusy(true);
     try {
       const req: CreateLiveRequest = {
         clientLiveId: uuidv7(),
@@ -148,22 +144,27 @@ function Studio({ setup }: { setup: LiveSetup }) {
         orientation: 'portrait',
         allow,
       };
-      const live = await engine.live<LiveView>('POST', '', req);
-      made.current = live.liveId;
+      const j = await engine.live<LiveJoin>('POST', '', req);
       // A cover that doesn't arrive is no reason not to go live.
-      if (cover) await engine.liveCover(live.liveId, cover).catch(() => undefined);
-      await host.go(live.liveId, true);
+      if (cover) await engine.liveCover(j.live.liveId, cover).catch(() => undefined);
+      await host.go(j, async () => {
+        for (let n = LIVE_COUNTDOWN_SECONDS; n > 0; n--) {
+          setCount(n);
+          await new Promise((r) => setTimeout(r, 1_000));
+        }
+        setCount(0);
+      });
     } catch (e) {
       setError(netErrorText(e));
     } finally {
       setCount(null);
+      setBusy(false);
     }
   };
   const resume = async () => {
     setError(null);
     try {
-      const live = await engine.live<LiveView>('GET', `/${current!.liveId}`);
-      await host.go(live.liveId, live.state === 'starting');
+      await host.go(await engine.live<LiveJoin>('POST', `/${current!.liveId}/join`));
       setCurrent(null);
     } catch (e) {
       setError(netErrorText(e));
@@ -360,12 +361,7 @@ function Studio({ setup }: { setup: LiveSetup }) {
             {error}
           </Text>
         ) : null}
-        <Button
-          title="Go live now"
-          icon="radio"
-          busy={count !== null || host.phase === 'connecting'}
-          onPress={() => void go()}
-        />
+        <Button title="Go live now" icon="radio" busy={busy} onPress={() => void go()} />
         <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
           Up to {setup.maxViewers} viewers and {setup.maxMinutes} minutes. Broadcasts are not
           recorded.

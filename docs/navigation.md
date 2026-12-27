@@ -44,7 +44,7 @@ on the phone.
 | Calls                    | Feed (· My content)              |
 | Contacts                 | Celebrations                     |
 | Team status              | Insights                         |
-| Teams & Channels         | Communities                      |
+| Teams & Channels         | Communities, VibeLive            |
 | Calendar & Meetings      | Games (once the Games hub lands) |
 | Projects                 | People                           |
 | Tasks                    |                                  |

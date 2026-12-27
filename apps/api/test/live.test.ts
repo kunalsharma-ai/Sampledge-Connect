@@ -224,7 +224,7 @@ afterAll(async () => {
 describe('going live', () => {
   it('says what the host may do, and is not there on the work side', async () => {
     const s = (await call<LiveSetup>(host, 'GET', '/setup')).body;
-    expect(s).toMatchObject({ canGoLive: true, reason: null, current: null, maxViewers: 200 });
+    expect(s).toMatchObject({ canGoLive: true, reason: null, current: null, maxViewers: 100 });
     expect(s.qualities).toEqual(['480p', '720p']);
     expect((await call(ops, 'GET', '/setup')).status).toBe(403);
     expect((await call(ops, 'GET')).status).toBe(403);

@@ -137,8 +137,8 @@ export const LIVE_STARTING_MINUTES = 10;
 export const LiveSettingsSchema = z.object({
   enabled: z.boolean().default(true),
   /** Broadcasts at the same time on the whole server. */
-  maxConcurrent: z.number().int().min(1).max(100).default(5),
-  maxViewers: z.number().int().min(2).max(3000).default(200),
+  maxConcurrent: z.number().int().min(1).max(100).default(3),
+  maxViewers: z.number().int().min(2).max(3000).default(100),
   maxMinutes: z.number().int().min(5).max(720).default(120),
   maxQuality: z.enum(LIVE_QUALITIES).default('720p'),
   publicAllowed: z.boolean().default(true),

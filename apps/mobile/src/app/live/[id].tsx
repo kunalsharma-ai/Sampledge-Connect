@@ -1,7 +1,7 @@
 import type { LiveView } from '@sampledge/contracts';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { CallVideo } from '../../calls/CallVideo';
 import { useWatching } from '../../calls/useLiveMedia';
 import { Button } from '../../components/Button';
@@ -12,7 +12,7 @@ import {
   ViewersSheet,
   useShareLive,
 } from '../../components/live/LiveStage';
-import { SmallButton, useMessagePerson } from '../../components/NetworkBits';
+import { useMessagePerson } from '../../components/NetworkBits';
 import { Text } from '../../components/Text';
 import { useWorkspace } from '../../state/AppProvider';
 import { useLiveRoom } from '../../state/useLive';
@@ -122,10 +122,15 @@ export default function WatchLive() {
         end={
           <>
             {rel?.canFollow ? (
-              <SmallButton
-                title={rel.followRequested ? 'Requested' : rel.following ? 'Following' : 'Follow'}
+              <Pressable
                 onPress={() => void follow()}
-              />
+                accessibilityRole="button"
+                style={[styles.follow, follows && styles.following]}
+              >
+                <Text variant="label" style={{ color: follows ? '#fff' : '#0b1220' }}>
+                  {rel.followRequested ? 'Requested' : rel.following ? 'Following' : 'Follow'}
+                </Text>
+              </Pressable>
             ) : null}
             <StageButton icon="close" label="Leave" onPress={back} />
           </>
@@ -176,5 +181,13 @@ export default function WatchLive() {
 
 const styles = StyleSheet.create({
   closed: { flex: 1, backgroundColor: '#12081f' },
+  follow: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: '#fff',
+  },
+  following: { backgroundColor: 'rgba(20,24,34,0.72)' },
   white: { color: '#fff', textAlign: 'center' },
 });

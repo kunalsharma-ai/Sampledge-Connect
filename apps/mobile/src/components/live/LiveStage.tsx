@@ -8,7 +8,7 @@ import {
   type UpdateLiveRequest,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useKeepAwake } from 'expo-keep-awake';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
@@ -64,7 +64,11 @@ export function LiveStage({
   end: ReactNode;
   tools: (report: (r: Report) => void) => ReactNode;
 }) {
-  useKeepAwake();
+  // The screen stays on while a broadcast is open. A phone in power saving may refuse.
+  useEffect(() => {
+    const on = activateKeepAwakeAsync('live').catch(() => undefined);
+    return () => void on.then(() => deactivateKeepAwake('live')).catch(() => undefined);
+  }, []);
   const live = room.live!;
   const insets = useSafeAreaInsets();
   const { engine, selfId } = useWorkspace();

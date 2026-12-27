@@ -30,8 +30,12 @@ describe('VibeLive (docs/vibelive.md)', () => {
     expect(CreateLiveSchema.safeParse({ ...base, title: '  ' }).success).toBe(false);
   });
   it('starts with safe limits', () => {
-    expect(DEFAULT_LIVE_SETTINGS).toMatchObject({ maxConcurrent: 5, maxQuality: '720p' });
-    expect(livePeakMbps(DEFAULT_LIVE_SETTINGS)).toBe(1232);
+    expect(DEFAULT_LIVE_SETTINGS).toMatchObject({
+      maxConcurrent: 3,
+      maxViewers: 100,
+      maxQuality: '720p',
+    });
+    expect(livePeakMbps(DEFAULT_LIVE_SETTINGS)).toBe(370);
     expect(liveQualitiesUpTo('720p')).toEqual(['480p', '720p']);
   });
   it('finds blocked words as whole words, in any script', () => {
