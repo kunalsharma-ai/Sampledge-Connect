@@ -341,3 +341,10 @@ Done: icon registry (contracts iconverse*.ts), library + drawing styles (design-
 src/icons + migration 156, web components/iconverse, phone settings/icons + IconView + Symbols shim, docs/iconverse.md.
 Decisions: choice lives in appearance.icons (one sync); packs reach section icons only; uploads keep shapes, never the file.
 Pending: check on real devices; uploading from the phone (uploaded icons already work there).
+
+# Progress: Phone app redesign (branch claude/project-thread-jezn0r)
+
+Done: stages 1-6 in docs/mobile-parity.md (tabs + Connect hub, speed, chats and calls, notification
+filters, Projects, polish, regression in the web preview).
+Decisions: Connect only filters, it never switches sides; a call lives outside its screen.
+Pending: real Android and iPhone; system call screen; Jitsi calls can't be minimised.

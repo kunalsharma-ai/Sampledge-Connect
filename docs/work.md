@@ -104,6 +104,9 @@ in chat, made on a board, given to you or given out by you.
 - **Notifications open the item.** Task and approval notifications carry `taskId`/`approvalId`;
   the bell, the notifications screen and push clicks (`/app?task=` or `/app?approval=`) open the
   task or approval panel.
+- **Projects on the phone** (`app/projects.tsx`, `app/project/`): list, create, edit, people and
+  roles, tasks and the channel. They read `/v1/projects`; the last copy shows offline, changes need
+  a connection.
 - **Phone.** Tasks and approvals come from the copy on the phone and work offline (ticking,
   checklist, watching, status and board moves are queued). Boards, comments, history, reports,
   hand on, remind and resubmit need a connection and cache what they last showed.

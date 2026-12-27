@@ -143,13 +143,16 @@ function ConversationRowImpl({
         <PersonalSpaceAvatar />
       ) : c.kind === 'dm' ? (
         <Pressable
+          // A chat of your other account: this account can't read their profile, so open the chat.
           onPress={
-            selecting ? undefined : () => preview(c.memberIds.find((m) => m !== selfId) ?? selfId)
+            selecting
+              ? undefined
+              : (onOpen ?? (() => preview(c.memberIds.find((m) => m !== selfId) ?? selfId)))
           }
           disabled={selecting}
           hitSlop={4}
           accessibilityRole="button"
-          accessibilityLabel={`${title}, open profile`}
+          accessibilityLabel={onOpen ? `${title}, open chat` : `${title}, open profile`}
           testID="row-avatar"
         >
           <PersonAvatar userId={c.memberIds.find((m) => m !== selfId) ?? selfId} name={title} />

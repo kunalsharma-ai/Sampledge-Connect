@@ -272,14 +272,29 @@ export function useProfile(userId: string): DirectoryUser | null {
  * Refreshes when their directory entry changes (live `directory:updated`) or you edit yours.
  */
 export function useRichProfile(userId: string | null): RichProfile | null {
+  return useRichProfileState(userId).profile;
+}
+
+/** The same, and whether the answer is that there is none (blocked, gone, or not saved offline). */
+export function useRichProfileState(userId: string | null): {
+  profile: RichProfile | null;
+  missing: boolean;
+} {
   const { store, engine } = useWorkspace();
   const [p, setP] = useState<RichProfile | null>(null);
+  const [missing, setMissing] = useState(false);
   useEffect(() => {
     if (!userId) return;
     let alive = true;
     setP(null);
+    setMissing(false);
     void engine.richProfile(userId, { cachedOnly: true }).then((x) => alive && x && setP(x));
-    const load = () => void engine.richProfile(userId).then((x) => alive && setP(x));
+    const load = () =>
+      void engine.richProfile(userId).then((x) => {
+        if (!alive) return;
+        setP(x);
+        setMissing(!x);
+      });
     load();
     const offs = [
       store.events.on('settings', ({ key }) => key === 'directory' && load()),
@@ -290,7 +305,7 @@ export function useRichProfile(userId: string | null): RichProfile | null {
       offs.forEach((o) => o());
     };
   }, [store, engine, userId]);
-  return p;
+  return { profile: p, missing };
 }
 
 /**
