@@ -31,6 +31,7 @@ import {
 import { HabitsPage, StreaksPage, type Start } from '../../components/journey/habits';
 import { JournalPage } from '../../components/journey/journal';
 import {
+  Empty,
   LookProvider,
   SayProvider,
   Sheet,
@@ -283,7 +284,13 @@ function Body({
               You are offline. What you record is kept and sent when you are back.
             </Text>
           ) : null}
-          {j ? (
+          {!allowed('overview') ? (
+            <Empty
+              icon="🔒"
+              title="My Journey is switched off"
+              text="It isn’t part of your plan right now. Everything you wrote is kept."
+            />
+          ) : j ? (
             <Animated.View key={now} entering={FadeIn.duration(220)} style={{ gap: space.md }}>
               {page(j)}
             </Animated.View>

@@ -287,7 +287,7 @@ function ScoreCard({ j }: { j: Journey }) {
   return (
     <Card
       title="Personal Growth Score"
-      hint="What it is made of. You choose the weights in Settings. Parts without anything to measure are left out."
+      hint="What it is made of. You choose the weights in Settings. Parts without anything to measure are left out. It is a personal measure of your own records, not a medical or psychological one."
     >
       <div className="flex flex-wrap items-center gap-6">
         <Ring

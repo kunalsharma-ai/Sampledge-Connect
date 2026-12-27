@@ -176,7 +176,7 @@ export function HabitRow({
   const steps = ['count', 'quantity', 'duration', 'progressive'].includes(h.kind);
   const step = h.kind === 'duration' ? 5 : target >= 20 ? 5 : 1;
   return (
-    <View style={[box, styles.row]} testID="habit-row">
+    <Line style={[box, styles.row]} testID="habit-row">
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
@@ -242,7 +242,7 @@ export function HabitRow({
       >
         <Ionicons name="checkmark" size={24} color={day?.done ? '#FFFFFF' : h.color} />
       </PressableScale>
-    </View>
+    </Line>
   );
 }
 

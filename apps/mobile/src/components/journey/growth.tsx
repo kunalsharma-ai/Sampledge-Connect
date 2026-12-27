@@ -349,7 +349,7 @@ function Wheel({ scores, before }: { scores: Scores; before?: Scores }) {
                 y={y + 19}
                 textAnchor="middle"
                 fontSize={12}
-                fontWeight="600"
+                fontFamily="Inter_600SemiBold"
                 fill={c.text}
               >
                 {scores[a.id]}

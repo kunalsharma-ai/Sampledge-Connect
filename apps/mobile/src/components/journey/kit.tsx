@@ -43,7 +43,16 @@ import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Stop } from 're
 import { confirmThen } from '../../lib/confirm';
 import { dayText, todayYmd } from '../../state/useCalendy';
 import { useJourneyFiles, useJourneyPicture } from '../../state/useJourney';
-import { alpha, iconInk, mix, radius, readableOn, space, THEMES } from '../../theme/themes';
+import {
+  alpha,
+  contrast,
+  iconInk,
+  mix,
+  radius,
+  readableOn,
+  space,
+  THEMES,
+} from '../../theme/themes';
 import { ThemeOverride, useTheme } from '../../theme/ThemeProvider';
 import { PressableScale } from '../../ui/PressableScale';
 import { Avatar } from '../Avatar';
@@ -97,7 +106,12 @@ export function LookProvider({
       : THEMES[mode === 'dark' ? 'midnight' : 'arctic'];
   const colors = useMemo(() => {
     const c = (own ?? theme).colors;
-    const accent = iconInk(l.p, c.surface, c.text);
+    // Buttons in a light theme are deep enough for white words.
+    let base = l.p;
+    if (!(own ?? theme).dark)
+      for (let i = 0; i < 8 && contrast('#FFFFFF', base) < 4.5; i++)
+        base = mix(base, '#0B1020', 0.1);
+    const accent = iconInk(base, c.surface, c.text);
     return { ...c, accent, accentSecondary: l.s, onAccent: readableOn(accent) };
   }, [own, theme, l]);
   return (
@@ -334,6 +348,7 @@ export function Waiting({ error, retry }: { error: string | null; retry: () => v
     </View>
   );
 }
+const InLine = createContext(false);
 /** A small button: an icon, words, or both. */
 export function Small({
   title,
@@ -357,6 +372,7 @@ export function Small({
 }) {
   const c = useTheme().theme.colors;
   const ink = tone === 'danger' ? c.danger : fill ? c.onAccent : c.text;
+  const inLine = useContext(InLine);
   return (
     <Pressable
       onPress={onPress}
@@ -367,6 +383,7 @@ export function Small({
       accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => [
         styles.small,
+        inLine && { alignSelf: 'center' },
         {
           backgroundColor: fill ? c.accent : alpha(tone === 'danger' ? c.danger : c.text, 0.07),
           opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
@@ -391,11 +408,19 @@ export const Line = ({
   children,
   wrap,
   style,
+  testID,
 }: {
   children: ReactNode;
   wrap?: boolean;
   style?: StyleProp<ViewStyle>;
-}) => <View style={[styles.line, wrap && { flexWrap: 'wrap' }, style]}>{children}</View>;
+  testID?: string;
+}) => (
+  <InLine.Provider value>
+    <View testID={testID} style={[styles.line, wrap && { flexWrap: 'wrap' }, style]}>
+      {children}
+    </View>
+  </InLine.Provider>
+);
 
 /** A sheet from the bottom, in the same look. */
 export function Sheet({

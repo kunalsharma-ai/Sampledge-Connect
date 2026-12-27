@@ -1,3 +1,13 @@
+# Progress: My Journey (branch claude/project-thread-wt8t2j)
+
+Done: habits, Goal Studio, planner, calendar, streaks, focus, garden, balance, Future Me, vision
+boards, journal, challenges, sharing and groups, achievements, analytics, reports, My Year, settings;
+web and phone, MySpace widget, My Calendar layer, reminders, Console limits. Migration 160-my-journey.
+Docs: my-journey.md. Tests: api/test/journey.test.ts, contracts journey-logic and journey-view.
+Decisions: private by default, never readable by admins or the Console; belongs to the network
+identity; streak days are only protected when the person asks; no AI.
+Pending: check on real phones; home-screen widgets need a native build.
+
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
 
 Done: own colours per section, moving hero with a headline and live changes, count-up tiles, "What

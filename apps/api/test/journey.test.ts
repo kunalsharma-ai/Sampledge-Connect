@@ -133,6 +133,7 @@ describe('habits', () => {
   it('measures every kind of habit', async () => {
     const p = await registerTenant(h);
     const me = p.session;
+    await state(me);
     const count = await habit(me, { kind: 'count', unit: 'glasses', target: 8 });
     expect((await log(me, count.habitId, today, { value: 5 })).body.done).toBe(false);
     expect((await log(me, count.habitId, today, { value: 8 })).body.done).toBe(true);
