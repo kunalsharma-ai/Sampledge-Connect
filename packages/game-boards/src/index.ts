@@ -1,4 +1,5 @@
 import { RACE_IDS } from '@sampledge/contracts';
+import { bouncePainter, stormPainter, templePainter, voyagePainter } from './action.js';
 import { racingPainter } from './racing.js';
 import { PAINTS } from './road-view.js';
 import {
@@ -77,6 +78,14 @@ export function mountBoard(rules: string, o: BoardOptions): BoardView {
       case 'dunerally':
       case 'timetrial':
         return realtimeBoard(rules, o, racingPainter('Racing'));
+      case 'templedash':
+        return realtimeBoard(rules, o, templePainter);
+      case 'starvoyager':
+        return realtimeBoard(rules, o, voyagePainter);
+      case 'skybounce':
+        return realtimeBoard(rules, o, bouncePainter);
+      case 'stormsurvivor':
+        return realtimeBoard(rules, o, stormPainter);
       default:
         throw new Error(`No board for ${rules}`);
     }

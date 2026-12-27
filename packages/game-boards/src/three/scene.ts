@@ -8,6 +8,7 @@ import type { BoardLook } from '../look.js';
 import { THREE, createStage, damp, type Stage } from './kit.js';
 import { festiveCatchScene } from './festive-catch.js';
 import { racingScene } from './racing.js';
+import { worldScene } from './world.js';
 
 export interface Frame3<S> {
   s: S;
@@ -35,7 +36,7 @@ export interface Scene3d<S> {
   dispose(): void;
 }
 
-const SCENES = { festivecatch: festiveCatchScene, racing: racingScene };
+const SCENES = { festivecatch: festiveCatchScene, racing: racingScene, world: worldScene };
 export type SceneId = keyof typeof SCENES;
 
 export function openScene<S extends GameRun>(

@@ -238,7 +238,9 @@ export class Crowd {
   private sets: THREE.InstancedMesh[] = [];
   private n = 0;
   private dummy = new THREE.Object3D();
+
   constructor(model: THREE.Object3D, readonly max: number, mats: ReturnType<typeof bakedMats>, shadow = true) {
+    this.dummy.rotation.order = 'YXZ';
     const b = bake(model);
     for (const [geo, mat] of [[b.solid, mats.solid], [b.glow, mats.glow]] as const) {
       if (!geo) continue;
@@ -252,12 +254,12 @@ export class Crowd {
   begin() {
     this.n = 0;
   }
-  put(x: number, y: number, z: number, ry = 0, size = 1, rz = 0, rx = 0) {
+  put(x: number, y: number, z: number, ry = 0, size = 1, rz = 0, rx = 0, wide = 1, tall = 1) {
     if (this.n >= this.max) return;
     const d = this.dummy;
     d.position.set(x, y, z);
     d.rotation.set(rx, ry, rz);
-    d.scale.setScalar(size);
+    d.scale.set(size * wide, size * tall, size);
     d.updateMatrix();
     for (const m of this.sets) m.setMatrixAt(this.n, d.matrix);
     this.n++;
