@@ -56,6 +56,7 @@ on the phone.
 
 - **My Calendar** ([my-calendy.md](my-calendy.md)) is in Connect, after MySpace: a person's own events,
   reminders and special days. Work meetings stay in Calendar & Meetings.
+- **Learning Hub** ([learning-hub.md](learning-hub.md)) is in Connect only, after Brain Arena.
 - AI Assistant, Workspace admin, Integrations, Billing, Branding and Security & Compliance are
   not menu entries: they are tabs of the one **Settings** area ([settings.md](settings.md)).
 - **Vault** ([vault.md](vault.md)) replaced Files. It is its own entry in Work and is never part
