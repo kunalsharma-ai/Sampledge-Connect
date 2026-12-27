@@ -82,6 +82,8 @@ class LiveHost {
   private quality: LiveQuality = '720p';
   private orientation: LiveOrientation = 'landscape';
   private facing: 'user' | 'environment' = 'user';
+  /** The host asked to end it; the room closing meanwhile is not a lost connection. */
+  private ending = false;
   private thumbs: ReturnType<typeof setInterval> | null = null;
   /** Goes up whenever the current broadcast or preview is given up; late answers are dropped. */
   private turn = 0;
@@ -281,6 +283,7 @@ class LiveHost {
   private async connect(r: LiveJoin, turn: number) {
     const room = new Room({
       dynacast: true,
+      // Asking "leave this page?" must not end it; really leaving does (`pagehide` below).
       disconnectOnPageLeave: false,
       stopLocalTrackOnUnpublish: false,
     });
@@ -290,14 +293,18 @@ class LiveHost {
       if (this.room !== room) return;
       this.room = null;
       if (why === DisconnectReason.DUPLICATE_IDENTITY) this.set({ link: 'elsewhere' });
-      else if (this.state.phase === 'live') void this.comeBack(turn);
+      else if (this.state.phase === 'live' && !this.ending) void this.comeBack(turn);
     });
     await room.connect(r.join.url, r.join.token, { autoSubscribe: false });
     if (turn !== this.turn) return void room.disconnect(false);
     this.room = room;
+    window.addEventListener('pagehide', this.leave);
     await this.publish(room);
     this.set({ link: 'ok' });
   }
+
+  /** Viewers are told at once, not after the connection times out. */
+  private leave = () => void this.room?.disconnect(false);
 
   private async publish(room: Room) {
     const { video, audio } = this.state;
@@ -342,15 +349,22 @@ class LiveHost {
   async end(): Promise<void> {
     const { liveId } = this.state;
     if (!liveId) return this.close();
-    const r = await this.api!.req<{ summary: LiveSummary | null }>('POST', `/${liveId}/end`);
-    await this.close(r.summary);
+    this.ending = true;
+    try {
+      const r = await this.api!.req<{ summary: LiveSummary | null }>('POST', `/${liveId}/end`);
+      await this.close(r.summary);
+    } finally {
+      this.ending = false;
+    }
   }
 
   /** The server ended it (time limit, moderator, too long away). */
   async over(): Promise<void> {
     const { liveId, phase } = this.state;
-    if (!liveId || phase === 'ended') return;
+    if (!liveId || phase === 'ended' || this.ending) return;
+    const turn = this.turn;
     const s = await this.api!.req<LiveSummary>('GET', `/${liveId}/summary`).catch(() => null);
+    if (turn !== this.turn) return;
     await this.close(s);
   }
 

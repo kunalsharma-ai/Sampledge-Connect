@@ -71,6 +71,10 @@ export function LiveScreen({
     onOpened();
   }, [openId, onOpened]);
   const close = React.useCallback(() => setWatching(null), []);
+  const own = React.useCallback(() => {
+    setWatching(null);
+    setTab('go');
+  }, []);
   const mineOpen = host.phase === 'live' && !!host.liveId;
 
   return (
@@ -103,7 +107,13 @@ export function LiveScreen({
       </div>
       {active && mineOpen && !host.small ? <HostStage liveId={host.liveId!} /> : null}
       {active && watching && !mineOpen ? (
-        <WatchStage key={watching} liveId={watching} onClose={close} onMessage={onMessage} />
+        <WatchStage
+          key={watching}
+          liveId={watching}
+          onClose={close}
+          onMessage={onMessage}
+          onOwn={own}
+        />
       ) : null}
       {host.phase === 'ended' && host.summary ? (
         <Dialog open onOpenChange={(o) => !o && void liveHost.close()}>

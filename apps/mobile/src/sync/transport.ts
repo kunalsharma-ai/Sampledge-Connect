@@ -341,6 +341,9 @@ export interface ApiTransport {
   knowledge<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Vault: your documents and received files (`/v1/vault...`, docs/vault.md). */
   vault<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  live<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  livePicture(path: string): Promise<{ uri: string; headers: Record<string, string> }>;
+  liveCover(liveId: string, uri: string): Promise<void>;
   /** Uploads a file on this phone into the Vault. */
   vaultUpload(req: VaultUploadRequest, localUri: string): Promise<Attachment>;
   /** Contacts (`/v1/contacts...`); photo links made absolute. */
@@ -975,6 +978,25 @@ export class HttpTransport implements ApiTransport {
       url: apiUrl(this.base, `/v1/calendy/files/${encodeURIComponent(fileId)}`),
       headers: { authorization: `Bearer ${(await this.opts.getAccessToken()) ?? ''}` },
     };
+  }
+
+  /** VibeLive (`/v1/network/live...`, docs/vibelive.md). */
+  live<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    return this.request<T>(method, `/v1/network/live${path}`, body).then((r) =>
+      withAbsoluteMedia(r, this.base),
+    );
+  }
+
+  /** A broadcast's picture is only for people who may watch it, so it is asked for signed in. */
+  async livePicture(path: string): Promise<{ uri: string; headers: Record<string, string> }> {
+    return {
+      uri: apiUrl(this.base, `/v1/network/live${path}`),
+      headers: { authorization: `Bearer ${(await this.opts.getAccessToken()) ?? ''}` },
+    };
+  }
+
+  async liveCover(liveId: string, uri: string): Promise<void> {
+    await this.putRaw(`/v1/network/live/${liveId}/cover`, uri, 'image/jpeg');
   }
 
   /** Vault (`/v1/vault...`, docs/vault.md). */
@@ -2781,6 +2803,9 @@ export class NoServerTransport implements ApiTransport {
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
   calendy = async <T>(): Promise<T> => this.fail();
+  live = async <T>(): Promise<T> => this.fail();
+  livePicture = async (): Promise<{ uri: string; headers: Record<string, string> }> => this.fail();
+  liveCover = async (): Promise<void> => this.fail();
   calendyUpload = async (): Promise<CalendyFile> => this.fail();
   calendyFile = async (): Promise<{ url: string; headers: Record<string, string> }> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();

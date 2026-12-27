@@ -311,6 +311,12 @@ function RootStack() {
               <Stack.Screen name="chat-management" options={{ title: 'Chat management' }} />
               <Stack.Screen name="personal-items" options={{ title: 'Saved items' }} />
               <Stack.Screen name="help/index" options={{ title: 'Help' }} />
+              <Stack.Screen name="live/index" options={{ title: 'VibeLive' }} />
+              <Stack.Screen name="live/new" options={{ title: 'Go live' }} />
+              <Stack.Screen
+                name="live/[id]"
+                options={{ headerShown: false, presentation: 'fullScreenModal' }}
+              />
               <Stack.Screen name="voice/index" options={{ title: 'Your Voice' }} />
               <Stack.Screen
                 name="voice/new"

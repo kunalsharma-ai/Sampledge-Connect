@@ -40,6 +40,7 @@ export const KIND_META: Record<
   achievements: { icon: 'trophy', from: '#F59E0B', to: '#EAB308' },
   communities: { icon: 'people-circle', from: '#0D9488', to: '#2563EB' },
   announcements: { icon: 'megaphone', from: '#12825C', to: '#0E6B4B' },
+  live: { icon: 'radio', from: '#C2185B', to: '#FF7A59' },
   security: { icon: 'shield-half', from: '#F59E0B', to: '#DC2626' },
 };
 

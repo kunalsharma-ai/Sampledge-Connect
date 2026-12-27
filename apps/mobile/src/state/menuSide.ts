@@ -123,6 +123,7 @@ const WORK_PATHS = [
 const SOCIAL_PATHS = [
   '/posts',
   '/content',
+  '/live',
   '/celebrations',
   '/my-calendy',
   '/birthday',

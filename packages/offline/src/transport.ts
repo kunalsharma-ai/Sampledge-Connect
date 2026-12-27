@@ -44,12 +44,9 @@ import type {
   BusinessChangedEvent,
   SystemChangedEvent,
   VoiceChangedEvent,
-  LiveComment,
+  LiveChange,
   LiveReaction,
-  LiveReactionCounts,
-  LiveStatus,
   LiveView,
-  LiveYouEvent,
   ComplianceChangedEvent,
   RoomView,
   Stroke,
@@ -110,16 +107,6 @@ export interface RealtimeHandlers {
  * Something changed that the app keeps outside the message store. Screens refetch the
  * affected data. `reconnected` means live events may have been missed: refetch everything shown.
  */
-export type LiveChange = { type: 'live' } & (
-  | { what: 'feed'; liveId: string }
-  | { what: 'status'; liveId: string; status: LiveStatus }
-  | { what: 'viewers'; liveId: string; viewers: number }
-  | { what: 'comments'; liveId: string; comments: LiveComment[] }
-  | { what: 'removed'; liveId: string; commentIds: string[] }
-  | { what: 'reactions'; liveId: string; counts: LiveReactionCounts }
-  | { what: 'you'; liveId: string; you: LiveYouEvent }
-);
-
 export type ChangeEvent =
   | { type: 'bookmark'; messageId: string; conversationId: string; saved: boolean }
   | { type: 'pollVote'; messageId: string; optionIds: string[] }
@@ -241,7 +228,7 @@ export type ChangeEvent =
   /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
   | { type: 'social'; scope: 'accounts' | 'posts'; postId?: string }
   /** VibeLive (docs/vibelive.md): the broadcast this device has open, or who is live. */
-  | LiveChange
+  | ({ type: 'live' } & LiveChange)
   | { type: 'reconnected' }
   | { type: 'action'; key: string; ok: boolean; result?: unknown; error?: ApiError };
 

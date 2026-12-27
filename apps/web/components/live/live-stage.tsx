@@ -475,10 +475,12 @@ export function WatchStage({
   liveId,
   onClose,
   onMessage,
+  onOwn,
 }: {
   liveId: string;
   onClose: () => void;
   onMessage?: (userId: string) => void;
+  onOwn?: () => void;
 }) {
   const { session } = useAuth();
   const me = session!.user.userId;
@@ -486,7 +488,12 @@ export function WatchStage({
   const { live } = room;
   const net = useNetwork();
   const stage = useStageActions(room, liveId);
-  const on = live?.state === 'live' && !room.removed && !room.error;
+  // Your own link: back to your broadcast, not a viewer of yourself.
+  const own = !!live?.isHost && live.state === 'live';
+  React.useEffect(() => {
+    if (own) onOwn?.();
+  }, [own, onOwn]);
+  const on = live?.state === 'live' && !own && !room.removed && !room.error;
   const tv = useWatching(liveId, on);
   const [replyTo, setReplyTo] = React.useState<LiveComment | null>(null);
   const [open, setOpen] = React.useState<'details' | 'viewers' | null>(null);
@@ -945,7 +952,7 @@ export function HostStage({ liveId }: { liveId: string }) {
         <>
           <LiveComposer room={room} replyTo={replyTo} onReplyDone={() => setReplyTo(null)} />
           <div
-            className="flex items-center gap-2 overflow-x-auto"
+            className="flex items-center gap-2 overflow-x-auto lg:flex-wrap"
             role="toolbar"
             aria-label="Broadcast controls"
           >

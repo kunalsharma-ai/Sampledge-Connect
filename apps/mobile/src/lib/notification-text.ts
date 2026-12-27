@@ -110,6 +110,9 @@ const VERB: Record<NotificationKind, string> = {
   meeting_reminder: '· your meeting starts soon',
   meeting_response: 'answered your invitation',
   group_added: 'added you to a group',
+  // VibeLive (docs/vibelive.md)
+  live_started: 'is live now',
+  live_invite: 'invited you to a live broadcast',
 };
 
 export function notificationVerb(kind: NotificationKind, self = false): string {

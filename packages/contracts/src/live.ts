@@ -435,6 +435,16 @@ export interface LiveYouEvent {
   mutedUntil: string | 'forever' | null;
 }
 
+/** The live updates as one stream, the way the apps' screens follow them. */
+export type LiveChange =
+  | { what: 'feed'; liveId: string }
+  | { what: 'status'; liveId: string; status: LiveStatus }
+  | { what: 'viewers'; liveId: string; viewers: number }
+  | { what: 'comments'; liveId: string; comments: LiveComment[] }
+  | { what: 'removed'; liveId: string; commentIds: string[] }
+  | { what: 'reactions'; liveId: string; counts: LiveReactionCounts }
+  | { what: 'you'; liveId: string; you: LiveYouEvent };
+
 // ─── helpers both apps use ──────────────────────────────────────────────────
 
 export const liveLinkPath = (liveId: string) => `/app?s=live&live=${encodeURIComponent(liveId)}`;

@@ -60,6 +60,7 @@ export const TILE_LOOK: Record<string, string> = {
   saved: 'saved',
   help: 'help',
   voice: 'voice',
+  live: 'live',
   apps: 'apps',
   vault: 'vault',
   'my-calendy': 'my-calendy',
@@ -148,6 +149,15 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
   const people: MenuTile[] =
     network || dual
       ? [
+          // VibeLive (docs/vibelive.md): on the Connect side only.
+          {
+            key: 'live',
+            title: 'VibeLive',
+            icon: 'radio',
+            section: 'statuses',
+            href: '/live' as Href,
+            account: 'network',
+          },
           {
             key: 'people',
             title: 'People',
