@@ -377,12 +377,10 @@ export function BalancePage({ j, go }: { j: Journey; go: Go }) {
                   onChange={setAgainst}
                   options={[
                     { id: '', name: 'Compare with…' },
-                    ...list
-                      .slice(1)
-                      .map((c) => ({
-                        id: c.date,
-                        name: dayText(c.date, { day: 'numeric', month: 'short', year: 'numeric' }),
-                      })),
+                    ...list.slice(1).map((c) => ({
+                      id: c.date,
+                      name: dayText(c.date, { day: 'numeric', month: 'short', year: 'numeric' }),
+                    })),
                   ]}
                 />
               ) : null
