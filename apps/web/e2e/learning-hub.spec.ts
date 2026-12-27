@@ -3,9 +3,9 @@
  * of the world, regions, the library, quizzes and paths. The 3D globe has learning-globe.spec.ts.
  */
 import { expect, test } from '@playwright/test';
-import { calm, openHub, ownWorkspace, pressMiddle, search, SHOTS } from './learning-hub.helper';
+import { calm, openHub, ownWorkspace, flyAndPress, search, SHOTS } from './learning-hub.helper';
 
-test.describe.configure({ timeout: 180_000 });
+test.describe.configure({ timeout: 240_000 });
 ownWorkspace();
 
 test('every country has the same page', async ({ page }, info) => {
@@ -60,15 +60,9 @@ test('the regions and cities of a country, on the map and on its page', async ({
   await panel.getByRole('button', { name: 'Japan', exact: true }).click();
   await calm(panel).toContainText('47 prefectures');
 
-  // A click stops the flight, so a slow machine that was not there yet starts again.
-  await expect(async () => {
-    await search(page).fill('Australia');
-    await page.keyboard.press('Enter');
-    await expect(panel).toContainText('Canberra');
-    await page.waitForTimeout(4000);
-    await pressMiddle(page);
-    await expect(page.getByTestId('learn-region')).toContainText('Northern Territory');
-  }).toPass({ timeout: 90_000 });
+  await flyAndPress(page, 'Australia', () =>
+    expect(page.getByTestId('learn-region')).toContainText('Northern Territory'),
+  );
   await shot('region-by-click');
 
   await page.getByRole('button', { name: 'Open the page of Australia' }).click();

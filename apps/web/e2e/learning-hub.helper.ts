@@ -42,8 +42,30 @@ export async function openHub(page: Page) {
 export const map = (page: Page) => page.getByTestId('world-map');
 export const search = (page: Page) => page.getByTestId('learn-search');
 
-/** Presses the middle of the map. */
-export async function pressMiddle(page: Page) {
-  const box = (await map(page).boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+/**
+ * Flies to a country and presses the middle of the map until `then` holds. A click stops the
+ * flight, so a slow machine that was not there yet starts again and waits longer. With the panel
+ * open a click chooses a region; `close` it first to choose a country.
+ */
+export async function flyAndPress(
+  page: Page,
+  country: string,
+  then: () => Promise<void>,
+  close = false,
+) {
+  const panel = page.getByTestId('learn-panel');
+  let wait = 0;
+  await expect(async () => {
+    await search(page).fill(country);
+    await page.keyboard.press('Enter');
+    await expect(panel.getByRole('heading', { name: country, exact: true })).toBeVisible();
+    await page.waitForTimeout((wait += 4000));
+    if (close) {
+      await panel.getByRole('button', { name: 'Close' }).click();
+      await expect(panel).toHaveCount(0);
+    }
+    const box = (await map(page).boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await then();
+  }).toPass({ timeout: 120_000 });
 }

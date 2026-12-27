@@ -8,7 +8,7 @@ import {
   map,
   openHub,
   ownWorkspace,
-  pressMiddle,
+  flyAndPress,
   search,
   SHOTS,
 } from './learning-hub.helper';
@@ -24,7 +24,7 @@ ownWorkspace();
 
 test('explore the world on the globe and the flat map', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'one size is enough for the 3D drawing itself');
-  test.setTimeout(150_000);
+  test.setTimeout(300_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const shot = async (name: string) => {
@@ -50,16 +50,14 @@ test('explore the world on the globe and the flat map', async ({ page }, info) =
   await shot('japan');
 
   // The country in the middle of the screen opens with a click, on both kinds of map.
-  await search(page).fill('Australia');
-  await page.keyboard.press('Enter');
-  await calm(page.getByTestId('learn-panel')).toContainText('Canberra');
-  await page.waitForTimeout(3000);
   for (const view of ['3d', '2d']) {
     await calm(map(page)).toHaveAttribute('data-view', view);
-    await page.getByTestId('learn-panel').getByRole('button', { name: 'Close' }).click();
-    await calm(page.getByTestId('learn-panel')).toHaveCount(0);
-    await pressMiddle(page);
-    await calm(page.getByTestId('learn-panel')).toContainText('Australia');
+    await flyAndPress(
+      page,
+      'Australia',
+      () => expect(page.getByTestId('learn-panel')).toContainText('Australia'),
+      true,
+    );
     if (view === '3d') {
       await page.getByTestId('learn-3d').click();
       await page.waitForTimeout(2000);
