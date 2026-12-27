@@ -44,6 +44,12 @@ import type {
   BusinessChangedEvent,
   SystemChangedEvent,
   VoiceChangedEvent,
+  LiveComment,
+  LiveReaction,
+  LiveReactionCounts,
+  LiveStatus,
+  LiveView,
+  LiveYouEvent,
   ComplianceChangedEvent,
   RoomView,
   Stroke,
@@ -104,6 +110,16 @@ export interface RealtimeHandlers {
  * Something changed that the app keeps outside the message store. Screens refetch the
  * affected data. `reconnected` means live events may have been missed: refetch everything shown.
  */
+export type LiveChange = { type: 'live' } & (
+  | { what: 'feed'; liveId: string }
+  | { what: 'status'; liveId: string; status: LiveStatus }
+  | { what: 'viewers'; liveId: string; viewers: number }
+  | { what: 'comments'; liveId: string; comments: LiveComment[] }
+  | { what: 'removed'; liveId: string; commentIds: string[] }
+  | { what: 'reactions'; liveId: string; counts: LiveReactionCounts }
+  | { what: 'you'; liveId: string; you: LiveYouEvent }
+);
+
 export type ChangeEvent =
   | { type: 'bookmark'; messageId: string; conversationId: string; saved: boolean }
   | { type: 'pollVote'; messageId: string; optionIds: string[] }
@@ -224,6 +240,8 @@ export type ChangeEvent =
   | { type: 'notificationDone'; messageId: string; doneLabel: string }
   /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
   | { type: 'social'; scope: 'accounts' | 'posts'; postId?: string }
+  /** VibeLive (docs/vibelive.md): the broadcast this device has open, or who is live. */
+  | LiveChange
   | { type: 'reconnected' }
   | { type: 'action'; key: string; ok: boolean; result?: unknown; error?: ApiError };
 
@@ -263,6 +281,10 @@ export interface Transport {
   openNote?(itemId: string, editing: boolean): Promise<(KhPresenceEvent & { key: string }) | null>;
   closeNote?(itemId: string): void;
   noteCursor?(itemId: string, anchor: number | null, head: number | null): void;
+  /** VibeLive: this device has a broadcast open. Null when there is no live connection. */
+  enterLive?(liveId: string): Promise<LiveView | null>;
+  leaveLive?(liveId: string): void;
+  reactLive?(liveId: string, kind: LiveReaction, n: number): void;
   /** Any authenticated REST call (used by the action queue). */
   request?<T>(method: string, path: string, body?: unknown): Promise<T>;
   connect?(handlers: RealtimeHandlers): void;
@@ -349,7 +371,8 @@ export class HttpSocketTransport implements Transport {
       | 'reaction:set'
       | 'session:renew'
       | 'link:check'
-      | 'knowledge:open',
+      | 'knowledge:open'
+      | 'live:enter',
     payload: unknown,
     timeoutMs = this.opts.timeoutMs ?? 15_000,
   ): Promise<T> {
@@ -411,6 +434,16 @@ export class HttpSocketTransport implements Transport {
   }
   noteCursor(itemId: string, anchor: number | null, head: number | null) {
     if (this.socket?.connected) this.socket.emit('knowledge:cursor', { itemId, anchor, head });
+  }
+
+  async enterLive(liveId: string) {
+    return this.connected ? this.emit<LiveView>('live:enter', { liveId }) : null;
+  }
+  leaveLive(liveId: string) {
+    this.socket?.emit('live:leave', { liveId });
+  }
+  reactLive(liveId: string, kind: LiveReaction, n: number) {
+    if (this.socket?.connected) this.socket.emit('live:react', { liveId, kind, n });
   }
 
   /**
@@ -578,6 +611,23 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onChange?.({ type: 'entitlements', reason: e.reason }),
     );
     s.on('compliance:changed', (e) => this.handlers?.onChange?.({ type: 'compliance', ...e }));
+    s.on('live:feed', (e) => this.handlers?.onChange?.({ type: 'live', what: 'feed', ...e }));
+    s.on('live:status', (status) =>
+      this.handlers?.onChange?.({ type: 'live', what: 'status', liveId: status.liveId, status }),
+    );
+    s.on('live:viewers', (e) => this.handlers?.onChange?.({ type: 'live', what: 'viewers', ...e }));
+    s.on('live:comments', (e) =>
+      this.handlers?.onChange?.({ type: 'live', what: 'comments', ...e }),
+    );
+    s.on('live:comment_removed', (e) =>
+      this.handlers?.onChange?.({ type: 'live', what: 'removed', ...e }),
+    );
+    s.on('live:reactions', (e) =>
+      this.handlers?.onChange?.({ type: 'live', what: 'reactions', ...e }),
+    );
+    s.on('live:you', (you) =>
+      this.handlers?.onChange?.({ type: 'live', what: 'you', liveId: you.liveId, you }),
+    );
     s.on('voice:changed', (e) => this.handlers?.onChange?.({ type: 'voice', ...e }));
     s.on('support:changed', (e) =>
       this.handlers?.onChange?.({ type: 'support', queryId: e.queryId }),
