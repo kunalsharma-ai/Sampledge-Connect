@@ -1,19 +1,35 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SignJWT, decodeJwt, jwtVerify } from 'jose';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_LIVE_SETTINGS,
   uuidv7,
   type CreateLiveRequest,
+  type LiveAnalytics,
   type LiveComment,
   type LiveCommentPage,
+  type LiveCommunityRoom,
   type LiveConsoleView,
+  type LiveCreator,
+  type LiveEvent,
+  type LiveEventPage,
+  type LiveExplore,
   type LiveJoin,
   type LiveMinePage,
   type LivePage,
+  type LiveQuestion,
+  type LiveReplay,
+  type LiveReplayPage,
+  type LiveReplayUrl,
+  type LiveReport,
+  type LiveRoomPostPage,
   type LiveSettings,
   type LiveSetup,
+  type LiveStageQueue,
   type LiveSummary,
   type LiveView,
   type LiveViewer,
@@ -21,6 +37,7 @@ import {
   type Session,
 } from '@sampledge/contracts';
 import { TenantDb } from '../src/database/tenant-db.js';
+import { nextRoomTime } from '../src/live/live-rooms.service.js';
 import { LiveService } from '../src/live/live.service.js';
 import {
   api,
@@ -49,6 +66,15 @@ interface Someone {
 function fakeSfu() {
   const rooms = new Map<string, Someone[]>();
   const state = { down: false };
+  /** What guests may send now, as the media server was last told. */
+  const allowed = new Map<string, string[]>();
+  const egress = { file: '', status: 'EGRESS_STARTING', room: '', stops: 0 };
+  const egressInfo = () => ({
+    egress_id: 'EG_test',
+    room_name: egress.room,
+    status: egress.status,
+    file_results: [{ filename: egress.file, duration: '90000000000', size: '10' }],
+  });
   const server: Server = createServer((req, res) => {
     let raw = '';
     req.on('data', (c) => (raw += c));
@@ -63,6 +89,23 @@ function fakeSfu() {
       const b = JSON.parse(raw || '{}');
       res.setHeader('content-type', 'application/json');
       const room = rooms.get(b.room);
+      if (method === 'UpdateParticipant')
+        allowed.set(b.identity, b.permission.can_publish ? b.permission.can_publish_sources : []);
+      if (method.endsWith('Egress')) {
+        if (method === 'StartRoomCompositeEgress')
+          Object.assign(egress, {
+            file: b.file_outputs[0].filepath.split('/').pop(),
+            room: b.room_name,
+            status: 'EGRESS_STARTING',
+          });
+        if (method === 'StopEgress') {
+          egress.stops++;
+          egress.status = 'EGRESS_ENDING';
+        }
+        return void res.end(
+          JSON.stringify(method === 'ListEgress' ? { items: [egressInfo()] } : egressInfo()),
+        );
+      }
       if (method === 'CreateRoom') rooms.set(b.name, rooms.get(b.name) ?? []);
       if (method === 'DeleteRoom') rooms.delete(b.room);
       if (method === 'ListParticipants' || method === 'GetParticipant') {
@@ -81,7 +124,7 @@ function fakeSfu() {
       res.end('{}');
     });
   });
-  return { server, rooms, state };
+  return { server, rooms, state, allowed, egress, egressInfo };
 }
 
 let h: Harness;
@@ -93,6 +136,7 @@ let stranger: Session; // another organization
 let other: Session; // another organization, hosts too
 let ops: Session;
 const sockets: ClientSocket[] = [];
+const spool = mkdtempSync(join(tmpdir(), 'vibelive-'));
 
 const link = async (s: Session) =>
   (
@@ -126,8 +170,10 @@ const make = (over: Partial<CreateLiveRequest> = {}): CreateLiveRequest => ({
 });
 
 /** What the media server does when somebody uses their ticket, webhook included. */
-async function hook(event: string, room: string, p: { identity: string; sid: string }) {
-  const body = JSON.stringify({ event, room: { name: room }, participant: p });
+async function hook(event: string, room: string, p: { identity: string; sid: string } | null) {
+  const body = JSON.stringify(
+    p ? { event, room: { name: room }, participant: p } : { event, egressInfo: sfu.egressInfo() },
+  );
   const auth = await new SignJWT({ sha256: createHash('sha256').update(body).digest('base64') })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(KEY)
@@ -200,6 +246,7 @@ beforeAll(async () => {
     LIVEKIT_API_URL: `http://127.0.0.1:${(sfu.server.address() as { port: number }).port}`,
     LIVEKIT_API_KEY: KEY,
     LIVEKIT_API_SECRET: SECRET,
+    RECORDINGS_SPOOL_DIR: spool,
   });
   const a = await registerTenant(h, 'Acme Research');
   const b = await registerTenant(h, 'Globex Panels');
@@ -214,6 +261,19 @@ beforeAll(async () => {
   await connectPair(host, fan);
   const o = await registerTenant(h, 'Platform Ops');
   ops = await grantPlatformRole(h, o.session, 'admin');
+});
+// A test that failed half way doesn't take the next ones with it.
+afterEach(async () => {
+  const net = h.app.get(LiveService);
+  for (const l of await h.app
+    .get(TenantDb)
+    .raw.collection<{ _id: string; hostId: string }>('live_sessions')
+    .find({ open: true })
+    .toArray())
+    await net.end(
+      { tenantId: await net.tenantId(), userId: l.hostId } as Parameters<typeof net.end>[0],
+      l._id,
+    );
 });
 afterAll(async () => {
   for (const s of sockets) s.disconnect();
@@ -239,8 +299,9 @@ describe('going live', () => {
     const { payload } = await jwtVerify(r.body.join.token, enc.encode(SECRET));
     expect(payload.sub).toBe(host.user.userId);
     expect(payload.video).toMatchObject({
-      canPublishSources: ['camera', 'microphone'],
+      canPublishSources: ['camera', 'microphone', 'screen_share', 'screen_share_audio'],
       canPublishData: false,
+      canSubscribe: true,
     });
     // The same request again (a lost answer) is the same broadcast.
     expect((await call<LiveJoin>(host, 'POST', '', req)).body.live.liveId).toBe(id);
@@ -353,11 +414,18 @@ describe('who may watch', () => {
       ['POST', '/end', undefined],
       ['POST', '/start', undefined],
       ['GET', '/summary', undefined],
-      ['POST', `/viewers/${fan.user.userId}`, { action: 'remove' }],
       ['DELETE', '', undefined],
     ] as const)
       expect([p, (await call(stranger, m, `/${id}${p}`, b)).status]).toEqual([p, 404]);
     expect((await call(stranger, 'GET', `/${id}/viewers`)).status).toBe(403);
+    // Moderators may do some of this, so a viewer hears that the host didn't choose them.
+    for (const [m, p, b] of [
+      ['POST', `/viewers/${fan.user.userId}`, { action: 'remove' }],
+      ['PUT', '/layout', { layout: 'auto' }],
+      ['POST', '/polls', {}],
+      ['GET', '/stage', undefined],
+    ] as const)
+      expect([p, (await call(stranger, m, `/${id}${p}`, b)).status]).toEqual([p, 403]);
     await end(host, id);
   });
 });
@@ -577,6 +645,599 @@ describe('keeping order', () => {
   });
 });
 
+const view = async (s: Session, id: string) => (await call<LiveView>(s, 'GET', `/${id}`)).body;
+/** Invited, accepted, connected with camera and microphone. */
+async function bring(id: string, s: Session, consent = false) {
+  await call(host, 'POST', `/${id}/stage/invite`, { userId: s.user.userId });
+  const r = await call<LiveJoin>(s, 'POST', `/${id}/stage/join`, { consent });
+  if (r.status !== 200) throw new Error(JSON.stringify(r.body));
+  return { cam: await use(r.body.join.token, true), token: r.body.join.token };
+}
+const kinds = async (s: Session) =>
+  (
+    await api<NotificationPage>(h, 'GET', '/v1/notifications', { token: s.accessToken })
+  ).body.items.map((x) => `${x.kind}:${x.preview}`);
+
+describe('on screen together', () => {
+  it('lets a viewer ask, the host accept, and only then gives a ticket to send', async () => {
+    const { id } = await goLive(host);
+    const w = await watch(fan, id);
+    expect((await call(fan, 'POST', `/${id}/stage/join`, {})).status).toBe(403);
+    expect((await call(fan, 'GET', `/${id}/stage`)).status).toBe(403);
+    expect((await call<LiveView>(fan, 'PUT', `/${id}/stage/request`)).body.me.guest).toBe('asked');
+    const q = (await call<LiveStageQueue>(host, 'GET', `/${id}/stage`)).body;
+    expect(q.asked.map((x) => x.person.userId)).toEqual([fan.user.userId]);
+    expect(await kinds(host)).toContain('live_guest_request:Morning show');
+    // A stranger to the queue can't accept themselves.
+    expect(
+      (await call(fan, 'POST', `/${id}/stage/${fan.user.userId}`, { action: 'accept' })).status,
+    ).toBe(403);
+    await call(host, 'POST', `/${id}/stage/${fan.user.userId}`, { action: 'accept' });
+    expect((await view(fan, id)).me.guest).toBe('invited');
+    const r = await call<LiveJoin>(fan, 'POST', `/${id}/stage/join`, {});
+    expect(r.status).toBe(200);
+    expect(decodeJwt(r.body.join.token)).toMatchObject({
+      sub: fan.user.userId,
+      video: {
+        canPublish: true,
+        canPublishData: false,
+        canPublishSources: ['microphone', 'camera'],
+      },
+    });
+    await w.leave();
+    const cam = await use(r.body.join.token, true);
+    const v = await view(stranger, id);
+    expect(v.stage).toMatchObject([{ person: { userId: fan.user.userId }, mic: true, cam: true }]);
+
+    // Mute, camera off, sharing the screen: kept by the media server.
+    await call(host, 'POST', `/${id}/stage/${fan.user.userId}`, { action: 'set', mic: false });
+    expect(sfu.allowed.get(fan.user.userId)).toEqual(['CAMERA']);
+    await call(host, 'POST', `/${id}/stage/${fan.user.userId}`, {
+      action: 'set',
+      cam: false,
+      screen: true,
+    });
+    expect(sfu.allowed.get(fan.user.userId)).toEqual(['SCREEN_SHARE', 'SCREEN_SHARE_AUDIO']);
+    await call(host, 'POST', `/${id}/stage/${fan.user.userId}`, { action: 'set', screen: false });
+    expect(sfu.allowed.get(fan.user.userId)).toEqual([]);
+
+    // A co-host manages guests and the layout, and can't end the broadcast.
+    expect((await call(fan, 'PUT', `/${id}/layout`, { layout: 'focus' })).status).toBe(403);
+    await call(host, 'POST', `/${id}/stage/${fan.user.userId}`, { action: 'set', cohost: true });
+    expect(
+      (
+        await call<LiveView>(fan, 'PUT', `/${id}/layout`, {
+          layout: 'focus',
+          focusUserId: fan.user.userId,
+        })
+      ).body.focusUserId,
+    ).toBe(fan.user.userId);
+    expect((await call(fan, 'POST', `/${id}/end`)).status).toBe(404);
+    expect((await call(fan, 'POST', `/${id}/recording`)).status).toBe(404);
+
+    // Off the screen: out of the room, and the old ticket brings nobody back.
+    await call(host, 'POST', `/${id}/stage/${fan.user.userId}`, { action: 'remove' });
+    expect((await view(host, id)).stage).toEqual([]);
+    expect(sfu.rooms.get(cam.room)?.some((p) => p.identity === fan.user.userId)).toBe(false);
+    await use(r.body.join.token, true);
+    expect(sfu.rooms.get(cam.room)?.some((p) => p.identity === fan.user.userId)).toBe(false);
+    await end(host, id);
+  });
+
+  it('has as many places as the Console allows and invites only people the host knows', async () => {
+    const { id } = await goLive(host);
+    expect(
+      (await call(host, 'POST', `/${id}/stage/invite`, { userId: stranger.user.userId })).status,
+    ).toBe(400);
+    await watch(stranger, id);
+    await watch(other, id);
+    for (const s of [fan, mate, stranger, other])
+      expect(
+        (await call(host, 'POST', `/${id}/stage/invite`, { userId: s.user.userId })).status,
+      ).toBe(200);
+    // Four want in at the same time, three fit.
+    const all = await Promise.all(
+      [fan, mate, stranger, other].map((s) => call(s, 'POST', `/${id}/stage/join`, {})),
+    );
+    expect(all.map((r) => r.status).sort()).toEqual([200, 200, 200, 409]);
+    expect((await view(host, id)).stage).toHaveLength(3);
+    // Whoever never connected loses the place.
+    await sweep(new Date(Date.now() + 31_000));
+    expect((await view(host, id)).stage).toHaveLength(0);
+    await call(host, 'POST', `/${id}/stage/invite`, { userId: fan.user.userId });
+    expect((await call<LiveView>(fan, 'POST', `/${id}/stage/decline`)).body.me.guest).toBe('none');
+    await end(host, id);
+  });
+
+  it('puts a viewer in the spotlight for a while', async () => {
+    const { id } = await goLive(host);
+    await call(host, 'POST', `/${id}/stage/invite`, { userId: fan.user.userId, seconds: 60 });
+    expect((await view(fan, id)).me.spotlightSeconds).toBe(60);
+    const r = await call<LiveJoin>(fan, 'POST', `/${id}/stage/join`, {});
+    await use(r.body.join.token, true);
+    const v = await view(host, id);
+    expect(v).toMatchObject({ layout: 'focus', focusUserId: fan.user.userId });
+    expect(v.stage[0]!.until).toBeTruthy();
+    await sweep(new Date(Date.now() + 61_000));
+    expect(await view(host, id)).toMatchObject({ layout: 'auto', focusUserId: null, stage: [] });
+    await end(host, id);
+  });
+
+  it('gives moderators exactly what the host chose', async () => {
+    const { id } = await goLive(host);
+    for (const s of [fan, stranger]) await watch(s, id);
+    const c = (await say(stranger, id, 'Buy my things')).body.commentId;
+    expect((await call(fan, 'DELETE', `/${id}/comments/${c}`)).status).toBe(403);
+    await call(host, 'PUT', `/${id}/moderators/${fan.user.userId}`, { rights: ['comments'] });
+    expect((await view(fan, id)).me.rights).toEqual(['comments']);
+    expect(await kinds(fan)).toContain('live_moderator:Morning show');
+    expect((await call(fan, 'DELETE', `/${id}/comments/${c}`)).status).toBe(204);
+    const mod = (who: Session, action: string) =>
+      call(fan, 'POST', `/${id}/viewers/${who.user.userId}`, { action, minutes: 5 });
+    expect((await mod(stranger, 'mute')).status).toBe(200);
+    expect((await mod(stranger, 'remove')).status).toBe(403);
+    expect((await mod(host, 'mute')).status).toBe(403);
+    expect((await call(fan, 'PATCH', `/${id}`, { title: 'Mine now' })).status).toBe(404);
+    expect((await call(fan, 'GET', `/${id}/stage`)).status).toBe(403);
+    await call(host, 'PUT', `/${id}/moderators/${fan.user.userId}`, { rights: [] });
+    expect((await mod(stranger, 'unmute')).status).toBe(403);
+    await end(host, id);
+  });
+});
+
+describe('questions, polls and battles', () => {
+  it('collects questions, counts each vote once and hides who asked anonymously', async () => {
+    const { id } = await goLive(host);
+    for (const s of [fan, stranger]) await watch(s, id);
+    const ask = (s: Session, text: string, anonymous = false) =>
+      call<LiveQuestion>(s, 'POST', `/${id}/questions`, {
+        clientQuestionId: randomUUID(),
+        text,
+        anonymous,
+      }).then((r) => r.body);
+    const a = await ask(fan, 'How did you start?', true);
+    const b = await ask(stranger, 'What camera is this?');
+    const vote = (s: Session, q: string, m = 'PUT') =>
+      call<LiveQuestion>(s, m, `/${id}/questions/${q}/vote`);
+    expect((await vote(stranger, a.questionId)).body.votes).toBe(1);
+    expect((await vote(stranger, a.questionId)).body.votes).toBe(1);
+    expect((await vote(stranger, b.questionId)).status).toBe(400);
+    expect((await vote(mate, b.questionId)).status).toBe(403); // not watching
+    const list = async (s: Session) =>
+      (await call<{ questions: LiveQuestion[] }>(s, 'GET', `/${id}/questions`)).body.questions;
+    expect((await list(host)).map((q) => [q.text, q.author?.userId ?? null])).toEqual([
+      ['How did you start?', null],
+      ['What camera is this?', stranger.user.userId],
+    ]);
+    const act = (s: Session, q: string, body: object) =>
+      call(s, 'PATCH', `/${id}/questions/${q}`, body);
+    expect((await act(fan, a.questionId, { state: 'answered' })).status).toBe(403);
+    await act(host, a.questionId, { state: 'answering' });
+    expect((await view(fan, id)).question).toMatchObject({ state: 'answering', author: null });
+    await act(host, b.questionId, { state: 'hidden' });
+    expect(await list(fan)).toHaveLength(1);
+    await act(host, a.questionId, { state: 'answered' });
+    expect((await view(fan, id)).question).toBeNull();
+    await call(host, 'PATCH', `/${id}`, { allow: { questions: false } });
+    expect(
+      (
+        await call(fan, 'POST', `/${id}/questions`, {
+          clientQuestionId: randomUUID(),
+          text: 'One more?',
+        })
+      ).status,
+    ).toBe(403);
+    await end(host, id);
+  });
+
+  it('runs a poll and a quiz, and keeps the right answer until it closes', async () => {
+    const { id } = await goLive(host);
+    for (const s of [fan, stranger]) await watch(s, id);
+    const start = (body: object) =>
+      call<LiveView>(host, 'POST', `/${id}/polls`, { clientPollId: randomUUID(), ...body }).then(
+        (r) => r.body.poll!,
+      );
+    const vote = (s: Session, p: string, choices: number[]) =>
+      call<LiveView>(s, 'POST', `/${id}/polls/${p}/vote`, { choices });
+    const poll = await start({
+      question: 'Tea or coffee?',
+      options: ['Tea', 'Coffee'],
+      seconds: 0,
+    });
+    expect((await vote(fan, poll.pollId, [0, 1])).status).toBe(400);
+    expect((await vote(host, poll.pollId, [0])).status).toBe(403);
+    expect((await vote(mate, poll.pollId, [0])).status).toBe(403);
+    expect((await vote(fan, poll.pollId, [1])).body).toMatchObject({
+      poll: { voters: 1, options: [{ votes: 0 }, { votes: 1 }] },
+      me: { poll: { choices: [1] } },
+    });
+    expect((await vote(fan, poll.pollId, [0])).status).toBe(409);
+    expect((await call(fan, 'DELETE', `/${id}/polls`)).status).toBe(403);
+    expect((await call<LiveView>(host, 'DELETE', `/${id}/polls`)).body.poll?.open).toBe(false);
+    expect((await vote(stranger, poll.pollId, [0])).status).toBe(409);
+
+    const quiz = await start({
+      kind: 'quiz',
+      question: 'Two plus two?',
+      options: ['Three', 'Four'],
+      correct: 1,
+      seconds: 30,
+    });
+    expect(quiz.correct).toBeNull();
+    await vote(fan, quiz.pollId, [1]);
+    await vote(stranger, quiz.pollId, [0]);
+    expect((await view(fan, id)).poll?.correct).toBeNull();
+    await sweep(new Date(Date.now() + 31_000));
+    expect((await view(fan, id)).poll).toMatchObject({
+      open: false,
+      correct: 1,
+      leaders: [{ person: { userId: fan.user.userId }, right: 1 }],
+    });
+    const s = await end(host, id);
+    expect(s.pollVoters).toBe(2);
+  });
+
+  it('decides a battle by votes, and a quiz battle by answers', async () => {
+    const { id } = await goLive(host);
+    for (const s of [stranger, other]) await watch(s, id);
+    const start = (body: object) => call<LiveView>(host, 'POST', `/${id}/battle`, body);
+    const fight = { userId: fan.user.userId, mode: 'vote', topic: 'Best joke', seconds: 60 };
+    expect((await start(fight)).status).toBe(409);
+    await bring(id, fan);
+    const b = (await start(fight)).body.battle!;
+    const vote = (s: Session, who: Session) =>
+      call<LiveView>(s, 'POST', `/${id}/battle/${b.battleId}/vote/${who.user.userId}`);
+    expect((await vote(fan, fan)).status).toBe(403);
+    expect((await vote(stranger, fan)).status).toBe(200);
+    expect((await vote(stranger, host)).status).toBe(409);
+    await vote(other, fan);
+    await sweep(new Date(Date.now() + 61_000));
+    expect((await view(fan, id)).battle).toMatchObject({
+      open: false,
+      winnerId: fan.user.userId,
+      sides: [{ votes: 0 }, { votes: 2 }],
+    });
+
+    const q = (await start({ ...fight, mode: 'quiz' })).body.battle!;
+    expect(JSON.stringify(q)).not.toContain('"right"');
+    for (let i = 1; i <= q.round!.of; i++) {
+      const l = (await h.app
+        .get(TenantDb)
+        .raw.collection('live_sessions')
+        .findOne({
+          _id: id as never,
+        }))!;
+      const right = l.battle.rounds[i - 1].right as number;
+      const answer = (s: Session, choice: number) =>
+        call<LiveView>(s, 'POST', `/${id}/battle/${q.battleId}/answer`, { round: i, choice });
+      expect((await answer(stranger, right)).status).toBe(403);
+      expect((await answer(host, right)).body.battle?.round?.answered).toEqual([host.user.userId]);
+      expect((await answer(host, right)).status).toBe(409);
+      await answer(fan, (right + 1) % 2);
+    }
+    const done = (await view(stranger, id)).battle!;
+    expect(done).toMatchObject({
+      open: false,
+      winnerId: host.user.userId,
+      sides: [{ points: 5 }, {}],
+    });
+    const r = await end(host, id).then(() => call<LiveReport>(host, 'GET', `/${id}/report`));
+    expect(r.body.battles).toHaveLength(2);
+    expect(r.body.summary.guests).toBe(1);
+  });
+});
+
+describe('planned broadcasts and rooms', () => {
+  const plan = (over: object = {}) =>
+    call<LiveEvent>(host, 'POST', '/events', {
+      clientEventId: randomUUID(),
+      title: 'Product talk',
+      category: 'webinar',
+      audience: 'public',
+      startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      timeZone: 'Asia/Kolkata',
+      ...over,
+    });
+
+  it('takes registrations, reminds, and lets only registered people watch', async () => {
+    expect((await plan({ startsAt: new Date(Date.now() - 1000).toISOString() })).status).toBe(400);
+    const e = (await plan({ registration: true, guestIds: [fan.user.userId], calendar: true }))
+      .body;
+    expect(e).toMatchObject({ state: 'scheduled', isHost: true, me: { calendar: true } });
+    const mine = await api<{ items: { title: string }[] }>(
+      h,
+      'GET',
+      `/v1/calendy?from=${e.startsAt.slice(0, 10)}&to=${new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)}`,
+      { token: host.accessToken },
+    );
+    expect(JSON.stringify(mine.body)).toContain('Live: Product talk');
+    const going = await call<LiveEvent>(stranger, 'POST', `/events/${e.eventId}/me`, {
+      going: true,
+      remindMinutes: 30,
+    });
+    expect(going.body).toMatchObject({ goingCount: 1, me: { going: true, remindMinutes: 30 } });
+    expect(
+      (await call<LiveEventPage>(stranger, 'GET', '/events?tab=going')).body.items,
+    ).toHaveLength(1);
+    await sweep(new Date(Date.now() + 31 * 60_000));
+    expect(await kinds(stranger)).toContain('live_reminder:Product talk');
+    // Only the host changes it, and moving it tells who registered.
+    expect((await call(stranger, 'PATCH', `/events/${e.eventId}`, { title: 'x' })).status).toBe(
+      404,
+    );
+    await call(host, 'PATCH', `/events/${e.eventId}`, {
+      startsAt: new Date(Date.now() + 7_200_000).toISOString(),
+    });
+    expect(await kinds(stranger)).toContain('live_event:Product talk');
+
+    const { id } = await goLive(host, { eventId: e.eventId });
+    expect(
+      (await call<{ what: string; id: string }>(fan, 'GET', `/open/${e.eventId}`)).body,
+    ).toEqual({
+      what: 'live',
+      id,
+    });
+    expect((await view(fan, id)).me.guest).toBe('invited');
+    expect(await kinds(stranger)).toContain('live_started:Morning show');
+    expect((await call(other, 'POST', `/${id}/join`)).status).toBe(403);
+    expect((await view(other, id)).me.registerFor).toBe(e.eventId);
+    expect((await call(stranger, 'POST', `/${id}/join`)).status).toBe(200);
+    await call(other, 'POST', `/events/${e.eventId}/me`, { going: true, remindMinutes: null });
+    expect((await call(other, 'POST', `/${id}/join`)).status).toBe(200);
+    await end(host, id);
+    expect((await call<LiveEvent>(host, 'GET', `/events/${e.eventId}`)).body.state).toBe('done');
+  });
+
+  it('keeps private plans private, and marks missed and cancelled ones', async () => {
+    const e = (await plan({ audience: 'private', invitedUserIds: [fan.user.userId] })).body;
+    expect((await call(fan, 'GET', `/events/${e.eventId}`)).status).toBe(200);
+    expect((await call(mate, 'GET', `/events/${e.eventId}`)).status).toBe(404);
+    expect((await call(mate, 'POST', `/events/${e.eventId}/me`, { going: true })).status).toBe(404);
+    expect((await call(mate, 'POST', '', make({ eventId: e.eventId }))).status).toBe(404);
+    await sweep(new Date(Date.now() + 4 * 3_600_000));
+    expect((await call<LiveEvent>(host, 'GET', `/events/${e.eventId}`)).body.state).toBe('missed');
+    const two = (await plan()).body;
+    await call(stranger, 'POST', `/events/${two.eventId}/me`, { going: true });
+    expect((await call(host, 'DELETE', `/events/${two.eventId}`)).status).toBe(204);
+    expect(await kinds(stranger)).toContain('live_event:Cancelled: Product talk');
+  });
+
+  it('plans the weekly sessions of a room in its own time zone', () => {
+    const t = { weekdays: [5], time: '20:30', timeZone: 'Asia/Kolkata', minutes: 60 };
+    const at = nextRoomTime(t, new Date('2026-12-27T10:00:00Z'));
+    expect(at.toISOString()).toBe('2027-01-01T15:00:00.000Z');
+    expect(nextRoomTime(t, at).toISOString()).toBe('2027-01-08T15:00:00.000Z');
+    const ny = { weekdays: [0], time: '09:00', timeZone: 'America/New_York', minutes: 60 };
+    expect(nextRoomTime(ny, new Date('2026-03-07T20:00:00Z')).toISOString()).toBe(
+      '2026-03-08T13:00:00.000Z',
+    );
+  });
+
+  it('has rooms with followers, moderators who may host, and a discussion', async () => {
+    const room = (
+      await call<LiveCommunityRoom>(host, 'POST', '/rooms', {
+        clientRoomId: randomUUID(),
+        name: 'Technology Talk',
+        category: 'educational',
+        audience: 'public',
+        times: { weekdays: [1, 3], time: '19:00', timeZone: 'Asia/Kolkata', minutes: 60 },
+      })
+    ).body;
+    const path = `/rooms/${room.roomId}`;
+    expect(room.next).toMatchObject({ title: 'Technology Talk', room: { roomId: room.roomId } });
+    expect((await call<LiveCommunityRoom>(stranger, 'PUT', `${path}/follow`)).body.followers).toBe(
+      1,
+    );
+    expect((await call<LiveCommunityRoom>(stranger, 'PUT', `${path}/follow`)).body.followers).toBe(
+      1,
+    );
+    const post = await call<LiveRoomPostPage>(stranger, 'POST', `${path}/posts`, {
+      clientPostId: randomUUID(),
+      text: 'What is next week about?',
+    });
+    expect(post.body.posts).toHaveLength(1);
+    const postId = post.body.posts[0]!.postId;
+    expect((await call(other, 'DELETE', `${path}/posts/${postId}`)).status).toBe(403);
+    expect((await call(fan, 'POST', '', make({ roomId: room.roomId }))).status).toBe(404);
+    await call(host, 'PUT', `${path}/moderators/${fan.user.userId}`, { rights: ['comments'] });
+    const { id } = await goLive(fan, { roomId: room.roomId, title: 'Week one' });
+    expect(await kinds(stranger)).toContain('live_started:Week one');
+    expect((await call<LiveCommunityRoom>(stranger, 'GET', path)).body.liveId).toBe(id);
+    expect((await view(host, id)).me.rights).toHaveLength(4);
+    await end(fan, id);
+    const past = await call<{ items: { title: string }[] }>(stranger, 'GET', `${path}/past`);
+    expect(past.body.items.map((x) => x.title)).toEqual(['Week one']);
+    // Other times: the old session goes, a new one is planned.
+    const moved = await call<LiveCommunityRoom>(host, 'PATCH', path, {
+      times: { weekdays: [6], time: '08:00', timeZone: 'Asia/Kolkata', minutes: 30 },
+    });
+    expect(moved.body.next).toMatchObject({ minutes: 30 });
+    expect((await call(stranger, 'DELETE', path)).status).toBe(204);
+    expect((await call(host, 'GET', path)).status).toBe(200);
+    await call(host, 'DELETE', path);
+    expect((await call(host, 'GET', path)).status).toBe(404);
+  });
+});
+
+describe('recordings', () => {
+  const setRecording = (recording: boolean) =>
+    api(h, 'PUT', '/v1/platform/live/settings', {
+      token: ops.accessToken,
+      body: { ...DEFAULT_LIVE_SETTINGS, recording },
+    });
+  const ready = async (id: string) => {
+    for (let i = 0; i < 50; i++) {
+      const r = (await call<LiveReplayPage>(host, 'GET', '/replays')).body.items.find(
+        (x) => x.liveId === id,
+      );
+      if (r?.state === 'ready') return r;
+      await wait(100);
+    }
+    throw new Error('never ready');
+  };
+
+  it('is off until the Console turns it on', async () => {
+    const { id } = await goLive(host);
+    expect((await call<LiveSetup>(host, 'GET', '/setup')).body.recording).toBe(false);
+    expect((await call(host, 'POST', `/${id}/recording`)).status).toBe(403);
+    await end(host, id);
+  });
+
+  it('records only after every guest said yes, and shows it to everyone', async () => {
+    await setRecording(true);
+    const { id } = await goLive(host, { title: 'On tape' });
+    const g = await bring(id, fan);
+    sfu.egress.file = '';
+    const asked = (await call<LiveView>(host, 'POST', `/${id}/recording`)).body;
+    expect(asked.recording).toMatchObject({ state: 'asking' });
+    expect(asked.recording!.waitingFor).toHaveLength(1);
+    expect((await view(fan, id)).me.consentAsked).toBe(true);
+    await call(fan, 'POST', `/${id}/stage/consent`, { yes: false });
+    expect(sfu.egress.file).toBe('');
+    expect((await view(host, id)).recording!.refused).toHaveLength(1);
+    // The next guest has to agree before coming on screen.
+    await call(host, 'POST', `/${id}/stage/invite`, { userId: mate.user.userId });
+    expect((await call(mate, 'POST', `/${id}/stage/join`, {})).status).toBe(409);
+    // They change their mind.
+    await call(fan, 'POST', `/${id}/stage/consent`, { yes: true });
+    expect(sfu.egress.file).toMatch(/^live-/);
+    expect((await view(host, id)).recording!.state).toBe('starting');
+    sfu.egress.status = 'EGRESS_ACTIVE';
+    await hook('egress_updated', '', null);
+    expect((await view(stranger, id)).recording).toMatchObject({ state: 'on' });
+    // Taking the yes back stops it.
+    const stops = sfu.egress.stops;
+    await call(fan, 'POST', `/${id}/stage/consent`, { yes: false });
+    expect(sfu.egress.stops).toBe(stops + 1);
+    writeFileSync(join(spool, sfu.egress.file), Buffer.from('0123456789'));
+    sfu.egress.status = 'EGRESS_COMPLETE';
+    await hook('egress_ended', '', null);
+    const r = await ready(id);
+    expect(r).toMatchObject({ audience: 'private', durationSeconds: 90, sizeBytes: 10, views: 0 });
+    await g.cam.leave();
+    await watch(stranger, id);
+    await end(host, id);
+
+    // Private until the host shares it.
+    expect((await call(fan, 'GET', `/replays/${r.replayId}`)).status).toBe(404);
+    expect((await call(fan, 'POST', `/replays/${r.replayId}/url`, {})).status).toBe(404);
+    await call(host, 'PATCH', `/replays/${r.replayId}`, { audience: 'connections' });
+    expect((await call(stranger, 'GET', `/replays/${r.replayId}`)).status).toBe(404);
+    const link = (await call<LiveReplayUrl>(fan, 'POST', `/replays/${r.replayId}/url`, {})).body
+      .url;
+    await call(fan, 'POST', `/replays/${r.replayId}/url`, {});
+    expect((await call<LiveReplay>(host, 'GET', `/replays/${r.replayId}`)).body.views).toBe(1);
+    const url = h.url + link.replace(/^https?:\/\/[^/]+/, '');
+    const part = await fetch(url, { headers: { range: 'bytes=2-4' } });
+    expect([part.status, part.headers.get('content-range'), await part.text()]).toEqual([
+      206,
+      'bytes 2-4/10',
+      '234',
+    ]);
+    expect((await fetch(`${url}&download=1`)).status).toBe(403);
+    expect((await call(fan, 'POST', `/replays/${r.replayId}/url`, { download: true })).status).toBe(
+      403,
+    );
+    // Taking it back ends the links given before.
+    await call(host, 'PATCH', `/replays/${r.replayId}`, { audience: 'private' });
+    expect((await fetch(url)).status).toBe(403);
+    await call(host, 'PATCH', `/replays/${r.replayId}`, { audience: 'same' });
+    expect((await call(stranger, 'GET', `/replays/${r.replayId}`)).status).toBe(200);
+    // Kept as long as the Console allows, then gone.
+    await sweep(new Date(Date.now() + 31 * 86_400_000));
+    expect((await call(host, 'GET', `/replays/${r.replayId}`)).status).toBe(404);
+  });
+
+  it('stops with the broadcast', async () => {
+    const { id } = await goLive(host);
+    await call(host, 'POST', `/${id}/recording`);
+    sfu.egress.status = 'EGRESS_ACTIVE';
+    await hook('egress_updated', '', null);
+    const stops = sfu.egress.stops;
+    await end(host, id);
+    expect(sfu.egress.stops).toBe(stops + 1);
+    writeFileSync(join(spool, sfu.egress.file), Buffer.from('0123456789'));
+    sfu.egress.status = 'EGRESS_COMPLETE';
+    // The webhook never comes; the sweep asks.
+    await sweep(new Date(Date.now() + 61_000));
+    await ready(id);
+    expect((await call(host, 'DELETE', `/${id}`)).status).toBe(204);
+    expect((await call<LiveReplayPage>(host, 'GET', '/replays')).body.items).toHaveLength(0);
+    await setRecording(false);
+  });
+});
+
+describe('Explore, creators and numbers', () => {
+  it('shows only what this person may see, and nothing personal when they say no', async () => {
+    const { id } = await goLive(host, { audience: 'connections', title: 'Friends only' });
+    const pub = await goLive(other, { category: 'gaming', title: 'Open game' });
+    const mineToo = (await call<LiveExplore>(fan, 'GET', '/explore')).body;
+    expect(mineToo.trending.map((l) => l.liveId).sort()).toEqual([id, pub.id].sort());
+    expect(mineToo.forYou.map((l) => l.liveId)).toEqual([id]);
+    expect(mineToo.watched.length).toBeGreaterThan(0);
+    await call(fan, 'PUT', '/prefs', { categories: ['gaming'], personal: false, history: false });
+    const no = (await call<LiveExplore>(fan, 'GET', '/explore')).body;
+    expect(no.forYou.map((l) => l.liveId)).toEqual([pub.id]);
+    expect(no.watched).toEqual([]);
+    const s = (await call<LiveExplore>(stranger, 'GET', '/explore')).body;
+    expect(JSON.stringify(s)).not.toContain('Friends only');
+    expect(s.creators.some((c) => c.person.userId === other.user.userId)).toBe(true);
+    const c = (await call<LiveCreator>(stranger, 'GET', `/creators/${host.user.userId}`)).body;
+    expect(c.live).toBeNull();
+    expect(JSON.stringify(c)).not.toContain('Friends only');
+    await end(host, id);
+    await end(other, pub.id);
+  });
+
+  it('gives the host true numbers, and badges by the rules', async () => {
+    const { id } = await goLive(host, { category: 'gaming', title: 'Counted' });
+    await watch(stranger, id);
+    const db = h.app.get(TenantDb).raw.collection('live_sessions');
+    await db.updateOne(
+      { _id: id as never },
+      { $set: { startedAt: new Date(Date.now() - 6 * 60_000) } },
+    );
+    await sweep();
+    await end(host, id);
+    const report = (await call<LiveReport>(host, 'GET', `/${id}/report`)).body;
+    expect(report.timeline.length).toBe(7);
+    expect(report.retention[0]).toBe(100);
+    expect(report.retention[10]).toBe(0);
+    expect((await call(stranger, 'GET', `/${id}/report`)).status).toBe(404);
+    const a = (await call<LiveAnalytics>(host, 'GET', '/analytics?days=7')).body;
+    expect(a.now.broadcasts).toBeGreaterThan(3);
+    expect(a.before.broadcasts).toBe(0);
+    expect(a.categories.some((x) => x.id === 'gaming')).toBe(true);
+    await api(h, 'PUT', '/v1/platform/live/settings', {
+      token: ops.accessToken,
+      body: {
+        ...DEFAULT_LIVE_SETTINGS,
+        badges: { ...DEFAULT_LIVE_SETTINGS.badges, topicBroadcasts: 1 },
+      },
+    });
+    const badge = async () =>
+      (await call<LiveCreator>(stranger, 'GET', `/creators/${host.user.userId}`)).body.badges.map(
+        (b) => b.id,
+      );
+    await wait(5100); // the settings are kept for five seconds
+    expect(await badge()).toEqual(['gaming']);
+    const handle = (await call<LiveCreator>(host, 'GET', '/creators/me')).body.person.handle;
+    const f = await api<LiveConsoleView>(h, 'PUT', '/v1/platform/live/featured', {
+      token: ops.accessToken,
+      body: { handle: `@${handle}`, featured: true },
+    });
+    expect(f.body.featured).toHaveLength(1);
+    expect(await badge()).toContain('featured');
+    const csv = await fetch(`${h.url}/v1/platform/live/report?days=7`, {
+      headers: { authorization: `Bearer ${ops.accessToken}` },
+    });
+    expect(await csv.text()).toContain('"Counted"');
+    expect(
+      (await api(h, 'GET', '/v1/platform/live/report', { token: host.accessToken })).status,
+    ).toBe(403);
+  });
+});
+
 describe('the Console', () => {
   const desk = <T = LiveConsoleView & Err>(s: Session, method: string, path = '', body?: unknown) =>
     api<T>(h, method, `/v1/platform/live${path}`, {
@@ -641,6 +1302,6 @@ describe('the Console', () => {
       .get(TenantDb)
       .raw.collection('platform_audit')
       .distinct('action', { action: /moderation_live/ });
-    expect(log).toHaveLength(4);
+    expect(log).toHaveLength(6);
   });
 });

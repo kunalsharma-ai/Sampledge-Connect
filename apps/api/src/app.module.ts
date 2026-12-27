@@ -180,9 +180,20 @@ import {
   VoiceDeskController,
   VoicePlatformController,
 } from './voice/voice.controller.js';
-import { LiveConsoleController, LiveController } from './live/live.controller.js';
+import {
+  LiveAroundController,
+  LiveConsoleController,
+  LiveController,
+  LiveReplayFileController,
+} from './live/live.controller.js';
+import { LiveActivitiesService } from './live/live-activities.service.js';
 import { LiveChatService } from './live/live-chat.service.js';
 import { LiveConsoleService } from './live/live-console.service.js';
+import { LiveEventsService } from './live/live-events.service.js';
+import { LiveInsightsService } from './live/live-insights.service.js';
+import { LiveRecordingsService } from './live/live-recordings.service.js';
+import { LiveRoomsService } from './live/live-rooms.service.js';
+import { LiveStageService } from './live/live-stage.service.js';
 import { LiveService } from './live/live.service.js';
 import { LiveSettingsService } from './live/live-settings.service.js';
 import { VoiceDeskService } from './voice/voice-desk.service.js';
@@ -526,7 +537,9 @@ export class AppModule {
         BookmarksController,
         LinkPreviewsController,
         SupportController,
+        LiveAroundController,
         LiveController,
+        LiveReplayFileController,
         LiveConsoleController,
         VoiceController,
         VoiceDeskController,
@@ -732,6 +745,12 @@ export class AppModule {
         LiveSettingsService,
         LiveService,
         LiveChatService,
+        LiveStageService,
+        LiveActivitiesService,
+        LiveRecordingsService,
+        LiveEventsService,
+        LiveRoomsService,
+        LiveInsightsService,
         LiveConsoleService,
         VoiceSettingsService,
         SearchService,

@@ -20,6 +20,8 @@ import {
   type LiveComment,
   type LiveEndReason,
   type LiveJoin,
+  type LiveMe,
+  type LiveModRight,
   type LiveMinePage,
   type LivePage,
   type LiveSettings,
@@ -53,6 +55,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { SafetyService } from '../safety/safety.service.js';
+import { NO_EXTRAS, extrasOf, meOf, rightsOf, type StatusExtras } from './live-present.js';
 import { LiveSettingsService } from './live-settings.service.js';
 
 const SWEEP_MS = 10_000;
@@ -75,11 +78,26 @@ const GROUPS = {
 };
 const thumbKey = (id: string) => `live:thumb:${id}`;
 const viewerOf = (identity: string) => identity.split('~')[0]!;
+/** The server recorder joins the room too; it is nobody. */
+const isRecorder = (identity: string) => identity.startsWith('EG_');
+/** A guest who dropped has this long to come back to their place on screen. */
+const GUEST_GRACE_MS = 30_000;
+const STATUS_EVERY_MS = 700;
+const NOBODY: LiveMe = {
+  rights: [],
+  cohost: false,
+  guest: 'none',
+  spotlightSeconds: null,
+  poll: null,
+  battle: null,
+  consentAsked: false,
+  registerFor: null,
+};
 export const mutedOut = (d: Date | null | undefined): string | 'forever' | null =>
   !d || d <= new Date() ? null : d >= FOREVER ? 'forever' : d.toISOString();
 
 /** What decides whether somebody may watch. */
-interface Eyes {
+export interface Eyes {
   userId: string;
   connected: Set<string>;
   following: Set<string>;
@@ -102,6 +120,25 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   private stopListening: () => void = () => undefined;
   /** Reactions still waiting to be saved are saved before the totals are made. */
   private readonly beforeEnd = new Set<(liveId: string) => Promise<void>>();
+  private readonly statusTimers = new Map<string, NodeJS.Timeout>();
+  /** What the other VibeLive services do at these moments (they depend on this one). */
+  readonly hooks: {
+    /** May this broadcast belong to that plan or room, and what comes with it? */
+    plan?(
+      net: ScopedDb,
+      userId: string,
+      req: { eventId: string | null; roomId: string | null },
+    ): Promise<Partial<LiveSessionDoc>>;
+    started?(net: ScopedDb, l: LiveSessionDoc): Promise<string[]>;
+    ended?(net: ScopedDb, l: LiveSessionDoc): Promise<void>;
+    /** Every few seconds while on air: timers of polls, battles and spotlights. */
+    tick?(net: ScopedDb, liveId: string, now: Date): Promise<void>;
+    offStage?(net: ScopedDb, l: LiveSessionDoc, userId: string): Promise<void>;
+    sweep?(net: ScopedDb, now: Date): Promise<void>;
+    erase?(net: ScopedDb, l: LiveSessionDoc): Promise<void>;
+    forget?(net: ScopedDb, userId: string): Promise<void>;
+    recorder?(): Promise<boolean>;
+  } = {};
 
   constructor(
     private readonly db: TenantDb,
@@ -130,7 +167,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   onApplicationShutdown() {
     this.stopListening();
     if (this.sweepTimer) clearInterval(this.sweepTimer);
-    for (const t of this.countTimers.values()) clearTimeout(t);
+    for (const t of [...this.countTimers.values(), ...this.statusTimers.values()]) clearTimeout(t);
   }
 
   onBeforeEnd(fn: (liveId: string) => Promise<void>) {
@@ -139,6 +176,10 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
 
   // ─── who may do what ──────────────────────────────────────────────────────
 
+  /** For updates of many rows; always give the tenant. */
+  get raw() {
+    return this.db.raw;
+  }
   async tenantId(): Promise<string> {
     return (await this.network.ids()).tenantId;
   }
@@ -151,7 +192,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Signed in on the Connect side, with VibeLive on for them. */
-  private async enterSection(ctx: TenantContext) {
+  async enterSection(ctx: TenantContext) {
     const net = await this.network.assertNetwork(ctx);
     const me = await this.network.requireProfile(ctx.userId);
     if (!(await this.allowed(ctx, me, 'live.hub')))
@@ -160,7 +201,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     return { net, me };
   }
 
-  private async eyes(net: ScopedDb, me: NetworkProfileDoc): Promise<Eyes> {
+  async eyes(net: ScopedDb, me: NetworkProfileDoc): Promise<Eyes> {
     const [conns, follows, hidden, groups] = await Promise.all([
       net.network_connections
         .find({ userId: me.userId }, { projection: { otherUserId: 1 } })
@@ -183,9 +224,16 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     };
   }
 
-  private mayWatch(l: LiveSessionDoc, host: NetworkProfileDoc | undefined, e: Eyes): boolean {
+  /** The same rule for broadcasts, planned ones, rooms and replays. */
+  mayWatch(
+    l: Pick<LiveSessionDoc, 'hostId' | 'audience' | 'groupId' | 'invitedUserIds' | 'homeTenantId'>,
+    host: NetworkProfileDoc | undefined,
+    e: Eyes,
+  ): boolean {
     if (l.hostId === e.userId) return true;
     if (!host || e.hidden.has(l.hostId)) return false;
+    // Asked by the host: a guest, a moderator, or invited to a private one.
+    if (l.invitedUserIds.includes(e.userId)) return true;
     const knows = e.connected.has(l.hostId) || e.following.has(l.hostId);
     switch (l.audience) {
       case 'public':
@@ -199,8 +247,6 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         return !!l.homeTenantId && l.homeTenantId === e.homeTenantId;
       case 'group':
         return !!l.groupId && e.groups.has(l.groupId);
-      case 'private':
-        return l.invitedUserIds.includes(e.userId);
       default:
         return false;
     }
@@ -225,16 +271,31 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         throw notFound('Broadcast');
       if (mine?.removed) throw forbidden('The host removed you from this broadcast');
     }
-    return { net, me, live, host, isHost, mine };
+    return { net, me, live, host, isHost, mine, rights: rightsOf(live, ctx.userId) };
+  }
+  /** On air, and this person may manage that part of it. */
+  async managing(ctx: TenantContext, liveId: string, right: LiveModRight) {
+    const a = await this.access(ctx, liveId);
+    if (!a.rights.includes(right)) throw forbidden('The host didn’t give you this');
+    if (a.live.state === 'ended') throw new AppError('CONFLICT', 'This broadcast has ended');
+    return a;
+  }
+  /** On air, for the host and co-hosts. */
+  async running(ctx: TenantContext, liveId: string) {
+    const a = await this.access(ctx, liveId);
+    if (!a.isHost && !a.live.stage.some((s) => s.userId === ctx.userId && s.cohost))
+      throw forbidden('Only the host can do this');
+    if (a.live.state !== 'live') throw new AppError('CONFLICT', 'This broadcast isn’t on air');
+    return a;
   }
 
-  private async asHost(ctx: TenantContext, liveId: string) {
+  async asHost(ctx: TenantContext, liveId: string) {
     const net = await this.network.assertNetwork(ctx);
     const live = await net.live_sessions.findOne({ _id: liveId, hostId: ctx.userId });
     if (!live) throw notFound('Broadcast');
     return { net, live };
   }
-  private async asHostOnAir(ctx: TenantContext, liveId: string) {
+  async asHostOnAir(ctx: TenantContext, liveId: string) {
     const r = await this.asHost(ctx, liveId);
     if (r.live.state === 'ended') throw new AppError('CONFLICT', 'This broadcast has ended');
     return r;
@@ -244,7 +305,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   async media(): Promise<LiveKitClient | null> {
     return (await this.calls.sfu(await this.tenantId()))?.client ?? null;
   }
-  private async requireMedia(): Promise<LiveKitClient> {
+  async requireMedia(): Promise<LiveKitClient> {
     const lk = await this.media();
     if (!lk) throw new AppError('UNAVAILABLE', 'Live video isn’t set up on this server yet');
     return lk;
@@ -268,7 +329,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     return null;
   }
 
-  private async audiencesFor(ctx: TenantContext, me: NetworkProfileDoc, s: LiveSettings) {
+  async audiencesFor(ctx: TenantContext, me: NetworkProfileDoc, s: LiveSettings) {
     const pub = s.publicAllowed && (await this.allowed(ctx, me, 'live.public'));
     return LIVE_AUDIENCE_IDS.filter(
       (a) => (a !== 'public' || pub) && (a !== 'colleagues' || !!me.homeTenantId),
@@ -278,11 +339,27 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   async setup(ctx: TenantContext): Promise<LiveSetup> {
     const { net, me } = await this.enterSection(ctx);
     const s = await this.settings.get();
-    const [reason, audiences, comments, reactions, open, last, memberships] = await Promise.all([
+    const [
+      reason,
+      audiences,
+      comments,
+      reactions,
+      guests,
+      screen,
+      plans,
+      record,
+      open,
+      last,
+      memberships,
+    ] = await Promise.all([
       this.refusal(ctx, net, me, s),
       this.audiencesFor(ctx, me, s),
       this.allowed(ctx, me, 'live.comments'),
       this.allowed(ctx, me, 'live.reactions'),
+      this.allowed(ctx, me, 'live.guests'),
+      this.allowed(ctx, me, 'live.screen'),
+      this.allowed(ctx, me, 'live.schedule'),
+      this.mayRecord(ctx, me, s),
       net.live_sessions.findOne({ hostId: ctx.userId, open: true }),
       net.live_sessions.findOne(
         { hostId: ctx.userId, state: 'ended' },
@@ -325,6 +402,11 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       reactions,
       maxViewers: s.maxViewers,
       maxMinutes: s.maxMinutes,
+      maxGuests: guests ? s.maxGuests : 0,
+      screenShare: s.screenShare && screen,
+      scheduling: s.scheduling && plans,
+      rooms: s.rooms && plans,
+      recording: record,
       groups: groups.map((g) => ({
         groupId: g._id,
         name: [communities.get(g.communityId ?? ''), g.name || 'Group'].filter(Boolean).join(' · '),
@@ -340,6 +422,14 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
           }
         : null,
     };
+  }
+
+  async mayRecord(ctx: TenantContext, me: NetworkProfileDoc, s: LiveSettings): Promise<boolean> {
+    return (
+      s.recording &&
+      !!(await this.hooks.recorder?.()) &&
+      (await this.allowed(ctx, me, 'live.record'))
+    );
   }
 
   // ─── going live ───────────────────────────────────────────────────────────
@@ -365,6 +455,8 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     const invited =
       req.audience === 'private' ? await this.invitable(net, ctx.userId, req.invitedUserIds) : [];
     await this.safety.check(ctx, { surface: 'post', texts: [req.title, req.description] });
+    const plan = await this.hooks.plan?.(net, ctx.userId, req);
+    const maxGuests = (await this.allowed(ctx, me, 'live.guests')) ? s.maxGuests : 0;
     const lk = await this.requireMedia();
 
     const now = new Date();
@@ -383,7 +475,6 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         language: req.language,
         audience: req.audience,
         groupId: req.audience === 'group' ? req.groupId : null,
-        invitedUserIds: invited,
         homeTenantId: me.homeTenantId,
         quality: req.quality,
         orientation: req.orientation,
@@ -406,6 +497,24 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         startedAt: null,
         endedAt: null,
         endReason: null,
+        moderators: [],
+        maxGuests,
+        stage: [],
+        layout: 'auto',
+        focusUserId: null,
+        questionId: null,
+        pollId: null,
+        battle: null,
+        recording: null,
+        eventId: null,
+        roomId: null,
+        registeredOnly: false,
+        questions: 0,
+        timeline: [],
+        battles: [],
+        ...plan,
+        // The host of a planned broadcast may still change who it is for.
+        invitedUserIds: [...new Set([...invited, ...(plan?.invitedUserIds ?? [])])],
       } as never);
     } catch (e) {
       if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
@@ -436,7 +545,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     return this.hostJoin(ctx, live);
   }
 
-  private async assertGroup(net: ScopedDb, userId: string, groupId: string) {
+  async assertGroup(net: ScopedDb, userId: string, groupId: string) {
     const [m, c] = await Promise.all([
       net.conversation_members.findOne({ conversationId: groupId, userId }),
       net.conversations.findOne({ ...GROUPS, _id: groupId } as never),
@@ -445,7 +554,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Only people the host already has something to do with can be invited, never strangers. */
-  private async invitable(net: ScopedDb, hostId: string, ids: string[]): Promise<string[]> {
+  async invitable(net: ScopedDb, hostId: string, ids: string[]): Promise<string[]> {
     const want = [...new Set(ids)].filter((id) => id !== hostId);
     const hidden = await this.network.hiddenFor(hostId);
     const people = await net.network_profiles.find({ userId: { $in: want } }).toArray();
@@ -476,6 +585,9 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     const lk = await this.requireMedia();
     // The media server closes an empty room soon after the host's connection drops.
     await this.openRoom(lk, live);
+    const me = await this.network.requireProfile(ctx.userId);
+    const screen =
+      (await this.settings.get()).screenShare && (await this.allowed(ctx, me, 'live.screen'));
     const t = await lk.token({
       identity: live.hostId,
       ttlSeconds: TOKEN_SECONDS,
@@ -483,9 +595,14 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         room: live.room,
         roomJoin: true,
         canPublish: true,
-        canSubscribe: false,
+        // Hears and sees the guests; viewers send nothing.
+        canSubscribe: true,
         canPublishData: false,
-        canPublishSources: ['camera', 'microphone'],
+        canPublishSources: [
+          'camera',
+          'microphone',
+          ...(screen ? (['screen_share', 'screen_share_audio'] as const) : []),
+        ],
         canUpdateOwnMetadata: false,
       },
     });
@@ -531,7 +648,13 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** The people a broadcast is for that the host knows: they hear about it. */
-  private async circle(net: ScopedDb, l: LiveSessionDoc): Promise<string[]> {
+  async circle(
+    net: ScopedDb,
+    l: Pick<
+      LiveSessionDoc,
+      'tenantId' | 'hostId' | 'audience' | 'groupId' | 'invitedUserIds' | 'homeTenantId'
+    >,
+  ): Promise<string[]> {
     const ids = new Set<string>();
     if (l.audience === 'private') for (const id of l.invitedUserIds) ids.add(id);
     if (l.audience === 'group')
@@ -569,10 +692,13 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async announce(net: ScopedDb, l: LiveSessionDoc) {
-    const [people, host] = await Promise.all([
+    const [circle, host, planned] = await Promise.all([
       this.circle(net, l),
       this.network.requireProfile(l.hostId),
+      // Registered for it, or following the room.
+      this.hooks.started?.(net, l),
     ]);
+    const people = [...new Set([...circle, ...(planned ?? [])])];
     for (const id of [l.hostId, ...people])
       this.realtime.toUser(l.tenantId, id, 'live:feed', { liveId: l._id });
     const kind = l.audience === 'private' ? 'live_invite' : 'live_started';
@@ -589,6 +715,39 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         body:
           kind === 'live_invite' ? `Invited you to watch live: ${l.title}` : `Is live: ${l.title}`,
         data: { type: 'network', kind, liveId: l._id, actorId: l.hostId },
+      },
+    });
+  }
+
+  /** Tells people about a broadcast, a plan, a room or a replay: `about._id` is what opens. */
+  async notify(
+    about: { tenantId: string; _id: string; title: string },
+    to: string[],
+    from: string,
+    kind:
+      | 'live_guest_invite'
+      | 'live_guest_request'
+      | 'live_moderator'
+      | 'live_event'
+      | 'live_reminder'
+      | 'live_replay',
+    text: string,
+  ) {
+    if (!to.length) return;
+    const p = await this.network.requireProfile(from);
+    await this.notifications.notifyEvent(about.tenantId, to, {
+      kind,
+      // One line for each person and broadcast, however often it is asked.
+      key: `${kind}:${about._id}:${from}`,
+      actorId: from,
+      actorName: p.displayName,
+      actorAvatarUrl: p.avatarUrl ?? null,
+      liveId: about._id,
+      preview: about.title,
+      push: {
+        title: p.displayName,
+        body: `${text}: ${about.title}`,
+        data: { type: 'network', kind, liveId: about._id, actorId: from },
       },
     });
   }
@@ -650,20 +809,32 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     );
     return {
       items: items.map((l) =>
-        this.toView(l, host.get(l.hostId)!, ctx.userId, rel.get(l.hostId) ?? null, null, null, []),
+        this.card(l, host.get(l.hostId)!, ctx.userId, rel.get(l.hostId) ?? null),
       ),
       total: seen.length,
     };
   }
 
+  /** On a live card: without what only matters inside. */
+  card(l: LiveSessionDoc, host: NetworkProfileDoc, meId: string, rel: Relationship | null) {
+    return this.toView(l, host, meId, rel, null, NO_EXTRAS, [], NOBODY, {
+      screen: false,
+      record: false,
+    });
+  }
+
   async view(ctx: TenantContext, liveId: string): Promise<LiveView> {
-    const { net, live, host, isHost, mine } = await this.access(ctx, liveId);
-    const [rel, pinned, blocked] = await Promise.all([
+    const { net, me, live, host, isHost, mine } = await this.access(ctx, liveId);
+    const s = await this.settings.get();
+    const [rel, extras, blocked, mineToo, screen, record] = await Promise.all([
       isHost ? null : this.network.relationships(ctx.userId, [host]),
-      this.pinned(net, live),
+      this.extras(net, live),
       net.network_blocks
         .find({ userId: ctx.userId }, { projection: { blockedUserId: 1 }, limit: 1000 })
         .toArray(),
+      meOf(net, live, ctx.userId, mine),
+      s.screenShare && this.allowed(ctx, me, 'live.screen'),
+      isHost && this.mayRecord(ctx, me, s),
     ]);
     return this.toView(
       live,
@@ -671,15 +842,20 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       ctx.userId,
       rel?.get(host.userId) ?? null,
       mine,
-      pinned,
+      extras,
       blocked.map((b) => b.blockedUserId),
+      mineToo,
+      { screen, record },
     );
   }
 
   async join(ctx: TenantContext, liveId: string): Promise<LiveJoin> {
-    const { net, live, isHost } = await this.access(ctx, liveId);
+    const { net, live, isHost, mine } = await this.access(ctx, liveId);
     if (isHost) return this.hostJoin(ctx, live);
     if (live.state !== 'live') throw new AppError('CONFLICT', 'This broadcast has ended');
+    const eventId = (await meOf(net, live, ctx.userId, mine)).registerFor;
+    if (eventId && !live.invitedUserIds.includes(ctx.userId))
+      throw new AppError('FORBIDDEN', 'Register for this broadcast first', { eventId });
     await this.rateLimit.consume('live_join', ctx.userId);
     const others = await net.live_viewers.countDocuments({
       liveId,
@@ -747,7 +923,11 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private graceMs = 90_000;
-  private toStatus(l: LiveSessionDoc, pinned: LiveComment | null): LiveStatus {
+  private async extras(net: ScopedDb, l: LiveSessionDoc): Promise<StatusExtras> {
+    return extrasOf(net, l, await this.pinned(net, l));
+  }
+
+  private toStatus(l: LiveSessionDoc, extras: StatusExtras): LiveStatus {
     return {
       liveId: l._id,
       state: l.state,
@@ -765,7 +945,11 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       endsAt: l.endsAt?.toISOString() ?? null,
       allow: l.allow,
       slowModeSeconds: l.slowModeSeconds,
-      pinned,
+      ...extras,
+      maxGuests: l.maxGuests,
+      layout: l.layout,
+      focusUserId: l.focusUserId,
+      moderatorIds: l.moderators.map((m) => m.userId),
     };
   }
 
@@ -775,12 +959,14 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     meId: string,
     relationship: Relationship | null,
     mine: LiveViewerDoc | null,
-    pinned: LiveComment | null,
+    extras: StatusExtras,
     hiddenUserIds: string[],
+    me: LiveMe,
+    can: LiveView['can'],
   ): LiveView {
     const isHost = l.hostId === meId;
     return {
-      ...this.toStatus(l, pinned),
+      ...this.toStatus(l, extras),
       host: toPerson(host),
       category: l.category,
       language: l.language,
@@ -794,6 +980,10 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       mutedUntil: mutedOut(mine?.mutedUntil),
       hiddenUserIds,
       ...(isHost ? { blockedWords: l.blockedWords } : {}),
+      me,
+      can,
+      roomId: l.roomId,
+      eventId: l.eventId,
     };
   }
 
@@ -805,15 +995,54 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       l.tenantId,
       liveId,
       'live:status',
-      this.toStatus(l, await this.pinned(net, l)),
+      this.toStatus(l, await this.extras(net, l)),
     );
+  }
+  /** Votes and the like: gathered, so a rush of them is one or two messages a second. */
+  statusSoon(net: ScopedDb, liveId: string) {
+    if (this.statusTimers.has(liveId)) return;
+    const t = setTimeout(() => {
+      this.statusTimers.delete(liveId);
+      void this.tellStatus(net, liveId).catch((e) => this.log.warn(`status: ${String(e)}`));
+    }, STATUS_EVERY_MS);
+    t.unref();
+    this.statusTimers.set(liveId, t);
+  }
+  /** Tells one person, on all their devices, what changed for them. */
+  async tellMe(net: ScopedDb, liveId: string, userId: string): Promise<void> {
+    const [l, mine] = await Promise.all([
+      net.live_sessions.findOne({ _id: liveId }),
+      net.live_viewers.findOne({ liveId, userId }),
+    ]);
+    if (l)
+      this.realtime.toUser(l.tenantId, userId, 'live:you', {
+        liveId,
+        what: 'me',
+        mutedUntil: mutedOut(mine?.mutedUntil),
+        me: await meOf(net, l, userId, mine),
+      });
+  }
+  /** The host, co-hosts and moderators: a list they manage changed. */
+  tellLists(l: LiveSessionDoc, list: 'questions' | 'guests') {
+    if (list === 'questions')
+      return this.realtime.toLive(l.tenantId, l._id, 'live:lists', { liveId: l._id, list });
+    for (const id of new Set([
+      l.hostId,
+      ...l.moderators.map((m) => m.userId),
+      ...l.stage.filter((x) => x.cohost).map((x) => x.userId),
+    ]))
+      this.realtime.toUser(l.tenantId, id, 'live:lists', { liveId: l._id, list });
   }
 
   // ─── host controls ────────────────────────────────────────────────────────
 
   async update(ctx: TenantContext, liveId: string, body: unknown): Promise<LiveView> {
-    const { net, live } = await this.asHostOnAir(ctx, liveId);
     const req = parse(UpdateLiveSchema, body);
+    // Moderators may pin; everything else is the host's.
+    const { net, live } =
+      Object.keys(req).join() === 'pinnedCommentId'
+        ? await this.managing(ctx, liveId, 'comments')
+        : await this.asHostOnAir(ctx, liveId);
     if (req.title !== undefined || req.description !== undefined)
       await this.safety.check(ctx, {
         surface: 'post',
@@ -867,11 +1096,17 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         endReason: reason,
         viewers: 0,
         hostAwayAt: null,
+        stage: [],
+        questionId: null,
         eraseCommentsAt: new Date(now.getTime() + s.keepCommentsDays * 86_400_000),
       },
       $unset: { open: '' },
     } as never);
     if (!r.modifiedCount) return false;
+    // Before the room closes: a recording has to be told to finish.
+    await this.hooks
+      .ended?.(net, live)
+      .catch((e) => this.log.warn(`after ${liveId}: ${String(e)}`));
     await this.tellStatus(net, liveId);
     this.realtime.leaveLive(live.tenantId, liveId);
     await this.closeRoom(live);
@@ -890,7 +1125,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
           },
         },
       ]);
-    const [watch, commenters, newFollowers] = await Promise.all([
+    const [watch, commenters, newFollowers, guests, pollVoters] = await Promise.all([
       net.live_viewers
         .aggregate<{ n: number; ms: number }>([
           { $match: { liveId, joins: { $gt: 0 } } },
@@ -909,6 +1144,14 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         targetId: live.hostId,
         createdAt: { $gte: live.startedAt!, $lte: now },
       }),
+      net.live_viewers.countDocuments({ liveId, wasGuest: true }),
+      net.live_votes
+        .aggregate<{ n: number }>([
+          { $match: { liveId, 'choices.0': { $exists: true } } },
+          { $group: { _id: '$userId' } },
+          { $count: 'n' },
+        ])
+        .toArray(),
     ]);
     await net.live_sessions.updateOne(
       { _id: liveId },
@@ -919,6 +1162,8 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
             watchSeconds: Math.round((watch[0]?.ms ?? 0) / 1000),
             commenters: commenters[0]?.n ?? 0,
             newFollowers,
+            guests,
+            pollVoters: pollVoters[0]?.n ?? 0,
           },
         },
       },
@@ -936,7 +1181,8 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async viewers(ctx: TenantContext, liveId: string): Promise<{ viewers: LiveViewer[] }> {
-    const { net, live, isHost } = await this.access(ctx, liveId);
+    const { net, live, isHost: own, rights } = await this.access(ctx, liveId);
+    const isHost = own || rights.includes('viewers') || rights.includes('comments');
     if (!isHost && (!live.allow.audienceList || live.state !== 'live'))
       throw forbidden('The host doesn’t share who is watching');
     const rows = await net.live_viewers
@@ -969,9 +1215,19 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async viewerAction(ctx: TenantContext, liveId: string, userId: string, body: unknown) {
-    const { net, live } = await this.asHostOnAir(ctx, liveId);
     const req = parse(LiveViewerActionSchema, body);
-    if (userId === live.hostId) throw new AppError('VALIDATION_FAILED', 'That’s you');
+    const { net, live, isHost } = await this.managing(
+      ctx,
+      liveId,
+      req.action === 'mute' || req.action === 'unmute' ? 'comments' : 'viewers',
+    );
+    if (userId === ctx.userId) throw new AppError('VALIDATION_FAILED', 'That’s you');
+    // Blocking is about the host's own account, and helpers can't act on each other.
+    if (
+      !isHost &&
+      (req.action === 'block' || userId === live.hostId || rightsOf(live, userId).length)
+    )
+      throw forbidden('Only the host can do this');
     await this.network.requireProfile(userId);
     // Only people who were here: watching, or in the comments.
     if (
@@ -1006,7 +1262,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     return this.viewers(ctx, liveId);
   }
 
-  private newViewer(now: Date, except: object = {}) {
+  newViewer(now: Date, except: object = {}) {
     const all = {
       conns: [],
       online: false,
@@ -1029,6 +1285,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       mutedUntil: null,
     });
     this.realtime.leaveLive(live.tenantId, live._id, userId);
+    await this.offStage(net, live, userId);
     try {
       const lk = await this.requireMedia();
       for (const p of await lk.participants(live.room))
@@ -1040,6 +1297,35 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     }
     await this.gone(net, live._id, userId, null);
     this.countSoon(net, live._id);
+  }
+
+  /** Leaves the screen: their own wish, the host's, or their connection is gone. */
+  async offStage(net: ScopedDb, live: LiveSessionDoc, userId: string): Promise<boolean> {
+    const r = await net.live_sessions.updateOne(
+      { _id: live._id, 'stage.userId': userId } as never,
+      { $pull: { stage: { userId } } } as never,
+    );
+    await net.live_sessions.updateOne(
+      { _id: live._id, 'recording.refused': userId } as never,
+      { $pull: { 'recording.refused': userId } } as never,
+    );
+    await net.live_viewers.updateOne(
+      { liveId: live._id, userId },
+      { $set: { guest: 'none', spotlightSeconds: null } },
+    );
+    if (!r.modifiedCount) return false;
+    await net.live_sessions.updateOne(
+      { _id: live._id, focusUserId: userId },
+      { $set: { focusUserId: null, layout: 'auto' } },
+    );
+    await this.hooks.offStage?.(net, live, userId);
+    await this.media()
+      .then((lk) => lk?.removeParticipant(live.room, userId))
+      .catch((e) => this.log.warn(`guest not removed from ${live._id}: ${String(e)}`));
+    await this.tellStatus(net, live._id);
+    await this.tellMe(net, live._id, userId);
+    this.countSoon(net, live._id);
+    return true;
   }
 
   // ─── who is there ─────────────────────────────────────────────────────────
@@ -1092,7 +1378,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** The number everyone sees, at most once a second however many come and go. */
-  private countSoon(net: ScopedDb, liveId: string) {
+  countSoon(net: ScopedDb, liveId: string) {
     if (this.countTimers.has(liveId)) return;
     const t = setTimeout(() => {
       this.countTimers.delete(liveId);
@@ -1103,9 +1389,14 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async count(net: ScopedDb, liveId: string): Promise<void> {
-    const viewers = await net.live_viewers.countDocuments({ liveId, online: true });
     const before = await net.live_sessions.findOne({ _id: liveId, state: 'live' });
     if (!before) return;
+    // People on screen are part of the show, not of the audience.
+    const viewers = await net.live_viewers.countDocuments({
+      liveId,
+      online: true,
+      userId: { $nin: before.stage.map((s) => s.userId) },
+    });
     await net.live_sessions.updateOne({ _id: liveId, state: 'live' }, {
       $set: { viewers },
       $max: { peakViewers: viewers },
@@ -1120,7 +1411,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     if (!who?.sid || !['participant_joined', 'participant_left'].includes(e.event)) return;
     const net = await this.network.net();
     const live = await net.live_sessions.findOne({ room: e.room!.name });
-    if (!live || live.state === 'ended') return;
+    if (!live || live.state === 'ended' || isRecorder(who.identity)) return;
     const joined = e.event === 'participant_joined';
     if (who.identity === live.hostId) {
       if (live.state === 'live')
@@ -1133,6 +1424,9 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       const row = await net.live_viewers.findOne({ liveId: live._id, userId });
       // An old ticket still opens the door for a few minutes after being removed.
       if (row?.removed) return this.putOut(net, live, userId);
+      // Seen by everyone, so only while the host has them on screen.
+      if (!who.identity.includes('~') && !live.stage.some((s) => s.userId === userId))
+        return void (await (await this.media())?.removeParticipant(live.room, who.identity));
       await this.came(net, live._id, userId, who.sid);
     }
     this.countSoon(net, live._id);
@@ -1168,6 +1462,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   async sweep(now = new Date()): Promise<void> {
     const net = await this.network.net();
     await this.eraseComments(net, now);
+    await this.hooks.sweep?.(net, now).catch((e) => this.log.warn(`plans: ${String(e)}`));
     const open = await net.live_sessions.find({ open: true }).toArray();
     if (!open.length) return;
     const [s, lk] = await Promise.all([this.settings.get(), this.media()]);
@@ -1193,11 +1488,12 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     }
     if (live.endsAt && live.endsAt <= now)
       return void (await this.finish(net, live._id, 'time_limit'));
+    await this.hooks.tick?.(net, live._id, now);
     const host = await this.network.profileOf(live.hostId);
     if (!host || host.suspendedAt) return void (await this.finish(net, live._id, 'moderator'));
     if (!lk) return;
     // Not reachable: nobody is counted out and nothing ends because of us.
-    const there = await lk.participants(live.room);
+    const there = (await lk.participants(live.room)).filter((p) => !isRecorder(p.identity));
     const here = there.some((p) => p.identity === live.hostId);
     if (
       !here &&
@@ -1231,7 +1527,30 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     }
     for (const r of rows)
       if (r.online && !conns.has(r.userId)) await this.gone(net, live._id, r.userId, null);
+    for (const p of there)
+      if (
+        p.identity !== live.hostId &&
+        !p.identity.includes('~') &&
+        !live.stage.some((g) => g.userId === p.identity)
+      )
+        await lk.removeParticipant(live.room, p.identity);
+    for (const g of live.stage)
+      if (
+        !there.some((p) => p.identity === g.userId) &&
+        now.getTime() - Math.max(g.at.getTime(), row.get(g.userId)?.lastAt.getTime() ?? 0) >
+          GUEST_GRACE_MS
+      )
+        await this.offStage(net, live, g.userId);
     await this.count(net, live._id);
+    const minute = Math.floor((now.getTime() - live.startedAt!.getTime()) / 60_000);
+    if (minute >= 0 && live.timeline.length <= minute) {
+      const l = await net.live_sessions.findOne({ _id: live._id }, { projection: { viewers: 1 } });
+      // A minute the server missed gets the number of the next one.
+      const missing = Array.from({ length: minute + 1 - live.timeline.length }, () => l!.viewers);
+      await net.live_sessions.updateOne({ _id: live._id }, {
+        $push: { timeline: { $each: missing } },
+      } as never);
+    }
   }
 
   private async eraseComments(net: ScopedDb, now: Date) {
@@ -1239,6 +1558,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       .find({ eraseCommentsAt: { $lte: now, $gt: new Date(0) } }, { limit: 20 })
       .toArray()) {
       await net.live_comments.deleteMany({ liveId: l._id });
+      await net.live_questions.deleteMany({ liveId: l._id });
       await net.live_sessions.updateOne({ _id: l._id }, {
         $unset: { eraseCommentsAt: '' },
         $set: { pinnedCommentId: null },
@@ -1264,36 +1584,44 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       if (!b) throw notFound('Picture');
       return { data: b, type: sniffImage(b) ?? 'image/jpeg' };
     }
-    if (!live.coverKey) throw notFound('Picture');
+    return this.readPicture(live.coverKey);
+  }
+  async readPicture(key: string | null | undefined) {
+    if (!key) throw notFound('Picture');
     const chunks: Buffer[] = [];
-    for await (const c of this.storage.get(live.coverKey) as AsyncIterable<Buffer>) chunks.push(c);
+    for await (const c of this.storage.get(key) as AsyncIterable<Buffer>) chunks.push(c);
     const data = Buffer.concat(chunks);
     return { data, type: sniffImage(data) ?? 'image/jpeg' };
+  }
+  fileKey(tenantId: string, name: string) {
+    return this.storage.primary === 'disk'
+      ? `fs:${tenantId}/VibeLive/${name}`
+      : `${tenantId}/vibelive/${name}`;
+  }
+  async savePicture(tenantId: string, id: string, data: Buffer): Promise<string> {
+    const contentType = sniffImage(data);
+    if (!contentType || data.length > LIVE_COVER_MAX_BYTES)
+      throw new AppError('VALIDATION_FAILED', 'Use a PNG, JPEG or WebP picture up to 600 KB');
+    const key = this.fileKey(tenantId, `${id}-${randomBytes(4).toString('hex')}`);
+    await this.storage.put(key, Readable.from(data), { tenantId, contentType });
+    return key;
   }
 
   async setCover(ctx: TenantContext, liveId: string, data: Buffer): Promise<LiveView> {
     const { net, live } = await this.asHostOnAir(ctx, liveId);
-    const contentType = sniffImage(data);
-    if (!contentType || data.length > LIVE_COVER_MAX_BYTES)
-      throw new AppError('VALIDATION_FAILED', 'Use a PNG, JPEG or WebP picture up to 600 KB');
-    const name = `${live._id}-${randomBytes(4).toString('hex')}`;
-    const key =
-      this.storage.primary === 'disk'
-        ? `fs:${live.tenantId}/VibeLive/${name}`
-        : `${live.tenantId}/vibelive/${name}`;
-    await this.storage.put(key, Readable.from(data), { tenantId: live.tenantId, contentType });
+    const key = await this.savePicture(live.tenantId, live._id, data);
     await net.live_sessions.updateOne({ _id: liveId }, { $set: { coverKey: key } });
     await this.dropCover(live);
     return this.view(ctx, liveId);
   }
 
-  private async dropCover(live: LiveSessionDoc) {
+  async dropCover(live: { coverKey?: string | null }) {
     if (live.coverKey) await this.storage.delete(live.coverKey).catch(() => undefined);
   }
 
   // ─── afterwards ───────────────────────────────────────────────────────────
 
-  private toSummary(l: LiveSessionDoc): LiveSummary {
+  toSummary(l: LiveSessionDoc): LiveSummary {
     const end = l.endedAt ?? new Date();
     const start = l.startedAt ?? l.createdAt;
     const unique = l.totals?.uniqueViewers ?? 0;
@@ -1316,13 +1644,32 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       reactions: l.reactions,
       reactionTotal: Object.values(l.reactions).reduce((a, b) => a + (b ?? 0), 0),
       newFollowers: l.totals?.newFollowers ?? 0,
+      questions: l.questions,
+      guests: l.totals?.guests ?? 0,
+      pollVoters: l.totals?.pollVoters ?? 0,
+      replayViews: 0,
+      replayId: null,
     };
   }
 
   async summary(ctx: TenantContext, liveId: string): Promise<LiveSummary> {
-    const { live } = await this.asHost(ctx, liveId);
+    const { net, live } = await this.asHost(ctx, liveId);
     if (live.state !== 'ended') throw new AppError('CONFLICT', 'This broadcast is still on');
-    return this.toSummary(live);
+    return (await this.summaries(net, [live]))[0]!;
+  }
+  /** With their replays. */
+  async summaries(net: ScopedDb, rows: LiveSessionDoc[]): Promise<LiveSummary[]> {
+    const replays = await net.live_replays
+      .find({ liveId: { $in: rows.map((r) => r._id) }, state: { $ne: 'failed' } })
+      .toArray();
+    return rows.map((l) => {
+      const own = replays.filter((r) => r.liveId === l._id);
+      return {
+        ...this.toSummary(l),
+        replayId: own.at(-1)?._id ?? null,
+        replayViews: own.reduce((n, r) => n + r.views, 0),
+      };
+    });
   }
 
   async mine(ctx: TenantContext, before?: string): Promise<LiveMinePage> {
@@ -1339,7 +1686,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       )
       .toArray();
     return {
-      items: rows.slice(0, 20).map((r) => this.toSummary(r)),
+      items: await this.summaries(net, rows.slice(0, 20)),
       next: rows.length > 20 ? rows[19]!.startedAt!.toISOString() : null,
     };
   }
@@ -1352,6 +1699,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   }
   private async erase(net: ScopedDb, live: LiveSessionDoc) {
     await this.dropCover(live);
+    await this.hooks.erase?.(net, live);
     await net.live_comments.deleteMany({ liveId: live._id });
     await net.live_viewers.deleteMany({ liveId: live._id });
     await net.live_sessions.deleteMany({ _id: live._id });
@@ -1364,6 +1712,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       if (l.state !== 'ended') await this.finish(net, l._id, 'moderator');
       await this.erase(net, l);
     }
+    await this.hooks.forget?.(net, userId);
   }
 
   /** Reports (docs/network.md → Moderation): the broadcast as the reporter may see it. */

@@ -217,7 +217,7 @@ export class LiveKitClient {
   async updatePermission(
     room: string,
     identity: string,
-    permission: { canPublishSources: string[] },
+    permission: { canPublishSources: string[]; data?: boolean },
   ): Promise<void> {
     await this.twirp(
       'UpdateParticipant',
@@ -226,9 +226,10 @@ export class LiveKitClient {
         identity,
         permission: {
           can_subscribe: true,
-          can_publish: true,
-          can_publish_data: true,
-          can_update_metadata: true,
+          // No sources would mean "any source" to LiveKit.
+          can_publish: permission.canPublishSources.length > 0,
+          can_publish_data: permission.data ?? true,
+          can_update_metadata: permission.data ?? true,
           can_publish_sources: permission.canPublishSources.map((s) => s.toUpperCase()),
         },
       },

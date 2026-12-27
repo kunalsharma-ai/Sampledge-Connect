@@ -34,8 +34,9 @@ describe('VibeLive (docs/vibelive.md)', () => {
       maxConcurrent: 3,
       maxViewers: 100,
       maxQuality: '720p',
+      recording: false,
     });
-    expect(livePeakMbps(DEFAULT_LIVE_SETTINGS)).toBe(370);
+    expect(livePeakMbps(DEFAULT_LIVE_SETTINGS)).toBe(758);
     expect(liveQualitiesUpTo('720p')).toEqual(['480p', '720p']);
   });
   it('finds blocked words as whole words, in any script', () => {

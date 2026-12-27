@@ -59,6 +59,8 @@ export const KIND_META: Record<
   posts: { icon: Newspaper, from: '#64748B', to: '#334155' },
   stories: { icon: Sparkles, from: '#F472B6', to: '#F59E0B' },
   live: { icon: Radio, from: '#7A1FA2', to: '#E0245E' },
+  live_stage: { icon: Radio, from: '#7A1FA2', to: '#E0245E' },
+  live_events: { icon: Radio, from: '#4527A0', to: '#C2185B' },
   meetings: { icon: CalendarDays, from: '#3B82F6', to: '#6366F1' },
   work: { icon: CheckSquare, from: '#84CC16', to: '#16A34A' },
   celebrations: { icon: Cake, from: '#FACC15', to: '#F59E0B' },

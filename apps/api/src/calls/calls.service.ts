@@ -1276,10 +1276,20 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     return () => this.liveRoomListeners.delete(fn);
   }
 
+  private readonly liveEgressListeners = new Set<(e: EgressInfo) => Promise<void>>();
+  /** The recorder's news, for VibeLive's recordings. */
+  onLiveEgress(fn: (e: EgressInfo) => Promise<void>): () => void {
+    this.liveEgressListeners.add(fn);
+    return () => this.liveEgressListeners.delete(fn);
+  }
+
   async applySfuEvent(event: LiveKitWebhookEvent): Promise<void> {
     if (event.event?.startsWith('egress_')) {
       const info = normalizeEgress(event.egressInfo ?? event.egress_info);
-      if (info) await this.applyEgress(info);
+      if (info) {
+        await this.applyEgress(info);
+        for (const fn of this.liveEgressListeners) await fn(info);
+      }
       return;
     }
     const room = event.room?.name;

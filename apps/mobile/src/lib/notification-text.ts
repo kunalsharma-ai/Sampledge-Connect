@@ -113,6 +113,13 @@ const VERB: Record<NotificationKind, string> = {
   // VibeLive (docs/vibelive.md)
   live_started: 'is live now',
   live_invite: 'invited you to a live broadcast',
+  live_guest_invite: 'invited you on screen in their broadcast',
+  live_guest_request: 'asks to join your broadcast',
+  live_moderator: 'made you a moderator on VibeLive',
+  live_mention: 'mentioned you in their broadcast',
+  live_event: 'planned a broadcast',
+  live_reminder: '· the broadcast starts soon',
+  live_replay: 'shared the replay of a broadcast',
 };
 
 export function notificationVerb(kind: NotificationKind, self = false): string {

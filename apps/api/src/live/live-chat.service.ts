@@ -13,9 +13,10 @@ import type { Redis } from 'ioredis';
 import { MongoServerError } from 'mongodb';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { LiveCommentDoc } from '../database/documents.js';
+import type { LiveCommentDoc, LiveSessionDoc } from '../database/documents.js';
 import type { ScopedDb } from '../database/tenant-db.js';
 import { NetworkService } from '../network/network.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { SafetyService } from '../safety/safety.service.js';
@@ -43,6 +44,7 @@ export class LiveChatService implements OnApplicationShutdown {
     private readonly realtime: RealtimePublisher,
     private readonly rateLimit: RateLimitService,
     private readonly safety: SafetyService,
+    private readonly notifications: NotificationsService,
     @Inject(REDIS) private readonly redis: Redis,
   ) {
     live.onBeforeEnd((liveId) => this.flushReactions(liveId));
@@ -142,7 +144,43 @@ export class LiveChatService implements OnApplicationShutdown {
     await net.live_sessions.updateOne({ _id: liveId }, { $inc: { comments: 1 } });
     const [dto] = await this.live.toComments(net, live, [doc]);
     this.send(ctx.tenantId, dto!);
+    if (isHost) await this.mentioned(live, me.displayName, me.avatarUrl ?? null, req.text);
     return dto!;
+  }
+
+  /** "@name" by the host reaches that person, if they may watch. Viewers can't ping people. */
+  private async mentioned(
+    live: LiveSessionDoc,
+    hostName: string,
+    hostAvatar: string | null,
+    text: string,
+  ) {
+    const handles = [...text.matchAll(/(?:^|\s)@([\p{L}\p{N}._-]{2,40})/gu)].map((m) =>
+      m[1]!.toLowerCase().replace(/[._-]+$/, ''),
+    );
+    if (!handles.length) return;
+    const net = await this.network.net();
+    const people = await net.network_profiles
+      .find({ handle: { $in: handles.slice(0, 5) }, userId: { $ne: live.hostId } })
+      .toArray();
+    const host = await this.network.requireProfile(live.hostId);
+    const ids: string[] = [];
+    for (const p of people)
+      if (this.live.mayWatch(live, host, await this.live.eyes(net, p))) ids.push(p.userId);
+    await this.notifications.notifyEvent(live.tenantId, ids, {
+      kind: 'live_mention',
+      key: `live_mention:${live._id}`,
+      actorId: live.hostId,
+      actorName: hostName,
+      actorAvatarUrl: hostAvatar,
+      liveId: live._id,
+      preview: text,
+      push: {
+        title: hostName,
+        body: `Mentioned you live: ${text}`,
+        data: { type: 'network', kind: 'live_mention', liveId: live._id, actorId: live.hostId },
+      },
+    });
   }
 
   private send(tenantId: string, c: LiveComment) {
@@ -161,10 +199,10 @@ export class LiveChatService implements OnApplicationShutdown {
 
   /** Your own, or any comment on your broadcast. */
   async remove(ctx: TenantContext, liveId: string, commentId: string): Promise<void> {
-    const { net, isHost } = await this.live.access(ctx, liveId);
+    const { net, rights } = await this.live.access(ctx, liveId);
     const c = await net.live_comments.findOne({ _id: commentId, liveId });
     if (!c || c.deletedAt) return;
-    if (!isHost && c.userId !== ctx.userId) throw forbidden();
+    if (!rights.includes('comments') && c.userId !== ctx.userId) throw forbidden();
     await this.drop(net, c);
   }
 

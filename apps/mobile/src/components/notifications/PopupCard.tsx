@@ -41,6 +41,8 @@ export const KIND_META: Record<
   communities: { icon: 'people-circle', from: '#0D9488', to: '#2563EB' },
   announcements: { icon: 'megaphone', from: '#12825C', to: '#0E6B4B' },
   live: { icon: 'radio', from: '#C2185B', to: '#FF7A59' },
+  live_stage: { icon: 'radio', from: '#7A1FA2', to: '#E0245E' },
+  live_events: { icon: 'radio', from: '#4527A0', to: '#C2185B' },
   security: { icon: 'shield-half', from: '#F59E0B', to: '#DC2626' },
 };
 

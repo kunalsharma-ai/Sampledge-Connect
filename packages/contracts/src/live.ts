@@ -1,4 +1,14 @@
 import { z } from 'zod';
+import { LiveBadgeRulesSchema } from './live-badges.js';
+import type {
+  LiveBattle,
+  LiveLayout,
+  LiveMe,
+  LivePoll,
+  LiveQuestion,
+  LiveRecordingStatus,
+  LiveStagePerson,
+} from './live-stage.js';
 import type { NetworkPerson, Relationship } from './network.js';
 
 /**
@@ -18,6 +28,8 @@ export const LIVE_CATEGORIES = [
   { id: 'gaming', label: 'Gaming', hint: 'Play, compete and chat with viewers' },
   { id: 'events', label: 'Events', hint: 'Celebrations, workshops and announcements' },
   { id: 'discussion', label: 'Discussions', hint: 'Talk a topic through together' },
+  { id: 'interview', label: 'Interview', hint: 'You and a guest, side by side' },
+  { id: 'webinar', label: 'Webinar', hint: 'A structured talk with registration and questions' },
 ] as const;
 export type LiveCategory = (typeof LIVE_CATEGORIES)[number]['id'];
 export const LIVE_CATEGORY_IDS = LIVE_CATEGORIES.map((c) => c.id) as [
@@ -108,6 +120,18 @@ export const LIVE_VIDEO: Record<
     ],
   },
 };
+/** Guests are smaller on screen, and every one of them is sent to every viewer. */
+export const LIVE_GUEST_VIDEO: { top: LiveVideoLayer; lower: LiveVideoLayer[] } = {
+  top: { long: 640, short: 360, fps: 24, maxBitrate: 400_000 },
+  lower: [{ long: 320, short: 180, fps: 15, maxBitrate: 120_000 }],
+};
+/** Slides and text: few pictures a second, but sharp. */
+export const LIVE_SCREEN_VIDEO: LiveVideoLayer = {
+  long: 1920,
+  short: 1080,
+  fps: 10,
+  maxBitrate: 1_200_000,
+};
 /** The qualities a host may pick under the Console's ceiling. */
 export const liveQualitiesUpTo = (max: LiveQuality): LiveQuality[] =>
   LIVE_QUALITIES.slice(0, LIVE_QUALITIES.indexOf(max) + 1);
@@ -146,13 +170,28 @@ export const LiveSettingsSchema = z.object({
   hostGraceSeconds: z.number().int().min(15).max(600).default(90),
   /** Comments are erased this many days after a broadcast; its numbers stay. */
   keepCommentsDays: z.number().int().min(1).max(365).default(30),
+  /** People on screen besides the host; 0 switches guests off. */
+  maxGuests: z.number().int().min(0).max(8).default(3),
+  screenShare: z.boolean().default(true),
+  scheduling: z.boolean().default(true),
+  rooms: z.boolean().default(true),
+  /** Off until somebody decides to spend the server's power on it (about 2 CPU cores each). */
+  recording: z.boolean().default(false),
+  maxRecordings: z.number().int().min(1).max(20).default(1),
+  /** Longest a recording is kept, and how much one person may store. */
+  keepRecordingDays: z.number().int().min(1).max(3650).default(30),
+  recordingStorageMb: z.number().int().min(100).max(1_000_000).default(2048),
+  badges: LiveBadgeRulesSchema.default(LiveBadgeRulesSchema.parse({})),
 });
 export type LiveSettings = z.infer<typeof LiveSettingsSchema>;
 export const DEFAULT_LIVE_SETTINGS: LiveSettings = LiveSettingsSchema.parse({});
 
 /** Outgoing traffic when every place is taken, for the Console's estimate. */
 export function livePeakMbps(s: LiveSettings): number {
-  const v = LIVE_VIDEO[s.maxQuality].top.maxBitrate + 32_000;
+  const v =
+    LIVE_VIDEO[s.maxQuality].top.maxBitrate +
+    32_000 +
+    s.maxGuests * (LIVE_GUEST_VIDEO.top.maxBitrate + 32_000);
   return Math.round((s.maxConcurrent * s.maxViewers * v) / 1e6);
 }
 
@@ -170,8 +209,24 @@ export const LiveAllowSchema = z.object({
   reactions: z.boolean().default(true),
   /** Viewers may see who else is watching. The host always can. */
   audienceList: z.boolean().default(false),
+  questions: z.boolean().default(true),
+  /** Viewers may ask to come on screen. The host can invite guests either way. */
+  guestRequests: z.boolean().default(true),
 });
 export type LiveAllow = z.infer<typeof LiveAllowSchema>;
+/** What fits each kind of broadcast; the host can change all of it. */
+export const LIVE_MODES: Partial<
+  Record<
+    LiveCategory,
+    { allow?: Partial<LiveAllow>; layout?: LiveLayout; slowModeSeconds?: number }
+  >
+> = {
+  educational: { allow: { questions: true, guestRequests: false } },
+  webinar: { allow: { questions: true, guestRequests: false }, slowModeSeconds: 10 },
+  business: { allow: { questions: true, guestRequests: false } },
+  interview: { allow: { guestRequests: false }, layout: 'auto' },
+  discussion: { allow: { guestRequests: true, audienceList: true }, layout: 'auto' },
+};
 
 export const CreateLiveSchema = z
   .object({
@@ -189,9 +244,19 @@ export const CreateLiveSchema = z
     invitedUserIds: z.array(Id).max(LIVE_INVITE_MAX).default([]),
     quality: z.enum(LIVE_QUALITIES).default('720p'),
     orientation: z.enum(LIVE_ORIENTATIONS).default('landscape'),
-    allow: LiveAllowSchema.default({ comments: true, reactions: true, audienceList: false }),
+    allow: LiveAllowSchema.default({
+      comments: true,
+      reactions: true,
+      audienceList: false,
+      questions: true,
+      guestRequests: true,
+    }),
     slowModeSeconds: z.number().int().min(0).max(300).default(0),
     blockedWords: Words.default([]),
+    /** The planned broadcast this one is. */
+    eventId: Id.nullable().default(null),
+    /** A session of this community room. */
+    roomId: Id.nullable().default(null),
   })
   .superRefine((v, c) => {
     if (v.audience === 'group' && !v.groupId)
@@ -294,6 +359,18 @@ export interface LiveStatus {
   allow: LiveAllow;
   slowModeSeconds: number;
   pinned: LiveComment | null;
+  /** Guests on screen, without the host. */
+  stage: LiveStagePerson[];
+  maxGuests: number;
+  layout: LiveLayout;
+  /** Who is large in the `focus` layout; null: the host. */
+  focusUserId: string | null;
+  /** Shown to everyone: being answered now, or pinned. `mine` and `voted` are always false. */
+  question: LiveQuestion | null;
+  poll: LivePoll | null;
+  battle: LiveBattle | null;
+  recording: LiveRecordingStatus | null;
+  moderatorIds: string[];
 }
 
 export interface LiveView extends LiveStatus {
@@ -314,6 +391,11 @@ export interface LiveView extends LiveStatus {
   hiddenUserIds: string[];
   /** Host only. */
   blockedWords?: string[];
+  me: LiveMe;
+  /** Joined now: is it possible at all here? */
+  can: { screen: boolean; record: boolean };
+  roomId: string | null;
+  eventId: string | null;
 }
 
 export interface LiveJoin {
@@ -341,6 +423,11 @@ export interface LiveSetup {
   groups: { groupId: string; name: string; members: number }[];
   /** You are on air already (perhaps on another device). */
   current: { liveId: string; title: string; state: LiveState } | null;
+  maxGuests: number;
+  screenShare: boolean;
+  scheduling: boolean;
+  rooms: boolean;
+  recording: boolean;
   /** What you used last time. */
   last: Pick<CreateLiveRequest, 'category' | 'language' | 'quality' | 'orientation'> | null;
 }
@@ -374,6 +461,11 @@ export interface LiveSummary {
   reactions: LiveReactionCounts;
   reactionTotal: number;
   newFollowers: number;
+  questions: number;
+  guests: number;
+  pollVoters: number;
+  replayViews: number;
+  replayId: string | null;
 }
 
 export interface LiveMinePage {
@@ -400,7 +492,15 @@ export interface LiveConsoleView {
   }[];
   last30Days: { broadcasts: number; hosts: number; viewers: number; watchHours: number };
   suspended: { person: NetworkPerson; reason: string; at: string; byName: string }[];
+  /** The recorder (egress) is set up on this server. */
+  recorderReady: boolean;
+  recordings: { count: number; bytes: number; now: number };
+  featured: NetworkPerson[];
 }
+export const LiveFeatureSchema = z.object({
+  handle: z.string().trim().min(1).max(60),
+  featured: z.boolean(),
+});
 export const LiveSuspendSchema = z.object({
   suspended: z.boolean(),
   reason: z.string().trim().max(300).default(''),
@@ -431,8 +531,10 @@ export interface LiveReactionsEvent {
 /** Only to the person it is about, on all their devices. */
 export interface LiveYouEvent {
   liveId: string;
-  what: 'removed' | 'muted' | 'unmuted';
+  what: 'removed' | 'muted' | 'unmuted' | 'me';
   mutedUntil: string | 'forever' | null;
+  /** `me`: your role, your place on screen or your votes changed. */
+  me?: LiveMe;
 }
 
 /** The live updates as one stream, the way the apps' screens follow them. */
@@ -443,7 +545,9 @@ export type LiveChange =
   | { what: 'comments'; liveId: string; comments: LiveComment[] }
   | { what: 'removed'; liveId: string; commentIds: string[] }
   | { what: 'reactions'; liveId: string; counts: LiveReactionCounts }
-  | { what: 'you'; liveId: string; you: LiveYouEvent };
+  | { what: 'you'; liveId: string; you: LiveYouEvent }
+  /** The list of questions or of people asking to join changed: read it again. */
+  | { what: 'lists'; liveId: string; list: 'questions' | 'guests' };
 
 // ─── helpers both apps use ──────────────────────────────────────────────────
 

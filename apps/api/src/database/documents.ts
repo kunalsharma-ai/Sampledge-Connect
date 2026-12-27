@@ -2315,8 +2315,63 @@ export interface LiveSessionDoc extends TenantOwned {
     watchSeconds: number;
     commenters: number;
     newFollowers: number;
+    guests: number;
+    pollVoters: number;
   };
   eraseCommentsAt?: Date;
+  /** Who helps run it, and with what. */
+  moderators: { userId: string; rights: import('@sampledge/contracts').LiveModRight[] }[];
+  maxGuests: number;
+  stage: LiveStageDoc[];
+  layout: import('@sampledge/contracts').LiveLayout;
+  focusUserId: string | null;
+  /** The question everybody sees. */
+  questionId: string | null;
+  pollId: string | null;
+  battle: LiveBattleDoc | null;
+  recording: LiveRecordingDoc | null;
+  eventId: string | null;
+  roomId: string | null;
+  /** Only people registered for `eventId` may watch. */
+  registeredOnly: boolean;
+  questions: number;
+  /** People watching at each minute, for the report. */
+  timeline: number[];
+  battles: { names: [string, string]; votes: [number, number]; winner: string | null }[];
+}
+export interface LiveStageDoc {
+  userId: string;
+  cohost: boolean;
+  mic: boolean;
+  cam: boolean;
+  screen: boolean;
+  at: Date;
+  until: Date | null;
+  /** Agreed to be recorded. */
+  consent: boolean;
+}
+export interface LiveBattleDoc {
+  id: string;
+  mode: 'vote' | 'quiz';
+  topic: string;
+  sides: { id: string; votes: number; points: number }[];
+  open: boolean;
+  endsAt: Date;
+  /** Quiz: the questions (Brain Arena's), and what each side answered. */
+  rounds: { q: string; options: string[]; right: number }[];
+  round: number;
+  roundEndsAt: Date | null;
+  answers: Record<string, number>;
+  last: { question: string; answer: string; right: string[] } | null;
+}
+export interface LiveRecordingDoc {
+  state: import('@sampledge/contracts').LiveRecordingState;
+  replayId: string;
+  egressId: string | null;
+  fileName: string;
+  at: Date;
+  since: Date | null;
+  refused: string[];
 }
 /** One person watching one broadcast, however many devices or times they join. */
 export interface LiveViewerDoc extends TenantOwned {
@@ -2335,6 +2390,133 @@ export interface LiveViewerDoc extends TenantOwned {
   /** The host's decisions about them, for this broadcast only. */
   removed: boolean;
   mutedUntil: Date | null;
+  guest?: import('@sampledge/contracts').LiveGuestState;
+  guestAt?: Date;
+  /** Invited for the Audience Spotlight: this long. */
+  spotlightSeconds?: number | null;
+  wasGuest?: boolean;
+}
+export interface LiveQuestionDoc extends TenantOwned {
+  liveId: string;
+  userId: string;
+  clientQuestionId: string;
+  text: string;
+  anonymous: boolean;
+  votes: number;
+  state: import('@sampledge/contracts').LiveQuestionState;
+  createdAt: Date;
+}
+export interface LivePollDoc extends TenantOwned {
+  liveId: string;
+  clientPollId: string;
+  kind: 'poll' | 'quiz';
+  question: string;
+  options: { text: string; votes: number }[];
+  multiple: boolean;
+  correct: number | null;
+  voters: number;
+  open: boolean;
+  endsAt: Date | null;
+  createdAt: Date;
+}
+/** One vote of one person: on a question, a poll (`choices`) or a battle (`choice`). */
+export interface LiveVoteDoc extends TenantOwned {
+  liveId: string;
+  topic: string;
+  userId: string;
+  choices: number[];
+  choice: string | null;
+  right?: boolean;
+  at: Date;
+}
+export interface LiveEventDoc extends TenantOwned {
+  hostId: string;
+  clientEventId: string;
+  state: import('@sampledge/contracts').LiveEventState;
+  title: string;
+  description: string;
+  category: import('@sampledge/contracts').LiveCategory;
+  language: string;
+  audience: import('@sampledge/contracts').LiveAudience;
+  groupId: string | null;
+  invitedUserIds: string[];
+  homeTenantId: string | null;
+  startsAt: Date;
+  timeZone: string;
+  minutes: number;
+  registration: boolean;
+  guestIds: string[];
+  roomId: string | null;
+  liveId: string | null;
+  coverKey: string | null;
+  createdAt: Date;
+}
+export interface LiveEventPersonDoc extends TenantOwned {
+  eventId: string;
+  userId: string;
+  going: boolean;
+  remindMinutes: number | null;
+  /** When to remind; removed once it was done. */
+  remindAt?: Date;
+  /** Their own calendar's entry. */
+  calendarEventId: string | null;
+  at: Date;
+}
+export interface LiveRoomDoc extends TenantOwned {
+  ownerId: string;
+  clientRoomId: string;
+  name: string;
+  description: string;
+  category: import('@sampledge/contracts').LiveCategory;
+  language: string;
+  audience: import('@sampledge/contracts').LiveAudience;
+  homeTenantId: string | null;
+  times: import('@sampledge/contracts').LiveRoomTimes | null;
+  moderators: { userId: string; rights: import('@sampledge/contracts').LiveModRight[] }[];
+  followers: number;
+  /** When the next weekly session has to be planned. */
+  planAt?: Date;
+  createdAt: Date;
+}
+export interface LiveRoomPersonDoc extends TenantOwned {
+  roomId: string;
+  userId: string;
+  at: Date;
+}
+export interface LiveRoomPostDoc extends TenantOwned {
+  roomId: string;
+  userId: string;
+  clientPostId: string;
+  text: string;
+  createdAt: Date;
+}
+export interface LiveReplayDoc extends TenantOwned {
+  liveId: string;
+  hostId: string;
+  state: 'saving' | 'ready' | 'failed';
+  title: string;
+  category: import('@sampledge/contracts').LiveCategory;
+  audience: import('@sampledge/contracts').LiveReplayAudience;
+  allowDownload: boolean;
+  key: string | null;
+  sizeBytes: number;
+  durationMs: number;
+  views: number;
+  recordedAt: Date;
+  expiresAt?: Date;
+  /** Its viewers were told that they can watch it. */
+  announced: boolean;
+}
+export interface LiveReplayViewDoc extends TenantOwned {
+  replayId: string;
+  userId: string;
+  at: Date;
+}
+/** Somebody's own choices for Explore, and whether the team features them. */
+export interface LiveCreatorDoc extends TenantOwned {
+  userId: string;
+  prefs?: import('@sampledge/contracts').LivePrefs;
+  featured?: boolean;
 }
 export interface LiveCommentDoc extends TenantOwned {
   liveId: string;
@@ -3910,6 +4092,17 @@ export interface TenantCollections {
   live_viewers: LiveViewerDoc;
   live_comments: LiveCommentDoc;
   live_suspensions: LiveSuspensionDoc;
+  live_questions: LiveQuestionDoc;
+  live_polls: LivePollDoc;
+  live_votes: LiveVoteDoc;
+  live_events: LiveEventDoc;
+  live_event_people: LiveEventPersonDoc;
+  live_rooms: LiveRoomDoc;
+  live_room_people: LiveRoomPersonDoc;
+  live_room_posts: LiveRoomPostDoc;
+  live_replays: LiveReplayDoc;
+  live_replay_views: LiveReplayViewDoc;
+  live_creators: LiveCreatorDoc;
   search_history: SearchHistoryDoc;
   user_avatars: UserAvatarDoc;
   profile_endorsements: ProfileEndorsementDoc;

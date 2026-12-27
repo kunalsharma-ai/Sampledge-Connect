@@ -431,6 +431,8 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.moderation_live_stopped': 'Live broadcast stopped',
   'platform.moderation_live_suspended': 'Suspended somebody from going live',
   'platform.moderation_live_restored': 'Allowed somebody to go live again',
+  'platform.moderation_live_featured': 'Featured live creator changed',
+  'platform.moderation_live_report': 'Live broadcast report downloaded',
   'platform.voice_settings_changed': 'Your Voice settings changed',
   'platform.voice_idea_changed': 'Public idea changed',
   'platform.permissions_password_policy_changed': 'Changed the password rules for everyone',

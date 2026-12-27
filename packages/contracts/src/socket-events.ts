@@ -217,6 +217,7 @@ export interface ServerToClientEvents {
   'live:comment_removed': (e: import('./live.js').LiveCommentRemovedEvent) => void;
   'live:reactions': (e: import('./live.js').LiveReactionsEvent) => void;
   'live:you': (e: import('./live.js').LiveYouEvent) => void;
+  'live:lists': (e: { liveId: string; list: 'questions' | 'guests' }) => void;
   /** Console Admins (Console Admin area): refetch that area. `me`: your own role changed. */
   'platform:changed': (e: PlatformChangedEvent) => void;
   /** Maintenance or announcements changed (docs/maintenance.md); refetched on reconnect too. */
