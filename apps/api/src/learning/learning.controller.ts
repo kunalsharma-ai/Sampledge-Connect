@@ -108,8 +108,8 @@ export class LearningAdminController {
     return this.desk.usage(ctx);
   }
   @Get('policy')
-  policy() {
-    return this.desk.policy();
+  policy(@Ctx() ctx: TenantContext) {
+    return this.desk.consolePolicy(ctx);
   }
   @Get('articles')
   articles(@Ctx() ctx: TenantContext) {

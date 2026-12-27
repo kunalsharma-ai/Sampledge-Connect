@@ -504,14 +504,16 @@ export function Explorer({
           data-testid="learn-panel"
           className="absolute inset-x-3 bottom-3 z-20 lh-page max-h-[42%] overflow-y-auto overflow-x-hidden rounded-2xl border border-border bg-surface p-4 shadow-2xl md:inset-x-auto md:bottom-auto md:left-3 md:top-20 md:max-h-[calc(100%-6.5rem)] md:w-96"
         >
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={clear}
-            className="sticky top-0 z-10 float-right -mb-9 flex size-9 items-center justify-center rounded-full bg-black/45 text-white hover:bg-black/70"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
+          <div className="sticky top-0 z-10 flex h-0 justify-end">
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={clear}
+              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-black/45 text-white hover:bg-black/70"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
           {area ? (
             <AreaNote
               area={area}

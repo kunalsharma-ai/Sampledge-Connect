@@ -158,7 +158,7 @@ fetched in the background, so there are no failed updates to repair while people
 record, licence, picture, fact, question and path, neutral areas, and the regions of every country).
 `apps/api/test/learning.test.ts` covers marking, privacy, articles and permissions,
 `apps/mobile/src/lib/learnBridge.test.ts` what the page may ask the app, and
-`apps/web/e2e/learning-hub.spec.ts` runs the app: both maps, search, the same page for countries from
+`apps/web/e2e/learning-hub.spec.ts` (and `learning-globe.spec.ts` for the 3D globe) runs the app: both maps, search, the same page for countries from
 six continents, every category, a saved thing, a round and a path.
 
 ## Not yet

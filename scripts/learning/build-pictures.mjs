@@ -1,6 +1,6 @@
 /**
  * Pictures for the Learning Hub (docs/learning-hub.md → Pictures):
- *   apps/web/public/learn/pics/<Wikidata number>.webp   small copies, 480 × 320
+ *   apps/web/public/learn/pics/<Wikidata number>.webp   small copies, 480 × 320 (people 320 × 320)
  *   apps/web/public/learn/data/pictures.json            maker, licence and file of each, and capitals
  * Only free licences (public domain, CC0, CC BY, CC BY-SA). For every country one sight, one dish
  * and one natural place, plus its capital; then the best known things of each kind. Wikimedia limits how much one address may ask: this goes one request at a time, waits
@@ -134,12 +134,13 @@ for (let i = 0; i < toAsk.length; i += 50) {
   }
   fs.writeFileSync(licenceFile, JSON.stringify([...licences]));
 }
+const people = new Set(read('people').map((p) => p.q));
 const free = (q) => {
   const l = images.has(q) && licences.get(fileOf(images.get(q)));
   return l &&
     l.thumb &&
     l.w >= 500 &&
-    l.w / l.h > 0.9 &&
+    l.w / l.h > (people.has(q) ? 0.55 : 0.9) &&
     l.w / l.h < 2.4 &&
     /^(public domain|cc0|cc by(-sa)? \d)/i.test(l.licence) &&
     (l.by || /public|cc0/i.test(l.licence))
@@ -167,7 +168,10 @@ await Promise.all(
       try {
         if (!fs.existsSync(tmp)) await fetchText(l.thumb, tmp);
         await sharp(tmp)
-          .resize(480, 320, { fit: 'cover', position: 'attention' })
+          .resize(people.has(q) ? 320 : 480, 320, {
+            fit: 'cover',
+            position: people.has(q) ? 'top' : 'attention',
+          })
           .webp({ quality: 58 })
           .toFile(path.join(picDir, `${q}.webp`));
       } catch {

@@ -13,6 +13,7 @@ import {
   learnIntro,
   learnNumber,
   learnPaletteOf,
+  learnPictureSource,
   learnRank,
   learnShort,
   learnStatus,
@@ -266,7 +267,7 @@ export function PlaceHero({
           <Pic q={q} kind="page" className="size-full" />
           <span
             aria-hidden
-            className="absolute inset-0 bg-gradient-to-r from-[var(--lh-deep)] from-30% via-[var(--lh-deep)]/80 to-[var(--lh-mid)]/40"
+            className="absolute inset-0 bg-[var(--lh-deep)]/75 lg:bg-transparent lg:bg-gradient-to-r lg:from-[var(--lh-deep)] lg:from-30% lg:via-[var(--lh-deep)]/85 lg:to-[var(--lh-deep)]/40"
           />
         </span>
       ) : (
@@ -295,8 +296,15 @@ export function PlaceHero({
         <div className="flex min-h-40 items-center justify-center">{art}</div>
       </div>
       {q && made ? (
-        <p className="mt-4 text-right text-meta font-normal text-white/80">
-          Photo: {made[0]}, {made[1]}
+        <p className="mt-4 text-right">
+          <a
+            href={learnPictureSource(made[2])}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-block max-w-full truncate rounded-lg bg-black/65 px-2 py-1 text-meta font-normal text-white hover:underline"
+          >
+            Photo: {made[0]}, {made[1]}
+          </a>
         </p>
       ) : null}
     </header>

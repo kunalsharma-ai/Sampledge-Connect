@@ -122,6 +122,11 @@ export class LearningConsoleService {
     this.articleCache = { at: Date.now(), list };
     return list;
   }
+  /** The same answer as people get, for the console only. */
+  async consolePolicy(ctx: TenantContext): Promise<LearnPolicyView> {
+    await this.assert(ctx);
+    return this.policy();
+  }
   async allArticles(ctx: TenantContext): Promise<LearnArticleRow[]> {
     await this.assert(ctx);
     const rows = await this.c.articles.find({}, { sort: { updatedAt: -1 }, limit: 1000 }).toArray();
