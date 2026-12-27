@@ -378,7 +378,7 @@ export function LiveSearch({
   label: string;
 }) {
   return (
-    <label className="relative block max-w-md flex-1">
+    <label className="relative block min-w-[180px] max-w-md flex-1">
       <Search
         className="pointer-events-none absolute start-3 top-3 size-4 text-text-subtle"
         aria-hidden

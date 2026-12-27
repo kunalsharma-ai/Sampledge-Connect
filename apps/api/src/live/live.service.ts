@@ -1103,6 +1103,10 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       $unset: { open: '' },
     } as never);
     if (!r.modifiedCount) return false;
+    // First, because the summary is opened the moment people hear that it ended.
+    await this.addUp(net, live, now).catch((e) =>
+      this.log.error(`numbers of ${liveId}: ${String(e)}`),
+    );
     // Before the room closes: a recording has to be told to finish.
     await this.hooks
       .ended?.(net, live)
@@ -1111,6 +1115,14 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     this.realtime.leaveLive(live.tenantId, liveId);
     await this.closeRoom(live);
     await this.redis.del(thumbKey(liveId)).catch(() => undefined);
+    for (const id of [live.hostId, ...(await this.circle(net, live))])
+      this.realtime.toUser(live.tenantId, id, 'live:feed', { liveId });
+    return true;
+  }
+
+  /** The final numbers of a broadcast that ended just now. */
+  private async addUp(net: ScopedDb, live: LiveSessionDoc, now: Date) {
+    const liveId = live._id;
     // Everyone still there watched until now.
     await this.db.raw
       .collection('live_viewers')
@@ -1168,9 +1180,6 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         },
       },
     );
-    for (const id of [live.hostId, ...(await this.circle(net, live))])
-      this.realtime.toUser(live.tenantId, id, 'live:feed', { liveId });
-    return true;
   }
 
   private async closeRoom(live: LiveSessionDoc) {

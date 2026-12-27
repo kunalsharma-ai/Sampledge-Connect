@@ -109,7 +109,7 @@ export function LiveScreen({
   const page = pages.at(-1);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ScreenHeader
         title="VibeLive"
         subtitle="Go Live. Connect Live. Experience Together."

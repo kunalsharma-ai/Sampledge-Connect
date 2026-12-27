@@ -92,7 +92,7 @@ export function QuestionsSheet({ live, onClose }: { live: LiveView; onClose: () 
           />
           <View style={styles.row}>
             <Text variant="meta" tone="muted" style={{ flex: 1 }}>
-              Without my name (the SampConnect team can still see it if it is reported)
+              Without my name (the host doesn’t see who asked)
             </Text>
             <Switch
               value={anonymous}

@@ -1,12 +1,13 @@
 # Progress: VibeLive, live broadcasts on Connect (branch claude/project-thread-g76luh)
 
-Done (phase 1): VibeLive section on the Connect side, go live, live screen, comments, reactions, real
-viewer counts, ending with a summary, notifications, reports, Console limits; web and phone.
-Migration 159. Docs: vibelive.md. Tests: api/test/live.test.ts, contracts live.test.ts.
+Done, all phases, web and phone: live, comments, reactions, real counts, guests, spotlight, moderators,
+questions, screen sharing, polls, quizzes, battles, plans, rooms, recording with consent, replays, Explore,
+creator pages with earned badges, numbers, reports, Console. Migration 159. Docs: vibelive.md.
+Tests: api/test/live.test.ts, contracts live*.test.ts, mobile lib/liveLink.test.ts.
 Decisions: LiveKit from calls is reused; counts come from the video server, never from an app; limits
-start at 3 broadcasts x 100 viewers, 720p, 2 hours; nothing is recorded.
-Pending: phase 2 guests, moderators, Q&A, screen sharing, polls, battles; phase 3 schedule, recording,
-creator pages, community rooms; phase 4 analytics. Check on real phones, load test.
+start at 3 broadcasts x 100 viewers, 720p, 2 hours; recording is off until the Console turns it on.
+Pending: real phones, load test. Not built: handing the host role over, a delivery network, iPhone
+screen sharing.
 
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
 

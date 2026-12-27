@@ -941,7 +941,7 @@ export const FEATURE_HELP = [
     category: 'basics',
     audience: 'everyone',
     summary: 'Go live from your phone or computer, and watch people you follow.',
-    what: 'Live video for one host and many viewers, with comments and floating reactions. It is on the Connect side.',
+    what: 'Live video with guests on screen, comments, questions, polls and battles, plus planned broadcasts, community rooms and replays. It is on the Connect side.',
     why: 'Talk to everyone at once: a town hall, a lesson, a demo or just a chat.',
     where: {
       web: 'Connect > VibeLive in the left navigation.',
@@ -950,12 +950,14 @@ export const FEATURE_HELP = [
     how: [
       'Open Go Live. Give it a title, choose a category and who can watch.',
       'Check your camera and microphone, then press Go live now. Viewers see you after the countdown.',
-      'Use the controls to mute, pause, pin a comment, slow comments down or remove somebody.',
+      'Bring viewers on screen, share your screen, answer questions or start a poll or a battle. Mute, pause or remove somebody at any time.',
       'Press End to finish. You get the real numbers of the broadcast.',
+      'Plan the next one in Upcoming: people register and get a reminder.',
     ],
     tips: [
       'Only the audience you choose can find or open the broadcast, even with the link.',
       'If your connection drops, viewers wait for a short while and you can carry on.',
+      'A recording needs the yes of every guest, and only you see it until you share it.',
     ],
     related: ['your-voice'],
   },

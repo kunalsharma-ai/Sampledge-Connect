@@ -229,7 +229,7 @@ export function QuestionsPanel({ live, className }: { live: LiveView; className?
               checked={anonymous}
               onChange={(e) => setAnonymous(e.target.checked)}
             />
-            Ask without my name (the SampConnect team can still see it if it is reported)
+            Ask without my name (the host doesn’t see who asked)
           </label>
         </form>
       ) : (

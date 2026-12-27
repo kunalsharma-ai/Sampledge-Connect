@@ -240,7 +240,7 @@ function Stage({
         </div>
         {floating}
         {notice}
-        <div className="pointer-events-none absolute start-3 top-28 z-[8] flex max-h-[34dvh] w-[min(340px,calc(100%-1.5rem))] flex-col gap-2 overflow-y-auto sm:start-4 sm:top-20 lg:max-h-[calc(100%-6rem)]">
+        <div className="pointer-events-none absolute start-3 top-28 z-[8] flex max-h-[42dvh] w-[min(340px,calc(100%-1.5rem))] flex-col gap-2 overflow-y-auto sm:start-4 sm:top-20 lg:max-h-[calc(100%-6rem)]">
           {cards}
         </div>
       </div>

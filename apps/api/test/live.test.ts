@@ -970,7 +970,7 @@ describe('planned broadcasts and rooms', () => {
     await call(host, 'PATCH', `/events/${e.eventId}`, {
       startsAt: new Date(Date.now() + 7_200_000).toISOString(),
     });
-    expect(await kinds(stranger)).toContain('live_event:Product talk');
+    expect(await kinds(stranger)).toContain('live_event:New time: Product talk');
 
     const { id } = await goLive(host, { eventId: e.eventId });
     expect(
