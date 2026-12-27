@@ -1,8 +1,11 @@
+import * as contracts from '@sampledge/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** What a frame opened at this address calls its stores (docs/app-chats.md). Kept across reloads like a real frame. */
 async function frame(path: string, hash: string, kept: Map<string, string>) {
   vi.resetModules();
+  // The real shared package, loaded once: reading it again for every frame takes seconds on a busy machine.
+  vi.doMock('@sampledge/contracts', () => contracts);
   vi.stubGlobal('window', { location: { pathname: path, hash } });
   vi.stubGlobal('sessionStorage', {
     getItem: (k: string) => kept.get(k) ?? null,
