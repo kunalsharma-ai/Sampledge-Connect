@@ -28,7 +28,6 @@ import {
   RECENTLY_DELETED_KIND_LABEL,
   deleteForEveryoneBlockedReason,
   disappearingLabel,
-  type ChatMode,
   type Conversation,
   type DeleteScope,
   type RecentlyDeletedItem,
@@ -44,7 +43,9 @@ import {
   openLifecycle,
   useRecentlyDeletedApi,
   type LifecycleRequest,
+  type LifecycleSide,
 } from '@/lib/message-lifecycle';
+import { sideName } from '@/lib/app-chats';
 import { conversationTitle, nameOf, relativeShort } from './helpers';
 import { useOnScreenEvent } from '@/lib/account-events';
 
@@ -443,7 +444,7 @@ function RemoveChatDialog({
   const rules = useMessageEditing();
   const api = useRecentlyDeletedApi();
   const [busy, setBusy] = React.useState(false);
-  const [off, setOff] = React.useState<ChatMode[]>([]);
+  const [off, setOff] = React.useState<LifecycleSide['mode'][]>([]);
   // The text stays while the dialog closes.
   const last = React.useRef(req);
   if (req) last.current = req;
@@ -548,7 +549,11 @@ function RemoveChatDialog({
                     )
                   }
                 />
-                {x.mode === 'work' ? t('Work messages') : t('Social messages')}
+                {x.mode === 'work'
+                  ? t('Work messages')
+                  : x.mode === 'social'
+                    ? t('Social messages')
+                    : t('{app} messages', { app: sideName(x.mode) })}
               </label>
             ))}
           </fieldset>

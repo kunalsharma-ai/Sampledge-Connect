@@ -26,6 +26,7 @@ import {
   type SessionSlot,
   type StoredSession,
 } from './auth-store';
+import { ownName } from './workplace';
 
 type Status = 'loading' | 'signed-out' | 'signed-in';
 export type Space = 'work' | 'network';
@@ -137,14 +138,14 @@ export function AuthProvider({
     scope === 'console'
       ? 'sampconnect-console.space'
       : scope === 'workplace'
-        ? 'sampconnect-workplace.space'
-        : LS_SPACE_APP;
+        ? ownName('sampconnect-workplace.space')
+        : ownName(LS_SPACE_APP);
   const AUTH_CHANNEL =
     scope === 'console'
       ? 'sampconnect-console-auth'
       : scope === 'workplace'
-        ? 'sampconnect-workplace-auth'
-        : AUTH_CHANNEL_APP;
+        ? ownName('sampconnect-workplace-auth')
+        : ownName(AUTH_CHANNEL_APP);
   const [status, setStatus] = React.useState<Status>('loading');
   const [primary, setPrimary] = React.useState<StoredSession | null>(null);
   const [linked, setLinked] = React.useState<StoredSession | null>(null);
@@ -266,7 +267,9 @@ export function AuthProvider({
   const refreshSlot = React.useCallback(
     async (slot: SessionSlot): Promise<string | null> =>
       withLock(
-        scope === 'app' ? `sampconnect-refresh-${slot}` : `sampconnect-${scope}-refresh-${slot}`,
+        ownName(
+          scope === 'app' ? `sampconnect-refresh-${slot}` : `sampconnect-${scope}-refresh-${slot}`,
+        ),
         async () => {
           // Another tab refreshed while we waited for the lock: its token reached us by broadcast.
           const fresh = access.current.get(slot);

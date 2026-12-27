@@ -1178,7 +1178,7 @@ function SoundsTab() {
         />
         <Toggle
           title="Switch sounds"
-          hint="A short sound when you switch between Work, Connect and Business."
+          hint="A short sound when you switch between Work, Connect and Business, or between apps in a chat."
           checked={prefs.switchSounds}
           onChange={(v) => save({ switchSounds: v })}
           scope="app"

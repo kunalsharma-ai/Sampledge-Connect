@@ -4,11 +4,15 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { rememberEmbedParent } from '@/lib/embed';
 import { launchTarget } from '@/lib/section-url';
+import { apiRequest } from '@/lib/api';
+import { launchApp } from '@/lib/workplace';
+import type { PartnerCircle } from '@sampledge/contracts';
 
 /**
  * Reads `#code=…&u=…&c=…&s=…` (the fragment never reaches a server), swaps the one-use code for a
  * session and opens the app. When this browser is already signed in as the same person, the code
- * is simply left to expire: no new device session for every visit.
+ * is simply left to expire: no new device session for every visit. Inside a Samp app the session must be one that app
+ * opened, or it would show the other apps' chats too (docs/app-chats.md).
  */
 export function LaunchScreen() {
   const auth = useAuth();
@@ -34,7 +38,15 @@ export function LaunchScreen() {
     const same = auth.primary && auth.primary.user.userId === userId && !auth.personal;
     (async () => {
       try {
-        if (same && (await auth.getAccessToken().catch(() => null))) {
+        const token = same ? await auth.getAccessToken().catch(() => null) : null;
+        const app = launchApp();
+        const usable =
+          token &&
+          (!app ||
+            (await apiRequest<PartnerCircle>('GET', '/v1/me/partner-circle', { token })
+              .then((x) => x.via === app)
+              .catch(() => false)));
+        if (usable) {
           auth.enterWork();
           router.replace(to);
           return;

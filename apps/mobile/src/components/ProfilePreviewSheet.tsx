@@ -1,3 +1,4 @@
+import { chatWith } from '../lib/appChats';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -205,17 +206,11 @@ function Card({
     motion.base ? FadeInDown.delay(40 * i + 60).duration(motion.base) : undefined;
 
   const dmId = useCallback(async () => {
-    const dm = conversations.find(
-      (x) =>
-        x.kind === 'dm' &&
-        x.memberIds.includes(p.userId) &&
-        x.memberIds.includes(selfId) &&
-        x.memberIds.length === 2,
+    return (
+      chatWith(conversations, p.userId) ??
+      (await engine.createConversation({ kind: 'dm', memberIds: [p.userId] }))
     );
-    return dm
-      ? dm.conversationId
-      : await engine.createConversation({ kind: 'dm', memberIds: [p.userId] });
-  }, [conversations, engine, p.userId, selfId]);
+  }, [conversations, engine, p.userId]);
 
   const run = async (what: string, go: () => Promise<void>) => {
     setBusy(what);

@@ -194,6 +194,8 @@ export type ChangeEvent =
   | { type: 'business'; area: BusinessChangedEvent['area']; id?: string }
   /** A Help center query you asked or handle changed (any device, admins, support). */
   | { type: 'support'; queryId: string }
+  /** The Samp apps' names, logos or colours changed: refetch GET /v1/me/samp-apps (docs/app-chats.md). */
+  | { type: 'sampApps' }
   /** Public ideas or a team's Your Voice settings changed (docs/your-voice.md). */
   | ({ type: 'voice' } & VoiceChangedEvent)
   /** Security & Compliance changed (people with compliance access; docs/compliance.md). */
@@ -623,6 +625,7 @@ export class HttpSocketTransport implements Transport {
     s.on('live:you', (you) =>
       this.handlers?.onChange?.({ type: 'live', what: 'you', liveId: you.liveId, you }),
     );
+    s.on('samp-apps:changed', () => this.handlers?.onChange?.({ type: 'sampApps' }));
     s.on('voice:changed', (e) => this.handlers?.onChange?.({ type: 'voice', ...e }));
     s.on('support:changed', (e) =>
       this.handlers?.onChange?.({ type: 'support', queryId: e.queryId }),

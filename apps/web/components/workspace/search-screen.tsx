@@ -56,7 +56,7 @@ import {
   type SearchFilters,
   type SearchTab,
 } from '@/lib/search';
-import { avatarUrl, conversationTitle, formatDay, formatTime, nameOf } from './helpers';
+import { avatarUrl, chatLabel, formatDay, formatTime, nameOf } from './helpers';
 import {
   EmojiRows,
   EventRows,
@@ -140,7 +140,7 @@ export function SearchScreen(props: SearchScreenProps) {
   const t = useT();
   const { conversations, me, directory } = props;
   const title = React.useCallback(
-    (c: Conversation) => conversationTitle(c, me, directory),
+    (c: Conversation) => chatLabel(c, me, directory),
     [me, directory],
   );
   const api = useSearch(conversations, title);

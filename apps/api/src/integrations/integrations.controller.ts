@@ -14,7 +14,7 @@ import {
 import { z } from 'zod';
 import {
   LinkIdentityRequestSchema,
-  MODULE_CATALOG,
+  moduleDef,
   SampledgeModuleSchema,
   tenantCan,
   type LinkedRecord,
@@ -219,8 +219,8 @@ export class IntegrationsController {
       .filter((r) => r.recordType !== '_channel')
       .map((r) => ({
         ...toLinkedRecord(r),
-        actions: MODULE_CATALOG[r.module].actions
-          .filter((a) => !a.automatic && a.recordTypes.includes(r.recordType))
+        actions: moduleDef(r.module)
+          .actions.filter((a) => !a.automatic && a.recordTypes.includes(r.recordType))
           .map(({ type, label, description }) => ({ type, label, description })),
       }));
   }

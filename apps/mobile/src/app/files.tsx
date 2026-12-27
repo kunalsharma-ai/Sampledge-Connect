@@ -29,7 +29,7 @@ import { Text } from '../components/Text';
 import type { LocalFile } from '../db/store';
 import { FILE_FILTERS, mergeFiles, type FileRow } from '../lib/files';
 import { useApp, useWorkspace } from '../state/AppProvider';
-import { conversationTitle, useConversations, usePeople } from '../state/hooks';
+import { chatLabel, useConversations, usePeople } from '../state/hooks';
 import { alpha, fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { withSection } from '../ui/section';
@@ -144,7 +144,7 @@ function ChatFiles() {
     const m = new Map(conversations.map((x) => [x.conversationId, x]));
     return (id: string) => {
       const conv = m.get(id);
-      return conv ? conversationTitle(conv, nameOf, selfId) : 'Conversation';
+      return conv ? chatLabel(conv, nameOf, selfId) : 'Conversation';
     };
   }, [conversations, nameOf, selfId]);
   const showingPhone = !server;

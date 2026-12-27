@@ -1,3 +1,4 @@
+import { partnerAppName } from '@sampledge/contracts';
 import { usePresenceFrom } from './presence';
 import {
   DEFAULT_PRESENCE_SETTINGS,
@@ -104,6 +105,20 @@ export function conversationTitle(
   if (c.name) return c.kind.startsWith('channel') ? `# ${c.name}` : c.name;
   const others = c.memberIds.filter((m) => m !== selfId);
   return others.map(nameOf).join(', ') || 'Just you';
+}
+
+/**
+ * The chat's title with the Samp app it belongs to ("Meera Shah · SampForce"), for places that list or name chats one
+ * by one: the same person has a separate chat in each app (docs/app-chats.md).
+ */
+export function chatLabel(
+  c: LocalConversation,
+  nameOf: (id: string) => string,
+  selfId: string,
+): string {
+  const title = conversationTitle(c, nameOf, selfId);
+  if (c.group?.app) return `${title} · ${partnerAppName(c.group.app)}`;
+  return c.kind === 'dm' && c.group?.sharedApps?.length ? `${title} · SampConnect` : title;
 }
 
 /** The cached notification feed and unread count; both update live and work offline. */

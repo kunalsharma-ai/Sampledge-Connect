@@ -74,6 +74,8 @@ export interface IntegrationProviderDef {
   scopes: ('tenant' | 'platform')[];
   /** Whether a "Test connection" check exists. */
   testable: boolean;
+  /** Works, but is not listed for admins (apps added in the Console are set up by the Console). */
+  unlisted?: boolean;
   /** Planned providers render as Planned and cannot be enabled. */
   planned?: boolean;
 }

@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { CalendarClock, FileText, LifeBuoy, PartyPopper, RefreshCw, X } from 'lucide-react';
-import { uuidv7, type MyPlanExpiry } from '@sampledge/contracts';
+import { partnerAppName, uuidv7, type MyPlanExpiry } from '@sampledge/contracts';
 import { Button, useToast } from '@sampledge/ui';
 import { useI18n } from '@sampledge/i18n/react';
 import { OPEN_MODULE_EVENT, PLAN_LOCKED_EVENT, apiRequest } from '@/lib/api';
@@ -213,6 +213,12 @@ function RenewActions({ state, compact }: { state: MyPlanExpiry; compact?: boole
     return (
       <span className="text-label text-text-subtle" data-testid="plan-renew-samptrek">
         {t('Renew in SampTrek.')}
+      </span>
+    );
+  if (state.renewIn !== 'sampconnect')
+    return (
+      <span className="text-label text-text-subtle" data-testid="plan-renew-app">
+        {t('Renew in {app}.', { app: partnerAppName(state.renewIn) })}
       </span>
     );
   return (

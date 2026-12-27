@@ -124,3 +124,8 @@ organization a SampConnect Console Admin joined to the partner with "Link existi
 person answers `failed` with "email is not verified yet"; once they verify it (Forgot password), the next sync
 links them. When no account uses the email, one is created silently, as before. A person's personal SampConnect
 account (another organization) is never touched.
+
+## A separate chat for each app (2026-12-27)
+
+Inside the app people see only the direct chats of that app, and `conversationId` of another app's chat answers 404 at
+launch. What to check on the app's side: [app-chats.md](app-chats.md).

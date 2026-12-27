@@ -15,7 +15,7 @@ import {
   CreateWidgetSessionRequestSchema,
   EnsureRecordConversationRequestSchema,
   LinkIdentityRequestSchema,
-  MODULE_CATALOG,
+  moduleDef,
   PostRecordMessageRequestSchema,
   SIGNATURE_HEADER,
   type IdentityLink,
@@ -89,7 +89,7 @@ export class IntegrationApiController {
     const tenant = await this.db.tenants.findOne({ _id: p.tenantId });
     return {
       module: p.module,
-      moduleName: MODULE_CATALOG[p.module].name,
+      moduleName: moduleDef(p.module).name,
       tenantId: p.tenantId,
       tenantName: tenant?.name ?? null,
       signingSecretSet: !!(await this.keys.signingSecret(p)),
@@ -233,7 +233,7 @@ export class IntegrationApiController {
         msg,
         people.userIds,
         'alert',
-        MODULE_CATALOG[p.module].name,
+        moduleDef(p.module).name,
       );
     return {
       duplicate: false,
@@ -304,7 +304,7 @@ export class IntegrationApiController {
       role: membership.role,
       device: {
         deviceId,
-        name: req.deviceName ?? `${MODULE_CATALOG[p.module].name} chat widget`,
+        name: req.deviceName ?? `${moduleDef(p.module).name} chat widget`,
         platform: 'web',
       },
       method: 'widget',

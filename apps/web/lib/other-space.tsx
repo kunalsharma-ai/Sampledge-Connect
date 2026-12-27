@@ -16,6 +16,7 @@ import {
   type NotificationPage,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
+import { withApp } from './app-chats';
 import { useAuth, type Space } from './auth';
 import { API_URL, toApiUrl } from './config';
 
@@ -179,7 +180,10 @@ export function OtherSpaceListener({ showPreviews = true }: { showPreviews?: boo
         emit({
           keys: [m.messageId],
           category: kind === 'dm' ? 'messages' : 'groups',
-          title: kind === 'dm' ? sender.name : `${sender.name} in ${conv.name ?? 'a group'}`,
+          title:
+            kind === 'dm'
+              ? withApp(sender.name, conv.app)
+              : `${sender.name} in ${conv.name ?? 'a group'}`,
           body: previewsRef.current ? preview(m) : 'New message',
           avatar: sender.avatar,
           actorId: m.senderId,

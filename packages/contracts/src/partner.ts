@@ -1,25 +1,22 @@
 import { z } from 'zod';
 import { DeviceInfoSchema } from './auth.js';
 import { ServerIdSchema } from './ids.js';
+import { PartnerAppKeySchema } from './partner-apps.js';
 
 /**
  * Partner provisioning (docs/sampforce-partner.md, docs/sampcrew-partner.md, docs/sampbidx-partner.md,
- * docs/company-chat.md). A partner product (SampForce, SampCrew, SampBidx, SampTrek) creates SampConnect organizations and people for its own customers, so
+ * docs/company-chat.md). A partner product (SampForce, SampCrew, any app added in the Console) creates SampConnect organizations and people for its own customers, so
  * nobody registers twice. The partner key is made in the SampConnect Console and can only manage
  * organizations that partner created (or that a Console operator linked to it). It never reads
  * messages, files or calls.
  */
 
 export const PARTNER_KEY_PREFIX = 'pk_';
-/** The Sampledge products that can be partners. Each talks through its own module (its id here). */
-export const PARTNER_PRODUCTS = ['sampforce', 'sampcrew', 'sampbidx', 'samptrek'] as const;
-export type PartnerProduct = (typeof PARTNER_PRODUCTS)[number];
-export const PARTNER_PRODUCT_NAMES: Record<PartnerProduct, string> = {
-  sampforce: 'SampForce',
-  sampcrew: 'SampCrew',
-  sampbidx: 'SampBidx',
-  samptrek: 'SampTrek',
-};
+/**
+ * A Samp app that can be a partner: its key in the app list (partner-apps.ts). Each talks through its own module (the
+ * same id there).
+ */
+export type PartnerProduct = string;
 /** People per bulk call. */
 export const PARTNER_PEOPLE_BATCH = 100;
 
@@ -40,7 +37,7 @@ const Origin = z
 
 export const CreatePartnerSchema = z.object({
   /** Which product this key belongs to; decides the module its organizations talk through. */
-  product: z.enum(PARTNER_PRODUCTS).default('sampforce'),
+  product: PartnerAppKeySchema.default('sampforce'),
   name: z.string().trim().min(2).max(80).optional(),
   /** The partner's web addresses: they may show SampConnect inside their pages. */
   origins: z.array(Origin).max(10).default([]),
@@ -479,4 +476,6 @@ export interface PartnerCircle {
   userIds: string[];
   /** Which Samp apps each person uses, you included. Empty while the company uses only one. */
   apps: Record<string, PartnerProduct[]>;
+  /** This session was opened inside a Samp app: only that app's chats are in it (docs/app-chats.md). */
+  via: PartnerProduct | null;
 }

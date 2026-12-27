@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MongoServerError } from 'mongodb';
 import {
-  MODULE_CATALOG,
+  moduleDef,
   ModuleEventSchema,
   formatFact,
   moduleEventDef,
@@ -114,7 +114,7 @@ export class ModuleEventsService {
     const e = parse(ModuleEventSchema, body);
     const s = await this.settings.get(tenantId, m);
     if (!s.enabled)
-      throw new AppError('FORBIDDEN', `${MODULE_CATALOG[m].name} is not enabled in Connect`);
+      throw new AppError('FORBIDDEN', `${moduleDef(m).name} is not enabled in Connect`);
     const w = this.store.for(tenantId);
 
     const base: Omit<IntegrationEventDoc, '_id' | 'tenantId'> = {
@@ -193,7 +193,7 @@ export class ModuleEventsService {
       return {
         ...base,
         status: 'ignored',
-        error: `${MODULE_CATALOG[m].name} event type "${e.type}" is not handled by Connect`,
+        error: `${moduleDef(m).name} event type "${e.type}" is not handled by Connect`,
       };
     const actions: string[] = [];
     const people = await this.records.resolvePeople(tenantId, m, e.people);
@@ -345,7 +345,7 @@ export class ModuleEventsService {
         msg,
         people.userIds,
         kind,
-        `${MODULE_CATALOG[m].name}: ${def.label}`,
+        `${moduleDef(m).name}: ${def.label}`,
       );
       actions.push(`notified:${people.userIds.length}`);
     }

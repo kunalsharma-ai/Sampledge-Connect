@@ -10,8 +10,7 @@ import {
   CompanyMatchDecisionSchema,
   CreatePartnerSchema,
   PARTNER_KEY_PREFIX,
-  PARTNER_PRODUCT_NAMES,
-  PARTNER_PRODUCTS,
+  partnerAppName,
   PartnerOrgUpsertSchema,
   PartnerPeopleUpsertSchema,
   SAMPFORCE_PROVIDER_ID,
@@ -22,6 +21,7 @@ import {
   type PartnerMe,
   type PartnerOrgLinkView,
   type PartnerProduct,
+  type SampledgeModule,
   type PartnerSignOutResult,
   type PartnerOrgResult,
   type PartnerWorkplaceFeatures,
@@ -37,6 +37,7 @@ import { ConversationsService } from '../conversations/conversations.service.js'
 import { MONGO_DB } from '../database/database.module.js';
 import { possibleCompanies } from './company-match.js';
 import { mergeFeatures, partnerLinks, partnerProducts } from './partner-links.js';
+import { AppLinksService } from '../conversations/app-links.service.js';
 import { WorkplaceService } from './workplace.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { ARGON2_OPTIONS, AuthService } from '../auth/auth.service.js';
@@ -51,7 +52,8 @@ import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { ModuleKeysService } from '../integrations/module-keys.service.js';
 import { RecordsService } from '../integrations/records.service.js';
-import { providerId } from '../integrations/module-settings.service.js';
+import { ModuleSettingsService, providerId } from '../integrations/module-settings.service.js';
+import { SampAppsService } from './samp-apps.service.js';
 import { hashKey } from '../integrations/signing.js';
 import { ApplicationsService } from '../applications/applications.service.js';
 import { SampforceSyncService } from '../calendar/sampforce-sync.service.js';
@@ -61,11 +63,8 @@ import { IntegrationAccessService } from '../integration-hub/integration-access.
  * Integrations a partner's organizations get on top of their plan. SampForce's calendar contract is
  * off by default for workspaces (docs/integration-hub.md); SampForce's organizations get it.
  */
-const GRANTED: Record<PartnerProduct, string[]> = {
+const GRANTED: Record<PartnerProduct, string[] | undefined> = {
   sampforce: ['sampforce.calendar'],
-  sampcrew: [],
-  sampbidx: [],
-  samptrek: [],
 };
 
 /** Keys made before SampCrew could be a partner have no product: they are SampForce's. */
@@ -185,6 +184,9 @@ export class PartnerService {
     private readonly conversations: ConversationsService,
     private readonly apps: ApplicationsService,
     private readonly planExpiry: PlanExpiryService,
+    private readonly appLinks: AppLinksService,
+    private readonly modules: ModuleSettingsService,
+    private readonly sampApps: SampAppsService,
   ) {}
 
   private get partners() {
@@ -243,11 +245,13 @@ export class PartnerService {
   async create(ctx: TenantContext, body: unknown, ip: string | null): Promise<PartnerCredentials> {
     await this.operators.assert(ctx, 'integrations.manage');
     const req = parse(CreatePartnerSchema, body);
+    if (!(await this.sampApps.exists(req.product)))
+      throw new AppError('VALIDATION_FAILED', 'Add the app first, then make its key.');
     const k = this.newKey(req.product);
     const doc: PartnerDoc = {
       _id: randomUUID(),
       product: req.product,
-      name: req.name ?? PARTNER_PRODUCT_NAMES[req.product],
+      name: req.name ?? partnerAppName(req.product),
       keyPrefix: k.prefix,
       keyHash: k.hash,
       origins: [...new Set(req.origins)],
@@ -360,7 +364,7 @@ export class PartnerService {
     let modules: string[] = await partnerProducts(this.raw, ctx.tenantId);
     if (!modules.length || !(await linkedBy(modules))) {
       const own = (await linkedBy(['sampforce', 'sampcrew'])) ?? (await linkedBy(['sampbidx']));
-      if (!own) return { linked: false, userIds: [], apps: {} };
+      if (!own) return { linked: false, userIds: [], apps: {}, via: ctx.viaApp ?? null };
       modules = [own.module];
     }
     const links = await col
@@ -387,7 +391,7 @@ export class PartnerService {
           if (!list.includes(product)) list.push(product);
         }
     ids.delete(ctx.userId);
-    return { linked: true, userIds: [...ids].sort(), apps };
+    return { linked: true, userIds: [...ids].sort(), apps, via: ctx.viaApp ?? null };
   }
 
   // ─── Partner API ──────────────────────────────────────────────────────────
@@ -458,10 +462,11 @@ export class PartnerService {
     tenantId: string,
     values: Record<string, string>,
   ) {
-    const r = await this.settings.get(tenantId, providerId(product));
+    this.modules.ensure(product as SampledgeModule);
+    const r = await this.settings.get(tenantId, providerId(product as SampledgeModule));
     await this.settings.save(
       { tenantId },
-      providerId(product),
+      providerId(product as SampledgeModule),
       { enabled: r?.source === 'tenant' ? r.enabled || true : true, values },
       null,
     );
@@ -508,18 +513,20 @@ export class PartnerService {
         return this.upsertOrg(p, externalOrgId, body);
       }
       created = true;
+      // The company's people now see this app's name and logo.
+      this.realtime.toTenant(t.tenant._id, 'samp-apps:changed');
       link = (await this.orgs.findOne({ partnerId: p.partnerId, externalOrgId }))!;
       const tdb = this.db.for(link.tenantId);
       await tdb.users.updateOne({ _id: ownerUserId }, { $set: { passwordUnset: true } });
       await this.db.tenants.updateOne({ _id: link.tenantId }, {
         $set: {
           partner: { partnerId: p.partnerId, name: partner.name, externalOrgId },
-          ...(GRANTED[product].length ? { 'limits.grantedIntegrations': GRANTED[product] } : {}),
+          ...(GRANTED[product]?.length ? { 'limits.grantedIntegrations': GRANTED[product] } : {}),
         },
       } as never);
       await this.records.saveLink(
         link.tenantId,
-        product,
+        product as SampledgeModule,
         req.owner.externalUserId,
         ownerUserId,
         req.owner.email,
@@ -563,7 +570,10 @@ export class PartnerService {
     let moduleKey: PartnerOrgResult['moduleKey'] = null;
     if (created || req.issueModuleKey) {
       const ctx = { tenantId, userId: ownerUserId } as TenantContext;
-      const k = await this.keys.issue(ctx, product, { generateSigningSecret: true });
+      const k = await this.keys.issue(ctx, product, {
+        generateSigningSecret: true,
+        partnerApp: true,
+      });
       moduleKey = { connectApiKey: k.connectApiKey, signingSecret: k.signingSecret! };
     }
     // SampForce's calendar contract is SampForce's alone: another partner's organizations don't get it.
@@ -638,8 +648,10 @@ export class PartnerService {
     wanted: 'active' | 'suspended',
   ) {
     const was = link.status ?? (current === 'suspended' ? 'suspended' : 'active');
-    if (link.status !== wanted)
+    if (link.status !== wanted) {
       await this.orgs.updateOne({ _id: link._id }, { $set: { status: wanted } });
+      this.appLinks.forget(tenantId);
+    }
     const links = await partnerLinks(this.raw, tenantId);
     const status = links.some((l) =>
       l._id === link._id ? wanted === 'active' : l.status !== 'suspended',
@@ -761,8 +773,12 @@ export class PartnerService {
       role: me.role,
       workspaceId: me.workspaceId,
     } as TenantContext;
+    // The app's own chat with that person (docs/app-chats.md); modules that are no partner app have none.
+    const app = (await this.appLinks.sharedNow(tenantId, userId, link.userId)).find(
+      (a) => a === product,
+    );
     try {
-      return (await this.conversations.create(ctx, { kind: 'dm', memberIds: [link.userId] }))
+      return (await this.conversations.create(ctx, { kind: 'dm', memberIds: [link.userId], app }))
         .conversationId;
     } catch (e) {
       if (e instanceof AppError) return null;
@@ -797,7 +813,7 @@ export class PartnerService {
         workspaceId: me.workspaceId,
       } as TenantContext;
       try {
-        await this.conversations.create(ctx, { kind: 'dm', memberIds: [other] });
+        await this.conversations.create(ctx, { kind: 'dm', memberIds: [other], app: product });
       } catch (e) {
         // A deactivated person, or a rule that refuses: that chat is skipped, the rest are made.
         if (!(e instanceof AppError)) throw e;
@@ -857,6 +873,7 @@ export class PartnerService {
         });
       }
     }
+    this.appLinks.forget(tenantId);
     if (changed.length) {
       void this.billing.syncSeats(tenantId);
       for (const userId of changed)
@@ -920,7 +937,7 @@ export class PartnerService {
           );
         await this.records.saveLink(
           tenantId,
-          product,
+          product as SampledgeModule,
           person.externalUserId,
           user._id,
           person.email,
@@ -1055,7 +1072,7 @@ export class PartnerService {
       });
     await this.records.saveLink(
       tenantId,
-      product,
+      product as SampledgeModule,
       person.externalUserId,
       user._id,
       person.email,
@@ -1364,12 +1381,14 @@ export class PartnerService {
       $set: {
         partner: tenant.partner ?? { partnerId: partner._id, name: partner.name, externalOrgId },
       },
-      ...(GRANTED[product].length
+      ...(GRANTED[product]?.length
         ? { $addToSet: { 'limits.grantedIntegrations': { $each: GRANTED[product] } } }
         : {}),
     } as never);
     await this.saveModule(product, tenantId, { widgetOrigins: partner.origins.join(',') });
     await this.applyOrgFeatures(tenantId);
+    // Its people now see this app's name and logo.
+    this.realtime.toTenant(tenantId, 'samp-apps:changed');
   }
 
   // ─── Console: one chat per company ────────────────────────────────────────

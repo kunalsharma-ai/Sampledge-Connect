@@ -18,7 +18,7 @@ import { Text } from '../components/Text';
 import { confirmThen } from '../lib/confirm';
 import { formatSendAt } from '../lib/schedule';
 import { useApp, useWorkspace } from '../state/AppProvider';
-import { conversationTitle, useConversations, usePeople, useScheduled } from '../state/hooks';
+import { chatLabel, useConversations, usePeople, useScheduled } from '../state/hooks';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -59,7 +59,7 @@ export default function Scheduled() {
   };
   const where = (id: string) => {
     const conv = conversations.find((x) => x.conversationId === id);
-    return conv ? conversationTitle(conv, nameOf, selfId) : 'Conversation';
+    return conv ? chatLabel(conv, nameOf, selfId) : 'Conversation';
   };
   const note =
     error ??

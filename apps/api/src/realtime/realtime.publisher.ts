@@ -1,6 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Server } from 'socket.io';
-import type { Call, ServerToClientEvents } from '@sampledge/contracts';
+import {
+  hiddenInApp,
+  partnerApps,
+  type AppChatRef,
+  type Call,
+  type Conversation,
+  type PartnerProduct,
+  type ServerToClientEvents,
+} from '@sampledge/contracts';
 import {
   conversationRoom,
   knowledgeRoom,
@@ -9,9 +17,18 @@ import {
   platformRoom,
   tenantRoom,
   userRoom,
+  viaRoom,
 } from './rooms.js';
 
 type Events = ServerToClientEvents;
+
+/** The Samp apps that leave this chat out when SampConnect is open inside them (docs/app-chats.md). */
+export const appsHiding = (c: AppChatRef): PartnerProduct[] =>
+  c.kind === 'dm'
+    ? partnerApps()
+        .map((a) => a.key)
+        .filter((p) => hiddenInApp(p, c))
+    : [];
 
 /**
  * Thin facade over the Socket.IO server used by domain services.
@@ -53,7 +70,14 @@ export class RealtimePublisher {
     event: E,
     ...args: Parameters<Events[E]>
   ) {
-    this.safe(() => this.server?.to(userRoom(tenantId, userId)).emit(event, ...args));
+    const hidden =
+      event === 'conversation:upsert' ? appsHiding(args[0] as unknown as Conversation) : [];
+    this.safe(() =>
+      this.server
+        ?.to(userRoom(tenantId, userId))
+        .except(hidden.map((p) => viaRoom(tenantId, p)))
+        .emit(event, ...args),
+    );
   }
 
   /** Several people's devices at once (one emit, deduplicated by socket.io). */
@@ -151,10 +175,17 @@ export class RealtimePublisher {
   }
 
   /** Make all of a user's sockets (on every node) join / leave a conversation room. */
-  joinConversation(tenantId: string, userId: string, conversationId: string) {
+  joinConversation(
+    tenantId: string,
+    userId: string,
+    conversationId: string,
+    /** Apps whose sessions must not follow it (`appsHiding`). */
+    hidden: PartnerProduct[] = [],
+  ) {
     this.safe(() =>
       this.server
         ?.in(userRoom(tenantId, userId))
+        .except(hidden.map((p) => viaRoom(tenantId, p)))
         .socketsJoin(conversationRoom(tenantId, conversationId)),
     );
   }

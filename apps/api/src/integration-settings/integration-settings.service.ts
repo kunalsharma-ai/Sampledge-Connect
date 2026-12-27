@@ -139,8 +139,12 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
     p.hooks = { ...p.hooks, ...hooks };
   }
 
+  has(providerId: string) {
+    return this.providers.has(providerId);
+  }
+
   definitions(): IntegrationProviderDef[] {
-    return [...this.providers.values()].map((p) => p.def);
+    return [...this.providers.values()].map((p) => p.def).filter((d) => !d.unlisted);
   }
 
   private def(providerId: string) {
@@ -245,6 +249,7 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
     const byId = new Map(own.map((d) => [d.providerId, d]));
     return Promise.all(
       [...this.providers.values()]
+        .filter((p) => !p.def.unlisted)
         .filter((p) => p.def.scopes.includes(scope.tenantId === null ? 'platform' : 'tenant'))
         .map(async (p) => this.view(scope, p.def, byId.get(p.def.id) ?? null)),
     );

@@ -1,3 +1,4 @@
+import { sideName } from '../lib/appChats';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Vibration, View } from 'react-native';
@@ -174,7 +175,14 @@ export function NotificationBanner() {
           void (
             n.conversationId ? store.getConversation(n.conversationId) : Promise.resolve(null)
           ).then((conv) => {
-            const where = conv ? conversationTitle(conv, nameOf, selfId) : '';
+            const where =
+              conv?.kind === 'dm'
+                ? conv.group?.app
+                  ? sideName(conv.group.app)
+                  : ''
+                : conv
+                  ? conversationTitle(conv, nameOf, selfId)
+                  : '';
             const self = n.actorId === selfId;
             const who = self ? 'You' : (n.actorName ?? nameOf(n.actorId));
             const verb = notificationVerb(n.kind, self);

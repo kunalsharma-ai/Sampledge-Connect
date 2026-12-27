@@ -10,7 +10,7 @@ import {
 import type { LocalMessage } from '@sampledge/offline';
 import { Avatar, Button, Dialog, DialogContent, Field, Input, Textarea, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
-import { avatarOf, conversationTitle, nameOf } from './helpers';
+import { avatarOf, chatLabel, conversationTitle, nameOf } from './helpers';
 
 /** Where a forward says it came from, as the forwarder sees it (the server keeps its own copy). */
 export function forwardSource(c: Conversation, me: string, dir: Map<string, DirectoryEntry>) {
@@ -40,7 +40,7 @@ export function ConversationPicker({
       (c) =>
         c.myRole !== null && !c.archivedAt && (c.postingPolicy !== 'moderators' || isModerator(c)),
     )
-    .map((c) => ({ c, title: conversationTitle(c, me, directory) }))
+    .map((c) => ({ c, title: chatLabel(c, me, directory) }))
     .filter(({ title }) => title.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => (b.c.lastMessageAt ?? '').localeCompare(a.c.lastMessageAt ?? ''))
     // Your Personal Space first: saving something for yourself is the most common forward.

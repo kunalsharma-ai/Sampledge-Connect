@@ -445,7 +445,7 @@ export const NotificationPrefsSchema = z.object({
   showPreviews: z.boolean().default(true),
   /** Vibrate on phones. */
   vibrate: z.boolean().default(true),
-  /** A short sound when you switch between Work, Connect and Business (sideSwitchSound). */
+  /** A short sound when you switch between Work, Connect and Business, or between apps in a chat (switchSound). */
   switchSounds: z.boolean().default(true),
   categories: z
     .object(categoriesShape)
@@ -967,9 +967,19 @@ export function sideSwitchSound(
   also: NotificationPrefs | null = null,
   at: Date = new Date(),
 ): { id: string; volume: number } | null {
+  return switchSound(SIDE_SWITCH_SOUNDS[side], prefs, also, at);
+}
+
+/** The same rules for any switch sound, such as an app's in a chat (docs/app-chats.md → Switch sounds). */
+export function switchSound(
+  id: string,
+  prefs: NotificationPrefs,
+  also: NotificationPrefs | null = null,
+  at: Date = new Date(),
+): { id: string; volume: number } | null {
   if (!prefs.switchSounds || !prefs.sounds || prefs.volume <= 0) return null;
   if (isMutedNow(prefs, at) || (also && isMutedNow(also, at))) return null;
-  return { id: SIDE_SWITCH_SOUNDS[side], volume: prefs.volume };
+  return { id, volume: prefs.volume };
 }
 
 /**

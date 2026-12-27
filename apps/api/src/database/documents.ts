@@ -768,6 +768,11 @@ export interface ConversationDoc extends TenantOwned {
   topic: string | null;
   /** Sorted "userA:userB" for DMs; unique per tenant so a pair has one DM. */
   dmKey?: string;
+  /**
+   * DMs: the Samp app this chat belongs to (docs/app-chats.md); absent = SampConnect only. Its dmKey ends in ":<app>",
+   * so a pair has one DM per app.
+   */
+  app?: import('@sampledge/contracts').PartnerProduct;
   /** A DM deleted for both people by an admin keeps its key here, so a new chat can start and
    * Restore can put the key back (docs/account-management.md → Delete chats). */
   deletedDmKey?: string;
@@ -1028,6 +1033,8 @@ export interface DeviceDoc extends TenantOwned {
    * no Network, games or social routes (docs/sampcrew-partner.md → Workplace mode). Absent = the whole app.
    */
   context?: 'workplace';
+  /** Opened inside this Samp app: the session reaches only that app's chats (docs/app-chats.md). */
+  viaApp?: import('@sampledge/contracts').PartnerProduct;
   refreshExpiresAt: Date;
   createdAt: Date;
   lastSeenAt: Date;

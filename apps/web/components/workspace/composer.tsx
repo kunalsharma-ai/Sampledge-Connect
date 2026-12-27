@@ -131,7 +131,10 @@ export function Composer({
   dropZone = 'self',
   draftKey,
   gifs,
+  sendMark,
 }: {
+  /** On the Send button, in place of its arrow: the app this chat goes to (docs/app-chats.md). */
+  sendMark?: React.ReactNode;
   placeholder: string;
   disabled?: boolean;
   disabledReason?: string;
@@ -790,6 +793,7 @@ export function Composer({
           ) : null}
         </AnimatePresence>
         <div
+          data-composer-box
           onDragOver={(e) => {
             if (dropZone !== 'self' || offline || !e.dataTransfer.types.includes('Files')) return;
             e.preventDefault();
@@ -1246,10 +1250,11 @@ export function Composer({
                 type="button"
                 onClick={() => void submit()}
                 disabled={!canSend}
+                data-composer-send
                 aria-label={offline ? 'Queue message' : 'Send message'}
                 className="flex h-9 items-center gap-2 rounded-md bg-accent px-3.5 text-label text-accent-fg shadow-sm transition-[transform,opacity,background-color] duration-[var(--sc-duration-fast)] hover:-translate-y-px hover:bg-accent-hover disabled:translate-y-0 disabled:opacity-40"
               >
-                <SendHorizontal className="size-4" />
+                {sendMark ?? <SendHorizontal className="size-4" />}
                 <span className="hidden sm:inline">{offline ? 'Queue' : 'Send'}</span>
               </button>
             </div>

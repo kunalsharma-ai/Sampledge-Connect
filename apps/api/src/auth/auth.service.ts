@@ -23,6 +23,7 @@ import {
   type LoginFailureReason,
   type LoginWorkspaceChoice,
   type LoginResponse,
+  type PartnerProduct,
   type Session,
   type UserSummary,
 } from '@sampledge/contracts';
@@ -589,7 +590,7 @@ export class AuthService {
     device: { deviceId: string; name: string; platform: string },
     meta: RequestMeta,
     method: string,
-    opts: { remember?: boolean; context?: 'workplace' } = {},
+    opts: { remember?: boolean; context?: 'workplace'; viaApp?: PartnerProduct } = {},
   ): Promise<Session> {
     const remember = opts.remember !== false;
     const t = this.db.for(tenantId);
@@ -617,6 +618,7 @@ export class AuthService {
       remember,
       method,
       ...(opts.context ? { context: opts.context } : {}),
+      ...(opts.viaApp ? { viaApp: opts.viaApp } : {}),
     });
     await this.audit.record({
       tenantId,

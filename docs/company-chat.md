@@ -41,6 +41,8 @@ People are matched by email inside the organization, so somebody who uses two ap
 
 ## Notifications and names
 
+People who share an app have a separate chat for each app: [app-chats.md](app-chats.md).
+
 `GET /v1/me/partner-circle` lists the people of all the company's apps, so a message from a SampBidx colleague notifies
 inside SampForce and the other way round. While the company uses several apps, `apps` says who uses which: SampConnect
 shows small app logos next to the names, and a notification from someone in another app says so ("Lena Fox · SampBidx").

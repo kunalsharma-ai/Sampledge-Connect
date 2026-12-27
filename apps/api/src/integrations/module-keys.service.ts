@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import {
-  MODULE_CATALOG,
+  moduleDef,
   SAMPLEDGE_MODULES,
   SampledgeModuleSchema,
   type ModuleCredentials,
@@ -42,9 +42,12 @@ export class ModuleKeysService {
   async issue(
     ctx: TenantContext,
     moduleParam: string,
-    opts: { generateSigningSecret?: boolean },
+    /** `partnerApp`: the partner service vouches for an app that is only in the Console's list. */
+    opts: { generateSigningSecret?: boolean; partnerApp?: boolean },
   ): Promise<ModuleCredentials> {
-    const m = parse(SampledgeModuleSchema, moduleParam);
+    const m = opts.partnerApp
+      ? (moduleParam as SampledgeModule)
+      : parse(SampledgeModuleSchema, moduleParam);
     const w = this.store.for(ctx.tenantId);
     const k = newApiKey(m);
     const now = new Date();
@@ -138,10 +141,7 @@ export class ModuleKeysService {
     await this.store.assertOrgOpen(doc.tenantId);
     const s = await this.settings.get(doc.tenantId, doc.module);
     if (!s.enabled)
-      throw new AppError(
-        'FORBIDDEN',
-        `${MODULE_CATALOG[doc.module].name} is not enabled in Connect`,
-      );
+      throw new AppError('FORBIDDEN', `${moduleDef(doc.module).name} is not enabled in Connect`);
     if (!doc.lastUsedAt || Date.now() - doc.lastUsedAt.getTime() > 60_000)
       void this.store.keysGlobal.updateOne({ _id: doc._id }, { $set: { lastUsedAt: new Date() } });
     return { tenantId: doc.tenantId, module: doc.module, keyId: doc._id };

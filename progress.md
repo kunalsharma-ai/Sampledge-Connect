@@ -44,6 +44,17 @@ Decisions: 3D scenes load only when used; the device plays and the server replay
 others are arenas (same course, best checked result); Mahjong has no 3D view on purpose; no migration.
 Pending: check on real phones; side-by-side live racing would need a server that runs the race.
 
+# Progress: A separate chat for each Samp app (branch claude/project-thread-os4e4x)
+
+Done: switch with app logos in a chat (SampConnect, shared apps, Social), one chat per app, app filters and badges in the
+list, notifications and calls that name the app, only the app's own chats inside an app; web and phone. Migration 159. Apps with name, logo, colour and sound from the
+Console (new ones need no code; migration 160); animation and sound on every switch.
+Docs: app-chats.md.
+Tests: api/test/samp-apps.test.ts, api/test/app-chats.test.ts, contracts app-chats.test.ts, mobile appChats.test.ts, web/e2e/chat-modes.spec.ts.
+Decisions: separate histories, not one mixed timeline; old chats go to the app both people use; no app picked and no chat
+yet means SampConnect-only; groups and channels stay outside apps.
+Pending: check on real phones and inside each live Samp app.
+
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
 
 Done: own colours per section, moving hero with a headline and live changes, count-up tiles, "What

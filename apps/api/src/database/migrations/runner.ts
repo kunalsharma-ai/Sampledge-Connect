@@ -95,6 +95,8 @@ import { yourVoiceMigration } from './158-your-voice.js';
 import { learningHubMigration } from './160-learning-hub.js';
 import { vibeLiveMigration } from './159-vibelive.js';
 import { myJourneyMigration } from './160-my-journey.js';
+import { appChatsMigration } from './159-app-chats.js';
+import { sampAppsMigration } from './160-samp-apps.js';
 import { companyChatMigration } from './155-company-chat.js';
 import { consoleControlMigration } from './153-console-control.js';
 import { accountEmailMigration } from './152-account-email.js';
@@ -260,6 +262,8 @@ export const MIGRATIONS: Migration[] = [
   myJourneyMigration,
   companyChatMigration,
   vibeLiveMigration,
+  appChatsMigration,
+  sampAppsMigration,
 ];
 
 /**

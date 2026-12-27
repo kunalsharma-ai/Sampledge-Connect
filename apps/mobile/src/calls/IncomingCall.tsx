@@ -1,3 +1,4 @@
+import { sideName } from '../lib/appChats';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -57,7 +58,15 @@ export function IncomingCall() {
   useEffect(() => {
     if (!incoming) return;
     void store.getConversation(incoming.conversationId).then((conv) => {
-      setWhere(conv && conv.kind !== 'dm' ? conversationTitle(conv, nameOf, selfId) : '');
+      setWhere(
+        !conv
+          ? ''
+          : conv.kind !== 'dm'
+            ? conversationTitle(conv, nameOf, selfId)
+            : conv.group?.app
+              ? sideName(conv.group.app)
+              : '',
+      );
       setIsGroup(incoming.group ?? (!!conv && conv.kind !== 'dm'));
     });
   }, [incoming, store, nameOf, selfId]);

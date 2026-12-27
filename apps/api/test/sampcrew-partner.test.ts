@@ -139,7 +139,9 @@ describe('organizations, people and launch through the sampcrew module', () => {
   it('opens SampConnect as "SampCrew" and signs out only what SampCrew opened', async () => {
     const t = await launch(org.moduleKey!.connectApiKey, 'crew-user-1');
     expect(t.status).toBe(201);
-    expect(t.body.url).toMatch(/^https:\/\/connect\.example\.com\/launch#code=.+&embed=1$/);
+    expect(t.body.url).toMatch(
+      /^https:\/\/connect\.example\.com\/launch#code=.+&embed=1&app=sampcrew$/,
+    );
     const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
       body: { code: t.body.code, device: device() },
     });

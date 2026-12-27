@@ -10,7 +10,7 @@ import { confirmThen } from '../lib/confirm';
 import { DeleteConfirm, useSelection } from '../components/DeleteConfirm';
 import { useWorkspace } from '../state/AppProvider';
 import type { LocalConversation } from '../db/store';
-import { conversationTitle, useConversations, usePeople } from '../state/hooks';
+import { chatLabel, useConversations, usePeople } from '../state/hooks';
 import { useChatPrefs } from '../state/useChatSpaces';
 import { useChatTheme } from '../state/useChatTheme';
 import { alpha, radius, space } from '../theme/themes';
@@ -66,7 +66,7 @@ export default function ChatManagementScreen() {
   }, [engine]);
 
   const chats = conversations.filter((x) => x.kind !== 'personal' && !x.myDeleted);
-  const title = (x: LocalConversation) => conversationTitle(x, nameOf, selfId);
+  const title = (x: LocalConversation) => chatLabel(x, nameOf, selfId);
   const themed = (x: LocalConversation) => !!x.sharedTheme || !!themes?.perChat?.[x.conversationId];
   const muted = (x: LocalConversation) => x.notifyLevel !== 'all';
   const n = {

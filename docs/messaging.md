@@ -119,6 +119,8 @@ button. On the phone, **Details → Media, links and files** opens the same thre
 
 ## Work and Social mode
 
+With a colleague who shares a Samp app with you, the switch shows the apps too: [app-chats.md](app-chats.md).
+
 A chat with someone in your network has two sides, switched at the end of the Chat/Files/Media/Links
 row (phone: under the chat's name). The thumb slides, the row takes the Social colours, and a
 badge shows what is waiting on the other side.

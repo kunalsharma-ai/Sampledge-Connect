@@ -38,6 +38,8 @@ import { LogoMark } from '../brand';
 import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
 import { useCallChoices } from '@/lib/features';
 import { otherAppOf } from '@/lib/company-apps';
+import { sideName } from '@/lib/app-chats';
+import { useViaApp } from '@/lib/company-apps';
 import { embedAllows, embedHidden, embedNotify, embedded } from '@/lib/embed';
 
 /** Initials for the big avatar when the caller has no photo. */
@@ -72,7 +74,13 @@ export function IncomingCall({
   const calls = useCalls();
   const { prefs } = useCallSounds();
   const reduce = useReducedMotion();
-  const ring = calls.incoming;
+  // Opened inside an app: a call in another app's chat with the same person rings there, not here.
+  const via = useViaApp();
+  const elsewhere =
+    !!via &&
+    !!calls.incoming &&
+    !conversations.some((c) => c.conversationId === calls.incoming!.conversationId);
+  const ring = elsewhere ? null : calls.incoming;
   const [silenced, setSilenced] = React.useState<string | null>(null);
   const [compact, setCompact] = React.useState(false);
   const callId = ring?.call.callId ?? null;
@@ -108,7 +116,13 @@ export function IncomingCall({
     ? (avatarOf(ring.callerId, directory) ?? avatarUrl(ring.caller?.avatarUrl))
     : null;
   const headline = ring ? (directory.get(ring.callerId)?.title ?? ring.caller?.headline) : null;
-  const where = conv && conv.kind !== 'dm' ? conversationTitle(conv, me, directory) : null;
+  const where = !conv
+    ? null
+    : conv.kind !== 'dm'
+      ? conversationTitle(conv, me, directory)
+      : conv.app
+        ? sideName(conv.app)
+        : null;
 
   // Inside a partner app: tell it a call rings, only for a caller of its circle (as for every other alert).
   useEmbedRinging(ring && allowed ? { callId: ring.call.callId, caller, media: ring.media } : null);
@@ -378,6 +392,7 @@ export function IncomingCall({
               <span className="min-w-0 flex-1">
                 <span className="block text-meta text-white/70">
                   {waiting ? `Call waiting · ${label}` : `Incoming ${label}`}
+                  {where ? ` · ${where}` : ''}
                 </span>
                 <span className="block truncate font-display text-h3">{caller}</span>
               </span>

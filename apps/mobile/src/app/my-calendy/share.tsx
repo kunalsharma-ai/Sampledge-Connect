@@ -10,7 +10,7 @@ import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import type { LocalConversation } from '../../db/store';
 import { useWorkspace } from '../../state/AppProvider';
-import { conversationTitle, useConversations, usePeople } from '../../state/hooks';
+import { chatLabel, useConversations, usePeople } from '../../state/hooks';
 import { useWorldEvent } from '../../state/useWorld';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -43,7 +43,7 @@ function ShareEvent() {
   const list = useMemo(() => {
     const words = q.trim().toLowerCase();
     return conversations
-      .map((x) => ({ x, title: conversationTitle(x, nameOf, selfId) }))
+      .map((x) => ({ x, title: chatLabel(x, nameOf, selfId) }))
       .filter(({ title }) => !words || title.toLowerCase().includes(words));
   }, [conversations, q, nameOf, selfId]);
   const full = picked.length >= MAX_FORWARD_TARGETS;

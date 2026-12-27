@@ -1,3 +1,4 @@
+import { chatWith } from '../lib/appChats';
 import { Ionicons } from '@expo/vector-icons';
 import type { NetworkPerson } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -278,15 +279,8 @@ export function useMessagePerson(): {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const message = async (userId: string) => {
-    const dm = conversations.find(
-      (x) =>
-        x.kind === 'dm' &&
-        x.memberIds.includes(userId) &&
-        x.memberIds.includes(selfId) &&
-        x.memberIds.length === 2,
-    );
-    if (dm)
-      return router.push({ pathname: '/conversation/[id]', params: { id: dm.conversationId } });
+    const dm = chatWith(conversations, userId);
+    if (dm) return router.push({ pathname: '/conversation/[id]', params: { id: dm } });
     setBusy(true);
     setError(null);
     try {

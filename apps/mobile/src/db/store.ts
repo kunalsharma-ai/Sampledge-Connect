@@ -341,23 +341,36 @@ function parseChatView(raw: string | null | undefined): LocalChatView | null {
 
 export type LocalGroupInfo = Pick<
   Conversation,
-  'icon' | 'adminIds' | 'ownerId' | 'groupSettings' | 'invite' | 'gameRoomId' | 'socialOf'
+  | 'icon'
+  | 'adminIds'
+  | 'ownerId'
+  | 'groupSettings'
+  | 'invite'
+  | 'gameRoomId'
+  | 'socialOf'
+  // Direct chats: the Samp app it belongs to, and those you both use (docs/app-chats.md).
+  | 'app'
+  | 'sharedApps'
 >;
 
 const groupInfoOf = (c: Conversation): string | null =>
-  c.kind === 'dm' || c.kind === 'personal'
-    ? null
-    : JSON.stringify({
-        icon: c.icon,
-        adminIds: c.adminIds,
-        ownerId: c.ownerId,
-        groupSettings: c.groupSettings,
-        invite: c.invite,
-        // A game room's own chat lives inside the game, not in the inbox (docs/games-hub.md).
-        ...(c.gameRoomId ? { gameRoomId: c.gameRoomId } : {}),
-        // The Social side of a work group (docs/messaging.md → Work and Social mode).
-        ...(c.socialOf ? { socialOf: c.socialOf } : {}),
-      });
+  c.kind === 'dm'
+    ? c.app || c.sharedApps?.length
+      ? JSON.stringify({ app: c.app, sharedApps: c.sharedApps })
+      : null
+    : c.kind === 'personal'
+      ? null
+      : JSON.stringify({
+          icon: c.icon,
+          adminIds: c.adminIds,
+          ownerId: c.ownerId,
+          groupSettings: c.groupSettings,
+          invite: c.invite,
+          // A game room's own chat lives inside the game, not in the inbox (docs/games-hub.md).
+          ...(c.gameRoomId ? { gameRoomId: c.gameRoomId } : {}),
+          // The Social side of a work group (docs/messaging.md → Work and Social mode).
+          ...(c.socialOf ? { socialOf: c.socialOf } : {}),
+        });
 
 function parseGroupInfo(raw: string | null | undefined): LocalGroupInfo | null {
   if (!raw) return null;

@@ -8,7 +8,7 @@ import { SavedMessageCard, shortDate } from '../components/SavedMessageCard';
 import { Text } from '../components/Text';
 import { guestSenderLabel } from '../lib/guests';
 import { useApp, useWorkspace } from '../state/AppProvider';
-import { conversationTitle, useConversations, usePeople } from '../state/hooks';
+import { chatLabel, useConversations, usePeople } from '../state/hooks';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { withSection } from '../ui/section';
@@ -63,7 +63,7 @@ function Saved() {
 
   const where = (conversationId: string) => {
     const conv = conversations.find((x) => x.conversationId === conversationId);
-    return conv ? conversationTitle(conv, nameOf, selfId) : 'A conversation you left';
+    return conv ? chatLabel(conv, nameOf, selfId) : 'A conversation you left';
   };
 
   return (

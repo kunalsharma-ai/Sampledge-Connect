@@ -1,3 +1,4 @@
+import { chatWith } from '../lib/appChats';
 import { Ionicons } from '@expo/vector-icons';
 import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { AvatarNameBadge } from '../components/AvatarStatus';
@@ -113,13 +114,8 @@ function ContactsScreen() {
   }, [engine, network, offline, q, book.me?.country]);
 
   const dm = async (x: Contact) => {
-    const existing = conversations.find(
-      (v) => v.kind === 'dm' && v.memberIds.includes(x.userId) && v.memberIds.length === 2,
-    );
-    return (
-      existing?.conversationId ??
-      (await engine.createConversation({ kind: 'dm', memberIds: [x.userId] }))
-    );
+    const existing = chatWith(conversations, x.userId);
+    return existing ?? (await engine.createConversation({ kind: 'dm', memberIds: [x.userId] }));
   };
   const message = async (x: Contact) => {
     try {

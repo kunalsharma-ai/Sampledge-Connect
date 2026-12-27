@@ -110,6 +110,20 @@ import {
 } from '@/lib/accounts';
 import { channelToShow, defaultChatOf, homeHandover, preOpenOf } from '@/lib/chat-switch';
 import { useTypingPeople } from '@/lib/typing';
+import { lastSideOf, sideName, sideVars, useAppDock } from '@/lib/app-chats';
+import { useChatTheme } from '@/lib/chat-theme';
+import {
+  ChatDock,
+  DockPrivacyNote,
+  SharedAppMarks,
+  SideBackdrop,
+  SideBurst,
+  SideEmptyState,
+  SidePill,
+  SideTile,
+  useDockSwitch,
+} from './chat-dock';
+import { pickSideChat, type PartnerProduct } from '@sampledge/contracts';
 import { forgetSocialStatuses, useChatSides } from '@/lib/social-side';
 import {
   ChatModeToggle,
@@ -163,7 +177,10 @@ import {
   editBlockedReason,
   gameOf,
   loopOf,
+  chatSideSound,
+  type NotificationPrefs,
   sideSwitchSound,
+  switchSound,
   stripFormatting,
   temporaryOf,
   type NetworkColleague,
@@ -280,6 +297,7 @@ import {
 import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
 import { useUnreadDivider } from '@/lib/unread';
 import { CompanyAppBadges } from '@/components/company-app-badges';
+import { partnerAppsChanged } from '@/lib/partner-apps';
 import { embedCounts, embedded, useEmbedCircle, useEmbedUnread } from '@/lib/embed';
 import {
   COMMUNICATION_MODULES,
@@ -751,6 +769,34 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const active = conversations?.find((c) => c.conversationId === activeId) ?? null;
   // The Work and Social side of the open chat (docs/messaging.md → Work and Social mode).
   const sides = useChatSides(active, here, me, view.dual);
+  const t = useT();
+  // The app switch of a direct chat: a separate chat in each Samp app you both use (docs/app-chats.md).
+  const dock = useAppDock(active, sides, here, me, conversations, unread);
+  const dockSwitch = useDockSwitch(
+    dock,
+    sides,
+    async (peer, app) => {
+      const body = { kind: 'dm', memberIds: [peer], app };
+      if (network) {
+        if (!workAccount)
+          throw new Error(t('Your work account isn’t open. Try again in a moment.'));
+        const c = await workAccount.call<Conversation>('POST', '/v1/conversations', body);
+        await workAccount.db.conversations.put(c);
+        return c;
+      }
+      const c = await apiRequest<Conversation>('POST', '/v1/conversations', {
+        token: await getAccessToken(),
+        body,
+      });
+      await db.conversations.put(c);
+      return c;
+    },
+    (target) =>
+      target.space === here ? openConversation(String(target.conversationId)) : openTarget(target),
+    (to) => playSwitch((main, also) => switchSound(chatSideSound(to), main, also)),
+  );
+  const chatThemes = useChatTheme();
+  const personName = active ? conversationTitle(active, me, directory) : '';
   const focusOn =
     chatFocus && !!active && (module === 'messages' || module === 'channels') && view.visible;
   // One section pinned by SampForce's page (its Meetings section shows Calendar & Meetings): no menu or top bar, and
@@ -955,6 +1001,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
   useAppBadge(unreadTotal);
   // …and on SampForce's SampConnect icon when shown inside SampForce: only chats with SampForce people (lib/embed.ts).
   const circleIds = useEmbedCircle();
+  // The Console added or restyled a Samp app (docs/app-chats.md → Adding an app).
+  useEngineChange(['sampApps'], () => {
+    if (!network) partnerAppsChanged();
+  });
   const embedUnread = React.useMemo(() => {
     if (!embedded()) return unreadTotal;
     if (!circleIds || !me) return 0;
@@ -1650,10 +1700,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
 
   /** Your DM with someone, created if needed (the server keeps one DM per pair). */
   const dmWith = async (userId: string): Promise<string | null> => {
-    const existing = conversations?.find(
-      (c) => c.kind === 'dm' && c.memberIds.includes(userId) && c.memberIds.includes(me),
+    // One of their chats (docs/app-chats.md): the unread one, else where you left them.
+    const existing = pickSideChat(
+      (conversations ?? [])
+        .filter((c) => c.kind === 'dm' && c.memberIds.includes(userId) && c.memberIds.includes(me))
+        .map((c) => ({
+          id: c.conversationId,
+          app: c.app,
+          unread: unread.get(c.conversationId) ?? 0,
+          lastMessageAt: c.lastMessageAt ?? null,
+        })),
+      lastSideOf(userId),
     );
-    if (existing) return existing.conversationId;
+    if (existing) return existing.id;
     try {
       const conv = await apiRequest<Conversation>('POST', '/v1/conversations', {
         token: await getAccessToken(),
@@ -1758,20 +1817,25 @@ function WorkspaceInner({ network }: { network: boolean }) {
   }, [module, view.visible]);
   const welcomePlaying = useWelcomePlaying();
   /** The switch's sound: Settings lives in the work account, so its choices count in both. */
-  const playSwitchSound = (to: typeof side) => {
+  function playSwitch(
+    pick: (
+      main: NotificationPrefs,
+      also: NotificationPrefs | null,
+    ) => ReturnType<typeof switchSound>,
+  ) {
     // Never into a call, where the microphone would pick it up.
     if (callLive || otherAccount?.inCall) return;
     const other = otherAccount?.notificationPrefs ?? null;
     const [main, also] = network && other ? [other, notifyPrefs] : [notifyPrefs, other];
-    const sound = sideSwitchSound(to, main, also);
+    const sound = pick(main, also);
     if (sound) playUiSound(sound.id, sound.volume);
-  };
+  }
   /** The toggle: Work opens on Messages, Social on Home. */
   const chooseSide = (to: typeof side, origin?: { x: number; y: number }) => {
     // Only the person's own tap animates (docs/navigation.md → "Switch animation").
     if (to !== getMenuSide()) {
       playSideTransition(to, origin);
-      playSwitchSound(to);
+      playSwitch((main, also) => sideSwitchSound(to, main, also));
     }
     setMenuSide(to);
     const home: ModuleId =
@@ -1957,10 +2021,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const blockedIds = useMyBlockedIds();
   const dmOther = active?.kind === 'dm' ? (active.memberIds.find((id) => id !== me) ?? null) : null;
   const blockedDm = !!dmOther && blockedIds.has(dmOther);
+  // An app chat stays to read once one of you left that app (the server refuses new messages too).
+  const leftApp =
+    active?.app && active.sharedApps && !active.sharedApps.includes(active.app) ? active.app : null;
   const readOnly = active
     ? active.myRole === null ||
       !!active.archivedAt ||
       announcementOnly ||
+      !!leftApp ||
       blockedDm ||
       !!active.myReadOnly
     : false;
@@ -2928,10 +2996,37 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               className={cn(
                                 'relative min-w-0 flex-1 flex-col pb-16 md:pb-0 lg:flex',
                                 active ? 'flex' : 'hidden',
+                                dock && 'sc-side',
                               )}
+                              style={dock ? sideVars(dockSwitch.shown) : undefined}
+                              data-side={dock ? dock.current : undefined}
+                              data-switch={
+                                !dock
+                                  ? undefined
+                                  : dockSwitch.leaving
+                                    ? 'out'
+                                    : dockSwitch.wave
+                                      ? 'in'
+                                      : undefined
+                              }
+                              data-own-theme={
+                                active &&
+                                (active.sharedTheme || chatThemes.perChat[active.conversationId])
+                                  ? ''
+                                  : undefined
+                              }
                             >
                               {active ? (
                                 <>
+                                  {dock ? (
+                                    <>
+                                      <SideBackdrop
+                                        side={dockSwitch.shown}
+                                        wave={dockSwitch.wave}
+                                      />
+                                      <SideBurst wave={dockSwitch.wave} />
+                                    </>
+                                  ) : null}
                                   <ChatDropOverlay
                                     dragging={chatDrop.dragging}
                                     blocked={dropBlocked}
@@ -3029,7 +3124,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                             conversationTitle(active, me, directory)
                                           )}
                                         </h1>
-                                        {active.kind === 'dm' ? (
+                                        {dock ? (
+                                          <SharedAppMarks apps={dock.shared} />
+                                        ) : active.kind === 'dm' ? (
                                           <CompanyAppBadges
                                             userId={active.memberIds.find((id) => id !== me)}
                                           />
@@ -3049,6 +3146,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                               <DmSubtitle
                                                 userId={active.memberIds.find((id) => id !== me)}
                                                 directory={directory}
+                                                apps={dock?.shared}
                                               />
                                             ) : active.kind === 'group' ? (
                                               // WhatsApp-style: who is in it (tap for group info).
@@ -3264,12 +3362,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       be sent. Open the Sync Center to retry.
                                     </button>
                                   ) : null}
+                                  {dock ? (
+                                    <ChatDock dock={dock} sw={dockSwitch} name={personName} />
+                                  ) : null}
                                   <ChatTabsBar
                                     tab={tabHere}
                                     onTab={(tab) => setChatTab({ id: active.conversationId, tab })}
-                                    social={sides?.mode === 'social'}
+                                    social={!dock && sides?.mode === 'social'}
                                     trailing={
-                                      sides ? (
+                                      dock ? (
+                                        dock.current === 'social' ? (
+                                          <DockPrivacyNote />
+                                        ) : null
+                                      ) : sides ? (
                                         <>
                                           {sides.mode === 'social' && sides.canSwitch ? (
                                             <SocialPrivacyNote />
@@ -3298,9 +3403,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   {/* The conversation stays mounted under the other tabs, so the
                                 scroll position and the draft are where you left them. */}
                                   <div className={tabHere === 'chat' ? 'contents' : 'hidden'}>
+                                    {dock && !dockSwitch.leaving ? (
+                                      <SidePill
+                                        key={`pill-${active.conversationId}`}
+                                        side={dock.current}
+                                      />
+                                    ) : null}
                                     <Timeline
                                       emptyState={
-                                        sides?.mode === 'social' && sides.canSwitch ? (
+                                        dock && dock.current !== 'social' ? (
+                                          <SideEmptyState
+                                            side={dock.current}
+                                            name={personName.split(' ')[0] ?? ''}
+                                          />
+                                        ) : sides?.mode === 'social' && sides.canSwitch ? (
                                           <SocialEmptyState group={active.kind === 'group'} />
                                         ) : undefined
                                       }
@@ -3433,7 +3549,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       placeholder={
                                         active.kind === 'personal'
                                           ? 'Write a note, paste a link or drop a file for yourself'
-                                          : `Message ${active.kind === 'dm' || active.kind === 'group' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`
+                                          : dock
+                                            ? t('Message {name} in {app}', {
+                                                name: personName.split(' ')[0] ?? '',
+                                                app: sideName(dockSwitch.shown),
+                                              })
+                                            : `Message ${active.kind === 'dm' || active.kind === 'group' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`
                                       }
                                       disabled={readOnly}
                                       disabledReason={
@@ -3441,11 +3562,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                           ? `You blocked ${nameOf(dmOther!, directory)}. Open their profile to unblock and message them.`
                                           : active.archivedAt
                                             ? 'This conversation is archived.'
-                                            : active.myReadOnly
-                                              ? 'You’re a guest in this project: you can read but not post.'
-                                              : announcementOnly
-                                                ? 'This is an announcement channel. Only moderators can post here.'
-                                                : 'Join this channel to send messages.'
+                                            : leftApp
+                                              ? t(
+                                                  '{name} and you are no longer both in {app}. You can read this chat, and write in SampConnect.',
+                                                  {
+                                                    name: personName.split(' ')[0] ?? '',
+                                                    app: sideName(leftApp),
+                                                  },
+                                                )
+                                              : active.myReadOnly
+                                                ? 'You’re a guest in this project: you can read but not post.'
+                                                : announcementOnly
+                                                  ? 'This is an announcement channel. Only moderators can post here.'
+                                                  : 'Join this channel to send messages.'
                                       }
                                       onCreatePoll={() => setPollOpen(true)}
                                       onGames={
@@ -3497,6 +3626,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       }
                                       offline={offline}
                                       conversationId={active.conversationId}
+                                      sendMark={
+                                        dock ? (
+                                          <SideTile side={dockSwitch.shown} size={24} />
+                                        ) : undefined
+                                      }
                                       handleRef={composerRef}
                                       dropZone="parent"
                                       gifs={{
@@ -4426,15 +4560,25 @@ function MobileNavBody({
 function DmSubtitle({
   userId,
   directory,
+  apps,
 }: {
   userId: string | undefined;
   directory: Map<string, DirectoryEntry>;
+  /** The Samp apps you both use (docs/app-chats.md). */
+  apps?: readonly PartnerProduct[];
 }) {
+  const t = useT();
   const line = usePresenceLine(userId);
   const u = userId ? directory.get(userId) : undefined;
   const custom = u?.userStatus?.text
     ? `${u.userStatus.emoji ?? ''} ${u.userStatus.text}`.trim()
     : null;
-  const text = [custom, line].filter(Boolean).join(' · ') || u?.title || '';
+  const works = apps?.length
+    ? t('with you in {apps}', { apps: apps.map(sideName).join(', ') })
+    : null;
+  const text =
+    [custom, line || (works ? u?.title : null), works].filter(Boolean).join(' · ') ||
+    u?.title ||
+    '';
   return text ? <span data-testid="dm-presence">{text}</span> : null;
 }
