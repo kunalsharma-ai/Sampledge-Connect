@@ -16,6 +16,9 @@ import {
   foldSamePerson,
   laterOf,
   type PersonChatRef,
+  PARTNER_PRODUCTS,
+  pickSideChat,
+  type PartnerProduct,
   chatSections,
   isHiddenChat,
   MAX_CHAT_NICKNAME,
@@ -64,6 +67,9 @@ import {
   originOf,
   useOtherAccount,
 } from '../../state/useOtherAccount';
+import { chatWith, lastSideOf, sideColors, sideName } from '../../lib/appChats';
+import { SideTile } from '../../components/ChatDock';
+import { LinearGradient } from 'expo-linear-gradient';
 import { openInAccount } from '../../lib/accountSwitch';
 import { useFriendFlames } from '../../lib/streaks';
 
@@ -107,7 +113,12 @@ function fromOther(x: Conversation, label: string): LocalConversation {
     myPinned: !!x.myPinnedAt,
     myPinnedAt: x.myPinnedAt ?? null,
     createdBy: x.createdBy,
-    group: x.kind === 'group' ? { icon: x.icon, socialOf: x.socialOf } : null,
+    group:
+      x.kind === 'group'
+        ? { icon: x.icon, socialOf: x.socialOf }
+        : x.kind === 'dm'
+          ? { app: x.app, sharedApps: x.sharedApps }
+          : null,
   };
 }
 
@@ -120,7 +131,20 @@ interface Row {
   twins?: Row[];
   /** A colleague's Network chat with no work chat yet: their work user id. */
   workPeer?: string | null;
+  /** This chat's own unread count and latest activity (`c` holds the whole row's). */
+  alone?: { unread: number; lastMessageAt: string | null; lastPreview: string | null };
 }
+
+const chatsOf = (r: Row): Row[] => [r, ...(r.twins ?? [])];
+const sideChat = (r: Row) => ({
+  r,
+  app: r.c.group?.app,
+  unread: r.alone?.unread ?? r.c.unread,
+  lastMessageAt: r.alone ? r.alone.lastMessageAt : r.c.lastMessageAt,
+});
+/** The app shown on a row: the chat with something new, else the newest (docs/app-chats.md). */
+const latestApp = (r: Row): PartnerProduct | null =>
+  pickSideChat(chatsOf(r).map(sideChat), null)?.app ?? null;
 
 type MenuKey =
   | 'archive'
@@ -218,14 +242,14 @@ export default function Messages() {
       own: true,
       origin: originOf(appSpace, x.memberIds, selfId, colleagues),
     }));
-    if (!other) return own;
-    const label = other.space === 'network' ? 'Outside chat' : 'Work chat';
-    const theirs: Row[] = other.conversations
+    const label = other?.space === 'network' ? 'Outside chat' : 'Work chat';
+    const theirs: Row[] = (other?.conversations ?? [])
       .filter((x) => x.kind !== 'personal' && x.myRole && !x.myDeletedAt)
       .map((x) => ({
         c: fromOther(x, label),
+        alone: { unread: 0, lastMessageAt: x.lastMessageAt ?? null, lastPreview: label },
         own: false,
-        origin: originOf(other.space, x.memberIds, other.me, colleagues),
+        origin: originOf(other!.space, x.memberIds, other!.me, colleagues),
       }));
     // One person = one chat (docs/unified-app.md → One chat per person): a colleague's
     // Network chat folds into their work chat, with its unread count and latest activity.
@@ -237,15 +261,31 @@ export default function Messages() {
       me: r.own ? selfId : (other?.me ?? selfId),
       socialOf: r.c.group?.socialOf,
     });
-    return foldSamePerson([...own, ...theirs], ref, colleagues).map(({ primary, twins }) => {
+    // The first chat of a person is the row's own: still in the list, pinned, then the newest.
+    const all = [...own, ...theirs].sort(
+      (a, b) =>
+        Number(!!a.c.myArchived) - Number(!!b.c.myArchived) ||
+        Number(!!b.c.myPinned) - Number(!!a.c.myPinned) ||
+        (b.c.lastMessageAt ?? '').localeCompare(a.c.lastMessageAt ?? ''),
+    );
+    return foldSamePerson(all, ref, colleagues).map(({ primary, twins }) => {
       const peer = ref(primary).space === 'network' ? colleagueKey(ref(primary), colleagues) : null;
       if (!twins.length) return peer ? { ...primary, workPeer: peer } : primary;
       return {
         ...primary,
-        origin: 'internal' as const,
+        origin: twins.some((x) => x.own !== primary.own) ? ('internal' as const) : primary.origin,
         twins,
+        alone: {
+          unread: primary.c.unread,
+          lastMessageAt: primary.alone ? primary.alone.lastMessageAt : primary.c.lastMessageAt,
+          lastPreview: primary.c.lastPreview,
+        },
         c: {
           ...primary.c,
+          // The line under the name is the newest chat's.
+          lastPreview:
+            pickSideChat([primary, ...twins].filter((x) => x.own).map(sideChat), null)?.r.c
+              .lastPreview ?? primary.c.lastPreview,
           lastMessageAt: twins.reduce(
             (t, x) => laterOf(t, x.c.lastMessageAt),
             primary.c.lastMessageAt,
@@ -283,6 +323,23 @@ export default function Messages() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows]);
+  // The chats of one Samp app (docs/app-chats.md).
+  const [appOn, setAppOn] = useState<PartnerProduct | null>(null);
+  const appCounts = useMemo(
+    () =>
+      filter !== 'all'
+        ? []
+        : PARTNER_PRODUCTS.map((app) => ({
+            app,
+            n: rows.filter(
+              (r) =>
+                !r.c.myArchived &&
+                chatsOf(r).some((x) => x.c.group?.app === app && !!sideChat(x).lastMessageAt),
+            ).length,
+          })).filter((x) => x.n > 0),
+    [rows, filter],
+  );
+  const appFilter = appCounts.some((x) => x.app === appOn) ? appOn : null;
   const browsable = conversations.filter(isUnjoinedChannel).length;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -296,6 +353,7 @@ export default function Messages() {
           r.c.unread,
         ),
       )
+      .filter((r) => !appFilter || chatsOf(r).some((x) => x.c.group?.app === appFilter))
       .filter((r) => !q || conversationTitle(r.c, nameFor(r), meFor(r)).toLowerCase().includes(q))
       .sort((a, b) => compareInbox(asShared(a.c), asShared(b.c)));
     // My Personal Space stays at the top, like a pinned chat, then pinned chats, then every
@@ -311,7 +369,7 @@ export default function Messages() {
       ...list.filter((r) => r.c.kind !== 'personal' && !r.c.myPinned && !sectionOf(r)),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, filter, query, nameOf, selfId, other]);
+  }, [rows, filter, appFilter, query, nameOf, selfId, other]);
   const showOrigin = !!other || counts.external > 0;
   const chips = INBOX_FILTERS.filter(
     (f) =>
@@ -357,15 +415,33 @@ export default function Messages() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, directory, other, appSpace]);
-  const openRow = (r: Row) =>
-    // The Work side; its Work/Social switch opens the other (docs/messaging.md).
-    r.own
-      ? router.push({ pathname: '/conversation/[id]', params: { id: r.c.conversationId } })
-      : other &&
-        void openInAccount(sessions, other.space, {
-          pathname: '/conversation/[id]',
-          params: { id: r.c.conversationId },
-        });
+  const openRow = (row: Row) => {
+    // One of the person's work chats: the app you filter by, else something unread, else the side you left it on; the
+    // switch in the chat opens the others (docs/app-chats.md, docs/messaging.md).
+    const work = chatsOf(row).filter((x) => (x.own ? appSpace : other?.space) === 'work');
+    const peer = work[0]?.c.memberIds.find((id) => id !== meFor(work[0]!));
+    const r =
+      (work.length > 1 &&
+        (work.find((x) => !!appFilter && x.c.group?.app === appFilter) ??
+          pickSideChat(work.map(sideChat), peer ? lastSideOf(peer) : null)?.r)) ||
+      row;
+    if (r.own)
+      return router.push({ pathname: '/conversation/[id]', params: { id: r.c.conversationId } });
+    if (other)
+      void openInAccount(sessions, other.space, {
+        pathname: '/conversation/[id]',
+        params: { id: r.c.conversationId },
+      });
+  };
+  /** Own chats behind a row: archive, unpin, unfavourite and read act on all of them. */
+  const ownIds = (id: string) => {
+    const row = rows.find((r) => chatsOf(r).some((x) => x.own && x.c.conversationId === id));
+    return row
+      ? chatsOf(row)
+          .filter((x) => x.own)
+          .map((x) => x.c.conversationId)
+      : [id];
+  };
 
   // Network: your followers and the people you follow (they aren't all in the directory), for
   // People in the search (issue #199). Loaded once when you start searching.
@@ -452,12 +528,8 @@ export default function Messages() {
       });
     }
     try {
-      const dm = mine.find(
-        (x) => x.kind === 'dm' && x.memberIds.includes(h.userId) && x.memberIds.length === 2,
-      );
-      const id =
-        dm?.conversationId ??
-        (await engine.createConversation({ kind: 'dm', memberIds: [h.userId] }));
+      const dm = chatWith(mine, h.userId);
+      const id = dm ?? (await engine.createConversation({ kind: 'dm', memberIds: [h.userId] }));
       setQuery('');
       router.push({ pathname: '/conversation/[id]', params: { id } });
     } catch (e) {
@@ -504,7 +576,7 @@ export default function Messages() {
   const archive = (ids: string[], on: boolean) => {
     const real = ids.filter((id) => mine.find((x) => x.conversationId === id)?.kind !== 'personal');
     if (!real.length) return;
-    void engine.setMyArchived(real, on);
+    void engine.setMyArchived(real.flatMap(ownIds), on);
     flash(
       on
         ? `${real.length === 1 ? 'Chat' : `${real.length} chats`} archived`
@@ -512,13 +584,13 @@ export default function Messages() {
     );
   };
   const favourite = (ids: string[], on: boolean) => {
-    void engine.setMyFavourite(ids, on);
+    void engine.setMyFavourite(on ? ids : ids.flatMap(ownIds), on);
     flash(on ? 'Added to Favourites' : 'Removed from Favourites');
   };
   const pin = (ids: string[], on: boolean) => {
     if (on && counts.pinned + ids.length > MAX_PINNED_CHATS)
       return flash(`You can pin up to ${MAX_PINNED_CHATS} chats. Unpin one first.`);
-    void engine.setMyPinned(ids, on);
+    void engine.setMyPinned(on ? ids : ids.flatMap(ownIds), on);
     flash(on ? 'Pinned to the top' : 'Unpinned');
   };
   const toggleSelect = (id: string) =>
@@ -530,7 +602,12 @@ export default function Messages() {
     });
 
   // Read / unread for you only (docs/read-unread.md). Mark as read also reads what's new.
-  const setRead = (xs: LocalConversation[], read: boolean) => {
+  const setRead = (chosen: LocalConversation[], read: boolean) => {
+    const xs = read
+      ? chosen.flatMap((x) =>
+          ownIds(x.conversationId).flatMap((id) => mine.find((y) => y.conversationId === id) ?? []),
+        )
+      : chosen;
     for (const x of xs) {
       if (x.kind === 'personal') continue;
       if (read && x.unread) void engine.markRead(x.conversationId, x.lastChangeSeq);
@@ -927,6 +1004,54 @@ export default function Messages() {
           })}
         </ScrollView>
       ) : null}
+      {appCounts.length ? (
+        <View style={styles.apps} testID="app-chips" accessibilityLabel="Chats by app">
+          <Pressable
+            onPress={() => setAppOn(null)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: !appFilter }}
+            style={[
+              styles.appChip,
+              {
+                paddingHorizontal: 13,
+                borderColor: c.border,
+                backgroundColor: appFilter ? 'transparent' : c.surfaceRaised,
+              },
+            ]}
+          >
+            <Text variant="label" tone={appFilter ? 'muted' : 'default'}>
+              All
+            </Text>
+          </Pressable>
+          {appCounts.map(({ app, n }) => {
+            const on = appFilter === app;
+            return (
+              <Pressable
+                key={app}
+                onPress={() => setAppOn(on ? null : app)}
+                testID={`app-chip-${app}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${sideName(app)}, ${n} ${n === 1 ? 'chat' : 'chats'}`}
+                style={[styles.appChip, { borderColor: on ? 'transparent' : c.border }]}
+              >
+                {on ? (
+                  <LinearGradient
+                    colors={[...sideColors(app)]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                ) : null}
+                <SideTile side={app} size={22} />
+                <Text variant="label" tone="muted" style={on ? { color: '#fff' } : undefined}>
+                  {on ? `${sideName(app)} ${n}` : n}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
       {notice ? (
         <View style={[styles.notice, { backgroundColor: alpha(c.accent, 0.12) }]}>
           <Text variant="meta" tone="accent" accessibilityLiveRegion="polite">
@@ -972,7 +1097,8 @@ export default function Messages() {
                         ? r.origin
                         : null
                 }
-                onOpen={r.own ? undefined : () => openRow(r)}
+                onOpen={() => openRow(r)}
+                app={r.c.kind === 'dm' ? (appFilter ?? latestApp(r)) : null}
                 whoIs={whoIsOf(r)}
                 selecting={selecting && r.own}
                 selected={!!selected?.has(r.c.conversationId)}
@@ -1157,7 +1283,11 @@ export default function Messages() {
           if (k === 'clearChat' || k === 'deleteChat') {
             const clear = k === 'clearChat';
             // A Social side goes with it: the row is both (docs/messaging.md).
-            const both = r.twins?.length ? ' This covers the Work and the Social side.' : '';
+            const both = r.twins?.length
+              ? r.twins.some((y) => y.c.group?.app) || x.group?.app
+                ? ' This covers your chats with them in every app.'
+                : ' This covers the Work and the Social side.'
+              : '';
             confirmThen(
               clear ? 'Clear this chat for you?' : 'Delete this chat for you?',
               (clear
@@ -1222,6 +1352,24 @@ export default function Messages() {
 }
 
 const styles = StyleSheet.create({
+  apps: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingHorizontal: space.lg,
+    paddingBottom: space.sm,
+  },
+  appChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 32,
+    paddingLeft: 5,
+    paddingRight: 11,
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

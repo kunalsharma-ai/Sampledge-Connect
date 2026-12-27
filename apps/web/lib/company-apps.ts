@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import type { PartnerCircle, PartnerProduct } from '@sampledge/contracts';
+import { launchApp } from './workplace';
 
 /**
  * Which Samp apps each colleague uses (docs/company-chat.md), as SampConnect's server lists them with the partner
@@ -36,15 +37,11 @@ export function useCompanyApps(userId: string | null | undefined): readonly Part
 
 /** The app this session was opened from: only its chats show (docs/app-chats.md). Null in SampConnect itself. */
 export function useViaApp(): PartnerProduct | null {
-  return React.useSyncExternalStore(
-    subscribe,
-    () => via,
-    () => null,
-  );
+  return React.useSyncExternalStore(subscribe, viaApp, () => null);
 }
 
 /** The same, outside a component. */
-export const viaApp = () => via;
+export const viaApp = () => via ?? launchApp();
 
 /** The app to name when this person writes to me: none when we share an app. */
 export function otherAppOf(userId: string | null | undefined): PartnerProduct | null {

@@ -1,3 +1,5 @@
+import { PARTNER_PRODUCTS, type PartnerProduct } from '@sampledge/contracts';
+
 /**
  * Workplace mode (docs/sampcrew-partner.md → Workplace mode). SampCrew opens SampConnect inside its own page as a
  * workplace view: the session the launch code gives is marked on the server and reaches only the organization (no
@@ -29,6 +31,37 @@ export function isWorkplace(): boolean {
     cached = false;
   }
   return cached;
+}
+
+const APP_KEY = 'sampconnect.launch-app';
+let launchedIn: PartnerProduct | null | undefined;
+
+/**
+ * The Samp app whose page shows SampConnect in this tab or frame (`app=` in the launch address; docs/app-chats.md).
+ * Such a session reaches only that app's chats, so its sign-in, device id and offline copy are kept apart from the
+ * full SampConnect and from the other apps, even when they all run under one company domain.
+ */
+export function launchApp(): PartnerProduct | null {
+  if (launchedIn !== undefined) return launchedIn;
+  if (typeof window === 'undefined') return null;
+  try {
+    if (window.location.pathname === '/launch') {
+      const app = new URLSearchParams(window.location.hash.slice(1)).get('app');
+      if (app) sessionStorage.setItem(APP_KEY, app);
+      else sessionStorage.removeItem(APP_KEY);
+    }
+    const kept = sessionStorage.getItem(APP_KEY);
+    launchedIn = PARTNER_PRODUCTS.find((x) => x === kept) ?? null;
+  } catch {
+    launchedIn = null;
+  }
+  return launchedIn;
+}
+
+/** A store, lock or channel name of this tab or frame: its own inside a Samp app, unchanged everywhere else. */
+export function ownName(name: string): string {
+  const app = launchApp();
+  return app ? `${name}@${app}` : name;
 }
 
 /** Sections that belong to the person's personal SampConnect: left out of the workplace view. */

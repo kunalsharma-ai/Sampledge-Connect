@@ -5,7 +5,7 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { PersonAvatar } from '../components/Avatar';
 import { Text } from '../components/Text';
 import { useWorkspace } from '../state/AppProvider';
-import { conversationTitle, useCalls, usePeople } from '../state/hooks';
+import { chatLabel, useCalls, usePeople } from '../state/hooks';
 import { space } from '../theme/themes';
 
 /**
@@ -24,7 +24,7 @@ export function PendingCall() {
       if (c)
         setChat({
           id: conversationId,
-          title: conversationTitle(c, nameOf, selfId),
+          title: chatLabel(c, nameOf, selfId),
           peer: c.kind === 'dm' ? (c.memberIds.find((m) => m !== selfId) ?? null) : null,
         });
     });

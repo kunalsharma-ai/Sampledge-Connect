@@ -201,7 +201,9 @@ describe('a chat for each app', () => {
     // Omar shares SampBidx with Asha, not SampForce.
     expect((await open(inForce, 'omar')).status).toBe(403);
     const t = await launch('sampbidx', 'asha', { withUser: { externalUserId: 'omar' } });
-    const c = new URLSearchParams(t.body.url.split('#')[1]).get('c');
+    const address = new URLSearchParams(t.body.url.split('#')[1]);
+    expect(address.get('app')).toBe('sampbidx');
+    const c = address.get('c');
     expect(await db.collection('conversations').findOne({ _id: c as never })).toMatchObject({
       app: 'sampbidx',
     });

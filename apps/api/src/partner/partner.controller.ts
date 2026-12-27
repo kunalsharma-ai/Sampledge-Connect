@@ -388,6 +388,7 @@ export class LaunchController {
       ...(req.section ? { s: req.section } : {}),
       ...(req.view === 'embed' ? { embed: '1' } : {}),
       ...(req.mode ? { mode } : {}),
+      ...(viaApp ? { app: viaApp } : {}),
     });
     return {
       code,

@@ -287,7 +287,11 @@ export function SideBackdrop({ side, wave }: { side: ChatSide; wave: DockSwitch[
     <div aria-hidden className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
       <span className="sc-side-glow absolute inset-0" />
       <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.05]">
-        <SideMark side={side} size={220} />
+        {side === 'sc' ? (
+          <LogoMark className="size-60" tile={false} />
+        ) : (
+          <SideMark side={side} size={220} />
+        )}
       </span>
       {wave ? <span key={wave.n} className="sc-side-wave" style={sideVars(wave.side)} /> : null}
     </div>

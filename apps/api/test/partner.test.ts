@@ -396,7 +396,9 @@ describe('launch', () => {
     });
     expect(r.status).toBe(201);
     const t = (await r.json()) as LaunchTicket;
-    expect(t.url).toMatch(/^https:\/\/connect\.example\.com\/launch#code=.+&u=.+&embed=1$/);
+    expect(t.url).toMatch(
+      /^https:\/\/connect\.example\.com\/launch#code=.+&u=.+&embed=1&app=sampforce$/,
+    );
     const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
       body: { code: t.code, device: device() },
     });

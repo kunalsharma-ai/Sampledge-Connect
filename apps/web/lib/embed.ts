@@ -6,7 +6,7 @@ import {
   type PartnerProduct,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
-import { useAuth } from './auth';
+import { isNetworkSession, useAuth } from './auth';
 import { setCompanyApps } from './company-apps';
 import { pinnedSection } from './section-url';
 
@@ -69,7 +69,8 @@ export function setEmbedCircle(ids: readonly string[] | null) {
 export function useEmbedCircle(): readonly string[] | null {
   const { session, getAccessToken } = useAuth();
   const [ids, setIds] = React.useState<readonly string[] | null>(null);
-  const userId = session?.user.userId ?? null;
+  // Your Network account is loaded next to your organization's and uses no Samp app: only the organization answers.
+  const userId = isNetworkSession(session) ? null : (session?.user.userId ?? null);
   React.useEffect(() => {
     if (!userId) return;
     const inside = !!embedParent();

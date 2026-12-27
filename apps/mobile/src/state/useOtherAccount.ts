@@ -213,6 +213,14 @@ async function callWith<T>(
   return data as T;
 }
 
+/** As your work account, from the Network side (docs/app-chats.md). */
+export const workCall = async <T>(
+  sessions: SessionManager,
+  method: string,
+  path: string,
+  body?: unknown,
+) => callWith<T>(sessions, await sessions.otherToken(), method, path, body);
+
 /** As your SampConnect Network identity (Social mode, docs/messaging.md). */
 export const networkCall = async <T>(
   sessions: SessionManager,

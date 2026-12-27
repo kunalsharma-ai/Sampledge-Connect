@@ -91,6 +91,8 @@ like archive and favourites.
 
 ## One chat per person
 
+One row per person still holds when the two of you have a chat in several Samp apps: [app-chats.md](app-chats.md).
+
 A colleague can reach you two ways: from your organization (a work chat) and from their linked
 SampConnect Network identity (a Network chat, for example a reply to their status). They are the
 same person, so they get one chat, never one Internal and one External.

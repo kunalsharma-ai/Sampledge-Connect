@@ -1,6 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { PERSONAL_SPACE_LABEL, PERSONAL_SPACE_SUBTITLE } from '@sampledge/contracts';
+import {
+  PERSONAL_SPACE_LABEL,
+  PERSONAL_SPACE_SUBTITLE,
+  type PartnerProduct,
+} from '@sampledge/contracts';
+import { sideName } from '../lib/appChats';
+import { SideTile } from './ChatDock';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useRef } from 'react';
@@ -41,7 +47,10 @@ export function ConversationRow({
   onOpen,
   flame,
   whoIs = null,
+  app = null,
 }: {
+  /** The Samp app its newest chat belongs to (docs/app-chats.md). */
+  app?: PartnerProduct | null;
   c: LocalConversation;
   /**
    * Another chat has the same name (two different people): who this one is, e.g. "@om_p ·
@@ -99,7 +108,7 @@ export function ConversationRow({
       accessibilityHint={
         onLongPress ? 'Double tap and hold for read, archive, favourite and select' : undefined
       }
-      accessibilityLabel={`${title}${c.myFavourite ? ', favourite' : ''}${c.myArchived ? ', archived' : ''}${c.unread ? `, ${c.unread} unread` : c.myView?.myMarkedUnreadAt ? ', marked unread' : ''}${c.pending ? `, ${c.pending} queued` : ''}`}
+      accessibilityLabel={`${title}${app ? `, ${sideName(app)}` : ''}${c.myFavourite ? ', favourite' : ''}${c.myArchived ? ', archived' : ''}${c.unread ? `, ${c.unread} unread` : c.myView?.myMarkedUnreadAt ? ', marked unread' : ''}${c.pending ? `, ${c.pending} queued` : ''}`}
     >
       {selecting ? (
         <Ionicons
@@ -122,6 +131,15 @@ export function ConversationRow({
           testID="row-avatar"
         >
           <PersonAvatar userId={c.memberIds.find((m) => m !== selfId) ?? selfId} name={title} />
+          {app ? (
+            <View
+              pointerEvents="none"
+              testID={`row-app-${app}`}
+              style={[styles.app, { borderColor: theme.colors.background }]}
+            >
+              <SideTile side={app} size={18} />
+            </View>
+          ) : null}
         </Pressable>
       ) : (
         <GroupIconView icon={c.group?.icon} name={title} kind={c.kind} />
@@ -196,6 +214,11 @@ export function ConversationRow({
             numberOfLines={1}
             style={[{ flex: 1 }, isUnread && { fontWeight: '600' }]}
           >
+            {app ? (
+              <Text variant="label" style={{ fontWeight: '700' }}>
+                {sideName(app)} ·{' '}
+              </Text>
+            ) : null}
             {c.pending ? `${c.pending} queued · ` : ''}
             {c.lastPreview || c.topic || (personal ? PERSONAL_SPACE_SUBTITLE : 'No messages yet')}
           </Text>
@@ -312,6 +335,7 @@ export function OriginPill({ origin }: { origin: 'internal' | 'external' | 'grou
 }
 
 const styles = StyleSheet.create({
+  app: { position: 'absolute', left: -6, bottom: -4, borderRadius: 8, borderWidth: 2 },
   origin: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999 },
   row: {
     flexDirection: 'row',

@@ -1,3 +1,4 @@
+import { chatWith } from '../lib/appChats';
 import { Ionicons } from '@expo/vector-icons';
 import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { AvatarNameBadge } from '../components/AvatarStatus';
@@ -83,12 +84,8 @@ export default function TeamStatus() {
   const canCall = !offline && calls.config?.enabled !== false;
 
   const dmWith = async (userId: string) => {
-    const dm = conversations.find(
-      (x) => x.kind === 'dm' && x.memberIds.includes(userId) && x.memberIds.length === 2,
-    );
-    return (
-      dm?.conversationId ?? (await engine.createConversation({ kind: 'dm', memberIds: [userId] }))
-    );
+    const dm = chatWith(conversations, userId);
+    return dm ?? (await engine.createConversation({ kind: 'dm', memberIds: [userId] }));
   };
   const message = async (userId: string) => {
     const id = await dmWith(userId);

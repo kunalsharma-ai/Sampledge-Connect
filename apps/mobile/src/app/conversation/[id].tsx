@@ -78,6 +78,11 @@ import { pickChatImage } from '../../lib/chatImage';
 import { useSharedChatImage } from '../../lib/sharedChatImage';
 import { customImagesAllowed, isSharedChatThemeChoice } from '@sampledge/contracts';
 import { Button } from '../../components/Button';
+import { useT } from '@sampledge/i18n/react';
+import type { ChatSide } from '@sampledge/contracts';
+import { SideBackdrop } from '../../components/ChatDock';
+import { sideColors, sideName, sideTabs } from '../../lib/appChats';
+import { useOtherAccount } from '../../state/useOtherAccount';
 import { canPostIn, isUnjoinedChannel } from '../../lib/access';
 import { formatSendAt } from '../../lib/schedule';
 import { useMessageTranslations, useTranslationPrefs } from '../../state/useTranslation';
@@ -107,7 +112,13 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useCallChoices } from '../../lib/features';
 
+/** Moving to another side of the chat (docs/app-chats.md) stays on this screen with a fresh chat in it. */
 export default function ConversationScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <Conversation key={id} />;
+}
+
+function Conversation() {
   const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
   const { theme } = useTheme();
   const editRules = useMessageEditing();
@@ -116,6 +127,31 @@ export default function ConversationScreen() {
   const { store, engine, selfId } = useWorkspace();
   const [conv, setConv] = useState<LocalConversation | undefined>();
   const chat = useChatTheme(id, conv?.sharedTheme);
+  // Which app this chat is in: its colours, unless you picked a theme for this one chat (docs/app-chats.md).
+  const { space: appSpace, sessions: appSessions } = useApp();
+  const { other: otherAccount, colleagues } = useOtherAccount(appSessions, appSpace);
+  const side = useMemo<ChatSide | null>(() => {
+    if (conv?.kind !== 'dm') return null;
+    if (appSpace === 'work')
+      return conv.group?.app ?? (conv.group?.sharedApps?.length ? 'sc' : null);
+    const peerId = colleagues.get(conv.memberIds.find((m) => m !== selfId) ?? '');
+    const tabs =
+      peerId && otherAccount?.space === 'work'
+        ? sideTabs(
+            otherAccount.conversations.map((v) => ({
+              ...v,
+              lastMessageAt: v.lastMessageAt ?? null,
+              unread: 0,
+            })),
+            peerId,
+          )
+        : [];
+    return tabs.length ? 'social' : null;
+  }, [conv, appSpace, colleagues, otherAccount, selfId]);
+  const sideBubble =
+    side && !chat.state?.perChat?.[id] && !isSharedChatThemeChoice(chat.look?.id)
+      ? sideColors(side)[0]
+      : null;
   const signedUrl = useCallback((a: string) => engine.attachmentUrl(a), [engine]);
   // The chat's shared picture (everyone in it sees it) wins over pictures kept on this phone.
   const sharedImage = useSharedChatImage(conv, signedUrl);
@@ -321,6 +357,12 @@ export default function ConversationScreen() {
   }, []);
 
   const title = conv ? conversationTitle(conv, nameOf, selfId) : '';
+  const t = useT();
+  // An app chat stays to read once one of you left that app.
+  const leftApp =
+    conv?.group?.app && conv.group.sharedApps && !conv.group.sharedApps.includes(conv.group.app)
+      ? conv.group.app
+      : null;
   const personal = conv?.kind === 'personal';
   // Room for the name in the header: the width minus the back arrow and the icons shown.
   const { width: screenWidth } = useWindowDimensions();
@@ -633,6 +675,7 @@ export default function ConversationScreen() {
   return (
     <ChatThemeScope
       look={chat.look}
+      own={sideBubble}
       halo={
         chatImage
           ? (chat.look?.base ?? theme.colors.background)
@@ -994,6 +1037,7 @@ export default function ConversationScreen() {
           ) : null}
           <View style={{ flex: 1 }}>
             <ChatBackdrop look={chat.look} image={chatImage} />
+            {side ? <SideBackdrop side={side} /> : null}
             <FlatList
               ref={list}
               inverted
@@ -1164,6 +1208,15 @@ export default function ConversationScreen() {
                 You’re a guest in this project: you can read but not post.
               </Text>
             </View>
+          ) : leftApp ? (
+            <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>
+              <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+                {t(
+                  '{name} and you are no longer both in {app}. You can read this chat, and write in SampConnect.',
+                  { name: title.split(' ')[0] ?? title, app: sideName(leftApp) },
+                )}
+              </Text>
+            </View>
           ) : conv && !canPostIn(conv, tenantRole) ? (
             <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>
               <View style={{ flexDirection: 'row', gap: space.sm, justifyContent: 'center' }}>
@@ -1198,12 +1251,15 @@ export default function ConversationScreen() {
               <Composer
                 thread={threadRoot ? { rootId: threadRoot, alsoInChat: threadAlso } : undefined}
                 conversationId={id}
+                side={side}
                 placeholder={
                   threadRoot
                     ? 'Reply in thread'
                     : personal
                       ? 'Write a note, or add a file'
-                      : `Message ${title}`
+                      : side
+                        ? t('Message in {app}', { app: sideName(side) })
+                        : `Message ${title}`
                 }
                 // @mentions only where there is a group to mention in (not one-to-one chats).
                 members={conv?.kind === 'dm' || personal ? [] : members}

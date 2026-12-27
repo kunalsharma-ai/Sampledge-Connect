@@ -282,7 +282,7 @@ export class ConversationsService {
       ...(c.gameId ? { gameId: c.gameId } : {}),
       ...(c.gameRoomId ? { gameRoomId: c.gameRoomId, gameTeam: c.gameTeam ?? null } : {}),
       ...(c.app ? { app: c.app } : {}),
-      ...(sharedApps.length ? { sharedApps } : {}),
+      ...(sharedApps.length || c.app ? { sharedApps } : {}),
       ...(c.socialOf ? { socialOf: { conversationId: c.socialOf.conversationId } } : {}),
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),

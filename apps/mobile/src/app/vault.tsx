@@ -46,7 +46,7 @@ import { openInAccount } from '../lib/accountSwitch';
 import { tapFile } from '../lib/fileDownloads';
 import { FILE_FILTERS } from '../lib/files';
 import { useApp, useWorkspace } from '../state/AppProvider';
-import { conversationTitle, useConversations, usePeople } from '../state/hooks';
+import { chatLabel, useConversations, usePeople } from '../state/hooks';
 import { useOtherAccount } from '../state/useOtherAccount';
 import { useVault } from '../state/useVault';
 import { alpha, fonts, radius, space } from '../theme/themes';
@@ -1236,7 +1236,7 @@ function PickChat({ file, onPick }: { file: VaultFile; onPick: (id: string) => P
   const [busy, setBusy] = useState(false);
   const rows = conversations
     .filter((x) => !x.archivedAt && x.myRole !== null)
-    .map((x) => ({ id: x.conversationId, title: conversationTitle(x, nameOf, selfId) }))
+    .map((x) => ({ id: x.conversationId, title: chatLabel(x, nameOf, selfId) }))
     .filter((x) => x.title.toLowerCase().includes(q.trim().toLowerCase()))
     .slice(0, 60);
   if (picked)

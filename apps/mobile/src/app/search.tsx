@@ -33,7 +33,7 @@ import { buildSearch, dropOperator, highlightParts, type SearchPlace } from '../
 import { dayLabel, timeRange } from '../lib/time';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import {
-  conversationTitle,
+  chatLabel,
   useConversations,
   useDirectory,
   usePeople,
@@ -134,7 +134,7 @@ function Search() {
     [directory, selfId, session],
   );
   const placeTitle = (p: SearchPlace) =>
-    conversationTitle(
+    chatLabel(
       conversations.find((x) => x.conversationId === p.conversationId) ??
         ({ ...p, name: p.name } as never),
       nameOf,
@@ -158,7 +158,7 @@ function Search() {
       searchSuggestions(raw, {
         recent,
         people: people.map((p) => p.displayName),
-        places: conversations.map((x) => conversationTitle(x, nameOf, selfId)),
+        places: conversations.map((x) => chatLabel(x, nameOf, selfId)),
       }),
     [raw, recent, people, conversations, nameOf, selfId],
   );
@@ -253,7 +253,7 @@ function Search() {
     );
   const where = (conversationId: string) => {
     const conv = conversations.find((x) => x.conversationId === conversationId);
-    return conv ? conversationTitle(conv, nameOf, selfId) : 'a conversation';
+    return conv ? chatLabel(conv, nameOf, selfId) : 'a conversation';
   };
 
   const row = (key: string, onPress: () => void, label: string, children: React.ReactNode) => (

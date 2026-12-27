@@ -1,3 +1,4 @@
+import { chatWith } from '../../lib/appChats';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusAvatarCard } from '../../components/AvatarStatus';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -56,11 +57,8 @@ export default function Person() {
   })();
 
   const message = async () => {
-    const dm = conversations.find(
-      (x) => x.kind === 'dm' && x.memberIds.includes(u.userId) && x.memberIds.length === 2,
-    );
-    if (dm)
-      return router.push({ pathname: '/conversation/[id]', params: { id: dm.conversationId } });
+    const dm = chatWith(conversations, u.userId);
+    if (dm) return router.push({ pathname: '/conversation/[id]', params: { id: dm } });
     setBusy(true);
     setError(null);
     try {
@@ -77,12 +75,8 @@ export default function Person() {
   const call = async (media: 'audio' | 'video') => {
     setError(null);
     try {
-      const dm = conversations.find(
-        (x) => x.kind === 'dm' && x.memberIds.includes(u.userId) && x.memberIds.length === 2,
-      );
-      const cid =
-        dm?.conversationId ??
-        (await engine.createConversation({ kind: 'dm', memberIds: [u.userId] }));
+      const dm = chatWith(conversations, u.userId);
+      const cid = dm ?? (await engine.createConversation({ kind: 'dm', memberIds: [u.userId] }));
       const cur = await engine.calls.start(cid, media);
       if (cur) router.push({ pathname: '/call/[id]', params: { id: cur.call.callId } });
     } catch (e) {
