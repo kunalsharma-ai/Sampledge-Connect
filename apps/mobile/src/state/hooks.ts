@@ -1,4 +1,4 @@
-import { PARTNER_PRODUCT_NAMES } from '@sampledge/contracts';
+import { partnerAppName } from '@sampledge/contracts';
 import { usePresenceFrom } from './presence';
 import {
   DEFAULT_PRESENCE_SETTINGS,
@@ -117,7 +117,7 @@ export function chatLabel(
   selfId: string,
 ): string {
   const title = conversationTitle(c, nameOf, selfId);
-  if (c.group?.app) return `${title} · ${PARTNER_PRODUCT_NAMES[c.group.app]}`;
+  if (c.group?.app) return `${title} · ${partnerAppName(c.group.app)}`;
   return c.kind === 'dm' && c.group?.sharedApps?.length ? `${title} · SampConnect` : title;
 }
 

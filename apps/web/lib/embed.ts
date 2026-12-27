@@ -1,13 +1,10 @@
 'use client';
 import * as React from 'react';
-import {
-  PARTNER_PRODUCT_NAMES,
-  type PartnerCircle,
-  type PartnerProduct,
-} from '@sampledge/contracts';
+import { partnerAppName, type PartnerCircle, type PartnerProduct } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { isNetworkSession, useAuth } from './auth';
 import { setCompanyApps } from './company-apps';
+import { loadPartnerApps, onPartnerAppsChanged } from './partner-apps';
 import { pinnedSection } from './section-url';
 
 /**
@@ -89,10 +86,16 @@ export function useEmbedCircle(): readonly string[] | null {
         // Keep the last circle; with none yet, nothing notifies (never more than allowed).
       }
     };
-    void load();
-    const id = setInterval(() => void load(), 5 * 60_000);
+    const both = () => {
+      void load();
+      void loadPartnerApps(getAccessToken);
+    };
+    both();
+    const id = setInterval(both, 5 * 60_000);
+    const off = onPartnerAppsChanged(both);
     return () => {
       stop = true;
+      off();
       clearInterval(id);
       setCompanyApps({}, null);
     };
@@ -146,7 +149,7 @@ export function embedNotify(n: {
   if (!origin || pinnedSection()) return;
   targets.set(n.id, n.target);
   if (targets.size > 100) targets.delete(targets.keys().next().value!);
-  const title = n.app ? `${n.title} · ${PARTNER_PRODUCT_NAMES[n.app]}` : n.title;
+  const title = n.app ? `${n.title} · ${partnerAppName(n.app)}` : n.title;
   window.parent.postMessage(
     { type: 'sampconnect:notify', id: n.id, title, body: n.body, kind: n.kind },
     origin,

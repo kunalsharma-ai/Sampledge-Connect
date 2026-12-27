@@ -523,6 +523,8 @@ export class ConnectEngine {
     celebration: { scope: string | null; userId: string | null };
     /** My Calendar or the occasion theme rules changed; the cached copies are fresh already. */
     calendy: null;
+    /** The Samp apps' names, logos or colours changed (docs/app-chats.md). */
+    sampApps: undefined;
     /** Shared events changed (docs/global-calendar.md): open screens read them again. */
     calendyWorld: null;
     /** Knowledge Hub items or rules changed (here, on another device, or after a reconnect). */
@@ -765,6 +767,7 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('compliance', { area: null }),
         ),
         this.realtime.events.on('support', (e) => this.refreshSupport(e.queryId)),
+        this.realtime.events.on('sampApps', () => this.events.emit('sampApps', undefined)),
         this.realtime.events.on('voice', () => this.refreshSupport()),
         this.realtime.events.on('callRecord', (e) => this.events.emit('callRecord', e)),
         this.realtime.events.on(

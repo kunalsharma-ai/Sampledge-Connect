@@ -23,6 +23,7 @@ import { ActionRefusedBanner } from '../components/ActionRefusedBanner';
 import { PlanBlockAlert } from '../components/PlanBits';
 import { MeetingReminderBanner } from '../components/MeetingReminderBanner';
 import { OnlineAlertBanner } from '../components/team/OnlineAlertBanner';
+import { SideBurst } from '../components/SideBurst';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
 import { PendingAccountOpen } from '../lib/accountSwitch';
@@ -417,6 +418,7 @@ function RootStack() {
             <SeasonsSync />
             <SeasonLayer />
             <SystemNoticesSync />
+            <SideBurst />
             <NotificationBanner />
             <OnlineAlertBanner />
             <MeetingReminderBanner />

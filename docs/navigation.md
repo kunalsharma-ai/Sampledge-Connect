@@ -184,6 +184,7 @@ Rules (`sideSwitchSound()` in contracts `notification-prefs.ts`, shared by web a
   and in quiet periods. With both accounts loaded, a mute in either one silences it.
 - Never during a call, where the microphone would pick it up. The phone follows its silent switch.
 - A quick second tap replaces the first sound instead of playing over it.
+- The app switch inside a chat follows the same rules, with a sound for each app (app-chats.md → Switch sounds).
 
 ## Web
 

@@ -167,6 +167,8 @@ type RealtimeEvents = {
   inbox: InboxChangedEvent;
   /** A Your Voice submission you sent or handle changed. */
   support: SupportChangedEvent;
+  /** The Samp apps' names, logos or colours changed (docs/app-chats.md). */
+  sampApps: undefined;
   /** Your Voice: an idea or its settings changed. */
   voice: VoiceChangedEvent;
   /** Games hub (docs/games-hub.md): a room you're in, sketch strokes, your games or the rules. */
@@ -359,6 +361,7 @@ export class RealtimeClient {
     socket.on('compliance:changed', (e) => this.events.emit('compliance', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));
+    socket.on('samp-apps:changed', () => this.events.emit('sampApps', undefined));
     socket.on('voice:changed', (e) => this.events.emit('voice', e));
     socket.on('session:expired', () => {
       this.stopRetry();

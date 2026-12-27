@@ -16,7 +16,6 @@ import {
   foldSamePerson,
   laterOf,
   type PersonChatRef,
-  PARTNER_PRODUCTS,
   pickSideChat,
   type PartnerProduct,
   chatSections,
@@ -67,6 +66,7 @@ import {
   originOf,
   useOtherAccount,
 } from '../../state/useOtherAccount';
+import { usePartnerApps } from '../../state/usePartnerApps';
 import { chatWith, lastSideOf, sideColors, sideName } from '../../lib/appChats';
 import { SideTile } from '../../components/ChatDock';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -325,19 +325,22 @@ export default function Messages() {
   }, [rows]);
   // The chats of one Samp app (docs/app-chats.md).
   const [appOn, setAppOn] = useState<PartnerProduct | null>(null);
+  const samps = usePartnerApps();
   const appCounts = useMemo(
     () =>
       filter !== 'all'
         ? []
-        : PARTNER_PRODUCTS.map((app) => ({
-            app,
-            n: rows.filter(
-              (r) =>
-                !r.c.myArchived &&
-                chatsOf(r).some((x) => x.c.group?.app === app && !!sideChat(x).lastMessageAt),
-            ).length,
-          })).filter((x) => x.n > 0),
-    [rows, filter],
+        : samps
+            .map(({ key: app }) => ({
+              app,
+              n: rows.filter(
+                (r) =>
+                  !r.c.myArchived &&
+                  chatsOf(r).some((x) => x.c.group?.app === app && !!sideChat(x).lastMessageAt),
+              ).length,
+            }))
+            .filter((x) => x.n > 0),
+    [rows, filter, samps],
   );
   const appFilter = appCounts.some((x) => x.app === appOn) ? appOn : null;
   const browsable = conversations.filter(isUnjoinedChannel).length;

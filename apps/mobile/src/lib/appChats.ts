@@ -1,8 +1,9 @@
 import {
-  CHAT_SIDE_COLORS,
-  PARTNER_PRODUCT_NAMES,
   appChatSide,
   appChatSides,
+  chatSideColors,
+  chatSideName,
+  isAppChatSide,
   pickSideChat,
   type AppChatSide,
   type ChatSide,
@@ -40,9 +41,8 @@ export const appChatOf = (c: Kept): AppChat => ({
   sharedApps: c.group?.sharedApps,
 });
 
-export const sideName = (side: ChatSide): string =>
-  side === 'sc' ? 'SampConnect' : side === 'social' ? 'Social' : PARTNER_PRODUCT_NAMES[side];
-export const sideColors = (side: ChatSide) => CHAT_SIDE_COLORS[side];
+export const sideName = chatSideName;
+export const sideColors = chatSideColors;
 
 const between = (chats: readonly AppChat[], peer: string) =>
   chats.filter(
@@ -89,7 +89,7 @@ function read(): Record<string, string> {
 /** The side each person's chat was last left on, on this phone. */
 export function lastSideOf(peer: string): AppChatSide | null {
   const v = read()[peer];
-  return v && v !== 'social' && Object.hasOwn(CHAT_SIDE_COLORS, v) ? (v as AppChatSide) : null;
+  return isAppChatSide(v) ? v : null;
 }
 export function rememberSide(peer: string, side: AppChatSide) {
   const { [peer]: _old, ...rest } = read();

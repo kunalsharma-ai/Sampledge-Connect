@@ -15,7 +15,7 @@ import {
   messageSendTarget,
   orgRoleOf,
   parsePlanExpiryRules,
-  PARTNER_PRODUCT_NAMES,
+  partnerAppName,
   planExpiryOf,
   tenantCan,
   type MyPlanExpiry,
@@ -626,7 +626,7 @@ export class PlanExpiryService {
     const { endsAt } = parse(PlanExpiryRenewSchema, body);
     if (Date.parse(endsAt) <= Date.now())
       throw new AppError('VALIDATION_FAILED', 'Pick an end date in the future.');
-    const partner = PARTNER_PRODUCT_NAMES[await this.renewIn(tenantId, t.partnerPlan?.product)];
+    const partner = partnerAppName(await this.renewIn(tenantId, t.partnerPlan?.product));
     if (t.partnerPlan)
       throw new AppError(
         'CONFLICT',
@@ -687,7 +687,8 @@ export class PlanExpiryService {
   /** Where the plan that rules now is renewed. */
   private async renewIn(tenantId: string, product?: PartnerProduct) {
     const p = product ?? (await partnerLinks(this.db.raw, tenantId))[0]?.product;
-    return p === 'sampbidx' || p === 'samptrek' ? p : 'sampforce';
+    // SampCrew's plans are SampForce's to renew.
+    return !p || p === 'sampcrew' ? 'sampforce' : p;
   }
 
   /** Of the plans of all the company's apps the longest rules: the chat locks only when every one has ended. */

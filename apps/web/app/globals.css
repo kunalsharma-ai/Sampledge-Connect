@@ -2229,6 +2229,114 @@ img[data-broken] {
     opacity: 0;
   }
 }
+/* The tapped tab: its outline opens and fades. */
+.sc-dock-ring {
+  border-radius: 14px;
+  box-shadow: 0 0 0 2px var(--sc-side);
+  animation: sc-dock-ring 0.6s ease-out both;
+}
+@keyframes sc-dock-ring {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.25, 1.5);
+  }
+}
+/* The app's logo lands in the middle of the chat with a ring and sparks, then lets the messages through. */
+.sc-side-burst {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 0;
+  height: 0;
+}
+.sc-side-burst__logo,
+.sc-side-burst__ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.sc-side-burst__logo {
+  animation: sc-side-logo 0.92s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.sc-side-burst__ring {
+  width: 150px;
+  height: 150px;
+  margin: -75px;
+  border-radius: 50%;
+  border: 4px solid var(--sc-side);
+  animation: sc-side-ring 0.7s 0.12s ease-out both;
+}
+.sc-side-burst i {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sc-side);
+  animation: sc-side-spark 0.72s 0.14s cubic-bezier(0.15, 0.7, 0.3, 1) both;
+}
+.sc-side-burst i:nth-of-type(3n) {
+  background: #fbbf24;
+}
+.sc-side-burst i:nth-of-type(3n + 1) {
+  background: var(--sc-side-2);
+}
+@keyframes sc-side-logo {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.2) rotate(-35deg);
+  }
+  38% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.14) rotate(6deg);
+  }
+  55%,
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.5);
+  }
+}
+@keyframes sc-side-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(0.35);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+@keyframes sc-side-spark {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-30px) scale(0.4);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(calc(-150px * var(--far))) scale(0.5);
+  }
+}
+html[data-motion='reduced'] :is(.sc-side-wave, .sc-dock-ring, .sc-side-burst) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-side-wave,
+  .sc-dock-ring,
+  .sc-side-burst {
+    display: none;
+  }
+}
 /* Switching: the messages you leave slide away, the other side's rise in one after the other. */
 .sc-side[data-switch='out'] [role='log'] {
   opacity: 0;
@@ -2249,6 +2357,10 @@ img[data-broken] {
 .sc-side[data-switch='in'] [role='log'] > :nth-last-child(3 of :has(.sc-bubble)) .sc-bubble {
   animation-delay: 0.06s;
 }
+/* A side opened for the first time: its welcome waits for the logo to land. */
+.sc-side[data-switch='in'] [data-testid='side-empty'] {
+  animation: sc-side-rise 0.3s 0.6s ease-out both;
+}
 @keyframes sc-side-rise {
   from {
     opacity: 0;
@@ -2256,7 +2368,7 @@ img[data-broken] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sc-side-wave,
+  .sc-side[data-switch] [data-testid='side-empty'],
   .sc-side[data-switch] [role='log'],
   .sc-side[data-switch] [role='log'] .sc-bubble {
     animation: none;

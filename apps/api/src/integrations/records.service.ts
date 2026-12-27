@@ -4,7 +4,7 @@ import argon2 from 'argon2';
 import { MongoServerError } from 'mongodb';
 import type { Redis } from 'ioredis';
 import {
-  MODULE_CATALOG,
+  moduleDef,
   isRestrictedRecord,
   type ConversationTarget,
   type IdentityRef,
@@ -110,8 +110,8 @@ export class RecordsService {
         user = await t.users.insertOne({
           email,
           passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS),
-          displayName: MODULE_CATALOG[m].name,
-          title: `${MODULE_CATALOG[m].category} · Sampledge module`,
+          displayName: moduleDef(m).name,
+          title: `${moduleDef(m).category} · Sampledge module`,
           status: 'active',
           createdAt: new Date(),
         });
@@ -324,7 +324,7 @@ export class RecordsService {
               typeof target === 'object'
                 ? target.topic
                 : (opts.topic ??
-                  `${MODULE_CATALOG[m].name} ${owner.type.replace(/_/g, ' ')} ${owner.id}`),
+                  `${moduleDef(m).name} ${owner.type.replace(/_/g, ' ')} ${owner.id}`),
             private: restricted || settings.channelVisibility === 'private',
             memberIds: opts.memberIds,
           });

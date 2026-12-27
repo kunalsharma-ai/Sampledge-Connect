@@ -2,12 +2,19 @@
 import * as React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { LockKeyhole, Sparkles } from 'lucide-react';
-import type { ChatSide, Conversation, PartnerProduct } from '@sampledge/contracts';
+import {
+  chatSideSound,
+  type ChatSide,
+  type Conversation,
+  type PartnerProduct,
+} from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
 import { cn, useToast } from '@sampledge/ui';
 import { useAccountEntry } from '@/lib/accounts';
 import { rememberSide, sideName, sideVars, type AppDock } from '@/lib/app-chats';
 import { useAccountView } from '@/lib/auth';
+import { usePartnerApps } from '@/lib/partner-apps';
+import { preloadUiSound } from '@/lib/notification-sounds';
 import { rememberMode, type ChatSides } from '@/lib/social-side';
 import { LogoMark } from '../brand';
 import { SampAppLogo } from '../samp-app-logo';
@@ -37,6 +44,7 @@ export function SideMark({ side, size = 24 }: { side: ChatSide; size?: number })
       hover={false}
       on="light"
       decorative
+      initial
     />
   );
 }
@@ -65,7 +73,7 @@ export function SideTile({
 
 /** Messages of the side you leave slide away for this long before the other side comes in. */
 const LEAVE_MS = 170;
-const WAVE_MS = 750;
+const WAVE_MS = 950;
 /** Last switch in this tab: the Social side opens in the other account, which plays the arrival. */
 let lastSwitch: { side: ChatSide; at: number } | null = null;
 
@@ -86,6 +94,8 @@ export function useDockSwitch(
   /** Your work account's API; the chat it returns is stored there. */
   startApp: (peer: string, app: PartnerProduct | null) => Promise<Conversation>,
   onOpen: (target: Record<string, unknown>) => void,
+  /** Plays the side's sound (the person's sound settings decide). */
+  playSound: (side: ChatSide) => void,
 ): DockSwitch {
   const t = useT();
   const { toast } = useToast();
@@ -126,6 +136,8 @@ export function useDockSwitch(
     setPicked(to);
     setLeaving(true);
     spread(to);
+    // Only this tap sounds: a side that opens by itself, or on another device, never does.
+    playSound(to);
     const left = new Promise((r) => setTimeout(r, reduced ? 0 : LEAVE_MS));
     const tab = dock.tabs.find((x) => x.id === to);
     const crossing = (to === 'social') !== (dock.current === 'social');
@@ -177,11 +189,23 @@ export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; na
   const ref = React.useRef<HTMLDivElement>(null);
   // Both accounts' chats stay mounted: each has its own thumb.
   const thumb = React.useId();
+  // With many apps the row scrolls: the chosen one stays in sight, also when it is opened from elsewhere.
+  React.useEffect(() => {
+    const row = ref.current?.parentElement;
+    const tab = ref.current?.querySelector<HTMLElement>(`[data-dock-tab="${sw.shown}"]`);
+    if (!row || !tab || row.scrollWidth <= row.clientWidth) return;
+    const by = tab.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    row.scrollBy({
+      left: by.left - box.left - (box.width - by.width) / 2,
+      behavior: reduced ? 'auto' : 'smooth',
+    });
+  }, [sw.shown, dock.personKey, dock.tabs.length, reduced]);
   const spring = reduced
     ? { duration: 0 }
     : ({ type: 'spring', stiffness: 420, damping: 30 } as const);
   return (
-    <div className="sc-dock-row relative z-10 flex shrink-0 justify-center overflow-x-auto border-b border-border px-3 pb-2.5 pt-2">
+    <div className="sc-dock-row relative z-10 flex shrink-0 overflow-x-auto border-b border-border px-3 pb-2.5 pt-2">
       <div
         ref={ref}
         role="radiogroup"
@@ -189,7 +213,7 @@ export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; na
         aria-busy={sw.busy}
         data-testid="chat-dock"
         data-side={dock.current}
-        className="relative flex h-12 shrink-0 items-center rounded-[18px] border border-border bg-surface p-1 shadow-md"
+        className="relative mx-auto flex h-12 shrink-0 items-center rounded-[18px] border border-border bg-surface p-1 shadow-md"
         onKeyDown={(e) => {
           const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
           if (!step) return;
@@ -227,6 +251,7 @@ export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; na
                 tabIndex={sw.shown === tab.id ? 0 : -1}
                 data-dock-tab={tab.id}
                 data-testid={`chat-dock-${tab.id}`}
+                onPointerEnter={() => preloadUiSound(chatSideSound(tab.id))}
                 onClick={() => sw.go(tab.id)}
                 className="group/tab relative flex h-10 items-center rounded-[14px] px-[5px] outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
@@ -239,6 +264,14 @@ export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; na
                     transition={spring}
                   />
                 ) : null}
+                {sw.wave?.side === tab.id ? (
+                  <span
+                    key={sw.wave.n}
+                    aria-hidden
+                    className="sc-dock-ring absolute inset-0"
+                    style={sideVars(tab.id)}
+                  />
+                ) : null}
                 <motion.span
                   className={cn(
                     'relative transition-transform duration-200 motion-reduce:transition-none',
@@ -246,7 +279,11 @@ export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; na
                   )}
                   animate={
                     on && !reduced
-                      ? { y: [0, -7, 0], rotate: [0, -14, 0], scale: [1, 1.2, 1] }
+                      ? {
+                          y: [0, -8, 1, 0],
+                          rotate: [0, -16, 9, 0],
+                          scale: [0.8, 1.28, 0.94, 1],
+                        }
                       : { y: 0, rotate: 0, scale: 1 }
                   }
                   transition={{ duration: on && !reduced ? 0.55 : 0 }}
@@ -294,6 +331,37 @@ export function SideBackdrop({ side, wave }: { side: ChatSide; wave: DockSwitch[
         )}
       </span>
       {wave ? <span key={wave.n} className="sc-side-wave" style={sideVars(wave.side)} /> : null}
+    </div>
+  );
+}
+
+const SPARKS = Array.from({ length: 12 }, (_, i) => i);
+/**
+ * Over the messages for a moment after a tap on the switch: the app's logo lands in the middle, a ring opens around it
+ * and sparks in the app's colours fly out. Never shown with reduced motion (`wave` stays null then).
+ */
+export function SideBurst({ wave }: { wave: DockSwitch['wave'] }) {
+  if (!wave) return null;
+  return (
+    <div
+      key={wave.n}
+      aria-hidden
+      data-testid="side-burst"
+      className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+      style={sideVars(wave.side)}
+    >
+      <span className="sc-side-burst">
+        <span className="sc-side-burst__ring" />
+        {SPARKS.map((i) => (
+          <i
+            key={i}
+            style={{ '--a': `${i * 30}deg`, '--far': i % 2 ? 1 : 0.72 } as React.CSSProperties}
+          />
+        ))}
+        <span className="sc-side-burst__logo">
+          <SideTile side={wave.side} size={88} className="shadow-xl" />
+        </span>
+      </span>
     </div>
   );
 }
@@ -349,6 +417,7 @@ export function SideEmptyState({ side, name }: { side: ChatSide; name: string })
 
 /** "works in SampForce, SampBidx": the apps you share with this person, with their logos. */
 export function SharedAppMarks({ apps }: { apps: readonly PartnerProduct[] }) {
+  usePartnerApps();
   const names = apps.map(sideName).join(', ');
   if (!apps.length) return null;
   return (

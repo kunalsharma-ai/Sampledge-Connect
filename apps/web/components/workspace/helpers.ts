@@ -1,5 +1,5 @@
 import { toApiUrl } from '@/lib/config';
-import { guestSenderName, PARTNER_PRODUCT_NAMES } from '@sampledge/contracts';
+import { guestSenderName, partnerAppName } from '@sampledge/contracts';
 import type { Conversation } from '@sampledge/contracts';
 import type { DirectoryEntry } from '@/lib/engine';
 import { getActive, personal, t } from '@sampledge/i18n';
@@ -28,7 +28,7 @@ export function conversationTitle(
  */
 export function chatLabel(c: Conversation, me: string, dir: Map<string, DirectoryEntry>): string {
   const title = conversationTitle(c, me, dir);
-  if (c.app) return `${title} · ${PARTNER_PRODUCT_NAMES[c.app]}`;
+  if (c.app) return `${title} · ${partnerAppName(c.app)}`;
   return c.kind === 'dm' && c.sharedApps?.length ? `${title} · SampConnect` : title;
 }
 

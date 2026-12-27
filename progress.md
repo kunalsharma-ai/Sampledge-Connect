@@ -1,9 +1,10 @@
 # Progress: A separate chat for each Samp app (branch claude/project-thread-os4e4x)
 
 Done: switch with app logos in a chat (SampConnect, shared apps, Social), one chat per app, app filters and badges in the
-list, notifications and calls that name the app, only the app's own chats inside an app; web and phone. Migration 159.
+list, notifications and calls that name the app, only the app's own chats inside an app; web and phone. Migration 159. Apps with name, logo, colour and sound from the
+Console (new ones need no code; migration 160); animation and sound on every switch.
 Docs: app-chats.md.
-Tests: api/test/app-chats.test.ts, contracts app-chats.test.ts, mobile appChats.test.ts, web/e2e/chat-modes.spec.ts.
+Tests: api/test/samp-apps.test.ts, api/test/app-chats.test.ts, contracts app-chats.test.ts, mobile appChats.test.ts, web/e2e/chat-modes.spec.ts.
 Decisions: separate histories, not one mixed timeline; old chats go to the app both people use; no app picked and no chat
 yet means SampConnect-only; groups and channels stay outside apps.
 Pending: check on real phones and inside each live Samp app.

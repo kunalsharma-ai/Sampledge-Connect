@@ -1,5 +1,6 @@
-import { SAMP_APP_BRANDS, sampAppKey, type SampAppKey } from '@sampledge/contracts';
-import { useEffect } from 'react';
+import { SAMP_APP_BRANDS, partnerApp, sampAppKey, type SampAppKey } from '@sampledge/contracts';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useState } from 'react';
 import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
@@ -12,7 +13,9 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { usePartnerApps } from '../state/usePartnerApps';
 import { useTheme } from '../theme/ThemeProvider';
+import { Text } from './Text';
 
 /**
  * The official Sampledge app logos (Kunal's files, as crisp PNGs: phones can't run the CSS
@@ -66,6 +69,7 @@ export function SampAppLogo({
   float = true,
   delay = 0,
   decorative = false,
+  initial = false,
   style,
 }: {
   /** A key, name or provider id: `sampforce`, `SampBidX`, `sampledge.samptrek`... */
@@ -80,10 +84,19 @@ export function SampAppLogo({
   float?: boolean;
   delay?: number;
   decorative?: boolean;
+  /** An app with no logo shows its first letter on its colour (otherwise nothing). */
+  initial?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { theme, reducedMotion } = useTheme();
-  const key = sampAppKey(app);
+  const listed = usePartnerApps();
+  const official = sampAppKey(app);
+  const own = listed.find((a) => a.key === app) ?? listed.find((a) => a.key === official);
+  // An app added in the Console whose name only resembles an official one never borrows its logo.
+  const key = own && own.key !== official ? null : official;
+  const uploaded = variant === 'icon' ? (own?.logo ?? null) : null;
+  /** The uploaded logo that couldn't load (offline the first time). */
+  const [failed, setFailed] = useState<string | null>(null);
   const shown = useSharedValue(entrance && !reducedMotion ? 0 : 1);
   const bob = useSharedValue(0);
 
@@ -120,7 +133,49 @@ export function SampAppLogo({
   }));
   const glowStyle = useAnimatedStyle(() => ({ opacity: 0.05 + bob.value * 0.1 }));
 
-  if (!key) return null;
+  const label = decorative ? undefined : `${(own ?? partnerApp(app)).name} logo`;
+  if (uploaded && failed !== uploaded)
+    return (
+      <Image
+        source={{ uri: uploaded }}
+        style={{ width: size, height: size, borderRadius: size * 0.22 }}
+        resizeMode="contain"
+        fadeDuration={0}
+        onError={() => setFailed(uploaded)}
+        accessible={!decorative}
+        accessibilityLabel={label}
+      />
+    );
+  if (!key) {
+    if (!initial && !own) return null;
+    const it = own ?? partnerApp(app);
+    return (
+      <LinearGradient
+        colors={[...it.colors]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        accessible={!decorative}
+        accessibilityLabel={label}
+        style={[
+          {
+            width: size,
+            height: size,
+            borderRadius: size * 0.24,
+            alignItems: 'center',
+            justifyContent: 'center',
+          },
+          style,
+        ]}
+      >
+        <Text style={{ color: '#fff', fontSize: size * 0.56, lineHeight: size, fontWeight: '800' }}>
+          {it.name
+            .replace(/^samp(?=.)/i, '')
+            .charAt(0)
+            .toUpperCase()}
+        </Text>
+      </LinearGradient>
+    );
+  }
   const b = SAMP_APP_BRANDS[key];
   const files = FILES[key];
   const logo = variant === 'logo';

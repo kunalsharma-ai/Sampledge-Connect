@@ -82,6 +82,7 @@ import { useT } from '@sampledge/i18n/react';
 import type { ChatSide } from '@sampledge/contracts';
 import { SideBackdrop } from '../../components/ChatDock';
 import { sideColors, sideName, sideTabs } from '../../lib/appChats';
+import { usePartnerApps } from '../../state/usePartnerApps';
 import { useOtherAccount } from '../../state/useOtherAccount';
 import { canPostIn, isUnjoinedChannel } from '../../lib/access';
 import { formatSendAt } from '../../lib/schedule';
@@ -130,6 +131,7 @@ function Conversation() {
   // Which app this chat is in: its colours, unless you picked a theme for this one chat (docs/app-chats.md).
   const { space: appSpace, sessions: appSessions } = useApp();
   const { other: otherAccount, colleagues } = useOtherAccount(appSessions, appSpace);
+  usePartnerApps();
   const side = useMemo<ChatSide | null>(() => {
     if (conv?.kind !== 'dm') return null;
     if (appSpace === 'work')

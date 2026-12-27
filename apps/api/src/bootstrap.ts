@@ -42,6 +42,14 @@ export async function createApp(cfg: AppConfig): Promise<NestExpressApplication>
       !!req.headers.authorization &&
       /^application\/json\b/i.test(req.headers['content-type'] ?? ''),
   });
+  // A logo set in the SampConnect Console travels inside the request (docs/app-chats.md → Adding an app).
+  app.useBodyParser('json', {
+    limit: '512kb',
+    type: (req: IncomingMessage) =>
+      !!req.url?.startsWith(`${API_PREFIX}/v1/platform/samp-apps`) &&
+      !!req.headers.authorization &&
+      /^application\/json\b/i.test(req.headers['content-type'] ?? ''),
+  });
   app.useBodyParser('json', { limit: '256kb' });
   // LiveKit webhooks are verified against a hash of the exact bytes, so keep them raw.
   app.useBodyParser('raw', { type: 'application/webhook+json', limit: '64kb' });

@@ -15,6 +15,42 @@ only in that person's SampForce chat, and a personal chat stays in SampConnect.
 - **Only in SampConnect.** The SampConnect side never shows in any app. Social is stricter still: it is outside the
   organization (messaging.md → Work and Social mode).
 
+- **Switching** has a picture and a sound. The tab opens to its logo and name, the logo lands in the middle of the chat
+  with a ring and sparks in the app's colours, that colour spreads, and the app's own sound plays.
+
+## Adding an app
+
+Kunal, 2026-12-27: apps added later get their own separate chat, with their logo, without a new version of SampConnect.
+
+**SampConnect Console → Platform configuration → Partner links → Samp apps → Add an app** (Console Admins who manage
+integrations):
+
+1. Give its name, logo (PNG, JPEG, WebP or SVG), colour and sound. The preview shows and plays the switch.
+2. Further down the same page, **make its key** and enter its address. The app's team puts the key in the app and
+   connects as described in sampforce-partner.md, with `/v1/partner/...` and `/v1/integration/launch`.
+3. Link its companies: the app creates them, or link one that is already here. Two people linked by the app see it on
+   the switch, in the list's chips, in notifications and in calls.
+
+- The **short id** (`sampdesk`) is in chats, keys and links, so it never changes. The name, logo, colour and sound can
+  change at any time, for the four apps that come with SampConnect too ("Use the official logo" goes back).
+- Changes reach open web and phone apps at once, and the rest when they next connect. The last list is kept on the
+  device for offline use. An app without a logo shows its first letter on its colour.
+- The colour is darkened when white text would not be readable on it. Logos are turned into a square PNG in the
+  Console, and the server takes only real PNG, JPEG or WebP pictures up to 256 KB.
+- People only get the names of the apps their own company uses (`GET /v1/me/samp-apps`). Logos are public pictures.
+- An app can be removed until it gets its first key. After that people may have chats in it: turn its key off instead.
+- What an app from the Console does **not** get: SampForce's calendar and single sign-on, SampCrew's workplace view, and
+  a card in the workspace's own Integrations screen. Those are written for one app each.
+
+## Switch sounds
+
+Every side has its own short sound (all under a second, made for SampConnect by
+`node scripts/make-ringtones.mjs --encode --only=switch`): SampConnect a warm bubble, SampForce **Spark**, SampCrew
+**Together**, SampBidx **Deal**, SampTrek **Path**, Social the Connect sparkles. New apps start with **Glow**; Spring, Wave
+and Crystal are free to pick. The rules are those of the Work | Connect | Business switch (navigation.md → Switch sounds):
+only your own tap, only when the side changes, never during a call, and the same **Switch sounds** setting, volume, mute
+and quiet periods. With reduced motion the logo, ring and sparks do not play; the sound still does.
+
 ## Rules
 
 - A direct chat may carry `app`; there is one chat per pair and app (`dmKey` `a:b:<app>`), and one without an app.
@@ -49,9 +85,11 @@ SampTrek:
 
 ## Code
 
-- Contracts `app-chats.ts` (colours, `pickSideChat`, `hiddenInApp`). API `conversations/app-links.service.ts` (who uses which app) and
-  `hiddenHere` in the conversations service; sessions carry `viaApp`.
-- Web `lib/app-chats.ts`, `lib/workplace.ts` (`launchApp`), `components/workspace/chat-dock.tsx`. Phone `lib/appChats.ts`, `components/ChatDock.tsx`.
+- Contracts `partner-apps.ts` (the list of apps, colours, sounds) and `app-chats.ts` (`pickSideChat`, `hiddenInApp`). API
+  `partner/samp-apps.service.ts` (collection `samp_apps`; migration `160-samp-apps` opens the old fixed lists of app ids). API
+  `conversations/app-links.service.ts` (who uses which app) and `hiddenHere` in the conversations service; sessions carry `viaApp`.
+- Web `components/platform/samp-apps.tsx` (Console), `lib/partner-apps.ts`, `lib/app-chats.ts`, `lib/workplace.ts` (`launchApp`), `components/workspace/chat-dock.tsx`. Phone `state/usePartnerApps.ts`, `lib/appChats.ts`,
+  `components/ChatDock.tsx`, `components/SideBurst.tsx`.
 
-Tested in `apps/api/test/app-chats.test.ts`, `packages/contracts/src/app-chats.test.ts`,
+Tested in `apps/api/test/samp-apps.test.ts` (an app that did not exist before), `apps/api/test/app-chats.test.ts`, `packages/contracts/src/app-chats.test.ts`,
 `apps/mobile/src/lib/appChats.test.ts` and `apps/web/e2e/chat-modes.spec.ts` (Work and Social).

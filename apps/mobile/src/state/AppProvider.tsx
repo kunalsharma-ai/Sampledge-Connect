@@ -33,6 +33,7 @@ import { RealtimeClient } from '../sync/realtime';
 import { HttpTransport, NoServerTransport } from '../sync/transport';
 import { DEMO_SELF, seedDemo } from './demoSeed';
 import { ConnectEngine, type EngineState } from './engine';
+import { useLoadPartnerApps } from './usePartnerApps';
 
 interface Workspace {
   store: LocalStore;
@@ -198,6 +199,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       win?.removeEventListener('offline', down);
     };
   }, [workspace]);
+
+  useLoadPartnerApps(sessions, workspace?.engine ?? null);
 
   const signOut = useCallback(async () => {
     const ws = openDb.current;

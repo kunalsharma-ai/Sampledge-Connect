@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
-  MODULE_CATALOG,
+  moduleDef,
   RunRecordActionRequestSchema,
   type ModuleAction,
   type SampledgeModule,
@@ -76,7 +76,7 @@ export class ModuleActionsService {
         ...base,
         status: 'not_configured',
         statusCode: null,
-        error: `${MODULE_CATALOG[m].name} is not enabled`,
+        error: `${moduleDef(m).name} is not enabled`,
       });
     if (s.mode === 'test')
       return w.module_actions.insertOne({
@@ -168,10 +168,10 @@ export class ModuleActionsService {
     const rec = await w.linked_records.findOne({ _id: linkId });
     if (!rec || !rec.conversationId) throw notFound('Record');
     await this.conversations.authorize(ctx, rec.conversationId, 'message.send');
-    const def = MODULE_CATALOG[rec.module].actions.find(
+    const def = moduleDef(rec.module).actions.find(
       (a) => a.type === req.action && !a.automatic && a.recordTypes.includes(rec.recordType),
     );
-    if (!def) throw forbidden(`${MODULE_CATALOG[rec.module].name} has no such action here`);
+    if (!def) throw forbidden(`${moduleDef(rec.module).name} has no such action here`);
     let message: { messageId: string; text: string; senderId: string; createdAt: string } | null =
       null;
     if (req.messageId) {

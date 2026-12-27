@@ -13,18 +13,20 @@ import {
   Query,
   Put,
   Req,
+  Res,
   UseGuards,
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import type { Redis } from 'ioredis';
 import {
   CreateLaunchRequestSchema,
   LaunchExchangeRequestSchema,
-  PARTNER_PRODUCT_NAMES,
-  PARTNER_PRODUCTS,
+  isPartnerAppKey,
+  moduleDef,
+  partnerApps,
   type LaunchTicket,
   type PartnerMe,
   type PartnerProduct,
@@ -50,14 +52,16 @@ import {
 import { WorkStore } from '../integrations/collections.js';
 import { PartnerService, type PartnerPrincipal } from './partner.service.js';
 import { PlanExpiryService } from '../plan-expiry/plan-expiry.service.js';
+import { SampAppsService } from './samp-apps.service.js';
 import { PartnerSupportService } from './partner-support.service.js';
 
 type PartnerRequest = Request & { partnerPrincipal?: PartnerPrincipal };
 const ip = (req: Request) => req.ip ?? null;
 const LAUNCH_TTL_S = 60;
 /** "SampCrew", "SampForce"... for the device list; any other module by its id. */
+/** The name people know the app by; modules that are not chat apps (Talk2Tax…) have only a catalogue name. */
 const moduleName = (module: string) =>
-  (PARTNER_PRODUCT_NAMES as Record<string, string>)[module] ?? module;
+  partnerApps().find((a) => a.key === module)?.name ?? moduleDef(module).name;
 
 @Injectable()
 export class PartnerKeyGuard implements CanActivate {
@@ -256,6 +260,70 @@ export class PartnerConsoleController {
   }
 }
 
+/** SampConnect Console: the Samp apps, with their name, logo, colour and sound (docs/app-chats.md → Adding an app). */
+@Controller('v1/platform/samp-apps')
+@UseGuards(AuthGuard)
+export class SampAppsConsoleController {
+  constructor(private readonly apps: SampAppsService) {}
+
+  @Get()
+  list(@Ctx() ctx: TenantContext) {
+    return this.apps.list(ctx);
+  }
+
+  @Post()
+  create(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.apps.create(ctx, body, ip(req));
+  }
+
+  @Patch(':key')
+  update(
+    @Ctx() ctx: TenantContext,
+    @Param('key') key: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.apps.update(ctx, key, body, ip(req));
+  }
+
+  @Delete(':key')
+  remove(@Ctx() ctx: TenantContext, @Param('key') key: string, @Req() req: Request) {
+    return this.apps.remove(ctx, key, ip(req));
+  }
+}
+
+/** The apps this person's company can chat in, for the switch, the list and notifications. */
+@Controller('v1/me/samp-apps')
+@UseGuards(AuthGuard)
+export class SampAppsController {
+  constructor(private readonly apps: SampAppsService) {}
+  @Get()
+  list(@Ctx() ctx: TenantContext) {
+    return this.apps.forTenant(ctx.tenantId);
+  }
+}
+
+/** Public: an app's uploaded logo. With the current `v` it is kept for a year (a new logo has a new `v`). */
+@Controller('v1/public/samp-apps')
+export class SampAppLogoController {
+  constructor(private readonly apps: SampAppsService) {}
+  @Get(':key/logo')
+  async logo(@Param('key') key: string, @Query('v') v: string | undefined, @Res() res: Response) {
+    if (!isPartnerAppKey(key)) throw notFound('Logo');
+    const img = await this.apps.logo(key);
+    res
+      .set('Content-Type', img.type)
+      .set('X-Content-Type-Options', 'nosniff')
+      .set('Content-Security-Policy', "default-src 'none'; sandbox")
+      .set('Cross-Origin-Resource-Policy', 'cross-origin')
+      .set(
+        'Cache-Control',
+        v === img.version ? 'public, max-age=31536000, immutable' : 'public, no-cache',
+      )
+      .end(img.bytes);
+  }
+}
+
 /** Public: the addresses that may frame the web app (read by the web server, cached a minute). */
 @Controller('v1/public/embed-origins')
 export class EmbedOriginsController {
@@ -307,6 +375,7 @@ export class LaunchController {
     private readonly workplace: WorkplaceService,
     private readonly partners: PartnerService,
     private readonly conversations: ConversationsService,
+    private readonly sampApps: SampAppsService,
   ) {}
 
   @Post('v1/integration/launch')
@@ -358,7 +427,9 @@ export class LaunchController {
     }
     const viaApp =
       req.view === 'embed' || mode !== 'full'
-        ? PARTNER_PRODUCTS.find((x) => x === p.module)
+        ? (await this.sampApps.exists(p.module))
+          ? p.module
+          : undefined
         : undefined;
     // The app can't open a chat that belongs to another app (docs/app-chats.md).
     if (req.conversationId && viaApp) {

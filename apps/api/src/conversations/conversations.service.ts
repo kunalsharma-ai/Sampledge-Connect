@@ -16,7 +16,7 @@ import {
   MAX_CHAT_SECTIONS,
   MAX_PINNED_CHATS,
   UpdateConversationRequestSchema,
-  PARTNER_PRODUCT_NAMES,
+  partnerAppName,
   PERSONAL_SPACE_NAME,
   isValidChannelName,
   conversationCan,
@@ -141,7 +141,7 @@ export class ConversationsService {
   private async assertStillInApp(ctx: TenantContext, c: ConversationDoc, app: PartnerProduct) {
     const [a, b] = (c.dmKey ?? '').split(':');
     if (a && b && (await this.appLinks.sharedNow(ctx.tenantId, a, b)).includes(app)) return;
-    const name = PARTNER_PRODUCT_NAMES[app];
+    const name = partnerAppName(app);
     throw forbidden(
       `One of you no longer uses ${name}, so this ${name} chat is read-only. Use another app or SampConnect to write.`,
     );
@@ -542,7 +542,7 @@ export class ConversationsService {
     const shared = await this.appLinks.sharedNow(ctx.tenantId, ctx.userId, otherId);
     const refuse = (app: PartnerProduct) =>
       forbidden(
-        `This person isn't in ${PARTNER_PRODUCT_NAMES[app]} with you. Message them from SampConnect.`,
+        `This person isn't in ${partnerAppName(app)} with you. Message them from SampConnect.`,
       );
     if (via) {
       if (picked && picked !== via) throw refuse(picked);

@@ -113,6 +113,7 @@ import {
   DockPrivacyNote,
   SharedAppMarks,
   SideBackdrop,
+  SideBurst,
   SideEmptyState,
   SidePill,
   SideTile,
@@ -172,7 +173,10 @@ import {
   editBlockedReason,
   gameOf,
   loopOf,
+  chatSideSound,
+  type NotificationPrefs,
   sideSwitchSound,
+  switchSound,
   stripFormatting,
   temporaryOf,
   type NetworkColleague,
@@ -287,6 +291,7 @@ import {
 import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
 import { useUnreadDivider } from '@/lib/unread';
 import { CompanyAppBadges } from '@/components/company-app-badges';
+import { partnerAppsChanged } from '@/lib/partner-apps';
 import { embedCounts, embedded, useEmbedCircle, useEmbedUnread } from '@/lib/embed';
 import {
   COMMUNICATION_MODULES,
@@ -780,6 +785,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     },
     (target) =>
       target.space === here ? openConversation(String(target.conversationId)) : openTarget(target),
+    (to) => playSwitch((main, also) => switchSound(chatSideSound(to), main, also)),
   );
   const chatThemes = useChatTheme();
   const personName = active ? conversationTitle(active, me, directory) : '';
@@ -987,6 +993,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
   useAppBadge(unreadTotal);
   // …and on SampForce's SampConnect icon when shown inside SampForce: only chats with SampForce people (lib/embed.ts).
   const circleIds = useEmbedCircle();
+  // The Console added or restyled a Samp app (docs/app-chats.md → Adding an app).
+  useEngineChange(['sampApps'], () => {
+    if (!network) partnerAppsChanged();
+  });
   const embedUnread = React.useMemo(() => {
     if (!embedded()) return unreadTotal;
     if (!circleIds || !me) return 0;
@@ -1784,20 +1794,25 @@ function WorkspaceInner({ network }: { network: boolean }) {
   }, [module, view.visible]);
   const welcomePlaying = useWelcomePlaying();
   /** The switch's sound: Settings lives in the work account, so its choices count in both. */
-  const playSwitchSound = (to: typeof side) => {
+  function playSwitch(
+    pick: (
+      main: NotificationPrefs,
+      also: NotificationPrefs | null,
+    ) => ReturnType<typeof switchSound>,
+  ) {
     // Never into a call, where the microphone would pick it up.
     if (callLive || otherAccount?.inCall) return;
     const other = otherAccount?.notificationPrefs ?? null;
     const [main, also] = network && other ? [other, notifyPrefs] : [notifyPrefs, other];
-    const sound = sideSwitchSound(to, main, also);
+    const sound = pick(main, also);
     if (sound) playUiSound(sound.id, sound.volume);
-  };
+  }
   /** The toggle: Work opens on Messages, Social on Home. */
   const chooseSide = (to: typeof side, origin?: { x: number; y: number }) => {
     // Only the person's own tap animates (docs/navigation.md → "Switch animation").
     if (to !== getMenuSide()) {
       playSideTransition(to, origin);
-      playSwitchSound(to);
+      playSwitch((main, also) => sideSwitchSound(to, main, also));
     }
     setMenuSide(to);
     const home: ModuleId =
@@ -2960,7 +2975,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               {active ? (
                                 <>
                                   {dock ? (
-                                    <SideBackdrop side={dockSwitch.shown} wave={dockSwitch.wave} />
+                                    <>
+                                      <SideBackdrop
+                                        side={dockSwitch.shown}
+                                        wave={dockSwitch.wave}
+                                      />
+                                      <SideBurst wave={dockSwitch.wave} />
+                                    </>
                                   ) : null}
                                   <ChatDropOverlay
                                     dragging={chatDrop.dragging}

@@ -4,6 +4,9 @@ Every place SampConnect names one of the Sampledge apps (SampForce, SampCrew, Sa
 SampBidx, SampTrek, Talk2Tax) shows that app's **official logo**, animated. The artwork is
 Kunal's own files, unchanged. Use nothing else for these apps.
 
+Apps added later get their logo in the SampConnect Console, and a logo uploaded there wins over the official icon
+(app-chats.md → Adding an app). `PartnerAppMark` on the web and `initial` on `SampAppLogo` draw them.
+
 ## Files
 
 | Where                                  | Files                                                                                                                                                          |

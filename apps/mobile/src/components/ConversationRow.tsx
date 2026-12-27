@@ -6,6 +6,7 @@ import {
   type PartnerProduct,
 } from '@sampledge/contracts';
 import { sideName } from '../lib/appChats';
+import { usePartnerApps } from '../state/usePartnerApps';
 import { SideTile } from './ChatDock';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -75,6 +76,7 @@ export function ConversationRow({
   onSwipe?: (action: 'archive' | 'favourite' | 'read') => void;
 }) {
   const { theme } = useTheme();
+  usePartnerApps();
   const { preview } = useProfilePreview();
   const personal = c.kind === 'personal';
   const title = conversationTitle(c, nameOf, selfId);

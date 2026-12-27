@@ -198,6 +198,8 @@ export interface ServerToClientEvents {
    * Lists refetch on reconnect.
    */
   'support:changed': (e: SupportChangedEvent) => void;
+  /** The Samp apps' names, logos or colours changed, or your organization joined one (docs/app-chats.md). */
+  'samp-apps:changed': () => void;
   /** Your Voice: public ideas or the settings changed; refetch what is open. */
   'voice:changed': (e: import('./voice.js').VoiceChangedEvent) => void;
   /** Console Admins (Console Admin area): refetch that area. `me`: your own role changed. */

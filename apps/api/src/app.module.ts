@@ -381,11 +381,15 @@ import { IntegrationApiController } from './integrations/integration-api.control
 import {
   EmbedOriginsController,
   PartnerCircleController,
+  SampAppLogoController,
+  SampAppsConsoleController,
+  SampAppsController,
   LaunchController,
   PartnerApiController,
   PartnerConsoleController,
   PartnerKeyGuard,
 } from './partner/partner.controller.js';
+import { SampAppsService } from './partner/samp-apps.service.js';
 import { PartnerService } from './partner/partner.service.js';
 import { WorkplaceService } from './partner/workplace.service.js';
 import { PartnerSupportService } from './partner/partner-support.service.js';
@@ -601,6 +605,9 @@ export class AppModule {
         PartnerConsoleController,
         EmbedOriginsController,
         PartnerCircleController,
+        SampAppLogoController,
+        SampAppsConsoleController,
+        SampAppsController,
         LaunchController,
         IntegrationsController,
         WorkController,
@@ -831,6 +838,7 @@ export class AppModule {
         ModuleKeysService,
         ModuleKeyGuard,
         PartnerService,
+        SampAppsService,
         WorkplaceService,
         PartnerSupportService,
         PartnerKeyGuard,

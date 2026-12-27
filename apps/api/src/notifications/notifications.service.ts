@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { MongoBulkWriteError, MongoServerError } from 'mongodb';
 import {
-  PARTNER_PRODUCT_NAMES,
+  partnerAppName,
   hiddenInApp,
   stripFormatting,
   ArchiveNotificationsRequestSchema,
@@ -63,7 +63,7 @@ import { NetworkTenant } from '../network/network-tenant.js';
 
 /** "Manish Arora · SampForce": a chat that belongs to a Samp app says so (docs/app-chats.md). */
 const inApp = (name: string, c: Pick<ConversationDoc, 'app'>) =>
-  c.app ? `${name} · ${PARTNER_PRODUCT_NAMES[c.app]}` : name;
+  c.app ? `${name} · ${partnerAppName(c.app)}` : name;
 
 export const toNotification = (n: NotificationDoc): Notification => ({
   notificationId: n._id,

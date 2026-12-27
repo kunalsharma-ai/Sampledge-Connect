@@ -47,6 +47,16 @@ const SOURCES: Record<string, number> = {
   'switch-work': require('../../assets/sounds/switch-work.mp3'),
   'switch-connect': require('../../assets/sounds/switch-connect.mp3'),
   'switch-business': require('../../assets/sounds/switch-business.mp3'),
+  // Switching a chat to another app (docs/app-chats.md → Switch sounds).
+  'app-home': require('../../assets/sounds/app-home.mp3'),
+  'app-bolt': require('../../assets/sounds/app-bolt.mp3'),
+  'app-crew': require('../../assets/sounds/app-crew.mp3'),
+  'app-gavel': require('../../assets/sounds/app-gavel.mp3'),
+  'app-trail': require('../../assets/sounds/app-trail.mp3'),
+  'app-glow': require('../../assets/sounds/app-glow.mp3'),
+  'app-spring': require('../../assets/sounds/app-spring.mp3'),
+  'app-wave': require('../../assets/sounds/app-wave.mp3'),
+  'app-crystal': require('../../assets/sounds/app-crystal.mp3'),
   // Welcome animation, only when turned on (docs/occasion-themes.md → Welcome animation).
   welcome: require('../../assets/sounds/welcome.mp3'),
   ...ANNOUNCEMENT_SOURCES,

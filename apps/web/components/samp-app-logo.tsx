@@ -1,8 +1,16 @@
 'use client';
 import * as React from 'react';
-import { SAMP_APP_BRANDS, sampAppAssets, sampAppKey, type SampAppKey } from '@sampledge/contracts';
+import {
+  SAMP_APP_BRANDS,
+  partnerApp,
+  sampAppAssets,
+  sampAppKey,
+  type PartnerAppInfo,
+  type SampAppKey,
+} from '@sampledge/contracts';
 import { THEMES } from '@sampledge/design-tokens';
 import { cn } from '@sampledge/ui';
+import { usePartnerApps } from '../lib/partner-apps';
 import { LogoMark } from './brand';
 
 /**
@@ -47,6 +55,8 @@ export interface SampAppLogoProps {
   still?: boolean;
   /** Override light/dark: `dark` = the variant made for dark backgrounds. */
   on?: 'dark' | 'light';
+  /** An app with no logo shows its first letter on its colour (otherwise nothing). */
+  initial?: boolean;
   /** Hide from screen readers when the name is written right next to it. */
   decorative?: boolean;
   className?: string;
@@ -70,11 +80,34 @@ export function SampAppLogo({
   still = false,
   on,
   decorative = false,
+  initial = false,
   className,
 }: SampAppLogoProps) {
   const look = useDocLook();
-  const key = sampAppKey(app);
-  if (!key) return null;
+  const listed = usePartnerApps();
+  const official = sampAppKey(app);
+  const own = listed.find((a) => a.key === app) ?? listed.find((a) => a.key === official);
+  // An app added in the Console whose name only resembles an official one never borrows its logo.
+  const key = own && own.key !== official ? null : official;
+  if (variant === 'icon' && own?.logo)
+    return (
+      <UploadedLogo
+        key={own.logo}
+        app={own}
+        size={size}
+        decorative={decorative}
+        className={className}
+      />
+    );
+  if (!key)
+    return initial || own ? (
+      <InitialMark
+        app={own ?? partnerApp(app)}
+        size={size}
+        decorative={decorative}
+        className={className}
+      />
+    ) : null;
   const b = SAMP_APP_BRANDS[key];
   const files = sampAppAssets(key);
   const tone = on ?? (look.dark ? 'dark' : 'light');
@@ -118,6 +151,83 @@ export function SampAppLogo({
           draggable={false}
         />
       </picture>
+    </span>
+  );
+}
+
+interface MarkProps {
+  app: PartnerAppInfo;
+  size: number;
+  decorative: boolean;
+  className?: string;
+}
+
+/** An app of the list with whatever it has: its uploaded logo, the official one, or its first letter. */
+export function PartnerAppMark({ app, size }: { app: PartnerAppInfo; size: number }) {
+  if (app.logo) return <UploadedLogo key={app.logo} app={app} size={size} decorative />;
+  if (sampAppKey(app.key) === app.key)
+    return (
+      <picture className="block" style={{ width: size, height: size }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={sampAppAssets(app.key as SampAppKey).iconStill}
+          alt=""
+          width={size}
+          height={size}
+        />
+      </picture>
+    );
+  return <InitialMark app={app} size={size} decorative />;
+}
+
+/** A logo uploaded in the SampConnect Console (docs/app-chats.md → Adding an app). */
+function UploadedLogo({ app, size, decorative, className }: MarkProps) {
+  const [failed, setFailed] = React.useState(false);
+  if (failed)
+    return <InitialMark app={app} size={size} decorative={decorative} className={className} />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={app.logo!}
+      alt={decorative ? '' : `${app.name} logo`}
+      aria-hidden={decorative || undefined}
+      data-app={app.key}
+      width={size}
+      height={size}
+      className={cn('shrink-0 object-contain', className)}
+      style={{ width: size, height: size, borderRadius: size * 0.22 }}
+      decoding="async"
+      draggable={false}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+/** An app without a logo: its first letter on its colour. */
+function InitialMark({ app, size, decorative, className }: MarkProps) {
+  return (
+    <span
+      role={decorative ? undefined : 'img'}
+      aria-label={decorative ? undefined : app.name}
+      aria-hidden={decorative || undefined}
+      data-app={app.key}
+      className={cn(
+        'grid shrink-0 place-items-center font-display font-bold text-white',
+        className,
+      )}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.24,
+        fontSize: size * 0.58,
+        lineHeight: 1,
+        background: `linear-gradient(135deg, ${app.colors[0]}, ${app.colors[1]})`,
+      }}
+    >
+      {app.name
+        .replace(/^samp(?=.)/i, '')
+        .charAt(0)
+        .toUpperCase()}
     </span>
   );
 }

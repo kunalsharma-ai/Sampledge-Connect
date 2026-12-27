@@ -38,7 +38,6 @@ import {
 import { SectionIcon } from '../section/section-identity';
 import {
   INBOX_FILTER_LABEL,
-  PARTNER_PRODUCTS,
   appChatSide,
   pickSideChat,
   type PartnerProduct,
@@ -93,6 +92,7 @@ import { openLifecycle } from '@/lib/message-lifecycle';
 import { lastModeOf } from '@/lib/social-side';
 import { lastSideOf, sideName, sideVars } from '@/lib/app-chats';
 import { useViaApp } from '@/lib/company-apps';
+import { usePartnerApps } from '@/lib/partner-apps';
 import { SideTile } from './chat-dock';
 import { avatarOf, conversationTitle, nameOf, relativeShort } from './helpers';
 import { useFriendFlames, type FriendFlame } from '@/lib/streaks';
@@ -299,15 +299,18 @@ export function ConversationList({
     archived: countOf('archived'),
   };
   const chipOn = view === 'main' && filter === 'all' ? chip : 'all';
+  const samps = usePartnerApps();
   const appCounts =
     via || view !== 'main' || filter !== 'all'
       ? []
-      : PARTNER_PRODUCTS.map((app) => ({
-          app,
-          n: joined.filter(
-            (i) => !i.c.myArchivedAt && chatsOf(i).some((x) => x.c.app === app && inUse(x)),
-          ).length,
-        })).filter((x) => x.n > 0);
+      : samps
+          .map(({ key: app }) => ({
+            app,
+            n: joined.filter(
+              (i) => !i.c.myArchivedAt && chatsOf(i).some((x) => x.c.app === app && inUse(x)),
+            ).length,
+          }))
+          .filter((x) => x.n > 0);
   const appFilter = appCounts.some((x) => x.app === appOn) ? appOn : null;
   const list = (view === 'archived' ? archivedItems : items)
     .filter((i) => i.c.kind !== 'personal')

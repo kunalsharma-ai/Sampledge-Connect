@@ -210,6 +210,7 @@ export * from './world-events.js';
 export * from './world-clock.js';
 export * from './vault.js';
 export * from './voice.js';
+export * from './partner-apps.js';
 export * from './partner.js';
 export * from './plan-expiry.js';
 export * from './trinity.js';

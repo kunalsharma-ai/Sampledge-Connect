@@ -213,6 +213,15 @@ async function callWith<T>(
   return data as T;
 }
 
+/** Reads as your work account, whichever side is on screen. */
+export const workRead = async <T>(sessions: SessionManager, path: string) =>
+  callWith<T>(
+    sessions,
+    await (sessions.space === 'network' ? sessions.otherToken() : sessions.getAccessToken()),
+    'GET',
+    path,
+  );
+
 /** As your work account, from the Network side (docs/app-chats.md). */
 export const workCall = async <T>(
   sessions: SessionManager,

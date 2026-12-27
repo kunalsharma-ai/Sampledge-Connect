@@ -31,6 +31,6 @@ describe('launchApp', () => {
     expect((await frame('/app', '', kept)).ownName('auth')).toBe('auth');
     await frame('/launch', '#code=x&app=sampforce', kept);
     expect((await frame('/launch', '#code=x', kept)).ownName('auth')).toBe('auth');
-    expect((await frame('/launch', '#code=x&app=other', kept)).launchApp()).toBeNull();
+    expect((await frame('/launch', '#code=x&app=Not-an-app', kept)).launchApp()).toBeNull();
   });
 });

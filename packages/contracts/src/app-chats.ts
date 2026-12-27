@@ -1,4 +1,5 @@
 import type { PartnerProduct } from './partner.js';
+import { isPartnerAppKey, partnerApp, partnerApps } from './partner-apps.js';
 
 /**
  * A separate chat for each Samp app (docs/app-chats.md; Kunal, 2026-12-27). Two people of one company can have a
@@ -23,8 +24,8 @@ export function hiddenInApp(via: PartnerProduct, c: AppChatRef): boolean {
   return c.kind === 'dm' && !!c.sharedApps?.length;
 }
 
-/** `sc` = the SampConnect-only chat. */
-export type AppChatSide = PartnerProduct | 'sc';
+/** An app's key, or `sc` = the SampConnect-only chat. */
+export type AppChatSide = string;
 export const appChatSide = (c: Pick<AppChatRef, 'app'>): AppChatSide => c.app ?? 'sc';
 
 /**
@@ -37,25 +38,32 @@ export function appChatSides(
 ): AppChatSide[] {
   const apps = new Set<PartnerProduct>(sharedApps);
   for (const a of existing) if (a) apps.add(a);
-  const order: readonly PartnerProduct[] = ['sampforce', 'sampcrew', 'sampbidx', 'samptrek'];
-  return ['sc', ...order.filter((a) => apps.has(a))];
+  const order = partnerApps().map((a) => a.key);
+  // An app this device has not heard of yet comes last.
+  const known = order.filter((a) => apps.has(a));
+  return ['sc', ...known, ...[...apps].filter((a) => !order.includes(a)).sort()];
 }
 
-/** The switch also has the Social side of a chat, which lives in the linked Network account (docs/messaging.md). */
-export type ChatSide = AppChatSide | 'social';
+/** Or `social`: the Social side of a chat, which lives in the linked Network account (docs/messaging.md). */
+export type ChatSide = string;
+export const isAppChatSide = (v: unknown): v is AppChatSide => v === 'sc' || isPartnerAppKey(v);
 
 /**
  * The colours a chat takes for the side it is on (start and end of the gradient), the same on web and phone. White text
  * passes WCAG AA on both ends.
  */
-export const CHAT_SIDE_COLORS: Record<ChatSide, readonly [string, string]> = {
-  sc: ['#0b7a5a', '#0a6249'],
-  sampforce: ['#d92d20', '#a3180f'],
-  sampcrew: ['#7e22ce', '#5b21b6'],
-  sampbidx: ['#c2500a', '#96390a'],
-  samptrek: ['#b026c9', '#7e1b9c'],
-  social: ['#7c3aed', '#db2777'],
-};
+export const chatSideColors = (side: ChatSide): readonly [string, string] =>
+  side === 'sc'
+    ? ['#0b7a5a', '#0a6249']
+    : side === 'social'
+      ? ['#7c3aed', '#db2777']
+      : partnerApp(side).colors;
+export const chatSideName = (side: ChatSide): string =>
+  side === 'sc' ? 'SampConnect' : side === 'social' ? 'Social' : partnerApp(side).name;
+
+/** Played when a person switches the chat to this side (switchSound in notification-prefs.ts says when it may). */
+export const chatSideSound = (side: ChatSide): string =>
+  side === 'sc' ? 'app-home' : side === 'social' ? 'switch-connect' : partnerApp(side).sound;
 
 export interface SideChat {
   app?: PartnerProduct | null;

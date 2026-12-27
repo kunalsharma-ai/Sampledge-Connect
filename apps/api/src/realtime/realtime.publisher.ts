@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Server } from 'socket.io';
 import {
-  PARTNER_PRODUCTS,
   hiddenInApp,
+  partnerApps,
   type AppChatRef,
   type Call,
   type Conversation,
@@ -23,7 +23,11 @@ type Events = ServerToClientEvents;
 
 /** The Samp apps that leave this chat out when SampConnect is open inside them (docs/app-chats.md). */
 export const appsHiding = (c: AppChatRef): PartnerProduct[] =>
-  c.kind === 'dm' ? PARTNER_PRODUCTS.filter((p) => hiddenInApp(p, c)) : [];
+  c.kind === 'dm'
+    ? partnerApps()
+        .map((a) => a.key)
+        .filter((p) => hiddenInApp(p, c))
+    : [];
 
 /**
  * Thin facade over the Socket.IO server used by domain services.

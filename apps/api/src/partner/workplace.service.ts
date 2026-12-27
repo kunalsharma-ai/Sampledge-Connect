@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import {
-  PARTNER_PRODUCTS,
   WORKPLACE_FEATURE_KEYS,
   type PartnerWorkplaceFeatures,
   type WorkplaceActivity,
@@ -11,6 +10,7 @@ import {
   type WorkplaceSender,
 } from '@sampledge/contracts';
 import { mergeFeatures, partnerLinks } from './partner-links.js';
+import { SampAppsService } from './samp-apps.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MONGO_DB } from '../database/database.module.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -45,6 +45,7 @@ export class WorkplaceService {
     private readonly db: TenantDb,
     private readonly entitlements: EntitlementsService,
     private readonly conversations: ConversationsService,
+    private readonly sampApps: SampAppsService,
   ) {}
 
   private get links() {
@@ -193,7 +194,7 @@ export class WorkplaceService {
       } as never)
       .toArray();
     // Another app's chats (and SampConnect-only ones) are not this app's to announce (docs/app-chats.md).
-    const viaApp = PARTNER_PRODUCTS.find((x) => x === module);
+    const viaApp = (await this.sampApps.exists(module)) ? module : undefined;
     const hidden = await Promise.all(
       convs.map((c) => this.conversations.hiddenHere({ tenantId, viaApp }, c)),
     );

@@ -1,4 +1,4 @@
-import { PARTNER_PRODUCTS, type PartnerProduct } from '@sampledge/contracts';
+import { isPartnerAppKey, type PartnerProduct } from '@sampledge/contracts';
 
 /**
  * Workplace mode (docs/sampcrew-partner.md → Workplace mode). SampCrew opens SampConnect inside its own page as a
@@ -51,7 +51,7 @@ export function launchApp(): PartnerProduct | null {
       else sessionStorage.removeItem(APP_KEY);
     }
     const kept = sessionStorage.getItem(APP_KEY);
-    launchedIn = PARTNER_PRODUCTS.find((x) => x === kept) ?? null;
+    launchedIn = isPartnerAppKey(kept) ? kept : null;
   } catch {
     launchedIn = null;
   }
