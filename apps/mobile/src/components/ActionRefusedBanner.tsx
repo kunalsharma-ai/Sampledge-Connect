@@ -69,6 +69,7 @@ const WHAT: Record<ActionKind, string> = {
   'support.act': 'Help question',
   'celebrations.act': 'Celebration',
   'calendy.act': 'My Calendar',
+  'journey.act': 'My Journey',
   'kh.act': 'Knowledge Hub',
   'contacts.act': 'Contacts',
   'inbox.reply': 'Reply to client',

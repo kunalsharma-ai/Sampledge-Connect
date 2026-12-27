@@ -10,6 +10,7 @@ import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
 import { EngagementTab } from './engagement';
 import { CalendarTab } from './calendar-tab';
+import { JourneyTab } from './journey-tab';
 import { SeasonsTab } from './seasons-tab';
 import { LearningTab } from './learning-desk';
 import * as React from 'react';
@@ -121,6 +122,7 @@ type Tab =
   | 'seasons'
   | 'live'
   | 'calendar'
+  | 'journey'
   | 'email'
   | 'integrations'
   | 'partners'
@@ -199,6 +201,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'learning', label: 'Learning Hub', needs: 'overview.view' },
   { id: 'games', label: 'Game rewards', needs: 'games.manage' },
   { id: 'engagement', label: 'Streaks & rewards', needs: 'engagement.manage' },
+  { id: 'journey', label: 'My Journey', needs: 'engagement.manage' },
   { id: 'account', label: 'My account', needs: 'overview.view' },
 ];
 
@@ -277,6 +280,7 @@ const GROUPS: {
       'games',
       'engagement',
       'live',
+      'journey',
     ],
   },
   {
@@ -654,6 +658,8 @@ export function PlatformConsole({
               <SeasonsTab online={online} />
             ) : current === 'learning' ? (
               <LearningTab online={online} canEdit={platformCan(me.role, 'content.manage')} />
+            ) : current === 'journey' ? (
+              <JourneyTab online={online} />
             ) : current === 'calendar' ? (
               <CalendarTab online={online} />
             ) : current === 'integrations' ? (

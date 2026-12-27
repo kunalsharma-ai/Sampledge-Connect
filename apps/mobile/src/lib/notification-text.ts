@@ -91,6 +91,13 @@ const VERB: Record<NotificationKind, string> = {
   business_alert: '· from a Business workflow',
   security_sign_in: 'signed in on a new device',
   plan_expiry: '· your plan',
+  // My Journey (docs/my-journey.md): the preview says what it is about.
+  journey_habit: '· a habit of yours',
+  journey_goal: '· a date in My Journey',
+  journey_review: '· time to look back',
+  journey_streak: '· keep your streak',
+  journey_reward: '· something you achieved',
+  journey_social: 'in My Journey',
   // My Calendar (docs/my-calendy.md): the preview says what and when.
   calendar_event: 'announced an event',
   calendar_invite: 'invited you to an event',

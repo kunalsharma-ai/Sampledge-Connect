@@ -41,6 +41,7 @@ import {
   CircleUserRound,
   QrCode,
   SlidersHorizontal,
+  Sprout,
   Stamp,
   Radar,
   ShieldEllipsis,
@@ -86,6 +87,7 @@ export type ModuleId =
   | 'approvals'
   | 'knowledge'
   | 'my-calendy'
+  | 'journey'
   | 'brain'
   | 'notifications'
   | 'saved'
@@ -427,6 +429,8 @@ export const MODULES: ModuleDef[] = [
   // My Calendar (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
   // accounts it always opens in the work one (accountOf), so its events never seem to vanish.
   { id: 'my-calendy', label: 'My Calendar', icon: CalendarHeart, built: true },
+  // My Journey (docs/my-journey.md): private habits, goals and growth, one for the person.
+  { id: 'journey', label: 'My Journey', icon: Sprout, built: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   // Social publishing to your own accounts (docs/social-publishing.md).
@@ -548,6 +552,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // My Calendar (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
   // accounts it always opens in the work one (accountOf), so its events never seem to vanish.
   { id: 'my-calendy', label: 'My Calendar', icon: CalendarHeart, built: true },
+  // My Journey (docs/my-journey.md): private habits, goals and growth, one for the person.
+  { id: 'journey', label: 'My Journey', icon: Sprout, built: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   // Social publishing to your own accounts (docs/social-publishing.md).
@@ -662,6 +668,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'brain',
       'learning',
       'streaks',
+      'journey',
       'avatar',
       'publishing',
       'knowledge',
@@ -703,6 +710,7 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'home',
   'network-home',
   'my-calendy',
+  'journey',
   'feed',
   // VibeLive (docs/vibelive.md).
   'live',

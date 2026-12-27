@@ -59,6 +59,7 @@ import {
   Row,
   type IconName,
 } from './parts';
+import { JourneyWidget } from './JourneyWidget';
 
 /** What every phone widget gets from the MySpace screen. */
 export interface MySpaceEnv {
@@ -1458,6 +1459,7 @@ export const MYSPACE_PHONE_WIDGETS: Record<MySpaceWidgetId, (p: P) => ReactNode>
   circles: CirclesWidget,
   memories: MemoriesWidget,
   events: EventsWidget,
+  journey: JourneyWidget,
 };
 
 const styles = StyleSheet.create({

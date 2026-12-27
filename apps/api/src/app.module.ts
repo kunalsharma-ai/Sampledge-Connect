@@ -306,6 +306,18 @@ import { CalendarPolicyService } from './calendy/calendar-policy.service.js';
 import { HolidaysService } from './calendy/holidays.service.js';
 import { WorldEventsService } from './calendy/world-events.service.js';
 import { WorldJobs } from './calendy/world-jobs.service.js';
+import { JourneyFiles } from './journey/journey-files.service.js';
+import { JourneyJobs } from './journey/journey-jobs.service.js';
+import { JourneyPolicyService } from './journey/journey-policy.service.js';
+import { JourneyReports } from './journey/journey-reports.service.js';
+import { JourneySocial } from './journey/journey-social.service.js';
+import { JourneyStore } from './journey/journey-store.js';
+import {
+  JourneyAdminController,
+  JourneyController,
+  JourneySocialController,
+} from './journey/journey.controller.js';
+import { JourneyService } from './journey/journey.service.js';
 import { WorldModerationService } from './calendy/world-moderation.service.js';
 import { WorldNotices } from './calendy/world-notices.service.js';
 import { VaultController } from './vault/vault.controller.js';
@@ -584,6 +596,9 @@ export class AppModule {
         IconsController,
         TextStudioController,
         KnowledgeController,
+        JourneySocialController,
+        JourneyController,
+        JourneyAdminController,
         CalendyController,
         SeasonsAdminController,
         LearningController,
@@ -816,6 +831,13 @@ export class AppModule {
         HolidaysService,
         WorldEventsService,
         WorldJobs,
+        JourneyStore,
+        JourneyFiles,
+        JourneyPolicyService,
+        JourneySocial,
+        JourneyReports,
+        JourneyJobs,
+        JourneyService,
         WorldModerationService,
         WorldNotices,
         VaultService,

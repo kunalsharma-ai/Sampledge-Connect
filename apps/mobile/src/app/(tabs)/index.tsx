@@ -11,6 +11,7 @@ import { router, type Href } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { ConnectivityBanner } from '../../components/Connectivity';
+import { useFeatureShown } from '../../lib/features';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { Rise } from '../../components/home/Dashboard';
@@ -64,7 +65,11 @@ export default function MySpace() {
   const [refreshing, setRefreshing] = useState(false);
 
   const prefs: MySpacePrefs = look.prefs.myspace ?? {};
-  const slots = useMemo(() => mySpaceLayout(prefs), [prefs]);
+  const journey = useFeatureShown('journey.hub');
+  const slots = useMemo(
+    () => mySpaceLayout(prefs).filter((s) => journey || s.id !== 'journey'),
+    [prefs, journey],
+  );
   const [feedTab, setFeedTab] = useState<MySpaceFeedTab | null>(null);
 
   const unread = conversations

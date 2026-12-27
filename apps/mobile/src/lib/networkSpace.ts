@@ -30,6 +30,7 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/scan' },
   { prefix: '/v1/celebrations' },
   { prefix: '/v1/calendy' },
+  { prefix: '/v1/journey' },
   // Archived Chats and My Personal Space work in both accounts (docs/chat-spaces.md).
   { prefix: '/v1/personal-space' },
   { prefix: '/v1/reminders' },

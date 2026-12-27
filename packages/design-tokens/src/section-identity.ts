@@ -22,6 +22,7 @@ export type SectionKey =
   | 'tasks'
   | 'knowledge'
   | 'my-calendy'
+  | 'journey'
   | 'client-inbox'
   | 'files'
   | 'vault'
@@ -179,6 +180,13 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     network: { from: '#4C1D95', via: '#8B5CF6', to: '#F0ABFC' },
     motion: 'rise',
     scene: 'lines',
+  },
+  journey: {
+    vibe: 'Deep violet through fresh green to sunlight, a plant growing towards the sky',
+    work: { from: '#5B21B6', via: '#059669', to: '#FACC15' },
+    network: { from: '#5B21B6', via: '#059669', to: '#FACC15' },
+    motion: 'rise',
+    scene: 'orbs',
   },
   'my-calendy': {
     vibe: 'Dawn violet to warm coral and gold, a day passing over the sky',

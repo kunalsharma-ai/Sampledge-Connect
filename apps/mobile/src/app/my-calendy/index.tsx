@@ -10,6 +10,7 @@ import {
   calendyWeekDays,
   daysBetweenYmd,
   featureUsable,
+  journeyForCalendar,
   type CalendyEvent,
   type CalendyItem,
   type CalendyLayer,
@@ -47,6 +48,7 @@ import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { exportEvents } from '../../lib/calendarFiles';
 import { confirmThen } from '../../lib/confirm';
+import { useFeatureShown } from '../../lib/features';
 import { useWorkspace } from '../../state/AppProvider';
 import { useNow, usePeople } from '../../state/hooks';
 import {
@@ -58,6 +60,7 @@ import {
   useCalendyMeetings,
 } from '../../state/useCalendy';
 import { useCelebrations } from '../../state/useCelebrations';
+import { useJourney } from '../../state/useJourney';
 import { useInNetwork } from '../../state/useNetwork';
 import { useWorldActions, useWorldFeed } from '../../state/useWorld';
 import { alpha, radius, space } from '../../theme/themes';
@@ -88,7 +91,7 @@ const FILTERS = [
   { id: 'clashes', label: 'Clashes' },
 ];
 /** "My Calendar" is everything that is about you, whichever list it comes from. */
-const MINE: CalendyLayer[] = ['personal', 'meetings', 'birthdays', 'special'];
+const MINE: CalendyLayer[] = ['personal', 'meetings', 'birthdays', 'journey', 'special'];
 const FOCUS = [
   { id: 'all', label: 'All' },
   { id: 'personal', label: 'My Calendar' },
@@ -186,6 +189,8 @@ function MyCalendy() {
   );
   const shared = useWorldFeed(worldOn, readFrom, readTo);
   const bdays = useCelebrations<UpcomingBirthdays>('/v1/celebrations/birthdays', ['birthdays']);
+  const journeyOn = useFeatureShown('journey.goals') && prefs.layers.journey;
+  const { s: journey } = useJourney(journeyOn);
   const base = useMemo(() => {
     const b = bdays.data;
     return {
@@ -197,8 +202,34 @@ function MyCalendy() {
       meetings,
       world: shared,
       birthdays: b ? [...b.today, ...b.tomorrow, ...b.soon, ...b.later] : [],
+      journey:
+        journeyOn && journey
+          ? journeyForCalendar(
+              journey,
+              far && first < today ? first : from,
+              far && last > ahead ? last : to,
+            )
+          : [],
     };
-  }, [events, prefs, me, zone, specialDays, meetings, shared, bdays.data]);
+  }, [
+    events,
+    prefs,
+    me,
+    zone,
+    specialDays,
+    meetings,
+    shared,
+    bdays.data,
+    journeyOn,
+    journey,
+    far,
+    first,
+    last,
+    today,
+    ahead,
+    from,
+    to,
+  ]);
   const everything = useMemo(
     () =>
       far
@@ -870,6 +901,9 @@ function MyCalendy() {
         onDuplicate={(e) => add({ event: e.eventId, copy: '1' })}
         onNote={setNote}
         onOpenMeeting={(id) => router.push({ pathname: '/meeting/[id]', params: { id } })}
+        onOpenJourney={(id) =>
+          router.push({ pathname: '/journey', params: { section: 'goals', id } } as Href)
+        }
         onOpenBirthday={(id) => router.push({ pathname: '/birthday/[id]', params: { id } })}
       />
     </Screen>

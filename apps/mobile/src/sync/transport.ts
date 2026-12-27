@@ -2,6 +2,7 @@ import { reportPlanBlock } from '../lib/planBlock';
 import { reportMaintenance } from '../lib/systemNotices';
 import {
   type CalendyFile,
+  type JourneyFile,
   type TemporaryView,
   type CallLogFilter,
   type LeaveVoicemailRequest,
@@ -333,6 +334,11 @@ export interface ApiTransport {
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
   celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** My Journey (`/v1/journey...`, docs/my-journey.md). */
+  journey<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  journeyUpload(name: string, mimeType: string, localUri: string): Promise<JourneyFile>;
+  /** Where a file or report of My Journey is read, and the header that allows it. */
+  journeySource(path: string): Promise<{ url: string; headers: Record<string, string> }>;
   /** My Calendar and the occasion theme rules (`/v1/calendy...`, docs/my-calendy.md). */
   calendy<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   calendyUpload(name: string, mimeType: string, localUri: string): Promise<CalendyFile>;
@@ -955,6 +961,28 @@ export class HttpTransport implements ApiTransport {
     if (!path.startsWith('/v1/knowledge/')) throw new Error(`Not a Knowledge Hub path: ${path}`);
     // File links (pictures, attachments) come as API paths; the phone needs them absolute.
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  /** My Journey (`/v1/journey...`). */
+  journey<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/journey(?=[/?]|$)/.test(path)) throw new Error(`Not a My Journey path: ${path}`);
+    // Photos of the people you share with come as API paths; the phone needs them absolute.
+    return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  /** A picture or file for My Journey; it stays once the goal, board or day using it is saved. */
+  async journeyUpload(name: string, mimeType: string, localUri: string): Promise<JourneyFile> {
+    const body = await this.putRaw('/v1/journey/files', localUri, mimeType, 'POST', {
+      'x-file-name': encodeURIComponent(name),
+    });
+    return JSON.parse(body) as JourneyFile;
+  }
+
+  async journeySource(path: string): Promise<{ url: string; headers: Record<string, string> }> {
+    return {
+      url: apiUrl(this.base, `/v1/journey/${path}`),
+      headers: { authorization: `Bearer ${(await this.opts.getAccessToken()) ?? ''}` },
+    };
   }
 
   /** My Calendar and the occasion theme rules (`/v1/calendy...`). */
@@ -2802,6 +2830,10 @@ export class NoServerTransport implements ApiTransport {
   identityPutFile = async (): Promise<string> => this.fail();
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
+  journey = async <T>(): Promise<T> => this.fail();
+  journeyUpload = async (): Promise<JourneyFile> => this.fail();
+  journeySource = async (): Promise<{ url: string; headers: Record<string, string> }> =>
+    this.fail();
   calendy = async <T>(): Promise<T> => this.fail();
   live = async <T>(): Promise<T> => this.fail();
   livePicture = async (): Promise<{ uri: string; headers: Record<string, string> }> => this.fail();

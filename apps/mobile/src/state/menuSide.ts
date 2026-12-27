@@ -126,6 +126,7 @@ const SOCIAL_PATHS = [
   '/live',
   '/celebrations',
   '/my-calendy',
+  '/journey',
   '/birthday',
   '/insights',
   '/people',

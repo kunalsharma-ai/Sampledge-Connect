@@ -533,6 +533,32 @@ export const FEATURE_HELP = [
     related: ['projects', 'home'],
   },
   {
+    id: 'journey',
+    title: 'My Journey',
+    category: 'personal',
+    audience: 'everyone',
+    summary: 'Your habits, goals, journal and growth in one private place.',
+    what: 'Track habits in eight ways, set goals with milestones and action plans, plan your day, focus with a timer, write a journal and watch your progress grow, from a garden to a yearly report.',
+    why: 'Small steps add up when you can see them. Everything is private until you share one thing yourself.',
+    where: {
+      web: 'My Journey in the Connect menu.',
+      mobile: 'More > My Journey.',
+    },
+    how: [
+      'Open My Habits and select New habit, or start from an idea.',
+      'Tap a habit when it is done. Numbers, minutes and checklists fill up as you go.',
+      'Open Goal Studio to set a goal, add milestones and link habits to it.',
+      'Open Streak Center to plan rest days or cover a missed day with a protection credit.',
+      'Open Settings in My Journey for colours, categories, reminders and what the overview shows.',
+    ],
+    tips: [
+      'Admins and SampConnect cannot see your habits, goals or journal.',
+      'Missed days never take anything away from your garden. It waits for you.',
+      'Rest days you plan never count against you.',
+    ],
+    related: ['my-calendy', 'home'],
+  },
+  {
     id: 'my-calendy',
     title: 'My Calendar',
     category: 'personal',

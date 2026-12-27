@@ -215,6 +215,8 @@ function RootStack() {
               />
               <Stack.Screen name="channels" options={{ title: 'Browse channels' }} />
               <Stack.Screen name="meetings/index" options={{ title: 'Meetings' }} />
+              {/* My Journey (docs/my-journey.md), Connect side. */}
+              <Stack.Screen name="journey/index" options={{ title: 'My Journey' }} />
               {/* My Calendar (docs/my-calendy.md), Connect side. */}
               <Stack.Screen name="my-calendy/index" options={{ title: 'My Calendar' }} />
               <Stack.Screen

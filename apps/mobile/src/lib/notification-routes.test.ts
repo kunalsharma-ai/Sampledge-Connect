@@ -104,4 +104,11 @@ describe('where a notification opens on the phone', () => {
       notificationHref({ ...base, kind: 'special_day', calendarDate: '2026-12-25' }, 'me'),
     ).toEqual({ pathname: '/my-calendy', params: { date: '2026-12-25' } });
   });
+
+  it('opens My Journey at the habit or goal it is about', () => {
+    const href = { pathname: '/journey', params: { section: 'goals', id: 'g1' } };
+    expect(
+      notificationHref({ ...base, kind: 'journey_goal', messageId: 'journey:goal:g1' }, 'me'),
+    ).toEqual(href);
+  });
 });

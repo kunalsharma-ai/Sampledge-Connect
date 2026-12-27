@@ -51,6 +51,7 @@ const WORK: Nav[] = [
 const CONNECT: Nav[] = [
   ['home', 'MySpace', 'house', 'home-warm', 'home'],
   ['my-calendy', 'My Calendar', 'calendar-heart', 'calendar-love', 'calendar-number'],
+  ['journey', 'My Journey', 'sprout', 'sprout-grow', 'leaf'],
   ['feed', 'Feed', 'newspaper', 'feed-scroll', 'newspaper'],
   ['live', 'VibeLive', 'radio', 'video-live', 'radio'],
   ['streaks', 'Streaks & Rewards', 'flame', 'flame-streak', 'flame'],

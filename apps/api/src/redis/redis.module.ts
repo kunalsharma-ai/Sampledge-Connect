@@ -132,6 +132,9 @@ const POLICIES = {
   live_ask: { points: 15, duration: 60 },
   /** Plans, rooms and messages in rooms. */
   live_plan: { points: 30, duration: 600 },
+  /** My Journey: uploads, and invitations and shares, per person. */
+  journey_file: { points: 120, duration: 3600 },
+  journey_social: { points: 60, duration: 3600 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 

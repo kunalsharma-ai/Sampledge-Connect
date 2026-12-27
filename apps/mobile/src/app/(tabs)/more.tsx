@@ -10,6 +10,7 @@ import { Text } from '../../components/Text';
 import { netErrorText } from '../../components/NetworkBits';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { openInAccount } from '../../lib/accountSwitch';
+import { useFeatureShown } from '../../lib/features';
 import { useInNetwork } from '../../state/useNetwork';
 import { SideSwitch } from '../../components/SideSwitch';
 import { useMenuSide } from '../../state/menuSide';
@@ -27,6 +28,7 @@ export default function More() {
   const { theme, org } = useTheme();
   const t = useT();
   const { session, sessionState, engineState, signOut, sessions } = useApp();
+  const journey = useFeatureShown('journey.hub');
   const { selfId } = useWorkspace();
   const me = useProfile(selfId);
   const network = useInNetwork();
@@ -165,6 +167,14 @@ export default function More() {
               title="My Calendar: your own events, reminders and festivals"
               onPress={() => void go('work', '/my-calendy' as Href)}
             />
+            {journey ? (
+              <Row
+                icon="leaf-outline"
+                title="My Journey: your habits, goals and growth, private to you"
+                onPress={() => router.push('/journey' as Href)}
+                divider
+              />
+            ) : null}
             <Row
               icon="balloon-outline"
               title="Celebrations: birthdays, wishes and achievements"

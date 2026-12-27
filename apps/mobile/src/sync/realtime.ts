@@ -32,6 +32,7 @@ import type {
   ComplianceChangedEvent,
   NetworkChangedEvent,
   CalendyChangedEvent,
+  JourneyChangedEvent,
   CelebrationChangedEvent,
   ContactsChangedEvent,
   Ack,
@@ -155,6 +156,8 @@ type RealtimeEvents = {
   calendy: CalendyChangedEvent;
   /** The console changed the Learning Hub (docs/learning-hub.md). */
   learning: undefined;
+  /** My Journey: yours, or something shared with you (docs/my-journey.md). */
+  journey: JourneyChangedEvent;
   /** Your Contacts changed on one of your devices (favourites, your number). */
   contacts: ContactsChangedEvent;
   /** Platform operators: the SampConnect Network report queue or suspensions changed. */
@@ -348,6 +351,7 @@ export class RealtimeClient {
     socket.on('celebration:changed', (e) => this.events.emit('celebration', e));
     socket.on('learning:changed', () => this.events.emit('learning', undefined));
     socket.on('calendy:changed', (e) => this.events.emit('calendy', e));
+    socket.on('journey:changed', (e) => this.events.emit('journey', e));
     socket.on('contacts:changed', (e) => this.events.emit('contacts', e));
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));

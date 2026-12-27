@@ -35,6 +35,7 @@ import {
 } from '@sampledge/contracts';
 import type {
   GifPrefs,
+  JourneyChangedEvent,
   KhChangedEvent,
   KhCursorEvent,
   KhPresenceEvent,
@@ -223,6 +224,8 @@ export type ChangeEvent =
   /** Learning Hub: the console changed its look or its articles. */
   | { type: 'learning' }
   | { type: 'calendy'; scope: 'events' | 'prefs' | 'seasons' | 'world'; eventId?: string }
+  /** My Journey (docs/my-journey.md): your own records, or what is shared with you. */
+  | ({ type: 'journey' } & JourneyChangedEvent)
   /** Your Vault changed (docs/vault.md): files, folders or the backup reminder. */
   | { type: 'vault'; scope: 'files' | 'folders' | 'prefs' }
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */
@@ -588,6 +591,7 @@ export class HttpSocketTransport implements Transport {
     s.on('studio:changed', (e) => this.handlers?.onChange?.({ type: 'studio', scope: e.scope }));
     s.on('learning:changed', () => this.handlers?.onChange?.({ type: 'learning' }));
     s.on('calendy:changed', (e) => this.handlers?.onChange?.({ type: 'calendy', ...e }));
+    s.on('journey:changed', (e) => this.handlers?.onChange?.({ type: 'journey', ...e }));
     s.on('knowledge:changed', (e) => this.handlers?.onChange?.({ type: 'knowledge', ...e }));
     s.on('knowledge:presence', (e) =>
       this.handlers?.onChange?.({ type: 'knowledgePresence', ...e }),

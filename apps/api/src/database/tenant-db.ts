@@ -217,6 +217,28 @@ export class TenantDb {
     };
   }
 
+  /** My Journey sweeps: reminders due, any tenant (docs/my-journey.md). */
+  get journeyDue() {
+    return {
+      profiles: this.db.collection<TenantCollections['journey_profiles']>('journey_profiles'),
+      habits: this.db.collection<TenantCollections['journey_habits']>('journey_habits'),
+      goals: this.db.collection<TenantCollections['journey_goals']>('journey_goals'),
+      files: this.db.collection<TenantCollections['journey_files']>('journey_files'),
+    };
+  }
+
+  /**
+   * My Journey's challenges, groups and shares join people of different organizations. Only
+   * journey/social.service.ts reads them, always for somebody who is in them.
+   */
+  get journeyShared() {
+    return {
+      challenges: this.db.collection<TenantCollections['journey_challenges']>('journey_challenges'),
+      circles: this.db.collection<TenantCollections['journey_circles']>('journey_circles'),
+      shares: this.db.collection<TenantCollections['journey_shares']>('journey_shares'),
+    };
+  }
+
   /**
    * Shared events (docs/global-calendar.md) cross organizations by design. Only
    * calendy/world-events.service.ts reads them, always with the reader's audience filter.
@@ -639,6 +661,19 @@ export class TenantDb {
       calendy_events: c('calendy_events'),
       calendy_prefs: c('calendy_prefs'),
       calendar_files: c('calendar_files'),
+      journey_profiles: c('journey_profiles'),
+      journey_habits: c('journey_habits'),
+      journey_habit_days: c('journey_habit_days'),
+      journey_goals: c('journey_goals'),
+      journey_goal_log: c('journey_goal_log'),
+      journey_events: c('journey_events'),
+      journey_notes: c('journey_notes'),
+      journey_focus: c('journey_focus'),
+      journey_boards: c('journey_boards'),
+      journey_files: c('journey_files'),
+      journey_challenges: c('journey_challenges'),
+      journey_circles: c('journey_circles'),
+      journey_shares: c('journey_shares'),
       vault_folders: c('vault_folders'),
       vault_marks: c('vault_marks'),
       vault_activity: c('vault_activity'),

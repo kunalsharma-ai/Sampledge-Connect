@@ -44,6 +44,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'apps', label: 'My Applications', side: 'work', features: ['apps.hub'] },
   { id: 'home', label: 'MySpace', side: 'social', features: [], required: true },
   { id: 'my-calendy', label: 'My Calendar', side: 'social', features: ['calendar.personal'] },
+  // My Journey (docs/my-journey.md): habits, goals, journal and growth.
+  { id: 'journey', label: 'My Journey', side: 'social', features: ['journey.hub'] },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
   // VibeLive (docs/vibelive.md): live broadcasts, on the Connect side only.
   { id: 'live', label: 'VibeLive', side: 'social', features: ['live.hub'] },

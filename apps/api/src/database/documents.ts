@@ -4020,6 +4020,19 @@ export interface LoopRevisionDoc extends TenantOwned {
 }
 
 export interface TenantCollections {
+  journey_profiles: JourneyProfileDoc;
+  journey_habits: JourneyHabitDoc;
+  journey_habit_days: JourneyHabitDayDoc;
+  journey_goals: JourneyGoalDoc;
+  journey_goal_log: JourneyGoalLogDoc;
+  journey_events: JourneyEventDoc;
+  journey_notes: JourneyNoteDoc;
+  journey_focus: JourneyFocusDoc;
+  journey_boards: JourneyBoardDoc;
+  journey_files: JourneyFileDoc;
+  journey_challenges: JourneyChallengeDoc;
+  journey_circles: JourneyCircleDoc;
+  journey_shares: JourneyShareDoc;
   loop_revisions: LoopRevisionDoc;
   storage_policies: StoragePolicyDoc;
   storage_allocations: StorageAllocationDoc;
@@ -5266,4 +5279,165 @@ export interface BrainHistoryDoc extends TenantOwned {
   iqStyle: number | null;
   level: import('@sampledge/contracts').PerfLevel;
   at: Date;
+}
+
+// ─── My Journey (docs/my-journey.md). One person's own records: `tenantId` + `userId` is the
+// person (their network identity when linked, like streaks). Only journey/ reads them.
+
+export interface JourneyProfileDoc extends TenantOwned {
+  userId: string;
+  tz: string;
+  prefs: Partial<import('@sampledge/contracts').JourneyPrefs>;
+  frame: string | null;
+  xp: number;
+  counts: import('@sampledge/contracts').JourneyCounts;
+  badges: { id: string; at: Date }[];
+  /** The streak as it stood on `asOf`; reading moves it on to today. */
+  streak: { current: number; longest: number; asOf: string };
+  future: Partial<
+    Record<
+      import('@sampledge/contracts').FutureHorizon,
+      import('@sampledge/contracts').FutureStop
+    >
+  >;
+  garden: import('@sampledge/contracts').GardenPast[];
+  /** Celebrations not shown yet. */
+  moments: import('@sampledge/contracts').JourneyMoment[];
+  /** Evening streak check, week's or month's review, the year; null when none applies. */
+  nextNudgeAt: Date | null;
+  activeAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface JourneyHabitDoc
+  extends
+    TenantOwned,
+    Omit<
+      import('@sampledge/contracts').JourneyHabit,
+      'habitId' | 'streak' | 'createdAt' | 'updatedAt'
+    > {
+  userId: string;
+  streak: import('@sampledge/contracts').HabitStreak & { asOf: string };
+  /** The day it was put away. */
+  archivedOn: string | null;
+  nextRemindAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface JourneyHabitDayDoc
+  extends TenantOwned, Omit<import('@sampledge/contracts').HabitDay, 'at'> {
+  userId: string;
+  at: Date;
+}
+export interface JourneyGoalDoc
+  extends
+    TenantOwned,
+    Omit<
+      import('@sampledge/contracts').JourneyGoal,
+      'goalId' | 'progress' | 'completedAt' | 'createdAt' | 'updatedAt'
+    > {
+  userId: string;
+  completedAt: Date | null;
+  nextRemindAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface JourneyGoalLogDoc
+  extends TenantOwned, Omit<import('@sampledge/contracts').GoalLogEntry, 'id' | 'at'> {
+  userId: string;
+  goalId: string;
+  at: Date;
+}
+/** One thing that was counted, once: `key` is unique for the person. Taken back = `off`. */
+export interface JourneyEventDoc extends TenantOwned {
+  userId: string;
+  key: string;
+  title: string;
+  icon: string;
+  /** Points given, after the day's limit. */
+  xp: number;
+  counts: import('@sampledge/contracts').JourneyCounts;
+  day: string;
+  off: boolean;
+  at: Date;
+}
+/** Journal entries, day plans, reviews and balance checks: one per person, kind and day. */
+export interface JourneyNoteDoc extends TenantOwned {
+  userId: string;
+  kind: 'journal' | 'plan' | 'review' | 'balance';
+  /** The day, or the week or month of a review. */
+  key: string;
+  data: Record<string, unknown>;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface JourneyFocusDoc extends TenantOwned {
+  userId: string;
+  label: string;
+  goalId: string | null;
+  habitId: string | null;
+  minutes: number;
+  seconds: number;
+  status: import('@sampledge/contracts').FocusSession['status'];
+  /** When the running stretch began; null while paused. */
+  runningSince: Date | null;
+  startedAt: Date;
+  endedAt: Date | null;
+  day: string;
+}
+type JourneyBoardFields = import('@sampledge/contracts').BoardFields;
+export interface JourneyBoardDoc extends TenantOwned, JourneyBoardFields {
+  userId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface JourneyFileDoc extends TenantOwned {
+  userId: string;
+  /** What uses it (`goal:<id>`, `board:<id>`, `journal:<day>`, `habit:<id>`); null until saved. */
+  ref: string | null;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string | null;
+  createdAt: Date;
+}
+/** Shared between people of any organization, so people are kept as `tenant:user` keys. */
+export interface JourneyChallengeDoc extends TenantOwned {
+  ownerKey: string;
+  title: string;
+  description: string;
+  icon: string;
+  color: string;
+  days: number;
+  startDate: string;
+  endDate: string;
+  needDays: number;
+  habit: import('@sampledge/contracts').JourneyChallenge['habit'];
+  leaderboard: boolean;
+  people: {
+    key: string;
+    status: 'invited' | 'joined' | 'declined' | 'left';
+    anonymous: boolean;
+    habitId: string | null;
+    days: number;
+    finishedAt: Date | null;
+  }[];
+  createdAt: Date;
+}
+export interface JourneyCircleDoc extends TenantOwned {
+  ownerKey: string;
+  name: string;
+  icon: string;
+  people: { key: string; status: 'invited' | 'joined' }[];
+  createdAt: Date;
+}
+export interface JourneyShareDoc extends TenantOwned {
+  fromKey: string;
+  kind: import('@sampledge/contracts').ShareKind;
+  ref: string;
+  message: string;
+  people: string[];
+  circles: string[];
+  cheers: { key: string; emoji: string; text: string; at: Date }[];
+  createdAt: Date;
 }

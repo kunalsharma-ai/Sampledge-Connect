@@ -196,6 +196,8 @@ export interface ServerToClientEvents {
   'calendy:changed': (e: import('./calendy.js').CalendyChangedEvent) => void;
   /** Learning Hub: the console changed its look or its articles; refetch. */
   'learning:changed': (e: Record<string, never>) => void;
+  /** My Journey changed on any device, or something was shared with you: refetch. */
+  'journey:changed': (e: import('./journey.js').JourneyChangedEvent) => void;
   /** Your Vault changed on any device (docs/vault.md): refetch. */
   'vault:changed': (e: import('./vault.js').VaultChangedEvent) => void;
   /** Social publishing: your connected accounts or a publishing job changed; refetch. */
