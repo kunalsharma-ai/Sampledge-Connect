@@ -432,7 +432,8 @@ function Grid({
   const ref = React.useRef<HTMLDivElement>(null);
   const [w, setW] = React.useState(0);
   React.useEffect(() => {
-    const el = ref.current?.parentElement;
+    // The space around the board, not the board's own wrapper: that one is as wide as the board.
+    const el = ref.current?.parentElement?.parentElement;
     if (!el) return;
     const ro = new ResizeObserver(() => setW(el.clientWidth));
     ro.observe(el);
@@ -440,19 +441,20 @@ function Grid({
     return () => ro.disconnect();
   }, []);
   const gap = grid.gap ?? 4;
-  // Fit the board: at most 56px cells, at least 18px, never wider than the screen.
-  const max = Math.min(widest, w || 480);
+  // Fit the board: at most 56px cells, never wider than the screen. Rows of small
+  // lights (a rev counter) may go finer than cells that people tap.
+  const max = Math.min(widest, 480, w || 480);
   // Tall boards (falling blocks) also fit the window's height.
   const tall = typeof window === 'undefined' ? 900 : window.innerHeight;
   const byHeight =
     grid.rows > 10 ? Math.floor((tall * 0.62 - gap * (grid.rows + 1)) / grid.rows) : 56;
   const cell = Math.max(
-    14,
+    grid.rows === 1 ? 6 : 14,
     Math.min(56, byHeight, Math.floor((max - gap * (grid.cols + 1)) / grid.cols)),
   );
   const radius = gap <= 2 ? 2 : cell < 28 ? 4 : 8;
   return (
-    <div className="flex flex-col items-center gap-1.5">
+    <div className="flex max-w-full flex-col items-center gap-1.5">
       {grid.label ? (
         <div className="text-label font-semibold text-text-muted">{grid.label}</div>
       ) : null}

@@ -297,7 +297,7 @@ function Grid({
       ? Math.floor((height * (count > 1 ? 0.3 : 0.55) - gap * (grid.rows + 1)) / grid.rows)
       : 60;
   const cell = Math.max(
-    12,
+    grid.rows === 1 ? 6 : 12,
     Math.min(60, byHeight, Math.floor((avail - gap * (grid.cols + 1)) / grid.cols)),
   );
   const r = gap <= 2 ? 2 : cell < 26 ? 4 : 8;
