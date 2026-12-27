@@ -2,7 +2,7 @@
  * How games look and sound on this device: 3D or 2D, picture quality, music and less movement
  * (docs/games-hub.md → 3D and 2D). Kept per device, because it depends on what the device can do.
  */
-import { ACTION_IDS, RACE_IDS } from '@sampledge/contracts';
+import { ACTION_IDS, RACE_IDS, SPORT_IDS } from '@sampledge/contracts';
 
 export interface BoardLook {
   view: '3d' | '2d';
@@ -23,6 +23,7 @@ export const GAMES_WITH_3D: readonly string[] = [
   'chesspuzzles',
   ...RACE_IDS,
   ...ACTION_IDS,
+  ...SPORT_IDS,
 ];
 
 const KEY = 'sc.games.look';

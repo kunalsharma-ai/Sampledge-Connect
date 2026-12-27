@@ -96,8 +96,10 @@ export const templePainter: Painter<DashState> = {
   },
 };
 export const hint = (c: Ctx, words: string) => {
-  rr(c, W / 2 - 220, H - 74, 440, 38, 14, 'rgba(15,23,42,.72)');
-  text(c, words, W / 2, H - 55, 16);
+  text(c, words, W / 2, -50, 16);
+  const w = c.measureText(words).width + 36;
+  rr(c, W / 2 - w / 2, H - 62, w, 34, 14, 'rgba(15,23,42,.78)');
+  text(c, words, W / 2, H - 45, 16);
 };
 
 export const voyagePainter: Painter<VoyageState> = {

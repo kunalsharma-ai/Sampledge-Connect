@@ -4,6 +4,7 @@
  * worth the same in both.
  */
 import type { AdventureEvent, GameRun } from '@sampledge/contracts';
+import type { Aim } from '../aim.js';
 import type { BoardLook } from '../look.js';
 import { THREE, createStage, damp, type Stage } from './kit.js';
 import { festiveCatchScene } from './festive-catch.js';
@@ -18,6 +19,7 @@ export interface Frame3<S> {
   dt: number;
   time: number;
   tick: number;
+  aim?: Aim | null;
 }
 export interface SceneParts {
   st: Stage;

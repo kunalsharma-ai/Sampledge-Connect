@@ -14,6 +14,7 @@ import {
   type Ctx,
   type Mood,
 } from './kit.js';
+import { aimer, type Aim, type AimRules } from './aim.js';
 import { getLook } from './look.js';
 import type { Scene3d, SceneId } from './three/index.js';
 
@@ -28,6 +29,8 @@ export interface Frame<S> {
   /** Fractional step, for things that move by the clock. */
   tick: number;
   sparks: Sparks;
+  /** Your aim, while it is your shot. */
+  aim: Aim | null;
 }
 export interface Painter<S extends GameRun> {
   label: string;
@@ -49,8 +52,12 @@ export interface Painter<S extends GameRun> {
   /** Touching the picture: key bits to hold for a finger at x, y (null = none). */
   touch?(at: { x: number; y: number }, s: S): number;
   /** One press = one move instead of held keys (Hop Home). */
-  tap?(bit: number): object;
+  tap?(bit: number, s: S): object | null;
+  /** A touch on the picture = one move. */
+  press?(at: { x: number; y: number }, s: S): object | null;
   swipe?: boolean;
+  /** Games with a shot: pull back and let go (aim.ts). */
+  aim?: AimRules<S>;
 }
 
 /** Runs one of the real-time games: the clock, input, sounds and effects are the same for all. */
@@ -73,10 +80,13 @@ export function realtimeBoard<S extends GameRun>(
   let pointed = '';
   let pointedAt = 0;
   const heard = new Set<string>();
+  const shots = paint.aim ? aimer(paint.aim, { act: (a) => o.act(a), locked: () => o.locked(), state: () => live }) : null; // prettier-ignore
   const mask = () => [...held.values()].reduce((a, b) => a | b, finger);
   const press = (from: string, bit: number, down: boolean) => {
     if (paint.tap) {
-      if (down && !o.locked()) o.act(paint.tap(bit));
+      if (!down || o.locked() || !live || live.over) return;
+      const a = paint.tap(bit, live);
+      if (a) o.act(a);
       return;
     }
     if (down) held.set(from, bit);
@@ -90,7 +100,7 @@ export function realtimeBoard<S extends GameRun>(
     }
     const t = o.now();
     if (!o.locked() && !live.over) {
-      if (!paint.tap && mask() !== sent) {
+      if (!paint.tap && !shots && mask() !== sent) {
         sent = mask();
         o.act({ keys: sent });
       }
@@ -110,6 +120,7 @@ export function realtimeBoard<S extends GameRun>(
         live = rules.apply(live, { tick: true, t: Math.max(t, live.lastT) }) as S;
       }
     }
+    shots?.step(dt);
     sound.music(getLook().music && !o.locked() && !live.over, paint.mood);
     for (const e of live.ev) {
       const key = `${e.at}.${e.k}.${e.x}.${e.y}`;
@@ -125,7 +136,7 @@ export function realtimeBoard<S extends GameRun>(
     const upTo = live.over ? live.tick : Math.min(live.tick, t / STEP_MS - 1);
     const span = live.tick - prev.tick;
     const k = span > 0 ? Math.max(0, Math.min(1, (upTo - prev.tick) / span)) : 1;
-    const f = { c, s: live, p: prev, k, dt, time, tick: Math.max(0, upTo), sparks };
+    const f = { c, s: live, p: prev, k, dt, time, tick: Math.max(0, upTo), sparks, aim: shots?.aim() ?? null }; // prettier-ignore
     if (scene) {
       scene.update({ ...f, dt: dt / 1000 });
       c.clearRect(0, 0, W, H);
@@ -190,9 +201,13 @@ export function realtimeBoard<S extends GameRun>(
     pad.append(sides.left, sides.right);
     el.append(pad);
   }
-  if (paint.touch || paint.point) {
+  if (shots) el.append(shots.pad);
+  if (paint.touch || paint.point || shots) {
     const move = (e: PointerEvent) => {
-      if (e.buttons) at = stage.at(e);
+      if (!e.buttons) return;
+      at = stage.at(e);
+      if (e.type === 'pointerdown') shots?.down(at);
+      else shots?.move(at);
     };
     stage.el.addEventListener('pointerdown', (e) => {
       if (e.target instanceof HTMLButtonElement) return;
@@ -208,10 +223,17 @@ export function realtimeBoard<S extends GameRun>(
     stage.el.addEventListener('pointermove', move);
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
       stage.el.addEventListener(t, () => {
+        shots?.up(t === 'pointercancel');
         at = null;
         finger = 0;
       });
   }
+  if (paint.press)
+    stage.el.addEventListener('pointerdown', (e) => {
+      if (e.target instanceof HTMLButtonElement || o.locked() || !live || live.over) return;
+      const a = paint.press!(stage.at(e), live);
+      if (a) o.act(a);
+    });
   if (paint.swipe) {
     let from: { x: number; y: number } | null = null;
     stage.el.addEventListener('pointerdown', (e) => (from = stage.at(e)));
@@ -228,6 +250,7 @@ export function realtimeBoard<S extends GameRun>(
   // Keys can't stay stuck down when the window loses focus.
   const blur = () => {
     held.clear();
+    shots?.clear();
     at = null;
     finger = 0;
   };
@@ -250,6 +273,7 @@ export function realtimeBoard<S extends GameRun>(
       live = s;
     },
     key(key, down) {
+      if (shots) return shots.key(key, down);
       const bit = paint.keys[key.length === 1 ? key.toLowerCase() : key];
       if (bit === undefined) return false;
       press(`key-${key.toLowerCase()}`, bit, down);

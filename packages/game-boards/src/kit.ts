@@ -48,6 +48,10 @@ const CSS = `
 .gb button{font-family:inherit}
 .gb-pad{display:flex;justify-content:space-between;gap:10px}
 .gb-pad>div{display:flex;gap:10px}
+.gb-aim{flex-wrap:wrap;align-items:center}
+.gb-slider{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700;color:inherit;min-width:120px}
+.gb-slider input{width:100%;accent-color:#6366f1;touch-action:none}
+.gb-key:disabled{opacity:.45}
 .gb-key{min-width:64px;height:58px;border-radius:16px!important;background:#e2e8f0;color:#0f172a;font-size:24px!important;font-weight:800;box-shadow:0 4px 0 #94a3b8;transition:transform .08s,box-shadow .08s}
 .gb-key.on,.gb-key:active{transform:translateY(3px);box-shadow:0 1px 0 #94a3b8}
 .gb-key.main{background:#6366f1;color:#fff;box-shadow:0 4px 0 #4338ca;min-width:110px}
@@ -113,6 +117,9 @@ const TUNES: Record<string, Note[]> = {
   jump: [[330, 60], [520, 70]],
   hop: [[420, 45]],
   near: [[1180, 35], [1560, 60]],
+  cue: [[320, 25, 'square'], [180, 50, 'triangle']],
+  knock: [[900, 14, 'square'], [520, 22, 'triangle']],
+  rail: [[210, 40, 'triangle']],
   land: [[150, 50, 'square'], [110, 60, 'triangle']],
   coin: [[988, 50], [1319, 90]],
   gem: [[784, 60], [988, 60], [1319, 130]],

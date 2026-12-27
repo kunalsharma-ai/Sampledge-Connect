@@ -2,10 +2,19 @@
 import type { GameRun } from '@sampledge/contracts';
 import type { World } from './world.js';
 import { bounceWorld, stormWorld, templeWorld, voyageWorld } from './worlds/action.js';
+import { badmintonWorld, bagWorld, bowlWorld, carromWorld, golfWorld, hoopWorld, pingpongWorld, poolWorld } from './worlds/sports.js'; // prettier-ignore
 
 export const WORLDS = {
   templedash: templeWorld,
   starvoyager: voyageWorld,
   skybounce: bounceWorld,
   stormsurvivor: stormWorld,
+  pool: poolWorld,
+  carrom: carromWorld,
+  minigolf: golfWorld,
+  bowling: bowlWorld,
+  hoops: hoopWorld,
+  bullseye: bagWorld,
+  pingpong: pingpongWorld,
+  badminton: badmintonWorld,
 } as unknown as Record<string, World<GameRun>>;

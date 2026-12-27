@@ -1,5 +1,6 @@
 /** Models for the worlds (src/world.ts), made in code. Each stands on y = 0 unless noted. */
 import type { THREE } from './kit.js';
+import { SPORT_MODELS } from './models-sports.js';
 import type { Parts } from './parts.js';
 
 const PI = Math.PI;
@@ -90,6 +91,7 @@ const cloud =
     ); // prettier-ignore
 
 export const MODELS: Record<string, Make> = {
+  ...SPORT_MODELS,
   // The explorer, in parts that move: body and head stand up from the hip, limbs hang down.
   'hero-body': (p) =>
     p.group(

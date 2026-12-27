@@ -20,7 +20,7 @@ const emoji =
   (e: string, size: number): Sprite =>
   (c, u) =>
     text(c, e, 0, 0, size * u);
-const PICKUPS: Record<string, Sprite> = {
+export const PICKUPS: Record<string, Sprite> = {
   coin: (c, u, t) => {
     const w = Math.max(0.18, Math.abs(Math.cos(t.ry ?? 0)));
     oval(c, 0, 0, 0.36 * u * w, 0.36 * u, '#d97706');
@@ -55,7 +55,7 @@ function jewel(c: Ctx, u: number, a: string, b: string) {
   }
 } // prettier-ignore
 /** The explorer from behind (2D). `rx` is how far a leg swings, `tall` squashes for a slide. */
-const explorer: Sprite = (c, u, t) => {
+export const explorer: Sprite = (c, u, t) => {
   const run = t.rx ?? 0;
   oval(c, 0, 0, 0.42 * u, 0.1 * u, 'rgba(0,0,0,.3)');
   for (const k of [-1, 1]) rr(c, (k * 0.17 - 0.1) * u, (-0.62 - Math.max(0, k * run) * 0.25) * u, 0.2 * u, 0.6 * u, 0.06 * u, '#a16207'); // prettier-ignore
@@ -68,7 +68,7 @@ const explorer: Sprite = (c, u, t) => {
   rr(c, -0.22 * u, -1.67 * u, 0.44 * u, 0.07 * u, 0, '#dc2626');
 };
 /** The explorer in 3D: six parts, `turn` = the way it faces, `swing` = legs, `low` = sliding. */
-function explorerParts(x: number, y: number, z: number, turn: number, swing: number, low = false): Thing[] {
+export function explorerParts(x: number, y: number, z: number, turn: number, swing: number, low = false): Thing[] {
   const [sn, cs] = [Math.sin(turn), Math.cos(turn)];
   const at = (dx: number, dy: number, dz: number) => ({ x: x + dx * cs + dz * sn, y: y + dy, z: z - dx * sn + dz * cs });
   const hip = low ? 0.3 : 0.62;

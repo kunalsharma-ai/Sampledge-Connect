@@ -1,5 +1,7 @@
 import { RACE_IDS } from '@sampledge/contracts';
 import { bouncePainter, stormPainter, templePainter, voyagePainter } from './action.js';
+import { bagPainter, bowlPainter, cuePainter, golfPainter, hoopPainter, rallyPainter } from './sports.js'; // prettier-ignore
+import { tilesPainter } from './tiles.js';
 import { racingPainter } from './racing.js';
 import { PAINTS } from './road-view.js';
 import {
@@ -86,6 +88,22 @@ export function mountBoard(rules: string, o: BoardOptions): BoardView {
         return realtimeBoard(rules, o, bouncePainter);
       case 'stormsurvivor':
         return realtimeBoard(rules, o, stormPainter);
+      case 'pool':
+      case 'carrom':
+        return realtimeBoard(rules, o, cuePainter(id));
+      case 'minigolf':
+        return realtimeBoard(rules, o, golfPainter);
+      case 'bowling':
+        return realtimeBoard(rules, o, bowlPainter);
+      case 'hoops':
+        return realtimeBoard(rules, o, hoopPainter);
+      case 'bullseye':
+        return realtimeBoard(rules, o, bagPainter);
+      case 'pingpong':
+      case 'badminton':
+        return realtimeBoard(rules, o, rallyPainter(id));
+      case 'mahjong':
+        return realtimeBoard(rules, o, tilesPainter());
       default:
         throw new Error(`No board for ${rules}`);
     }

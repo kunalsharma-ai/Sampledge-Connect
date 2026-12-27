@@ -4,6 +4,7 @@
  * Metres; x is right, y is up and z comes towards you.
  */
 import type { AdventureEvent, GameRun } from '@sampledge/contracts';
+import type { Aim } from './aim.js';
 import { H, W, sky, type Ctx } from './kit.js';
 
 export interface Thing {
@@ -21,6 +22,8 @@ export interface Thing {
   tall?: number;
   /** Only in one of the two pictures (a hero is many parts in 3D and one drawing in 2D). */
   only?: '2d' | '3d';
+  /** Drawn first in 2D, straight onto the picture (a table top with depth). */
+  paint?(c: Ctx, to: Project): void;
 }
 export interface Look {
   x: number;
@@ -38,6 +41,7 @@ export interface Moment<S> {
   k: number;
   time: number;
   tick: number;
+  aim?: Aim | null;
 }
 export interface Backdrop {
   /** Sky from top to bottom, and the light. */
@@ -66,12 +70,14 @@ export interface Burst {
 export type Flat =
   /** From behind: things shrink with distance to `horizon` (0..1 of the height). */
   | { kind: 'chase'; horizon: number; zoom: number }
-  /** From the side or from above, `scale` pixels a metre. */
-  | { kind: 'front' | 'top'; scale: number; lift?: number };
+  /** From the side or from above, `scale` pixels a metre, `drop` pixels lower. `given`: drawn in the order the things come in, not back to front. */
+  | { kind: 'front' | 'top'; scale: number; lift?: number; drop?: number; given?: boolean };
 export interface World<S extends GameRun> {
   back(s: S): Backdrop;
   things(f: Moment<S>): Thing[];
   camera(f: Moment<S>): Look;
+  /** Another place to look from in 2D. */
+  camera2?(f: Moment<S>): Look;
   flat: Flat;
   sprites: Record<string, Sprite>;
   /** Behind everything in 2D. */
@@ -100,20 +106,22 @@ export function projector(flat: Flat, look: Look): Project {
     return (x, y) => ({ x: W / 2 + (x - look.tx) * u, y: H / 2 - (y - look.ty) * u, u });
   return (x, y, z) => ({
     x: W / 2 + (x - look.tx) * u,
-    y: H / 2 + (z - look.tz) * u - y * u * (flat.lift ?? 0.6),
+    y: H / 2 + (flat.drop ?? 0) + (z - look.tz) * u - y * u * (flat.lift ?? 0.6),
     u,
   });
 }
 /** The 2D picture of a world. */
 export function drawWorld<S extends GameRun>(c: Ctx, w: World<S>, f: Moment<S>) {
-  const to = projector(w.flat, w.camera(f));
+  const to = projector(w.flat, w.camera2?.(f) ?? w.camera(f));
   sky(c, [...w.back(f.s).sky]);
   w.under?.(c, f, to);
   const list = w.things(f).filter((t) => t.only !== '3d' && w.sprites[t.m]);
-  if (w.flat.kind !== 'front') list.sort((a, b) => a.z - b.z);
+  if (w.flat.kind === 'chase' || (w.flat.kind === 'top' && !w.flat.given))
+    list.sort((a, b) => a.z - b.z);
   for (const t of list) {
     const at = to(t.x, t.y, t.z);
     if (!at || at.x < -300 || at.x > W + 300 || at.u < 0.8) continue;
+    t.paint?.(c, to);
     c.save();
     c.translate(at.x, at.y);
     if (t.rz) c.rotate(-t.rz);
