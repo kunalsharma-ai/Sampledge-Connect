@@ -1,4 +1,5 @@
 import type { LearnSpot, LearnWorld } from '@sampledge/contracts';
+import type { SkyThemeId } from './globe-fx-themes';
 import type { LabelData, MapLayers, MapPaths, MapStyle, Pictures } from './map-paint';
 
 /** What the globe and the flat map have in common, so the screen drives either the same way. */
@@ -12,7 +13,15 @@ export interface EngineOptions {
   hoverRegion: string | null;
   marker: { at: [number, number]; name: string } | null;
   pictures: Pictures;
+  /** Colours of the chosen country and of the chosen region. */
+  colours: [string, string];
+  regionColours: [string, string];
+  sky: SkyThemeId;
+  /** Drifting clouds, on the maps that show the Earth itself. */
+  clouds: boolean;
 }
+/** How much moves: everything, the light effects only, or nothing by itself. */
+export type EffectLevel = 'rich' | 'light' | 'off';
 export interface EngineInput {
   host: HTMLElement;
   paths: MapPaths;
@@ -29,6 +38,7 @@ export interface EngineInput {
   spin?: boolean;
   /** Move without animation. */
   still?: boolean;
+  effects?: EffectLevel;
 }
 export interface MapEngine {
   set(o: Partial<EngineOptions>): void;

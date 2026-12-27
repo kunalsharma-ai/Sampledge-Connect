@@ -1,6 +1,7 @@
 import { sunAt, whatIsAt } from '@sampledge/contracts';
 import { THREE, createStage } from '../games/webgl/kit';
-import { drawOver, paintMap } from './map-paint';
+import { createFx, createSlab, spherePoint, type Slab } from './globe-fx';
+import { drawOver, paintMap, type Project } from './map-paint';
 import {
   ease,
   fit,
@@ -21,12 +22,6 @@ import {
 const FOV = 35;
 const TAN = Math.tan((FOV / 2) * (Math.PI / 180));
 const RAD = Math.PI / 180;
-
-const spherePoint = (lat: number, lon: number, r = 1) => {
-  const phi = (lon + 180) * RAD;
-  const c = Math.cos(lat * RAD);
-  return new THREE.Vector3(-Math.cos(phi) * c * r, Math.sin(lat * RAD) * r, Math.sin(phi) * c * r);
-};
 
 const VERT = /* glsl */ `
 varying vec2 vMap;
@@ -81,12 +76,33 @@ export function createGlobe(input: EngineInput): MapEngine {
   let lon = sunAt(new Date())[1];
   let dist = 0;
   let speed: { x: number; y: number } | null = null;
-  let flight: { t: number; ms: number; from: number[]; to: number[]; hump: number } | null = null;
+  let flight: {
+    t: number;
+    ms: number;
+    from: number[];
+    to: number[];
+    hump: number;
+    /** Along the shortest way over the ground, not along the map. */
+    a: THREE.Vector3;
+    b: THREE.Vector3;
+    turn: number;
+  } | null = null;
+  const setFlight = (from: number[], to: number[], ms: number, hump: number, spin = false) => {
+    const a = spherePoint(from[0]!, from[1]!);
+    const b = spherePoint(to[0]!, to[1]!);
+    flight = { t: 0, ms, from, to, hump, a, b, turn: spin ? 0 : a.angleTo(b) };
+  };
+  /** How far the camera leans back to show the ground from the side, in radians. */
+  let tilt = 0;
   let spinning = !!input.spin && !input.still;
   let gone = false;
   let idle = 0;
+  /** The names and lines above the globe have to be drawn again. */
+  let dirty = true;
+  let sinceTrails = 99;
   let settle = 0;
   let baseStale = true;
+  let time = 0;
 
   const stage = createStage(host, {
     background: '#030817',
@@ -106,6 +122,7 @@ export function createGlobe(input: EngineInput): MapEngine {
   over.style.touchAction = input.small ? 'pan-y' : 'none';
   over.style.cursor = 'grab';
 
+  const effects = input.still ? 'off' : (input.effects ?? 'rich');
   const light = stage.quality() === 'low';
   const plain = (t: THREE.Texture) => {
     // The shader passes picture colours straight through.
@@ -175,6 +192,75 @@ export function createGlobe(input: EngineInput): MapEngine {
     }),
   );
   stage.scene.add(stars, air, ball, patch);
+  const fx = createFx(stage.scene, {
+    light: effects !== 'rich',
+    still: effects === 'off',
+    small: !!input.small,
+    // Never over a map that people read for its colours.
+    clouds: () => (o.style === 'satellite' || o.style === 'terrain') && o.clouds,
+  });
+  const patchAt = { value: new THREE.Vector4() };
+  const ground = { map: { value: baseTex }, patch: { value: patchTex }, patchAt };
+  let slab: Slab | null = null;
+  let regionSlab: Slab | null = null;
+  let raisedFor = '';
+  let regionFor = '';
+  const span = (b: readonly number[]) => Math.max(b[2]! - b[0]!, b[3]! - b[1]!) * RAD;
+  /** Lift the chosen country, and its chosen region a little higher. */
+  const raise = () => {
+    const data = input.data();
+    const key = input.small ? '' : `${o.selected ?? ''}${o.colours.join()}`;
+    if (key !== raisedFor) {
+      raisedFor = key;
+      regionFor = '';
+      slab?.dispose();
+      regionSlab?.dispose();
+      slab = regionSlab = null;
+      const shapes = o.selected ? input.world.shapes.filter((x) => x.code === o.selected) : [];
+      if (shapes[0]) {
+        slab = createSlab(shapes, ground, o.colours, {
+          height: Math.max(0.0014, Math.min(0.03, span(shapes[0].main) * 0.06)),
+          still: effects === 'off',
+          size: light ? 1024 : 2048,
+        });
+        if (slab) stage.scene.add(slab.group);
+      }
+      const c = data.countries.find((x) => x.code === o.selected);
+      const from = c?.capitals[0]?.at ?? c?.at;
+      fx.setBeacon(input.small ? null : (o.marker?.at ?? from ?? null), o.colours[1]);
+      if (c && from) {
+        const near = c.borders
+          .map((b) => data.countries.find((x) => x.code === b))
+          .map((x) => x?.capitals[0]?.at ?? x?.at)
+          .filter((x): x is [number, number] => !!x);
+        fx.setTrails(near.slice(0, 14).map((to) => [from, to]), o.colours); // prettier-ignore
+      } else sinceTrails = 99;
+    }
+    const shapes = slab && data.regions?.code === o.selected ? data.regions?.world?.shapes : null;
+    const mine = o.region && shapes ? shapes.filter((x) => x.code === o.region) : [];
+    const id = mine.length ? `${o.region}${o.regionColours.join()}` : '';
+    if (id !== regionFor) {
+      regionFor = id;
+      regionSlab?.dispose();
+      regionSlab = null;
+      if (mine[0]) {
+        regionSlab = createSlab(mine, ground, o.regionColours, {
+          base: 0.0006 + slab!.height,
+          height: Math.max(0.0009, Math.min(0.014, span(mine[0].main) * 0.07)),
+          still: effects === 'off',
+        });
+        if (regionSlab) stage.scene.add(regionSlab.group);
+      }
+    }
+  };
+  /** Trails between countries far apart, new ones every little while. */
+  const wander = () => {
+    const list = input.data().countries.filter((c) => (c.pop?.v ?? 0) > 3e6);
+    if (list.length < 9) return;
+    const any = () => list[Math.floor(Math.random() * list.length)]!.at;
+    fx.setTrails(Array.from({ length: input.small ? 9 : 15 }, () => [any(), any()]));
+    sinceTrails = 0;
+  };
 
   /** Pixels per degree at the point below the camera. */
   const scaleOf = (d: number) => (RAD * host.clientHeight) / 2 / (TAN * (d - 1));
@@ -187,16 +273,25 @@ export function createGlobe(input: EngineInput): MapEngine {
   const near = 1.035;
 
   const place = () => {
-    const p = spherePoint(lat, lon, dist);
+    const at = spherePoint(lat, lon);
+    const north = spherePoint(lat + 0.01, lon)
+      .sub(at)
+      .normalize();
+    const p = at
+      .clone()
+      .addScaledVector(at, (dist - 1) * Math.cos(tilt))
+      .addScaledVector(north, -(dist - 1) * Math.sin(tilt));
+    // Never into the ground, however far it leans.
+    if (p.length() < near) p.setLength(near);
     stage.camera.position.copy(p);
-    stage.camera.up.set(0, 1, 0);
-    stage.camera.lookAt(0, 0, 0);
+    stage.camera.up.copy(north);
+    stage.camera.lookAt(at);
     stage.camera.updateMatrixWorld();
     shared.eye.value.copy(p);
   };
   const v = new THREE.Vector3();
-  const project = (la: number, lo: number): [number, number] | null => {
-    v.copy(spherePoint(la, lo));
+  const project = (la: number, lo: number, r = 1): [number, number] | null => {
+    v.copy(spherePoint(la, lo, r));
     // In front of the horizon?
     if (v.dot(shared.eye.value) < 1.002) return null;
     v.project(stage.camera);
@@ -237,15 +332,17 @@ export function createGlobe(input: EngineInput): MapEngine {
   const paintPatch = () => {
     const half = Math.atan(TAN * Math.hypot(1, stage.camera.aspect));
     const reach = Math.sin(half) * dist;
-    const theta = (reach >= 1 ? Math.acos(1 / dist) : Math.asin(reach) - half) / RAD;
+    const lean = 1 + tilt * 1.5;
+    const theta = (lean * (reach >= 1 ? Math.acos(1 / dist) : Math.asin(reach) - half)) / RAD;
     const across = Math.sin(theta * RAD) / Math.cos(lat * RAD);
     if (input.small || theta > 48 || across >= 0.98 || Math.abs(lat) + theta > 88) {
       patch.visible = false;
+      patchAt.value.z = 0;
       return;
     }
     const w = Math.min(340, (2.1 * Math.asin(across)) / RAD);
     const h = Math.min(170, theta * 2.1);
-    const north = Math.min(90, lat + h / 2);
+    const north = Math.min(90, lat + h / 2 + theta * tilt * 0.4);
     const west = lon - w / 2;
     const px = size / Math.max(1, Math.max(host.clientWidth, host.clientHeight));
     paintMap(
@@ -270,6 +367,7 @@ export function createGlobe(input: EngineInput): MapEngine {
       h * RAD,
     );
     patch.visible = true;
+    patchAt.value.set(west, north, w, h);
   };
 
   const frame = (dt: number) => {
@@ -278,14 +376,8 @@ export function createGlobe(input: EngineInput): MapEngine {
       dist = home();
       // Arrive from space, with a last quarter turn.
       if (!input.still) {
-        flight = {
-          t: 0,
-          ms: 1700,
-          from: [lat, wrap(lon - 70), dist * 1.9],
-          to: [lat, lon, dist],
-          hump: 0,
-        };
-        dist *= 1.9;
+        setFlight([lat, wrap(lon - 150), dist * 2.6], [lat, lon, dist], 2600, 0, true);
+        dist *= 2.6;
       }
     }
     if (baseStale) paintBase();
@@ -294,9 +386,19 @@ export function createGlobe(input: EngineInput): MapEngine {
       flight.t += dt * 1000;
       const raw = Math.min(1, flight.t / flight.ms);
       const k = ease(raw);
-      const { from, to, hump } = flight;
-      lat = from[0]! + (to[0]! - from[0]!) * k;
-      lon = wrap(from[1]! + wrap(to[1]! - from[1]!) * k);
+      const { from, to, hump, a, b, turn } = flight;
+      if (turn > 0.02 && turn < 3.1) {
+        const p = a
+          .clone()
+          .multiplyScalar(Math.sin((1 - k) * turn))
+          .addScaledVector(b, Math.sin(k * turn))
+          .normalize();
+        lat = Math.asin(p.y) / RAD;
+        lon = wrap(Math.atan2(p.z, -p.x) / RAD - 180);
+      } else {
+        lat = from[0]! + (to[0]! - from[0]!) * k;
+        lon = wrap(from[1]! + wrap(to[1]! - from[1]!) * k);
+      }
       dist =
         1 + (from[2]! - 1) * ((to[2]! - 1) / (from[2]! - 1)) ** k + Math.sin(raw * Math.PI) * hump;
       if (raw >= 1) flight = null;
@@ -314,6 +416,13 @@ export function createGlobe(input: EngineInput): MapEngine {
       moving = true;
     }
     lat = Math.max(-85, Math.min(85, lat));
+    // Lean back over a chosen country once it is close.
+    const closeness = Math.max(0, Math.min(1, (3 - dist) / 1.2));
+    const lean = slab && effects !== 'off' ? 0.62 * closeness * closeness * (3 - 2 * closeness) : 0;
+    if (Math.abs(lean - tilt) > 0.002) {
+      tilt += (lean - tilt) * Math.min(1, dt * 4.5);
+      moving = true;
+    } else tilt = lean;
     if (!flight) dist = Math.max(near, Math.min(Math.max(home(), 3.4) * 1.15, dist));
     shared.dark.value += ((o.layers.night ? 1 : 0) - shared.dark.value) * Math.min(1, dt * 5);
     if (Math.abs((o.layers.night ? 1 : 0) - shared.dark.value) > 0.01) moving = true;
@@ -322,16 +431,35 @@ export function createGlobe(input: EngineInput): MapEngine {
       shared.sun.value.copy(spherePoint(s[0], s[1]));
     }
     place();
+    fx.frame(dt, dist, stage.camera.position);
+    time += dt;
+    for (const x of [slab, regionSlab]) {
+      if (!x) continue;
+      const was = x.up;
+      x.tick(dt, time);
+      if (x.up !== was) dirty = true;
+    }
+    if (!o.selected && effects !== 'off' && (sinceTrails += dt) > 14) wander();
     if (moving) {
+      dirty = true;
       settle = 0;
       idle = 0;
     } else if (settle >= 0 && (settle += dt) > 0.12) {
       settle = -1;
       paintPatch();
     }
+    if (!dirty && !(settle >= 0)) {
+      // Only the effects move: the names stay as they are.
+      if (effects === 'off' && ++idle > 2) stage.setRunning(false);
+      return;
+    }
+    dirty = false;
     const { w, h, ratio } = fit(over, host);
     const g = over.getContext('2d')!;
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const raised: Project | undefined = slab
+      ? (la, lo) => project(la, lo, 1.0007 + slab!.height * slab!.up)
+      : undefined;
     drawOver(g, w, h, project, input.data(), {
       layers: o.layers,
       scale: scaleOf(dist),
@@ -344,13 +472,19 @@ export function createGlobe(input: EngineInput): MapEngine {
       dark: true,
       outlines: true,
       small: input.small,
+      raised,
+      raisedRegion: regionSlab
+        ? (la, lo) =>
+            project(la, lo, 1.0007 + slab!.height * slab!.up + regionSlab!.height * regionSlab!.up)
+        : undefined,
     });
     // Nothing moves: stop drawing until something does.
-    if (!moving && settle < 0 && ++idle > 2) stage.setRunning(false);
+    if (!moving && settle < 0 && effects === 'off' && ++idle > 2) stage.setRunning(false);
   };
   const wake = (stale = false) => {
     if (gone) return;
     idle = 0;
+    dirty = true;
     if (stale) settle = 0;
     stage.setRunning(true);
   };
@@ -411,8 +545,11 @@ export function createGlobe(input: EngineInput): MapEngine {
     nightTex.needsUpdate = true;
   };
   night(o.pictures.night);
+  fx.setTheme(o.sky);
+  raise();
 
   const go = (to: number[]) => {
+    to = [Math.max(-84, Math.min(84, to[0]!)), wrap(to[1]!), to[2]!];
     speed = null;
     spinning = false;
     if (!dist) dist = home();
@@ -420,13 +557,7 @@ export function createGlobe(input: EngineInput): MapEngine {
     else {
       const turn = Math.hypot(to[0]! - lat, wrap(to[1]! - lon));
       // Rise a little on long trips, so the ground doesn't rush by.
-      flight = {
-        t: 0,
-        ms: 900 + Math.min(900, turn * 9),
-        from: [lat, lon, dist],
-        to,
-        hump: Math.min(0.5, turn / 220),
-      };
+      setFlight([lat, lon, dist], to, 1250 + Math.min(1500, turn * 13), Math.min(0.75, turn / 150));
     }
     wake(true);
   };
@@ -435,6 +566,8 @@ export function createGlobe(input: EngineInput): MapEngine {
       const was = o;
       o = { ...o, ...next };
       night(o.pictures.night);
+      if (was.sky !== o.sky) fx.setTheme(o.sky);
+      raise();
       const inked =
         was.style !== o.style ||
         was.dark !== o.dark ||
@@ -470,6 +603,9 @@ export function createGlobe(input: EngineInput): MapEngine {
       ro.disconnect();
       drop();
       over.remove();
+      slab?.dispose();
+      regionSlab?.dispose();
+      fx.dispose();
       stage.dispose();
       for (const t of [baseTex, patchTex, nightTex]) t.dispose();
     },

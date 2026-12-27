@@ -217,6 +217,8 @@ export type ChangeEvent =
   | ({ type: 'knowledgePresence' } & KhPresenceEvent)
   | ({ type: 'knowledgeCursor' } & KhCursorEvent)
   /** My Calendar events or settings, or the occasion theme rules (docs/my-calendy.md). */
+  /** Learning Hub: the console changed its look or its articles. */
+  | { type: 'learning' }
   | { type: 'calendy'; scope: 'events' | 'prefs' | 'seasons' | 'world'; eventId?: string }
   /** Your Vault changed (docs/vault.md): files, folders or the backup reminder. */
   | { type: 'vault'; scope: 'files' | 'folders' | 'prefs' }
@@ -564,6 +566,7 @@ export class HttpSocketTransport implements Transport {
     s.on('avatar:changed', (e) => this.handlers?.onChange?.({ type: 'avatar', scope: e.scope }));
     s.on('gifs:changed', (e) => this.handlers?.onChange?.({ type: 'gifs', prefs: e.prefs }));
     s.on('studio:changed', (e) => this.handlers?.onChange?.({ type: 'studio', scope: e.scope }));
+    s.on('learning:changed', () => this.handlers?.onChange?.({ type: 'learning' }));
     s.on('calendy:changed', (e) => this.handlers?.onChange?.({ type: 'calendy', ...e }));
     s.on('knowledge:changed', (e) => this.handlers?.onChange?.({ type: 'knowledge', ...e }));
     s.on('knowledge:presence', (e) =>

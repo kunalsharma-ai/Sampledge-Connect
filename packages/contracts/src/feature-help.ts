@@ -940,8 +940,9 @@ export const FEATURE_HELP = [
     title: 'Learning Hub',
     category: 'discover',
     audience: 'everyone',
-    summary: 'Explore the world on a 3D globe and read about every country and territory.',
-    what: 'A globe you can turn, zoom and click, a page for every country and territory, all their flags, and a search that answers simple questions.',
+    summary:
+      'Explore the world on a 3D globe, read about every country, and practise with quizzes.',
+    what: 'A globe you can turn, zoom and click, a page for every country, region and city, a library of heritage, food, culture, history, people, nature, inventions, science and space, and quizzes, learning paths and badges.',
     why: 'Learn about any place in the world without leaving SampConnect. Every country has the same kind of page, wherever you live.',
     where: {
       web: 'Connect > Learning Hub in the left navigation.',
@@ -949,13 +950,14 @@ export const FEATURE_HELP = [
     },
     how: [
       'Turn the globe and click a country to see its capital, people, currency and languages.',
-      'Press a state, province or other region of that country to see its capital and cities.',
-      'Open the country page for clocks, regions, cities, neighbours and sources.',
+      'Press a region of that country for its capital and cities, or open the country page for everything.',
       'Search for a country or city, or ask a question such as “Capital of Japan”.',
-      'Press Surprise me to go somewhere new.',
+      'Open a category to browse it, and press Save on anything you want to keep.',
+      'Take the daily challenge, a quiz or a learning path. My learning shows your results, badges and saved things.',
     ],
     tips: [
       'Switch between satellite, political, physical and terrain maps with the layers button.',
+      'What you save, open and answer is private. You can switch the history off in My learning.',
       'Facts come with their source and year. When we have no source, the page says “Information not yet available”.',
     ],
     related: ['search'],

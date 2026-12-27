@@ -111,11 +111,11 @@ test('every country has the same page', async ({ page }, info) => {
     if (SHOTS && ['Japan', 'South Africa'].includes(name))
       await page.screenshot({ path: `${SHOTS}/${info.project.name}-page-${name}.png` });
     await article.getByRole('button', { name: 'Back' }).click();
-    // Landmarks are drawn for 32 places so far.
-    return titles.filter((t) => t !== 'Landmarks');
+    // “Discover …” needs something in the library; a few small territories have nothing yet.
+    return titles.map((t) => t.replace(name, '…')).filter((t) => t !== 'Discover …');
   };
   const first = await parts('Japan');
-  expect(first.length).toBeGreaterThan(7);
+  expect(first.length).toBeGreaterThan(4);
   for (const name of ['India', 'Brazil', 'France', 'South Africa', 'Canada', 'Tuvalu'])
     expect(await parts(name), name).toEqual(first);
 });
@@ -158,6 +158,7 @@ test('the regions and cities of a country, on the map and on its page', async ({
 
   await page.getByRole('button', { name: 'Open the page of Australia' }).click();
   const article = page.getByTestId('learn-country');
+  await article.getByRole('tab', { name: 'Regions and cities' }).click();
   await expect(article).toContainText('Australia has 6 states and 2 territories.');
   await article.getByRole('searchbox', { name: 'Find a city or a region' }).fill('tasmania');
   await expect(article).toContainText('Launceston');
@@ -202,4 +203,77 @@ test('clocks, languages and currencies cover the whole world', async ({ page }, 
   await expect(page.getByTestId('learn-country').getByRole('heading', { level: 1 })).toHaveText(
     'Finland',
   );
+});
+
+test('the library, a saved thing, a quiz and a path', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const shot = async (name: string) => {
+    if (!SHOTS) return;
+    await page.waitForTimeout(2000);
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png` });
+  };
+  const back = () => page.getByRole('button', { name: 'Back', exact: true }).click();
+  await openHub(page);
+
+  // Every category opens a page of its own, and nothing sticks out sideways.
+  for (const id of [
+    'heritage',
+    'history',
+    'culture',
+    'food',
+    'people',
+    'science',
+    'space',
+    'nature',
+    'inventions',
+    'facts',
+  ]) {
+    await page.getByTestId(`learn-module-${id}`).click();
+    await expect(page.getByTestId(`learn-page-${id}`)).toBeVisible();
+    await page.waitForTimeout(600);
+    const over = await page
+      .getByTestId('learning-hub')
+      .evaluate((e) => e.scrollWidth - e.clientWidth);
+    expect(over, id).toBeLessThanOrEqual(0);
+    await back();
+  }
+
+  // Search finds more than places; what is saved is on the person's own page.
+  await search(page).fill('sushi');
+  await page
+    .getByRole('option', { name: /^Sushi/ })
+    .first()
+    .click();
+  const thing = page.getByTestId('learn-thing');
+  await expect(thing).toContainText('Wikidata');
+  await thing.getByRole('button', { name: 'Save' }).click();
+  await shot('thing');
+  await page.keyboard.press('Escape');
+
+  // The server marks a round; it counts for the day.
+  await page.getByTestId('learn-module-daily').click();
+  await page.getByTestId('learn-quiz-capitals').click();
+  for (let i = 0; i < 10; i++) {
+    await page.getByTestId('learn-option').first().click();
+    await page.getByTestId('learn-next').click();
+  }
+  await expect(page.getByTestId('learn-result')).toContainText('of 10');
+  await shot('result');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await back();
+
+  await page.getByTestId('learn-mine').click();
+  await expect(page.getByText('First steps')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Sushi/ }).first()).toBeVisible();
+  await shot('mine');
+  await back();
+
+  await page.getByTestId('learn-module-paths').click();
+  await page.getByRole('button', { name: /World basics/ }).click();
+  await page.getByRole('button', { name: /All countries/ }).click();
+  await expect(page.getByTestId('learn-page-countries')).toBeVisible();
+  await back();
+  await expect(page.getByText('17%')).toBeVisible();
+  expect(errors).toEqual([]);
 });

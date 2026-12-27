@@ -3094,6 +3094,73 @@ export interface OccasionThemesDoc {
   updatedBy: string;
 }
 
+// Learning Hub (docs/learning-hub.md → API). Global: a person's record is keyed by the person.
+export interface LearnMeDoc extends Omit<
+  import('@sampledge/contracts').LearnMe,
+  'streak' | 'countries'
+> {
+  _id: string;
+  streak: import('@sampledge/contracts').LearnStreakState;
+  /** Codes of the countries opened. */
+  countries: string[];
+  tally: Pick<
+    import('@sampledge/contracts').LearnTally,
+    'answered' | 'right' | 'rounds' | 'perfect' | 'dailies' | 'expert'
+  >;
+  quizzes: string[];
+  /** The last day with an answer, for the console's totals. */
+  lastDay?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface LearnRoundDoc {
+  _id: string;
+  owner: string;
+  quiz: import('@sampledge/contracts').LearnQuizId;
+  level: import('@sampledge/contracts').LearnLevel;
+  daily: boolean;
+  day: string;
+  path: string | null;
+  lesson: string | null;
+  /** The questions are made again from this, so answers are never stored next to them. */
+  seed: string;
+  answers: boolean[];
+  createdAt: Date;
+}
+export interface LearnSeenDoc {
+  _id: string;
+  day: string;
+  topic: string;
+  n: number;
+  at: Date;
+}
+export interface LearnPolicyDoc {
+  _id: 'policy';
+  policy: import('@sampledge/contracts').LearnPolicy;
+  updatedAt: Date;
+  updatedBy: string;
+}
+export interface LearnArticleDoc {
+  _id: string;
+  content: import('@sampledge/contracts').LearnArticleInput;
+  state: import('@sampledge/contracts').LearnState;
+  version: number;
+  history: import('@sampledge/contracts').LearnArticleRow['history'];
+  publishedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface LearnReportDoc {
+  _id: string;
+  about: string;
+  item: string;
+  text: string;
+  userId: string;
+  open: boolean;
+  note: string;
+  createdAt: Date;
+}
+
 /** Knowledge Hub item (docs/knowledge-hub.md): notebook, section, page or note. */
 export interface KhItemDoc extends TenantOwned {
   kind: import('@sampledge/contracts').KhKind;

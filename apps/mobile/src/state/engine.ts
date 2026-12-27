@@ -527,6 +527,8 @@ export class ConnectEngine {
     calendyWorld: null;
     /** Knowledge Hub items or rules changed (here, on another device, or after a reconnect). */
     knowledge: { itemIds: string[] | null };
+    /** The console changed the Learning Hub's look or articles. */
+    learning: null;
     /** The Vault changed here or on another device, or after a reconnect. */
     vault: null;
     /** Contacts changed: a star here or on another device, someone's number or privacy, or your
@@ -801,6 +803,7 @@ export class ConnectEngine {
           else void this.refreshCalendy();
         }),
         this.realtime.events.on('knowledge', (e) => void this.refreshKnowledge(e.itemIds ?? null)),
+        this.realtime.events.on('learning', () => this.events.emit('learning', null)),
         this.realtime.events.on('vault', () => this.events.emit('vault', null)),
         this.realtime.events.on('contacts', () => void this.refreshContacts()),
         this.realtime.events.on('directory', () => void this.refreshContacts()),
@@ -5052,6 +5055,11 @@ export class ConnectEngine {
 
   /** Games hub REST call (docs/games-hub.md); online only, like chat games. */
   gamesHub<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.games<T>(method, path, body));
+  }
+
+  /** Learning Hub REST call (docs/learning-hub.md); online only. */
+  learning<T>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.games<T>(method, path, body));
   }
 

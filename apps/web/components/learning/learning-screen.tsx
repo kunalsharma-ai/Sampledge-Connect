@@ -1,40 +1,64 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, Globe, Shuffle } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import {
-  GEO_LANDMARKS,
-  LEARN_GROUPS,
-  LEARN_MODULES,
-  learnNorm,
-  learnNumber,
-  learnOfDay,
-  learnShort,
+  LEARN_LIBRARY,
+  type LearnArticle,
+  type LearnCity,
   type LearnContinent,
   type LearnCountry,
-  type LearnGroup,
   type LearnHit,
-  type LearnModuleId,
+  type LearnItem,
+  type LearnShelf,
+  type LearnTrend,
 } from '@sampledge/contracts';
-import { Button, Input, StateView, cn } from '@sampledge/ui';
+import { Button, StateView } from '@sampledge/ui';
 import { useFeatureShown } from '@/lib/features';
-import { localDay } from '@/lib/games-hub';
-import { loadCountries, useLearnIndex, useLoaded } from '@/lib/learning';
-import { Flag, LandmarkArt } from '../brain/geo/geo-visuals';
-import { FeatureHelp } from '../feature-help';
-import { CountryPage } from './country-page';
-import { Explorer, START_LAYERS, surprise, type Focus } from './explorer';
-import { ContinentChips, CountryCard, LearnSearch, ModuleTile } from './learn-ui';
+import {
+  loadCities,
+  loadCountries,
+  loadShelf,
+  useLearnIndex,
+  useLoaded,
+  type SearchRow,
+} from '@/lib/learning';
+import { ArticleList, ArticlePage, OwnCategoryPage } from './articles';
+import { CityPage, cityId } from './city-page';
+import { CountryPage, HERO_BUTTON, type CountryTab } from './country-page';
+import { useLearnDesk } from './desk';
+import { Explorer, surprise, type Focus } from './explorer';
+import { FactsPage } from './facts';
+import { Gallery } from './gallery';
+import { Home } from './home';
+import { KitRoot, Section, useKit } from './kit';
+import { LearnSearch } from './learn-ui';
+import { LibraryWindow, useLibrary } from './library';
+import { LearnMine, useMine, type LearnCall } from './me';
+import { MyLearningPage } from './my-learning';
+import { PathPage, PathsPage } from './paths';
+import { QuizPage, Round, type RoundAsk } from './quiz';
+import { SciencePage } from './science';
+import { ShelfPage } from './shelves';
+import { SpacePage } from './space';
 import { TopicList, WorldClockPage } from './topics';
-import { WorldMap, type MapStyle } from './world-map';
+import type { MapStyle } from './world-map';
 
+type ShelfId = Exclude<LearnShelf, 'space' | 'science'>;
 type View =
-  | { at: 'home' }
+  | { at: 'home' | 'time' | 'languages' | 'money' | 'space' | 'daily' | 'paths' | 'mine' }
   | { at: 'globe'; focus: Focus; style?: MapStyle }
   | { at: 'countries' | 'flags'; continent: LearnContinent | null }
-  | { at: 'time' | 'languages' | 'money' }
-  | { at: 'country'; code: string };
+  | { at: 'country'; code: string; tab?: CountryTab }
+  | { at: 'city'; city: LearnCity }
+  | { at: 'shelf'; shelf: ShelfId; cc?: string }
+  | { at: 'science' | 'facts'; start?: string }
+  | { at: 'round'; ask: RoundAsk }
+  | { at: 'path' | 'own' | 'article'; id: string };
 
-const VIEWS: View['at'][] = ['home', 'globe', 'countries', 'flags', 'time', 'languages', 'money', 'country']; // prettier-ignore
+const VIEWS: View['at'][] = [
+  'home', 'globe', 'countries', 'flags', 'time', 'languages', 'money', 'country', 'city', 'shelf',
+  'space', 'science', 'facts', 'daily', 'paths', 'path', 'mine', 'own', 'article',
+]; // prettier-ignore
 const KEEP = 'sc.learn.view';
 const kept = (): View => {
   try {
@@ -45,58 +69,61 @@ const kept = (): View => {
   }
   return { at: 'home' };
 };
+const isShelf = (id: string): id is ShelfId =>
+  id in LEARN_LIBRARY && id !== 'space' && id !== 'science';
 
-/** Learning Hub (docs/learning-hub.md): explore the world, on the Connect side. */
-export function LearningScreen({
-  onOpenBrain,
-  onLeave,
-  globe: allowed = true,
-}: {
+interface ScreenProps {
+  /** Asks the server as the signed-in person; null without an account. */
+  call: LearnCall | null;
   onOpenBrain?: () => void;
   /** The phone app's Back button, pressed on the first page. */
   onLeave?: () => void;
   globe?: boolean;
-}) {
+  quiz?: boolean;
+}
+/** Learning Hub (docs/learning-hub.md): explore the world, on the Connect side. */
+export function LearningScreen(p: ScreenProps) {
+  const desk = useLearnDesk(p.call);
+  return (
+    <KitRoot policy={desk.policy}>
+      <LearnMine call={p.call}>
+        <Hub {...p} {...desk} />
+      </LearnMine>
+    </KitRoot>
+  );
+}
+
+interface DeskProps {
+  articles: LearnArticle[];
+  trending: LearnTrend[];
+  seen: (topic: string) => void;
+}
+function Hub(p: ScreenProps & DeskProps) {
   const [trail, setTrail] = React.useState<View[]>(() => [kept()]);
   const view = trail.at(-1)!;
   const { data: countries, error, retry } = useLoaded(loadCountries);
-  const [withCities, setCities] = React.useState(false);
-  const index = useLearnIndex(countries, withCities);
-  const globe = useFeatureShown('learning.globe') && allowed;
   const byCode = React.useMemo(
     () => new Map((countries ?? []).map((c) => [c.code, c])),
     [countries],
   );
   React.useEffect(() => {
+    // A round is over when the page closes; the person comes back to where it was started.
+    if (view.at === 'round') return;
     try {
       sessionStorage.setItem(KEEP, JSON.stringify(view));
     } catch {
       // Not kept; a refresh starts on the first page.
     }
   }, [view]);
-
   const go = (v: View) => setTrail((t) => [...t.slice(-30), v]);
   const back = () => setTrail((t) => (t.length > 1 ? t.slice(0, -1) : [{ at: 'home' }]));
-  const open = (h: LearnHit) =>
-    h.kind === 'country'
-      ? go({ at: 'country', code: h.country.code })
-      : h.kind === 'region'
-        ? go({ at: 'globe', focus: { kind: 'country', code: h.country.code, region: h.id } })
-        : h.kind === 'city'
-          ? go({ at: 'globe', focus: { kind: 'city', city: h.city } })
-          : go({ at: 'countries', continent: h.id });
+  const { onLeave } = p;
   React.useEffect(() => {
     if (!onLeave) return;
     const on = () => (trail.length > 1 || view.at !== 'home' ? back() : onLeave());
     window.addEventListener('learn:back', on);
     return () => window.removeEventListener('learn:back', on);
   });
-  // A new page starts at its top.
-  const page = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    if (page.current) page.current.scrollTop = 0;
-  }, [view]);
-  const needCities = React.useCallback(() => setCities(true), []);
 
   if (!countries)
     return error ? (
@@ -109,11 +136,149 @@ export function LearningScreen({
     ) : (
       <StateView state="loading" title="Opening Learning Hub…" />
     );
+  return (
+    <LibraryWindow
+      byCode={byCode}
+      onCountry={(code) => go({ at: 'country', code })}
+      onMap={(at, name) => go({ at: 'globe', focus: { kind: 'spot', at, name } })}
+      onSeen={p.seen}
+    >
+      <Pages
+        {...p}
+        countries={countries}
+        byCode={byCode}
+        view={view}
+        go={go}
+        back={back}
+        onTab={(tab) =>
+          setTrail((t) => [...t.slice(0, -1), { ...(t.at(-1) as View & { at: 'country' }), tab }])
+        }
+      />
+    </LibraryWindow>
+  );
+}
 
+function Pages({
+  view,
+  go,
+  back,
+  onTab,
+  countries,
+  byCode,
+  articles,
+  trending,
+  seen,
+  globe: allowed = true,
+  quiz: mayQuiz = true,
+  onOpenBrain,
+}: ScreenProps &
+  DeskProps & {
+    view: View;
+    go: (v: View) => void;
+    back: () => void;
+    onTab: (t: CountryTab) => void;
+    countries: LearnCountry[];
+    byCode: Map<string, LearnCountry>;
+  }) {
+  const [withCities, setCities] = React.useState(false);
+  const index = useLearnIndex(countries, withCities);
+  const needCities = React.useCallback(() => setCities(true), []);
+  const { visit, lesson } = useMine();
+  const { categories } = useKit();
+  const library = useLibrary();
+  const [oops, setOops] = React.useState('');
+  const globe = useFeatureShown('learning.globe') && allowed;
+  const quiz = useFeatureShown('learning.quiz') && mayQuiz;
+
+  // A new page starts at its top.
+  const page = React.useRef<HTMLDivElement>(null);
+  const where = `${view.at} ${'code' in view ? view.code : 'id' in view ? view.id : 'shelf' in view ? view.shelf : 'city' in view ? cityId(view.city) : ''}`;
+  React.useEffect(() => {
+    if (page.current) page.current.scrollTop = 0;
+    setOops('');
+  }, [where]);
+
+  // What was opened: for the person's own list, and as a plain count without a name.
+  const notes = React.useRef({ visit, seen });
+  notes.current = { visit, seen };
+  const opened = React.useCallback((what: { country?: LearnCountry; city?: LearnCity }) => {
+    const { country, city } = what;
+    if (country) {
+      notes.current.visit({ kind: 'country', id: country.code, name: country.name, shelf: 'countries', cc: country.code }); // prettier-ignore
+      notes.current.seen(`country:${country.code}`);
+    } else if (city)
+      notes.current.visit({ kind: 'city', id: cityId(city), name: city.name, cc: city.country });
+  }, []);
+  React.useEffect(() => {
+    if (view.at === 'country') opened({ country: byCode.get(view.code) });
+    else if (view.at === 'city') opened({ city: view.city });
+    else if (view.at === 'shelf') notes.current.seen(view.shelf);
+    else if (view.at === 'own') notes.current.seen(view.id);
+    else if (!['home', 'mine', 'round', 'path', 'article'].includes(view.at))
+      notes.current.seen(view.at);
+    // Only when another page opens, not when its tab changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [where]);
+
+  const toCountry = (code: string) => go({ at: 'country', code });
+  const toCity = (city: LearnCity) => go({ at: 'city', city });
   const lucky = () => void surprise(countries).then((focus) => go({ at: 'globe', focus }));
+  const category = (id: string) => {
+    if (id === 'globe') go({ at: 'globe', focus: null });
+    else if (id === 'atlas') go({ at: 'globe', focus: null, style: 'physical' });
+    else if (id === 'countries' || id === 'flags') go({ at: id, continent: null });
+    else if (id === 'time' || id === 'languages' || id === 'money' || id === 'space')
+      go({ at: id });
+    else if (id === 'science' || id === 'facts') go({ at: id });
+    else if (id === 'daily' || id === 'paths') go({ at: id });
+    else if (id === 'challenges') onOpenBrain?.();
+    else if (isShelf(id)) go({ at: 'shelf', shelf: id });
+    else if (categories.some((c) => c.id === id && !c.module)) go({ at: 'own', id });
+  };
+  const gone = (name: string) => setOops(`${name} could not be opened. Try again in a moment.`);
+  const thing = (q: string, name: string, shelf: LearnShelf) =>
+    loadShelf(shelf)().then(
+      (list) => {
+        const t = list.find((x) => x.q === q);
+        if (t) library.open(t, shelf);
+        else gone(name);
+      },
+      () => gone(name),
+    );
+  const item = (i: LearnItem) => {
+    if (i.kind === 'country') toCountry(i.id);
+    else if (i.kind === 'topic') go({ at: 'science', start: i.id });
+    else if (i.kind === 'fact') go({ at: 'facts', start: i.id });
+    else if (i.kind === 'article')
+      if (articles.some((a) => a.id === i.id)) go({ at: 'article', id: i.id });
+      else setOops(`“${i.name}” is no longer published.`);
+    else if (i.kind === 'city')
+      loadCities().then(
+        (all) => {
+          const c = all.find((x) => cityId(x) === i.id);
+          if (c) toCity(c);
+          else gone(i.name);
+        },
+        () => gone(i.name),
+      );
+    else if (i.shelf && i.shelf in LEARN_LIBRARY) void thing(i.id, i.name, i.shelf as LearnShelf);
+  };
+  const row = ([q, name, shelf]: SearchRow) =>
+    shelf === 'topic' ? go({ at: 'science', start: q }) : void thing(q, name, shelf);
+  const hit = (h: LearnHit) =>
+    h.kind === 'country'
+      ? toCountry(h.country.code)
+      : h.kind === 'region'
+        ? go({ at: 'globe', focus: { kind: 'country', code: h.country.code, region: h.id } })
+        : h.kind === 'city'
+          ? toCity(h.city)
+          : go({ at: 'countries', continent: h.id });
+  const round = (ask: RoundAsk) => go({ at: 'round', ask });
+
   if (view.at === 'globe')
     return (
       <Explorer
+        key={JSON.stringify(view.focus)}
         countries={countries}
         index={index}
         byCode={byCode}
@@ -122,440 +287,217 @@ export function LearningScreen({
         flatOnly={!globe}
         onCities={needCities}
         onBack={back}
-        onOpenCountry={(code) => go({ at: 'country', code })}
+        onOpenCountry={toCountry}
         onOpenContinent={(continent) => go({ at: 'countries', continent })}
+        onOpenCity={toCity}
+        onThing={row}
+        onVisit={(f) => {
+          if (f.kind === 'country') opened({ country: byCode.get(f.code) });
+          else if (f.kind === 'city') opened({ city: f.city });
+        }}
       />
     );
-  const country = view.at === 'country' ? byCode.get(view.code) : undefined;
-  return (
-    <div ref={page} className="min-h-0 flex-1 overflow-y-auto" data-testid="learning-hub">
-      {country ? (
-        <CountryPage
-          country={country}
-          countries={countries}
-          byCode={byCode}
-          onBack={back}
-          onCountry={(code) => go({ at: 'country', code })}
-          onMap={(region) =>
-            go({ at: 'globe', focus: { kind: 'country', code: country.code, region } })
-          }
-          onSurprise={lucky}
-          onContinent={(continent) => go({ at: 'countries', continent })}
-        />
-      ) : view.at === 'time' ? (
-        <WorldClockPage
-          countries={countries}
-          index={index}
-          onSearch={needCities}
-          onBack={back}
-          onCountry={(code) => go({ at: 'country', code })}
-        />
-      ) : view.at === 'languages' || view.at === 'money' ? (
-        <TopicList
-          key={view.at}
-          kind={view.at}
-          countries={countries}
-          onBack={back}
-          onCountry={(code) => go({ at: 'country', code })}
-        />
-      ) : view.at === 'countries' || view.at === 'flags' ? (
-        <Gallery
-          key={view.at}
-          flags={view.at === 'flags'}
-          start={view.continent}
-          countries={countries}
-          byCode={byCode}
-          onBack={back}
-          onOpen={(code) => go({ at: 'country', code })}
-        />
-      ) : (
-        <Home
-          countries={countries}
-          byCode={byCode}
-          globe={globe}
-          search={
-            <LearnSearch
-              index={index}
-              onOpen={open}
-              onFocus={needCities}
-              onDark
-              className="w-full max-w-lg"
-            />
-          }
-          onCountry={(code) => go({ at: 'country', code })}
-          onGlobe={(focus) => go({ at: 'globe', focus })}
-          onSurprise={lucky}
-          onModule={(id) => {
-            if (id === 'globe') go({ at: 'globe', focus: null });
-            else if (id === 'atlas') go({ at: 'globe', focus: null, style: 'physical' });
-            else if (id === 'countries' || id === 'flags') go({ at: id, continent: null });
-            else if (id === 'time' || id === 'languages' || id === 'money') go({ at: id });
-            else if (id === 'challenges') onOpenBrain?.();
-          }}
-          canPlay={!!onOpenBrain}
-        />
-      )}
-    </div>
-  );
-}
 
-function Home({
-  countries,
-  byCode,
-  globe,
-  search,
-  canPlay,
-  onCountry,
-  onGlobe,
-  onSurprise,
-  onModule,
-}: {
-  countries: LearnCountry[];
-  byCode: Map<string, LearnCountry>;
-  globe: boolean;
-  search: React.ReactNode;
-  canPlay: boolean;
-  onCountry: (code: string) => void;
-  onGlobe: (focus: Focus) => void;
-  onSurprise: () => void;
-  onModule: (id: LearnModuleId) => void;
-}) {
-  const [no3d, setNo3d] = React.useState(false);
-  const today = localDay();
-  const known = React.useMemo(() => countries.filter((c) => c.status === 'un'), [countries]);
-  const ofDay = learnOfDay(known, today);
-  const flagOfDay = learnOfDay(known, today, 3);
-  const wonder = learnOfDay(GEO_LANDMARKS, today)!;
-  const mods = LEARN_MODULES.filter((m) => m.id !== 'challenges' || canPlay);
-  const ready = mods.filter((m) => 'ready' in m);
-  const next = mods.filter((m) => !('ready' in m));
-  return (
-    <div className="mx-auto w-full max-w-7xl space-y-8 p-4 md:p-6">
-      <section className="relative flex min-h-[34rem] flex-col overflow-hidden rounded-3xl bg-[#030817] text-white lg:min-h-[32rem] lg:flex-row">
-        <div className="relative z-10 flex flex-col justify-center gap-4 p-6 md:p-10 lg:w-[52%]">
-          <h1 className="flex items-center gap-2 text-display text-white">
-            <span>Welcome to Learning Hub</span>
-            <FeatureHelp id="learning-hub" />
-          </h1>
-          <p className="text-h3 text-sky-200">Your World of Knowledge Starts Here.</p>
-          <p className="max-w-lg text-body text-slate-200">
-            Explore countries, discover cultures, understand history, learn fascinating facts and
-            expand your knowledge of the world.
-          </p>
-          {search}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="lg"
-              onClick={() => onGlobe(null)}
-              data-testid="learn-explore"
-              className="bg-white text-[#0a1a4f] hover:bg-sky-100"
-            >
-              <Globe aria-hidden /> Explore the globe
-            </Button>
-            <Button
-              size="lg"
-              variant="ghost"
-              onClick={onSurprise}
-              className="border border-white/30 text-white hover:bg-white/15 hover:text-white"
-            >
-              <Shuffle aria-hidden /> Surprise me
-            </Button>
-          </div>
-        </div>
-        <div className="relative h-80 shrink-0 lg:absolute lg:h-auto lg:inset-y-0 lg:right-0 lg:w-[54%]">
-          <WorldMap
+  const backButton = (
+    <Button size="sm" variant="ghost" onClick={back} className={HERO_BUTTON}>
+      <ArrowLeft aria-hidden /> Back
+    </Button>
+  );
+  const render = () => {
+    if (!quiz && ['daily', 'paths', 'path', 'round'].includes(view.at)) return first();
+    switch (view.at) {
+      case 'country': {
+        const country = byCode.get(view.code);
+        if (!country) break;
+        return (
+          <CountryPage
+            key={country.code}
+            country={country}
             countries={countries}
-            flat={!globe || no3d}
-            style="satellite"
-            layers={HERO_LAYERS}
-            selected={null}
-            onNo3d={() => setNo3d(true)}
-            small
-            spin
-            onPick={(spot) =>
-              spot.code ? onGlobe({ kind: 'country', code: spot.code }) : undefined
+            byCode={byCode}
+            back={backButton}
+            tab={view.tab}
+            onTab={onTab}
+            onCountry={toCountry}
+            onMap={(region) =>
+              go({ at: 'globe', focus: { kind: 'country', code: country.code, region } })
             }
+            onSurprise={lucky}
+            onContinent={(continent) => go({ at: 'countries', continent })}
           />
-        </div>
-      </section>
-
-      <section aria-labelledby="learn-today">
-        <h2 id="learn-today" className="text-h2 text-text">
-          New today
-        </h2>
-        <div className="mt-3 grid gap-4 lg:grid-cols-3">
-          <button
-            type="button"
-            onClick={() => onCountry(wonder.country)}
-            className="overflow-hidden rounded-2xl border border-border bg-surface text-left transition-shadow hover:shadow-lg"
-          >
-            <LandmarkArt
-              id={wonder.id}
-              className="aspect-[2/1] rounded-none object-cover shadow-none ring-0"
-            />
-            <span className="block p-4">
-              <span className="block text-label font-normal text-text-muted">
-                Landmark of the day
-              </span>
-              <span className="mt-1 block text-h3 text-text">{wonder.name}</span>
-              <span className="mt-1 block text-label font-normal text-text-muted">
-                {wonder.place}, {byCode.get(wonder.country)?.name}. {wonder.fact}
-              </span>
-            </span>
-          </button>
-          {ofDay ? (
-            <button
-              type="button"
-              onClick={() => onCountry(ofDay.code)}
-              className="flex flex-col overflow-hidden rounded-2xl border border-border bg-surface p-4 text-left transition-shadow hover:shadow-lg"
-            >
-              <span className="text-label font-normal text-text-muted">Country of the day</span>
-              <span className="mt-3 flex items-center gap-3">
-                <Flag code={ofDay.code} className="w-20" alt="" />
-                <span className="text-h3 text-text">{ofDay.name}</span>
-              </span>
-              <span className="mt-3 block text-label font-normal text-text-muted">
-                {[
-                  ofDay.capitals[0] && `The capital is ${ofDay.capitals[0].name}.`,
-                  ofDay.pop && `About ${learnShort(ofDay.pop.v)} people live there.`,
-                  ofDay.langs.official[0] &&
-                    `${ofDay.langs.official[0].name} is ${ofDay.langs.official.length > 1 ? 'one of the official languages' : 'the official language'}.`,
-                  ofDay.cur[0] && `People pay with the ${ofDay.cur[0].name}.`,
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-              </span>
-            </button>
-          ) : null}
-          {flagOfDay ? (
-            <FlagOfDay key={flagOfDay.code} country={flagOfDay} pool={known} onOpen={onCountry} />
-          ) : null}
-        </div>
-      </section>
-
-      {(Object.keys(LEARN_GROUPS) as LearnGroup[]).map((g) => {
-        const list = ready.filter((m) => m.group === g);
-        return list.length ? (
-          <section key={g} aria-label={LEARN_GROUPS[g]}>
-            <h2 className="text-h2 text-text">{LEARN_GROUPS[g]}</h2>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {list.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onModule(m.id)}
-                  data-testid={`learn-module-${m.id}`}
-                  className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-4 text-left transition-[border-color,box-shadow] hover:border-border-strong hover:shadow-md"
-                >
-                  <ModuleTile id={m.id} />
-                  <span>
-                    <span className="block text-body font-semibold text-text">{m.label}</span>
-                    <span className="block text-label font-normal text-text-muted">{m.text}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
-        ) : null;
-      })}
-
-      <section aria-labelledby="learn-next" className="pb-4">
-        <h2 id="learn-next" className="text-h2 text-text">
-          Coming next
-        </h2>
-        <ul className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-          {next.map((m) => (
-            <li key={m.id} className="flex items-center gap-3">
-              <ModuleTile id={m.id} className="size-9 rounded-lg opacity-70 shadow-none" />
-              <span className="min-w-0">
-                <span className="block text-label text-text">{m.label}</span>
-                <span className="block text-meta font-normal text-text-muted">{m.text}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+        );
+      }
+      case 'city': {
+        const country = byCode.get(view.city.country);
+        if (!country) break;
+        return (
+          <CityPage
+            key={cityId(view.city)}
+            city={view.city}
+            country={country}
+            countries={countries}
+            back={backButton}
+            onCity={toCity}
+            onCountry={() => toCountry(country.code)}
+            onFood={() => go({ at: 'country', code: country.code, tab: 'food' })}
+            onMap={() => go({ at: 'globe', focus: { kind: 'city', city: view.city } })}
+          />
+        );
+      }
+      case 'time':
+        return (
+          <WorldClockPage
+            countries={countries}
+            index={index}
+            onSearch={needCities}
+            onBack={back}
+            onCountry={toCountry}
+          />
+        );
+      case 'languages':
+      case 'money':
+        return (
+          <TopicList
+            key={view.at}
+            kind={view.at}
+            countries={countries}
+            onBack={back}
+            onCountry={toCountry}
+          />
+        );
+      case 'countries':
+      case 'flags':
+        return (
+          <Gallery
+            key={`${view.at}${view.continent}`}
+            flags={view.at === 'flags'}
+            start={view.continent}
+            countries={countries}
+            byCode={byCode}
+            onBack={back}
+            onOpen={toCountry}
+          />
+        );
+      case 'shelf':
+        return <ShelfPage key={view.shelf} shelf={view.shelf} start={view.cc} onBack={back} />;
+      case 'space':
+        return <SpacePage onBack={back} />;
+      case 'science':
+        return <SciencePage key={view.start} start={view.start} onBack={back} />;
+      case 'facts':
+        return (
+          <FactsPage key={view.start} start={view.start} onBack={back} onCountry={toCountry} />
+        );
+      case 'daily':
+        return <QuizPage onBack={back} onRound={round} />;
+      case 'round':
+        return <Round key={JSON.stringify(view.ask)} ask={view.ask} onLeave={back} />;
+      case 'paths':
+        return <PathsPage onBack={back} onPath={(id) => go({ at: 'path', id })} />;
+      case 'path':
+        return (
+          <PathPage
+            id={view.id}
+            onBack={back}
+            onStep={(path, l) => {
+              if ('quiz' in l.open) return round({ ...l.open, path: path.id, lesson: l.id });
+              lesson(path.id, l.id);
+              if ('topic' in l.open) go({ at: 'science', start: l.open.topic });
+              else category(l.open.page);
+            }}
+          />
+        );
+      case 'mine':
+        return (
+          <MyLearningPage
+            onBack={back}
+            onOpen={item}
+            onPath={(id) => go({ at: 'path', id })}
+            onQuiz={quiz ? () => go({ at: 'daily' }) : undefined}
+          />
+        );
+      case 'own':
+        return (
+          <OwnCategoryPage
+            id={view.id}
+            articles={articles}
+            onBack={back}
+            onArticle={(id) => go({ at: 'article', id })}
+          />
+        );
+      case 'article': {
+        const article = articles.find((a) => a.id === view.id);
+        if (!article) break;
+        return (
+          <ArticlePage article={article} byCode={byCode} onBack={back} onCountry={toCountry} />
+        );
+      }
+    }
+    return first();
+  };
+  const first = () => (
+    <Home
+      countries={countries}
+      byCode={byCode}
+      globe={globe}
+      canPlay={!!onOpenBrain}
+      canQuiz={quiz}
+      search={
+        <LearnSearch
+          index={index}
+          onOpen={hit}
+          onThing={row}
+          onFocus={needCities}
+          onDark
+          className="w-full max-w-lg"
+        />
+      }
+      articles={articles}
+      trending={trending}
+      onCountry={toCountry}
+      onCity={toCity}
+      onGlobe={(focus) => go({ at: 'globe', focus })}
+      onSurprise={lucky}
+      onCategory={category}
+      onArticle={(id) => go({ at: 'article', id })}
+      onItem={item}
+      onRound={round}
+      onPath={(id) => go({ at: 'path', id })}
+      onMine={() => go({ at: 'mine' })}
+    />
   );
-}
-const HERO_LAYERS = { ...START_LAYERS, names: false, capitals: false };
-
-/** Guess first, then read: three names, one is right. */
-function FlagOfDay({
-  country,
-  pool,
-  onOpen,
-}: {
-  country: LearnCountry;
-  pool: LearnCountry[];
-  onOpen: (code: string) => void;
-}) {
-  const [picked, setPicked] = React.useState<string | null>(null);
-  const choices = React.useMemo(() => {
-    const near = pool.filter(
-      (c) => c.code !== country.code && c.continents[0] === country.continents[0],
-    );
-    const others = [1, 2].map((salt) => learnOfDay(near, localDay(), salt)!);
-    return [...new Set([country, ...others])].sort((a, b) => a.name.localeCompare(b.name));
-  }, [country, pool]);
+  // What the team wrote about this category or country stands under its page.
+  const about =
+    view.at === 'country'
+      ? articles.filter((a) => a.countries.includes(view.code))
+      : view.at === 'shelf'
+        ? articles.filter((a) => a.category === view.shelf)
+        : ['countries', 'flags', 'time', 'languages', 'money', 'space', 'science', 'facts'].includes(view.at) // prettier-ignore
+          ? articles.filter((a) => a.category === view.at)
+          : [];
   return (
-    <div className="rounded-2xl border border-border bg-surface p-4" data-testid="learn-flag-day">
-      <p className="text-label font-normal text-text-muted">Flag of the day</p>
-      <div className="mt-3 flex items-center gap-3">
-        <Flag code={country.code} className="w-24 shrink-0" alt="Which country has this flag?" />
-        <p className="text-h3 text-text" aria-live="polite">
-          {picked
-            ? picked === country.code
-              ? `Right, it is ${country.name}.`
-              : `It is ${country.name}.`
-            : 'Whose flag is this?'}
+    <div
+      ref={page}
+      className="min-h-0 flex-1 overflow-y-auto overflow-x-clip"
+      data-testid="learning-hub"
+    >
+      {oops ? (
+        <p
+          role="alert"
+          className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-7xl rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-label text-text"
+        >
+          {oops}
         </p>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {picked ? (
-          <Button size="sm" onClick={() => onOpen(country.code)}>
-            Read about {country.name}
-          </Button>
-        ) : (
-          choices.map((c) => (
-            <Button key={c.code} size="sm" variant="secondary" onClick={() => setPicked(c.code)}>
-              {c.name}
-            </Button>
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
-
-type Sort = 'name' | 'pop' | 'area';
-/** Every country and territory, as cards with a fact or as a wall of flags. */
-function Gallery({
-  flags,
-  start,
-  countries,
-  byCode,
-  onBack,
-  onOpen,
-}: {
-  flags: boolean;
-  start: LearnContinent | null;
-  countries: LearnCountry[];
-  byCode: Map<string, LearnCountry>;
-  onBack: () => void;
-  onOpen: (code: string) => void;
-}) {
-  const [continent, setContinent] = React.useState(start);
-  const [q, setQ] = React.useState('');
-  const [sort, setSort] = React.useState<Sort>('name');
-  const [only, setOnly] = React.useState<'all' | 'countries' | 'territories'>('all');
-  const nameOf = (c: string) => byCode.get(c)?.name;
-  const word = learnNorm(q);
-  const starts = (c: LearnCountry) => +!learnNorm(c.name).startsWith(word);
-  const list = countries
-    .filter(
-      (c) =>
-        (!continent || c.continents.includes(continent)) &&
-        (only === 'all' || (only === 'territories') === (c.status === 'territory')) &&
-        (!word ||
-          [c.name, c.official, ...c.aka, ...c.names].some((n) => learnNorm(n).includes(word))),
-    )
-    .sort((a, b) =>
-      sort === 'name'
-        ? starts(a) - starts(b)
-        : sort === 'pop'
-          ? (b.pop?.v ?? 0) - (a.pop?.v ?? 0)
-          : (b.area ?? 0) - (a.area ?? 0),
-    );
-  const select = 'h-10 rounded-md border border-input-border bg-input px-3 text-label text-text';
-  return (
-    <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
-      <Button size="sm" variant="ghost" onClick={onBack}>
-        <ArrowLeft aria-hidden /> Back
-      </Button>
-      <h1 className="mt-2 text-h1 text-text">
-        {flags ? 'Flags of the World' : 'Countries and territories'}
-      </h1>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Find a country"
-          aria-label="Find a country"
-          className="max-w-xs"
-        />
-        <select
-          aria-label="Show"
-          className={select}
-          value={only}
-          onChange={(e) => setOnly(e.target.value as typeof only)}
+      ) : null}
+      {render()}
+      {about.length ? (
+        <Section
+          title="From the SampConnect team"
+          className="mx-auto w-full max-w-7xl px-4 pb-8 md:px-6"
         >
-          <option value="all">Countries and territories</option>
-          <option value="countries">Countries only</option>
-          <option value="territories">Territories only</option>
-        </select>
-        <select
-          aria-label="Sort by"
-          className={select}
-          value={sort}
-          onChange={(e) => setSort(e.target.value as Sort)}
-        >
-          <option value="name">Name, A to Z</option>
-          <option value="pop">Most people first</option>
-          <option value="area">Largest first</option>
-        </select>
-      </div>
-      <div className="mt-3">
-        <ContinentChips value={continent} onChange={setContinent} />
-      </div>
-      <p className="mt-4 text-label font-normal text-text-muted" role="status">
-        {list.length} {list.length === 1 ? 'place' : 'places'}
-      </p>
-      {list.length ? (
-        <div
-          className={cn(
-            'mt-3 grid gap-3',
-            flags
-              ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6'
-              : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
-          )}
-        >
-          {list.map((c) =>
-            flags ? (
-              <button
-                key={c.code}
-                type="button"
-                onClick={() => onOpen(c.code)}
-                className="rounded-xl border border-border bg-surface p-3 text-center text-label text-text transition-shadow hover:shadow-md"
-              >
-                <Flag code={c.code} alt="" />
-                <span className="mt-2 block">{c.name}</span>
-              </button>
-            ) : (
-              <CountryCard
-                key={c.code}
-                country={c}
-                nameOf={nameOf}
-                fact={
-                  sort === 'pop' && c.pop
-                    ? `${learnShort(c.pop.v)} people`
-                    : sort === 'area' && c.area
-                      ? `${learnNumber(c.area)} km²`
-                      : undefined
-                }
-                onOpen={() => onOpen(c.code)}
-              />
-            ),
-          )}
-        </div>
-      ) : (
-        <StateView
-          state="empty"
-          title="No place matches"
-          description="Try another name or continent."
-        />
-      )}
+          <ArticleList list={about.slice(0, 6)} onArticle={(id) => go({ at: 'article', id })} />
+        </Section>
+      ) : null}
     </div>
   );
 }

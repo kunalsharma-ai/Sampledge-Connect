@@ -81,6 +81,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   // Knowledge Hub: your own notebooks and notes (docs/knowledge-hub.md). Rules are refused in
   // the service (personal accounts have no admin).
   { prefix: '/v1/knowledge' },
+  // Learning Hub: your own progress; the facts are public files (docs/learning-hub.md).
+  { prefix: '/v1/learning' },
   // My Calendar: your own events, invitations from connections (docs/my-calendy.md).
   { prefix: '/v1/calendy' },
   // Social publishing to your own accounts (docs/social-publishing.md). App keys come from the

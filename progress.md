@@ -1,3 +1,15 @@
+# Progress: Learning Hub (branch claude/project-thread-52d06l)
+
+Done: all six phases. Globe, 250 country pages, regions, 32,000 cities; library of about 13,500 things
+with sources; science topics, space, facts; quizzes marked by the server, paths, badges, My learning;
+one design and animation system; console desk (look, articles, corrections, usage, coverage); phone
+through a safe bridge. Migration 160. Docs: learning-hub.md.
+Tests: contracts learning and learning-library, api learning.test.ts, mobile learnBridge, web/e2e
+learning-hub.spec.ts.
+Decisions: Connect side only; no home country and one neutral map; facts are files, not requests;
+Wikidata instead of UNESCO's list (not free to copy); no exchange rates without a checked live source.
+Pending: check on real phones and the installed desktop app.
+
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
 
 Done: own colours per section, moving hero with a headline and live changes, count-up tiles, "What

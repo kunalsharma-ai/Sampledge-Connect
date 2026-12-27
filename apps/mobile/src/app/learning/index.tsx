@@ -1,10 +1,11 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
-import { useCallback, useRef, useState, type ElementRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ElementRef } from 'react';
 import { BackHandler, Linking } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Screen } from '../../components/Screen';
 import { useFeatureShown } from '../../lib/features';
-import { useApp } from '../../state/AppProvider';
+import { learnAnswer, readLearnAsk } from '../../lib/learnBridge';
+import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../ui/EmptyState';
@@ -12,15 +13,17 @@ import { withSection } from '../../ui/section';
 
 /**
  * Learning Hub (docs/learning-hub.md → The phone): the web app's own globe and country pages, so
- * the map, the facts and the gestures are the same everywhere. Facts are public; nothing private
- * is sent to the page.
+ * the map, the facts and the gestures are the same everywhere. For what is personal (saved things,
+ * quizzes) the page asks the app, and the app makes the request: the page never gets a token.
  */
 function LearningHub() {
   const web = useRef<ElementRef<typeof WebView>>(null);
   const { theme } = useTheme();
+  const { engine } = useWorkspace();
   const base = (useApp().session?.serverUrl ?? '').replace(/\/+$/, '').replace(/\/api$/, '');
   const globe = useFeatureShown('learning.globe');
   const games = useFeatureShown('brain.arena');
+  const quiz = useFeatureShown('learning.quiz');
   const [failed, setFailed] = useState(false);
 
   // Android's Back goes back inside the hub first; the page says when there is nothing left.
@@ -34,6 +37,24 @@ function LearningHub() {
       return () => sub.remove();
     }, []),
   );
+
+  // The console changed the hub: the page asks again.
+  useEffect(
+    () =>
+      engine.events.on('learning', () =>
+        web.current?.injectJavaScript(`window.dispatchEvent(new Event('learning:changed'));true;`),
+      ),
+    [engine],
+  );
+  const answer = async (text: string) => {
+    const ask = readLearnAsk(text);
+    if (!ask) return;
+    const script = await engine.learning(ask.method, ask.path, ask.body).then(
+      (data) => learnAnswer(ask.id, true, data),
+      (e: Error) => learnAnswer(ask.id, false, e.message),
+    );
+    web.current?.injectJavaScript(script);
+  };
 
   if (failed || !base)
     return (
@@ -52,11 +73,12 @@ function LearningHub() {
       <WebView
         ref={web}
         source={{
-          uri: `${base}/world?mode=${theme.dark ? 'dark' : 'light'}&globe=${globe ? 1 : 0}&games=${games ? 1 : 0}`,
+          uri: `${base}/world?mode=${theme.dark ? 'dark' : 'light'}&globe=${globe ? 1 : 0}&games=${games ? 1 : 0}&quiz=${quiz ? 1 : 0}&me=1`,
         }}
         onMessage={(e) => {
           if (e.nativeEvent.data === 'games') router.push('/brain' as Href);
           else if (e.nativeEvent.data === 'leave') router.back();
+          else if (e.nativeEvent.url.startsWith(`${base}/world`)) void answer(e.nativeEvent.data);
         }}
         // Sources open in the phone's browser; the hub itself never leaves this server.
         onShouldStartLoadWithRequest={(r) => {

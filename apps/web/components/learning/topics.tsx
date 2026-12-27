@@ -1,11 +1,12 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, RotateCcw, X } from 'lucide-react';
+import { ArrowLeftRight, RotateCcw, X } from 'lucide-react';
 import {
-  LEARN_SOURCES,
+  LEARN_MISSING,
   dayThere,
   isSummerTime,
   learnNorm,
+  learnShort,
   nextClockChange,
   zoneClock,
   zoneDifference,
@@ -13,48 +14,22 @@ import {
   type LearnCountry,
   type LearnHit,
   type LearnIndex,
-  type LearnSourceId,
 } from '@sampledge/contracts';
-import { Button, Input, StateView } from '@sampledge/ui';
+import { Input, StateView, cn } from '@sampledge/ui';
 import { calendarFormat, hoursShown, useNow } from '@/lib/calendy';
+import { AnalogFace } from '../calendy/clock';
 import { Flag } from '../brain/geo/geo-visuals';
+import { sunIsUp } from './city-page';
 import { START_LAYERS } from './explorer';
+import { LearnPage, Reveal, Section } from './kit';
 import { LearnSearch } from './learn-ui';
+import { More, SELECT, Sources } from './shelves';
 import { WorldMap } from './world-map';
 
 /**
  * Languages, Currency and World Clock (docs/learning-hub.md → Topics): the country records read
  * from the other side, so every country is in them by the same rule.
  */
-function Page({
-  title,
-  text,
-  sources,
-  onBack,
-  children,
-}: {
-  title: string;
-  text: string;
-  sources: LearnSourceId[];
-  onBack: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
-      <Button size="sm" variant="ghost" onClick={onBack}>
-        <ArrowLeft aria-hidden /> Back
-      </Button>
-      <h1 className="mt-2 text-h1 text-text">{title}</h1>
-      <p className="mt-1 max-w-3xl text-body text-text-muted">{text}</p>
-      {children}
-      <p className="mt-6 text-meta font-normal text-text-subtle">
-        Source: {sources.map((s) => LEARN_SOURCES[s].name).join(', ')}. Checked{' '}
-        {LEARN_SOURCES[sources[0]!].checked}.
-      </p>
-    </div>
-  );
-}
-
 interface Topic {
   id: string;
   name: string;
@@ -135,57 +110,190 @@ export function TopicList({
     )
     .sort((a, b) => (sort === 'count' && b.count - a.count) || a.name.localeCompare(b.name));
   const one = list.length === 1;
+  const label = kind === 'languages' ? 'Find a language or country' : 'Find a currency or country';
   const what =
     kind === 'languages' ? (one ? 'language' : 'languages') : one ? 'currency' : 'currencies';
   return (
-    <Page
-      title={kind === 'languages' ? 'Languages' : 'Currency'}
+    <LearnPage
+      category={kind}
+      onBack={onBack}
       text={
         kind === 'languages'
           ? 'Where each language is official, recognized or widely spoken. Percentages are estimates of how many people there use it.'
-          : 'Every currency in use, its sign and the places that pay with it. We don’t show exchange rates.'
+          : 'Every currency in use, its sign and the places that pay with it.'
       }
-      sources={kind === 'languages' ? ['cldr', 'constitution'] : ['cldr', 'sampconnect']}
-      onBack={onBack}
+      tools={
+        <div className="flex flex-wrap gap-2">
+          <Input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={label}
+            aria-label={label}
+            className="h-11 w-full max-w-64 rounded-xl"
+          />
+          <select
+            aria-label="Sort by"
+            className={SELECT}
+            value={sort}
+            onChange={(e) => setSort(e.target.value as typeof sort)}
+          >
+            <option value="count">Most places first</option>
+            <option value="name">Name, A to Z</option>
+          </select>
+        </div>
+      }
     >
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={
-            kind === 'languages' ? 'Find a language or country' : 'Find a currency or country'
-          }
-          aria-label={
-            kind === 'languages' ? 'Find a language or country' : 'Find a currency or country'
-          }
-          className="max-w-xs"
-        />
-        <select
-          aria-label="Sort by"
-          className="h-10 rounded-md border border-input-border bg-input px-3 text-label text-text"
-          value={sort}
-          onChange={(e) => setSort(e.target.value as typeof sort)}
+      {word ? null : kind === 'languages' ? (
+        <Section
+          title="Languages that travel far"
+          text="The larger the circle, the more countries and territories use it"
         >
-          <option value="count">Most places first</option>
-          <option value="name">Name, A to Z</option>
-        </select>
-      </div>
-      <p role="status" className="mt-4 text-label font-normal text-text-muted">
-        {list.length} {what}
-      </p>
-      {list.length ? (
-        <ul data-testid="learn-topics" className="mt-3 grid items-start gap-3 md:grid-cols-2">
-          {list.map((t) => (
-            <li key={t.id}>
-              <TopicCard topic={t} open={list.length === 1} onCountry={onCountry} />
-            </li>
-          ))}
-        </ul>
+          <Bubbles list={all} onPick={(t) => setQ(t.name)} />
+        </Section>
       ) : (
-        <StateView state="empty" title="Nothing matches" description="Try another name." />
+        <Section
+          title="Compare two currencies"
+          text="Who uses them, and where. We don’t show exchange rates: they change by the minute and we have no checked live source for them."
+        >
+          <Compare list={all} onCountry={onCountry} />
+        </Section>
       )}
-    </Page>
+      <Section title={`${list.length} ${what}`}>
+        {list.length ? (
+          <More list={list} step={30}>
+            {(shown) => (
+              <ul data-testid="learn-topics" className="grid items-start gap-3 md:grid-cols-2">
+                {shown.map((t, i) => (
+                  <Reveal as="li" key={t.id} i={i % 2}>
+                    <TopicCard topic={t} open={one} onCountry={onCountry} />
+                  </Reveal>
+                ))}
+              </ul>
+            )}
+          </More>
+        ) : (
+          <StateView state="empty" title="Nothing matches" description="Try another name." />
+        )}
+      </Section>
+      <Sources ids={kind === 'languages' ? ['cldr', 'constitution'] : ['cldr', 'sampconnect']} />
+    </LearnPage>
+  );
+}
+
+function Bubbles({ list, onPick }: { list: Topic[]; onPick: (t: Topic) => void }) {
+  const top = [...list].sort((a, b) => b.count - a.count).slice(0, 22);
+  // Large ones in the middle, small ones round them.
+  const order = top.reduce<Topic[]>((l, t, i) => (i % 2 ? [...l, t] : [t, ...l]), []);
+  return (
+    <ul className="lh-hero flex flex-wrap items-center justify-center gap-2.5 rounded-3xl p-5">
+      {order.map((t, i) => {
+        const size = 62 + Math.sqrt(t.count / top[0]!.count) * 88;
+        return (
+          <Reveal as="li" key={t.id} i={i % 9} from="zoom">
+            <button
+              type="button"
+              onClick={() => onPick(t)}
+              className="flex flex-col items-center justify-center rounded-full border border-white/30 bg-white/12 p-1 text-center text-white transition-transform hover:scale-105 hover:bg-white/25"
+              style={{ width: size, height: size }}
+            >
+              <span className="max-w-full truncate text-label">{t.name}</span>
+              <span className="text-meta font-normal tabular-nums">{t.count}</span>
+            </button>
+          </Reveal>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Compare({ list, onCountry }: { list: Topic[]; onCountry: (code: string) => void }) {
+  const names = [...list].sort((a, b) => a.name.localeCompare(b.name));
+  const [pair, setPair] = React.useState(() => {
+    const top = [...list].sort((a, b) => b.count - a.count);
+    return [top[0]!.id, top[1]!.id];
+  });
+  const most = Math.max(...pair.map((id) => list.find((t) => t.id === id)!.count));
+  return (
+    <div className="relative grid gap-4 md:grid-cols-2" data-testid="learn-compare">
+      {pair.map((id, side) => {
+        const t = list.find((x) => x.id === id)!;
+        const at = [...t.uses[0]!.places].sort(byPeople);
+        const people = at.reduce((n, p) => n + (p.c.pop?.v ?? 0), 0);
+        return (
+          <div key={side} className="lh-hero rounded-3xl p-5">
+            <select
+              aria-label={side ? 'Second currency' : 'First currency'}
+              value={id}
+              onChange={(e) => setPair((p) => p.map((x, i) => (i === side ? e.target.value : x)))}
+              className={cn(SELECT, 'w-full')}
+            >
+              {names.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.name} ({n.id})
+                </option>
+              ))}
+            </select>
+            <div className="mt-5 flex items-center gap-4">
+              <span
+                key={id}
+                className="lh-pop flex size-24 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#fde68a] to-[#b7791f] px-1 text-h1 text-[#422006] shadow-xl ring-4 ring-[#fcd34d]/50"
+              >
+                {t.sign}
+              </span>
+              <dl className="min-w-0 flex-1 space-y-1 text-label">
+                {(
+                  [
+                    ['Code', t.id],
+                    ['Used in', `${t.count} ${t.count === 1 ? 'place' : 'places'}`],
+                    ['People living there', people ? `about ${learnShort(people)}` : LEARN_MISSING],
+                  ] as const
+                ).map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-3">
+                    <dt className="font-normal text-white/80">{k}</dt>
+                    <dd className="text-right text-white">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <span aria-hidden className="mt-4 block h-2.5 rounded-full bg-white/15">
+              <span
+                className="block h-full rounded-full bg-[var(--lh-bright)] transition-[width] duration-700"
+                style={{ width: `${Math.max(2, (t.count / most) * 100)}%` }}
+              />
+            </span>
+            <ul className="mt-4 flex flex-wrap gap-2">
+              {at.slice(0, 10).map(({ c }) => (
+                <li key={c.code}>
+                  <button
+                    type="button"
+                    onClick={() => onCountry(c.code)}
+                    aria-label={c.name}
+                    title={c.name}
+                    className="block rounded-sm ring-white hover:ring-2"
+                  >
+                    <Flag code={c.code} className="w-10 rounded-sm" alt="" />
+                  </button>
+                </li>
+              ))}
+              {at.length > 10 ? (
+                <li className="self-center text-label font-normal text-white/85">
+                  and {at.length - 10} more
+                </li>
+              ) : null}
+            </ul>
+          </div>
+        );
+      })}
+      <button
+        type="button"
+        aria-label="Swap the two currencies"
+        onClick={() => setPair(([a, b]) => [b!, a!])}
+        className="lh-fill absolute left-1/2 top-1/2 flex size-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full shadow-xl ring-4 ring-bg"
+      >
+        <ArrowLeftRight aria-hidden className="size-5 max-md:rotate-90" />
+      </button>
+    </div>
   );
 }
 
@@ -204,11 +312,11 @@ function TopicCard({
     <details
       open={shown || open}
       onToggle={(e) => setShown(e.currentTarget.open)}
-      className="rounded-2xl border border-border bg-surface"
+      className="lh-card"
     >
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl p-4 hover:bg-surface-raised">
         {t.sign ? (
-          <span className="flex h-12 min-w-12 items-center justify-center rounded-xl bg-accent-soft px-2 text-h3 text-accent">
+          <span className="flex h-12 min-w-12 items-center justify-center rounded-full lh-fill px-2 text-h3">
             {t.sign}
           </span>
         ) : null}
@@ -259,6 +367,8 @@ interface Clock {
   name: string;
   code: string;
   zone: string;
+  /** For the sun; places added before this was kept have none. */
+  at?: [number, number];
 }
 /** Only on this device: which places somebody compares is theirs. */
 const KEEP = 'sc.learn.clocks';
@@ -315,7 +425,8 @@ export function WorldClockPage({
     if (!zone || (h.kind !== 'city' && zones.length > 1)) return onCountry(h.country.code);
     const name = h.kind === 'city' ? h.city.name : h.kind === 'region' ? h.name : h.country.name;
     if (clocks.some((c) => c.name === name && c.zone === zone) || clocks.length >= MOST) return;
-    save([...clocks, { name, code: h.country.code, zone }]);
+    const at = h.kind === 'city' ? h.city.at : h.country.capitals[0]?.at;
+    save([...clocks, { name, code: h.country.code, zone, ...(at ? { at } : {}) }]);
   };
   // Every place on earth, by the time it is there now.
   const rows = React.useMemo(() => {
@@ -344,16 +455,27 @@ export function WorldClockPage({
       month: 'short',
     }).format(now);
 
+  const [open, setOpen] = React.useState<Set<number>>(new Set());
+  const local = zoneClock(now, mine, hours);
   return (
-    <Page
-      title="World Clock"
-      text="The time everywhere, right now or at any hour you choose. Daylight saving time is counted in."
-      sources={['tzdb']}
+    <LearnPage
+      category="time"
       onBack={onBack}
+      text="The time everywhere, right now or at any hour you choose. Daylight saving time is counted in."
+      art={
+        <div className="flex items-center justify-center gap-5">
+          <AnalogFace clock={local} numerals className="size-40 shrink-0 md:size-48" />
+          <div>
+            <p className="text-label font-normal text-white/85">Your time</p>
+            <p className="text-h1 tabular-nums text-white">{time(mine)}</p>
+            <p className="text-label font-normal text-white/85">{day(mine)}</p>
+          </div>
+        </div>
+      }
     >
       <div
         aria-label="Day and night right now"
-        className="mt-4 h-52 overflow-hidden rounded-2xl border border-border bg-[#030817] sm:h-72"
+        className="h-52 overflow-hidden rounded-3xl border border-border bg-[#030817] sm:h-80"
       >
         <WorldMap
           countries={countries}
@@ -366,78 +488,93 @@ export function WorldClockPage({
           onPick={(spot) => (spot.code ? onCountry(spot.code) : undefined)}
         />
       </div>
-      <section className="mt-5 rounded-2xl border border-border bg-surface p-4 md:p-5">
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-          <div>
-            <h2 className="text-h3 text-text">Compare places</h2>
-            <p className="text-label font-normal text-text-muted">
-              Your time: {time(mine)}, {day(mine)}
-            </p>
-          </div>
+      <Section
+        title="Compare places"
+        text={`Add up to ${MOST} places. They stay on this device.`}
+        action={
           <LearnSearch
             index={index}
             onOpen={add}
             onFocus={onSearch}
             ideas={false}
             placeholder="Add a city or country"
-            className="w-full max-w-sm"
+            className="w-full sm:w-80"
           />
-          <div className="w-full max-w-xs">
-            <label htmlFor="learn-shift" className="flex justify-between text-label text-text">
-              {shift
-                ? `${Math.abs(shift) / 60} h ${shift > 0 ? 'from now' : 'ago'}`
-                : 'Now. Slide to look ahead'}
-              {shift ? (
-                <button
-                  type="button"
-                  onClick={() => setShift(0)}
-                  className="flex items-center gap-1 text-meta text-accent"
-                >
-                  <RotateCcw className="size-3" aria-hidden /> Now
-                </button>
-              ) : null}
-            </label>
-            <input
-              id="learn-shift"
-              type="range"
-              min={-1440}
-              max={1440}
-              step={30}
-              value={shift}
-              onChange={(e) => setShift(Number(e.target.value))}
-              className="mt-2 w-full accent-accent"
-            />
-          </div>
+        }
+      >
+        <div className="lh-card mb-4 p-4">
+          <label htmlFor="learn-shift" className="flex justify-between text-label text-text">
+            {shift
+              ? `${Math.abs(shift) / 60} h ${shift > 0 ? 'from now' : 'ago'}`
+              : 'Now. Slide to look ahead or back.'}
+            {shift ? (
+              <button
+                type="button"
+                onClick={() => setShift(0)}
+                className="lh-text flex items-center gap-1 text-label"
+              >
+                <RotateCcw className="size-3.5" aria-hidden /> Now
+              </button>
+            ) : null}
+          </label>
+          <input
+            id="learn-shift"
+            type="range"
+            min={-1440}
+            max={1440}
+            step={30}
+            value={shift}
+            onChange={(e) => setShift(Number(e.target.value))}
+            className="mt-2 h-8 w-full accent-[var(--lh-accent)]"
+          />
         </div>
         {clocks.length ? (
-          <ul data-testid="learn-clocks" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <ul data-testid="learn-clocks" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {clocks.map((c) => {
               const change = nextClockChange(now, c.zone);
+              const up = c.at ? sunIsUp(c.at, now) : null;
               return (
                 <li
                   key={`${c.name}${c.zone}`}
-                  className="relative rounded-xl border border-border bg-surface-raised p-3"
+                  className={cn(
+                    'lh-pop relative overflow-hidden rounded-3xl p-4 text-center text-white',
+                    up === null
+                      ? 'lh-fill'
+                      : up
+                        ? 'bg-gradient-to-b from-[#0b5fa5] to-[#1f6f8b]'
+                        : 'bg-gradient-to-b from-[#070b24] to-[#27235f]',
+                  )}
                 >
-                  <span className="flex items-center gap-2 pr-8 text-label text-text">
-                    <Flag code={c.code} className="w-7 rounded-sm" alt="" /> {c.name}
+                  <span className="flex items-center justify-center gap-2 px-8 text-label">
+                    <Flag code={c.code} className="w-7 shrink-0 rounded-sm" alt="" />
+                    <span className="min-w-0 truncate">{c.name}</span>
                   </span>
-                  <span className="mt-2 block text-h2 tabular-nums text-text">{time(c.zone)}</span>
-                  <span className="block text-meta font-normal text-text-muted">
+                  <AnalogFace
+                    clock={zoneClock(now, c.zone, hours)}
+                    className="mx-auto mt-3 size-32"
+                  />
+                  <span className="mt-2 block text-h2 tabular-nums">{time(c.zone)}</span>
+                  <span className="block text-meta font-normal text-white/90">
                     {[day(c.zone), dayThere(now, c.zone, mine), zoneDifference(now, c.zone, mine)]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>
-                  <span className="block text-meta font-normal text-text-muted">
-                    {isSummerTime(now, c.zone) ? 'Daylight saving time. ' : ''}
-                    {change
-                      ? `Clocks change on ${new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long', timeZone: c.zone }).format(change.at)}.`
-                      : ''}
+                  <span className="block text-meta font-normal text-white/90">
+                    {[
+                      up === null ? '' : up ? 'Sun is up.' : 'Sun is down.',
+                      isSummerTime(now, c.zone) ? 'Daylight saving time.' : '',
+                      change
+                        ? `Clocks change on ${new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long', timeZone: c.zone }).format(change.at)}.`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
                   </span>
                   <button
                     type="button"
                     aria-label={`Remove ${c.name}`}
                     onClick={() => save(clocks.filter((x) => x !== c))}
-                    className="absolute right-1.5 top-1.5 flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-surface"
+                    className="absolute right-2 top-2 flex size-9 items-center justify-center rounded-full text-white hover:bg-white/20"
                   >
                     <X className="size-4" aria-hidden />
                   </button>
@@ -446,39 +583,60 @@ export function WorldClockPage({
             })}
           </ul>
         ) : (
-          <p className="mt-4 text-label font-normal text-text-muted">
-            Add up to {MOST} places to see their clocks side by side. They stay on this device.
+          <p className="rounded-2xl border border-dashed border-border-strong p-5 text-label font-normal text-text-muted">
+            No places yet. Search above to add the first one.
           </p>
         )}
-      </section>
-      <h2 className="mt-6 text-h2 text-text">Every time zone</h2>
-      <ul
-        data-testid="learn-zones"
-        className="mt-3 divide-y divide-border rounded-2xl border border-border bg-surface"
-      >
-        {rows.map(([min, { zone, places }]) => (
-          <li key={min} className="flex flex-col gap-2 p-4 sm:flex-row sm:gap-5">
-            <span className="w-36 shrink-0">
-              <span className="block text-h3 tabular-nums text-text">{time(zone)}</span>
-              <span className="block text-meta font-normal text-text-muted">
-                {offsetText(min)} · {day(zone)}
-              </span>
-            </span>
-            <span className="flex min-w-0 flex-wrap gap-1.5">
-              {places.map((c) => (
-                <button
-                  key={c.code}
-                  type="button"
-                  onClick={() => onCountry(c.code)}
-                  className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-label font-normal text-text hover:bg-surface-raised"
-                >
-                  <Flag code={c.code} className="w-5 rounded-[2px]" alt="" /> {c.name}
-                </button>
-              ))}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Page>
+      </Section>
+      <Section title="Every time zone" text="From the first place to see a new day to the last">
+        <ul data-testid="learn-zones" className="lh-card divide-y divide-border overflow-hidden">
+          {[...rows].reverse().map(([min, { zone, places }]) => {
+            const c = zoneClock(now, zone, '24');
+            const h = Number(c.hour) + Number(c.minute) / 60;
+            return (
+              <li key={min} className="flex flex-col gap-2 p-4 sm:flex-row sm:gap-5">
+                <span className="w-40 shrink-0">
+                  <span className="block text-h3 tabular-nums text-text">{time(zone)}</span>
+                  <span className="block text-meta font-normal text-text-muted">
+                    {offsetText(min)} · {day(zone)}
+                  </span>
+                  <span
+                    aria-hidden
+                    className="relative mt-2 block h-1.5 rounded-full bg-gradient-to-r from-[#27235f] via-[#fbbf24] to-[#27235f]"
+                  >
+                    <span
+                      className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-text"
+                      style={{ left: `${(h / 24) * 100}%` }}
+                    />
+                  </span>
+                </span>
+                <span className="flex min-w-0 flex-wrap content-start gap-1.5">
+                  {(open.has(min) ? places : places.slice(0, 14)).map((c) => (
+                    <button
+                      key={c.code}
+                      type="button"
+                      onClick={() => onCountry(c.code)}
+                      className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-label font-normal text-text hover:bg-surface-raised"
+                    >
+                      <Flag code={c.code} className="w-5 rounded-[2px]" alt="" /> {c.name}
+                    </button>
+                  ))}
+                  {places.length > 14 && !open.has(min) ? (
+                    <button
+                      type="button"
+                      onClick={() => setOpen(new Set(open).add(min))}
+                      className="lh-text rounded-lg px-2 py-1 text-label hover:bg-surface-raised"
+                    >
+                      {places.length - 14} more
+                    </button>
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </Section>
+      <Sources ids={['tzdb']} />
+    </LearnPage>
   );
 }

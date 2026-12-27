@@ -741,6 +741,10 @@ export class AccountManagementService {
       t.user_avatars.deleteMany({ userId, conversationId: { $in: [null] } } as never),
       // Otherwise the same Google or other account could never sign up again.
       this.db.socialIdentities.deleteMany(mine),
+      // What they learned and saved is about them alone (docs/learning-hub.md → Yours).
+      this.db.learning.me.deleteOne({ _id: userId }),
+      this.db.learning.rounds.deleteMany({ owner: userId }),
+      this.db.learning.reports.updateMany({ userId }, { $set: { userId: '' } }),
       this.db.raw.collection('account_invitations').deleteMany(mine),
     ]);
     const now = new Date();

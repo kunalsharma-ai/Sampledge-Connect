@@ -7,15 +7,22 @@ import {
   learnIndex,
   learnRegionFile,
   readWorld,
+  type LearnBank,
   type LearnCity,
   type LearnCityRow,
   type LearnCountry,
   type LearnCoverage,
+  type LearnFact,
   type LearnIndex,
+  type LearnPictures,
   type LearnRegion,
   type LearnRegionRow,
   type LearnRegionsFile,
+  type LearnShelf,
+  type LearnSymbols,
+  type LearnThing,
   type LearnTopo,
+  type LearnTopic,
   type LearnWorld,
 } from '@sampledge/contracts';
 
@@ -55,8 +62,54 @@ export const loadCities = once(async (): Promise<LearnCity[]> =>
   (await get<LearnCityRow[]>(LEARN_FILES.cities)).map(learnCity),
 );
 
+/** How many things each shelf has for each country. */
+export const loadLibraryCounts = once(() =>
+  get<Record<string, Partial<Record<LearnShelf, number>>>>('/learn/data/library.json'),
+);
 export const loadRegionRows = once(() => get<LearnRegionRow[]>(LEARN_FILES.regions));
 export const loadCoverage = once(() => get<LearnCoverage[]>(LEARN_FILES.coverage));
+
+/** One shelf of the library for the whole world, best known first. */
+const shelves = new Map<LearnShelf, () => Promise<LearnThing[]>>();
+export function loadShelf(shelf: LearnShelf): () => Promise<LearnThing[]> {
+  let load = shelves.get(shelf);
+  if (!load)
+    shelves.set(shelf, (load = once(() => get<LearnThing[]>(`/learn/data/${shelf}.json`))));
+  return load;
+}
+/** Everything the library has for one country, in one small file. */
+export interface PlaceLibrary {
+  code: string;
+  symbols: LearnSymbols;
+  shelves: Partial<Record<LearnShelf, LearnThing[]>>;
+}
+const places = new Map<string, () => Promise<PlaceLibrary>>();
+export function loadPlace(code: string): () => Promise<PlaceLibrary> {
+  let load = places.get(code);
+  if (!load)
+    places.set(
+      code,
+      (load = once(async () => ({
+        code,
+        ...(await get<Omit<PlaceLibrary, 'code'>>(`/learn/data/places/${code}.json`)),
+      }))),
+    );
+  return load;
+}
+export function usePlace(code: string | null | undefined) {
+  const { data, error, retry } = useLoaded(code ? loadPlace(code) : nothing, !!code);
+  return { data: data && data.code === code ? data : null, error, retry };
+}
+export const loadPictures = once(() => get<LearnPictures>('/learn/data/pictures.json'));
+export const loadBank = once(() => get<LearnBank>('/learn/data/bank.json'));
+export const loadFacts = once(() => get<LearnFact[]>('/learn/data/facts.json'));
+/** number, name, shelf, kind (or a topic's field), country. In the order of each shelf: best known first. */
+export type SearchRow = [string, string, LearnShelf | 'topic', string, string];
+export const loadSearch = once(() => get<SearchRow[]>('/learn/data/search.json'));
+export const loadHighlights = once(() =>
+  get<Partial<Record<LearnShelf, LearnThing[]>>>('/learn/data/highlights.json'),
+);
+export const loadTopics = once(() => get<LearnTopic[]>('/learn/data/topics.json'));
 
 /** One country's regions with their borders read; `world.shapes[].code` is the region's id. */
 export interface RegionMap extends Omit<LearnRegionsFile, 'topo'> {

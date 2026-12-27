@@ -18,26 +18,22 @@ import {
 import {
   GEO_LANDMARKS,
   LEARN_CONTINENTS,
-  LEARN_MISSING,
-  learnNumber,
-  learnShort,
-  learnKinds,
-  learnStatus,
-  learnThe,
   type LearnArea,
   type LearnCity,
   type LearnCountry,
   type LearnHit,
   type LearnIndex,
-  type LearnRegion,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
-import { loadCities, useRegions, type RegionMap } from '@/lib/learning';
-import { Flag, LandmarkArt } from '../brain/geo/geo-visuals';
+import { loadCities, useRegions, type SearchRow } from '@/lib/learning';
+import { useKit } from './kit';
 import { LearnSearch } from './learn-ui';
-import { RegionBrowser, RegionFacts } from './regions';
+import { CityPeek, CountryPeek, RegionPeek } from './peek';
+import { SKY_THEMES } from './globe-fx-themes';
 import {
   WorldMap,
+  type EffectLevel,
+  type SkyThemeId,
   type MapLayers,
   type MapStyle,
   type Marker,
@@ -47,6 +43,8 @@ import {
 export type Focus =
   | { kind: 'country'; code: string; landmark?: string; region?: string }
   | { kind: 'city'; city: LearnCity }
+  /** One thing from the library, where it stands. */
+  | { kind: 'spot'; at: [number, number]; name: string }
   | null;
 
 const STYLES: { id: MapStyle; label: string }[] = [
@@ -71,6 +69,30 @@ export const START_LAYERS: MapLayers = {
   cities: false,
   nature: false,
   night: false,
+};
+
+const EFFECTS: { id: EffectLevel; label: string }[] = [
+  { id: 'rich', label: 'All' },
+  { id: 'light', label: 'Few' },
+  { id: 'off', label: 'None' },
+];
+/** How this person likes the globe, kept on this device: it depends on how fast that is. */
+interface GlobeLook {
+  sky: SkyThemeId;
+  effects: EffectLevel;
+  clouds: boolean;
+}
+const LOOK_KEY = 'sc.learn.globe';
+const keptLook = (): GlobeLook => {
+  const standard: GlobeLook = { sky: 'space', effects: 'rich', clouds: true };
+  try {
+    const l = { ...standard, ...(JSON.parse(localStorage.getItem(LOOK_KEY) ?? '{}') as object) };
+    return SKY_THEMES.some((t) => t.id === l.sky) && EFFECTS.some((e) => e.id === l.effects)
+      ? l
+      : standard;
+  } catch {
+    return standard;
+  }
 };
 
 /** Somewhere to go when you have a free minute: a country, a well-known city or a landmark. */
@@ -106,6 +128,9 @@ export function Explorer({
   onBack,
   onOpenCountry,
   onOpenContinent,
+  onOpenCity,
+  onThing,
+  onVisit,
 }: {
   countries: LearnCountry[];
   index: LearnIndex | null;
@@ -118,6 +143,9 @@ export function Explorer({
   onBack: () => void;
   onOpenCountry: (code: string) => void;
   onOpenContinent: (id: keyof typeof LEARN_CONTINENTS) => void;
+  onOpenCity: (city: LearnCity) => void;
+  onThing: (row: SearchRow) => void;
+  onVisit: (focus: NonNullable<Focus>) => void;
 }) {
   const [focus, setFocus] = React.useState<Focus>(start);
   const [area, setArea] = React.useState<LearnArea | null>(null);
@@ -128,6 +156,24 @@ export function Explorer({
     ...START_LAYERS,
     nature: startStyle === 'physical',
   });
+  const [look, setLook] = React.useState<GlobeLook>(keptLook);
+  const change = (p: Partial<GlobeLook>) =>
+    setLook((l) => {
+      const next = { ...l, ...p };
+      try {
+        localStorage.setItem(LOOK_KEY, JSON.stringify(next));
+      } catch {
+        // Kept until the page closes.
+      }
+      return next;
+    });
+  const { motion, policy } = useKit();
+  const effects: EffectLevel =
+    motion === 'off' || !policy.effects.ambient
+      ? 'off'
+      : motion === 'calm' && look.effects === 'rich'
+        ? 'light'
+        : look.effects;
   const [menu, setMenu] = React.useState(false);
   const [full, setFull] = React.useState(false);
   const map = React.useRef<WorldMapHandle>(null);
@@ -136,6 +182,7 @@ export function Explorer({
 
   const country = focus?.kind === 'country' ? byCode.get(focus.code) : undefined;
   const city = focus?.kind === 'city' ? focus.city : undefined;
+  const spot = focus?.kind === 'spot' ? focus : undefined;
   const regionId = focus?.kind === 'country' ? (focus.region ?? null) : null;
   const regions = useRegions(country?.code);
   const region = regionId ? regions.data?.byId.get(regionId) : undefined;
@@ -143,17 +190,25 @@ export function Explorer({
     () =>
       city
         ? { at: city.at, name: city.name }
-        : country && !country.map
-          ? { at: country.at, name: country.name }
-          : null,
-    [city, country],
+        : spot
+          ? { at: spot.at, name: spot.name }
+          : country && !country.map
+            ? { at: country.at, name: country.name }
+            : null,
+    [city, country, spot],
   );
   // Go where the focus is; again when the kind of map changes, because it starts afresh.
   React.useEffect(() => {
     if (country && regionId) map.current?.go({ region: regionId });
     else if (country) map.current?.go({ country });
     else if (city) map.current?.go({ at: city.at, span: 9 });
-  }, [country, regionId, city, isFlat]);
+    else if (spot) map.current?.go({ at: spot.at, span: 12 });
+  }, [country, regionId, city, spot, isFlat]);
+  const visited = React.useRef(onVisit);
+  visited.current = onVisit;
+  React.useEffect(() => {
+    if (focus) visited.current(focus);
+  }, [focus]);
   React.useEffect(() => {
     const on = () => setFull(document.fullscreenElement === root.current);
     document.addEventListener('fullscreenchange', on);
@@ -195,6 +250,9 @@ export function Explorer({
         marker={marker}
         handle={map}
         spin={!start}
+        sky={look.sky}
+        clouds={look.clouds}
+        effects={effects}
         // On a phone the panel takes the lower part, so the place stays in sight above it.
         className={country || city || area ? 'max-md:h-[57%]' : undefined}
         onNo3d={noNo3d}
@@ -219,6 +277,7 @@ export function Explorer({
         <LearnSearch
           index={index}
           onOpen={open}
+          onThing={onThing}
           onFocus={onCities}
           onDark
           className="min-w-0 max-w-md flex-1"
@@ -306,7 +365,7 @@ export function Explorer({
             <Layers className="size-5" aria-hidden />
           </button>
           {menu ? (
-            <div className="absolute right-12 top-0 w-64 rounded-xl border border-white/20 bg-slate-950/90 p-3 text-white shadow-xl">
+            <div className="absolute right-12 top-0 lh-pop max-h-[calc(100dvh-11rem)] w-64 origin-top-right overflow-y-auto rounded-xl border border-white/20 bg-slate-950/95 p-3 text-white shadow-xl">
               <p className="mb-2 text-label">Map style</p>
               <div className="grid grid-cols-2 gap-2">
                 {STYLES.map((s) => (
@@ -348,6 +407,73 @@ export function Explorer({
                   {l.label}
                 </button>
               ))}
+              {!isFlat ? (
+                <>
+                  <p className="mb-2 mt-4 text-label">Sky</p>
+                  <div role="radiogroup" aria-label="Sky" className="grid grid-cols-4 gap-2">
+                    {SKY_THEMES.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={look.sky === t.id}
+                        aria-label={t.label}
+                        title={t.label}
+                        onClick={() => change({ sky: t.id as SkyThemeId })}
+                        className={cn(
+                          'h-10 rounded-lg border-2',
+                          look.sky === t.id ? 'border-white' : 'border-white/20',
+                        )}
+                        style={{
+                          background: `linear-gradient(135deg, ${t.nebula[0]}, ${t.air}, ${t.nebula[1]})`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <p className="mb-2 mt-4 text-label">Moving effects</p>
+                  <div role="radiogroup" aria-label="Moving effects" className="flex gap-2">
+                    {EFFECTS.map((e) => (
+                      <button
+                        key={e.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={look.effects === e.id}
+                        onClick={() => change({ effects: e.id })}
+                        className={cn(
+                          'h-9 flex-1 rounded-lg border text-label',
+                          look.effects === e.id
+                            ? 'border-sky-300 bg-sky-700'
+                            : 'border-white/20 hover:bg-white/10',
+                        )}
+                      >
+                        {e.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={look.clouds}
+                    onClick={() => change({ clouds: !look.clouds })}
+                    className="mt-1 flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-label font-normal hover:bg-white/10"
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'flex size-4 shrink-0 items-center justify-center rounded border',
+                        look.clouds ? 'border-sky-300 bg-sky-600' : 'border-white/50',
+                      )}
+                    >
+                      {look.clouds ? <Check className="size-3" /> : null}
+                    </span>
+                    Clouds
+                  </button>
+                  <p className="mt-1 text-meta font-normal text-slate-300">
+                    Clouds, satellites and trails are decoration, not live data. From a chosen
+                    country, trails lead to its land neighbours.
+                  </p>
+                </>
+              ) : null}
               <p className="mt-3 text-meta font-normal text-slate-300">
                 Dashed lines are disputed borders. The map takes no side.
               </p>
@@ -376,13 +502,13 @@ export function Explorer({
         <aside
           aria-live="polite"
           data-testid="learn-panel"
-          className="absolute inset-x-3 bottom-3 z-20 max-h-[42%] overflow-y-auto rounded-2xl border border-border bg-surface p-4 shadow-2xl md:inset-x-auto md:bottom-auto md:left-3 md:top-20 md:max-h-[calc(100%-6.5rem)] md:w-80"
+          className="absolute inset-x-3 bottom-3 z-20 lh-page max-h-[42%] overflow-y-auto overflow-x-hidden rounded-2xl border border-border bg-surface p-4 shadow-2xl md:inset-x-auto md:bottom-auto md:left-3 md:top-20 md:max-h-[calc(100%-6.5rem)] md:w-96"
         >
           <button
             type="button"
             aria-label="Close"
             onClick={clear}
-            className="absolute right-2 top-2 flex size-8 items-center justify-center rounded-md text-text-muted hover:bg-surface-raised"
+            className="sticky top-0 z-10 float-right -mb-9 flex size-9 items-center justify-center rounded-full bg-black/45 text-white hover:bg-black/70"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -407,7 +533,6 @@ export function Explorer({
               regions={regions.data}
               onRegion={(id) => setFocus({ kind: 'country', code: country.code, region: id })}
               country={country}
-              byCode={byCode}
               landmark={focus?.kind === 'country' ? focus.landmark : undefined}
               onOpen={() => onOpenCountry(country.code)}
             />
@@ -415,7 +540,8 @@ export function Explorer({
             <CityPeek
               city={city}
               country={byCode.get(city.country)}
-              onOpen={() => onOpenCountry(city.country)}
+              onOpen={() => onOpenCity(city)}
+              onCountry={() => onOpenCountry(city.country)}
             />
           ) : null}
         </aside>
@@ -453,175 +579,5 @@ function AreaNote({
         ))}
       </div>
     </div>
-  );
-}
-
-function CountryPeek({
-  country: c,
-  byCode,
-  landmark,
-  regions,
-  onRegion,
-  onOpen,
-}: {
-  country: LearnCountry;
-  byCode: Map<string, LearnCountry>;
-  landmark?: string;
-  regions: RegionMap | null;
-  onRegion: (id: string) => void;
-  onOpen: () => void;
-}) {
-  const mark = GEO_LANDMARKS.find((m) => m.id === landmark);
-  const rows: [string, string][] = [
-    ['Capital', c.capitals.map((x) => x.name).join(', ')],
-    ['People', c.pop ? `${learnShort(c.pop.v)} (${c.pop.y})` : ''],
-    ['Area', c.area ? `${learnNumber(c.area)} km²` : ''],
-    ['Currency', c.cur.map((x) => `${x.name} (${x.code})`).join(', ')],
-    ['Languages', c.langs.official.map((x) => x.name).join(', ')],
-    ['Calling code', c.call.join(', ')],
-  ];
-  return (
-    <>
-      <div className="flex items-center gap-3 pr-8">
-        <Flag code={c.code} className="w-16 shrink-0" alt={`Flag of ${c.name}`} />
-        <div className="min-w-0">
-          <h2 className="text-h3 text-text">{c.name}</h2>
-          <p className="text-label font-normal text-text-muted">
-            {learnStatus(c, (x) => byCode.get(x)?.name)}
-            {c.continents.length
-              ? ` · ${c.continents.map((k) => LEARN_CONTINENTS[k].name).join(', ')}`
-              : ''}
-          </p>
-        </div>
-      </div>
-      {mark ? (
-        <figure className="mt-3">
-          <LandmarkArt id={mark.id} />
-          <figcaption className="mt-2 text-label font-normal text-text-muted">
-            <span className="font-semibold text-text">
-              {mark.name}, {mark.place}.
-            </span>{' '}
-            {mark.fact}
-          </figcaption>
-        </figure>
-      ) : null}
-      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-label">
-        {rows.map(([k, v]) => (
-          <React.Fragment key={k}>
-            <dt className="font-normal text-text-muted">{k}</dt>
-            <dd className={cn('text-right', v ? 'text-text' : 'font-normal text-text-subtle')}>
-              {v || LEARN_MISSING}
-            </dd>
-          </React.Fragment>
-        ))}
-      </dl>
-      <Button className="mt-4 w-full" onClick={onOpen} data-testid="learn-open-country">
-        Open the country page
-      </Button>
-      {regions?.regions.length ? (
-        <section className="mt-4 border-t border-border pt-3">
-          <h3 className="text-label text-text">{learnKinds(regions.regions)}</h3>
-          <p className="mb-2 text-meta font-normal text-text-muted">
-            {regions.world ? 'Press one here or on the map.' : 'Press one to read about it.'}
-          </p>
-          <RegionBrowser regions={regions.regions} onPick={onRegion} compact />
-        </section>
-      ) : null}
-    </>
-  );
-}
-
-function RegionPeek({
-  region: r,
-  country: c,
-  map,
-  onCountry,
-  onOwn,
-  onOpen,
-}: {
-  region: LearnRegion;
-  country: LearnCountry;
-  map: RegionMap;
-  onCountry: () => void;
-  onOwn: (code: string) => void;
-  onOpen: () => void;
-}) {
-  return (
-    <div data-testid="learn-region">
-      <button
-        type="button"
-        onClick={onCountry}
-        className="mr-8 flex items-center gap-2 rounded-md text-label text-text-muted hover:text-text"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        <Flag code={c.code} className="w-7 rounded-sm" alt="" /> {c.name}
-      </button>
-      <RegionFacts region={r} map={map} onOwn={onOwn} />
-      <Button className="mt-4 w-full" variant="secondary" onClick={onOpen}>
-        Open the page of {learnThe(c.name)}
-      </Button>
-    </div>
-  );
-}
-
-function CityPeek({
-  city,
-  country,
-  onOpen,
-}: {
-  city: LearnCity;
-  country?: LearnCountry;
-  onOpen: () => void;
-}) {
-  const [lat, lon] = city.at;
-  const rows: [string, string][] = [
-    ['Region', city.region ?? ''],
-    ['People, estimate', city.pop ? learnNumber(city.pop) : ''],
-    [
-      'Coordinates',
-      `${Math.abs(lat).toFixed(2)}° ${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon).toFixed(2)}° ${lon < 0 ? 'W' : 'E'}`,
-    ],
-    [
-      'Time now',
-      city.zone
-        ? new Intl.DateTimeFormat(undefined, {
-            timeZone: city.zone,
-            weekday: 'short',
-            hour: 'numeric',
-            minute: '2-digit',
-          }).format(new Date())
-        : '',
-    ],
-  ];
-  return (
-    <>
-      <div className="flex items-center gap-3 pr-8">
-        <Flag code={city.country} className="w-12 shrink-0" alt="" />
-        <div className="min-w-0">
-          <h2 className="text-h3 text-text">{city.name}</h2>
-          <p className="text-label font-normal text-text-muted">
-            {city.capital === 2 ? 'Capital of' : 'City in'} {country?.name ?? city.country}
-          </p>
-        </div>
-      </div>
-      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-label">
-        {rows.map(([k, v]) => (
-          <React.Fragment key={k}>
-            <dt className="font-normal text-text-muted">{k}</dt>
-            <dd className={cn('text-right', v ? 'text-text' : 'font-normal text-text-subtle')}>
-              {v || LEARN_MISSING}
-            </dd>
-          </React.Fragment>
-        ))}
-      </dl>
-      <p className="mt-2 text-meta font-normal text-text-subtle">
-        Source: Natural Earth. The estimate covers the urban area and has no stated year.
-      </p>
-      {country ? (
-        <Button className="mt-4 w-full" onClick={onOpen}>
-          About {country.name}
-        </Button>
-      ) : null}
-    </>
   );
 }

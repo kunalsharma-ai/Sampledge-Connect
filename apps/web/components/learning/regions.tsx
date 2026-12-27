@@ -85,19 +85,26 @@ export function RegionFacts({
   region: r,
   map,
   onOwn,
+  plain,
 }: {
   region: LearnRegion;
   map: RegionMap;
   onOwn: (code: string) => void;
+  /** Its name already stands above. */
+  plain?: boolean;
 }) {
   const at = map.regions.indexOf(r);
   const cities = map.cities.filter((c) => c[4] === at).slice(0, 15);
   return (
     <>
-      <h2 className="mt-3 text-h3 text-text">{r.name}</h2>
-      <p className="text-label font-normal text-text-muted">
-        {[r.type, r.local].filter(Boolean).join(' · ')}
-      </p>
+      {plain ? null : (
+        <>
+          <h2 className="mt-3 text-h3 text-text">{r.name}</h2>
+          <p className="text-label font-normal text-text-muted">
+            {[r.type, r.local].filter(Boolean).join(' · ')}
+          </p>
+        </>
+      )}
       {r.note ? (
         <p className="mt-2 rounded-lg bg-surface-raised px-3 py-2 text-label font-normal text-text-muted">
           {r.note}

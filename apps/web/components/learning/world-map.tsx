@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
 import {
+  LEARN_PALETTES,
+  learnPaletteOf,
   whatIsAt,
   type LearnBox,
   type LearnCountry,
@@ -22,9 +24,18 @@ import {
   type MapStyle,
   type Pictures,
 } from './map-paint';
-import type { EngineInput, MapEngine } from './map-engine';
+import type { SkyThemeId } from './globe-fx-themes';
+import type { EffectLevel, EngineInput, MapEngine } from './map-engine';
 
 export type { MapLayers, MapStyle } from './map-paint';
+export type { EffectLevel } from './map-engine';
+export type { SkyThemeId } from './globe-fx-themes';
+
+/** What a country or region wears on the globe, the same as on its page. */
+const coloursOf = (id: string | null): [string, string] => {
+  const p = LEARN_PALETTES[learnPaletteOf(id ?? '')];
+  return [p.spark, p.bright];
+};
 export interface WorldMapHandle {
   /** Fly to a country, a point, or (null) back to the whole world. */
   go(
@@ -77,6 +88,9 @@ export function WorldMap({
   handle,
   small,
   spin,
+  sky = 'space',
+  effects = 'rich',
+  clouds = true,
   className,
 }: {
   countries: LearnCountry[];
@@ -93,6 +107,10 @@ export function WorldMap({
   handle?: React.Ref<WorldMapHandle>;
   small?: boolean;
   spin?: boolean;
+  /** Colours of the sky round the globe, how much moves, and whether clouds drift by. */
+  sky?: SkyThemeId;
+  effects?: EffectLevel;
+  clouds?: boolean;
   className?: string;
 }) {
   const { theme } = useTheme();
@@ -140,7 +158,9 @@ export function WorldMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, small]);
 
-  const options = { style, layers, dark, selected, region, hoverRegion, marker, pictures };
+  const colours = React.useMemo(() => coloursOf(selected), [selected]);
+  const regionColours = React.useMemo(() => coloursOf(region), [region]);
+  const options = { style, layers, dark, selected, region, hoverRegion, marker, pictures, colours, regionColours, sky, clouds }; // prettier-ignore
   /** The region at a point, when its country is the selected one. */
   const regionAt = (spot: LearnSpot, at?: [number, number]) =>
     at && layers.regions && regions?.world && spot.code === regions.code
@@ -169,6 +189,7 @@ export function WorldMap({
       small,
       spin,
       still: prefersReducedMotion(),
+      effects,
     };
     const make = async () => {
       if (!flat && !(await globeWorks())) {
@@ -192,7 +213,7 @@ export function WorldMap({
       engine.current?.dispose();
       engine.current = null;
     };
-  }, [paths, world.data, flat, small, spin]);
+  }, [paths, world.data, flat, small, spin, effects]);
 
   React.useEffect(() => {
     engine.current?.set({
@@ -204,8 +225,12 @@ export function WorldMap({
       hoverRegion,
       marker,
       pictures,
+      colours,
+      regionColours,
+      sky,
+      clouds,
     });
-  }, [ready, style, layers, dark, selected, region, hoverRegion, marker, pictures]);
+  }, [ready, style, layers, dark, selected, region, hoverRegion, marker, pictures, colours, regionColours, sky, clouds]); // prettier-ignore
   React.useEffect(() => {
     if (paths && nature) {
       addNature(paths, nature);

@@ -272,6 +272,9 @@ import { KnowledgeJobs } from './knowledge/knowledge.jobs.js';
 import { KnowledgeAccess } from './knowledge/knowledge-access.js';
 import { KnowledgeExportService } from './knowledge/knowledge-export.service.js';
 import { KnowledgeSharingService } from './knowledge/knowledge-sharing.service.js';
+import { LearningAdminController, LearningController } from './learning/learning.controller.js';
+import { LearningConsoleService } from './learning/learning-console.service.js';
+import { LearningService } from './learning/learning.service.js';
 import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
 import { CalendyService } from './calendy/calendy.service.js';
 import { SeasonsService } from './calendy/seasons.service.js';
@@ -563,6 +566,8 @@ export class AppModule {
         KnowledgeController,
         CalendyController,
         SeasonsAdminController,
+        LearningController,
+        LearningAdminController,
         PublicWorldEventController,
         WorldEventsController,
         CalendarFilesController,
@@ -773,6 +778,8 @@ export class AppModule {
         KnowledgeExportService,
         CalendyService,
         SeasonsService,
+        LearningService,
+        LearningConsoleService,
         CalendarFilesService,
         CalendarMail,
         CalendarPolicyService,

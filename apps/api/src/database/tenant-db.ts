@@ -29,6 +29,12 @@ import type {
   FeatureCatalogueDoc,
   FeatureChangeDoc,
   SectionLayoutDoc,
+  LearnArticleDoc,
+  LearnMeDoc,
+  LearnPolicyDoc,
+  LearnReportDoc,
+  LearnRoundDoc,
+  LearnSeenDoc,
   OccasionThemesDoc,
   OidcKeyDoc,
   PlatformAdminDoc,
@@ -240,6 +246,18 @@ export class TenantDb {
   /** Calendar publishing rules: the console's and each organization's. */
   get calendarPolicies(): Collection<CalendarPolicyDoc> {
     return this.db.collection<CalendarPolicyDoc>('calendar_policies');
+  }
+
+  /** Global: Learning Hub. Only learning/ reads these; a person's record is found by the person. */
+  get learning() {
+    return {
+      me: this.db.collection<LearnMeDoc>('learn_me'),
+      rounds: this.db.collection<LearnRoundDoc>('learn_rounds'),
+      seen: this.db.collection<LearnSeenDoc>('learn_seen'),
+      policy: this.db.collection<LearnPolicyDoc>('learn_policy'),
+      articles: this.db.collection<LearnArticleDoc>('learn_articles'),
+      reports: this.db.collection<LearnReportDoc>('learn_reports'),
+    };
   }
 
   /** Global: the console's occasion theme rules. */

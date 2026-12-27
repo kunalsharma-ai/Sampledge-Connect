@@ -7,7 +7,7 @@ import { SectionErrorBoundary } from '@/components/error-boundary';
 import {
   GamesHubScreen,
   StreaksScreen,
-  LearningScreen,
+  LearningSection,
   VoiceScreen,
   PublishingScreen,
   AvatarStudio,
@@ -2383,7 +2383,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           />
                         ) : module === 'learning' ? (
                           <div className="flex min-h-0 min-w-0 flex-1 flex-col pb-16 md:pb-0">
-                            <LearningScreen
+                            <LearningSection
                               onOpenBrain={
                                 navModules.some((m) => m.id === 'brain' && !m.locked)
                                   ? () => selectModule('brain')

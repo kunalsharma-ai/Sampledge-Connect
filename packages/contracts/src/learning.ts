@@ -128,6 +128,28 @@ export const LEARN_SOURCES = {
     gives: 'Flags',
     checked: CHECKED,
   },
+  wikidata: {
+    name: 'Wikidata',
+    url: 'https://www.wikidata.org',
+    licence: 'CC0',
+    gives:
+      'Heritage, food, traditions, past states, people, nature, inventions, space, elements, mottos and anthems',
+    checked: CHECKED,
+  },
+  commons: {
+    name: 'Wikimedia Commons',
+    url: 'https://commons.wikimedia.org',
+    licence: 'Public domain, CC0, CC BY or CC BY-SA, named on each picture',
+    gives: 'Pictures',
+    checked: CHECKED,
+  },
+  planets: {
+    name: 'NASA Planetary Fact Sheet',
+    url: 'https://nssdc.gsfc.nasa.gov/planetary/factsheet/',
+    licence: 'Public domain',
+    gives: 'Sizes, distances, days and years of the planets',
+    checked: CHECKED,
+  },
 } satisfies Record<string, LearnSource>;
 export type LearnSourceId = keyof typeof LEARN_SOURCES;
 
@@ -417,28 +439,26 @@ export interface LearnModule {
   label: string;
   text: string;
   group: LearnGroup;
-  /** Listed under "Coming next" until it works. */
-  ready?: true;
 }
 export const LEARN_MODULES = [
-  { id: 'globe', label: 'World Explorer', text: 'Turn the globe and open any country', group: 'explore', ready: true },
-  { id: 'countries', label: 'Countries', text: 'Every country and territory, with sources', group: 'explore', ready: true },
-  { id: 'flags', label: 'Flags of the World', text: 'All flags, by continent', group: 'explore', ready: true },
-  { id: 'atlas', label: 'World Atlas', text: 'Relief, terrain, rivers and mountain ranges', group: 'explore', ready: true },
-  { id: 'time', label: 'World Clock', text: 'Compare time zones and daylight saving', group: 'explore', ready: true },
+  { id: 'globe', label: 'World Explorer', text: 'Turn the globe and open any country', group: 'explore' },
+  { id: 'countries', label: 'Countries', text: 'Every country and territory, with sources', group: 'explore' },
+  { id: 'flags', label: 'Flags of the World', text: 'All flags, by continent', group: 'explore' },
+  { id: 'atlas', label: 'World Atlas', text: 'Relief, terrain, rivers and mountain ranges', group: 'explore' },
+  { id: 'time', label: 'World Clock', text: 'Compare time zones and daylight saving', group: 'explore' },
   { id: 'heritage', label: 'Monuments & Heritage', text: 'Landmarks and World Heritage sites', group: 'explore' },
   { id: 'history', label: 'History & Civilizations', text: 'Events and empires on a timeline', group: 'cultures' },
   { id: 'culture', label: 'Culture & Traditions', text: 'Clothing, music, dance and customs', group: 'cultures' },
   { id: 'food', label: 'Food & Spices', text: 'Dishes, ingredients and where spices grow', group: 'cultures' },
-  { id: 'languages', label: 'Languages', text: 'Where every language is spoken', group: 'cultures', ready: true },
+  { id: 'languages', label: 'Languages', text: 'Where every language is spoken', group: 'cultures' },
   { id: 'people', label: 'Famous People', text: 'Scientists, artists, explorers and more', group: 'cultures' },
-  { id: 'money', label: 'Currency', text: 'Every currency and where it is used', group: 'cultures', ready: true },
+  { id: 'money', label: 'Currency', text: 'Every currency and where it is used', group: 'cultures' },
   { id: 'science', label: 'Science & Technology', text: 'From atoms to artificial intelligence', group: 'knowledge' },
   { id: 'space', label: 'Space & Astronomy', text: 'A solar system you can explore', group: 'knowledge' },
   { id: 'nature', label: 'Nature & Wildlife', text: 'Habitats, animals and conservation', group: 'knowledge' },
   { id: 'inventions', label: 'Inventions', text: 'Who made what, and when', group: 'knowledge' },
   { id: 'facts', label: 'Amazing Facts', text: 'Short facts with their source', group: 'knowledge' },
-  { id: 'challenges', label: 'Geography Games', text: 'Maps, capitals and flags in Brain Arena', group: 'practice', ready: true },
+  { id: 'challenges', label: 'Geography Games', text: 'Maps, capitals and flags in Brain Arena', group: 'practice' },
   { id: 'daily', label: 'Daily Challenges', text: 'A new question every day', group: 'practice' },
   { id: 'paths', label: 'Learning Paths', text: 'Short courses that remember your place', group: 'practice' },
 ] as const satisfies readonly LearnModule[]; // prettier-ignore

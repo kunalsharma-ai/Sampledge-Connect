@@ -1,7 +1,8 @@
 # Learning Hub
 
 The world inside SampConnect, on the **Connect** side only: a 3D globe anybody can turn, a page for
-every country and territory, their flags, and a search that answers simple questions.
+every country, region and city, a library of heritage, food, culture, history, people, nature,
+inventions, science and space, and quizzes, learning paths and badges to practise with.
 
 ## Rules
 
@@ -12,20 +13,63 @@ every country and territory, their flags, and a search that answers simple quest
   names its source, figures name their year, and the page lists licences and the checked date.
 - **Neutral borders.** One map for everyone. Disputed borders are dashed, disputed areas say who
   administers and who claims them, and Crimea is drawn in no country.
-- **Private.** Search and answers run on the device. Nobody's exploring is sent to the server.
+- **Private.** Search and answers run on the device. What somebody saves, opens or answers is theirs
+  alone: no workspace admin and no console can read it. The server also counts how often a category or
+  a country is opened, without a name.
+- **Nothing pretended.** "Popular this week" needs at least `LEARN_TREND_LEAST` real opens; points and
+  badges come only from rounds the server marked; paths are not certificates.
 
 ## Parts
 
-| Part                                                  | Where                                       |
-| ----------------------------------------------------- | ------------------------------------------- |
-| Records, sources, modules, rankings, pick of the day  | `packages/contracts/src/learning.ts`        |
-| Reading borders, which country is at a point, the sun | `packages/contracts/src/learning-map.ts`    |
-| Search and answers (rules, no AI)                     | `packages/contracts/src/learning-search.ts` |
-| Screens                                               | `apps/web/components/learning/`             |
-| Phone                                                 | `apps/mobile/src/app/learning/`             |
+| Part                                                   | Where                                                                |
+| ------------------------------------------------------ | -------------------------------------------------------------------- |
+| Records, sources, modules, rankings, pick of the day   | `packages/contracts/src/learning.ts`                                 |
+| Reading borders, which country is at a point, the sun  | `packages/contracts/src/learning-map.ts`                             |
+| Search and answers (rules, no AI)                      | `packages/contracts/src/learning-search.ts`                          |
+| Categories' colours, first page, what the console sets | `packages/contracts/src/learning-design.ts`                          |
+| Library records, kinds, planets, topics                | `packages/contracts/src/learning-library.ts`                         |
+| Quizzes, streaks, badges, what is kept per person      | `packages/contracts/src/learning-me.ts`                              |
+| Facts, paths, articles and corrections                 | `learning-facts.ts`, `learning-paths.ts`, `learning-content.ts`      |
+| API, migration 160                                     | `apps/api/src/learning/`                                             |
+| Screens                                                | `apps/web/components/learning/`                                      |
+| Console                                                | `apps/web/components/platform/learning-desk.tsx`, `learning-tab.tsx` |
+| Phone                                                  | `apps/mobile/src/app/learning/`                                      |
 
-`LEARN_MODULES` lists the 20 modules of the plan. One without `ready` is shown under "Coming next"
-and can't be pressed.
+`LEARN_MODULES` lists the 20 categories. `learning-screen.tsx` holds which page is open and leads
+from one to the other; every page is a component of its own.
+
+### Design
+
+One system, in `kit.tsx` and `kit.css`; pages add no colours and no animations of their own.
+
+- A category has a palette, a backdrop and a few floating signs (`LEARN_LOOKS`). `LearnPage` and
+  `Tint` put its colours into `--lh-*`; a country has a palette by its code (`learnPaletteOf`). A test
+  keeps every palette readable, light and dark.
+- `Reveal`, `Words`, `Count`, `Press`, `Shelf`, `Tabs`, `Ring`, `Waiting` and `Cheer` are all the
+  movement there is. They move only transform and opacity, and stop when the device, Appearance or the
+  console asks for less.
+- Each category has its own layout from these parts: a mosaic of monuments, a timeline of states, a
+  year of holidays, bars that compare mountains, a solar system, cards that turn.
+
+### Library
+
+`shelves.tsx`, `space.tsx`, `science.tsx` and the window in `library.tsx`. A record is a name, a short
+text, its kind, countries, and what the shelf needs (years, size, IUCN status), all from Wikidata
+(CC0); the topics of Science are our own words. World Heritage rows link to UNESCO by number, because
+UNESCO's own list may not be copied. Things in a disputed area carry no country on the map.
+Without a picture under a free licence a drawing in the category's colours takes its place; with one,
+its maker and licence stand under it. **Report a mistake** sends a correction to the console.
+
+### Quizzes, paths and yours
+
+- A round is ten questions made from `bank.json` by `learnRound`: the same seed gives the same round.
+  Signed in, the server makes and marks it (`learning.service.ts`), so the right answers never reach
+  the page first. Without an account people practise on the device and nothing is counted.
+- The daily challenge is one seed per date, the same for everybody, once a day.
+- Finished rounds count for the days in a row, points, badges and SampConnect streaks.
+- A path (`LEARN_PATHS`) leads to pages, topics and quizzes; a quiz step needs `LEARN_PASS` of ten.
+- **My learning** has saved things, history (can be switched off, which empties it), goal, interests
+  and results. It follows the person to every device and is erased with the account.
 
 ### World Explorer
 
@@ -58,13 +102,16 @@ search. Rules:
 `topics.tsx` reads the country records from the other side, so every country is in them by the same
 rule: **Languages** (official, recognized, widely spoken), **Currency** (no exchange rates) and
 **World Clock** (every offset in use now, daylight saving, a slider, and up to 8 places to compare,
-kept on the device only).
+kept on the device only). **City pages** (`city-page.tsx`) exist for all cities in our list: time, sun,
+sights nearby, money and languages of its country.
 
 ### The phone
 
 The phone's screen shows the web page `/world` in a web view, so the globe and the facts are the
-same. The page holds public facts only and needs no sign-in; the app passes its look and switches in
-the address, and the page answers `games` or `leave`. Back goes back inside the hub first.
+same. The app passes its look and switches in the address, and the page answers `games` or `leave`.
+Back goes back inside the hub first. For what is personal the page asks the app, which makes the
+request as the signed-in person: the page never gets a token, and `lib/learnBridge.ts` lets through
+nothing but `/v1/learning/`.
 
 ## Data
 
@@ -72,12 +119,15 @@ Static files in `apps/web/public/learn`, cached by the browser under `LEARN_DATA
 database and no API calls. A visitor loads about 275 KB (compressed) of borders and facts, then one
 picture (56 to 527 KB); cities, rivers and the night picture load when used.
 
-| File                                                             | Built by                             | From                                                                                               |
-| ---------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `geo/world.json`, `geo/physical.json`                            | `scripts/learning/build-data.mjs`    | Natural Earth                                                                                      |
-| `data/countries.json`, `data/cities.json`                        | the same                             | Natural Earth, World Bank, CLDR, world-countries, IANA time zones, and our reviewed geography data |
-| `data/regions/*.json`, `data/regions.json`, `data/coverage.json` | `scripts/learning/build-regions.mjs` | ISO 3166-2, CLDR, geoBoundaries, Natural Earth, GeoNames                                           |
-| `img/*.webp`                                                     | `scripts/learning/build-imagery.mjs` | NASA Blue Marble and Black Marble                                                                  |
+| File                                                             | Built by                                                       | From                                                                                               |
+| ---------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `geo/world.json`, `geo/physical.json`                            | `scripts/learning/build-data.mjs`                              | Natural Earth                                                                                      |
+| `data/countries.json`, `data/cities.json`                        | the same                                                       | Natural Earth, World Bank, CLDR, world-countries, IANA time zones, and our reviewed geography data |
+| `data/regions/*.json`, `data/regions.json`, `data/coverage.json` | `scripts/learning/build-regions.mjs`                           | ISO 3166-2, CLDR, geoBoundaries, Natural Earth, GeoNames                                           |
+| `data/<shelf>.json`, `data/places/*.json`, `data/symbols.json`   | `build-culture.mjs`, `build-knowledge.mjs`, `build-places.mjs` | Wikidata                                                                                           |
+| `data/pictures.json`, `pics/*.webp`                              | `build-pictures.mjs`                                           | Wikimedia Commons: public domain, CC0, CC BY and CC BY-SA only                                     |
+| `data/{bank,facts,search,highlights}.json`                       | `build-bank.mjs` (last)                                        | the files above                                                                                    |
+| `img/*.webp`                                                     | `scripts/learning/build-imagery.mjs`                           | NASA Blue Marble and Black Marble                                                                  |
 
 To refresh: follow the steps at the top of each script, then raise `LEARN_DATA_VERSION`. The build
 prints what is missing per field. world-countries is under the ODbL: its records stay credited, and
@@ -85,20 +135,33 @@ the derived file stays open under the same licence.
 
 ## Console
 
-Feature management → Learning Hub: `learning.hub` (the section) and `learning.globe` (3D).
+Feature management: `learning.hub` (the section), `learning.globe` (3D) and `learning.quiz` (quizzes and
+paths), for everybody, a plan or one client. Features & modules → **Learning Hub**, for people with
+`content.manage`:
 
-### Coverage
+- **Look and first page**: names, texts, colours, order and visibility of the categories, own
+  categories, sections of the first page, banner, featured countries and cities, country and flag of a
+  day, movement and each effect. One policy (`LearnPolicySchema`); open hubs follow at once.
+- **Articles**: with a source, a licence and the date they were compared. Draft, review, approved,
+  published, archived; `LEARN_NEXT` is the only way through, and any change starts at draft again.
+- **Corrections** people sent, without their names, and **Usage**, totals only.
+- **Coverage and sources** (`learning-tab.tsx`, for every Console Admin): what is missing per country,
+  how many regions have borders and a capital, how many entries the library has, and every source with
+  its licence and last check. The same measure for all, counted from the files people read.
 
-Features & modules → Learning Hub coverage (`learning-tab.tsx`): per country, which facts are missing,
-how many regions have borders and a capital, and how many cities we have. The same measure for all,
-counted from the files people read.
+Every change is in the audit log. The facts themselves are files that come with a version: nothing is
+fetched in the background, so there are no failed updates to repair while people read.
 
 ## Tests
 
-`packages/contracts/src/learning.test.ts` checks the real files (every record, points in countries
-from all continents, neutral areas, answers, and the regions of every country). `apps/web/e2e/learning-hub.spec.ts` runs the app: both
-maps, search, and that countries from six continents have the same page.
+`packages/contracts/src/learning.test.ts` and `learning-library.test.ts` check the real files (every
+record, licence, picture, fact, question and path, neutral areas, and the regions of every country).
+`apps/api/test/learning.test.ts` covers marking, privacy, articles and permissions,
+`apps/mobile/src/lib/learnBridge.test.ts` what the page may ask the app, and
+`apps/web/e2e/learning-hub.spec.ts` runs the app: both maps, search, the same page for countries from
+six continents, every category, a saved thing, a round and a path.
 
-## Next
+## Not yet
 
-Heritage, culture, food, history and monuments, then knowledge topics, then quizzes and learning paths, then the content desk in the Console.
+National emblem, national day, animal, bird and flower, and live exchange rates: there is no source we
+can check for all countries yet. The hub says so instead of guessing.

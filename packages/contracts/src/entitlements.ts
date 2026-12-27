@@ -800,6 +800,14 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     dependsOn: ['learning.hub'],
   }),
   f({
+    key: 'learning.quiz',
+    label: 'Quizzes and learning paths',
+    category: 'social',
+    description: 'Quiz rounds, the daily challenge and learning paths in Learning Hub',
+    audiences: BOTH,
+    dependsOn: ['learning.hub'],
+  }),
+  f({
     key: 'voice.hub',
     label: 'Your Voice',
     category: 'workspace',

@@ -8,9 +8,10 @@ import {
   type LearnContinent,
   type LearnCountry,
   type LearnCoverage,
+  type LearnShelf,
 } from '@sampledge/contracts';
 import { Button, Input, StateView, cn } from '@sampledge/ui';
-import { loadCountries, loadCoverage, useLoaded } from '@/lib/learning';
+import { loadCountries, loadCoverage, loadLibraryCounts, useLoaded } from '@/lib/learning';
 
 /** The facts every country page shows; the same list for all, so gaps can be compared. */
 const FACTS: [string, (c: LearnCountry) => boolean][] = [
@@ -29,23 +30,42 @@ interface Row {
   c: LearnCountry;
   v: LearnCoverage;
   missing: string[];
+  /** Things in the library, and shelves without any. */
+  things: number;
+  empty: LearnShelf[];
   /** Filled share of the facts, the borders and the capitals of regions. */
   share: number;
 }
-const rowOf = (c: LearnCountry, v: LearnCoverage): Row => {
+const rowOf = (
+  c: LearnCountry,
+  v: LearnCoverage,
+  has: Partial<Record<LearnShelf, number>>,
+): Row => {
   const missing = FACTS.filter(([, has]) => !has(c)).map(([name]) => name);
   const want = FACTS.length + v.regions + v.need;
-  return { c, v, missing, share: (FACTS.length - missing.length + v.drawn + v.seats) / want };
+  const empty = SHELVES.filter((k) => !has[k]);
+  const things = Object.values(has).reduce((n, x) => n + x, 0);
+  return {
+    c,
+    v,
+    missing,
+    things,
+    empty,
+    share: (FACTS.length - missing.length + v.drawn + v.seats) / want,
+  };
 };
-type Sort = 'gaps' | 'name' | 'cities';
+/** The library's shelves that belong to places. */
+const SHELVES: LearnShelf[] = ['heritage', 'food', 'culture', 'nature', 'people', 'history'];
+type Sort = 'gaps' | 'name' | 'cities' | 'library';
 
 /**
- * Console → Features & modules → Learning Hub (docs/learning-hub.md → Coverage): what we have for
+ * Console → Learning Hub → Coverage (docs/learning-hub.md → Coverage): what we have for
  * every country and what is missing, counted from the same files people read.
  */
-export function LearningTab() {
+export function LearningCoverage() {
   const countries = useLoaded(loadCountries);
   const coverage = useLoaded(loadCoverage);
+  const library = useLoaded(loadLibraryCounts).data;
   const [q, setQ] = React.useState('');
   const [continent, setContinent] = React.useState<LearnContinent | ''>('');
   const [sort, setSort] = React.useState<Sort>('gaps');
@@ -53,9 +73,9 @@ export function LearningTab() {
     const by = new Map((coverage.data ?? []).map((v) => [v.code, v]));
     return (countries.data ?? []).flatMap((c) => {
       const v = by.get(c.code);
-      return v ? [rowOf(c, v)] : [];
+      return v ? [rowOf(c, v, library?.[c.code] ?? {})] : [];
     });
-  }, [countries.data, coverage.data]);
+  }, [countries.data, coverage.data, library]);
 
   if (!rows.length)
     return countries.error || coverage.error ? (
@@ -90,7 +110,9 @@ export function LearningTab() {
         ? a.c.name.localeCompare(b.c.name)
         : sort === 'cities'
           ? b.v.cities - a.v.cities
-          : a.share - b.share,
+          : sort === 'library'
+            ? a.things - b.things
+            : a.share - b.share,
     );
   const totals: [string, string][] = [
     ['Countries and territories', learnNumber(rows.length)],
@@ -104,6 +126,7 @@ export function LearningTab() {
       `${learnNumber(sum((r) => r.v.seats))} of ${learnNumber(sum((r) => r.v.need))}`,
     ],
     ['Cities and towns', learnNumber(sum((r) => r.v.cities))],
+    ['With something on every shelf', learnNumber(rows.filter((r) => !r.empty.length).length)],
   ];
   const select = 'h-10 rounded-md border border-input-border bg-input px-3 text-label text-text';
   const of = (n: number, all: number) => (
@@ -115,10 +138,9 @@ export function LearningTab() {
     <div data-testid="learning-coverage" className="space-y-4">
       <p className="max-w-3xl text-label font-normal text-text-muted">
         What the Learning Hub knows about every country, by the same measure for all. Gaps are shown
-        to people as “Information not yet available”. To switch the hub or its 3D globe off, open
-        Feature management.
+        to people as “Information not yet available”.
       </p>
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         {totals.map(([k, v]) => (
           <div key={k} className="rounded-xl border border-border bg-surface p-3">
             <dt className="text-meta font-normal text-text-muted">{k}</dt>
@@ -157,23 +179,31 @@ export function LearningTab() {
           <option value="gaps">Most missing first</option>
           <option value="name">Name, A to Z</option>
           <option value="cities">Most cities first</option>
+          <option value="library">Fewest library entries first</option>
         </select>
       </div>
       <div className="overflow-x-auto rounded-xl border border-border">
-        <table className="w-full min-w-[56rem] text-left text-label">
+        <table className="w-full min-w-[72rem] text-left text-label">
           <thead className="bg-surface-raised text-meta text-text-muted">
             <tr>
-              {['Country', 'Complete', 'Facts missing', 'Borders', 'Capitals', 'Cities'].map(
-                (h) => (
-                  <th key={h} scope="col" className="px-3 py-2 font-semibold">
-                    {h}
-                  </th>
-                ),
-              )}
+              {[
+                'Country',
+                'Complete',
+                'Facts missing',
+                'Borders',
+                'Capitals',
+                'Cities',
+                'Library',
+                'Empty shelves',
+              ].map((h) => (
+                <th key={h} scope="col" className="px-3 py-2 font-semibold">
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {list.map(({ c, v, missing, share }) => (
+            {list.map(({ c, v, missing, share, things, empty }) => (
               <tr key={c.code}>
                 <th scope="row" className="px-3 py-2 text-text">
                   {c.name}
@@ -197,16 +227,63 @@ export function LearningTab() {
                 <td className="px-3 py-2 font-normal tabular-nums text-text">
                   {learnNumber(v.cities)}
                 </td>
+                <td className="px-3 py-2 font-normal tabular-nums text-text">
+                  {learnNumber(things)}
+                </td>
+                <td className="px-3 py-2 font-normal text-text-muted">
+                  {empty.map((k) => k).join(', ') || 'None'}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p role="status" className="text-meta font-normal text-text-muted">
-        {list.length} {list.length === 1 ? 'place' : 'places'}. All sources were last checked on
-        {LEARN_SOURCES.countries.checked}. Culture, food, history and heritage are not collected yet
-        for any country.
+        {list.length} {list.length === 1 ? 'place' : 'places'}
       </p>
+      <section className="space-y-3">
+        <h2 className="text-h3 text-text">Sources</h2>
+        <p className="max-w-3xl text-label font-normal text-text-muted">
+          The facts are files that come with every SampConnect version. They are collected again
+          when a version is made, never in the background, so nothing can fail while people read.
+        </p>
+        <div className="overflow-x-auto rounded-xl border border-border">
+          <table className="w-full min-w-[44rem] text-left text-label">
+            <thead className="bg-surface-raised text-meta text-text-muted">
+              <tr>
+                {['Source', 'What it gives', 'Licence', 'Last checked'].map((h) => (
+                  <th key={h} scope="col" className="px-3 py-2 font-semibold">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {Object.entries(LEARN_SOURCES).map(([id, x]) => (
+                <tr key={id}>
+                  <th scope="row" className="px-3 py-2 text-text">
+                    {x.url ? (
+                      <a
+                        href={x.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-accent underline underline-offset-2"
+                      >
+                        {x.name}
+                      </a>
+                    ) : (
+                      x.name
+                    )}
+                  </th>
+                  <td className="px-3 py-2 font-normal text-text-muted">{x.gives}</td>
+                  <td className="px-3 py-2 font-normal text-text-muted">{x.licence}</td>
+                  <td className="px-3 py-2 font-normal tabular-nums text-text">{x.checked}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

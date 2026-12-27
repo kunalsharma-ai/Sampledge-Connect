@@ -19,6 +19,7 @@ import {
   ScrollText,
   Search,
   Sparkles,
+  Star,
   Telescope,
   UsersRound,
   Utensils,
@@ -26,54 +27,67 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import {
-  LEARN_CONTINENTS,
+  LEARN_FIELDS,
+  LEARN_KINDS,
+  learnNorm,
   learnSearch,
-  learnStatus,
-  type LearnContinent,
-  type LearnCountry,
   type LearnHit,
   type LearnIndex,
   type LearnModuleId,
 } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
+import { loadSearch, useLoaded, type SearchRow } from '@/lib/learning';
 import { Flag } from '../brain/geo/geo-visuals';
+import { paletteVars, useCategory } from './kit';
 
-/** Each module's symbol and colours (docs/learning-hub.md → Modules). */
-export const MODULE_LOOK: Record<LearnModuleId, { icon: LucideIcon; tone: string }> = {
-  globe: { icon: Globe, tone: 'from-blue-700 to-sky-400' },
-  countries: { icon: BookOpen, tone: 'from-indigo-700 to-blue-400' },
-  flags: { icon: FlagIcon, tone: 'from-rose-700 to-orange-400' },
-  atlas: { icon: Mountain, tone: 'from-emerald-700 to-lime-500' },
-  time: { icon: Clock, tone: 'from-slate-700 to-sky-500' },
-  heritage: { icon: Landmark, tone: 'from-amber-700 to-yellow-400' },
-  history: { icon: ScrollText, tone: 'from-stone-700 to-amber-500' },
-  culture: { icon: Palette, tone: 'from-fuchsia-700 to-pink-400' },
-  food: { icon: Utensils, tone: 'from-orange-700 to-amber-400' },
-  languages: { icon: Languages, tone: 'from-violet-700 to-indigo-400' },
-  people: { icon: UsersRound, tone: 'from-cyan-700 to-teal-400' },
-  money: { icon: Coins, tone: 'from-green-700 to-emerald-400' },
-  science: { icon: Atom, tone: 'from-sky-700 to-cyan-400' },
-  space: { icon: Telescope, tone: 'from-purple-800 to-violet-400' },
-  nature: { icon: Leaf, tone: 'from-green-800 to-lime-500' },
-  inventions: { icon: Lightbulb, tone: 'from-yellow-700 to-amber-400' },
-  facts: { icon: Sparkles, tone: 'from-pink-700 to-rose-400' },
-  challenges: { icon: Gamepad2, tone: 'from-indigo-700 to-violet-400' },
-  daily: { icon: CalendarDays, tone: 'from-blue-700 to-indigo-400' },
-  paths: { icon: MapIcon, tone: 'from-teal-700 to-emerald-400' },
+/** Each category's sign (docs/learning-hub.md → Design). */
+export const MODULE_ICON: Record<LearnModuleId, LucideIcon> = {
+  globe: Globe,
+  countries: BookOpen,
+  flags: FlagIcon,
+  atlas: Mountain,
+  time: Clock,
+  heritage: Landmark,
+  history: ScrollText,
+  culture: Palette,
+  food: Utensils,
+  languages: Languages,
+  people: UsersRound,
+  money: Coins,
+  science: Atom,
+  space: Telescope,
+  nature: Leaf,
+  inventions: Lightbulb,
+  facts: Sparkles,
+  challenges: Gamepad2,
+  daily: CalendarDays,
+  paths: MapIcon,
 };
 
-export function ModuleTile({ id, className }: { id: LearnModuleId; className?: string }) {
-  const { icon: Icon, tone } = MODULE_LOOK[id];
+/** A category's sign; one made in the console gets a star. */
+export function ModuleTile({
+  id,
+  bare,
+  className,
+}: {
+  id: string;
+  /** Only the sign, in the colour around it. */
+  bare?: boolean;
+  className?: string;
+}) {
+  const Icon = MODULE_ICON[id as LearnModuleId] ?? Star;
+  const c = useCategory(id);
+  if (bare) return <Icon aria-hidden className={cn('size-6', className)} strokeWidth={2} />;
   return (
     <span
       aria-hidden
+      style={paletteVars(c.palette)}
       className={cn(
-        'flex size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-md',
-        tone,
+        'lh lh-fill flex size-12 shrink-0 items-center justify-center rounded-2xl shadow-md',
         className,
       )}
     >
-      <Icon className="size-5" strokeWidth={2.2} />
+      <Icon className="lh-wag size-6" strokeWidth={2} />
     </span>
   );
 }
@@ -94,6 +108,7 @@ const IDEAS = [
 export function LearnSearch({
   index,
   onOpen,
+  onThing,
   onFocus,
   placeholder = 'Search countries, regions, cities or ask',
   className,
@@ -102,6 +117,8 @@ export function LearnSearch({
 }: {
   index: LearnIndex | null;
   onOpen: (hit: LearnHit) => void;
+  /** Also finds dishes, people, monuments, topics…, and opens them with this. */
+  onThing?: (row: SearchRow) => void;
   /** Cities load the first time somebody searches. */
   onFocus?: () => void;
   placeholder?: string;
@@ -121,7 +138,14 @@ export function LearnSearch({
     () => (index && slow.trim() ? learnSearch(index, slow, { limit: 8 }) : null),
     [index, slow],
   );
-  const hits = found?.hits ?? [];
+  const [used, setUsed] = React.useState(false);
+  const rows = useLoaded(loadSearch, used && !!onThing).data;
+  const hits = React.useMemo<(LearnHit | ThingHit)[]>(() => {
+    const places = found?.hits ?? [];
+    const things = rows && onThing ? findThings(rows, slow) : [];
+    // Both kinds get room; what starts with the words comes first.
+    return [...places.slice(0, things.length ? 5 : 8), ...things];
+  }, [found, rows, slow, onThing]);
   React.useEffect(() => setAt(0), [slow]);
   React.useEffect(() => {
     if (!open) return;
@@ -131,11 +155,12 @@ export function LearnSearch({
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open]);
-  const pick = (h: LearnHit) => {
+  const pick = (h: LearnHit | ThingHit) => {
     setOpen(false);
     setQ('');
     field.current?.blur();
-    onOpen(h);
+    if (h.kind === 'thing') onThing?.(h.row);
+    else onOpen(h);
   };
   return (
     <div ref={box} className={cn('relative', className)}>
@@ -163,6 +188,7 @@ export function LearnSearch({
         }}
         onFocus={() => {
           onFocus?.();
+          setUsed(true);
           setOpen(true);
         }}
         onKeyDown={(e) => {
@@ -222,11 +248,13 @@ export function LearnSearch({
           {hits.map((h, i) => (
             <button
               key={
-                h.kind === 'country'
-                  ? h.country.code
-                  : h.kind === 'city'
-                    ? `${h.city.name}${h.city.at}`
-                    : h.id
+                h.kind === 'thing'
+                  ? h.row[0]
+                  : h.kind === 'country'
+                    ? h.country.code
+                    : h.kind === 'city'
+                      ? `${h.city.name}${h.city.at}`
+                      : h.id
               }
               id={`${id}-${i}`}
               role="option"
@@ -244,7 +272,7 @@ export function LearnSearch({
           ))}
           {q.trim() && found && !hits.length && !found.answer ? (
             <p className="px-3 py-4 text-label font-normal text-text-muted">
-              Nothing found for “{q.trim()}”. Try a country, a region, a city or a capital.
+              Nothing found for “{q.trim()}”. Try a country, a city, a dish, a person or a monument.
             </p>
           ) : null}
           {!q.trim()
@@ -270,7 +298,46 @@ export function LearnSearch({
     </div>
   );
 }
-function HitRow({ hit }: { hit: LearnHit }) {
+interface ThingHit {
+  kind: 'thing';
+  row: SearchRow;
+}
+const norms = new WeakMap<SearchRow[], string[]>();
+/** Up to six things whose name starts with the words, then those that have them further on. */
+function findThings(rows: SearchRow[], text: string): ThingHit[] {
+  const word = learnNorm(text);
+  if (word.length < 2) return [];
+  let names = norms.get(rows);
+  if (!names) norms.set(rows, (names = rows.map((r) => learnNorm(r[1]))));
+  const first: number[] = [];
+  const later: number[] = [];
+  for (const [i, n] of names.entries()) {
+    if (n.startsWith(word)) first.push(i);
+    else if (n.includes(` ${word}`)) later.push(i);
+    if (first.length === 6) break;
+  }
+  return [...first, ...later].slice(0, 6).map((i) => ({ kind: 'thing', row: rows[i]! }));
+}
+function HitRow({ hit }: { hit: LearnHit | ThingHit }) {
+  if (hit.kind === 'thing') {
+    const [, name, shelf, kind] = hit.row;
+    return (
+      <>
+        <ModuleTile
+          id={shelf === 'topic' ? 'science' : shelf}
+          className="size-8 rounded-lg shadow-none"
+        />
+        <Two
+          a={name}
+          b={
+            shelf === 'topic'
+              ? LEARN_FIELDS[kind as keyof typeof LEARN_FIELDS]
+              : (LEARN_KINDS[shelf][kind]?.[0] ?? '')
+          }
+        />
+      </>
+    );
+  }
   if (hit.kind === 'continent')
     return (
       <>
@@ -304,67 +371,3 @@ const Two = ({ a, b }: { a: string; b: string }) => (
     <span className="block truncate text-meta font-normal text-text-muted">{b}</span>
   </span>
 );
-
-export function ContinentChips({
-  value,
-  onChange,
-}: {
-  value: LearnContinent | null;
-  onChange: (v: LearnContinent | null) => void;
-}) {
-  const all: [LearnContinent | null, string][] = [
-    [null, 'All'],
-    ...(Object.keys(LEARN_CONTINENTS) as LearnContinent[]).map(
-      (k) => [k, LEARN_CONTINENTS[k].name] as [LearnContinent, string],
-    ),
-  ];
-  return (
-    <div role="group" aria-label="Continent" className="flex flex-wrap gap-2">
-      {all.map(([k, label]) => (
-        <button
-          key={label}
-          type="button"
-          aria-pressed={value === k}
-          onClick={() => onChange(k)}
-          className={cn(
-            'h-9 rounded-full border px-4 text-label transition-colors',
-            value === k
-              ? 'border-transparent bg-button text-button-fg'
-              : 'border-border bg-surface text-text-muted hover:border-border-strong hover:text-text',
-          )}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function CountryCard({
-  country,
-  nameOf,
-  fact,
-  onOpen,
-}: {
-  country: LearnCountry;
-  nameOf: (code: string) => string | undefined;
-  fact?: string;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      data-testid="learn-country-card"
-      className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3 text-left transition-[border-color,box-shadow] hover:border-border-strong hover:shadow-md"
-    >
-      <Flag code={country.code} className="w-14 shrink-0" alt="" />
-      <span className="min-w-0">
-        <span className="block truncate text-body font-semibold text-text">{country.name}</span>
-        <span className="block truncate text-label font-normal text-text-muted">
-          {fact ?? country.capitals[0]?.name ?? learnStatus(country, nameOf)}
-        </span>
-      </span>
-    </button>
-  );
-}

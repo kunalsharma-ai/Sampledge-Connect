@@ -26,8 +26,8 @@ export const GamesHubScreen = dynamic(
   () => import('../games/games-hub-screen').then((m) => m.GamesHubScreen),
   { loading },
 );
-export const LearningScreen = dynamic(
-  () => import('../learning/learning-screen').then((m) => m.LearningScreen),
+export const LearningSection = dynamic(
+  () => import('../learning/section').then((m) => m.LearningSection),
   { loading },
 );
 export const VoiceScreen = dynamic(
