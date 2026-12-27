@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Crown, Flag, Gamepad2, RotateCcw, Trophy, Users, X } from 'lucide-react';
+import { Box, Crown, Flag, Gamepad2, RotateCcw, Trophy, Users, X } from 'lucide-react';
 import {
   C4_COLS,
   C4_ROWS,
@@ -389,6 +389,50 @@ function statusLine(g: GameView, me: string, dir: Dir): string {
 // ---------------------------------------------------------------- the card in the chat
 
 /** A game inside the timeline: invite, live board, result and rematch. */
+/** One card at a time is in 3D, however many games a chat holds: a phone has room for few. */
+let deepCard: string | null = null;
+const deepWatch = new Set<() => void>();
+const onDeep = (f: () => void) => {
+  deepWatch.add(f);
+  return () => void deepWatch.delete(f);
+};
+const openDeep = (id: string | null) => {
+  deepCard = id;
+  for (const f of deepWatch) f();
+};
+const ClassicTable = React.lazy(() =>
+  import('../games/classic-table').then((m) => ({ default: m.ClassicTable })),
+);
+function DeepBoard(p: BoardProps) {
+  const { g, seat, canPlay, onMove, directory, me } = p;
+  const names = g.players.map((u) => first(u, directory, me));
+  const done = g.status !== 'active';
+  return (
+    <React.Suspense fallback={<div className="h-64 w-full animate-pulse rounded-2xl bg-surface" />}>
+      {g.kind === 'chess' ? (
+        <ChessTable
+          view={g.board as ChessState}
+          names={names}
+          seat={seat}
+          myTurn={canPlay}
+          over={done}
+          onMove={onMove}
+        />
+      ) : (
+        <ClassicTable
+          deep
+          kind={g.kind}
+          board={g.board}
+          version={g.version}
+          context={{ seat, canPlay, names, done }}
+          onMove={onMove}
+          flat={<GameBoard {...p} />}
+        />
+      )}
+    </React.Suspense>
+  );
+}
+
 export function GameCard({
   message,
   game: g,
@@ -413,6 +457,11 @@ export function GameCard({
   const playing = seat >= 0;
   const myTurn = g.status === 'active' && g.toMove.includes(me);
   const canPlay = myTurn && !busy && !offline;
+  const deep = React.useSyncExternalStore(
+    onDeep,
+    () => deepCard === id,
+    () => false,
+  );
 
   const act = async (body: Parameters<typeof gamesApi.act>[2]) => {
     setBusy(true);
@@ -546,15 +595,40 @@ export function GameCard({
       </div>
 
       {g.status === 'active' || g.status === 'finished' ? (
-        <div className="flex justify-center px-3 py-3">
-          <GameBoard
-            g={g}
-            me={me}
-            seat={seat}
-            canPlay={canPlay}
-            onMove={move}
-            directory={directory}
-          />
+        <div className="flex flex-col items-center px-3 py-3">
+          <button
+            type="button"
+            aria-pressed={deep}
+            onClick={() => openDeep(deep ? null : id)}
+            data-testid="card-3d"
+            className={cn(
+              'mb-2 flex items-center gap-1 self-end rounded-full border px-2.5 py-1 text-meta font-semibold transition',
+              deep
+                ? 'border-accent bg-accent-soft text-accent'
+                : 'border-border text-text-muted hover:border-accent',
+            )}
+          >
+            <Box className="size-3.5" /> {deep ? '3D on' : 'Play in 3D'}
+          </button>
+          {deep ? (
+            <DeepBoard
+              g={g}
+              me={me}
+              seat={seat}
+              canPlay={canPlay}
+              onMove={move}
+              directory={directory}
+            />
+          ) : (
+            <GameBoard
+              g={g}
+              me={me}
+              seat={seat}
+              canPlay={canPlay}
+              onMove={move}
+              directory={directory}
+            />
+          )}
         </div>
       ) : null}
 

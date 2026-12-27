@@ -11,6 +11,8 @@ import {
   type SceneStat,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
+import { ExhibitBox, type Exhibit } from '../brain/exhibit-box';
+import { LookSwitch } from './look-picker';
 import './games.css';
 
 const BW = 1200;
@@ -177,8 +179,12 @@ export function JigdiBoard({
   };
   const onUp = () => {
     if (!drag) return;
-    const { i, x, y, travel } = drag;
     setDrag(null);
+    drop(drag.i, drag.x, drag.y, drag.travel);
+  };
+  /** A piece was let go: turned, put in place, or left where it lies. */
+  const drop = (i: number, x: number, y: number, travel: number) => {
+    if (disabled || s.placed[i]) return;
     if (travel < 8) {
       // A tap: turn the piece (when pieces turn).
       if (s.rotating && s.rot[i]) onAction({ rotate: i });
@@ -213,6 +219,34 @@ export function JigdiBoard({
   const pct = jigdiPercent(s);
   const hintAt =
     s.hint !== null ? { x: (s.hint % s.cols) * cw, y: Math.floor(s.hint / s.cols) * ch } : null;
+
+  const paths = React.useMemo(
+    () => Array.from({ length: count }, (_, i) => jigdiPiecePath(s, i, cw, ch)),
+    // The cut only changes with a new picture.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [s.h, s.v, count, cw, ch],
+  );
+  const show: Exhibit = {
+    kind: 'jigsaw',
+    w: BW,
+    h: BH,
+    cols: s.cols,
+    rows: s.rows,
+    paths,
+    img,
+    ghost: s.preview ? (peek ? 0.55 : 0.12) : 0,
+    placed: s.placed,
+    rot: s.rot,
+    spots: Array.from({ length: count }, (_, i) => moved[i] ?? tray.spots.get(i)!),
+    tray: {
+      x: tray.ox - PAD / 2,
+      y: tray.oy - PAD / 2,
+      w: tray.w + PAD,
+      h: (wide ? H : tray.height) + PAD,
+    },
+    hint: s.hint,
+    open: !disabled,
+  };
 
   return (
     <div ref={wrapRef} className="flex w-full flex-col gap-3" data-testid="jigdi-board">
@@ -288,6 +322,7 @@ export function JigdiBoard({
         >
           <Shuffle /> Tidy tray
         </Button>
+        <LookSwitch className="order-last ml-auto" />
         <Button
           size="sm"
           variant="ghost"
@@ -311,110 +346,133 @@ export function JigdiBoard({
           Custom game to pick a photo again.
         </div>
       ) : null}
-      <svg
-        ref={svgRef}
-        viewBox={`-${PAD / 2} -${PAD / 2} ${VW + PAD} ${H + PAD}`}
-        className="w-full touch-none select-none"
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={() => setDrag(null)}
-        role="img"
-        aria-label={`Jigsaw, ${pct}% done`}
-      >
-        <defs>
-          {Array.from({ length: count }, (_, i) => (
-            <clipPath key={i} id={`${uid}-c${i}`}>
-              <path
-                d={jigdiPiecePath(s, i, cw, ch)}
-                transform={`translate(${(i % s.cols) * cw} ${Math.floor(i / s.cols) * ch})`}
-              />
-            </clipPath>
-          ))}
-          <pattern id={`${uid}-grid`} width={cw} height={ch} patternUnits="userSpaceOnUse">
-            <rect width={cw} height={ch} fill="none" stroke="currentColor" strokeOpacity="0.08" />
-          </pattern>
-        </defs>
-        {/* The board */}
-        <rect x={-6} y={-6} width={BW + 12} height={BH + 12} rx={14} fill="#F97316" opacity={0.9} />
-        <rect width={BW} height={BH} rx={6} fill="#FFF7ED" />
-        <rect width={BW} height={BH} fill={`url(#${uid}-grid)`} className="text-slate-900" />
-        {img && s.preview ? (
-          <image
-            href={img}
-            width={BW}
-            height={BH}
-            preserveAspectRatio="xMidYMid slice"
-            opacity={peek ? 0.55 : 0.12}
-            style={{ transition: 'opacity 300ms' }}
-          />
-        ) : null}
-        {hintAt ? (
-          <path
-            d={jigdiPiecePath(s, s.hint!, cw, ch)}
-            transform={`translate(${hintAt.x} ${hintAt.y})`}
-            fill="#FACC15"
-            fillOpacity={0.25}
-            stroke="#EAB308"
-            strokeWidth={4}
-            strokeDasharray="10 8"
-          />
-        ) : null}
-        <rect
-          x={tray.ox - PAD / 2}
-          y={tray.oy - PAD / 2}
-          width={tray.w + PAD}
-          height={(wide ? H : tray.height) + PAD}
-          rx={18}
-          fill="currentColor"
-          className="text-surface-raised"
-        />
-        {order.map((i) => {
-          const at = spotOf(i);
-          const px = (i % s.cols) * cw;
-          const py = Math.floor(i / s.cols) * ch;
-          const angle = (s.rot[i] ?? 0) * 90;
-          return (
-            <g
-              key={i}
-              transform={`translate(${at.x} ${at.y}) scale(${at.s}) rotate(${angle} ${cw / 2} ${ch / 2}) translate(${-px} ${-py})`}
-              className={cn(
-                !s.placed[i] && 'sc-jigdi-piece',
-                drag?.i === i && 'is-dragging',
-                s.hint === i && 'is-hint',
-                snapped === i && 'sc-jigdi-snap',
-                shake === i && 'sc-jigdi-shake',
-              )}
-              onPointerDown={onDown(i)}
-              data-piece={i}
-              data-placed={s.placed[i] ? '1' : undefined}
-            >
-              {img ? (
-                <image
-                  href={img}
-                  width={BW}
-                  height={BH}
-                  preserveAspectRatio="xMidYMid slice"
-                  clipPath={`url(#${uid}-c${i})`}
-                />
-              ) : (
+      <ExhibitBox
+        show={show}
+        label={`Jigsaw, ${pct}% done`}
+        ratio={Math.round(((H + PAD) / (VW + PAD)) * 100) / 100}
+        maxHeight={860}
+        onDrop={drop}
+        flat={
+          <svg
+            ref={svgRef}
+            viewBox={`-${PAD / 2} -${PAD / 2} ${VW + PAD} ${H + PAD}`}
+            className="w-full touch-none select-none"
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={() => setDrag(null)}
+            role="img"
+            aria-label={`Jigsaw, ${pct}% done`}
+          >
+            <defs>
+              {Array.from({ length: count }, (_, i) => (
+                <clipPath key={i} id={`${uid}-c${i}`}>
+                  <path
+                    d={jigdiPiecePath(s, i, cw, ch)}
+                    transform={`translate(${(i % s.cols) * cw} ${Math.floor(i / s.cols) * ch})`}
+                  />
+                </clipPath>
+              ))}
+              <pattern id={`${uid}-grid`} width={cw} height={ch} patternUnits="userSpaceOnUse">
                 <rect
-                  width={BW}
-                  height={BH}
-                  fill={`hsl(${(i * 37) % 360} 70% 60%)`}
-                  clipPath={`url(#${uid}-c${i})`}
+                  width={cw}
+                  height={ch}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeOpacity="0.08"
                 />
-              )}
-              <path
-                d={jigdiPiecePath(s, i, cw, ch)}
-                transform={`translate(${px} ${py})`}
-                fill="none"
-                stroke={s.placed[i] ? '#00000022' : '#FFFFFFCC'}
-                strokeWidth={s.placed[i] ? 1 : 2.5}
+              </pattern>
+            </defs>
+            {/* The board */}
+            <rect
+              x={-6}
+              y={-6}
+              width={BW + 12}
+              height={BH + 12}
+              rx={14}
+              fill="#F97316"
+              opacity={0.9}
+            />
+            <rect width={BW} height={BH} rx={6} fill="#FFF7ED" />
+            <rect width={BW} height={BH} fill={`url(#${uid}-grid)`} className="text-slate-900" />
+            {img && s.preview ? (
+              <image
+                href={img}
+                width={BW}
+                height={BH}
+                preserveAspectRatio="xMidYMid slice"
+                opacity={peek ? 0.55 : 0.12}
+                style={{ transition: 'opacity 300ms' }}
               />
-            </g>
-          );
-        })}
-      </svg>
+            ) : null}
+            {hintAt ? (
+              <path
+                d={jigdiPiecePath(s, s.hint!, cw, ch)}
+                transform={`translate(${hintAt.x} ${hintAt.y})`}
+                fill="#FACC15"
+                fillOpacity={0.25}
+                stroke="#EAB308"
+                strokeWidth={4}
+                strokeDasharray="10 8"
+              />
+            ) : null}
+            <rect
+              x={tray.ox - PAD / 2}
+              y={tray.oy - PAD / 2}
+              width={tray.w + PAD}
+              height={(wide ? H : tray.height) + PAD}
+              rx={18}
+              fill="currentColor"
+              className="text-surface-raised"
+            />
+            {order.map((i) => {
+              const at = spotOf(i);
+              const px = (i % s.cols) * cw;
+              const py = Math.floor(i / s.cols) * ch;
+              const angle = (s.rot[i] ?? 0) * 90;
+              return (
+                <g
+                  key={i}
+                  transform={`translate(${at.x} ${at.y}) scale(${at.s}) rotate(${angle} ${cw / 2} ${ch / 2}) translate(${-px} ${-py})`}
+                  className={cn(
+                    !s.placed[i] && 'sc-jigdi-piece',
+                    drag?.i === i && 'is-dragging',
+                    s.hint === i && 'is-hint',
+                    snapped === i && 'sc-jigdi-snap',
+                    shake === i && 'sc-jigdi-shake',
+                  )}
+                  onPointerDown={onDown(i)}
+                  data-piece={i}
+                  data-placed={s.placed[i] ? '1' : undefined}
+                >
+                  {img ? (
+                    <image
+                      href={img}
+                      width={BW}
+                      height={BH}
+                      preserveAspectRatio="xMidYMid slice"
+                      clipPath={`url(#${uid}-c${i})`}
+                    />
+                  ) : (
+                    <rect
+                      width={BW}
+                      height={BH}
+                      fill={`hsl(${(i * 37) % 360} 70% 60%)`}
+                      clipPath={`url(#${uid}-c${i})`}
+                    />
+                  )}
+                  <path
+                    d={jigdiPiecePath(s, i, cw, ch)}
+                    transform={`translate(${px} ${py})`}
+                    fill="none"
+                    stroke={s.placed[i] ? '#00000022' : '#FFFFFFCC'}
+                    strokeWidth={s.placed[i] ? 1 : 2.5}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+        }
+      />
     </div>
   );
 }

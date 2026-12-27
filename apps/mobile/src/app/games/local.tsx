@@ -14,6 +14,7 @@ import { ScrollView, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { ChessTable } from '../../components/games/CanvasBoard';
 import { Board } from '../../components/games/GameCard';
+import { ClassicTable } from '../../components/games/ClassicTable';
 import { SceneView } from '../../components/games/SceneView';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -105,23 +106,33 @@ function Local() {
               onMove={move}
             />
           ) : isClassic(kind) ? (
-            <Board
-              g={classicView(
-                kind,
-                view,
-                IDS,
-                toMove.map((k) => IDS[k]!),
-                !!outcome,
-                n,
-              )}
-              seat={turn}
-              canPlay={!outcome}
+            <ClassicTable
+              kind={kind as GameKind}
+              board={view}
+              version={n}
+              context={{ seat: turn, canPlay: !outcome, names, done: !!outcome }}
               onMove={move}
-              nameOf={(u) => names[IDS.indexOf(u)]!}
-              self={IDS[turn]!}
+              flat={
+                <Board
+                  g={classicView(
+                    kind,
+                    view,
+                    IDS,
+                    toMove.map((k) => IDS[k]!),
+                    !!outcome,
+                    n,
+                  )}
+                  seat={turn}
+                  canPlay={!outcome}
+                  onMove={move}
+                  nameOf={(u) => names[IDS.indexOf(u)]!}
+                  self={IDS[turn]!}
+                />
+              }
             />
           ) : rules.scene ? (
             <SceneView
+              game={kind}
               scene={rules.scene(view, turn, {
                 now: Date.now(),
                 names,

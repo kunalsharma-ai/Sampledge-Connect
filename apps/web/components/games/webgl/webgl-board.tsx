@@ -1,8 +1,8 @@
 'use client';
 /**
  * The 3D games' board (docs/games-3d.md). Loaded only when a 3D game opens (React.lazy), and
- * each game's Three.js scene is its own chunk on top of that, so nothing here weighs on the
- * rest of the app.
+ * the Three.js scenes (packages/game-boards src/three) are a chunk on top of that, so nothing here
+ * weighs on the rest of the app.
  *
  * The board is driven by the same play clock and move log as every hub game: `state` is the
  * checked position (moves applied with the shared rules), `elapsed()` is the play time the
@@ -21,7 +21,8 @@ import {
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
 import { useShortcutClaim } from '@/lib/shortcuts';
-import type { GameView, GameViewOptions } from './kit';
+import { LookSwitch, useGameLook } from '../look-picker';
+import type { GameView, GameViewOptions } from '@sampledge/game-boards/three';
 
 /** WebGL 2 check without loading Three.js. */
 export function hasWebgl(): boolean {
@@ -35,10 +36,18 @@ export function hasWebgl(): boolean {
   }
 }
 
+/** The same runs drawn flat: for 2D, and for devices without WebGL. */
+const flat = (game: WebglGameId) =>
+  import('@sampledge/game-boards/flat-3d').then(
+    (m) =>
+      (o: GameViewOptions): GameView =>
+        m.mountFlat(game, o),
+  );
+const three = () => import('@sampledge/game-boards/three');
 const loaders: Record<WebglGameId, () => Promise<(o: GameViewOptions) => GameView>> = {
-  neonrush: () => import('./neon-rush').then((m) => m.mountNeonRush),
-  colorclash: () => import('./color-clash').then((m) => m.mountColorClash),
-  mindmatrix: () => import('./mind-matrix').then((m) => m.mountMindMatrix),
+  neonrush: () => three().then((m) => m.mountNeonRush),
+  colorclash: () => three().then((m) => m.mountColorClash),
+  mindmatrix: () => three().then((m) => m.mountMindMatrix),
 };
 
 const typing = (e: KeyboardEvent) => {
@@ -60,23 +69,17 @@ export interface WebglBoardProps {
 export default function WebglBoard(props: WebglBoardProps) {
   const [attempt, setAttempt] = React.useState(0);
   const [support] = React.useState(hasWebgl);
-  if (!support) return <NoWebgl />;
-  return <Board key={attempt} {...props} onReload={() => setAttempt((a) => a + 1)} />;
-}
-
-function NoWebgl() {
+  const look = useGameLook();
+  const deep = support && look.view === '3d';
   return (
-    <div
-      className="flex w-full flex-col items-center gap-2 rounded-2xl border border-border bg-surface-raised p-8 text-center"
-      data-testid="webgl-unsupported"
-      role="alert"
-    >
-      <div className="text-4xl">🕶️</div>
-      <div className="text-title font-semibold">This device can’t show 3D games</div>
-      <p className="max-w-md text-body text-text-muted">
-        These games need WebGL 2. Turn on hardware acceleration in your browser settings (or use the
-        SampConnect desktop app), then open the game again. Your other games work as usual.
-      </p>
+    <div className="flex w-full flex-col gap-2">
+      {support ? <LookSwitch className="self-end" /> : null}
+      <Board
+        key={`${attempt}.${deep ? look.quality : '2d'}`}
+        {...props}
+        deep={deep}
+        onReload={() => setAttempt((a) => a + 1)}
+      />
     </div>
   );
 }
@@ -88,8 +91,9 @@ function Board({
   onAction,
   locked,
   footer,
+  deep,
   onReload,
-}: WebglBoardProps & { onReload: () => void }) {
+}: WebglBoardProps & { deep: boolean; onReload: () => void }) {
   const host = React.useRef<HTMLDivElement>(null);
   const view = React.useRef<GameView | null>(null);
   const [hud, setHud] = React.useState<Record<string, unknown>>({});
@@ -104,7 +108,7 @@ function Board({
   React.useEffect(() => {
     let gone = false;
     let v: GameView | null = null;
-    void loaders[game]()
+    void (deep ? loaders[game]() : flat(game))
       .then((mount) => {
         if (gone || !host.current) return;
         v = mount({
@@ -127,13 +131,15 @@ function Board({
         view.current = v;
         setReady(true);
       })
-      .catch((e) => !gone && setFailed((e as Error).message || 'The 3D view couldn’t start'));
+      .catch(
+        (e) => !gone && setFailed((e as Error).message || 'The game’s picture couldn’t start'),
+      );
     return () => {
       gone = true;
       view.current = null;
       v?.dispose();
     };
-  }, [game]);
+  }, [game, deep]);
 
   React.useEffect(() => {
     if (view.current && state) view.current.set(state);
@@ -180,7 +186,9 @@ function Board({
           <div className="absolute inset-0 grid place-items-center text-white/80">
             <div className="flex flex-col items-center gap-2">
               <div className="size-10 animate-spin rounded-full border-4 border-white/20 border-t-cyan-300" />
-              <span className="text-meta">Building the 3D world…</span>
+              <span className="text-meta">
+                {deep ? 'Building the 3D world…' : 'Getting ready…'}
+              </span>
             </div>
           </div>
         ) : null}

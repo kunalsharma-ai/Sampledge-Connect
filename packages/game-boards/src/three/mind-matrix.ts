@@ -3,6 +3,7 @@
  * rules (games-3d.ts); this draws the floating tile matrix, voxel shapes and cube stacks, plays
  * the light sequences, and turns taps, clicks, drags and number keys into moves.
  */
+import { getLook } from '../look.js';
 import {
   MM_GAP,
   MM_LEVELS,
@@ -26,7 +27,7 @@ import {
   starField,
   type GameView,
   type GameViewOptions,
-} from './kit';
+} from './kit.js';
 
 const over = (s: MindMatrixState) => s.lives <= 0 || s.i >= s.ch.length;
 const TILE = 1.15;
@@ -39,6 +40,7 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
   const stage = createStage(o.host, {
     background: '#020617',
     fov: 50,
+    want: getLook().quality,
     frame: (dt) => frame(dt),
     onLost: o.onLost,
   });

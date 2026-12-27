@@ -39,6 +39,8 @@ export interface SceneGrid {
   fontScale?: number;
   /** Caption above the grid ("Your fleet", "Their waters"). */
   label?: string;
+  /** Every other row and column is a thin one: posts and lines (Dots and boxes in 3D). */
+  thin?: boolean;
   /** The whole board is one answer: tapping it does this (shown small, side by side). */
   choice?: { action?: unknown; tone?: 'good' | 'bad' };
 }
@@ -94,6 +96,69 @@ export interface SceneMark {
   gaps?: { x: number; y: number; r: number }[];
 }
 
+/**
+ * What happens on the pitch, for the 3D picture of the three timing sports (packages/game-boards
+ * three/arena.ts). Times are play time (ms), `now` included; `shot.n` counts up, so each one plays
+ * once. The flat picture draws the same moment from `grids`.
+ */
+export type SceneStage =
+  | {
+      kind: 'penalty';
+      now: number;
+      phase: 'aim' | 'power' | 'keep' | 'done';
+      aim: number | null;
+      /** When this phase began, how long the meter takes up and down, its green band. */
+      from: number;
+      period: number;
+      sweet: [number, number];
+      kickMs: number;
+      hint: number | null;
+      you: (boolean | null)[];
+      them: (boolean | null)[];
+      shot: PenaltyShot | null;
+    }
+  | {
+      kind: 'cricket';
+      now: number;
+      /** When the ball leaves the bowler's hand, and how long it takes to the bat. */
+      release: number | null;
+      travel: number;
+      line: 'off' | 'middle' | 'leg';
+      length: 'full' | 'good' | 'short';
+      shot: CricketStroke | null;
+    }
+  | {
+      kind: 'drag';
+      now: number;
+      green: number;
+      launched: boolean;
+      /** How far down the strip (0..1). */
+      you: number;
+      rival: number;
+      gear: number;
+      revs: number;
+      band: [number, number];
+      nitro: boolean;
+      over: boolean;
+      won: boolean;
+    };
+export interface PenaltyShot {
+  n: number;
+  /** You kicked (or the computer did). */
+  you: boolean;
+  /** 0 left, 1 middle, 2 right; `dive` null = the keeper stood still. */
+  col: number;
+  top: boolean;
+  dive: number | null;
+  end: 'goal' | 'save' | 'over' | 'wide';
+}
+export interface CricketStroke {
+  n: number;
+  shot: string | null;
+  runs: number;
+  end: 'hit' | 'missed' | 'bowled' | 'caught' | 'left';
+}
+
 export interface Scene {
   /** One line of what is going on ("Your move", "Wait for green…"). */
   status?: string;
@@ -121,6 +186,8 @@ export interface Scene {
   lines?: { text: string; tone?: 'info' | 'good' | 'bad' | 'muted' }[];
   /** Big emoji or symbol in the middle (reaction pad, dice). */
   hero?: { text: string; bg?: string; fg?: string; action?: unknown; caption?: string };
+  /** The same moment for the 3D pitch (three timing sports). */
+  stage?: SceneStage;
   /** A drawing served by the web app (Logo Challenge), whole or partly covered. */
   mark?: SceneMark;
   /** Keyboard keys → actions (web arrow keys, letters). */

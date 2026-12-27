@@ -854,7 +854,7 @@ function GameDetail({
               </div>
             </div>
           ) : null}
-          <LookPicker gameId={g.id} />
+          <LookPicker />
           {!isRoom && g.board === 'jigdi' ? (
             <JigdiPicturePicker
               custom={variant === 'custom'}

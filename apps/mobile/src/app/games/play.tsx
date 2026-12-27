@@ -36,9 +36,11 @@ import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Button } from '../../components/Button';
 import { RewardBreakdownView } from '../../components/games/CompanyBoard';
 import { Board } from '../../components/games/GameCard';
-import { CanvasBoard, ChessTable, LudoBoard } from '../../components/games/CanvasBoard';
+import { CanvasBoard, ChessTable } from '../../components/games/CanvasBoard';
+import { LudoTable } from '../../components/games/LudoTable';
 import type { ChessThought } from '../../components/games/canvasBoardTypes';
 import { ShareResult } from '../../components/games/ShareResult';
+import { ClassicTable } from '../../components/games/ClassicTable';
 import { SceneView } from '../../components/games/SceneView';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -58,32 +60,6 @@ const isClassic = (k: string): k is GameKind => (GAME_KINDS as readonly string[]
  * server replays the move log once at the end to check the score.
  */
 function Play() {
-  const p = useLocalSearchParams<{ game: string }>();
-  // The 3D games are drawn with WebGL on the web and desktop apps only (docs/games-3d.md). A
-  // run is never started here, so a timed game can't lose lives on a screen with no board.
-  if (HUB_GAME_BY_ID[p.game]?.board === 'webgl') return <WebglOnly gameId={p.game} />;
-  return <PlayGame />;
-}
-
-function WebglOnly({ gameId }: { gameId: string }) {
-  const g = HUB_GAME_BY_ID[gameId]!;
-  return (
-    <Screen edges={[]}>
-      <Stack.Screen options={{ title: g.title }} />
-      <View style={{ padding: space.xl, gap: space.md, alignItems: 'center' }}>
-        <Text style={{ fontSize: 56 }}>{g.emoji}</Text>
-        <Text variant="title">{g.title} is a 3D game</Text>
-        <Text tone="muted" style={{ textAlign: 'center' }}>
-          It plays on the SampConnect web and desktop apps. Your saved game, scores and badges are
-          waiting there, and your results show here too.
-        </Text>
-        <Button title="Back to games" icon="arrow-back" onPress={() => router.back()} />
-      </View>
-    </Screen>
-  );
-}
-
-function PlayGame() {
   const p = useLocalSearchParams<{
     game: string;
     mode?: string;
@@ -99,6 +75,8 @@ function PlayGame() {
     clock?: string;
   }>();
   const game = HUB_GAME_BY_ID[p.game]!;
+  /** Drawn and clocked in the board page (CanvasBoard). */
+  const moving = game.board === 'canvas' || game.board === 'webgl';
   const mode = p.mode === 'computer' ? 'computer' : 'solo';
   const daily = p.daily === '1';
   const difficulty: Difficulty = p.difficulty ?? 'medium';
@@ -195,7 +173,7 @@ function PlayGame() {
         stateRef.current = st;
         const fresh = !s.log.length && !openId;
         // The animated games count down on resume too, so a run never restarts mid-obstacle.
-        const count = fresh || game.board === 'canvas';
+        const count = fresh || moving;
         clock.current = { base: s.elapsedMs, since: count ? 0 : Date.now() };
         setCounting(count ? 3 : 0);
         setState(st);
@@ -217,7 +195,7 @@ function PlayGame() {
     (action: unknown) => {
       if (!rules || paused || result || counting) return;
       // The animated boards say when their move was made (they run on their own clock).
-      const own = game.board === 'canvas' ? (action as { t?: number }).t : undefined;
+      const own = moving ? (action as { t?: number }).t : undefined;
       const a = { ...(action as Record<string, unknown>), t: own ?? Math.round(elapsed()) };
       // Applied outside the state updater so a move is logged exactly once (React may call
       // updaters twice); stateRef always holds the latest position.
@@ -435,7 +413,7 @@ function PlayGame() {
   };
   const togglePause = () => {
     if (paused) {
-      if (game.board === 'canvas') setCounting(3);
+      if (moving) setCounting(3);
       else clock.current.since = Date.now();
       setPaused(false);
     } else {
@@ -477,23 +455,32 @@ function PlayGame() {
           onThought={onThought}
         />
       ) : isClassic(vs.kind) ? (
-        <Board
-          g={classicView(
-            vs.kind,
-            view,
-            players,
-            toMove.map((s) => players[s]!),
-            done,
-            vs.moves,
-          )}
-          seat={0}
-          canPlay={myTurn && !paused}
+        <ClassicTable
+          kind={vs.kind as GameKind}
+          board={view}
+          version={vs.moves}
+          context={{ seat: 0, canPlay: myTurn && !paused, names, done }}
           onMove={(m) => apply({ seat: 0, move: m })}
-          nameOf={(u) => (u === selfId ? nameOf(u) : names[players.indexOf(u)]!)}
-          self={selfId}
+          flat={
+            <Board
+              g={classicView(
+                vs.kind,
+                view,
+                players,
+                toMove.map((s) => players[s]!),
+                done,
+                vs.moves,
+              )}
+              seat={0}
+              canPlay={myTurn && !paused}
+              onMove={(m) => apply({ seat: 0, move: m })}
+              nameOf={(u) => (u === selfId ? nameOf(u) : names[players.indexOf(u)]!)}
+              self={selfId}
+            />
+          }
         />
       ) : vs.kind === 'ludo' ? (
-        <LudoBoard
+        <LudoTable
           view={view as LudoState}
           names={names}
           seat={0}
@@ -502,6 +489,7 @@ function PlayGame() {
         />
       ) : r.scene ? (
         <SceneView
+          game={vs.kind}
           scene={r.scene(view, 0, { now: Date.now(), names, local: {}, myTurn })}
           onAction={(m) => apply({ seat: 0, move: m })}
           disabled={!myTurn || paused}
@@ -622,7 +610,7 @@ function PlayGame() {
                 stats={scene.stats}
                 onDragging={(on) => setScrollOn(!on)}
               />
-            ) : scene && game.board === 'canvas' && sess ? (
+            ) : scene && moving && sess ? (
               <CanvasBoard
                 rules={sess.rules}
                 label={game.title}
@@ -632,7 +620,12 @@ function PlayGame() {
                 locked={done || !!counting}
               />
             ) : scene ? (
-              <SceneView scene={scene} onAction={apply} disabled={done || !!counting} />
+              <SceneView
+                game={game.id}
+                scene={scene}
+                onAction={apply}
+                disabled={done || !!counting}
+              />
             ) : (
               <View style={{ alignItems: 'center', width: '100%' }}>{board}</View>
             )}

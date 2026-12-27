@@ -311,32 +311,32 @@ export function WorldMap({
           </g>
         ) : null}
       </svg>
-      <div className="absolute bottom-2 right-2 flex flex-col gap-1">
-        <Button
-          size="icon-sm"
-          variant="secondary"
-          aria-label="Zoom in"
-          onClick={() => zoomAt(1 / 1.5)}
-        >
-          <Plus className="h-4 w-4" />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="secondary"
-          aria-label="Zoom out"
-          onClick={() => zoomAt(1.5)}
-        >
-          <Minus className="h-4 w-4" />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="secondary"
-          aria-label="Reset the map"
-          onClick={() => setVb(home)}
-        >
-          <RotateCcw className="h-4 w-4" />
-        </Button>
-      </div>
+      <ZoomButtons zoom={zoomAt} home={() => setVb(home)} what="map" />
+    </div>
+  );
+}
+
+export function ZoomButtons({
+  zoom,
+  home,
+  what,
+}: {
+  /** Below 1 = closer. */
+  zoom: (k: number) => void;
+  home: () => void;
+  what: string;
+}) {
+  return (
+    <div className="absolute bottom-2 right-2 flex flex-col gap-1">
+      <Button size="icon-sm" variant="secondary" aria-label="Zoom in" onClick={() => zoom(1 / 1.5)}>
+        <Plus className="h-4 w-4" />
+      </Button>
+      <Button size="icon-sm" variant="secondary" aria-label="Zoom out" onClick={() => zoom(1.5)}>
+        <Minus className="h-4 w-4" />
+      </Button>
+      <Button size="icon-sm" variant="secondary" aria-label={`Reset the ${what}`} onClick={home}>
+        <RotateCcw className="h-4 w-4" />
+      </Button>
     </div>
   );
 }

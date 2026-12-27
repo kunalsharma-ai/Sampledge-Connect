@@ -1,9 +1,9 @@
-/**
- * How games look and sound on this device: 3D or 2D, picture quality, music and less movement
- * (docs/games-hub.md → 3D and 2D). Kept per device, because it depends on what the device can do.
- */
 import { ACTION_IDS, RACE_IDS, SPORT_IDS } from '@sampledge/contracts';
 
+/**
+ * How games look and sound on this device: 3D or 2D, picture quality, music and less movement
+ * (docs/games-hub.md → 3D and 2D). Every game has both pictures. Kept per device, because it depends on what the device can do.
+ */
 export interface BoardLook {
   view: '3d' | '2d';
   quality: 'auto' | 'low' | 'medium' | 'high';
@@ -16,11 +16,12 @@ export interface BoardLook {
   /** Racing: the paint of your car (number in PAINTS). */
   paint: number;
 }
-/** Games with both a 3D and a 2D picture, by game id. */
-export const GAMES_WITH_3D: readonly string[] = [
+/** Worlds built for 3D first: the "Play in 3D" row. Every other game has both pictures too. */
+export const WORLDS_3D: readonly string[] = [
   'festivecatch',
   'chess',
   'chesspuzzles',
+  'neonrush',
   ...RACE_IDS,
   ...ACTION_IDS,
   ...SPORT_IDS,

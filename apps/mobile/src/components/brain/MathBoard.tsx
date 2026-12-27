@@ -2,7 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   MIN_ANSWER_MS,
   checkMathAnswer,
+  isMathKey,
   mathStats,
+  mathTable,
+  mathTyped,
   type BrainGame,
   type Difficulty,
   type MathQuestion,
@@ -10,12 +13,15 @@ import {
 } from '@sampledge/contracts';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useBrainRun, useTicker } from '../../lib/brain';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
+import { useDeep } from '../../lib/gameLook';
+import { LookSwitch } from '../games/LookSwitch';
+import { SceneView } from '../games/SceneView';
 import { RunFrame, StatTile } from './BrainBits';
 
 export interface BrainBoardProps {
@@ -168,6 +174,7 @@ export function MathBoard({ game, difficulty, variant, onExit }: BrainBoardProps
         {q && s ? (
           <QuestionCard
             key={s.i}
+            game={game.id}
             q={q}
             sinceQ={sinceQ}
             stepMs={q.steps ? s.showMs / q.steps.length : 0}
@@ -182,6 +189,7 @@ export function MathBoard({ game, difficulty, variant, onExit }: BrainBoardProps
 }
 
 function QuestionCard({
+  game,
   q,
   sinceQ,
   stepMs,
@@ -189,6 +197,7 @@ function QuestionCard({
   disabled,
   flash,
 }: {
+  game: string;
   q: MathQuestion;
   sinceQ: number;
   stepMs: number;
@@ -205,9 +214,37 @@ function QuestionCard({
   };
 
   // Chain: one step at a time, nothing left on screen.
+  const total = (q.steps?.length ?? 0) * stepMs;
+  const k = Math.min((q.steps?.length ?? 1) - 1, Math.floor((sinceQ + total) / stepMs));
+  const step = q.steps && showing ? q.steps[k]! : null;
+  const { deep } = useDeep();
+  const table = useMemo(() => mathTable(q, value, step), [q, value, step]);
+  if (deep)
+    return (
+      <View
+        style={[
+          styles.table,
+          { borderColor: flash === true ? c.success : flash === false ? c.danger : 'transparent' },
+        ]}
+        testID="math-table"
+      >
+        {step !== null ? (
+          <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+            Step {k + 1} of {q.steps!.length}: keep the total in your head
+          </Text>
+        ) : null}
+        <SceneView
+          game={game}
+          scene={table}
+          disabled={disabled}
+          onAction={(a) => {
+            if (isMathKey(a)) setValue((v) => mathTyped(v, a.mathKey));
+            else onAnswer((a as { a: unknown }).a);
+          }}
+        />
+      </View>
+    );
   if (q.steps && showing) {
-    const total = q.steps.length * stepMs;
-    const k = Math.min(q.steps.length - 1, Math.floor((sinceQ + total) / stepMs));
     return (
       <LinearGradient colors={['#F97316', '#7E22CE']} style={styles.chain} testID="math-chain">
         <Text variant="meta" style={{ color: 'rgba(255,255,255,0.85)' }}>
@@ -229,6 +266,7 @@ function QuestionCard({
       ]}
       testID="math-question"
     >
+      <LookSwitch />
       <Text variant="overline" tone="muted">
         {q.label}
       </Text>
@@ -423,6 +461,7 @@ function MathResult({ state }: { state: MathRoundState }) {
 }
 
 const styles = StyleSheet.create({
+  table: { borderWidth: 2, borderRadius: radius.lg, paddingVertical: space.sm },
   row: { flexDirection: 'row', gap: space.sm },
   track: { height: 8, borderRadius: 4, overflow: 'hidden' },
   explain: {

@@ -4,7 +4,7 @@
  * SampConnect, laid out from our own Ludo squares so the picture always matches the rules.
  */
 import { LUDO_BASE, LUDO_HOME_COL, LUDO_SAFE, LUDO_TRACK } from '@sampledge/contracts';
-import { THREE } from './kit';
+import { THREE } from './kit.js';
 
 /** By quadrant, as in the rules: red, green, yellow, blue clockwise from the top left. */
 export const LUDO_PALETTE = [

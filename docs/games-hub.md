@@ -126,12 +126,31 @@ Twenty games added 2026-12-27: [games-racing.md](games-racing.md), [games-action
 
 ## 3D and 2D
 
-Games with a 3D scene (`GAMES_WITH_3D`: Festive Catch, Chess, Chess puzzles, and the racing, action and
-sports games) also have a flat picture. The gear on the
-board changes 3D or 2D, quality (Auto, Low, Medium, High), music and calm movement. The choice is kept
-on the device (`sc.games.look`, `packages/game-boards/src/look.ts`). A device without WebGL gets 2D by
-itself, "Reduce motion" starts calm, and Auto lowers the quality when frames come late. Scenes live in
-`packages/game-boards/src/three/` and are downloaded only when 3D is on.
+Every game of the hub, every Brain Arena exercise and the games in chats can be played in 3D or in 2D,
+on the web and in the phone app. One switch (on the board, or its gear) changes 3D or 2D, quality (Auto,
+Low, Medium, High), music and calm movement for all of them; it is kept on the device (`sc.games.look`,
+`packages/game-boards/src/look.ts`; phone `lib/gameLook.ts`). A device without WebGL, or a phone with a
+screen reader on, gets 2D by itself; "Reduce motion" starts calm; Auto lowers the quality when frames come
+late. The server never draws anything: 3D costs it nothing.
+
+3D code is `packages/game-boards/src/three/`, downloaded only when a game opens in 3D. The phone shows the
+same code in a WebView (`runtime-core.ts`).
+
+| What                                                                | 3D                                                                               | 2D                                 |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------- |
+| Board, card, word, quiz and party games, most Brain Arena exercises | the 3D table (`table.ts`): draws any `Scene`; looks per game in `table-style.ts` | `SceneView`                        |
+| Penalty shootout, Super over, Drag race                             | a stadium, a cricket ground, a strip (`arena.ts`) from `scene.stage`             | `SceneView`                        |
+| Flags, maps, landmarks, typing, Jigsaw                              | `exhibit.ts` (waving flag, globe to turn, keyboard), `jigsaw.ts`                 | the apps' own                      |
+| Maths                                                               | number blocks and a keypad on the table (`mathTable` in `brain-math.ts`)         | the apps' own                      |
+| Adventure, action, sports                                           | a world described once (`worlds/`), models in `models*.ts`                       | the same world, or its own drawing |
+| Racing, chess, Mahjong, salon games, Festive Catch, Ludo            | a scene each                                                                     | a drawing each                     |
+| Neon Rush, Color Clash, Mind Matrix                                 | `neon-rush.ts`, `color-clash.ts`, `mind-matrix.ts`                               | `flat-3d.ts`                       |
+
+A new scene game is on the 3D table without any work; give it a room and pieces in `table-style.ts`.
+`apps/web/lib/games-in-3d.test.ts` fails when a game does not fit on the table or a model is missing.
+
+Where 3D adds little: Sketch and guess (you draw on flat paper), Logo Challenge (a logo stays a flat
+picture, only the answers are 3D) and long questions, where the words matter.
 
 ## Chess
 

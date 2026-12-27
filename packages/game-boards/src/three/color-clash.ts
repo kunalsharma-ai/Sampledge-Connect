@@ -4,6 +4,7 @@
  * keys into picks. Every object carries its colour's symbol and name, so no round depends on
  * telling colours apart.
  */
+import { getLook } from '../look.js';
 import {
   CC_COLORS,
   CC_GAP,
@@ -27,7 +28,7 @@ import {
   starField,
   type GameView,
   type GameViewOptions,
-} from './kit';
+} from './kit.js';
 
 const over = (s: ColorClashState) => s.lives <= 0 || s.i >= s.rounds.length;
 
@@ -39,6 +40,7 @@ export function mountColorClash(o: GameViewOptions): GameView {
   const stage = createStage(o.host, {
     background: '#0c0a1d',
     fov: 50,
+    want: getLook().quality,
     frame: (dt) => frame(dt),
     onLost: o.onLost,
   });

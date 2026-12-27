@@ -4,7 +4,13 @@ import type { Scene, SceneButton, SceneCell, SceneGrid, SceneMark } from '@sampl
 import { SHORTCUT_ACTIONS, type ShortcutActionId } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
 import { useShortcutClaim, useShortcutMap } from '@/lib/shortcuts';
+import { LookSwitch, useGameLook } from './look-picker';
 import { SceneSound } from './scene-sound';
+import type { SceneParts } from './scene-table';
+
+const SceneTable = React.lazy(() => import('./scene-table'));
+/** What the 3D table takes over until it says otherwise. */
+const ALL: SceneParts = { prompt: false, hero: true, grids: true, buttons: true };
 
 /** Game actions that stand for a key in a game's own key map (arrows, Space, Enter, R). */
 const SCENE_KEY: Partial<Record<ShortcutActionId, string>> = Object.fromEntries(
@@ -79,8 +85,17 @@ export function SceneView({
   disabled,
   now,
   canvas,
+  game,
+  flat,
+  deep: always,
 }: {
   scene: Scene;
+  /** The game's own flat board, for games that don't use the scene in 2D. */
+  flat?: React.ReactNode;
+  /** 3D whatever the player's setting (a chat card opened in 3D). */
+  deep?: boolean;
+  /** Game id: gives the scene its 3D table and the 3D or 2D switch. */
+  game?: string;
   onAction: (action: unknown) => void;
   disabled?: boolean;
   /** Clock for countdowns (server time in rooms). */
@@ -94,6 +109,22 @@ export function SceneView({
     },
     [disabled, onAction],
   );
+
+  // In 3D the table shows the boards, answers and signs. They stay on the page as well, out of
+  // sight, so the keyboard and screen readers play the same game.
+  const look = useGameLook();
+  const [flatOnly, setFlatOnly] = React.useState(false);
+  const deep = !!game && (always ?? look.view === '3d') && !flatOnly && !scene.canvas;
+  const [parts, setParts] = React.useState<SceneParts>(ALL);
+  const [spot, setSpot] = React.useState<string | null>(null);
+  const hide = (part: keyof SceneParts) => (deep && parts[part] ? 'sr-only' : 'contents');
+  const spots = {
+    onFocusCapture: (e: React.FocusEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.matches(':focus-visible')) setSpot(el.closest<HTMLElement>('[data-spot]')?.dataset.spot ?? null); // prettier-ignore
+    },
+    onBlurCapture: () => setSpot(null),
+  };
 
   // Keyboard (docs/shortcuts.md): a game's key map is written for the default keys (arrows,
   // Space, Enter, R). Moves follow the person's own keys from Settings → Keyboard shortcuts;
@@ -133,6 +164,7 @@ export function SceneView({
     return () => window.removeEventListener('keydown', h);
   }, [scene.keys, act, raw]);
 
+  if (flat && !deep) return <>{flat}</>;
   return (
     <div className="flex w-full flex-col items-center gap-4" data-testid="game-scene">
       {scene.sound ? <SceneSound sound={scene.sound} /> : null}
@@ -170,8 +202,11 @@ export function SceneView({
           ))}
         </div>
       ) : null}
+      {game && !scene.canvas && !flatOnly && always === undefined ? (
+        <LookSwitch className="-my-1 self-end" />
+      ) : null}
       {scene.prompt ? (
-        <div className="max-w-2xl text-center">
+        <div className={cn('max-w-2xl text-center', deep && parts.prompt && 'sr-only')}>
           {scene.promptLabel ? (
             <div className="mb-1 text-meta font-semibold uppercase tracking-wider text-accent">
               {scene.promptLabel}
@@ -191,9 +226,27 @@ export function SceneView({
         </ul>
       ) : null}
       {scene.mark ? <SceneMarkView mark={scene.mark} /> : null}
+      {deep ? (
+        <React.Suspense
+          fallback={<div className="h-72 w-full animate-pulse rounded-3xl bg-surface-raised" />}
+        >
+          <SceneTable
+            game={game}
+            scene={scene}
+            disabled={!!disabled}
+            onAction={act}
+            onShows={setParts}
+            onFailed={() => setFlatOnly(true)}
+            focus={spot}
+          />
+        </React.Suspense>
+      ) : null}
       {scene.hero ? (
         <button
           type="button"
+          data-spot="hero"
+          onFocus={(e) => e.currentTarget.matches(':focus-visible') && setSpot('hero')}
+          onBlur={() => setSpot(null)}
           disabled={disabled || scene.hero.action === undefined}
           onPointerDown={(e) => {
             // Reaction games: count the press, not the release.
@@ -201,7 +254,10 @@ export function SceneView({
             e.preventDefault();
             act(scene.hero.action);
           }}
-          className="flex min-h-40 w-full max-w-md select-none flex-col items-center justify-center gap-2 rounded-3xl text-6xl font-black shadow-lg transition active:scale-[0.98]"
+          className={cn(
+            'flex min-h-40 w-full max-w-md select-none flex-col items-center justify-center gap-2 rounded-3xl text-6xl font-black shadow-lg transition active:scale-[0.98]',
+            deep && parts.hero && 'sr-only',
+          )}
           style={{
             background: scene.hero.bg ?? 'var(--color-surface-raised)',
             color: scene.hero.fg,
@@ -215,36 +271,43 @@ export function SceneView({
         </button>
       ) : null}
       {canvas && scene.canvas ? canvas : null}
-      {scene.grids?.some((g) => !g.choice) ? (
-        <div className="flex w-full flex-wrap items-start justify-center gap-6">
-          {scene.grids.map((g, i) =>
-            g.choice ? null : (
-              <Grid
-                key={i}
-                grid={g}
-                onAction={act}
-                disabled={disabled}
-                max={scene.grids!.some((x) => x.choice) ? 190 : undefined}
-              />
-            ),
-          )}
-        </div>
-      ) : null}
-      {scene.grids?.some((g) => g.choice) ? (
-        <div className="grid w-full max-w-3xl grid-cols-2 gap-3 md:grid-cols-4">
-          {scene.grids.map((g, i) =>
-            g.choice ? <ChoiceBoard key={i} grid={g} onAction={act} disabled={disabled} /> : null,
-          )}
-        </div>
-      ) : null}
-      {scene.buttons?.length ? (
-        <Buttons
-          buttons={scene.buttons}
-          layout={scene.buttonLayout}
-          onAction={act}
-          disabled={disabled}
-        />
-      ) : null}
+      <div className={hide('grids')} {...spots}>
+        {scene.grids?.some((g) => !g.choice) ? (
+          <div className="flex w-full flex-wrap items-start justify-center gap-6">
+            {scene.grids.map((g, i) =>
+              g.choice ? null : (
+                <Grid
+                  key={i}
+                  index={i}
+                  grid={g}
+                  onAction={act}
+                  disabled={disabled}
+                  max={scene.grids!.some((x) => x.choice) ? 190 : undefined}
+                />
+              ),
+            )}
+          </div>
+        ) : null}
+        {scene.grids?.some((g) => g.choice) ? (
+          <div className="grid w-full max-w-3xl grid-cols-2 gap-3 md:grid-cols-4">
+            {scene.grids.map((g, i) =>
+              g.choice ? (
+                <ChoiceBoard key={i} index={i} grid={g} onAction={act} disabled={disabled} />
+              ) : null,
+            )}
+          </div>
+        ) : null}
+      </div>
+      <div className={hide('buttons')} {...spots}>
+        {scene.buttons?.length ? (
+          <Buttons
+            buttons={scene.buttons}
+            layout={scene.buttonLayout}
+            onAction={act}
+            disabled={disabled}
+          />
+        ) : null}
+      </div>
       {scene.input ? (
         <SceneInputBox input={scene.input} onAction={act} disabled={disabled} />
       ) : null}
@@ -306,10 +369,12 @@ function Countdown({ deadline, now }: { deadline: number; now?: () => number }) 
 
 /** A board that is itself an answer: the whole picture is the button. */
 function ChoiceBoard({
+  index,
   grid,
   onAction,
   disabled,
 }: {
+  index: number;
   grid: SceneGrid;
   onAction: (a: unknown) => void;
   disabled?: boolean;
@@ -323,6 +388,7 @@ function ChoiceBoard({
       aria-disabled={!open}
       aria-label={`Answer ${grid.label ?? ''}`}
       data-testid="choice-board"
+      data-spot={`p${index}`}
       onClick={() => open && onAction(action)}
       onKeyDown={(e) => {
         if (!open || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -349,6 +415,7 @@ function ChoiceBoard({
 }
 
 function Grid({
+  index = 0,
   grid,
   onAction,
   disabled,
@@ -357,6 +424,8 @@ function Grid({
   grid: SceneGrid;
   onAction: (a: unknown) => void;
   disabled?: boolean;
+  /** Which board of the scene this is. */
+  index?: number;
   /** Widest the board may get (px). */
   max?: number;
 }) {
@@ -402,6 +471,7 @@ function Grid({
         {grid.cells.map((c, i) => (
           <Cell
             key={i}
+            spot={`g${index}:${i}`}
             c={c}
             size={cell}
             radius={radius}
@@ -416,6 +486,7 @@ function Grid({
 }
 
 function Cell({
+  spot,
   c,
   size,
   radius,
@@ -423,6 +494,7 @@ function Cell({
   onAction,
   disabled,
 }: {
+  spot: string;
   c: SceneCell;
   size: number;
   radius: number;
@@ -435,6 +507,7 @@ function Cell({
   return (
     <button
       type="button"
+      data-spot={spot}
       disabled={!tappable && c.alt === undefined}
       onClick={() => tappable && onAction(c.action)}
       onContextMenu={(ev) => {
@@ -501,6 +574,7 @@ function Buttons({
             <button
               key={i}
               type="button"
+              data-spot={`b${i}`}
               disabled={disabled || b.disabled}
               onClick={() => onAction(b.action)}
               className={cn(
@@ -525,6 +599,7 @@ function Buttons({
           <button
             key={i}
             type="button"
+            data-spot={`b${i}`}
             disabled={disabled || b.disabled}
             onPointerDown={() => !(disabled || b.disabled) && onAction(b.action)}
             className={cn(
@@ -554,6 +629,7 @@ function Buttons({
         <button
           key={`${b.label}-${i}`}
           type="button"
+          data-spot={`b${i}`}
           disabled={disabled || b.disabled}
           onClick={() => onAction(b.action)}
           className={cn(

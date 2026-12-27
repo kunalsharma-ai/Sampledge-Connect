@@ -4,7 +4,7 @@
  * scene (createStage → dispose).
  */
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { THREE } from './kit';
+import { THREE } from './kit.js';
 import {
   LUDO_PALETTE,
   createBoardSurfaceTexture,
@@ -12,7 +12,7 @@ import {
   createDiceFaceTexture,
   createTableclothTexture,
   createWalnutWoodTexture,
-} from './ludo-textures';
+} from './ludo-textures.js';
 
 export const BOARD_INNER_SIZE = 15;
 const BOARD_FRAME_WIDTH = 0.85;

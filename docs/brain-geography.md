@@ -78,7 +78,8 @@ correct, wrong, accuracy, average answer time, best streak and score for the res
 
 - Web: `apps/web/components/brain/geo/` (`GeoBoard`, `WorldMap` with drag/scroll/pinch zoom and
   - / − / reset, `Flag`, `Outline`, `LandmarkArt`). Keys 1–9 choose, Enter = Next.
-- Phone: `apps/mobile/src/components/brain/geo/GeoBoard.tsx` (react-native-svg; flags, map and
+- 3D: globe, waving flags, outline and landmark come from the shared exhibits (games-hub.md → 3D and 2D).
+- Phone: `apps/mobile/src/components/brain/geo/GeoRun.tsx` and `GeoBoard.tsx` (react-native-svg; flags, map and
   outlines load from the server's public files).
 - Apps without the board fall back to the rules' plain scene (emoji flags, buttons, typed box).
 

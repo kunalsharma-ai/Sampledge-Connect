@@ -6,9 +6,12 @@ Gaming & Brain Performance Dashboard; seven races, four action games, eight spor
 Pairs; 3D labels and row, newest featured games. Web and phone.
 Docs: games-hub.md, games-racing.md, games-action.md, games-sports.md, games-ai.md, games-adventure.md,
 brain-logos.md, brain-performance.md (Levels and skills, Dashboard).
-Tests: contracts games-_, brain-_; api games-hub, brain-performance, brain-games.
+Then (Kunal: every game in 3D and 2D): a 3D table for all scene games, exhibits for flags, globe and
+keyboard, stadium, cricket ground and strip, 3D for the adventure and salon games, 2D for the three
+WebGL games, all of it in the phone app too. Docs: games-hub.md → 3D and 2D.
+Tests: web games-in-3d; contracts games-table-pictures, games-_, brain-_; api games-hub, brain-performance, brain-games.
 Decisions: 3D scenes load only when used; the device plays and the server replays the log once; games with
-others are arenas (same course, best checked result); Mahjong has no 3D view on purpose; no migration.
+others are arenas (same course, best checked result); no migration.
 Pending: check on real phones; side-by-side live racing would need a server that runs the race.
 
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)

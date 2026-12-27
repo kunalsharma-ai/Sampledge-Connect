@@ -52,10 +52,10 @@ const CSS = `
 .gb-slider{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700;color:#0f172a;background:#e2e8f0;border-radius:12px;padding:6px 10px;min-width:120px}
 .gb-slider input{width:100%;accent-color:#6366f1;touch-action:none}
 .gb-key:disabled{opacity:.45}
-.gb-key{min-width:64px;height:58px;border-radius:16px!important;background:#e2e8f0;color:#0f172a;white-space:nowrap;font-size:24px!important;font-weight:800;box-shadow:0 4px 0 #94a3b8;transition:transform .08s,box-shadow .08s}
+.gb-key{min-width:64px;flex:none;padding:0 14px;height:58px;border-radius:16px!important;background:#e2e8f0;color:#0f172a;white-space:nowrap;font-size:24px!important;font-weight:800;box-shadow:0 4px 0 #94a3b8;transition:transform .08s,box-shadow .08s}
 .gb-key.on,.gb-key:active{transform:translateY(3px);box-shadow:0 1px 0 #94a3b8}
 .gb-key.main{background:#6366f1;color:#fff;box-shadow:0 4px 0 #4338ca;min-width:110px}
-@media (max-width:480px){.gb-key{min-width:52px;padding:0 9px;font-size:18px!important}.gb-key.main{min-width:80px}.gb-pad,.gb-pad>div{gap:7px}}
+@media (max-width:480px){.gb-key{flex:0 1 auto;min-width:52px;padding:0 9px;font-size:18px!important}.gb-key.main{min-width:80px}.gb-pad,.gb-pad>div{gap:7px}}
 .gb-key.main.on,.gb-key.main:active{box-shadow:0 1px 0 #4338ca}
 .gb-sound{position:absolute;right:10px;bottom:10px;z-index:3;width:38px;height:38px;border-radius:12px!important;background:rgba(15,23,42,.55);color:#fff;font-size:17px!important}
 .gb-gear{position:absolute;right:10px;bottom:10px;z-index:4;width:38px;height:38px;border-radius:12px!important;background:rgba(15,23,42,.55);color:#fff;font-size:18px!important}

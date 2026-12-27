@@ -1,7 +1,7 @@
 # 3D games (WebGL)
 
 Three real 3D games in the Games hub (category **3D & WebGL**, kinds _3D_ and _WebGL_), drawn
-with Three.js on the web and desktop apps. Kunal's brief, 2026-12-18 (section 6).
+with Three.js, or flat when you pick 2D (games-hub.md → 3D and 2D). Kunal's brief, 2026-12-18 (section 6).
 
 | Game               | What you do                                                                                                                                                                          |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -20,7 +20,7 @@ and on the answer buttons under the board ("2 ● Red · Cube · Dots").
 
 ## Ludo Royal
 
-Ludo's 3D board (`webgl/ludo-royal.ts`, `ludo-pieces.ts`, `ludo-textures.ts`, `ludo-board.tsx`) uses the
+Ludo's 3D board (`packages/game-boards/src/three/ludo-royal.ts`, `ludo-pieces.ts`, `ludo-textures.ts`; web and phone) uses the
 wooden table, tokens, die and camera from Kunal's `ludo-royal-3d.zip`. Only the drawing was taken: the
 rules, the die and the computers are the hub's own, so results stay verified and the same game runs
 in rooms. No WebGL, or reduced graphics: the flat board. The phone app draws a flat animated board
@@ -66,20 +66,20 @@ usual game chat.
 ## Performance and safety
 
 - Three.js is only downloaded when a 3D game opens (`React.lazy` → `components/games/webgl/webgl-board.tsx`),
-  and each game's scene is its own chunk.
-- `webgl/kit.ts`: adaptive quality (pixel ratio 1 / 1.25 / 2 from the GPU, cores and memory, then
+  and all scenes are one chunk on top of that.
+- `packages/game-boards/src/three/kit.ts`: adaptive quality (pixel ratio 1 / 1.25 / 2 from the GPU, cores and memory, then
   corrected from the measured frame time), the loop stops when the tab is hidden or the game is
   scrolled away, instanced scenery and pooled particles (no allocations per frame), full cleanup of
   geometries, materials, textures and the WebGL context when you leave or pause.
-- No WebGL 2: a clear "This device can't show 3D games" panel. A lost GPU context shows "Reload 3D
+- No WebGL 2: the same run in 2D (`packages/game-boards/src/flat-3d.ts`). A lost GPU context shows "Reload 3D
   view" (the game is saved).
-- Phone app: the games are listed with "Play on the web or desktop app"; a run is never started on
-  the phone.
+- Phone app: the same pictures in the board page, with score lines and answers of its own
+  (`packages/game-boards/src/runs.ts`).
 
 ## Code
 
 - Rules + Arena: `packages/contracts/src/games-3d.ts`, tests `games-3d.test.ts`.
 - Catalogue entries, category `arcade3d`, card art: `games-hub.ts`, `games-art.ts`.
-- Web: `apps/web/components/games/webgl/` (`kit.ts`, `neon-rush.ts`, `color-clash.ts`,
-  `mind-matrix.ts`, `webgl-board.tsx`), `arena-run.tsx`, hooks in `play.tsx`.
+- Pictures: `packages/game-boards/src/three/` (`neon-rush.ts`, `color-clash.ts`, `mind-matrix.ts`).
+- Web: `apps/web/components/games/webgl/webgl-board.tsx`, `arena-run.tsx`, hooks in `play.tsx`.
 - API test: `apps/api/test/games-3d.test.ts`.

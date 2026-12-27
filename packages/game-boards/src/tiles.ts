@@ -90,6 +90,7 @@ export const tilesPainter = (): Painter<TilesState> => {
   return {
     label: 'Mahjong Pairs',
     mood: 'calm',
+    scene: 'tiles',
     keys: { ArrowLeft: 1, a: 1, ArrowRight: 2, d: 2, ArrowUp: 4, w: 4, ArrowDown: 8, s: 8, ' ': 16, Enter: 16, h: 32, x: 64 }, // prettier-ignore
     pad: [
       ['💡 Hint', 'Show a pair', 32, 'left'],
@@ -126,6 +127,15 @@ export const tilesPainter = (): Painter<TilesState> => {
       });
       cursor = null;
       return hit === null ? null : { pick: hit };
+    },
+    choose(i) {
+      cursor = null;
+      return { pick: i };
+    },
+    focus: () => cursor,
+    say(e, sp, s) {
+      if (e.k === 'gem' && s.chain > 1) sp.label(W / 2, H * 0.4, `${s.chain} quick pairs!`, '#fde047'); // prettier-ignore
+      else if (e.k === 'dice') sp.label(W / 2, H * 0.4, e.x ? 'No pairs left: shuffled for you' : 'Shuffled', '#a5f3fc'); // prettier-ignore
     },
     fx(e, sp, s) {
       if (e.k === 'gem') {

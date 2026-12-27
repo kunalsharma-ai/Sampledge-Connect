@@ -7,14 +7,10 @@
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { LUDO_GOAL, ludoMoves, type LudoState } from '@sampledge/contracts';
-import {
-  Sound,
-  ludoChanges,
-  ludoPath,
-  ludoSpot,
-  type LudoBoardState,
-} from '@sampledge/game-boards';
-import { Sparks, THREE, createStage } from './kit';
+import { Sound } from '../kit.js';
+import { ludoChanges, ludoPath, ludoSpot, type LudoBoardState } from '../ludo.js';
+import { getLook } from '../look.js';
+import { Sparks, THREE, createStage } from './kit.js';
 import {
   BOARD_TOP_Y,
   DICE_FACE_EULERS,
@@ -24,9 +20,8 @@ import {
   buildPawnToken,
   createSharedPawnAssets,
   type TokenRig,
-} from './ludo-pieces';
-import { LUDO_PALETTE } from './ludo-textures';
-import { prefersReducedMotion } from '@/lib/motion-pref';
+} from './ludo-pieces.js';
+import { LUDO_PALETTE } from './ludo-textures.js';
 
 export type LudoCamera = 'tilted' | 'top' | 'low';
 const CAMERAS: Record<LudoCamera, [number, number, number]> = {
@@ -72,11 +67,11 @@ export interface LudoRoyalView {
 export function mountLudoRoyal(o: {
   host: HTMLElement;
   act: (move: object) => void;
-  muted: () => boolean;
+  muted?: () => boolean;
   onLost: () => void;
 }): LudoRoyalView {
   const sound = new Sound(o.muted);
-  const calm = prefersReducedMotion();
+  const calm = getLook().calm;
   let s: LudoBoardState | null = null;
   let aim: [number, number, number] | null = [...CAMERAS.tilted];
   let time = 0;
@@ -85,7 +80,13 @@ export function mountLudoRoyal(o: {
   const hops = new Map<string, Hop>();
   const roll = { t: 1, spin: new THREE.Vector3(), face: new THREE.Quaternion(), over: 0 };
 
-  const stage = createStage(o.host, { background: '#1c262c', fov: 40, frame, onLost: o.onLost });
+  const stage = createStage(o.host, {
+    background: '#1c262c',
+    fov: 40,
+    want: getLook().quality,
+    frame,
+    onLost: o.onLost,
+  });
   const { scene, camera, renderer, canvas } = stage;
   scene.fog = new THREE.Fog('#1c262c', 36, 78);
   const pmrem = new THREE.PMREMGenerator(renderer);

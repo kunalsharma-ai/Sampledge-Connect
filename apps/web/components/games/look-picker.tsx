@@ -2,16 +2,14 @@
 /** 3D or 2D, picture quality, music and movement, picked before a game (docs/games-hub.md → 3D and 2D). */
 import * as React from 'react';
 import { Box, Music, Square } from 'lucide-react';
-import { GAMES_WITH_3D, getLook, onLook, setLook } from '@sampledge/game-boards/look';
+import { getLook, onLook, setLook } from '@sampledge/game-boards/look';
 import { cn } from '@sampledge/ui';
 
 const server = getLook;
 export const useGameLook = () => React.useSyncExternalStore(onLook, getLook, server);
-export const has3d = (id: string) => GAMES_WITH_3D.includes(id);
 
-export function LookPicker({ gameId }: { gameId: string }) {
+export function LookPicker() {
   const look = useGameLook();
-  if (!has3d(gameId)) return null;
   const pill = (on: boolean) =>
     cn(
       'flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-label font-semibold transition',
@@ -65,6 +63,49 @@ export function LookPicker({ gameId }: { gameId: string }) {
       <p className="mt-1 text-meta text-text-muted">
         Same game and points in both. Choose 2D on a slower device. You can switch while you play.
       </p>
+    </div>
+  );
+}
+
+/** The small switch over a game being played: 3D or 2D, and how fine the 3D picture is. */
+export function LookSwitch({ className }: { className?: string }) {
+  const look = useGameLook();
+  return (
+    <div
+      className={cn('flex items-center gap-1.5', className)}
+      role="group"
+      aria-label="Picture"
+      data-testid="look-switch"
+    >
+      <div className="flex rounded-full border border-border bg-surface p-0.5">
+        {(['3d', '2d'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={look.view === v}
+            onClick={() => setLook({ view: v })}
+            className={cn(
+              'min-w-9 rounded-full px-2.5 py-1 text-meta font-bold transition',
+              look.view === v ? 'bg-accent text-accent-fg' : 'text-text-muted hover:text-text',
+            )}
+          >
+            {v.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      {look.view === '3d' ? (
+        <select
+          aria-label="3D quality"
+          value={look.quality}
+          onChange={(e) => setLook({ quality: e.target.value as typeof look.quality })}
+          className="h-8 rounded-full border border-border bg-surface px-2 text-meta text-text-muted"
+        >
+          <option value="auto">Auto</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+      ) : null}
     </div>
   );
 }

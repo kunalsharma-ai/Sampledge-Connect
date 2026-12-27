@@ -245,7 +245,7 @@ export interface HubGame {
   variants?: readonly { id: string; title: string; emoji: string; blurb: string }[];
   /**
    * Draws itself instead of a scene: 'jigdi' (web and phone boards), 'webgl' (Three.js 3D
-   * games, web and desktop only; docs/games-3d.md), 'canvas' (the adventure and style games,
+   * games; docs/games-3d.md), 'canvas' (the adventure and style games,
    * drawn by @sampledge/game-boards on web and phone; docs/games-adventure.md).
    */
   board?: 'jigdi' | 'webgl' | 'canvas';
@@ -861,7 +861,7 @@ export const HUB_GAMES: HubGame[] = [
     tags: ['salon', 'grooming', 'time', 'management', 'customers', 'makeover'],
     genres: ['style', 'reaction', 'casual'],
   }),
-  // 3D & WebGL (2026-12-18, docs/games-3d.md): drawn with Three.js on web and desktop.
+  // 3D & WebGL (2026-12-18, docs/games-3d.md): drawn with Three.js.
   g({
     id: 'neonrush',
     title: 'Neon Rush 3D',

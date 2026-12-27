@@ -46,6 +46,8 @@ export interface StageOptions {
   fov?: number;
   /** What the player picked; `auto` (default) follows the device and its frame rate. */
   want?: Quality | 'auto';
+  /** Never coarser than this many dots per pixel (pictures that mostly stand still). */
+  sharp?: number;
   /** Real shadows (Medium and High). */
   shadows?: boolean;
   /** Called every frame with seconds since the last frame (capped). */
@@ -98,7 +100,9 @@ export function createStage(host: HTMLElement, o: StageOptions): Stage {
   const auto = !o.want || o.want === 'auto';
   let quality: Quality = auto ? guessQuality(renderer) : (o.want as Quality);
   const applyQuality = () => {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PIXEL_RATIO[quality]));
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, Math.max(o.sharp ?? 0, PIXEL_RATIO[quality])),
+    );
     if (o.shadows) {
       const on = quality !== 'low';
       if (renderer.shadowMap.enabled !== on) {
