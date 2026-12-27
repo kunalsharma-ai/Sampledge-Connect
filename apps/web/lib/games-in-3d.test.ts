@@ -24,8 +24,8 @@ function check(name: string, game: string, scene: Scene) {
       lines: Math.max(1, Math.ceil((t.length * font * 0.55) / Math.max(width, 0.1))),
       wide: Math.min(width, t.length * font * 0.55),
     }));
-    for (const n of [p.w, p.d, ...p.spots.flatMap((s) => [s.x, s.z, s.u, s.w, s.d])])
-      expect(Number.isFinite(n), name).toBe(true);
+    const places = [p.w, p.d, ...p.spots.flatMap((s) => [s.x, s.z, s.u, s.w, s.d])];
+    expect(places.every(Number.isFinite), name).toBe(true);
     expect(new Set(p.spots.map((s) => s.id)).size, `${name}: one place each`).toBe(p.spots.length);
     const taps = (scene.grids ?? []).flatMap((g) => g.cells).filter((c) => c.action !== undefined);
     const there = p.spots.filter((s) => s.action !== undefined);
@@ -47,7 +47,8 @@ describe('games on the 3D table', () => {
         n++;
       }
     expect(n).toBeGreaterThan(300);
-  });
+    // Hundreds of puzzles are dealt here, and some take a while to make.
+  }, 30_000);
   it('lays out the first table games and the party games', () => {
     let n = 0;
     for (const kind of GAME_KINDS) {
