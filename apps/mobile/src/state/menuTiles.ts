@@ -67,6 +67,7 @@ export const TILE_LOOK: Record<string, string> = {
   avatar: 'avatar',
   streaks: 'streaks',
   brain: 'brain',
+  learning: 'learning',
   'business-inbox': 'business-inbox',
   crm: 'crm',
   campaigns: 'campaigns',
@@ -291,6 +292,14 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       icon: 'bulb',
       section: 'communities',
       href: '/brain' as Href,
+    },
+    // Learning Hub (docs/learning-hub.md).
+    {
+      key: 'learning',
+      title: 'Learning Hub',
+      icon: 'earth',
+      section: 'communities',
+      href: '/learning' as Href,
     },
     {
       key: 'insights',

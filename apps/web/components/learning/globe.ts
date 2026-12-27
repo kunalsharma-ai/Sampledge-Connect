@@ -68,17 +68,17 @@ uniform vec3 eye;
 varying vec3 vN;
 varying vec3 vP;
 void main() {
-  float a = pow(max(0.0, 0.72 + dot(vN, normalize(vP - eye)) * -1.0), 1.0);
   float edge = pow(clamp(dot(vN, normalize(vP - eye)) * 1.9, 0.0, 1.0), 3.0);
-  gl_FragColor = vec4(0.32, 0.6, 1.0, edge * min(a + 0.6, 0.9));
+  gl_FragColor = vec4(0.32, 0.6, 1.0, edge * 0.62);
 }`;
 
 export function createGlobe(input: EngineInput): MapEngine {
   const { host } = input;
   let o: EngineOptions = input.options;
   let hover: string | null = null;
-  let lat = 20;
-  let lon = 60;
+  // Nobody's country is "the start": the globe opens on the side where it is midday now.
+  let lat = 15;
+  let lon = sunAt(new Date())[1];
   let dist = 0;
   let speed: { x: number; y: number } | null = null;
   let flight: { t: number; ms: number; from: number[]; to: number[]; hump: number } | null = null;
@@ -96,6 +96,7 @@ export function createGlobe(input: EngineInput): MapEngine {
   });
   stage.renderer.toneMapping = THREE.NoToneMapping;
   stage.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  (stage.scene.background as THREE.Color).setRGB(3 / 255, 8 / 255, 23 / 255);
   stage.canvas.style.position = 'absolute';
   stage.canvas.style.inset = '0';
   stage.canvas.setAttribute('aria-hidden', 'true');
@@ -273,7 +274,20 @@ export function createGlobe(input: EngineInput): MapEngine {
 
   const frame = (dt: number) => {
     if (gone) return;
-    if (!dist) dist = home();
+    if (!dist) {
+      dist = home();
+      // Arrive from space, with a last quarter turn.
+      if (!input.still) {
+        flight = {
+          t: 0,
+          ms: 1700,
+          from: [lat, wrap(lon - 70), dist * 1.9],
+          to: [lat, lon, dist],
+          hump: 0,
+        };
+        dist *= 1.9;
+      }
+    }
     if (baseStale) paintBase();
     let moving = false;
     if (flight) {
@@ -300,7 +314,7 @@ export function createGlobe(input: EngineInput): MapEngine {
       moving = true;
     }
     lat = Math.max(-85, Math.min(85, lat));
-    dist = Math.max(near, Math.min(Math.max(home(), 3.4) * 1.15, dist));
+    if (!flight) dist = Math.max(near, Math.min(Math.max(home(), 3.4) * 1.15, dist));
     shared.dark.value += ((o.layers.night ? 1 : 0) - shared.dark.value) * Math.min(1, dt * 5);
     if (Math.abs((o.layers.night ? 1 : 0) - shared.dark.value) > 0.01) moving = true;
     if (o.layers.night) {
@@ -335,7 +349,7 @@ export function createGlobe(input: EngineInput): MapEngine {
   const wake = (stale = false) => {
     if (gone) return;
     idle = 0;
-    if (stale || settle < 0) settle = stale ? 0 : settle;
+    if (stale) settle = 0;
     stage.setRunning(true);
   };
 
@@ -429,7 +443,7 @@ export function createGlobe(input: EngineInput): MapEngine {
       wake(inked);
     },
     fly(to) {
-      if (!to) return go([20, lon, home()]);
+      if (!to) return go([15, lon, home()]);
       const s = (Math.min(host.clientWidth, host.clientHeight) * 0.62) / to.span;
       go([to.at[0], to.at[1], Math.max(near + 0.01, Math.min(home(), distOf(s)))]);
     },

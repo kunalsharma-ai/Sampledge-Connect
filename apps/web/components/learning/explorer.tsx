@@ -176,6 +176,7 @@ export function Explorer({
         selected={country?.code ?? null}
         marker={marker}
         handle={map}
+        spin={!start}
         onNo3d={noNo3d}
         onPick={(spot) => {
           setMenu(false);
@@ -326,7 +327,7 @@ export function Explorer({
                   {l.label}
                 </button>
               ))}
-              <p className="mt-3 text-caption font-normal text-slate-300">
+              <p className="mt-3 text-meta font-normal text-slate-300">
                 Dashed lines are disputed borders. The map takes no side.
               </p>
             </div>
@@ -390,7 +391,7 @@ export function Explorer({
       {no3d ? (
         <p
           role="status"
-          className="absolute bottom-3 right-3 z-10 max-w-60 rounded-lg bg-slate-950/80 px-3 py-2 text-caption font-normal text-slate-200"
+          className="absolute bottom-3 right-3 z-10 max-w-60 rounded-lg bg-slate-950/80 px-3 py-2 text-meta font-normal text-slate-200"
         >
           This device can’t show the 3D globe, so you see the flat map.
         </p>
@@ -535,7 +536,7 @@ function CityPeek({
           </React.Fragment>
         ))}
       </dl>
-      <p className="mt-2 text-caption font-normal text-text-subtle">
+      <p className="mt-2 text-meta font-normal text-text-subtle">
         Source: Natural Earth. The estimate covers the urban area and has no stated year.
       </p>
       {country ? (

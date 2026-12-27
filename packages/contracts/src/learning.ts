@@ -287,9 +287,10 @@ export function learnIntro(c: LearnCountry, nameOf: (code: string) => string | u
   return out.filter(Boolean).join(' ');
 }
 
-/** Place in a ranking of all records that have the figure (1 = largest). */
+/** Place in a ranking of the countries that have the figure (1 = largest); none for territories. */
 export function learnRank(all: LearnCountry[], c: LearnCountry, by: 'area' | 'pop'): number | null {
-  const val = (x: LearnCountry) => (by === 'area' ? x.area : x.pop?.v);
+  const val = (x: LearnCountry) =>
+    x.status === 'territory' || x.status === 'none' ? undefined : by === 'area' ? x.area : x.pop?.v;
   const mine = val(c);
   return mine == null ? null : 1 + all.filter((x) => (val(x) ?? -1) > mine).length;
 }

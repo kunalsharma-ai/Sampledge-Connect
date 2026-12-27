@@ -1,0 +1,121 @@
+/**
+ * Learning Hub (docs/learning-hub.md) in the real app: the globe, the flat map, search and the
+ * same country page for every part of the world.
+ */
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+
+const API = process.env.API_URL ?? 'http://localhost:8080/api';
+const PASSWORD = 'learning hub check 2026';
+const SHOTS = process.env.SHOTS_DIR;
+
+test.use({
+  launchOptions: {
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  },
+});
+
+let owner: { slug: string; email: string };
+test.beforeAll(async () => {
+  const id = Date.now().toString(36);
+  owner = { slug: `learn-${id}`, email: `asha@learn-${id}.test` };
+  const res = await fetch(`${API}/v1/auth/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      organizationName: owner.slug,
+      tenantSlug: owner.slug,
+      ownerName: 'Asha Rao',
+      ownerEmail: owner.email,
+      password: PASSWORD,
+      device: { deviceId: randomUUID(), name: 'e2e', platform: 'web' },
+    }),
+  });
+  expect(res.ok, await res.text()).toBe(true);
+});
+
+async function openHub(page: Page) {
+  await page.goto('/login');
+  await page.fill('#workspace', owner.slug);
+  await page.fill('#email', owner.email);
+  await page.fill('#password', PASSWORD);
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/app/);
+  await page.goto('/app?s=learning');
+  await expect(page.getByRole('heading', { name: 'Welcome to Learning Hub' })).toBeVisible();
+}
+const map = (page: Page) => page.getByTestId('world-map');
+const search = (page: Page) => page.getByTestId('learn-search');
+
+test('explore the world on the globe and the flat map', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const shot = async (name: string) => {
+    if (!SHOTS) return;
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png` });
+  };
+  await openHub(page);
+  await expect(map(page)).toHaveAttribute('data-ready', 'true');
+  await shot('home');
+
+  await page.getByTestId('learn-explore').click();
+  await expect(map(page)).toHaveAttribute('data-view', '3d');
+  await expect(map(page)).toHaveAttribute('data-ready', 'true');
+  await shot('globe');
+
+  // A question is answered from the facts; a place opens on the globe.
+  await search(page).fill('capital of Kenya');
+  await expect(page.getByTestId('learn-answer')).toContainText('Nairobi');
+  await search(page).fill('Japan');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('learn-panel')).toContainText('Tokyo');
+  await shot('japan');
+
+  // The country in the middle of the screen opens with a click, on both kinds of map.
+  await search(page).fill('Australia');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('learn-panel')).toContainText('Canberra');
+  await page.waitForTimeout(3000);
+  for (const view of ['3d', '2d']) {
+    await expect(map(page)).toHaveAttribute('data-view', view);
+    await page.getByTestId('learn-panel').getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByTestId('learn-panel')).toHaveCount(0);
+    const box = (await map(page).boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByTestId('learn-panel')).toContainText('Canberra');
+    if (view === '3d') {
+      await page.getByTestId('learn-3d').click();
+      await page.waitForTimeout(2000);
+    }
+  }
+  await page.getByTestId('learn-layers').click();
+  await page.getByRole('button', { name: 'Political' }).click();
+  await shot('flat-political');
+  expect(errors).toEqual([]);
+});
+
+test('every country has the same page', async ({ page }, info) => {
+  await openHub(page);
+  await page.getByTestId('learn-module-countries').click();
+  await expect(page.getByRole('status').filter({ hasText: 'places' })).toHaveText('250 places');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${info.project.name}-countries.png` });
+
+  const parts = async (name: string) => {
+    await page.getByRole('searchbox', { name: 'Find a country' }).fill(name);
+    await page.getByTestId('learn-country-card').first().click();
+    const article = page.getByTestId('learn-country');
+    await expect(article.getByRole('heading', { level: 1 })).toHaveText(name);
+    const titles = await article.getByRole('heading', { level: 2 }).allTextContents();
+    if (SHOTS && ['Japan', 'South Africa'].includes(name))
+      await page.screenshot({ path: `${SHOTS}/${info.project.name}-page-${name}.png` });
+    await article.getByRole('button', { name: 'Back' }).click();
+    // Landmarks are drawn for 32 places so far.
+    return titles.filter((t) => t !== 'Landmarks');
+  };
+  const first = await parts('Japan');
+  expect(first.length).toBeGreaterThan(7);
+  for (const name of ['India', 'Brazil', 'France', 'South Africa', 'Canada', 'Tuvalu'])
+    expect(await parts(name), name).toEqual(first);
+});

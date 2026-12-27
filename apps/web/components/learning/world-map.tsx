@@ -262,7 +262,7 @@ export function WorldMap({
             {country?.name ?? tip.spot.area?.name}
           </span>
           {tip.spot.area ? (
-            <span className="mt-0.5 block text-caption font-normal text-slate-300">
+            <span className="mt-0.5 block text-meta font-normal text-slate-300">
               {country ? `${tip.spot.area.name}. ` : ''}
               {tip.spot.area.text}
             </span>

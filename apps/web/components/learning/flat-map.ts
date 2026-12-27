@@ -21,7 +21,7 @@ export function createFlatMap(input: EngineInput): MapEngine {
   let o: EngineOptions = input.options;
   let hover: string | null = null;
   let lat = 15;
-  let lon = 15;
+  let lon = 11; // cuts the map at the Bering Strait, through no country
   /** Pixels per degree of latitude. */
   let scale = 0;
   let raf = 0;
@@ -184,7 +184,7 @@ export function createFlatMap(input: EngineInput): MapEngine {
       wake();
     },
     fly(to) {
-      if (!to) return go([15, 15, least()]);
+      if (!to) return go([15, 11, least()]);
       const size = (Math.min(host.clientWidth, host.clientHeight) * 0.7) / to.span;
       go([to.at[0], to.at[1], Math.max(least(), Math.min(120, size))]);
     },

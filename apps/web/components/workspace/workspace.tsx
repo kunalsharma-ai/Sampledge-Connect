@@ -2382,13 +2382,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             }}
                           />
                         ) : module === 'learning' ? (
-                          <LearningScreen
-                            onOpenBrain={
-                              navModules.some((m) => m.id === 'brain' && !m.locked)
-                                ? () => selectModule('brain')
-                                : undefined
-                            }
-                          />
+                          <div className="flex min-h-0 min-w-0 flex-1 flex-col pb-16 md:pb-0">
+                            <LearningScreen
+                              onOpenBrain={
+                                navModules.some((m) => m.id === 'brain' && !m.locked)
+                                  ? () => selectModule('brain')
+                                  : undefined
+                              }
+                            />
+                          </div>
                         ) : module === 'brain' ? (
                           <BrainArenaScreen />
                         ) : module === 'games' ? (

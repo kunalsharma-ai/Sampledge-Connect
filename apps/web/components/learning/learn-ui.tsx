@@ -167,15 +167,17 @@ export function LearnSearch({
             setOpen(true);
             const n = hits.length;
             if (n) setAt((i) => (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
-          } else if (e.key === 'Enter' && hits[at]) {
+          } else if (e.key === 'Enter' && index && q.trim()) {
             e.preventDefault();
-            pick(hits[at]);
+            // A fast typist is ahead of the list: then search what is in the box.
+            const h = slow === q ? hits[at] : learnSearch(index, q, { limit: 1 }).hits[0];
+            if (h) pick(h);
           }
         }}
         className={cn(
           'h-11 w-full rounded-xl border pl-9 pr-9 text-body shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           onDark
-            ? 'border-white/25 bg-slate-950/70 text-white placeholder:text-slate-300'
+            ? 'border-white/25 bg-slate-950/90 text-white placeholder:text-slate-300'
             : 'border-input-border bg-input text-text placeholder:text-text-subtle',
         )}
       />
@@ -292,7 +294,7 @@ function HitRow({ hit }: { hit: LearnHit }) {
 const Two = ({ a, b }: { a: string; b: string }) => (
   <span className="min-w-0">
     <span className="block truncate text-label text-text">{a}</span>
-    <span className="block truncate text-caption font-normal text-text-muted">{b}</span>
+    <span className="block truncate text-meta font-normal text-text-muted">{b}</span>
   </span>
 );
 

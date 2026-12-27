@@ -330,3 +330,12 @@ Done: icon registry (contracts iconverse*.ts), library + drawing styles (design-
 src/icons + migration 156, web components/iconverse, phone settings/icons + IconView + Symbols shim, docs/iconverse.md.
 Decisions: choice lives in appearance.icons (one sync); packs reach section icons only; uploads keep shapes, never the file.
 Pending: check on real devices; uploading from the phone (uploaded icons already work there).
+
+# Progress: Learning Hub (branch claude/project-thread-52d06l)
+
+Done (Phase 1): static map and fact files + scripts/learning, contracts learning*.ts (records, map, search),
+web components/learning (globe, flat map, home, country page, flags), page /world, phone app/learning,
+features learning.hub and learning.globe. Tests: contracts, e2e/learning-hub.spec.ts. Docs: docs/learning-hub.md.
+Decisions: global rule (same map and depth for every country, no home country); one neutral map; the phone
+shows /world in a web view; data is static, not in the database.
+Pending: Phase 2 regions of every country + Console coverage; Phases 3 to 6; check on real phones.

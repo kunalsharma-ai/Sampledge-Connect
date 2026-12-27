@@ -272,7 +272,10 @@ const latest = (file) => {
 const wbPop = latest('population.csv');
 const wbGdp = latest('gdp.csv');
 const neBy = new Map();
-for (const f of [...units50, ...countries50]) neBy.set(f.properties.ISO_A2_EH, f.properties);
+// Some codes have several features (Australia and its reefs): the most populated one speaks for it.
+const byPeople = (a, b) => a.properties.POP_EST - b.properties.POP_EST;
+for (const f of [...units50.sort(byPeople), ...countries50.sort(byPeople)])
+  neBy.set(f.properties.ISO_A2_EH, f.properties);
 const reviewed = new Map(GEO_COUNTRIES.map((c) => [c.code, c]));
 const a3to2 = new Map(list.map((c) => [c.cca3, c.cca2]));
 const nameTo2 = new Map(list.map((c) => [c.name.common, c.cca2]));

@@ -311,6 +311,7 @@ function RootStack() {
               <Stack.Screen name="chat-management" options={{ title: 'Chat management' }} />
               <Stack.Screen name="personal-items" options={{ title: 'Saved items' }} />
               <Stack.Screen name="help/index" options={{ title: 'Help' }} />
+              <Stack.Screen name="learning/index" options={{ title: 'Learning Hub' }} />
               <Stack.Screen name="voice/index" options={{ title: 'Your Voice' }} />
               <Stack.Screen
                 name="voice/new"

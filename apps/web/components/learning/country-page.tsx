@@ -70,7 +70,7 @@ function Card({
     <section className={cn('rounded-2xl border border-border bg-surface p-5', className)}>
       <h2 className="text-h3 text-text">{title}</h2>
       <div className="mt-3">{children}</div>
-      <p className="mt-4 text-caption font-normal text-text-subtle">
+      <p className="mt-4 text-meta font-normal text-text-subtle">
         Source: {ids.map((i) => LEARN_SOURCES[i].name).join(', ')}
       </p>
     </section>
@@ -150,7 +150,7 @@ function Clocks({ zones }: { zones: string[] }) {
                   {offset(r.min)}
                   {r.summer ? ', daylight saving time' : ''}
                 </span>
-                <span className="line-clamp-2 text-caption font-normal text-text-muted">
+                <span className="line-clamp-2 text-meta font-normal text-text-muted">
                   {places.join(', ')}
                 </span>
               </span>
@@ -158,7 +158,7 @@ function Clocks({ zones }: { zones: string[] }) {
                 <span className="block text-body font-semibold tabular-nums text-text">
                   {c.hour}:{c.minute} {c.period}
                 </span>
-                <span className="block text-caption font-normal text-text-muted">
+                <span className="block text-meta font-normal text-text-muted">
                   {new Intl.DateTimeFormat('en', {
                     timeZone: r.zones[0],
                     weekday: 'short',
@@ -221,9 +221,7 @@ export function CountryPage({
     'flags',
   ]);
   if (c.pop?.src === 'worldbank' || c.gdp) used.add('worldbank');
-  const people = c.pop
-    ? `${c.pop.y}${popRank ? `, number ${popRank} of ${countries.length}` : ''}`
-    : '';
+  const people = c.pop ? `${c.pop.y}${popRank ? `, number ${popRank} among countries` : ''}` : '';
   const density = c.pop && c.area ? c.pop.v / c.area : null;
 
   return (
@@ -262,8 +260,9 @@ export function CountryPage({
           <div className="min-w-0">
             <h1 className="text-display text-white">{c.name}</h1>
             <p className="mt-1 text-body text-sky-100">
-              {c.official}
-              {c.native[0] && c.native[0].name !== c.name ? ` · ${c.native[0].name}` : ''}
+              {[...new Set([c.official, c.native[0]?.name])]
+                .filter((n) => n && n !== c.name)
+                .join(' · ')}
             </p>
             <p className="mt-2 inline-block rounded-full bg-white/15 px-3 py-1 text-label text-white">
               {learnStatus(c, nameOf)}
@@ -297,7 +296,7 @@ export function CountryPage({
             [
               'Area',
               c.area ? `${learnShort(c.area)} km²` : '',
-              areaRank ? `Number ${areaRank} of ${countries.length}` : '',
+              areaRank ? `Number ${areaRank} among countries` : '',
             ],
             [
               'GDP',
@@ -316,9 +315,7 @@ export function CountryPage({
             >
               {v || LEARN_MISSING}
             </dd>
-            {note ? (
-              <dd className="mt-0.5 text-caption font-normal text-text-muted">{note}</dd>
-            ) : null}
+            {note ? <dd className="mt-0.5 text-meta font-normal text-text-muted">{note}</dd> : null}
           </div>
         ))}
       </dl>
@@ -353,7 +350,7 @@ export function CountryPage({
                 items={c.langs.regional}
               />
               <LanguageList title="Widely spoken" items={c.langs.spoken} />
-              <p className="text-caption font-normal text-text-muted">
+              <p className="text-meta font-normal text-text-muted">
                 Percentages are estimates of how many people use a language. Many people use more
                 than one.
               </p>
@@ -410,7 +407,7 @@ export function CountryPage({
                   </li>
                 ))}
               </ol>
-              <p className="mt-3 text-caption font-normal text-text-muted">
+              <p className="mt-3 text-meta font-normal text-text-muted">
                 Estimated people in the urban area. The source doesn’t state a year.
               </p>
             </>
@@ -453,7 +450,7 @@ export function CountryPage({
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-caption font-normal text-text-muted">
+            <p className="mt-3 text-meta font-normal text-text-muted">
               Illustrations drawn for SampConnect.
             </p>
           </Card>
@@ -471,7 +468,7 @@ export function CountryPage({
             {[...used].map((id) => {
               const s = LEARN_SOURCES[id];
               return (
-                <li key={id} className="text-caption font-normal text-text-muted">
+                <li key={id} className="text-meta font-normal text-text-muted">
                   {s.url ? (
                     <a
                       href={s.url}

@@ -44,13 +44,22 @@ const kept = (): View => {
 };
 
 /** Learning Hub (docs/learning-hub.md): explore the world, on the Connect side. */
-export function LearningScreen({ onOpenBrain }: { onOpenBrain?: () => void }) {
+export function LearningScreen({
+  onOpenBrain,
+  onLeave,
+  globe: allowed = true,
+}: {
+  onOpenBrain?: () => void;
+  /** The phone app's Back button, pressed on the first page. */
+  onLeave?: () => void;
+  globe?: boolean;
+}) {
   const [trail, setTrail] = React.useState<View[]>(() => [kept()]);
   const view = trail.at(-1)!;
   const { data: countries, error, retry } = useLoaded(loadCountries);
   const [withCities, setCities] = React.useState(false);
   const index = useLearnIndex(countries, withCities);
-  const globe = useFeatureShown('learning.globe');
+  const globe = useFeatureShown('learning.globe') && allowed;
   const byCode = React.useMemo(
     () => new Map((countries ?? []).map((c) => [c.code, c])),
     [countries],
@@ -71,6 +80,12 @@ export function LearningScreen({ onOpenBrain }: { onOpenBrain?: () => void }) {
       : h.kind === 'city'
         ? go({ at: 'globe', focus: { kind: 'city', city: h.city } })
         : go({ at: 'countries', continent: h.id });
+  React.useEffect(() => {
+    if (!onLeave) return;
+    const on = () => (trail.length > 1 || view.at !== 'home' ? back() : onLeave());
+    window.addEventListener('learn:back', on);
+    return () => window.removeEventListener('learn:back', on);
+  });
   const needCities = React.useCallback(() => setCities(true), []);
 
   if (!countries)
@@ -218,7 +233,7 @@ function Home({
             </Button>
           </div>
         </div>
-        <div className="relative min-h-80 flex-1 lg:absolute lg:inset-y-0 lg:right-0 lg:w-[54%]">
+        <div className="relative h-80 shrink-0 lg:absolute lg:h-auto lg:inset-y-0 lg:right-0 lg:w-[54%]">
           <WorldMap
             countries={countries}
             flat={!globe || no3d}
@@ -325,7 +340,7 @@ function Home({
               <ModuleTile id={m.id} className="size-9 rounded-lg opacity-70 shadow-none" />
               <span className="min-w-0">
                 <span className="block text-label text-text">{m.label}</span>
-                <span className="block text-caption font-normal text-text-muted">{m.text}</span>
+                <span className="block text-meta font-normal text-text-muted">{m.text}</span>
               </span>
             </li>
           ))}
@@ -351,8 +366,7 @@ function FlagOfDay({
     const near = pool.filter(
       (c) => c.code !== country.code && c.continents[0] === country.continents[0],
     );
-    const i = country.name.length;
-    const others = [near[i % near.length], near[(i * 3 + 1) % near.length]].filter((c) => !!c);
+    const others = [1, 2].map((salt) => learnOfDay(near, localDay(), salt)!);
     return [...new Set([country, ...others])].sort((a, b) => a.name.localeCompare(b.name));
   }, [country, pool]);
   return (
@@ -408,6 +422,7 @@ function Gallery({
   const [only, setOnly] = React.useState<'all' | 'countries' | 'territories'>('all');
   const nameOf = (c: string) => byCode.get(c)?.name;
   const word = learnNorm(q);
+  const starts = (c: LearnCountry) => +!learnNorm(c.name).startsWith(word);
   const list = countries
     .filter(
       (c) =>
@@ -418,7 +433,7 @@ function Gallery({
     )
     .sort((a, b) =>
       sort === 'name'
-        ? 0
+        ? starts(a) - starts(b)
         : sort === 'pop'
           ? (b.pop?.v ?? 0) - (a.pop?.v ?? 0)
           : (b.area ?? 0) - (a.area ?? 0),
@@ -474,7 +489,7 @@ function Gallery({
             'mt-3 grid gap-3',
             flags
               ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6'
-              : 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+              : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
           )}
         >
           {list.map((c) =>
