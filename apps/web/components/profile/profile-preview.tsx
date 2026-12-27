@@ -29,7 +29,7 @@ import {
   type RichProfile,
   type StatusFeed,
 } from '@sampledge/contracts';
-import { Avatar, Button, Skeleton, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, Skeleton, cn, useToast, useZoneSurface } from '@sampledge/ui';
 import { useRichProfile } from '@/lib/profile';
 import { useNet, useNetwork, useNetworkOptional, newActionId, useStatusFeed } from '@/lib/network';
 import { usePresenceLine } from '@/lib/presence';
@@ -61,6 +61,7 @@ export function ProfilePreviewDialog({
   onClose,
   ...handlers
 }: { userId: string | null; onClose: () => void } & ProfilePreviewHandlers) {
+  const zone = useZoneSurface();
   const reduce = useReducedMotion();
   return (
     <DialogPrimitive.Root open={!!userId} onOpenChange={(o) => !o && onClose()}>
@@ -76,6 +77,7 @@ export function ProfilePreviewDialog({
               />
             </DialogPrimitive.Overlay>
             <DialogPrimitive.Content
+              {...zone}
               forceMount
               aria-describedby={undefined}
               className="fixed inset-0 z-[51] flex items-end justify-center focus:outline-none sm:items-center sm:p-4"

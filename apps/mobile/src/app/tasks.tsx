@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import type { LocalApproval, LocalTask } from '../db/work';
+import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { Glass } from '../components/Glass';
 import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
@@ -19,7 +20,7 @@ import { ApprovalRow, BOARD_HEX, TaskRow, useStatusColor } from '../components/W
 import { APPROVAL_CATEGORY_LABEL, isMyTurn, isOverdue, TASK_STATUS_LABEL } from '../lib/work';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import { conversationTitle, useConversations, usePeople, useWorkList } from '../state/hooks';
-import { alpha, radius, space } from '../theme/themes';
+import { iconInk, alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { withSection } from '../ui/section';
 
@@ -231,7 +232,7 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
       <Stack.Screen
         options={{
           title: mode === 'approvals' ? 'Approvals' : 'Tasks',
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <View style={{ flexDirection: 'row' }}>
               <Pressable
                 onPress={() => router.push('/approval/new')}
@@ -252,7 +253,7 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
                 <Ionicons name="add-circle" size={26} color={c.accent} />
               </Pressable>
             </View>
-          ),
+          )),
         }}
       />
       <View>
@@ -632,6 +633,8 @@ function Kpi({
   onPress?: () => void;
   wide?: boolean;
 }) {
+  const c = useTheme().theme.colors;
+  const ink = iconInk(color, c.surface, c.text);
   return (
     <Pressable
       onPress={onPress}
@@ -640,8 +643,8 @@ function Kpi({
       style={[styles.kpi, wide && { width: '100%' }]}
     >
       <Glass style={styles.kpiInner}>
-        <View style={[styles.kpiIcon, { backgroundColor: alpha(color, 0.16) }]}>
-          <Ionicons name={icon} size={20} color={color} />
+        <View style={[styles.kpiIcon, { backgroundColor: alpha(ink, 0.16) }]}>
+          <Ionicons name={icon} size={20} color={ink} />
         </View>
         <View style={{ flex: 1 }}>
           <Text variant="title">{value}</Text>
@@ -663,10 +666,12 @@ function Heading({
   color: string;
   title: string;
 }) {
+  const c = useTheme().theme.colors;
+  const ink = iconInk(color, c.background, c.text);
   return (
     <View style={styles.heading}>
-      <View style={[styles.headingIcon, { backgroundColor: alpha(color, 0.16) }]}>
-        <Ionicons name={icon} size={15} color={color} />
+      <View style={[styles.headingIcon, { backgroundColor: alpha(ink, 0.16) }]}>
+        <Ionicons name={icon} size={15} color={ink} />
       </View>
       <Text variant="bodyStrong" accessibilityRole="header">
         {title}

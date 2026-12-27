@@ -19,6 +19,8 @@ describe('create actions', () => {
   });
 
   it('hides server-only entries in the offline demo', () => {
-    expect(createActionsFor('work', true).map((a) => a.id)).not.toContain('story');
+    const demo = createActionsFor('work', true).map((a) => a.id);
+    expect(demo).not.toContain('story');
+    expect(demo).not.toContain('feedback');
   });
 });

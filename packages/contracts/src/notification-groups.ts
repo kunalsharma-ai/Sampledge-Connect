@@ -66,7 +66,7 @@ export const isNotificationTopic = (v: unknown): v is NotificationTopic =>
   (NOTIFICATION_TOPIC_IDS as readonly unknown[]).includes(v);
 
 /** Kinds that keep one notification per call, meeting, group or game room, replaced as it moves on. */
-const REPLACED = /^(game_|meeting_|call_missed$|group_added$)/;
+const REPLACED = /^(game_|meeting_|call_missed$|group_added$|voice_)/;
 
 /** True when `newer` takes the place of `older` in the list. */
 export function replacesNotification(
@@ -130,4 +130,8 @@ export const OWN_MEETING_VERB: Partial<Record<NotificationKind, string>> = {
   meeting_updated: 'have a changed meeting',
   meeting_cancelled: 'have a cancelled meeting',
   meeting_reminder: 'have a meeting starting soon',
+  // Your Voice names SampConnect's team only in the text (docs/your-voice.md).
+  voice_reply: 'have an answer in Your Voice',
+  voice_status: 'have news about your submission',
+  voice_idea: 'have news about an idea',
 };

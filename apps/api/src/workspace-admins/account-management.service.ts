@@ -515,6 +515,9 @@ export class AccountManagementService {
     return {
       account: await this.one(a, tenantId, userId),
       personal,
+      socialSideOf: personal
+        ? ((await this.social.workAccountsOf([userId])).get(userId) ?? null)
+        : null,
       canErase: await this.operators.can(a.ctx, 'orgs.delete'),
       onHold: await this.onHold(await this.sides(tenantId, userId)),
       replacements:

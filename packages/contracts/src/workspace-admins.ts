@@ -62,7 +62,15 @@ export const PEOPLE_PERMISSIONS: readonly TenantPermission[] = [
 export const DELEGABLE_PERMISSIONS: readonly TenantPermission[] = OWNER_ONLY_PERMISSIONS;
 
 export interface AdminPermissionGroup {
-  id: 'members' | 'admins' | 'features' | 'integrations' | 'business' | 'settings' | 'reports';
+  id:
+    | 'members'
+    | 'admins'
+    | 'features'
+    | 'integrations'
+    | 'business'
+    | 'settings'
+    | 'voice'
+    | 'reports';
   label: string;
   description: string;
   permissions: TenantPermission[];
@@ -116,6 +124,12 @@ export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
       'storage.manage',
       'knowledge.manage',
     ],
+  },
+  {
+    id: 'voice',
+    label: 'Your Voice',
+    description: 'Answer feedback and questions, approve public ideas and set the hub up.',
+    permissions: ['voice.manage'],
   },
   {
     id: 'reports',

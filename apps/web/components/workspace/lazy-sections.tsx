@@ -26,6 +26,10 @@ export const GamesHubScreen = dynamic(
   () => import('../games/games-hub-screen').then((m) => m.GamesHubScreen),
   { loading },
 );
+export const VoiceScreen = dynamic(
+  () => import('../voice/voice-screen').then((m) => m.VoiceScreen),
+  { loading },
+);
 export const StreaksScreen = dynamic(
   () => import('../streaks/streaks-screen').then((m) => m.StreaksScreen),
   { loading },

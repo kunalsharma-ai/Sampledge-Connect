@@ -3,15 +3,25 @@ import type * as React from 'react';
 import { StatusMenu } from './status';
 import { motion } from 'motion/react';
 import { ChevronsLeft, ChevronsRight, ListOrdered, Lock } from 'lucide-react';
-import { Avatar, Badge, Tooltip, cn } from '@sampledge/ui';
+import { Avatar, Badge, Tooltip, cn, ZoneMotion, ZoneScope, useZoneProps } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import { LogoMark } from '../brand';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { MODULES, type ModuleDef, type ModuleId } from './modules';
 import { useT } from '@sampledge/i18n/react';
+import { navIconId } from '@sampledge/contracts';
+import { customizeIcon } from '../iconverse/customize-icon';
 import { SectionIcon, useSectionStyles } from '../section/section-identity';
 
-export function NavRail({
+export function NavRail(props: React.ComponentProps<typeof NavRailBody>) {
+  return (
+    <ZoneScope zone="nav">
+      <NavRailBody {...props} />
+    </ZoneScope>
+  );
+}
+
+function NavRailBody({
   active,
   onSelect,
   expanded,
@@ -60,6 +70,7 @@ export function NavRail({
   space?: 'work' | 'network';
 }) {
   const t = useT();
+  const zone = useZoneProps('nav');
   // The company's current name and logo come from its brand (live); the session's copy is the
   // fallback before the brand has loaded once on this device.
   const { workspace } = useOrgBranding();
@@ -71,11 +82,13 @@ export function NavRail({
   );
   return (
     <motion.nav
+      {...zone}
       aria-label={t('Modules')}
       animate={{ width: expanded ? 240 : 72 }}
       transition={tokens.spring.gentle}
       className="relative z-20 hidden h-full shrink-0 flex-col border-e border-border bg-surface-glass backdrop-blur-xl md:flex"
     >
+      <ZoneMotion zone="nav" />
       <div className="flex h-[60px] items-center gap-3 px-[18px]">
         <OrgLogo
           className="size-9 shrink-0 rounded-lg object-contain"
@@ -119,6 +132,10 @@ export function NavRail({
             const item = (
               <button
                 onClick={() => onSelect(m.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  customizeIcon(navIconId(m.id), { x: e.clientX, y: e.clientY });
+                }}
                 aria-current={isActive ? 'page' : undefined}
                 data-active={isActive ? '' : undefined}
                 data-section-item={m.id}
@@ -155,6 +172,7 @@ export function NavRail({
                     space={space}
                     muted={!isActive && !m.highlight}
                     alert={alert}
+                    notify={count > 0}
                     interactive
                     className={cn(!m.built && 'opacity-60')}
                   />
@@ -181,7 +199,7 @@ export function NavRail({
                         aria-label={alert ? `${count} missed calls` : undefined}
                         className={cn(
                           'rounded-full px-1.5 text-[11px] font-semibold',
-                          alert ? 'bg-danger text-white' : 'bg-accent text-accent-fg',
+                          alert ? 'bg-danger text-white' : 'bg-badge text-badge-fg',
                         )}
                       >
                         {count > 99 ? '99+' : count}

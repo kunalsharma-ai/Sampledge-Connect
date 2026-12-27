@@ -3,7 +3,6 @@ import * as React from 'react';
 import {
   Activity,
   ArrowRight,
-  CalendarCheck,
   CircleCheck,
   Clapperboard,
   Crown,
@@ -22,10 +21,11 @@ import {
 import {
   HUB_DONUTS,
   SIDE_LEAD,
-  durationText,
+  goalTitle,
+  hubMetric,
   hubSections,
-  sideClusters,
   sideMetrics,
+  sideSectionFigures,
   sideStack,
   sideTrends,
   type HubDataSectionId,
@@ -37,51 +37,64 @@ import {
 } from '@sampledge/contracts';
 import { Badge, Button, Card, cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
-import { useInsights, type InsightsSelection } from '@/lib/insights';
+import { useGoals, useInsights, type InsightsSelection } from '@/lib/insights';
 import { AchievementsTimeline } from '../celebrations/achievements';
-import { CalendarGrid, HourHeatmap, Ring, SERIES_COLORS, fmtNum } from './charts';
+import { CalendarGrid, HourHeatmap, Ring, fmtNum } from './charts';
 import { ContentBrowser, StoryList } from './content';
 import { GroupsPanel } from './groups';
+import { HUB_ICONS, HubIcon, Look } from './look';
 import {
   BarsPanel,
   BreakdownPanel,
   Empty,
+  LeadMetric,
   Metric,
   Panel,
   TrendPanel,
   longDate,
   useHub,
 } from './parts';
+import { UpdatesPanel } from './updates';
 
 /** The body of each data section. Every section shares one rhythm, with its own contents. */
 
-/** Colour of a figure family, the same wherever it shows. */
-const FAMILY: Partial<Record<HubDataSectionId, string>> = {
-  audience: SERIES_COLORS[0],
-  networking: SERIES_COLORS[0],
-  social: SERIES_COLORS[2],
-  engagement: SERIES_COLORS[2],
-  content: SERIES_COLORS[2],
-  stories: SERIES_COLORS[5],
-  communication: SERIES_COLORS[4],
-  calls: SERIES_COLORS[4],
-  groups: SERIES_COLORS[4],
-  productivity: SERIES_COLORS[1],
-  streaks: SERIES_COLORS[3],
-  rewards: SERIES_COLORS[3],
-};
-
 const has = (d: HubSectionData, id: HubMetricId) => !!d.metrics[id];
 
-function MetricStrip({ d, ids, color }: { d: HubSectionData; ids: HubMetricId[]; color: string }) {
+function MetricStrip({ d, ids }: { d: HubSectionData; ids: HubMetricId[] }) {
   const list = ids.filter((id) => has(d, id));
   if (!list.length) return null;
   return (
-    <Card className="grid grid-cols-2 gap-1 p-2 sm:grid-cols-3 xl:grid-cols-4">
-      {list.map((id) => (
-        <Metric key={id} id={id} v={d.metrics[id]!} color={color} />
+    <Panel title="More figures" subtitle="Choose one for its history and how it is counted">
+      <div className="-mx-3 -mb-3 grid grid-cols-2 gap-1 sm:grid-cols-3 xl:grid-cols-4">
+        {list.map((id) => (
+          <Metric key={id} id={id} v={d.metrics[id]!} />
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+function Leads({ d, ids }: { d: HubSectionData; ids: readonly HubMetricId[] }) {
+  const list = ids.filter((id) => has(d, id));
+  return (
+    <div
+      className={cn(
+        'grid gap-3',
+        list.length > 1 && 'grid-cols-2',
+        list.length === 3 && 'lg:grid-cols-3',
+        list.length > 3 && 'xl:grid-cols-4',
+      )}
+    >
+      {list.map((id, i) => (
+        <LeadMetric
+          key={id}
+          id={id}
+          v={d.metrics[id]!}
+          index={i}
+          other={i % 2 === 1 && hubMetric(id).section === hubMetric(list[i - 1]!).section}
+        />
       ))}
-    </Card>
+    </div>
   );
 }
 
@@ -98,7 +111,6 @@ export function SectionBody({
   const { side } = useHub();
   if (d.section === 'overview') return <Overview d={d} join={join} />;
   if (d.section === 'insights') return <Findings d={d} join={join} />;
-  const color = FAMILY[d.section] ?? 'var(--sc-color-accent)';
   const ids = sideMetrics(d.section, side).filter((id) => has(d, id));
   if (!ids.length) return <>{join}</>;
   const extra = (Object.keys(d.metrics) as HubMetricId[]).filter((id) => !ids.includes(id));
@@ -106,14 +118,11 @@ export function SectionBody({
   const b = d.breakdowns;
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {ids.slice(0, 4).map((id) => (
-          <Metric key={id} id={id} v={d.metrics[id]!} lead color={color} />
-        ))}
-      </div>
+      <Leads d={d} ids={ids.slice(0, 4)} />
       <Extras d={d} sel={sel} place="top" />
-      <TrendPanel metrics={sideTrends(d.section, side)} values={d.metrics} colorOf={() => color} />
-      <MetricStrip d={d} ids={[...ids.slice(4), ...extra]} color={color} />
+      <TrendPanel metrics={sideTrends(d.section, side)} values={d.metrics} />
+      <UpdatesPanel key={d.section} d={d} />
+      <MetricStrip d={d} ids={[...ids.slice(4), ...extra]} />
       {/* A panel left alone in the last row takes the whole row. */}
       <div className="grid gap-4 xl:grid-cols-2 xl:[&>*:last-child:nth-child(odd)]:col-span-2">
         {stack ? (
@@ -181,8 +190,6 @@ function Extras({
       return <StoryList d={d} />;
     case 'groups':
       return <GroupsPanel d={d} sel={sel} />;
-    case 'calls':
-      return <Meetings d={d} />;
     case 'rewards':
       return <Rewards d={d} sel={sel} />;
     default:
@@ -196,27 +203,17 @@ function Overview({ d, join }: { d: HubSectionData; join: React.ReactNode }) {
   const hub = useHub();
   const { side } = hub;
   const linked = side === 'work' || d.social === 'linked';
-  const colors: Partial<Record<HubMetricId, string>> = {
-    followers: FAMILY.audience,
-    engagements: FAMILY.engagement,
-    messagesSent: FAMILY.communication,
-    callSeconds: FAMILY.calls,
-    tasksCompleted: FAMILY.productivity,
-    meetingsAttended: FAMILY.groups,
-    streakCurrent: FAMILY.streaks,
-  };
   // Without a profile there is little to draw yet, so the way to get there comes first.
   const quiet = !linked && !d.findings?.length;
   return (
     <>
       {linked ? null : join}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {SIDE_LEAD[side]
+      <Leads
+        d={d}
+        ids={[...new Set([...SIDE_LEAD[side], ...sideMetrics('overview', side)])]
           .filter((id) => has(d, id))
-          .map((id) => (
-            <Metric key={id} id={id} v={d.metrics[id]!} lead color={colors[id]} />
-          ))}
-      </div>
+          .slice(0, 4)}
+      />
       <div className={quiet ? 'hidden' : 'grid gap-4 xl:grid-cols-3'}>
         <TrendPanel
           className="xl:col-span-2"
@@ -224,84 +221,200 @@ function Overview({ d, join }: { d: HubSectionData; join: React.ReactNode }) {
           metrics={sideTrends('overview', side)}
           values={d.metrics}
         />
-        <Panel
-          title="Worth knowing"
-          subtitle="Found in your own numbers"
-          action={
-            <Button variant="ghost" size="sm" onClick={() => hub.go('insights')}>
-              All <ArrowRight className="size-4" />
-            </Button>
-          }
-        >
-          {d.findings?.length ? (
-            <ul className="space-y-3">
-              {d.findings.map((f) => (
-                <li key={f.id}>
-                  <FindingRow f={f} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Empty
-              icon={Lightbulb}
-              title="No patterns yet"
-              text="Insights show here once there is enough activity to be sure of them."
-            />
-          )}
-        </Panel>
+        <Look section="insights" className="min-w-0">
+          <Panel
+            title="Worth knowing"
+            subtitle="Found in your own numbers"
+            icon={Lightbulb}
+            className="h-full"
+            action={
+              <Button variant="ghost" size="sm" onClick={() => hub.go('insights')}>
+                All <ArrowRight className="size-4" />
+              </Button>
+            }
+          >
+            {d.findings?.length ? (
+              <ul className="space-y-3">
+                {d.findings.map((f) => (
+                  <li key={f.id}>
+                    <FindingRow f={f} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Empty
+                icon={Lightbulb}
+                title="No patterns yet"
+                text="Insights show here once there is enough activity to be sure of them."
+              />
+            )}
+          </Panel>
+        </Look>
       </div>
-      <div className="grid gap-4 xl:grid-cols-2">
-        {sideClusters(side)
-          .filter((c) => (linked || !c.social) && c.ids.some((id) => has(d, id)))
-          .map((c) => (
-            <Card key={c.section} className="p-3">
-              <button
-                type="button"
-                onClick={() => hub.go(c.section)}
-                className="group flex w-full items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-surface-raised"
-              >
-                <span className="font-display text-h4 text-text">{c.title}</span>
-                <ArrowRight className="size-4 text-text-subtle transition group-hover:translate-x-0.5 group-hover:text-accent" />
-              </button>
-              <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
-                {c.ids
-                  .filter((id) => has(d, id))
-                  .map((id) => (
-                    <Metric key={id} id={id} v={d.metrics[id]!} color={FAMILY[c.section]} />
-                  ))}
-              </div>
-            </Card>
-          ))}
+      <UpdatesPanel d={d} />
+      <GoalsStrip />
+      <SectionCards d={d} linked={linked} />
+      <div className="grid gap-4 xl:grid-cols-2 xl:[&>*:last-child:nth-child(odd)]:col-span-2">
         <BreakdownPanel b={d.breakdowns.actions} form="donut" />
         <BreakdownPanel b={d.breakdowns.engagementMix} form="donut" />
+        {Object.entries(d.heatmaps)
+          .filter(([, h]) => h.grid.flat().some((n) => n))
+          .map(([k, h]) => (
+            <Panel key={k} title={h.title} subtitle={`By weekday and hour in ${d.tz}`}>
+              <HourHeatmap grid={h.grid} noun={h.noun} />
+            </Panel>
+          ))}
       </div>
     </>
   );
 }
 
+/** Running goals, closest to done first, or the way to set one. */
+function GoalsStrip() {
+  const hub = useHub();
+  const { data } = useGoals(hub.side);
+  if (!data) return null;
+  const goals = data.items
+    .filter((g) => g.status === 'active')
+    .sort((a, b) => b.percent - a.percent)
+    .slice(0, 3);
+  return (
+    <Look section="goals">
+      <Panel
+        title="Goals"
+        icon={Target}
+        subtitle={
+          goals.length
+            ? 'Moved only by what you really do'
+            : 'Set a target and watch your activity move towards it'
+        }
+        testId="insights-goals"
+        action={
+          <Button
+            variant={goals.length ? 'ghost' : 'primary'}
+            size="sm"
+            onClick={() => hub.go('goals')}
+          >
+            {goals.length ? 'All goals' : 'Set a goal'} <ArrowRight className="size-4" />
+          </Button>
+        }
+      >
+        {goals.length ? (
+          <ul className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">
+            {goals.map((g) => (
+              <li key={g.goalId} className="flex items-center gap-3 rounded-2xl bg-accent-soft p-3">
+                <Ring percent={g.percent} size={72} stroke={8} label={`${g.percent}% done`}>
+                  <span className="text-label font-semibold tabular-nums text-text">
+                    {g.percent}%
+                  </span>
+                </Ring>
+                <div className="min-w-0">
+                  <p className="text-label text-text">{goalTitle(g)}</p>
+                  <p className="text-meta text-text-muted">
+                    {g.daysLeft} {g.daysLeft === 1 ? 'day' : 'days'} left
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Panel>
+    </Look>
+  );
+}
+
+/** Needs a SampConnect Network profile before it can count anything. */
+const NEEDS_PROFILE = new Set<HubDataSectionId>([
+  'social',
+  'audience',
+  'content',
+  'engagement',
+  'stories',
+  'networking',
+]);
+
+/** A card for every section in its own colours, with the overview's figures about it. */
+function SectionCards({ d, linked }: { d: HubSectionData; linked: boolean }) {
+  const hub = useHub();
+  // Those without figures of their own come last, so no row has a half-empty card.
+  const cards = sideSectionFigures(hub.side)
+    .map(({ section, ids }) => ({ section, list: ids.filter((id) => has(d, id)).slice(0, 6) }))
+    .sort((a, b) => Number(!a.list.length) - Number(!b.list.length));
+  const info = new Map(hubSections(hub.side).map((s) => [s.id, s]));
+  return (
+    <section aria-label="All sections" data-testid="insights-sections">
+      <h2 className="mb-3 font-display text-h3 text-text">Explore every section</h2>
+      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+        {cards.map(({ section, list }, i) => {
+          const Icon = HUB_ICONS[section];
+          return (
+            <Look key={section} section={section} className="min-w-0">
+              <Card
+                className="sc-ins-rise sc-ins-lift flex h-full flex-col overflow-hidden"
+                style={{ ['--i' as string]: i }}
+              >
+                <button
+                  type="button"
+                  onClick={() => hub.go(section)}
+                  className="sc-ins-vivid sc-ins-sheen group relative flex w-full items-center gap-3 overflow-hidden p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+                >
+                  <Icon
+                    className="pointer-events-none absolute -right-3 -top-3 size-24 opacity-15"
+                    aria-hidden
+                  />
+                  <HubIcon section={section} size={36} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-display text-h4">{info.get(section)!.label}</span>
+                    <span className="block text-meta">{info.get(section)!.blurb}</span>
+                  </span>
+                  <ArrowRight className="size-5 shrink-0 transition group-hover:translate-x-1" />
+                </button>
+                {list.length ? (
+                  <div className="grid grid-cols-2 gap-1 p-2">
+                    {list.map((id) => (
+                      <Metric key={id} id={id} v={d.metrics[id]!} />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="p-4 text-label text-text-muted">
+                    {linked || !NEEDS_PROFILE.has(section)
+                      ? 'Open it for its own figures and charts.'
+                      : 'Starts counting once you join SampConnect Network.'}
+                  </p>
+                )}
+              </Card>
+            </Look>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 // ─── smart insights ──────────────────────────────────────────────────────────
 
-const TONE: Record<HubFinding['tone'], { icon: typeof TrendingUp; cls: string }> = {
-  up: { icon: TrendingUp, cls: 'bg-success/15 text-success' },
-  down: { icon: TrendingDown, cls: 'bg-danger/15 text-danger' },
-  record: { icon: Trophy, cls: 'bg-warning/15 text-warning' },
-  pattern: { icon: Activity, cls: 'bg-accent-soft text-accent' },
-  idea: { icon: Lightbulb, cls: 'bg-accent-soft text-accent' },
+const TONE: Record<HubFinding['tone'], { icon: typeof TrendingUp; cls: string; word: string }> = {
+  up: { icon: TrendingUp, cls: 'bg-success/15 text-success', word: 'Going up' },
+  down: { icon: TrendingDown, cls: 'bg-danger/15 text-danger', word: 'Going down' },
+  record: { icon: Trophy, cls: 'bg-warning/15 text-warning', word: 'New record' },
+  pattern: { icon: Activity, cls: 'bg-accent-soft text-accent', word: 'Pattern' },
+  idea: { icon: Lightbulb, cls: 'bg-accent-soft text-accent', word: 'Idea to try' },
 };
 
 function FindingRow({ f }: { f: HubFinding }) {
   const hub = useHub();
-  const { icon: Icon, cls } = TONE[f.tone];
+  const { icon: Icon, cls, word } = TONE[f.tone];
   return (
     <button
       type="button"
       onClick={() => hub.go(f.section)}
-      className="flex w-full gap-3 rounded-xl p-2 text-left transition hover:bg-surface-raised"
+      className="flex w-full gap-3 rounded-xl p-2 text-left outline-none transition hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent"
     >
       <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', cls)}>
         <Icon className="size-4" />
       </span>
       <span className="min-w-0">
+        <span className="block text-meta font-semibold text-accent">{word}</span>
         <span className="block text-label text-text">{f.title}</span>
         <span className="block text-meta text-text-muted">{f.detail}</span>
       </span>
@@ -336,7 +449,7 @@ function Findings({ d, join }: { d: HubSectionData; join: React.ReactNode }) {
               className={cn(
                 'rounded-full border px-3 py-1 text-meta transition',
                 area === id
-                  ? 'border-accent bg-accent-soft text-accent'
+                  ? 'sc-ins-vivid border-transparent'
                   : 'border-border text-text-muted hover:text-text',
               )}
             >
@@ -347,42 +460,48 @@ function Findings({ d, join }: { d: HubSectionData; join: React.ReactNode }) {
       </div>
       {list.length ? (
         <div className="grid gap-4 lg:grid-cols-2" data-testid="findings">
-          {list.map((f) => {
-            const { icon: Icon, cls } = TONE[f.tone];
+          {list.map((f, i) => {
+            const { icon: Icon, cls, word } = TONE[f.tone];
             return (
-              <Card key={f.id} className="flex flex-col gap-3 p-5">
-                <div className="flex items-start gap-3">
-                  <span
-                    className={cn(
-                      'flex size-10 shrink-0 items-center justify-center rounded-xl',
-                      cls,
-                    )}
-                  >
-                    <Icon className="size-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <h2 className="font-display text-h4 text-text">{f.title}</h2>
-                    <p className="text-meta text-text-muted">{f.detail}</p>
-                  </div>
-                </div>
-                <dl className="mt-auto flex flex-wrap gap-2">
-                  {f.evidence.map((e) => (
-                    <div key={e.label} className="rounded-lg bg-surface-raised px-3 py-1.5">
-                      <dt className="text-meta text-text-subtle">{e.label}</dt>
-                      <dd className="text-label tabular-nums text-text">{e.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="self-start"
-                  onClick={() => hub.go(f.section)}
+              <Look key={f.id} section={f.section} className="min-w-0">
+                <Card
+                  className="sc-ins-panel sc-ins-rise sc-ins-lift flex h-full flex-col gap-3 p-5"
+                  style={{ ['--i' as string]: i }}
                 >
-                  See {hubSections(hub.side).find((s) => s.id === f.section)?.label}{' '}
-                  <ArrowRight className="size-4" />
-                </Button>
-              </Card>
+                  <div className="flex items-start gap-3">
+                    <span
+                      className={cn(
+                        'flex size-10 shrink-0 items-center justify-center rounded-xl',
+                        cls,
+                      )}
+                    >
+                      <Icon className="size-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-meta font-semibold text-accent">{word}</p>
+                      <h2 className="font-display text-h4 text-text">{f.title}</h2>
+                      <p className="text-meta text-text-muted">{f.detail}</p>
+                    </div>
+                  </div>
+                  <dl className="mt-auto flex flex-wrap gap-2">
+                    {f.evidence.map((e) => (
+                      <div key={e.label} className="rounded-lg bg-surface-raised px-3 py-1.5">
+                        <dt className="text-meta text-text-subtle">{e.label}</dt>
+                        <dd className="text-label tabular-nums text-text">{e.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="self-start"
+                    onClick={() => hub.go(f.section)}
+                  >
+                    See {hubSections(hub.side).find((s) => s.id === f.section)?.label}{' '}
+                    <ArrowRight className="size-4" />
+                  </Button>
+                </Card>
+              </Look>
             );
           })}
         </div>
@@ -438,7 +557,7 @@ function Topics({ d }: { d: HubSectionData }) {
   return (
     <Panel title="Topics" subtitle="Your hashtags, by the interactions their posts got">
       {d.topics?.length ? (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="group" aria-label="Topics">
           <table className="w-full min-w-[420px] text-label">
             <thead>
               <tr className="text-left text-meta text-text-subtle">
@@ -469,60 +588,6 @@ function Topics({ d }: { d: HubSectionData }) {
           icon={Hash}
           title="No topics in this period"
           text="Add hashtags to your posts to see which subjects your audience responds to."
-        />
-      )}
-    </Panel>
-  );
-}
-
-// ─── calls ───────────────────────────────────────────────────────────────────
-
-function Meetings({ d }: { d: HubSectionData }) {
-  const { session } = useAuth();
-  return (
-    <Panel title="Meetings that took place" subtitle="Who came is a number, never a list of names">
-      {d.meetings?.length ? (
-        <ul className="divide-y divide-border">
-          {d.meetings.slice(0, 15).map((m) => (
-            <li key={m.meetingId} className="flex items-center gap-3 py-2.5">
-              <Ring
-                percent={m.invited ? (m.joined / m.invited) * 100 : 0}
-                size={42}
-                stroke={5}
-                label={`${m.joined} of ${m.invited} joined`}
-                color={SERIES_COLORS[4]}
-              >
-                <span className="text-[11px] tabular-nums text-text">
-                  {m.joined}/{m.invited}
-                </span>
-              </Ring>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-label text-text">{m.title}</p>
-                <p className="text-meta text-text-subtle">
-                  {new Date(m.startsAt).toLocaleString([], {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: 'numeric',
-                    minute: '2-digit',
-                  })}
-                  {m.organizer ? ' · you organized it' : ''}
-                </p>
-              </div>
-              <Badge tone={m.attended ? 'success' : 'neutral'}>
-                {m.attended ? durationText(m.seconds) : 'Missed'}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Empty
-          icon={CalendarCheck}
-          title="No meetings took place in this period"
-          text={
-            session
-              ? 'A meeting counts once someone joins its call. Schedule one from Calendar.'
-              : ''
-          }
         />
       )}
     </Panel>

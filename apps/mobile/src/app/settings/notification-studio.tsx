@@ -483,7 +483,13 @@ function LookTab() {
                 ]}
               >
                 {!a.startsWith('#') ? (
-                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>
+                  <Text
+                    style={{
+                      color: a === 'theme' ? c.onAccent : '#fff',
+                      fontSize: 11,
+                      fontWeight: '700',
+                    }}
+                  >
                     {a === 'category' ? 'Per kind' : 'Theme'}
                   </Text>
                 ) : null}

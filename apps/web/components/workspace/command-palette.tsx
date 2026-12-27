@@ -13,7 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { Conversation } from '@sampledge/contracts';
-import { Kbd, cn } from '@sampledge/ui';
+import { Kbd, cn, useZoneSurface } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { conversationTitle } from './helpers';
 
@@ -48,6 +48,7 @@ export function CommandPalette({
   onSearchAll?: (q: string) => void;
   actions: PaletteAction[];
 }) {
+  const zone = useZoneSurface();
   const [q, setQ] = React.useState('');
   const [index, setIndex] = React.useState(0);
   React.useEffect(() => {
@@ -104,6 +105,7 @@ export function CommandPalette({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-[50] bg-black/40 backdrop-blur-sm" />
         <DialogPrimitive.Content
+          {...zone}
           aria-label="Command palette"
           className="fixed left-1/2 top-[14vh] z-[60] w-[min(600px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-surface shadow-lg data-[state=open]:animate-[sc-dialog-in_var(--sc-duration-slow)_var(--sc-ease-emphasized)]"
         >

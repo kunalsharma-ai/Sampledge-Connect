@@ -175,12 +175,22 @@ import { TemporaryMessagesService } from './messages/temporary-messages.service.
 import { BookmarksService } from './bookmarks/bookmarks.service.js';
 import { SupportController } from './support/support.controller.js';
 import { SupportService } from './support/support.service.js';
+import {
+  VoiceController,
+  VoiceDeskController,
+  VoicePlatformController,
+} from './voice/voice.controller.js';
+import { VoiceDeskService } from './voice/voice-desk.service.js';
+import { VoiceIdeasService } from './voice/voice-ideas.service.js';
+import { VoiceService } from './voice/voice.service.js';
+import { VoiceSettingsService } from './voice/voice-settings.service.js';
 import { SearchController } from './search/search.controller.js';
 import { SearchService } from './search/search.service.js';
 import { FilesController, FilesService } from './files/files.controller.js';
 import { FileSharingController, FileSharingService } from './files/file-sharing.service.js';
 import { AnalyticsController, AnalyticsService } from './analytics/analytics.controller.js';
 import { ChatThemesController, ChatThemesService } from './chat-themes/chat-themes.controller.js';
+import { ZoneThemesController, ZoneThemesService } from './zone-themes/zone-themes.controller.js';
 import { ChatSettingsService } from './messages/chat-settings.service.js';
 import { GroupsService } from './conversations/groups.service.js';
 import { GamesController } from './games/games.controller.js';
@@ -252,6 +262,8 @@ import {
 } from './streaks/engagement-admin.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
+import { IconsController } from './icons/icons.controller.js';
+import { IconsService } from './icons/icons.service.js';
 import { TextStudioController } from './text-studio/text-studio.controller.js';
 import { TextStudioService } from './text-studio/text-studio.service.js';
 import { KnowledgeController } from './knowledge/knowledge.controller.js';
@@ -509,11 +521,15 @@ export class AppModule {
         BookmarksController,
         LinkPreviewsController,
         SupportController,
+        VoiceController,
+        VoiceDeskController,
+        VoicePlatformController,
         SearchController,
         FilesController,
         FileSharingController,
         AnalyticsController,
         ChatThemesController,
+        ZoneThemesController,
         GreetingsController,
         GifsController,
         GamesController,
@@ -542,6 +558,7 @@ export class AppModule {
         TrackedLinkPublicController,
         ConsoleBusinessController,
         AvatarStudioController,
+        IconsController,
         TextStudioController,
         KnowledgeController,
         CalendyController,
@@ -702,11 +719,16 @@ export class AppModule {
         MessageLifecycleService,
         TemporaryMessagesService,
         SupportService,
+        VoiceService,
+        VoiceDeskService,
+        VoiceIdeasService,
+        VoiceSettingsService,
         SearchService,
         FilesService,
         FileSharingService,
         AnalyticsService,
         ChatThemesService,
+        ZoneThemesService,
         ChatSettingsService,
         GroupsService,
         GamesService,
@@ -742,6 +764,7 @@ export class AppModule {
         AutomationService,
         CampaignsService,
         AvatarStudioService,
+        IconsService,
         TextStudioService,
         KnowledgeService,
         KnowledgeJobs,

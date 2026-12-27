@@ -10,6 +10,7 @@ import {
   Switch,
   View,
 } from 'react-native';
+import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { Glass } from '../../components/Glass';
 import { PersonalBookingLink } from '../../components/PersonalBookingLink';
 import { Screen } from '../../components/Screen';
@@ -68,7 +69,7 @@ export default function BookingPages() {
       <Stack.Screen
         options={{
           title: 'Share my calendar',
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <Pressable
               onPress={() =>
                 router.push({ pathname: '/booking-pages/[id]', params: { id: 'new' } })
@@ -81,7 +82,7 @@ export default function BookingPages() {
             >
               <Ionicons name="add-circle-outline" size={24} color={c.accent} />
             </Pressable>
-          ),
+          )),
         }}
       />
       <FlatList

@@ -30,6 +30,7 @@ import {
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
+import { VoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { HeaderMuteButton } from '../../ui/HeaderMute';
 import { withSection } from '../../ui/section';
 import { OriginPill } from '../../components/ConversationRow';
@@ -304,6 +305,7 @@ function Activity() {
             {unread > 0 ? `${unread} unread` : 'Mentions and replies, newest first.'}
           </Text>
         </View>
+        <VoiceShortcut />
         <HeaderMuteButton />
         {ownCount > 0 ? (
           <Pressable

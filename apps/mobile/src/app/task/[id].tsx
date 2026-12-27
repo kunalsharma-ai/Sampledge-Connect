@@ -6,6 +6,7 @@ import {
   type TaskStatus,
 } from '@sampledge/contracts';
 import type { LocalTask } from '../../db/work';
+import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { SyncBanner } from '../../components/SyncBanner';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -114,7 +115,7 @@ function TaskDetail() {
       <Stack.Screen
         options={{
           title: TASK_KIND_LABEL[t.kind],
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Pressable
                 onPress={() => void toggleWatch()}
@@ -137,7 +138,7 @@ function TaskDetail() {
                 </Pressable>
               ) : null}
             </View>
-          ),
+          )),
         }}
       />
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contrastRatio } from './color.js';
+import { contrastRatio, mix } from './color.js';
 import { THEMES } from './themes.js';
 import {
   SECTION_IDENTITIES,
@@ -8,6 +8,7 @@ import {
   sectionCssVars,
   sectionKeyFor,
   sectionPalette,
+  sectionVivid,
 } from './section-identity.js';
 
 const themes = Object.values(THEMES);
@@ -109,5 +110,19 @@ describe('section identities', () => {
     expect(
       sectionCssVars('calls', 'work', t, { overrideAccent: false })['--sc-color-accent'],
     ).toBeUndefined();
+  });
+
+  it('keeps white text readable on every strong gradient', () => {
+    for (const key of SECTION_KEYS)
+      for (const [space, other] of [
+        ['work', false],
+        ['work', true],
+        ['network', false],
+        ['network', true],
+      ] as const) {
+        const [a, b] = sectionVivid(key, space, other);
+        for (const c of [a, mix(a, b, 0.5), b])
+          expect(contrastRatio(c, '#FFFFFF'), `${key} ${space} ${c}`).toBeGreaterThanOrEqual(4.5);
+      }
   });
 });

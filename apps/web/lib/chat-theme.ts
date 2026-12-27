@@ -19,13 +19,15 @@ import {
   type ChatThemePolicy,
   type ChatThemeState,
   type CustomChatTheme,
+  type Trinity,
 } from '@sampledge/contracts';
 import {
   chatThemeStyle,
   customChatThemeStyle,
   type ChatThemeStyle,
+  type ResolvedZone,
 } from '@sampledge/design-tokens';
-import { useTheme } from '@sampledge/ui';
+import { useActiveZone, useTheme } from '@sampledge/ui';
 import { API_URL, toApiUrl } from './config';
 import { apiRequest, ApiFailure } from './api';
 import { useAuth } from './auth';
@@ -332,6 +334,35 @@ export function chatStyleCss(s: ChatThemeStyle): React.CSSProperties {
   };
 }
 
+/**
+ * The right panel's own look, when it draws the chat too (docs/trinity-themes.md): it takes the
+ * place of your theme for all chats, unless you asked to keep that one. A theme picked for one
+ * chat, by you or for both, still shows in that chat.
+ */
+export function useZoneChat(
+  conversationId: string | null | undefined,
+  shared: SharedChatTheme | null | undefined,
+  perChat: ChatThemeCopy['perChat'],
+): ResolvedZone | null {
+  const active = useActiveZone();
+  const { appearance } = useTheme();
+  const keep = (appearance as { trinity?: Trinity | null }).trinity?.chatTheme === true;
+  if (!conversationId || active?.zone !== 'main' || keep) return null;
+  return perChat[conversationId] || shared ? null : active.look;
+}
+
+function zoneChatLook(z: ResolvedZone): ChatLook {
+  const c = z.theme.colors;
+  const style: ChatThemeStyle = {
+    ...chatThemeStyle('default', c, z.theme.mode),
+    background: 'transparent',
+    base: c.bg,
+    animated: undefined,
+    rich: false,
+  };
+  return { choice: 'default' as ChatThemeChoice, style, css: chatStyleCss(style), picture: null };
+}
+
 /** The look of one conversation (or of all chats when no id is given). */
 export function useChatLook(
   conversationId?: string | null,
@@ -343,9 +374,10 @@ export function useChatLook(
   const tenantId = useAuth().session?.tenant.tenantId;
   const choice = t.forChat(conversationId, shared);
   const mine = React.useMemo(() => mineWithShared(t.mine, shared), [t.mine, shared]);
+  const zone = useZoneChat(conversationId, shared, t.perChat);
   return React.useMemo(
-    () => resolveLook(choice, mine, t.policy, theme, tenantId),
-    [choice, mine, t.policy, theme, tenantId],
+    () => (zone ? zoneChatLook(zone) : resolveLook(choice, mine, t.policy, theme, tenantId)),
+    [choice, mine, t.policy, theme, tenantId, zone],
   );
 }
 

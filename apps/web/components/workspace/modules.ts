@@ -30,6 +30,7 @@ import {
   Plug,
   Search,
   Settings,
+  Shapes,
   HardDrive,
   ShieldCheck,
   Crown,
@@ -58,6 +59,7 @@ import {
   Mic,
   Smile,
   Megaphone,
+  MessageSquareHeart,
   Target,
   Workflow,
   AppWindow,
@@ -106,6 +108,7 @@ export type ModuleId =
   | 'publishing'
   | 'celebrations'
   | 'help'
+  | 'voice'
   | 'profile'
   | 'scan-profile'
   | 'insights'
@@ -113,6 +116,7 @@ export type ModuleId =
   | 'content'
   | 'compliance'
   | 'settings-appearance'
+  | 'settings-icons'
   | 'settings-notifications'
   | 'settings-calls'
   | 'settings-privacy'
@@ -229,6 +233,13 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
     label: 'Appearance and language',
     hint: 'Themes, chat looks, language',
     icon: Palette,
+    group: 'app',
+  }),
+  tab({
+    id: 'settings-icons',
+    label: 'Iconverse Studio',
+    hint: 'Icons, styles, colours and movement',
+    icon: Shapes,
     group: 'app',
   }),
   tab({
@@ -464,6 +475,8 @@ export const MODULES: ModuleDef[] = [
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
+  // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
+  { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   // Work's own figures (docs/analytics.md): on the Work side only, never in Connect's Insights.
   {
     id: 'analytics',
@@ -552,6 +565,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
+  { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   {
     id: 'content',
     label: 'My content',
@@ -622,6 +636,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'help',
       'settings',
       'settings-appearance',
+      'settings-icons',
       'settings-notifications',
       'settings-calls',
       'settings-privacy',
@@ -692,6 +707,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
   'brain',
   'people',
+  // Your Voice (docs/your-voice.md).
+  'voice',
 ];
 
 /**
@@ -759,6 +776,8 @@ export function settingsTabs(
 
 /** Where a screen lives: one side, or both (your own pages, Settings, Search...). */
 export function sideOf(id: ModuleId, list: ModuleDef[] = MODULES): MenuSide | 'both' {
+  // Feedback is given from either side; opening it never flips the menu.
+  if (id === 'voice') return 'both';
   const entry = navEntryOf(id, list);
   if (WORK_ENTRIES.includes(entry) || WORK_ADMIN.includes(entry)) return 'work';
   if (SOCIAL_ENTRIES.includes(entry)) return 'social';

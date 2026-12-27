@@ -50,7 +50,15 @@ type Field = { field: string; label: string; before: string | null; after: strin
 /** What each reset area clears, and what has to refresh afterwards. */
 const RESET_TENANT: Partial<Record<OrgResetArea, (keyof TenantDoc)[]>> = {
   role_permissions: ['permissions'],
-  messages: ['chatThemePolicy', 'gifPolicy', 'greetingPolicy', 'fileSharing', 'messageEditing'],
+  messages: [
+    'chatThemePolicy',
+    'gifPolicy',
+    'greetingPolicy',
+    'iconPolicy',
+    'iconDefaults',
+    'fileSharing',
+    'messageEditing',
+  ],
   branding: ['branding'],
   console_rules: ['consoleRules'],
 };
@@ -211,7 +219,7 @@ export class ConsoleOrgService {
       });
     }
     await this.accessChanged(tenantId);
-    for (const area of ['branding', 'chat_themes', 'gifs', 'greetings', 'files'] as const)
+    for (const area of ['branding', 'chat_themes', 'gifs', 'greetings', 'icons', 'files'] as const)
       this.realtime.toTenant(tenantId, 'tenant:updated', { area });
     await this.record(
       ctx,

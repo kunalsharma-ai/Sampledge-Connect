@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { ListOrdered, Search } from 'lucide-react';
-import { Button, Card, cn } from '@sampledge/ui';
+import { Button, Card, cn, ZonePanel } from '@sampledge/ui';
 import { MENU_ORDER_FEATURE, featureUsable } from '@sampledge/contracts';
 import { openArrangeMenu } from '@/lib/menu-order';
 import { useT } from '@sampledge/i18n/react';
@@ -28,6 +28,8 @@ import { ShortcutsSettings } from '../shortcuts/shortcuts-settings';
 import { TranslationSettings } from '../translation/translation-settings';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
 import { useOrgBranding } from '@/lib/org-branding';
+import { MenuGlyph } from '../iconverse/icon-view';
+import { IconStudio } from '../iconverse/studio';
 import { settingsTabs, type ModuleDef, type ModuleId } from './modules';
 
 /**
@@ -77,7 +79,9 @@ export function SettingsFrame({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row" data-testid="settings-area">
       {/* Wide screens: grouped side list */}
-      <nav
+      <ZonePanel
+        as="nav"
+        zone="list"
         aria-label={t('Settings')}
         className="hidden w-[272px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-surface-glass p-3 backdrop-blur-xl lg:flex"
       >
@@ -100,7 +104,6 @@ export function SettingsFrame({
             <ul className="flex flex-col gap-0.5">
               {g.tabs.map((m) => {
                 const on = m.id === active;
-                const Icon = m.icon;
                 return (
                   <li key={m.id}>
                     <button
@@ -121,7 +124,7 @@ export function SettingsFrame({
                             : 'border-border bg-surface text-text-muted',
                         )}
                       >
-                        <Icon className="size-4" aria-hidden />
+                        <MenuGlyph section={m.id} icon={m.icon} className="size-4" />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-label text-text">
@@ -143,9 +146,11 @@ export function SettingsFrame({
         {!shown.length ? (
           <p className="px-2 text-meta text-text-subtle">{t('No setting matches that.')}</p>
         ) : null}
-      </nav>
+      </ZonePanel>
       {/* Narrow screens: one scrolling row of chips */}
-      <div
+      <ZonePanel
+        as="div"
+        zone="list"
         role="tablist"
         aria-label={t('Settings')}
         className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-surface-glass px-3 py-2 backdrop-blur-xl scroll-fade-x scrollbar-none lg:hidden"
@@ -156,7 +161,6 @@ export function SettingsFrame({
           ) : null,
           ...g.tabs.map((m) => {
             const on = m.id === active;
-            const Icon = m.icon;
             return (
               <button
                 key={m.id}
@@ -172,13 +176,18 @@ export function SettingsFrame({
                     : 'border-border bg-surface text-text-muted',
                 )}
               >
-                <Icon className={cn('size-3.5', on && 'text-accent')} aria-hidden />
+                <MenuGlyph
+                  section={m.id}
+                  icon={m.icon}
+                  size={14}
+                  className={cn('size-3.5', on && 'text-accent')}
+                />
                 {t(m.tabLabel ?? m.label)}
               </button>
             );
           }),
         ])}
-      </div>
+      </ZonePanel>
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
     </div>
   );
@@ -188,6 +197,7 @@ export function SettingsFrame({
 export const PERSONAL_PANEL_IDS = [
   'settings',
   'settings-appearance',
+  'settings-icons',
   'settings-notifications',
   'settings-calls',
   'settings-privacy',
@@ -213,6 +223,10 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
   'settings-appearance': [
     'Appearance and language',
     'How SampConnect looks for you, chat themes, and the language it speaks.',
+  ],
+  'settings-icons': [
+    'Iconverse Studio',
+    'Design your own SampConnect: change every icon, its style, colours and movement.',
   ],
   'settings-notifications': [
     'Notifications and sounds',
@@ -276,7 +290,7 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
       className="min-w-0 flex-1 overflow-y-auto px-4 pb-24 pt-5 sm:px-8 md:pb-10"
       data-testid={`settings-panel-${tab}`}
     >
-      <div className="mx-auto w-full max-w-3xl">
+      <div className={cn('mx-auto w-full', tab === 'settings-icons' ? 'max-w-7xl' : 'max-w-3xl')}>
         <h1 className="font-display text-h2 text-text">{t(title)}</h1>
         <p className="mt-1 text-label font-normal text-text-muted">{t(description)}</p>
         <div className="mt-2">
@@ -312,6 +326,8 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
               <MenuOrderCard />
               <ChatThemesCard />
             </>
+          ) : tab === 'settings-icons' ? (
+            <IconStudio />
           ) : tab === 'settings-notifications' ? (
             <>
               <BrowserNotificationsCard />

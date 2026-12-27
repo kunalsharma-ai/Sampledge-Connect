@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { AvatarNameBadge } from '../components/AvatarStatus';
 import {
   TEAM_BUCKET_COLOR,
@@ -107,7 +108,7 @@ export default function TeamStatus() {
       <Stack.Screen
         options={{
           title: 'Team status',
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
               <FeatureHelp id="team-status" />
               <Pressable
@@ -119,7 +120,7 @@ export default function TeamStatus() {
                 <Ionicons name="notifications-outline" size={22} color={c.text} />
               </Pressable>
             </View>
-          ),
+          )),
         }}
       />
       <ScrollView

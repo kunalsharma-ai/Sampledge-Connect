@@ -90,6 +90,8 @@ import { engagementMigration } from './146-engagement.js';
 import { systemConfigMigration } from './146-system-config.js';
 import { globalCalendarMigration } from './154-global-calendar.js';
 import { streakSphereMigration } from './155-streak-sphere.js';
+import { iconverseMigration } from './156-iconverse.js';
+import { yourVoiceMigration } from './158-your-voice.js';
 import { companyChatMigration } from './155-company-chat.js';
 import { consoleControlMigration } from './153-console-control.js';
 import { accountEmailMigration } from './152-account-email.js';
@@ -249,6 +251,8 @@ export const MIGRATIONS: Migration[] = [
   consoleControlMigration,
   globalCalendarMigration,
   streakSphereMigration,
+  iconverseMigration,
+  yourVoiceMigration,
   companyChatMigration,
 ];
 

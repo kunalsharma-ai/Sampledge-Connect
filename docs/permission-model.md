@@ -24,6 +24,7 @@ the server then checks the organization's rules with `tenantCan(ctx, permission)
 | tenant.manage (branding, plan, retention)      |   ✓   |       |        |       |
 | members.invite / members.manage                |   ✓   |   ✓   |        |       |
 | devices.revoke.any, audit.read                 |   ✓   |   ✓   |        |       |
+| voice.manage (Your Voice team desk)            |   ✓   |   ✓   |        |       |
 | directory.read                                 |   ✓   |   ✓   |   ✓    |       |
 | conversation.dm.create                         |   ✓   |   ✓   |   ✓    |   ✓   |
 | conversation.group.create                      |   ✓   |   ✓   |   ✓    |       |

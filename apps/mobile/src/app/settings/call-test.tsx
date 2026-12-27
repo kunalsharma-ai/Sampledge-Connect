@@ -74,11 +74,11 @@ export default function CallTest() {
           style={[styles.run, { backgroundColor: c.accent, opacity: busy ? 0.6 : 1 }]}
         >
           {busy ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={theme.colors.onAccent} />
           ) : (
-            <Ionicons name="pulse" size={18} color="#FFFFFF" />
+            <Ionicons name="pulse" size={18} color={theme.colors.onAccent} />
           )}
-          <Text variant="label" style={{ color: '#FFFFFF' }}>
+          <Text variant="label" style={{ color: theme.colors.onAccent }}>
             {checks ? 'Run again' : 'Run test'}
           </Text>
         </Pressable>

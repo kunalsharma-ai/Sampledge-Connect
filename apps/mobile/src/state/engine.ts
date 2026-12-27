@@ -77,7 +77,13 @@ import {
   type MyWorkingHours,
   type WorkingHours,
   applyChatThemeChange,
+  type IconStudioState,
+  type SaveIconCollection,
   chatThemeImagePath,
+  EMPTY_ZONE_THEME_STATE,
+  applyZoneThemeChange,
+  type ZoneThemeChange,
+  type ZoneThemeState,
   resolveChatThemeChoice,
   type ChatThemeChange,
   type ChatThemeChoice,
@@ -252,6 +258,7 @@ import {
   type LocalKind,
   type LocalScheduled,
   type LocalTask,
+  type PendingVoice,
   type QueuedAction,
   type MinutesPatch,
   type TranscriptPatch,
@@ -289,6 +296,7 @@ import {
   type RecordingsQuery,
   type TaskQuery,
   type SearchParams,
+  type VoiceUploadFile,
 } from '../sync/transport';
 
 /** What the connectivity indicator shows. */
@@ -319,6 +327,8 @@ export interface EngineState {
 const HOURS_KEY = 'workingHours';
 /** Settings key for the server's copy of your chat theme and the organization's rules. */
 const THEME_KEY = 'chatTheme';
+const ZONE_THEMES_KEY = 'zoneThemes';
+const ICONS_KEY = 'iconverse';
 /** Settings key for the server's copy of your app palette and light/dark mode. */
 const APPEARANCE_KEY = 'appearance';
 const LANGUAGE_KEY = 'language';
@@ -354,8 +364,7 @@ const TRANSCRIPTION_KEY = 'ai.transcription';
 const transcriptKey = (attachmentId: string) => `transcript.${attachmentId}`;
 const NET_PREFIX = 'net:';
 /** Settings keys for Help center questions, by their API path. */
-const SUPPORT_PREFIX = 'support:';
-const supportKey = (path: string) => `${SUPPORT_PREFIX}${path}`;
+const supportKey = (path: string) => `support:${path}`;
 const CONTACTS_KEY = 'contacts:list';
 const CELEBR_PREFIX = 'celebr:';
 const celebrKey = (path: string) => `${CELEBR_PREFIX}${path}`;
@@ -454,6 +463,10 @@ export class ConnectEngine {
     workingHours: MyWorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
     chatTheme: ChatThemeState;
+    /** Saved panel themes, or the organization's, changed (docs/trinity-themes.md). */
+    zoneThemes: ZoneThemeState;
+    /** Icon rules, workspace icons, your collections or uploads changed. */
+    icons: IconStudioState;
     /** Your app palette or light/dark mode changed here or on another device. */
     appearance: Appearance | null;
     /**
@@ -489,7 +502,7 @@ export class ConnectEngine {
      * another of your devices or by another agent. Screens re-read the cache.
      */
     inbox: { conversationId: string | null };
-    /** Help center questions changed (here, on another device, or by an admin or support). */
+    /** Your Voice changed (here, on another device, or by a team): open screens read again. */
     support: { queryId: string | null };
     /**
      * Call history changed (a call you're in, or Calls opened, removed or cleared on any of
@@ -683,6 +696,11 @@ export class ConnectEngine {
           'chatTheme',
           () => void this.refreshChatTheme().catch(() => undefined),
         ),
+        this.realtime.events.on(
+          'zoneThemes',
+          () => void this.refreshZoneThemes().catch(() => undefined),
+        ),
+        this.realtime.events.on('icons', () => void this.refreshIcons().catch(() => undefined)),
         this.realtime.events.on('appearance', (e) => void this.receiveAppearance(e.appearance)),
         this.realtime.events.on('notificationPrefs', (e) => {
           void this.store
@@ -746,7 +764,8 @@ export class ConnectEngine {
           'state',
           (s) => s === 'connected' && this.events.emit('compliance', { area: null }),
         ),
-        this.realtime.events.on('support', (e) => void this.refreshSupport(e.queryId)),
+        this.realtime.events.on('support', (e) => this.refreshSupport(e.queryId)),
+        this.realtime.events.on('voice', () => this.refreshSupport()),
         this.realtime.events.on('callRecord', (e) => this.events.emit('callRecord', e)),
         this.realtime.events.on(
           'state',
@@ -1147,6 +1166,8 @@ export class ConnectEngine {
   /** An admin changed an organization setting on another device: pick it up here. */
   private async receiveTenant(area: TenantArea): Promise<void> {
     if (area === 'chat_themes') void this.refreshChatTheme().catch(() => undefined);
+    if (area === 'zone_themes') void this.refreshZoneThemes().catch(() => undefined);
+    if (area === 'icons') void this.refreshIcons().catch(() => undefined);
     if (area === 'messages') void this.refreshMessageEditing().catch(() => undefined);
     if (area === 'greetings') void this.refreshGreetingPolicy().catch(() => undefined);
     if (area === 'files') void this.refreshFileSharing().catch(() => undefined);
@@ -2532,6 +2553,12 @@ export class ConnectEngine {
           JSON.stringify(await this.api.changeChatTheme(i.change)),
         );
         break;
+      case 'zoneTheme.change':
+        await this.store.setSetting(
+          ZONE_THEMES_KEY,
+          JSON.stringify(await this.api.changeZoneThemes(i.change)),
+        );
+        break;
       case 'transcript.update':
         await this.saveTranscript(
           await this.api.updateTranscript(
@@ -2798,7 +2825,7 @@ export class ConnectEngine {
     const i = a.input;
     if ('conversationId' in i && i.conversationId) this.store.notifyMessages(i.conversationId);
     if (i.kind === 'bookmark') void this.emitSaved();
-    if (i.kind === 'support.act') void this.refreshSupport();
+    if (i.kind === 'support.act') this.refreshSupport();
     if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
     if (i.kind === 'calendy.act') {
       if (i.path.startsWith('/v1/calendy/world/')) this.events.emit('calendyWorld', null);
@@ -2820,6 +2847,7 @@ export class ConnectEngine {
     if (i.kind === 'search.recent') void this.emitRecent();
     if (i.kind === 'gifs.change') void this.gifPrefs().then((p) => this.events.emit('gifPrefs', p));
     if (i.kind === 'theme.set' || i.kind === 'chatTheme.change') void this.emitChatTheme();
+    if (i.kind === 'zoneTheme.change') void this.emitZoneThemes();
     if (i.kind === 'appearance.set') void this.emitAppearance();
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
     if (i.kind === 'callsounds.set')
@@ -2859,6 +2887,8 @@ export class ConnectEngine {
   refreshWork(): Promise<void> {
     if (!this.online) return Promise.resolve();
     void this.refreshAppearance().catch(() => undefined);
+    void this.refreshZoneThemes().catch(() => undefined);
+    void this.refreshIcons().catch(() => undefined);
     void this.refreshLanguage().catch(() => undefined);
     if (this.inNetwork)
       // Saved messages, chat themes and the delete rules exist in the network too; the rest is
@@ -3296,19 +3326,20 @@ export class ConnectEngine {
     this.events.emit('bookingProfile', p);
   }
 
-  // ------------------------------------------------------------ Help center questions
+  // ------------------------------------------------------------ Your Voice (docs/your-voice.md)
 
-  /** The cached copy of a Help center list or question (shown at once, and offline). */
+  /** The copy of a Your Voice page this phone saw last (shown at once, and offline). */
   async supportCached<T>(path: string): Promise<T | undefined> {
     const raw = await this.store.getSetting(supportKey(path));
     return raw ? (JSON.parse(raw) as T) : undefined;
   }
 
-  /** Reads a Help center path from the server and caches it; offline it keeps the cached copy. */
+  /** Reads a Your Voice path and keeps a copy (searches aside); offline it answers that copy. */
   async supportLoad<T>(path: string): Promise<T | undefined> {
     if (this.online) {
       try {
         const value = await this.api.support<T>('GET', path);
+        if (/[?&](q|cursor)=/.test(path)) return value;
         await this.store.setSetting(supportKey(path), JSON.stringify(value));
       } catch (err) {
         if (err instanceof TransportError && (err.code === 'NOT_FOUND' || err.code === 'FORBIDDEN'))
@@ -3318,20 +3349,30 @@ export class ConnectEngine {
     return this.supportCached<T>(path);
   }
 
-  /** Queues a question, reply or status change; it sends in order when possible. */
+  /** Queues a submission, reply, vote or rating; it sends in order when possible. */
   async supportAct(input: Omit<Extract<ActionInput, { kind: 'support.act' }>, 'kind'>) {
     await this.queue({ kind: 'support.act', ...input });
     this.events.emit('support', { queryId: null });
   }
 
-  supportPending(): Promise<Extract<ActionInput, { kind: 'support.act' }>[]> {
+  supportPending(): Promise<PendingVoice[]> {
     return this.store.work.pendingSupport();
   }
 
-  /** Re-reads every cached Help center path (after a live change, a send or a reconnect). */
-  async refreshSupport(queryId: string | null = null): Promise<void> {
-    const keys = await this.store.settingKeys(SUPPORT_PREFIX);
-    await Promise.allSettled(keys.map((k) => this.supportLoad(k.slice(SUPPORT_PREFIX.length))));
+  /** The desk's own changes: asked directly, because the answer (or refusal) matters right away. */
+  async voiceNow<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
+    const r = await this.api.support<T>(method, path, body);
+    if (method !== 'GET') this.refreshSupport();
+    return r;
+  }
+
+  voiceUpload(base: '/v1/voice' | '/v1/voice-desk', file: VoiceUploadFile): Promise<string> {
+    if (!this.online) throw new Error('You’re offline. Files need a connection.');
+    return this.api.voiceUpload(base, file);
+  }
+
+  /** Tells open Your Voice screens to read again (a live change, a send or a reconnect). */
+  refreshSupport(queryId: string | null = null): void {
     this.events.emit('support', { queryId });
   }
 
@@ -4806,6 +4847,55 @@ export class ConnectEngine {
     await this.emitChatTheme();
   }
 
+  /** Trinity Theme Studio's library on this phone, with your unsent changes over it. */
+  async getZoneThemes(): Promise<ZoneThemeState> {
+    const raw = await this.store.getSetting(ZONE_THEMES_KEY);
+    const saved = raw ? (JSON.parse(raw) as Partial<ZoneThemeState>) : null;
+    const pending = await this.store.work.pendingZoneThemeChanges();
+    return pending.reduce(applyZoneThemeChange, { ...EMPTY_ZONE_THEME_STATE, ...saved });
+  }
+
+  /** Saves or deletes one of your panel themes, or changes favourites. Works offline. */
+  async changeZoneThemes(change: ZoneThemeChange): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.store.setSetting(
+        ZONE_THEMES_KEY,
+        JSON.stringify(applyZoneThemeChange(await this.getZoneThemes(), change)),
+      );
+    else await this.queue({ kind: 'zoneTheme.change', change });
+    await this.emitZoneThemes();
+  }
+
+  private zoneThemesRead: Promise<void> | null = null;
+  private zoneThemesChanged = false;
+
+  /**
+   * One read at a time. A change that arrives during a read is read again afterwards: the answer
+   * on its way may be from before that change.
+   */
+  private refreshZoneThemes(): Promise<void> {
+    this.zoneThemesChanged = true;
+    this.zoneThemesRead ??= this.readZoneThemes();
+    return this.zoneThemesRead;
+  }
+
+  private async readZoneThemes(): Promise<void> {
+    try {
+      while (this.zoneThemesChanged) {
+        this.zoneThemesChanged = false;
+        const s = await this.api.getZoneThemes();
+        await this.store.setSetting(ZONE_THEMES_KEY, JSON.stringify(s));
+        await this.emitZoneThemes();
+      }
+    } finally {
+      this.zoneThemesRead = null;
+    }
+  }
+
+  private async emitZoneThemes(): Promise<void> {
+    this.events.emit('zoneThemes', await this.getZoneThemes());
+  }
+
   /** Uploads a prepared picture for one of your own themes (needs a connection). */
   async uploadChatThemeImage(localUri: string): Promise<ChatThemeImageUpload> {
     return this.serverAction(() => this.api.uploadChatThemeImage(localUri));
@@ -5175,6 +5265,29 @@ export class ConnectEngine {
   private async receiveLanguage(language: LanguageCode | null, live: boolean): Promise<void> {
     await this.store.setSetting(LANGUAGE_KEY, JSON.stringify(language));
     this.events.emit('language', { language, live });
+  }
+
+  /** What the server keeps beside your icons: rules, workspace icons, collections, uploads. */
+  async getIcons(): Promise<IconStudioState | null> {
+    const raw = await this.store.getSetting(ICONS_KEY);
+    return raw ? (JSON.parse(raw) as IconStudioState) : null;
+  }
+
+  private async refreshIcons(): Promise<void> {
+    await this.receiveIcons(await this.api.getIcons());
+  }
+
+  private async receiveIcons(state: IconStudioState): Promise<void> {
+    await this.store.setSetting(ICONS_KEY, JSON.stringify(state));
+    this.events.emit('icons', state);
+  }
+
+  async saveIconCollection(id: string, c: SaveIconCollection): Promise<void> {
+    await this.receiveIcons(await this.serverAction(() => this.api.saveIconCollection(id, c)));
+  }
+
+  async deleteIconCollection(id: string): Promise<void> {
+    await this.receiveIcons(await this.serverAction(() => this.api.deleteIconCollection(id)));
   }
 
   private async refreshChatTheme(): Promise<void> {

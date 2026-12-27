@@ -19,6 +19,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { Button } from '../components/Button';
 import { formatBytes, iconFor, openAttachment, useSignedUrl } from '../components/Attachments';
 import { relativeTime } from '../components/ConversationRow';
@@ -322,20 +323,22 @@ function ChatFiles() {
       <Stack.Screen
         options={{
           title: title ? `Files · ${title}` : 'Files',
-          headerRight: anyDeletable
-            ? () => (
-                <Pressable
-                  onPress={() => (selecting ? stopSelecting() : setSelecting(true))}
-                  accessibilityRole="button"
-                  hitSlop={8}
-                  style={{ paddingHorizontal: space.sm }}
-                >
-                  <Text variant="label" style={{ color: c.accent }}>
-                    {selecting ? 'Done' : 'Select'}
-                  </Text>
-                </Pressable>
-              )
-            : undefined,
+          headerRight: withVoiceShortcut(
+            anyDeletable
+              ? () => (
+                  <Pressable
+                    onPress={() => (selecting ? stopSelecting() : setSelecting(true))}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    style={{ paddingHorizontal: space.sm }}
+                  >
+                    <Text variant="label" style={{ color: c.accent }}>
+                      {selecting ? 'Done' : 'Select'}
+                    </Text>
+                  </Pressable>
+                )
+              : undefined,
+          ),
         }}
       />
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>

@@ -141,6 +141,12 @@ export default function SettingsHome() {
           href: '/settings/appearance',
         },
         {
+          icon: 'shapes-outline',
+          title: t('Iconverse Studio'),
+          hint: 'Icons, styles, colours and movement',
+          href: '/settings/icons',
+        },
+        {
           icon: 'swap-vertical-outline',
           title: t('Arrange menu'),
           hint: 'Your own order of sections',

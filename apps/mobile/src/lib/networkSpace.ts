@@ -37,7 +37,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/contacts' },
   { prefix: '/v1/message-editing', methods: ['GET'] },
   { prefix: '/v1/greetings/policy', methods: ['GET'] },
-  { prefix: '/v1/support/queries' },
+  // Your Voice works in both accounts; its desk is the workspace's (docs/your-voice.md).
+  { prefix: '/v1/voice' },
   // Avatar Studio works in both accounts (docs/avatar-studio.md).
   { prefix: '/v1/avatar-studio' },
   // GIF search, the privacy proxy and GIF settings work in both accounts (docs/gifs.md).

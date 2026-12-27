@@ -32,7 +32,7 @@ import {
   type TaskStatus,
   type UpdateTaskRequest,
 } from '@sampledge/contracts';
-import { Button, Input, cn, useToast } from '@sampledge/ui';
+import { Button, Input, cn, useToast, ZonePanel } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import {
   isActiveTask,
@@ -547,7 +547,9 @@ export function TasksScreen({
 
       <div className="flex min-h-0 min-w-0 flex-1">
         {/* Desktop rail */}
-        <aside
+        <ZonePanel
+          as="aside"
+          zone="list"
           hidden={mode === 'approvals'}
           className="hidden w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface/50 p-3 lg:flex"
           aria-label="Work sections"
@@ -629,7 +631,7 @@ export function TasksScreen({
           >
             <Plus className="size-4" /> New board
           </button>
-        </aside>
+        </ZonePanel>
 
         {/* Main */}
         <main className="min-w-0 flex-1 overflow-y-auto" data-testid="work-main">

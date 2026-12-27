@@ -11,10 +11,13 @@ import {
   DEFAULT_TRANSLATION_PREFS,
   type TranslationPrefs,
 } from '@sampledge/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_CALL_APPEARANCE,
   DEFAULT_DND_SCHEDULE,
+  EMPTY_ZONE_THEME_STATE,
+  applyZoneThemeChange,
+  type ZoneThemeChange,
   effectiveChatTheme,
 } from '@sampledge/contracts';
 import type {
@@ -139,6 +142,7 @@ async function setup(opts: { network?: boolean } = {}) {
       themeId: ChatThemeId | null;
       policy: ChatThemePolicy;
     },
+    zoneThemes: EMPTY_ZONE_THEME_STATE,
     minutes: null as MeetingMinutes | null,
     minutesFieldRevs: {} as Record<string, number>,
     transcript: null as AiTranscript | null,
@@ -279,6 +283,10 @@ async function setup(opts: { network?: boolean } = {}) {
       step('listAppearance'); // a read, like the other list* steps
       return { appearance: server.appearance };
     },
+    getIcons: async () => {
+      step('listIcons');
+      throw new Error('icons are not part of these tests');
+    },
     setAppearance: async (a: Appearance) => {
       step(`setAppearance ${a.palette}/${a.mode}`);
       server.appearance = a;
@@ -296,6 +304,12 @@ async function setup(opts: { network?: boolean } = {}) {
       step(`setLanguage ${language}`);
       server.language = language;
       return { language };
+    },
+    getZoneThemes: async () => ({ ...server.zoneThemes }),
+    changeZoneThemes: async (c: ZoneThemeChange) => {
+      step(`changeZoneThemes ${c.op}${c.op === 'save' ? ` ${c.theme.name}` : ''}`);
+      server.zoneThemes = applyZoneThemeChange(server.zoneThemes, c);
+      return { ...server.zoneThemes };
     },
     getChatTheme: async () => {
       step('listChatTheme');
@@ -1565,6 +1579,66 @@ describe('chat theme offline and across devices', () => {
       'chatTheme.change: Your organization doesn’t offer that chat theme',
     ]);
     expect((await t.engine.getChatTheme())?.effective).toBe('graphite');
+  });
+});
+
+describe('panel themes offline and across devices', () => {
+  it('saves offline, sends only the last edit of a theme, and follows other devices', async () => {
+    const t = await setup();
+    await t.online();
+    const style = { tone: 'royal-blue', mode: 'theme' as const };
+    const theme = (name: string) => ({
+      id: 'focusmode1',
+      name,
+      zones: { nav: style, list: style, main: style },
+      createdAt: '',
+      updatedAt: '',
+    });
+    t.engine.setNetworkUp(false);
+    await t.engine.changeZoneThemes({ op: 'save', theme: theme('Focus') });
+    await t.engine.changeZoneThemes({ op: 'marks', favourites: ['my:focusmode1'] });
+    await t.engine.changeZoneThemes({ op: 'marks', recent: ['royal-executive'] });
+    await t.engine.changeZoneThemes({ op: 'save', theme: theme('Focus Mode') });
+    const mine = await t.engine.getZoneThemes();
+    expect(mine.mine.map((x) => x.name)).toEqual(['Focus Mode']);
+    expect([mine.favourites, mine.recent]).toEqual([['my:focusmode1'], ['royal-executive']]);
+    await t.online();
+    expect(t.calls.filter((c) => c.startsWith('changeZoneThemes'))).toEqual([
+      'changeZoneThemes marks',
+      'changeZoneThemes save Focus Mode',
+    ]);
+    expect(t.server.zoneThemes.favourites).toEqual(['my:focusmode1']);
+    // The organization turns panel themes off: this phone follows at once.
+    const seen: boolean[] = [];
+    t.engine.events.on('zoneThemes', (s) => seen.push(s.policy.enabled));
+    t.server.zoneThemes = {
+      ...t.server.zoneThemes,
+      policy: { ...t.server.zoneThemes.policy, enabled: false },
+    };
+    t.rt.events.emit('tenant', { area: 'zone_themes' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(seen.at(-1)).toBe(false);
+  });
+
+  it('ends on the newest rules when an older answer arrives last', async () => {
+    const t = await setup();
+    await t.online();
+    await new Promise((r) => setTimeout(r, 20));
+    const answer = (enabled: boolean) => ({
+      ...t.server.zoneThemes,
+      policy: { ...t.server.zoneThemes.policy, enabled },
+    });
+    const read = vi.spyOn(t.engine['api'], 'getZoneThemes');
+    read.mockImplementationOnce(async () => {
+      const old = answer(true);
+      await new Promise((r) => setTimeout(r, 40));
+      return old;
+    });
+    t.rt.events.emit('tenant', { area: 'zone_themes' });
+    t.server.zoneThemes = answer(false);
+    t.rt.events.emit('tenant', { area: 'zone_themes' });
+    await new Promise((r) => setTimeout(r, 80));
+    expect((await t.engine.getZoneThemes()).policy.enabled).toBe(false);
   });
 });
 

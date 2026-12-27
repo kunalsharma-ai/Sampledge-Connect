@@ -14,6 +14,10 @@ import { Badge, Button, Card, cn, useTheme, useToast } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { chatThemeCss, useChatTheme } from '@/lib/chat-theme';
 import { openAppearanceStudio } from './appearance-studio';
+import { zoneSetAt, type FullZoneSet } from '@sampledge/contracts';
+import { ZONE_LIBRARY, zonesOfTheme } from '@sampledge/design-tokens';
+import { useEffectiveTrinity, useZoneLooks } from '@/lib/zone-themes';
+import { ZoneThumb } from './appearance/trinity/preview';
 import { ChatSurface } from './appearance/controls';
 import { AppIcon } from './appearance/icon-section';
 import { useChatLook } from '@/lib/chat-theme';
@@ -267,13 +271,30 @@ function ThemeTile({
 /** Previews of your chat theme, app look and icon, each opening its part of the studio. */
 function AppearanceEntry() {
   const look = useChatLook(null);
+  const zones = zoneSetAt(useEffectiveTrinity(), { module: 'messages', side: 'work' });
+  // Without panel looks of your own yet, show what one can be.
+  const trinity = useZoneLooks(
+    zones.nav || zones.list || zones.main ? zones : (zonesOfTheme(ZONE_LIBRARY[0]!) as FullZoneSet),
+  );
   const { appearance } = useAppearance();
   const { theme } = useTheme();
   const c = theme.colors;
   const card =
     'group flex flex-col gap-2 rounded-xl border border-border p-2 text-left transition-[transform,border-color] hover:-translate-y-0.5 hover:border-accent';
   return (
-    <div className="mt-4 grid gap-3 sm:grid-cols-3" data-testid="appearance-entry">
+    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="appearance-entry">
+      <button
+        type="button"
+        className={card}
+        onClick={() => openAppearanceStudio({ section: 'zones' })}
+        data-testid="open-trinity-studio"
+      >
+        <ZoneThumb looks={trinity} className="h-24 border border-border" />
+        <span className="px-1 text-label text-text">Trinity Theme Studio</span>
+        <span className="px-1 text-meta text-text-subtle">
+          A look of its own for each panel: {ZONE_LIBRARY.length} themes, or design yours
+        </span>
+      </button>
       <button
         type="button"
         className={card}

@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
-import { cn } from '@sampledge/ui';
+import { cn, useZoneSurface } from '@sampledge/ui';
 
 /**
  * A panel or menu next to its button. It is drawn on top of the page in fixed coordinates, so no
@@ -27,6 +27,7 @@ export function Pop({
   role?: 'dialog' | 'menu';
   testId?: string;
 }) {
+  const zone = useZoneSurface();
   const ref = React.useRef<HTMLDivElement>(null);
   const [at, setAt] = React.useState<{ left: number; top: number; maxHeight: number } | null>(null);
   const close = React.useRef(onClose);
@@ -102,7 +103,9 @@ export function Pop({
       role={role}
       aria-label={label}
       data-testid={testId}
+      {...zone}
       style={{
+        ...zone.style,
         left: at?.left ?? 0,
         top: at?.top ?? 0,
         maxHeight: at?.maxHeight,

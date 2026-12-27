@@ -55,7 +55,7 @@ import {
   type SocialNetwork,
   type SocialSphere,
 } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent, Skeleton, cn, useToast } from '@sampledge/ui';
+import { Button, Dialog, DialogContent, Skeleton, cn, useTheme, useToast } from '@sampledge/ui';
 import { BirthdayPage } from '../celebrations/birthday-page';
 import { BirthdayBadge } from '../celebrations/effects';
 import { CountUp } from '../home/dashboard';
@@ -237,7 +237,8 @@ function ProfileBody({
   const socials = p.socials.filter(
     (a) => socialSide(a) === sideOf && (!previewing || !a.audience || a.audience === 'everyone'),
   );
-  const look = lookStyle(p.identity?.looks?.[mode], mode);
+  const { theme } = useTheme();
+  const look = lookStyle(p.identity?.looks?.[mode], mode, theme);
   const setMode = (m: typeof mode) => {
     setModeRaw(m);
     // A tab that only exists in the other mode falls back to Overview.

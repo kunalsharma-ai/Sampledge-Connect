@@ -7,6 +7,7 @@ import { SectionErrorBoundary } from '@/components/error-boundary';
 import {
   GamesHubScreen,
   StreaksScreen,
+  VoiceScreen,
   PublishingScreen,
   AvatarStudio,
   CelebrationsScreen,
@@ -74,6 +75,7 @@ import {
   Bookmark,
   Settings,
   LifeBuoy,
+  MessageSquareHeart,
   Keyboard,
   ListOrdered,
 } from 'lucide-react';
@@ -88,6 +90,8 @@ import {
   cn,
   useTheme,
   useToast,
+  ZoneScope,
+  useZoneProps,
 } from '@sampledge/ui';
 import { isNetworkSession, useAccountView, useAuth } from '@/lib/auth';
 import {
@@ -139,6 +143,7 @@ import {
   useUnreadCounts,
 } from '@/lib/engine';
 import { SystemNotices } from '@/components/system-notices';
+import { IconCustomizer } from '@/components/iconverse/customize-icon';
 import { overlayMessage, type LocalMessage } from '@sampledge/offline';
 import { EditHistoryDialog, EditMessageDialog } from './message-edit';
 import {
@@ -170,6 +175,7 @@ import { ResizeHandle, useStoredWidth } from './resize-handle';
 import { GroupInfoHost, openGroupInfo } from './groups/group-info';
 import { MessageInfoDialog } from './groups/message-info';
 import { JoinGroupHost } from './groups/join-group';
+import { ZoneShell } from './zone-shell';
 import { ConversationList } from './conversation-list';
 import { SideSwitcher } from './side-switcher';
 import { playSideTransition } from '../../lib/side-transition';
@@ -244,6 +250,9 @@ import {
 } from '@/lib/workspace-access';
 import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
+import { VoiceShortcut } from '../voice/voice-shortcut';
+import type { VoiceFocus } from '../voice/voice-screen';
+import { openVoiceShortcut } from '@/lib/voice';
 import { ConsoleMoved, usePlatformRole } from '../platform/console';
 import { UpgradePrompt, useMyEntitlements } from '../plans/usage';
 import { useComplianceMe } from '@/lib/compliance';
@@ -678,6 +687,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     searchHandoff = null;
   }, [module]);
   const [scheduleIn, setScheduleIn] = React.useState<string | null>(null);
+  const [voiceFocus, setVoiceFocus] = React.useState<VoiceFocus>({ view: 'home' });
   const [noteFocus, setNoteFocus] = React.useState<string | null>(null);
   const clearNoteFocus = React.useCallback(() => setNoteFocus(null), []);
   const [unsentNotes, setUnsentNotes] = React.useState(0);
@@ -1197,6 +1207,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
    * Open what a notification is about: a banner, a system notification click, or a link
    * (docs/notifications.md). One from the other account signed in here switches to it first.
    */
+  const openVoice = (f: VoiceFocus) => {
+    setVoiceFocus(f);
+    selectModuleRef.current('voice');
+  };
   const openTarget = (t: PushTarget) => {
     const str = (k: string) => (typeof t[k] === 'string' && t[k] ? (t[k] as string) : null);
     if ((t.space === 'network' || t.space === 'work') && t.space !== here) {
@@ -1251,7 +1265,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return setModule('people');
     }
     // A help question was answered (or a new one for admins).
-    if (t.type === 'support') return setModule('help');
+    if (t.type === 'support') return openVoice({ view: 'mine', id: str('queryId') });
+    const voiceId = str('voiceId');
+    if (voiceId)
+      return openVoice({
+        view:
+          str('kind') === 'voice_new' ? 'team' : str('kind') === 'voice_idea' ? 'ideas' : 'mine',
+        id: voiceId,
+      });
     // "X is online now" push: open your chat with them.
     if (t.type === 'presence.online' && typeof t.userId === 'string')
       return void messagePersonRef.current(t.userId);
@@ -2146,7 +2167,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
         >
           <AiContext.Provider value={ai}>
             <AiTaskContext.Provider value={aiTasks}>
-              <div className="flex h-[var(--app-height,100dvh)] overflow-hidden">
+              <ZoneShell
+                module={module}
+                side={side}
+                inSettings={inSettings}
+                className="flex h-[var(--app-height,100dvh)] overflow-hidden"
+              >
                 {chromeOff ? null : (
                   <NavRail
                     active={navEntryOf(module, sideNav)}
@@ -2231,6 +2257,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       onSeeAllNotifications={() => setModule('notifications')}
                       onOpenNotificationSettings={() => setModule('settings-notifications')}
                       sectionId={navEntryOf(module, sideNav)}
+                      shortcut={(slim) =>
+                        navModules.some((m) => m.id === 'voice' && !m.locked) && !previewing ? (
+                          <VoiceShortcut
+                            slim={slim}
+                            screen={module}
+                            active={view.visible}
+                            onOpenSubmission={(id) => openVoice({ view: 'mine', id })}
+                          />
+                        ) : null
+                      }
                       sectionIcon={
                         sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.icon ?? mod?.icon
                       }
@@ -2701,7 +2737,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             myName={session!.user.displayName}
                             isAdmin={isAdmin}
                             online={state.online}
-                            network={network}
+                            onAsk={(featureId) =>
+                              openVoice({ view: 'write', kind: 'question', featureId })
+                            }
+                            onMine={() => openVoice({ view: 'mine' })}
+                          />
+                        ) : module === 'voice' ? (
+                          <VoiceScreen
+                            focus={voiceFocus}
+                            onFocus={setVoiceFocus}
+                            onHelp={() => setModule('help')}
                           />
                         ) : module === 'analytics' ? (
                           <AnalyticsScreen
@@ -3770,6 +3815,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   directory={directory}
                 />
 
+                <IconCustomizer onOpenStudio={() => selectModule('settings-icons')} />
                 {arranging ? (
                   <MenuOrderDialog
                     modules={menuModules}
@@ -3893,6 +3939,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   onOpenChange={(o) => setDialog(o ? 'sync' : null)}
                 />
                 <AppearanceStudioHost
+                  places={{
+                    here: {
+                      module,
+                      side,
+                      layout: inSettings ? 'three' : undefined,
+                      label: mod?.label ?? 'this section',
+                    },
+                    modules: menuModules
+                      .filter((m) => m.built && !m.locked)
+                      .map((m) => ({ id: m.id, label: m.label })),
+                  }}
                   conversations={conversations ?? []}
                   titleOf={(c) =>
                     c.kind === 'dm'
@@ -3981,11 +4038,23 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       run: () => setModule('help'),
                     },
                     {
+                      id: 'a:voice',
+                      label: 'Send feedback, report a problem or share an idea',
+                      icon: MessageSquareHeart,
+                      run: () => openVoiceShortcut(),
+                    },
+                    {
                       id: 'a:shortcuts',
                       label: 'Keyboard shortcuts',
                       icon: Keyboard,
                       shortcut: 'app.shortcuts',
                       run: () => openShortcutHelp('app'),
+                    },
+                    {
+                      id: 'a:panel-themes',
+                      label: 'Trinity Theme Studio: a look for each panel',
+                      icon: Palette,
+                      run: () => openAppearanceStudio({ section: 'zones' }),
                     },
                     {
                       id: 'a:theme',
@@ -4030,7 +4099,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       : []),
                   ]}
                 />
-              </div>
+              </ZoneShell>
             </AiTaskContext.Provider>
           </AiContext.Provider>
         </ProfileViewerProvider>
@@ -4049,7 +4118,15 @@ const MOBILE_BUSINESS: ModuleId[] = ['business-inbox', 'crm', 'broadcasts', 'not
  * Phone layout: four main tabs of the open side and a More sheet: the Work | Social switch
  * first (where the Work ⇄ Network switch was), your account, then the side's other entries.
  */
-function MobileNav({
+function MobileNav(props: React.ComponentProps<typeof MobileNavBody>) {
+  return (
+    <ZoneScope zone="nav">
+      <MobileNavBody {...props} />
+    </ZoneScope>
+  );
+}
+
+function MobileNavBody({
   onArrange,
   network,
   side,
@@ -4089,6 +4166,7 @@ function MobileNav({
   compliance?: boolean;
 }) {
   const t = useT();
+  const zone = useZoneProps('nav');
   const [more, setMore] = React.useState(false);
   const all = [
     ...modules,
@@ -4128,6 +4206,7 @@ function MobileNav({
           <div className="absolute inset-0 bg-black/40" aria-hidden />
           <nav
             aria-label={t('More modules')}
+            {...zone}
             id="mobile-more"
             className="absolute inset-x-2 bottom-[72px] grid max-h-[70dvh] grid-cols-3 gap-1 overflow-y-auto rounded-xl border border-border bg-surface-raised p-2 shadow-lg"
             onClick={(e) => e.stopPropagation()}
@@ -4163,6 +4242,7 @@ function MobileNav({
                 ['scan-profile', t('Scan Profile'), QrCode],
                 ['saved', t('Saved'), Bookmark],
                 ['settings', t('Settings'), Settings],
+                ['voice', t('Your Voice'), MessageSquareHeart],
                 ['help', t('Help'), LifeBuoy],
               ] as const
             ).map(([id, label, Icon]) => (
@@ -4217,6 +4297,7 @@ function MobileNav({
       )}
       <nav
         aria-label={t('Modules')}
+        {...zone}
         // Over the More sheet's dimmed backdrop the glass bar turns grey; go solid so the tabs stay readable.
         className={cn(
           'fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-border backdrop-blur-xl md:hidden',
@@ -4263,7 +4344,7 @@ function MobileNav({
                 </span>
               ) : null}
               {id === 'notifications' && notificationCount > 0 ? (
-                <span className="absolute left-[calc(50%+4px)] top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">
+                <span className="absolute left-[calc(50%+4px)] top-1.5 min-w-4 rounded-full bg-badge px-1 text-center text-[10px] font-semibold leading-4 text-badge-fg">
                   {notificationCount > 99 ? '99+' : notificationCount}
                   <span className="sr-only"> {t('new')}</span>
                 </span>

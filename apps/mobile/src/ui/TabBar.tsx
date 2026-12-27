@@ -1,4 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
+// The original symbols: a tab or tile is an icon of its own (docs/iconverse.md).
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { BRAND_GRADIENTS } from '@sampledge/design-tokens';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -20,8 +21,12 @@ import { openCreateSheet } from '../lib/createActions';
 import { alpha, fonts } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PressableScale } from './PressableScale';
+import { iconEntry, type IconEntry } from '@sampledge/contracts';
+import { IconsLiveContext, useDrawnIcon } from '../state/icons';
 import { GradientIcon } from './GradientIcon';
 import { useSectionLook } from './section';
+import { placeOfRoute } from '../lib/zones';
+import { ZoneFill, ZoneScope } from './zone';
 import { PersonAvatar } from '../components/Avatar';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import { useProfile } from '../state/hooks';
@@ -52,6 +57,17 @@ export const TAB_ORDER = [
   'business',
 ] as const;
 export type TabName = (typeof TAB_ORDER)[number];
+
+/** The icon each tab stands for in Iconverse Studio (docs/iconverse.md). */
+const TAB_ICON: Partial<Record<TabName, string>> = {
+  index: 'nav.home',
+  messages: 'nav.messages',
+  calls: 'nav.calls',
+  people: 'nav.people',
+  activity: 'nav.notifications',
+  inbox: 'nav.business-inbox',
+  business: 'nav.crm',
+};
 
 const ICONS: Record<Exclude<TabName, 'create'>, [IconName, IconName]> = {
   index: ['home', 'home-outline'],
@@ -88,11 +104,13 @@ function TabGlyph({
   label,
   focused,
   icon,
+  notify,
 }: {
   tab: string;
   label: string;
   focused: boolean;
   icon: IconName;
+  notify: boolean;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -108,6 +126,8 @@ function TabGlyph({
           color={c.textSubtle}
           tile={focused}
           section={look.key}
+          entry={iconEntry(TAB_ICON[tab as TabName] ?? '') ?? null}
+          notify={notify}
         />
       )}
       <Text
@@ -131,8 +151,18 @@ function TabGlyph({
  * chosen, badges pop when they change, and the raised royal-blue Create button opens the
  * Create sheet instead of a page. Frosted on iOS, solid elsewhere.
  */
-export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
-  const { theme, reducedMotion } = useTheme();
+export function TabBar(props: BottomTabBarProps) {
+  // The bar is the left panel of the open section (docs/trinity-themes.md).
+  const name = props.state.routes[props.state.index]?.name ?? 'index';
+  return (
+    <ZoneScope zone="nav" module={placeOfRoute(name, true)?.module ?? 'home'}>
+      <TabBarBody {...props} />
+    </ZoneScope>
+  );
+}
+
+function TabBarBody({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
+  const { theme, reducedMotion, zone } = useTheme();
   const c = theme.colors;
   const insets = useSafeAreaInsets();
   const [width, setWidth] = useState(0);
@@ -156,87 +186,96 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
   const activeLook = useSectionLook(TAB_SECTION[focusedName as TabName] ?? 'home');
 
   return (
-    <View
-      style={[
-        styles.bar,
-        {
-          paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 8 : 6),
-          borderTopColor: c.border,
-          backgroundColor: Platform.OS === 'ios' ? 'transparent' : c.surface,
-        },
-      ]}
-    >
-      {Platform.OS === 'ios' ? (
-        <BlurView
-          intensity={70}
-          tint={theme.dark ? 'dark' : 'light'}
-          style={StyleSheet.absoluteFill}
-        >
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(c.surface, 0.72) }]} />
-        </BlurView>
-      ) : null}
+    <IconsLiveContext value={true}>
       <View
-        style={styles.row}
-        onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+        style={[
+          styles.bar,
+          {
+            paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 8 : 6),
+            borderTopColor: c.border,
+            backgroundColor: zone
+              ? c.background
+              : Platform.OS === 'ios'
+                ? 'transparent'
+                : c.surface,
+          },
+        ]}
       >
-        {slot && !onCreate ? (
-          <Animated.View pointerEvents="none" style={[styles.pillTrack, { width: slot }, pill]}>
-            <View style={[styles.pill, { backgroundColor: activeLook.soft }]} />
-          </Animated.View>
+        {zone ? (
+          <ZoneFill look={zone.look} />
+        ) : Platform.OS === 'ios' ? (
+          <BlurView
+            intensity={70}
+            tint={theme.dark ? 'dark' : 'light'}
+            style={StyleSheet.absoluteFill}
+          >
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(c.surface, 0.72) }]} />
+          </BlurView>
         ) : null}
-        {routes.map((route) => {
-          const { options } = descriptors[route.key]!;
-          const focused = route.name === focusedName;
-          const label = typeof options.title === 'string' ? options.title : route.name;
-          const badge = options.tabBarBadge;
-          if (route.name === 'create')
+        <View
+          style={styles.row}
+          onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+        >
+          {slot && !onCreate ? (
+            <Animated.View pointerEvents="none" style={[styles.pillTrack, { width: slot }, pill]}>
+              <View style={[styles.pill, { backgroundColor: activeLook.soft }]} />
+            </Animated.View>
+          ) : null}
+          {routes.map((route) => {
+            const { options } = descriptors[route.key]!;
+            const focused = route.name === focusedName;
+            const label = typeof options.title === 'string' ? options.title : route.name;
+            const badge = options.tabBarBadge;
+            if (route.name === 'create')
+              return (
+                <View key={route.key} style={styles.item}>
+                  <CreateButton
+                    onPress={() => openCreateSheet()}
+                    onLongPress={() => navigateToTab(route.key)}
+                  />
+                </View>
+              );
+            const onPress = () => {
+              const e = emitter.emit({
+                type: 'tabPress',
+                target: route.key,
+                canPreventDefault: true,
+              });
+              if (!focused && !e.defaultPrevented) navigateToTab(route.key);
+            };
+            const [on, off] = ICONS[route.name as keyof typeof ICONS] ?? [
+              'ellipse',
+              'ellipse-outline',
+            ];
             return (
-              <View key={route.key} style={styles.item}>
-                <CreateButton
-                  onPress={() => openCreateSheet()}
-                  onLongPress={() => navigateToTab(route.key)}
+              <PressableScale
+                key={route.key}
+                onPress={onPress}
+                onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
+                haptic
+                scaleTo={0.9}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: focused }}
+                aria-selected={focused}
+                accessibilityLabel={`${label}${badge ? `, ${badge} new` : ''}`}
+                style={styles.item}
+              >
+                <TabGlyph
+                  tab={route.name}
+                  label={label}
+                  focused={focused}
+                  icon={focused ? on : off}
+                  notify={badge !== undefined && badge !== null && badge !== ''}
                 />
-              </View>
+                {badge !== undefined && badge !== null && badge !== '' ? (
+                  <Badge value={badge} />
+                ) : null}
+              </PressableScale>
             );
-          const onPress = () => {
-            const e = emitter.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
-            });
-            if (!focused && !e.defaultPrevented) navigateToTab(route.key);
-          };
-          const [on, off] = ICONS[route.name as keyof typeof ICONS] ?? [
-            'ellipse',
-            'ellipse-outline',
-          ];
-          return (
-            <PressableScale
-              key={route.key}
-              onPress={onPress}
-              onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
-              haptic
-              scaleTo={0.9}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: focused }}
-              aria-selected={focused}
-              accessibilityLabel={`${label}${badge ? `, ${badge} new` : ''}`}
-              style={styles.item}
-            >
-              <TabGlyph
-                tab={route.name}
-                label={label}
-                focused={focused}
-                icon={focused ? on : off}
-              />
-              {badge !== undefined && badge !== null && badge !== '' ? (
-                <Badge value={badge} />
-              ) : null}
-            </PressableScale>
-          );
-        })}
+          })}
+        </View>
       </View>
-    </View>
+    </IconsLiveContext>
   );
 }
 
@@ -246,6 +285,8 @@ function TabIcon({
   color,
   tile,
   section,
+  entry,
+  notify,
 }: {
   name: IconName;
   focused: boolean;
@@ -253,8 +294,11 @@ function TabIcon({
   /** Draw as the section's 3D tile (the chosen tab). */
   tile?: boolean;
   section?: string;
+  entry: IconEntry | null;
+  notify: boolean;
 }) {
   const { reducedMotion } = useTheme();
+  const drawn = useDrawnIcon(entry);
   const s = useSharedValue(1);
   useEffect(() => {
     if (focused && !reducedMotion)
@@ -266,8 +310,15 @@ function TabIcon({
   const st = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (
     <Animated.View style={st}>
-      {tile && section ? (
-        <GradientIcon sectionKey={section} icon={name} size={30} />
+      {drawn || (tile && section) ? (
+        <GradientIcon
+          sectionKey={section}
+          icon={name}
+          size={focused ? 30 : 26}
+          entry={entry}
+          selected={focused}
+          notify={notify}
+        />
       ) : (
         <Ionicons name={name} size={24} color={color} />
       )}

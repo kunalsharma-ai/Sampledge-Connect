@@ -192,6 +192,10 @@ function ensureContrast(fg: string, bg: string, min: number, toward: string): st
   return c;
 }
 
+/** A fixed colour (a category's, a status) moved until its icons show on `bg`. */
+export const iconInk = (color: string, bg: string, text: string): string =>
+  ensureContrast(color, bg, 3, text);
+
 export function buildTheme(id: ThemeId, spec: BaseSpec): Theme {
   const { background: bg, surface, text, accent, accentSecondary, dark } = spec;
   const ownBubble = accent;

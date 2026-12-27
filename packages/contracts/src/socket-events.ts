@@ -198,6 +198,8 @@ export interface ServerToClientEvents {
    * Lists refetch on reconnect.
    */
   'support:changed': (e: SupportChangedEvent) => void;
+  /** Your Voice: public ideas or the settings changed; refetch what is open. */
+  'voice:changed': (e: import('./voice.js').VoiceChangedEvent) => void;
   /** Console Admins (Console Admin area): refetch that area. `me`: your own role changed. */
   'platform:changed': (e: PlatformChangedEvent) => void;
   /** Maintenance or announcements changed (docs/maintenance.md); refetched on reconnect too. */
@@ -245,8 +247,12 @@ export interface ServerToClientEvents {
     /** Set when per-chat themes, My themes or favourites changed too: refetch the state. */
     refetch?: boolean;
   }) => void;
+  /** Your saved zone themes, favourites or recent ones changed: refetch GET /v1/me/zone-themes. */
+  'zone-themes:changed': (e: Record<string, never>) => void;
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
+  /** Your saved icon collections or uploaded icons changed: refetch GET /v1/me/icons. */
+  'icons:changed': (e: Record<string, never>) => void;
   /** Your keyboard shortcuts changed on one of your devices (docs/shortcuts.md). */
   'shortcuts:changed': (e: { prefs: import('./shortcuts.js').ShortcutPrefs }) => void;
   /** Your translation preferences changed on one of your devices (docs/translation.md). */
@@ -334,6 +340,10 @@ export const TENANT_AREAS = [
   'recordings',
   'minutes',
   'chat_themes',
+  /** Organization zone themes or their rules (docs/trinity-themes.md). */
+  'zone_themes',
+  /** Icon rules, the workspace's icons or a shared collection (docs/iconverse.md). */
+  'icons',
   'calls',
   /** Client Inbox channels (connectors), reply templates and inbox settings (SLA, teams). */
   'inbox',

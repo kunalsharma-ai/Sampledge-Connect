@@ -21,10 +21,11 @@ import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Glass } from '../Glass';
-import { RingM, useViz } from '../InsightCharts';
+import { RingM } from '../InsightCharts';
 import { netErrorText } from '../NetworkBits';
 import { Text } from '../Text';
-import { Card, EmptyNote, Field, Pill, Sheet, isDay, longDate, useHubNet } from './parts';
+import { Rise } from './look';
+import { Card, EmptyNote, Field, Pill, Sheet, TopLine, isDay, longDate, useHubNet } from './parts';
 
 /** Goals & performance on the phone: targets that real activity moves. */
 
@@ -147,68 +148,70 @@ function GoalCard({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
-  const viz = useViz();
   const unit = hubMetric(g.metric).unit;
   const gap = g.expected === null || g.current === null ? null : g.current - g.expected;
   return (
-    <Glass style={{ padding: space.lg, gap: space.md }}>
-      <View
-        testID="goal-card"
-        style={{ flexDirection: 'row', gap: space.lg, alignItems: 'center' }}
-      >
-        <RingM
-          percent={g.percent}
-          size={80}
-          stroke={8}
-          color={g.status === 'achieved' ? c.success : viz[0]}
-          label={`${g.percent}% done`}
+    <Rise>
+      <Glass style={{ padding: space.lg, gap: space.md, overflow: 'hidden' }}>
+        <TopLine />
+        <View
+          testID="goal-card"
+          style={{ flexDirection: 'row', gap: space.lg, alignItems: 'center' }}
         >
-          <Text variant="heading">{g.percent}%</Text>
-        </RingM>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="heading">{goalTitle(g)}</Text>
-          <Text variant="label">
-            {g.current === null
-              ? 'Join SampConnect Network to count this'
-              : `${hubValueText(g.current, unit)} of ${hubValueText(g.target, unit)}`}
-          </Text>
-          {gap !== null ? (
-            <Text variant="meta" style={{ color: gap >= 0 ? c.success : c.warning }}>
-              {gap === 0
-                ? 'On pace'
-                : `${hubValueText(Math.abs(gap), unit)} ${gap > 0 ? 'ahead of' : 'behind'} an even pace`}
+          <RingM
+            percent={g.percent}
+            size={88}
+            stroke={10}
+            color={g.status === 'achieved' ? c.success : undefined}
+            label={`${g.percent}% done`}
+          >
+            <Text variant="heading">{g.percent}%</Text>
+          </RingM>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="heading">{goalTitle(g)}</Text>
+            <Text variant="label">
+              {g.current === null
+                ? 'Join SampConnect Network to count this'
+                : `${hubValueText(g.current, unit)} of ${hubValueText(g.target, unit)}`}
             </Text>
-          ) : null}
-          <Text variant="meta" tone="subtle">
-            {LABEL[g.status]} ·{' '}
-            {g.status === 'achieved' && g.achievedAt
-              ? `reached ${longDate(g.achievedAt)}`
-              : g.status === 'missed'
-                ? `on ${longDate(g.endDay)}`
-                : `by ${longDate(g.endDay)}, ${g.daysLeft} ${g.daysLeft === 1 ? 'day' : 'days'} left`}
-          </Text>
+            {gap !== null ? (
+              <Text variant="meta" style={{ color: gap >= 0 ? c.success : c.warning }}>
+                {gap === 0
+                  ? 'On pace'
+                  : `${hubValueText(Math.abs(gap), unit)} ${gap > 0 ? 'ahead of' : 'behind'} an even pace`}
+              </Text>
+            ) : null}
+            <Text variant="meta" tone="subtle">
+              {LABEL[g.status]} ·{' '}
+              {g.status === 'achieved' && g.achievedAt
+                ? `reached ${longDate(g.achievedAt)}`
+                : g.status === 'missed'
+                  ? `on ${longDate(g.endDay)}`
+                  : `by ${longDate(g.endDay)}, ${g.daysLeft} ${g.daysLeft === 1 ? 'day' : 'days'} left`}
+            </Text>
+          </View>
         </View>
-      </View>
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <Button title="Edit" kind="quiet" disabled={busy} onPress={onEdit} style={{ flex: 1 }} />
-        {g.status === 'active' || g.status === 'paused' || g.status === 'upcoming' ? (
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <Button title="Edit" kind="quiet" disabled={busy} onPress={onEdit} style={{ flex: 1 }} />
+          {g.status === 'active' || g.status === 'paused' || g.status === 'upcoming' ? (
+            <Button
+              title={g.pausedAt ? 'Resume' : 'Pause'}
+              kind="quiet"
+              disabled={busy}
+              onPress={onToggle}
+              style={{ flex: 1 }}
+            />
+          ) : null}
           <Button
-            title={g.pausedAt ? 'Resume' : 'Pause'}
-            kind="quiet"
+            title="Delete"
+            kind="danger"
             disabled={busy}
-            onPress={onToggle}
+            onPress={onRemove}
             style={{ flex: 1 }}
           />
-        ) : null}
-        <Button
-          title="Delete"
-          kind="danger"
-          disabled={busy}
-          onPress={onRemove}
-          style={{ flex: 1 }}
-        />
-      </View>
-    </Glass>
+        </View>
+      </Glass>
+    </Rise>
   );
 }
 

@@ -766,6 +766,7 @@ export const FEATURE_HELP = [
     },
     how: [
       'Pick a section, then a period such as 30 days, or your own range.',
+      'Read the banner for what stands out, then “What changed” for every figure next to the period before.',
       'Select any figure to see its chart, its best day and how it is counted.',
       'Open Goals to set a target. Your real activity moves it forward.',
       'Open Reports to choose what goes in, then download PDF, Excel or CSV, or save the setup.',
@@ -916,7 +917,7 @@ export const FEATURE_HELP = [
     category: 'personal',
     audience: 'everyone',
     summary: 'Choose the app look, light, dark or automatic, and your app icon.',
-    what: 'A theme gallery, 22 colour schemes, your own colours, light/dark by the clock, text size, density, bubble style, corners, motion, and SampConnect icon variations.',
+    what: 'Trinity Theme Studio (a look of its own for the menu, your lists and the open page), a theme gallery, 22 colour schemes, your own colours, light/dark by the clock, text size, density, bubble style, corners, motion, and SampConnect icon variations.',
     why: 'Work comfortably in any light and make the app yours, on every device.',
     where: {
       web: 'Settings > Appearance & Personalisation.',
@@ -925,12 +926,38 @@ export const FEATURE_HELP = [
     how: [
       'Open Appearance & Personalisation.',
       'Preview a theme from the gallery, then apply it.',
+      'For a look per panel, open Themes & combinations (Trinity Theme Studio on the phone), pick or design one, choose where to use it, then Apply theme.',
       'Adjust text size, bubbles and motion. Everything applies at once.',
     ],
     tips: [
+      'Save a combination to find it again in My Themes on all your devices.',
       'On iPhone and Android, App icon changes the home-screen icon. In a browser only the tab icon can change.',
     ],
     related: ['chat-themes'],
+  },
+  {
+    id: 'your-voice',
+    title: 'Your Voice',
+    category: 'basics',
+    audience: 'everyone',
+    summary: 'Send feedback, ask a question, report a problem or share an idea, and follow it.',
+    what: 'One place for everything you want to tell us or your workspace’s admins. Every submission gets a reference, a status and its own conversation.',
+    why: 'Nothing gets lost, and you always see what happened with it.',
+    where: {
+      web: 'Your Voice in the left navigation, or the feedback button at the top of any screen.',
+      mobile: 'Me > Your Voice, or the feedback button at the top of the screen.',
+    },
+    how: [
+      'Choose what it is: feedback, a question, an idea, a problem or a thank you.',
+      'Write a title and a few words. Files, screenshots and the rest are optional.',
+      'Send it. You get a reference and hear from us in the bell.',
+      'Open My Voice to read answers, reply, add files or rate how it went.',
+    ],
+    tips: [
+      'IdeaSphere shows ideas people chose to share. Your support shows what matters, but it doesn’t guarantee that an idea is built.',
+      'Submissions are private. A public copy needs your permission and the team’s check.',
+    ],
+    related: ['search', 'devices'],
   },
   {
     id: 'devices',

@@ -1,11 +1,19 @@
 'use client';
 import * as React from 'react';
 import { Reorder, useDragControls } from 'motion/react';
-import { ArrowDown, ArrowUp, ArrowUpToLine, GripVertical, RotateCcw } from 'lucide-react';
-import { moveItem, nextMenuOrder, type MenuOrder } from '@sampledge/contracts';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpToLine,
+  GripVertical,
+  Paintbrush,
+  RotateCcw,
+} from 'lucide-react';
+import { navIconId, moveItem, nextMenuOrder, type MenuOrder } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, Tooltip, cn } from '@sampledge/ui';
 import { useT } from '@sampledge/i18n/react';
 import { useAppearance } from '@/lib/appearance';
+import { customizeIcon } from '../iconverse/customize-icon';
 import { SectionIcon } from '../section/section-identity';
 import { menuForSide, menuOrderId, type MenuSide, type ModuleDef } from './modules';
 
@@ -214,6 +222,17 @@ function Row({
       </span>
       <SectionIcon section={m.id} icon={m.icon} size={28} />
       <span className="min-w-0 flex-1 truncate text-label text-text">{name}</span>
+      <Tooltip content={t('Customize icon')}>
+        <button
+          type="button"
+          onClick={() => customizeIcon(navIconId(m.id))}
+          aria-label={`${t('Customize icon')}: ${name}`}
+          data-testid={`customize-${id}`}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-subtle hover:bg-surface-raised hover:text-text"
+        >
+          <Paintbrush className="size-4" aria-hidden />
+        </button>
+      </Tooltip>
       {button(t('Move to top') as string, ArrowUpToLine, 0, first, `top-${id}`)}
       {button(t('Move up') as string, ArrowUp, at - 1, first, `up-${id}`)}
       {button(t('Move down') as string, ArrowDown, at + 1, last, `down-${id}`)}

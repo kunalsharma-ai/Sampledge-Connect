@@ -88,6 +88,11 @@ export const ROUTE_RULES: RouteRule[] = [
   P('PATCH', '/v1/calendy/world/events/:id', 'calendar.publish'),
   P('POST', '/v1/calendy/world/events/:id/comments', 'calendar.world'),
   P('PUT', '/v1/calendy/world/events/:id/me', 'calendar.world'),
+  // Your Voice (docs/your-voice.md). Reading your own submissions and answers is never refused.
+  P('POST', '/v1/voice/submissions', 'voice.hub'),
+  Q('GET', '/v1/voice/ideas', 'voice.ideas'),
+  P('PUT', '/v1/voice/ideas/:id/me', 'voice.ideas'),
+  P('POST', '/v1/voice/ideas/:id/comments', 'voice.ideas'),
   P('POST', '/v1/games/solo', (req) =>
     brainGame(String(req.body?.game ?? '')) ? 'brain.arena' : 'games.hub',
   ),
@@ -214,6 +219,7 @@ export const ROUTE_RULES: RouteRule[] = [
   P('POST', '/v1/calls/:callId/minutes', 'ai.meeting_notes'),
   // Personalisation
   P('PUT', '/v1/me/appearance', appearanceFeature, appearanceChoice),
+  P('PUT', '/v1/me/zone-themes/:id', 'personalisation.theme_studio'),
   P('PUT', '/v1/me/chat-theme', 'personalisation.chat_themes'),
   P('PUT', '/v1/me/chat-theme/chats/:conversationId', 'personalisation.chat_themes'),
   P('PUT', '/v1/me/chat-themes/:id', 'personalisation.custom_chat_themes'),

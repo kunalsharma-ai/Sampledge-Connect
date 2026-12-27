@@ -1,3 +1,34 @@
+# Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
+
+Done: own colours per section, moving hero with a headline and live changes, count-up tiles, "What
+changed", goals strip, a card for every section, curved charts, new join card; web and phone, light and
+dark, reduced motion. Docs: insights.md → Design. Tests: contracts insights-hub, tokens section-identity.
+Decisions: no new figures or API; meetings left the Connect Calls section (work figure); the words are
+worked out in contracts for both apps.
+Pending: check on real phones.
+
+# Progress: Trinity Theme Studio (branch claude/project-thread-emn26f)
+
+Done: a look of its own for the menu, the lists and the open page, on web, installed desktop app and
+phone, in Work, Connect and Business; 30 themes, 36 three-panel combinations, a designer with live
+preview, places (whole app, side, layout, section), My Themes, organization themes and rules.
+Docs: trinity-themes.md.
+Tests: design-tokens zones, contracts trinity, api zone-themes, web/e2e/trinity-themes.spec.ts,
+mobile lib/zones and sync/actions.
+Decisions: part of the existing appearance (no migration, off until chosen); contrast is corrected
+automatically; the right panel also draws chats unless a chat has its own theme; on the phone each
+screen takes the look of the panel it is on a computer, and moving backgrounds stand still.
+Pending: check on real phones and the installed desktop app.
+
+# Progress: Your Voice feedback hub (branch claude/project-thread-8qd5hf)
+
+Done: Your Voice section, feedback shortcut on every screen, team desk for workspaces and for the
+console, IdeaSphere, ratings, numbers, settings; web and phone. Migration 158. Docs: your-voice.md.
+Tests: api/test/voice.test.ts, contracts voice.test.ts, mobile voiceSection.test.ts.
+Decisions: submissions and Help questions are one record; ideas are public only with the author's yes
+and the team's approval; on the phone's tab screens the shortcut is in the Create (+) sheet.
+Pending: check on real phones; numbers and settings are web only.
+
 # Progress: Switch layout and switch sounds (branch claude/project-thread-kljzon)
 
 Done: Work, Connect and Business share the switch equally on web and phone, so the highlight never
@@ -292,3 +323,10 @@ app/streaks/{person,share}.tsx; Console engagement-social.tsx. Tests: contracts,
 Decisions: default visibility Public for whoever never chose (Console can change it); privacy is
 checked on read; Wellness category off until a verified wellness activity exists.
 Pending: check on real devices; company settings on the phone (owners use web).
+
+# Progress: Iconverse Studio (branch claude/project-thread-rdtp81)
+
+Done: icon registry (contracts iconverse*.ts), library + drawing styles (design-tokens icon-*.ts), API
+src/icons + migration 156, web components/iconverse, phone settings/icons + IconView + Symbols shim, docs/iconverse.md.
+Decisions: choice lives in appearance.icons (one sync); packs reach section icons only; uploads keep shapes, never the file.
+Pending: check on real devices; uploading from the phone (uploaded icons already work there).

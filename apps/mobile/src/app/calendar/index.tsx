@@ -9,6 +9,7 @@ import {
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { ConnectivityBanner } from '../../components/Connectivity';
 import { SampforceSyncStrip } from '../../components/SampforceSyncStrip';
 import { Screen } from '../../components/Screen';
@@ -153,7 +154,7 @@ function Calendar() {
       <Stack.Screen
         options={{
           title: 'Calendar & Meetings',
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <View style={{ flexDirection: 'row' }}>
               {(
                 [
@@ -175,7 +176,7 @@ function Calendar() {
                 </Pressable>
               ))}
             </View>
-          ),
+          )),
         }}
       />
       <ScrollView

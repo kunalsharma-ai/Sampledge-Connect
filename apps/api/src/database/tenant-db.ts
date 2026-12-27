@@ -16,6 +16,11 @@ import type {
   AddOnDoc,
   CalendarPolicyDoc,
   WorldEventCommentDoc,
+  VoiceCommentDoc,
+  VoiceIdeaDoc,
+  VoiceIdeaPersonDoc,
+  VoiceReportDoc,
+  VoiceSettingsDoc,
   WorldEventDoc,
   WorldEventPersonDoc,
   WorldEventReportDoc,
@@ -217,6 +222,19 @@ export class TenantDb {
       comments: this.db.collection<WorldEventCommentDoc>('world_event_comments'),
       reports: this.db.collection<WorldEventReportDoc>('world_event_reports'),
       follows: this.db.collection<WorldFollowDoc>('world_follows'),
+    };
+  }
+  /**
+   * Your Voice (docs/your-voice.md). Public ideas cross organizations by design; only voice/
+   * reads them, always filtered to what the reader may see.
+   */
+  get voice() {
+    return {
+      ideas: this.db.collection<VoiceIdeaDoc>('voice_ideas'),
+      people: this.db.collection<VoiceIdeaPersonDoc>('voice_idea_people'),
+      comments: this.db.collection<VoiceCommentDoc>('voice_comments'),
+      reports: this.db.collection<VoiceReportDoc>('voice_reports'),
+      settings: this.db.collection<VoiceSettingsDoc>('voice_settings'),
     };
   }
   /** Calendar publishing rules: the console's and each organization's. */
@@ -575,6 +593,8 @@ export class TenantDb {
       gif_library: c('gif_library'),
       gif_reports: c('gif_reports'),
       gif_blocks: c('gif_blocks'),
+      icon_collections: c('icon_collections'),
+      icon_uploads: c('icon_uploads'),
       studio_designs: c('studio_designs'),
       studio_prefs: c('studio_prefs'),
       kh_items: c('kh_items'),

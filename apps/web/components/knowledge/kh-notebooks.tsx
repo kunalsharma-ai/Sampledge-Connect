@@ -23,7 +23,7 @@ import {
   type KhPolicy,
   type KhTree,
 } from '@sampledge/contracts';
-import { Button, cn, useToast } from '@sampledge/ui';
+import { Button, cn, useToast, ZonePanel } from '@sampledge/ui';
 import { useEngine } from '@/lib/engine';
 import { useFeatureShown } from '@/lib/features';
 import { relativeTime, useKhApi, useKhCache } from '@/lib/knowledge';
@@ -320,7 +320,9 @@ export function NotebooksView({
   return (
     <div className="flex min-h-0 min-w-0 flex-1" data-testid="kh-notebook-open">
       {/* Sections */}
-      <aside
+      <ZonePanel
+        as="aside"
+        zone="list"
         className={cn(
           'min-h-0 w-full shrink-0 flex-col border-r border-border bg-surface/60 md:w-56 lg:w-60',
           pane === 'sections' ? 'flex' : 'hidden',
@@ -475,10 +477,12 @@ export function NotebooksView({
             </button>
           ) : null}
         </div>
-      </aside>
+      </ZonePanel>
 
       {/* Pages */}
-      <aside
+      <ZonePanel
+        as="aside"
+        zone="list"
         className={cn(
           'min-h-0 w-full shrink-0 flex-col border-r border-border bg-surface/30 md:w-60 lg:w-64',
           pane === 'pages' ? 'flex' : 'hidden',
@@ -560,7 +564,7 @@ export function NotebooksView({
         ) : (
           <EmptyState title="No section" text="Add a section on the left." />
         )}
-      </aside>
+      </ZonePanel>
 
       {/* The page */}
       <section

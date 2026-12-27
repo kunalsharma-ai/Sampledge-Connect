@@ -2,7 +2,7 @@
 import { prefersReducedMotion } from '@/lib/motion-pref';
 import * as React from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { useTheme, cn } from '@sampledge/ui';
+import { useTheme, cn, ZoneMotion, ZoneScope, useActiveZone, useZoneProps } from '@sampledge/ui';
 import {
   SECTION_IDENTITIES,
   sectionCssVars,
@@ -10,6 +10,8 @@ import {
   type SectionKey,
   type SectionSpace,
 } from '@sampledge/design-tokens';
+import { entryForTile } from '@/lib/iconverse';
+import { CustomIcon } from '../iconverse/icon-view';
 import { SectionAmbient } from './section-ambient';
 
 /**
@@ -53,22 +55,28 @@ export function useSectionStyle(
   const { theme } = useTheme();
   const ctxSpace = useSectionSpace();
   const on = useSectionColorsOn();
+  const zone = useActiveZone()?.look ?? null;
   const space = opts.space ?? ctxSpace;
   const key = sectionKeyFor(id);
-  return React.useMemo(
-    () =>
-      sectionCssVars(
-        key,
-        space,
-        {
-          dark: theme.mode === 'dark',
-          surface: theme.colors.surface,
-          surfaceRaised: theme.colors.surfaceRaised,
-        },
-        { overrideAccent: on && opts.accent !== false },
-      ) as React.CSSProperties,
-    [key, space, theme, on, opts.accent],
-  );
+  return React.useMemo(() => {
+    const vars = sectionCssVars(
+      key,
+      space,
+      {
+        dark: theme.mode === 'dark',
+        surface: theme.colors.surface,
+        // Panels with a theme (docs/trinity-themes.md) can have a background harder to read on.
+        surfaceRaised: zone?.hardest ?? theme.colors.surfaceRaised,
+      },
+      // A themed panel keeps its own accent.
+      { overrideAccent: on && opts.accent !== false && !zone },
+    ) as React.CSSProperties;
+    // An icon colour picked for the panel goes for the 3D tiles too.
+    if (zone && '--sec-from' in zone.vars)
+      for (const k of ['--sec-from', '--sec-via', '--sec-to'])
+        (vars as Record<string, string>)[k] = zone.vars[k]!;
+    return vars;
+  }, [key, space, theme, on, opts.accent, zone]);
 }
 
 /** Same as useSectionStyle but for many ids at once (the side bar). */
@@ -100,7 +108,15 @@ export function useSectionStyles(ids: string[], space?: SectionSpace) {
  * (glass) header area, and plays a short enter animation when the section changes, without
  * remounting the screen or moving the layout (opacity and transform only).
  */
-export function SectionFrame({
+export function SectionFrame(props: React.ComponentProps<typeof SectionFrameBody>) {
+  return (
+    <ZoneScope zone="main">
+      <SectionFrameBody {...props} />
+    </ZoneScope>
+  );
+}
+
+function SectionFrameBody({
   section,
   className,
   children,
@@ -112,15 +128,18 @@ export function SectionFrame({
   ambient?: boolean;
 }) {
   const style = useSectionStyle(section);
+  const zone = useZoneProps('main');
   const key = sectionKeyFor(section);
   const def = SECTION_IDENTITIES[key];
   return (
     <div
       data-section={key}
       data-section-motion={def.motion}
-      style={style}
+      {...zone}
+      style={{ ...style, ...zone.style }}
       className={cn('relative isolate', className)}
     >
+      <ZoneMotion zone="main" />
       {ambient ? <SectionAmbient section={key} /> : null}
       {children}
     </div>
@@ -154,6 +173,7 @@ export { prefersReducedMotion };
  * A glossy 3D icon tile in a section's colours: three-stop gradient body, top gloss, bevel
  * and inner shade, a coloured drop shadow and a white glyph. Pure CSS, so it is crisp at any
  * size and screen density and follows light/dark. Leans toward the pointer on hover.
+ * An icon somebody customized in Iconverse Studio is drawn instead (docs/iconverse.md).
  */
 export function SectionIcon({
   section,
@@ -164,6 +184,7 @@ export function SectionIcon({
   muted = false,
   interactive = false,
   alert = false,
+  notify = false,
 }: {
   section: string;
   icon: LucideIcon;
@@ -176,18 +197,30 @@ export function SectionIcon({
   interactive?: boolean;
   /** Draws the tile in the alert colours (missed calls). */
   alert?: boolean;
+  /** Something new is waiting: a customized icon shows its notification colours. */
+  notify?: boolean;
 }) {
+  const ctxSpace = useSectionSpace();
   const style = useSectionStyle(section, { accent: false, space });
   return (
-    <span
-      aria-hidden
-      data-muted={muted ? '' : undefined}
-      data-alert={alert ? '' : undefined}
-      className={cn('sc-icon3d', interactive && 'sc-icon3d-interactive', className)}
-      style={{ ...style, width: size, height: size, ['--icon3d-size' as string]: `${size}px` }}
+    <CustomIcon
+      entry={entryForTile(section, Icon)}
+      section={section}
+      space={space ?? ctxSpace}
+      size={size}
+      notify={notify || alert}
+      className={className}
     >
-      <Icon className="sc-icon3d-glyph" strokeWidth={2.2} />
-    </span>
+      <span
+        aria-hidden
+        data-muted={muted ? '' : undefined}
+        data-alert={alert ? '' : undefined}
+        className={cn('sc-icon3d', interactive && 'sc-icon3d-interactive', className)}
+        style={{ ...style, width: size, height: size, ['--icon3d-size' as string]: `${size}px` }}
+      >
+        <Icon className="sc-icon3d-glyph" strokeWidth={2.2} />
+      </span>
+    </CustomIcon>
   );
 }
 

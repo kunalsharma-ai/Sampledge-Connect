@@ -4,6 +4,7 @@ import {
   INSIGHT_DEFINITIONS,
   INSIGHT_PERIODS,
   INSIGHT_PERIOD_LABEL,
+  hubLiveChanges,
   hubMetric,
   hubSections,
   sideMetrics,
@@ -17,9 +18,10 @@ import {
   type InsightPeriod,
   type NetworkLinkStatus,
 } from '@sampledge/contracts';
+import { INSIGHT_LOOKS } from '@sampledge/design-tokens';
 import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -29,13 +31,24 @@ import {
   type ScrollViewInstance,
   View,
 } from 'react-native';
+import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { Button } from '../components/Button';
 import { netErrorText } from '../components/NetworkBits';
 import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
 import { GoalsSection } from '../components/insights/goals';
+import { Hero, type LiveNews } from '../components/insights/hero';
 import {
-  Card,
+  HUB_ICONS,
+  HubTile,
+  Look,
+  Orb,
+  Scrolled,
+  ScrolledContext,
+  Vivid,
+  useVivid,
+} from '../components/insights/look';
+import {
   Field,
   HubContext,
   MetricSheet,
@@ -45,7 +58,6 @@ import {
   longDate,
   ready,
   useHubNet,
-  type IconName,
   type Selection,
 } from '../components/insights/parts';
 import { ReportsSection } from '../components/insights/reports';
@@ -53,27 +65,9 @@ import { SectionBody } from '../components/insights/sections';
 import { devicePlatform, useApp, useWorkspace } from '../state/AppProvider';
 import { useInNetwork, useNet } from '../state/useNetwork';
 import { alpha, radius, space } from '../theme/themes';
-import { useTheme } from '../theme/ThemeProvider';
-import { withSection } from '../ui/section';
+import { ThemeOverride, useTheme } from '../theme/ThemeProvider';
+import { useSectionLook, withSection } from '../ui/section';
 
-const ICONS: Record<HubSectionId, IconName> = {
-  overview: 'grid-outline',
-  insights: 'bulb-outline',
-  social: 'newspaper-outline',
-  audience: 'people-outline',
-  content: 'bar-chart-outline',
-  engagement: 'heart-outline',
-  stories: 'aperture-outline',
-  networking: 'git-network-outline',
-  communication: 'chatbubbles-outline',
-  calls: 'call-outline',
-  groups: 'people-circle-outline',
-  productivity: 'checkbox-outline',
-  streaks: 'flame-outline',
-  rewards: 'trophy-outline',
-  goals: 'flag-outline',
-  reports: 'document-text-outline',
-};
 /** Personal and social figures only; work figures are in Work Analytics (docs/analytics.md). */
 const SIDE: HubSide = 'social';
 const SECTIONS = hubSections(SIDE);
@@ -108,10 +102,24 @@ function Insights() {
   const d = data?.section === section ? data : null;
   const info = SECTIONS.find((s) => s.id === section)!;
 
+  // What moved since the last count of what is on screen, while it is on screen.
+  const [live, setLive] = useState<LiveNews | null>(null);
+  const last = useRef<HubSectionData | null>(null);
+  useEffect(() => setLive(null), [section, sel]);
+  useEffect(() => {
+    if (!d) return;
+    const changes = hubLiveChanges(last.current, d);
+    if (changes.length) setLive({ since: last.current!.generatedAt, changes });
+    last.current = d;
+  }, [d]);
+  const [page] = useState(() => new Scrolled());
+  const [heroGone, setHeroGone] = useState(false);
+
   const go = (id: HubSectionId) => {
     if (isData(section)) setFrom(section);
     setSection(id);
     setSheet(null);
+    setHeroGone(false);
     scroll.current?.scrollTo({ y: 0, animated: false });
     chips.current?.scrollTo({ x: Math.max(0, (chipX.current[id] ?? 0) - 90), animated: true });
   };
@@ -131,205 +139,233 @@ function Insights() {
   );
 
   return (
-    <Screen edges={['bottom']}>
-      <Stack.Screen
-        options={{
-          title: 'Analytics & Insights',
-          headerRight: () => (
-            <Pressable
-              onPress={() => setSheet('help')}
-              accessibilityLabel="How we count"
-              hitSlop={8}
-            >
-              <Ionicons name="help-circle-outline" size={22} color={c.textMuted} />
-            </Pressable>
-          ),
-        }}
-      />
-      <View
-        style={{
-          borderBottomWidth: 1,
-          borderColor: c.border,
-          paddingVertical: space.sm,
-          gap: space.sm,
-        }}
-      >
-        <ScrollView
-          ref={chips}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: space.xs, paddingHorizontal: space.lg }}
-        >
-          <Pill label="All" icon="apps-outline" on={false} onPress={() => setSheet('sections')} />
-          {SECTIONS.map((s) => (
-            <View
-              key={s.id}
-              onLayout={(e) => (chipX.current[s.id as HubSectionId] = e.nativeEvent.layout.x)}
-            >
-              <Pill
-                label={s.short}
-                icon={ICONS[s.id as HubSectionId]}
-                solid
-                on={s.id === section}
-                onPress={() => go(s.id as HubSectionId)}
-              />
-            </View>
-          ))}
-        </ScrollView>
-        {isData(section) ? (
-          <View style={{ flexDirection: 'row', gap: space.xs, paddingHorizontal: space.lg }}>
-            <Pill
-              label={
-                sel.period === 'custom' && ready(sel)
-                  ? `${longDate(sel.from!)} to ${longDate(sel.to!)}`
-                  : INSIGHT_PERIOD_LABEL[sel.period]
-              }
-              icon="calendar-outline"
-              on
-              onPress={() => setSheet('period')}
-            />
-            <Pill
-              label="Compare"
-              icon="git-compare-outline"
-              on={compare}
-              onPress={() => setCompare(!compare)}
-            />
-            <Pill label="Export" icon="download-outline" on={false} onPress={() => go('reports')} />
-          </View>
-        ) : null}
-      </View>
-      <ScrollView
-        ref={scroll}
-        testID="insights-screen"
-        contentContainerStyle={{
-          padding: space.lg,
-          gap: space.lg,
-          paddingBottom: 100,
-          width: '100%',
-          maxWidth: 760,
-          alignSelf: 'center',
-        }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            tintColor={c.accent}
-            onRefresh={() => {
-              setRefreshing(true);
-              // Counts again instead of using the server's short cache.
-              void (
-                path
-                  ? engine.insightsHub('GET', `${path}&fresh=1`).catch(() => undefined)
-                  : Promise.resolve()
-              )
-                .then(reload)
-                .finally(() => setRefreshing(false));
+    <Look section={section}>
+      <ScrolledContext.Provider value={page}>
+        <Screen edges={['bottom']}>
+          <Stack.Screen
+            options={{
+              title: 'Analytics & Insights',
+              headerRight: withVoiceShortcut(() => (
+                <Pressable
+                  onPress={() => setSheet('help')}
+                  accessibilityLabel="How we count"
+                  hitSlop={8}
+                >
+                  <Ionicons name="help-circle-outline" size={22} color={c.textMuted} />
+                </Pressable>
+              )),
             }}
           />
-        }
-      >
-        <View>
-          <Text variant="title" accessibilityRole="header">
-            {info.label}
-          </Text>
-          <Text variant="meta" tone="muted">
-            {info.blurb}
-          </Text>
-        </View>
-        {section === 'goals' ? (
-          <GoalsSection side={SIDE} linked={access.data?.social !== 'not_linked'} />
-        ) : section === 'reports' ? (
-          <ReportsSection
-            side={SIDE}
-            access={access.data}
-            sel={sel}
-            first={from}
-            onPeriod={() => setSheet('period')}
-          />
-        ) : nav && d ? (
-          <HubContext.Provider value={nav}>
-            <SectionBody d={d} sel={sel} join={<JoinCard />} />
-            <View style={{ gap: 4 }}>
-              {d.notes.map((n) => (
-                <Text key={n} variant="meta" tone="subtle">
-                  {n}
-                </Text>
-              ))}
-              <Text variant="meta" tone="subtle">
-                Updated{' '}
-                {new Date(d.generatedAt).toLocaleTimeString([], {
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}
-                . Days and hours are in {d.tz}. Only you see these numbers.
-              </Text>
-            </View>
-            <MetricSheet open={metric} onClose={() => setMetric(null)} />
-          </HubContext.Provider>
-        ) : loading || data ? (
-          <ActivityIndicator style={{ marginTop: space.xxl }} color={c.accent} />
-        ) : (
-          <Text tone="muted">This section needs a connection the first time.</Text>
-        )}
-      </ScrollView>
-
-      {sheet === 'sections' ? (
-        <Sheet title="Sections" onClose={() => setSheet(null)}>
-          {HUB_GROUPS.filter((g) => SECTIONS.some((s) => s.group === g.id)).map((g) => (
-            <View key={g.id} style={{ gap: space.xs }}>
-              <Text variant="meta" tone="subtle">
-                {g.label}
-              </Text>
-              {SECTIONS.filter((s) => s.group === g.id).map((s) => (
-                <Pressable
+          <View
+            style={{
+              borderBottomWidth: 1,
+              borderColor: c.border,
+              paddingVertical: space.sm,
+              gap: space.sm,
+            }}
+          >
+            <ScrollView
+              ref={chips}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: space.xs, paddingHorizontal: space.lg }}
+            >
+              <Pill
+                label="All"
+                icon="apps-outline"
+                on={false}
+                onPress={() => setSheet('sections')}
+              />
+              {SECTIONS.map((s) => (
+                <View
                   key={s.id}
-                  onPress={() => go(s.id as HubSectionId)}
-                  accessibilityRole="button"
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: space.md,
-                    minHeight: 48,
-                    paddingHorizontal: space.sm,
-                    borderRadius: radius.md,
-                    backgroundColor: s.id === section ? alpha(c.accent, 0.14) : 'transparent',
-                  }}
+                  onLayout={(e) => (chipX.current[s.id as HubSectionId] = e.nativeEvent.layout.x)}
                 >
-                  <Ionicons name={ICONS[s.id as HubSectionId]} size={20} color={c.accent} />
-                  <View style={{ flex: 1 }}>
-                    <Text variant="label">{s.label}</Text>
-                    <Text variant="meta" tone="subtle" numberOfLines={1}>
-                      {s.blurb}
-                    </Text>
-                  </View>
-                </Pressable>
+                  <SectionChip
+                    id={s.id as HubSectionId}
+                    label={s.short}
+                    on={s.id === section}
+                    onPress={() => go(s.id as HubSectionId)}
+                  />
+                </View>
               ))}
-            </View>
-          ))}
-        </Sheet>
-      ) : null}
-      {sheet === 'period' ? (
-        <PeriodSheet sel={sel} onPick={setSel} onClose={() => setSheet(null)} />
-      ) : null}
-      {sheet === 'help' ? (
-        <Sheet title="How we count" onClose={() => setSheet(null)}>
-          <Text variant="meta" tone="muted">
-            Every figure comes from real activity. Nothing is estimated, and no message is ever read
-            to make one.
-          </Text>
-          {(isData(section) && sideMetrics(section, SIDE).length
-            ? sideMetrics(section, SIDE).map((id) => [hubMetric(id).label, hubMetric(id).how])
-            : INSIGHT_DEFINITIONS.map((x) => [x.metric, x.definition])
-          ).map(([l, how]) => (
-            <View key={l} style={{ gap: 2 }}>
-              <Text variant="label">{l}</Text>
+            </ScrollView>
+            {isData(section) ? (
+              <View style={{ flexDirection: 'row', gap: space.xs, paddingHorizontal: space.lg }}>
+                <Pill
+                  label={
+                    sel.period === 'custom' && ready(sel)
+                      ? `${longDate(sel.from!)} to ${longDate(sel.to!)}`
+                      : INSIGHT_PERIOD_LABEL[sel.period]
+                  }
+                  icon="calendar-outline"
+                  on
+                  onPress={() => setSheet('period')}
+                />
+                <Pill
+                  label="Compare"
+                  icon="git-compare-outline"
+                  on={compare}
+                  onPress={() => setCompare(!compare)}
+                />
+                <Pill
+                  label="Export"
+                  icon="download-outline"
+                  on={false}
+                  onPress={() => go('reports')}
+                />
+              </View>
+            ) : null}
+          </View>
+          <ScrollView
+            ref={scroll}
+            testID="insights-screen"
+            scrollEventThrottle={100}
+            onScroll={(e) => {
+              page.tell();
+              setHeroGone(e.nativeEvent.contentOffset.y > 420);
+            }}
+            contentContainerStyle={{
+              padding: space.lg,
+              gap: space.lg,
+              paddingBottom: 100,
+              width: '100%',
+              maxWidth: 760,
+              alignSelf: 'center',
+            }}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                tintColor={c.accent}
+                onRefresh={() => {
+                  setRefreshing(true);
+                  // Counts again instead of using the server's short cache.
+                  void (
+                    path
+                      ? engine.insightsHub('GET', `${path}&fresh=1`).catch(() => undefined)
+                      : Promise.resolve()
+                  )
+                    .then(reload)
+                    .finally(() => setRefreshing(false));
+                }}
+              />
+            }
+          >
+            <Hero
+              key={section}
+              info={info}
+              d={d}
+              compare={compare}
+              live={live}
+              still={heroGone || !!sheet || !!metric}
+              onOpen={(id) => d?.metrics[id] && setMetric({ id, v: d.metrics[id] })}
+            />
+            {section === 'goals' ? (
+              <GoalsSection side={SIDE} linked={access.data?.social !== 'not_linked'} />
+            ) : section === 'reports' ? (
+              <ReportsSection
+                side={SIDE}
+                access={access.data}
+                sel={sel}
+                first={from}
+                onPeriod={() => setSheet('period')}
+              />
+            ) : nav && d ? (
+              <HubContext.Provider value={nav}>
+                <SectionBody
+                  key={d.section}
+                  d={d}
+                  sel={sel}
+                  join={
+                    <Look section="social">
+                      <JoinCard />
+                    </Look>
+                  }
+                />
+                <View style={{ gap: 4 }}>
+                  {d.notes.map((n) => (
+                    <Text key={n} variant="meta" tone="subtle">
+                      {n}
+                    </Text>
+                  ))}
+                  <Text variant="meta" tone="subtle">
+                    Updated{' '}
+                    {new Date(d.generatedAt).toLocaleTimeString([], {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                    . Days and hours are in {d.tz}. Only you see these numbers.
+                  </Text>
+                </View>
+                <MetricSheet open={metric} onClose={() => setMetric(null)} />
+              </HubContext.Provider>
+            ) : loading || data ? (
+              <ActivityIndicator style={{ marginTop: space.xxl }} color={c.accent} />
+            ) : (
+              <Text tone="muted">This section needs a connection the first time.</Text>
+            )}
+          </ScrollView>
+
+          {sheet === 'sections' ? (
+            <Sheet title="Sections" onClose={() => setSheet(null)}>
+              {HUB_GROUPS.filter((g) => SECTIONS.some((s) => s.group === g.id)).map((g) => (
+                <View key={g.id} style={{ gap: space.xs }}>
+                  <Text variant="meta" tone="subtle">
+                    {g.label}
+                  </Text>
+                  {SECTIONS.filter((s) => s.group === g.id).map((s) => (
+                    <Pressable
+                      key={s.id}
+                      onPress={() => go(s.id as HubSectionId)}
+                      accessibilityRole="button"
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: space.md,
+                        minHeight: 48,
+                        paddingHorizontal: space.sm,
+                        borderRadius: radius.md,
+                        backgroundColor: s.id === section ? alpha(c.accent, 0.14) : 'transparent',
+                      }}
+                    >
+                      <HubTile section={s.id as HubSectionId} />
+                      <View style={{ flex: 1 }}>
+                        <Text variant="label">{s.label}</Text>
+                        <Text variant="meta" tone="subtle" numberOfLines={1}>
+                          {s.blurb}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              ))}
+            </Sheet>
+          ) : null}
+          {sheet === 'period' ? (
+            <PeriodSheet sel={sel} onPick={setSel} onClose={() => setSheet(null)} />
+          ) : null}
+          {sheet === 'help' ? (
+            <Sheet title="How we count" onClose={() => setSheet(null)}>
               <Text variant="meta" tone="muted">
-                {how}
+                Every figure comes from real activity. Nothing is estimated, and no message is ever
+                read to make one.
               </Text>
-            </View>
-          ))}
-        </Sheet>
-      ) : null}
-    </Screen>
+              {(isData(section) && sideMetrics(section, SIDE).length
+                ? sideMetrics(section, SIDE).map((id) => [hubMetric(id).label, hubMetric(id).how])
+                : INSIGHT_DEFINITIONS.map((x) => [x.metric, x.definition])
+              ).map(([l, how]) => (
+                <View key={l} style={{ gap: 2 }}>
+                  <Text variant="label">{l}</Text>
+                  <Text variant="meta" tone="muted">
+                    {how}
+                  </Text>
+                </View>
+              ))}
+            </Sheet>
+          ) : null}
+        </Screen>
+      </ScrolledContext.Provider>
+    </Look>
   );
 }
 
@@ -401,6 +437,9 @@ function PeriodSheet({
   );
 }
 
+/** A white button on a strong gradient. */
+const ON_VIVID = { accent: '#FFFFFF', onAccent: '#111827' };
+
 /** For a work account without a SampConnect Network profile: what is missing, and one button. */
 function JoinCard() {
   const network = useInNetwork();
@@ -409,37 +448,125 @@ function JoinCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const allowed = link.data?.allowed !== false;
+  const { fg, glow } = useVivid('social');
   return (
     <View testID="insights-join">
-      <Card title="Followers, posts and stories aren’t counted yet">
-        <Text variant="label" tone="muted">
+      <Vivid section="social" style={{ borderRadius: radius.xl, padding: space.lg, gap: space.md }}>
+        <Orb color={glow} size={240} still style={{ right: -80, top: -110 }} />
+        <Text variant="title" style={{ color: fg }}>
+          Switch on your social figures
+        </Text>
+        <Text variant="label" style={{ color: fg }}>
           {allowed
-            ? 'They belong to a SampConnect Network profile. Join, and they show here. Your work figures are in Work Analytics.'
+            ? 'Followers, posts and stories belong to a SampConnect Network profile. Join, and they are counted here from then on. Your work figures are in Work Analytics.'
             : (link.data?.reason ?? 'SampConnect Network is turned off for your organization.')}
         </Text>
-        {error ? <Text tone="danger">{error}</Text> : null}
-        {allowed && link.data ? (
-          <Button
-            title="Join SampConnect Network"
-            busy={busy}
-            onPress={async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                await sessions.openNetwork({
-                  name: Constants.deviceName ?? `${Platform.OS} device`,
-                  platform: devicePlatform,
-                });
-              } catch (e) {
-                setError(netErrorText(e));
-              } finally {
-                setBusy(false);
-              }
-            }}
-          />
+        <View
+          accessibilityLabel="What is counted after joining"
+          style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}
+        >
+          {(['audience', 'social', 'engagement', 'stories', 'networking', 'content'] as const).map(
+            (id) => (
+              <View
+                key={id}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: 5,
+                  paddingRight: space.md,
+                  borderRadius: radius.md,
+                  backgroundColor: 'rgba(0,0,0,0.25)',
+                }}
+              >
+                <HubTile section={id} size={26} />
+                <Text variant="meta" style={{ color: fg }}>
+                  {SECTIONS.find((s) => s.id === id)!.short}
+                </Text>
+              </View>
+            ),
+          )}
+        </View>
+        {error ? (
+          <Text accessibilityRole="alert" style={{ color: fg, fontWeight: '600' }}>
+            {error}
+          </Text>
         ) : null}
-      </Card>
+        {allowed && link.data ? (
+          <ThemeOverride colors={ON_VIVID}>
+            <Button
+              title="Join SampConnect Network"
+              busy={busy}
+              onPress={async () => {
+                setBusy(true);
+                setError(null);
+                try {
+                  await sessions.openNetwork({
+                    name: Constants.deviceName ?? `${Platform.OS} device`,
+                    platform: devicePlatform,
+                  });
+                } catch (e) {
+                  setError(netErrorText(e));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          </ThemeOverride>
+        ) : null}
+      </Vivid>
     </View>
+  );
+}
+
+/** A section in the row on top: its own colours, filled when it is the open one. */
+function SectionChip({
+  id,
+  label,
+  on,
+  onPress,
+}: {
+  id: HubSectionId;
+  label: string;
+  on: boolean;
+  onPress: () => void;
+}) {
+  const { theme } = useTheme();
+  const look = useSectionLook(INSIGHT_LOOKS[id], 'network');
+  const { fg } = useVivid(id);
+  const row = {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 38,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+  } as const;
+  const inside = (
+    <>
+      <Ionicons name={HUB_ICONS[id]} size={15} color={on ? fg : look.ink} />
+      <Text variant="label" style={on ? { color: fg } : undefined}>
+        {label}
+      </Text>
+    </>
+  );
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: on }}
+    >
+      {on ? (
+        <Vivid section={id} style={row}>
+          {inside}
+        </Vivid>
+      ) : (
+        <View style={[row, { backgroundColor: alpha(look.ink, theme.dark ? 0.2 : 0.1) }]}>
+          {inside}
+        </View>
+      )}
+    </Pressable>
   );
 }
 

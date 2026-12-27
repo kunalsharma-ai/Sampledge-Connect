@@ -300,6 +300,23 @@ function ThemeSwitcher() {
         </div>
         <button
           type="button"
+          data-testid="open-trinity"
+          onClick={() => {
+            setOpen(false);
+            openAppearanceStudio({ section: 'zones' });
+          }}
+          className="mt-3 flex w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-meta text-text transition-colors hover:border-accent hover:bg-accent-soft"
+        >
+          <span>
+            <span className="block font-medium">Trinity Theme Studio</span>
+            <span className="block text-text-subtle">
+              A different look for the left, middle and right panel
+            </span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-text-subtle" aria-hidden />
+        </button>
+        <button
+          type="button"
           data-testid="more-appearance"
           onClick={() => {
             setOpen(false);
@@ -794,6 +811,7 @@ export function TopBar({
   onOpenNotificationSettings,
   sectionId,
   sectionIcon,
+  shortcut,
 }: {
   section: string;
   /** The current section (module id) and its icon, drawn as a 3D tile before the title. */
@@ -809,6 +827,8 @@ export function TopBar({
   onSeeAllNotifications: () => void;
   /** Opens Settings → Notifications and sounds (from the mute menu). */
   onOpenNotificationSettings?: () => void;
+  /** The feedback shortcut (docs/your-voice.md): in the header, or in its slim strip. */
+  shortcut?: (slim: boolean) => React.ReactNode;
 }) {
   const { displayName } = useOrgBranding();
   const t = useT();
@@ -818,7 +838,14 @@ export function TopBar({
   // top shows it until the app is closed. Deliberately not saved, like the side menu.
   const [shown, setShown] = React.useState(false);
   const count = useBellCount(notifications);
-  if (!shown) return <ShowHeaderTab count={count} onShow={() => setShown(true)} />;
+  if (!shown)
+    return (
+      <div className="relative z-30 flex h-6 w-full shrink-0 items-start">
+        <ShowHeaderTab count={count} onShow={() => setShown(true)} />
+        {/* Its own place at the end of the strip, so it covers nothing. */}
+        <div className="absolute end-2 top-0 z-40">{shortcut?.(true)}</div>
+      </div>
+    );
   return (
     <div
       role="banner"
@@ -880,6 +907,7 @@ export function TopBar({
         </span>
         <ThemeSwitcher />
         <LanguagePicker />
+        {shortcut?.(false)}
         <MuteButton onOpenSettings={onOpenNotificationSettings} />
         <NotificationBell
           api={notifications}

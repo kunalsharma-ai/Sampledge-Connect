@@ -4,16 +4,20 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
   Accessibility,
   Brush,
+  Columns3,
   Droplet,
+  GalleryVerticalEnd,
   Gauge,
   Heart,
   Image as ImageIcon,
   LayoutGrid,
+  MapPin,
   MessagesSquare,
   Monitor,
   Palette,
   PartyPopper,
   Shapes,
+  ShieldCheck,
   Smile,
   Sparkles,
   SunMoon,
@@ -21,6 +25,13 @@ import {
   X,
 } from 'lucide-react';
 import type { Conversation } from '@sampledge/contracts';
+import {
+  TrinityStudio,
+  type Draft,
+  type StudioPlaces,
+  type TrinityTab,
+} from './appearance/trinity/studio';
+import { useZoneThemes } from '@/lib/zone-themes';
 import { cn } from '@sampledge/ui';
 import { ChatThemesSection, type ChatTab } from './appearance/chat-section';
 import { AppAppearanceSection, type AppTab } from './appearance/app-section';
@@ -29,16 +40,17 @@ import { useAppearance } from '@/lib/appearance';
 import { useOnScreenEvent } from '@/lib/account-events';
 
 /**
- * Settings → Appearance & Personalisation: chat themes (library, solid colours, gradients,
+ * Settings → Appearance & Personalisation: the Trinity Theme Studio (a look for each panel,
+ * docs/trinity-themes.md), chat themes (library, solid colours, gradients,
  * emoji, imported pictures, single chats, My themes), app appearance (mode and schedule, theme
  * gallery, colour schemes, your own colours, interface, motion) and the app icon.
  *
  * Open it from anywhere with `openAppearanceStudio()`.
  */
-export type StudioSection = 'chat' | 'app' | 'icon';
+export type StudioSection = 'zones' | 'chat' | 'app' | 'icon';
 export interface OpenStudio {
   section?: StudioSection;
-  tab?: ChatTab | AppTab;
+  tab?: TrinityTab | ChatTab | AppTab;
   /** Open the chat themes for this conversation. */
   conversationId?: string | null;
 }
@@ -48,6 +60,12 @@ export function openAppearanceStudio(o: OpenStudio = {}) {
 }
 
 type NavItem =
+  | {
+      section: 'zones';
+      tab: TrinityTab;
+      label: string;
+      Icon: React.ComponentType<{ className?: string }>;
+    }
   | {
       section: 'chat';
       tab: ChatTab;
@@ -68,6 +86,20 @@ type NavItem =
     };
 
 const NAV: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'Trinity Theme Studio',
+    items: [
+      {
+        section: 'zones',
+        tab: 'gallery',
+        label: 'Themes & combinations',
+        Icon: GalleryVerticalEnd,
+      },
+      { section: 'zones', tab: 'design', label: 'Design each panel', Icon: Columns3 },
+      { section: 'zones', tab: 'places', label: 'Where they are used', Icon: MapPin },
+      { section: 'zones', tab: 'org', label: 'Organization rules', Icon: ShieldCheck },
+    ],
+  },
   {
     title: 'Chat themes',
     items: [
@@ -102,12 +134,19 @@ const NAV: { title: string; items: NavItem[] }[] = [
 export function AppearanceStudioHost({
   conversations,
   titleOf,
+  places,
 }: {
   conversations: Conversation[];
   titleOf: (c: Conversation) => string;
+  /** The open section and the ones a panel look can be limited to. */
+  places: StudioPlaces;
 }) {
   const [open, setOpen] = React.useState(false);
-  const [section, setSection] = React.useState<StudioSection>('chat');
+  const [section, setSection] = React.useState<StudioSection>('zones');
+  const [zoneTab, setZoneTab] = React.useState<TrinityTab>('gallery');
+  // A panel design in progress, kept while you look at another part of the studio.
+  const design = React.useRef<Draft | null>(null);
+  const { canManage } = useZoneThemes();
   const [chatTab, setChatTab] = React.useState<ChatTab>('library');
   const [appTab, setAppTab] = React.useState<AppTab>('mode');
   const [conversationId, setConversationId] = React.useState<string | null>(null);
@@ -117,6 +156,8 @@ export function AppearanceStudioHost({
     const o = detail ?? {};
     const s = o.section ?? 'chat';
     setSection(s);
+    if (s === 'zones') setZoneTab((o.tab as TrinityTab) ?? 'gallery');
+    design.current = null;
     if (s === 'chat') setChatTab((o.tab as ChatTab) ?? 'library');
     if (s === 'app') setAppTab((o.tab as AppTab) ?? 'mode');
     setConversationId(o.conversationId ?? null);
@@ -125,9 +166,16 @@ export function AppearanceStudioHost({
 
   const isOn = (i: NavItem) =>
     i.section === section &&
-    (i.section === 'chat' ? i.tab === chatTab : i.section === 'app' ? i.tab === appTab : true);
+    (i.section === 'zones'
+      ? i.tab === zoneTab
+      : i.section === 'chat'
+        ? i.tab === chatTab
+        : i.section === 'app'
+          ? i.tab === appTab
+          : true);
   const go = (i: NavItem) => {
     setSection(i.section);
+    if (i.section === 'zones') setZoneTab(i.tab);
     if (i.section === 'chat') setChatTab(i.tab);
     if (i.section === 'app') setAppTab(i.tab);
   };
@@ -178,37 +226,47 @@ export function AppearanceStudioHost({
                   <span className="hidden px-2 pb-1 pt-1 text-overline uppercase text-text-subtle md:block">
                     {g.title}
                   </span>
-                  {g.items.map((i) => (
-                    <button
-                      key={`${i.section}-${i.tab}`}
-                      type="button"
-                      onClick={() => go(i)}
-                      aria-current={isOn(i) ? 'page' : undefined}
-                      data-testid={`nav-${i.section}-${i.tab}`}
-                      className={cn(
-                        'flex shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-label transition-colors',
-                        isOn(i)
-                          ? 'bg-accent-soft font-semibold text-text ring-1 ring-accent/40'
-                          : 'text-text-muted hover:bg-surface-raised hover:text-text',
-                      )}
-                    >
-                      {i.section === 'icon' ? (
-                        <AppIcon
-                          id={appearance.appIcon ?? 'original'}
-                          size={18}
-                          className="drop-shadow-none"
-                        />
-                      ) : (
-                        <i.Icon className="size-4 shrink-0" />
-                      )}
-                      {i.label}
-                    </button>
-                  ))}
+                  {g.items
+                    .filter((i) => i.tab !== 'org' || canManage)
+                    .map((i) => (
+                      <button
+                        key={`${i.section}-${i.tab}`}
+                        type="button"
+                        onClick={() => go(i)}
+                        aria-current={isOn(i) ? 'page' : undefined}
+                        data-testid={`nav-${i.section}-${i.tab}`}
+                        className={cn(
+                          'flex shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-label transition-colors',
+                          isOn(i)
+                            ? 'bg-accent-soft font-semibold text-text ring-1 ring-accent/40'
+                            : 'text-text-muted hover:bg-surface-raised hover:text-text',
+                        )}
+                      >
+                        {i.section === 'icon' ? (
+                          <AppIcon
+                            id={appearance.appIcon ?? 'original'}
+                            size={18}
+                            className="drop-shadow-none"
+                          />
+                        ) : (
+                          <i.Icon className="size-4 shrink-0" />
+                        )}
+                        {i.label}
+                      </button>
+                    ))}
                 </div>
               ))}
             </nav>
-            <main className="min-h-0 flex-1 overflow-y-auto p-5 md:p-6" aria-label={current?.label}>
-              {section === 'chat' ? (
+            <main
+              className={cn(
+                'min-h-0 min-w-0 flex-1 overflow-y-auto',
+                section !== 'zones' && 'p-5 md:p-6',
+              )}
+              aria-label={current?.label}
+            >
+              {section === 'zones' ? (
+                <TrinityStudio tab={zoneTab} setTab={setZoneTab} places={places} kept={design} />
+              ) : section === 'chat' ? (
                 <ChatThemesSection
                   tab={chatTab}
                   setTab={setChatTab}

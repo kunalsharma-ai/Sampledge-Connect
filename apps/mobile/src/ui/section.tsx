@@ -4,6 +4,7 @@ import {
   sectionKeyFor,
   type SectionColors,
   type SectionKey,
+  type IconBase,
   type SectionSpace,
 } from '@sampledge/design-tokens';
 import { useMemo, type ComponentType, type ReactNode } from 'react';
@@ -34,7 +35,7 @@ export interface SectionLook extends SectionColors {
 
 /** A section's colours on the current theme. `id` may be a tab, route or module id. */
 export function useSectionLook(id: string, space?: SectionSpace): SectionLook {
-  const { theme, appearance } = useTheme();
+  const { theme, appearance, zone } = useTheme();
   const ctxSpace = useSectionSpace();
   const sp = space ?? ctxSpace;
   const on = appearance.sectionColors !== false;
@@ -44,7 +45,8 @@ export function useSectionLook(id: string, space?: SectionSpace): SectionLook {
     const s = sectionColors(key, sp, {
       dark: theme.dark,
       surface: c.surface,
-      surfaceRaised: c.surfaceRaised,
+      // A panel with its own look can have a background harder to read on.
+      surfaceRaised: zone?.look.hardest.slice(0, 7) ?? c.surfaceRaised,
     });
     if (!on)
       return {
@@ -57,6 +59,10 @@ export function useSectionLook(id: string, space?: SectionSpace): SectionLook {
         glow: alpha(c.accent, 0.4),
         stops: [c.accent, c.accent, c.accentSecondary],
       };
+    // An icon colour picked for the panel goes for the 3D tiles too.
+    const v = zone?.look.vars;
+    if (v?.['--sec-via'])
+      return { ...s, key, on, stops: [v['--sec-from']!, v['--sec-via'], v['--sec-to']!] };
     return { ...s, key, on, stops: [s.from, s.via, s.to] };
   }, [
     key,
@@ -68,7 +74,27 @@ export function useSectionLook(id: string, space?: SectionSpace): SectionLook {
     c.accentSecondary,
     c.onAccent,
     on,
+    zone,
   ]);
+}
+
+/** The colours a customized icon falls back to in a section (docs/iconverse.md). */
+export function useSectionIconBase(id: string): IconBase {
+  const look = useSectionLook(id);
+  const { theme } = useTheme();
+  return useMemo(
+    () => ({
+      main: look.ink,
+      second: look.stops[2],
+      third: look.stops[0],
+      ink: look.ink,
+      fg: look.inkFg,
+      surface: theme.colors.surface,
+      text: theme.colors.text,
+      dark: theme.dark,
+    }),
+    [look, theme],
+  );
 }
 
 export function sectionMotionOf(id: string) {
@@ -78,13 +104,15 @@ export function sectionMotionOf(id: string) {
 /**
  * Gives a screen its section's accent: everything inside that uses the theme accent (chips,
  * buttons, links, spinners) takes the section colour. Chat bubbles, surfaces and text keep
- * your theme. Does nothing when section colours are off.
+ * your theme. Does nothing when section colours are off, or in a panel with a look of its own
+ * (docs/trinity-themes.md), which keeps its accent.
  */
 export function SectionScope({ section, children }: { section: string; children: ReactNode }) {
   const look = useSectionLook(section);
+  const { zone } = useTheme();
   const colors = useMemo(
-    () => (look.on ? { accent: look.ink, onAccent: look.inkFg } : null),
-    [look.on, look.ink, look.inkFg],
+    () => (look.on && !zone ? { accent: look.ink, onAccent: look.inkFg } : null),
+    [look.on, look.ink, look.inkFg, zone],
   );
   return <ThemeOverride colors={colors}>{children}</ThemeOverride>;
 }

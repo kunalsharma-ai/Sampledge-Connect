@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { APPEARANCE_UNSYNCED_KEY, AppearanceSchema } from '@sampledge/contracts';
 import Storage from 'expo-sqlite/kv-store';
+import { useIconSync } from '../state/icons';
 import { useApp } from '../state/AppProvider';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -14,6 +15,7 @@ export function AppearanceSync() {
   const { appearance, setAppearance, org } = useTheme();
   const engine = workspace?.engine;
   const locked = !!org?.enforceTheme;
+  useIconSync();
 
   useEffect(() => {
     if (!engine || sessionState !== 'active') return;

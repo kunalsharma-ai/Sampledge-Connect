@@ -11,7 +11,7 @@ import {
   type Conversation,
 } from '@sampledge/contracts';
 import { useEngine } from './engine';
-import { useChatLook, useChatTheme } from './chat-theme';
+import { useChatLook, useChatTheme, useZoneChat } from './chat-theme';
 import { useAuth } from './auth';
 import { apiRequest } from './api';
 import { attachmentUrl, uploadFile } from './uploads';
@@ -207,6 +207,11 @@ export function useChatBackground(conversation: Conversation | null) {
     conversation ? { conversationId: conversation.conversationId } : null,
   );
   const shared = useSharedChatBackground(conversation);
+  const inZone = !!useZoneChat(
+    conversation?.conversationId,
+    conversation?.sharedTheme,
+    themes.perChat,
+  );
   if (!customImagesAllowed(themes.policy)) return null;
   const own = conversation ? themes.perChat[conversation.conversationId] : undefined;
   if (own && look.choice === own) return look.picture;
@@ -215,7 +220,8 @@ export function useChatBackground(conversation: Conversation | null) {
   if (shared.background) return shared.background;
   if (local.background) return local.background;
   if (look.picture) return look.picture;
-  return all.background;
+  // A panel with a look of its own takes the place of what you chose for all chats.
+  return inZone ? null : all.background;
 }
 
 /**

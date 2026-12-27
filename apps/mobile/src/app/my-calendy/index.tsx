@@ -20,6 +20,7 @@ import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInLeft, FadeInRight } from 'react-native-reanimated';
+import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import {
   CalendyDay,
   CalendyItemSheet,
@@ -528,7 +529,7 @@ function MyCalendy() {
       <Stack.Screen
         options={{
           title: 'My Calendar',
-          headerRight: () => (
+          headerRight: withVoiceShortcut(() => (
             <Pressable
               onPress={() => router.push('/my-calendy/settings' as Href)}
               hitSlop={8}
@@ -538,7 +539,7 @@ function MyCalendy() {
             >
               <Ionicons name="options-outline" size={23} color={c.accent} />
             </Pressable>
-          ),
+          )),
         }}
       />
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm }}>

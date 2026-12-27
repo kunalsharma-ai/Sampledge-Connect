@@ -65,6 +65,18 @@ export const CREATE_ACTIONS: CreateAction[] = [
     group: 'connect',
     quick: true,
   },
+  // The feedback shortcut of the tab screens, whose headers are full (docs/your-voice.md). The
+  // grid adds the section you are in.
+  {
+    id: 'feedback',
+    title: 'Feedback',
+    hint: 'Ask, report a problem or share an idea',
+    icon: 'chatbox-ellipses-outline',
+    section: 'network',
+    href: '/voice/new?quick=1',
+    spaces: BOTH,
+    group: 'connect',
+  },
   {
     id: 'community',
     title: 'Community',
@@ -138,8 +150,8 @@ export const CREATE_GROUPS: Record<CreateAction['group'], string> = {
 
 export function createActionsFor(space: 'work' | 'network', demo = false): CreateAction[] {
   return CREATE_ACTIONS.filter(
-    // The offline demo has no server for stories.
-    (a) => a.spaces.includes(space) && !(demo && a.href.startsWith('/network/')),
+    // The offline demo has no server for stories or feedback.
+    (a) => a.spaces.includes(space) && !(demo && /^\/(network|voice)\//.test(a.href)),
   );
 }
 

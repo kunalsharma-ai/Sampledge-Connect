@@ -2,7 +2,7 @@
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
-import { ProfileOpenerProvider } from '@sampledge/ui';
+import { ProfileOpenerProvider, useZoneSurface } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useMyProfile, useRichProfile } from '@/lib/profile';
 import type { CallMedia, ProfileEditTab, ProfilePeopleKind } from '@sampledge/contracts';
@@ -182,6 +182,7 @@ function ProfileSheet({
   onClose: () => void;
   onEdit: (tab?: ProfileEditTab) => void;
 } & ProfileHandlers) {
+  const zone = useZoneSurface();
   const { session } = useAuth();
   const { openPeopleList } = useProfileViewer();
   const { data, error, reload } = useRichProfile(userId);
@@ -192,6 +193,7 @@ function ProfileSheet({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-[50] bg-black/55 backdrop-blur-sm data-[state=open]:animate-[sc-fade-in_var(--sc-duration-base)_var(--sc-ease-standard)]" />
         <DialogPrimitive.Content
+          {...zone}
           className="fixed inset-x-0 bottom-0 top-[4vh] z-[51] mx-auto w-[min(980px,100vw)] overflow-y-auto rounded-t-3xl bg-bg shadow-lg focus:outline-none sm:top-[5vh] sm:bottom-[5vh] sm:rounded-3xl"
           aria-describedby={undefined}
         >

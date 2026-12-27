@@ -44,7 +44,7 @@ import {
   type VaultSort,
   type VaultView,
 } from '@sampledge/contracts';
-import { Badge, Button, Skeleton, StateView, cn, useToast } from '@sampledge/ui';
+import { Badge, Button, Skeleton, StateView, cn, useToast, ZonePanel } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import type { DirectoryEntry } from '@/lib/engine';
 import { downloadAll, downloadAttachment } from '@/lib/downloads';
@@ -555,7 +555,9 @@ export function VaultScreen({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <nav
+        <ZonePanel
+          as="nav"
+          zone="list"
           aria-label="Vault"
           className="flex shrink-0 gap-1 scroll-fade-x overflow-x-auto border-b border-border bg-surface/50 p-2 lg:w-60 lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:border-b-0 lg:border-e lg:p-3"
         >
@@ -582,7 +584,7 @@ export function VaultScreen({
               />
             </div>
           ) : null}
-        </nav>
+        </ZonePanel>
 
         <div className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-5 sm:px-6">

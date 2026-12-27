@@ -13,6 +13,7 @@ const SHOWN: ReadonlySet<ModuleId> = new Set<ModuleId>([
   'help',
   'integrations',
   'settings-appearance',
+  'settings-icons',
 ]);
 export const shownInPreview = (m: ModuleId) => SHOWN.has(m);
 

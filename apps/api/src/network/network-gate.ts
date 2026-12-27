@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AppError, forbidden } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import type { NetworkProfileDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkTenant } from './network-tenant.js';
@@ -61,6 +62,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/greetings/policy', methods: ['GET'] },
   // Help center: your own questions (they go to SampConnect support, docs/help-center.md).
   { prefix: '/v1/support/queries' },
+  // Your Voice (docs/your-voice.md): your submissions and public ideas. The workspace desk is
+  // refused in the service (personal accounts have none).
+  { prefix: '/v1/voice' },
   // Games hub with connections (docs/games-hub.md). Admin settings are refused in the
   // service (no network member can manage the tenant).
   { prefix: '/v1/games' },
@@ -122,6 +126,18 @@ export function refusedInWorkplace(path: string): boolean {
   return WORKPLACE_REFUSED.some((r) => r.test(p));
 }
 
+/**
+ * Why a Social side is closed, or null while it is open. An account switched off in the console is
+ * not a moderator's suspension, so it says so. The moderator's own note stays with moderators.
+ */
+export function closedReason(p: Pick<NetworkProfileDoc, 'suspendedAt' | 'accountOff'>) {
+  if (!p.suspendedAt) return null;
+  if (p.accountOff)
+    return 'The Connect side of your account was deleted or switched off in the SampConnect console. Your work account still works. Ask SampConnect support to restore it.';
+  const on = p.suspendedAt.toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+  return `A SampConnect moderator suspended the Connect side of your account on ${on} for breaking the rules. Contact SampConnect support to have it reviewed.`;
+}
+
 @Injectable()
 export class NetworkGate {
   private access = new Map<string, { at: number; reason: string | null }>();
@@ -163,10 +179,9 @@ export class NetworkGate {
     if (hit && Date.now() - hit.at < TTL_MS) return hit.reason;
     const net = await this.network.scoped();
     const profile = await net.network_profiles.findOne({ userId });
-    let reason: string | null = null;
-    if (profile?.suspendedAt) reason = 'Your SampConnect Network account is suspended';
+    let reason = profile ? closedReason(profile) : null;
     // A personal account the person linked to their work account stays theirs if they leave.
-    else if (profile?.homeTenantId && profile.homeUserId && profile.kind !== 'personal') {
+    if (!reason && profile?.homeTenantId && profile.homeUserId && profile.kind !== 'personal') {
       const home = this.db.for(profile.homeTenantId);
       const [user, membership, tenant] = await Promise.all([
         home.users.findOne({ _id: profile.homeUserId }, { projection: { status: 1 } }),

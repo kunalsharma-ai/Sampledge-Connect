@@ -783,6 +783,21 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
     dependsOn: ['knowledge.hub'],
   }),
+  f({
+    key: 'voice.hub',
+    label: 'Your Voice',
+    category: 'workspace',
+    description: 'Feedback, questions, problem reports and ideas, with answers and tracking',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'voice.ideas',
+    label: 'IdeaSphere',
+    category: 'workspace',
+    description: 'Support, discuss and follow ideas other people made public',
+    audiences: BOTH,
+    dependsOn: ['voice.hub'],
+  }),
   // My Calendar, the personal calendar on the Connect side.
   f({
     key: 'calendar.personal',
@@ -1006,6 +1021,21 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     description: 'Colour palettes, light and dark',
     audiences: BOTH,
     choice: 'palettes',
+  }),
+  f({
+    key: 'personalisation.theme_studio',
+    label: 'Trinity Theme Studio',
+    category: 'personalisation',
+    description: 'A theme for each panel, own colours and backgrounds, saved combinations',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'personalisation.icon_studio',
+    label: 'Iconverse Studio',
+    category: 'personalisation',
+    description:
+      'Own icons for every section: packs, styles, colours, motion and uploaded SVG icons',
+    audiences: BOTH,
   }),
   f({
     key: 'creative.studio',

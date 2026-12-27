@@ -29,6 +29,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { AdminService } from '../admin/admin.service.js';
 import { readOidcSettings } from '../auth/sso-settings.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
+import { socialSides } from '../network/social-accounts.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { windowFor } from '../entitlements/resolve.js';
@@ -729,7 +730,7 @@ export class PlatformDirectoryService {
   ): Promise<DirectoryPerson[]> {
     if (!rows.length) return [];
     const tenantIds = [...new Set(rows.map((r) => r.tenantId))];
-    const [orgs, subs, plans, personal, lastLogins] = await Promise.all([
+    const [orgs, subs, plans, personal, sides, lastLogins] = await Promise.all([
       this.db.tenants
         .find({ _id: { $in: tenantIds } }, { projection: { name: 1, slug: 1 } })
         .toArray(),
@@ -746,6 +747,11 @@ export class PlatformDirectoryService {
         )
         .find({ tenantId: netId, userId: { $in: rows.map((r) => r._id) } })
         .toArray(),
+      socialSides(
+        this.db,
+        netId,
+        rows.filter((r) => r.tenantId === netId).map((r) => r._id),
+      ),
       this.db.raw
         .collection<AuditLogDoc & { tenantId: string }>('audit_logs')
         .aggregate<{ _id: { t: string; u: string }; at: Date; method: string | null }>([
@@ -779,7 +785,9 @@ export class PlatformDirectoryService {
       const methods: SignInMethod[] = [];
       const ssoOn = sso.get(r.tenantId);
       const passwordOk = ssoOn === undefined || ssoOn || role === 'owner';
-      if (!r.passwordUnset && passwordOk)
+      const side = isPersonal ? (sides.get(r._id) ?? null) : null;
+      // A Social side has no sign-in of its own: it opens from the work account.
+      if (!r.passwordUnset && passwordOk && !side)
         methods.push({ kind: 'password', provider: null, label: 'Password' });
       if (ssoOn !== undefined)
         methods.push({ kind: 'sso', provider: null, label: 'Company single sign-on' });
@@ -820,6 +828,7 @@ export class PlatformDirectoryService {
         role,
         orgRole: orgRoleOf({ role, adminAccess: r.adminAccess }),
         isOwner: role === 'owner' && !isPersonal,
+        socialSideOf: side,
         status: r.status,
         state: accountState({
           status: r.status,

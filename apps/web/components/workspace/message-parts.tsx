@@ -41,7 +41,7 @@ import {
   reactionLabel,
   type Reaction,
 } from '@sampledge/contracts';
-import { Tooltip, cn, PersonLink } from '@sampledge/ui';
+import { Tooltip, cn, PersonLink, useZoneSurface } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { EmojiPicker } from './emoji-picker';
 import { QuickAvatarReactions, ReactionFace } from '@/components/avatar/reaction';
@@ -629,6 +629,7 @@ function MessageMenu({
   groups: MenuAction[][];
   onClose: () => void;
 }) {
+  const zone = useZoneSurface();
   const ref = React.useRef<HTMLDivElement>(null);
   const [pos, setPos] = React.useState<{ top: number; left: number } | null>(null);
   const count = groups.reduce((n, g) => n + g.length, 0);
@@ -686,7 +687,15 @@ function MessageMenu({
       role="menu"
       aria-label="Message actions"
       data-testid="message-menu"
-      style={{ position: 'fixed', zIndex: 95, top: pos.top, left: pos.left, width: 224 }}
+      {...zone}
+      style={{
+        ...zone.style,
+        position: 'fixed',
+        zIndex: 95,
+        top: pos.top,
+        left: pos.left,
+        width: 224,
+      }}
       className="rounded-lg border border-border bg-surface p-1 shadow-xl"
     >
       {groups.map((g, gi) => (
@@ -735,6 +744,7 @@ function ReactionPopover({
   onMoreAvatar: () => void;
   onClose: () => void;
 }) {
+  const zone = useZoneSurface();
   const ref = React.useRef<HTMLDivElement>(null);
   const [full, setFull] = React.useState(false);
   const [pos, setPos] = React.useState<{ top: number; left: number; below: boolean } | null>(null);
@@ -776,7 +786,7 @@ function ReactionPopover({
   }, [onClose, full]);
   if (!pos || typeof document === 'undefined') return null;
   return createPortal(
-    <div ref={ref} data-testid="reaction-popover">
+    <div ref={ref} data-testid="reaction-popover" {...zone}>
       {full ? (
         <EmojiPicker
           onPick={onReact}

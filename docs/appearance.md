@@ -37,6 +37,11 @@ Mode is light, dark or system (follows the device and switches live). The organi
 theme shows as an extra "brand" palette; when an owner enforces it, the switcher is locked.
 All themes pass the WCAG AA checks in `themes.test.ts`.
 
+## A look for each panel
+
+The side menu, the lists and the open page can each have their own theme: see
+[trinity-themes.md](trinity-themes.md).
+
 ## Appearance & Personalisation settings
 
 Settings → Appearance & Personalisation (web studio; phone More → Appearance & Personalisation):
@@ -69,6 +74,10 @@ Festive looks around festivals and the greeting when the app opens have their ow
 - **Skip to content** is the first Tab stop on every web page (`components/preferences.tsx`) and moves focus past the menus to the page's main area.
 - Reduced motion, from the app or the device, reaches every animation: web `prefersReducedMotion()` and `useMotionPreference()`, phone `useTheme().reducedMotion`. Don't ask the device directly.
 - `apps/web/e2e/a11y.spec.ts` checks the main screens in light, dark and high contrast, at desktop and phone size.
+
+## Section and button icons
+
+Every icon inside the app can be changed in **Iconverse Studio**, saved in `appearance.icons`: see [iconverse.md](iconverse.md). The app icon below is the one on the home screen.
 
 ## App icon
 

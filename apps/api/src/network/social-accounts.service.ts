@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { SocialSideOf } from '@sampledge/contracts';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { TenantDb, type ScopedDb } from '../database/tenant-db.js';
 import { PostsService } from '../posts/posts.service.js';
@@ -6,6 +7,7 @@ import { CommunitiesService } from './communities.service.js';
 import { NetworkGate } from './network-gate.js';
 import { NetworkService } from './network.service.js';
 import { StatusService } from './status.service.js';
+import { VoiceIdeasService } from '../voice/voice-ideas.service.js';
 
 type Table = keyof ScopedDb;
 
@@ -60,6 +62,8 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'social_accounts',
       'social_posts',
       'social_deliveries',
+      'icon_collections',
+      'icon_uploads',
       'studio_designs',
       'studio_prefs',
       'calendy_prefs',
@@ -101,6 +105,7 @@ const THEIRS: [field: string, tables: Table[]][] = [
     ],
   ],
   ['authorId', ['birthday_wishes']],
+  ['requesterId', ['support_queries']],
   ['toUserId', ['game_cheers', 'network_requests']],
   ['fromUserId', ['network_requests']],
   ['inviterId', ['network_invites']],
@@ -113,6 +118,39 @@ const THEIRS: [field: string, tables: Table[]][] = [
   ['targetId', ['network_follows', 'network_follow_requests']],
   ['members', ['friend_streaks']],
 ];
+
+export async function socialSides(
+  db: TenantDb,
+  netId: string,
+  ids: string[],
+): Promise<Map<string, SocialSideOf>> {
+  const out = new Map<string, SocialSideOf>();
+  if (!ids.length) return out;
+  const profiles = await db
+    .for(netId)
+    .network_profiles.find(
+      { userId: { $in: ids }, kind: 'work', homeTenantId: { $type: 'string' } } as never,
+      { projection: { userId: 1, homeTenantId: 1, homeUserId: 1, organizationName: 1, email: 1 } },
+    )
+    .toArray();
+  if (!profiles.length) return out;
+  const orgs = await db.tenants
+    .find(
+      { _id: { $in: [...new Set(profiles.map((p) => p.homeTenantId!))] } },
+      { projection: { name: 1 } },
+    )
+    .toArray();
+  const name = new Map(orgs.map((o) => [o._id, o.name]));
+  for (const p of profiles)
+    if (p.homeTenantId && p.homeUserId)
+      out.set(p.userId, {
+        tenantId: p.homeTenantId,
+        userId: p.homeUserId,
+        orgName: name.get(p.homeTenantId) ?? p.organizationName ?? 'Organization',
+        email: p.email ?? '',
+      });
+  return out;
+}
 
 /**
  * The Social side of an account when the account itself is archived, restored or erased
@@ -129,6 +167,7 @@ export class SocialAccounts {
     private readonly statuses: StatusService,
     private readonly communities: CommunitiesService,
     private readonly attachments: AttachmentsService,
+    private readonly voice: VoiceIdeasService,
   ) {}
 
   isNetwork(tenantId: string) {
@@ -153,6 +192,11 @@ export class SocialAccounts {
       { projection: { userId: 1 } },
     );
     return p?.userId ?? null;
+  }
+
+  /** The work accounts these Social sides belong to. Personal accounts stand alone: not listed. */
+  async workAccountsOf(ids: string[]): Promise<Map<string, SocialSideOf>> {
+    return socialSides(this.db, await this.networkId(), ids);
   }
 
   /** Hides the profile, posts and statuses everywhere while the account is off, or shows them. */
@@ -209,6 +253,7 @@ export class SocialAccounts {
       .find({ uploaderId: id, messageId: null, callRecordId: { $in: [null] }, deletedAt: null })
       .toArray())
       await this.attachments.erase(tenantId, a, id);
+    await this.voice.forget(tenantId, id);
     for (const [field, tables] of THEIRS)
       for (const t of tables)
         await (net[t] as { deleteMany(f: object): Promise<unknown> }).deleteMany({ [field]: id });

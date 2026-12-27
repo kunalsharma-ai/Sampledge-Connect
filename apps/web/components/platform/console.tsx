@@ -79,7 +79,7 @@ import {
   SafetySettingsTab,
 } from './safety';
 import { FeatureHelp } from '../feature-help';
-import { PlatformSupportTab } from '../workspace/help-center';
+import { PlatformVoiceTab } from '../voice/voice-desk';
 import { ConsoleAccountTab } from './account-tab';
 
 export { usePlatformRole } from './api';
@@ -163,7 +163,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'plan-expiry', label: 'Plan expiry', needs: 'billing.manage' },
   { id: 'features', label: 'Feature management', needs: 'overview.view' },
   { id: 'sections', label: 'Sections & menus', needs: 'overview.view' },
-  { id: 'support', label: 'Support', needs: 'support.view' },
+  { id: 'support', label: 'Your Voice', needs: 'support.view' },
   { id: 'moderation', label: 'Network reports', needs: 'moderation' },
   { id: 'safety-overview', label: 'Safety overview', needs: 'safety.review' },
   { id: 'safety-cases', label: 'Cases & reports', needs: 'safety.review' },
@@ -619,7 +619,7 @@ export function PlatformConsole({
                 canEdit={online && platformCan(me.role, 'billing.manage')}
               />
             ) : current === 'support' ? (
-              <PlatformSupportTab online={online} />
+              <PlatformVoiceTab manage={platformCan(me.role, 'content.manage')} />
             ) : current === 'safety-overview' ? (
               <SafetyOverviewTab onOpen={(t) => setTab(t as Tab)} />
             ) : current === 'safety-cases' ? (

@@ -43,6 +43,7 @@ import type {
   PlatformChangedEvent,
   BusinessChangedEvent,
   SystemChangedEvent,
+  VoiceChangedEvent,
   ComplianceChangedEvent,
   RoomView,
   Stroke,
@@ -108,11 +109,14 @@ export type ChangeEvent =
   | { type: 'pollVote'; messageId: string; optionIds: string[] }
   /** Your recent searches changed on one of your devices. */
   | { type: 'searchRecent'; recent: string[]; saving?: boolean }
+  | { type: 'icons' }
   | { type: 'chatTheme'; themeId: string | null; refetch?: boolean }
   | {
       type: 'appearance';
       appearance: ({ palette: string; mode: string } & Record<string, unknown>) | null;
     }
+  /** Your saved zone themes changed on one of your devices (docs/trinity-themes.md). */
+  | { type: 'zoneThemes' }
   /** Your keyboard shortcuts changed on one of your devices (docs/shortcuts.md). */
   | { type: 'shortcuts'; prefs: unknown }
   /** Your translation preferences changed on one of your devices (docs/translation.md). */
@@ -186,6 +190,8 @@ export type ChangeEvent =
   | { type: 'business'; area: BusinessChangedEvent['area']; id?: string }
   /** A Help center query you asked or handle changed (any device, admins, support). */
   | { type: 'support'; queryId: string }
+  /** Public ideas or a team's Your Voice settings changed (docs/your-voice.md). */
+  | ({ type: 'voice' } & VoiceChangedEvent)
   /** Security & Compliance changed (people with compliance access; docs/compliance.md). */
   | { type: 'compliance'; area: ComplianceChangedEvent['area'] }
   /** Birthdays, wishes, achievements or celebration settings changed (docs/celebrations.md). */
@@ -572,16 +578,19 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onChange?.({ type: 'entitlements', reason: e.reason }),
     );
     s.on('compliance:changed', (e) => this.handlers?.onChange?.({ type: 'compliance', ...e }));
+    s.on('voice:changed', (e) => this.handlers?.onChange?.({ type: 'voice', ...e }));
     s.on('support:changed', (e) =>
       this.handlers?.onChange?.({ type: 'support', queryId: e.queryId }),
     );
     s.on('bookmark:updated', (e) => this.handlers?.onChange?.({ type: 'bookmark', ...e }));
     s.on('search:recent', (e) => this.handlers?.onChange?.({ type: 'searchRecent', ...e }));
     s.on('chat-theme:changed', (e) => this.handlers?.onChange?.({ type: 'chatTheme', ...e }));
+    s.on('icons:changed', () => this.handlers?.onChange?.({ type: 'icons' }));
     s.on('chat-prefs:changed', (e) => this.handlers?.onChange?.({ type: 'chatPrefs', ...e }));
     s.on('reminder:updated', (reminder) =>
       this.handlers?.onChange?.({ type: 'reminder', reminder }),
     );
+    s.on('zone-themes:changed', () => this.handlers?.onChange?.({ type: 'zoneThemes' }));
     s.on('appearance:changed', (e) => this.handlers?.onChange?.({ type: 'appearance', ...e }));
     s.on('notification-prefs:changed', (e) =>
       this.handlers?.onChange?.({ type: 'notificationPrefs', prefs: e.prefs }),

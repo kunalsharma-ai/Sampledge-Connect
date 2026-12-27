@@ -79,7 +79,12 @@ import {
   type ChatThemeState,
   type ChatThemeChange,
   type ChatThemeImageUpload,
+  type ZoneThemeChange,
+  type ZoneThemeState,
+  zoneThemeChangeRequest,
   chatThemeChangeRequest,
+  type IconStudioState,
+  type SaveIconCollection,
   type MessageEditHistory,
   type EditPollRequest,
   type UpdateApprovalRequest,
@@ -276,6 +281,15 @@ const GROUP_PATH =
 const WORKSPACE_ADMIN_PATH =
   /^\/v1\/(workspace\/access|admin\/super-admins|admin\/people|admin\/role-permissions|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations|apps)(\/|$|\?)/;
 
+/** A picked file for Your Voice, still on this phone. */
+export interface VoiceUploadFile {
+  uri: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  route: 'org' | 'platform';
+}
+
 export type NetworkMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface DeviceRegistration {
   deviceId: string;
@@ -304,8 +318,10 @@ export interface ApiTransport {
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Your own sign-in security: two-step, history, other devices, rules (docs/sign-in.md). */
   mfa<T = unknown>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T>;
-  /** Help center queries (`/v1/support/...`). */
+  /** Your Voice: submissions, ideas and the workspace's desk (docs/your-voice.md). */
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Uploads a file for a submission or reply; answers its attachment id. */
+  voiceUpload(base: '/v1/voice' | '/v1/voice-desk', file: VoiceUploadFile): Promise<string>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** CareerSpace + SocialSphere calls (endorsements, uploads, AI writer, social side). */
@@ -454,6 +470,9 @@ export interface ApiTransport {
   setChatTheme(themeId: ChatThemeId | null): Promise<ChatThemeState>;
   /** One change to your chat themes (all chats, one chat, My themes, favourites). */
   changeChatTheme(change: ChatThemeChange): Promise<ChatThemeState>;
+  /** Trinity Theme Studio's library: yours and the organization's (docs/trinity-themes.md). */
+  getZoneThemes(): Promise<ZoneThemeState>;
+  changeZoneThemes(change: ZoneThemeChange): Promise<ZoneThemeState>;
   /** Uploads a prepared JPEG for one of your own themes. */
   uploadChatThemeImage(localUri: string): Promise<ChatThemeImageUpload>;
   /** Notification studio: a tone of your own (raw audio), and deleting one. */
@@ -466,6 +485,10 @@ export interface ApiTransport {
   deleteNotificationTone(id: string): Promise<NotificationPrefsState>;
   /** An absolute address for an API path (pictures in your own themes). */
   mediaUrl(path: string): string;
+  /** The workspace's icon rules and icons, your collections and uploads (docs/iconverse.md). */
+  getIcons(): Promise<IconStudioState>;
+  saveIconCollection(id: string, c: SaveIconCollection): Promise<IconStudioState>;
+  deleteIconCollection(id: string): Promise<IconStudioState>;
   /** Your app palette and light/dark mode, synced across devices (null until chosen). */
   getAppearance(): Promise<AppearanceState>;
   setAppearance(a: Appearance): Promise<AppearanceState>;
@@ -866,7 +889,6 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body);
   }
 
-  /** Help center queries (`/v1/support/...`). */
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (
       !path.startsWith('/v1/schedule/') &&
@@ -878,8 +900,22 @@ export class HttpTransport implements ApiTransport {
   }
 
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!path.startsWith('/v1/support/')) throw new Error(`Not a support path: ${path}`);
+    if (!/^\/v1\/voice(-desk)?\//.test(path)) throw new Error(`Not a Your Voice path: ${path}`);
     return this.request<T>(method, path, body);
+  }
+
+  async voiceUpload(
+    base: '/v1/voice' | '/v1/voice-desk',
+    { uri, ...meta }: VoiceUploadFile,
+  ): Promise<string> {
+    const ticket = await this.request<UploadTicket>('POST', `${base}/uploads`, meta);
+    await this.putRaw(ticket.uploadUrl, uri, 'application/octet-stream');
+    await this.request(
+      'POST',
+      `/v1/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
+      undefined,
+    );
+    return ticket.attachment.attachmentId;
   }
 
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
@@ -1547,6 +1583,18 @@ export class HttpTransport implements ApiTransport {
     return this.request('GET', '/v1/me/chat-theme', undefined);
   }
 
+  getIcons(): Promise<IconStudioState> {
+    return this.request('GET', '/v1/me/icons', undefined);
+  }
+
+  saveIconCollection(id: string, c: SaveIconCollection): Promise<IconStudioState> {
+    return this.request('PUT', `/v1/me/icons/collections/${id}`, c);
+  }
+
+  deleteIconCollection(id: string): Promise<IconStudioState> {
+    return this.request('DELETE', `/v1/me/icons/collections/${id}`, undefined);
+  }
+
   getAppearance(): Promise<AppearanceState> {
     return this.request('GET', '/v1/me/appearance', undefined);
   }
@@ -1569,6 +1617,15 @@ export class HttpTransport implements ApiTransport {
 
   changeChatTheme(change: ChatThemeChange): Promise<ChatThemeState> {
     const r = chatThemeChangeRequest(change);
+    return this.request(r.method, r.path, r.body);
+  }
+
+  getZoneThemes(): Promise<ZoneThemeState> {
+    return this.request('GET', '/v1/me/zone-themes', undefined);
+  }
+
+  changeZoneThemes(change: ZoneThemeChange): Promise<ZoneThemeState> {
+    const r = zoneThemeChangeRequest(change);
     return this.request(r.method, r.path, r.body);
   }
 
@@ -2717,6 +2774,7 @@ export class NoServerTransport implements ApiTransport {
   work = async <T>(): Promise<T> => this.fail();
   mfa = async <T>(): Promise<T> => this.fail();
   support = async <T>(): Promise<T> => this.fail();
+  voiceUpload = async (): Promise<string> => this.fail();
   scan = async <T>(): Promise<T> => this.fail();
   identity = async <T>(): Promise<T> => this.fail();
   identityPutFile = async (): Promise<string> => this.fail();
@@ -2866,6 +2924,9 @@ export class NoServerTransport implements ApiTransport {
   stopCallRecording = async (): Promise<Call> => this.fail();
   transcribeCaption = async (): Promise<CallCaptionResponse> => this.fail();
   getChatTheme = async (): Promise<ChatThemeState> => this.fail();
+  getIcons = async (): Promise<IconStudioState> => this.fail();
+  saveIconCollection = async (): Promise<IconStudioState> => this.fail();
+  deleteIconCollection = async (): Promise<IconStudioState> => this.fail();
   getAppearance = async (): Promise<AppearanceState> => this.fail();
   setAppearance = async (): Promise<AppearanceState> => this.fail();
   getLanguage = async (): Promise<LanguageState> => this.fail();
@@ -2873,6 +2934,8 @@ export class NoServerTransport implements ApiTransport {
   setChatTheme = async (): Promise<ChatThemeState> => this.fail();
   setChatThemePolicy = async (): Promise<ChatThemeState> => this.fail();
   changeChatTheme = async (): Promise<ChatThemeState> => this.fail();
+  getZoneThemes = async (): Promise<ZoneThemeState> => this.fail();
+  changeZoneThemes = async (): Promise<ZoneThemeState> => this.fail();
   uploadChatThemeImage = async (): Promise<ChatThemeImageUpload> => this.fail();
   uploadNotificationTone = async (): Promise<NotificationPrefsState> => this.fail();
   deleteNotificationTone = async (): Promise<NotificationPrefsState> => this.fail();
