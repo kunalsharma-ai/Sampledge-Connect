@@ -641,7 +641,13 @@ function Play() {
     </Screen>
   );
 }
-export default withSection('games', Play);
+/** A link can open another game over the one being played: start that one afresh. */
+function PlayScreen() {
+  const p = useLocalSearchParams<{ game: string; daily?: string; resume?: string }>();
+  return <Play key={[p.game, p.daily, p.resume].join('|')} />;
+}
+
+export default withSection('games', PlayScreen);
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, padding: 14 },
