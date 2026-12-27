@@ -128,17 +128,15 @@ export const vibeLiveMigration: Migration = {
       { key: { userId: 1 }, name: 'by_person' },
     );
     await index('live_creators', { key: { userId: 1 }, name: 'person', unique: true });
-    await db
-      .collection('live_sessions')
-      .createIndexes([
-        { key: { eventId: 1 }, name: 'by_event' },
-        {
-          key: { 'recording.at': 1 },
-          name: 'recording',
-          partialFilterExpression: { 'recording.at': { $gt: new Date(0) } },
-        },
-        { key: { roomId: 1, startedAt: -1 }, name: 'by_room' },
-      ]);
+    await db.collection('live_sessions').createIndexes([
+      { key: { eventId: 1 }, name: 'by_event' },
+      {
+        key: { 'recording.at': 1 },
+        name: 'recording',
+        partialFilterExpression: { 'recording.at': { $gt: new Date(0) } },
+      },
+      { key: { roomId: 1, startedAt: -1 }, name: 'by_room' },
+    ]);
     await ensureCollection(
       db,
       'network_reports',
