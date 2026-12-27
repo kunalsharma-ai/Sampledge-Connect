@@ -1,7 +1,7 @@
 import {
+  BRAIN_LEVELS,
   PERF_BOARDS,
   PERF_CATEGORY_INFO,
-  PERF_LEVELS,
   PERF_LEVEL_INFO,
   PERF_MODE_COLORS,
   PERF_MODE_LABELS,
@@ -13,6 +13,7 @@ import {
   type PerfBoardScope,
   type PerfCategory,
   type PerfMode,
+  type PerformanceOverview,
   type TrendPoint,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -25,11 +26,12 @@ import { useTheme } from '../../../theme/ThemeProvider';
 import { PersonAvatar } from '../../Avatar';
 import { PersonLink } from '../../PersonLink';
 import { Text } from '../../Text';
+import { LevelLadder, SkillList } from './Progress';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /** Brain Performance Center calls (docs/brain-performance.md). */
-function useBrainPerf() {
+export function useBrainPerf() {
   const { engine } = useWorkspace();
   return useMemo(
     () => ({
@@ -38,6 +40,8 @@ function useBrainPerf() {
           'GET',
           `/v1/brain/performance/me?tz=${-new Date().getTimezoneOffset()}`,
         ),
+      overview: () =>
+        engine.brainPerformance<PerformanceOverview>('GET', '/v1/brain/performance/overview'),
       board: (q: Record<string, string>) =>
         engine.brainPerformance<PerfBoardResponse>(
           'GET',
@@ -55,7 +59,7 @@ function useBrainPerf() {
 }
 
 /** Re-reads after games finish or rules change (`games` events). */
-function useLive<T>(read: () => Promise<T>) {
+export function useLive<T>(read: () => Promise<T>) {
   const { engine } = useWorkspace();
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -150,8 +154,11 @@ const ms = (v: number | null) =>
 
 export function PerformanceCenter({
   onPractise,
+  onGame,
 }: {
   onPractise?: (category: PerfCategory, mode: PerfMode) => void;
+  /** Opens one game's page (Practise on a skill). */
+  onGame?: (id: string) => void;
 }) {
   const api = useBrainPerf();
   const { theme } = useTheme();
@@ -203,7 +210,7 @@ export function PerformanceCenter({
         </Text>
       ) : null}
       {tab === 'me' ? (
-        <Overview data={data} onPractise={onPractise} />
+        <Overview data={data} onPractise={onPractise} onGame={onGame} />
       ) : (
         <Board me={data} onPrefs={reload} />
       )}
@@ -217,15 +224,16 @@ export function PerformanceCenter({
 function Overview({
   data,
   onPractise,
+  onGame,
 }: {
   data: BrainPerfMe;
   onPractise?: (category: PerfCategory, mode: PerfMode) => void;
+  onGame?: (id: string) => void;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const s = data.snapshot;
-  const lvl = PERF_LEVEL_INFO[s.level.level];
-  const next = s.level.next ? PERF_LEVEL_INFO[s.level.next] : null;
+  const lvl = BRAIN_LEVELS[data.progress.level.level - 1]!;
   const T = s.totals;
   const [period, setPeriod] = useState<'weekly' | 'monthly'>('weekly');
   const stats: [string, string, string][] = [
@@ -242,6 +250,7 @@ function Overview({
       'Improvement',
       T.improvementPct == null ? '–' : `${T.improvementPct > 0 ? '+' : ''}${T.improvementPct}%`,
     ],
+    ['📋', 'Recent form', PERF_LEVEL_INFO[s.level.level].label],
     ['🎖️', 'Top badge', s.highestAchievement ? s.highestAchievement.title : '–'],
   ];
   return (
@@ -262,7 +271,7 @@ function Overview({
             </Text>
           </Text>
           <Text variant="label" style={{ color: lvl.colors[0], fontWeight: '800' }}>
-            {lvl.label.toUpperCase()} LEVEL
+            {lvl.label.toUpperCase()}
           </Text>
         </Ring>
         <View style={styles.row}>
@@ -273,7 +282,7 @@ function Overview({
             style={styles.pill}
           >
             <Text variant="label" style={{ color: '#fff', fontWeight: '700' }}>
-              {lvl.badge} {lvl.label}
+              {lvl.badge} {data.progress.xp.toLocaleString('en')} Brain XP
             </Text>
           </LinearGradient>
           <View style={[styles.pill, { borderColor: c.border, borderWidth: 1 }]}>
@@ -284,29 +293,7 @@ function Overview({
           {data.iqStyleLabel}
           {s.provisional ? ' · early estimate' : ''}
         </Text>
-        <View style={{ width: '100%', gap: 4 }}>
-          <Text variant="label">
-            {next
-              ? `Next: ${next.badge} ${next.label} · ${Math.round(s.level.progress * 100)}%`
-              : 'Top level reached'}
-          </Text>
-          <Bar value={s.level.progress} colors={[lvl.colors[0], (next ?? lvl).colors[1]]} />
-          {s.level.needs.length ? (
-            <Text variant="meta" tone="muted">
-              Still needed: {s.level.needs.join(' · ')}
-            </Text>
-          ) : null}
-          <View style={[styles.row, { justifyContent: 'space-between' }]}>
-            {PERF_LEVELS.map((l, i) => (
-              <Text
-                key={l}
-                style={{ fontSize: 18, opacity: i <= PERF_LEVELS.indexOf(s.level.level) ? 1 : 0.3 }}
-              >
-                {PERF_LEVEL_INFO[l].badge}
-              </Text>
-            ))}
-          </View>
-        </View>
+        <LevelLadder progress={data.progress} />
       </LinearGradient>
 
       <View style={styles.grid}>
@@ -324,6 +311,12 @@ function Overview({
           </View>
         ))}
       </View>
+
+      <Text variant="title">Skill scores</Text>
+      <SkillList progress={data.progress} onGame={onGame} />
+      <Text variant="meta" tone="muted">
+        {data.progress.note}
+      </Text>
 
       <Text variant="title">Intelligence categories</Text>
       {s.categories.map((cat) => (
@@ -640,8 +633,8 @@ function Board({ me, onPrefs }: { me: BrainPerfMe; onPrefs: () => void }) {
               {e.me ? ' (you)' : ''}
             </PersonLink>
             <Text variant="meta" tone="muted">
-              {e.department ?? '—'} · {PERF_LEVEL_INFO[e.level].badge}{' '}
-              {PERF_LEVEL_INFO[e.level].label} · {e.games} games
+              {e.department ?? '—'} · {BRAIN_LEVELS[e.brainLevel - 1]!.badge}{' '}
+              {BRAIN_LEVELS[e.brainLevel - 1]!.label} · {e.games} games
             </Text>
           </View>
           <Text variant="heading">{e.score}</Text>

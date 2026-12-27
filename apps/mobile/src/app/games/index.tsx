@@ -34,6 +34,7 @@ import { ContinuePlaying } from '../../components/games/ContinuePlaying';
 import { ShareResult } from '../../components/games/ShareResult';
 import { PerGameRecords, RecordCard } from '../../components/games/MyRecord';
 import { PlayerNameCard } from '../../components/games/PlayerName';
+import { PerformanceDashboard } from '../../components/brain/performance/PerformanceDashboard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useGamesApi, useGamesHub, useGamePeople } from '../../lib/gamesHub';
@@ -114,7 +115,7 @@ function GamesHome() {
                 ['fame', 'Hall of Fame'],
                 ['challenges', 'Challenges'],
                 ['board', 'Leaderboard'],
-                ['me', 'My stats'],
+                ['me', 'My dashboard'],
                 ['guide', 'Game guide'],
               ] as [Tab, string][]
             ).map(([id, label]) => (
@@ -159,7 +160,14 @@ function GamesHome() {
         ) : null}
         {hub && tab === 'rooms' ? <Rooms rooms={[...hub.rooms, ...hub.openRooms]} /> : null}
         {hub && tab === 'board' ? <Board /> : null}
-        {hub && tab === 'me' ? <Me /> : null}
+        {hub && tab === 'me' ? (
+          <>
+            <PerformanceDashboard
+              onGame={(id) => router.push({ pathname: '/brain/game', params: { id } } as never)}
+            />
+            <Me />
+          </>
+        ) : null}
       </ScrollView>
     </Screen>
   );

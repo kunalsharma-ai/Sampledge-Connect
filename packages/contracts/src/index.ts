@@ -200,6 +200,7 @@ export * from './app-brands.js';
 export * from './notification-links.js';
 export * from './notification-groups.js';
 export * from './brain-performance.js';
+export * from './brain-progress.js';
 export * from './knowledge.js';
 export * from './knowledge-merge.js';
 export * from './knowledge-templates.js';

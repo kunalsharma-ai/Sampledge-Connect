@@ -945,6 +945,8 @@ export interface PerfBoardEntry {
   team: string | null;
   score: number;
   level: PerfLevel;
+  /** Challenge level 1-10 (BRAIN_LEVELS). */
+  brainLevel: number;
   points: number;
   games: number;
   me: boolean;
@@ -1002,6 +1004,8 @@ export function perfCategoryForGame(game: string, arena?: string | null): PerfCa
 /** GET /v1/brain/performance/me */
 export interface BrainPerfMe {
   snapshot: PerfSnapshot;
+  /** Lifetime Brain XP, the ten challenge levels and the eight skill scores. */
+  progress: import('./brain-progress.js').BrainProgress;
   history: { day: string; index: number | null; iqStyle: number | null }[];
   prefs: BrainPerfPrefs;
   rank: { rank: number; of: number; optedIn: boolean } | null;
