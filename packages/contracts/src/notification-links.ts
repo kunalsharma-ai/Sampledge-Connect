@@ -22,6 +22,8 @@ export const NOTIFICATION_OPEN_TYPES = [
   'support',
   // Vault storage, backup and end-date notices (docs/vault.md).
   'vault',
+  // My Journey: the habit, goal, review or invitation in `messageId` (docs/my-journey.md).
+  'journey',
 ] as const;
 const OPEN_TYPES: ReadonlySet<string> = new Set(NOTIFICATION_OPEN_TYPES);
 

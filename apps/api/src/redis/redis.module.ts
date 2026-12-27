@@ -122,6 +122,9 @@ const POLICIES = {
   /** Your Voice: submissions and replies, and votes, comments and reports, per person. */
   voice_submit: { points: 30, duration: 3600 },
   voice_engage: { points: 120, duration: 600 },
+  /** My Journey: uploads, and invitations and shares, per person. */
+  journey_file: { points: 120, duration: 3600 },
+  journey_social: { points: 60, duration: 3600 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 

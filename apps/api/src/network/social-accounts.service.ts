@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import type { SocialSideOf } from '@sampledge/contracts';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { TenantDb, type ScopedDb } from '../database/tenant-db.js';
+import { JourneyFiles } from '../journey/journey-files.service.js';
+import { JourneySocial } from '../journey/journey-social.service.js';
 import { PostsService } from '../posts/posts.service.js';
 import { CommunitiesService } from './communities.service.js';
 import { NetworkGate } from './network-gate.js';
@@ -67,6 +69,15 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'studio_designs',
       'studio_prefs',
       'calendy_prefs',
+      'journey_profiles',
+      'journey_habits',
+      'journey_habit_days',
+      'journey_goals',
+      'journey_goal_log',
+      'journey_events',
+      'journey_notes',
+      'journey_focus',
+      'journey_boards',
       'kh_comments',
       'kh_template_prefs',
       'kh_marks',
@@ -168,6 +179,8 @@ export class SocialAccounts {
     private readonly communities: CommunitiesService,
     private readonly attachments: AttachmentsService,
     private readonly voice: VoiceIdeasService,
+    private readonly journey: JourneySocial,
+    private readonly journeyFiles: JourneyFiles,
   ) {}
 
   isNetwork(tenantId: string) {
@@ -254,6 +267,8 @@ export class SocialAccounts {
       .toArray())
       await this.attachments.erase(tenantId, a, id);
     await this.voice.forget(tenantId, id);
+    await this.journey.forget(`${tenantId}:${id}`);
+    await this.journeyFiles.forget(tenantId, id);
     for (const [field, tables] of THEIRS)
       for (const t of tables)
         await (net[t] as { deleteMany(f: object): Promise<unknown> }).deleteMany({ [field]: id });

@@ -195,6 +195,17 @@ export const NOTIFICATION_KINDS = [
   'voice_status',
   'voice_new',
   'voice_idea',
+  // My Journey (docs/my-journey.md), to the person only; `messageId` is `journey:<what>:<id>`.
+  // journey_habit: a habit's reminder; journey_goal: a goal, milestone or step is coming up;
+  // journey_review: time for the week's or month's review, or the year is ready; journey_streak:
+  // the evening check of a running streak; journey_reward: a badge or level. journey_social:
+  // somebody invited you, shared with you or cheered.
+  'journey_habit',
+  'journey_goal',
+  'journey_review',
+  'journey_streak',
+  'journey_reward',
+  'journey_social',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -281,6 +292,8 @@ const EXPIRES_AFTER: Partial<Record<NotificationKind, number>> = {
   birthday_tomorrow: 30 * 3_600_000,
   post_published: 3 * 86_400_000,
   meeting_reminder: 3 * 3_600_000,
+  journey_habit: 20 * 3_600_000,
+  journey_streak: 8 * 3_600_000,
 };
 
 /** True while a notification still belongs in the active list (Home, the Active tab). */

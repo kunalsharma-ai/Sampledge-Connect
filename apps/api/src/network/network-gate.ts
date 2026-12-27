@@ -83,6 +83,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/knowledge' },
   // My Calendar: your own events, invitations from connections (docs/my-calendy.md).
   { prefix: '/v1/calendy' },
+  // My Journey: your own habits, goals, journal and what was shared with you (docs/my-journey.md).
+  { prefix: '/v1/journey' },
   // Social publishing to your own accounts (docs/social-publishing.md). App keys come from the
   // platform settings (the console) for personal accounts.
   { prefix: '/v1/social-publishing' },

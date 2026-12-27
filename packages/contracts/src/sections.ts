@@ -44,6 +44,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'apps', label: 'My Applications', side: 'work', features: ['apps.hub'] },
   { id: 'home', label: 'MySpace', side: 'social', features: [], required: true },
   { id: 'my-calendy', label: 'My Calendar', side: 'social', features: ['calendar.personal'] },
+  // My Journey (docs/my-journey.md): habits, goals, journal and growth.
+  { id: 'journey', label: 'My Journey', side: 'social', features: ['journey.hub'] },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
   { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: ['streaks.rewards'] },
   { id: 'avatar', label: 'Avatar Studio', side: 'social', features: ['avatar.studio'] },

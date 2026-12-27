@@ -530,6 +530,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.moderation_calendar_policy': 'Changed who may publish public events',
   'platform.moderation_calendar_event': 'Reviewed a public calendar event',
   'platform.game_rewards_changed': 'Changed the game reward rules',
+  'platform.journey_changed': 'Changed the My Journey limits',
   'platform.engagement_changed': 'Changed the streak and reward rules',
   'platform.engagement_protected': 'Changed the protected days for streaks',
   'platform.engagement_corrected': 'Corrected someone’s streak or points',

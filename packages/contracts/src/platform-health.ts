@@ -20,6 +20,7 @@ export const HEALTH_MODULES = [
   { id: 'calls', label: 'Calls', match: /^(calls|recordings|call-records|call-notes|minutes)\b/ },
   { id: 'files', label: 'Files & uploads', match: /^(attachments|uploads|files|file-|storage)/ },
   { id: 'vault', label: 'Vault', match: /^vault\b/ },
+  { id: 'journey', label: 'My Journey', match: /^journey\b/ },
   { id: 'games', label: 'Games', match: /^(games|game-|rewards|streaks)/ },
   { id: 'brain', label: 'Brain Arena', match: /^brain\b/ },
   { id: 'knowledge', label: 'Knowledge Hub', match: /^knowledge\b/ },

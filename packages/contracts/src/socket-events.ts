@@ -186,6 +186,8 @@ export interface ServerToClientEvents {
   'knowledge:cursor': (e: KhCursorEvent) => void;
   /** My Calendar: your events or settings, or the occasion theme rules changed; refetch. */
   'calendy:changed': (e: import('./calendy.js').CalendyChangedEvent) => void;
+  /** My Journey changed on any device, or something was shared with you: refetch. */
+  'journey:changed': (e: import('./journey.js').JourneyChangedEvent) => void;
   /** Your Vault changed on any device (docs/vault.md): refetch. */
   'vault:changed': (e: import('./vault.js').VaultChangedEvent) => void;
   /** Social publishing: your connected accounts or a publishing job changed; refetch. */
