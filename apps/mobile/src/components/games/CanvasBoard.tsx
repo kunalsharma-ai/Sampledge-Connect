@@ -3,7 +3,7 @@ import { BOARD_RUNTIME_JS, boardRuntimeHtml } from '@sampledge/game-boards/runti
 import { type ElementRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import type { CanvasBoardProps, LudoBoardProps } from './canvasBoardTypes';
+import type { CanvasBoardProps, ChessTableProps, LudoBoardProps } from './canvasBoardTypes';
 
 const FLAT = boardRuntimeHtml(BOARD_RUNTIME_JS);
 let deep: string | null = null;
@@ -25,6 +25,8 @@ function BoardFrame({
   onAction,
   label,
   has3d = false,
+  also,
+  onThought,
 }: {
   has3d?: boolean;
   /** The message that sets the board up; sent when the page is ready. */
@@ -33,6 +35,9 @@ function BoardFrame({
   updates: object;
   onAction: (a: unknown) => void;
   label: string;
+  /** A second message, sent on its own when it changes. */
+  also?: object | null;
+  onThought?: (key: string, move: unknown) => void;
 }) {
   const web = useRef<ElementRef<typeof WebView>>(null);
   const [ready, setReady] = useState(false);
@@ -52,8 +57,11 @@ function BoardFrame({
   useEffect(() => {
     if (ready) send(updates);
   }, [ready, updates]);
+  useEffect(() => {
+    if (ready && also) send(also);
+  }, [ready, also]);
   const onMessage = (e: WebViewMessageEvent) => {
-    let m: { type: string; action?: unknown; height?: number };
+    let m: { type: string; action?: unknown; height?: number; key?: string; move?: unknown };
     try {
       m = JSON.parse(e.nativeEvent.data);
     } catch {
@@ -61,6 +69,7 @@ function BoardFrame({
     }
     if (m.type === 'ready') setReady(true);
     else if (m.type === 'act') act.current(m.action);
+    else if (m.type === 'thought' && m.key) onThought?.(m.key, m.move);
     else if (m.type === 'size' && m.height) setHeight(m.height);
   };
   return (
@@ -119,4 +128,30 @@ export function LudoBoard({ onMove, ...state }: LudoBoardProps) {
     setMsg({ type: 'ludo', state: JSON.parse(key) });
   }, [key]);
   return <BoardFrame label="Ludo" first={() => null} updates={msg} onAction={onMove} />;
+}
+
+/** The chess board on the phone (docs/games-hub.md → Chess), in 3D or flat as you choose. */
+export function ChessTable({ state, now, onMove, think, onThought }: ChessTableProps) {
+  const key = JSON.stringify(state);
+  const [msg, setMsg] = useState<object>({});
+  useEffect(() => {
+    setMsg({ type: 'chess', state: { ...JSON.parse(key), now: now() } });
+  }, [key, now]);
+  const [ask, setAsk] = useState<object | null>(null);
+  const wanted = think?.key;
+  useEffect(() => {
+    setAsk(think ? { type: 'think', ...think } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
+  return (
+    <BoardFrame
+      label="Chess"
+      has3d
+      first={() => null}
+      updates={msg}
+      onAction={onMove}
+      also={ask}
+      onThought={onThought}
+    />
+  );
 }

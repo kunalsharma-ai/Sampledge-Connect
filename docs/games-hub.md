@@ -119,6 +119,30 @@ and sending fewer ticks cannot slow a game down.
 | Seed sow         | Two players or vs computer: sow seeds round 12 pits, last seed in your store plays again, an empty pit captures across | computer looks 1 → 12 moves ahead (docs/games-ai.md)                                                                       |
 | Colour flood     | Solo: change the corner region's colour to flood the board within the move limit                                       | board 10 → 16, 4 → 6 colours, fewer spare moves; walls on Impossible                                                       |
 
+## 3D and 2D
+
+Games with a 3D scene (Festive Catch, Chess, Chess puzzles) also have a flat picture. The gear on the
+board changes 3D or 2D, quality (Auto, Low, Medium, High), music and calm movement. The choice is kept
+on the device (`sc.games.look`, `packages/game-boards/src/look.ts`). A device without WebGL gets 2D by
+itself, "Reduce motion" starts calm, and Auto lowers the quality when frames come late. Scenes live in
+`packages/game-boards/src/three/` and are downloaded only when 3D is on.
+
+## Chess
+
+- Boards: walnut, marble, club green, ocean, neon and rose gold. Pieces: classic, modern and royal.
+  All drawn by our own code. In 3D, drag beside the pieces to walk round, scroll or pinch to zoom.
+- Vs computer: play White, Black or either, six levels, optional clock (1+0 to 30+0). Undo, redo and
+  hints work in solo games; each undo or hint takes 10 % off the points, and Grandmaster has neither.
+- Online rooms carry the clock in their settings (`settings.clock`). The server decides a loss on time.
+- **One device**: two people take turns on one screen (`LOCAL_ROOMS`). Nothing is sent and it earns no
+  points.
+
+## Chess puzzles
+
+Our own positions in three sets, run by `games-chess-puzzles.ts` as a canvas game with a daily run.
+Each stored puzzle has exactly one winning first move, and `games-chess-puzzles.test.ts` checks this.
+Five puzzles a run, three lives, points for speed. The server replays the moves, as for every game.
+
 ## Quick match
 
 **Quick match** (games with a Two players mode, when the owner allows public rooms) pairs you with

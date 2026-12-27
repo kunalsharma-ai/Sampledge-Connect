@@ -162,10 +162,10 @@ export interface ChessTheme {
   metal?: number;
 }
 export const CHESS_THEMES: ChessTheme[] = [
-  { id: 'walnut', title: 'Walnut', light: '#e9cfa3', dark: '#9a6238', frame: '#4a2a17', ink: '#f0d9b0', white: '#f1ddb4', black: '#3a2318', stuff: 'wood', room: ['#3b2a20', '#120c09'], table: '#2a1a11' },
-  { id: 'marble', title: 'Marble', light: '#f1f1ee', dark: '#7c8794', frame: '#2b2f36', ink: '#dfe3e8', white: '#fbfaf6', black: '#23262c', stuff: 'marble', room: ['#4b5563', '#111827'], table: '#1f242c' },
-  { id: 'club', title: 'Club green', light: '#eeeed2', dark: '#6b9150', frame: '#28351f', ink: '#e7ecd9', white: '#f7f3e4', black: '#2c2c2c', stuff: 'plain', room: ['#2f4a3a', '#0d1611'], table: '#1b2a20' },
-  { id: 'ocean', title: 'Ocean', light: '#d8e9f5', dark: '#4d86ac', frame: '#16334a', ink: '#cfe6f7', white: '#f4fafe', black: '#17303f', stuff: 'plain', room: ['#1d4e6f', '#071722'], table: '#10293a' },
+  { id: 'walnut', title: 'Walnut', light: '#e9cfa3', dark: '#9a6238', frame: '#4a2a17', ink: '#f0d9b0', white: '#f1ddb4', black: '#3a2318', stuff: 'wood', room: ['#7d5b44', '#2a1a12'], table: '#2a1a11' },
+  { id: 'marble', title: 'Marble', light: '#f1f1ee', dark: '#7c8794', frame: '#2b2f36', ink: '#dfe3e8', white: '#fbfaf6', black: '#3b414b', stuff: 'marble', room: ['#8a96a6', '#333d4b'], table: '#2c343f' },
+  { id: 'club', title: 'Club green', light: '#eeeed2', dark: '#6b9150', frame: '#28351f', ink: '#e7ecd9', white: '#f7f3e4', black: '#3a3a3a', stuff: 'plain', room: ['#5d8069', '#1c2d23'], table: '#1b2a20' },
+  { id: 'ocean', title: 'Ocean', light: '#d8e9f5', dark: '#4d86ac', frame: '#16334a', ink: '#cfe6f7', white: '#f4fafe', black: '#24485e', stuff: 'plain', room: ['#3f82ab', '#123247'], table: '#10293a' },
   { id: 'neon', title: 'Neon night', light: '#3a3f78', dark: '#1b1d44', frame: '#0b0c22', ink: '#8be9fd', white: '#7ef0ff', black: '#ff5fc4', stuff: 'glow', room: ['#241552', '#05040f'], table: '#0a0920' },
   { id: 'rose', title: 'Rose gold', light: '#fbe6dd', dark: '#c98f86', frame: '#5b2f35', ink: '#fbe6dd', white: '#fff3ec', black: '#6e2f3b', stuff: 'marble', room: ['#7a4650', '#1f0f13'], table: '#3a1c22', metal: 0.35 },
 ]; // prettier-ignore

@@ -4,7 +4,7 @@ import {
   DIFFICULTIES,
   DIFFICULTY_COLORS,
   DIFFICULTY_EMOJI,
-  DIFFICULTY_LABELS,
+  levelName,
   gameArt,
   type ArtShape,
   type Difficulty,
@@ -210,9 +210,11 @@ export function GameCard({
 
 /** The six-level picker; Impossible has its own look and says what changes. */
 export function LevelPicker({
+  game = '',
   value,
   onChange,
 }: {
+  game?: string;
   value: Difficulty;
   onChange: (d: Difficulty) => void;
 }) {
@@ -227,7 +229,7 @@ export function LevelPicker({
             <>
               <Text style={{ fontSize: 20 }}>{DIFFICULTY_EMOJI[d]}</Text>
               <Text variant="meta" style={{ color: on ? '#fff' : c.text, fontWeight: '700' }}>
-                {DIFFICULTY_LABELS[d]}
+                {levelName(game, d)}
               </Text>
             </>
           );

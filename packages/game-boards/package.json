@@ -23,6 +23,10 @@
       "types": "./dist/runtime-3d-source.d.ts",
       "default": "./dist/runtime-3d-source.js"
     },
+    "./chess-pieces": {
+      "types": "./dist/chess-pieces.d.ts",
+      "default": "./dist/chess-pieces.js"
+    },
     "./look": {
       "types": "./dist/look.d.ts",
       "default": "./dist/look.js"

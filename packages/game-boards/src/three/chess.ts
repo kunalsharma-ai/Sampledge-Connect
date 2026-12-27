@@ -82,7 +82,10 @@ export function chessPicture(
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = 4;
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(glow ? '#ff5fc4' : '#cfe0ff', glow ? 1.2 : 0.5);
+  const fill = new THREE.DirectionalLight(
+    glow ? '#ff5fc4' : '#cfe0ff',
+    glow ? 1.2 : rich ? 0.6 : 1.1,
+  );
   fill.position.set(7, 5, -7);
   scene.add(fill);
 

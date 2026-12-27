@@ -7,6 +7,7 @@
  */
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
+import { CHESS_LEVELS } from './games-chess.js';
 import { BOTS, BOT_CANDIDATES } from './games-ai.js';
 import { TRIVIA_CATEGORY_NAMES, type TriviaCategory } from './games-hub-content.js';
 import { PARTY_RULES, type RoomRules, type SceneCtx } from './games-party.js';
@@ -1737,6 +1738,10 @@ export function botMove(
   const move = computerMove(s.kind, s.g, seat, s.level, rand);
   return move === null ? null : { seat, move };
 }
+
+/** A level's name in one game (chess has its own names for its computers). */
+export const levelName = (game: string, d: Difficulty): string =>
+  game === 'chess' ? CHESS_LEVELS[d] : DIFFICULTY_LABELS[d];
 
 /** Games two people can share on one device: nothing on the board is secret. */
 export const LOCAL_ROOMS: readonly RoomKind[] = ['chess', 'checkers', 'connect4', 'tictactoe', 'dots', 'flip', 'seedsow']; // prettier-ignore

@@ -45,6 +45,8 @@ export interface ChessBoardState {
   tools?: { undo?: boolean; hint?: boolean; skip?: boolean };
   /** Words above the board instead of the players (puzzles). */
   note?: { text: string; right: string; tone?: 'good' | 'bad' };
+  /** Text colour, where the page doesn't give one (the phone's WebView). */
+  ink?: string;
   /** Changes when the last move was refused, so the piece goes back. */
   rev?: number;
 }
@@ -135,7 +137,7 @@ export function follow(men: readonly Man[], board: readonly string[], next: () =
 
 const CSS = `
 .gc [hidden]{display:none!important}
-.gc{container-type:inline-size;color:inherit}
+.gb.gc{container-type:inline-size;color:inherit}
 .gc-in{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);justify-items:center;width:100%}
 .gc-main{width:100%;max-width:min(680px,max(300px,calc(100dvh - 250px)));display:flex;flex-direction:column;gap:8px}
 .gc.is3d .gc-main{max-width:min(820px,max(320px,calc((100dvh - 250px)*1.22)))}
@@ -143,7 +145,8 @@ const CSS = `
 .gc.is3d .gb-stage{aspect-ratio:11/9}
 .gc-side{width:100%;max-width:680px;display:flex;flex-direction:column;gap:8px}
 @container (min-width:900px){.gc-in.full{grid-template-columns:minmax(0,1fr) 240px;align-items:stretch}.gc-in.full .gc-side{height:100%}.gc-in.full .gc-moves{flex:1;max-height:none;min-height:160px;flex-direction:column;overflow:hidden auto}}
-@container (max-width:560px){.gc.is3d .gb-stage{aspect-ratio:1}}
+@container (max-width:560px){.gc.is3d .gb-stage{aspect-ratio:1}.gc .gc-main{max-width:100%}}
+#board .gc-main{max-width:680px}
 .gc-who{display:flex;align-items:center;gap:8px;min-height:38px;padding:4px 10px;border-radius:12px;background:rgba(100,116,139,.12);font-weight:700;font-size:14px;color:var(--gc-ink,inherit);transition:box-shadow .2s}
 .gc-who.on{box-shadow:inset 0 0 0 2px #22c55e}
 .gc-dot{width:16px;height:16px;border-radius:50%;border:2px solid #64748b;flex:none}
@@ -367,7 +370,9 @@ export function chessBoard(o: ChessBoardOptions): BoardView<ChessBoardState> {
 
   const button = (label: string, aria: string, press: () => void) => {
     const b = el('button', '', label);
-    b.setAttribute('aria-label', aria);
+    // The spoken name starts with the word on the button, so saying what you see works.
+    const word = label.replace(/[^a-z]/gi, '');
+    b.setAttribute('aria-label', word ? `${word}: ${aria}` : aria);
     b.title = aria;
     b.onclick = press;
     tools.append(b);
@@ -499,6 +504,7 @@ export function chessBoard(o: ChessBoardOptions): BoardView<ChessBoardState> {
       const was = st;
       st = next;
       got = performance.now();
+      if (next.ink) box.style.color = next.ink;
       const v = next.view;
       const before = was?.view.history.length ?? -1;
       const n = v.history.length;

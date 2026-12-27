@@ -21,6 +21,7 @@ import {
   HUB_GAME_BY_ID,
   ROOM_RULES,
   botSeat,
+  levelName,
   guestGameOk,
   roomComputersOk,
   roomScene,
@@ -509,7 +510,7 @@ export function SoloRunner({
 
   const sub = [
     mode === 'computer' ? 'Vs computer' : daily ? 'Daily challenge' : 'Solo',
-    game.difficulty && !daily ? difficulty[0]!.toUpperCase() + difficulty.slice(1) : null,
+    game.difficulty && !daily ? levelName(game.id, difficulty) : null,
     !result && sess ? fmtTime(elapsed()) : null,
   ]
     .filter(Boolean)

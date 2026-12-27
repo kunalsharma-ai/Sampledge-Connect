@@ -14,6 +14,14 @@ levels.
 | Style Match   | Remember a look, then dress the guest                                    |
 | Salon Rush    | Give every guest their treatments before they lose patience              |
 
+## Festive Catch
+
+Three waves that get faster and a bonus wave where everything is good and pays double. Move with the
+mouse, a finger, the arrow keys or the buttons. Helpers fall too: a magnet, a shield and others listed in
+the Game guide. Catches in a row raise the multiplier, and missing nothing in a wave pays a bonus. A miss
+in the bonus wave costs nothing. The session's rules name is made only by `soloRulesId`; building it by
+hand is what stopped the game from opening before.
+
 ## How it works
 
 - Rules: `packages/contracts/src/games-adventure.ts` and `games-style.ts`. Fixed 20 ms steps in whole

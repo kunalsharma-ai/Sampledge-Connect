@@ -1,4 +1,11 @@
-import { CANVAS_RULES, type SoloRules } from '@sampledge/contracts';
+import {
+  CANVAS_RULES,
+  chessThink,
+  seededRandom,
+  type ChessState,
+  type Difficulty,
+  type SoloRules,
+} from '@sampledge/contracts';
 import {
   ludoBoard,
   mountBoard,
@@ -15,13 +22,15 @@ import type { BoardOptions } from './kit.js';
  * time, and the app adds the same move to its log.
  *
  * App → board: `init` (rules, position, play time, locked), `clock` (paused, counting down,
- * resumed), `ludo` (a new Ludo position), `chess` (a new chess position). Board → app: `ready`, `act`, `size`.
+ * resumed), `ludo` (a new Ludo position), `chess` (a new chess position), `think` (work out a chess move). Board → app: `ready`, `act`, `size`,
+ * `thought`.
  */
 type In =
   | { type: 'init'; rules: string; state: unknown; elapsed: number; locked: boolean }
   | { type: 'clock'; elapsed: number; locked: boolean }
   | { type: 'ludo'; state: LudoBoardState }
-  | { type: 'chess'; state: ChessBoardState; flat?: boolean };
+  | { type: 'chess'; state: ChessBoardState; flat?: boolean }
+  | { type: 'think'; key: string; g: ChessState; level: Difficulty; seed: number; ms: number };
 interface Bridge {
   ReactNativeWebView?: { postMessage(s: string): void };
   __board?: { receive(m: In): void };
@@ -75,6 +84,13 @@ export function runBoards(load3d?: BoardOptions['load3d']) {
       } else if (m.type === 'chess') {
         chess ??= mountChess({ host, load3d, flat: m.flat, act: (move) => send({ type: 'act', action: move }) }); // prettier-ignore
         chess.set(m.state);
+      } else if (m.type === 'think') {
+        // The WebView runs this many times faster than the app's own engine. First let the
+        // piece just moved finish its slide.
+        setTimeout(() => {
+          const move = chessThink(m.g, m.level, seededRandom(m.seed), m.ms);
+          send({ type: 'thought', key: m.key, move });
+        }, 420);
       }
     },
   };

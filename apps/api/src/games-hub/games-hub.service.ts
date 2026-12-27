@@ -752,7 +752,16 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       })),
       settings: Object.fromEntries(
         Object.entries(req.settings).filter(([k]) =>
-          ['category', 'count', 'seconds', 'rounds', 'difficulty', 'prompt', 'variant', 'clock'].includes(k),
+          [
+            'category',
+            'count',
+            'seconds',
+            'rounds',
+            'difficulty',
+            'prompt',
+            'variant',
+            'clock',
+          ].includes(k),
         ),
       ),
       max,

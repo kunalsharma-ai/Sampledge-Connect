@@ -52,6 +52,15 @@ export type ChessPast = [
   move: [from: number, to: number, promotion: string],
 ];
 
+/** What each computer level is called at the chess board. */
+export const CHESS_LEVELS: Record<Difficulty, string> = {
+  beginner: 'Beginner',
+  easy: 'Casual',
+  medium: 'Club player',
+  hard: 'Advanced',
+  expert: 'Master',
+  impossible: 'Grandmaster',
+};
 /** Time controls, as "minutes+seconds added per move". */
 export const CHESS_CLOCKS = [
   { id: 'none', title: 'No clock', minutes: 0, add: 0 },

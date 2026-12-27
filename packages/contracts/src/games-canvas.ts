@@ -43,3 +43,6 @@ export {
   type ChessMove,
   type ChessState,
 } from './games-chess.js';
+export { chessThink } from './games-chess-engine.js';
+export { seededRandom } from './games-rules.js';
+export type { Difficulty } from './games-solo.js';

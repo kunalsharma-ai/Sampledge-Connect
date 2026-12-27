@@ -254,6 +254,7 @@ export function GamesHubScreen({
             art={view.art}
             photo={view.photo}
             computers={view.computers}
+            chess={view.chess}
             onExit={back}
           />
         ) : view.kind === 'local' ? (
@@ -786,7 +787,7 @@ function GameDetail({
           {!here && (!isRoom || g.room === 'arena' || robots > 0) && g.difficulty ? (
             <div>
               <div className="mb-1.5 text-label font-semibold">Difficulty</div>
-              <LevelPicker value={difficulty} onChange={setDifficulty} />
+              <LevelPicker game={g.id} value={difficulty} onChange={setDifficulty} />
             </div>
           ) : null}
           {g.axes

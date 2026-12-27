@@ -1,3 +1,15 @@
+# Progress: Games and Brain Arena transformation (branch claude/project-thread-pem6y2)
+
+Done (part 1): Festive Catch fixed and rebuilt (waves, helpers, bonus wave) in 3D and 2D; look settings
+(3D/2D, quality, music, calm movement); chess with a new computer, 3D and 2D boards, clocks, undo, hints,
+playing Black, two players on one device, 256 puzzles with a daily run; web and phone.
+Docs: games-hub.md (3D and 2D, Chess, Chess puzzles), games-ai.md → Chess, games-adventure.md.
+Tests: contracts games-chess, games-chess-puzzles, games-canvas, games-hub, games-ai; api games-hub.
+Decisions: 3D scenes load only when used; the computer thinks on the device, never on the server; the
+level names are ours and not a measured rating; games on one device earn no points.
+Pending: part 2 Brain Arena (logo challenge, flag modes, 10 levels, dashboard); part 3 racing, action and
+sports games; a check on real phones.
+
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
 
 Done: own colours per section, moving hero with a headline and live changes, count-up tiles, "What
