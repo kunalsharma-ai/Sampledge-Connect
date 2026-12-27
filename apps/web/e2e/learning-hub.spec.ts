@@ -166,3 +166,40 @@ test('the regions and cities of a country, on the map and on its page', async ({
     await shot('page-regions');
   }
 });
+
+test('clocks, languages and currencies cover the whole world', async ({ page }, info) => {
+  const shot = async (name: string) => {
+    if (!SHOTS) return;
+    await page.waitForTimeout(2000);
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png` });
+  };
+  await openHub(page);
+  await page.getByTestId('learn-module-time').click();
+  for (const city of ['Nairobi', 'Tokyo', 'Santiago']) {
+    await search(page).fill(city);
+    await page
+      .getByRole('option', { name: new RegExp(`^${city}`) })
+      .first()
+      .click();
+  }
+  await expect(page.getByTestId('learn-clocks').getByRole('listitem')).toHaveCount(3);
+  await expect(page.getByTestId('learn-zones')).toContainText('UTC+5:45');
+  await shot('clock');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+  await page.getByTestId('learn-module-languages').click();
+  const find = page.getByRole('searchbox');
+  await find.fill('swahili');
+  await expect(page.getByTestId('learn-topics')).toContainText('Tanzania');
+  await shot('languages');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+  await page.getByTestId('learn-module-money').click();
+  await expect(page.getByRole('heading', { name: 'Currency', level: 1 })).toBeInViewport();
+  await shot('money');
+  await page.getByRole('searchbox').fill('EUR');
+  await page.getByTestId('learn-topics').getByRole('button', { name: 'Finland' }).click();
+  await expect(page.getByTestId('learn-country').getByRole('heading', { level: 1 })).toHaveText(
+    'Finland',
+  );
+});

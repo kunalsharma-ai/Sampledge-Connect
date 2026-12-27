@@ -53,6 +53,13 @@ search. Rules:
 - A region in a disputed area carries the same neutral note as the world map.
 - Capitals need two sources that agree, or a clear one, or are in the reviewed list `SEAT`.
 
+### Topics
+
+`topics.tsx` reads the country records from the other side, so every country is in them by the same
+rule: **Languages** (official, recognized, widely spoken), **Currency** (no exchange rates) and
+**World Clock** (every offset in use now, daylight saving, a slider, and up to 8 places to compare,
+kept on the device only).
+
 ### The phone
 
 The phone's screen shows the web page `/world` in a web view, so the globe and the facts are the
@@ -94,4 +101,4 @@ maps, search, and that countries from six continents have the same page.
 
 ## Next
 
-Culture, food, history and monuments, then knowledge topics, then quizzes and learning paths, then the content desk in the Console.
+Heritage, culture, food, history and monuments, then knowledge topics, then quizzes and learning paths, then the content desk in the Console.

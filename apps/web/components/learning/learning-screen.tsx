@@ -24,19 +24,22 @@ import { FeatureHelp } from '../feature-help';
 import { CountryPage } from './country-page';
 import { Explorer, START_LAYERS, surprise, type Focus } from './explorer';
 import { ContinentChips, CountryCard, LearnSearch, ModuleTile } from './learn-ui';
+import { TopicList, WorldClockPage } from './topics';
 import { WorldMap, type MapStyle } from './world-map';
 
 type View =
   | { at: 'home' }
   | { at: 'globe'; focus: Focus; style?: MapStyle }
   | { at: 'countries' | 'flags'; continent: LearnContinent | null }
+  | { at: 'time' | 'languages' | 'money' }
   | { at: 'country'; code: string };
 
+const VIEWS: View['at'][] = ['home', 'globe', 'countries', 'flags', 'time', 'languages', 'money', 'country']; // prettier-ignore
 const KEEP = 'sc.learn.view';
 const kept = (): View => {
   try {
     const v = JSON.parse(sessionStorage.getItem(KEEP) ?? 'null') as View | null;
-    if (v && ['home', 'globe', 'countries', 'flags', 'country'].includes(v.at)) return v;
+    if (v && VIEWS.includes(v.at)) return v;
   } catch {
     // Private windows may refuse storage; start on the first page.
   }
@@ -88,6 +91,11 @@ export function LearningScreen({
     window.addEventListener('learn:back', on);
     return () => window.removeEventListener('learn:back', on);
   });
+  // A new page starts at its top.
+  const page = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (page.current) page.current.scrollTop = 0;
+  }, [view]);
   const needCities = React.useCallback(() => setCities(true), []);
 
   if (!countries)
@@ -120,7 +128,7 @@ export function LearningScreen({
     );
   const country = view.at === 'country' ? byCode.get(view.code) : undefined;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto" data-testid="learning-hub">
+    <div ref={page} className="min-h-0 flex-1 overflow-y-auto" data-testid="learning-hub">
       {country ? (
         <CountryPage
           country={country}
@@ -133,6 +141,22 @@ export function LearningScreen({
           }
           onSurprise={lucky}
           onContinent={(continent) => go({ at: 'countries', continent })}
+        />
+      ) : view.at === 'time' ? (
+        <WorldClockPage
+          countries={countries}
+          index={index}
+          onSearch={needCities}
+          onBack={back}
+          onCountry={(code) => go({ at: 'country', code })}
+        />
+      ) : view.at === 'languages' || view.at === 'money' ? (
+        <TopicList
+          key={view.at}
+          kind={view.at}
+          countries={countries}
+          onBack={back}
+          onCountry={(code) => go({ at: 'country', code })}
         />
       ) : view.at === 'countries' || view.at === 'flags' ? (
         <Gallery
@@ -165,6 +189,7 @@ export function LearningScreen({
             if (id === 'globe') go({ at: 'globe', focus: null });
             else if (id === 'atlas') go({ at: 'globe', focus: null, style: 'physical' });
             else if (id === 'countries' || id === 'flags') go({ at: id, continent: null });
+            else if (id === 'time' || id === 'languages' || id === 'money') go({ at: id });
             else if (id === 'challenges') onOpenBrain?.();
           }}
           canPlay={!!onOpenBrain}

@@ -98,6 +98,7 @@ export function LearnSearch({
   placeholder = 'Search countries, regions, cities or ask',
   className,
   onDark,
+  ideas = true,
 }: {
   index: LearnIndex | null;
   onOpen: (hit: LearnHit) => void;
@@ -106,6 +107,8 @@ export function LearnSearch({
   placeholder?: string;
   className?: string;
   onDark?: boolean;
+  /** Example questions while the box is empty. */
+  ideas?: boolean;
 }) {
   const [q, setQ] = React.useState('');
   const [open, setOpen] = React.useState(false);
@@ -199,7 +202,7 @@ export function LearnSearch({
           <X className="size-4" aria-hidden />
         </button>
       ) : null}
-      {open ? (
+      {open && (ideas || q.trim()) ? (
         <div
           id={`${id}-list`}
           role="listbox"

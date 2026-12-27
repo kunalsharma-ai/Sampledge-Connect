@@ -338,6 +338,7 @@ web components/learning (globe, flat map, home, country page, flags), page /worl
 features learning.hub and learning.globe. Tests: contracts, e2e/learning-hub.spec.ts. Docs: docs/learning-hub.md.
 Done (Phase 2): regions, capitals and cities of every country (build-regions.mjs, data/regions/*.json, regions.tsx),
 region search and questions, Console tab Learning Hub coverage (learning-tab.tsx).
+Done (Phase 3, first part): Languages, Currency and World Clock (topics.tsx).
 Decisions: global rule (same map and depth for every country, no home country); one neutral map; the phone
 shows /world in a web view; data is static, not in the database.
-Pending: Phases 3 to 6; check on real phones.
+Pending: rest of Phase 3 (heritage, food, culture, history, symbols: needs Wikidata and UNESCO), Phases 4 to 6; check on real phones.

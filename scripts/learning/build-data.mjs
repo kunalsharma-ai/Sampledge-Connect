@@ -46,6 +46,7 @@ const coder = await import(
 const territoryInfo = cldr('cldr-core/supplemental/territoryInfo.json').supplemental.territoryInfo;
 const langNames = cldr('cldr-localenames-full/main/en/languages.json').main.en.localeDisplayNames
   .languages;
+const tender = cldr('cldr-core/supplemental/currencyData.json').supplemental.currencyData.region;
 const currencies = cldr('cldr-numbers-full/main/en/currencies.json').main.en.numbers.currencies;
 
 // ─── the map ────────────────────────────────────────────────────────────────
@@ -419,7 +420,13 @@ const records = list
           ? [c.idd.root]
           : c.idd.suffixes.map((s) => c.idd.root + s)
         : []);
-    const curCodes = r?.currencies ?? Object.keys(c.currencies ?? {});
+    // CLDR knows which money is in use today; Western Sahara keeps all three used there.
+    const inUse = (tender[code] ?? [])
+      .flatMap((x) => Object.entries(x))
+      .filter(([, v]) => !v._to && v._tender !== 'false')
+      .map(([k]) => k);
+    const curCodes =
+      r?.currencies ?? (inUse.length && code !== 'EH' ? inUse : Object.keys(c.currencies ?? {}));
     const status =
       c.unMember && code !== 'VA'
         ? 'un'
