@@ -214,15 +214,19 @@ describe('brain performance center', () => {
   });
 
   it('tracking off: games played during the pause never count', async () => {
+    // The Brain XP test adds a run half a second ahead: let it pass, or it may land in the pause.
+    await new Promise((r) => setTimeout(r, 600));
+    const runs = (await call<any>(ravi, 'GET', '/v1/brain/performance/me')).body.snapshot.totals
+      .runs as number;
     const cur = (await call<any>(owner, 'GET', '/v1/brain/performance/settings')).body;
     await call(owner, 'PUT', '/v1/brain/performance/settings', { ...cur.settings, enabled: false });
     await seed(ravi, 5, { at: new Date(Date.now() + 100) });
     await new Promise((r) => setTimeout(r, 300));
     let me = (await call<any>(ravi, 'GET', '/v1/brain/performance/me')).body;
     expect(me.rules.enabled).toBe(false);
-    expect(me.snapshot.totals.runs).toBe(10);
+    expect(me.snapshot.totals.runs).toBe(runs);
     await call(owner, 'PUT', '/v1/brain/performance/settings', { ...cur.settings, enabled: true });
     me = (await call<any>(ravi, 'GET', '/v1/brain/performance/me')).body;
-    expect(me.snapshot.totals.runs).toBe(10);
+    expect(me.snapshot.totals.runs).toBe(runs);
   });
 });
