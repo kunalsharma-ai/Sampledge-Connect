@@ -9,7 +9,7 @@ import {
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
+import { CalendarHeaderActions } from '../../components/calendar/CalendarHeaderActions';
 import { ConnectivityBanner } from '../../components/Connectivity';
 import { SampforceSyncStrip } from '../../components/SampforceSyncStrip';
 import { Screen } from '../../components/Screen';
@@ -154,29 +154,7 @@ function Calendar() {
       <Stack.Screen
         options={{
           title: 'Calendar & Meetings',
-          headerRight: withVoiceShortcut(() => (
-            <View style={{ flexDirection: 'row' }}>
-              {(
-                [
-                  ['link-outline', 'Share my calendar', '/booking-pages'],
-                  ['remove-circle-outline', 'Block time', '/calendar/block'],
-                  ['time-outline', 'Working hours', '/settings/working-hours'],
-                  ['add-circle-outline', 'Schedule a meeting', '/meetings/new'],
-                ] as const
-              ).map(([icon, label, href]) => (
-                <Pressable
-                  key={href}
-                  onPress={() => router.push(href)}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                  style={{ paddingHorizontal: 6 }}
-                >
-                  <Ionicons name={icon} size={23} color={c.accent} />
-                </Pressable>
-              ))}
-            </View>
-          )),
+          headerRight: () => <CalendarHeaderActions />,
         }}
       />
       <ScrollView

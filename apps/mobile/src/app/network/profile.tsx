@@ -4,13 +4,14 @@ import {
   type NetworkPrivacy,
   type UpdateNetworkProfile,
 } from '@sampledge/contracts';
+import { useT } from '@sampledge/i18n/react';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Share, StyleSheet, Switch, View } from 'react-native';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
-import { Empty, Field, QueuedTag, SmallButton } from '../../components/NetworkBits';
+import { Field, NotLoaded, QueuedTag, SmallButton } from '../../components/NetworkBits';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { count, withPendingProfile } from '../../lib/network';
@@ -71,7 +72,8 @@ export default function NetworkProfileScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
-  const { data, loading } = useNet<MyNetworkProfile>('/v1/network/me');
+  const t = useT();
+  const { data, loading, reload } = useNet<MyNetworkProfile>('/v1/network/me');
   const pending = useNetPending();
   const me = data ? withPendingProfile(data, pending) : null;
   const queued = pending.some((p) => p.path === '/v1/network/me');
@@ -95,10 +97,9 @@ export default function NetworkProfileScreen() {
         {loading ? (
           <ActivityIndicator style={{ marginTop: space.xl }} />
         ) : (
-          <Empty
-            icon="cloud-offline-outline"
-            title="Not loaded yet"
-            body="Open this once you’re online."
+          <NotLoaded
+            offlineBody={t('Open this once you’re online.')}
+            onRetry={() => void reload()}
           />
         )}
       </Screen>

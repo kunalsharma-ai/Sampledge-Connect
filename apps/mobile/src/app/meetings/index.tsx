@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, View } from 'react-native';
-import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
+import { CalendarHeaderActions } from '../../components/calendar/CalendarHeaderActions';
 import { ConnectivityBanner } from '../../components/Connectivity';
 import { MeetingRow } from '../../components/MeetingBits';
 import { Screen } from '../../components/Screen';
@@ -81,37 +81,7 @@ function Meetings() {
       <Stack.Screen
         options={{
           title: 'Meetings',
-          headerRight: withVoiceShortcut(() => (
-            <View style={{ flexDirection: 'row' }}>
-              <Pressable
-                onPress={() => router.push('/booking-pages')}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Booking pages"
-                style={{ paddingHorizontal: space.sm }}
-              >
-                <Ionicons name="link-outline" size={23} color={c.accent} />
-              </Pressable>
-              <Pressable
-                onPress={() => router.push('/settings/working-hours')}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Working hours"
-                style={{ paddingHorizontal: space.sm }}
-              >
-                <Ionicons name="time-outline" size={23} color={c.accent} />
-              </Pressable>
-              <Pressable
-                onPress={() => router.push('/meetings/new')}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Schedule a meeting"
-                style={{ paddingHorizontal: space.sm }}
-              >
-                <Ionicons name="add-circle-outline" size={24} color={c.accent} />
-              </Pressable>
-            </View>
-          )),
+          headerRight: () => <CalendarHeaderActions />,
         }}
       />
       <View style={{ paddingTop: space.sm }}>

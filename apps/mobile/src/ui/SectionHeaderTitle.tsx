@@ -1,7 +1,7 @@
 import type { Ionicons } from '@expo/vector-icons';
 import type { FeatureHelpId } from '@sampledge/contracts';
 import type { SectionKey } from '@sampledge/design-tokens';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { FeatureHelp } from '../components/FeatureHelp';
 import { Text } from '../components/Text';
 import { fonts, space } from '../theme/themes';
@@ -128,8 +128,17 @@ export function SectionHeaderTitle({
   help?: FeatureHelpId;
 }) {
   const { theme } = useTheme();
+  // Between the back arrow and two header buttons, on the smallest phones too.
+  const { width } = useWindowDimensions();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, maxWidth: 270 }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.sm,
+        maxWidth: Math.min(270, width - 150),
+      }}
+    >
       <GradientIcon sectionKey={section} icon={SECTION_IONICON[section]} size={28} />
       <Text
         numberOfLines={1}
