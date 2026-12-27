@@ -1,5 +1,12 @@
 import { CANVAS_RULES, type SoloRules } from '@sampledge/contracts';
-import { ludoBoard, mountBoard, type BoardView, type LudoBoardState } from './index.js';
+import {
+  ludoBoard,
+  mountBoard,
+  mountChess,
+  type BoardView,
+  type ChessBoardState,
+  type LudoBoardState,
+} from './index.js';
 import type { BoardOptions } from './kit.js';
 
 /**
@@ -8,12 +15,13 @@ import type { BoardOptions } from './kit.js';
  * time, and the app adds the same move to its log.
  *
  * App → board: `init` (rules, position, play time, locked), `clock` (paused, counting down,
- * resumed), `ludo` (a new Ludo position). Board → app: `ready`, `act`, `size`.
+ * resumed), `ludo` (a new Ludo position), `chess` (a new chess position). Board → app: `ready`, `act`, `size`.
  */
 type In =
   | { type: 'init'; rules: string; state: unknown; elapsed: number; locked: boolean }
   | { type: 'clock'; elapsed: number; locked: boolean }
-  | { type: 'ludo'; state: LudoBoardState };
+  | { type: 'ludo'; state: LudoBoardState }
+  | { type: 'chess'; state: ChessBoardState; flat?: boolean };
 interface Bridge {
   ReactNativeWebView?: { postMessage(s: string): void };
   __board?: { receive(m: In): void };
@@ -25,6 +33,7 @@ export function runBoards(load3d?: BoardOptions['load3d']) {
   const host = document.getElementById('board')!;
   let view: BoardView | null = null;
   let ludo: BoardView<LudoBoardState> | null = null;
+  let chess: BoardView<ChessBoardState> | null = null;
   let rules: SoloRules | null = null;
   let state: unknown = null;
   let base = 0;
@@ -63,6 +72,9 @@ export function runBoards(load3d?: BoardOptions['load3d']) {
       else if (m.type === 'ludo') {
         ludo ??= ludoBoard({ host, act: (move) => send({ type: 'act', action: move }) });
         ludo.set(m.state);
+      } else if (m.type === 'chess') {
+        chess ??= mountChess({ host, load3d, flat: m.flat, act: (move) => send({ type: 'act', action: move }) }); // prettier-ignore
+        chess.set(m.state);
       }
     },
   };

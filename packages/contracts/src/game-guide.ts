@@ -3,6 +3,7 @@
  * Arena. Words are written here; every number that depends on the level is read from the real
  * rules (a fresh game is dealt on each level), so the guide can't drift from the game.
  */
+import { CHESS_PUZZLE_MIX } from './games-chess-puzzles.js';
 import { DIFFICULTIES, DIFFICULTY_LABELS, type Difficulty } from './games-solo.js';
 import {
   AWAY_MS,
@@ -676,13 +677,38 @@ const GUIDE: Record<string, Entry> = {
   // ------------------------------------------------------------ against others
   chess: {
     goal: 'Trap the other king.',
-    controls: ['Tap a piece to see its moves, then tap a square.'],
-    scoring: ['A win is what counts. Reward points depend on the level.'],
-    win: 'Checkmate. Stalemate, repetition and too few pieces are draws.',
+    controls: [
+      'Tap a piece to see its moves, then tap a square, or drag the piece there.',
+      'With a keyboard: arrow keys to move, Enter to pick up and put down.',
+      'In 3D, drag beside the pieces to turn the board. Scroll or pinch to come closer.',
+    ],
+    scoring: [
+      'A win is what counts. Reward points depend on the level.',
+      'Each undo or hint takes a tenth off a win against the computer. The top level has neither.',
+    ],
+    win: 'Checkmate, or the other side running out of time. Stalemate, repetition and too few pieces are draws.',
+    time: 'None, or a clock from 1 to 30 minutes each.',
     tips: [
       'Bring out knights and bishops early and castle.',
       'Before each move, ask what it leaves open.',
     ],
+  },
+  chesspuzzles: {
+    goal: 'Find the move that forces checkmate, five times.',
+    controls: ['Tap a piece, then a square, or drag it. The other side answers by itself.'],
+    scoring: [
+      '100 for each move of the mate, plus up to 40 more per move for answering quickly.',
+      'A hint or a wrong move halves that puzzle.',
+    ],
+    win: 'Solve four of the five (three on Beginner and Easy) with a life left.',
+    tips: [
+      'Look at every check first, then at every capture.',
+      'In longer mates the first move is often a quiet one that takes away the last way out.',
+    ],
+    facts: {
+      Lives: (s) => s.lives,
+      'Longest mate': (_s, d) => `${Math.max(...CHESS_PUZZLE_MIX[d])} moves`,
+    },
   },
   checkers: {
     goal: 'Take all the other pieces, or leave them without a move.',
@@ -838,7 +864,7 @@ const GUIDE: Record<string, Entry> = {
 const COMPUTER: Partial<Record<RoomKind, string[]>> = {
   tictactoe: ['Mostly random', 'Sees some wins and blocks', 'Always wins or blocks when it can', 'Nearly perfect', 'Perfect', 'Perfect, and sets traps'],
   connect4: ['Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 4 moves ahead', 'Looks 6 moves ahead', 'Looks up to 9 moves ahead', 'Looks up to 12 moves ahead'],
-  chess: ['Looks 1 move ahead, often careless', 'Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 3 moves ahead', 'Looks up to 4 moves ahead', 'Looks up to 5 moves ahead'],
+  chess: ['Looks 1 move ahead, often careless', 'Looks 2 moves ahead, with slips', 'Looks 3 moves ahead', 'Looks 5 moves ahead', 'Looks up to 8 moves ahead', 'Looks as far as time allows, often 10 moves'],
   checkers: ['Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 4 moves ahead', 'Looks 6 moves ahead', 'Looks up to 8 moves ahead', 'Looks up to 10 moves ahead'],
   flip: ['Looks 1 move ahead, often careless', 'Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 3 moves ahead', 'Looks 5 moves ahead and solves the end', 'Looks 6 moves ahead and solves the end'],
   seedsow: ['Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 4 moves ahead', 'Looks 6 moves ahead', 'Looks up to 9 moves ahead', 'Looks up to 12 moves ahead'],

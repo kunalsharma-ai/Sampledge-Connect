@@ -685,16 +685,40 @@ export const HUB_GAMES: HubGame[] = [
     id: 'chess',
     title: 'Chess',
     emoji: '♟️',
-    blurb: 'The full game. Take on the computer or a colleague.',
+    blurb: 'The full game in 3D or 2D. Six computer levels, clocks, and boards to choose from.',
     category: 'strategy',
     modes: ['computer', 'two'],
     players: { min: 2, max: 2 },
     minutes: '20+ min',
     difficulty: true,
     colors: ['#334155', '#0F766E'],
-    howTo: ['Tap a piece to see where it can go.', 'Checkmate the other king to win.'],
+    howTo: [
+      'Tap a piece to see where it can go, or drag it there.',
+      'Checkmate the other king to win.',
+      'In 3D, drag beside the pieces to walk round the board and scroll or pinch to come closer.',
+      'Play White or Black, with or without a clock. Undo and hints lower the points for a win.',
+    ],
     tags: ['board', 'strategy'],
     room: 'chess',
+    featured: true,
+  }),
+  canvasGame({
+    id: 'chesspuzzles',
+    title: 'Chess puzzles',
+    emoji: '♞',
+    blurb: 'Find the one move that forces checkmate. Five positions, from mate in one to three.',
+    category: 'strategy',
+    minutes: '5 min',
+    colors: ['#7C3AED', '#334155'],
+    howTo: [
+      'Tap a piece, then the square it goes to. The other side answers by itself.',
+      'Each puzzle says how many moves you have until mate.',
+      'A wrong move costs one of three lives. A hint or a wrong move halves that puzzle’s points.',
+      'There is a new set every day in the daily challenge, the same for everyone.',
+    ],
+    tags: ['chess', 'checkmate', 'tactics', 'board', 'puzzle', 'daily'],
+    genres: ['strategy', 'puzzle'],
+    daily: true,
     featured: true,
   }),
   g({
@@ -1593,13 +1617,20 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
         kind,
         seats,
         level,
-        g: rules.setup(seats, seededRandom(seed), { now: 0, settings: {} }),
+        g: rules.setup(seats, seededRandom(seed), { now: 0, settings: { solo: level } }),
         moves: 0,
         lastT: 0,
       };
     },
     apply(s, a) {
       if (rules.outcome(s.g as never)) throw new GameMoveError('The game is over');
+      const t = typeof a?.t === 'number' ? Math.max(s.lastT, a.t) : s.lastT;
+      // Someone ran out of time (games with a clock).
+      if (a?.tick) {
+        const at = rules.deadline?.(s.g as never) ?? null;
+        if (at === null || at > t || !rules.tick) throw new GameMoveError('Time isn’t up yet');
+        return { ...s, g: rules.tick(s.g as never, t), lastT: t };
+      }
       const seat = typeof a?.seat === 'number' ? a.seat : 0;
       if (!Number.isInteger(seat) || seat < 0 || seat >= s.seats)
         throw new GameMoveError('Unknown seat');
@@ -1608,9 +1639,9 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
         : rules.toMove(s.g as never).includes(seat);
       if (!may) throw new GameMoveError('It’s not your turn');
       const n = clone(s);
-      n.g = rules.play(n.g as never, seat, a?.move ?? {});
+      n.g = rules.play(n.g as never, seat, a?.move ?? {}, t);
       n.moves += 1;
-      n.lastT = Math.max(n.lastT, typeof a?.t === 'number' ? a.t : 0);
+      n.lastT = t;
       return n;
     },
     status(s) {
@@ -1618,7 +1649,8 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
       const won = !!o && o.winners.length === 1 && o.winners[0] === 0;
       // Tied at the top with the computer; two computers tying above you is a loss.
       const draw = !!o && !won && (!o.winners.length || (o.draw && o.winners.includes(0)));
-      const base = byLevel(s.level, 60, 100, 200, 300, 450, 700);
+      const worth = rules.worth?.(s.g as never) ?? 1;
+      const base = Math.round(byLevel(s.level, 60, 100, 200, 300, 450, 700) * worth);
       return {
         done: !!o,
         won,
@@ -1705,6 +1737,10 @@ export function botMove(
   const move = computerMove(s.kind, s.g, seat, s.level, rand);
   return move === null ? null : { seat, move };
 }
+
+/** Games two people can share on one device: nothing on the board is secret. */
+export const LOCAL_ROOMS: readonly RoomKind[] = ['chess', 'checkers', 'connect4', 'tictactoe', 'dots', 'flip', 'seedsow']; // prettier-ignore
+export const localGameOk = (g: Pick<HubGame, 'room'>) => !!g.room && LOCAL_ROOMS.includes(g.room);
 
 const SOLO_TRIVIA: Record<string, SoloRules> = Object.fromEntries(
   (
@@ -2416,7 +2452,7 @@ export function applyRoomAction(
         ? rules.mayAct(n.state as never, seat, move)
         : rules.toMove(n.state as never).includes(seat);
       if (!may) err('It’s not your turn');
-      n.state = rules.play(n.state as never, seat, move);
+      n.state = rules.play(n.state as never, seat, move, ms);
       n.moves += 1;
       n.lastMove = { by: actorId, text: rules.describe?.(n.state as never) ?? null, at };
       events.push('moved');
@@ -2439,7 +2475,7 @@ export function applyRoomAction(
           const move = computerMove(n.kind, n.state, seat, computerLevel(n), rand);
           // No legal move at all can't happen in these games; giving up the seat keeps it going.
           if (move === null) return { room: r, events, touched };
-          n.state = rules.play(n.state as never, seat, move);
+          n.state = rules.play(n.state as never, seat, move, ms);
           n.moves += 1;
           n.lastMove = {
             by: n.seats[seat]!,

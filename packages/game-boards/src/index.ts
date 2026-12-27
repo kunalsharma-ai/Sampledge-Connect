@@ -5,6 +5,13 @@ import {
   skyGliderPainter,
   treasureDivePainter,
 } from './adventure.js';
+import {
+  chessBoard,
+  chessPuzzleBoard,
+  type ChessBoardOptions,
+  type ChessBoardState,
+} from './chess.js';
+import { CHESS_THEMES, PIECE_SETS } from './chess-pieces.js';
 import { el, type BoardOptions, type BoardView } from './kit.js';
 import { GAMES_WITH_3D, getLook, onLook, setLook, type BoardLook } from './look.js';
 import { realtimeBoard } from './realtime.js';
@@ -22,6 +29,20 @@ export {
   type LudoBoardState,
 } from './ludo.js';
 
+export { CHESS_THEMES, PIECE_SETS, chessTheme, pieceSvg } from './chess-pieces.js';
+export type { ChessBoardOptions, ChessBoardState } from './chess.js';
+
+/** The chess board, with its look panel. Small boards in chats are always flat and have none. */
+export function mountChess(o: ChessBoardOptions): BoardView<ChessBoardState> {
+  if (o.flat) return chessBoard(o);
+  return withLook(
+    o,
+    !!o.load3d,
+    () => chessBoard(o) as BoardView,
+    true,
+  ) as BoardView<ChessBoardState>;
+}
+
 /** Puts a game's board in `host` (docs/games-adventure.md). `rules` is the solo rules id. */
 export function mountBoard(rules: string, o: BoardOptions): BoardView {
   const id = rules.split('/')[0];
@@ -37,6 +58,8 @@ export function mountBoard(rules: string, o: BoardOptions): BoardView {
         return realtimeBoard(rules, o, treasureDivePainter());
       case 'hophome':
         return realtimeBoard(rules, o, hopHomePainter());
+      case 'chesspuzzles':
+        return chessPuzzleBoard(o);
       case 'snipstudio':
         return snipStudioBoard(o);
       case 'stylematch':
@@ -47,16 +70,29 @@ export function mountBoard(rules: string, o: BoardOptions): BoardView {
         throw new Error(`No board for ${rules}`);
     }
   };
-  return withLook(o, GAMES_WITH_3D.includes(id!) && !!o.load3d, board as () => BoardView);
+  return withLook(
+    o,
+    GAMES_WITH_3D.includes(id!) && !!o.load3d,
+    board as () => BoardView,
+    id === 'chesspuzzles',
+  );
 }
 
 /** Adds the look and sound panel, and opens the board again when the picture changes. */
-function withLook(o: BoardOptions, has3d: boolean, open: () => BoardView): BoardView {
+function withLook(
+  o: { host: HTMLElement },
+  has3d: boolean,
+  open: () => BoardView,
+  chess = false,
+): BoardView {
   let state: unknown;
   let had = false;
   let view = open();
   let shown = false;
-  const key = () => `${getLook().view}.${getLook().quality}.${getLook().calm}`;
+  const key = () => {
+    const l = getLook();
+    return `${l.view}.${l.quality}.${l.calm}${chess ? `.${l.chessBoard}.${l.chessPieces}` : ''}`;
+  };
   let was = key();
   const dress = () => {
     const stage = o.host.querySelector('.gb-stage');
@@ -70,7 +106,7 @@ function withLook(o: BoardOptions, has3d: boolean, open: () => BoardView): Board
       stage.querySelector('.gb-panel')?.remove();
       if (shown) stage.append(panel());
     };
-    stage.append(gear);
+    (o.host.querySelector('.gb-tools') ?? stage).append(gear);
     if (shown) stage.append(panel());
   };
   const panel = () => {
@@ -97,7 +133,20 @@ function withLook(o: BoardOptions, has3d: boolean, open: () => BoardView): Board
       if (l.view === '3d')
         pick<BoardLook['quality']>('3D quality', l.quality, [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']], (v) => setLook({ quality: v })); // prettier-ignore
     }
-    pick('Music', l.music, [[true, 'On'], [false, 'Off']], (v) => setLook({ music: v })); // prettier-ignore
+    if (chess) {
+      pick('Pieces', l.chessPieces, PIECE_SETS.map((x) => [x.id, x.title]), (v) => setLook({ chessPieces: v })); // prettier-ignore
+      const row = el('div', 'gb-swatches');
+      for (const t of CHESS_THEMES) {
+        const b = el('button');
+        b.title = t.title;
+        b.setAttribute('aria-label', `${t.title} board`);
+        b.setAttribute('aria-pressed', String(t.id === l.chessBoard));
+        b.style.background = `conic-gradient(${t.dark} 25%, ${t.light} 0 50%, ${t.dark} 0 75%, ${t.light} 0)`;
+        b.onclick = () => setLook({ chessBoard: t.id });
+        row.append(b);
+      }
+      box.append(el('h3', '', 'Board'), row);
+    } else pick('Music', l.music, [[true, 'On'], [false, 'Off']], (v) => setLook({ music: v })); // prettier-ignore
     pick('Movement', l.calm, [[false, 'Full'], [true, 'Less']], (v) => setLook({ calm: v })); // prettier-ignore
     return box;
   };

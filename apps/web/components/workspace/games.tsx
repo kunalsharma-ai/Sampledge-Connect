@@ -9,9 +9,7 @@ import {
   GAME_KINDS,
   RPS_PICKS,
   checkersMoves,
-  chessLegalMoves,
   gameOf,
-  inCheck,
   type ChessState,
   type CheckersState,
   type Conversation,
@@ -811,136 +809,21 @@ function ConnectFour({ g, canPlay, onMove }: BoardProps) {
   );
 }
 
-const PIECE: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-
-function Chess({ g, seat, canPlay, onMove }: BoardProps) {
-  const s = g.board as ChessState;
-  const [sel, setSel] = React.useState<number | null>(null);
-  const [promo, setPromo] = React.useState<{ from: number; to: number } | null>(null);
-  const flip = seat === 1;
-  const order = Array.from({ length: 64 }, (_, i) => (flip ? 63 - i : i));
-  const myColor = seat === 1 ? 'b' : 'w';
-  const targets = React.useMemo(() => (sel === null ? [] : chessLegalMoves(s, sel)), [s, sel]);
-  React.useEffect(() => setSel(null), [g.version]);
-  const checkSq = inCheck(s) ? s.board.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
-  const click = (i: number) => {
-    if (!canPlay) return;
-    const p = s.board[i]!;
-    const mine = p && (p === p.toUpperCase() ? 'w' : 'b') === myColor;
-    const t = targets.filter((m) => m.to === i);
-    if (sel !== null && t.length) {
-      if (t.some((m) => m.promotion)) setPromo({ from: sel, to: i });
-      else onMove({ from: sel, to: i });
-      setSel(null);
-      return;
-    }
-    setSel(mine ? i : null);
-  };
+const ChessTable = React.lazy(() => import('../games/chess-table'));
+function Chess({ g, me, seat, canPlay, onMove, directory }: BoardProps) {
   return (
-    <div className="space-y-2">
-      <Captured pieces={flip ? s.captured.w : s.captured.b} />
-      <div
-        className="relative grid grid-cols-8 overflow-hidden rounded-lg border-4 border-[#3F2D1F] shadow-lg"
-        data-testid="chess-board"
-      >
-        {order.map((i) => {
-          const r = Math.floor(i / 8);
-          const c = i % 8;
-          const dark = (r + c) % 2 === 1;
-          const p = s.board[i]!;
-          const target = targets.some((m) => m.to === i);
-          const last = s.last && (s.last.from === i || s.last.to === i);
-          return (
-            <button
-              key={i}
-              type="button"
-              aria-label={`${'abcdefgh'[c]}${8 - r}${p ? ` ${p === p.toUpperCase() ? 'white' : 'black'} ${PIECE[p.toLowerCase()]}` : ''}`}
-              onClick={() => click(i)}
-              className={cn(
-                'relative flex size-10 items-center justify-center text-[30px] leading-none',
-                canPlay ? 'cursor-pointer' : 'cursor-default',
-              )}
-              style={{
-                background:
-                  sel === i
-                    ? '#F6E05E'
-                    : i === checkSq
-                      ? '#F87171'
-                      : last
-                        ? dark
-                          ? '#BACA44'
-                          : '#E8EB98'
-                        : dark
-                          ? '#B58863'
-                          : '#F0D9B5',
-              }}
-            >
-              {p ? (
-                <span
-                  style={{
-                    color: p === p.toUpperCase() ? '#FFFFFF' : '#1F1F1F',
-                    textShadow:
-                      p === p.toUpperCase()
-                        ? '0 0 1px #000, 0 1px 2px rgba(0,0,0,.6)'
-                        : '0 1px 1px rgba(255,255,255,.35)',
-                  }}
-                >
-                  {PIECE[p.toLowerCase()]}
-                </span>
-              ) : null}
-              {target ? (
-                <span
-                  className={cn(
-                    'absolute rounded-full',
-                    p ? 'inset-0.5 border-4 border-black/25' : 'size-3 bg-black/25',
-                  )}
-                />
-              ) : null}
-            </button>
-          );
-        })}
-        {promo ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/50">
-            <div className="flex gap-1 rounded-xl bg-surface-raised p-2 shadow-xl">
-              {(['q', 'r', 'b', 'n'] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  aria-label={`Promote to ${k}`}
-                  className="flex size-12 items-center justify-center rounded-lg text-4xl hover:bg-accent/15"
-                  onClick={() => {
-                    onMove({ ...promo, promotion: k });
-                    setPromo(null);
-                  }}
-                >
-                  {PIECE[k]}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-      </div>
-      <Captured pieces={flip ? s.captured.b : s.captured.w} />
-      {s.history.length ? (
-        <p className="max-w-[320px] truncate text-meta text-text-muted" title={s.history.join(' ')}>
-          {s.history
-            .slice(-8)
-            .map((h, i, a) => {
-              const n = s.history.length - a.length + i;
-              return n % 2 === 0 ? `${n / 2 + 1}. ${h}` : h;
-            })
-            .join(' ')}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-function Captured({ pieces }: { pieces: string[] }) {
-  return (
-    <div className="flex h-5 items-center gap-0.5 text-lg leading-none text-text-muted">
-      {pieces.map((p, i) => (
-        <span key={i}>{PIECE[p.toLowerCase()]}</span>
-      ))}
+    <div className="w-[min(340px,72vw)]">
+      <React.Suspense fallback={<div className="aspect-square w-full rounded-lg bg-surface" />}>
+        <ChessTable
+          small
+          view={g.board as ChessState}
+          names={g.players.map((u) => first(u, directory, me))}
+          seat={seat}
+          myTurn={canPlay}
+          over={g.status !== 'active'}
+          onMove={onMove}
+        />
+      </React.Suspense>
     </div>
   );
 }

@@ -8,9 +8,12 @@ export interface BoardLook {
   music: boolean;
   /** Less movement: no camera moves, shakes or drifting backgrounds. */
   calm: boolean;
+  /** Chess: the board and the piece shapes. */
+  chessBoard: string;
+  chessPieces: 'classic' | 'modern' | 'royal';
 }
 /** Games with both a 3D and a 2D picture, by game id. */
-export const GAMES_WITH_3D: readonly string[] = ['festivecatch'];
+export const GAMES_WITH_3D: readonly string[] = ['festivecatch', 'chess', 'chesspuzzles'];
 
 const KEY = 'sc.games.look';
 const listeners = new Set<() => void>();
@@ -31,6 +34,10 @@ export function getLook(): BoardLook {
     quality: ['low', 'medium', 'high'].includes(saved.quality ?? '') ? saved.quality! : 'auto',
     music: saved.music !== false,
     calm: saved.calm ?? wantsCalm(),
+    chessBoard: saved.chessBoard ?? 'walnut',
+    chessPieces: ['classic', 'modern', 'royal'].includes(saved.chessPieces ?? '')
+      ? saved.chessPieces!
+      : 'classic',
   };
   return kept;
 }

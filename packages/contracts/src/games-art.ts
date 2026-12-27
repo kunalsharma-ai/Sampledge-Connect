@@ -652,7 +652,7 @@ function motif(g: HubGame, seed: number): ArtShape[] {
     );
     return out;
   }
-  if (id === 'chess' || id === 'checkers') {
+  if (id === 'chess' || id === 'chesspuzzles' || id === 'checkers') {
     const out = grid(
       4,
       56,
@@ -662,8 +662,8 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       0,
     );
     out.push(
-      T(72, 33, id === 'chess' ? '♞' : '⛀', 16, '#111827'),
-      T(104, 66, id === 'chess' ? '♛' : '⛂', 16, '#FFFFFF'),
+      T(72, 33, id === 'checkers' ? '⛀' : '♞', 16, '#111827'),
+      T(104, 66, id === 'checkers' ? '⛂' : id === 'chess' ? '♛' : '♚', 16, '#FFFFFF'),
     );
     return out;
   }

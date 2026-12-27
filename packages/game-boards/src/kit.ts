@@ -62,6 +62,9 @@ const CSS = `
 .gb-seg{display:flex;gap:4px;padding:3px;border-radius:12px;background:rgba(255,255,255,.1)}
 .gb-seg button{flex:1;padding:7px 4px;border-radius:9px!important;background:transparent;color:#fff;font-weight:700;font-size:13px!important}
 .gb-seg button[aria-pressed=true]{background:#6366f1}
+.gb-swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+.gb-swatches button{aspect-ratio:1;border-radius:9px!important;border:2px solid rgba(255,255,255,.25)!important}
+.gb-swatches button[aria-pressed=true]{border-color:#fff!important;box-shadow:0 0 0 2px #6366f1}
 .gb-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .gb-chip{padding:10px 14px;border-radius:14px!important;background:#fff;color:#0f172a;font-weight:700;border:2px solid #e2e8f0!important;transition:transform .12s,border-color .12s}
 .gb-chip:hover{transform:translateY(-2px)}
@@ -135,6 +138,11 @@ const TUNES: Record<string, Note[]> = {
   step: [[520, 35]],
   home: [[523, 70], [659, 70], [784, 70], [1047, 160]],
   stage: [[523, 90], [659, 90], [784, 90], [1047, 220]],
+  place: [[190, 28, 'triangle'], [120, 45, 'triangle']],
+  take: [[260, 30, 'square'], [130, 70, 'triangle']],
+  castle: [[190, 28, 'triangle'], [120, 60, 'triangle'], [190, 28, 'triangle'], [120, 45, 'triangle']],
+  check: [[880, 80], [698, 130]],
+  tock: [[1500, 14, 'square']],
   lost: [[392, 130], [330, 130], [262, 240]],
 }; // prettier-ignore
 export type Mood = 'happy' | 'fast' | 'calm';
