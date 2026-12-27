@@ -405,7 +405,7 @@ export function RichProfileView({
                   style={styles.fact}
                 >
                   <Ionicons name={f.icon} size={14} color={c.textSubtle} />
-                  <Text variant="meta" tone={f.href ? 'accent' : 'muted'}>
+                  <Text variant="meta" tone={f.href ? 'accent' : 'muted'} style={{ flexShrink: 1 }}>
                     {f.text}
                   </Text>
                 </Pressable>
@@ -438,7 +438,13 @@ export function RichProfileView({
                     style={{ alignItems: 'center', alignSelf: 'stretch' }}
                   >
                     <Text style={styles.statNum}>{value}</Text>
-                    <Text variant="meta" tone="muted" numberOfLines={1} style={{ fontSize: 10 }}>
+                    <Text
+                      variant="meta"
+                      tone="muted"
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={{ fontSize: 10 }}
+                    >
                       {String(label).toUpperCase()}
                     </Text>
                   </Pressable>
@@ -841,7 +847,13 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: space.sm,
   },
-  name: { fontSize: 26, fontWeight: '800', marginTop: space.sm, letterSpacing: -0.4 },
+  name: {
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: '800',
+    marginTop: space.sm,
+    letterSpacing: -0.4,
+  },
   mood: {
     position: 'absolute',
     right: 0,
@@ -854,7 +866,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   facts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4, marginTop: space.sm },
-  fact: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
   stats: { flexDirection: 'row', gap: 6, marginTop: space.md },
   scanCard: {
     flexDirection: 'row',
@@ -888,7 +900,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  statNum: { fontSize: 20, fontWeight: '800' },
+  statNum: { fontSize: 20, lineHeight: 26, fontWeight: '800' },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

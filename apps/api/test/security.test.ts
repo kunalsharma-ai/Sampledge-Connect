@@ -152,7 +152,6 @@ const PUBLIC = new Set([
   'POST /v1/game-guest/play/:key/actions',
   'POST /v1/game-guest/play/:key/chat',
   'GET /v1/game-share/:code', // a result card its owner shared: random 96-bit code, removable (rate limited)
-  'GET /v1/public/samp-apps/:key/logo', // a Samp app's uploaded logo, nothing else
   'GET /v1/guest-link/:token', // meeting guest link token (signed, can be switched off)
   'POST /v1/guest-link/:token/code',
   'POST /v1/guest-link/:token/join',

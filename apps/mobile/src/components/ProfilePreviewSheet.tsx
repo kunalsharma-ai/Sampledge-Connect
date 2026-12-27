@@ -1,5 +1,6 @@
 import { chatWith } from '../lib/appChats';
 import { Ionicons } from '@expo/vector-icons';
+import { useT } from '@sampledge/i18n/react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import {
@@ -34,8 +35,14 @@ import {
 } from '@sampledge/contracts';
 import { ProfileCover } from './profile/ProfileCover';
 import { confirmThen } from '../lib/confirm';
-import { useWorkspace } from '../state/AppProvider';
-import { useCalls, useConversations, useNow, usePresence, useRichProfile } from '../state/hooks';
+import { useApp, useWorkspace } from '../state/AppProvider';
+import {
+  useCalls,
+  useConversations,
+  useNow,
+  usePresence,
+  useRichProfileState,
+} from '../state/hooks';
 import { useInNetwork, useNet, useStatusFeed } from '../state/useNetwork';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -119,7 +126,9 @@ function Sheet({ userId, onClose }: { userId: string; onClose: () => void }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const insets = useSafeAreaInsets();
-  const p = useRichProfile(userId);
+  const t = useT();
+  const online = useApp().engineState?.networkUp ?? false;
+  const { profile: p, missing } = useRichProfileState(userId);
   const inNetwork = useInNetwork();
   useCloseWhenACallComes(onClose);
   return (
@@ -138,7 +147,15 @@ function Sheet({ userId, onClose }: { userId: string; onClose: () => void }) {
         ]}
         testID="profile-preview"
       >
-        {!p ? (
+        {!p && missing ? (
+          <View style={{ padding: space.xl }} testID="profile-missing">
+            <Text tone="muted" style={{ textAlign: 'center' }}>
+              {online
+                ? t('This profile isn’t available.')
+                : t('You’re offline, and this profile isn’t saved on this phone yet.')}
+            </Text>
+          </View>
+        ) : !p ? (
           <ActivityIndicator color={c.accent} style={{ margin: space.xl }} />
         ) : inNetwork && p.handle ? (
           <NetworkCard p={p} onClose={onClose} />

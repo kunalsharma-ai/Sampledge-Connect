@@ -377,8 +377,8 @@ function Conversation() {
   // Room for the name in the header: the width minus the back arrow and the icons shown.
   const { width: screenWidth } = useWindowDimensions();
   const headerIcons =
-    2 +
-    (conv && conv.myRole !== null ? 1 : 0) +
+    1 +
+    (conv && conv.myRole !== null && conv.notifyLevel !== 'all' ? 1 : 0) +
     (personal ? 1 : callsOn && conv && conv.myRole !== null && !conv.archivedAt ? 2 : 0);
   const headerRoom = Math.max(110, screenWidth - 72 - headerIcons * 39);
   // A DM with someone you blocked: no composer, an Unblock instead (personal space).
@@ -811,42 +811,23 @@ function Conversation() {
                           </Pressable>
                         ))
                     : null}
-                  {conv.myRole !== null ? (
+                  {conv.myRole !== null && conv.notifyLevel !== 'all' ? (
                     <Pressable
                       onPress={() => setNotifyOpen(true)}
                       hitSlop={10}
                       accessibilityRole="button"
                       accessibilityLabel={`Notifications: ${
-                        conv.notifyLevel === 'all'
-                          ? 'all activity'
-                          : conv.notifyLevel === 'mentions'
-                            ? 'mentions only'
-                            : 'off'
+                        conv.notifyLevel === 'mentions' ? 'mentions only' : 'off'
                       }`}
                       style={{ paddingHorizontal: space.sm }}
                     >
                       <Ionicons
                         name={NOTIFY_ICON[conv.notifyLevel]}
                         size={22}
-                        color={
-                          conv.notifyLevel === 'all' ? theme.colors.accent : theme.colors.warning
-                        }
+                        color={theme.colors.warning}
                       />
                     </Pressable>
                   ) : null}
-                  <Pressable
-                    onPress={openInfo}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel="Conversation details"
-                    style={{ paddingHorizontal: space.sm }}
-                  >
-                    <Ionicons
-                      name="information-circle-outline"
-                      size={23}
-                      color={theme.colors.accent}
-                    />
-                  </Pressable>
                   <Pressable
                     onPress={() => setMoreOpen(true)}
                     hitSlop={10}
@@ -873,6 +854,30 @@ function Conversation() {
           title={title}
           onClose={() => setMoreOpen(false)}
           options={[
+            {
+              key: 'details',
+              label: 'Chat details',
+              icon: 'information-circle-outline',
+              testID: 'menu-details',
+              onPress: () => {
+                setMoreOpen(false);
+                openInfo();
+              },
+            },
+            ...(conv?.myRole == null
+              ? []
+              : [
+                  {
+                    key: 'notify',
+                    label: 'Notifications',
+                    icon: NOTIFY_ICON[conv.notifyLevel],
+                    testID: 'menu-notifications',
+                    onPress: () => {
+                      setMoreOpen(false);
+                      setNotifyOpen(true);
+                    },
+                  },
+                ]),
             {
               key: 'search',
               label: 'Search in this chat',

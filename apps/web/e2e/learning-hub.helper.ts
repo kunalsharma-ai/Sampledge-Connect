@@ -30,6 +30,10 @@ export const ownWorkspace = () =>
   });
 
 export async function openHub(page: Page) {
+  // The "Turn on notifications" card would cover the hub's lower buttons on a phone.
+  await page.addInitScript(() =>
+    localStorage.setItem('sampconnect.pushPrompt.dismissedAt', String(Date.now())),
+  );
   await page.goto('/login');
   await page.fill('#workspace', owner.slug);
   await page.fill('#email', owner.email);

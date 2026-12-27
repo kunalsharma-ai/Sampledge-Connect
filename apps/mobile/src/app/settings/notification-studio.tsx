@@ -229,7 +229,9 @@ function Section({
   return (
     <View style={{ gap: space.xs }} testID={testID}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
-        <Text variant="bodyStrong">{title}</Text>
+        <Text variant="bodyStrong" style={{ flexShrink: 1 }}>
+          {title}
+        </Text>
         {scope ? <Scope kind={scope} /> : null}
       </View>
       {hint ? (

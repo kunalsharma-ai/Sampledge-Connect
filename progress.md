@@ -55,16 +55,12 @@ Decisions: separate histories, not one mixed timeline; old chats go to the app b
 yet means SampConnect-only; groups and channels stay outside apps.
 Pending: check on real phones and inside each live Samp app.
 
-# Progress: Phone app redesign, stage 1 (branch claude/project-thread-jezn0r)
+# Progress: Phone app redesign (branch claude/project-thread-jezn0r)
 
-Done: five fixed tabs (Home, Connect, Create, Notifications, My Space); Connect hub with search,
-categories and shortcuts; the jumps to My Space or Home fixed at their causes; crowded headers use a
-menu; controls that ran off small screens fixed; shorter launch animation; repeated requests removed (opening the app 118 to 84). Docs: navigation.md →
-Phone, mobile-parity.md (feature checklist and next stages).
-Tests: mobile lib/tabs, lib/connectHub, lib/pushOpen, state/menuSide; contracts menu-order.
-Decisions: the side switch moved inside Connect and never navigates; Projects has no tile until the
-phone has a screen; the old More page is gone (everything in it is in Connect or My Space).
-Pending: stages 2 to 6 in mobile-parity.md; Back key, push and calls on real phones.
+Done: stages 1-6 in docs/mobile-parity.md (tabs + Connect hub, speed, chats and calls, notification
+filters, Projects, polish, regression in the web preview).
+Decisions: Connect only filters, it never switches sides; a call lives outside its screen.
+Pending: real Android and iPhone; system call screen; Jitsi calls can't be minimised.
 
 # Progress: Vivid Analytics & Insights on Connect (branch claude/project-thread-kooerw)
 
@@ -398,15 +394,3 @@ Done: icon registry (contracts iconverse*.ts), library + drawing styles (design-
 src/icons + migration 156, web components/iconverse, phone settings/icons + IconView + Symbols shim, docs/iconverse.md.
 Decisions: choice lives in appearance.icons (one sync); packs reach section icons only; uploads keep shapes, never the file.
 Pending: check on real devices; uploading from the phone (uploaded icons already work there).
-
-# Progress: Learning Hub (branch claude/project-thread-52d06l)
-
-Done (Phase 1): static map and fact files + scripts/learning, contracts learning*.ts (records, map, search),
-web components/learning (globe, flat map, home, country page, flags), page /world, phone app/learning,
-features learning.hub and learning.globe. Tests: contracts, e2e/learning-hub.spec.ts. Docs: docs/learning-hub.md.
-Done (Phase 2): regions, capitals and cities of every country (build-regions.mjs, data/regions/*.json, regions.tsx),
-region search and questions, Console tab Learning Hub coverage (learning-tab.tsx).
-Done (Phase 3, first part): Languages, Currency and World Clock (topics.tsx).
-Decisions: global rule (same map and depth for every country, no home country); one neutral map; the phone
-shows /world in a web view; data is static, not in the database.
-Pending: rest of Phase 3 (heritage, food, culture, history, symbols: needs Wikidata and UNESCO), Phases 4 to 6; check on real phones.

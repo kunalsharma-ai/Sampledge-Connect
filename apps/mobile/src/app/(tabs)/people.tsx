@@ -15,6 +15,7 @@ import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import {
   Empty,
+  NotLoaded,
   PersonRow,
   QueuedTag,
   Section,
@@ -143,7 +144,11 @@ function People() {
               />
             ) : null}
             {tab === 'requests' ? (
-              <RequestLists data={requests.data} loading={requests.loading} />
+              <RequestLists
+                data={requests.data}
+                loading={requests.loading}
+                onRetry={() => void requests.reload()}
+              />
             ) : null}
             {tab === 'connections' ? <Connections /> : null}
             {tab === 'followers' ? <Followers show="followers" /> : null}
@@ -174,7 +179,16 @@ function People() {
   );
 }
 
-function RequestLists({ data, loading }: { data: Requests | undefined; loading: boolean }) {
+function RequestLists({
+  data,
+  loading,
+  onRetry,
+}: {
+  data: Requests | undefined;
+  loading: boolean;
+  onRetry: () => void;
+}) {
+  const t = useT();
   const { engine } = useWorkspace();
   const pending = useNetPending();
   const [circles, setCircles] = useState<Record<string, Circle>>({});
@@ -182,11 +196,7 @@ function RequestLists({ data, loading }: { data: Requests | undefined; loading: 
   if (loading && !lists) return <ActivityIndicator style={{ marginTop: space.lg }} />;
   if (!lists)
     return (
-      <Empty
-        icon="cloud-offline-outline"
-        title="Not loaded yet"
-        body="Requests show here once you’ve been online."
-      />
+      <NotLoaded offlineBody={t('Requests show here once you’ve been online.')} onRetry={onRetry} />
     );
   const respond = (r: ConnectionRequest, accept: boolean) => {
     const circle = circles[r.requestId] ?? r.circle;
