@@ -83,6 +83,7 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
         {
           'deletion.scheduledFor': { $lte: now },
           kind: { $nin: ['network', 'console'] },
+          mergedInto: null,
           $or: [
             { 'deletion.purgingAt': null },
             { 'deletion.purgingAt': { $lt: new Date(Date.now() - 6 * HOUR) } },
@@ -159,6 +160,9 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
       .filter((n) => !GLOBAL.has(n) && !n.startsWith('system.'));
     for (const n of names) await raw.collection(n).deleteMany({ tenantId });
     await this.db.platformAdmins.deleteMany({ tenantId });
+    // Organizations that became part of this one: its older files are in their folders.
+    for (const t of await this.db.tenants.find({ mergedInto: tenantId }).toArray())
+      await this.erase(t._id);
     await this.db.tenants.deleteOne({ _id: tenantId });
   }
 }

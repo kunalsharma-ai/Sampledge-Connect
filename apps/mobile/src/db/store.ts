@@ -349,7 +349,7 @@ export type LocalGroupInfo = Pick<
   | 'invite'
   | 'gameRoomId'
   | 'socialOf'
-  // Direct chats: the Samp app it belongs to, and those you both use (docs/app-chats.md).
+  // Direct chats: the Samp app it belongs to, and those you can write to them in (docs/app-chats.md).
   | 'app'
   | 'sharedApps'
 >;

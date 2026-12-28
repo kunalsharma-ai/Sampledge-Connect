@@ -203,7 +203,7 @@ export function useDockSwitch(
 }
 
 /**
- * The app switch under a direct chat's header (docs/app-chats.md): SampConnect, the Samp apps you both use, then the
+ * The app switch under a direct chat's header (docs/app-chats.md): SampConnect, the Samp apps that person uses, then the
  * Social side. The chosen tab opens to its logo and name on the app's colour.
  */
 export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; name: string }) {
@@ -227,14 +227,20 @@ export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; na
     : ({ type: 'spring', stiffness: 420, damping: 30 } as const);
   return (
     <div className="sc-dock-row relative z-10 flex shrink-0 overflow-x-auto border-b border-border px-3 pb-2.5 pt-2">
+      <span
+        aria-hidden
+        className="ml-auto mr-2.5 shrink-0 self-center text-label text-text-muted max-sm:hidden"
+      >
+        {t('Send to')}
+      </span>
       <div
         ref={ref}
         role="radiogroup"
-        aria-label={t('Which chat with {name}', { name })}
+        aria-label={t('Send to {name} in', { name })}
         aria-busy={sw.busy}
         data-testid="chat-dock"
         data-side={dock.current}
-        className="relative mx-auto flex h-12 shrink-0 items-center rounded-[18px] border border-border bg-surface p-1 shadow-md"
+        className="relative mr-auto flex h-12 shrink-0 max-sm:ml-auto items-center rounded-[18px] border border-border bg-surface p-1 shadow-md"
         onKeyDown={(e) => {
           const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
           if (!step) return;
@@ -255,7 +261,10 @@ export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; na
                 ? t(
                     'Social: your private side, with its own history. Your organization can’t see it.',
                   )
-                : t('Your {app} chat. Messages here show in {app} only.', { app: label });
+                : t('Sends to {name} in {app}. You don’t need to open {app}.', {
+                    name,
+                    app: label,
+                  });
           return (
             <React.Fragment key={tab.id}>
               {tab.id === 'social' ? (

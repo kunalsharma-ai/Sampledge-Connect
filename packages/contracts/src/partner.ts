@@ -137,6 +137,36 @@ export const CompanyMatchDecisionSchema = z.discriminatedUnion('decision', [
   z.object({ decision: z.literal('separate') }),
 ]);
 export type CompanyMatchDecision = z.input<typeof CompanyMatchDecisionSchema>;
+/**
+ * One company that is in SampConnect twice (docs/company-chat.md → Here twice): before the confirmation existed, an app
+ * made a second organization, with a second account for people who already had one.
+ */
+export interface CompanyDoubleOrg {
+  tenantId: string;
+  name: string;
+  slug: string;
+  ownerEmail: string | null;
+  people: number;
+  products: PartnerProduct[];
+}
+export interface CompanyDoubleView {
+  /** The older organization, which stays. */
+  into: CompanyDoubleOrg;
+  /** The one whose people, chats and files move over. */
+  from: CompanyDoubleOrg;
+  /** People with an account in both; each keeps one. */
+  samePeople: number;
+  /** Why it cannot be done now, in words for the Console Admin. */
+  blocked: string | null;
+  /** A move that stopped half way; pressing the button again finishes it. */
+  unfinished: boolean;
+}
+export const CompanyDoubleDecisionSchema = z.object({
+  decision: z.enum(['together', 'separate']),
+  intoTenantId: ServerIdSchema,
+  fromTenantId: ServerIdSchema,
+});
+export type CompanyDoubleDecision = z.input<typeof CompanyDoubleDecisionSchema>;
 /** `details.reason` of the 409 a partner gets while a company waits for that decision. */
 export const COMPANY_MATCH_REASON = 'company_confirmation';
 
