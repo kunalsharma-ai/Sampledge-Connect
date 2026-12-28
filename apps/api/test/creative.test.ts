@@ -4,6 +4,9 @@ import {
   creativeOf,
   uuidv7,
   type CardLink,
+  type CreativeLibrary,
+  type LibraryEntryList,
+  type LibraryFromLink,
   type CreativeMessage,
   type OpenCard,
   type ScheduledMessage,
@@ -21,6 +24,7 @@ import {
   api,
   connect,
   device,
+  grantPlatformRole,
   inviteAndLogin,
   nextEvent,
   registerTenant,
@@ -450,5 +454,164 @@ describe('sending cards', () => {
       org: false,
       name: 'Ravi Studio',
     });
+  });
+});
+
+describe('adding to the library from the Console', () => {
+  const kites = {
+    id: 'kite-day',
+    name: 'Kite Day',
+    category: 'india',
+    emoji: '🪁',
+    months: [1],
+    titles: ['Happy Kite Day'],
+    messages: [{ tone: 'warm', text: 'Fly high, {name}.' }],
+    look: {
+      a: '#0b3d63',
+      b: '#ff8a3d',
+      c: '#ffe9c9',
+      art: ['🪁', '☀️', '🎉', '🌈', '✨'],
+      ambient: 'fall',
+      fall: ['🪁'],
+      obj: 'gift',
+      tune: 'none',
+    },
+  };
+  const at = '/v1/platform/creative-library';
+  let staff: Session;
+  const console_ = <T>(method: string, path: string, body?: unknown) =>
+    api<T>(h, method, `${at}${path}`, { token: staff.accessToken, body });
+  const library = async () =>
+    (await api<CreativeLibrary>(h, 'GET', '/v1/creative/library', { token: ravi.accessToken }))
+      .body;
+  const card = () => ({
+    ...buildCard('diwali', 'minimalist'),
+    title: 'Kites',
+    occasion: 'kite-day',
+  });
+  beforeAll(async () => {
+    staff = (await registerTenant(h, 'SampConnect HQ')).session;
+    await grantPlatformRole(h, staff, 'admin');
+  });
+
+  it('is for the Console only', async () => {
+    const asOwner = { token: owner.accessToken };
+    expect((await api(h, 'GET', at, asOwner)).status).toBe(403);
+    const body = { live: true, data: kites };
+    expect((await api(h, 'PUT', `${at}/occasion/kite-day`, { ...asOwner, body })).status).toBe(403);
+    expect((await api(h, 'GET', '/v1/creative/library')).status).toBe(401);
+  });
+
+  it('publishes an occasion to every open app at once, and its cards can be sent', async () => {
+    const draft = await console_('PUT', '/occasion/kite-day', { live: false, data: kites });
+    expect(draft.status).toBe(200);
+    expect((await library()).occasions).toEqual([]);
+    const sock = await connect(h, ravi.accessToken);
+    const live = nextEvent(sock, 'creative:changed', (e) => e.scope === 'library');
+    await console_('PUT', '/occasion/kite-day', { live: true, data: kites });
+    await live;
+    sock.disconnect();
+    const now = await library();
+    expect(now.occasions.map((o) => o.id)).toEqual(['kite-day']);
+    expect(now.version).not.toBe('');
+    const r = await send(owner, { creative: { kind: 'card', card: card() } });
+    expect(r.status).toBe(200);
+    expect(r.body.message.content.text).toContain('🪁');
+  });
+
+  it('keeps to what an organization hides', async () => {
+    const policy = (hiddenCategories: string[]) =>
+      api(h, 'PUT', '/v1/admin/greetings', {
+        token: owner.accessToken,
+        body: { enabled: true, hiddenCategories, branding: 'admins' },
+      });
+    expect((await policy(['india'])).status).toBe(200);
+    expect((await send(owner, { creative: { kind: 'card', card: card() } })).status).toBe(400);
+    expect((await policy([])).status).toBe(200);
+  });
+
+  it('refuses a built-in name, a broken look and a design without an occasion', async () => {
+    const save = async (path: string, data: unknown) =>
+      (await console_('PUT', path, { live: true, data })).status;
+    expect(await save('/occasion/diwali', { ...kites, id: 'diwali' })).toBe(400);
+    expect(await save('/occasion/other', kites)).toBe(400);
+    const look = { ...kites.look, a: 'red;background:url(//x)' };
+    expect(await save('/occasion/bad', { ...kites, id: 'bad', look })).toBe(400);
+    const creative = { kind: 'card', card: card() };
+    expect(
+      await save('/design/one', { id: 'one', name: 'One', occasionId: 'nowhere', creative }),
+    ).toBe(400);
+  });
+
+  it('adds a design from a share link, cleaned and without the names', async () => {
+    const made = buildHtmlCard('diwali', 'letter', { to: 'Asha', from: 'Ravi' });
+    const link = await api<CardLink>(h, 'POST', '/v1/creative/links', {
+      token: ravi.accessToken,
+      body: { creative: { kind: 'html', card: made } },
+    });
+    const from = await console_<LibraryFromLink>(
+      'GET',
+      `/from-link?link=${encodeURIComponent(`https://x.test/card/${link.body.code}?a=1`)}`,
+    );
+    expect(from.status).toBe(200);
+    const creative = from.body.creative as Extract<CreativeMessage, { kind: 'html' }>;
+    creative.card.html += '<script>alert(1)</script><img src="https://evil.test/x.png">';
+    const saved = await console_<LibraryEntryList>('PUT', '/design/lamps', {
+      live: true,
+      data: { id: 'lamps', name: 'Lamps', occasionId: 'kite-day', creative },
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const [d] = (await library()).designs;
+    expect(d).toMatchObject({
+      id: 'lamps',
+      creative: { card: { occasion: 'kite-day', to: '', from: '' } },
+    });
+    expect(JSON.stringify(d)).not.toMatch(/script|evil/);
+  });
+
+  it('takes an occasion away with its designs, but saved cards still go out', async () => {
+    const r = await console_<LibraryEntryList>('DELETE', '/occasion/kite-day');
+    expect(r.body.entries.map((e) => e.data.id)).toEqual(['lamps']);
+    expect(await library()).toMatchObject({ occasions: [], designs: [] });
+    expect((await send(owner, { creative: { kind: 'card', card: card() } })).status).toBe(200);
+  });
+
+  it('keeps its own copy of a sticker picture', async () => {
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const token = staff.accessToken;
+    const t = await api<{ uploadId: string; uploadUrl: string }>(
+      h,
+      'POST',
+      '/v1/creative/uploads',
+      {
+        token,
+        body: { fileName: 'k.png', mimeType: 'image/png', sizeBytes: png.length },
+      },
+    );
+    await fetch(`${h.url}${t.body.uploadUrl}`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' },
+      body: png,
+    });
+    const url = (
+      await api<{ url: string }>(h, 'POST', `/v1/creative/uploads/${t.body.uploadId}/done`, {
+        token,
+        body: {},
+      })
+    ).body.url;
+    const spec = { art: { img: url, shape: 'circle' }, caption: 'Kite' };
+    const data = { id: 'kite', name: 'Kite', pack: 'Kites', spec };
+    const saved = await console_('PUT', '/sticker/kite', { live: true, data });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const [s] = (await library()).stickers;
+    const img = (s!.spec.art as { img: string }).img;
+    expect(img).not.toBe(url);
+    expect((await fetch(`${h.url}${img}`)).headers.get('content-type')).toBe('image/png');
+    // Saving again keeps the copy.
+    await console_('PUT', '/sticker/kite', { live: true, data: s });
+    expect((await library()).stickers[0]!.spec).toEqual(s!.spec);
   });
 });

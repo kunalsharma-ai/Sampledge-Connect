@@ -11,7 +11,7 @@ import {
 import {
   HTML_START,
   HTML_TEMPLATES,
-  buildHtmlCard,
+  templateHtml,
   cleanHtml,
   htmlParts,
   importHtml,
@@ -66,7 +66,7 @@ export default function HtmlEditor() {
     const given = p.copy ? cardToSend() : null;
     if (given?.kind === 'html') return { ...given.card, to: '', from: '' };
     const t = HTML_TEMPLATES.find((x) => x.id === p.template);
-    if (t) return buildHtmlCard(t.occasion.id, t.layout);
+    if (t) return templateHtml(t);
     return p.start === 'write'
       ? { title: 'My HTML card', html: HTML_START, shape: 'card', to: '', from: '' }
       : null;

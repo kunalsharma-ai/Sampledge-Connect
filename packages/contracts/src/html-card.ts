@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GreetingOccasionIdSchema } from './greetings.js';
+import { LibraryIdSchema } from './creative-library.js';
 import {
   brandMedia,
   CardBrandSchema,
@@ -32,7 +32,7 @@ export const htmlCardHeight = (shape: HtmlShape): number =>
 export const HtmlCardSchema = z
   .object({
     title: z.string().trim().min(1).max(80),
-    occasion: GreetingOccasionIdSchema.optional(),
+    occasion: LibraryIdSchema.optional(),
     html: z.string().trim().min(1, 'The card is empty').max(HTML_CARD_MAX, 'This HTML is too long'),
     shape: z.enum(HTML_SHAPES.map((s) => s.id) as [HtmlShape, ...HtmlShape[]]).default('card'),
     /** Fill `{name}` and `{from}` in the words. */

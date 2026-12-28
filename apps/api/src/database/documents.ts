@@ -3378,6 +3378,17 @@ export interface CalendarPolicyDoc {
   updatedAt: Date;
   updatedBy: string;
 }
+/** Global: an occasion, design or sticker the Console added (docs/creative-studio.md). */
+export interface CreativeLibraryDoc {
+  /** `<kind>:<id>` */
+  _id: string;
+  kind: import('@sampledge/contracts').LibraryKind;
+  live: boolean;
+  data: import('@sampledge/contracts').LibraryEntry['data'];
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: string;
+}
 /** Global: the console's occasion theme rules (docs/occasion-themes.md); one document. */
 export interface OccasionThemesDoc {
   _id: 'policy';

@@ -4,12 +4,16 @@ import {
   CREATIVE_IMAGE_MAX_BYTES,
   CREATIVE_IMAGE_TYPES,
   EMPTY_CREATIVE_PREFS,
+  creativeLibrary,
+  onCreativeLibrary,
+  setCreativeLibrary,
   pushCreativeRecent,
   toggleCreativeFavourite,
   type CardBrand,
   type CreativeBrandState,
   type CreativeItem,
   type CreativeItemInput,
+  type CreativeLibrary,
   type CreativePrefs,
   type UploadTicket,
 } from '@sampledge/contracts';
@@ -187,6 +191,40 @@ export function useCreativeCall() {
   );
 }
 
+/** Changes when the Console adds to the library: draw lists of cards and stickers again. */
+export const useLibraryVersion = (): string =>
+  React.useSyncExternalStore(
+    onCreativeLibrary,
+    () => creativeLibrary().version,
+    () => '',
+  );
+
+const LIBRARY_KEY = 'creative.library';
+/** What the Console added to the library, live while `on`; the last list is there offline. */
+export function useAddedLibrary(on: boolean): string {
+  const { db, state } = useEngine();
+  const call = useCreativeCall();
+  const load = React.useCallback(async () => {
+    const kept = creativeLibrary().version ? null : await db.meta.get(LIBRARY_KEY);
+    if (kept?.value) setCreativeLibrary(kept.value as CreativeLibrary);
+    try {
+      const now = await call<CreativeLibrary>('GET', 'library');
+      if (now.version === creativeLibrary().version) return;
+      setCreativeLibrary(now);
+      await db.meta.put({ key: LIBRARY_KEY, value: now });
+    } catch {
+      // Offline: what was there last time stays.
+    }
+  }, [call, db]);
+  React.useEffect(() => {
+    if (on) void load();
+  }, [on, load, state.online]);
+  useEngineChange(['creative'], (e) => {
+    if (on && (e.type === 'reconnected' || ('scope' in e && e.scope === 'library'))) void load();
+  });
+  return useLibraryVersion();
+}
+
 /**
  * Stickers you made, live on every device. The last list is kept on this device, so your own
  * stickers can be sent offline; making or deleting one needs a connection.
@@ -210,7 +248,9 @@ export function useCreativeItems(on: boolean) {
   React.useEffect(() => {
     if (on) void load();
   }, [on, load, state.online]);
-  useEngineChange(['creative'], () => void (on && load()));
+  useEngineChange(['creative'], (e) => {
+    if (on && !('scope' in e && e.scope === 'library')) void load();
+  });
 
   return {
     items,

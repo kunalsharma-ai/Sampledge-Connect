@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   Post,
@@ -16,6 +17,7 @@ import {
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { RateLimitService } from '../redis/redis.module.js';
+import { CreativeLibraryService } from './creative-library.service.js';
 import { CreativeLinksService } from './creative-links.service.js';
 import { CreativeService } from './creative.service.js';
 
@@ -25,8 +27,17 @@ export class CreativeController {
   constructor(
     private readonly creative: CreativeService,
     private readonly links: CreativeLinksService,
+    private readonly library: CreativeLibraryService,
     private readonly rateLimit: RateLimitService,
   ) {}
+
+  /** What the Console added for everyone; unchanged answers cost nothing (ETag). */
+  @Get('library')
+  @UseGuards(AuthGuard)
+  @Header('Cache-Control', 'private, no-cache')
+  added() {
+    return this.library.current();
+  }
 
   @Get('brand')
   @UseGuards(AuthGuard)

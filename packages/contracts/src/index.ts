@@ -100,6 +100,8 @@ export * from './formatting.js';
 export * from './stickers.js';
 export * from './creative.js';
 export * from './creative-share.js';
+export * from './creative-library.js';
+export * from './creative-library-schema.js';
 export * from './sticker-art.js';
 export * from './threads.js';
 export * from './chat-display.js';

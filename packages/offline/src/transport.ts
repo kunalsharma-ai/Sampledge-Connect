@@ -221,7 +221,7 @@ export type ChangeEvent =
   | { type: 'streaks'; scope: 'me' | 'friends' }
   | { type: 'avatar'; scope: 'me' }
   /** Something in your Creative Studio was saved or deleted (docs/creative-studio.md). */
-  | { type: 'creative' }
+  | { type: 'creative'; scope?: 'library' }
   /** Your GIF favourites, recents or searches changed on another device (docs/gifs.md). */
   | { type: 'gifs'; prefs: GifPrefs }
   | { type: 'studio'; scope: 'designs' | 'prefs' }
@@ -604,7 +604,7 @@ export class HttpSocketTransport implements Transport {
     s.on('games:ranks', () => this.handlers?.onChange?.({ type: 'gameRanks' }));
     s.on('streaks:changed', (e) => this.handlers?.onChange?.({ type: 'streaks', scope: e.scope }));
     s.on('avatar:changed', (e) => this.handlers?.onChange?.({ type: 'avatar', scope: e.scope }));
-    s.on('creative:changed', () => this.handlers?.onChange?.({ type: 'creative' }));
+    s.on('creative:changed', (e) => this.handlers?.onChange?.({ type: 'creative', ...e }));
     s.on('gifs:changed', (e) => this.handlers?.onChange?.({ type: 'gifs', prefs: e.prefs }));
     s.on('studio:changed', (e) => this.handlers?.onChange?.({ type: 'studio', scope: e.scope }));
     s.on('learning:changed', () => this.handlers?.onChange?.({ type: 'learning' }));

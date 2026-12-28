@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { creativeLibrary } from './creative-library.js';
 
 /**
  * Greeting cards: ready-made cards for festivals and occasions that people send in any chat.
@@ -2853,8 +2854,13 @@ export function greetingOf(m: { metadata?: Record<string, unknown> }): GreetingC
   return r.success ? r.data : null;
 }
 
+/** The built-in occasions and those added in the Console. */
+export const allOccasions = (): readonly GreetingOccasion[] => [
+  ...GREETING_OCCASIONS,
+  ...creativeLibrary().occasions,
+];
 export function greetingOccasion(id: string): GreetingOccasion | null {
-  return (GREETING_OCCASIONS as readonly GreetingOccasion[]).find((x) => x.id === id) ?? null;
+  return allOccasions().find((x) => x.id === id) ?? null;
 }
 
 /** Organization rules: Administration → Greeting cards. Missing means on, everything offered. */

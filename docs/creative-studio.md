@@ -4,14 +4,14 @@ One place in every chat for emoji art, stickers and cards: the emoji button → 
 web, **+ → Creative Studio** on the phone. It works the same for colleagues and for people outside your
 organization, and offline (messages wait in the queue like any other).
 
-| Stage | What                                                                                  | State   |
-| ----- | ------------------------------------------------------------------------------------- | ------- |
-| 1     | Emoji library: 2D, 3D and animated, search, skin tones, recents, favourites, own sets | Built   |
-| 2     | Animated 3D stickers, own uploads, sticker maker                                      | Built   |
-| 3     | Bigger greeting library, animated 3D cards, card creator, My templates                | Built   |
-| 4     | HTML greeting studio                                                                  | Built   |
-| 5a    | Several people, scheduling, drafts, share links, GIF/video/email, branding            | Built   |
-| 5b    | Console library: new occasions and designs without a rebuild                          | Planned |
+| Stage | What                                                                                  | State |
+| ----- | ------------------------------------------------------------------------------------- | ----- |
+| 1     | Emoji library: 2D, 3D and animated, search, skin tones, recents, favourites, own sets | Built |
+| 2     | Animated 3D stickers, own uploads, sticker maker                                      | Built |
+| 3     | Bigger greeting library, animated 3D cards, card creator, My templates                | Built |
+| 4     | HTML greeting studio                                                                  | Built |
+| 5a    | Several people, scheduling, drafts, share links, GIF/video/email, branding            | Built |
+| 5b    | Console library: new occasions and designs without a rebuild                          | Built |
 
 ## Emoji library
 
@@ -130,6 +130,26 @@ hidden web view (`CardMaker.tsx`); that page has no account and answers only the
 A strip with logo, name, colour and a signature at the foot of a card (`brand`). In an organization the server always fills in the
 real name, logo and colour, and only for the people its rule allows (Administration → Greeting cards: everyone, owner and admins, or
 nobody; owner and admins at first). So nobody can sign as another company. A personal account sets its own once.
+
+## Adding to the library
+
+Console → Platform configuration → **Creative library** (permission `content.manage`) adds to the studio for everyone, while
+everything runs. Drafts are seen only there; publishing reaches every open app at once, on the web and on phones.
+
+- **Occasions**: name, category, months, headlines, messages, five 3D emoji, three colours, movement, 3D object and music. All
+  greeting cards, 3D cards and HTML layouts are drawn from that, with a live preview. A built-in occasion can't be replaced.
+- **Designs**: a finished card. Make it in the studio of any chat, share it as a link and paste the link. Names and company strip are
+  removed, HTML is cleaned again, and pictures are copied so they stay when their maker leaves.
+- **Stickers**: the sticker maker, plus a name and a pack (one that exists, or a new name).
+
+Removing something takes it out of the library; cards already sent or saved stay and can still be sent. Organizations' hidden
+categories apply to added occasions too. Up to 600 additions, 3 MB published.
+
+Where it lives: `creative_library` in MongoDB (`_id` is `<kind>:<id>`, no migration needed); `GET /v1/creative/library` for the apps
+(unchanged answers are a 304), `/v1/platform/creative-library` for the Console. The event `creative:changed` with scope `library`
+makes open studios fetch it again; the last list is kept on the device for offline. Contracts `creative-library.ts` holds the
+current list, and `card-studio`, `html-templates` and `sticker-library` rebuild their lists from it. A new _kind_ of movement, 3D
+object, card style or HTML layout is drawing code and does need a new version.
 
 ## How it works
 

@@ -32,6 +32,8 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { sniff } from '../directory/profile.controller.js';
 
 const scope = (userId: string) => `creative:${userId}`;
+/** Pictures of the library everyone gets. */
+const LIBRARY_SCOPE = 'creative:library';
 const ID = /^[a-f0-9]{24}$/;
 
 /** What you make in the Creative Studio and keep (docs/creative-studio.md). */
@@ -151,6 +153,39 @@ export class CreativeService {
       await this.entitlements.check(ctx, 'messaging.greetings');
     for (const path of creativeMedia(c)) await this.assertPicture(path);
     return c;
+  }
+
+  /** For the library everyone gets: clean HTML, and copies of the pictures that nobody can take away. */
+  async forLibrary<T extends CreativeMessage>(ctx: TenantContext, asked: T): Promise<T> {
+    let json = JSON.stringify(
+      asked.kind === 'html' ? { ...asked, card: this.safe(asked.card) } : asked,
+    );
+    for (const path of creativeMedia(JSON.parse(json) as T)) {
+      const t = this.target(path);
+      const file =
+        t &&
+        (await this.db
+          .for(t.tenantId)
+          .attachments.findOne({ _id: t.id, status: 'ready', deletedAt: null }));
+      if (!file?.storageKey)
+        throw new AppError('VALIDATION_FAILED', 'A picture in it isn’t there any more');
+      if (file.conversationId === LIBRARY_SCOPE) continue;
+      const copy = await this.attachments.ingest(
+        ctx.tenantId,
+        {
+          conversationId: LIBRARY_SCOPE,
+          uploaderId: ctx.userId,
+          fileName: file.fileName,
+          mimeType: file.mimeType,
+          recording: null,
+          durationMs: null,
+          callId: null,
+        },
+        this.storage.get(file.storageKey),
+      );
+      json = json.replaceAll(path, this.path(ctx.tenantId, copy._id));
+    }
+    return JSON.parse(json) as T;
   }
 
   /** One of the studio's own uploads, kept from now on. */

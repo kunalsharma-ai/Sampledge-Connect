@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { greetingOccasion, GreetingOccasionIdSchema } from './greetings.js';
+import { LibraryIdSchema } from './creative-library.js';
+import { greetingOccasion } from './greetings.js';
 import { STUDIO_FONT_IDS } from './text-studio.js';
 import {
   brandMedia,
@@ -248,7 +249,7 @@ export const CardDesignSchema = z
   .object({
     v: z.literal(1),
     title: z.string().trim().min(1).max(80),
-    occasion: GreetingOccasionIdSchema.optional(),
+    occasion: LibraryIdSchema.optional(),
     style: ids(CARD_STYLES).default('minimalist'),
     pages: z.array(CardPageSchema).min(1).max(2),
     opening: ids(CARD_OPENINGS).default('none'),

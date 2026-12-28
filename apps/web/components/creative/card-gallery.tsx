@@ -34,7 +34,7 @@ import {
 import type { CardTemplate } from '@sampledge/contracts/card-studio';
 import { Button, Input, Textarea, cn, useToast } from '@sampledge/ui';
 import { useCardStudio, type CardStudioModule } from '@/lib/cards';
-import type { useCreativeItems } from '@/lib/creative';
+import { useLibraryVersion, type useCreativeItems } from '@/lib/creative';
 import { BrandField } from './brand-field';
 import { CardArt, PlayableCard } from './card';
 import { useCardActions } from './card-actions';
@@ -191,7 +191,7 @@ export function CardStudio({
           from,
           mine,
           card: from
-            ? lib.buildCard(from.occasion.id, from.style, names)
+            ? lib.templateCard(from, names)
             : mine!.draft
               ? mine!.data
               : { ...mine!.data, to: names.to ?? '', from: mine!.data.from || (names.from ?? '') },
@@ -237,9 +237,11 @@ function CardLibrary({
   const [shown, setShown] = React.useState(PAGE);
   const [asking, setAsking] = React.useState<string | null>(null);
   const scroller = React.useRef<HTMLDivElement>(null);
+  const added = useLibraryVersion();
   const offered = React.useMemo(
     () => lib.CARD_TEMPLATES.filter((t) => greetingAllowed(policy, t.occasion.id)),
-    [lib, policy],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new list with every `added`
+    [lib, policy, added],
   );
   const occasions = React.useMemo(() => [...new Set(offered.map((t) => t.occasion))], [offered]);
   const soon = React.useMemo(() => upcomingOccasions(occasions).map((o) => o.id), [occasions]);
@@ -519,10 +521,7 @@ const CardTile = React.memo(function CardTile({
   onFav: () => void;
   onPick: () => void;
 }) {
-  const card = React.useMemo(
-    () => lib.buildCard(template.occasion.id, template.style),
-    [lib, template],
-  );
+  const card = React.useMemo(() => lib.templateCard(template), [lib, template]);
   const opening = CARD_OPENINGS.find((o) => o.id === template.opening)!;
   return (
     <li className="group relative">
@@ -542,7 +541,7 @@ const CardTile = React.memo(function CardTile({
       </button>
       <p className="mt-1.5 truncate text-label font-semibold text-text">{template.occasion.name}</p>
       <p className="truncate text-meta text-text-muted">
-        {CARD_STYLES.find((s) => s.id === template.style)!.name}
+        {template.design ? template.name : CARD_STYLES.find((s) => s.id === template.style)!.name}
       </p>
       <button
         type="button"
@@ -591,7 +590,7 @@ function CardWriter({
   const [busy, setBusy] = React.useState<'send' | 'save' | 'draft' | null>(null);
   // As typed: the card itself trims it, and falls back to the usual headline when empty.
   const [headline, setHeadline] = React.useState(card.title);
-  const occasion = from?.occasion ?? null;
+  const occasion = from && !from.design ? from.occasion : null;
   const texts = card.pages
     .flatMap((p) => p.layers)
     .filter((l): l is CardTextLayer => l.k === 'text');

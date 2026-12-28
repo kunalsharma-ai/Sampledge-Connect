@@ -105,7 +105,7 @@ describe('HTML templates', () => {
   it('are plenty, valid, already clean, and use art that exists', () => {
     expect(HTML_TEMPLATES.length).toBeGreaterThan(1000);
     for (const t of HTML_TEMPLATES) {
-      const card = buildHtmlCard(t.occasion.id, t.layout, { to: 'Asha', from: 'Kunal' });
+      const card = buildHtmlCard(t.occasion.id, t.layout!, { to: 'Asha', from: 'Kunal' });
       expect(HtmlCardSchema.safeParse(card).error?.issues, t.id).toBeUndefined();
       expect(card.html, t.id).not.toMatch(/NaN|undefined/);
       if (['diwali', 'birthday', 'condolence'].includes(t.occasion.id)) {

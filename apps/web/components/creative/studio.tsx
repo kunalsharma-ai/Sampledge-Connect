@@ -23,6 +23,7 @@ import type { EmojiCategoryId, EmojiKind } from '@sampledge/contracts/emoji-libr
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import {
   canDraw,
+  useAddedLibrary,
   useCreativeItems,
   useCreativePrefs,
   useEmojiLibrary,
@@ -108,6 +109,7 @@ export function CreativeStudio({
   const onCards = CARD_TABS.includes(tab) || tab === 'html';
   const [ownHtml, setOwnHtml] = React.useState<CreativeHtmlItem | null>(null);
   const [copy, setCopy] = React.useState<{ card: CardDesign; key: number } | null>(null);
+  useAddedLibrary(open);
   const own = useCreativeItems(onStickers || (open && cards && onCards));
   const scroller = React.useRef<HTMLDivElement>(null);
 

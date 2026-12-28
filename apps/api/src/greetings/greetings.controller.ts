@@ -1,12 +1,14 @@
 import { Body, Controller, Get, Injectable, Put, UseGuards } from '@nestjs/common';
 import {
   DEFAULT_GREETING_POLICY,
+  GreetingOccasionIdSchema,
   GreetingPolicySchema,
   greetingAllowed,
   greetingOccasion,
   tenantCan,
   type GreetingPolicy,
   type GreetingPolicyState,
+  type LibraryOccasion,
 } from '@sampledge/contracts';
 import { AppError, forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -44,7 +46,13 @@ export class GreetingsService {
     const policy = await this.policy(tenantId);
     if (!policy.enabled)
       throw new AppError('VALIDATION_FAILED', 'Greeting cards are turned off in this organization');
-    if (occasionId && !greetingAllowed(policy, occasionId))
+    if (occasionId && !GreetingOccasionIdSchema.safeParse(occasionId).success) {
+      // Added in the Console. One that was taken away since may still be sent.
+      const added = await this.db.creativeLibrary.findOne({ _id: `occasion:${occasionId}` });
+      const o = added?.data as LibraryOccasion | undefined;
+      if (o && policy.hiddenCategories.includes(o.category))
+        throw new AppError('VALIDATION_FAILED', `Your organization doesn’t offer ${o.name} cards`);
+    } else if (occasionId && !greetingAllowed(policy, occasionId))
       throw new AppError(
         'VALIDATION_FAILED',
         `Your organization doesn’t offer ${greetingOccasion(occasionId)?.name ?? 'that'} cards`,

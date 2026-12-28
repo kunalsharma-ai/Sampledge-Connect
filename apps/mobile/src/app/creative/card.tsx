@@ -11,7 +11,7 @@ import {
   type CardStyleId,
   type CardTextLayer,
 } from '@sampledge/contracts';
-import { buildCard, cardTemplate, withPages } from '@sampledge/contracts/card-studio';
+import { buildCard, cardTemplate, templateCard, withPages } from '@sampledge/contracts/card-studio';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
@@ -47,13 +47,14 @@ export default function CardWriter() {
   const c = useTheme().theme.colors;
   const { appearance, choose } = useAppearanceChoice();
   const from = p.template ? cardTemplate(p.template) : null;
-  const occasion = from?.occasion ?? null;
+  /** A finished design keeps its layout: its texts are changed one by one. */
+  const occasion = from && !from.design ? from.occasion : null;
   const myName = firstName(nameOf(selfId, { asWritten: true }));
   const [style, setStyle] = useState<CardStyleId>(from?.style ?? 'minimalist');
   const [card, setCard] = useState<CardDesign | null>(() => {
     const given = p.copy ? cardToSend() : null;
     if (given?.kind === 'card') return { ...given.card, to: '', from: myName };
-    return from ? buildCard(from.occasion.id, from.style, { from: myName }) : null;
+    return from ? templateCard(from, { from: myName }) : null;
   });
   const [headline, setHeadline] = useState(card?.title ?? '');
   const [viewing, setViewing] = useState(false);

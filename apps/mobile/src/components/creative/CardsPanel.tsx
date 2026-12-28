@@ -16,13 +16,14 @@ import {
 } from '@sampledge/contracts';
 import {
   CARD_TEMPLATES,
-  buildCard,
   searchCardTemplates,
+  templateCard,
   type CardTemplate,
 } from '@sampledge/contracts/card-studio';
 import { router } from 'expo-router';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useLibraryVersion } from '../../lib/creativeLibrary';
 import { useWorkspace } from '../../state/AppProvider';
 import { space } from '../../theme/themes';
 import { Button } from '../Button';
@@ -65,6 +66,7 @@ export function CardsPanel({
     return engine.events.on('greetingPolicy', setPolicy);
   }, [engine]);
 
+  const added = useLibraryVersion();
   const tiles = useMemo((): Tile[] => {
     if (tab === 'mine')
       return own
@@ -85,7 +87,8 @@ export function CardsPanel({
     } else if (view !== 'all') l = l.filter((t) => t.occasion.category === view);
     if (style) l = l.filter((t) => t.style === style);
     return l.map((template) => ({ template }));
-  }, [tab, typed, own, shelf, policy, view, style, prefs.favourites]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- new cards with every `added`
+  }, [tab, typed, own, shelf, policy, view, style, prefs.favourites, added]);
 
   const cols = width > 640 ? 4 : 2;
   const cell = Math.floor((width - space.lg * 2 - 12 * (cols - 1)) / cols);
@@ -228,8 +231,7 @@ const CardTile = memo(
     onHold: () => void;
   }) {
     const card = useMemo(
-      () =>
-        'mine' in tile ? tile.mine.data : buildCard(tile.template.occasion.id, tile.template.style),
+      () => ('mine' in tile ? tile.mine.data : templateCard(tile.template)),
       [tile],
     );
     const name = 'mine' in tile ? tile.mine.name : tile.template.occasion.name;
