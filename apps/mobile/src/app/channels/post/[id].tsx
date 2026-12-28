@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { HUB_COMMENT_MAX, type HubComment } from '@sampledge/contracts';
+import { HUB_COMMENT_FILES_MAX, HUB_COMMENT_MAX, type HubComment } from '@sampledge/contracts';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -12,11 +12,17 @@ import {
   View,
 } from 'react-native';
 import { HubCommentRow } from '../../../components/community/HubComments';
+import { HubFileRows, pickHubFiles } from '../../../components/community/HubFiles';
 import { MentionInput, namedIn, tryTo, useNameable } from '../../../components/community/HubBits';
 import { HubPostCard } from '../../../components/community/HubPostCard';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
-import { useHubActions, useHubComments, useHubPost } from '../../../state/useCommunityHub';
+import {
+  useHubActions,
+  useHubComments,
+  useHubFiles,
+  useHubPost,
+} from '../../../state/useCommunityHub';
 import { space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { EmptyState } from '../../../ui/EmptyState';
@@ -34,6 +40,7 @@ function PostScreen() {
   const [text, setText] = useState('');
   const [about, setAbout] = useState<{ comment: HubComment; edit: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const files = useHubFiles();
   if (gone || !post)
     return (
       <Screen edges={['bottom']}>
@@ -49,9 +56,17 @@ function PostScreen() {
         )}
       </Screen>
     );
+  // Words may go when a file says enough; an edit only changes the words.
+  const ready =
+    !busy &&
+    !files.busy &&
+    !files.items.some((f) => f.error) &&
+    (!!text.trim() || (about?.edit ? !!about.comment.media.length : !!files.ids.length));
+  const attach = (from: 'photos' | 'files') =>
+    void tryTo(pickHubFiles(files, from, HUB_COMMENT_FILES_MAX), 'Couldn’t add it');
   const send = async () => {
     const words = text.trim();
-    if (!words || busy) return;
+    if (!ready) return;
     setBusy(true);
     const mentionIds = namedIn(words, people);
     const ok = await tryTo(
@@ -61,11 +76,13 @@ function PostScreen() {
             text: words,
             mentionIds,
             parentId: about ? (about.comment.parentId ?? about.comment.commentId) : null,
+            media: files.ids.map((attachmentId) => ({ attachmentId })),
           }),
       'Couldn’t send the comment',
     );
     setBusy(false);
     if (!ok) return;
+    if (!about?.edit) files.clear();
     setText('');
     setAbout(null);
     void list.reload();
@@ -130,26 +147,43 @@ function PostScreen() {
                 Cancel
               </Text>
             ) : null}
+            {about?.edit ? null : <HubFileRows files={files} />}
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+              {about?.edit
+                ? null
+                : (
+                    [
+                      ['photos', 'image-outline', 'Add a photo or video'],
+                      ['files', 'attach-outline', 'Add a file'],
+                    ] as const
+                  ).map(([from, icon, label]) => (
+                    <Pressable
+                      key={from}
+                      onPress={() => attach(from)}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      hitSlop={4}
+                      style={styles.add}
+                    >
+                      <Ionicons name={icon} size={23} color={c.textMuted} />
+                    </Pressable>
+                  ))}
               <MentionInput
                 above
                 value={text}
                 onChange={setText}
                 people={people}
                 label="Write a comment"
-                placeholder="Write a comment… @ names someone"
+                placeholder="Write a comment"
                 maxLength={HUB_COMMENT_MAX}
                 style={{ maxHeight: 120 }}
               />
               <Pressable
                 onPress={() => void send()}
-                disabled={!text.trim() || busy}
+                disabled={!ready}
                 accessibilityRole="button"
                 accessibilityLabel="Send"
-                style={[
-                  styles.send,
-                  { backgroundColor: c.accent, opacity: text.trim() && !busy ? 1 : 0.4 },
-                ]}
+                style={[styles.send, { backgroundColor: c.accent, opacity: ready ? 1 : 0.4 }]}
               >
                 <Ionicons name="send" size={18} color={c.onAccent} />
               </Pressable>
@@ -164,5 +198,6 @@ export default withSection('channels', PostScreen);
 
 const styles = StyleSheet.create({
   box: { borderTopWidth: StyleSheet.hairlineWidth, padding: space.md, gap: 6 },
+  add: { width: 30, height: 42, alignItems: 'center', justifyContent: 'center' },
   send: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
 });

@@ -20,7 +20,7 @@ import { Text } from '../Text';
 import { PillButton, PillTabs, count, tryTo } from './HubBits';
 
 /**
- * Events in Teams & Channels are the calendar's shared events (docs/global-calendar.md): they
+ * Events in Community Hub are the calendar's shared events (docs/global-calendar.md): they
  * open on the calendar's own screens, with the same answers, reminders and guest lists.
  */
 export const openEvent = (id: string) =>

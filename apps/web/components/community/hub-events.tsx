@@ -21,7 +21,7 @@ import type { HubFrame } from './hub-feed';
 import { CARD, HubEmpty, count } from './hub-ui';
 
 /**
- * Events in Teams & Channels are the calendar's shared events (docs/global-calendar.md): the same
+ * Events in Community Hub are the calendar's shared events (docs/global-calendar.md): the same
  * answers, reminders, files and guest lists. Nothing about them is kept here.
  */
 interface HubEvents {

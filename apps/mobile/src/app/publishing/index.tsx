@@ -1,33 +1,70 @@
 import { Ionicons } from '@expo/vector-icons';
+import type { SocialListTab } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { PillTabs } from '../../components/community/HubBits';
+import { SocialCalendar, OnePost } from '../../components/publishing/SocialCalendar';
+import { SocialLibraryList } from '../../components/publishing/SocialLibrary';
+import { SocialOverview, type StudioTab } from '../../components/publishing/SocialOverview';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useSocialOverview } from '../../lib/socialPublishing';
 import { radius, space } from '../../theme/themes';
+import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 
 import { Accounts, Analytics, Posts } from '../../components/publishing/SocialTabs';
 
-type Tab = 'posts' | 'accounts' | 'analytics';
+const TABS: { key: StudioTab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: 'overview', label: 'Overview', icon: 'grid-outline' },
+  { key: 'calendar', label: 'Calendar', icon: 'calendar-outline' },
+  { key: 'posts', label: 'Posts', icon: 'albums-outline' },
+  { key: 'library', label: 'Library', icon: 'library-outline' },
+  { key: 'accounts', label: 'Accounts', icon: 'key-outline' },
+  { key: 'analytics', label: 'Analytics', icon: 'bar-chart-outline' },
+];
 
-/** Publishing (docs/social-publishing.md): publish one post to many social accounts. */
-function PublishingHome() {
-  const params = useLocalSearchParams<{ tab?: Tab }>();
-  const [tab, setTab] = useState<Tab>(params.tab ?? 'posts');
+/** Social Studio (docs/social-publishing.md): one post for many social accounts. */
+function SocialStudio() {
+  const c = useTheme().theme.colors;
+  const params = useLocalSearchParams<{ tab?: StudioTab; list?: SocialListTab }>();
+  const [tab, setTab] = useState<StudioTab>(params.tab ?? 'overview');
+  const [list, setList] = useState<SocialListTab>(params.list ?? 'all');
+  const [open, setOpen] = useState<string | null>(null);
   const { data: ov, error, reload } = useSocialOverview();
   const [refreshing, setRefreshing] = useState(false);
-  const needs = ov ? ov.counts.failed + ov.counts.needsAction : 0;
   useEffect(() => {
     if (params.tab) setTab(params.tab);
-  }, [params.tab]);
+    if (params.list) setList(params.list);
+  }, [params.tab, params.list]);
+  const go = (to: StudioTab, which: SocialListTab = 'all') => {
+    setList(which);
+    setTab(to);
+  };
+  const need = ov ? ov.counts.failed + ov.counts.needsAction + ov.counts.toReview : 0;
 
   return (
     <Screen edges={[]}>
-      <Stack.Screen options={{ title: 'Publishing' }} />
+      <Stack.Screen options={{ title: 'Social Studio' }} />
+      <View style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }}>
+        <PillTabs<StudioTab>
+          label="Social Studio"
+          value={tab}
+          onChange={(t) => go(t)}
+          tabs={TABS.map((t) => (t.key === 'posts' ? { ...t, count: need } : t))}
+        />
+      </View>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 120 }}
         refreshControl={
           <RefreshControl
@@ -40,102 +77,69 @@ function PublishingHome() {
         }
         testID="publishing-home"
       >
-        <LinearGradient
-          colors={['#F43F5E', '#C026D3', '#6366F1']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.hero}
-        >
-          <Text variant="overline" style={{ color: '#fff', opacity: 0.9 }}>
-            PUBLISHING
-          </Text>
-          <Text variant="display" style={{ color: '#fff' }}>
-            Create once, publish everywhere
-          </Text>
-          <View style={styles.heroStats}>
-            <HeroStat label="Accounts" value={ov ? String(ov.accounts.length) : '–'} />
-            <HeroStat label="Scheduled" value={ov ? String(ov.counts.scheduled) : '–'} />
-            <HeroStat label="Need you" value={ov ? String(needs) : '–'} />
-          </View>
+        {tab === 'overview' || tab === 'posts' ? (
           <Pressable
             onPress={() => router.push('/publishing/compose')}
-            style={styles.createBtn}
             accessibilityRole="button"
             testID="publishing-create"
           >
-            <Ionicons name="create-outline" size={18} color="#C026D3" />
-            <Text variant="bodyStrong" style={{ color: '#C026D3' }}>
-              Create a post
-            </Text>
-          </Pressable>
-          <View style={styles.tabs}>
-            {(
-              [
-                ['posts', 'Posts'],
-                ['accounts', `Accounts${ov ? ` (${ov.accounts.length})` : ''}`],
-                ['analytics', 'Analytics'],
-              ] as [Tab, string][]
-            ).map(([id, label]) => (
-              <Pressable
-                key={id}
-                onPress={() => setTab(id)}
-                style={[
-                  styles.tab,
-                  { backgroundColor: tab === id ? '#fff' : 'rgba(255,255,255,0.18)' },
-                ]}
-              >
-                <Text variant="label" style={{ color: tab === id ? '#C026D3' : '#fff' }}>
-                  {label}
+            <LinearGradient
+              colors={['#BE123C', '#A21CAF', '#6D28D9']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0.4 }}
+              style={styles.create}
+            >
+              <View style={styles.createIcon}>
+                <Ionicons name="create-outline" size={24} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text variant="heading" style={{ color: '#fff' }}>
+                  Create a post
                 </Text>
-              </Pressable>
-            ))}
-          </View>
-        </LinearGradient>
+                <Text variant="label" style={{ color: 'rgba(255,255,255,0.92)' }}>
+                  Write it once. Each platform gets the version that fits it.
+                </Text>
+              </View>
+            </LinearGradient>
+          </Pressable>
+        ) : null}
         {error && !ov ? <Text tone="danger">{error}</Text> : null}
-        {tab === 'posts' ? <Posts /> : null}
+        {!ov && !error ? <ActivityIndicator color={c.accent} /> : null}
+        {tab === 'overview' && ov ? <SocialOverview data={ov} go={go} onOpen={setOpen} /> : null}
+        {tab === 'calendar' ? <SocialCalendar onOpen={setOpen} /> : null}
+        {tab === 'posts' ? (
+          <Posts key={list} start={list} waiting={ov ? ov.counts.review + ov.counts.toReview : 0} />
+        ) : null}
+        {tab === 'library' ? (
+          <SocialLibraryList
+            onUse={(i) => router.push({ pathname: '/publishing/compose', params: { item: i.id } })}
+          />
+        ) : null}
         {tab === 'accounts' && ov ? (
           <Accounts accounts={ov.accounts} overview={ov} reload={reload} />
         ) : null}
         {tab === 'analytics' ? <Analytics /> : null}
       </ScrollView>
+      {open ? <OnePost id={open} onClose={() => setOpen(null)} /> : null}
     </Screen>
   );
 }
-export default withSection('publishing', PublishingHome);
-
-function HeroStat({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.heroStat}>
-      <Text variant="meta" style={{ color: '#fff', opacity: 0.85 }}>
-        {label}
-      </Text>
-      <Text variant="title" style={{ color: '#fff' }}>
-        {value}
-      </Text>
-    </View>
-  );
-}
+export default withSection('publishing', SocialStudio);
 
 const styles = StyleSheet.create({
-  hero: { borderRadius: radius.xl, padding: space.lg, gap: space.sm },
-  heroStats: { flexDirection: 'row', gap: space.sm, marginTop: 4 },
-  heroStat: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    borderRadius: radius.lg,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-  },
-  createBtn: {
+  create: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#fff',
-    borderRadius: 999,
-    paddingVertical: 12,
-    marginTop: 4,
+    gap: space.md,
+    borderRadius: radius.xl,
+    padding: space.lg,
   },
-  tabs: { flexDirection: 'row', gap: 6, marginTop: 4 },
-  tab: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  createIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: radius.lg,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

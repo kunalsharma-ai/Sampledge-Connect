@@ -22,7 +22,7 @@ import {
 /** The part of the app a feature belongs to, in menu order. */
 export const FEATURE_MODULES = [
   { id: 'messages', label: 'Messages' },
-  { id: 'community', label: 'Teams & Channels' },
+  { id: 'community', label: 'Community Hub' },
   { id: 'calls', label: 'Voice & video calls' },
   { id: 'meetings', label: 'Calendar & Meetings' },
   { id: 'calendar', label: 'My Calendar' },
@@ -40,7 +40,7 @@ export const FEATURE_MODULES = [
   { id: 'feed', label: 'Feed, posts & status' },
   { id: 'people', label: 'People & communities' },
   { id: 'profile', label: 'Profiles & insights' },
-  { id: 'publishing', label: 'Social publishing' },
+  { id: 'publishing', label: 'Social Studio' },
   { id: 'avatar', label: 'Avatar Studio' },
   { id: 'look', label: 'Themes & animations' },
   { id: 'notifications', label: 'Notifications' },

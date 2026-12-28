@@ -35,7 +35,9 @@ function EditBrand() {
   const { data: home } = useHubRead<HubHome>('');
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: 'Edit company page' }} />
+      <Stack.Screen
+        options={{ title: brand && !brand.can.edit ? 'Social media links' : 'Edit company page' }}
+      />
       {brand && home ? (
         <Form brand={brand} home={home} />
       ) : (
@@ -49,6 +51,8 @@ export default withSection('channels', EditBrand);
 function Form({ brand, home }: { brand: HubBrand; home: HubHome }) {
   const c = useTheme().theme.colors;
   const act = useHubActions();
+  // Some people may only change the social media links.
+  const only = !brand.can.edit;
   const [look, setLook] = useState<{
     cover: HubBrand['cover'];
     coverUrl: string | null;
@@ -68,12 +72,16 @@ function Form({ brand, home }: { brand: HubBrand; home: HubHome }) {
     const site = website.trim();
     const ok = await tryTo(
       act.saveBrand({
-        tagline,
-        about,
-        website: site && !/^https?:\/\//i.test(site) ? `https://${site}` : site,
-        cover: look.cover,
-        ...(look.coverImageId !== undefined ? { coverImageId: look.coverImageId } : {}),
-        channelId: channelId || null,
+        ...(only
+          ? {}
+          : {
+              tagline,
+              about,
+              website: site && !/^https?:\/\//i.test(site) ? `https://${site}` : site,
+              cover: look.cover,
+              ...(look.coverImageId !== undefined ? { coverImageId: look.coverImageId } : {}),
+              channelId: channelId || null,
+            }),
         handles: handles.filter((h) => h.handle.trim()),
       }),
       'Couldn’t save the page',
@@ -86,35 +94,39 @@ function Form({ brand, home }: { brand: HubBrand; home: HubHome }) {
       contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 60 }}
       keyboardShouldPersistTaps="handled"
     >
-      <Text variant="label" tone="muted">
-        The name and logo come from Settings, Branding.
-      </Text>
-      <HubCard style={{ padding: 0, overflow: 'hidden' }}>
-        <Cover channel={look} height={90} />
-      </HubCard>
-      <CoverFields d={look} set={(p) => setLook((cur) => ({ ...cur, ...p }))} />
-      <Field label="In one line" value={tagline} maxLength={120} onChangeText={setTagline} />
-      <Field label="About" value={about} multiline maxLength={2000} onChangeText={setAbout} />
-      <Field
-        label="Website"
-        value={website}
-        maxLength={300}
-        autoCapitalize="none"
-        keyboardType="url"
-        placeholder="https://"
-        onChangeText={setWebsite}
-      />
-      <Choice
-        label="Channel for company news"
-        value={channelId}
-        options={[
-          { id: '', label: 'None' },
-          ...home.channels
-            .filter((x) => x.visibility === 'open' && !x.archived)
-            .map((x) => ({ id: x.channelId, label: x.name })),
-        ]}
-        onChange={setChannelId}
-      />
+      {only ? null : (
+        <>
+          <Text variant="label" tone="muted">
+            The name and logo come from Settings, Branding.
+          </Text>
+          <HubCard style={{ padding: 0, overflow: 'hidden' }}>
+            <Cover channel={look} height={90} />
+          </HubCard>
+          <CoverFields d={look} set={(p) => setLook((cur) => ({ ...cur, ...p }))} />
+          <Field label="In one line" value={tagline} maxLength={120} onChangeText={setTagline} />
+          <Field label="About" value={about} multiline maxLength={2000} onChangeText={setAbout} />
+          <Field
+            label="Website"
+            value={website}
+            maxLength={300}
+            autoCapitalize="none"
+            keyboardType="url"
+            placeholder="https://"
+            onChangeText={setWebsite}
+          />
+          <Choice
+            label="Channel for company news"
+            value={channelId}
+            options={[
+              { id: '', label: 'None' },
+              ...home.channels
+                .filter((x) => x.visibility === 'open' && !x.archived)
+                .map((x) => ({ id: x.channelId, label: x.name })),
+            ]}
+            onChange={setChannelId}
+          />
+        </>
+      )}
       <View style={{ gap: space.sm }}>
         <Text variant="heading">Social media handles</Text>
         <Text variant="label" tone="muted">

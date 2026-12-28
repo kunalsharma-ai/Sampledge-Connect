@@ -456,7 +456,7 @@ export class ConnectEngine {
     streaks: { scope: 'me' | 'friends' | null };
     /** Your avatar, looks or avatar privacy changed on some device. */
     avatar: { scope: 'me' };
-    social: { scope: 'accounts' | 'posts' | null; postId?: string; company?: boolean };
+    social: { scope: 'accounts' | 'posts' | 'library' | null; postId?: string; company?: boolean };
     compliance: { area: ComplianceChangedEvent['area'] | null };
     branding: BrandingView;
     /** An admin added or changed a member on this device (other devices see it on sync). */
@@ -528,7 +528,7 @@ export class ConnectEngine {
     inbox: { conversationId: string | null };
     /** Your Voice changed (here, on another device, or by a team): open screens read again. */
     support: { queryId: string | null };
-    /** Teams & Channels: what changed; null = read again (back online, or a queued change went). */
+    /** Community Hub: what changed; null = read again (back online, or a queued change went). */
     hub: HubChangedEvent | null;
     /** VibeLive changed; null after a reconnect (docs/vibelive.md). */
     live: LiveChange | null;
@@ -3463,7 +3463,7 @@ export class ConnectEngine {
     this.events.emit('support', { queryId });
   }
 
-  // ------------------------------------------ Teams & Channels (docs/community-hub.md)
+  // ------------------------------------------ Community Hub (docs/community-hub.md)
 
   async hubCached<T>(path: string): Promise<T | undefined> {
     const raw = await this.store.getSetting(hubKey(path));

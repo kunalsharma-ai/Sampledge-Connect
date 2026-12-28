@@ -31,6 +31,7 @@ import {
   type HubMyLimit,
   type HubListPage,
   type HubPerson,
+  type HubPower,
   type HubSettings,
   type NotificationKind,
 } from '@sampledge/contracts';
@@ -71,6 +72,8 @@ export interface Chan {
   limited: HubMyLimit | null;
   /** Runs the channel: its admins, and hub managers for channels everyone can open or they are in. */
   admin: boolean;
+  /** What running it includes here (Hub settings → Who may do what). */
+  powers: { announce: boolean; urgent: boolean; pin: boolean };
 }
 
 const iconOf = (c: ConversationDoc): GroupIcon | null =>
@@ -94,6 +97,8 @@ export interface HubNotice {
   aboutId?: string;
   /** From SampConnect itself, so it also reaches the person who caused it. */
   system?: boolean;
+  /** An urgent announcement: also sounds during do not disturb. */
+  urgent?: boolean;
 }
 
 /** Who an announcement is for, when that is not everyone in its channel. */
@@ -283,8 +288,9 @@ export class HubChannelsService {
     const t = this.db.for(ctx.tenantId);
     const rows = await this.conversationsOf(ctx.tenantId, filter);
     const ids = rows.map((c) => c._id);
-    const [page, members, follows, limits] = await Promise.all([
+    const [page, settings, members, follows, limits] = await Promise.all([
       this.pagesOf(ctx.tenantId, rows),
+      this.settings(ctx),
       t.conversation_members.find({ userId: ctx.userId, conversationId: { $in: ids } }).toArray(),
       t.hub_follows.find({ userId: ctx.userId, channelId: { $in: ids } }).toArray(),
       t.hub_limits
@@ -304,6 +310,7 @@ export class HubChannelsService {
         const admin = isGroupAdmin(m?.role) || (manager && (c.kind === 'channel_public' || !!m));
         const here = limits.filter((l) => l.channelId === '' || l.channelId === c._id);
         const limit = here.find((l) => l.limit === 'all') ?? here[0];
+        const may = (p: HubPower) => admin && (manager || settings.powers[p] === 'admins');
         return [
           c._id,
           {
@@ -321,6 +328,7 @@ export class HubChannelsService {
                   }
                 : null,
             admin,
+            powers: { announce: may('announce'), urgent: may('urgent'), pin: may('pin') },
           },
         ];
       }),
@@ -345,6 +353,9 @@ export class HubChannelsService {
       comment: live && free && hubAllows(x.page.rules.comment, me),
       react: live && free,
       manage: x.admin,
+      announce: live && x.powers.announce,
+      urgent: live && x.powers.announce && x.powers.urgent,
+      pin: live && x.powers.pin,
       feature: isHubManager(ctx) && x.c.kind === 'channel_public',
       join:
         live && !x.role && x.c.kind === 'channel_public' && tenantCan(ctx, 'channel.public.join'),
@@ -764,7 +775,7 @@ export class HubChannelsService {
     const same = await t.hub_channels.findOne({ createdBy: ctx.userId, clientId: b.clientId });
     if (same) return this.page(ctx, same._id);
     if (b.type === 'company' && !isHubManager(ctx))
-      throw forbidden('Only people who run Teams & Channels can make a company channel');
+      throw forbidden('Only people who run Community Hub can make a company channel');
     const { coverImageId, team } = await this.checkFields(ctx, b);
     const c = await this.groups.create(ctx, {
       kind: b.visibility === 'open' ? 'channel_public' : 'channel_private',
@@ -828,10 +839,10 @@ export class HubChannelsService {
     const x = await this.managed(ctx, id);
     const manager = isHubManager(ctx);
     if (b.featured !== undefined && !this.can(ctx, x).feature)
-      throw forbidden('Only people who run Teams & Channels can feature an open channel');
+      throw forbidden('Only people who run Community Hub can feature an open channel');
     if (b.type && b.type !== x.page.type) {
       if (!manager && (b.type === 'company' || x.page.type === 'company'))
-        throw forbidden('Only people who run Teams & Channels can change a company channel');
+        throw forbidden('Only people who run Community Hub can change a company channel');
       if (!hubTypeFits(b.type, x.c.kind))
         throw new AppError(
           'VALIDATION_FAILED',
@@ -1016,7 +1027,12 @@ export class HubChannelsService {
 
   async setSettings(ctx: TenantContext, body: unknown): Promise<HubSettings> {
     if (!isHubManager(ctx)) throw forbidden();
-    const value = parse(HubSettingsSchema, body);
+    const given = (body ?? {}) as Partial<HubSettings>;
+    // An app from before the powers doesn't send them: they stay as they are.
+    const value = parse(HubSettingsSchema, {
+      ...given,
+      powers: given.powers ?? (await this.settings(ctx)).powers,
+    });
     await this.db
       .for(ctx.tenantId)
       .hub_settings.updateOne(
@@ -1074,6 +1090,7 @@ export class HubChannelsService {
         actorAvatarUrl: n.aboutId || n.system ? null : me.avatarUrl,
         ...ids,
         preview: n.preview,
+        urgent: n.urgent,
         push: {
           title: n.title,
           body: n.body,

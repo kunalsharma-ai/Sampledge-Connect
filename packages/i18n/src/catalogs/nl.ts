@@ -380,7 +380,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'Petrol en aqua',
   'Teammates use this to sign in': 'Teamgenoten loggen hiermee in',
   'Teams & channels': 'Teams en kanalen',
-  'Teams & Channels': 'Teams en kanalen',
+  'Community Hub': 'Community-hub',
   'Terms of Service': 'Servicevoorwaarden',
   'That code didn’t work.': 'Die code werkte niet.',
   'That doesn’t look like an email address.': 'Dat lijkt geen e-mailadres.',

@@ -140,15 +140,15 @@ export const FEATURE_HELP = [
   },
   {
     id: 'channels',
-    title: 'Teams & Channels',
+    title: 'Community Hub',
     category: 'messaging',
     audience: 'everyone',
     summary: 'Your company’s own community: channels with a page, a feed and a chat.',
     what: 'Every channel has a page with a cover, posts, members and followers, and its chat. The Home Feed brings together posts from the channels you follow: updates, questions, polls, thank-yous, events and announcements, with photos, videos and files. Announcements can ask people to confirm that they read them, and any post can go out later by itself. The company page shows where to follow the company, and people who may publish for it post to its social media accounts from here. Campaigns collect posts and ideas around one goal, the leaderboard thanks people who take part, and each channel has a library for files, links and recordings worth keeping.',
     why: 'Discussions are organized by subject, new joiners can read the history, and everyone sees the same decisions.',
     where: {
-      web: 'Teams & Channels in the left navigation.',
-      mobile: 'Connect > Teams & Channels.',
+      web: 'Community Hub in the left navigation.',
+      mobile: 'Connect > Community Hub.',
     },
     how: [
       'Open Discover to find channels, then follow or join them. Follow chooses which posts you hear about.',

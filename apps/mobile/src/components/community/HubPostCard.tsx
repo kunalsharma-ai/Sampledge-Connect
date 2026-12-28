@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   SOCIAL_PLATFORM_BY_ID,
+  HUB_CHEER_KINDS,
   HUB_POST_KIND_INFO,
   HUB_REACTIONS,
   SAFETY_REPORT_REASONS,
@@ -15,6 +16,7 @@ import {
   type HubReaction,
   type SafetyReportReason,
 } from '@sampledge/contracts';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { memo, useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -61,6 +63,9 @@ export const KIND_ICON: Record<HubPostKind, IconName> = {
   event: 'calendar-outline',
   notice: 'megaphone-outline',
   idea: 'bulb-outline',
+  launch: 'rocket-outline',
+  milestone: 'flag-outline',
+  celebration: 'balloon-outline',
 };
 
 /** Photos and videos (swiped sideways when there are several), other files as rows. */
@@ -317,6 +322,36 @@ export function useReport() {
   return { report, sheet };
 }
 
+/** Every reaction in one row; the one already given takes it away again. */
+export function ReactionPicker({
+  now,
+  onPick,
+}: {
+  now: HubReaction | null;
+  onPick: (r: HubReaction | null) => void;
+}) {
+  const c = useTheme().theme.colors;
+  return (
+    <Animated.View
+      entering={ZoomIn.duration(160)}
+      style={[styles.picker, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
+    >
+      {HUB_REACTIONS.map((r) => (
+        <Pressable
+          key={r.id}
+          onPress={() => onPick(now === r.id ? null : r.id)}
+          accessibilityRole="button"
+          accessibilityLabel={r.label}
+          accessibilityState={{ selected: now === r.id }}
+          style={[styles.emoji, now === r.id && { backgroundColor: alpha(c.accent, 0.2) }]}
+        >
+          <Text style={{ fontSize: 22, lineHeight: 28 }}>{r.emoji}</Text>
+        </Pressable>
+      ))}
+    </Animated.View>
+  );
+}
+
 export const HubPostCard = memo(function HubPostCard({
   post,
   onChange,
@@ -347,6 +382,7 @@ export const HubPostCard = memo(function HubPostCard({
     .sort((a, b) => (post.counts.byReaction[b.id] ?? 0) - (post.counts.byReaction[a.id] ?? 0))
     .slice(0, 3);
   const live = post.status === 'published';
+  const cheer = HUB_CHEER_KINDS.includes(post.kind);
   const tone = post.announcement && hubAnnouncement(post.announcement.category).tone;
 
   const engage = async (b: Parameters<typeof act.engage>[1], next: Partial<typeof me>) => {
@@ -494,10 +530,27 @@ export const HubPostCard = memo(function HubPostCard({
     <HubCard
       style={[
         { gap: space.sm + 2 },
+        (cheer || tone === 'urgent') && { overflow: 'hidden' },
         tone === 'urgent' && { borderColor: c.danger, borderWidth: 1.5 },
         tone === 'strong' && { borderColor: c.warning },
       ]}
     >
+      {cheer ? (
+        <LinearGradient
+          colors={['#F59E0B', '#EC4899', '#8B5CF6', '#06B6D4']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.ribbon}
+        />
+      ) : null}
+      {tone === 'urgent' ? (
+        <View style={styles.urgent}>
+          <Ionicons name="alert-circle" size={16} color="#fff" />
+          <Text variant="label" style={{ color: '#fff', fontFamily: fonts.semibold }}>
+            Urgent notice
+          </Text>
+        </View>
+      ) : null}
       <View testID="hub-post" style={{ gap: space.sm + 2 }}>
         {post.pinned ? (
           <View style={[styles.row, { gap: 5 }]}>
@@ -669,28 +722,7 @@ export const HubPostCard = memo(function HubPostCard({
                 </Text>
               </View>
             ) : null}
-            {picker ? (
-              <Animated.View
-                entering={ZoomIn.duration(160)}
-                style={[styles.picker, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
-              >
-                {HUB_REACTIONS.map((r) => (
-                  <Pressable
-                    key={r.id}
-                    onPress={() => react(me.reaction === r.id ? null : r.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={r.label}
-                    hitSlop={4}
-                    style={[
-                      styles.emoji,
-                      me.reaction === r.id && { backgroundColor: alpha(c.accent, 0.2) },
-                    ]}
-                  >
-                    <Text style={{ fontSize: 24, lineHeight: 30 }}>{r.emoji}</Text>
-                  </Pressable>
-                ))}
-              </Animated.View>
-            ) : null}
+            {picker ? <ReactionPicker now={me.reaction} onPick={react} /> : null}
             <View style={[styles.actions, { borderTopColor: c.border }]}>
               {action(
                 'thumbs-up-outline',
@@ -774,18 +806,29 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: space.md,
   },
+  ribbon: { height: 5, marginTop: -space.md, marginHorizontal: -space.md },
+  urgent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#B91C1C',
+    marginTop: -space.md,
+    marginHorizontal: -space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: 7,
+  },
   picker: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignSelf: 'flex-start',
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.pill,
-    padding: 5,
-    gap: 3,
+    padding: 4,
   },
   emoji: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 34,
+    height: 40,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },

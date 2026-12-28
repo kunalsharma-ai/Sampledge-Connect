@@ -279,7 +279,7 @@ export const SOCIAL_PLATFORMS: SocialPlatformDef[] = [
       'Instagram fetches photos and videos from a public https link to your SampConnect server, so the server must be reachable from the internet.',
       'Instagram allows 50 posts per account per 24 hours through the API. Text-only posts are not possible on Instagram.',
     ],
-    metrics: ['views', 'likes', 'comments', 'shares', 'saves'],
+    metrics: ['reach', 'views', 'likes', 'comments', 'shares', 'saves'],
     developerUrl: 'https://developers.facebook.com/apps/',
     needsApp: true,
     pullsMedia: true,
@@ -324,7 +324,7 @@ export const SOCIAL_PLATFORMS: SocialPlatformDef[] = [
       'Meta must approve the app (pages_manage_posts) before Pages outside your app’s testers can connect.',
       'Facebook Stories are not offered here: the Stories API is limited to some Pages.',
     ],
-    metrics: ['views', 'likes', 'comments', 'shares'],
+    metrics: ['likes', 'comments', 'shares'],
     developerUrl: 'https://developers.facebook.com/apps/',
     needsApp: true,
   },
@@ -374,7 +374,7 @@ export const SOCIAL_PLATFORMS: SocialPlatformDef[] = [
       'Uses the official X API v2 with OAuth 2.0. X charges the app owner per request (pay-per-use credits), so publishing works once your X developer account has credits.',
       'Posts are limited to 280 characters (longer posts need X Premium on the account) and videos to 2 minutes 20 seconds.',
     ],
-    metrics: ['views', 'likes', 'comments', 'shares'],
+    metrics: ['impressions', 'views', 'likes', 'comments', 'shares'],
     developerUrl: 'https://developer.x.com/en/portal/dashboard',
     needsApp: true,
   },
@@ -588,7 +588,7 @@ export const SOCIAL_PLATFORMS: SocialPlatformDef[] = [
     notes: [
       'Uses the Pinterest API v5. New apps get Trial access, where pins are only visible to you; Pinterest must grant Standard access for public pins.',
     ],
-    metrics: ['views', 'likes', 'comments', 'saves'],
+    metrics: ['impressions', 'views', 'saves'],
     developerUrl: 'https://developers.pinterest.com/apps/',
     needsApp: true,
   },
@@ -976,6 +976,8 @@ export interface ConnectedSocialAccount {
   profileUrl: string | null;
   /** A brand or client label, to group accounts ("Manage multiple brands"). */
   brand: string | null;
+  /** As the platform last reported it; null = it doesn't say. */
+  followers: number | null;
   status: SocialAccountStatus;
   /** Why it needs reconnecting (expired, revoked on the platform, permission removed). */
   statusReason: string | null;
@@ -1020,6 +1022,9 @@ export interface SocialOverview {
     failed: number;
     drafts: number;
     needsAction: number;
+    /** My posts that wait for approval, and posts others asked me to look at. */
+    review: number;
+    toReview: number;
   };
   canManageApps: boolean;
   /** Only for the company's accounts (docs/company-social.md). */
@@ -1133,6 +1138,10 @@ export const ComposeSocialPostSchema = z.object({
   fromPostId: z.string().max(64).nullable().default(null),
   /** Company posts: also show it in this channel once it is published. */
   hubChannelId: z.string().max(64).nullable().default(null),
+  /** To find it again: one of SOCIAL_CATEGORIES (social-studio.ts) or the person's own word. */
+  category: z.string().trim().max(30).nullable().default(null),
+  /** Personal posts: people who look at it first. It waits until one of them approves it. */
+  reviewerIds: z.array(z.string().min(1).max(64)).max(5).default([]),
 });
 export type ComposeSocialPostRequest = z.input<typeof ComposeSocialPostSchema>;
 export type ComposeSocialPost = z.infer<typeof ComposeSocialPostSchema>;
@@ -1166,7 +1175,7 @@ export const SOCIAL_DELIVERY_LABELS: Record<SocialDeliveryStatus, string> = {
 
 export const SOCIAL_POST_STATUSES = [
   'draft',
-  /** Company posts: waits for a manager's approval. */
+  /** Waits for approval: a hub manager's (company posts) or the people its author asked. */
   'review',
   'scheduled',
   'publishing',
@@ -1179,6 +1188,9 @@ export const SOCIAL_POST_STATUSES = [
 export type SocialPostStatus = (typeof SOCIAL_POST_STATUSES)[number];
 
 export interface SocialMetrics {
+  /** Different accounts that saw it, and times it was shown; only a few platforms tell. */
+  reach?: number | null;
+  impressions?: number | null;
   views: number | null;
   likes: number | null;
   comments: number | null;
@@ -1226,7 +1238,10 @@ export interface SocialPostView {
   updatedAt: string;
   publishedAt: string | null;
   fromPostId: string | null;
+  category: string | null;
   totals: SocialMetrics;
+  /** Personal posts somebody was asked to look at (social-studio.ts). */
+  approval?: import('./social-studio.js').SocialApproval;
   /** Company posts only (docs/company-social.md). */
   company?: {
     author: { userId: string; name: string; avatarUrl: string | null };
@@ -1234,6 +1249,7 @@ export interface SocialPostView {
     review: {
       state: 'waiting' | 'approved' | 'changes';
       note: string;
+      suggestion: string;
       byName: string | null;
       at: string;
     } | null;
@@ -1251,7 +1267,6 @@ export interface SocialPostPage {
 
 export const SOCIAL_LIST_TABS = [
   'all',
-  /** Company posts only. */
   'review',
   'scheduled',
   'published',
@@ -1278,10 +1293,13 @@ export interface SocialAnalytics {
     remoteUrl: string | null;
     metrics: SocialMetrics;
   }[];
+  /** One entry per day of the chosen time, without gaps. */
+  trend: import('./social-studio.js').SocialTrendDay[];
+  followers: import('./social-studio.js').SocialFollowerTrend[];
 }
 
 export interface SocialChangedEvent {
-  scope: 'accounts' | 'posts';
+  scope: 'accounts' | 'posts' | 'library';
   postId?: string;
   /** The company's accounts and posts, not the person's own. */
   company?: boolean;
@@ -1467,7 +1485,7 @@ export function checkSocialTarget(
         out.push({
           level: 'error',
           field: 'media',
-          message: `${p.name} photos must be between ${ratioLabel(L.imageRatioRange[0])} and ${ratioLabel(L.imageRatioRange[1])}; this one is ${ratioLabel(r)}. Use “Fit for ${p.name}” to crop it.`,
+          message: `${p.name} photos must be between ${ratioLabel(L.imageRatioRange[0])} and ${ratioLabel(L.imageRatioRange[1])}; this one is ${ratioLabel(r)}. “Adapt” crops it.`,
         });
     }
   }
@@ -1531,7 +1549,7 @@ export function checkSocialTarget(
       out.push({
         level: 'warning',
         field: 'media',
-        message: `${p.name} ${as.toLowerCase()} looks best at ${want.map(ratioLabel).join(' or ')}; this is ${ratioLabel(r)}${first.mimeType.startsWith('image/') ? `. “Fit for ${p.name}” crops it` : '. It may be cropped or shown with bars'}.`,
+        message: `${p.name} ${as.toLowerCase()} looks best at ${want.map(ratioLabel).join(' or ')}; this is ${ratioLabel(r)}${first.mimeType.startsWith('image/') ? `. “Adapt” crops it` : '. It may be cropped or shown with bars'}.`,
       });
   }
   if (p.pullsMedia && media.length)

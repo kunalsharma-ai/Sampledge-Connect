@@ -41,7 +41,7 @@ export function AnnouncementsSection({ frame, title }: { frame: HubFrame; title:
   const { home } = frame;
   const [state, setState] = React.useState<(typeof STATES)[number][0]>('current');
   const [category, setCategory] = React.useState<HubAnnouncementCategory | null>(null);
-  const canWrite = home.channels.some((c) => c.can.manage && c.can.post && !c.archived);
+  const canWrite = home.channels.some((c) => c.can.announce && c.can.post && !c.archived);
   return (
     <section className="space-y-4" data-testid="hub-announcements">
       <div className="flex flex-wrap items-center justify-between gap-3">

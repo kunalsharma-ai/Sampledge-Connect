@@ -82,7 +82,7 @@ export class GroupsService {
       );
       if (other) await this.conversations.assertNotColleagueDm(ctx, other);
     }
-    // Teams & Channels settings can keep new channels to the people who run it.
+    // Community Hub settings can keep new channels to the people who run it.
     if (String(b?.kind).startsWith('channel') && !tenantCan(ctx, 'community.manage')) {
       const hub = await this.db.for(ctx.tenantId).hub_settings.findOne({});
       if (hub?.value.createChannels === 'admins')

@@ -30,7 +30,7 @@ const NONE = { channelId: '', category: '', authorId: '', from: '', to: '' };
 const edge = (day: string, end: boolean) =>
   day ? new Date(`${day}T${end ? '23:59:59.999' : '00:00:00'}`).toISOString() : undefined;
 
-/** Search across everything in Teams & Channels the person may open. */
+/** Search across everything in Community Hub the person may open. */
 export function HubSearchPage({ frame, start }: { frame: HubFrame; start: string }) {
   const { home, go } = frame;
   const { directory } = useEngine();
@@ -77,7 +77,7 @@ export function HubSearchPage({ frame, start }: { frame: HubFrame; start: string
           maxLength={200}
           autoFocus
           onChange={(e) => setQ(e.target.value)}
-          aria-label="Search Teams & Channels"
+          aria-label="Search Community Hub"
           placeholder="Search posts, channels, people, files and more"
         />
         <Button

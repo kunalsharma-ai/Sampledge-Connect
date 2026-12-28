@@ -380,7 +380,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'ティール＆アクア',
   'Teammates use this to sign in': 'チームメンバーはこれでサインインします',
   'Teams & channels': 'チームとチャンネル',
-  'Teams & Channels': 'チームとチャンネル',
+  'Community Hub': 'コミュニティハブ',
   'Terms of Service': '利用規約',
   'That code didn’t work.': 'そのコードは無効でした。',
   'That doesn’t look like an email address.': 'メールアドレスではないようです。',

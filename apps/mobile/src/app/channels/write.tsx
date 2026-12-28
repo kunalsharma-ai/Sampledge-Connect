@@ -10,6 +10,7 @@ import {
   HUB_TITLE_MAX,
   hubPostProblem,
   hubScheduleProblem,
+  isUrgentAnnouncement,
   type HubAnnouncementCategory,
   uuidv7,
   type HubHome,
@@ -17,12 +18,9 @@ import {
   type HubPostKind,
   type WorldEvent,
 } from '@sampledge/contracts';
-import * as DocumentPicker from 'expo-document-picker';
-import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { formatBytes, iconFor } from '../../components/Attachments';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/ChannelBits';
 import { EventCard, whenText } from '../../components/calendar/EventBits';
@@ -36,12 +34,12 @@ import {
   namedIn,
   useNameable,
 } from '../../components/community/HubBits';
+import { HubFileRows, pickHubFiles } from '../../components/community/HubFiles';
 import { QuotedPost } from '../../components/community/HubPostCard';
 import { Moment, Row } from '../../components/community/Moment';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { Choice } from '../../components/voice/VoiceBits';
-import { keepPickedFile } from '../../lib/localFiles';
 import { useFeatureShown } from '../../lib/features';
 import type { DirectoryEntry } from '../../state/hooks';
 import { useWorldEvent, useWorldList } from '../../state/useWorld';
@@ -140,7 +138,11 @@ function Form({
   const [channelId, setChannel] = useState(
     old?.channel.channelId ??
       writable.find((x) => x.channelId === params.channel)?.channelId ??
-      (writable.length === 1 ? writable[0]!.channelId : ''),
+      (writable.length === 1 || params.kind === 'notice'
+        ? writable.find((x) => params.kind !== 'notice' || x.can.announce || x.can.urgent)
+            ?.channelId
+        : undefined) ??
+      '',
   );
   const [kind, setKind] = useState<HubPostKind>(
     old?.kind ?? HUB_WRITE_KINDS.find((k) => k === params.kind) ?? 'update',
@@ -192,50 +194,17 @@ function Form({
   const alts = new Map(old?.media.map((m) => [m.attachmentId, m.alt]));
   const channel = home.channels.find((x) => x.channelId === channelId) ?? null;
   const people = useNameable(channelId, channel?.visibility !== 'invite');
-  const kinds = HUB_WRITE_KINDS.filter((k) => !HUB_ADMIN_KINDS.includes(k) || channel?.can.manage);
+  const kinds = HUB_WRITE_KINDS.filter(
+    (k) => !HUB_ADMIN_KINDS.includes(k) || channel?.can.announce || channel?.can.urgent,
+  );
+  const categories = HUB_ANNOUNCEMENTS.filter((x) =>
+    x.tone === 'urgent' ? channel?.can.urgent : channel?.can.announce,
+  );
+  const urgent = kind === 'notice' && isUrgentAnnouncement(category);
 
-  const add = async (list: { uri: string; name: string; type: string; size: number }[]) => {
-    const room = HUB_FILES_MAX - files.items.length;
-    if (list.length > room) setError(`A post can have up to ${HUB_FILES_MAX} files.`);
-    for (const f of list.slice(0, room))
-      void files.add({ ...f, uri: await keepPickedFile(f.uri, f.name) });
-  };
-  const media = async () => {
+  const add = async (from: 'photos' | 'files') => {
     try {
-      const r = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images', 'videos'],
-        allowsMultipleSelection: true,
-        selectionLimit: HUB_FILES_MAX - files.items.length,
-        quality: 0.9,
-      });
-      if (r.canceled) return;
-      await add(
-        r.assets.map((a) => {
-          const type = a.mimeType ?? (a.type === 'video' ? 'video/mp4' : 'image/jpeg');
-          const ext = type === 'video/quicktime' ? 'mov' : (type.split('/')[1] ?? 'jpg');
-          const name = a.fileName ?? `${a.type === 'video' ? 'video' : 'photo'}.${ext}`;
-          return { uri: a.uri, name, type, size: a.fileSize ?? 1 };
-        }),
-      );
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  const documents = async () => {
-    try {
-      const r = await DocumentPicker.getDocumentAsync({
-        multiple: true,
-        copyToCacheDirectory: true,
-      });
-      if (r.canceled) return;
-      await add(
-        r.assets.map((a) => ({
-          uri: a.uri,
-          name: a.name,
-          type: a.mimeType ?? 'application/octet-stream',
-          size: a.size ?? 1,
-        })),
-      );
+      await pickHubFiles(files, from, HUB_FILES_MAX);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -245,7 +214,7 @@ function Form({
   useEffect(() => {
     if (params.kind !== 'photo' || opened.current) return;
     opened.current = true;
-    void media();
+    void add('photos');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -347,7 +316,8 @@ function Form({
             onChange={(id) => {
               setChannel(id);
               const to = writable.find((x) => x.channelId === id);
-              if (HUB_ADMIN_KINDS.includes(kind) && !to?.can.manage) setKind('update');
+              if (HUB_ADMIN_KINDS.includes(kind) && !to?.can.announce && !to?.can.urgent)
+                setKind('update');
             }}
           />
         ) : (
@@ -440,13 +410,19 @@ function Form({
               <>
                 <Chips
                   label="Kind of announcement"
-                  options={HUB_ANNOUNCEMENTS.map((x) => ({
+                  options={categories.map((x) => ({
                     key: x.id,
                     label: `${x.emoji} ${x.label}`,
                   }))}
                   selected={[category]}
                   onToggle={setCategory}
                 />
+                {urgent ? (
+                  <Text variant="meta" tone="danger">
+                    Urgent: everyone it is for is told at once, and it stays at the top of their
+                    screen until they have read it.
+                  </Text>
+                ) : null}
                 <Choice
                   label="Who it is for"
                   value={chosen ? 'chosen' : 'all'}
@@ -523,42 +499,19 @@ function Form({
         ) : null}
         {live || repost ? null : (
           <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <PillButton icon="images-outline" title="Photo or video" onPress={() => void media()} />
+            <PillButton
+              icon="images-outline"
+              title="Photo or video"
+              onPress={() => void add('photos')}
+            />
             <PillButton
               icon="document-attach-outline"
               title="File"
-              onPress={() => void documents()}
+              onPress={() => void add('files')}
             />
           </View>
         )}
-        {files.items.map((f) => (
-          <View key={f.key} style={[styles.file, { borderColor: f.error ? c.danger : c.border }]}>
-            {f.type.startsWith('image/') && f.uri ? (
-              <Image source={{ uri: f.uri }} style={styles.thumb} />
-            ) : (
-              <Ionicons name={iconFor(f.type)} size={24} color={c.accent} />
-            )}
-            <View style={{ flex: 1 }}>
-              <Text variant="label" numberOfLines={1}>
-                {f.name}
-              </Text>
-              <Text variant="meta" tone={f.error ? 'danger' : 'muted'}>
-                {f.error ?? (f.id ? formatBytes(f.size) : 'Uploading')}
-              </Text>
-            </View>
-            {!f.id && !f.error ? <ActivityIndicator size="small" color={c.accent} /> : null}
-            {live ? null : (
-              <Pressable
-                onPress={() => files.remove(f)}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${f.name}`}
-              >
-                <Ionicons name="close" size={20} color={c.textMuted} />
-              </Pressable>
-            )}
-          </View>
-        ))}
+        <HubFileRows files={files} locked={live} />
         {repost ? <QuotedPost post={repost} still /> : null}
         <Row label="Comments" value={comments} onChange={setComments} />
         {live ? null : (

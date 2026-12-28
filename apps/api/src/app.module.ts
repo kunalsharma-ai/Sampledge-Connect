@@ -328,6 +328,7 @@ import {
   SocialPublishingCallbackController,
   SocialPublishingController,
 } from './social-publishing/social-publishing.controller.js';
+import { SocialLibraryService } from './social-publishing/social-library.service.js';
 import { SocialPublishingService } from './social-publishing/social-publishing.service.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
 import { CreativeController } from './creative/creative.controller.js';
@@ -924,6 +925,7 @@ export class AppModule {
         VaultJobs,
         SocialSphereService,
         SocialPublishingService,
+        SocialLibraryService,
         GreetingsService,
         CreativeService,
         HubChannelsService,

@@ -367,7 +367,7 @@ const catalog: Catalog = {
   'Teal & Aqua': '青与水蓝',
   'Teammates use this to sign in': '同事用它来登录',
   'Teams & channels': '团队与频道',
-  'Teams & Channels': '团队与频道',
+  'Community Hub': '社区中心',
   'Terms of Service': '服务条款',
   'That code didn’t work.': '该验证码无效。',
   'That doesn’t look like an email address.': '这看起来不像电子邮件地址。',

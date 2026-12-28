@@ -370,7 +370,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'เขียวหัวเป็ดและฟ้าน้ำทะเล',
   'Teammates use this to sign in': 'เพื่อนร่วมทีมใช้สิ่งนี้เพื่อลงชื่อเข้าใช้',
   'Teams & channels': 'ทีมและช่อง',
-  'Teams & Channels': 'ทีมและช่อง',
+  'Community Hub': 'ศูนย์รวมชุมชน',
   'Terms of Service': 'ข้อกำหนดในการให้บริการ',
   'That code didn’t work.': 'รหัสนั้นใช้ไม่ได้',
   'That doesn’t look like an email address.': 'ดูไม่เหมือนอีเมล',

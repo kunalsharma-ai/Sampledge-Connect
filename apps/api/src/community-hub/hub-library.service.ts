@@ -85,7 +85,7 @@ export class HubLibraryService {
     };
   }
 
-  /** The words a search looks at; Teams & Channels search uses the same. */
+  /** The words a search looks at; Community Hub search uses the same. */
   matching(terms: string[]): Filter<HubLibraryDoc> {
     return allTerms<HubLibraryDoc>(terms, [
       'title',

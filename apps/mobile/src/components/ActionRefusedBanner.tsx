@@ -14,7 +14,7 @@ const SHOW_MS = 8_000;
 const WHAT: Record<ActionKind, string> = {
   pin: 'Pin change',
   'chat.act': 'Chat change',
-  'hub.act': 'Teams & Channels change',
+  'hub.act': 'Community Hub change',
   bookmark: 'Saved messages change',
   'poll.create': 'Poll',
   'poll.vote': 'Vote',

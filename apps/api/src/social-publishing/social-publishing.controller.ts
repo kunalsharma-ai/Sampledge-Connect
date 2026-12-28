@@ -14,8 +14,13 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import { SocialCalendarQuerySchema } from '@sampledge/contracts';
+import { parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { SocialLibraryService } from './social-library.service.js';
 import { SocialPublishingService } from './social-publishing.service.js';
+
+type Q = Record<string, string | undefined>;
 
 /**
  * Social publishing (docs/social-publishing.md): connect your own social accounts and publish
@@ -24,7 +29,10 @@ import { SocialPublishingService } from './social-publishing.service.js';
 @Controller('v1/social-publishing')
 @UseGuards(AuthGuard)
 export class SocialPublishingController {
-  constructor(private readonly social: SocialPublishingService) {}
+  constructor(
+    private readonly social: SocialPublishingService,
+    private readonly library_: SocialLibraryService,
+  ) {}
 
   @Get()
   overview(@Ctx() ctx: TenantContext) {
@@ -65,6 +73,54 @@ export class SocialPublishingController {
     return this.social.createUpload(ctx, body);
   }
 
+  @Post('accounts/:id/sync')
+  @HttpCode(200)
+  sync(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.social.syncAccount(ctx, id);
+  }
+
+  @Get('calendar')
+  async calendar(@Ctx() ctx: TenantContext, @Query() q: Q) {
+    const { from, to } = parse(SocialCalendarQuerySchema, q);
+    return { items: await this.social.calendar(ctx, new Date(from), new Date(to)) };
+  }
+
+  // ---- Library
+  @Get('library')
+  library(@Ctx() ctx: TenantContext, @Query() q: Q) {
+    return this.library_.list(ctx, q);
+  }
+  @Post('library')
+  keep(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.library_.create(ctx, body);
+  }
+  @Patch('library/:id')
+  change(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.library_.update(ctx, id, body);
+  }
+  @Delete('library/:id')
+  drop(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.library_.remove(ctx, id);
+  }
+
+  // ---- Somebody looks at it first
+  @Get('reviewers')
+  reviewers(@Ctx() ctx: TenantContext, @Query('q') q?: string) {
+    return this.library_.reviewers(ctx, String(q ?? ''));
+  }
+
+  @Get('reviews')
+  reviews(@Ctx() ctx: TenantContext) {
+    return this.social.toReview(ctx);
+  }
+
+  @Post('posts/:id/review')
+  @HttpCode(200)
+  async review(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    await this.social.review(ctx, id, body);
+    return { ok: true as const };
+  }
+
   // ---- Posts
   @Post('check')
   @HttpCode(200)
@@ -95,6 +151,12 @@ export class SocialPublishingController {
   @Delete('posts/:id')
   remove(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.social.remove(ctx, id);
+  }
+
+  @Post('posts/:id/schedule')
+  @HttpCode(200)
+  move(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.social.move(ctx, id, body);
   }
 
   @Post('posts/:id/cancel')

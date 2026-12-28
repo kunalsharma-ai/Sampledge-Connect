@@ -23,12 +23,12 @@ import {
 } from './harness.js';
 
 /**
- * Who may do what in Teams & Channels, asked of the API itself (docs/community-hub.md): every
+ * Who may do what in Community Hub, asked of the API itself (docs/community-hub.md): every
  * route is in this table, once for each kind of account. A new route without a line fails.
  */
 const ROLES = [
   'owner', // super workspace admin
-  'manager', // admin with "Teams & Channels"
+  'manager', // admin with "Community Hub"
   'other_admin', // admin of other things only
   'channel_admin', // an employee who runs the channel
   'member', // an employee in the channel
@@ -358,6 +358,7 @@ const LINES: Line[] = [
     'yyyyyyyyy-',
     () => [`${V}/uploads`, { fileName: 'a.txt', mimeType: 'text/plain', sizeBytes: 5 }],
   ],
+  ['GET', 'urgent', 'yyyyyyyyy-', 'yyyyyyyyy-', () => [`${V}/urgent`]],
   ['GET', 'feed', 'yyyyyy----', '---yy-----', (c) => [`${V}/feed?view=latest&channelId=${c}`]],
   [
     'POST',
@@ -537,6 +538,16 @@ const SOCIAL: [Method, string, string, Make][] = [
     'yy-----y--',
     () => [`${S}/posts/${NONE}/review`, { approve: true }],
   ],
+  ['GET', 'library', 'yy-----y--', () => [`${S}/library`]],
+  ['POST', 'library', 'yy-----y--', () => [`${S}/library`, {}]],
+  ['PATCH', 'library/:id', 'yy-----y--', () => [`${S}/library/${NONE}`, { name: 'x' }]],
+  ['DELETE', 'library/:id', 'yy-----y--', () => [`${S}/library/${NONE}`]],
+  [
+    'POST',
+    'posts/:id/schedule',
+    'yy-----y--',
+    () => [`${S}/posts/${NONE}/schedule`, { at: '2027-01-01T00:00:00.000Z' }],
+  ],
   ['POST', 'posts/:id/cancel', 'yy-----y--', () => [`${S}/posts/${NONE}/cancel`]],
   ['POST', 'posts/:id/retry', 'yy-----y--', () => [`${S}/posts/${NONE}/retry`]],
   [
@@ -573,7 +584,7 @@ const routesOf = (c: { prototype: object }) =>
     ];
   });
 
-describe('every route of Teams & Channels, for every kind of account', () => {
+describe('every route of Community Hub, for every kind of account', () => {
   it('has a line here', () => {
     const lines = (l: readonly (readonly [Method, string, ...unknown[]])[]) =>
       l.map(([m, route]) => `${m} ${route}`).sort();

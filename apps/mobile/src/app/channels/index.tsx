@@ -5,7 +5,6 @@ import {
   type HubFeedView,
   type HubHome,
 } from '@sampledge/contracts';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -13,7 +12,7 @@ import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { HubAnnouncements, WaitingBanner } from '../../components/community/HubAnnouncements';
 import { CompanySocial } from '../../components/community/CompanySocial';
-import { HubBrandPage } from '../../components/community/HubBrand';
+import { HubBrandPage, HubHero } from '../../components/community/HubBrand';
 import { HubEvents } from '../../components/community/HubEvents';
 import { BrowseChannels } from '../../components/community/BrowseChannels';
 import { HubCard, PillTabs, type IconName } from '../../components/community/HubBits';
@@ -65,7 +64,7 @@ const TEXT: Partial<Record<CommunitySectionId, string>> = {
   project: 'Updates and files, project by project.',
 };
 
-/** Teams & Channels (docs/community-hub.md): the same places as on the web, one under each pill. */
+/** Community Hub (docs/community-hub.md): the same places as on the web, one under each pill. */
 function Channels() {
   return useFeatureShown('community.hub') ? <Hub /> : <BrowseChannels />;
 }
@@ -96,11 +95,11 @@ function Hub() {
   if (!home)
     return (
       <Screen edges={['bottom']}>
-        <Stack.Screen options={{ title: 'Teams & Channels' }} />
+        <Stack.Screen options={{ title: 'Community Hub' }} />
         {missing ? (
           <EmptyState
             icon="cloud-offline"
-            title="Couldn’t open Teams & Channels"
+            title="Couldn’t open Community Hub"
             body="Check your connection. After the first time it also opens offline."
           >
             <Button title="Try again" onPress={() => void reload()} />
@@ -120,14 +119,14 @@ function Hub() {
     <Screen edges={[]}>
       <Stack.Screen
         options={{
-          title: 'Teams & Channels',
+          title: 'Community Hub',
           headerRight: withVoiceShortcut(() => (
             <View style={{ flexDirection: 'row' }}>
               <Pressable
                 onPress={() => router.push('/channels/search' as Href)}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel="Search Teams & Channels"
+                accessibilityLabel="Search Community Hub"
                 style={{ paddingHorizontal: space.sm }}
               >
                 <Ionicons name="search" size={22} color={c.accent} />
@@ -149,7 +148,7 @@ function Hub() {
       />
       <View style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }}>
         <PillTabs
-          label="Teams & Channels"
+          label="Community Hub"
           value={view}
           onChange={setView}
           tabs={home.menu.map((m) => ({
@@ -182,20 +181,7 @@ function Hub() {
             }}
             header={
               <View style={{ gap: space.md, paddingTop: space.md }}>
-                <LinearGradient
-                  colors={['#312E81', '#4F46E5', '#7C3AED']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.hero}
-                >
-                  <View style={styles.glow} pointerEvents="none" />
-                  <Text variant="title" style={{ color: '#fff' }} accessibilityRole="header">
-                    {home.company.name}
-                  </Text>
-                  <Text variant="label" style={{ color: 'rgba(255,255,255,0.88)' }}>
-                    News, ideas and people from every channel you follow.
-                  </Text>
-                </LinearGradient>
+                <HubHero home={home} onPage={() => setView('brand')} />
                 {limited ? (
                   <View style={{ marginHorizontal: space.lg }}>
                     <LimitNotice limited={limited} where="in every channel" />
@@ -322,22 +308,6 @@ function Hub() {
 }
 
 const styles = StyleSheet.create({
-  hero: {
-    marginHorizontal: space.lg,
-    borderRadius: radius.lg,
-    padding: space.lg,
-    gap: 4,
-    overflow: 'hidden',
-  },
-  glow: {
-    position: 'absolute',
-    right: -40,
-    top: -70,
-    width: 190,
-    height: 190,
-    borderRadius: 95,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-  },
   start: {
     flex: 1,
     minHeight: 42,

@@ -32,7 +32,7 @@ import {
   SocialPublishingService,
   type SocialSpace,
 } from '../social-publishing/social-publishing.service.js';
-import { HubChannelsService, isHubManager } from './hub-channels.service.js';
+import { HubChannelsService, isHubManager, type Chan } from './hub-channels.service.js';
 import { HubPostsService } from './hub-posts.service.js';
 
 const HISTORY_ACTIONS = Object.keys(SOCIAL_HISTORY) as SocialHistoryAction[];
@@ -233,6 +233,12 @@ export class CompanySocialService implements OnModuleInit {
     return post;
   }
 
+  async move(ctx: TenantContext, id: string, body: unknown): Promise<SocialPostView> {
+    const post = await this.social.move(ctx, id, body, await this.may(ctx));
+    await this.askManagers(ctx, post);
+    return post;
+  }
+
   private async askManagers(ctx: TenantContext, post: SocialPostView) {
     if (post.status !== 'review') return;
     const rows = await this.db
@@ -269,7 +275,7 @@ export class CompanySocialService implements OnModuleInit {
     if (post.userId !== ctx.userId)
       await this.tellAuthor(post, {
         title: ok ? 'Your company post was approved' : 'Your company post needs changes',
-        body: ok ? wordsOf(post) : (post.review?.note ?? ''),
+        body: ok ? wordsOf(post) : post.review?.note || 'There are other words for the caption.',
       });
     // Sent back, it is its author's draft again, which nobody else opens.
     return this.social.get({ ...ctx, userId: post.userId }, id, sp);
@@ -358,7 +364,7 @@ export class CompanySocialService implements OnModuleInit {
         platform: a.platform,
         name: a.name,
         handle: a.handle,
-        url: a.profileUrl,
+        url: a.profileUrl ?? (a.handle ? (socialHandle(a.platform, a.handle)?.url ?? null) : null),
         connected: a.status === 'connected',
         followers: a.followers ?? null,
       }));
@@ -367,6 +373,12 @@ export class CompanySocialService implements OnModuleInit {
       const same = (v: string | null) => v?.replace(/^@/, '').toLowerCase();
       if (!at || links.some((l) => l.platform === h.platform && same(l.handle) === same(at.handle)))
         continue;
+      // The platform didn't say where its page is: the typed one opens it.
+      const bare = links.find((l) => l.platform === h.platform && !l.url && !l.handle);
+      if (bare) {
+        bare.url = at.url;
+        continue;
+      }
       links.push({
         platform: h.platform,
         name: at.handle,
@@ -376,6 +388,7 @@ export class CompanySocialService implements OnModuleInit {
       });
     }
     const edit = isHubManager(ctx);
+    const editLinks = await this.mayLinks(ctx, scope);
     const main = channel[0];
     return {
       name: tenant?.name ?? '',
@@ -394,15 +407,26 @@ export class CompanySocialService implements OnModuleInit {
             }
           : null,
       links,
-      handles: edit ? b.handles : [],
+      handles: editLinks ? b.handles : [],
       featured,
-      can: { edit },
+      can: { edit, links: editLinks },
     };
   }
 
+  /** The social media links: hub managers, and who runs a company channel where they allow it. */
+  private async mayLinks(ctx: TenantContext, known?: Map<string, Chan>): Promise<boolean> {
+    if (isHubManager(ctx)) return true;
+    const { powers } = await this.channels.settings(ctx);
+    if (powers.links !== 'admins') return false;
+    const scope = known ?? (await this.channels.scope(ctx));
+    return [...scope.values()].some((x) => x.admin && x.page.type === 'company');
+  }
+
   async updatePage(ctx: TenantContext, body: unknown): Promise<HubBrand> {
-    if (!isHubManager(ctx)) throw forbidden();
+    if (!(await this.mayLinks(ctx))) throw forbidden();
     const b = parse(UpdateHubBrandSchema, body);
+    if (!isHubManager(ctx) && Object.keys(b).some((k) => k !== 'handles'))
+      throw forbidden('You can change the social media links; the rest is for who manages the hub');
     const before = await this.brand(ctx.tenantId);
     if (b.channelId) {
       const x = await this.channels.one(ctx, b.channelId);

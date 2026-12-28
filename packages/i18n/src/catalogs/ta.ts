@@ -380,7 +380,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'டீல் & அக்வா',
   'Teammates use this to sign in': 'சக ஊழியர்கள் உள்நுழைய இதைப் பயன்படுத்துவார்கள்',
   'Teams & channels': 'குழுக்கள் & சேனல்கள்',
-  'Teams & Channels': 'குழுக்கள் மற்றும் சேனல்கள்',
+  'Community Hub': 'சமூக மையம்',
   'Terms of Service': 'சேவை விதிமுறைகள்',
   'That code didn’t work.': 'அந்தக் குறியீடு வேலை செய்யவில்லை.',
   'That doesn’t look like an email address.': 'அது மின்னஞ்சல் முகவரியாகத் தெரியவில்லை.',

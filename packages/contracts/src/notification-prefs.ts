@@ -282,8 +282,8 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
   {
     id: 'publishing',
     group: 'social',
-    generic: 'Publishing update',
-    name: 'Social publishing',
+    generic: 'Social Studio update',
+    name: 'Social Studio',
     description:
       'Your posts to Instagram, YouTube, X and other accounts went live, failed or need you.',
     tone: 'tone-bell',
@@ -647,7 +647,7 @@ const KIND_CATEGORY: Partial<
   status_expiring: 'stories',
   status_expired: 'stories',
   status_duration: 'stories',
-  // Teams & Channels (docs/community-hub.md)
+  // Community Hub (docs/community-hub.md)
   hub_post: 'communities',
   hub_notice: 'announcements',
   hub_recommend: 'communities',
@@ -702,6 +702,7 @@ const KIND_CATEGORY: Partial<
   social_published: 'publishing',
   social_failed: 'publishing',
   social_action: 'publishing',
+  social_review: 'publishing',
   security_sign_in: 'security',
   safety_notice: 'security',
   account_status: 'security',

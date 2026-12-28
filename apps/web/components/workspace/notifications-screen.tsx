@@ -140,7 +140,7 @@ export const NOTIFICATION_KIND: Record<
   post_mention: { icon: AtSign, verb: 'mentioned you in a post' },
   post_published: { icon: CalendarCheck, verb: 'Your scheduled post is live' },
   post_failed: { icon: CircleAlert, verb: 'Your scheduled post couldn’t be posted' },
-  // Teams & Channels (docs/community-hub.md): the server names the channel in `headline`.
+  // Community Hub (docs/community-hub.md): the server names the channel in `headline`.
   hub_post: { icon: Newspaper, verb: 'posted in a channel' },
   hub_notice: { icon: CircleAlert, verb: 'posted an announcement' },
   hub_published: { icon: Newspaper, verb: 'published your scheduled post' },
@@ -196,6 +196,7 @@ export const NOTIFICATION_KIND: Record<
   social_published: { icon: SendIcon, verb: '· your post is live everywhere' },
   social_failed: { icon: SendIcon, verb: '· some of your posts didn’t publish' },
   social_action: { icon: SendIcon, verb: '· finish your post in the app' },
+  social_review: { icon: SendIcon, verb: '· post approval' },
   // My Calendar (docs/my-calendy.md): the words are in the preview.
   calendar_reminder: { icon: CalendarHeart, verb: '· reminder from My Calendar' },
   calendar_event: { icon: CalendarHeart, verb: 'announced an event' },

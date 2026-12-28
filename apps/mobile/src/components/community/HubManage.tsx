@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   COMMUNITY_SECTIONS,
+  HUB_POWERS,
   HUB_HISTORY,
   HUB_LIMIT_INFO,
   HUB_RULES_MAX,
@@ -571,6 +572,28 @@ export function HubSettingsForm({ now, onSaved }: { now: HubSettings; onSaved: (
         ]}
         onChange={(createChannels) => edit({ ...s, createChannels })}
       />
+      <HubCard style={{ gap: space.md }}>
+        <Text variant="heading">Who can do what</Text>
+        <Text variant="label" tone="muted">
+          People who manage the whole hub can always do all of this.
+        </Text>
+        {HUB_POWERS.map((p) => (
+          <View key={p.id} style={{ gap: 4 }}>
+            <Choice
+              label={p.label}
+              value={s.powers[p.id]}
+              options={[
+                { id: 'admins', label: 'Channel admins' },
+                { id: 'managers', label: 'Only hub managers' },
+              ]}
+              onChange={(who) => edit({ ...s, powers: { ...s.powers, [p.id]: who } })}
+            />
+            <Text variant="meta" tone="subtle">
+              {p.hint}
+            </Text>
+          </View>
+        ))}
+      </HubCard>
       <Field
         label="Community guidelines"
         help="Shown while writing a post and on every channel’s page."

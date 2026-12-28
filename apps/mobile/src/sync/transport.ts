@@ -327,11 +327,11 @@ export interface ApiTransport {
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a file for a submission or reply; answers its attachment id. */
   voiceUpload(base: '/v1/voice' | '/v1/voice-desk', file: VoiceUploadFile): Promise<string>;
-  /** Teams & Channels (`/v1/hub...`, docs/community-hub.md); file links made absolute. */
+  /** Community Hub (`/v1/hub...`, docs/community-hub.md); file links made absolute. */
   hub<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a file for a post or a channel's cover; answers its attachment id. */
   hubUpload(file: UploadFile): Promise<string>;
-  /** Where a report of Teams & Channels is downloaded from. */
+  /** Where a report of Community Hub is downloaded from. */
   hubSource(path: string): Promise<{ url: string; headers: Record<string, string> }>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
@@ -963,7 +963,7 @@ export class HttpTransport implements ApiTransport {
   }
 
   hub<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/hub(?=[/?]|$)/.test(path)) throw new Error(`Not a Teams & Channels path: ${path}`);
+    if (!/^\/v1\/hub(?=[/?]|$)/.test(path)) throw new Error(`Not a Community Hub path: ${path}`);
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 

@@ -333,6 +333,7 @@ const x: Adapter = {
     );
     const m = r.data?.public_metrics ?? {};
     return {
+      impressions: n(m.impression_count),
       views: n(m.impression_count),
       likes: n(m.like_count),
       comments: n(m.reply_count),
@@ -938,6 +939,13 @@ const instagram: Adapter = {
       if (d.name === 'shares') out.shares = v;
       if (d.name === 'saved') out.saves = v;
     }
+    // Asked for by itself: where Instagram has no reach for a post, the other numbers still come.
+    const seen = await call<{ data?: { name: string; values?: { value: number }[] }[] }>(
+      env.fetch,
+      `${igV(env)}/${id}/insights?metric=reach`,
+      { platform: 'Instagram', bearer: acc.tokens.accessToken },
+    ).catch(() => ({ data: [] }));
+    out.reach = n(seen.data?.[0]?.values?.[0]?.value);
     return out;
   },
   testApp: oauthAppTest('Instagram'),
@@ -1699,7 +1707,7 @@ const pinterest: Adapter = {
       { platform: 'Pinterest', bearer: acc.tokens.accessToken },
     );
     const m = r.all?.lifetime_metrics ?? {};
-    return { views: n(m.IMPRESSION), saves: n(m.SAVE) };
+    return { impressions: n(m.IMPRESSION), views: n(m.IMPRESSION), saves: n(m.SAVE) };
   },
   testApp: oauthAppTest('Pinterest'),
 };

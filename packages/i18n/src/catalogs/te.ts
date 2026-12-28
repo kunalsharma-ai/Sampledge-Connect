@@ -372,7 +372,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'టీల్ & ఆక్వా',
   'Teammates use this to sign in': 'సహోద్యోగులు సైన్ ఇన్ చేయడానికి దీన్ని వాడతారు',
   'Teams & channels': 'బృందాలు & ఛానెల్‌లు',
-  'Teams & Channels': 'టీమ్‌లు మరియు ఛానెల్‌లు',
+  'Community Hub': 'కమ్యూనిటీ హబ్',
   'Terms of Service': 'సేవా నిబంధనలు',
   'That code didn’t work.': 'ఆ కోడ్ పనిచేయలేదు.',
   'That doesn’t look like an email address.': 'అది ఇమెయిల్ చిరునామాలా లేదు.',

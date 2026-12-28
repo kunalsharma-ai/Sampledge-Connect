@@ -374,7 +374,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'أزرق مخضر ومائي',
   'Teammates use this to sign in': 'يستخدمه زملاؤك لتسجيل الدخول',
   'Teams & channels': 'الفرق والقنوات',
-  'Teams & Channels': 'الفرق والقنوات',
+  'Community Hub': 'مركز المجتمع',
   'Terms of Service': 'شروط الخدمة',
   'That code didn’t work.': 'لم ينجح هذا الرمز.',
   'That doesn’t look like an email address.': 'لا يبدو هذا عنوان بريد إلكتروني.',

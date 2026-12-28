@@ -1,5 +1,5 @@
 /**
- * Opening Teams & Channels never makes the address bar flicker (docs/navigation.md).
+ * Opening Community Hub never makes the address bar flicker (docs/navigation.md).
  * Regression: with a channel you had deleted ("Delete chat"), Channels kept picking it and
  * "Delete chat" kept closing it, so the address flipped between ?s=channels&c=<id> and
  * ?s=channels hundreds of times a second.
@@ -49,7 +49,7 @@ test.beforeAll(async () => {
     await api('POST', `/v1/conversations/${c.conversationId}/delete-for-me`, {}, s.accessToken);
 });
 
-test('Teams & Channels settles on one address', async ({ page }, info) => {
+test('Community Hub settles on one address', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'Channels picks a chat on wide screens only');
   await page.addInitScript(() => {
     const w = window as unknown as { __writes: number };

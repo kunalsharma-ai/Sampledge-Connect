@@ -37,6 +37,10 @@ export const VoiceScreen = dynamic(
 export const HubScreen = dynamic(() => import('../community/hub-screen').then((m) => m.HubScreen), {
   loading,
 });
+/** Nothing shows while it loads: most of the time there is no urgent notice. */
+export const HubUrgentBar = dynamic(() =>
+  import('../community/hub-urgent').then((m) => m.HubUrgentBar),
+);
 export const LiveScreen = dynamic(() => import('../live/live-screen').then((m) => m.LiveScreen), {
   loading,
 });

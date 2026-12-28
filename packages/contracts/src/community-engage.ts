@@ -11,7 +11,7 @@ import { ServerIdSchema } from './ids.js';
 import type { SocialMetrics, SocialPlatformId, SocialPostStatus } from './social-publishing.js';
 
 /**
- * Taking part in Teams & Channels (docs/community-hub.md): the leaderboard with its points and
+ * Taking part in Community Hub (docs/community-hub.md): the leaderboard with its points and
  * badges, campaigns with ideas and votes, and each channel's library. Everything is counted from
  * what people really did; nothing here has its own posts, comments or files.
  */

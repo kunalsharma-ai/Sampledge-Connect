@@ -616,6 +616,7 @@ export class TenantDb {
       social_posts: c('social_posts'),
       social_deliveries: c('social_deliveries'),
       social_stats: c('social_stats'),
+      social_library: c('social_library'),
       streaks: c('streaks'),
       streak_marks: c('streak_marks'),
       reward_profiles: c('reward_profiles'),

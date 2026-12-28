@@ -38,7 +38,7 @@ const ACCESS: Record<HubVisibility, string> = {
   invite: 'By invitation: only the people you add can see it',
 };
 
-/** + in Teams & Channels: a new channel in short steps, as on the web. */
+/** + in Community Hub: a new channel in short steps, as on the web. */
 function NewChannel() {
   const { theme, motion } = useTheme();
   const c = theme.colors;

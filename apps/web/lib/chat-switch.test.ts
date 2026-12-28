@@ -121,7 +121,7 @@ describe('queued opens: the latest pick wins', () => {
   });
 });
 
-describe('Teams & Channels never fights "Delete chat" (address bar flicker)', () => {
+describe('Community Hub never fights "Delete chat" (address bar flicker)', () => {
   const ch = (id: string, over: Partial<Conversation> = {}) =>
     conv(id, { kind: 'channel_public', name: id, ...over } as Partial<Conversation>);
 

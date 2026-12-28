@@ -187,7 +187,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     key: 'messaging.channels',
     label: 'Create channels',
     category: 'messaging',
-    description: 'Start new channels in Teams & Channels',
+    description: 'Start new channels in Community Hub',
     audiences: BOTH,
     units: USES,
     dependsOn: ['messaging.groups'],
@@ -782,12 +782,12 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: BOTH,
   }),
 
-  // Teams & Channels, the community hub (docs/community-hub.md)
+  // Community Hub, the community hub (docs/community-hub.md)
   f({
     key: 'community.hub',
     label: 'Community hub',
     category: 'workspace',
-    description: 'Channel pages, followers, discovery and the company feed in Teams & Channels',
+    description: 'Channel pages, followers, discovery and the company feed in Community Hub',
     audiences: ['workspace'],
   }),
   f({

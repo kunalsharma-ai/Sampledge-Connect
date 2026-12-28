@@ -14,7 +14,7 @@ import type { SocialPlatformId } from './social-publishing.js';
 import type { WorldEvent } from './world-events.js';
 
 /**
- * Search inside Teams & Channels (docs/community-hub.md → Search). It only ever looks in
+ * Search inside Community Hub (docs/community-hub.md → Search). It only ever looks in
  * channels the caller can open, so nothing here tells them that something else exists.
  */
 export const HUB_SEARCH_TYPES = [
