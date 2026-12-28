@@ -404,6 +404,7 @@ describe('the move itself', () => {
       { _id: 's1', tenantId: from, userId: k1, status: 'queued' },
       { _id: 's2', tenantId: from, userId: k1, status: 'publishing' },
     ]);
+    await put('hub_badges', [{ _id: 'b1', tenantId: from, userId: k1, badgeId: 'helper' }]);
     await put('kh_items', [{ _id: 'n1', tenantId: from, ownerId: k1, title: 'Plan' }]);
     // Signed for the address as it was: it must stay letter for letter.
     const picture = `/v1/creative/media/${'s'.repeat(32)}/${from}.${oid('e', 1)}`;
@@ -520,6 +521,7 @@ describe('the move itself', () => {
     expect(await row('hub_limits', 'l1')).toMatchObject({ tenantId: into, userId: k2 });
     expect(await row('social_deliveries', 's1')).toMatchObject({ tenantId: into, userId: k2 });
     expect(await row('social_deliveries', 's2')).toMatchObject({ tenantId: from });
+    expect(await row('hub_badges', 'b1')).toMatchObject({ tenantId: into, userId: k2 });
     expect(await row('kh_items', 'n1')).toMatchObject({ tenantId: into, ownerId: k2 });
     expect(await row('creative_items', 'i1')).toMatchObject({
       tenantId: into,
