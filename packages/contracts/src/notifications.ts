@@ -155,6 +155,9 @@ export const NOTIFICATION_KINDS = [
   // Sign-in protection (docs/sign-in.md → New device alert): your account signed in on a device
   // it was never used on. `actorId` is you, `messageId` the new device's session.
   'security_sign_in',
+  // Your Safety Matters (docs/safety.md): something meant for you was hidden, or (for group
+  // admins) a member asked you to look. Never says what it was; `actorId` is the sender.
+  'safety_notice',
   // Plan expiry (docs/plan-expiry.md): a reminder before the plan's end date, the plan ended (grace),
   // locked, or renewed. Everyone in the organization; `messageId` is the stage's key (once per end date).
   'plan_expiry',

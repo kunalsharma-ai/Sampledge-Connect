@@ -134,7 +134,8 @@ import {
   SocialPrivacyNote,
 } from './chat-mode-toggle';
 import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
-import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
+import { NetworkProvider, useNet } from '@/lib/network';
+import { useMyBlockedIds } from '@/lib/my-safety';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
 import { ChatPersonAvatar } from './chat-person-avatar';
 import { ChatSearchBar } from './chat-search';
@@ -145,6 +146,7 @@ import { ConfirmDialog } from '../games/confirm-dialog';
 import { KhDraftSync } from '../knowledge/kh-draft-sync';
 import { khAccount, setKhAccount } from '@/lib/knowledge-account';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
+import { ProtectionNotices } from '../safety/protection-notice';
 import { SafetyReportDialog, SafetySupportListener } from './safety-parts';
 import { useDailyCheckin } from '@/lib/streaks';
 import { StreakMomentsHost } from '../streaks/moment';
@@ -1225,6 +1227,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (n.kind === 'work_update' || n.kind === 'work_shared') return setModule('notifications');
     // A sign-in on a new device: your devices and sign-in history.
     if (n.kind === 'security_sign_in') return setModule('settings-security');
+    // Your Safety Matters: what was hidden, and what you can do about it.
+    if (n.kind === 'safety_notice') return setModule('settings-safety');
     // My Calendar: the event, or the special day (docs/my-calendy.md).
     if (n.kind.startsWith('calendar_') || n.kind === 'special_day') {
       setCalendyFocus({ eventId: n.calendarEventId ?? null, date: n.calendarDate ?? null });
@@ -3537,6 +3541,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       directory={directory}
                                       onRetry={(id) => void engine.retry(id)}
                                       onDiscard={(id) => void engine.discard(id)}
+                                      onRewrite={(m) => {
+                                        composerRef.current?.write(m.content.text);
+                                        void engine.discard(m.clientMessageId);
+                                      }}
                                       pendingReactions={pendingReactions}
                                       onReact={(m, emoji, add) => {
                                         if (m.messageId)
@@ -3666,7 +3674,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       disabled={readOnly}
                                       disabledReason={
                                         blockedDm
-                                          ? `You blocked ${nameOf(dmOther!, directory)}. Open their profile to unblock and message them.`
+                                          ? t(
+                                              'You blocked {name}. Unblock them in My Safety & Privacy to message them.',
+                                              { name: nameOf(dmOther!, directory) },
+                                            )
                                           : active.archivedAt
                                             ? 'This conversation is archived.'
                                             : leftApp
@@ -4238,6 +4249,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   />
                 ) : null}
                 <SafetySupportListener />
+                <ProtectionNotices />
                 <DeleteMessageDialog
                   messages={deleting}
                   me={me}

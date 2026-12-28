@@ -479,6 +479,7 @@ import { TeamStatusController } from './team-status/team-status.controller.js';
 import { PresenceController } from './presence/presence.controller.js';
 import { NetworkPolicyService } from './network/network-policy.service.js';
 import { NetworkGate } from './network/network-gate.js';
+import { ContactRules } from './network/contact-rules.js';
 import { NetworkRules } from './network/network-rules.js';
 import { NetworkService } from './network/network.service.js';
 import { InsightsService } from './insights/insights.service.js';
@@ -506,6 +507,7 @@ import { SafetyAdminService } from './safety/safety-admin.service.js';
 import { SafetyGate } from './safety/gate.js';
 import { SafetyAppeals } from './safety/safety-appeals.service.js';
 import { SafetyNotices } from './safety/safety-notices.service.js';
+import { SafetyProtectionService } from './safety/safety-protection.service.js';
 import { SafetyReports } from './safety/safety-reports.service.js';
 import { ContentPolicyService } from './posts/content-policy.service.js';
 import { ModerationService } from './network/moderation.service.js';
@@ -974,6 +976,7 @@ export class AppModule {
         NetworkPolicyService,
         NetworkGate,
         NetworkRules,
+        ContactRules,
         NetworkService,
         ContactsService,
         InsightsService,
@@ -993,6 +996,7 @@ export class AppModule {
         SafetyNotices,
         SafetyAppeals,
         SafetyReports,
+        SafetyProtectionService,
         StatusService,
         CommunitiesService,
         SocialAccounts,

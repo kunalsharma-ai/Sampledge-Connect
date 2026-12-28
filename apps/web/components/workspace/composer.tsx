@@ -66,6 +66,8 @@ import { loadDraft, saveDraft } from '@/lib/drafts';
 export interface ComposerHandle {
   addFiles(files: Iterable<File>): void;
   addShared(file: DraggedFile): void;
+  /** Puts this text in the box, before anything already there. */
+  write(text: string): void;
 }
 import { RecordClipDialog } from './recordings';
 import { useActivitySignal, useTypingSignal } from '@/lib/typing';
@@ -399,8 +401,6 @@ export function Composer({
     [conversationId, getAccessToken],
   );
 
-  React.useImperativeHandle(handleRef, () => ({ addFiles, addShared }), [addFiles, addShared]);
-
   const [recordKind, setRecordKind] = React.useState<ClipKind | null>(null);
   const [recordingNow, setRecordingNow] = React.useState(false);
   const [sendWhenReady, setSendWhenReady] = React.useState(false);
@@ -498,6 +498,18 @@ export function Composer({
   const [query, setQuery] = React.useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = React.useState(0);
   const ref = React.useRef<HTMLTextAreaElement>(null);
+  React.useImperativeHandle(
+    handleRef,
+    () => ({
+      addFiles,
+      addShared,
+      write: (s) => {
+        setText((now) => (now.trim() ? `${s}\n${now}` : s));
+        requestAnimationFrame(() => ref.current?.focus());
+      },
+    }),
+    [addFiles, addShared],
+  );
   React.useEffect(() => {
     if (!prefill) return;
     setText(prefill.text);

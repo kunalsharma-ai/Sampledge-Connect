@@ -1159,6 +1159,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     await this.safety.check(ctx, {
       surface: 'comment',
       texts: [req.text],
+      to: [s.authorId],
       mentions: req.text.includes('@'),
     });
     let c: NetworkStatusCommentDoc;

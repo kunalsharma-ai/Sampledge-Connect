@@ -92,6 +92,33 @@ the skin guess, a file blocked before, or a report. Not read: files with a passw
 very large ones, and old `.doc`, `.xls` and `.ppt`. `holdUnchecked` holds those instead of letting them
 through.
 
+## Your Safety Matters
+
+Everything is checked before it is saved, so the person it was meant for never gets the words, picture,
+name, preview or notification of something blocked. They get a notice that names the sender and nothing
+else about it (`safety/safety-protection.service.ts`, web and phone `components/safety/protection-notice`):
+
+- **Block User**, **Report User**, **Block & Report**, **Dismiss**. A block is the person's own choice: it works
+  at once and needs nobody's approval. The report carries the hidden content for the moderators by itself.
+- One notice per person for one incident (`safety_incidents`); more attempts within 10 minutes add to it.
+  In a group everyone decides for themselves, and can also tell the group's admins without being named.
+- Five looks (shield, alert, card, glass, scan) chosen by what was hidden, or one for all. They follow light,
+  dark and reduced motion, and people can switch the movement off.
+- The bell, push and pop-up only say that something was hidden for your safety. No email is sent for it.
+- The same person trying again and again against one other person (3 times in 30 days) opens an urgent
+  case. Words, looks and these numbers: Console → Enforcement settings → Your Safety Matters.
+- The sender reads that the message was not delivered and why in general, never the word or rule. The
+  words stay in their own chat, where they can edit them or remove them.
+
+**My Safety & Privacy** (Settings, web and phone): hidden from you, blocked people, reported people, your reports,
+and who may write, call, send files or add you to groups: everyone, or people you know.
+`network/contact-rules.ts` is the one place that decides it. An organization's owner and admins always count.
+Someone reported never learns who reported them. A personal block is never shown as a suspension.
+
+Limits: in groups you share, messages from someone you blocked are folded away, not removed. Tasks and
+meetings at work are not affected by a block. Groups over 200 people get no notice one by one. A post to
+everyone has no particular recipient, so nobody is notified.
+
 ## Warnings and suspensions
 
 Set in **Console → Safety & Misconduct Control Center → Enforcement settings** (Kunal, 2026-12-28):
@@ -179,7 +206,7 @@ category and case number, never the text; evidence is read in the Console.
 
 Console group **Safety & Misconduct Control Center** (`web/components/platform/safety*.tsx`): dashboard,
 library, languages, categories, cases, violations, suspended, banned, appeals, notifications,
-settings, audit log, reports. Tests: `api/test/{trust-safety,safety-media,partner-safety,safety,company-doubles}.test.ts`.
+settings, audit log, reports. Tests: `api/test/{trust-safety,safety-protection,safety-media,partner-safety,safety,company-doubles}.test.ts`.
 
 ## Not done
 

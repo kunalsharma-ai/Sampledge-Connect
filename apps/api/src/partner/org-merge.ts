@@ -1,4 +1,5 @@
 import { MongoServerError, type Db, type Document } from 'mongodb';
+import type { SafetyPrivacyDoc } from '../network/contact-rules.js';
 import { accountId, type SafetyAccountDoc } from '../safety/store.js';
 
 /**
@@ -139,6 +140,30 @@ async function moveSafety(raw: Db, from: string, into: string, map: ReadonlyMap<
         { tenantId: from, userId },
         { $set: { tenantId: into, userId: map.get(userId) ?? userId } },
       );
+  }
+  // My Safety & Privacy: the account that is kept keeps its own choices.
+  const privacy = raw.collection<SafetyPrivacyDoc>('safety_privacy');
+  for (const old of await privacy.find({ tenantId: from }).toArray()) {
+    const userId = map.get(old.userId) ?? old.userId;
+    const _id = accountId(into, userId);
+    const { _id: _old, ...rest } = old;
+    await privacy.updateOne(
+      { _id },
+      { $setOnInsert: { ...rest, tenantId: into, userId } },
+      { upsert: true },
+    );
+    await privacy.deleteOne({ _id: old._id });
+  }
+  const incidents = raw.collection<Row>('safety_incidents');
+  for (const old of await incidents.find({ tenantId: from }).toArray())
+    await incidents.replaceOne({ _id: old._id }, replaceIds({ ...old, tenantId: into }, map));
+  const blocks = raw.collection<Row & { userId: string; blockedUserId: string }>('network_blocks');
+  for (const old of await blocks.find({ tenantId: from }).toArray()) {
+    const next = replaceIds({ ...old, tenantId: into }, map);
+    const pair = { tenantId: into, userId: next.userId, blockedUserId: next.blockedUserId };
+    if (next.userId !== next.blockedUserId && !(await blocks.findOne(pair)))
+      await blocks.replaceOne({ _id: old._id }, next);
+    else await blocks.deleteOne({ _id: old._id });
   }
   const cases = raw.collection<Row>('safety_cases');
   for (const userId of (await cases.distinct('subject.userId', {

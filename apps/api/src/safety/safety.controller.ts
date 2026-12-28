@@ -21,6 +21,7 @@ import { readRawBody } from '../common/raw-body.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import type { SafetyAppealFileDoc } from './store.js';
 import { SafetyAppeals } from './safety-appeals.service.js';
+import { SafetyProtectionService } from './safety-protection.service.js';
 import { SafetyReports } from './safety-reports.service.js';
 import { SafetyService } from './safety.service.js';
 import { SafetyAdminService } from './safety-admin.service.js';
@@ -31,7 +32,55 @@ export class SafetyController {
   constructor(
     private readonly safety: SafetyService,
     private readonly appeals: SafetyAppeals,
+    private readonly protection: SafetyProtectionService,
   ) {}
+
+  /** Your Safety Matters: what was hidden from you, newest first. `new=1`: not dealt with yet. */
+  @Get('notices')
+  @UseGuards(AuthGuard)
+  @Header('Cache-Control', 'no-store')
+  async notices(@Ctx() ctx: TenantContext, @Query('new') fresh?: string) {
+    return { items: await this.protection.notices(ctx, fresh === '1') };
+  }
+
+  /** Dismiss, block, report, or both. */
+  @Post('notices/:id')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  act(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.protection.act(ctx, id, body);
+  }
+
+  @Get('mine')
+  @UseGuards(AuthGuard)
+  @Header('Cache-Control', 'no-store')
+  mySafety(@Ctx() ctx: TenantContext) {
+    return this.protection.mySafety(ctx);
+  }
+
+  @Put('privacy')
+  @UseGuards(AuthGuard)
+  privacy(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.protection.setPrivacy(ctx, body);
+  }
+
+  @Get('blocks')
+  @UseGuards(AuthGuard)
+  async blocks(@Ctx() ctx: TenantContext) {
+    return { items: await this.protection.blocks(ctx) };
+  }
+  @Put('blocks/:userId')
+  @HttpCode(204)
+  @UseGuards(AuthGuard)
+  block(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.protection.block(ctx, userId);
+  }
+  @Delete('blocks/:userId')
+  @HttpCode(204)
+  @UseGuards(AuthGuard)
+  unblock(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.protection.unblock(ctx, userId);
+  }
 
   @Get('me')
   @UseGuards(AuthGuard)

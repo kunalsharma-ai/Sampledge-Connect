@@ -783,7 +783,11 @@ export interface ApiTransport {
   systemNotices(): Promise<SystemNotices>;
   dismissAnnouncement(id: string): Promise<void>;
   /** Platform safety: your standing, reports and appeals (docs/safety.md). */
-  safetyRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T>;
+  safetyRequest<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T>;
   /** Call recordings, transcripts and notes (docs/call-records.md). */
   callRecordsRequest<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -2687,7 +2691,11 @@ export class HttpTransport implements ApiTransport {
   }
 
   /** Platform safety (docs/safety.md): only the person's own /v1/safety routes. */
-  safetyRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  safetyRequest<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
     if (!path.startsWith('/v1/safety/') || path.startsWith('/v1/safety/appeals/public'))
       throw new Error('Not a safety route');
     return this.request<T>(method, path, body);

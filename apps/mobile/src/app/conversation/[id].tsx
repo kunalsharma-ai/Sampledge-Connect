@@ -52,6 +52,8 @@ import {
   reminderPresets,
 } from '@sampledge/contracts';
 import { NOTIFY_ICON, NotifyLevelSheet } from '../../components/NotifyLevelSheet';
+import { netErrorText } from '../../components/NetworkBits';
+import { useMyBlockedIds, useMySafetyActions } from '../../lib/mySafety';
 import { MessageActions, type MessageAction } from '../../components/MessageActions';
 import { MessageBubble, type ReplyPreview } from '../../components/MessageBubble';
 import { pollIsClosed } from '../../lib/polls';
@@ -386,9 +388,13 @@ function Conversation() {
     (personal ? 1 : callsOn && conv && conv.myRole !== null && !conv.archivedAt ? 2 : 0);
   const headerRoom = Math.max(110, screenWidth - 72 - headerIcons * 39);
   // A DM with someone you blocked: no composer, an Unblock instead (personal space).
-  const blocks = useNet<{ userId: string }[]>(inNetwork ? '/v1/network/blocks' : null);
+  const blockedIds = useMyBlockedIds();
+  const { setBlocked } = useMySafetyActions();
+  /** Messages of blocked people you asked to see in a group you share. */
+  const [shownBlocked, setShownBlocked] = useState<ReadonlySet<string>>(new Set());
+  const [fill, setFill] = useState<{ text: string } | null>(null);
   const dmOther = conv?.kind === 'dm' ? conv.memberIds.find((m) => m !== selfId) : undefined;
-  const blockedDm = !!dmOther && !!blocks.data?.some((b) => b.userId === dmOther);
+  const blockedDm = !!dmOther && blockedIds.has(dmOther);
   const peer = useProfile(
     conv?.kind === 'dm' ? (conv.memberIds.find((m) => m !== selfId) ?? '') : '',
   );
@@ -559,6 +565,10 @@ function Conversation() {
         return router.push({ pathname: '/message-info/[id]', params: { id: m.messageId! } });
       case 'retry':
         return void engine.retry(m.clientId);
+      case 'rewrite':
+        // Blocked by the safety check: the words go back in the box, the blocked copy goes.
+        setFill({ text: m.text });
+        return void engine.discard(m.clientId);
       case 'discard':
         return void engine.discard(m.clientId);
       case 'pin':
@@ -1079,45 +1089,68 @@ function Conversation() {
                   const older = reversed[index + 1];
                   const summary =
                     !threadRoot && item.messageId ? summaries.get(item.messageId) : undefined;
-                  const bubble = (
-                    <MessageBubble
-                      message={item}
-                      own={item.senderId === selfId}
-                      senderName={guestSenderLabel(item.metadata) ?? nameOf(item.senderId)}
-                      selfId={selfId}
-                      showSender={
-                        !older ||
-                        older.senderId !== item.senderId ||
-                        older.messageType === 'system' ||
-                        !!item.replyTo
-                      }
-                      animate={!firstRender.current}
-                      mentioned={item.mentions.map((userId) => ({
-                        userId,
-                        name: nameOf(userId, { asWritten: true }),
-                      }))}
-                      reply={replyPreview(item)}
-                      highlighted={!!item.messageId && item.messageId === highlight}
-                      onOpenActions={setSheetFor}
-                      onPressReply={jumpTo}
-                      onToggleReaction={react}
-                      nameOf={nameOf}
-                      onPressSender={preview}
-                      myLanguage={appLanguage}
-                      translation={
-                        item.messageId && tr.views.get(item.messageId)?.text === item.text
-                          ? tr.views.get(item.messageId)
-                          : undefined
-                      }
-                      translationPrefs={tPrefs}
-                      translationTarget={target}
-                      canTranslate={canTranslate}
-                      onTranslate={translateOne}
-                      onToggleTranslation={toggleTranslation}
-                      onHideTranslation={hideTranslation}
-                      onNeverTranslate={neverTranslate}
-                    />
-                  );
+                  const bubble =
+                    item.messageType !== 'system' &&
+                    conv?.kind !== 'dm' &&
+                    blockedIds.has(item.senderId) &&
+                    !shownBlocked.has(item.clientId) ? (
+                      // Someone you blocked, in a group you share: only when you ask for it.
+                      <Text
+                        variant="meta"
+                        tone="muted"
+                        testID="message-from-blocked"
+                        style={{ paddingHorizontal: space.lg, paddingVertical: space.sm }}
+                      >
+                        {t('Message from someone you blocked')}
+                        {'  '}
+                        <Text
+                          variant="meta"
+                          tone="accent"
+                          accessibilityRole="button"
+                          onPress={() => setShownBlocked((s) => new Set(s).add(item.clientId))}
+                        >
+                          {t('Show')}
+                        </Text>
+                      </Text>
+                    ) : (
+                      <MessageBubble
+                        message={item}
+                        own={item.senderId === selfId}
+                        senderName={guestSenderLabel(item.metadata) ?? nameOf(item.senderId)}
+                        selfId={selfId}
+                        showSender={
+                          !older ||
+                          older.senderId !== item.senderId ||
+                          older.messageType === 'system' ||
+                          !!item.replyTo
+                        }
+                        animate={!firstRender.current}
+                        mentioned={item.mentions.map((userId) => ({
+                          userId,
+                          name: nameOf(userId, { asWritten: true }),
+                        }))}
+                        reply={replyPreview(item)}
+                        highlighted={!!item.messageId && item.messageId === highlight}
+                        onOpenActions={setSheetFor}
+                        onPressReply={jumpTo}
+                        onToggleReaction={react}
+                        nameOf={nameOf}
+                        onPressSender={preview}
+                        myLanguage={appLanguage}
+                        translation={
+                          item.messageId && tr.views.get(item.messageId)?.text === item.text
+                            ? tr.views.get(item.messageId)
+                            : undefined
+                        }
+                        translationPrefs={tPrefs}
+                        translationTarget={target}
+                        canTranslate={canTranslate}
+                        onTranslate={translateOne}
+                        onToggleTranslation={toggleTranslation}
+                        onHideTranslation={hideTranslation}
+                        onNeverTranslate={neverTranslate}
+                      />
+                    );
                   const line =
                     unreadLine && unreadLine.beforeId === item.clientId ? (
                       <UnreadLine count={unreadLine.count} />
@@ -1217,14 +1250,8 @@ function Conversation() {
                 kind="quiet"
                 icon="lock-open-outline"
                 onPress={() =>
-                  void engine
-                    .netAct({
-                      method: 'DELETE',
-                      path: `/v1/network/blocks/${dmOther}`,
-                      label: `Unblocking ${title}`,
-                      scopes: ['blocks'],
-                    })
-                    .then(() => blocks.reload())
+                  dmOther &&
+                  void setBlocked(dmOther, false).catch((e) => setActionError(netErrorText(e)))
                 }
               />
             </View>
@@ -1297,6 +1324,7 @@ function Conversation() {
                 }
                 // @mentions only where there is a group to mention in (not one-to-one chats).
                 members={conv?.kind === 'dm' || personal ? [] : members}
+                fill={fill}
                 mode={mode}
                 onCancelMode={() => setMode(null)}
               />

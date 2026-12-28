@@ -29,6 +29,7 @@ export type MessageAction =
   | 'delete'
   | 'retry'
   | 'discard'
+  | 'rewrite'
   | 'pin'
   | 'unpin'
   | 'save'
@@ -134,9 +135,11 @@ export function MessageActions({
     danger?: boolean;
   }[] = [];
   if (unsent && own) {
-    // A safety block won't change on retry (docs/safety.md): only offer to delete it.
+    // A safety block won't change on retry (docs/safety.md): offer to change or delete it.
     if (!message?.error?.startsWith(SAFETY_BLOCKED_PREFIX))
       rows.push({ key: 'retry', label: 'Retry now', icon: 'refresh' });
+    else if (message.text)
+      rows.push({ key: 'rewrite', label: 'Edit message', icon: 'create-outline' });
     rows.push({
       key: 'discard',
       label: 'Delete unsent message',

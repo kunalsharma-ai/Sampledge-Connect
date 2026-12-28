@@ -28,6 +28,7 @@ import {
 } from '../notifications/popup';
 import { cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
+import { useMyBlockedIds } from '@/lib/my-safety';
 import { useCallSounds } from '@/lib/call-sounds';
 import { useEngine } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
@@ -109,6 +110,8 @@ export function NotificationCenter({
   const missedCallId = useCalls().missed?.call.callId ?? null;
   const [banners, setBanners] = React.useState<Banner[]>([]);
 
+  const blocked = useMyBlockedIds();
+
   // Latest values for the long-lived listeners below.
   const live = React.useRef({
     prefs,
@@ -121,6 +124,7 @@ export function NotificationCenter({
     directory,
     onOpen,
     missedCallId,
+    blocked,
   });
   live.current = {
     prefs,
@@ -133,6 +137,7 @@ export function NotificationCenter({
     directory,
     onOpen,
     missedCallId,
+    blocked,
   };
 
   const dismiss = React.useCallback(
@@ -335,7 +340,8 @@ export function NotificationCenter({
         if (e.type !== 'new') return;
         const n: Notification = e.notification;
         // An open app shows its own meeting reminder (with Join): the list is enough here.
-        if (n.kind === 'meeting_reminder' && visible()) return;
+        // The same for "Your Safety Matters", which opens over the workspace.
+        if ((n.kind === 'meeting_reminder' || n.kind === 'safety_notice') && visible()) return;
         const category = notificationCategoryOf({ kind: n.kind });
         const actor = actorOf(n, live.current.directory);
         const conv = n.conversationId
@@ -354,10 +360,12 @@ export function NotificationCenter({
               // Your own calendar speaking: what it is about says it all.
               ...(n.kind === 'calendar_reminder' || n.kind === 'special_day'
                 ? { title: 'My Calendar', body: n.preview }
-                : {
-                    title: self ? 'You' : withApp(actor.name, conv?.app),
-                    body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
-                  }),
+                : n.kind === 'safety_notice'
+                  ? { title: 'Your Safety Matters', body: n.preview }
+                  : {
+                      title: self ? 'You' : withApp(actor.name, conv?.app),
+                      body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
+                    }),
               avatar: actor.avatar,
               ...tintOf(n),
               // Every field it needs to open the exact item (contracts notification-links.ts).
@@ -389,6 +397,8 @@ export function NotificationCenter({
     () =>
       engine.onIncomingMessage((m) => {
         if (m.senderId === me || m.deletedAt) return;
+        // Whoever you blocked can still write in a group you share: no pop-up, no sound.
+        if (live.current.blocked.has(m.senderId)) return;
         if (Date.now() - Date.parse(m.createdAt) > 2 * 60_000) return;
         // Something given to you: its own notification says it better (who gave you what).
         if ((m.metadata?.work as WorkCardMetadata | undefined)?.toIds?.includes(me)) return;

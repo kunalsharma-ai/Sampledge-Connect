@@ -4676,7 +4676,7 @@ export class ConnectEngine {
   }
 
   /** Platform safety (docs/safety.md): standing, reports and appeals. Needs the server. */
-  safety<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  safety<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.safetyRequest<T>(method, path, body));
   }
 

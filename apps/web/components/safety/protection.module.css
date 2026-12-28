@@ -1,0 +1,374 @@
+/* "Your Safety Matters" (docs/safety.md). Follows the app's light and dark colours. Slow movements
+   only; all of it stops for people who prefer less motion, here or on their device. */
+.host {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  background: transparent;
+  color: var(--sc-color-text);
+  overflow: auto;
+}
+.host[open] {
+  display: grid;
+  place-items: center;
+}
+.host::backdrop {
+  background: rgb(6 14 28 / 0.55);
+  backdrop-filter: blur(8px);
+  animation: fade 0.25s ease-out;
+}
+/* In a group: a card in the corner, so the conversation goes on. */
+.corner {
+  position: fixed;
+  z-index: 60;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  color: var(--sc-color-text);
+}
+.card {
+  --hue: 37 99 235;
+  --ink: rgb(var(--hue));
+  position: relative;
+  width: min(480px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border-radius: 28px;
+  padding: 26px 24px 22px;
+  text-align: center;
+  background:
+    radial-gradient(110% 60% at 50% 0%, rgb(var(--hue) / 0.2), transparent 70%),
+    var(--sc-color-surface-raised);
+  border: 1px solid rgb(var(--hue) / 0.35);
+  box-shadow:
+    0 40px 90px -24px rgb(4 10 24 / 0.55),
+    0 0 0 6px rgb(var(--hue) / 0.07);
+  animation: rise 0.5s cubic-bezier(0.2, 1.1, 0.3, 1);
+}
+.corner .card {
+  width: 100%;
+  padding: 20px 18px 18px;
+}
+.card[data-look='alert'] {
+  --hue: 234 88 12;
+}
+.card[data-look='alert']::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 6px;
+  background: linear-gradient(90deg, #f59e0b, #ef4444, #f59e0b);
+  background-size: 200% 100%;
+  animation: slide 6s linear infinite;
+}
+.card[data-look='card'] {
+  --hue: 124 58 237;
+}
+.card[data-look='glass'] {
+  --hue: 8 145 178;
+  background:
+    radial-gradient(70% 45% at 15% 8%, rgb(56 189 248 / 0.35), transparent 70%),
+    radial-gradient(60% 45% at 90% 20%, rgb(167 139 250 / 0.35), transparent 70%),
+    color-mix(in srgb, var(--sc-color-surface-raised) 84%, transparent);
+  backdrop-filter: blur(24px) saturate(1.4);
+  border-color: rgb(255 255 255 / 0.4);
+}
+.card[data-look='scan'] {
+  --hue: 5 150 105;
+  background:
+    linear-gradient(rgb(var(--hue) / 0.07) 1px, transparent 1px) 0 0 / 100% 22px,
+    linear-gradient(90deg, rgb(var(--hue) / 0.07) 1px, transparent 1px) 0 0 / 22px 100%,
+    radial-gradient(110% 60% at 50% 0%, rgb(var(--hue) / 0.2), transparent 70%),
+    var(--sc-color-surface-raised);
+}
+.card[data-done='true'] {
+  --hue: 5 150 105;
+}
+
+.art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+  margin: 0 auto 10px;
+}
+.corner .art {
+  width: 92px;
+  height: 92px;
+  margin-bottom: 6px;
+}
+.art svg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 14px 18px rgb(var(--hue) / 0.35));
+  animation: float 5s ease-in-out infinite;
+}
+.ring {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 2px solid rgb(var(--hue) / 0.5);
+  animation: ring 3.6s ease-out infinite;
+}
+.ring:nth-child(2) {
+  animation-delay: 1.8s;
+}
+/* The scanner: a bright line moving over the hidden file. */
+.beam {
+  position: absolute;
+  inset: 14% 12%;
+  overflow: hidden;
+  border-radius: 14px;
+}
+.beam::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34%;
+  background: linear-gradient(transparent, rgb(52 211 153 / 0.55));
+  border-bottom: 2px solid #34d399;
+  animation: beam 3.4s ease-in-out infinite alternate;
+}
+
+.label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--ink) 72%, var(--sc-color-text));
+}
+.title {
+  margin: 4px 0 8px;
+  font-size: 25px;
+  line-height: 1.15;
+  font-weight: 850;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.corner .title {
+  font-size: 20px;
+}
+.text {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--sc-color-text-muted);
+}
+.corner .text {
+  font-size: 14px;
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border-radius: 18px;
+  text-align: left;
+  background: rgb(var(--hue) / 0.09);
+}
+.person b {
+  display: block;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.person small {
+  display: block;
+  font-size: 13px;
+  color: var(--sc-color-text-muted);
+}
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 2px 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+.bars {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+.bars i {
+  flex: 1;
+  height: 7px;
+  border-radius: 9px;
+  background: rgb(128 140 160 / 0.28);
+}
+.bars i[data-on='true'] {
+  background: rgb(var(--hue));
+}
+.repeat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  text-align: left;
+  background: rgb(245 158 11 / 0.16);
+}
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 18px;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 700;
+  background: rgb(var(--hue) / 0.12);
+  color: var(--sc-color-text);
+  box-shadow: inset 0 0 0 1px rgb(var(--hue) / 0.3);
+  transition: filter 0.15s;
+}
+.button:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.button:disabled {
+  opacity: 0.55;
+}
+.button:focus-visible {
+  outline: 3px solid rgb(var(--hue));
+  outline-offset: 2px;
+}
+.strong {
+  color: #fff;
+  background: #c81e3a;
+  box-shadow: 0 12px 24px -12px rgb(200 30 58 / 0.9);
+}
+.main {
+  color: #fff;
+  background: color-mix(in srgb, rgb(var(--hue)) 82%, #000);
+  box-shadow: none;
+}
+.plain {
+  background: none;
+  box-shadow: none;
+  color: var(--sc-color-text-muted);
+}
+.foot {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--sc-color-text-muted);
+}
+.form {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  text-align: left;
+  font-size: 14px;
+}
+.form label {
+  font-weight: 650;
+}
+.form select,
+.form textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--sc-color-text);
+  background: var(--sc-color-surface);
+  border: 1px solid var(--sc-color-border);
+}
+.check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-weight: 400 !important;
+}
+.check input {
+  margin-top: 3px;
+}
+.error {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  background: rgb(220 38 38 / 0.14);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.96);
+  }
+}
+@keyframes float {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes ring {
+  from {
+    transform: scale(0.72);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+}
+@keyframes slide {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes beam {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(195%);
+  }
+}
+.still,
+.still *,
+.still *::before,
+.still *::after,
+.still::backdrop {
+  animation: none !important;
+}
+:global(html[data-motion='reduced']) .card,
+:global(html[data-motion='reduced']) .card *,
+:global(html[data-motion='reduced']) .card *::before,
+:global(html[data-motion='reduced']) .card *::after {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .host::backdrop,
+  .card,
+  .card *,
+  .card::before,
+  .card *::before,
+  .card *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

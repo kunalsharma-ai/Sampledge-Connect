@@ -6,6 +6,7 @@ import type {
   SafetyCaseStatus,
   SafetyCategory,
   SafetyContext,
+  SafetyHiddenKind,
   SafetyMatch,
   SafetyPriority,
   SafetyReportReason,
@@ -267,6 +268,40 @@ export interface SafetyVersionDoc {
   summary: string;
 }
 
+/**
+ * Something that was hidden from the people it was meant for (docs/safety.md → Your Safety
+ * Matters). Who, where and what kind; never the content, its name or a preview.
+ */
+export interface SafetyIncidentDoc {
+  _id: string;
+  /** SI-…, the same for everyone it was meant for. */
+  reference: string;
+  tenantId: string;
+  senderId: string;
+  conversationId: string | null;
+  /** Meant for one person: a direct chat, or a comment on their post. */
+  direct: boolean;
+  surface: SafetySurface;
+  category: SafetyCategory;
+  severity: SafetySeverity;
+  hidden: SafetyHiddenKind;
+  violations: string[];
+  caseNo: string | null;
+  count: number;
+  to: {
+    userId: string;
+    state: 'new' | 'seen';
+    blocked: boolean;
+    /** The case number of their report. */
+    reported: string | null;
+  }[];
+  /** A reviewer took the violation back. */
+  withdrawn: boolean;
+  createdAt: Date;
+  /** The last attempt that counted here. */
+  at: Date;
+}
+
 export function safetyCollections(db: TenantDb) {
   const raw = db.raw;
   return {
@@ -288,6 +323,9 @@ export function safetyCollections(db: TenantDb) {
     tokens: raw.collection<SafetyTokenDoc>('safety_tokens') as Collection<SafetyTokenDoc>,
     releases: raw.collection<SafetyReleaseDoc>('safety_releases') as Collection<SafetyReleaseDoc>,
     media: raw.collection<SafetyMediaDoc>('safety_media') as Collection<SafetyMediaDoc>,
+    incidents: raw.collection<SafetyIncidentDoc>(
+      'safety_incidents',
+    ) as Collection<SafetyIncidentDoc>,
     audit: raw.collection<SafetyAuditDoc>('safety_audit') as Collection<SafetyAuditDoc>,
     versions: raw.collection<SafetyVersionDoc>(
       'safety_policy_versions',
@@ -300,7 +338,7 @@ export const accountId = (tenantId: string, userId: string) => `${tenantId}:${us
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Short, readable reference such as SC-7K2M9Q (no 0/O or 1/I). */
-export function caseRef(prefix: 'SC' | 'AP'): string {
+export function caseRef(prefix: 'SC' | 'AP' | 'SI'): string {
   let out = '';
   const bytes = crypto.getRandomValues(new Uint8Array(7));
   for (const b of bytes) out += ALPHABET[b % ALPHABET.length];

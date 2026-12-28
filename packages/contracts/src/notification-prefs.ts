@@ -695,6 +695,7 @@ const KIND_CATEGORY: Partial<
   social_failed: 'publishing',
   social_action: 'publishing',
   security_sign_in: 'security',
+  safety_notice: 'security',
   plan_expiry: 'security',
   call_missed: 'missed_calls',
   meeting_invite: 'meetings',

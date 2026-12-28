@@ -263,6 +263,7 @@ export class MessagesService {
     const forward = req.forwardOf
       ? await this.prepareForward(ctx, req.forwardOf, req.conversationId, ordered.length)
       : null;
+    if (ordered.length || gif) await this.conversations.assertCanSendFiles(ctx, conversation);
     // Platform safety (docs/safety.md): the one server-side check every chat text goes through.
     const surface = chatSurface(conversation);
     if (surface)
@@ -565,6 +566,7 @@ export class MessagesService {
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
     await this.entitlements.check(ctx, 'messaging.editing');
     await this.editing.assertCanEdit(ctx, m);
+    if (req.content.text !== m.content.text) await this.conversations.assertCanEditTo(ctx, editIn);
     const editSurface = chatSurface(editIn);
     if (editSurface && req.content.text !== m.content.text)
       await this.safety.check(ctx, {

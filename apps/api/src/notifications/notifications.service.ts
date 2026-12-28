@@ -59,6 +59,7 @@ import { isDnd } from '../auth/auth.service.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
+import { ContactRules } from '../network/contact-rules.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 
 /** "Manish Arora · SampForce": a chat that belongs to a Samp app says so (docs/app-chats.md). */
@@ -198,6 +199,7 @@ export class NotificationsService {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly entitlements: EntitlementsService,
     private readonly appLinks: AppLinksService,
+    private readonly contacts: ContactRules,
   ) {}
 
   /**
@@ -309,6 +311,11 @@ export class NotificationsService {
       // Groups notify every message, like WhatsApp; channels only mentions and replies.
       else if (level === 'all' && conversation.kind === 'group') targets.set(m.userId, 'group');
     }
+    // Whoever blocked the sender hears nothing from them, in groups too.
+    for (const id of await this.contacts.blockersOf(tenantId, message.senderId, [
+      ...targets.keys(),
+    ]))
+      targets.delete(id);
     if (targets.size === 0) return;
     // In SampConnect Network direct messages are listed in the inbox too: there the
     // Notifications tab is where people look for what's new (issue #143).
@@ -1636,7 +1643,8 @@ export class NotificationsService {
       hubChannelId?: string;
       actorAvatarUrl?: string | null;
       preview: string;
-      push: { title: string; body: string; data: Record<string, unknown> };
+      /** null: only in the bell. */
+      push: { title: string; body: string; data: Record<string, unknown> } | null;
     },
   ): Promise<void> {
     const targets = [...new Set(userIds)].filter(Boolean);
@@ -1678,6 +1686,7 @@ export class NotificationsService {
       // The list is a record of it; a missed call or meeting push must still go out.
       this.log.warn(`${e.kind} not saved for ${e.key}: ${String(err)}`);
     }
+    if (!e.push) return;
     await this.pushToUsers(tenantId, targets, e.push.title, e.push.body, e.push.data, {
       actorId: e.actorId,
       dataFor: (userId) => {
@@ -1926,6 +1935,7 @@ export class NotificationsService {
       t.users.findOne({ _id: reactorId }, { projection: { displayName: 1 } }),
     ]);
     if (!member || member.notifyLevel === 'none' || !conversation) return;
+    if ((await this.contacts.blockersOf(tenantId, reactorId, [message.senderId])).size) return;
     const who = reactor?.displayName ?? 'Someone';
     const where =
       conversation.kind === 'dm'

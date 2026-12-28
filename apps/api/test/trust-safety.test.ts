@@ -189,7 +189,7 @@ describe('from the first warning to the restored account', () => {
       strikes: 1,
       warningsLeft: 2,
       nextSuspendHours: 48,
-      title: 'First warning: inappropriate activity detected',
+      title: 'First Safety Warning!',
       warning: { number: 1, of: 3, mustAcknowledge: true },
       supportEmail: 'support@samp.test',
     });
@@ -228,10 +228,10 @@ describe('from the first warning to the restored account', () => {
     expect((await say(ravi, '#ZorgblatDay')).body.error.details!.safety).toMatchObject({
       strikes: 3,
       warningsLeft: 0,
-      title: 'Final warning: account suspension imminent',
+      title: 'Final Safety Warning!',
       warning: { number: 3, of: 3 },
     });
-    for (const n of [/^First warning/, /^Second warning/, /^Final warning/]) {
+    for (const n of [/^First Safety Warning/, /^Second Safety Warning/, /^Final Safety Warning/]) {
       const m = await mail(emailOf('Ravi Kumar'), n);
       expect(m.text).toContain('2 days');
       expect(m.text.toLowerCase()).not.toContain('zorgblat');

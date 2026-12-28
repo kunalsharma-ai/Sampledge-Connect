@@ -174,6 +174,8 @@ export function NotificationBanner() {
         if (n.kind === 'live_guest_invite' && path.current === `/live/${n.liveId}`) return;
         // The meeting reminder has its own banner with Join.
         if (n.kind === 'meeting_reminder') return;
+        // "Your Safety Matters" opens by itself over the app.
+        if (n.kind === 'safety_notice') return;
         const category = notificationCategoryOf({ kind: n.kind });
         const pop = () =>
           void (

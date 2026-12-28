@@ -344,22 +344,6 @@ export function useStatusFeed(
   return { ...r, data };
 }
 
-/** People you blocked (personal space; empty in a workspace). Live as you block and unblock. */
-export function useMyBlockedIds(): Set<string> {
-  const net = useNetworkOptional();
-  const path = '/v1/network/blocks';
-  const row = useLiveQuery(() => (net ? net.db.cache.get(path) : undefined), [net?.db]);
-  React.useEffect(() => {
-    if (!net) return;
-    void net.refresh(path);
-    return net.subscribe(['blocks'], () => void net.refresh(path));
-  }, [net]);
-  return React.useMemo(
-    () => new Set(((row?.value as { userId: string }[] | undefined) ?? []).map((p) => p.userId)),
-    [row],
-  );
-}
-
 /** Actions still waiting to be sent (shown as "Queued" next to what they change). */
 export function useNetworkOutbox(): NetworkAction[] {
   const net = useNetwork();

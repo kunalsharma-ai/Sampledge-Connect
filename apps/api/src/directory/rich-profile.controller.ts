@@ -187,8 +187,17 @@ export class RichProfileController {
         blockedMe: blocks.some((b) => b.userId === ownerId),
       };
     }
-    const m = await t.memberships.findOne({ userId: ctx.userId }, { projection: { role: 1 } });
-    return { self, connection: !!m && m.role !== 'guest', blocked: false, blockedByMe: false };
+    // At work a blocked colleague still sees the profile, so a block can't be read off it.
+    const [m, mine] = await Promise.all([
+      t.memberships.findOne({ userId: ctx.userId }, { projection: { role: 1 } }),
+      t.network_blocks.findOne({ userId: ctx.userId, blockedUserId: ownerId }),
+    ]);
+    return {
+      self,
+      connection: !!m && m.role !== 'guest',
+      blocked: false,
+      blockedByMe: !!mine,
+    };
   }
 
   private async build(

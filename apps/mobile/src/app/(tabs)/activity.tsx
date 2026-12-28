@@ -173,6 +173,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   reward_expiring: 'hourglass',
   business_alert: 'git-branch',
   security_sign_in: 'shield-half',
+  safety_notice: 'shield-checkmark',
   plan_expiry: 'time',
   call_missed: 'call',
   meeting_invite: 'calendar',

@@ -559,14 +559,14 @@ export type SafetyNotices = z.output<typeof SafetyNoticesSchema>;
 
 /** The words on the warning and the suspension screen (Console → Enforcement settings). */
 export const SafetyWordingSchema = z.object({
-  warningTitle: z.string().trim().min(3).max(80).default('Security warning: message blocked'),
+  warningTitle: z.string().trim().min(3).max(80).default('Content Safety Warning!'),
   warningText: z
     .string()
     .trim()
     .min(10)
     .max(500)
     .default(
-      'What you wrote goes against SampConnect’s rules, so it was blocked and nobody received it.',
+      'Your message appears to contain language or material that may violate SampConnect’s communication guidelines. Your message has not been delivered. Please review and modify your content before sending.',
     ),
   /** Warning 1, 2, 3…; the last one is also used for any further warning. */
   stages: z
@@ -580,15 +580,15 @@ export const SafetyWordingSchema = z.object({
     .max(10)
     .default(() => [
       {
-        title: 'First warning: inappropriate activity detected',
-        text: 'What you wrote goes against SampConnect’s Community Safety Guidelines, so it was blocked and nobody received it. Please keep your communication professional and respectful. Repeating this can suspend your account.',
+        title: 'First Safety Warning!',
+        text: 'Your message appears to contain language or material that may violate SampConnect’s communication guidelines. It has not been delivered. Please review and change it before sending. Repeating this can suspend your account.',
       },
       {
-        title: 'Second warning: immediate action required',
+        title: 'Second Safety Warning!',
         text: 'This is your second official warning. The behaviour has continued after the first one. Stop it now, or your account will be suspended.',
       },
       {
-        title: 'Final warning: account suspension imminent',
+        title: 'Final Safety Warning!',
         text: 'This is your FINAL WARNING. You have broken SampConnect’s Community Safety Guidelines again after two official warnings. The next violation suspends your account automatically.',
       },
     ]),
@@ -659,6 +659,42 @@ export const SafetyMediaSchema = z.object({
 });
 export type SafetyMedia = z.output<typeof SafetyMediaSchema>;
 
+/** The look of a protection notice. `auto` picks one by what was hidden. */
+export const SAFETY_NOTICE_LOOKS = ['shield', 'alert', 'card', 'glass', 'scan'] as const;
+export type SafetyNoticeLook = (typeof SAFETY_NOTICE_LOOKS)[number];
+export const SAFETY_NOTICE_LOOK_LABELS: Record<SafetyNoticeLook, string> = {
+  shield: 'Shield',
+  alert: 'Security alert',
+  card: 'Floating card',
+  glass: 'Glass',
+  scan: 'Scanning',
+};
+
+/** What the people a hidden message was meant for are told (docs/safety.md → Your Safety Matters). */
+export const SafetyProtectionSchema = z.object({
+  enabled: z.boolean().default(true),
+  title: z.string().trim().min(3).max(80).default('Your Safety Matters!'),
+  text: z
+    .string()
+    .trim()
+    .min(10)
+    .max(500)
+    .default(
+      'A user has attempted to send you content that may violate SampConnect’s safety and communication guidelines. For your protection, this content has been automatically hidden and has not been displayed.',
+    ),
+  look: z.enum(['auto', ...SAFETY_NOTICE_LOOKS]).default('auto'),
+  /** Larger groups and channels: nobody is told one by one, moderators still see it. */
+  maxRecipients: z.number().int().min(1).max(1000).default(200),
+  /** More attempts by the same person in the same chat within this time join the first notice. */
+  repeatMinutes: z.number().int().min(1).max(1440).default(10),
+  /** This many attempts against one person within `targetingDays` tell the moderators. */
+  targetingCount: z.number().int().min(2).max(50).default(3),
+  targetingDays: z.number().int().min(1).max(365).default(30),
+  /** People may also tell the admins of the group it happened in. */
+  groupAdmins: z.boolean().default(true),
+});
+export type SafetyProtection = z.output<typeof SafetyProtectionSchema>;
+
 /** What others get instead of the file. Missing = nothing is wrong with it. */
 export type SafetyScreen = 'checking' | 'held' | 'blocked';
 
@@ -696,6 +732,7 @@ export const SafetySettingsSchema = z.object({
   media: SafetyMediaSchema.default(() => SafetyMediaSchema.parse({})),
   notices: SafetyNoticesSchema.default(() => SafetyNoticesSchema.parse({})),
   wording: SafetyWordingSchema.default(() => SafetyWordingSchema.parse({})),
+  protection: SafetyProtectionSchema.default(() => SafetyProtectionSchema.parse({})),
   context: z.object({
     enabled: z.boolean().default(true),
     /** Highest severity a legitimate context can excuse (critical is never excused). */
@@ -1074,6 +1111,8 @@ export const SAFETY_CASE_SOURCES = [
   'support',
   'held',
   'suspension',
+  /** The same person again and again against one other person. */
+  'targeting',
 ] as const;
 export type SafetyCaseSource = (typeof SAFETY_CASE_SOURCES)[number];
 
@@ -1362,6 +1401,11 @@ export const SafetyRangeSchema = z.object({
   category: z.enum(SAFETY_CATEGORIES).optional(),
   language: z.enum(SAFETY_LANGUAGES).optional(),
   surface: z.enum(SAFETY_SURFACES).optional(),
+  severity: z.coerce.number().int().min(1).max(5).optional(),
+  /** One workspace. */
+  workspace: z.string().trim().max(64).optional(),
+  /** The account of the person now. */
+  status: z.enum(SAFETY_ACCOUNT_STATUSES).optional(),
 });
 export const SafetyViolationQuerySchema = SafetyRangeSchema.extend({
   /** `strike` counted, `blocked` all that was stopped, `excused` delivered in context. */
@@ -1408,7 +1452,19 @@ export interface SafetyReport {
     appeals: number;
     appealsApproved: number;
     appealsRejected: number;
+    /** Hidden before anyone saw it: pictures, videos, voice messages and documents. */
+    images: number;
+    videos: number;
+    audio: number;
+    documents: number;
+    /** People who were told that something meant for them was hidden. */
+    protectedPeople: number;
+    reportedPeople: number;
+    /** Personal blocks people made. Never a decision of SampConnect. */
+    personalBlocks: number;
+    pendingCases: number;
   };
+  byWorkspace: { tenantId: string; name: string; count: number }[];
   daily: { day: string; blocked: number; strikes: number; suspensions: number }[];
   byCategory: { category: SafetyCategory; count: number }[];
   byLanguage: { language: SafetyLanguage; count: number }[];
@@ -1501,9 +1557,130 @@ export interface SafetyPolicyVersion {
 /** Realtime to a person's own devices: their standing changed, or they asked for help. */
 export interface SafetyChangedEvent {
   /** `released`: a held message was allowed, so sending it again works. */
-  kind: 'standing' | 'support' | 'released' | 'blocked';
-  /** For everything but `standing`: the words to show. */
+  kind: 'standing' | 'support' | 'released' | 'blocked' | 'notice' | 'privacy';
+  /**
+   * `notice`: something meant for you was hidden, or a notice changed. `privacy`: your blocked
+   * people or your privacy settings changed on another device.
+   */
+  /** `support`, `released` and `blocked`: the words to show. */
   message?: string;
   /** `blocked`: a file was refused after its upload; the same details as a blocked message. */
   details?: unknown;
+}
+
+// ─── Your Safety Matters: the people it was meant for ───────────────────────
+
+export const SAFETY_NOTICE_ACTIONS = ['dismiss', 'block', 'report', 'block_report'] as const;
+export type SafetyNoticeAction = (typeof SAFETY_NOTICE_ACTIONS)[number];
+
+/** Kind of content that was hidden. Never the content, its name or a preview. */
+export const SAFETY_HIDDEN_KINDS = ['text', 'image', 'video', 'audio', 'file'] as const;
+export type SafetyHiddenKind = (typeof SAFETY_HIDDEN_KINDS)[number];
+export const SAFETY_HIDDEN_LABELS: Record<SafetyHiddenKind, string> = {
+  text: 'Message',
+  image: 'Picture',
+  video: 'Video',
+  audio: 'Voice message',
+  file: 'File',
+};
+
+export interface SafetyNotice {
+  id: string;
+  /** Quoted in reports; the same for everyone it was meant for. */
+  reference: string;
+  at: string;
+  sender: { userId: string; name: string; avatarUrl: string | null };
+  /** The group or channel, or null for a direct chat or a comment. */
+  group: { conversationId: string; name: string } | null;
+  surface: SafetySurface;
+  category: SafetyCategory;
+  severity: SafetySeverity;
+  hidden: SafetyHiddenKind;
+  /** Attempts so far in this chat. */
+  count: number;
+  /** The same person has done this to you before. */
+  repeated: boolean;
+  look: SafetyNoticeLook;
+  title: string;
+  text: string;
+  state: 'new' | 'seen';
+  blocked: boolean;
+  reported: boolean;
+  canTellAdmins: boolean;
+}
+
+export const SafetyNoticeActionSchema = z.object({
+  action: z.enum(SAFETY_NOTICE_ACTIONS),
+  reason: z.enum(SAFETY_REPORT_REASONS).optional(),
+  details: z.string().trim().max(2000).default(''),
+  /** Also tell the admins of the group. They never learn who told them. */
+  tellAdmins: z.boolean().default(false),
+});
+export type SafetyNoticeActionRequest = z.input<typeof SafetyNoticeActionSchema>;
+export interface SafetyNoticeResult {
+  notice: SafetyNotice;
+  caseNo: string | null;
+}
+
+/** The report reason that fits what was found, chosen beforehand in the form. */
+export function reportReasonFor(category: SafetyCategory): SafetyReportReason {
+  if (category === 'privacy') return 'privacy';
+  if (category === 'profanity') return 'harassment';
+  if (category === 'non_consensual_intimate') return 'nudity';
+  return SAFETY_REPORT_REASONS.find((r) => REPORT_REASON_CATEGORY[r] === category) ?? 'other';
+}
+
+/** A personal block: only this person's own choice, never a suspension by SampConnect. */
+export interface SafetyBlockedPerson {
+  userId: string;
+  /** The same person at work and in the personal network. */
+  ids: string[];
+  name: string;
+  avatarUrl: string | null;
+  title: string | null;
+  at: string;
+}
+
+/** What the person who reported sees. Never what was decided about someone else's account. */
+export const SAFETY_MY_REPORT_STATES = ['received', 'checking', 'closed'] as const;
+export interface SafetyMyReport {
+  caseNo: string;
+  at: string;
+  category: SafetyCategory;
+  about: { userId: string; name: string } | null;
+  state: (typeof SAFETY_MY_REPORT_STATES)[number];
+}
+
+export const SAFETY_WHO = ['everyone', 'known'] as const;
+export type SafetyWho = (typeof SAFETY_WHO)[number];
+/**
+ * My Safety & Privacy. `known`: you have written to them, you are connected or follow them, or
+ * they are one of your favourites; in an organization its owner and admins always count.
+ */
+export const SafetyPrivacySchema = z.object({
+  messagesFrom: z.enum(SAFETY_WHO).default('everyone'),
+  filesFrom: z.enum(SAFETY_WHO).default('everyone'),
+  callsFrom: z.enum(SAFETY_WHO).default('everyone'),
+  groupsFrom: z.enum(SAFETY_WHO).default('everyone'),
+  /** A notification on your devices when something was hidden. The notice in the app always shows. */
+  noticePush: z.boolean().default(true),
+  /** Moving pictures in safety notices. */
+  animations: z.boolean().default(true),
+});
+export type SafetyPrivacy = z.output<typeof SafetyPrivacySchema>;
+export const SafetyPrivacyPatchSchema = z.object({
+  messagesFrom: z.enum(SAFETY_WHO).optional(),
+  filesFrom: z.enum(SAFETY_WHO).optional(),
+  callsFrom: z.enum(SAFETY_WHO).optional(),
+  groupsFrom: z.enum(SAFETY_WHO).optional(),
+  noticePush: z.boolean().optional(),
+  animations: z.boolean().optional(),
+});
+
+/** Everything on My Safety & Privacy in one answer. */
+export interface MySafety {
+  notices: SafetyNotice[];
+  blocked: SafetyBlockedPerson[];
+  reports: SafetyMyReport[];
+  privacy: SafetyPrivacy;
 }

@@ -10,6 +10,9 @@ import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { StatusLine } from '../../components/StatusLine';
 import { Text } from '../../components/Text';
+import { netErrorText } from '../../components/NetworkBits';
+import { useT } from '@sampledge/i18n/react';
+import { useMyBlockedIds, useMySafetyActions } from '../../lib/mySafety';
 import { zoneLabel } from '../../lib/time';
 import { useWorkspace } from '../../state/AppProvider';
 import { useConversations, useNow, useProfile, useRichProfile } from '../../state/hooks';
@@ -29,6 +32,9 @@ export default function Person() {
   const { conversations } = useConversations();
   const now = useNow();
   const inNetwork = useInNetwork();
+  const t = useT();
+  const blockedIds = useMyBlockedIds();
+  const { setBlocked } = useMySafetyActions();
   const [busy, setBusy] = useState(false);
   const statusFeed = useStatusFeed(inNetwork);
   const [error, setError] = useState<string | null>(null);
@@ -169,6 +175,18 @@ export default function Person() {
               messageBusy={busy}
             />
             <StatusLine status={u.userStatus} schedule={u.dndSchedule} center />
+            {!inNetwork && !self ? (
+              <Button
+                title={blockedIds.has(u.userId) ? t('Unblock') : t('Block')}
+                kind="quiet"
+                icon="ban-outline"
+                onPress={() =>
+                  void setBlocked(u.userId, !blockedIds.has(u.userId)).catch((e) =>
+                    setError(netErrorText(e)),
+                  )
+                }
+              />
+            ) : null}
             {inNetwork && !self ? (
               <Button
                 title={rich.blockedByMe ? 'Unblock or report' : 'Block or report'}

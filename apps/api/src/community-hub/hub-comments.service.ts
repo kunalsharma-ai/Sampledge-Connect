@@ -127,8 +127,8 @@ export class HubCommentsService {
     return [...new Set(ids)].filter(canRead);
   }
 
-  private check(ctx: TenantContext, text: string) {
-    return this.safety.check(ctx, { surface: 'comment', texts: [text] });
+  private check(ctx: TenantContext, text: string, to?: string) {
+    return this.safety.check(ctx, { surface: 'comment', texts: [text], to: to ? [to] : [] });
   }
 
   async create(ctx: TenantContext, postId: string, body: unknown): Promise<HubComment> {
@@ -147,7 +147,7 @@ export class HubCommentsService {
       : null;
     if (b.parentId && !parent) throw notFound('Comment');
     await this.rateLimit.consume('hub_comment', `${ctx.tenantId}:${ctx.userId}`);
-    await this.check(ctx, b.text);
+    await this.check(ctx, b.text, parent?.authorId ?? post.authorId);
     let c: HubCommentDoc;
     try {
       c = await t.hub_comments.insertOne({
