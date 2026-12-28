@@ -44,7 +44,7 @@ on the phone.
 | Calls                    | Feed (· My content)              |
 | Contacts                 | Celebrations                     |
 | Team status              | Insights                         |
-| Teams & Channels         | Communities, VibeLive            |
+| Community Hub            | Communities, VibeLive            |
 | Calendar & Meetings      | Games (once the Games hub lands) |
 | Projects                 | People                           |
 | Tasks                    |                                  |
@@ -203,7 +203,7 @@ Listed in the order of each side above. Every entry:
 | People              | Find and connect with people outside your company (Network)         |
 | Communities         | Network                                                             |
 | Feed                | Feed · My content                                                   |
-| Teams & Channels    | Its own menu inside ([community-hub.md](community-hub.md))          |
+| Community Hub       | Its own menu inside ([community-hub.md](community-hub.md))          |
 | Calendar & Meetings |                                                                     |
 | Projects            |                                                                     |
 | Tasks               | Overview, My tasks, Assigned by me, Watching, Boards, Reports       |
@@ -274,7 +274,7 @@ only chooses which sections are listed there; it never changes the bar or moves 
 ## Refresh keeps your place
 
 - Web: the open section and chat live in the address bar, `/app?s=<section>&c=<conversationId>`
-  (`c` for Messages and Teams & Channels). A refresh, a copied link or a new tab opens the same
+  (`c` for Messages and Community Hub). A refresh, a copied link or a new tab opens the same
   place; Back and Forward move between sections. Code: `apps/web/lib/section-url.ts`, and the
   "Keep the address bar" effect in `workspace.tsx`.
 - One-shot link keys (`meeting=`, `post=`, `billing=`, `profile=`, `call=`…) are removed with
@@ -284,9 +284,9 @@ only chooses which sections are listed there; it never changes the bar or moves 
   deciding you can't open them, instead of bouncing you Home on refresh.
 - Signed out on `/app?s=calls`: after signing in you land on Calls again (`returnToApp()`).
 - The address must settle. Two effects that pick the open chat may never disagree: an effect
-  that picks a chat on its own (top of the inbox, Teams & Channels) only picks one the other
+  that picks a chat on its own (top of the inbox, Community Hub) only picks one the other
   effects keep open, so never a chat you deleted, archived or aren't in (`defaultChatOf()`,
-  `channelToShow()` in `lib/chat-switch.ts`). Teams & Channels once re-picked a channel you had
+  `channelToShow()` in `lib/chat-switch.ts`). Community Hub once re-picked a channel you had
   deleted while "Delete chat" kept closing it, so the address flickered hundreds of times a
   second. Check: `e2e/channels-url.spec.ts` counts address writes after the screen settles.
 - Phone: screens are routes already. `unstable_settings.anchor = '(tabs)'` in

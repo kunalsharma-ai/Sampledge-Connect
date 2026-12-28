@@ -230,7 +230,7 @@ export type ActionInput =
       body: unknown;
       label: string;
     }
-  /** Teams & Channels: a post, comment, reaction or follow made offline (docs/community-hub.md). */
+  /** Community Hub: a post, comment, reaction or follow made offline (docs/community-hub.md). */
   | {
       kind: 'hub.act';
       method: 'POST' | 'PUT';

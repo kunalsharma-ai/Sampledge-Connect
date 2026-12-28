@@ -453,12 +453,12 @@ export const MODULES: ModuleDef[] = [
   // Social publishing to your own accounts (docs/social-publishing.md).
   {
     id: 'publishing',
-    label: 'Publishing',
+    label: 'Social Studio',
     tabLabel: 'Publish everywhere',
     icon: Send,
     built: true,
   },
-  { id: 'channels', label: 'Teams & Channels', icon: Hash, built: true },
+  { id: 'channels', label: 'Community Hub', icon: Hash, built: true },
   { id: 'meetings', label: 'Calendar & Meetings', icon: CalendarClock, built: true },
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare, built: true },
@@ -576,7 +576,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Social publishing to your own accounts (docs/social-publishing.md).
   {
     id: 'publishing',
-    label: 'Publishing',
+    label: 'Social Studio',
     tabLabel: 'Publish everywhere',
     icon: Send,
     built: true,

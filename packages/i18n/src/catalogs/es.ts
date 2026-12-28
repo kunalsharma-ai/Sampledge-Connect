@@ -383,7 +383,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'Verde azulado y aguamarina',
   'Teammates use this to sign in': 'Tus compañeros lo usan para iniciar sesión',
   'Teams & channels': 'Equipos y canales',
-  'Teams & Channels': 'Equipos y canales',
+  'Community Hub': 'Centro de la comunidad',
   'Terms of Service': 'Términos del servicio',
   'That code didn’t work.': 'Ese código no funcionó.',
   'That doesn’t look like an email address.': 'Eso no parece un correo electrónico.',

@@ -9,6 +9,7 @@ import { MongoServerError, type Filter } from 'mongodb';
 import {
   CreateHubPostSchema,
   HUB_ADMIN_KINDS,
+  HUB_ANNOUNCEMENTS,
   HUB_FILES_MAX,
   HUB_IDEA_STATES,
   HUB_POST_KIND_INFO,
@@ -16,6 +17,7 @@ import {
   HUB_SCHEDULED_MAX,
   HUB_TEXT_MAX,
   HUB_TITLE_MAX,
+  HUB_URGENT_DAYS,
   HubFeedQuerySchema,
   HubIdeaAnswerSchema,
   HubPostActionSchema,
@@ -32,6 +34,7 @@ import {
   hubPostProblem,
   hubReaction,
   hubScheduleProblem,
+  isUrgentAnnouncement,
   type HubFile,
   type HubIdeaView,
   type HubListPage,
@@ -40,6 +43,7 @@ import {
   type HubReaders,
   type HubRule,
   type HubSocialLink,
+  type HubUrgent,
   type WorldEvent,
   type UploadTicket,
 } from '@sampledge/contracts';
@@ -101,6 +105,7 @@ type Content = Pick<
 >;
 type Parsed = z.output<typeof CreateHubPostSchema>;
 /** Still in its author's hands: nobody else has seen it. */
+const URGENT_CATEGORIES = HUB_ANNOUNCEMENTS.filter((a) => a.tone === 'urgent').map((a) => a.id);
 const unpublished = (p: Pick<HubPostDoc, 'status'>) =>
   p.status === 'draft' || p.status === 'scheduled';
 const current = (now = new Date()) =>
@@ -394,8 +399,14 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
             ? 'A moderator stopped you from posting here'
             : 'You can’t post in this channel',
       );
-    if (HUB_ADMIN_KINDS.includes(c.kind) && !x.admin)
-      throw forbidden('Only the people who run this channel can post an announcement');
+    if (HUB_ADMIN_KINDS.includes(c.kind) && !x.powers.announce)
+      throw forbidden(
+        x.admin
+          ? 'Only the people who manage Community Hub can post an announcement'
+          : 'Only the people who run this channel can post an announcement',
+      );
+    if (isUrgentAnnouncement(c.announcement?.category) && !x.powers.urgent)
+      throw forbidden('Only the people who manage Community Hub can send an urgent notice');
     const until = c.announcement?.expiresAt;
     if (until && until.getTime() <= (at ?? new Date()).getTime())
       throw new AppError('VALIDATION_FAILED', 'The announcement would end before it goes out');
@@ -644,16 +655,16 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     const words = post.title || post.text || (post.media.length ? 'Shared files' : 'Shared a post');
     const base = { preview: words, channelId: post.channelId, postId: post._id };
     const told = new Set([ctx.userId]);
+    const urgent = isUrgentAnnouncement(post.announcement?.category);
+    const always = urgent || !!post.announcement?.mustAck;
     const send = async (
       kind: 'hub_mention' | 'hub_repost' | 'hub_notice' | 'hub_post' | 'hub_idea',
       ids: Iterable<string>,
       title: string,
       body: string,
     ) => {
-      // What must be confirmed also reaches people who muted the channel.
-      const to = [...ids].filter(
-        (id) => !told.has(id) && (a.level(id) !== 'muted' || post.announcement?.mustAck),
-      );
+      // What is urgent or must be confirmed also reaches people who muted the channel.
+      const to = [...ids].filter((id) => !told.has(id) && (a.level(id) !== 'muted' || always));
       for (const id of to) told.add(id);
       await this.channels.tell(ctx, to, {
         ...base,
@@ -661,6 +672,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
         key: `hub:post:${post._id}`,
         title,
         body,
+        urgent,
       });
     };
     await send(
@@ -685,9 +697,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     } else if (post.kind === 'notice')
       await send(
         'hub_notice',
-        loud.filter(
-          (id) => a.level(id) !== 'mentions' || post.announcement?.mustAck || !!post.target,
-        ),
+        loud.filter((id) => a.level(id) !== 'mentions' || always || !!post.target),
         `${hubAnnouncement(post.announcement?.category ?? 'important').label} · ${where}`,
         words.slice(0, 200),
       );
@@ -712,6 +722,8 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     if (pinned !== undefined || closePoll || expiresAt !== undefined) {
       if (!(mine && pinned === undefined) && !x.admin)
         throw forbidden('Only the people who run this channel can do that');
+      if (pinned !== undefined && !x.powers.pin)
+        throw forbidden('Only the people who manage Community Hub can keep posts on top');
       if (post.status !== 'published') throw notFound('Post');
     }
     if (post.status === 'removed') throw forbidden('This post was removed');
@@ -1036,7 +1048,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       };
       const name =
         (await this.db.for(p.tenantId).conversations.findOne({ _id: p.channelId }))?.name ??
-        'Teams & Channels';
+        'Community Hub';
       try {
         await this.update(ctx, p._id, { publish: true });
         done++;
@@ -1190,6 +1202,15 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
   private async erase(ctx: TenantContext, post: HubPostDoc, x: Chan) {
     const t = this.db.for(ctx.tenantId);
     const postId = post._id;
+    const answers = await t.hub_comments
+      .find(
+        {
+          postId,
+          $or: [{ 'media.0': { $exists: true } }, { 'hidden.media.0': { $exists: true } }],
+        } as never,
+        { projection: { media: 1, hidden: 1 } },
+      )
+      .toArray();
     await t.hub_posts.deleteMany({ _id: postId });
     for (const c of [
       t.hub_comments,
@@ -1203,6 +1224,9 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       await c.deleteMany({ postId });
     // The files of a social media post stay with that post.
     if (!post.socialPostId) for (const m of post.media) await this.dropFile(ctx, m.attachmentId);
+    for (const c of answers)
+      for (const m of [...(c.media ?? []), ...(c.hidden?.media ?? [])])
+        await this.dropFile(ctx, m.attachmentId);
     if (post.repostOf) await this.recount(ctx, post.repostOf);
     if (unpublished(post))
       return this.channels.changedForMe(ctx, { area: 'post', postId, list: true });
@@ -1348,12 +1372,18 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
   /** Gone for good, unless a post or a channel's library still shows it. */
   async dropFile(ctx: TenantContext, attachmentId: string) {
     const t = this.db.for(ctx.tenantId);
-    const [a, used, kept] = await Promise.all([
+    const [a, used, answered, kept] = await Promise.all([
       t.attachments.findOne({ _id: attachmentId }),
       t.hub_posts.countDocuments({ 'media.attachmentId': attachmentId } as Filter<HubPostDoc>),
+      t.hub_comments.countDocuments({
+        $or: [
+          { 'media.attachmentId': attachmentId },
+          { 'hidden.media.attachmentId': attachmentId },
+        ],
+      } as never),
       t.hub_library.countDocuments({ 'source.attachmentId': attachmentId } as never),
     ]);
-    if (a && !a.deletedAt && !used && !kept)
+    if (a && !a.deletedAt && !used && !answered && !kept)
       await this.attachments.erase(ctx.tenantId, a, ctx.userId);
   }
 
@@ -1547,10 +1577,64 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
           channelId: { $in: [...scope.keys()] },
           ...(await this.channels.forMe(ctx, scope)),
         },
-        { projection: { _id: 1, authorId: 1, channelId: 1 } },
+        { projection: { _id: 1, authorId: 1, channelId: 1, announcement: 1 } },
       )
       .toArray();
     for (const p of rows) await this.viewed(ctx, p);
+    const urgent = rows.find((p) => isUrgentAnnouncement(p.announcement?.category));
+    if (urgent) this.channels.changedForMe(ctx, { area: 'urgent', postId: urgent._id });
+  }
+
+  /** Urgent announcements for this person that they haven't read, or confirmed when it asks. */
+  async urgent(ctx: TenantContext): Promise<HubUrgent> {
+    const t = this.db.for(ctx.tenantId);
+    const scope = await this.channels.scope(ctx);
+    const followed = [...scope.values()].filter((x) => this.channels.following(ctx, x));
+    const rows = await t.hub_posts
+      .find(
+        {
+          kind: 'notice',
+          status: 'published',
+          'announcement.category': { $in: URGENT_CATEGORIES },
+          authorId: { $ne: ctx.userId },
+          channelId: { $in: [...scope.keys()] },
+          $and: [
+            {
+              $or: [
+                { target: null, channelId: { $in: followed.map((x) => x.c._id) } },
+                { 'target.userIds': ctx.userId },
+                { 'target.groupIds': { $in: await this.channels.teamsOf(ctx) } },
+              ],
+            },
+            {
+              $or: [
+                { 'announcement.expiresAt': { $gt: new Date() } },
+                {
+                  'announcement.expiresAt': null,
+                  publishedAt: { $gt: new Date(Date.now() - HUB_URGENT_DAYS * DAY) },
+                },
+              ],
+            },
+          ],
+        } as Filter<HubPostDoc>,
+        { sort: { publishedAt: -1 }, limit: 20 },
+      )
+      .toArray();
+    if (!rows.length) return { items: [] };
+    const mine = { userId: ctx.userId, postId: { $in: rows.map((p) => p._id) } };
+    const [views, acks] = await Promise.all([
+      t.hub_views.find(mine).toArray(),
+      t.hub_acks.find(mine).toArray(),
+    ]);
+    const done = (p: HubPostDoc) =>
+      (p.announcement?.mustAck ? acks : views).some((r) => r.postId === p._id);
+    return {
+      items: await this.views(
+        ctx,
+        rows.filter((p) => !done(p)),
+        scope,
+      ),
+    };
   }
 
   private async viewed(
@@ -1752,7 +1836,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
           react: live && can.react,
           edit: own && p.status !== 'removed' && !x.c.archivedAt,
           delete: own || (x.admin && p.status === 'published'),
-          pin: live && x.admin,
+          pin: can.pin && live,
           repost: live && x.c.kind === 'channel_public' && !p.target,
           keep: live && can.post && !p.target && p.media.length > 0,
           readers: live && p.kind === 'notice' && (own || x.admin),

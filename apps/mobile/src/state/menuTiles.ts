@@ -232,7 +232,7 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       account: 'work',
     },
     ...workTool([
-      ['channels', 'Teams & Channels', 'grid', 'messages', '/channels'],
+      ['channels', 'Community Hub', 'grid', 'messages', '/channels'],
       ['meetings', 'Calendar', 'videocam', 'meetings', '/calendar'],
       ['tasks', 'Tasks', 'checkbox', 'tasks', '/tasks'],
       ['projects', 'Projects', 'folder-open', 'tasks', '/projects'],
@@ -303,7 +303,7 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
     },
     {
       key: 'publishing',
-      title: 'Publishing',
+      title: 'Social Studio',
       icon: 'megaphone',
       section: 'network',
       href: '/publishing' as Href,

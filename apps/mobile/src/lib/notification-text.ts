@@ -70,6 +70,7 @@ const VERB: Record<NotificationKind, string> = {
   social_published: '· your post is live everywhere',
   social_failed: '· some of your posts didn’t publish',
   social_action: '· finish your post in the app',
+  social_review: '· post approval',
   // Streaks and rewards (docs/streaks.md)
   streak_friend: 'reached a milestone',
   streak_digest: '· streak news from your network',
@@ -117,7 +118,7 @@ const VERB: Record<NotificationKind, string> = {
   voice_status: 'has news about your submission',
   voice_new: 'wrote to your team in Your Voice',
   voice_idea: 'has news about an idea',
-  // Teams & Channels (docs/community-hub.md)
+  // Community Hub (docs/community-hub.md)
   hub_post: 'posted in a channel',
   hub_notice: 'posted an announcement',
   hub_published: 'published your scheduled post',

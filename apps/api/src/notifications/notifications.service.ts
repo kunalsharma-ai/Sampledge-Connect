@@ -470,6 +470,8 @@ export class NotificationsService {
       groupKey?: string | null;
       /** A "remind me again" repeat: not limited by frequency. */
       repeat?: boolean;
+      /** Sounds during do not disturb, mutes and quiet times; a category switched off stays off. */
+      urgent?: boolean;
     },
     build: PushBuild,
     opts: { force?: boolean; onlySessionId?: string } = {},
@@ -490,7 +492,9 @@ export class NotificationsService {
     for (const userId of new Set(userIds)) {
       const a = people.get(userId);
       if (!a) continue;
-      const priorityPerson = !!subject.actorId && a.prefs.priorityUserIds.includes(subject.actorId);
+      const priorityPerson =
+        !!subject.urgent ||
+        (!!subject.actorId && a.prefs.priorityUserIds.includes(subject.actorId));
       const priority = priorityPerson || (category === 'calls' && a.prefs.callsBypassDnd);
       const cat = a.prefs.categories[category];
       if (!opts.force) {
@@ -743,6 +747,7 @@ export class NotificationsService {
       category?: NotificationCategory;
       /** Extra push data for one person (their own notification id). */
       dataFor?: (userId: string) => Record<string, unknown>;
+      urgent?: boolean;
     } = {},
   ): Promise<void> {
     await this.deliver(
@@ -753,6 +758,7 @@ export class NotificationsService {
         type: typeof data.type === 'string' ? data.type : null,
         kind: typeof data.kind === 'string' ? (data.kind as NotificationSubject['kind']) : null,
         actorId: opts.actorId ?? (typeof data.actorId === 'string' ? data.actorId : null),
+        urgent: opts.urgent,
       },
       (d, c) => ({
         title,
@@ -1680,6 +1686,8 @@ export class NotificationsService {
       hubChannelId?: string;
       actorAvatarUrl?: string | null;
       preview: string;
+      /** The company's urgent announcements: through do not disturb and quiet times. */
+      urgent?: boolean;
       /** null: only in the bell. */
       push: { title: string; body: string; data: Record<string, unknown> } | null;
     },
@@ -1726,6 +1734,7 @@ export class NotificationsService {
     if (!e.push) return;
     await this.pushToUsers(tenantId, targets, e.push.title, e.push.body, e.push.data, {
       actorId: e.actorId,
+      urgent: e.urgent,
       dataFor: (userId) => {
         const notificationId = idOf.get(userId);
         return notificationId ? { notificationId } : {};

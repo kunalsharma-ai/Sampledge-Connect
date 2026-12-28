@@ -27,6 +27,7 @@ import {
   type HubPostAction,
   type HubPostMe,
   type HubPerson,
+  type HubReaction,
   type HubReaderList,
   type HubReaders,
   type HubReportItem,
@@ -34,6 +35,7 @@ import {
   type HubSearchQuery,
   type HubSearchResult,
   type HubSettings,
+  type HubUrgent,
   type UpdateHubBrandRequest,
   type UpdateHubCampaignRequest,
   type UpdateHubChannelRequest,
@@ -53,7 +55,7 @@ import {
 } from './useRemote';
 
 /**
- * Teams & Channels on the phone (docs/community-hub.md): the same routes and the same live
+ * Community Hub on the phone (docs/community-hub.md): the same routes and the same live
  * changes as on the web. Posts, comments, reactions and follows made offline wait in the
  * phone's queue.
  */
@@ -88,6 +90,11 @@ function useSource(when: (e: HubChangedEvent) => boolean): RemoteSource {
 const frame = (e: HubChangedEvent) => !!e.list || !['post', 'comments'].includes(e.area);
 export const useHubRead = <T>(path: string | null) =>
   useRemote<T>(useSource(frame), path === null ? null : HUB + path);
+
+const urgent = (e: HubChangedEvent) => e.area === 'urgent' || !!e.list || e.area === 'post';
+/** Urgent notices for me that I haven't read yet. */
+export const useHubUrgent = (on: boolean) =>
+  useRemote<HubUrgent>(useSource(urgent), on ? `${HUB}/urgent` : null);
 
 export function useHubPost(postId: string) {
   const when = useCallback((e: HubChangedEvent) => e.postId === postId, [postId]);
@@ -303,8 +310,8 @@ export function useHubActions() {
       updateComment: (id: string, text: string, mentionIds: string[]) =>
         now<HubComment>('PATCH', `/comments/${id}`, { text, mentionIds }),
       deleteComment: (id: string) => now<void>('DELETE', `/comments/${id}`),
-      likeComment: (id: string, liked: boolean) =>
-        send<HubComment>('PUT', `/comments/${id}/me`, 'Like', { liked }),
+      reactComment: (id: string, reaction: HubReaction | null) =>
+        send<HubComment>('PUT', `/comments/${id}/me`, 'Reaction', { reaction }),
       createChannel: (b: CreateHubChannelRequest) => now<HubChannelPage>('POST', '/channels', b),
       updateChannel: (id: string, b: UpdateHubChannelRequest) =>
         now<HubChannelPage>('PATCH', `/channels/${id}`, b),

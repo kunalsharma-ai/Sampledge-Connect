@@ -3,19 +3,23 @@ import {
   SOCIAL_FORMATS,
   SOCIAL_FORMAT_INFO,
   SOCIAL_PLATFORM_BY_ID,
+  adaptSocialPost,
   checkSocialTarget,
   mergeSocialVariant,
   socialFullText,
   socialLength,
+  socialRatioLabel,
   type ConnectedSocialAccount,
   type SocialAccountOptions,
   type SocialFormat,
+  type SocialLibraryItem,
+  type SocialLibraryKind,
   type SocialMediaMeta,
+  type SocialReviewer,
   type SocialVariant,
 } from '@sampledge/contracts';
-import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -31,13 +35,26 @@ import { Chips } from '../Chips';
 import { Screen } from '../Screen';
 import { PlatformMark } from '../SocialMark';
 import { Text } from '../Text';
+import { PillButton } from '../community/HubBits';
+import { CategoryField, Page } from './SocialBits';
+import { ReviewerPicker, SocialFitCard } from './SocialFit';
+import { SocialLibraryList } from './SocialLibrary';
 import { MomentPick } from '../community/Moment';
 import { Choice } from '../voice/VoiceBits';
-import { useSocialApi, useSocialOverview, useSocialSpace } from '../../lib/socialPublishing';
+import {
+  cropSocialPhoto,
+  pickSocialMedia,
+  useSocialApi,
+  useSocialOverview,
+  useSocialSpace,
+} from '../../lib/socialPublishing';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
 type Media = SocialMediaMeta & { localUri?: string; url?: string | null };
+/** One account's own version; its files keep where they are on the phone. */
+type Variant = Omit<SocialVariant, 'media'> & { media?: Media[] };
+const plain = ({ localUri: _l, url: _u, ...m }: Media): SocialMediaMeta => m;
 type When = 'now' | 'hour' | 'tomorrow' | 'monday' | 'pick';
 
 function at(w: When): string | null {
@@ -58,10 +75,16 @@ export function SocialCompose() {
     id: from,
     copy,
     at: day,
+    item,
+    words,
   } = useLocalSearchParams<{
     id?: string;
     copy?: string;
     at?: string;
+    /** Something from the library to start with. */
+    item?: string;
+    /** Suggested words that replace the caption. */
+    words?: string;
   }>();
   // A copy starts from a post without changing it.
   const id = copy ? undefined : from;
@@ -74,7 +97,7 @@ export function SocialCompose() {
   const [title, setTitle] = useState('');
   const [link, setLink] = useState('');
   const [media, setMedia] = useState<Media[]>([]);
-  const [picked, setPicked] = useState<Record<string, SocialVariant>>({});
+  const [picked, setPicked] = useState<Record<string, Variant>>({});
   const [open, setOpen] = useState<string | null>(null);
   const [opts, setOpts] = useState<Record<string, SocialAccountOptions>>({});
   const [when, setWhen] = useState<When>(day ? 'pick' : 'now');
@@ -85,6 +108,14 @@ export function SocialCompose() {
   const channelId = channel === undefined ? (company?.channelId ?? null) : channel;
   const [uploading, setUploading] = useState(0);
   const [busy, setBusy] = useState<'draft' | 'publish' | null>(null);
+  const [category, setCategory] = useState('');
+  const [reviewers, setReviewers] = useState<SocialReviewer[]>([]);
+  const [library, setLibrary] = useState<SocialLibraryKind | null>(null);
+  const [adapting, setAdapting] = useState(false);
+  const [adapted, setAdapted] = useState<{
+    before: Record<string, Variant>;
+    notes: { account: ConnectedSocialAccount; changes: string[] }[];
+  } | null>(null);
 
   // Editing a draft or a scheduled post.
   useEffect(() => {
@@ -92,7 +123,9 @@ export function SocialCompose() {
     api.get(from).then(
       (p) => {
         setFormat(p.format);
-        setCaption(p.caption);
+        setCaption(words ?? p.caption);
+        setCategory(p.category ?? '');
+        if (!copy) setReviewers(p.approval?.reviewers ?? []);
         setTags(p.hashtags.map((t) => `#${t}`).join(' '));
         setTitle(p.title);
         setLink(p.link ?? '');
@@ -106,7 +139,41 @@ export function SocialCompose() {
       },
       (e: Error) => Alert.alert('Couldn’t open the post', e.message),
     );
-  }, [api, from, copy]);
+  }, [api, from, copy, words]);
+
+  const use = (i: SocialLibraryItem) => {
+    if (i.media) {
+      setMedia((l) => [...l, i.media!]);
+      setFormat((f) =>
+        f === 'text' || f === 'link'
+          ? i.media!.mimeType.startsWith('video/')
+            ? 'short_video'
+            : 'image'
+          : f,
+      );
+    }
+    if (i.text) setCaption((t) => (t.trim() ? `${t.trimEnd()}\n\n${i.text}` : i.text));
+    setTags((t) =>
+      [...new Set([...t.split(/[\s,]+/), ...i.hashtags.map((x) => `#${x}`)])]
+        .filter(Boolean)
+        .join(' '),
+    );
+    setLibrary(null);
+    void api.changeKept(i.id, { used: true }).catch(() => undefined);
+  };
+  const started = useRef(false);
+  useEffect(() => {
+    if (!item || started.current) return;
+    started.current = true;
+    api.library().then(
+      (l) => {
+        const i = l.items.find((x) => x.id === item);
+        if (i) use(i);
+      },
+      (e: Error) => Alert.alert('Couldn’t open the library', e.message),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, item]);
 
   const hashtags = useMemo(
     () =>
@@ -123,35 +190,67 @@ export function SocialCompose() {
   const base = { format, caption, hashtags, title, link: link.trim() || null, media };
 
   const pick = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images', 'videos'],
-      allowsMultipleSelection: true,
-      quality: 1,
-      selectionLimit: 10,
-    });
-    if (r.canceled) return;
-    for (const a of r.assets) {
+    for (const f of await pickSocialMedia()) {
       setUploading((n) => n + 1);
       try {
-        const mimeType = a.mimeType ?? (a.type === 'video' ? 'video/mp4' : 'image/jpeg');
-        const m = await api.upload(
-          {
-            fileName: a.fileName ?? `media.${mimeType.split('/')[1]}`,
-            mimeType,
-            sizeBytes: a.fileSize ?? 0,
-            width: a.width || null,
-            height: a.height || null,
-            durationMs: a.duration ? Math.round(a.duration) : null,
-          },
-          a.uri,
-        );
-        setMedia((cur) => [...cur, { ...m, localUri: a.uri }]);
+        const m = await api.upload(f.meta, f.uri);
+        setMedia((cur) => [...cur, { ...m, localUri: f.uri }]);
       } catch (e) {
         Alert.alert('Upload failed', (e as Error).message);
       } finally {
         setUploading((n) => n - 1);
       }
     }
+  };
+
+  /** Makes the post fit every chosen account by its platform's limits, and says what changed. */
+  const adaptAll = async () => {
+    setAdapting(true);
+    const before = picked;
+    const next = { ...picked };
+    const notes: { account: ConnectedSocialAccount; changes: string[] }[] = [];
+    try {
+      for (const a of chosen) {
+        const v = picked[a.id] ?? {};
+        const input = mergeSocialVariant(base, v);
+        const r = adaptSocialPost(a.platform, { ...input, options: v.options });
+        const changes = [...r.changes];
+        let files: Media[] | null = r.variant.media ?? null;
+        if (r.crop) {
+          const cut: Media[] = [];
+          for (const m of files ?? (input.media as Media[])) {
+            const uri = m.localUri ?? m.url;
+            if (!uri || !m.mimeType.startsWith('image/')) {
+              cut.push(m);
+              continue;
+            }
+            const f = await cropSocialPhoto(uri, r.crop);
+            const meta = await api.upload(
+              {
+                fileName: `photo-${a.platform}.jpg`,
+                mimeType: 'image/jpeg',
+                sizeBytes: 0,
+                width: f.width,
+                height: f.height,
+                durationMs: null,
+              },
+              f.uri,
+            );
+            cut.push({ ...meta, localUri: f.uri });
+          }
+          files = cut;
+          changes.push(`Cropped the photos to ${socialRatioLabel(r.crop)}`);
+        }
+        if (!changes.length) continue;
+        next[a.id] = { ...v, ...r.variant, ...(files ? { media: files } : {}) };
+        notes.push({ account: a, changes });
+      }
+      setPicked(next);
+      setAdapted({ before, notes });
+    } catch (e) {
+      Alert.alert('Couldn’t adapt it', (e as Error).message);
+    }
+    setAdapting(false);
   };
 
   const toggle = (a: ConnectedSocialAccount) =>
@@ -161,7 +260,7 @@ export function SocialCompose() {
       else next[a.id] = {};
       return next;
     });
-  const setVariant = (accountId: string, v: Partial<SocialVariant>) =>
+  const setVariant = (accountId: string, v: Partial<Variant>) =>
     setPicked((cur) => ({ ...cur, [accountId]: { ...cur[accountId], ...v } }));
   const setOption = (accountId: string, key: string, value: unknown) =>
     setPicked((cur) => ({
@@ -197,10 +296,18 @@ export function SocialCompose() {
       hashtags,
       title,
       link: link.trim() || null,
-      media: media.map(({ localUri: _l, url: _u, ...m }) => m),
-      targets: chosen.map((a) => ({ accountId: a.id, variant: picked[a.id] })),
+      media: media.map(plain),
+      targets: chosen.map((a) => {
+        const v = picked[a.id]!;
+        return {
+          accountId: a.id,
+          variant: v.media ? { ...v, media: v.media.map(plain) } : v,
+        };
+      }),
       scheduledAt: when === 'now' ? null : (scheduledAt ?? at(when)),
       draft,
+      category: category.trim() || null,
+      reviewerIds: company ? [] : reviewers.map((r) => r.userId),
       hubChannelId: company ? channelId : null,
     };
     try {
@@ -208,7 +315,10 @@ export function SocialCompose() {
       else await api.compose(body);
       router.replace({
         pathname: home,
-        params: { tab: 'posts', ...(company?.approval && !draft ? { list: 'review' } : {}) },
+        params: {
+          tab: 'posts',
+          ...((company?.approval || reviewers.length) && !draft ? { list: 'review' } : {}),
+        },
       });
     } catch (e) {
       Alert.alert('Not sent', (e as Error).message);
@@ -330,6 +440,17 @@ export function SocialCompose() {
               />
             </ScrollView>
           ) : null}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+            {(
+              [
+                ['caption', 'Templates', 'chatbox-ellipses-outline'],
+                ['hashtags', 'Hashtags', 'pricetags-outline'],
+                ['media', 'Library', 'images-outline'],
+              ] as const
+            ).map(([kind, label, icon]) => (
+              <PillButton key={kind} icon={icon} title={label} onPress={() => setLibrary(kind)} />
+            ))}
+          </View>
           <TextInput
             placeholder="Link (optional)"
             placeholderTextColor={c.textSubtle}
@@ -353,6 +474,44 @@ export function SocialCompose() {
               title="Connect your accounts first"
               onPress={() => router.replace({ pathname: home, params: { tab: 'accounts' } })}
             />
+          ) : null}
+          {chosen.length ? (
+            <Button
+              kind="quiet"
+              icon="color-wand-outline"
+              title="Adapt for every platform"
+              busy={adapting}
+              disabled={!!uploading || (!caption.trim() && !media.length)}
+              onPress={() => void adaptAll()}
+            />
+          ) : null}
+          {adapted ? (
+            <View
+              style={[styles.target, { borderColor: alpha(c.accent, 0.5) }]}
+              accessibilityLiveRegion="polite"
+              testID="social-adapted"
+            >
+              {adapted.notes.map((n) => (
+                <Text key={n.account.id} variant="meta">
+                  {SOCIAL_PLATFORM_BY_ID[n.account.platform].name}: {n.changes.join('. ')}.
+                </Text>
+              ))}
+              {adapted.notes.length ? (
+                <Text
+                  variant="label"
+                  tone="accent"
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setPicked(adapted.before);
+                    setAdapted(null);
+                  }}
+                >
+                  Undo
+                </Text>
+              ) : (
+                <Text variant="meta">It already fits everywhere. Nothing was changed.</Text>
+              )}
+            </View>
           ) : null}
           {brands.map((b) => (
             <View key={b} style={{ gap: 8 }}>
@@ -538,6 +697,8 @@ export function SocialCompose() {
           ))}
         </Block>
 
+        <SocialFitCard input={base} />
+
         <Block title="5. When">
           <Chips
             options={[
@@ -565,8 +726,18 @@ export function SocialCompose() {
           ) : null}
         </Block>
 
+        <Block title="Organise">
+          <CategoryField value={category} onChange={setCategory} />
+          {ov && !company ? <ReviewerPicker picked={reviewers} onChange={setReviewers} /> : null}
+          {reviewers.length ? (
+            <Text variant="meta" tone="muted">
+              It goes out once one of them approves it.
+            </Text>
+          ) : null}
+        </Block>
+
         {company?.channels.length ? (
-          <Block title="6. In SampConnect">
+          <Block title="In SampConnect">
             <Choice
               label="Also show it in a channel"
               value={channelId ?? ''}
@@ -599,7 +770,7 @@ export function SocialCompose() {
           <Button
             icon="paper-plane-outline"
             title={
-              company?.approval
+              company?.approval || reviewers.length
                 ? 'Send for approval'
                 : when === 'now'
                   ? `Publish${chosen.length ? ` to ${chosen.length}` : ''}`
@@ -612,6 +783,13 @@ export function SocialCompose() {
           />
         </View>
       </ScrollView>
+      {library ? (
+        <Page title="From your library" onClose={() => setLibrary(null)}>
+          <ScrollView contentContainerStyle={{ padding: space.lg }}>
+            <SocialLibraryList start={library} text={caption} hashtags={hashtags} onUse={use} />
+          </ScrollView>
+        </Page>
+      ) : null}
     </Screen>
   );
 }

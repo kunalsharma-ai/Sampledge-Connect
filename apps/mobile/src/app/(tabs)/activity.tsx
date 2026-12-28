@@ -152,6 +152,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   social_published: 'megaphone',
   social_failed: 'alert-circle',
   social_action: 'hand-left',
+  social_review: 'checkmark-done-circle',
   streak_friend: 'flame',
   streak_digest: 'flame',
   streak_near: 'flame',

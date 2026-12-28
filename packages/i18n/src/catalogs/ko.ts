@@ -375,7 +375,7 @@ const catalog: Catalog = {
   'Teal & Aqua': '틸 & 아쿠아',
   'Teammates use this to sign in': '팀원들이 이 주소로 로그인해요',
   'Teams & channels': '팀 및 채널',
-  'Teams & Channels': '팀 및 채널',
+  'Community Hub': '커뮤니티 허브',
   'Terms of Service': '서비스 약관',
   'That code didn’t work.': '코드가 올바르지 않아요.',
   'That doesn’t look like an email address.': '이메일 주소가 아닌 것 같아요.',

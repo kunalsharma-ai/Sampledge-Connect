@@ -379,7 +379,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'سبزآبی و آبی آسمانی',
   'Teammates use this to sign in': 'هم‌تیمی‌ها با این وارد می‌شوند',
   'Teams & channels': 'تیم‌ها و کانال‌ها',
-  'Teams & Channels': 'تیم‌ها و کانال‌ها',
+  'Community Hub': 'مرکز انجمن',
   'Terms of Service': 'شرایط خدمات',
   'That code didn’t work.': 'آن کد کار نکرد.',
   'That doesn’t look like an email address.': 'این شبیه نشانی ایمیل نیست.',

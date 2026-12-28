@@ -36,7 +36,9 @@ const EMPTY: Record<State, [string, string]> = {
 export function HubAnnouncements({ home }: { home: HubHome }) {
   const [state, setState] = useState<State>('current');
   const [category, setCategory] = useState<HubAnnouncementCategory | ''>('');
-  const canWrite = home.channels.some((x) => x.can.manage && x.can.post && !x.archived);
+  const canWrite = home.channels.some(
+    (x) => (x.can.announce || x.can.urgent) && x.can.post && !x.archived,
+  );
   return (
     <HubFeed
       key={`${state}|${category}`}

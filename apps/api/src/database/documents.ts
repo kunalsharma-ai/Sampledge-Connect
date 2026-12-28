@@ -1171,7 +1171,7 @@ export interface NotificationDoc extends TenantOwned {
   /** Your Voice: the submission or public idea to open. */
   voiceId?: string | null;
   liveId?: string | null;
-  /** Teams & Channels: the post and comment, or the channel, to open. */
+  /** Community Hub: the post and comment, or the channel, to open. */
   hubPostId?: string | null;
   hubCommentId?: string | null;
   hubChannelId?: string | null;
@@ -2973,18 +2973,35 @@ export interface SocialAccountDoc extends TenantOwned {
   lastPublishedAt: Date | null;
   /** Belongs to the workspace, not to `userId` (who connected it). */
   company?: boolean;
-  /** Company accounts: followers as the platform last reported them (null = it doesn't say). */
+  /** Followers as the platform last reported them (null = it doesn't say). */
   followers?: number | null;
   syncedAt?: Date | null;
 }
 
-/** A company account's followers on one day, for growth. Only what the platform reported. */
+/** An account's followers on one day, for growth. Only what the platform reported. */
 export interface SocialStatDoc extends TenantOwned {
   accountId: string;
   platform: import('@sampledge/contracts').SocialPlatformId;
   /** YYYY-MM-DD (UTC). */
   day: string;
   followers: number;
+}
+
+/** Something kept for later posts (docs/social-publishing.md → Library). */
+export interface SocialLibraryDoc extends TenantOwned {
+  userId: string;
+  /** Shared by everyone who publishes for the company. */
+  company?: boolean;
+  clientId: string;
+  kind: import('@sampledge/contracts').SocialLibraryKind;
+  name: string;
+  text: string;
+  hashtags: string[];
+  media: import('@sampledge/contracts').SocialMediaMeta | null;
+  category: string | null;
+  uses: number;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface SocialPostDoc extends TenantOwned {
@@ -2994,9 +3011,15 @@ export interface SocialPostDoc extends TenantOwned {
   review?: {
     state: 'waiting' | 'approved' | 'changes';
     note: string;
+    suggestion?: string;
     byId: string | null;
     at: Date;
   } | null;
+  /** Personal posts: the people its author asked to look at it first. */
+  reviewerIds?: string[];
+  category?: string | null;
+  /** A draft's planned day came and its author was told. */
+  remindedAt?: Date | null;
   /** The hub channel it also shows in, and the post there once it is out. */
   hubChannelId?: string | null;
   hubPostId?: string | null;
@@ -4235,6 +4258,7 @@ export interface TenantCollections {
   social_posts: SocialPostDoc;
   social_deliveries: SocialDeliveryDoc;
   social_stats: SocialStatDoc;
+  social_library: SocialLibraryDoc;
   streaks: StreakDoc;
   streak_marks: StreakMarkDoc;
   reward_profiles: RewardProfileDoc;
@@ -5620,7 +5644,7 @@ export interface JourneyShareDoc extends TenantOwned {
   createdAt: Date;
 }
 
-// ---- Teams & Channels, the community hub (docs/community-hub.md) ----
+// ---- Community Hub, the community hub (docs/community-hub.md) ----
 // Followers, votes, views and reactions are one row per person, so nothing counts twice.
 
 /** The page around a channel; `_id` is the conversation's id. A channel without one has defaults. */
@@ -5730,17 +5754,25 @@ export interface HubCommentDoc extends TenantOwned {
   authorId: string;
   text: string;
   mentionIds: string[];
+  media?: HubPostDoc['media'];
+  /** Every reaction, and how many of each; rows from before the other reactions only have likes. */
   likes: number;
+  byReaction?: Partial<Record<import('@sampledge/contracts').HubReaction, number>>;
   replies: number;
   createdAt: Date;
   editedAt: Date | null;
   goneAt: Date | null;
   /** Gone for now: its words, until a moderator decides. */
-  hidden?: { text: string; mentionIds: string[]; at: Date } | null;
+  hidden?: {
+    text: string;
+    mentionIds: string[];
+    media?: HubPostDoc['media'];
+    at: Date;
+  } | null;
 }
 
 export interface HubReactionDoc extends TenantOwned {
-  /** A post, or a comment (then always `like`). */
+  /** A post or a comment. */
   targetId: string;
   postId: string;
   channelId: string;

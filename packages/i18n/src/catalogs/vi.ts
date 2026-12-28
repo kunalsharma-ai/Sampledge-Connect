@@ -383,7 +383,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'Xanh mòng két & xanh nước',
   'Teammates use this to sign in': 'Đồng đội dùng địa chỉ này để đăng nhập',
   'Teams & channels': 'Nhóm & kênh',
-  'Teams & Channels': 'Nhóm & Kênh',
+  'Community Hub': 'Trung tâm cộng đồng',
   'Terms of Service': 'Điều khoản dịch vụ',
   'That code didn’t work.': 'Mã đó không đúng.',
   'That doesn’t look like an email address.': 'Đó không giống địa chỉ email.',

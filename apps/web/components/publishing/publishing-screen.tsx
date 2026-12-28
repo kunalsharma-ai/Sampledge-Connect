@@ -2,31 +2,36 @@
 import * as React from 'react';
 import {
   BarChart3,
+  CalendarClock,
+  CalendarDays,
   CheckCircle2,
   Clipboard,
   CopyPlus,
   Download,
   ExternalLink,
   KeyRound,
+  LayoutDashboard,
   LayoutGrid,
+  Library,
   Lock,
   Pencil,
   PenSquare,
   RefreshCw,
-  Send,
   ShieldCheck,
   FileText,
   Trash2,
   Unplug,
   XCircle,
+  type LucideIcon,
 } from 'lucide-react';
 import {
+  SOCIAL_CATEGORIES,
   SOCIAL_FORMAT_INFO,
   SOCIAL_LIST_TABS,
   SOCIAL_PLATFORMS,
   SOCIAL_PLATFORM_BY_ID,
+  canMoveSocialPost,
   type ConnectedSocialAccount,
-  type SocialAnalytics,
   type SocialListTab,
   type SocialMetrics,
   type SocialOverview,
@@ -45,13 +50,22 @@ import {
   useToast,
 } from '@sampledge/ui';
 import { dropQueryKeys } from '@/lib/section-url';
-import { compact, useSocialApi, useSocialOverview, useSocialPosts } from '@/lib/social-publishing';
+import {
+  useSocialApi,
+  useSocialChange,
+  useSocialOverview,
+  useSocialPosts,
+} from '@/lib/social-publishing';
 import { shortAgo } from '@/lib/posts';
 import { ConfirmDialog } from '../games/confirm-dialog';
-import { Composer, type ComposerStart } from './composer';
+import { selectClass } from '../workspace/work-ui';
+import { Composer, toLocalInput, type ComposerStart } from './composer';
 import { DeliveryBadge, POST_STATUS, PlatformMark, SupportBadge } from './platform-ui';
-
-type Tab = 'create' | 'posts' | 'accounts' | 'analytics';
+import { AnalyticsTab, metricLine } from './studio-analytics';
+import { SocialCalendarTab } from './studio-calendar';
+import { LibraryTab } from './studio-library';
+import { OverviewTab, type StudioTab } from './studio-overview';
+import './studio.css';
 
 const LIST_LABEL: Record<SocialListTab, string> = {
   all: 'All',
@@ -87,8 +101,9 @@ export function useConnected(then: () => void) {
 }
 
 /**
- * Social → Publishing (docs/social-publishing.md): connect your own social accounts, create
- * once and publish everywhere, follow every post's status per platform, and see the numbers.
+ * Social Studio (docs/social-publishing.md): your own social accounts in one place. Write once,
+ * see how it fits everywhere, plan it on a calendar and follow how it did. The company's accounts
+ * are in Community Hub → Social media, with the same parts.
  */
 export function PublishingScreen({
   onOpenIntegrations,
@@ -100,10 +115,13 @@ export function PublishingScreen({
   onPostOpened?: () => void;
 }) {
   const { data, error, reload } = useSocialOverview();
-  const [tab, setTab] = React.useState<Tab>('create');
+  const [tab, setTab] = React.useState<StudioTab>('overview');
   const [listTab, setListTab] = React.useState<SocialListTab>('all');
   const [start, setStart] = React.useState<ComposerStart | null>(null);
-  const [composerKey, setComposerKey] = React.useState(0);
+  const [round, setRound] = React.useState(0);
+  const [open, setOpen] = React.useState<string | null>(null);
+  const scroll = React.useRef<HTMLElement>(null);
+  const tabs = React.useRef<HTMLElement>(null);
 
   useConnected(() => {
     setTab('accounts');
@@ -112,129 +130,167 @@ export function PublishingScreen({
 
   React.useEffect(() => {
     if (!openPostId) return;
-    setTab('posts');
-    setListTab('all');
+    setOpen(openPostId);
     onPostOpened?.();
   }, [openPostId, onPostOpened]);
+  React.useEffect(() => {
+    scroll.current?.scrollTo({ top: 0 });
+    const on = tabs.current?.querySelector<HTMLElement>('[aria-current]');
+    if (on) tabs.current!.scrollTo({ left: on.offsetLeft - 48, behavior: 'smooth' });
+  }, [tab]);
 
-  const counts = data?.counts;
-  const tabs: { id: Tab; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: 'create', label: start && !start.copy ? 'Edit post' : 'Create', icon: <PenSquare /> },
-    {
-      id: 'posts',
-      label: 'Posts',
-      icon: <LayoutGrid />,
-      badge: (counts?.failed ?? 0) + (counts?.needsAction ?? 0),
-    },
-    {
-      id: 'accounts',
-      label: `Accounts${data ? ` (${data.accounts.length})` : ''}`,
-      icon: <KeyRound />,
-    },
-    { id: 'analytics', label: 'Analytics', icon: <BarChart3 /> },
+  const write = (s: ComposerStart | null) => {
+    setStart(s);
+    setRound((n) => n + 1);
+    setTab('create');
+    setOpen(null);
+  };
+  const go = (t: StudioTab, list?: SocialListTab) => {
+    if (t === 'create') return write(null);
+    if (list) setListTab(list);
+    setTab(t);
+  };
+  const acts = {
+    onEdit: (post: SocialPostView) => write({ post }),
+    onCopy: (post: SocialPostView) => write({ post, copy: true }),
+  };
+  const c = data?.counts;
+  const menu: [StudioTab, string, LucideIcon, number?][] = [
+    ['overview', 'Overview', LayoutDashboard],
+    ['create', tab === 'create' && start?.post && !start.copy ? 'Edit post' : 'Create', PenSquare],
+    ['calendar', 'Calendar', CalendarDays],
+    ['posts', 'Posts', LayoutGrid, c ? c.failed + c.needsAction + c.toReview : 0],
+    ['library', 'Library', Library],
+    ['accounts', 'Accounts', KeyRound],
+    ['analytics', 'Analytics', BarChart3],
   ];
 
   return (
-    <main className="min-w-0 flex-1 overflow-y-auto bg-bg" data-testid="publishing">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#F43F5E] via-[#D946EF] to-[#6366F1] p-5 text-white shadow-lg sm:p-7">
-          <div className="pointer-events-none absolute -right-4 -top-8 select-none text-[130px] leading-none opacity-20">
-            📣
-          </div>
-          <div className="relative flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 text-meta font-semibold uppercase tracking-widest opacity-90">
-                <Send className="size-4" /> Publishing
-              </div>
-              <h1 className="mt-1 text-display font-black leading-tight">
-                Create once, publish everywhere
-              </h1>
-              <p className="mt-1 max-w-xl text-body opacity-90">
-                Connect Instagram, Facebook, X, LinkedIn, YouTube, TikTok and more, then send one
-                post to all of them with a click.
-              </p>
-            </div>
-            {counts ? (
-              <div className="flex flex-wrap gap-2">
-                <Stat label="Accounts" value={String(data!.accounts.length)} />
-                <Stat label="Scheduled" value={String(counts.scheduled)} />
-                <Stat label="Need you" value={String(counts.failed + counts.needsAction)} />
-              </div>
-            ) : null}
-          </div>
-          <div className="relative mt-5 flex flex-wrap gap-2">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                className={cn(
-                  'flex items-center gap-2 rounded-full px-4 py-2 text-label font-semibold transition [&_svg]:size-4',
-                  tab === t.id
-                    ? 'bg-white text-[#9D174D] shadow'
-                    : 'bg-white/15 text-white hover:bg-white/25',
-                )}
-              >
-                {t.icon}
-                {t.label}
-                {t.badge ? (
-                  <span className="rounded-full bg-[#F43F5E] px-1.5 text-[11px] text-white">
-                    {t.badge}
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </div>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="publishing">
+      <header className="shrink-0 border-b border-border bg-surface">
+        <nav
+          ref={tabs}
+          aria-label="Social Studio"
+          className="scroll-fade-x mx-auto flex w-full max-w-[1180px] overflow-x-auto px-2 sm:px-4"
+        >
+          {menu.map(([id, label, Icon, n]) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={tab === id ? 'page' : undefined}
+              onClick={() => tab !== id && go(id)}
+              className={cn(
+                'relative inline-flex h-12 shrink-0 items-center gap-2 px-3 text-label transition-colors',
+                tab === id ? 'text-text' : 'text-text-muted hover:text-text',
+              )}
+            >
+              <Icon
+                className={cn('size-[18px] shrink-0', tab === id && 'text-accent')}
+                aria-hidden
+              />
+              {label}
+              {n ? (
+                <span className="min-w-5 rounded-full bg-danger px-1.5 text-center text-[11px] font-semibold leading-5 text-white">
+                  {n}
+                </span>
+              ) : null}
+              {tab === id ? (
+                <span
+                  aria-hidden
+                  className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-accent"
+                />
+              ) : null}
+            </button>
+          ))}
+        </nav>
+      </header>
+      <main ref={scroll} className="min-h-0 flex-1 overflow-y-auto bg-surface-sunken pb-24 md:pb-8">
+        <div className="mx-auto w-full max-w-[1180px] px-3 py-4 sm:px-5 sm:py-5">
+          {!data ? (
+            <StateView
+              state={error ? 'error' : 'loading'}
+              title={error ? 'Couldn’t open Social Studio' : 'Loading'}
+              description={error ?? undefined}
+              action={error ? <Button onClick={() => void reload()}>Try again</Button> : undefined}
+            />
+          ) : tab === 'overview' ? (
+            <OverviewTab data={data} go={go} onOpen={setOpen} />
+          ) : tab === 'create' ? (
+            <Composer
+              key={round}
+              accounts={data.accounts}
+              start={start}
+              onConnectMore={() => setTab('accounts')}
+              onDone={(p) => {
+                setStart(null);
+                setListTab(p.status === 'draft' ? 'drafts' : 'all');
+                setTab('posts');
+                void reload();
+              }}
+            />
+          ) : tab === 'calendar' ? (
+            <SocialCalendarTab onNew={(at) => write({ at })} onOpen={setOpen} />
+          ) : tab === 'posts' ? (
+            <PostsTab
+              listTab={listTab}
+              setListTab={setListTab}
+              waiting={data.counts.review + data.counts.toReview}
+              {...acts}
+            />
+          ) : tab === 'library' ? (
+            <LibraryTab onUse={(item) => write({ item })} />
+          ) : tab === 'accounts' ? (
+            <AccountsTab data={data} reload={reload} onOpenIntegrations={onOpenIntegrations} />
+          ) : (
+            <AnalyticsTab />
+          )}
         </div>
-
-        {error && !data ? (
-          <StateView state="error" title="Publishing didn’t load" description={error} />
-        ) : null}
-        {!data && !error ? <div className="p-10 text-center text-text-muted">Loading…</div> : null}
-
-        {data && tab === 'create' ? (
-          <Composer
-            key={`${start?.post.id ?? 'new'}-${composerKey}`}
-            accounts={data.accounts}
-            start={start}
-            onConnectMore={() => setTab('accounts')}
-            onDone={() => {
-              setStart(null);
-              setComposerKey((k) => k + 1);
-              setTab('posts');
-              void reload();
-            }}
-          />
-        ) : null}
-        {data && tab === 'posts' ? (
-          <PostsTab
-            listTab={listTab}
-            setListTab={setListTab}
-            onEdit={(post) => {
-              setStart({ post });
-              setTab('create');
-            }}
-            onCopy={(post) => {
-              setStart({ post, copy: true });
-              setTab('create');
-            }}
-          />
-        ) : null}
-        {data && tab === 'accounts' ? (
-          <AccountsTab data={data} reload={reload} onOpenIntegrations={onOpenIntegrations} />
-        ) : null}
-        {data && tab === 'analytics' ? <AnalyticsTab /> : null}
-      </div>
-    </main>
+      </main>
+      {open ? <PostDialog key={open} id={open} acts={acts} onClose={() => setOpen(null)} /> : null}
+    </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+type Acts = Pick<React.ComponentProps<typeof PostCard>, 'onEdit' | 'onCopy' | 'onOpenHubPost'>;
+
+/** One post, opened from the calendar, the overview or a notification. */
+export function PostDialog({ id, acts, onClose }: { id: string; acts: Acts; onClose: () => void }) {
+  const api = useSocialApi();
+  const [post, setPost] = React.useState<SocialPostView | null>(null);
+  const [gone, setGone] = React.useState(false);
+  const read = React.useCallback(
+    () =>
+      api.get(id).then(
+        (p) => {
+          setPost(p);
+          setGone(false);
+        },
+        () => setGone(true),
+      ),
+    [api, id],
+  );
+  React.useEffect(() => void read(), [read]);
+  useSocialChange((e) => {
+    if (!e.accounts && !e.library && (!e.postId || e.postId === id)) void read();
+  });
   return (
-    <div className="rounded-2xl bg-white/15 px-4 py-2 backdrop-blur">
-      <div className="text-meta opacity-80">{label}</div>
-      <div className="text-h2 font-black">{value}</div>
-    </div>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title="Post" className="max-w-2xl">
+        <div className="mt-4">
+          {gone ? (
+            <StateView
+              state="empty"
+              title="This post isn’t here"
+              description="It was removed, or it went back to its author as a draft."
+            />
+          ) : post ? (
+            <PostCard post={post} {...acts} />
+          ) : (
+            <StateView state="loading" title="Loading" />
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -256,11 +312,9 @@ export function AccountsTab({
   const [leaving, setLeaving] = React.useState<ConnectedSocialAccount | null>(null);
   // Only the people who run the hub connect the company's accounts.
   const manage = data.company?.manager ?? true;
-  // The company's list starts with what is connected.
+  // What is connected comes first.
   const on = (p: SocialPlatformDef) => data.accounts.some((a) => a.platform === p.id);
-  const platforms = data.company
-    ? [...SOCIAL_PLATFORMS].sort((a, b) => Number(on(b)) - Number(on(a)))
-    : SOCIAL_PLATFORMS;
+  const platforms = [...SOCIAL_PLATFORMS].sort((a, b) => Number(on(b)) - Number(on(a)));
 
   const connect = async (p: SocialPlatformDef) => {
     if (p.auth !== 'oauth') return setDialog(p);
@@ -728,9 +782,62 @@ export function PostsTab({
   waiting?: number;
   onOpenHubPost?: (postId: string) => void;
 }) {
-  const { page, more } = useSocialPosts(listTab);
+  const api = useSocialApi();
+  const [q, setQ] = React.useState('');
+  const [words, setWords] = React.useState('');
+  const [category, setCategory] = React.useState('');
+  React.useEffect(() => {
+    const t = setTimeout(() => setWords(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  const { page, more } = useSocialPosts(listTab, { q: words, category });
+  // Posts other people asked me to look at (personal posts only).
+  const [asked, setAsked] = React.useState<SocialPostView[]>([]);
+  const personal = !onOpenHubPost;
+  const readAsked = React.useCallback(() => {
+    if (personal)
+      void api.reviews().then(
+        (r) => setAsked(r.items),
+        () => undefined,
+      );
+  }, [api, personal]);
+  React.useEffect(readAsked, [readAsked]);
+  useSocialChange((e) => {
+    if (!e.accounts && !e.library) readAsked();
+  });
+  const show = listTab === 'all' || listTab === 'review' ? asked : [];
+  const finding = !!words || !!category;
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap gap-2">
+        <Input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          aria-label="Search your posts"
+          placeholder="Search posts"
+          className="min-w-44 max-w-xs flex-1"
+        />
+        <select
+          aria-label="Category"
+          className={cn(selectClass, 'w-auto')}
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+        >
+          <option value="">Every category</option>
+          {[
+            ...new Set([
+              ...SOCIAL_CATEGORIES,
+              ...(page?.items.flatMap((p) => (p.category ? [p.category] : [])) ?? []),
+              ...(category ? [category] : []),
+            ]),
+          ].map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="flex flex-wrap gap-2">
         {SOCIAL_LIST_TABS.filter((t) => t !== 'review' || waiting !== undefined).map((t) => (
           <button
@@ -750,17 +857,31 @@ export function PostsTab({
         ))}
       </div>
       {!page ? <div className="p-8 text-center text-text-muted">Loading…</div> : null}
-      {page && !page.items.length ? (
+      {show.length ? (
+        <section className="space-y-3" data-testid="social-asked">
+          <h3 className="text-label font-semibold text-text">People ask you to read</h3>
+          {show.map((p) => (
+            <PostCard key={p.id} post={p} onEdit={onEdit} onCopy={onCopy} />
+          ))}
+        </section>
+      ) : null}
+      {page && !page.items.length && !show.length ? (
         <StateView
           state="empty"
           title={
-            listTab === 'review'
-              ? 'Nothing waits for approval'
-              : listTab === 'all'
-                ? 'No posts yet'
-                : `Nothing in ${LIST_LABEL[listTab]}`
+            finding
+              ? 'Nothing found'
+              : listTab === 'review'
+                ? 'Nothing waits for approval'
+                : listTab === 'all'
+                  ? 'No posts yet'
+                  : `Nothing in ${LIST_LABEL[listTab]}`
           }
-          description="Posts you publish, schedule or save appear here with their status on every platform."
+          description={
+            finding
+              ? 'Try other words or another category.'
+              : 'Posts you publish, schedule or save appear here with their status on every platform.'
+          }
         />
       ) : null}
       {page?.items.map((p) => (
@@ -809,8 +930,10 @@ export function PostCard({
   };
   const m0 = post.media[0];
   const co = post.company;
-  // A company post is changed by its author and the managers; my own always by me.
-  const mine = co?.can.edit ?? true;
+  // A company post is changed by its author and the managers; my own always by me, and one that
+  // somebody asked me to read only by them.
+  const mine = co?.can.edit ?? !post.approval?.mine;
+  const [moving, setMoving] = React.useState<string | null>(null);
   const failed = mine ? post.deliveries.filter((d) => d.status === 'failed') : [];
   return (
     <article
@@ -820,12 +943,20 @@ export function PostCard({
       <div className="flex gap-4 p-4">
         {m0?.url ? (
           m0.mimeType.startsWith('video/') ? (
-            <video src={m0.url} className="size-24 shrink-0 rounded-xl object-cover" muted />
+            <video
+              src={m0.url}
+              className="size-20 shrink-0 rounded-xl object-cover sm:size-24"
+              muted
+            />
           ) : (
-            <img src={m0.url} alt="" className="size-24 shrink-0 rounded-xl object-cover" />
+            <img
+              src={m0.url}
+              alt=""
+              className="size-20 shrink-0 rounded-xl object-cover sm:size-24"
+            />
           )
         ) : (
-          <div className="flex size-24 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F43F5E]/15 to-[#6366F1]/15 text-[#E11D74]">
+          <div className="flex size-20 shrink-0 items-center sm:size-24 justify-center rounded-xl bg-gradient-to-br from-[#F43F5E]/15 to-[#6366F1]/15 text-[#E11D74]">
             <FileText className="size-8" />
           </div>
         )}
@@ -844,13 +975,21 @@ export function PostCard({
                 : shortAgo(post.publishedAt ?? post.updatedAt)}
             </span>
           </div>
+          {post.category ? (
+            <span className="mt-1 inline-block rounded-full bg-surface-raised px-2 py-0.5 text-meta text-text-muted">
+              {post.category}
+            </span>
+          ) : null}
           {post.title ? (
             <div className="mt-1 truncate text-label font-bold text-text">{post.title}</div>
           ) : null}
-          <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-label text-text">
+          <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-label font-normal text-text">
             {post.caption || <span className="text-text-subtle">No caption</span>}
           </p>
           <Totals m={post.totals} />
+          {post.approval?.mine ? (
+            <p className="mt-1 text-meta text-text-subtle">By {post.approval.author.name}</p>
+          ) : null}
           {co ? (
             <p className="mt-1 text-meta text-text-subtle">
               By {co.author.name}
@@ -869,61 +1008,102 @@ export function PostCard({
             </p>
           ) : null}
         </div>
-        <div className="flex shrink-0 flex-col gap-1">
-          {mine && ['draft', 'review', 'scheduled'].includes(post.status) ? (
-            <Button size="sm" variant="secondary" onClick={() => onEdit(post)}>
-              <Pencil /> Edit
-            </Button>
-          ) : null}
-          {failed.length ? (
-            <Button
-              size="sm"
-              loading={busy === 'retry'}
-              onClick={() => void act('retry', () => api.retry(post.id), 'Trying again')}
-            >
-              <RefreshCw /> Retry {failed.length}
-            </Button>
-          ) : null}
-          {post.status !== 'draft' ? (
-            <Button size="sm" variant="ghost" onClick={() => onCopy(post)}>
-              <CopyPlus /> Duplicate
-            </Button>
-          ) : null}
-          {mine && (post.status === 'scheduled' || post.status === 'review') ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              loading={busy === 'cancel'}
-              onClick={() => void act('cancel', () => api.cancel(post.id), 'Cancelled')}
-            >
-              <XCircle /> Cancel
-            </Button>
-          ) : null}
-          {post.deliveries.some((d) => d.status === 'published') ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              loading={busy === 'stats'}
-              onClick={() => void act('stats', () => api.metrics(post.id), 'Numbers updated')}
-            >
-              <BarChart3 /> Stats
-            </Button>
-          ) : null}
-          {mine && post.status !== 'publishing' ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              loading={busy === 'del'}
-              onClick={() => void act('del', () => api.remove(post.id), 'Removed from SampConnect')}
-              aria-label="Remove from SampConnect"
-              title="Removes it here; posts already live stay on the platforms"
-            >
-              <Trash2 />
-            </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 px-4 pb-3 empty:hidden">
+        {mine && ['draft', 'review', 'scheduled'].includes(post.status) ? (
+          <Button size="sm" variant="secondary" onClick={() => onEdit(post)}>
+            <Pencil /> Edit
+          </Button>
+        ) : null}
+        {mine && canMoveSocialPost(post.status) ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={moving !== null}
+            onClick={() => setMoving(moving === null ? toLocalInput(post.scheduledAt) : null)}
+          >
+            <CalendarClock /> {post.scheduledAt ? 'Move' : 'Plan a day'}
+          </Button>
+        ) : null}
+        {failed.length ? (
+          <Button
+            size="sm"
+            loading={busy === 'retry'}
+            onClick={() => void act('retry', () => api.retry(post.id), 'Trying again')}
+          >
+            <RefreshCw /> Retry {failed.length}
+          </Button>
+        ) : null}
+        {post.status !== 'draft' ? (
+          <Button size="sm" variant="ghost" onClick={() => onCopy(post)}>
+            <CopyPlus /> Duplicate
+          </Button>
+        ) : null}
+        {mine && (post.status === 'scheduled' || post.status === 'review') ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={busy === 'cancel'}
+            onClick={() => void act('cancel', () => api.cancel(post.id), 'Cancelled')}
+          >
+            <XCircle /> Cancel
+          </Button>
+        ) : null}
+        {post.deliveries.some((d) => d.status === 'published') ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={busy === 'stats'}
+            onClick={() => void act('stats', () => api.metrics(post.id), 'Numbers updated')}
+          >
+            <BarChart3 /> Stats
+          </Button>
+        ) : null}
+        {mine && post.status !== 'publishing' ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={busy === 'del'}
+            onClick={() => void act('del', () => api.remove(post.id), 'Removed from SampConnect')}
+            aria-label="Remove from SampConnect"
+            title="Removes it here; posts already live stay on the platforms"
+          >
+            <Trash2 />
+          </Button>
+        ) : null}
+      </div>
+      {moving !== null ? (
+        <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
+          <Input
+            type="datetime-local"
+            className="w-auto"
+            aria-label="New day and time"
+            min={toLocalInput(new Date().toISOString())}
+            value={moving}
+            onChange={(e) => setMoving(e.target.value)}
+          />
+          <Button
+            size="sm"
+            disabled={!moving}
+            loading={busy === 'move'}
+            onClick={() =>
+              void act('move', () => api.move(post.id, new Date(moving)), 'Moved').then(() =>
+                setMoving(null),
+              )
+            }
+          >
+            Save
+          </Button>
+          {post.status === 'draft' ? (
+            <span className="text-meta text-text-subtle">
+              It stays a draft until you schedule it.
+            </span>
           ) : null}
         </div>
-      </div>
-      {co?.review ? <Review post={post} act={act} busy={busy} /> : null}
+      ) : null}
+      {co?.review || post.approval?.state ? (
+        <Review post={post} act={act} busy={busy} onEdit={mine ? onEdit : null} />
+      ) : null}
       {post.deliveries.length ? (
         <ul className="divide-y divide-border border-t border-border">
           {post.deliveries.map((d) => (
@@ -1020,40 +1200,74 @@ export function PostCard({
   );
 }
 
-/** Where a company post stands with the managers, and their answer. */
+/** Where a post stands with the people who read it first, and their answer. */
 function Review({
   post,
   act,
   busy,
+  onEdit,
 }: {
   post: SocialPostView;
   act: (key: string, fn: () => Promise<unknown>, done?: string) => Promise<void>;
   busy: string | null;
+  /** Null for people who can't change the post. */
+  onEdit: Start | null;
 }) {
   const api = useSocialApi();
-  const [note, setNote] = React.useState<string | null>(null);
-  const { review: r, can } = post.company!;
-  if (!r) return null;
+  const [answer, setAnswer] = React.useState<{ note: string; suggestion: string } | null>(null);
+  const r = post.company?.review ?? post.approval;
+  if (!r?.state) return null;
+  const canReview = post.company?.can.review ?? !!post.approval?.mine;
+  const who = post.approval?.reviewers.map((p) => p.name).join(', ');
   const decide = (decision: 'approve' | 'changes') =>
     act(
       decision,
-      () => api.review(post.id, { decision, note: note ?? '', seen: post.updatedAt }),
+      () =>
+        api.review(post.id, {
+          decision,
+          note: answer?.note ?? '',
+          suggestion:
+            answer && answer.suggestion.trim() !== post.caption.trim() ? answer.suggestion : '',
+          seen: post.updatedAt,
+        }),
       decision === 'approve' ? 'Approved' : 'Sent back',
     );
   if (r.state !== 'waiting')
     return r.state === 'changes' || post.status !== 'published' ? (
-      <p className="border-t border-border px-4 py-2.5 text-meta text-text-muted">
-        {r.state === 'approved' ? 'Approved' : 'Changes asked'} by {r.byName ?? 'a manager'},{' '}
-        {shortAgo(r.at)}
-        {r.note ? <span className="text-text">: “{r.note}”</span> : null}
-      </p>
+      <div className="space-y-2 border-t border-border px-4 py-2.5 text-meta text-text-muted">
+        <p>
+          {r.state === 'approved' ? 'Approved' : 'Changes asked'} by {r.byName ?? 'a manager'}
+          {r.at ? `, ${shortAgo(r.at)}` : ''}
+          {r.note ? <span className="text-text">: “{r.note}”</span> : null}
+        </p>
+        {r.suggestion && r.state === 'changes' ? (
+          <div className="rounded-xl bg-surface-raised p-3">
+            <p className="font-semibold text-text">Suggested words</p>
+            <p className="mt-1 whitespace-pre-wrap break-words text-label font-normal text-text">
+              {r.suggestion}
+            </p>
+            {onEdit ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="mt-2"
+                onClick={() => onEdit({ ...post, caption: r.suggestion })}
+              >
+                <Pencil /> Use these words
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     ) : null;
   return (
     <div className="space-y-2 border-t border-border bg-warning/10 px-4 py-3">
       <p className="text-label text-text">
-        {can.review
+        {canReview
           ? 'Read it, then approve it or ask for changes.'
-          : 'A manager reads this before it goes out.'}
+          : who
+            ? `Waits for ${who}. It goes out once one of them approves it.`
+            : 'A manager reads this before it goes out.'}
         {post.scheduledAt ? (
           <span className="font-normal text-text-muted">
             {' '}
@@ -1066,7 +1280,7 @@ function Review({
           </span>
         ) : null}
       </p>
-      {can.review ? (
+      {canReview ? (
         <>
           <details className="text-label font-normal text-text">
             <summary className="cursor-pointer text-meta text-text-muted">
@@ -1079,19 +1293,31 @@ function Review({
               </div>
             ))}
           </details>
-          {note !== null ? (
-            <Textarea
-              rows={2}
-              autoFocus
-              maxLength={500}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="What should change?"
-              aria-label="What should change?"
-            />
+          {answer ? (
+            <div className="space-y-2">
+              <Textarea
+                rows={2}
+                autoFocus
+                maxLength={500}
+                value={answer.note}
+                onChange={(e) => setAnswer({ ...answer, note: e.target.value })}
+                placeholder="What should change?"
+                aria-label="What should change?"
+              />
+              <label className="block text-meta text-text-muted">
+                Or change the words yourself, as a suggestion
+                <Textarea
+                  rows={4}
+                  className="mt-1"
+                  maxLength={10_000}
+                  value={answer.suggestion}
+                  onChange={(e) => setAnswer({ ...answer, suggestion: e.target.value })}
+                />
+              </label>
+            </div>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            {note === null ? (
+            {!answer ? (
               <>
                 <Button
                   size="sm"
@@ -1100,7 +1326,11 @@ function Review({
                 >
                   <CheckCircle2 /> Approve
                 </Button>
-                <Button size="sm" variant="secondary" onClick={() => setNote('')}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setAnswer({ note: '', suggestion: post.caption })}
+                >
                   Ask for changes
                 </Button>
               </>
@@ -1108,13 +1338,13 @@ function Review({
               <>
                 <Button
                   size="sm"
-                  disabled={!note.trim()}
+                  disabled={!answer.note.trim() && answer.suggestion.trim() === post.caption.trim()}
                   loading={busy === 'changes'}
                   onClick={() => void decide('changes')}
                 >
                   Send back
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setNote(null)}>
+                <Button size="sm" variant="ghost" onClick={() => setAnswer(null)}>
                   Cancel
                 </Button>
               </>
@@ -1126,163 +1356,7 @@ function Review({
   );
 }
 
-function metricLine(m: SocialMetrics) {
-  const parts: string[] = [];
-  if (m.views != null) parts.push(`${compact(m.views)} views`);
-  if (m.likes != null) parts.push(`${compact(m.likes)} likes`);
-  if (m.comments != null) parts.push(`${compact(m.comments)} comments`);
-  if (m.shares != null) parts.push(`${compact(m.shares)} shares`);
-  if (m.saves != null) parts.push(`${compact(m.saves)} saves`);
-  return parts.join(' · ');
-}
-
 function Totals({ m }: { m: SocialMetrics }) {
   const line = metricLine(m);
   return line ? <div className="mt-1 text-meta font-semibold text-text-muted">{line}</div> : null;
-}
-
-// ─── Analytics ──────────────────────────────────────────────────────────────
-
-export function AnalyticsTab() {
-  const api = useSocialApi();
-  const [days, setDays] = React.useState(30);
-  const [a, setA] = React.useState<SocialAnalytics | null>(null);
-  React.useEffect(() => {
-    setA(null);
-    api
-      .analytics(days)
-      .then(setA)
-      .catch(() => setA(null));
-  }, [api, days]);
-  const maxPosts = Math.max(1, ...(a?.byPlatform.map((p) => p.posts) ?? [1]));
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex gap-2">
-        {[7, 30, 90].map((d) => (
-          <button
-            key={d}
-            type="button"
-            onClick={() => setDays(d)}
-            className={cn(
-              'rounded-full border px-3 py-1.5 text-label',
-              d === days
-                ? 'border-accent bg-accent-soft font-semibold text-text'
-                : 'border-border text-text-muted',
-            )}
-          >
-            Last {d} days
-          </button>
-        ))}
-      </div>
-      {!a ? (
-        <div className="p-8 text-center text-text-muted">Loading…</div>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-            {[
-              ['Posts', a.totals.posts],
-              ['Published', a.totals.published],
-              ['Views', a.totals.views],
-              ['Likes', a.totals.likes],
-              ['Comments', a.totals.comments],
-              ['Shares', a.totals.shares],
-            ].map(([k, v]) => (
-              <div
-                key={k as string}
-                className="rounded-2xl border border-border bg-surface p-4 shadow-sm"
-              >
-                <div className="text-meta text-text-subtle">{k}</div>
-                <div className="text-h1 font-black text-text">{compact(v as number | null)}</div>
-              </div>
-            ))}
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-              <h3 className="mb-3 text-label font-bold text-text">By platform</h3>
-              {!a.byPlatform.length ? (
-                <p className="text-meta text-text-subtle">Nothing published in this period.</p>
-              ) : null}
-              <ul className="flex flex-col gap-2">
-                {a.byPlatform.map((p) => (
-                  <li key={p.platform} className="flex items-center gap-3">
-                    <PlatformMark platform={p.platform} size="sm" />
-                    <span className="w-28 truncate text-label text-text">
-                      {SOCIAL_PLATFORM_BY_ID[p.platform].name}
-                    </span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-raised">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#F43F5E] to-[#8B5CF6]"
-                        style={{ width: `${(p.posts / maxPosts) * 100}%` }}
-                      />
-                    </div>
-                    <span className="w-40 text-right text-meta text-text-muted">
-                      {p.posts} {p.posts === 1 ? 'post' : 'posts'}
-                      {p.likes != null ? ` · ${compact(p.likes)} likes` : ''}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-3 text-meta text-text-subtle">
-                Numbers come from each platform’s API and refresh every few hours. LinkedIn,
-                Telegram and Discord don’t share them with apps.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-              <h3 className="mb-3 text-label font-bold text-text">Top posts</h3>
-              {!a.top.length ? <p className="text-meta text-text-subtle">No numbers yet.</p> : null}
-              <ul className="flex flex-col gap-2">
-                {a.top.map((t, i) => (
-                  <li key={`${t.postId}-${t.platform}-${i}`} className="flex items-center gap-3">
-                    <PlatformMark platform={t.platform} size="sm" />
-                    <span className="min-w-0 flex-1 truncate text-label text-text">
-                      {t.caption || 'Untitled'}
-                    </span>
-                    <span className="text-meta text-text-muted">
-                      {metricLine(t.metrics).split(' · ').slice(0, 2).join(' · ')}
-                    </span>
-                    {t.remoteUrl ? (
-                      <a href={t.remoteUrl} target="_blank" rel="noreferrer" aria-label="Open">
-                        <ExternalLink className="size-3.5 text-accent" />
-                      </a>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-          {a.byAccount.length ? (
-            <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm">
-              <table className="w-full text-label">
-                <thead className="text-meta text-text-subtle">
-                  <tr className="border-b border-border">
-                    <th className="p-3 text-left">Account</th>
-                    <th className="p-3 text-right">Posts</th>
-                    <th className="p-3 text-right">Views</th>
-                    <th className="p-3 text-right">Likes</th>
-                    <th className="p-3 text-right">Comments</th>
-                    <th className="p-3 text-right">Shares</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {a.byAccount.map((r) => (
-                    <tr key={r.accountId} className="border-b border-border last:border-0">
-                      <td className="flex items-center gap-2 p-3 text-text">
-                        <PlatformMark platform={r.platform} size="sm" />
-                        {r.name}
-                      </td>
-                      <td className="p-3 text-right">{r.posts}</td>
-                      <td className="p-3 text-right">{compact(r.views)}</td>
-                      <td className="p-3 text-right">{compact(r.likes)}</td>
-                      <td className="p-3 text-right">{compact(r.comments)}</td>
-                      <td className="p-3 text-right">{compact(r.shares)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-        </>
-      )}
-    </div>
-  );
 }

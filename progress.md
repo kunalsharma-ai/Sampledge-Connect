@@ -30,6 +30,16 @@ Tests: api/test/live.test.ts, contracts live.test.ts.
 Decision: "Others may ask to watch" starts on for followers and connections; the host can switch it off.
 Pending: camera filters (own thread fills components/live/live-effects.tsx and LiveEffects.tsx); real phones, Safari, Firefox.
 
+# Progress: Community Hub and Social Studio (branch claude/project-thread-rb7hck)
+
+Done: Teams & Channels is Community Hub, Publishing is Social Studio (web and phone, addresses unchanged). Hub: company
+cover, urgent notices that stay until read, launches/milestones/celebrations, files, emoji and nine reactions in comments,
+link cards, "Who can do what". Studio: overview, library, adapt, where it fits, calendar with moving, categories,
+approval by a colleague, analytics with "Unavailable". Migration 171. Docs: community-hub.md, company-social.md,
+social-publishing.md. Tests: api/test/social-studio, community-*, company-social; contracts/social-studio.
+Decisions: the company's space reuses the same screens (`SocialSpaceProvider`); no paid service added.
+Pending: real platform connections need app keys and live accounts; a check on real phones.
+
 # Progress: Connected apps, one code per app (branch claude/project-thread-uvbtuk)
 
 Done: Console tab "Connected apps" (was Partner links): a card per app, Connect gives one connection code `scc1_`

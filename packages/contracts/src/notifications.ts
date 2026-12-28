@@ -100,6 +100,7 @@ export const NOTIFICATION_KINDS = [
   'social_published',
   'social_failed',
   'social_action',
+  'social_review',
   // Streaks and rewards (docs/streaks.md). No conversation: `messageId` is the streak record or
   // badge. streak_reminder: a streak of 3+ days ends tonight (at most one a day, can be turned
   // off); streak_at_risk: a friend streak ends tonight; streak_milestone: a milestone was
@@ -242,7 +243,7 @@ export const NOTIFICATION_KINDS = [
   'journey_streak',
   'journey_reward',
   'journey_social',
-  // Teams & Channels (docs/community-hub.md). `hubPostId` is the post and `hubCommentId` the
+  // Community Hub (docs/community-hub.md). `hubPostId` is the post and `hubCommentId` the
   // comment to show; without a post `hubChannelId` is the channel to open. hub_post: new in a
   // channel you follow; hub_notice: an announcement; hub_mention, hub_comment, hub_reply,
   // hub_reaction, hub_repost: about you or yours; hub_follow: for channel admins; hub_recommend:
@@ -310,7 +311,7 @@ export const NotificationSchema = z.object({
   knowledgeId: ServerIdSchema.nullable().optional(),
   /** Your Voice: the submission or public idea to open. */
   voiceId: ServerIdSchema.nullable().optional(),
-  /** Teams & Channels: the post (and comment), or the channel, to open. */
+  /** Community Hub: the post (and comment), or the channel, to open. */
   hubPostId: ServerIdSchema.nullable().optional(),
   hubCommentId: ServerIdSchema.nullable().optional(),
   hubChannelId: ServerIdSchema.nullable().optional(),
@@ -356,6 +357,7 @@ const ACTION_KINDS: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   'game_invite',
   // Stays active until you finish the post in the app (or reconnect the account).
   'social_action',
+  'social_review',
   // Stays active until you answer the invitation.
   'calendar_invite',
 ]);

@@ -1,0 +1,21 @@
+/* Social Studio (docs/social-publishing.md): only opacity and transform move. */
+@keyframes sc-studio-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+.sc-studio-in {
+  animation: sc-studio-in 0.28s var(--sc-ease-standard, ease) backwards;
+}
+.sc-studio-grad {
+  background-image: linear-gradient(100deg, #be123c, #a21caf 55%, #6d28d9);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-studio-in {
+    animation: none;
+  }
+}
+html[data-motion='reduced'] .sc-studio-in {
+  animation: none;
+}

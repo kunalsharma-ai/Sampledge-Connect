@@ -378,7 +378,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'Бірюзовий і аква',
   'Teammates use this to sign in': 'Колеги входять за цією адресою',
   'Teams & channels': 'Команди й канали',
-  'Teams & Channels': 'Команди й канали',
+  'Community Hub': 'Центр спільноти',
   'Terms of Service': 'Умови використання',
   'That code didn’t work.': 'Цей код не підійшов.',
   'That doesn’t look like an email address.': 'Це не схоже на адресу ел. пошти.',

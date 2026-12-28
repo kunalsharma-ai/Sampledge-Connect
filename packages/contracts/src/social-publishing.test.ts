@@ -85,7 +85,7 @@ describe('social publishing registry', () => {
       /allows 280/,
     );
     expect(errors('instagram', base({ media: [img(1080, 1080, 'image/png')] }))[0]).toMatch(/PNG/);
-    expect(errors('instagram', base({ media: [img(1080, 3000)] }))[0]).toMatch(/Fit for Instagram/);
+    expect(errors('instagram', base({ media: [img(1080, 3000)] }))[0]).toMatch(/“Adapt” crops it/);
     expect(
       errors('youtube', base({ format: 'short_video', media: [vid(200)], title: 'Hi' }))[0],
     ).toMatch(/up to 3 minutes/);

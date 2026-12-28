@@ -1,6 +1,15 @@
 'use client';
 import * as React from 'react';
-import { Building2, ExternalLink, Globe, Megaphone, Pencil, Plus, X } from 'lucide-react';
+import {
+  BadgeCheck,
+  Building2,
+  ExternalLink,
+  Globe,
+  Megaphone,
+  Pencil,
+  Plus,
+  X,
+} from 'lucide-react';
 import {
   SOCIAL_PLATFORMS,
   SOCIAL_PLATFORM_BY_ID,
@@ -8,6 +17,7 @@ import {
   socialHandle,
   socialHandleNeedsLink,
   type HubBrand,
+  type HubBrandLink,
   type SocialPlatformId,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, Input, StateView, Textarea, cn } from '@sampledge/ui';
@@ -26,7 +36,7 @@ import { CARD, Cover, FollowButton, HubEmpty, count, useRun } from './hub-ui';
  */
 export function BrandPage({ frame }: { frame: HubFrame }) {
   const { data: b, error, refresh } = useHubRead<HubBrand>('/brand', ['brand', 'channel', 'list']);
-  const [editing, setEditing] = React.useState(false);
+  const [editing, setEditing] = React.useState<'page' | 'links' | null>(null);
   if (!b)
     return (
       <StateView
@@ -53,7 +63,7 @@ export function BrandPage({ frame }: { frame: HubFrame }) {
             </span>
             <span className="flex gap-2 pt-3">
               {b.can.edit ? (
-                <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                <Button size="sm" variant="outline" onClick={() => setEditing('page')}>
                   <Pencil /> Edit page
                 </Button>
               ) : null}
@@ -90,7 +100,7 @@ export function BrandPage({ frame }: { frame: HubFrame }) {
           ) : b.can.edit ? (
             <button
               type="button"
-              onClick={() => setEditing(true)}
+              onClick={() => setEditing('page')}
               className="mt-3 text-label text-accent hover:underline"
             >
               Tell people what the company does
@@ -99,43 +109,24 @@ export function BrandPage({ frame }: { frame: HubFrame }) {
         </div>
       </section>
 
-      {b.links.length ? (
-        <section className={cn(CARD, 'p-4 sm:p-5')}>
-          <h3 className="mb-3 text-h3 text-text">Follow us</h3>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {b.links.map((l) => {
-              const body = (
-                <>
-                  <PlatformMark platform={l.platform} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-label text-text">{l.name}</span>
-                    <span className="block truncate text-meta text-text-muted">
-                      {SOCIAL_PLATFORM_BY_ID[l.platform].name}
-                      {l.followers !== null ? ` · ${count(l.followers, 'follower')}` : ''}
-                    </span>
-                  </span>
-                  {l.url ? <ExternalLink className="size-4 text-text-subtle" aria-hidden /> : null}
-                </>
-              );
-              const look = 'flex items-center gap-3 rounded-xl border border-border p-2.5';
-              return (
-                <li key={l.platform + (l.handle ?? l.name)}>
-                  {l.url ? (
-                    <a
-                      href={l.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={cn(look, 'hover:bg-surface-raised')}
-                    >
-                      {body}
-                    </a>
-                  ) : (
-                    <span className={look}>{body}</span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+      {b.links.length || b.can.links ? (
+        <section className={cn(CARD, 'p-4 sm:p-5')} data-testid="hub-social-links">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h3 className="text-h3 text-text">Follow us</h3>
+            {b.can.links ? (
+              <Button size="sm" variant="outline" onClick={() => setEditing('links')}>
+                <Pencil /> Edit links
+              </Button>
+            ) : null}
+          </div>
+          {b.links.length ? (
+            <SocialLinkCards links={b.links} />
+          ) : (
+            <p className="text-label font-normal text-text-muted">
+              Add the company’s Instagram, LinkedIn, YouTube and other accounts, so everyone can
+              find and follow them.
+            </p>
+          )}
         </section>
       ) : null}
 
@@ -174,21 +165,91 @@ export function BrandPage({ frame }: { frame: HubFrame }) {
           icon={Megaphone}
           title="Choose a channel for company news"
           text="People follow it from this page, and what you publish on social media can show there."
-          action={<Button onClick={() => setEditing(true)}>Edit page</Button>}
+          action={<Button onClick={() => setEditing('page')}>Edit page</Button>}
         />
       ) : null}
-      {editing ? <EditBrand brand={b} frame={frame} onClose={() => setEditing(false)} /> : null}
+      {editing ? (
+        <EditBrand
+          brand={b}
+          frame={frame}
+          only={editing === 'links'}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/** The company's accounts as cards in each platform's colour; a card opens the account. */
+function SocialLinkCards({ links }: { links: HubBrandLink[] }) {
+  return (
+    <ul className="grid gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3">
+      {links.map((l) => {
+        const p = SOCIAL_PLATFORM_BY_ID[l.platform];
+        const body = (
+          <>
+            <span
+              aria-hidden
+              className="absolute inset-x-0 top-0 h-1"
+              style={{ background: p.color }}
+            />
+            <span className="flex items-start justify-between gap-2">
+              <PlatformMark platform={l.platform} size="lg" />
+              {l.url ? <ExternalLink className="size-4 text-text-subtle" aria-hidden /> : null}
+            </span>
+            <span className="mt-3 flex items-center gap-1.5">
+              <span className="min-w-0 truncate text-label font-semibold text-text">{l.name}</span>
+              {l.connected ? (
+                <BadgeCheck
+                  className="size-4 shrink-0 text-accent"
+                  role="img"
+                  aria-label="Confirmed: connected through the platform itself"
+                />
+              ) : null}
+            </span>
+            <span className="block truncate text-meta text-text-muted">
+              {p.name}
+              {l.followers !== null ? ` · ${count(l.followers, 'follower')}` : ''}
+            </span>
+          </>
+        );
+        const look =
+          'relative block h-full overflow-hidden rounded-2xl border border-border bg-surface p-4';
+        return (
+          <li key={l.platform + (l.handle ?? l.name)}>
+            {l.url ? (
+              <a
+                href={l.url}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(
+                  look,
+                  'sc-hub-lift hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                )}
+              >
+                {body}
+                <span className="sr-only">Opens in a new tab</span>
+              </a>
+            ) : (
+              <span className={look}>{body}</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
 function EditBrand({
   brand: b,
   frame,
+  only,
   onClose,
 }: {
   brand: HubBrand;
   frame: HubFrame;
+  /** Just the social media links. */
+  only: boolean;
   onClose: () => void;
 }) {
   const act = useHubActions();
@@ -209,12 +270,16 @@ function EditBrand({
     const site = website.trim();
     const ok = await run(
       act.saveBrand({
-        tagline,
-        about,
-        website: site && !/^https?:\/\//i.test(site) ? `https://${site}` : site,
-        cover: look.cover,
-        ...(look.coverImageId !== undefined ? { coverImageId: look.coverImageId } : {}),
-        channelId: channelId || null,
+        ...(only
+          ? {}
+          : {
+              tagline,
+              about,
+              website: site && !/^https?:\/\//i.test(site) ? `https://${site}` : site,
+              cover: look.cover,
+              ...(look.coverImageId !== undefined ? { coverImageId: look.coverImageId } : {}),
+              channelId: channelId || null,
+            }),
         handles: handles.filter((h) => h.handle.trim()),
       }),
       'Couldn’t save the page',
@@ -226,56 +291,60 @@ function EditBrand({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        title="Edit company page"
-        description="The name and logo come from Settings → Branding."
+        title={only ? 'Social media links' : 'Edit company page'}
+        description={only ? undefined : 'The name and logo come from Settings → Branding.'}
         className="max-w-xl"
       >
         <div className="mt-4 space-y-4">
-          <div className="space-y-3">
-            <Cover channel={look} className="h-24 rounded-xl" />
-            <CoverPicker look={look} onLook={setLook} />
-          </div>
-          <Field label="In one line">
-            <Input
-              value={tagline}
-              maxLength={120}
-              onChange={(e) => setTagline(e.target.value)}
-              placeholder="What the company stands for"
-            />
-          </Field>
-          <Field label="About">
-            <Textarea
-              rows={4}
-              value={about}
-              maxLength={2000}
-              onChange={(e) => setAbout(e.target.value)}
-            />
-          </Field>
-          <Field label="Website">
-            <Input
-              value={website}
-              maxLength={300}
-              onChange={(e) => setWebsite(e.target.value)}
-              placeholder="https://"
-            />
-          </Field>
-          <Field
-            label="Channel for company news"
-            hint="People follow this channel from the page. Only channels everyone can open."
-          >
-            <select
-              className={cn(selectClass, 'w-full')}
-              value={channelId}
-              onChange={(e) => setChannelId(e.target.value)}
-            >
-              <option value="">None</option>
-              {open.map((c) => (
-                <option key={c.channelId} value={c.channelId}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {only ? null : (
+            <>
+              <div className="space-y-3">
+                <Cover channel={look} className="h-24 rounded-xl" />
+                <CoverPicker look={look} onLook={setLook} />
+              </div>
+              <Field label="In one line">
+                <Input
+                  value={tagline}
+                  maxLength={120}
+                  onChange={(e) => setTagline(e.target.value)}
+                  placeholder="What the company stands for"
+                />
+              </Field>
+              <Field label="About">
+                <Textarea
+                  rows={4}
+                  value={about}
+                  maxLength={2000}
+                  onChange={(e) => setAbout(e.target.value)}
+                />
+              </Field>
+              <Field label="Website">
+                <Input
+                  value={website}
+                  maxLength={300}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  placeholder="https://"
+                />
+              </Field>
+              <Field
+                label="Channel for company news"
+                hint="People follow this channel from the page. Only channels everyone can open."
+              >
+                <select
+                  className={cn(selectClass, 'w-full')}
+                  value={channelId}
+                  onChange={(e) => setChannelId(e.target.value)}
+                >
+                  <option value="">None</option>
+                  {open.map((c) => (
+                    <option key={c.channelId} value={c.channelId}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </>
+          )}
           <fieldset className="space-y-2">
             <legend className="mb-1 text-label text-text">Social media handles</legend>
             <p className="text-meta text-text-muted">

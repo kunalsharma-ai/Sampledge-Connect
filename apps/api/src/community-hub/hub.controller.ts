@@ -30,7 +30,7 @@ import { HubSearchService } from './hub-search.service.js';
 type Q = Record<string, unknown>;
 
 /**
- * Teams & Channels, the community hub (docs/community-hub.md). Work accounts only: the network
+ * Community Hub, the community hub (docs/community-hub.md). Work accounts only: the network
  * gate refuses these routes for personal accounts.
  */
 @Controller('v1/hub')
@@ -212,6 +212,10 @@ export class HubController {
   @Post('posts')
   createPost(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.posts.create(ctx, body);
+  }
+  @Get('urgent')
+  urgent(@Ctx() ctx: TenantContext) {
+    return this.posts.urgent(ctx);
   }
   @Post('posts/seen')
   @HttpCode(204)

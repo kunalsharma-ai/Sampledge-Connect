@@ -58,7 +58,7 @@ const WHEN = [
 const edge = (day: string, end: boolean) =>
   day ? new Date(`${day}T${end ? '23:59:59.999' : '00:00:00'}`).toISOString() : undefined;
 
-/** Search across everything in Teams & Channels the person may open. */
+/** Search across everything in Community Hub the person may open. */
 function Search() {
   const c = useTheme().theme.colors;
   const { data: home } = useHubRead<HubHome>('');
@@ -98,7 +98,7 @@ function Search() {
       >
         <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
           <Field
-            label="Search Teams & Channels"
+            label="Search Community Hub"
             placeholder="Posts, channels, people, files and more"
             value={q}
             onChangeText={setQ}

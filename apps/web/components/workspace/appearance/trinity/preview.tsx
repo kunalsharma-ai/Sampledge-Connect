@@ -39,7 +39,7 @@ const MENU = [
   ['messages', 'Messages', MessagesSquare, 3],
   ['calls', 'Calls', Phone, 0],
   ['contacts', 'Contacts', Contact, 0],
-  ['channels', 'Teams & Channels', MessagesSquare, 0],
+  ['channels', 'Community Hub', MessagesSquare, 0],
   ['projects', 'Projects', FolderKanban, 0],
   ['tasks', 'Tasks', SquareCheck, 2],
   ['knowledge', 'Knowledge Hub', Library, 0],

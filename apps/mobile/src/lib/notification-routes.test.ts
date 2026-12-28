@@ -22,7 +22,7 @@ describe('where a notification opens on the phone', () => {
       );
   });
 
-  it('opens Teams & Channels on the post, the channel or the reported posts', () => {
+  it('opens Community Hub on the post, the channel or the reported posts', () => {
     const open = (kind: 'hub_comment' | 'hub_invite' | 'hub_report', more: object) =>
       pushHref({ type: 'work', kind, ...more }, 'me');
     expect(

@@ -384,7 +384,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'Teal at aqua',
   'Teammates use this to sign in': 'Ginagamit ito ng mga kasama mo sa pag-sign in',
   'Teams & channels': 'Mga team at channel',
-  'Teams & Channels': 'Mga Team at Channel',
+  'Community Hub': 'Community Hub',
   'Terms of Service': 'Mga Tuntunin ng Serbisyo',
   'That code didn’t work.': 'Hindi gumana ang code na iyon.',
   'That doesn’t look like an email address.': 'Mukhang hindi iyon email address.',

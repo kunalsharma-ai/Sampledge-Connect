@@ -186,7 +186,7 @@ type RealtimeEvents = {
   support: SupportChangedEvent;
   /** The Samp apps' names, logos or colours changed (docs/app-chats.md). */
   sampApps: undefined;
-  /** Teams & Channels (docs/community-hub.md): a channel, post, comment or setting changed. */
+  /** Community Hub (docs/community-hub.md): a channel, post, comment or setting changed. */
   hub: HubChangedEvent;
   /** Your Voice: an idea or its settings changed. */
   voice: VoiceChangedEvent;
@@ -203,7 +203,7 @@ type RealtimeEvents = {
   knowledge: import('@sampledge/contracts').KhChangedEvent;
   vault: import('@sampledge/contracts').VaultChangedEvent;
   /** Social publishing: your accounts or posts changed (docs/social-publishing.md). */
-  social: { scope: 'accounts' | 'posts'; postId?: string; company?: boolean };
+  social: { scope: 'accounts' | 'posts' | 'library'; postId?: string; company?: boolean };
 };
 
 /**

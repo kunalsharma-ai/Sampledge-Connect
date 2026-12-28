@@ -121,7 +121,7 @@ export const ROUTE_RULES: RouteRule[] = [
   Q('GET', '/v1/voice/ideas', 'voice.ideas'),
   P('PUT', '/v1/voice/ideas/:id/me', 'voice.ideas'),
   P('POST', '/v1/voice/ideas/:id/comments', 'voice.ideas'),
-  // Teams & Channels (docs/community-hub.md); reading stays with the hub itself.
+  // Community Hub (docs/community-hub.md); reading stays with the hub itself.
   Q('POST', '/v1/hub/uploads', 'community.posts'),
   P('POST', '/v1/hub/posts', (req) => hubPostFeature(req.body?.kind)),
   // Publishing a draft poll needs polls too, whatever the request says it is.

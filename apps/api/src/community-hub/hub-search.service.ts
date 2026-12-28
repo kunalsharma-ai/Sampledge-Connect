@@ -56,7 +56,7 @@ interface Look {
 }
 
 /**
- * Search in Teams & Channels (docs/community-hub.md → Search). It starts from the channels and
+ * Search in Community Hub (docs/community-hub.md → Search). It starts from the channels and
  * posts the caller can read, exactly as the feed does, so it can't show more than the feed.
  */
 @Injectable()

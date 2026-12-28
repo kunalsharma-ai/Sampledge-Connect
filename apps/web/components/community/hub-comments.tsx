@@ -1,13 +1,29 @@
 'use client';
 import * as React from 'react';
-import { Heart, MoreHorizontal, SendHorizontal } from 'lucide-react';
-import { HUB_COMMENT_MAX, type HubComment, type HubPost } from '@sampledge/contracts';
-import { Button, PersonLink, cn } from '@sampledge/ui';
-import { useHubActions, useHubComments, type HubFocus } from '@/lib/community-hub';
+import {
+  FileText,
+  MoreHorizontal,
+  Paperclip,
+  SendHorizontal,
+  Smile,
+  ThumbsUp,
+  X,
+} from 'lucide-react';
+import {
+  HUB_COMMENT_FILES_MAX,
+  HUB_COMMENT_MAX,
+  hubReaction,
+  type HubComment,
+  type HubPost,
+  type HubReaction,
+} from '@sampledge/contracts';
+import { Button, PersonLink, cn, useToast } from '@sampledge/ui';
+import { useHubActions, useHubComments, useHubFiles, type HubFocus } from '@/lib/community-hub';
 import { shortAgo } from '@/lib/posts';
 import { MenuItem, PopMenu } from '../posts/bits';
 import { LimitDialog, TakeAwayDialog } from './hub-moderate';
-import { HubReportDialog } from './hub-post-card';
+import { EmojiPicker } from '../workspace/emoji-picker';
+import { HubMedia, HubReportDialog, ReactionBar } from './hub-post-card';
 import { HubText, MentionBox, PersonFace, count, namedIn, useNameable, useRun } from './hub-ui';
 
 interface Thread {
@@ -83,42 +99,147 @@ function Write({
   const run = useRun();
   const [text, setText] = React.useState(start);
   const [busy, setBusy] = React.useState(false);
+  const [emoji, setEmoji] = React.useState(false);
+  const closeEmoji = React.useCallback(() => setEmoji(false), []);
+  const files = useHubFiles();
+  const pick = React.useRef<HTMLInputElement>(null);
+  const box = React.useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
+  const ready = (!!text.trim() || files.items.length > 0) && !files.busy && !files.failed && !busy;
+  const addFiles = (list: FileList | null) => {
+    const room = HUB_COMMENT_FILES_MAX - files.items.length;
+    const all = [...(list ?? [])];
+    if (all.length > room)
+      toast({ title: `A comment can have up to ${HUB_COMMENT_FILES_MAX} files`, tone: 'info' });
+    all.slice(0, room).forEach((f) => void files.add(f));
+  };
+  const addEmoji = (e: string) => {
+    const el = box.current?.querySelector('textarea');
+    const at = el?.selectionStart ?? text.length;
+    const next = text.slice(0, at) + e + text.slice(el?.selectionEnd ?? at);
+    if (next.length > HUB_COMMENT_MAX) return;
+    setText(next);
+    // The next emoji goes after this one, once the box shows it.
+    requestAnimationFrame(() => el?.setSelectionRange(at + e.length, at + e.length));
+  };
   const send = async () => {
     const words = text.trim();
-    if (!words || busy) return;
+    if (!ready) return;
     setBusy(true);
     const mentionIds = namedIn(words, thread.people);
     const ok = await run(
-      act.comment(thread.post.postId, { text: words, parentId, mentionIds }),
+      act.comment(thread.post.postId, {
+        text: words,
+        parentId,
+        mentionIds,
+        media: files.items.map((f) => ({ attachmentId: f.attachmentId!, alt: f.alt })),
+      }),
       'Couldn’t send the comment',
     );
     setBusy(false);
     if (!ok) return;
     setText('');
+    setEmoji(false);
+    files.items.forEach((f) => files.remove(f.key));
     onSent();
   };
   return (
-    <div className="flex items-end gap-2">
-      <MentionBox
-        value={text}
-        onChange={setText}
-        people={thread.people}
-        onSubmit={() => void send()}
-        maxLength={HUB_COMMENT_MAX}
-        autoFocus={autoFocus}
-        aria-label={parentId ? 'Write a reply' : 'Write a comment'}
-        placeholder={parentId ? 'Write a reply…' : 'Write a comment… use @ to name someone'}
-        className="text-label font-normal"
-      />
-      <Button
-        size="icon"
-        aria-label="Send"
-        disabled={!text.trim()}
-        loading={busy}
-        onClick={() => void send()}
-      >
-        {busy ? null : <SendHorizontal />}
-      </Button>
+    <div ref={box} className="relative">
+      <div className="flex items-end gap-1">
+        <MentionBox
+          value={text}
+          onChange={setText}
+          people={thread.people}
+          onSubmit={() => void send()}
+          maxLength={HUB_COMMENT_MAX}
+          autoFocus={autoFocus}
+          aria-label={parentId ? 'Write a reply' : 'Write a comment'}
+          placeholder={parentId ? 'Write a reply…' : 'Write a comment… use @ to name someone'}
+          className="text-label font-normal"
+        />
+        <input
+          ref={pick}
+          type="file"
+          multiple
+          hidden
+          data-testid="hub-comment-files"
+          onChange={(e) => {
+            addFiles(e.target.files);
+            e.target.value = '';
+          }}
+        />
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label="Add an emoji"
+          aria-expanded={emoji}
+          data-emoji-toggle
+          onClick={() => setEmoji((o) => !o)}
+        >
+          <Smile />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label="Add a picture or file"
+          disabled={files.items.length >= HUB_COMMENT_FILES_MAX}
+          onClick={() => pick.current?.click()}
+        >
+          <Paperclip />
+        </Button>
+        <Button
+          size="icon"
+          aria-label="Send"
+          disabled={!ready}
+          loading={busy}
+          onClick={() => void send()}
+        >
+          {busy ? null : <SendHorizontal />}
+        </Button>
+      </div>
+      {emoji ? (
+        <EmojiPicker
+          onPick={addEmoji}
+          onClose={closeEmoji}
+          className="absolute right-0 top-full z-40 mt-1"
+        />
+      ) : null}
+      {files.items.length ? (
+        <ul className="mt-2 flex flex-wrap gap-2" aria-label="Files">
+          {files.items.map((f) => (
+            <li
+              key={f.key}
+              className="flex max-w-full items-center gap-2 rounded-xl border border-border bg-surface-raised p-1.5"
+            >
+              {f.preview && f.type.startsWith('image/') ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={f.preview} alt="" className="size-10 shrink-0 rounded-lg object-cover" />
+              ) : (
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                  <FileText className="size-5" aria-hidden />
+                </span>
+              )}
+              <span className="min-w-0">
+                <span className="block max-w-40 truncate text-meta text-text">{f.name}</span>
+                <span
+                  className={cn('block text-meta', f.error ? 'text-danger' : 'text-text-subtle')}
+                >
+                  {f.error ??
+                    (f.attachmentId ? 'Ready' : `Uploading ${Math.round(f.progress * 100)}%`)}
+                </span>
+              </span>
+              <button
+                type="button"
+                aria-label={`Remove ${f.name}`}
+                onClick={() => files.remove(f.key)}
+                className="rounded p-1 text-text-subtle hover:text-text"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
@@ -131,10 +252,24 @@ function Comment({ c, thread, inner }: { c: HubComment; thread: Thread; inner?: 
   const [reply, setReply] = React.useState<string | null>(null);
   const [edit, setEdit] = React.useState<string | null>(null);
   const [ask, setAsk] = React.useState<'report' | 'hide' | 'remove' | 'limit' | null>(null);
-  const [draft, setDraft] = React.useState<boolean | null>(null);
-  React.useEffect(() => setDraft(null), [c]);
-  const liked = draft ?? c.me.liked;
-  const likes = c.likes + Number(liked) - Number(c.me.liked);
+  // undefined: as the server has it; null: my reaction was just taken away.
+  const [draft, setDraft] = React.useState<HubReaction | null>();
+  React.useEffect(() => setDraft(undefined), [c]);
+  const mine = draft === undefined ? c.me.reaction : draft;
+  const byReaction = { ...c.byReaction };
+  if (mine !== c.me.reaction) {
+    if (c.me.reaction) byReaction[c.me.reaction] = (byReaction[c.me.reaction] ?? 1) - 1;
+    if (mine) byReaction[mine] = (byReaction[mine] ?? 0) + 1;
+  }
+  const reacted = (Object.entries(byReaction) as [HubReaction, number][])
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const [choosing, setChoosing] = React.useState(false);
+  const react = async (r: HubReaction | null) => {
+    setChoosing(false);
+    setDraft(r);
+    if (!(await run(act.reactComment(c.commentId, r), 'Couldn’t react'))) setDraft(undefined);
+  };
   const replies = useHubComments(post.postId, c.commentId, open && !inner);
   const ref = React.useRef<HTMLDivElement>(null);
   const focused = focusId === c.commentId;
@@ -268,7 +403,7 @@ function Comment({ c, thread, inner }: { c: HubComment; thread: Thread; inner?: 
               <div className="flex gap-2">
                 <Button
                   size="sm"
-                  disabled={!edit.trim()}
+                  disabled={!edit.trim() && !c.media.length}
                   onClick={async () => {
                     const words = edit.trim();
                     if (
@@ -298,33 +433,53 @@ function Comment({ c, thread, inner }: { c: HubComment; thread: Thread; inner?: 
                   Hidden until a moderator decides. Only its author and they can see it.
                 </p>
               ) : null}
-              <HubText
-                text={c.text}
-                mentions={c.mentions}
-                go={go}
-                className="text-label font-normal text-text"
-              />
+              {c.text ? (
+                <HubText
+                  text={c.text}
+                  mentions={c.mentions}
+                  go={go}
+                  className="text-label font-normal text-text"
+                />
+              ) : null}
+              {c.media.length ? (
+                <div className="mt-2 max-w-xs space-y-2">
+                  <HubMedia files={c.media} />
+                </div>
+              ) : null}
             </>
           )}
         </div>
         {c.gone && !c.replies ? null : (
-          <div className="mt-1 flex items-center gap-4 pl-3 text-meta">
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 pl-3 text-meta">
             {c.gone || !post.can.react ? null : (
-              <button
-                type="button"
-                aria-pressed={liked}
-                aria-label={liked ? 'Unlike' : 'Like'}
-                onClick={async () => {
-                  setDraft(!liked);
-                  if (!(await run(act.likeComment(c.commentId, !liked), 'Couldn’t like it')))
-                    setDraft(null);
-                }}
-                className={cn('flex items-center gap-1', liked ? 'font-medium text-danger' : link)}
-              >
-                <Heart className={cn('size-3.5', liked && 'sc-hub-pop fill-current')} aria-hidden />
-                {likes || 'Like'}
-              </button>
+              <CommentReact
+                mine={mine}
+                open={choosing}
+                onOpen={setChoosing}
+                onReact={(r) => void react(r)}
+              />
             )}
+            {reacted.length ? (
+              <span
+                className="flex items-center gap-1 text-text-subtle"
+                title={reacted.map(([r, n]) => `${hubReaction(r)!.label}: ${n}`).join(', ')}
+              >
+                <span aria-hidden>
+                  {reacted
+                    .slice(0, 3)
+                    .map(([r]) => hubReaction(r)!.emoji)
+                    .join('')}
+                </span>
+                <span
+                  aria-label={count(
+                    reacted.reduce((n, [, x]) => n + x, 0),
+                    'reaction',
+                  )}
+                >
+                  {reacted.reduce((n, [, x]) => n + x, 0)}
+                </span>
+              </span>
+            ) : null}
             {c.gone || !post.can.comment ? null : (
               <button
                 type="button"
@@ -400,6 +555,68 @@ function Comment({ c, thread, inner }: { c: HubComment; thread: Thread; inner?: 
           onClose={() => setAsk(null)}
         />
       ) : null}
+    </div>
+  );
+}
+
+/** Like with one press; the other reactions open beside it. */
+function CommentReact({
+  mine,
+  open,
+  onOpen,
+  onReact,
+}: {
+  mine: HubReaction | null;
+  open: boolean;
+  onOpen: (o: boolean) => void;
+  onReact: (r: HubReaction | null) => void;
+}) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onOpen(false);
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open, onOpen]);
+  const now = hubReaction(mine);
+  return (
+    <div
+      ref={ref}
+      className="relative flex items-center"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return;
+        e.stopPropagation();
+        onOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        aria-pressed={!!mine}
+        onClick={() => onReact(mine ? null : 'like')}
+        className={cn(
+          'flex min-h-6 items-center gap-1 font-medium hover:underline',
+          mine ? 'text-accent' : 'text-text-muted hover:text-text',
+        )}
+      >
+        {now ? (
+          <span key={now.id} className="sc-hub-pop" aria-hidden>
+            {now.emoji}
+          </span>
+        ) : (
+          <ThumbsUp className="size-3.5" aria-hidden />
+        )}
+        {now?.label ?? 'Like'}
+      </button>
+      <button
+        type="button"
+        aria-label="More reactions"
+        aria-expanded={open}
+        onClick={() => onOpen(!open)}
+        className="ml-1 flex size-6 items-center justify-center rounded-full text-text-subtle hover:bg-surface-raised hover:text-text"
+      >
+        <Smile className="size-3.5" aria-hidden />
+      </button>
+      {open ? <ReactionBar mine={mine} onPick={onReact} /> : null}
     </div>
   );
 }

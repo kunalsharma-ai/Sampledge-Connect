@@ -6,6 +6,7 @@ import { ReturnToCall } from '../calls/ReturnToCall';
 import { useTheme } from '../theme/ThemeProvider';
 import { ZoneFill } from '../ui/zone';
 import { useTopInsetHandled } from './AppTopBar';
+import { HubUrgentBar } from './community/HubUrgent';
 
 const InScreen = createContext(false);
 
@@ -41,6 +42,7 @@ export function Screen({
       )}
       <SafeAreaView edges={safeEdges} style={[styles.fill, style]}>
         {nested ? null : <ReturnToCall />}
+        {nested ? null : <HubUrgentBar />}
         <InScreen.Provider value={true}>{children}</InScreen.Provider>
       </SafeAreaView>
     </View>
