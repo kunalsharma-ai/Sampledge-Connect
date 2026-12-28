@@ -127,6 +127,69 @@ test('every section opens, without an error and without sideways scrolling', asy
   expect(broken).toEqual([]);
 });
 
+test('the sections do their work: calendar, goals, avatar, a game, learning, own numbers', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const page = await enter(browser, 'Ana');
+  const refused: string[] = [];
+  page.on('response', (r) => {
+    if (r.status() >= 400 && r.url().includes('/api/'))
+      refused.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`);
+  });
+  const saved = (method: string, path: string) =>
+    page.waitForResponse(
+      (r) => r.request().method() === method && new URL(r.url()).pathname.endsWith(path) && r.ok(),
+    );
+  const dialog = page.getByRole('dialog');
+
+  await go(page, 'my-calendy');
+  await page.getByRole('button', { name: 'New event' }).first().click();
+  await dialog.locator('input[type=text],input:not([type])').first().fill(`Demo day ${RUN}`);
+  await Promise.all([
+    saved('POST', '/v1/calendy/events'),
+    dialog
+      .getByRole('button', { name: /save|create|add event/i })
+      .last()
+      .click(),
+  ]);
+  await page.reload();
+  await expect(page.getByText(`Demo day ${RUN}`).first()).toBeAttached();
+
+  await go(page, 'journey');
+  await page.getByRole('button', { name: 'First goal' }).first().click();
+  await dialog.getByPlaceholder('Run a half marathon').fill(`Demo goal ${RUN}`);
+  await dialog.getByRole('button', { name: 'Create goal' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText(`Demo goal ${RUN}`).first()).toBeAttached();
+
+  await go(page, 'avatar');
+  await page.getByRole('button', { name: /Start from avatar 1/ }).click();
+  await Promise.all([
+    saved('PUT', '/v1/me/avatar'),
+    page.getByRole('button', { name: 'Use as profile picture' }).click(),
+  ]);
+
+  await go(page, 'games');
+  await Promise.all([
+    saved('POST', '/v1/games/solo'),
+    page.getByRole('button', { name: /Sudoku.*played today/ }).click(),
+  ]);
+
+  await go(page, 'learning');
+  await Promise.all([
+    saved('POST', '/v1/learning/me/recent'),
+    page.getByRole('button', { name: 'Surprise me' }).click(),
+  ]);
+
+  await go(page, 'insights');
+  await expect(page.getByTestId('insights-sections')).toBeVisible();
+  for (const absent of ['Voice calls', 'Video calls', 'Posts published', 'Stories published'])
+    await expect(page.getByText(absent), absent).toHaveCount(0);
+  expect(refused).toEqual([]);
+});
+
 test('people connect first and write then; no calls; 1 MB', async ({ browser }) => {
   test.setTimeout(120_000);
   const ana = await enter(browser, 'Ana', LISTS, 'network');

@@ -7,7 +7,6 @@ import {
   hubMetric,
   hubUpdates,
   hubValueText,
-  sideTrends,
   smoothPath,
   type HubLiveChange,
   type HubMetricId,
@@ -21,6 +20,7 @@ import { cn } from '@sampledge/ui';
 import { LogoMark } from '../brand';
 import { SectionAmbientArt } from '../section/section-ambient';
 import { Ring } from './charts';
+import { sideTrends } from './here';
 import { HubIcon, useOffScreen } from './look';
 import { ChangePill, longDate } from './parts';
 

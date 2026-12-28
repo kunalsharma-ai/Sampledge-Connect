@@ -86,6 +86,7 @@ SampConnect has no admin of its own here. MADP reads `reports` and acts on them,
   phone.
 - My Space, Network, Vibe, Publish, Communities and Settings are Connect's own screens; the other sections are
   SampConnect's, without what does not exist here (calls, groups, public posts, comments, going live, sharing outside).
+- Insights counts only what exists here (`components/insights/here.ts`): no calls, own posts or statuses.
 - `lib/connect-mode.ts` says whether a page is Connect.
 
 ## API

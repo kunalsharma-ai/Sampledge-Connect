@@ -17,8 +17,6 @@ import {
   hubDataSections,
   hubLiveChanges,
   hubMetric,
-  hubSections,
-  sideMetrics,
   type HubDataSectionId,
   type HubMetricId,
   type HubMetricValue,
@@ -43,6 +41,7 @@ import { useHubAccess, useHubSection, type InsightsSelection } from '@/lib/insig
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
 import { GoalsSection } from './goals';
+import { dataHere, hubSections, sideMetrics } from './here';
 import { Hero, type LiveNews } from './hero';
 import { HUB_ICONS, HubIcon, Look } from './look';
 import { HubContext, MetricDialog, longDate } from './parts';
@@ -56,10 +55,7 @@ const isData = (id: HubSectionId): id is HubDataSectionId => id !== 'goals' && i
 const PLACE_KEY = 'sampledge.insights.place';
 /** Personal and social figures only; work figures are in Work Analytics (docs/analytics.md). */
 const SIDE: HubSide = 'social';
-/** SAM Connect has no calls, own posts, stories or groups, so nothing is counted for them. */
-const NOT_IN_CONNECT: string[] = ['calls', 'groups', 'content', 'stories', 'social'];
-const sectionsHere = () =>
-  hubSections(SIDE).filter((s) => !isConnect() || !NOT_IN_CONNECT.includes(s.id));
+const sectionsHere = () => hubSections(SIDE);
 interface Place {
   section: HubSectionId;
   sel: InsightsSelection;
@@ -105,7 +101,8 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
   const top = React.useRef<HTMLElement>(null);
 
   const dataId = isData(section) ? section : null;
-  const { data: fresh, loading, recount } = useHubSection(dataId, sel, SIDE);
+  const { data: answer, loading, recount } = useHubSection(dataId, sel, SIDE);
+  const fresh = React.useMemo(() => answer && dataHere(answer), [answer]);
   // A new period keeps the last figures on screen, dimmed, until its own arrive.
   const [last, setLast] = React.useState<HubSectionData | null>(null);
   React.useEffect(() => {
