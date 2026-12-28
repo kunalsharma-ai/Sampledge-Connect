@@ -79,6 +79,11 @@ in the organization who is also listed as a guest keeps their own role.
   except the addresses listed under _SampForce addresses_ (read from
   `GET /v1/public/embed-origins`, kept a minute). If the API can't be asked, it stays `'none'`. The
   console and the sign-in pages are never framed.
+- A page that isn't on the list gets a short text page instead of the browser's blocked picture. It names
+  the exact address to add in Console → Partner links. Nothing of SampConnect loads there. The list is
+  asked again before refusing, so a newly saved address works at once. If the browser's own blocked picture shows
+  instead, the page hides its address (`no-referrer`), the web image is older than this, or a proxy in front adds
+  its own `Content-Security-Policy`.
 - Sessions live in IndexedDB with the access token in memory, so SampConnect works inside the frame
   (the browser keeps the frame's storage separate per site).
 - Shown inside SampForce, the app posts `{ type: 'sampconnect:unread', count }` to the SampForce page

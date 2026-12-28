@@ -401,6 +401,12 @@ function PartnerSection({
             disabled={!online || busy}
           />
         </Field>
+        {live && live.origins.length === 0 && (
+          <p role="alert" className="text-sm text-danger">
+            No address is saved, so SampConnect cannot open inside {name}. Add the address people
+            see in their browser when they use {name}.
+          </p>
+        )}
         {live && (
           <div>
             <Button

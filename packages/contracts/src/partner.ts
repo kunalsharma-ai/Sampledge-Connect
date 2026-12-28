@@ -27,11 +27,25 @@ const ExternalId = z
   .max(128)
   .regex(/^[A-Za-z0-9._:@-]+$/, 'letters, digits and . _ : @ - only');
 const Email = z.string().trim().toLowerCase().email().max(254);
+/**
+ * A web address as browsers compare it (scheme, host, port). People paste what is in their address bar, so a path is
+ * dropped, capitals are lowered, and a bare host name means https.
+ */
 const Origin = z
   .string()
   .trim()
-  .transform((o) => o.replace(/\/+$/, ''))
-  .pipe(z.string().regex(/^https?:\/\/[^/\s]+$/, 'an address like https://sampforce.example.com'));
+  .transform((o) => {
+    const m = /^(?:(https?):\/\/)?([a-z0-9.-]+)(?::(\d{1,5}))?(?:[/?#].*)?$/i.exec(o);
+    if (!m) return o;
+    const scheme = (m[1] ?? 'https').toLowerCase();
+    const port = m[3] && m[3] !== (scheme === 'https' ? '443' : '80') ? `:${m[3]}` : '';
+    return `${scheme}://${m[2]!.toLowerCase()}${port}`;
+  })
+  .pipe(
+    z
+      .string()
+      .regex(/^https?:\/\/[a-z0-9.-]+(:\d+)?$/, 'an address like https://sampforce.example.com'),
+  );
 
 /* ---------- Console: partner keys ---------- */
 
