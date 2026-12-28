@@ -241,11 +241,12 @@ export class SafetyAdminService {
   async getSettings(ctx: TenantContext): Promise<SafetySettingsView> {
     await this.admins.assert(ctx, 'safety.review');
     const s = await this.db.platformSettings.findOne({ _id: 'safety' });
+    const last = await this.col.versions.findOne({ _id: s?.version ?? 0 });
     return {
       settings: withSafetyDefaults(s?.safety),
       version: s?.version ?? 0,
       updatedAt: s?.updatedAt?.toISOString() ?? null,
-      updatedBy: s?.updatedBy ?? null,
+      updatedBy: last?.by ?? null,
     };
   }
 

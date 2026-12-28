@@ -187,7 +187,7 @@ export type ChangeEvent =
   /** Console Admins: an area of the SampConnect Console changed (`me`: your own role). */
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
   /** Platform safety (docs/safety.md): your standing changed, or someone asked for help. */
-  | { type: 'safety'; kind: 'standing' | 'support'; message?: string }
+  | { type: 'safety'; kind: 'standing' | 'support' | 'released'; message?: string }
   /** Maintenance or announcements changed (docs/maintenance.md). */
   | ({ type: 'system' } & SystemChangedEvent)
   /** Your plan, its features or your usage changed: refetch GET /v1/me/entitlements. */
@@ -298,6 +298,8 @@ export interface HttpSocketTransportOptions {
   /** Returns a currently valid access token (refreshing if needed), or null if signed out. */
   getAccessToken(): Promise<string | null>;
   fetch?: typeof fetch;
+  /** Something the person did was refused by the server (never for reads). */
+  onRefused?(e: ApiError): void;
   /** Request timeout; a hung request is treated as a network failure. */
   timeoutMs?: number;
 }
@@ -351,7 +353,10 @@ export class HttpSocketTransport implements Transport {
     }
     if (!res.ok) {
       const err = (json as { error?: ApiError } | undefined)?.error;
-      if (err && err.code in ERROR_CODES) throw new ServerError(err);
+      if (err && err.code in ERROR_CODES) {
+        if (method !== 'GET') this.opts.onRefused?.(err);
+        throw new ServerError(err);
+      }
       throw new ServerError({
         code: res.status >= 500 ? 'UNAVAILABLE' : 'INTERNAL',
         message: `HTTP ${res.status}`,
@@ -382,7 +387,10 @@ export class HttpSocketTransport implements Transport {
     } catch (e) {
       throw new NetworkError((e as Error).message);
     }
-    if (!ack.ok) throw new ServerError(ack.error);
+    if (!ack.ok) {
+      this.opts.onRefused?.(ack.error);
+      throw new ServerError(ack.error);
+    }
     return ack.data;
   }
 

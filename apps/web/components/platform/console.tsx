@@ -70,16 +70,17 @@ import { CommandCentre } from './command-centre';
 import { PlatformInsights } from './dashboard';
 import { ControlOverviewPanel, SignInSecurityTab } from './control-overview';
 import { LegalTab } from './legal';
+import { SafetyAuditTab, SafetyCasesTab, SafetyDictionaryTab, SafetySettingsTab } from './safety';
 import {
-  SafetyAccountsTab,
   SafetyAppealsTab,
-  SafetyAuditTab,
-  SafetyCasesTab,
-  SafetyDictionaryTab,
-  SafetyOverviewTab,
-  SafetyRulesTab,
-  SafetySettingsTab,
-} from './safety';
+  SafetyCategoriesTab,
+  SafetyDashboardTab,
+  SafetyLanguagesTab,
+  SafetyLockedTab,
+  SafetyNotificationsTab,
+  SafetyReportsTab,
+  SafetyViolationsTab,
+} from './safety-center';
 import { FeatureHelp } from '../feature-help';
 import { PlatformLiveTab } from './live-tab';
 import { PlatformVoiceTab } from '../voice/voice-desk';
@@ -147,13 +148,18 @@ type Tab =
   | 'f-platform'
   | 'legal'
   | 'safety-overview'
-  | 'safety-cases'
-  | 'safety-accounts'
-  | 'safety-appeals'
   | 'safety-dictionary'
-  | 'safety-rules'
+  | 'safety-languages'
+  | 'safety-categories'
+  | 'safety-cases'
+  | 'safety-violations'
+  | 'safety-suspended'
+  | 'safety-banned'
+  | 'safety-appeals'
+  | 'safety-notifications'
   | 'safety-settings'
-  | 'safety-audit';
+  | 'safety-audit'
+  | 'safety-reports';
 const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'overview', label: 'Command centre', needs: 'overview.view' },
   { id: 'orgs', label: 'Client workspaces', needs: 'orgs.view' },
@@ -171,14 +177,19 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'sections', label: 'Sections & menus', needs: 'overview.view' },
   { id: 'support', label: 'Your Voice', needs: 'support.view' },
   { id: 'moderation', label: 'Network reports', needs: 'moderation' },
-  { id: 'safety-overview', label: 'Safety overview', needs: 'safety.review' },
-  { id: 'safety-cases', label: 'Cases & reports', needs: 'safety.review' },
-  { id: 'safety-accounts', label: 'Accounts & bans', needs: 'safety.review' },
-  { id: 'safety-appeals', label: 'Appeals', needs: 'safety.review' },
-  { id: 'safety-dictionary', label: 'Dictionaries', needs: 'safety.review' },
-  { id: 'safety-rules', label: 'Rules & tester', needs: 'safety.review' },
+  { id: 'safety-overview', label: 'Security dashboard', needs: 'safety.review' },
+  { id: 'safety-dictionary', label: 'Restricted keywords library', needs: 'safety.review' },
+  { id: 'safety-languages', label: 'Multilingual moderation', needs: 'safety.review' },
+  { id: 'safety-categories', label: 'Moderation categories', needs: 'safety.review' },
+  { id: 'safety-cases', label: 'Review queue', needs: 'safety.review' },
+  { id: 'safety-violations', label: 'Violation history', needs: 'safety.review' },
+  { id: 'safety-suspended', label: 'Suspended accounts', needs: 'safety.review' },
+  { id: 'safety-banned', label: 'Permanent restrictions', needs: 'safety.review' },
+  { id: 'safety-appeals', label: 'User appeals', needs: 'safety.review' },
+  { id: 'safety-notifications', label: 'Security notifications', needs: 'safety.review' },
   { id: 'safety-settings', label: 'Enforcement settings', needs: 'safety.review' },
-  { id: 'safety-audit', label: 'Safety audit log', needs: 'safety.review' },
+  { id: 'safety-audit', label: 'Audit logs', needs: 'safety.review' },
+  { id: 'safety-reports', label: 'Safety reports', needs: 'safety.review' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'live', label: 'VibeLive', needs: 'content.manage' },
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
@@ -311,19 +322,24 @@ const GROUPS: {
   },
   {
     id: 'safety',
-    label: 'Platform safety',
-    hint: 'Abuse rules, cases, bans, appeals',
+    label: 'Trust & Safety Management',
+    hint: 'Keywords, violations, suspensions, appeals',
     icon: ShieldBan,
     color: '#ef4444',
     tabs: [
       'safety-overview',
-      'safety-cases',
-      'safety-accounts',
-      'safety-appeals',
       'safety-dictionary',
-      'safety-rules',
+      'safety-languages',
+      'safety-categories',
+      'safety-cases',
+      'safety-violations',
+      'safety-suspended',
+      'safety-banned',
+      'safety-appeals',
+      'safety-notifications',
       'safety-settings',
       'safety-audit',
+      'safety-reports',
       'moderation',
     ],
   },
@@ -539,7 +555,13 @@ export function PlatformConsole({
               <div
                 role="tablist"
                 aria-label={group.label}
-                className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1 scroll-fade-x"
+                className={cn(
+                  'mb-5 flex w-fit max-w-full gap-1 rounded-lg border border-border bg-surface p-1',
+                  // Thirteen sections: all in sight on a computer, one swipeable row on a phone.
+                  group.id === 'safety'
+                    ? 'overflow-x-auto max-md:scroll-fade-x md:flex-wrap'
+                    : 'overflow-x-auto scroll-fade-x',
+                )}
               >
                 {group.visible.map((t) => (
                   <button
@@ -633,17 +655,30 @@ export function PlatformConsole({
             ) : current === 'support' ? (
               <PlatformVoiceTab manage={platformCan(me.role, 'content.manage')} />
             ) : current === 'safety-overview' ? (
-              <SafetyOverviewTab onOpen={(t) => setTab(t as Tab)} />
+              <SafetyDashboardTab onOpen={(t) => setTab(t as Tab)} />
             ) : current === 'safety-cases' ? (
               <SafetyCasesTab me={me} online={online} />
-            ) : current === 'safety-accounts' ? (
-              <SafetyAccountsTab me={me} online={online} />
+            ) : current === 'safety-suspended' || current === 'safety-banned' ? (
+              <SafetyLockedTab
+                key={current}
+                view={current === 'safety-banned' ? 'banned' : 'suspended'}
+                me={me}
+                online={online}
+              />
+            ) : current === 'safety-violations' ? (
+              <SafetyViolationsTab />
+            ) : current === 'safety-notifications' ? (
+              <SafetyNotificationsTab onOpen={(t) => setTab(t as Tab)} />
+            ) : current === 'safety-reports' ? (
+              <SafetyReportsTab />
+            ) : current === 'safety-categories' ? (
+              <SafetyCategoriesTab me={me} online={online} />
             ) : current === 'safety-appeals' ? (
-              <SafetyAppealsTab online={online} />
+              <SafetyAppealsTab me={me} online={online} />
             ) : current === 'safety-dictionary' ? (
               <SafetyDictionaryTab me={me} online={online} />
-            ) : current === 'safety-rules' ? (
-              <SafetyRulesTab me={me} online={online} />
+            ) : current === 'safety-languages' ? (
+              <SafetyLanguagesTab me={me} online={online} />
             ) : current === 'safety-settings' ? (
               <SafetySettingsTab me={me} online={online} />
             ) : current === 'safety-audit' ? (

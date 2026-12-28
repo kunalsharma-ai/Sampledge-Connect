@@ -733,7 +733,12 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         ...(suspended ? { appealToken: await this.gate.mintToken(who.tenantId, who.userId) } : {}),
       },
     };
-    throw new AppError('CONTENT_BLOCKED', safetyBlockMessage(category, surface), details);
+    // Nothing is claimed about words that may be fine.
+    const message =
+      kind === 'held' || kind === 'reword'
+        ? `${details.safety.title}. ${details.safety.text}`
+        : safetyBlockMessage(category, surface);
+    throw new AppError('CONTENT_BLOCKED', message, details);
   }
 
   /** People without an account (meeting and game guests): blocked the same way, nothing counted. */

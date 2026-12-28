@@ -12,6 +12,7 @@ import {
  */
 export const PLAN_BLOCK_EVENT = 'sampconnect:plan-block';
 import { API_URL } from './config';
+import { noticeSafety } from './safety-lock';
 
 export class ApiFailure extends Error {
   constructor(
@@ -105,6 +106,8 @@ async function send<T>(
     json = undefined;
   }
   if (!res.ok) {
+    // Blocked words, or a suspended account (docs/safety.md): one layer over the app shows it.
+    noticeSafety(json?.error?.details, method !== 'GET');
     // Only for something the person did: a screen that loads something switched off says so itself.
     if (
       method !== 'GET' &&
