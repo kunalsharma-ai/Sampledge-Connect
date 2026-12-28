@@ -230,10 +230,11 @@ export const NOTIFICATION_KINDS = [
   'journey_social',
   // Teams & Channels (docs/community-hub.md). `hubPostId` is the post and `hubCommentId` the
   // comment to show; without a post `hubChannelId` is the channel to open. hub_post: new in a
-  // channel you follow; hub_notice: an important notice; hub_mention, hub_comment, hub_reply,
+  // channel you follow; hub_notice: an announcement; hub_mention, hub_comment, hub_reply,
   // hub_reaction, hub_repost: about you or yours; hub_follow: for channel admins; hub_recommend:
   // somebody suggests a channel; hub_report: for moderators;
-  // hub_removed: a moderator took your post or comment away.
+  // hub_removed: a moderator took your post or comment away; hub_published, hub_failed: your
+  // scheduled post went out, or couldn't; hub_remind: an announcement still waits for you.
   'hub_post',
   'hub_notice',
   'hub_mention',
@@ -245,6 +246,9 @@ export const NOTIFICATION_KINDS = [
   'hub_recommend',
   'hub_report',
   'hub_removed',
+  'hub_published',
+  'hub_failed',
+  'hub_remind',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

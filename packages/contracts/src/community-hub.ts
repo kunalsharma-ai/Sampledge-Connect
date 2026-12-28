@@ -4,6 +4,7 @@ import { ServerIdSchema } from './ids.js';
 import type { ConversationKind, NotifyLevel } from './conversations.js';
 import type { ConversationRole } from './permissions.js';
 import { SAFETY_REPORT_REASONS, type SafetyReportReason } from './safety.js';
+import type { WorldEvent } from './world-events.js';
 
 /**
  * Teams & Channels, the organization's community hub (docs/community-hub.md). Three parts that
@@ -360,6 +361,7 @@ export const HUB_POST_KINDS = [
   'project',
   'achievement',
   'appreciation',
+  'event',
   'notice',
 ] as const;
 export type HubPostKind = (typeof HUB_POST_KINDS)[number];
@@ -370,9 +372,10 @@ export const HUB_POST_KIND_INFO: Record<HubPostKind, { label: string; placeholde
   project: { label: 'Project update', placeholder: 'What moved forward?' },
   achievement: { label: 'Achievement', placeholder: 'What did you or the team achieve?' },
   appreciation: { label: 'Appreciation', placeholder: 'What are you thankful for?' },
-  notice: { label: 'Important notice', placeholder: 'What does everyone need to know?' },
+  event: { label: 'Event', placeholder: 'What should people know about it?' },
+  notice: { label: 'Announcement', placeholder: 'What does everyone need to know?' },
 };
-/** Notices are for people who look after the channel. */
+/** Announcements are for people who look after the channel. */
 export const HUB_ADMIN_KINDS: readonly HubPostKind[] = ['notice'];
 
 export const HUB_REACTIONS = [
@@ -393,6 +396,90 @@ export const HUB_TEXT_MAX = 6000;
 export const HUB_COMMENT_MAX = 2000;
 export const HUB_FILES_MAX = 10;
 export const HUB_POLL_OPTIONS = { min: 2, max: 8 } as const;
+
+// ─── announcements ──────────────────────────────────────────────────────────
+
+/** `tone`: how loud it looks. Only an emergency gets the full red treatment. */
+export const HUB_ANNOUNCEMENTS = [
+  { id: 'general', label: 'General', emoji: '📣', tone: 'calm' },
+  { id: 'management', label: 'Management', emoji: '🏛️', tone: 'calm' },
+  { id: 'hr', label: 'HR', emoji: '🧑‍💼', tone: 'calm' },
+  { id: 'holiday', label: 'Holiday', emoji: '🏖️', tone: 'calm' },
+  { id: 'policy', label: 'Policy update', emoji: '📜', tone: 'calm' },
+  { id: 'recognition', label: 'Recognition', emoji: '🏆', tone: 'calm' },
+  { id: 'important', label: 'Important', emoji: '❗', tone: 'strong' },
+  { id: 'emergency', label: 'Emergency', emoji: '🚨', tone: 'urgent' },
+  { id: 'event', label: 'Event', emoji: '🎟️', tone: 'calm' },
+  { id: 'business', label: 'Business update', emoji: '📈', tone: 'calm' },
+] as const;
+export type HubAnnouncementCategory = (typeof HUB_ANNOUNCEMENTS)[number]['id'];
+const ANNOUNCEMENT_IDS = HUB_ANNOUNCEMENTS.map((a) => a.id) as [
+  HubAnnouncementCategory,
+  ...HubAnnouncementCategory[],
+];
+export const hubAnnouncement = (id: string) =>
+  HUB_ANNOUNCEMENTS.find((a) => a.id === id) ?? HUB_ANNOUNCEMENTS[0];
+
+const IsoTime = z.string().datetime({ offset: true });
+export const HUB_TARGETS_MAX = 200;
+/** Only these teams and people of the channel see it; null = everyone in the channel. */
+const Target = z
+  .object({
+    groupIds: z.array(ServerIdSchema).max(50).default([]),
+    userIds: z.array(ServerIdSchema).max(HUB_TARGETS_MAX).default([]),
+  })
+  .refine((t) => t.groupIds.length + t.userIds.length > 0, 'Choose who it is for');
+const Announcement = z.object({
+  category: z.enum(ANNOUNCEMENT_IDS).default('general'),
+  /** After this it leaves the feeds and stays under Past. */
+  expiresAt: IsoTime.nullable().default(null),
+  /** People have to confirm that they read it. */
+  mustAck: z.boolean().default(false),
+  target: Target.nullable().default(null),
+});
+export type HubAnnouncementInput = z.input<typeof Announcement>;
+
+export interface HubAnnouncementView {
+  category: HubAnnouncementCategory;
+  expiresAt: string | null;
+  expired: boolean;
+  mustAck: boolean;
+  /** `waiting`: it asks the reader to confirm and they haven't yet. */
+  ack: 'none' | 'waiting' | 'done';
+  /** Who it is for, by name; null = everyone in the channel. Ids only for who can change it. */
+  target: { names: string[]; people: number; groupIds?: string[]; userIds?: string[] } | null;
+}
+
+export const HUB_READER_LISTS = ['unread', 'read', 'waiting', 'confirmed'] as const;
+export type HubReaderList = (typeof HUB_READER_LISTS)[number];
+/** GET /v1/hub/posts/:id/readers: for its author and the people who run the channel. */
+export const HubReadersQuerySchema = z.object({
+  list: z.enum(HUB_READER_LISTS).default('unread'),
+  q: z.string().trim().max(80).default(''),
+  cursor: z.string().max(20).optional(),
+});
+export interface HubReaders extends HubListPage<HubPerson & { at: string | null }> {
+  /** `asked`: everyone it is for, without its author. */
+  counts: { asked: number; read: number; confirmed: number };
+  mustAck: boolean;
+  /** When a reminder can be sent again; null = now. */
+  remindAgainAt: string | null;
+}
+/** One reminder an hour for one announcement. */
+export const HUB_REMIND_EVERY_MS = 3_600_000;
+
+// ─── later ──────────────────────────────────────────────────────────────────
+
+export const HUB_SCHEDULED_MAX = 100;
+export const HUB_SCHEDULE_DAYS = 365;
+/** Why a post can't go out at that moment, or null. */
+export function hubScheduleProblem(at: Date, now = new Date()): string | null {
+  const wait = at.getTime() - now.getTime();
+  if (Number.isNaN(wait)) return 'Choose a day and a time.';
+  if (wait < 60_000) return 'Choose a time that is still to come.';
+  if (wait > HUB_SCHEDULE_DAYS * 86_400_000) return 'Choose a day within the next year.';
+  return null;
+}
 
 const ClientId = z.string().min(8).max(64);
 const Mentions = z.array(ServerIdSchema).max(50).default([]);
@@ -421,6 +508,10 @@ const PostFields = {
   poll: Poll.nullable(),
   /** Appreciation: the people it is for. */
   peopleIds: z.array(ServerIdSchema).max(20),
+  /** Announcements only. */
+  announcement: Announcement.nullable(),
+  /** Events: a shared event of the calendar (docs/global-calendar.md) that its readers can answer. */
+  eventId: ServerIdSchema.nullable(),
   mentionIds: Mentions,
   comments: z.boolean(),
 };
@@ -438,7 +529,11 @@ export const CreateHubPostSchema = z.object({
   comments: PostFields.comments.default(true),
   /** Share this post into the channel, with your own words in `text`. */
   repostOf: ServerIdSchema.nullable().default(null),
+  announcement: PostFields.announcement.default(null),
+  eventId: PostFields.eventId.default(null),
   draft: z.boolean().default(false),
+  /** Goes out by itself at this moment. */
+  publishAt: IsoTime.nullable().default(null),
 });
 export type CreateHubPostRequest = z.input<typeof CreateHubPostSchema>;
 
@@ -453,10 +548,14 @@ export const UpdateHubPostSchema = z
       )
       .max(HUB_FILES_MAX),
     mentionIds: z.array(ServerIdSchema).max(50),
-    /** Drafts: publish it now. */
+    /** Drafts and scheduled posts: when it goes out; null = keep it as a draft. */
+    publishAt: IsoTime.nullable(),
+    /** Drafts and scheduled posts: publish it now. */
     publish: z.literal(true),
     /** Channel admins: keep it at the top of the channel. */
     pinned: z.boolean(),
+    /** Announcements that are out: when they end; null = never. */
+    expiresAt: IsoTime.nullable(),
     /** Polls: close it now. */
     closePoll: z.literal(true),
   })
@@ -473,7 +572,10 @@ export function hubPostProblem(p: {
   poll: { options: readonly string[] } | null;
   people: number;
   repost: boolean;
+  event?: boolean;
 }): string | null {
+  if (p.kind === 'event') return p.event ? null : 'Choose the event first.';
+  if (p.kind === 'notice' && !p.title && !p.text) return 'Write the announcement first.';
   if (p.kind === 'poll') {
     if (!p.title && !p.text) return 'Write the question first.';
     if (!p.poll || p.poll.options.filter((o) => o.trim()).length < HUB_POLL_OPTIONS.min)
@@ -513,7 +615,15 @@ export interface HubPost {
   channel: HubChannelBrief;
   author: HubPerson;
   kind: HubPostKind;
-  status: 'draft' | 'published' | 'removed';
+  /** `scheduled` goes out at `publishAt`; only its author sees drafts and scheduled posts. */
+  status: 'draft' | 'scheduled' | 'published' | 'removed';
+  publishAt: string | null;
+  /** Why a scheduled post didn't go out; it is a draft again. */
+  failed: string | null;
+  announcement: HubAnnouncementView | null;
+  event: WorldEvent | null;
+  /** The event was deleted, or this reader isn't in its audience. */
+  eventGone: boolean;
   title: string;
   text: string;
   media: HubFile[];
@@ -544,6 +654,8 @@ export interface HubPost {
     delete: boolean;
     pin: boolean;
     repost: boolean;
+    /** See who read it, and remind the others. */
+    readers: boolean;
   };
   commentsOn: boolean;
   /** Removed by a moderator: shown to the author and moderators only. */
@@ -585,6 +697,8 @@ export const HubPostMeSchema = z
   .object({
     reaction: z.enum(REACTION_IDS).nullable().optional(),
     saved: z.boolean().optional(),
+    /** Announcements that ask for it: read and understood. Can't be taken back. */
+    ack: z.literal(true).optional(),
     vote: z.array(z.number().int().min(0).max(HUB_POLL_OPTIONS.max)).max(8).optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), 'Nothing to change');
@@ -602,7 +716,7 @@ export const HUB_FEEDS = [
   { id: 'important', label: 'Important' },
 ] as const;
 export type HubFeedView = (typeof HUB_FEEDS)[number]['id'];
-export const HUB_LISTS = ['saved', 'drafts', 'mine'] as const;
+export const HUB_LISTS = ['saved', 'scheduled', 'drafts', 'mine', 'announcements'] as const;
 export type HubListView = (typeof HUB_LISTS)[number];
 const VIEW_IDS = [...HUB_FEEDS.map((f) => f.id), ...HUB_LISTS] as unknown as [
   HubFeedView | HubListView,
@@ -614,6 +728,9 @@ export const HubFeedQuerySchema = z.object({
   channelId: ServerIdSchema.optional(),
   tag: z.string().trim().max(50).optional(),
   kind: z.enum(HUB_POST_KINDS).optional(),
+  /** The announcement centre: one category; what waits for my confirmation, or what is over. */
+  category: z.enum(ANNOUNCEMENT_IDS).optional(),
+  state: z.enum(['current', 'waiting', 'past']).default('current'),
   cursor: z.string().max(120).optional(),
 });
 export type HubFeedQuery = z.input<typeof HubFeedQuerySchema>;
@@ -704,11 +821,14 @@ export const COMMUNITY_SECTIONS = [
   { id: 'home', label: 'Home Feed', group: 'community', required: true },
   { id: 'channels', label: 'My Channels', group: 'community', required: true },
   { id: 'discover', label: 'Discover', group: 'community', required: false },
+  { id: 'announcements', label: 'Announcements', group: 'community', required: false },
+  { id: 'events', label: 'Events & Activities', group: 'community', required: false },
   { id: 'company', label: 'Company', group: 'channels', required: false },
   { id: 'department', label: 'Departments', group: 'channels', required: false },
   { id: 'project', label: 'Projects', group: 'channels', required: false },
   { id: 'saved', label: 'Saved posts', group: 'mine', required: false },
   { id: 'mine', label: 'My posts', group: 'mine', required: false },
+  { id: 'scheduled', label: 'Scheduled posts', group: 'mine', required: false },
   { id: 'drafts', label: 'Drafts', group: 'mine', required: false },
   { id: 'moderation', label: 'Reported posts', group: 'manage', required: true },
   { id: 'settings', label: 'Hub settings', group: 'manage', required: true },
@@ -782,6 +902,8 @@ export interface HubHome {
   moderator: boolean;
   create: { types: HubChannelType[] };
   departments: { departmentId: string; name: string }[];
+  /** Announcements that wait for my confirmation. */
+  waiting: number;
   /** Reported posts waiting (moderators). */
   reported: number;
 }
@@ -790,6 +912,8 @@ export interface HubHome {
 export interface CommunitySide {
   trendingChannels: HubChannel[];
   recommended: HubChannel[];
+  /** The next events shared inside the company. */
+  events: WorldEvent[];
   hashtags: { tag: string; posts: number }[];
 }
 

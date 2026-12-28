@@ -32,6 +32,8 @@ export const WORLD_CATEGORIES = [
   { id: 'meeting', label: 'Meetings', emoji: '🤝', color: '#2563EB' },
   { id: 'launch', label: 'Product launches', emoji: '🚀', color: '#C2410C' },
   { id: 'social', label: 'Social gatherings', emoji: '🥳', color: '#A21CAF' },
+  { id: 'competition', label: 'Competitions', emoji: '🏆', color: '#9A3412' },
+  { id: 'activity', label: 'Team activities', emoji: '🎯', color: '#166534' },
   { id: 'custom', label: 'Something else', emoji: '📌', color: '#475569' },
 ] as const;
 export type WorldCategory = (typeof WORLD_CATEGORIES)[number]['id'];
@@ -199,6 +201,8 @@ export const WorldMineSchema = z
     reaction: z.enum(WORLD_REACTIONS).nullable().optional(),
     /** My own reminders about it; replaces the organizer's suggestion. */
     reminders: CalendyFields.shape.reminders.optional(),
+    /** How it was, 1 to 5; once it has started, for people who said they would go. */
+    rating: z.number().int().min(1).max(5).nullable().optional(),
     /** Off my calendar (still in Discover). */
     hidden: z.boolean().optional(),
   })
@@ -263,8 +267,13 @@ export interface WorldEvent extends CalendySchedule {
     interested: number;
     comments: number;
     reactions: Record<string, number>;
+    /** What people who went thought of it; null = nobody said yet. */
+    rating: { average: number; people: number } | null;
   };
   mine: {
+    rating: number | null;
+    /** It has started and I said I would go. */
+    canRate: boolean;
     answer: WorldAnswer | null;
     saved: boolean;
     reaction: string | null;
@@ -313,6 +322,8 @@ export const WORLD_LISTS = [
   'going',
   'saved',
   'following',
+  /** Everything shared inside my organization: all of it, my teams, and with me by name. */
+  'work',
 ] as const;
 export type WorldList = (typeof WORLD_LISTS)[number];
 /** GET /v1/calendy/world/discover */
