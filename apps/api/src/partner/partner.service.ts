@@ -743,8 +743,10 @@ export class PartnerService {
 
   /**
    * SampForce's calendar sync with no admin steps (docs/sampforce-calendar.md → Made by SampForce): SampForce's
-   * webhook address and secret are saved and the sync turned on; everyone in the organization may use it unless an
-   * admin already chose who may; a calendar key is made when asked. Other choices an admin made are kept.
+   * webhook address and secret are saved and the sync turned on, the organization is given the SampForce calendar
+   * (an organization made before that grant existed gets it now), and everyone in it may use calendar and meetings:
+   * SampForce decides who is in the organization, so a rule that left people out (or nobody in) is opened up again.
+   * Only people an admin took out by name stay out. A calendar key is made when asked.
    */
   private async wireCalendar(
     tenantId: string,
@@ -757,17 +759,19 @@ export class PartnerService {
       { enabled: true, values: { webhookUrl: c.webhookUrl, signingSecret: c.signingSecret } },
       null,
     );
-    const set = await this.db.for(tenantId).integration_access.updateOne(
+    await this.db.tenants.updateOne({ _id: tenantId }, {
+      $addToSet: { 'limits.grantedIntegrations': SAMPFORCE_PROVIDER_ID },
+    } as never);
+    await this.limits.invalidate(tenantId);
+    await this.db.for(tenantId).integration_access.updateOne(
       { integrationId: SAMPFORCE_PROVIDER_ID },
       {
+        $set: { enabled: true, mode: 'everyone', disabledFeatures: [] },
         $setOnInsert: {
           integrationId: SAMPFORCE_PROVIDER_ID,
-          enabled: true,
-          mode: 'everyone',
           userIds: [],
           groupIds: [],
           excludedUserIds: [],
-          disabledFeatures: [],
           // The organization's owner: partner-made organizations have no other admin at first.
           updatedBy: ownerUserId,
           updatedAt: new Date(),
@@ -775,7 +779,7 @@ export class PartnerService {
       } as never,
       { upsert: true },
     );
-    if (set.upsertedCount) await this.access.invalidate(tenantId, SAMPFORCE_PROVIDER_ID);
+    await this.access.invalidate(tenantId, SAMPFORCE_PROVIDER_ID);
     if (!c.issueKey) return null;
     const k = await this.calendarSync.issueKey(
       { tenantId, userId: ownerUserId } as TenantContext,
