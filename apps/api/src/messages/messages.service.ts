@@ -59,6 +59,7 @@ import { GreetingsService } from '../greetings/greetings.controller.js';
 import { CelebrationsService } from '../celebrations/celebrations.service.js';
 import { SafetyService, chatSurface } from '../safety/safety.service.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
+import { CreativeService } from '../creative/creative.service.js';
 import { GifsService } from '../gifs/gifs.service.js';
 
 @Injectable()
@@ -81,6 +82,7 @@ export class MessagesService {
     private readonly safety: SafetyService,
     private readonly entitlements: EntitlementsService,
     private readonly gifs: GifsService,
+    private readonly creative: CreativeService,
   ) {}
 
   lockKey(tenantId: string, conversationId: string) {
@@ -201,7 +203,7 @@ export class MessagesService {
           'VALIDATION_FAILED',
           'Send this from the Creative Studio on its own, then send the rest separately.',
         );
-      await this.entitlements.check(ctx, 'messaging.creative');
+      await this.creative.prepareSend(ctx, req.creative);
     }
     if (
       req.loop &&

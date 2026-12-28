@@ -568,6 +568,7 @@ export function Composer({
   const [emojiOpen, setEmojiOpen] = React.useState(false);
   const [studio, setStudio] = React.useState<StudioTab | null>(null);
   const studioOn = !!onCreative && featureShown(features, 'messaging.creative');
+  const stickersOn = studioOn && featureShown(features, 'messaging.stickers');
   React.useEffect(preloadEmojiLibrary, []);
   // Where the caret goes after a programmatic edit; applied right after React renders the new
   // text (before the next keystroke), so fast typing can't land in the wrong place.
@@ -776,6 +777,7 @@ export function Composer({
             onOpenChange={(o) => setStudio(o ? studio : null)}
             onInsert={insertAtCaret}
             onSend={onCreative!}
+            stickers={stickersOn}
             offline={!!offline}
           />
         ) : null}
@@ -1124,7 +1126,7 @@ export function Composer({
                     type="button"
                     aria-label="Stickers"
                     data-testid="composer-sticker"
-                    onClick={onAvatarSticker}
+                    onClick={stickersOn ? () => setStudio('stickers') : onAvatarSticker}
                     className={BAR_BTN}
                   >
                     <Sticker className="size-4" />

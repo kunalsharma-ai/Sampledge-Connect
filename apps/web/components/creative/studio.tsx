@@ -1,28 +1,51 @@
 'use client';
 import * as React from 'react';
-import { Box, Clapperboard, Clock, Search, Send, Smile, Star, Trash2, X } from 'lucide-react';
+import {
+  Box,
+  Clapperboard,
+  Clock,
+  Search,
+  Send,
+  Smile,
+  Star,
+  Sticker,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   EMOJI_EFFECTS,
   MAX_EMOJI_ART,
   MAX_MESSAGE_LENGTH,
   emojiArtText,
+  stickerArtText,
   emojiRef,
   type CreativeMessage,
   type EmojiArtItem,
+  type CreativeItem,
   type EmojiEffect,
+  type StickerSpec,
 } from '@sampledge/contracts';
 import type { EmojiCategoryId, EmojiKind } from '@sampledge/contracts/emoji-library';
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
-import { canDraw, useCreativePrefs, useEmojiLibrary } from '@/lib/creative';
+import {
+  canDraw,
+  useCreativeItems,
+  useCreativePrefs,
+  useEmojiLibrary,
+  useStickerLibrary,
+} from '@/lib/creative';
 import { FeatureHelp } from '../feature-help';
 import { EmojiArt, effectClass } from './emoji-art';
 import { EmojiGrid, emojiPicks, type EmojiPick } from './emoji-grid';
+import { NEW_STICKER, StickerMaker } from './sticker-maker';
+import { StickerGrid, StickerNav, stickerTiles, type StickerView } from './sticker-panel';
 
-export type StudioTab = 'emoji' | '3d' | 'anim' | 'favourites';
+export type StudioTab = 'emoji' | '3d' | 'anim' | 'stickers' | 'favourites';
 const TABS: { id: StudioTab; name: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'emoji', name: 'Emojis', icon: Smile },
   { id: '3d', name: '3D emojis', icon: Box },
   { id: 'anim', name: 'Animated', icon: Clapperboard },
+  { id: 'stickers', name: 'Stickers', icon: Sticker },
   { id: 'favourites', name: 'Favourites', icon: Star },
 ];
 const TONE_SWATCHES = ['#ffcc33', '#f7dece', '#f3d2a2', '#d5ab88', '#af7e57', '#7c533e'];
@@ -39,6 +62,7 @@ export function CreativeStudio({
   onOpenChange,
   onInsert,
   onSend,
+  stickers = true,
   offline,
 }: {
   open: boolean;
@@ -47,6 +71,8 @@ export function CreativeStudio({
   /** Puts a plain emoji into the message box. */
   onInsert: (emoji: string) => void;
   onSend: (text: string, creative: CreativeMessage) => Promise<void> | void;
+  /** Off when the plan or the owner switched stickers off. */
+  stickers?: boolean;
   offline: boolean;
 }) {
   const lib = useEmojiLibrary();
@@ -61,6 +87,14 @@ export function CreativeStudio({
   const [effect, setEffect] = React.useState<EmojiEffect>('none');
   const [added, setAdded] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [pack, setPack] = React.useState<StickerView>('funny');
+  const [making, setMaking] = React.useState<{
+    spec: StickerSpec;
+    mine: CreativeItem | null;
+  } | null>(null);
+  const onStickers = open && stickers && (tab === 'stickers' || tab === 'favourites');
+  const stickerLib = useStickerLibrary(onStickers);
+  const own = useCreativeItems(onStickers);
   const scroller = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -68,10 +102,11 @@ export function CreativeStudio({
     setTab(openTab);
     setQuery('');
     setAdded('');
+    setMaking(null);
   }, [open, openTab]);
   React.useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
-  }, [tab, category, collection, query]);
+  }, [tab, category, collection, query, pack]);
 
   const kind: EmojiKind = tab === '3d' ? '3d' : tab === 'anim' ? 'anim' : 'all';
   const style = kind === 'all' ? null : kind;
@@ -132,6 +167,42 @@ export function CreativeStudio({
     }
   };
 
+  /** Stickers go at once, like in any chat app. */
+  const sendSticker = async (ref: string | null, spec: StickerSpec) => {
+    if (ref) used(ref);
+    onOpenChange(false);
+    try {
+      await onSend(stickerArtText(spec), { kind: 'sticker', spec });
+    } catch (e) {
+      toast({ title: 'Couldn’t send', description: (e as Error).message, tone: 'danger' });
+    }
+  };
+  const sticking = tab === 'stickers';
+  const tiles = stickerLib
+    ? stickerTiles(sticking ? pack : 'favourites', typed, stickerLib, prefs, own.items).filter(
+        (x) => sticking || (collection === 'favourites' && prefs.favourites.includes(x.ref)),
+      )
+    : [];
+  const stickerGrid = (
+    <StickerGrid
+      tiles={tiles}
+      prefs={prefs}
+      update={update}
+      onSend={(ref, spec) => void sendSticker(ref, spec)}
+      onEdit={(spec, mine) => setMaking({ spec, mine })}
+      remove={own.remove}
+      empty={
+        typed
+          ? `No stickers match “${typed}”.`
+          : pack === 'mine'
+            ? 'Stickers you make are kept here. Start with a photo or a 3D emoji.'
+            : pack === 'favourites'
+              ? 'Tap the star on a sticker to keep it here.'
+              : 'Stickers you send show up here.'
+      }
+    />
+  );
+
   const chip = (on: boolean) =>
     cn(
       'flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-left text-label transition-colors',
@@ -156,7 +227,7 @@ export function CreativeStudio({
             aria-label="Creative Studio"
             className="scroll-fade-x flex gap-1.5 overflow-x-auto"
           >
-            {TABS.map((t) => (
+            {TABS.filter((t) => stickers || t.id !== 'stickers').map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -165,6 +236,7 @@ export function CreativeStudio({
                 data-studio-tab={t.id}
                 onClick={() => {
                   setTab(t.id);
+                  setMaking(null);
                   if (category === 'recent') setCategory('smileys');
                 }}
                 className={cn(
@@ -204,12 +276,42 @@ export function CreativeStudio({
           </div>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        {making ? (
+          <StickerMaker
+            start={making.spec}
+            editing={making.mine}
+            lib={lib}
+            items={own}
+            offline={offline}
+            onDone={(saved) => {
+              setMaking(null);
+              if (!saved) return;
+              setTab('stickers');
+              setPack('mine');
+            }}
+            onSend={sendSticker}
+          />
+        ) : null}
+        <div className={cn('flex min-h-0 flex-1 flex-col md:flex-row', making && 'hidden')}>
           <nav
-            aria-label={tab === 'favourites' ? 'Collections' : 'Categories'}
+            aria-label={
+              tab === 'favourites' ? 'Collections' : sticking ? 'Sticker packs' : 'Categories'
+            }
             className="scroll-fade-x flex shrink-0 gap-1 overflow-x-auto border-b border-border p-2 md:w-56 md:flex-col md:overflow-y-auto md:overflow-x-hidden md:border-b-0 md:border-r md:p-3"
           >
-            {tab === 'favourites' ? (
+            {sticking ? (
+              <StickerNav
+                lib={stickerLib}
+                view={typed ? null : pack}
+                chip={chip}
+                recents={prefs.recent.some((r) => /^[sm]:/.test(r))}
+                onView={(v) => {
+                  setQuery('');
+                  setPack(v);
+                }}
+                onCreate={() => setMaking({ spec: NEW_STICKER, mine: null })}
+              />
+            ) : tab === 'favourites' ? (
               <>
                 <button
                   type="button"
@@ -275,13 +377,23 @@ export function CreativeStudio({
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex items-center justify-between gap-3 px-4 pt-3">
               <p className="truncate text-label font-semibold text-text" aria-live="polite">
-                {typed
-                  ? `${picks.length} result${picks.length === 1 ? '' : 's'}`
-                  : tab === 'favourites'
-                    ? (current?.name ?? 'All favourites')
-                    : category === 'recent'
-                      ? 'Recently used'
-                      : lib?.EMOJI_CATEGORIES.find((c) => c.id === category)?.name}
+                {sticking
+                  ? typed
+                    ? `${tiles.length} sticker${tiles.length === 1 ? '' : 's'}`
+                    : pack === 'mine'
+                      ? 'My stickers'
+                      : pack === 'recent'
+                        ? 'Recently used'
+                        : pack === 'favourites'
+                          ? 'Favourite stickers'
+                          : stickerLib?.STUDIO_STICKER_PACKS.find((p) => p.id === pack)?.name
+                  : typed
+                    ? `${picks.length} result${picks.length === 1 ? '' : 's'}`
+                    : tab === 'favourites'
+                      ? (current?.name ?? 'All favourites')
+                      : category === 'recent'
+                        ? 'Recently used'
+                        : lib?.EMOJI_CATEGORIES.find((c) => c.id === category)?.name}
               </p>
               {tab === 'favourites' && current ? (
                 <button
@@ -319,7 +431,16 @@ export function CreativeStudio({
               ) : null}
             </div>
             <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
-              {lib ? (
+              {tab === 'favourites' && tiles.length ? stickerGrid : null}
+              {sticking ? (
+                stickerLib ? (
+                  stickerGrid
+                ) : (
+                  <p className="py-14 text-center text-label text-text-muted" role="status">
+                    Loading stickers…
+                  </p>
+                )
+              ) : tab === 'favourites' && tiles.length && !picks.length ? null : lib ? (
                 <EmojiGrid
                   picks={picks}
                   lib={lib}
@@ -341,7 +462,11 @@ export function CreativeStudio({
                 </p>
               )}
             </div>
-            {tab === 'emoji' && !tray.length ? (
+            {sticking ? (
+              <p className="flex h-11 shrink-0 items-center border-t border-border px-4 text-meta text-text-muted">
+                Click a sticker to send it. Use the pencil to make it your own.
+              </p>
+            ) : tab === 'emoji' && !tray.length ? (
               <p className="flex h-11 items-center gap-2 border-t border-border px-4 text-meta text-text-muted">
                 {added ? (
                   <>

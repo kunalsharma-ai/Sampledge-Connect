@@ -1,13 +1,23 @@
 'use client';
 import * as React from 'react';
 import {
+  CREATIVE_IMAGE_MAX_BYTES,
+  CREATIVE_IMAGE_TYPES,
   EMPTY_CREATIVE_PREFS,
   pushCreativeRecent,
   toggleCreativeFavourite,
+  type CreativeItem,
+  type CreativeItemInput,
   type CreativePrefs,
+  type UploadTicket,
 } from '@sampledge/contracts';
 import type * as Library from '@sampledge/contracts/emoji-library';
+import type * as Stickers from '@sampledge/contracts/sticker-library';
+import { apiRequest } from './api';
 import { useAppearance } from './appearance';
+import { useAuth } from './auth';
+import { toApiUrl } from './config';
+import { useEngine, useEngineChange } from './engine';
 
 export type EmojiLibraryModule = typeof Library;
 let loaded: EmojiLibraryModule | null = null;
@@ -112,4 +122,166 @@ export function useCreativePrefs() {
       [update],
     ),
   };
+}
+
+export type StickerLibraryModule = typeof Stickers;
+let stickers: StickerLibraryModule | null = null;
+/** The sticker library, fetched the first time the Stickers tab opens. */
+export function useStickerLibrary(on: boolean): StickerLibraryModule | null {
+  const [lib, setLib] = React.useState(stickers);
+  React.useEffect(() => {
+    if (!on || lib) return;
+    let here = true;
+    import('@sampledge/contracts/sticker-library').then(
+      (m) => {
+        stickers = m;
+        if (here) setLib(m);
+      },
+      () => undefined,
+    );
+    return () => {
+      here = false;
+    };
+  }, [on, lib]);
+  return lib;
+}
+
+/**
+ * Stickers you made, live on every device. The last list is kept on this device, so your own
+ * stickers can be sent offline; making or deleting one needs a connection.
+ */
+const ITEMS_KEY = 'creative.items';
+export function useCreativeItems(on: boolean) {
+  const { db, state } = useEngine();
+  const { getAccessToken } = useAuth();
+  const [items, setItems] = React.useState<CreativeItem[] | null>(null);
+  const call = React.useCallback(
+    async <T>(method: string, path: string, body?: unknown) =>
+      apiRequest<T>(method, `/v1/creative/${path}`, {
+        token: await getAccessToken(),
+        ...(body === undefined ? {} : { body }),
+      }),
+    [getAccessToken],
+  );
+  const load = React.useCallback(async () => {
+    try {
+      const r = await call<{ items: CreativeItem[] }>('GET', 'items');
+      setItems(r.items);
+      await db.meta.put({ key: ITEMS_KEY, value: r.items });
+    } catch {
+      const kept = await db.meta.get(ITEMS_KEY);
+      setItems((now) => now ?? (Array.isArray(kept?.value) ? (kept.value as CreativeItem[]) : []));
+    }
+  }, [call, db]);
+  React.useEffect(() => {
+    if (on) void load();
+  }, [on, load, state.online]);
+  useEngineChange(['creative'], () => void (on && load()));
+
+  return {
+    items,
+    save: async (item: CreativeItemInput, id?: string) => {
+      const saved = await call<CreativeItem>(
+        id ? 'PUT' : 'POST',
+        id ? `items/${id}` : 'items',
+        item,
+      );
+      await load();
+      return saved;
+    },
+    remove: async (id: string) => {
+      await call('DELETE', `items/${id}`);
+      await load();
+    },
+    /** Stores a picture for the studio and returns its lasting link. */
+    upload: async (file: Blob, fileName: string): Promise<string> => {
+      const ticket = await call<UploadTicket>('POST', 'uploads', {
+        fileName,
+        mimeType: file.type,
+        sizeBytes: file.size,
+      });
+      const r = await fetch(toApiUrl(ticket.uploadUrl), {
+        method: 'PUT',
+        headers: {
+          authorization: `Bearer ${await getAccessToken()}`,
+          'content-type': 'application/octet-stream',
+        },
+        body: file,
+      });
+      if (!r.ok) throw new Error('The picture didn’t upload. Try again.');
+      return (await call<{ url: string }>('POST', `uploads/${ticket.uploadId}/done`, {})).url;
+    },
+  };
+}
+
+const SIDE = 512;
+/**
+ * Gets a photo ready for a sticker, on this device: at most 512 pixels, no location or camera
+ * details, and (if asked) a plain background made see-through from the edges inwards. GIFs
+ * pass through untouched so they keep moving.
+ */
+export async function prepareStickerImage(file: File, cutOut: boolean): Promise<Blob> {
+  if (!(CREATIVE_IMAGE_TYPES as readonly string[]).includes(file.type))
+    throw new Error('Choose a PNG, JPG, WebP or GIF picture.');
+  if (file.type === 'image/gif') {
+    if (file.size > CREATIVE_IMAGE_MAX_BYTES) throw new Error('GIF stickers can be up to 5 MB.');
+    return file;
+  }
+  const img = await createImageBitmap(file).catch(() => null);
+  if (!img) throw new Error('That picture can’t be opened.');
+  const k = Math.min(1, SIDE / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * k));
+  c.height = Math.max(1, Math.round(img.height * k));
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, 0, c.width, c.height);
+  img.close();
+  if (cutOut) {
+    const px = g.getImageData(0, 0, c.width, c.height);
+    clearBackground(px.data, c.width, c.height);
+    g.putImageData(px, 0, 0);
+  }
+  const out = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/webp', 0.9));
+  if (!out) throw new Error('That picture can’t be opened.');
+  return out;
+}
+
+/** Clears everything joined to the edge that looks like the corners' colour. */
+export function clearBackground(d: Uint8ClampedArray, w: number, h: number): void {
+  const corners = [0, w - 1, (h - 1) * w, h * w - 1];
+  const bg = [0, 1, 2].map((i) => corners.reduce((n, p) => n + d[p * 4 + i]!, 0) / 4);
+  const far = (p: number) =>
+    Math.hypot(d[p * 4]! - bg[0]!, d[p * 4 + 1]! - bg[1]!, d[p * 4 + 2]! - bg[2]!);
+  const seen = new Uint8Array(w * h);
+  const todo: number[] = [];
+  const add = (p: number) => {
+    if (seen[p]) return;
+    seen[p] = 1;
+    const away = far(p);
+    if (away > 72) return;
+    // Soften the last bit, so edges aren't jagged.
+    if (away > 48) {
+      d[p * 4 + 3] = Math.round(d[p * 4 + 3]! * ((away - 48) / 24));
+      return;
+    }
+    d[p * 4 + 3] = 0;
+    todo.push(p);
+  };
+  for (let x = 0; x < w; x++) {
+    add(x);
+    add((h - 1) * w + x);
+  }
+  for (let y = 0; y < h; y++) {
+    add(y * w);
+    add(y * w + w - 1);
+  }
+  while (todo.length) {
+    const p = todo.pop()!;
+    const x = p % w;
+    if (x > 0) add(p - 1);
+    if (x < w - 1) add(p + 1);
+    if (p >= w) add(p - w);
+    if (p < (h - 1) * w) add(p + w);
+  }
 }

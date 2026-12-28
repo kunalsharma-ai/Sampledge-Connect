@@ -11,9 +11,13 @@ import {
   toggleCreativeFavourite,
   toggleInCollection,
   type CreativePrefs,
+  featureShown,
   type EmojiArtItem,
   type EmojiArtStyle,
+  type CreativeItem,
   type EmojiEffect,
+  type StickerSpec,
+  stickerArtText,
 } from '@sampledge/contracts';
 import {
   EMOJI_CATEGORIES,
@@ -23,8 +27,14 @@ import {
   withTone,
   type EmojiCategoryId,
 } from '@sampledge/contracts/emoji-library';
+import {
+  STUDIO_STICKERS,
+  STUDIO_STICKER_PACKS,
+  searchStudioStickers,
+  studioSticker,
+} from '@sampledge/contracts/sticker-library';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -39,20 +49,24 @@ import {
 } from 'react-native';
 import { Button } from '../../components/Button';
 import { EmojiArt, Moving } from '../../components/creative/EmojiArt';
+import { StudioSticker } from '../../components/creative/StudioSticker';
 import { HeaderTitleWithHelp } from '../../components/FeatureHelp';
 import { Screen } from '../../components/Screen';
+import { useAvatarRights } from '../../lib/avatar';
 import { Text } from '../../components/Text';
 import { useWorkspace } from '../../state/AppProvider';
 import { useAppearanceChoice } from '../../state/useAppearanceChoice';
 import { alpha, fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
-type Tab = 'emoji' | '3d' | 'anim' | 'favourites';
+type Tab = 'emoji' | '3d' | 'anim' | 'stickers' | 'favourites';
+type Tile = { ref: string; name: string; spec: StickerSpec; mine?: string };
 type Pick = { e: string; s: EmojiArtStyle | null };
 const TABS: { id: Tab; name: string }[] = [
   { id: '3d', name: '3D emojis' },
   { id: 'anim', name: 'Animated' },
   { id: 'emoji', name: 'Emojis' },
+  { id: 'stickers', name: 'Stickers' },
   { id: 'favourites', name: 'Favourites' },
 ];
 const TONES = ['#ffcc33', '#f7dece', '#f3d2a2', '#d5ab88', '#af7e57', '#7c533e'];
@@ -64,8 +78,13 @@ const TONE_NAMES = ['Yellow', 'Light', 'Medium light', 'Medium', 'Medium dark', 
  * (queued, so it works offline). Press and hold for skin tones, favourites and collections.
  */
 export default function CreativeStudio() {
-  const { conversationId, replyTo } = useLocalSearchParams<{
+  const {
+    conversationId,
+    replyTo,
+    tab: openTab,
+  } = useLocalSearchParams<{
     conversationId: string;
+    tab?: Tab;
     replyTo?: string;
   }>();
   const { engine } = useWorkspace();
@@ -78,7 +97,7 @@ export default function CreativeStudio() {
     live.current = fn(live.current);
     choose({ creative: live.current });
   };
-  const [tab, setTab] = useState<Tab>('3d');
+  const [tab, setTab] = useState<Tab>(openTab ?? '3d');
   const [category, setCategory] = useState<EmojiCategoryId>('smileys');
   const [collection, setCollection] = useState('favourites');
   const [query, setQuery] = useState('');
@@ -93,6 +112,69 @@ export default function CreativeStudio() {
   const cell = Math.floor((width - space.lg * 2) / cols);
   const typed = useDeferredValue(query.trim());
   const style: EmojiArtStyle | null = tab === '3d' || tab === 'anim' ? tab : null;
+
+  // Stickers: a pack, your own, recents or favourites; tapping one sends it.
+  const rights = useAvatarRights();
+  const stickersOn = featureShown(rights, 'messaging.stickers');
+  const [pack, setPack] = useState('funny');
+  const [own, setOwn] = useState<CreativeItem[]>([]);
+  const [held, setHeld] = useState<Tile | null>(null);
+  useEffect(() => {
+    const load = () => void engine.creativeItems().then(setOwn);
+    load();
+    return engine.events.on('creative', load);
+  }, [engine]);
+  const tiles = useMemo((): Tile[] => {
+    const mine = own.map((x): Tile => ({
+      ref: `m:${x.id}`,
+      name: x.name,
+      spec: x.data,
+      mine: x.id,
+    }));
+    const built = (x: (typeof STUDIO_STICKERS)[number]): Tile => ({
+      ref: `s:${x.id}`,
+      name: x.spec.caption,
+      spec: x.spec,
+    });
+    if (typed)
+      return [
+        ...mine.filter((x) => x.name.toLowerCase().includes(typed.toLowerCase())),
+        ...searchStudioStickers(typed).map(built),
+      ];
+    if (pack === 'mine') return mine;
+    if (pack === 'recent' || pack === 'favourites')
+      return (pack === 'recent' ? prefs.recent : prefs.favourites).flatMap((r) => {
+        const x = r.startsWith('s:') ? studioSticker(r.slice(2)) : null;
+        return x ? [built(x)] : mine.filter((t) => t.ref === r);
+      });
+    return STUDIO_STICKERS.filter((x) => x.pack === pack).map(built);
+  }, [own, typed, pack, prefs]);
+  const sendSticker = async (t: Tile) => {
+    update((x) => pushCreativeRecent(x, t.ref));
+    try {
+      await engine.send(conversationId, stickerArtText(t.spec), {
+        creative: { kind: 'sticker', spec: t.spec },
+        replyTo: replyTo || null,
+      });
+      router.back();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const make = (t: Tile | null) => {
+    setHeld(null);
+    router.push({
+      pathname: '/creative/sticker',
+      params: {
+        conversationId,
+        ...(replyTo ? { replyTo } : {}),
+        ...(t ? { start: JSON.stringify(t.spec) } : {}),
+        ...(t?.mine ? { itemId: t.mine } : {}),
+      },
+    });
+  };
+  const stickerCols = Math.max(3, Math.floor((width - space.lg * 2) / 120));
+  const stickerCell = Math.floor((width - space.lg * 2) / stickerCols);
 
   const picks = useMemo((): Pick[] => {
     if (tab === 'favourites') {
@@ -188,7 +270,7 @@ export default function CreativeStudio() {
             ) : null}
           </View>
           <Chips>
-            {TABS.map((t) => (
+            {TABS.filter((t) => stickersOn || t.id !== 'stickers').map((t) => (
               <Pressable
                 key={t.id}
                 accessibilityRole="tab"
@@ -203,7 +285,42 @@ export default function CreativeStudio() {
               </Pressable>
             ))}
           </Chips>
-          {typed ? null : tab === 'favourites' ? (
+          {typed ? null : tab === 'stickers' ? (
+            <Chips>
+              <Pressable
+                onPress={() => make(null)}
+                accessibilityRole="button"
+                testID="sticker-create"
+                style={[chip(false), { flexDirection: 'row', gap: 6, borderColor: c.accent }]}
+              >
+                <Ionicons name="add" size={17} color={c.accent} />
+                <Text variant="label" style={{ color: c.accent }}>
+                  Make
+                </Text>
+              </Pressable>
+              {[
+                ...(prefs.recent.some((r) => /^[sm]:/.test(r))
+                  ? [{ id: 'recent', name: 'Recent', icon: '🕘' }]
+                  : []),
+                { id: 'favourites', name: 'Favourites', icon: '⭐' },
+                { id: 'mine', name: 'My stickers', icon: '🙂' },
+                ...STUDIO_STICKER_PACKS,
+              ].map((x) => (
+                <Pressable
+                  key={x.id}
+                  onPress={() => setPack(x.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: pack === x.id }}
+                  testID={`pack-${x.id}`}
+                  style={chip(pack === x.id)}
+                >
+                  <Text variant="label" style={chipText(pack === x.id)}>
+                    {x.icon} {x.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </Chips>
+          ) : tab === 'favourites' ? (
             <Chips>
               {[{ id: 'favourites', name: 'All favourites' }, ...prefs.collections].map((x) => (
                 <Pressable
@@ -275,49 +392,91 @@ export default function CreativeStudio() {
             </View>
           ) : null}
         </View>
-        <FlatList
-          key={cols}
-          data={picks}
-          numColumns={cols}
-          keyExtractor={(p) => `${p.s}${p.e}`}
-          keyboardShouldPersistTaps="handled"
-          initialNumToRender={cols * 9}
-          windowSize={5}
-          removeClippedSubviews
-          getItemLayout={(_, i) => ({ length: cell, offset: cell * i, index: i })}
-          contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.md }}
-          ListEmptyComponent={
-            <Text tone="muted" style={styles.empty}>
-              {typed
-                ? `Nothing matches “${typed}” here.`
-                : 'Press and hold an emoji to save it here.'}
-            </Text>
-          }
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => add(item)}
-              onLongPress={() => setCard(item)}
-              delayLongPress={350}
-              accessibilityRole="button"
-              accessibilityLabel={libraryEmoji(item.e)?.name ?? item.e}
-              accessibilityHint="Press and hold for skin tones and favourites"
-              testID={`emoji-${item.e}`}
-              style={({ pressed }) => [
-                styles.center,
-                { width: cell, height: cell, borderRadius: radius.md },
-                pressed && { backgroundColor: alpha(c.accent, 0.16) },
-              ]}
-            >
-              <Glyph pick={item} size={cell - 18} />
-            </Pressable>
-          )}
-        />
+        {tab === 'stickers' ? (
+          <FlatList
+            key={`stickers${stickerCols}`}
+            data={tiles}
+            numColumns={stickerCols}
+            keyExtractor={(t) => t.ref}
+            keyboardShouldPersistTaps="handled"
+            initialNumToRender={stickerCols * 5}
+            windowSize={3}
+            removeClippedSubviews
+            getItemLayout={(_, i) => ({ length: stickerCell, offset: stickerCell * i, index: i })}
+            contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.md }}
+            ListEmptyComponent={
+              <Text tone="muted" style={styles.empty}>
+                {typed
+                  ? `No stickers match “${typed}”.`
+                  : pack === 'mine'
+                    ? 'Stickers you make are kept here.'
+                    : 'Press and hold a sticker to keep it here.'}
+              </Text>
+            }
+            renderItem={({ item }) => (
+              <Pressable
+                onPress={() => void sendSticker(item)}
+                onLongPress={() => setHeld(item)}
+                delayLongPress={350}
+                accessibilityRole="button"
+                accessibilityLabel={`Send sticker: ${item.name}`}
+                accessibilityHint="Press and hold for favourites and making your own"
+                testID={`sticker-${item.ref}`}
+                style={({ pressed }) => [
+                  styles.center,
+                  { width: stickerCell, height: stickerCell, borderRadius: radius.md },
+                  pressed && { backgroundColor: alpha(c.accent, 0.16) },
+                ]}
+              >
+                <StudioSticker spec={item.spec} size={stickerCell - 10} />
+              </Pressable>
+            )}
+          />
+        ) : (
+          <FlatList
+            key={cols}
+            data={picks}
+            numColumns={cols}
+            keyExtractor={(p) => `${p.s}${p.e}`}
+            keyboardShouldPersistTaps="handled"
+            initialNumToRender={cols * 9}
+            windowSize={5}
+            removeClippedSubviews
+            getItemLayout={(_, i) => ({ length: cell, offset: cell * i, index: i })}
+            contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.md }}
+            ListEmptyComponent={
+              <Text tone="muted" style={styles.empty}>
+                {typed
+                  ? `Nothing matches “${typed}” here.`
+                  : 'Press and hold an emoji to save it here.'}
+              </Text>
+            }
+            renderItem={({ item }) => (
+              <Pressable
+                onPress={() => add(item)}
+                onLongPress={() => setCard(item)}
+                delayLongPress={350}
+                accessibilityRole="button"
+                accessibilityLabel={libraryEmoji(item.e)?.name ?? item.e}
+                accessibilityHint="Press and hold for skin tones and favourites"
+                testID={`emoji-${item.e}`}
+                style={({ pressed }) => [
+                  styles.center,
+                  { width: cell, height: cell, borderRadius: radius.md },
+                  pressed && { backgroundColor: alpha(c.accent, 0.16) },
+                ]}
+              >
+                <Glyph pick={item} size={cell - 18} />
+              </Pressable>
+            )}
+          />
+        )}
         {error ? (
           <Text variant="meta" style={{ color: c.danger, paddingHorizontal: space.lg }}>
             {error}
           </Text>
         ) : null}
-        {tray.length ? (
+        {tray.length && tab !== 'stickers' ? (
           <View
             testID="studio-tray"
             style={[styles.tray, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
@@ -371,6 +530,46 @@ export default function CreativeStudio() {
           </View>
         ) : null}
       </KeyboardAvoidingView>
+      {held ? (
+        <Modal transparent animationType="slide" onRequestClose={() => setHeld(null)}>
+          <Pressable
+            style={styles.backdrop}
+            onPress={() => setHeld(null)}
+            accessibilityLabel="Close"
+          />
+          <View style={[styles.sheet, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <View style={{ alignItems: 'center', paddingBottom: space.md }}>
+              <StudioSticker spec={held.spec} size={170} />
+            </View>
+            <Row
+              icon={prefs.favourites.includes(held.ref) ? 'star' : 'star-outline'}
+              label={
+                prefs.favourites.includes(held.ref) ? 'Remove from favourites' : 'Add to favourites'
+              }
+              onPress={() => {
+                update((p) => toggleCreativeFavourite(p, held.ref));
+                setHeld(null);
+              }}
+            />
+            <Row
+              icon="create-outline"
+              label={held.mine ? 'Edit' : 'Make your own from this'}
+              onPress={() => make(held)}
+            />
+            {held.mine ? (
+              <Row
+                icon="trash-outline"
+                label="Delete from My stickers"
+                onPress={() => {
+                  const id = held.mine!;
+                  setHeld(null);
+                  engine.deleteCreativeItem(id).catch((e: Error) => setError(e.message));
+                }}
+              />
+            ) : null}
+          </View>
+        </Modal>
+      ) : null}
       {card ? (
         <EmojiSheet
           pick={card}

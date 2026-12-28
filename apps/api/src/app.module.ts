@@ -330,6 +330,8 @@ import {
 } from './social-publishing/social-publishing.controller.js';
 import { SocialPublishingService } from './social-publishing/social-publishing.service.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
+import { CreativeController } from './creative/creative.controller.js';
+import { CreativeService } from './creative/creative.service.js';
 import { GifsController } from './gifs/gifs.controller.js';
 import { GifsService } from './gifs/gifs.service.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
@@ -584,6 +586,7 @@ export class AppModule {
         ChatThemesController,
         ZoneThemesController,
         GreetingsController,
+        CreativeController,
         GifsController,
         GamesController,
         LoopController,
@@ -872,6 +875,7 @@ export class AppModule {
         SocialSphereService,
         SocialPublishingService,
         GreetingsService,
+        CreativeService,
         GifsService,
         CelebrationsService,
         AchievementsService,

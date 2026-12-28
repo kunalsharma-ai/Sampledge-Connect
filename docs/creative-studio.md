@@ -7,7 +7,7 @@ organization, and offline (messages wait in the queue like any other).
 | Stage | What                                                                                  | State   |
 | ----- | ------------------------------------------------------------------------------------- | ------- |
 | 1     | Emoji library: 2D, 3D and animated, search, skin tones, recents, favourites, own sets | Built   |
-| 2     | Animated 3D stickers, own uploads, sticker maker                                      | Planned |
+| 2     | Animated 3D stickers, own uploads, sticker maker                                      | Built   |
 | 3     | Bigger greeting library, animated 3D cards, card creator, My templates                | Planned |
 | 4     | HTML greeting studio                                                                  | Planned |
 | 5     | Several people, scheduling, share links, GIF/video/email, branding, Console library   | Planned |
@@ -23,6 +23,28 @@ organization, and offline (messages wait in the queue like any other).
 - Up to 12 emoji in one message, with words underneath and a movement (bounce, float, spin, pulse, wiggle).
   Tapping one in the chat throws a few copies up. "Reduce motion" on the device keeps the movements still.
 - Right-click or press and hold an emoji for skin tones, Favourites and your own collections.
+
+## Stickers
+
+- 354 stickers in 20 packs (funny, love, birthday, friendship, at work, thank you, good morning and night,
+  motivation, reactions, cartoon characters, animals, Hinglish, Indian and world festivals, care and more). One tap
+  sends. The stickers button in the message box opens this tab; plans without the studio keep the older picker.
+- Every sticker is a recipe, not a picture file: 3D art, up to three small emoji around it, words, lettering,
+  colour, what is behind it, and one of 13 movements. The message carries the whole recipe, so people see new
+  stickers without updating their app. Packs are lines of text in contracts `sticker-library.ts`.
+- `sticker-art.ts` turns a recipe into two small SVG drawings used by web and phone alike.
+- **Make a sticker**: from a photo, a GIF (up to 5 MB) or a 3D emoji. Photos are resized to 512 pixels on the
+  device, which also removes place and camera details. "Remove plain background" clears a one-colour background; it
+  is on the web only and is not a cut-out of people from busy photos.
+- Favourites, recents and **My stickers** (up to 200, `creative_items`, migration 163) follow you to every device.
+  Your own stickers can be sent offline; making or deleting one needs a connection.
+
+### Uploaded pictures
+
+PNG, JPEG, WebP and GIF only, checked by their first bytes on the server; SVG is refused. They count towards your
+storage. The picture is served at `/v1/creative/media/<signature>/<id>`: the signature is the permission, the link
+never changes, and the answer can't run as a page. A message may only point at such links, never at another
+website. Deleting a sticker frees its picture unless it was sent, so chats keep what they show.
 
 ## How it works
 

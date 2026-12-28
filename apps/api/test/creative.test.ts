@@ -109,3 +109,89 @@ describe('creative studio', () => {
     });
   });
 });
+
+describe('studio stickers', () => {
+  const spec = {
+    art: { e: '🥳', s: 'anim' },
+    around: [{ e: '✨', s: '3d' }],
+    caption: 'Party time!',
+    style: 'pop',
+    color: 'grape',
+    back: 'burst',
+    motion: 'dance',
+  };
+  // A 1 × 1 PNG.
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const upload = async (bytes: Buffer, mimeType = 'image/png') => {
+    const t = await api<{ uploadId: string; uploadUrl: string }>(
+      h,
+      'POST',
+      '/v1/creative/uploads',
+      {
+        token: owner.accessToken,
+        body: { fileName: 'me.png', mimeType, sizeBytes: bytes.length },
+      },
+    );
+    expect(t.status).toBe(200);
+    await fetch(h.url + t.body.uploadUrl, {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${owner.accessToken}`,
+        'content-type': 'application/octet-stream',
+      },
+      body: new Uint8Array(bytes),
+    });
+    return api<{ url: string }>(h, 'POST', `/v1/creative/uploads/${t.body.uploadId}/done`, {
+      token: owner.accessToken,
+      body: {},
+    });
+  };
+
+  it('sends a sticker with its whole recipe', async () => {
+    const r = await send(owner, { creative: { kind: 'sticker', spec } });
+    expect(r.status).toBe(200);
+    expect(creativeOf(r.body.message)).toEqual({ kind: 'sticker', spec });
+    expect(r.body.message.content.text).toBe('🥳 Party time!');
+  });
+
+  it('keeps a sticker made from a photo, and leaves it in chats after it is deleted', async () => {
+    const up = await upload(png);
+    expect(up.status).toBe(200);
+    const data = { ...spec, art: { img: up.body.url, shape: 'circle' } };
+    const saved = await api<{ id: string }>(h, 'POST', '/v1/creative/items', {
+      token: owner.accessToken,
+      body: { kind: 'sticker', name: 'Me', data },
+    });
+    expect(saved.status).toBe(200);
+    expect((await send(owner, { creative: { kind: 'sticker', spec: data } })).status).toBe(200);
+    // Somebody else can't see, change or delete it.
+    const others = await api<{ items: unknown[] }>(h, 'GET', '/v1/creative/items', {
+      token: ravi.accessToken,
+    });
+    expect(others.body.items).toEqual([]);
+    await api(h, 'DELETE', `/v1/creative/items/${saved.body.id}`, { token: ravi.accessToken });
+    const mine = () =>
+      api<{ items: unknown[] }>(h, 'GET', '/v1/creative/items', { token: owner.accessToken });
+    expect((await mine()).body.items).toHaveLength(1);
+    await api(h, 'DELETE', `/v1/creative/items/${saved.body.id}`, { token: owner.accessToken });
+    expect((await mine()).body.items).toHaveLength(0);
+    const pic = await fetch(h.url + up.body.url);
+    expect(pic.status).toBe(200);
+    expect(pic.headers.get('content-type')).toBe('image/png');
+    expect(pic.headers.get('content-security-policy')).toContain("default-src 'none'");
+  });
+
+  it('refuses files that only pretend to be pictures, and links it did not give out', async () => {
+    const fake = await upload(Buffer.from('<svg onload="alert(1)">not a picture</svg>'));
+    expect(fake.status).toBe(400);
+    const made = `/v1/creative/media/${'a'.repeat(32)}/${'b'.repeat(24)}.${'c'.repeat(24)}`;
+    const r = await send(owner, {
+      creative: { kind: 'sticker', spec: { ...spec, art: { img: made, shape: 'free' } } },
+    });
+    expect(r.status).toBe(400);
+    expect((await fetch(h.url + made)).status).toBe(404);
+  });
+});

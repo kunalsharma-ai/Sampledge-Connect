@@ -14,6 +14,10 @@
     "./emoji-library": {
       "types": "./dist/emoji-library.d.ts",
       "default": "./dist/emoji-library.js"
+    },
+    "./sticker-library": {
+      "types": "./dist/sticker-library.d.ts",
+      "default": "./dist/sticker-library.js"
     }
   },
   "files": [

@@ -99,6 +99,7 @@ export * from './scan-profile.js';
 export * from './formatting.js';
 export * from './stickers.js';
 export * from './creative.js';
+export * from './sticker-art.js';
 export * from './threads.js';
 export * from './chat-display.js';
 export * from './emoji.js';

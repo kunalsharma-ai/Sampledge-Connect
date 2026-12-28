@@ -32,6 +32,7 @@ import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
 import { AvatarArt, useAvatarMotion } from '../lib/avatar';
 import { EmojiArtBubble } from './creative/EmojiArt';
+import { StudioStickerBubble } from './creative/StudioSticker';
 import { StickerArt } from './StickerArt';
 import { memo } from 'react';
 import { router } from 'expo-router';
@@ -440,6 +441,8 @@ function MessageBubbleImpl({
             />
           ) : m.poll && !deleted ? (
             <PollCard messageId={m.messageId} poll={m.poll} own={own} nameOf={nameOf} />
+          ) : creative?.kind === 'sticker' ? (
+            <StudioStickerBubble spec={creative.spec} onLongPress={() => onOpenActions(m)} />
           ) : creative ? (
             <EmojiArtBubble
               art={creative}
