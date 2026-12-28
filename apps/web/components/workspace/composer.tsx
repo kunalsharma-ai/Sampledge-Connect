@@ -20,6 +20,7 @@ import {
   SendHorizontal,
   Smile,
   Video,
+  WandSparkles,
   X,
   UserRound,
 } from 'lucide-react';
@@ -1114,6 +1115,23 @@ export function Composer({
                     <span className="rounded-[4px] border-[1.5px] border-current px-[3px] text-[10px] font-extrabold leading-[13px] tracking-wide">
                       GIF
                     </span>
+                  </button>
+                </Tooltip>
+              ) : null}
+              {studioOn ? (
+                <Tooltip content="Creative Studio: 3D emoji, stickers and cards" side="top">
+                  <button
+                    type="button"
+                    aria-label="Creative Studio"
+                    data-testid="composer-studio"
+                    onClick={() => {
+                      setEmojiOpen(false);
+                      setGifOpen(false);
+                      setStudio('3d');
+                    }}
+                    className={cn(BAR_BTN, 'text-accent hover:text-accent')}
+                  >
+                    <WandSparkles className="size-4" />
                   </button>
                 </Tooltip>
               ) : null}

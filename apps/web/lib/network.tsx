@@ -291,20 +291,23 @@ export function useNet<T>(
 ): { data: T | undefined; loading: boolean; reload(): Promise<void> } {
   const net = useNetwork();
   const row = useLiveQuery(() => (path ? net.db.cache.get(path) : undefined), [net.db, path]);
-  const [loading, setLoading] = React.useState(!!path);
+  // The answer lands in the cache a moment before `row` follows it. Until then this is still
+  // loading, or screens show "couldn't be loaded" for a blink.
+  const [asked, setAsked] = React.useState<{ path: string; cached: boolean } | null>(null);
   const key = scopes.join(',');
   const reload = React.useCallback(async () => {
     if (!path) return;
     await net.refresh(path);
-    setLoading(false);
+    const cached = !!(await net.db.cache.get(path));
+    setAsked({ path, cached });
   }, [net, path]);
   React.useEffect(() => {
     if (!path) return;
-    setLoading(true);
     void reload();
     return net.subscribe(key.split(',') as Scope[], () => void reload());
   }, [path, key, net, reload]);
-  return { data: row?.value as T | undefined, loading: loading && !row, reload };
+  const loading = !!path && !row && (asked?.path !== path || asked.cached);
+  return { data: row?.value as T | undefined, loading, reload };
 }
 
 /**

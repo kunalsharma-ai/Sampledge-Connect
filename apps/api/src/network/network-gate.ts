@@ -32,6 +32,10 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/message-editing', methods: ['GET'] },
   { prefix: '/v1/sync' },
   { prefix: '/v1/uploads' },
+  // The sending rules (sizes, kinds), read-only here (docs/file-sharing.md).
+  { prefix: '/v1/file-sharing', methods: ['GET'] },
+  // Translate works in both accounts; each message is checked in the service (docs/translation.md).
+  { prefix: '/v1/translation' },
   { prefix: '/v1/attachments' },
   { prefix: '/v1/calls' },
   // Recording a call: the request goes out under /v1/calls, and the answers (Allow, Don't allow),
