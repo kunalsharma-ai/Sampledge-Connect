@@ -12,6 +12,7 @@ import {
   type HubListPage,
   type HubReportItem,
 } from '@sampledge/contracts';
+import { SessionService } from '../auth/session.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { HubLimitDoc, HubModLogDoc, HubReportDoc } from '../database/documents.js';
@@ -40,6 +41,7 @@ export class HubReportsService {
     private readonly comments: HubCommentsService,
     private readonly guard: HubGuardService,
     private readonly rateLimit: RateLimitService,
+    private readonly sessions: SessionService,
   ) {}
 
   async report(ctx: TenantContext, body: unknown): Promise<void> {
@@ -222,7 +224,20 @@ export class HubReportsService {
     if (b.limit) {
       if (userId === ctx.userId)
         throw new AppError('VALIDATION_FAILED', 'You can’t limit yourself');
-      if (tenantCan({ role: member.role }, 'community.manage') || isGroupAdmin(there?.role))
+      const runsHub = tenantCan(
+        {
+          role: member.role,
+          delegated: this.sessions.delegated({
+            ...member,
+            adminAccess: member.adminAccess && {
+              ...member.adminAccess,
+              groupIds: member.adminAccess.groupIds ?? null,
+            },
+          }),
+        },
+        'community.manage',
+      );
+      if (runsHub || isGroupAdmin(there?.role))
         throw forbidden('This person runs the channel. Take that role away first.');
     }
     const key = { userId, channelId: b.channelId ?? '' };

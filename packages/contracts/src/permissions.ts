@@ -90,6 +90,7 @@ export const OWNER_ONLY_PERMISSIONS: readonly TenantPermission[] = [
   'messages.manage',
   'admins.delegate',
   'storage.manage',
+  'community.manage',
   'business.manage',
   'features.share',
   'knowledge.manage',

@@ -3,7 +3,7 @@
 Channels with a page, a company feed and a chat, for people who work together. Web, desktop and
 phone, light and dark. Work accounts only: personal accounts keep the Feed and Communities.
 
-Built in five stages. This page describes what works today (stages 1 to 4).
+Built in five stages. This page describes what works today.
 
 | Stage | What                                                                                 | State |
 | ----- | ------------------------------------------------------------------------------------ | ----- |
@@ -11,7 +11,7 @@ Built in five stages. This page describes what works today (stages 1 to 4).
 | 2     | Announcement centre, scheduled posts, events with replies                            | Done  |
 | 3     | Company social accounts, publishing with approval, one social calendar, brand hub    | Done  |
 | 4     | Channel analytics with export, moderation queue, search, naming channels in posts    | Done  |
-| 5     | Leaderboard, campaigns, channel library, the check of every role                     | Open  |
+| 5     | Leaderboard, campaigns, channel library, the check of every role                     | Done  |
 
 ## Three parts, one screen
 
@@ -118,6 +118,35 @@ departments, top posts. Download as Excel or PDF (`/insights/file`).
 topics, narrowed by channel, category, author, dates and kind. It starts from what the reader can open, exactly as
 the feed does, so it never shows that something else exists. `@Channel name` in a post links to that channel.
 
+## Leaderboard
+
+- Points come from what people really did: posts, ideas, comments, reactions, votes, and what they got back.
+  They are **counted when you look and never stored**, so a deleted post takes its points along.
+- Nothing counts on your own posts, and each action has a limit per day.
+- Boards for the last 7, 30 or 90 days or 12 months, for the company or one channel. The company board counts
+  open channels only, so it can't give away a private one.
+- Everyone can hide themselves. Weekly highlights show the best posts, the busiest channels and how many
+  people took part, in the channels the reader can open.
+- Badges come by themselves (an action and a number) or are given by people who run a channel. Points, limits,
+  badges and the whole leaderboard are settings of the hub's managers.
+
+## Campaigns
+
+- A campaign has a goal, dates, a hashtag and one or more channels; the first one is its home and decides who runs it.
+  Kinds: awareness, ideas, challenge, feedback.
+- Posts with the hashtag in those channels belong to it. Ideas are posts of kind `idea`, with votes and an answer
+  (being considered, planned, done, not now) from the people who run the campaign.
+- **Results**: who took part, posts, ideas and votes inside the company. Social media posts with the hashtag
+  are shown apart, with their real publishing state, only to people who may publish. A number a platform doesn't
+  give says so.
+
+## Channel library
+
+- Files, links and call recordings worth keeping, by kind and topic, per channel, with search and pins.
+- Nothing is copied: a file stays the file of its post or upload, and a recording keeps the rules of
+  [Calls](call-records.md), so being in the library never opens it to more people.
+- Members add; who added it and the channel's admins can change it.
+
 ## Who may do what
 
 Checked by the server on every request (`apps/api/src/community-hub`), never only hidden on screen.
@@ -128,6 +157,10 @@ A channel you can't see answers "not found", also by its address.
 | Everyone at work                                 | See, follow and join open channels; post where the rules allow             |
 | Channel owner and admins                         | Change the page and rules, pin, moderate, see the channel's analytics      |
 | `community.manage` (Super Admin; Admins with it) | The same in every open channel, the hub's menu, guidelines, Discover picks |
+
+An Admin has `community.manage` only when the Super Admin switched **Teams & Channels** on for them. A private
+channel stays closed to all of them unless they are in it, and Console Admins have no way in at all.
+`apps/api/test/community-roles.test.ts` asks every route as ten kinds of account; a new route needs a line there.
 
 The menu is a setting: entries can be renamed, ordered, hidden or kept for admins, and it decides who can start
 channels. Plan switches: features `community.*` ([entitlements](entitlements.md)).
@@ -140,9 +173,10 @@ editing, deleting and channel settings need a connection.
 
 ## Code
 
-- Contracts `community-hub.ts` (rules, schemas, texts), used by all three apps.
+- Contracts `community-hub.ts` and `community-engage.ts` (rules, schemas, texts), used by all three apps.
 - Server `apps/api/src/community-hub`, routes `/v1/hub/*`.
 - Web `components/community`, data in `lib/community-hub.ts`.
 - Phone `app/channels`, `components/community`, data in `state/useCommunityHub.ts`.
 - Tests: `packages/contracts/src/community-hub.test.ts`, `apps/api/test/community-hub.test.ts`,
-  `community-announcements.test.ts`, `company-social.test.ts`, `community-care.test.ts`.
+  `community-announcements.test.ts`, `company-social.test.ts`, `community-care.test.ts`,
+  `community-engage.test.ts`, `community-roles.test.ts`.
