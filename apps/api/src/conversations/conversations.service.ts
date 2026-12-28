@@ -116,6 +116,22 @@ export class ConversationsService {
     }
     if (permission === 'message.send' && membership?.readOnly)
       throw forbidden('Guests can read this project but not post in it');
+    if (
+      permission === 'message.send' &&
+      (conversation.kind === 'channel_public' || conversation.kind === 'channel_private') &&
+      !isGroupAdmin(membership?.role) &&
+      ctx.role !== 'owner' &&
+      ctx.role !== 'admin'
+    ) {
+      // Suspended from the channel (docs/community-hub.md → Moderation): its chat too.
+      const suspended = await t.hub_limits.findOne({
+        userId: ctx.userId,
+        channelId: { $in: ['', conversationId] },
+        limit: 'all',
+        $or: [{ until: null }, { until: { $gt: new Date() } }],
+      });
+      if (suspended) throw forbidden('A moderator suspended you from this channel');
+    }
     if (permission === 'message.send' && conversation.app)
       await this.assertStillInApp(ctx, conversation, conversation.app);
     if (permission === 'message.send')

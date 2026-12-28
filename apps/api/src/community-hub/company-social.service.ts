@@ -9,6 +9,7 @@ import {
   type CompanySocialSettings,
   type HubBrand,
   type HubBrandLink,
+  type SocialAnalytics,
   type SocialCalendar,
   type SocialHistoryAction,
   type SocialHistoryItem,
@@ -424,11 +425,22 @@ export class CompanySocialService implements OnModuleInit {
     return this.page(ctx);
   }
 
+  /** For the hub's own analytics file; null for people who don't publish for the company. */
+  async numbers(ctx: TenantContext, days: number): Promise<SocialAnalytics | null> {
+    if (!(await this.entitlements.can(ctx, 'community.social'))) return null;
+    const sp = await this.space(ctx);
+    return sp && this.social.analytics(ctx, { days: String(days) }, sp);
+  }
+
   /** For the hub's menu: whether this person publishes, and what waits for them. */
   async forMenu(ctx: TenantContext) {
     const on = await this.entitlements.can(ctx, 'community.social');
-    const sp = on ? await this.space(ctx) : null;
+    const [sp, insights] = await Promise.all([
+      on ? this.space(ctx) : null,
+      this.entitlements.can(ctx, 'community.insights'),
+    ]);
     return {
+      insights,
       publisher: !!sp,
       toApprove: sp?.manager
         ? await this.db

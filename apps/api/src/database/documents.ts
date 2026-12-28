@@ -4237,6 +4237,10 @@ export interface TenantCollections {
   hub_views: HubViewDoc;
   hub_acks: HubViewDoc;
   hub_reports: HubReportDoc;
+  hub_limits: HubLimitDoc;
+  hub_mod_log: HubModLogDoc;
+  hub_follower_sets: HubFollowerSetDoc;
+  hub_follow_log: HubFollowLogDoc;
   hub_settings: HubSettingsDoc;
   hub_brand: HubBrandDoc;
   creative_links: CreativeLinkDoc;
@@ -5643,6 +5647,8 @@ export interface HubPostDoc extends TenantOwned {
   hashtags: string[];
   repostOf: string | null;
   commentsOn: boolean;
+  /** A moderator turned the comments off, so its author can't turn them on again. */
+  commentsHeld?: boolean;
   pinnedAt: Date | null;
   counts: import('@sampledge/contracts').HubPost['counts'];
   /** Reactions, comments and reposts, weighted; for Popular. */
@@ -5653,7 +5659,10 @@ export interface HubPostDoc extends TenantOwned {
   updatedAt: Date;
   publishedAt: Date | null;
   editedAt: Date | null;
-  removed: { byId: string; byName: string; reason: string; at: Date } | null;
+  /** `hidden`: out of sight until a moderator decides. `byId` '' = the community rules. */
+  removed: { byId: string; byName: string; reason: string; at: Date; hidden?: boolean } | null;
+  /** Channels its words name. */
+  channelIds?: string[];
 }
 
 export interface HubCommentDoc extends TenantOwned {
@@ -5670,12 +5679,15 @@ export interface HubCommentDoc extends TenantOwned {
   createdAt: Date;
   editedAt: Date | null;
   goneAt: Date | null;
+  /** Gone for now: its words, until a moderator decides. */
+  hidden?: { text: string; mentionIds: string[]; at: Date } | null;
 }
 
 export interface HubReactionDoc extends TenantOwned {
   /** A post, or a comment (then always `like`). */
   targetId: string;
   postId: string;
+  channelId: string;
   userId: string;
   reaction: import('@sampledge/contracts').HubReaction;
   at: Date;
@@ -5687,12 +5699,14 @@ export interface HubSaveDoc extends TenantOwned {
 }
 export interface HubVoteDoc extends TenantOwned {
   postId: string;
+  channelId: string;
   userId: string;
   choices: number[];
   at: Date;
 }
 export interface HubViewDoc extends TenantOwned {
   postId: string;
+  channelId: string;
   userId: string;
   at: Date;
 }
@@ -5702,13 +5716,54 @@ export interface HubReportDoc extends TenantOwned {
   postId: string;
   commentId: string | null;
   channelId: string;
+  /** '' = found by one of the workspace's own rules. */
   reporterId: string;
+  /** The community rule it is about (hub_settings). */
+  ruleId?: string | null;
   reason: import('@sampledge/contracts').SafetyReportReason;
   details: string;
   status: 'open' | 'kept' | 'removed';
   createdAt: Date;
   decidedBy: string | null;
   decidedAt: Date | null;
+}
+/** What a moderator doesn't let one person do; `channelId` '' = in every channel. */
+export interface HubLimitDoc extends TenantOwned {
+  userId: string;
+  channelId: string;
+  limit: import('@sampledge/contracts').HubLimit;
+  until: Date | null;
+  reason: string;
+  byId: string;
+  at: Date;
+}
+/** Every moderation decision, kept when what it was about is deleted. */
+export interface HubModLogDoc extends TenantOwned {
+  action: import('@sampledge/contracts').HubHistoryAction;
+  target: 'post' | 'comment' | 'person';
+  channelId: string;
+  postId: string | null;
+  userId: string;
+  excerpt: string;
+  reason: string;
+  /** '' = the community rules. */
+  byId: string;
+  at: Date;
+}
+/** Who followed a channel when it was last looked at; the changes since are in hub_follow_log. */
+export interface HubFollowerSetDoc extends TenantOwned {
+  channelId: string;
+  userIds: string[];
+  rev: number;
+  /** Follower history of this channel starts here. */
+  since: Date;
+  at: Date;
+}
+export interface HubFollowLogDoc extends TenantOwned {
+  channelId: string;
+  userId: string;
+  on: boolean;
+  at: Date;
 }
 /** The company's page in the hub, one per workspace. Name and logo stay with Branding. */
 export interface HubBrandDoc extends TenantOwned {

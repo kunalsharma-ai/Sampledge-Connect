@@ -27,6 +27,7 @@ import {
   type HubChannelPerson,
   type HubHome,
   type HubLevel,
+  type HubMyLimit,
   type HubListPage,
   type HubPerson,
   type HubSettings,
@@ -65,6 +66,8 @@ export interface Chan {
   role: ConversationRole | null;
   joinedAt: Date | null;
   follow: HubFollowDoc | null;
+  /** What a moderator doesn't let them do here; never set for people who run it. */
+  limited: HubMyLimit | null;
   /** Runs the channel: its admins, and hub managers for channels everyone can open or they are in. */
   admin: boolean;
 }
@@ -215,10 +218,17 @@ export class HubChannelsService {
     return chan;
   }
 
-  private async load(ctx: TenantContext, filter: Filter<ConversationDoc>) {
-    const t = this.db.for(ctx.tenantId);
-    const rows = await t.conversations
-      .find(
+  /** The channels of a workspace with their pages, for work nobody in particular asked for. */
+  async allOf(tenantId: string): Promise<Pick<Chan, 'c' | 'page'>[]> {
+    const rows = await this.conversationsOf(tenantId, { archivedAt: null });
+    const page = await this.pagesOf(tenantId, rows);
+    return rows.map((c) => ({ c, page: page(c) }));
+  }
+
+  private conversationsOf(tenantId: string, filter: Filter<ConversationDoc>) {
+    return this.db
+      .for(tenantId)
+      .conversations.find(
         {
           $and: [
             filter,
@@ -234,25 +244,27 @@ export class HubChannelsService {
         { sort: { name: 1 }, limit: 1000 },
       )
       .toArray();
+  }
+
+  /** What each of these channels has around it; one made in the chat has the usual page. */
+  private async pagesOf(tenantId: string, rows: ConversationDoc[]) {
     const ids = rows.map((c) => c._id);
-    const [pages, members, follows, projects] = await Promise.all([
-      t.hub_channels.find({ _id: { $in: ids } }).toArray(),
-      t.conversation_members.find({ userId: ctx.userId, conversationId: { $in: ids } }).toArray(),
-      t.hub_follows.find({ userId: ctx.userId, channelId: { $in: ids } }).toArray(),
+    const [pages, projects] = await Promise.all([
+      this.db
+        .for(tenantId)
+        .hub_channels.find({ _id: { $in: ids } })
+        .toArray(),
       this.work
-        .for(ctx.tenantId)
+        .for(tenantId)
         .projects.find({ conversationId: { $in: ids } }, { projection: { conversationId: 1 } })
         .toArray(),
     ]);
     const pageOf = new Map(pages.map((p) => [p._id, p]));
-    const memberOf = new Map(members.map((m) => [m.conversationId, m]));
-    const followOf = new Map(follows.map((f) => [f.channelId, f]));
     const ofProject = new Set(projects.map((p) => p.conversationId));
-    const manager = isHubManager(ctx);
-    return new Map(
-      rows.map((c): [string, Chan] => {
-        const type = ofProject.has(c._id) ? 'project' : hubTypeOfKind(c.kind);
-        const page: Page = pageOf.get(c._id) ?? {
+    return (c: ConversationDoc): Page => {
+      const type = ofProject.has(c._id) ? 'project' : hubTypeOfKind(c.kind);
+      return (
+        pageOf.get(c._id) ?? {
           type,
           category: 'other',
           tags: [],
@@ -261,17 +273,53 @@ export class HubChannelsService {
           departmentId: null,
           rules: hubDefaultRules(type),
           featured: false,
-        };
+        }
+      );
+    };
+  }
+
+  private async load(ctx: TenantContext, filter: Filter<ConversationDoc>) {
+    const t = this.db.for(ctx.tenantId);
+    const rows = await this.conversationsOf(ctx.tenantId, filter);
+    const ids = rows.map((c) => c._id);
+    const [page, members, follows, limits] = await Promise.all([
+      this.pagesOf(ctx.tenantId, rows),
+      t.conversation_members.find({ userId: ctx.userId, conversationId: { $in: ids } }).toArray(),
+      t.hub_follows.find({ userId: ctx.userId, channelId: { $in: ids } }).toArray(),
+      t.hub_limits
+        .find({
+          userId: ctx.userId,
+          channelId: { $in: ['', ...ids] },
+          $or: [{ until: null }, { until: { $gt: new Date() } }],
+        })
+        .toArray(),
+    ]);
+    const memberOf = new Map(members.map((m) => [m.conversationId, m]));
+    const followOf = new Map(follows.map((f) => [f.channelId, f]));
+    const manager = isHubManager(ctx);
+    return new Map(
+      rows.map((c): [string, Chan] => {
         const m = memberOf.get(c._id) ?? null;
+        const admin = isGroupAdmin(m?.role) || (manager && (c.kind === 'channel_public' || !!m));
+        const here = limits.filter((l) => l.channelId === '' || l.channelId === c._id);
+        const limit = here.find((l) => l.limit === 'all') ?? here[0];
         return [
           c._id,
           {
             c,
-            page,
+            page: page(c),
             role: m?.role ?? null,
             joinedAt: m?.joinedAt ?? null,
             follow: followOf.get(c._id) ?? null,
-            admin: isGroupAdmin(m?.role) || (manager && (c.kind === 'channel_public' || !!m)),
+            limited:
+              limit && !admin
+                ? {
+                    limit: limit.limit,
+                    until: limit.until?.toISOString() ?? null,
+                    reason: limit.reason,
+                  }
+                : null,
+            admin,
           },
         ];
       }),
@@ -290,9 +338,11 @@ export class HubChannelsService {
       guest: ctx.role === 'guest',
     };
     const live = !x.c.archivedAt;
+    const free = x.limited?.limit !== 'all';
     return {
-      post: live && hubAllows(x.page.rules.post, me),
-      comment: live && hubAllows(x.page.rules.comment, me),
+      post: live && !x.limited && hubAllows(x.page.rules.post, me),
+      comment: live && free && hubAllows(x.page.rules.comment, me),
+      react: live && free,
       manage: x.admin,
       feature: isHubManager(ctx) && x.c.kind === 'channel_public',
       join:
@@ -351,7 +401,7 @@ export class HubChannelsService {
   }
 
   /** Who follows each channel: members and whoever chose to, never someone who can't read it. */
-  private async followersOf(tenantId: string, chans: Pick<Chan, 'c' | 'page'>[]) {
+  async followersOf(tenantId: string, chans: Pick<Chan, 'c' | 'page'>[]) {
     const t = this.db.for(tenantId);
     const ids = chans.map((x) => x.c._id);
     const [people, members, rows] = await Promise.all([
@@ -505,13 +555,14 @@ export class HubChannelsService {
           following: this.following(ctx, x),
           level: x.follow?.level ?? 'all',
           unseen: unseenOf.get(x.c._id) ?? 0,
+          limited: x.limited,
         },
         can: this.can(ctx, x),
       };
     });
   }
 
-  private async departments(ctx: Pick<TenantContext, 'tenantId'>) {
+  async departments(ctx: Pick<TenantContext, 'tenantId'>) {
     const rows = await this.db
       .for(ctx.tenantId)
       .member_groups.find({}, { sort: { name: 1 }, projection: { name: 1 } })
@@ -521,7 +572,7 @@ export class HubChannelsService {
 
   async home(
     ctx: TenantContext,
-    social: { publisher: boolean; toApprove: number },
+    social: { publisher: boolean; toApprove: number; insights: boolean },
   ): Promise<HubHome> {
     const t = this.db.for(ctx.tenantId);
     const scope = await this.scope(ctx);
@@ -548,7 +599,12 @@ export class HubChannelsService {
       me: person(ctx.userId),
       company: { name: tenant?.name ?? '' },
       channels,
-      menu: hubMenu(settings, { manager, moderator, publisher: social.publisher }),
+      menu: hubMenu(settings, {
+        manager,
+        moderator,
+        publisher: social.publisher,
+        insights: social.insights,
+      }),
       settings,
       manager,
       moderator,
@@ -948,7 +1004,7 @@ export class HubChannelsService {
 
   async settings(ctx: Pick<TenantContext, 'tenantId'>): Promise<HubSettings> {
     const doc = await this.db.for(ctx.tenantId).hub_settings.findOne({});
-    return doc?.value ?? DEFAULT_HUB_SETTINGS;
+    return { ...DEFAULT_HUB_SETTINGS, ...doc?.value };
   }
 
   async setSettings(ctx: TenantContext, body: unknown): Promise<HubSettings> {

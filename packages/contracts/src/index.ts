@@ -248,4 +248,7 @@ export * from './learning-solar.js';
 export * from './learning-space.js';
 export * from './learning-solar-quiz.js';
 export * from './community-hub.js';
+export * from './community-insights.js';
+export * from './community-moderation.js';
+export * from './community-search.js';
 export * from './company-social.js';

@@ -16,6 +16,7 @@ import {
   HUB_TEXT_MAX,
   HUB_TITLE_MAX,
   HubFeedQuerySchema,
+  HubPostActionSchema,
   HubPostMeSchema,
   HubReadersQuerySchema,
   HubSeenSchema,
@@ -33,6 +34,7 @@ import {
   type HubPost,
   type HubReaction,
   type HubReaders,
+  type HubRule,
   type HubSocialLink,
   type WorldEvent,
   type UploadTicket,
@@ -51,6 +53,7 @@ import { ContentPolicyService } from '../posts/content-policy.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { SafetyService } from '../safety/safety.service.js';
 import { HubChannelsService, type Chan } from './hub-channels.service.js';
+import { HubGuardService } from './hub-guard.service.js';
 
 const PAGE = 15;
 const DAY = 86_400_000;
@@ -74,6 +77,7 @@ type Content = Pick<
   | 'poll'
   | 'peopleIds'
   | 'mentionIds'
+  | 'channelIds'
   | 'repostOf'
   | 'announcement'
   | 'target'
@@ -100,6 +104,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly db: TenantDb,
     private readonly channels: HubChannelsService,
+    private readonly guard: HubGuardService,
     private readonly attachments: AttachmentsService,
     private readonly policy: ContentPolicyService,
     private readonly safety: SafetyService,
@@ -342,11 +347,24 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /** Everything a published post must meet; drafts may be half done. */
-  private async assertReady(ctx: TenantContext, id: string, x: Chan, c: Content, at?: Date) {
+  /**
+   * Everything a published post must meet; drafts may be half done. Answers with the community
+   * rule a moderator should look at, if any.
+   */
+  private async assertReady(
+    ctx: TenantContext,
+    id: string,
+    x: Chan,
+    c: Content,
+    at?: Date,
+  ): Promise<HubRule | null> {
     if (!this.channels.can(ctx, x).post)
       throw forbidden(
-        x.c.archivedAt ? 'This channel is archived' : 'You can’t post in this channel',
+        x.c.archivedAt
+          ? 'This channel is archived'
+          : x.limited
+            ? 'A moderator stopped you from posting here'
+            : 'You can’t post in this channel',
       );
     if (HUB_ADMIN_KINDS.includes(c.kind) && !x.admin)
       throw forbidden('Only the people who run this channel can post an announcement');
@@ -367,6 +385,19 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       files: c.media.map((m) => ({ name: m.fileName, type: m.mimeType, size: m.sizeBytes })),
       target: { type: 'submission', id },
     });
+    return this.guard.check(ctx, [
+      c.title,
+      c.text,
+      ...(c.poll?.options ?? []),
+      ...c.media.flatMap((m) => [m.alt, m.fileName]),
+    ]);
+  }
+
+  /** The channels a post names that its author can open. */
+  private async named(ctx: TenantContext, ids: string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    const scope = await this.channels.scope(ctx);
+    return [...new Set(ids)].filter((id) => scope.has(id));
   }
 
   /** The people named in a post who can really read it. */
@@ -489,9 +520,10 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       poll: b.kind === 'poll' ? this.pollOf(b.poll, !waits) : null,
       peopleIds: b.kind === 'appreciation' ? await this.readers(ctx, x, b.peopleIds) : [],
       mentionIds: await this.readers(ctx, x, b.mentionIds, notice.target),
+      channelIds: await this.named(ctx, b.channelIds),
       repostOf: original?._id ?? null,
     };
-    if (!b.draft) await this.assertReady(ctx, id, x, content, when ?? undefined);
+    const rule = b.draft ? null : await this.assertReady(ctx, id, x, content, when ?? undefined);
     let post: HubPostDoc;
     try {
       post = await t.hub_posts.insertOne({
@@ -520,12 +552,13 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       return this.get(ctx, (await sent())!._id);
     }
     if (waits) this.channels.changedForMe(ctx, { area: 'post', postId: id, list: true });
-    else await this.wentOut(ctx, post, x);
+    else await this.wentOut(ctx, post, x, rule);
     return this.get(ctx, id);
   }
 
   /** After a post is published: counts, everyone's screens, and the people it concerns. */
-  private async wentOut(ctx: TenantContext, post: HubPostDoc, x: Chan) {
+  private async wentOut(ctx: TenantContext, post: HubPostDoc, x: Chan, rule: HubRule | null) {
+    if (rule) await this.guard.flag(ctx, x, post, null, rule);
     if (post.repostOf) await this.recount(ctx, post.repostOf);
     this.channels.changed(x, {
       area: 'post',
@@ -635,6 +668,9 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
         'Once a post is out, only its words and comments setting can change',
       );
 
+    if (b.comments && post.commentsHeld && !x.admin)
+      throw forbidden('A moderator turned off the comments of this post');
+
     const to =
       b.channelId && b.channelId !== post.channelId ? await this.channels.one(ctx, b.channelId) : x;
     const kind = b.kind ?? post.kind;
@@ -672,6 +708,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       mentionIds: b.mentionIds
         ? await this.readers(ctx, to, b.mentionIds, notice.target)
         : post.mentionIds,
+      channelIds: b.channelIds ? await this.named(ctx, b.channelIds) : (post.channelIds ?? []),
       repostOf: post.repostOf,
     };
     // An author who can no longer post here can still correct or hide their words, not add new.
@@ -688,8 +725,9 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
         : publishAt
           ? await this.planned(ctx, publishAt)
           : (post.publishAt ?? null);
+    let rule: HubRule | null = null;
     if (publish || status === 'scheduled')
-      await this.assertReady(ctx, id, to, content, when ?? undefined);
+      rule = await this.assertReady(ctx, id, to, content, when ?? undefined);
     else if (!draft && (b.title !== undefined || b.text !== undefined)) {
       const problem = hubPostProblem({
         ...content,
@@ -704,6 +742,8 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
         texts: [content.title, content.text],
         target: { type: 'submission', id },
       });
+      if (content.title !== post.title || content.text !== post.text)
+        rule = await this.guard.check(ctx, [content.title, content.text]);
     }
     if (pinned && !post.pinnedAt) {
       const pins = await t.hub_posts.countDocuments({
@@ -735,6 +775,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
           channelId: to.c._id,
           hashtags: hashtagsOf(`${content.title}\n${content.text}`),
           commentsOn: b.comments ?? post.commentsOn,
+          commentsHeld: b.comments ? false : !!post.commentsHeld,
           updatedAt: now,
           editedAt: edited,
           ...(pinned === undefined ? {} : { pinnedAt: pinned ? (post.pinnedAt ?? now) : null }),
@@ -748,15 +789,17 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       if (b.media)
         for (const m of kept.keys())
           if (!content.media.some((n) => n.attachmentId === m)) await this.dropFile(ctx, m);
-      if (publish) await this.wentOut(ctx, saved, to);
+      if (publish) await this.wentOut(ctx, saved, to, rule);
       else if (draft) this.channels.changedForMe(ctx, { area: 'post', postId: id, list: true });
-      else
+      else {
+        if (rule) await this.guard.flag(ctx, x, saved, null, rule);
         this.channels.changed(x, {
           area: 'post',
           channelId: post.channelId,
           postId: id,
           ...(pinned === undefined && expiresAt === undefined ? {} : { list: true }),
         });
+      }
     }
     return this.get(ctx, id);
   }
@@ -801,12 +844,13 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       poll: null,
       peopleIds: [],
       mentionIds: [],
+      channelIds: [],
       repostOf: null,
       announcement: null,
       target: null,
       eventId: null,
     };
-    await this.assertReady(ctx, id, x, content);
+    const rule = await this.assertReady(ctx, id, x, content);
     let post: HubPostDoc;
     try {
       post = await t.hub_posts.insertOne({
@@ -836,7 +880,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       throw e;
     }
     await t.social_posts.updateOne({ _id: p._id }, { $set: { hubPostId: id } });
-    await this.wentOut(ctx, post, x);
+    await this.wentOut(ctx, post, x, rule);
   }
 
   /** Where these posts are on social media. */
@@ -1070,7 +1114,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     const { post, x } = await this.one(ctx, id);
     if (post.authorId === ctx.userId) return this.erase(ctx, post, x);
     if (!x.admin) throw forbidden();
-    await this.takeDown(ctx, post, x, '');
+    await this.takeDown(ctx, post, x, { reason: '' });
   }
 
   private async erase(ctx: TenantContext, post: HubPostDoc, x: Chan) {
@@ -1102,28 +1146,44 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     this.channels.changed(x, { area: 'post', channelId: post.channelId, postId, list: true });
   }
 
-  /** Hidden from everyone but its author and moderators, with who did it and why. */
-  async takeDown(ctx: TenantContext, post: HubPostDoc, x: Chan, reason: string) {
-    if (post.status !== 'published') return;
-    const byName = (await this.channels.people(ctx, [ctx.userId]))(ctx.userId).name;
-    await this.db.for(ctx.tenantId).hub_posts.updateOne(
-      { _id: post._id },
+  /**
+   * Out of sight for everyone but its author and moderators, with who did it and why. `hidden`:
+   * only until somebody decides. `auto`: the workspace's own rules did it, not the caller.
+   */
+  async takeDown(
+    ctx: TenantContext,
+    post: HubPostDoc,
+    x: Chan,
+    o: { reason: string; hidden?: boolean; auto?: boolean },
+  ) {
+    const waits = post.status === 'removed' && !!post.removed?.hidden;
+    if (post.status !== 'published' && !(waits && !o.hidden)) return;
+    const byName = o.auto
+      ? 'Community rules'
+      : (await this.channels.people(ctx, [ctx.userId]))(ctx.userId).name;
+    const byId = o.auto ? '' : ctx.userId;
+    const r = await this.db.for(ctx.tenantId).hub_posts.updateOne(
+      { _id: post._id, status: post.status },
       {
         $set: {
           status: 'removed',
           pinnedAt: null,
           updatedAt: new Date(),
-          removed: { byId: ctx.userId, byName, reason, at: new Date() },
+          removed: { byId, byName, reason: o.reason, at: new Date(), hidden: !!o.hidden },
         },
       },
     );
+    if (!r.modifiedCount) return;
     if (post.repostOf) await this.recount(ctx, post.repostOf);
-    await this.audit.record({
-      tenantId: ctx.tenantId,
-      actorId: ctx.userId,
-      action: 'community.post_removed',
-      target: { type: 'hub_post', id: post._id },
-      metadata: { channelId: post.channelId, authorId: post.authorId, reason },
+    await this.guard.log(ctx, {
+      action: o.hidden ? 'hide' : 'remove',
+      target: 'post',
+      channelId: post.channelId,
+      postId: post._id,
+      userId: post.authorId,
+      excerpt: post.title || post.text,
+      reason: o.reason,
+      auto: o.auto,
     });
     this.channels.changed(x, {
       area: 'post',
@@ -1131,15 +1191,86 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       postId: post._id,
       list: true,
     });
+    const said = o.hidden
+      ? 'Your post is hidden until a moderator decides'
+      : 'Your post was removed';
     void this.channels.tell(ctx, [post.authorId], {
       kind: 'hub_removed',
-      key: `hub:removed:${post._id}`,
-      preview: reason || post.title || post.text,
+      key: `hub:${o.hidden ? 'hidden' : 'removed'}:${post._id}`,
+      preview: o.reason || post.title || post.text,
       title: x.c.name ?? 'Channel',
-      body: reason ? `Your post was removed: ${reason}` : 'Your post was removed',
+      body: o.reason ? `${said}: ${o.reason}` : said,
       channelId: post.channelId,
       postId: post._id,
+      // A report did it: who reported is never named.
+      ...(o.auto ? { system: true } : {}),
     });
+  }
+
+  /** Back in the channel, where it was. */
+  async bringBack(ctx: TenantContext, post: HubPostDoc, x: Chan, reason: string) {
+    if (post.status !== 'removed') return;
+    const r = await this.db
+      .for(ctx.tenantId)
+      .hub_posts.updateOne(
+        { _id: post._id, status: 'removed' },
+        { $set: { status: 'published', removed: null, updatedAt: new Date() } },
+      );
+    if (!r.modifiedCount) return;
+    if (post.repostOf) await this.recount(ctx, post.repostOf);
+    await this.guard.log(ctx, {
+      action: 'restore',
+      target: 'post',
+      channelId: post.channelId,
+      postId: post._id,
+      userId: post.authorId,
+      excerpt: post.title || post.text,
+      reason,
+    });
+    const at = { channelId: post.channelId, postId: post._id };
+    this.channels.changed(x, { area: 'post', ...at, list: true });
+    void this.channels.tell(ctx, [post.authorId], {
+      kind: 'hub_removed',
+      key: `hub:back:${post._id}:${Date.now()}`,
+      preview: post.title || post.text,
+      title: x.c.name ?? 'Channel',
+      body: 'Your post is back',
+      ...at,
+    });
+  }
+
+  /** What a moderator does with a post. */
+  async moderate(ctx: TenantContext, id: string, body: unknown): Promise<HubPost> {
+    const b = parse(HubPostActionSchema, body);
+    const { post, x } = await this.one(ctx, id);
+    if (!x.admin) throw forbidden('Only the people who run this channel can do that');
+    if (x.c.archivedAt) throw forbidden('This channel is archived');
+    if (b.action === 'restore') await this.bringBack(ctx, post, x, b.reason);
+    else if (b.action === 'hide' || b.action === 'remove')
+      await this.takeDown(ctx, post, x, { reason: b.reason, hidden: b.action === 'hide' });
+    else {
+      const on = b.action === 'comments_on';
+      if (post.status !== 'published') throw notFound('Post');
+      if (post.commentsOn !== on) {
+        await this.db
+          .for(ctx.tenantId)
+          .hub_posts.updateOne(
+            { _id: id },
+            { $set: { commentsOn: on, commentsHeld: !on, updatedAt: new Date() } },
+          );
+        await this.guard.log(ctx, {
+          action: b.action,
+          target: 'post',
+          channelId: post.channelId,
+          postId: id,
+          userId: post.authorId,
+          excerpt: post.title || post.text,
+          reason: b.reason,
+        });
+        this.channels.changed(x, { area: 'post', channelId: post.channelId, postId: id });
+      }
+    }
+    return this.get(ctx, id);
   }
 
   private async dropFile(ctx: TenantContext, attachmentId: string) {
@@ -1158,6 +1289,8 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     const { post, x } = await this.live(ctx, id);
     const t = this.db.for(ctx.tenantId);
     const me = { postId: id, userId: ctx.userId };
+    if ((b.vote !== undefined || b.reaction) && !this.channels.can(ctx, x).react)
+      throw forbidden('A moderator suspended you from this channel');
     await this.rateLimit.consume('hub_engage', `${ctx.tenantId}:${ctx.userId}`);
     if (b.saved === false) await t.hub_saves.deleteMany(me);
     if (b.saved) await upsert(() => t.hub_saves.updateOne(me, onInsert(me), { upsert: true }));
@@ -1183,7 +1316,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
             key,
             {
               $set: { reaction: b.reaction!, at: new Date() },
-              $setOnInsert: { ...key, postId: id } as never,
+              $setOnInsert: { ...key, postId: id, channelId: post.channelId } as never,
             },
             { upsert: true },
           ),
@@ -1231,7 +1364,10 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       await upsert(() =>
         votes.updateOne(
           me,
-          { $set: { choices, at: new Date() }, $setOnInsert: me as never },
+          {
+            $set: { choices, at: new Date() },
+            $setOnInsert: { ...me, channelId: post.channelId } as never,
+          },
           { upsert: true },
         ),
       );
@@ -1251,17 +1387,21 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
           channelId: { $in: [...scope.keys()] },
           ...(await this.channels.forMe(ctx, scope)),
         },
-        { projection: { _id: 1, authorId: 1 } },
+        { projection: { _id: 1, authorId: 1, channelId: 1 } },
       )
       .toArray();
     for (const p of rows) await this.viewed(ctx, p);
   }
 
-  private async viewed(ctx: TenantContext, post: Pick<HubPostDoc, '_id' | 'authorId'>) {
+  private async viewed(
+    ctx: TenantContext,
+    post: Pick<HubPostDoc, '_id' | 'authorId' | 'channelId'>,
+  ) {
     if (post.authorId === ctx.userId) return;
     const t = this.db.for(ctx.tenantId);
     const me = { postId: post._id, userId: ctx.userId };
-    const r = await upsert(() => t.hub_views.updateOne(me, onInsert(me), { upsert: true }));
+    const row = onInsert({ ...me, channelId: post.channelId });
+    const r = await upsert(() => t.hub_views.updateOne(me, row, { upsert: true }));
     if (r?.upsertedCount)
       await t.hub_posts.updateOne({ _id: post._id }, { $inc: { 'counts.views': 1 } as never });
   }
@@ -1357,6 +1497,8 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     // A shared post shows only to people who can read the channel it came from.
     const missing = originals.map((o) => o.channelId).filter((id) => !scope.has(id));
     const wide = missing.length ? await this.channels.scope(ctx) : scope;
+    const names = posts.flatMap((p) => p.channelIds ?? []);
+    const readable = names.every((id) => wide.has(id)) ? wide : await this.channels.scope(ctx);
     const shown = await this.views(
       ctx,
       originals.filter((o) => wide.has(o.channelId)),
@@ -1406,6 +1548,10 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
           ),
         people: p.peopleIds.map(person),
         mentions: p.mentionIds.map(person),
+        channels: (p.channelIds ?? []).flatMap((id) => {
+          const to = readable.get(id);
+          return to ? [{ channelId: id, name: to.c.name ?? 'Channel' }] : [];
+        }),
         hashtags: p.hashtags,
         repost: (p.repostOf && quote.get(p.repostOf)) || null,
         repostGone: !nested && !!p.repostOf && !quote.has(p.repostOf),
@@ -1423,18 +1569,20 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
         },
         can: {
           comment: live && p.commentsOn && can.comment,
-          react: live,
+          react: live && can.react,
           edit: own && p.status !== 'removed' && !x.c.archivedAt,
           delete: own || (x.admin && p.status === 'published'),
           pin: live && x.admin,
           repost: live && x.c.kind === 'channel_public' && !p.target,
           readers: live && p.kind === 'notice' && (own || x.admin),
+          moderate: x.admin && !x.c.archivedAt && (live || p.status === 'removed'),
         },
         commentsOn: p.commentsOn,
         removed: p.removed && {
           byName: p.removed.byName,
           reason: p.removed.reason,
           at: p.removed.at.toISOString(),
+          hidden: !!p.removed.hidden,
         },
       };
     });

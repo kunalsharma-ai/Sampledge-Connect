@@ -337,6 +337,9 @@ import { HubCommentsService } from './community-hub/hub-comments.service.js';
 import { HubPostsService } from './community-hub/hub-posts.service.js';
 import { HubReportsService } from './community-hub/hub-reports.service.js';
 import { HubController } from './community-hub/hub.controller.js';
+import { HubGuardService } from './community-hub/hub-guard.service.js';
+import { HubInsightsService } from './community-hub/hub-insights.service.js';
+import { HubSearchService } from './community-hub/hub-search.service.js';
 import {
   CompanySocialController,
   HubBrandController,
@@ -903,6 +906,9 @@ export class AppModule {
         GreetingsService,
         CreativeService,
         HubChannelsService,
+        HubGuardService,
+        HubInsightsService,
+        HubSearchService,
         HubPostsService,
         HubCommentsService,
         HubReportsService,

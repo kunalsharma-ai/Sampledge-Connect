@@ -816,6 +816,15 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     dependsOn: ['community.hub'],
   }),
   f({
+    key: 'community.insights',
+    label: 'Channel analytics',
+    category: 'workspace',
+    description:
+      'Follower growth, engagement and department participation, with Excel and PDF files',
+    audiences: ['workspace'],
+    dependsOn: ['community.hub'],
+  }),
+  f({
     key: 'community.social',
     label: 'Company social media',
     category: 'workspace',
