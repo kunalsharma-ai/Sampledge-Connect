@@ -850,6 +850,7 @@ export class SafetyAdminService {
       });
     } else {
       if (!c.subject) throw new AppError('VALIDATION_FAILED', 'This case has no person to act on');
+      if (req.action === 'suspend') await this.mayShorten(ctx, c.subject, req.hours);
       await this.safety.enforce(c.subject, req.action, {
         hours: req.hours,
         note: req.note,
@@ -1032,6 +1033,15 @@ export class SafetyAdminService {
     };
   }
 
+  /** Ending a suspension sooner gives access back, so it needs the same right as unblocking. */
+  private async mayShorten(ctx: TenantContext, who: Identity, hours?: number) {
+    const a = await this.col.accounts.findOne({ _id: accountId(who.tenantId, who.userId) });
+    if (!a?.lock || statusOf(a) !== 'suspended') return;
+    const { lock } = a;
+    const end = Date.now() + (hours ?? 0) * 3_600_000;
+    if (!lock.until || end < lock.until.getTime()) await this.admins.assert(ctx, 'safety.ban');
+  }
+
   async actOnAccount(
     ctx: TenantContext,
     tenantId: string,
@@ -1058,6 +1068,7 @@ export class SafetyAdminService {
     if (!user) throw notFound('Person');
     if (tenantId === ctx.tenantId && userId === ctx.userId)
       throw forbidden('You can’t act on your own account');
+    if (req.action === 'suspend') await this.mayShorten(ctx, { tenantId, userId }, req.hours);
     await this.safety.enforce({ tenantId, userId }, req.action, {
       hours: req.hours,
       note: req.note,

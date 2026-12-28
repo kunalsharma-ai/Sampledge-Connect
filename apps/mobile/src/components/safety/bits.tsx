@@ -17,6 +17,7 @@ export function SafetyButton({
   title,
   onPress,
   amber,
+  orange,
   green,
   disabled,
   busy,
@@ -24,12 +25,13 @@ export function SafetyButton({
   title: string;
   onPress: () => void;
   amber?: boolean;
+  orange?: boolean;
   green?: boolean;
   disabled?: boolean;
   busy?: boolean;
 }) {
   const off = disabled || busy;
-  const ink = amber ? '#241703' : '#fff';
+  const ink = amber || orange ? '#241703' : '#fff';
   return (
     <Pressable
       accessibilityRole="button"
@@ -40,7 +42,7 @@ export function SafetyButton({
       style={({ pressed }) => [
         styles.button,
         {
-          backgroundColor: amber ? '#f5b13d' : green ? '#12875d' : '#d9274a',
+          backgroundColor: amber ? '#f5b13d' : orange ? '#ff8a3d' : green ? '#12875d' : '#d9274a',
           opacity: off ? 0.5 : pressed ? 0.85 : 1,
         },
       ]}

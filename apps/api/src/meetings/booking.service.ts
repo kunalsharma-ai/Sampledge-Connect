@@ -39,6 +39,7 @@ import type {
   BookingProfileDoc,
   MeetingDoc,
 } from '../database/documents.js';
+import { MediaScreener } from '../safety/media/media-screener.service.js';
 import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
 import { Readable } from 'node:stream';
 import { Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
@@ -98,6 +99,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     private readonly guests: GuestsService,
     private readonly realtime: RealtimePublisher,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+    private readonly screener: MediaScreener,
   ) {}
 
   onModuleInit() {
@@ -736,6 +738,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
         .replace(/[\u0000-\u001f\\/:*?"<>|]+/g, ' ')
         .trim()
         .slice(0, 200) || `document.${BOOKING_FILE_TYPES[mime]}`;
+    await this.screener.refuseBad(p.tenantId, name, mime, body);
     const t = this.db.for(p.tenantId);
     const doc = await t.booking_files.insertOne({
       bookingPageId: p._id,

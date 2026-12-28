@@ -1,10 +1,14 @@
 import * as React from 'react';
 
 /** The pictures of Trust & Safety, drawn with light and depth like the ones in the emails. */
-export function HazardSign({ tone = 'red' }: { tone?: 'red' | 'amber' }) {
+export function HazardSign({ tone = 'red' }: { tone?: 'red' | 'amber' | 'orange' }) {
   const id = React.useId();
   const [a, b, c] =
-    tone === 'red' ? ['#ff9aa0', '#f0304f', '#98102e'] : ['#ffe39a', '#f5a71c', '#9a5c05'];
+    tone === 'red'
+      ? ['#ff9aa0', '#f0304f', '#98102e']
+      : tone === 'orange'
+        ? ['#ffc29a', '#f56a1c', '#9a3405']
+        : ['#ffe39a', '#f5a71c', '#9a5c05'];
   return (
     <svg viewBox="0 0 120 120" aria-hidden focusable="false">
       <defs>

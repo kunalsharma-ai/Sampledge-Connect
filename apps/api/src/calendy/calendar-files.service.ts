@@ -7,6 +7,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type { CalendarFileDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RateLimitService } from '../redis/redis.module.js';
+import { MediaScreener } from '../safety/media/media-screener.service.js';
 import { SafetyService } from '../safety/safety.service.js';
 
 const DAY = 86_400_000;
@@ -25,6 +26,7 @@ export class CalendarFilesService {
     private readonly rateLimit: RateLimitService,
     private readonly safety: SafetyService,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+    private readonly screener: MediaScreener,
   ) {}
 
   private get all() {
@@ -57,6 +59,7 @@ export class CalendarFilesService {
       texts: [],
       files: [{ name: fileName, type: mimeType, size: body.length }],
     });
+    await this.screener.refuseBad(ctx.tenantId, fileName, mimeType, body);
     const col = this.db.for(ctx.tenantId).calendar_files;
     const doc = await col.insertOne({
       userId: ctx.userId,

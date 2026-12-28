@@ -4,6 +4,7 @@ import type {
   SafetyPerson,
   SafetyAccountDetail,
   SafetyAccountPage,
+  SafetyActionRequest,
   SafetyAllowEntry,
   SafetyAppealDecision,
   SafetyAppealRow,
@@ -63,6 +64,8 @@ export function useSafetyApi() {
       me: () => req<SafetyStanding>('GET', '/v1/safety/me'),
       report: (body: SafetyReportRequest) =>
         req<{ caseNo: string }>('POST', '/v1/safety/reports', body),
+      acknowledge: (id: string) =>
+        req<{ ok: true }>('POST', `/v1/safety/warnings/${enc(id)}/acknowledge`),
       appeal: (message: string, caseNo?: string) =>
         req<SafetyAppealView>('POST', '/v1/safety/appeals', { message, caseNo }),
       // ── console
@@ -92,6 +95,7 @@ export function useSafetyApi() {
       cases: (q: Record<string, unknown>) => req<SafetyCasePage>('GET', `${P}/cases?${qs(q)}`),
       case: (id: string) => req<SafetyCaseDetail>('GET', `${P}/cases/${enc(id)}`),
       evidence: (id: string) => req<{ text: string }>('POST', `${P}/cases/${enc(id)}/evidence`),
+      caseFile: (id: string) => blob(`${P}/cases/${enc(id)}/file`),
       actOnCase: (id: string, action: string, note: string, hours?: number) =>
         req<SafetyCaseDetail>('POST', `${P}/cases/${enc(id)}/action`, { action, note, hours }),
       accounts: (q: Record<string, unknown>) =>
@@ -99,20 +103,12 @@ export function useSafetyApi() {
       find: (email: string) => req<SafetyPerson[]>('GET', `${P}/accounts/find?${qs({ email })}`),
       account: (tenantId: string, userId: string) =>
         req<SafetyAccountDetail>('GET', `${P}/accounts/${enc(tenantId)}/${enc(userId)}`),
-      actOnAccount: (
-        tenantId: string,
-        userId: string,
-        action: string,
-        note: string,
-        hours?: number,
-        clearRecord = false,
-      ) =>
-        req<SafetyAccountDetail>('POST', `${P}/accounts/${enc(tenantId)}/${enc(userId)}/action`, {
-          action,
-          note,
-          hours,
-          clearRecord,
-        }),
+      actOnAccount: (tenantId: string, userId: string, body: SafetyActionRequest) =>
+        req<SafetyAccountDetail>(
+          'POST',
+          `${P}/accounts/${enc(tenantId)}/${enc(userId)}/action`,
+          body,
+        ),
       appeals: (status: string) => req<SafetyAppealRow[]>('GET', `${P}/appeals?${qs({ status })}`),
       decide: (id: string, d: SafetyAppealDecision) =>
         req<SafetyAppealRow>('POST', `${P}/appeals/${enc(id)}/decision`, d),

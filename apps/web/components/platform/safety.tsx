@@ -64,10 +64,11 @@ import {
 } from '@sampledge/ui';
 import { useSafetyApi } from '@/lib/safety';
 import { errorText, usePlatformChange } from './api';
-import { EnforcementSections } from './safety-enforcement';
+import { EnforcementSections, MediaSection } from './safety-enforcement';
+import { ConfirmAction } from './safety-account';
 
 /**
- * Console → Trust & Safety Management (docs/safety.md). A native, rule-based engine: dictionaries,
+ * Console → Safety & Misconduct Control Center (docs/safety.md). A native, rule-based engine: dictionaries,
  * combination rules and context rules kept in the database and edited here. No AI and no
  * outside moderation service; every check runs on SampConnect's own server.
  */
@@ -276,6 +277,7 @@ function CaseDialog({
   const [hours, setHours] = React.useState(24);
   const [evidence, setEvidence] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [ban, setBan] = React.useState(false);
   const canBan = platformCan(me.role, 'safety.ban');
   // Someone asking for help is never punished: only follow-up actions (docs/safety.md).
   const support = c?.source === 'support';
@@ -347,6 +349,7 @@ function CaseDialog({
                 ))}
               </div>
             ) : null}
+            {c.media ? <CaseFile id={id} media={c.media} /> : null}
             {c.files.length ? (
               <p className="text-meta text-text-muted">
                 Files: {c.files.map((f) => `${f.name} (${f.type})`).join(', ')}
@@ -384,7 +387,7 @@ function CaseDialog({
             </div>
             <div className="grid gap-2">
               <Textarea
-                placeholder="Review note (required for a ban)"
+                placeholder="Review note (needed to warn or suspend)"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 rows={2}
@@ -416,8 +419,18 @@ function CaseDialog({
                   disabled={!online || busy}
                   onClick={() => act('dismiss')}
                 >
-                  {c.source === 'held' ? 'Keep it blocked' : 'Dismiss'}
+                  {c.source === 'held' && !c.media ? 'Keep it blocked' : 'Dismiss'}
                 </Button>
+                {c.media ? (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={!online || busy}
+                    onClick={() => act('block_file')}
+                  >
+                    <Ban className="size-4" /> Block this file
+                  </Button>
+                ) : null}
                 <Button
                   size="sm"
                   variant="secondary"
@@ -466,21 +479,20 @@ function CaseDialog({
                 >
                   Escalate
                 </Button>
-                {canBan && !support ? (
+                {canBan && !support && c.subject ? (
                   <Button
                     size="sm"
                     variant="danger"
-                    disabled={!online || busy || !c.subject || note.trim().length < 3}
-                    onClick={() => act('ban')}
+                    disabled={!online || busy}
+                    onClick={() => setBan(true)}
                   >
-                    <Ban className="size-4" /> Permanent ban
+                    <Ban className="size-4" /> Disable permanently
                   </Button>
                 ) : null}
               </div>
               <p className="text-meta text-text-subtle">
-                A permanent ban signs the person out on every device and blocks sign-in. Only a
-                Console Admin with the ban permission can ban or reactivate; workspace admins can’t
-                undo it.
+                Disabling an account permanently signs the person out on every device. Only a
+                Console Admin can do it or bring the account back; workspace admins can’t undo it.
               </p>
             </div>
             <div>
@@ -494,206 +506,84 @@ function CaseDialog({
             </div>
           </div>
         )}
+        {ban && c?.subject ? (
+          <ConfirmAction
+            title="Disable this account permanently"
+            text="The account is disabled on every device until a Console Admin brings it back. Nothing is deleted. Write down the review behind this decision."
+            button="Yes, disable permanently"
+            danger
+            onClose={() => setBan(false)}
+            run={(note) => api.actOnCase(id, 'ban', note).then(reload)}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-// ─── Accounts ───────────────────────────────────────────────────────────────
+const FILE_STATE = {
+  checking: 'Being checked, nobody else can see it',
+  held: 'Held: nobody else can see it until you decide',
+  blocked: 'Blocked',
+};
 
-export function AccountDialog({
-  who,
-  me,
-  online,
-  onClose,
-}: {
-  who: { tenantId: string; userId: string };
-  me: PlatformMe;
-  online: boolean;
-  onClose: () => void;
-}) {
+/** The file itself. It opens blurred, and opening it is recorded. */
+function CaseFile({ id, media }: { id: string; media: NonNullable<SafetyCaseDetail['media']> }) {
   const api = useSafetyApi();
   const { toast } = useToast();
-  const {
-    data: a,
-    error,
-    reload,
-  } = useLoad<SafetyAccountDetail>(
-    () => api.account(who.tenantId, who.userId),
-    [api, who.tenantId, who.userId],
-  );
-  const [note, setNote] = React.useState('');
-  const [hours, setHours] = React.useState(48);
+  const [url, setUrl] = React.useState<string | null>(null);
   const [clear, setClear] = React.useState(false);
-  const canBan = platformCan(me.role, 'safety.ban');
-  const act = (action: string) =>
-    api
-      .actOnAccount(
-        who.tenantId,
-        who.userId,
-        action,
-        note,
-        ['restrict_publishing', 'restrict_messaging', 'suspend'].includes(action)
-          ? hours
-          : undefined,
-        clear,
-      )
-      .then(() => (toast({ title: 'Done', tone: 'success' }), setNote(''), reload()))
-      .catch((e) => toast({ title: errorText(e), tone: 'danger' }));
+  React.useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  const look = `max-h-72 max-w-full rounded-lg ${clear ? '' : 'blur-2xl'}`;
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={a ? a.person.name : 'Account'} className="max-w-2xl">
-        {!a ? (
-          <Loading error={error} />
-        ) : (
-          <div
-            className="grid max-h-[70vh] gap-4 overflow-y-auto pr-1"
-            data-testid="safety-account"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <PersonLine p={a.person} />
-              <Badge tone={STATUS_TONE[a.person.status]}>
-                {SAFETY_ACCOUNT_STATUS_LABELS[a.person.status]}
-              </Badge>
-              <Badge>
-                {a.points} counted · {a.suspensions} suspension{a.suspensions === 1 ? '' : 's'}
-              </Badge>
-            </div>
-            {a.lock ? (
-              <div className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-meta text-text">
-                <p className="text-label">
-                  Locked since {when(a.lock.at)} for {cat(a.lock.category)}
-                  {a.lock.caseNo ? ` · ${a.lock.caseNo}` : ''}
-                </p>
-                <p className="text-text-muted">
-                  {a.lock.until
-                    ? Date.parse(a.lock.until) <= Date.now()
-                      ? `The time ended ${when(a.lock.until)}. It stays locked until you give it back.`
-                      : `Until ${when(a.lock.until)}${a.lock.needsApproval ? ', then it waits for your approval' : ''}.`
-                    : 'No end date: a Console Admin decides.'}{' '}
-                  By {a.lock.by}.
-                </p>
-              </div>
-            ) : null}
-            {a.restrictions.length ? (
-              <p className="text-meta text-warning">
-                {a.restrictions
-                  .map((r) => `${r.kind}${r.until ? ` until ${when(r.until)}` : ''}`)
-                  .join(' · ')}
-              </p>
-            ) : null}
-            <div className="grid gap-2">
-              <Textarea
-                placeholder="Review note (needed to suspend, ban or give the account back)"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                rows={2}
-              />
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="text-meta text-text-muted">
-                  Hours{' '}
-                  <Input
-                    type="number"
-                    min={1}
-                    max={8760}
-                    className="inline-block h-8 w-20"
-                    value={hours}
-                    onChange={(e) => setHours(Number(e.target.value) || 48)}
-                  />
-                </label>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!online}
-                  onClick={() => act('warn')}
-                >
-                  Warn
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!online}
-                  onClick={() => act('restrict_publishing')}
-                >
-                  Stop publishing
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!online}
-                  onClick={() => act('restrict_messaging')}
-                >
-                  Stop messaging
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!online || note.trim().length < 3}
-                  onClick={() => act('suspend')}
-                >
-                  {a.lock ? 'Extend by these hours' : 'Suspend'}
-                </Button>
-                {canBan && a.person.status !== 'banned' ? (
-                  <Button
-                    size="sm"
-                    disabled={!online || note.trim().length < 3}
-                    onClick={() => act('lift')}
-                  >
-                    <RotateCcw className="size-4" /> {a.lock ? 'Reinstate account' : 'Lift limits'}
-                  </Button>
-                ) : null}
-                {canBan && a.person.status !== 'banned' ? (
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    disabled={!online || note.trim().length < 3}
-                    onClick={() => act('ban')}
-                  >
-                    <Ban className="size-4" /> Permanent ban
-                  </Button>
-                ) : null}
-                {canBan && a.person.status === 'banned' ? (
-                  <Button
-                    size="sm"
-                    disabled={!online || note.trim().length < 3}
-                    onClick={() => act('reactivate')}
-                  >
-                    Reactivate
-                  </Button>
-                ) : null}
-              </div>
-              {canBan ? (
-                <label className="flex items-center gap-2 text-meta text-text">
-                  <Switch size="sm" checked={clear} onChange={setClear} label="It was a mistake" />
-                  When giving it back: it was a mistake, so clear the violations too
-                </label>
-              ) : (
-                <p className="text-meta text-text-subtle">
-                  Only a Console Admin with the ban permission can reinstate an account.
-                </p>
-              )}
-            </div>
-            <div>
-              <p className="mb-1 text-label text-text">Enforcement history</p>
-              {a.history.length ? (
-                a.history.map((h, i) => (
-                  <p key={i} className="text-meta text-text-muted">
-                    {when(h.at)} · {h.by} · {h.action.replace('safety.', '')}
-                    {h.prevStatus || h.newStatus
-                      ? ` · ${h.prevStatus || '—'} → ${h.newStatus || '—'}`
-                      : ''}
-                    {h.note ? ` · ${h.note}` : ''}
-                    {h.caseNo ? ` · ${h.caseNo}` : ''}
-                  </p>
-                ))
-              ) : (
-                <p className="text-meta text-text-muted">Nothing yet.</p>
-              )}
-            </div>
+    <div className="grid gap-2 rounded-lg border border-border p-3" data-testid="case-file">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 truncate text-label text-text">{media.name}</p>
+        <Badge tone={media.state === 'blocked' ? 'danger' : media.state ? 'warning' : 'success'}>
+          {media.state ? FILE_STATE[media.state] : 'Delivered'}
+        </Badge>
+      </div>
+      <p className="text-meta text-text-muted">{media.why}</p>
+      {url ? (
+        <>
+          <div className="overflow-hidden rounded-lg">
+            {media.type.startsWith('image/') ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={url} alt="The file in this case" className={look} />
+            ) : media.type.startsWith('video/') ? (
+              <video src={url} controls className={look} />
+            ) : media.type.startsWith('audio/') ? (
+              <audio src={url} controls />
+            ) : (
+              <a className="text-meta text-accent underline" href={url} download={media.name}>
+                Save the document
+              </a>
+            )}
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+          {/^(image|video)\//.test(media.type) ? (
+            <Button size="sm" variant="secondary" onClick={() => setClear(!clear)}>
+              {clear ? 'Blur it' : 'Show it clearly'}
+            </Button>
+          ) : null}
+        </>
+      ) : media.kept ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          className="w-fit"
+          onClick={() =>
+            api.caseFile(id).then(
+              (b) => setUrl(URL.createObjectURL(b)),
+              (e) => toast({ title: errorText(e), tone: 'danger' }),
+            )
+          }
+        >
+          <Eye className="size-4" /> Open the file (logged)
+        </Button>
+      ) : (
+        <p className="text-meta text-text-muted">The file is no longer kept.</p>
+      )}
+    </div>
   );
 }
 
@@ -1431,6 +1321,7 @@ export function SafetySettingsTab({ me, online }: { me: PlatformMe; online: bool
       </section>
 
       <EnforcementSections s={s} set={setS} canEdit={canEdit} />
+      <MediaSection s={s} set={setS} canEdit={canEdit} />
 
       <section className="grid gap-3 lg:grid-cols-2">
         <div className="grid gap-2 rounded-xl border border-border bg-surface p-4">

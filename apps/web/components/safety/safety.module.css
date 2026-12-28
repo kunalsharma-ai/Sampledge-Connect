@@ -53,6 +53,68 @@
     radial-gradient(120% 70% at 50% 0%, rgb(var(--hue) / 0.26), transparent 65%),
     linear-gradient(180deg, #2a1d0b, #140e08 70%);
 }
+.orange {
+  --hue: 255 122 40;
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgb(var(--hue) / 0.32), transparent 65%),
+    linear-gradient(180deg, #2b140a, #150b07 70%);
+}
+/* Hazard tape along the top edge, moving slowly. */
+.danger {
+  padding-top: 40px;
+}
+.tape {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 14px;
+  background: repeating-linear-gradient(-45deg, rgb(var(--hue)) 0 14px, #17090c 14px 28px);
+  background-size: 39.6px 14px;
+  animation: tape 2.4s linear infinite;
+}
+/* The final warning: a beacon turning behind the sign. */
+.beacon {
+  position: absolute;
+  inset: -46px;
+  border-radius: 50%;
+  background: conic-gradient(
+    rgb(var(--hue) / 0.55),
+    transparent 22% 50%,
+    rgb(var(--hue) / 0.55) 50%,
+    transparent 72%
+  );
+  mask-image: radial-gradient(closest-side, #000 20%, transparent);
+  animation: turn 5s linear infinite;
+}
+.lamps {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.lamp {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  font-size: 18px;
+  font-weight: 800;
+  color: #cbb0b4;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.18);
+}
+.lamp[data-on='true'] {
+  color: #1c0d05;
+  background: radial-gradient(circle at 35% 28%, #fff, rgb(var(--hue)) 58%);
+  box-shadow: 0 0 22px rgb(var(--hue) / 0.75);
+}
+.lamp[data-now='true'] {
+  animation: lamp 2.2s ease-in-out infinite;
+}
+.lamp[data-end] {
+  border-radius: 14px;
+}
 .art {
   position: relative;
   width: 148px;
@@ -104,6 +166,9 @@
 .amber .text {
   color: #f0e2c6;
 }
+.orange .text {
+  color: #f5dccb;
+}
 .facts {
   margin: 18px 0;
   display: grid;
@@ -128,27 +193,6 @@
   font-weight: 700;
   text-align: right;
   overflow-wrap: anywhere;
-}
-.steps {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 6px;
-  margin: 0 0 10px;
-}
-.step {
-  height: 7px;
-  border-radius: 9px;
-  background: rgb(255 255 255 / 0.16);
-  overflow: hidden;
-}
-.step[data-on='true']::after {
-  content: '';
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #ff8a5c, #ff3b57);
-  transform-origin: left;
-  animation: fill 0.7s 0.25s ease-out backwards;
 }
 .next {
   font-size: 14px;
@@ -192,6 +236,13 @@
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.5),
     0 12px 24px -10px rgb(255 176 46 / 0.7);
+}
+.orange .button {
+  color: #240d02;
+  background: linear-gradient(180deg, #ffab6b, #f0701c);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 12px 24px -10px rgb(255 122 40 / 0.75);
 }
 .quiet {
   background: rgb(255 255 255 / 0.1);
@@ -550,6 +601,22 @@
   border-radius: 4px;
 }
 
+@keyframes tape {
+  to {
+    background-position-x: 39.6px;
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes lamp {
+  50% {
+    transform: scale(1.12);
+    box-shadow: 0 0 34px rgb(var(--hue));
+  }
+}
 @keyframes fade {
   from {
     opacity: 0;
@@ -574,11 +641,6 @@
   to {
     transform: scale(1.22);
     opacity: 0;
-  }
-}
-@keyframes fill {
-  from {
-    transform: scaleX(0);
   }
 }
 @keyframes drift {

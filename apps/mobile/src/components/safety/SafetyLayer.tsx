@@ -8,7 +8,7 @@ import { safetyStore, type SafetyBlock, type SafetyLock } from '../../lib/safety
 import { useApp } from '../../state/AppProvider';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
-import { HazardSign, Pulse } from './art';
+import { HazardSign, HazardTape, Pulse, type HazardTone } from './art';
 import { Fact, SafetyButton, safetyStyles as ss } from './bits';
 import { SuspensionScreen } from './SuspensionScreen';
 
@@ -56,14 +56,27 @@ export function SafetyLayer() {
   return block ? <BlockWarning block={block} /> : null;
 }
 
-const days = (h: number) => (h % 24 === 0 && h >= 72 ? `${h / 24} days` : `${h} hours`);
+const days = (h: number) => (h % 24 === 0 && h >= 48 ? `${h / 24} days` : `${h} hours`);
 
 function BlockWarning({ block: b }: { block: SafetyBlock }) {
   const t = useT();
   const { motion } = useTheme();
   const soft = b.kind === 'reword' || b.kind === 'held';
-  const hue = soft ? '#ffb02e' : '#ff4858';
-  const total = Math.min(12, b.strikes + b.warningsLeft + 1);
+  // Amber, orange, red: louder with every warning (docs/safety.md → Warnings).
+  const w = b.warning;
+  const tone: HazardTone =
+    soft || (w && w.number === 1 && w.of > 1) ? 'amber' : w && w.number < w.of ? 'orange' : 'red';
+  const hue = { amber: '#ffb02e', orange: '#ff7a28', red: '#ff4858' }[tone];
+  const loud = !soft && b.style !== 'calm';
+  const { workspace } = useApp();
+  const close = () => {
+    // The warning closes at once; if saving fails, Account standing still offers it.
+    if (w)
+      void workspace?.engine
+        .safety('POST', `/v1/safety/warnings/${encodeURIComponent(w.id)}/acknowledge`)
+        .catch(() => undefined);
+    safetyStore.dismiss();
+  };
   const rise = useRef(new Animated.Value(motion.base ? 0 : 1)).current;
   useEffect(() => {
     Animated.spring(rise, {
@@ -74,7 +87,12 @@ function BlockWarning({ block: b }: { block: SafetyBlock }) {
     }).start();
   }, [rise]);
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={safetyStore.dismiss}>
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      onRequestClose={() => (w?.mustAcknowledge ? undefined : safetyStore.dismiss())}
+    >
       <View style={styles.shade}>
         <Animated.View
           testID="safety-warning"
@@ -84,7 +102,7 @@ function BlockWarning({ block: b }: { block: SafetyBlock }) {
             styles.card,
             {
               borderColor: `${hue}88`,
-              backgroundColor: soft ? '#21180c' : '#240b13',
+              backgroundColor: { amber: '#21180c', orange: '#25130a', red: '#240b13' }[tone],
               shadowColor: hue,
               opacity: rise,
               transform: [
@@ -94,12 +112,18 @@ function BlockWarning({ block: b }: { block: SafetyBlock }) {
             },
           ]}
         >
+          {loud ? <HazardTape color={hue} /> : null}
           <ScrollView contentContainerStyle={styles.content} bounces={false}>
             <Pulse color={hue} size={140}>
-              <HazardSign amber={soft} />
+              <HazardSign tone={tone} />
             </Pulse>
             <Text variant="label" style={{ color: hue, letterSpacing: 2 }}>
-              {(soft ? t('Not sent') : t('Blocked')).toUpperCase()}
+              {(soft
+                ? t('Not sent')
+                : w
+                  ? t('Warning {n} of {total}', { n: w.number, total: w.of })
+                  : t('Blocked')
+              ).toUpperCase()}
             </Text>
             <Text variant="title" style={[ss.white, styles.middle]}>
               {soft ? t(b.title) : t(b.title).toUpperCase()}
@@ -112,20 +136,29 @@ function BlockWarning({ block: b }: { block: SafetyBlock }) {
             </View>
             {b.kind === 'strike' ? (
               <>
-                <View style={styles.steps}>
-                  {Array.from({ length: total }, (_, i) => (
-                    <View
-                      key={i}
-                      style={[
-                        styles.step,
-                        { backgroundColor: i < b.strikes ? hue : 'rgba(255,255,255,0.18)' },
-                      ]}
-                    />
-                  ))}
-                </View>
+                {w ? (
+                  <View style={styles.lamps}>
+                    {Array.from({ length: Math.min(w.of, 6) }, (_, i) => (
+                      <View
+                        key={i}
+                        style={[
+                          styles.lamp,
+                          i < w.number && { backgroundColor: hue, borderColor: '#fff' },
+                        ]}
+                      >
+                        <Text
+                          variant="bodyStrong"
+                          style={{ color: i < w.number ? '#1c0d05' : '#cbb0b4' }}
+                        >
+                          {i + 1}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
                 <Text variant="label" style={[ss.white, styles.middle]}>
                   {b.warningsLeft > 0
-                    ? t('Warnings left before a suspension: {n}', { n: b.warningsLeft })
+                    ? `${t('Warnings left before a suspension: {n}', { n: b.warningsLeft })}. ${t('After the final warning, the next violation suspends your account.')}`
                     : b.nextSuspendHours === null
                       ? t(
                           'The next violation locks your account until a Console Admin has reviewed it.',
@@ -141,9 +174,10 @@ function BlockWarning({ block: b }: { block: SafetyBlock }) {
               </Text>
             ) : null}
             <SafetyButton
-              title={soft ? t('OK') : t('I understand')}
-              amber={soft}
-              onPress={safetyStore.dismiss}
+              title={soft ? t('OK') : w ? t('I acknowledge this warning') : t('I understand')}
+              amber={tone === 'amber'}
+              orange={tone === 'orange'}
+              onPress={close}
             />
           </ScrollView>
         </Animated.View>
@@ -166,6 +200,7 @@ const styles = StyleSheet.create({
     maxHeight: '94%',
     borderRadius: 28,
     borderWidth: 1,
+    overflow: 'hidden',
     shadowOpacity: 0.7,
     shadowRadius: 40,
     shadowOffset: { width: 0, height: 0 },
@@ -173,6 +208,14 @@ const styles = StyleSheet.create({
   },
   content: { padding: 24, gap: 12, alignItems: 'center' },
   middle: { textAlign: 'center' },
-  steps: { flexDirection: 'row', gap: 6, alignSelf: 'stretch' },
-  step: { flex: 1, height: 7, borderRadius: 7 },
+  lamps: { flexDirection: 'row', gap: 12 },
+  lamp: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

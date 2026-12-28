@@ -203,6 +203,35 @@ function FileAttachment({ a, own }: { a: LocalAttachment; own: boolean }) {
   );
 }
 
+const SCREEN_TEXT = {
+  checking: 'Being checked for safety. It’s delivered as soon as the check ends.',
+  held: 'Waiting for a safety review. Nobody else can see it yet.',
+  blocked: 'Blocked for safety. It wasn’t delivered.',
+};
+/** A file the safety check has not let through (docs/safety.md → Pictures, videos and files). */
+function ScreenedFile({ a, own }: { a: LocalAttachment; own: boolean }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const fg = own ? c.bubbleOwnText : c.text;
+  return (
+    <View style={[styles.file, { backgroundColor: alpha(fg, 0.08) }]}>
+      <Ionicons
+        name={a.screen === 'checking' ? 'hourglass-outline' : 'shield-half-outline'}
+        size={22}
+        color={a.screen === 'blocked' ? c.danger : fg}
+      />
+      <View style={{ flex: 1 }}>
+        <Text variant="label" numberOfLines={1} style={{ color: fg }}>
+          {a.fileName}
+        </Text>
+        <Text variant="meta" style={{ color: alpha(fg, 0.75) }}>
+          {SCREEN_TEXT[a.screen!]}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 export function AttachmentList({ items, own }: { items: LocalAttachment[]; own: boolean }) {
   if (!items.length) return null;
   return (
@@ -210,6 +239,7 @@ export function AttachmentList({ items, own }: { items: LocalAttachment[]; own: 
       {items.map((a, i) => {
         const key = a.attachmentId ?? `${a.fileName}-${i}`;
         const label = a.recording ? RECORDING_LABEL[a.recording] : a.fileName;
+        if (a.screen) return <ScreenedFile key={key} a={a} own={own} />;
         if (a.deletedAt) return <DeletedClip key={key} own={own} kind={a.recording} />;
         if (isImageAttachment(a)) return <ImageAttachment key={key} a={a} own={own} />;
         if (isAudioAttachment(a))
