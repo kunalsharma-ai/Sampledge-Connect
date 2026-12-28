@@ -80,6 +80,10 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.callRecordId ? { callRecordId: n.callRecordId } : {}),
   ...(n.crmContactId ? { crmContactId: n.crmContactId } : {}),
   ...(n.knowledgeId ? { knowledgeId: n.knowledgeId } : {}),
+  ...(n.projectId ? { projectId: n.projectId } : {}),
+  ...(n.boardId ? { boardId: n.boardId } : {}),
+  ...(n.appId ? { appId: n.appId } : {}),
+  ...(n.headline ? { headline: n.headline } : {}),
   ...(n.voiceId ? { voiceId: n.voiceId } : {}),
   ...(n.liveId ? { liveId: n.liveId } : {}),
   ...(n.calendarEventId ? { calendarEventId: n.calendarEventId } : {}),
@@ -93,6 +97,28 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.doneLabel ? { doneLabel: n.doneLabel } : {}),
   ...(n.archivedAt ? { archivedAt: n.archivedAt.toISOString() } : {}),
 });
+
+/** What a work notification opens. */
+export interface WorkRefs {
+  taskId?: string;
+  approvalId?: string;
+  projectId?: string;
+  boardId?: string;
+  knowledgeId?: string;
+  callRecordId?: string;
+  appId?: string;
+}
+const WORK_REFS = [
+  'taskId',
+  'approvalId',
+  'projectId',
+  'boardId',
+  'knowledgeId',
+  'callRecordId',
+  'appId',
+] as const satisfies readonly (keyof WorkRefs)[];
+const workRefsOf = (r: WorkRefs): WorkRefs =>
+  Object.fromEntries(WORK_REFS.flatMap((k) => (r[k] ? [[k, r[k]]] : [])));
 
 export function previewOf(
   m: Pick<MessageDoc, 'content' | 'attachments'> & { metadata?: Record<string, unknown> },
@@ -1000,40 +1026,57 @@ export class NotificationsService {
   }
 
   /**
-   * Tasks & Approvals hub (docs/work.md): an assignment, comment, mention, decision or due
-   * reminder about a task or approval, for people who may not share a conversation with it.
-   * In-app notification (opens the item), live event and push. Never notifies the actor.
+   * Work sections (docs/notifications.md → Work sections): something was given to people, or
+   * something they are part of changed. In-app notification that opens the item, live event and
+   * push. `headline` is what the actor did, said after their name everywhere. With `cards`, it
+   * belongs to the card in that person's chat. Never notifies the actor, except reminders.
    */
   async notifyWork(
     tenantId: string,
     input: {
       userIds: string[];
       actorId: string;
-      kind: 'task' | 'approval' | 'mention' | 'reminder';
-      taskId?: string;
-      approvalId?: string;
-      conversationId?: string | null;
-      pushTitle: string;
+      kind:
+        | 'task'
+        | 'approval'
+        | 'mention'
+        | 'reminder'
+        | 'work_shared'
+        | 'work_update'
+        | 'knowledge_shared'
+        | 'knowledge_comment';
+      headline: string;
+      /** Replaces "<name> <headline>" as the push title. */
+      pushTitle?: string;
       preview: string;
-    },
+      conversationId?: string | null;
+      /** Each person's card, when one was posted in a chat they can read. */
+      cards?: Map<string, { conversationId: string; messageId: string }>;
+    } & WorkRefs,
   ): Promise<void> {
     const t = this.db.for(tenantId);
     const targets = [...new Set(input.userIds)].filter(
       (u) => u !== input.actorId || input.kind === 'reminder',
     );
     if (!targets.length) return;
+    const actor = await t.users.findOne({ _id: input.actorId }, { projection: { displayName: 1 } });
+    const title = input.pushTitle ?? `${actor?.displayName ?? 'Someone'} ${input.headline}`;
     const preview = input.preview.replace(/\s+/g, ' ').trim().slice(0, NOTIFICATION_PREVIEW_LENGTH);
+    const refs = workRefsOf(input);
     const now = new Date();
     for (const userId of targets) {
+      const card = input.cards?.get(userId);
+      // One per person and card: asking again takes the earlier one's place.
+      if (card) await t.notifications.deleteMany({ userId, messageId: card.messageId });
       const d = await t.notifications.insertOne({
         userId,
         kind: input.kind,
-        conversationId: input.conversationId ?? null,
+        conversationId: card?.conversationId ?? input.conversationId ?? null,
         // No message: a fresh id keeps the (user, message) uniqueness of other kinds intact.
-        messageId: newId(),
+        messageId: card?.messageId ?? newId(),
         actorId: input.actorId,
-        ...(input.taskId ? { taskId: input.taskId } : {}),
-        ...(input.approvalId ? { approvalId: input.approvalId } : {}),
+        ...refs,
+        headline: input.headline,
         preview,
         createdAt: now,
         readAt: null,
@@ -1042,7 +1085,7 @@ export class NotificationsService {
       void this.pushToUsers(
         tenantId,
         [userId],
-        input.pushTitle,
+        title,
         preview,
         {
           type: 'work',
@@ -1050,8 +1093,9 @@ export class NotificationsService {
           notificationId: d._id,
           messageId: d.messageId,
           actorId: input.actorId,
-          ...(input.taskId ? { taskId: input.taskId } : {}),
-          ...(input.approvalId ? { approvalId: input.approvalId } : {}),
+          ...refs,
+          // Nothing of its own to open (minutes): the card in the chat.
+          ...(card && !Object.keys(refs).length ? { conversationId: card.conversationId } : {}),
         },
         { actorId: input.actorId },
       ).catch((e) => this.log.warn(`work push failed: ${String(e)}`));
@@ -1177,53 +1221,6 @@ export class NotificationsService {
         actorId: input.actorId,
         crmContactId: input.contactId,
       }).catch((e) => this.log.warn(`business push failed: ${String(e)}`));
-    }
-  }
-
-  /** Knowledge Hub: something was shared with you, or commented on (docs/knowledge-hub.md). */
-  async notifyKnowledge(
-    tenantId: string,
-    input: {
-      userIds: string[];
-      actorId: string;
-      kind: 'knowledge_shared' | 'knowledge_comment';
-      itemId: string;
-      title: string;
-      preview: string;
-    },
-  ): Promise<void> {
-    const t = this.db.for(tenantId);
-    const preview = input.preview.replace(/\s+/g, ' ').trim().slice(0, NOTIFICATION_PREVIEW_LENGTH);
-    const now = new Date();
-    for (const userId of new Set(input.userIds)) {
-      if (userId === input.actorId) continue;
-      const d = await t.notifications.insertOne({
-        userId,
-        kind: input.kind,
-        conversationId: null,
-        messageId: newId(),
-        actorId: input.actorId,
-        knowledgeId: input.itemId,
-        preview,
-        createdAt: now,
-        readAt: null,
-      });
-      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
-      void this.pushToUsers(
-        tenantId,
-        [userId],
-        input.title,
-        preview,
-        {
-          type: 'work',
-          kind: input.kind,
-          notificationId: d._id,
-          messageId: d.messageId,
-          actorId: input.actorId,
-          knowledgeId: input.itemId,
-        },
-        { actorId: input.actorId },
-      ).catch((e) => this.log.warn(`knowledge push failed: ${String(e)}`));
     }
   }
 
@@ -1546,7 +1543,7 @@ export class NotificationsService {
   async complete(
     tenantId: string,
     filter: {
-      userId?: string | { $in: string[] };
+      userId?: string | { $in: string[] } | { $nin: string[] };
       messageId?: string | { $in: string[] };
       /** Tasks & Approvals notifications without a chat card (docs/work.md). */
       taskId?: string;

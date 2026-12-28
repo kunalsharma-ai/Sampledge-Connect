@@ -14,7 +14,10 @@ import {
   type Notification,
   type NotificationCategory,
   type NotificationPrefs,
+  WORK_CARD_LOOK,
+  workKindOf,
   type WebPushPayload,
+  type WorkCardMetadata,
 } from '@sampledge/contracts';
 import { toApiUrl } from '@/lib/config';
 import {
@@ -36,7 +39,7 @@ import { embedAllows, embedHidden, embedNotify, embedded, onEmbedOpen } from '@/
 import { useMyStatus } from '@/lib/status';
 import { onOtherSpaceAlert, spaceLabel } from '@/lib/other-space';
 import { avatarOf, nameOf } from './helpers';
-import { NOTIFICATION_KIND, actorOf, verbOf } from './notifications-screen';
+import { NOTIFICATION_KIND, actorOf, iconOf, verbOf } from './notifications-screen';
 import { useCalls } from '@/lib/calls';
 
 /** Where a banner or a system notification leads (same fields as a push's data). */
@@ -52,6 +55,12 @@ interface Banner extends PopupData {
   /** Close after this long; null = stays until closed. */
   durationMs?: number | null;
 }
+
+/** Tasks, requests, projects, notes…: their section's own icon and colours. */
+const tintOf = (n: Notification): Pick<PopupData, 'tint'> => {
+  const work = workKindOf(n);
+  return work ? { tint: { ...WORK_CARD_LOOK[work], icon: iconOf(n) } } : {};
+};
 
 /** Fired by the Notification studio's "Show a test pop-up" (detail: { category }). */
 export const TEST_POPUP_EVENT = 'sc-notification-test';
@@ -336,7 +345,7 @@ export function NotificationCenter({
         if (n.conversationId && !conv && viaApp()) return;
         const self = n.actorId === me;
         const verb = NOTIFICATION_KIND[n.kind] ? verbOf(n, self) : 'sent you a notification';
-        const where = conv ? ` ${conv.name ?? ''}`.trimEnd() : '';
+        const where = conv && !n.headline ? ` ${conv.name ?? ''}`.trimEnd() : '';
         const show = () =>
           handle(
             [n.callId ?? '', n.notificationId, n.conversationId ? n.messageId : ''],
@@ -350,12 +359,14 @@ export function NotificationCenter({
                     body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
                   }),
               avatar: actor.avatar,
+              ...tintOf(n),
               // Every field it needs to open the exact item (contracts notification-links.ts).
               target: {
                 ...notificationTargetOf(n, live.current.space),
-                ...(n.taskId || n.approvalId ? { type: 'work' } : {}),
+                ...(workKindOf(n) ? { type: 'work' } : {}),
               },
-              groupKey: n.conversationId ?? n.actorId,
+              // Each thing given to you is its own pop-up; chat ones fold per chat.
+              groupKey: workKindOf(n) ? n.notificationId : (n.conversationId ?? n.actorId),
             },
             {
               priority: live.current.prefs.priorityUserIds.includes(n.actorId),
@@ -379,6 +390,8 @@ export function NotificationCenter({
       engine.onIncomingMessage((m) => {
         if (m.senderId === me || m.deletedAt) return;
         if (Date.now() - Date.parse(m.createdAt) > 2 * 60_000) return;
+        // Something given to you: its own notification says it better (who gave you what).
+        if ((m.metadata?.work as WorkCardMetadata | undefined)?.toIds?.includes(me)) return;
         const L = live.current;
         const conv = L.conversations.find((c) => c.conversationId === m.conversationId);
         if (!conv) return;
@@ -454,10 +467,11 @@ export function NotificationCenter({
           return;
         }
         const verb =
-          a.target.type === 'network' || a.target.notificationId
+          a.headline ??
+          (a.target.type === 'network' || a.target.notificationId
             ? (NOTIFICATION_KIND[String(a.target.kind) as keyof typeof NOTIFICATION_KIND]?.verb ??
               'sent you a notification')
-            : null;
+            : null);
         void handle(
           a.keys,
           {
@@ -531,6 +545,7 @@ export function NotificationCenter({
           title: p.title,
           body: p.body,
           avatar: null,
+          ...tintOf(d as unknown as Notification),
           target: d,
           groupKey:
             typeof d.conversationId === 'string'

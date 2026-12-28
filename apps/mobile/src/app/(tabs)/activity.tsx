@@ -8,7 +8,10 @@ import {
   isActiveNotification,
   notificationTopicOf,
   type NotificationTopic,
+  WORK_CARD_LOOK,
+  workKindOf,
 } from '@sampledge/contracts';
+import { WORK_KIND_ICON } from '../../components/WorkRows';
 import { useT } from '@sampledge/i18n/react';
 import { DeleteConfirm, useSelection } from '../../components/DeleteConfirm';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -19,7 +22,7 @@ import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import type { LocalNotification } from '../../db/store';
 import { notificationHref } from '../../lib/notification-routes';
-import { notificationVerb } from '../../lib/notification-text';
+import { notificationSays } from '../../lib/notification-text';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
   conversationTitle,
@@ -192,6 +195,8 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   status_duration: 'time-outline',
   task: 'checkbox',
   approval: 'shield-checkmark',
+  work_shared: 'gift',
+  work_update: 'clipboard',
   birthday_today: 'gift',
   birthday_tomorrow: 'gift-outline',
   birthday_wish: 'balloon',
@@ -450,7 +455,8 @@ function Activity() {
           const item = row.n;
           const all = [row, ...rest].filter((r) => r.own).map((r) => r.n.notificationId);
           const others = new Set([row, ...rest].map((r) => r.n.actorId)).size - 1;
-          const verb = notificationVerb(item.kind, isSelf(row));
+          const verb = notificationSays(item, isSelf(row));
+          const work = workKindOf(item);
           const unfolded = opened.has(keyOf(row));
           const isUnread = !item.readAt;
           return (
@@ -496,13 +502,20 @@ function Activity() {
                   <View
                     style={[
                       styles.kindBadge,
-                      { backgroundColor: c.accent, borderColor: c.background },
+                      {
+                        backgroundColor: work ? WORK_CARD_LOOK[work].from : c.accent,
+                        borderColor: c.background,
+                      },
                     ]}
                   >
                     <Ionicons
-                      name={ICON[item.kind] ?? 'notifications'}
+                      name={
+                        work && /^(task|approval|work_|knowledge_shared)/.test(item.kind)
+                          ? WORK_KIND_ICON[work]
+                          : (ICON[item.kind] ?? 'notifications')
+                      }
                       size={10}
-                      color={c.onAccent}
+                      color={work ? '#fff' : c.onAccent}
                     />
                   </View>
                 </View>
@@ -523,7 +536,7 @@ function Activity() {
                     {dual ? <OriginPill origin={row.origin} /> : null}
                     {isUnread ? <View style={[styles.dot, { backgroundColor: c.accent }]} /> : null}
                   </View>
-                  {item.conversationId ? (
+                  {item.conversationId && !item.headline ? (
                     <Text variant="meta" tone="subtle" numberOfLines={1}>
                       in {(row.own && titles.get(item.conversationId)) || 'a conversation'}
                     </Text>

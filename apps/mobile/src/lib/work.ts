@@ -1,3 +1,4 @@
+import { WORK_CARD_KINDS } from '@sampledge/contracts';
 import type {
   Approval,
   ApprovalCategory,
@@ -6,6 +7,7 @@ import type {
   TaskKind,
   TaskPriority,
   TaskStatus,
+  WorkCardMetadata,
 } from '@sampledge/contracts';
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
@@ -51,24 +53,23 @@ export const APPROVAL_STATUS_LABEL: Record<Approval['status'], string> = {
   cancelled: 'Cancelled',
 };
 
-/** `metadata.work` on the card a task or approval posts in its conversation. */
-export interface WorkCardMeta {
-  kind: 'task' | 'approval';
-  id: string;
-  title: string;
-  status: string;
-  summary: string;
-}
+/** `metadata.work` on a work card in a chat (docs/notifications.md → Work sections). */
+export type WorkCardMeta = Pick<
+  WorkCardMetadata,
+  'kind' | 'id' | 'title' | 'status' | 'summary' | 'action' | 'note'
+>;
 
 export function workMeta(metadata: Record<string, unknown>): WorkCardMeta | null {
   const w = metadata.work as Partial<WorkCardMeta> | undefined;
-  if (!w || (w.kind !== 'task' && w.kind !== 'approval') || typeof w.id !== 'string') return null;
+  if (!w || !WORK_CARD_KINDS.includes(w.kind!) || typeof w.id !== 'string') return null;
   return {
-    kind: w.kind,
+    kind: w.kind!,
     id: w.id,
     title: typeof w.title === 'string' ? w.title : '',
     status: typeof w.status === 'string' ? w.status : '',
     summary: typeof w.summary === 'string' ? w.summary : '',
+    ...(typeof w.action === 'string' ? { action: w.action } : {}),
+    ...(typeof w.note === 'string' ? { note: w.note } : {}),
   };
 }
 

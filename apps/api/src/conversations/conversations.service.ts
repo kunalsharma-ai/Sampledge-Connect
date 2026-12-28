@@ -420,6 +420,11 @@ export class ConversationsService {
     return this.createParsed(ctx, parse(CreateConversationRequestSchema, input));
   }
 
+  /** The private channel of a new project. The project tells its people itself. */
+  async createProjectChannel(ctx: TenantContext, input: unknown): Promise<Conversation> {
+    return this.createParsed(ctx, parse(CreateConversationRequestSchema, input), { quiet: true });
+  }
+
   /**
    * The chat a new meeting lives in: a DM for one other person, otherwise a group named after
    * the meeting. A meeting with only external guests gets a group with just the organizer.

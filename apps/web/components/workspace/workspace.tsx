@@ -375,7 +375,7 @@ import { ChatExportDialog } from './chat-export';
 import { NotificationCenter, targetFromQuery, type PushTarget } from './notification-center';
 import { isNotificationLink, notificationTargetOf, targetUrl } from '@/lib/notification-links';
 import { PushPrompt } from './push-prompt';
-import { openWorkItem } from '@/lib/work';
+import { OPEN_TARGET_EVENT, openWorkItem } from '@/lib/work';
 import type { PeopleListKind } from '../home/social-overview';
 import { OnlineAlerts } from '../team-status/online-alerts';
 import { InsightsBeacon } from '@/lib/insights';
@@ -728,6 +728,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [voiceFocus, setVoiceFocus] = React.useState<VoiceFocus>({ view: 'home' });
   const [noteFocus, setNoteFocus] = React.useState<string | null>(null);
   const clearNoteFocus = React.useCallback(() => setNoteFocus(null), []);
+  /** A project or an app opened from a notification. */
+  const [workFocus, setWorkFocus] = React.useState<string | null>(null);
+  const clearWorkFocus = React.useCallback(() => setWorkFocus(null), []);
   const [unsentNotes, setUnsentNotes] = React.useState(0);
   const [focusMeeting, setFocusMeeting] = React.useState<{
     meetingId: string;
@@ -1203,6 +1206,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('vault');
   };
   const openNetworkNotification = (n: Notification) => {
+    // Taken off a project or a board: nothing left to open, the news itself is on Alert.
+    if (n.kind === 'work_update' || n.kind === 'work_shared') return setModule('notifications');
     // A sign-in on a new device: your devices and sign-in history.
     if (n.kind === 'security_sign_in') return setModule('settings-security');
     // My Calendar: the event, or the special day (docs/my-calendy.md).
@@ -1398,6 +1403,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setModule('tasks');
       return openWorkItem({ taskId: taskId ?? undefined, approvalId: approvalId ?? undefined });
     }
+    if (str('boardId')) {
+      setModule('tasks');
+      return openWorkItem({ boardId: str('boardId')! });
+    }
+    if (str('projectId')) {
+      setWorkFocus(str('projectId'));
+      return setModule('projects');
+    }
+    if (str('appId')) {
+      setWorkFocus(str('appId'));
+      return setModule('apps');
+    }
     // Someone shared a note, or commented on one.
     const noteId = str('knowledgeId');
     if (noteId) {
@@ -1447,6 +1464,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
   const openTargetRef = React.useRef(openTarget);
   openTargetRef.current = openTarget;
+  // "Open" on a work card in a chat (work-cards.tsx).
+  useOnScreenEvent<PushTarget>(OPEN_TARGET_EVENT, (t) => openTargetRef.current(t));
   // The desktop app's tray mute and notification clicks (does nothing in a browser).
   useDesktopShell({
     active: () => visibleRef.current,
@@ -1499,9 +1518,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     clearPendingOpen();
     setActiveId(id);
   }, []);
-  // Opening a conversation clears its mention and reply notifications.
+  // Opening a conversation clears its notifications. The last chat stays chosen behind other
+  // sections: something given to you there (a task, a note) must stay unread in the bell.
   React.useEffect(() => {
-    if (view.visible && activeId && module !== 'notifications' && unreadNotifIn.has(activeId))
+    const open = module === 'messages' || module === 'channels';
+    if (view.visible && activeId && open && unreadNotifIn.has(activeId))
       void markNotificationsRead({ conversationId: activeId });
   }, [activeId, module, unreadNotifIn, markNotificationsRead, view.visible]);
   // Deep link: /app?c=<conversationId>[&m=<messageId>] (chat widget, browser notifications).
@@ -2779,6 +2800,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             me={me}
                             directory={directory}
                             onOpenConversation={openConversation}
+                            focusId={workFocus}
+                            onFocused={clearWorkFocus}
                           />
                         ) : module === 'ai' && navModules.some((m) => m.id === 'ai') ? (
                           <AiScreen
@@ -2793,7 +2816,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           navModules.some((m) => m.id === 'integrations') ? (
                           <IntegrationHubScreen online={state.online} />
                         ) : module === 'apps' ? (
-                          <MyApplicationsScreen online={state.online} />
+                          <MyApplicationsScreen
+                            online={state.online}
+                            focusId={workFocus}
+                            onFocused={clearWorkFocus}
+                          />
                         ) : module === 'apps-admin' &&
                           navModules.some((m) => m.id === 'apps-admin') ? (
                           <AppsAdminScreen online={state.online} />

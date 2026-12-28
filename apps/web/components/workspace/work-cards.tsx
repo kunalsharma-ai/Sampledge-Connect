@@ -2,6 +2,7 @@
 import * as React from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   Check,
   CheckSquare,
   ExternalLink,
@@ -13,6 +14,9 @@ import {
 } from 'lucide-react';
 import {
   MODULE_CATALOG,
+  WORK_CARD_LOOK,
+  WORK_CARD_REF,
+  workCardSays,
   type Approval,
   type ModuleCardMetadata,
   type SampledgeModule,
@@ -21,8 +25,15 @@ import {
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
 import { Badge, Button, cn, useToast, PersonLink } from '@sampledge/ui';
-import { useEngineChange, type DirectoryEntry } from '@/lib/engine';
-import { dueLabel, useApprovals, useTasks, useWorkApi, type RecordWithActions } from '@/lib/work';
+import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
+import {
+  OPEN_TARGET_EVENT,
+  dueLabel,
+  useApprovals,
+  useTasks,
+  useWorkApi,
+  type RecordWithActions,
+} from '@/lib/work';
 import { formatTime, nameOf } from './helpers';
 import { DecideDialog } from './work-dialogs';
 import {
@@ -30,6 +41,7 @@ import {
   PeopleStack,
   PriorityBadge,
   TaskStatusBadge,
+  WORK_KIND_ICON,
   formatMoney,
 } from './work-ui';
 
@@ -96,9 +108,12 @@ export function ConversationWorkProvider({
       approvals: approvals.items,
       records,
       online,
+      // Something given to you elsewhere has its card here, but isn't part of this chat's work.
       setTask: (t) =>
+        t.conversationId === conversationId &&
         setTasks((cur) => (cur ? [t, ...cur.filter((x) => x.taskId !== t.taskId)] : cur)),
       setApproval: (a) =>
+        a.conversationId === conversationId &&
         setApprovals((cur) =>
           cur ? [a, ...cur.filter((x) => x.approvalId !== a.approvalId)] : cur,
         ),
@@ -264,7 +279,71 @@ export function ModuleCard({
   );
 }
 
-/** A task or approval created in this conversation (metadata.work). */
+/**
+ * The task or approval on a card, live. Ones made in this chat are in its work list; ones someone
+ * gave you elsewhere are fetched by id while they are still open.
+ */
+function useCardItem(meta: WorkCardMetadata | undefined): {
+  task?: Task;
+  approval?: Approval;
+  setTask?: (t: Task) => void;
+} {
+  const work = useConversationWork();
+  const api = useWorkApi();
+  const { engine } = useEngine();
+  const [own, setOwn] = React.useState<{ task?: Task; approval?: Approval }>({});
+  const id = meta?.id;
+  const kind = meta?.kind;
+  const inChat =
+    kind === 'task'
+      ? work?.tasks?.find((t) => t.taskId === id)
+      : kind === 'approval'
+        ? work?.approvals?.find((a) => a.approvalId === id)
+        : undefined;
+  const loaded = kind === 'task' ? !!work?.tasks : !!work?.approvals;
+  const wanted =
+    !!id &&
+    (kind === 'task' || kind === 'approval') &&
+    loaded &&
+    !inChat &&
+    !!work?.online &&
+    !CLOSED.has(meta?.status ?? '');
+  // The status is on the card too: a change missed while offline fetches the item again.
+  React.useEffect(() => {
+    if (!wanted) return;
+    let on = true;
+    (kind === 'task'
+      ? api.task(id).then((task) => on && setOwn({ task }))
+      : api.approval(id).then((approval) => on && setOwn({ approval }))
+    ).catch(() => undefined);
+    return () => {
+      on = false;
+    };
+  }, [api, id, kind, wanted, meta?.status]);
+  React.useEffect(
+    () =>
+      engine.onWork((e) => {
+        if (kind === 'task' && e.type === 'task' && e.task.taskId === id) setOwn({ task: e.task });
+        if (kind === 'approval' && e.type === 'approval' && e.approval.approvalId === id)
+          setOwn({ approval: e.approval });
+      }),
+    [engine, kind, id],
+  );
+  if (kind === 'task')
+    return {
+      task: (inChat as Task | undefined) ?? own.task,
+      setTask: (task) => setOwn({ task }),
+    };
+  if (kind === 'approval') return { approval: (inChat as Approval | undefined) ?? own.approval };
+  return {};
+}
+const CLOSED = new Set(['done', 'cancelled', 'approved', 'rejected']);
+
+/**
+ * A work card in a chat (metadata.work): a task or approval made here, or something from a Work
+ * section that someone gave you (docs/notifications.md → Work sections). Decide, finish or open
+ * it from the chat.
+ */
 export function WorkCard({
   message,
   directory,
@@ -274,31 +353,80 @@ export function WorkCard({
 }) {
   const meta = message.metadata?.work as WorkCardMetadata | undefined;
   const work = useConversationWork();
-  if (!meta) return null;
-  const who = work && message.senderId === work.me ? 'You' : nameOf(message.senderId, directory);
-  const task = meta.kind === 'task' ? work?.tasks?.find((t) => t.taskId === meta.id) : undefined;
-  const approval =
-    meta.kind === 'approval' ? work?.approvals?.find((a) => a.approvalId === meta.id) : undefined;
-  const Icon = meta.kind === 'task' ? CheckSquare : Stamp;
+  const { task, approval, setTask } = useCardItem(meta);
+  if (!meta || !WORK_CARD_LOOK[meta.kind]) return null;
+  const own = !!work && message.senderId === work.me;
+  const look = WORK_CARD_LOOK[meta.kind];
+  const Icon = WORK_KIND_ICON[meta.kind];
+  const tint = (pct: number) => `color-mix(in oklab, ${look.from} ${pct}%, transparent)`;
   return (
-    <div className="my-3 flex justify-center" data-testid="work-card">
-      <article className="w-full max-w-xl rounded-xl border border-border bg-surface px-4 py-3 shadow-sm">
-        <p className="flex items-center gap-2 text-meta text-text-subtle">
-          <Icon className={cn('size-4', meta.kind === 'task' ? 'text-accent' : 'text-warning')} />
-          <span>
-            {who} {meta.kind === 'task' ? 'created a task' : 'asked for approval'} ·{' '}
+    <div className="my-3 flex justify-center" data-testid="work-card" data-kind={meta.kind}>
+      <article
+        className="w-full max-w-lg overflow-hidden rounded-2xl border bg-surface shadow-md"
+        style={{ borderColor: tint(45) }}
+      >
+        <header
+          className="flex items-center gap-3 px-4 py-2.5"
+          style={{ background: `linear-gradient(100deg, ${tint(20)}, ${tint(6)})` }}
+        >
+          <span
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl text-white shadow-sm"
+            style={{ background: `linear-gradient(135deg, ${look.from}, ${look.to})` }}
+          >
+            <Icon className="size-[18px]" aria-hidden />
+          </span>
+          <p className="min-w-0 flex-1 text-label font-normal text-text">
+            <span className="font-semibold">
+              {own ? 'You' : nameOf(message.senderId, directory)}
+            </span>{' '}
+            {workCardSays(meta, own)}
+          </p>
+          <span className="shrink-0 self-start pt-0.5 text-meta text-text-muted">
             {formatTime(message.createdAt)}
           </span>
-        </p>
-        {task ? (
-          <TaskLine task={task} directory={directory} showTitle />
-        ) : approval ? (
-          <ApprovalLine approval={approval} directory={directory} showTitle />
-        ) : (
-          <p className="mt-1.5 text-label text-text">
-            {meta.title} <span className="text-text-subtle">· {meta.summary}</span>
-          </p>
-        )}
+        </header>
+        <div className="px-4 pb-3.5 pt-3">
+          <h3 className="break-words font-display text-h3 text-text">
+            {task?.title ?? approval?.title ?? meta.title}
+          </h3>
+          {task ? (
+            <TaskLine task={task} directory={directory} onCard onChange={setTask} />
+          ) : approval ? (
+            <ApprovalLine approval={approval} directory={directory} onCard />
+          ) : (
+            <p className="mt-1 text-label font-normal text-text-muted">
+              {CLOSED.has(meta.status) && meta.kind === 'task' ? (
+                <TaskStatusBadge status={meta.status as Task['status']} />
+              ) : CLOSED.has(meta.status) && meta.kind === 'approval' ? (
+                <ApprovalStatusBadge status={meta.status as Approval['status']} />
+              ) : null}{' '}
+              {meta.summary}
+            </p>
+          )}
+          {meta.note ? (
+            <p
+              className="mt-2.5 border-l-[3px] pl-3 text-label font-normal text-text"
+              style={{ borderColor: look.from }}
+            >
+              {meta.note}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="mt-3 inline-flex items-center gap-1 text-label text-text hover:underline"
+            data-testid="work-card-open"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent(OPEN_TARGET_EVENT, {
+                  detail: { type: 'work', [WORK_CARD_REF[meta.kind]]: meta.id },
+                }),
+              )
+            }
+          >
+            Open {meta.kind === 'knowledge' ? meta.status : look.label.toLowerCase()}{' '}
+            <ArrowRight className="size-4" aria-hidden />
+          </button>
+        </div>
       </article>
     </div>
   );
@@ -346,11 +474,15 @@ export function ModuleActionCard({
 function TaskLine({
   task: t,
   directory,
-  showTitle,
+  onCard,
+  onChange,
 }: {
   task: Task;
   directory: Map<string, DirectoryEntry>;
-  showTitle?: boolean;
+  /** On its own card, which already shows the icon and the title. */
+  onCard?: boolean;
+  /** Shows the change at once, before the server confirms it. */
+  onChange?: (t: Task) => void;
 }) {
   const work = useConversationWork();
   const api = useWorkApi();
@@ -362,9 +494,9 @@ function TaskLine({
   const toggle = async () => {
     setBusy(true);
     try {
-      work?.setTask(
-        await api.queueTaskUpdate(t, { status: t.status === 'done' ? 'open' : 'done' }),
-      );
+      const next = await api.queueTaskUpdate(t, { status: t.status === 'done' ? 'open' : 'done' });
+      work?.setTask(next);
+      onChange?.(next);
     } catch (e) {
       toast({
         title: 'Couldn’t update the task',
@@ -379,14 +511,10 @@ function TaskLine({
     <div
       className={cn(
         'flex flex-wrap items-center gap-2',
-        showTitle ? 'mt-1.5' : 'rounded-lg bg-surface-raised px-3 py-2',
+        onCard ? 'mt-2' : 'rounded-lg bg-surface-raised px-3 py-2',
       )}
     >
-      {showTitle ? (
-        <span className="mr-1 text-label text-text">{t.title}</span>
-      ) : (
-        <CheckSquare className="size-4 text-accent" />
-      )}
+      {onCard ? null : <CheckSquare className="size-4 text-accent" />}
       <TaskStatusBadge status={t.status} />
       <PriorityBadge priority={t.priority} />
       {due ? <Badge tone={due.overdue ? 'danger' : 'neutral'}>{due.text}</Badge> : null}
@@ -416,36 +544,33 @@ function TaskLine({
 function ApprovalLine({
   approval: a,
   directory,
-  showTitle,
+  onCard,
 }: {
   approval: Approval;
   directory: Map<string, DirectoryEntry>;
-  showTitle?: boolean;
+  /** On its own card, which already shows the icon and the title. */
+  onCard?: boolean;
 }) {
   const work = useConversationWork();
   const me = work?.me ?? '';
-  const canDecide =
-    a.status === 'pending' &&
-    a.approverIds.includes(me) &&
-    !a.decisions.some((d) => d.userId === me);
+  // Several steps: only the current one's approvers, and only until they decided.
+  const waiting = a.waitingOn.length
+    ? a.waitingOn
+    : a.approverIds.filter((id) => !a.decisions.some((d) => d.userId === id));
+  const canDecide = a.status === 'pending' && waiting.includes(me);
   const money = formatMoney(a.amount);
   const last = a.decisions[a.decisions.length - 1];
   return (
-    <div className={cn(showTitle ? 'mt-1.5' : 'rounded-lg bg-surface-raised px-3 py-2')}>
+    <div className={cn(onCard ? 'mt-2' : 'rounded-lg bg-surface-raised px-3 py-2')}>
       <div className="flex flex-wrap items-center gap-2">
-        {showTitle ? (
-          <span className="mr-1 text-label text-text">{a.title}</span>
-        ) : (
-          <Stamp className="size-4 text-warning" />
-        )}
+        {onCard ? null : <Stamp className="size-4 text-warning" />}
         {money ? (
           <span className="font-display text-label tabular-nums text-text">{money}</span>
         ) : null}
         <ApprovalStatusBadge status={a.status} />
         <span className="text-meta text-text-subtle">
           {a.status === 'pending'
-            ? `Waiting on ${a.approverIds
-                .filter((id) => !a.decisions.some((d) => d.userId === id))
+            ? `Waiting on ${waiting
                 .map((id) => (id === me ? 'you' : nameOf(id, directory).split(' ')[0]))
                 .join(', ')}`
             : last

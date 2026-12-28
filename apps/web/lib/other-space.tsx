@@ -42,6 +42,8 @@ export interface OtherSpaceAlert {
   /** A call that is ringing now (rings and offers Answer). */
   ringing?: { media: 'audio' | 'video'; group: boolean; kind: 'business' | 'personal' };
   actorId?: string;
+  /** What happened, said by the server (Work sections). */
+  headline?: string;
 }
 
 interface Snapshot {
@@ -213,6 +215,7 @@ export function OtherSpaceListener({ showPreviews = true }: { showPreviews?: boo
           body: n.preview ?? '',
           avatar: actor?.avatar ?? (n.actorAvatarUrl ? toApiUrl(n.actorAvatarUrl) : null),
           actorId: n.actorId,
+          ...(n.headline ? { headline: n.headline } : {}),
           target: notificationTargetOf(n, otherSpace),
         });
       },

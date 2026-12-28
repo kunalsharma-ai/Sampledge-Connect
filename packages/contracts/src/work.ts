@@ -566,15 +566,80 @@ export const ListApprovalsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 
-/** `metadata.work` on the card a task or approval posts in its conversation. */
+/** What a work card in a chat can be about. */
+export const WORK_CARD_KINDS = [
+  'task',
+  'approval',
+  'project',
+  'board',
+  'knowledge',
+  'recording',
+  'app',
+] as const;
+export type WorkCardKind = (typeof WORK_CARD_KINDS)[number];
+
+/**
+ * `metadata.work` on a work card in a chat: a task or approval made there, or something from a
+ * Work section that someone gave you, in your chat with them (docs/notifications.md → Work
+ * sections).
+ */
 export const WorkCardMetadataSchema = z.object({
-  kind: z.enum(['task', 'approval']),
+  kind: z.enum(WORK_CARD_KINDS),
   id: ServerIdSchema,
   title: z.string(),
   status: z.string(),
   summary: z.string(),
+  /** What the sender did, after their name ("shared a note"). Absent on cards made in a chat. */
+  action: z.string().optional(),
+  /** A note from the sender. */
+  note: z.string().optional(),
+  /** Who gets the notification for it, so an open app shows one pop-up instead of two. */
+  toIds: z.array(ServerIdSchema).optional(),
 });
 export type WorkCardMetadata = z.infer<typeof WorkCardMetadataSchema>;
+
+/** Colours and name of each kind, the same on the card, the pop-up, web and phone. */
+export const WORK_CARD_LOOK: Record<WorkCardKind, { label: string; from: string; to: string }> = {
+  task: { label: 'Task', from: '#059669', to: '#0EA5E9' },
+  approval: { label: 'Request', from: '#F59E0B', to: '#EA580C' },
+  project: { label: 'Project', from: '#6366F1', to: '#8B5CF6' },
+  board: { label: 'Board', from: '#0EA5E9', to: '#2563EB' },
+  knowledge: { label: 'Knowledge Hub', from: '#8B5CF6', to: '#D946EF' },
+  recording: { label: 'Call recording', from: '#F43F5E', to: '#EC4899' },
+  app: { label: 'App', from: '#0D9488', to: '#10B981' },
+};
+
+const OWN_CARD_WORDS: Record<string, string> = {
+  'gave you a task': 'gave a task',
+  'asked for your approval': 'asked for approval',
+  'asked you to decide in their place': 'handed on a decision',
+  'added you to a project': 'shared a project',
+  'added you to a board': 'shared a board',
+  'gave you access to an app': 'gave access to an app',
+};
+/** What the card says after the sender's name; from you it reads "You gave a task". */
+export function workCardSays(w: Pick<WorkCardMetadata, 'kind' | 'action'>, own: boolean): string {
+  if (!w.action) return w.kind === 'task' ? 'created a task' : 'asked for approval';
+  return own ? (OWN_CARD_WORDS[w.action] ?? w.action) : w.action;
+}
+
+/** The field of a notification, link or push that names each kind's item. */
+export const WORK_CARD_REF = {
+  task: 'taskId',
+  approval: 'approvalId',
+  project: 'projectId',
+  board: 'boardId',
+  knowledge: 'knowledgeId',
+  recording: 'callRecordId',
+  app: 'appId',
+} as const satisfies Record<WorkCardKind, string>;
+
+/** Which Work section a notification is about, for its icon and colour; null for the rest. */
+export function workKindOf(n: {
+  [K in (typeof WORK_CARD_REF)[WorkCardKind]]?: unknown;
+}): WorkCardKind | null {
+  return WORK_CARD_KINDS.find((k) => !!n[WORK_CARD_REF[k]]) ?? null;
+}
 
 export const MilestoneSchema = z.object({
   milestoneId: z.string(),

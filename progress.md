@@ -1,3 +1,10 @@
+# Progress: notifications for every Work section (branch claude/project-thread-4m9uw1)
+
+Done: tasks, requests, projects, boards, Knowledge Hub, recordings, minutes and app access send a card in the chat with
+the person plus a named notification (pop-up, bell, push); news about them alerts only. Web and phone. No migration.
+Docs: notifications.md → Work sections. Tests: api/test/work-notifications.test.ts.
+Decisions: more than 25 people at once get the notification without a card; taking away a note is silent.
+Pending: a push on a real phone.
 # Progress: Creative Studio (branch claude/project-thread-r3893m)
 
 Done: stage 1, emoji library on web and phone (2D, 3D, animated; search, tones, recents, favourites, collections,

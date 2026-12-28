@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { useFocusItem } from '@/lib/work';
 import {
   AppWindow,
   ArrowUpRight,
@@ -87,7 +88,16 @@ type Sort = 'mine' | 'name' | 'recent';
  * Work → My Applications (docs/applications.md): every app this person may open, as launcher
  * cards. Open uses single sign-on where the app supports it, and says so plainly when it doesn't.
  */
-export function MyApplicationsScreen({ online }: { online: boolean }) {
+export function MyApplicationsScreen({
+  online,
+  focusId,
+  onFocused,
+}: {
+  online: boolean;
+  /** An app opened from a notification (someone gave you access). */
+  focusId?: string | null;
+  onFocused?: () => void;
+}) {
   const api = useAppsApi();
   const { toast } = useToast();
   const [data, setData] = React.useState<MyApplications | null>(null);
@@ -110,6 +120,15 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
   React.useEffect(() => void load(), [load]);
   useTenantChange('apps', () => void load());
   useTenantChange('access', () => void load());
+
+  // Opened from a notification: whatever was searched or filtered before.
+  React.useEffect(() => {
+    if (!focusId) return;
+    setView('all');
+    setQuery('');
+    setStatusFilter('any');
+  }, [focusId]);
+  useFocusItem(focusId, !!data && view === 'all' && !query && statusFilter === 'any', onFocused);
 
   const launch = async (a: ApplicationCard) => {
     if (a.authType === 'self') {
@@ -383,6 +402,7 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
               {shown.map((a, i) => (
                 <li
                   key={a.id}
+                  data-focus-id={a.id}
                   draggable={draggable}
                   onDragStart={() => setDragId(a.id)}
                   onDragOver={(e) => draggable && e.preventDefault()}

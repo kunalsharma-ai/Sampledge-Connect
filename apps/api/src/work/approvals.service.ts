@@ -24,6 +24,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MessagesService } from '../messages/messages.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { WorkCardsService } from './work-cards.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { AuditService } from '../audit/audit.service.js';
 import { WorkStore } from '../integrations/collections.js';
@@ -138,6 +139,7 @@ export class ApprovalsService {
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
     private readonly notifications: NotificationsService,
+    private readonly workCards: WorkCardsService,
     private readonly realtime: RealtimePublisher,
     private readonly actions: ModuleActionsService,
     private readonly webhooks: WebhooksService,
@@ -330,7 +332,7 @@ export class ApprovalsService {
       'created',
       stages.length > 1 ? `${stages.length} stages: ${stages.map((s) => s.name).join(' → ')}` : '',
     );
-    return toApproval(await this.afterCreate(ctx.tenantId, doc.doc, { postCard: true }));
+    return toApproval(await this.afterCreate(ctx.tenantId, doc.doc, { postCard: true, ctx }));
   }
 
   async createFromModule(
@@ -415,6 +417,7 @@ export class ApprovalsService {
         title: a.title,
         status: a.status,
         summary: `${a.category} approval${a.amount ? ` · ${formatFact('money', a.amount)}` : ''}${this.stageNote(a)}`,
+        toIds: waitingOn(a),
       },
     };
   }
@@ -426,26 +429,93 @@ export class ApprovalsService {
     return u?.displayName ?? 'Someone';
   }
 
-  /** "Your approval is needed" for the approvers of the current stage. */
-  private async askCurrentStage(tenantId: string, a: ApprovalDoc, actorId: string) {
-    const to = waitingOn(a);
-    if (!to.length) return;
-    const who = await this.nameOf(tenantId, a.requesterId);
+  /**
+   * The approvers of the current step, asked in the requester's name: a card in the requester's
+   * chat with each of them (with Approve and Reject) and their notification.
+   */
+  private async askCurrentStage(ctx: TenantContext, a: ApprovalDoc): Promise<ApprovalDoc> {
     const step = this.stageNote(a);
-    await this.notifications
-      .notifyWork(tenantId, {
-        userIds: to,
-        actorId,
+    return this.ask(await this.asRequester(ctx, a), a, waitingOn(a), {
+      headline: `needs your approval${step ? ` (${step.slice(3)})` : ''}`,
+      action: 'asked for your approval',
+    });
+  }
+
+  /** The next step is asked by whoever approved the last one, but it is the requester's request. */
+  private async asRequester(ctx: TenantContext, a: ApprovalDoc): Promise<TenantContext> {
+    if (ctx.userId === a.requesterId) return ctx;
+    const m = await this.db
+      .for(ctx.tenantId)
+      .memberships.findOne({ userId: a.requesterId }, { projection: { role: 1 } });
+    // Left the workspace since: the person who moved it on asks.
+    if (!m) return ctx;
+    const {
+      viaApp: _app,
+      adminAccess: _admin,
+      ...rest
+    } = ctx as TenantContext & {
+      adminAccess?: unknown;
+    };
+    return { ...rest, userId: a.requesterId, role: m.role } as TenantContext;
+  }
+
+  private async ask(
+    ctx: TenantContext,
+    a: ApprovalDoc,
+    userIds: string[],
+    words: { headline: string; action: string; note?: string },
+  ): Promise<ApprovalDoc> {
+    if (!userIds.some((u) => u !== ctx.userId)) return a;
+    const { work } = this.cardMeta(a);
+    const cards = await this.workCards.give(ctx, {
+      userIds,
+      kind: 'approval',
+      headline: words.headline,
+      preview: `${a.title}${a.amount ? ` · ${formatFact('money', a.amount)}` : ''}`,
+      card: {
+        ...work,
         kind: 'approval',
+        action: words.action,
+        ...(words.note ? { note: words.note } : {}),
+      },
+      text: this.cardText(a),
+      refs: { approvalId: a._id },
+    });
+    if (!cards.length) return a;
+    return (
+      (await this.store
+        .for(ctx.tenantId)
+        .approvals.findOneAndUpdate(
+          { _id: a._id },
+          { $push: { cards: { $each: cards } } },
+          { returnDocument: 'after' },
+        )) ?? a
+    );
+  }
+
+  /** News about a request, for people who are part of it. */
+  private async tell(
+    ctx: Pick<TenantContext, 'tenantId' | 'userId'>,
+    a: ApprovalDoc,
+    input: { userIds: string[]; headline: string; comment?: string },
+  ) {
+    await this.notifications
+      .notifyWork(ctx.tenantId, {
+        userIds: input.userIds,
+        headline: input.headline,
+        actorId: ctx.userId,
+        kind: 'work_update',
         approvalId: a._id,
-        conversationId: a.conversationId,
-        pushTitle: `${who} needs your approval${step ? ` (${step.slice(3)})` : ''}`,
-        preview: a.title,
+        preview: input.comment ? `${a.title}: ${input.comment}` : a.title,
       })
       .catch((e) => this.log.warn(`approval notify: ${String(e)}`));
   }
 
-  private async afterCreate(tenantId: string, a: ApprovalDoc, opts: { postCard: boolean }) {
+  private async afterCreate(
+    tenantId: string,
+    a: ApprovalDoc,
+    opts: { postCard: boolean; ctx?: TenantContext },
+  ) {
     let doc = a;
     if (opts.postCard && a.conversationId) {
       const msg = await this.messages.postSystem(
@@ -465,8 +535,13 @@ export class ApprovalsService {
           .notifyAbout(tenantId, m, waitingOn(a), 'approval', 'Your approval is needed')
           .catch((e) => this.log.warn(`approval notify: ${String(e)}`));
     } else if (opts.postCard) {
-      await this.askCurrentStage(tenantId, doc, doc.requesterId);
+      if (opts.ctx) doc = await this.askCurrentStage(opts.ctx, doc);
     }
+    if (opts.ctx)
+      await this.tell(opts.ctx, doc, {
+        userIds: (doc.watcherIds ?? []).filter((u) => !waitingOn(doc).includes(u)),
+        headline: 'keeps you informed about a request',
+      });
     this.broadcast(tenantId, doc);
     void this.webhooks.emit(
       tenantId,
@@ -559,7 +634,7 @@ export class ApprovalsService {
       }
     }
     const next: ApprovalDoc = { ...a, decisions, status, currentStage };
-    const updated = await this.store.for(ctx.tenantId).approvals.findOneAndUpdate(
+    let updated = await this.store.for(ctx.tenantId).approvals.findOneAndUpdate(
       // Optimistic concurrency: only if nobody decided in between.
       {
         _id: id,
@@ -616,9 +691,23 @@ export class ApprovalsService {
         'stage_advanced',
         `Now with ${stages[currentStage]!.name}`,
       );
-      await this.askCurrentStage(ctx.tenantId, updated, ctx.userId);
+      updated = await this.askCurrentStage(ctx, updated);
     }
     await this.settled(ctx.tenantId, updated, ctx.userId);
+    const said =
+      req.decision === 'request_changes' ? 'asked for changes to' : `${word.toLowerCase()}`;
+    const last = status !== 'pending';
+    await this.tell(ctx, updated, {
+      userIds: [a.requesterId],
+      headline: `${said} your request${last || req.decision !== 'approve' ? '' : ' · others still to decide'}`,
+      comment: req.comment,
+    });
+    if (last)
+      await this.tell(ctx, updated, {
+        userIds: (a.watcherIds ?? []).filter((u) => u !== a.requesterId),
+        headline: `${said} a request`,
+        comment: req.comment,
+      });
     return toApproval(updated);
   }
 
@@ -703,7 +792,7 @@ export class ApprovalsService {
     if (req.description !== undefined) set.description = req.description;
     if (req.amount !== undefined) set.amount = req.amount;
     set.waitingOn = waitingOn({ ...a, ...set } as ApprovalDoc);
-    const updated = await this.store
+    let updated = await this.store
       .for(ctx.tenantId)
       .approvals.findOneAndUpdate(
         { _id: id, status: 'changes_requested' },
@@ -719,7 +808,7 @@ export class ApprovalsService {
       metadata: { round },
     });
     await this.activity.log(ctx.tenantId, 'approval', id, ctx.userId, 'resubmitted', req.note);
-    await this.askCurrentStage(ctx.tenantId, updated, ctx.userId);
+    updated = await this.askCurrentStage(ctx, updated);
     await this.settled(ctx.tenantId, updated, ctx.userId);
     return toApproval(updated);
   }
@@ -752,7 +841,7 @@ export class ApprovalsService {
       },
     ];
     const next = { ...a, stages, approverIds } as ApprovalDoc;
-    const updated = await this.store.for(ctx.tenantId).approvals.findOneAndUpdate(
+    let updated = await this.store.for(ctx.tenantId).approvals.findOneAndUpdate(
       { _id: id, status: 'pending', decisions: { $size: a.decisions.length } },
       {
         $set: {
@@ -784,18 +873,11 @@ export class ApprovalsService {
       'delegated',
       `To ${await this.nameOf(ctx.tenantId, req.toUserId)}${req.note ? `: “${req.note}”` : ''}`,
     );
-    const who = await this.nameOf(ctx.tenantId, ctx.userId);
-    await this.notifications
-      .notifyWork(ctx.tenantId, {
-        userIds: [req.toUserId],
-        actorId: ctx.userId,
-        kind: 'approval',
-        approvalId: id,
-        conversationId: a.conversationId,
-        pushTitle: `${who} asked you to decide in their place`,
-        preview: a.title,
-      })
-      .catch(() => undefined);
+    updated = await this.ask(ctx, updated, [req.toUserId], {
+      headline: 'asked you to decide in their place',
+      action: 'asked you to decide in their place',
+      note: req.note,
+    });
     await this.settled(ctx.tenantId, updated, ctx.userId);
     return toApproval(updated);
   }
@@ -815,14 +897,12 @@ export class ApprovalsService {
         { $set: { remindedAt: new Date() } },
         { returnDocument: 'after' },
       ))!;
-    const who = await this.nameOf(ctx.tenantId, ctx.userId);
     await this.notifications.notifyWork(ctx.tenantId, {
       userIds: waitingOn(a),
       actorId: ctx.userId,
       kind: 'reminder',
       approvalId: id,
-      conversationId: a.conversationId,
-      pushTitle: `${who} is waiting for your decision`,
+      headline: 'is waiting for your decision',
       preview: a.title,
     });
     await this.activity.log(ctx.tenantId, 'approval', id, ctx.userId, 'reminded', '');
@@ -852,6 +932,15 @@ export class ApprovalsService {
       { returnDocument: 'after' },
     ))!;
     await this.activity.log(ctx.tenantId, 'approval', id, ctx.userId, 'cancelled', '');
+    await this.tell(ctx, updated, {
+      userIds: [
+        ...waitingOn(a),
+        ...a.decisions.map((d) => d.userId),
+        ...(a.watcherIds ?? []),
+        a.requesterId,
+      ],
+      headline: 'cancelled a request',
+    });
     await this.settled(ctx.tenantId, updated, ctx.userId);
     return toApproval(updated);
   }
@@ -862,8 +951,9 @@ export class ApprovalsService {
         ...(await this.existingMeta(tenantId, a.cardMessageId)),
         ...this.cardMeta(a),
       });
+    await this.workCards.refresh(tenantId, a.cards, this.cardText(a), this.cardMeta(a).work);
     this.broadcast(tenantId, a, also);
-    // "Your approval is needed" is done for whoever decided, and for everyone once it closed.
+    // "Your approval is needed" is done for whoever decided or handed it on, and for everyone once it closed.
     for (const ref of [
       ...(a.cardMessageId ? [{ messageId: a.cardMessageId }] : []),
       { approvalId: a._id },
@@ -872,43 +962,10 @@ export class ApprovalsService {
         .complete(tenantId, {
           ...ref,
           kind: 'approval',
-          userId:
-            a.status === 'pending'
-              ? { $in: a.decisions.map((d) => d.userId) }
-              : { $in: a.approverIds },
+          userId: a.status === 'pending' ? { $nin: waitingOn(a) } : { $in: a.approverIds },
         })
         .catch((e) => this.log.warn(`approval notification done: ${String(e)}`));
     if (a.status === 'pending') return;
-    if (a.status !== 'cancelled') {
-      const m = a.cardMessageId
-        ? await this.db.for(tenantId).messages.findOne({ _id: a.cardMessageId })
-        : null;
-      if (m)
-        await this.notifications
-          .notifyAbout(
-            tenantId,
-            { ...m, senderId: actorId },
-            [a.requesterId],
-            'approval',
-            `Request ${STATUS_WORD[a.status].toLowerCase()}`,
-          )
-          .catch(() => {});
-      const who = await this.nameOf(tenantId, actorId);
-      await this.notifications
-        .notifyWork(tenantId, {
-          userIds: m ? (a.watcherIds ?? []) : [a.requesterId, ...(a.watcherIds ?? [])],
-          actorId,
-          kind: 'approval',
-          approvalId: a._id,
-          conversationId: a.conversationId,
-          pushTitle:
-            a.status === 'changes_requested'
-              ? `${who} asked for changes`
-              : `${who} ${a.status === 'approved' ? 'approved' : 'rejected'} a request`,
-          preview: a.title,
-        })
-        .catch(() => {});
-    }
     if (a.status === 'changes_requested') return;
     void this.webhooks.emit(tenantId, 'approval.decided', toApproval(a), a.record?.module ?? null);
     if (a.record && a.status !== 'cancelled') {

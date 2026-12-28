@@ -18,7 +18,7 @@ import {
 import type { Milestone, Project } from '@sampledge/contracts';
 import { Badge, Button, Input, StateView, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
-import { dueLabel, useProjects, useWorkApi } from '@/lib/work';
+import { dueLabel, useFocusItem, useProjects, useWorkApi } from '@/lib/work';
 import { useToast } from '@sampledge/ui';
 import { PROJECT_ROLE_LABEL, ProjectMembersDialog } from './project-members';
 import { relativeShort } from './helpers';
@@ -64,10 +64,15 @@ export function ProjectsScreen({
   me,
   directory,
   onOpenConversation,
+  focusId,
+  onFocused,
 }: {
   me: string;
   directory: Map<string, DirectoryEntry>;
   onOpenConversation: (id: string) => void;
+  /** A project opened from a notification or a card in a chat. */
+  focusId?: string | null;
+  onFocused?: () => void;
 }) {
   const { items, error, online, refresh } = useProjects();
   const [filter, setFilter] = React.useState<Filter>('open');
@@ -97,6 +102,17 @@ export function ProjectsScreen({
     const s = q.trim().toLowerCase();
     return !s || `${p.name} ${p.description}`.toLowerCase().includes(s);
   });
+  // Opened from a notification: whatever its status, whatever was filtered before.
+  React.useEffect(() => {
+    if (!focusId) return;
+    setFilter('all');
+    setQ('');
+  }, [focusId]);
+  useFocusItem(
+    focusId,
+    shown.some((p) => p.projectId === focusId),
+    onFocused,
+  );
   const totals = (items ?? []).reduce(
     (t, p) => ({
       open: t.open + p.openTasks,
@@ -311,7 +327,10 @@ function ProjectCard({
   const reached = p.milestones.filter((m) => m.status === 'reached').length;
   const nextMs = p.milestones.find((m) => m.status === 'due' || m.status === 'upcoming');
   return (
-    <li className="sc-card sc-row-in flex flex-col rounded-xl border border-border bg-surface p-4 shadow-sm transition-shadow hover:shadow-md">
+    <li
+      data-focus-id={p.projectId}
+      className="sc-card sc-row-in flex flex-col rounded-xl border border-border bg-surface p-4 shadow-sm transition-shadow hover:shadow-md"
+    >
       <div className="flex items-start gap-3">
         <span className="sc-icon3d" style={{ width: 40, height: 40 }}>
           <FolderKanban className="size-5" />

@@ -167,10 +167,6 @@ export class WorkActivityService {
       'work:comment',
       dto,
     );
-    const author = await this.db
-      .for(ctx.tenantId)
-      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
-    const who = author?.displayName ?? 'Someone';
     const ref = target.kind === 'task' ? { taskId: target.id } : { approvalId: target.id };
     if (mentionIds.length)
       await this.notifications.notifyWork(ctx.tenantId, {
@@ -178,8 +174,7 @@ export class WorkActivityService {
         actorId: ctx.userId,
         kind: 'mention',
         ...ref,
-        conversationId: target.conversationId,
-        pushTitle: `${who} mentioned you on “${target.title}”`,
+        headline: `mentioned you on “${target.title}”`,
         preview: req.text,
       });
     const others = target.people.filter((u) => !mentionIds.includes(u));
@@ -187,10 +182,9 @@ export class WorkActivityService {
       await this.notifications.notifyWork(ctx.tenantId, {
         userIds: others,
         actorId: ctx.userId,
-        kind: target.kind,
+        kind: 'work_update',
         ...ref,
-        conversationId: target.conversationId,
-        pushTitle: `${who} commented on “${target.title}”`,
+        headline: `commented on “${target.title}”`,
         preview: req.text,
       });
     return dto;

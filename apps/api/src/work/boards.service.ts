@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { MongoServerError } from 'mongodb';
 import {
   BOARD_TEMPLATES,
@@ -16,8 +16,15 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { AuditService } from '../audit/audit.service.js';
 import { WorkStore } from '../integrations/collections.js';
 import type { BoardDoc } from '../integrations/docs.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { WorkCardsService } from './work-cards.service.js';
 
 const ACTIVE = ['open', 'in_progress', 'review', 'blocked'];
+const ROLE_CAN: Record<BoardRole, string> = {
+  admin: 'you can manage it',
+  editor: 'you can edit it',
+  viewer: 'you can view it',
+};
 const slugId = (name: string, taken: Set<string>) => {
   const base =
     name
@@ -38,12 +45,54 @@ const slugId = (name: string, taken: Set<string>) => {
  */
 @Injectable()
 export class BoardsService {
+  private readonly log = new Logger('Boards');
+
   constructor(
     private readonly db: TenantDb,
     private readonly store: WorkStore,
     private readonly realtime: RealtimePublisher,
     private readonly audit: AuditService,
+    private readonly workCards: WorkCardsService,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /** People put on a board: a card in your chat with each of them, and their notification. */
+  private async giveTo(ctx: TenantContext, b: BoardDoc, userIds: string[], role: BoardRole) {
+    await this.workCards.give(ctx, {
+      userIds,
+      kind: 'work_shared',
+      headline: 'added you to a board',
+      preview: b.name,
+      card: {
+        kind: 'board',
+        id: b._id,
+        title: b.name,
+        status: 'active',
+        summary: `Board · ${ROLE_CAN[role]}`,
+        action: 'added you to a board',
+      },
+      text: `Board: ${b.name}`,
+      refs: { boardId: b._id },
+    });
+  }
+
+  /** News about a board. Someone taken off it gets no link: they can't open it anymore. */
+  private async tell(
+    ctx: TenantContext,
+    b: BoardDoc,
+    input: { userIds: string[]; headline: string; link?: boolean },
+  ) {
+    await this.notifications
+      .notifyWork(ctx.tenantId, {
+        userIds: input.userIds,
+        actorId: ctx.userId,
+        kind: 'work_update',
+        headline: input.headline,
+        preview: b.name,
+        ...(input.link === false ? {} : { boardId: b._id }),
+      })
+      .catch((e) => this.log.warn(`board notify: ${String(e)}`));
+  }
 
   roleOf(b: BoardDoc, userId: string): BoardRole | null {
     return b.members.find((m) => m.userId === userId)?.role ?? null;
@@ -224,6 +273,7 @@ export class BoardsService {
       throw e;
     }
     await this.broadcast(ctx.tenantId, doc);
+    await this.giveTo(ctx, doc, others, 'editor');
     return this.dto(ctx.tenantId, doc, ctx.userId);
   }
 
@@ -274,6 +324,11 @@ export class BoardsService {
       { returnDocument: 'after' },
     ))!;
     await this.broadcast(ctx.tenantId, doc);
+    if (!!doc.archivedAt !== !!b.archivedAt)
+      await this.tell(ctx, doc, {
+        userIds: doc.memberIds,
+        headline: doc.archivedAt ? 'archived a board' : 'brought a board back',
+      });
     return this.dto(ctx.tenantId, doc, ctx.userId);
   }
 
@@ -300,6 +355,13 @@ export class BoardsService {
       metadata: { userId, role },
     });
     await this.broadcast(ctx.tenantId, doc);
+    const had = this.roleOf(b, userId);
+    if (!had) await this.giveTo(ctx, doc, [userId], role);
+    else if (had !== role)
+      await this.tell(ctx, doc, {
+        userIds: [userId],
+        headline: `changed your access to a board: ${ROLE_CAN[role]}`,
+      });
     return this.dto(ctx.tenantId, doc, ctx.userId);
   }
 
@@ -325,6 +387,16 @@ export class BoardsService {
       metadata: { userId },
     });
     await this.broadcast(ctx.tenantId, doc, [userId]);
+    await this.tell(
+      ctx,
+      doc,
+      self
+        ? {
+            userIds: doc.members.filter((m) => m.role === 'admin').map((m) => m.userId),
+            headline: 'left a board',
+          }
+        : { userIds: [userId], headline: 'took you off a board', link: false },
+    );
     return this.dto(ctx.tenantId, doc, ctx.userId);
   }
 

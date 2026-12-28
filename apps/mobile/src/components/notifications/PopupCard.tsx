@@ -52,6 +52,8 @@ export interface PopupCardData {
   body: string;
   actorId?: string | null;
   count?: number;
+  /** Its own icon, colours and name instead of its category's (a Work section). */
+  tint?: { icon: keyof typeof Ionicons.glyphMap; from: string; to: string; label: string };
 }
 
 const alpha = (hex: string, pct: number) => {
@@ -86,7 +88,7 @@ export function PopupCard({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
-  const meta = KIND_META[data.category];
+  const meta = data.tint ?? KIND_META[data.category];
   const from =
     look.accent === 'category' ? meta.from : look.accent === 'theme' ? c.accent : look.accent;
   const to = look.accent === 'category' ? meta.to : from;
@@ -154,7 +156,7 @@ export function PopupCard({
               letterSpacing: 0.6,
             }}
           >
-            {notificationCategoryInfo(data.category).name.toUpperCase()}
+            {(data.tint?.label ?? notificationCategoryInfo(data.category).name).toUpperCase()}
           </Text>
         </View>
       ) : null}

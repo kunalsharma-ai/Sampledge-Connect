@@ -1,5 +1,11 @@
 import type { Href } from 'expo-router';
-import { journeyTarget, type Notification } from '@sampledge/contracts';
+import {
+  WORK_CARD_REF,
+  journeyTarget,
+  workKindOf,
+  type Notification,
+  type WorkCardKind,
+} from '@sampledge/contracts';
 
 /**
  * Where a notification opens on the phone (docs/notifications.md → Opening a notification).
@@ -18,6 +24,9 @@ export type NotificationLike = Pick<
       | 'statusId'
       | 'taskId'
       | 'approvalId'
+      | 'projectId'
+      | 'boardId'
+      | 'appId'
       | 'callRecordId'
       | 'crmContactId'
       | 'knowledgeId'
@@ -34,6 +43,27 @@ const chat = (id: string, focus?: string | null): Href => ({
   params: focus ? { id, focus } : { id },
 });
 
+/** The screen of one task, request, project, board, note, recording or app. */
+export function workHref(kind: WorkCardKind, id: string): Href {
+  const params = { id };
+  switch (kind) {
+    case 'task':
+      return { pathname: '/task/[id]', params };
+    case 'approval':
+      return { pathname: '/approval/[id]', params };
+    case 'project':
+      return { pathname: '/project/[id]', params };
+    case 'board':
+      return { pathname: '/board/[id]', params };
+    case 'knowledge':
+      return { pathname: '/knowledge/[id]', params };
+    case 'recording':
+      return { pathname: '/call-records/[id]', params };
+    case 'app':
+      return '/applications';
+  }
+}
+
 /** The screen an in-app notification (Activity, a banner) opens. */
 export function notificationHref(n: NotificationLike, selfId: string): Href {
   // A sign-in on a new device: your devices and sign-in history.
@@ -42,12 +72,11 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.kind === 'call_missed') return '/(tabs)/calls';
   if (n.meetingId) return { pathname: '/meeting/[id]', params: { id: n.meetingId } };
   if (n.kind === 'group_added' && n.conversationId) return chat(n.conversationId);
-  if (n.callRecordId) return { pathname: '/call-records/[id]', params: { id: n.callRecordId } };
-  if (n.taskId) return { pathname: '/task/[id]', params: { id: n.taskId } };
-  if (n.approvalId) return { pathname: '/approval/[id]', params: { id: n.approvalId } };
+  // Something from a Work section (Knowledge Hub included): the item itself.
+  const work = workKindOf(n);
+  if (work) return workHref(work, String(n[WORK_CARD_REF[work]]));
   // VibeLive: the broadcast itself.
   if (n.liveId) return { pathname: '/live/[id]', params: { id: n.liveId } } as Href;
-  // Knowledge Hub: the note, page or notebook.
   // Your Voice (docs/your-voice.md): the idea, the desk's copy or your own submission.
   if (n.voiceId)
     return n.kind === 'voice_idea'
@@ -56,7 +85,6 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
           pathname: '/voice/[id]',
           params: { id: n.voiceId, ...(n.kind === 'voice_new' ? { desk: '1' } : {}) },
         };
-  if (n.knowledgeId) return { pathname: '/knowledge/[id]', params: { id: n.knowledgeId } };
   // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
   if (n.postId)
     return n.kind === 'post_failed'
@@ -131,6 +159,8 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.kind === 'invite_joined') return '/network/invite';
   // Mentions, replies, reminders, chat cards: the chat, scrolled to that message.
   if (n.conversationId) return chat(n.conversationId, n.messageId);
+  // Taken off a project or a board: nothing left to open, the news itself is in Activity.
+  if (n.kind === 'work_update' || n.kind === 'work_shared') return '/(tabs)/activity';
   // Network requests, accepts and follows have no conversation: open People instead.
   return {
     pathname: '/(tabs)/people',
@@ -189,6 +219,9 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
         statusId: s(data, 'statusId'),
         taskId: s(data, 'taskId'),
         approvalId: s(data, 'approvalId'),
+        projectId: s(data, 'projectId'),
+        boardId: s(data, 'boardId'),
+        appId: s(data, 'appId'),
         callRecordId: s(data, 'callRecordId'),
         crmContactId: s(data, 'crmContactId'),
         knowledgeId: s(data, 'knowledgeId'),

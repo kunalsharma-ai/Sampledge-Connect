@@ -176,7 +176,9 @@ describe('task details', () => {
     const mn = await notes(marco);
     expect(mn.some((x) => x.kind === 'mention' && x.taskId === task.taskId)).toBe(true);
     const rn = await notes(ravi);
-    expect(rn.some((x) => x.kind === 'task' && x.preview.includes('Numbers are in'))).toBe(true);
+    expect(rn.some((x) => x.kind === 'work_update' && x.preview.includes('Numbers are in'))).toBe(
+      true,
+    );
     const list = await as<WorkComment[]>(ravi, 'GET', `/v1/tasks/${task.taskId}/comments`);
     expect(list.body).toHaveLength(1);
     expect((await as<Task>(ravi, 'GET', `/v1/tasks/${task.taskId}`)).body.commentCount).toBe(1);
