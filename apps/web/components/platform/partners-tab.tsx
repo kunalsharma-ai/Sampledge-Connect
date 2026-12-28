@@ -17,6 +17,7 @@ import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { withLogoUrls } from '@/lib/partner-apps';
 import { errorText } from './api';
+import { AppLayoutButton } from './app-layout';
 import { SampApps } from './samp-apps';
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString() : 'Never');
@@ -297,6 +298,15 @@ function PartnerSection({
         in. The key below can only manage organizations {name} created or that you link to it here;
         it never reads messages, files or calls.
       </p>
+      <Card className="flex flex-wrap items-center gap-3 p-4">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold">Full SampConnect</h3>
+          <p className="text-meta text-text-muted">
+            What people see after “Open full SampConnect” in {name}.
+          </p>
+        </div>
+        <AppLayoutButton app={product} name={name} canEdit={online} />
+      </Card>
       {shown && (
         <Card className="flex flex-col gap-2 p-4" role="status">
           <p className="font-medium">Copy the key now: it is not shown again.</p>

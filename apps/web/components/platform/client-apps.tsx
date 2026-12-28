@@ -3,12 +3,14 @@ import * as React from 'react';
 import { Copy, Globe, KeyRound, Mail, MessageCircle, Plug, Trash2 } from 'lucide-react';
 import {
   BUILT_IN_PARTNER_APPS,
+  CLIENT_APP_REF,
   clientAppOrigin,
   partnerApp,
   type ClientAppView,
   type ConnectClientAppRequest,
   type PartnerAppInfo,
 } from '@sampledge/contracts';
+import { AppLayoutButton } from './app-layout';
 import {
   Badge,
   Button,
@@ -537,6 +539,15 @@ export function ClientAppsCard({
                     {a.state === 'off' ? 'Turn on' : 'Turn off'}
                   </Button>
                 </div>
+              ) : null}
+              {manage && (a.kind === 'own' || a.state !== 'waiting') ? (
+                <AppLayoutButton
+                  app={a.product ?? CLIENT_APP_REF + a.id}
+                  name={a.name}
+                  tenantId={a.product ? tenantId : undefined}
+                  canEdit
+                  size="sm"
+                />
               ) : null}
               {manage && (a.kind === 'own' || a.state === 'waiting') ? (
                 <Button

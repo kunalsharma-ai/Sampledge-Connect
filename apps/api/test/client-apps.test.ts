@@ -90,6 +90,7 @@ describe("a client's own app", () => {
     const r = await open(app, 'https://www.portal.northwind.test');
     expect(r.body).toEqual({
       appName: 'Northwind Portal',
+      full: true,
       organizationName: 'Northwind Research',
       organizationSlug: 'northwind',
     });

@@ -439,6 +439,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.org_terminated': 'Terminated an organization',
   'platform.org_reinstated': 'Reinstated a terminated organization',
   'platform.org_locked_down': 'Emergency lockdown of an organization',
+  'platform.app_layout_changed': 'Changed what the full SampConnect shows for an app',
   'platform.client_app_connected': 'Connected an app for a client',
   'platform.client_app_changed': 'Changed a client’s app connection',
   'platform.client_app_removed': 'Removed a client’s app connection',

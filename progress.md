@@ -1,3 +1,10 @@
+# Progress: what the full SampConnect shows, per app (branch claude/project-thread-4yrtjs)
+
+Done: Features switches per connected app (all clients or one), live in open tabs; "Open full SampConnect" button in
+clients' own apps; the full tab no longer keeps the panel's short menu. Migration 162. Docs: app-layout.md.
+Decision (Kunal 2026-12-28): hiding counts only in the tab opened from that app.
+Pending: try it on the live SampForce. The phone app is unchanged: apps open SampConnect in the browser.
+
 # Progress: a client's own app, connected from New client (branch claude/project-thread-4yrtjs)
 
 Done: New client → Connect app (SampConnect only, own app or website, Samp app), one line per client (`/chat.js`),

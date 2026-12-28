@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { connectHidden } from './app-layout';
 import { isWorkplace } from './workplace';
 
 /**
@@ -30,8 +31,12 @@ function read(person: string | null): MenuSide | null {
   }
 }
 
-/** SampCrew's workplace view has no Connect side (lib/workplace.ts), whatever the full app remembers. */
-const allowed = (side: MenuSide): MenuSide => (side === 'social' && isWorkplace() ? 'work' : side);
+/**
+ * No Connect side in SampCrew's workplace view (lib/workplace.ts), nor in a full app opened from an app the Console
+ * hid it for (lib/app-layout.ts), whatever the person's own SampConnect remembers.
+ */
+const allowed = (side: MenuSide): MenuSide =>
+  side === 'social' && (isWorkplace() || connectHidden()) ? 'work' : side;
 
 /** The side this person chose last on this device (Work the first time). */
 export function rememberedSide(person: string | null): MenuSide {

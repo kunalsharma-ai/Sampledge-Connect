@@ -103,6 +103,8 @@ export interface ClientAppWelcome {
   appName: string;
   organizationName: string;
   organizationSlug: string;
+  /** The Console lets this app open the full SampConnect (docs/app-layout.md). */
+  full: boolean;
 }
 
 /** POST /v1/client-apps/launch (Bearer ck_…): the client's server names the signed-in person. */

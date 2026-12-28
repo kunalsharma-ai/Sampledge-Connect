@@ -4,6 +4,7 @@ import type { Redis } from 'ioredis';
 import { MongoServerError, type Db } from 'mongodb';
 import {
   CLIENT_APP_KEY_PREFIX,
+  CLIENT_APP_REF,
   ClientAppSignInSchema,
   CONSOLE_TENANT_SLUG,
   ConnectClientAppSchema,
@@ -31,6 +32,7 @@ import { clientAppMail } from '../mail/account-mail.js';
 import { SAMPCONNECT_BRAND } from '../mail/layout.js';
 import { MailerService } from '../mail/mailer.service.js';
 import { partnerLinks } from '../partner/partner-links.js';
+import { AppLayoutsService } from '../partner/app-layouts.service.js';
 import { SampAppsService } from '../partner/samp-apps.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
@@ -82,6 +84,7 @@ export class ClientAppsService {
     private readonly mailer: MailerService,
     private readonly realtime: RealtimePublisher,
     private readonly sampApps: SampAppsService,
+    private readonly layouts: AppLayoutsService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -183,6 +186,7 @@ export class ClientAppsService {
     await this.operators.assert(ctx, 'orgs.manage');
     const doc = await this.docs.findOneAndDelete({ _id: id, tenantId });
     if (!doc) throw notFound('App connection');
+    await this.layouts.forget(doc._id);
     await this.record(ctx, 'platform.client_app_removed', doc, ip, {});
   }
 
@@ -268,6 +272,7 @@ export class ClientAppsService {
       appName: doc.name,
       organizationName: tenant.name,
       organizationSlug: tenant.slug,
+      full: (await this.layouts.resolve(CLIENT_APP_REF + doc._id, doc.tenantId)).open,
     };
   }
 

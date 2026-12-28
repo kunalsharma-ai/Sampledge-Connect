@@ -76,7 +76,10 @@ export function ClientFrame({ id }: { id: string }) {
     }).then(
       (w) => {
         setWelcome(w);
-        window.parent.postMessage({ type: 'sampconnect:frame-ready' }, parent.current);
+        window.parent.postMessage(
+          { type: 'sampconnect:frame-ready', full: w.full },
+          parent.current,
+        );
       },
       (e: unknown) =>
         setError(

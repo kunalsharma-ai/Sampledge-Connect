@@ -69,7 +69,9 @@ import {
   type CreateClientRequest,
   type CreatedClient,
   type ClientAppKey,
+  type AppLayoutView,
   type ClientAppView,
+  type SaveAppLayoutRequest,
   type ConnectClientAppRequest,
   type PartnerAppView,
   type UpdateClientAppRequest,
@@ -306,6 +308,18 @@ export function usePlatformApi() {
         req<ClientAppView>('DELETE', `${o(id)}/apps/${app}/key`),
       emailApp: (id: string, app: string, to: string) =>
         req<void>('POST', `${o(id)}/apps/${app}/email`, { to }),
+      appLayout: (app: string, tenantId?: string) =>
+        req<AppLayoutView>(
+          'GET',
+          `/v1/platform/app-layouts/${encodeURIComponent(app)}${tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''}`,
+        ),
+      saveAppLayout: (app: string, body: SaveAppLayoutRequest) =>
+        req<AppLayoutView>('PUT', `/v1/platform/app-layouts/${encodeURIComponent(app)}`, body),
+      followAppLayout: (app: string, tenantId: string) =>
+        req<AppLayoutView>(
+          'DELETE',
+          `/v1/platform/app-layouts/${encodeURIComponent(app)}/clients/${tenantId}`,
+        ),
       sampApps: () => req<PartnerAppView[]>('GET', '/v1/platform/samp-apps'),
       ownerInvite: (id: string) => req<OwnerInvite>('POST', `${o(id)}/owner-invite`),
       signupPolicy: () => req<SignupPolicy>('GET', '/v1/platform/signup-policy'),
