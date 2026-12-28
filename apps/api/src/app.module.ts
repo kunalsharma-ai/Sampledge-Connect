@@ -432,6 +432,7 @@ import {
   AppLayoutsConsoleController,
   MyAppLayoutController,
 } from './partner/app-layouts.controller.js';
+import { PartnerSafetyService } from './partner/partner-safety.service.js';
 import { PartnerService } from './partner/partner.service.js';
 import { WorkplaceService } from './partner/workplace.service.js';
 import { PartnerSupportService } from './partner/partner-support.service.js';
@@ -921,6 +922,7 @@ export class AppModule {
         ModuleKeysService,
         ModuleKeyGuard,
         PartnerService,
+        PartnerSafetyService,
         SampAppsService,
         AppLayoutsService,
         ClientAppsService,

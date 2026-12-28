@@ -53,5 +53,9 @@ export const trustSafetyMigration: Migration = {
     await db
       .collection('safety_appeal_files')
       .createIndexes([{ key: { appealId: 1, createdAt: 1 }, name: 'by_appeal' }]);
+    await db.collection('partner_safety_outbox').createIndexes([
+      { key: { status: 1, nextAttemptAt: 1 }, name: 'by_due' },
+      { key: { partnerId: 1, status: 1 }, name: 'by_partner' },
+    ]);
   },
 };

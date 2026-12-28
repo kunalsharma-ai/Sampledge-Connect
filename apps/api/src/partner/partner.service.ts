@@ -36,6 +36,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MONGO_DB } from '../database/database.module.js';
 import { possibleCompanies } from './company-match.js';
+import { PartnerSafetyService } from './partner-safety.service.js';
 import { mergeFeatures, partnerLinks, partnerProducts } from './partner-links.js';
 import { AppLinksService } from '../conversations/app-links.service.js';
 import { WorkplaceService } from './workplace.service.js';
@@ -189,6 +190,7 @@ export class PartnerService {
     private readonly modules: ModuleSettingsService,
     private readonly sampApps: SampAppsService,
     private readonly clientApps: ClientAppsService,
+    private readonly safetyNotices: PartnerSafetyService,
   ) {}
 
   private get partners() {
@@ -226,6 +228,7 @@ export class PartnerService {
       revokedAt: iso(p.revokedAt),
       orgCount: links.length,
       peopleCount,
+      safetyNotice: await this.safetyNotices.view(p._id),
     };
   }
 

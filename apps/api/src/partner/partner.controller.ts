@@ -30,6 +30,7 @@ import {
   type LaunchTicket,
   type PartnerMe,
   type PartnerProduct,
+  type PartnerSafetyStatus,
   type WorkplaceActivity,
   type Session,
 } from '@sampledge/contracts';
@@ -54,6 +55,7 @@ import { PartnerService, type PartnerPrincipal } from './partner.service.js';
 import { PlanExpiryService } from '../plan-expiry/plan-expiry.service.js';
 import { AppLayoutsService } from './app-layouts.service.js';
 import { SampAppsService } from './samp-apps.service.js';
+import { PartnerSafetyService } from './partner-safety.service.js';
 import { PartnerSupportService } from './partner-support.service.js';
 
 type PartnerRequest = Request & { partnerPrincipal?: PartnerPrincipal };
@@ -87,6 +89,7 @@ export class PartnerApiController {
   constructor(
     private readonly partners: PartnerService,
     private readonly support: PartnerSupportService,
+    private readonly safety: PartnerSafetyService,
     private readonly planExpiry: PlanExpiryService,
     private readonly rateLimit: RateLimitService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
@@ -188,13 +191,39 @@ export class PartnerApiController {
     await this.limit(p);
     return this.partners.workplaceActivity(p, id, person, preview === '1');
   }
+
+  /** Whether platform safety lets one person in now (docs/safety.md → Connected apps). */
+  @Get('orgs/:externalOrgId/people/:externalUserId/safety')
+  async personSafety(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Param('externalUserId') person: string,
+  ): Promise<PartnerSafetyStatus> {
+    await this.limit(p);
+    return this.safety.person(await this.partners.tenantOf(p, id, false), p.product, person);
+  }
+
+  /** Everyone of one organization who is suspended or banned now. */
+  @Get('orgs/:externalOrgId/safety')
+  async orgSafety(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+  ): Promise<{ locked: PartnerSafetyStatus[] }> {
+    await this.limit(p);
+    return {
+      locked: await this.safety.locked(await this.partners.tenantOf(p, id, false), p.product),
+    };
+  }
 }
 
 /** SampConnect Console: partner keys and the addresses allowed to show SampConnect. */
 @Controller('v1/platform/partners')
 @UseGuards(AuthGuard)
 export class PartnerConsoleController {
-  constructor(private readonly partners: PartnerService) {}
+  constructor(
+    private readonly partners: PartnerService,
+    private readonly safety: PartnerSafetyService,
+  ) {}
 
   @Get()
   list(@Ctx() ctx: TenantContext) {
@@ -220,6 +249,28 @@ export class PartnerConsoleController {
   @HttpCode(200)
   renew(@Ctx() ctx: TenantContext, @Param('id') id: string, @Req() req: Request) {
     return this.partners.renew(ctx, id, ip(req));
+  }
+
+  /** Where the app hears about suspended and reinstated people (docs/safety.md → Connected apps). */
+  @Put(':id/safety-notice')
+  safetyNotice(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.safety.save(ctx, id, body, ip(req));
+  }
+
+  @Post(':id/safety-notice/secret')
+  safetySecret(@Ctx() ctx: TenantContext, @Param('id') id: string, @Req() req: Request) {
+    return this.safety.renewSecret(ctx, id, ip(req));
+  }
+
+  @Post(':id/safety-notice/test')
+  @HttpCode(200)
+  safetyTest(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.safety.test(ctx, id);
   }
 
   @Delete(':id/key')
