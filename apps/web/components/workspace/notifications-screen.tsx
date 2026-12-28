@@ -148,7 +148,7 @@ export const NOTIFICATION_KIND: Record<
   hub_repost: { icon: Repeat2, verb: 'shared your post' },
   hub_follow: { icon: UserPlus, verb: 'started following your channel' },
   hub_recommend: { icon: Hash, verb: 'suggested a channel' },
-  hub_report: { icon: CircleAlert, verb: 'A post was reported' },
+  hub_report: { icon: CircleAlert, verb: 'wrote something that was reported' },
   hub_removed: { icon: CircleAlert, verb: 'removed your post' },
   // Games hub (docs/games-hub.md): no conversation; they open the game room.
   game_invite: { icon: Gamepad2, verb: 'invited you to a game' },

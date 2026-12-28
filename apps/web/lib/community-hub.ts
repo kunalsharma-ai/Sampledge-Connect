@@ -65,7 +65,7 @@ export function useHubFocus() {
 
 export const useHubRead = <T>(path: string | null, areas?: string[]) =>
   useLiveRead<T>(
-    path && HUB + path,
+    path === null ? null : HUB + path,
     ['hub'],
     (e) =>
       e.type === 'hub' &&

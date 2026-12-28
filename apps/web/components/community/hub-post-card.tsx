@@ -554,7 +554,7 @@ export function HubPostCard({
       className={cn(
         CARD,
         'sc-hub-in',
-        post.kind === 'notice' && 'border-l-4 border-l-danger',
+        post.kind === 'notice' && 'border-danger/50',
         post.status === 'removed' && 'opacity-80',
       )}
     >
@@ -760,7 +760,7 @@ export function HubPostCard({
 
       {post.status === 'published' && !readOnly ? (
         <>
-          <div className="flex min-h-6 items-center gap-3 px-4 pb-1 text-meta text-text-subtle">
+          <div className="flex items-center gap-3 px-4 pb-1.5 empty:hidden text-meta text-text-subtle">
             {reactions > 0 ? (
               <span
                 className="flex items-center gap-1"

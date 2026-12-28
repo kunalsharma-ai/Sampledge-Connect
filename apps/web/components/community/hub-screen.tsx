@@ -99,7 +99,7 @@ export function HubScreen({
   React.useEffect(() => setSide(localStorage.getItem('sc:hub-side') !== '0'), []);
   const scroll = React.useRef<HTMLDivElement>(null);
   const place = `${focus.view}|${focus.channelId}|${focus.postId}|${focus.tag}`;
-  React.useEffect(() => scroll.current?.scrollTo({ top: 0 }), [place]);
+  React.useEffect(() => void scroll.current?.scrollTo({ top: 0 }), [place]);
 
   if (!home)
     return (
@@ -156,7 +156,7 @@ export function HubScreen({
         frame={frame}
         title={entry!.label}
         text="Find channels to follow or join."
-        create={createButton}
+        create={createButton && <span className="lg:hidden">{createButton}</span>}
       />
     ) : view === 'channels' ? (
       <ChannelList
@@ -164,7 +164,7 @@ export function HubScreen({
         frame={frame}
         title={entry!.label}
         text="The channels you are in or follow."
-        create={createButton}
+        create={createButton && <span className="lg:hidden">{createButton}</span>}
       />
     ) : view === 'company' || view === 'department' || view === 'project' ? (
       <ChannelList
@@ -179,7 +179,7 @@ export function HubScreen({
               ? 'Each team’s own place.'
               : 'Updates and files, project by project.'
         }
-        create={createButton}
+        create={createButton && <span className="lg:hidden">{createButton}</span>}
       />
     ) : view === 'saved' || view === 'mine' || view === 'drafts' ? (
       <section className="space-y-4">
@@ -208,7 +208,7 @@ export function HubScreen({
               <button
                 type="button"
                 onClick={() => setCreating(true)}
-                className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-4 text-label text-[#312E81] shadow transition-transform hover:scale-[1.03]"
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-white lg:hidden px-4 text-label text-[#312E81] shadow transition-transform hover:scale-[1.03]"
               >
                 <Plus className="size-4" aria-hidden /> Create channel
               </button>

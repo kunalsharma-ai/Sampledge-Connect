@@ -280,7 +280,7 @@ export function HubComposer({
             placeholder={
               start.repost
                 ? 'Add your own words (optional)'
-                : `${HUB_POST_KIND_INFO[kind].placeholder} Use @ for people and # for topics.`
+                : `${HUB_POST_KIND_INFO[kind].placeholder.replace(/(\w)$/, '$1.')} Use @ for people and # for topics.`
             }
             className="min-h-28"
             autoFocus
