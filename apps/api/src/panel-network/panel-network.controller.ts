@@ -1,0 +1,119 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Injectable,
+  Param,
+  Patch,
+  Post,
+  Put,
+  UseGuards,
+  type CanActivate,
+  type ExecutionContext,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import type { TenantContext } from '../common/tenant-context.js';
+import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import { PanelNetworkService } from './panel-network.service.js';
+
+@Injectable()
+export class MadpKeyGuard implements CanActivate {
+  constructor(private readonly svc: PanelNetworkService) {}
+  canActivate(context: ExecutionContext): boolean {
+    this.svc.assertMadp(context.switchToHttp().getRequest<Request>().headers.authorization);
+    return true;
+  }
+}
+
+/** The MADP admin who did it, for the audit log. MADP checks who they are and what they may do. */
+const actor = (h: string | undefined) => `madp:${(h ?? 'system').slice(0, 80)}`;
+
+/** Everything MADP runs Connect with (docs/panel-network.md). MADP's key only. */
+@Controller('v1/panel-network/admin')
+@UseGuards(MadpKeyGuard)
+export class PanelNetworkAdminController {
+  constructor(private readonly svc: PanelNetworkService) {}
+
+  @Get('settings')
+  settings() {
+    return this.svc.settings();
+  }
+  @Patch('settings')
+  update(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.updateSettings(body, actor(by));
+  }
+  @Get('counts')
+  counts() {
+    return this.svc.counts();
+  }
+  @Get('panels')
+  panels() {
+    return this.svc.panels();
+  }
+  @Put('panels/:panel')
+  panel(
+    @Param('panel') panel: string,
+    @Body() body: unknown,
+    @Headers('x-madp-actor') by?: string,
+  ) {
+    return this.svc.upsertPanel(panel, body, actor(by));
+  }
+  @Post('panels/:panel/key')
+  @HttpCode(200)
+  key(@Param('panel') panel: string, @Headers('x-madp-actor') by?: string) {
+    return this.svc.renewPanelKey(panel, actor(by));
+  }
+  @Post('people')
+  @HttpCode(200)
+  people(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.provision(body, actor(by));
+  }
+  @Post('people/:personId/suspend')
+  @HttpCode(200)
+  suspend(
+    @Param('personId') id: string,
+    @Body() body: unknown,
+    @Headers('x-madp-actor') by?: string,
+  ) {
+    return this.svc.suspend(id, body, actor(by));
+  }
+  @Post('people/:personId/restore')
+  @HttpCode(200)
+  restore(@Param('personId') id: string, @Headers('x-madp-actor') by?: string) {
+    return this.svc.restore(id, actor(by));
+  }
+}
+
+/** A panel's server opens Connect for its signed-in member. The panel's own key. */
+@Controller('v1/panel-network/launch')
+export class PanelLaunchController {
+  constructor(private readonly svc: PanelNetworkService) {}
+  @Post()
+  @HttpCode(200)
+  async launch(@Headers('authorization') key: string | undefined, @Body() body: unknown) {
+    return this.svc.launch(await this.svc.panelOf(key), body);
+  }
+}
+
+/** The member's own side: what is open for them, joining and leaving. */
+@Controller('v1/panel-network/me')
+@UseGuards(AuthGuard)
+export class MyConnectController {
+  constructor(private readonly svc: PanelNetworkService) {}
+  @Get()
+  me(@Ctx() ctx: TenantContext) {
+    return this.svc.me(ctx);
+  }
+  @Post('join')
+  @HttpCode(200)
+  join(@Ctx() ctx: TenantContext) {
+    return this.svc.join(ctx);
+  }
+  @Post('leave')
+  @HttpCode(200)
+  leave(@Ctx() ctx: TenantContext) {
+    return this.svc.leave(ctx);
+  }
+}

@@ -5,6 +5,7 @@ import type { NetworkProfileDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkTenant } from './network-tenant.js';
+import { PanelAccess } from '../panel-network/panel-access.js';
 
 /**
  * Routes a network session may call. Everything else (admin, billing, AI, modules, meetings,
@@ -160,10 +161,12 @@ export class NetworkGate {
     private readonly network: NetworkTenant,
     private readonly db: TenantDb,
     private readonly policy: NetworkPolicyService,
+    private readonly panel: PanelAccess,
   ) {}
 
   /** Called by the auth guard for every request; a no-op for organization sessions. */
   async check(ctx: TenantContext, method: string, path: string): Promise<void> {
+    if (this.panel.on) return this.panel.checkRoute(ctx, method, path);
     if (ctx.context === 'workplace' && refusedInWorkplace(path))
       throw forbidden(WORKPLACE_ONLY_MESSAGE);
     if (!(await this.network.isNetwork(ctx.tenantId))) return;
@@ -182,6 +185,7 @@ export class NetworkGate {
 
   /** Socket handshake and periodic recheck. */
   async assertAccess(ctx: TenantContext): Promise<void> {
+    if (this.panel.on) return this.panel.assertLive(ctx);
     if (!(await this.network.isNetwork(ctx.tenantId))) return;
     const reason = await this.reason(ctx.userId);
     if (reason) throw new AppError('FORBIDDEN', reason);
@@ -213,6 +217,7 @@ export class NetworkGate {
 
   /** Drop cached decisions (after a policy change or suspension in this process). */
   forget(userId?: string) {
+    this.panel.forget(userId);
     if (userId) this.access.delete(userId);
     else this.access.clear();
   }

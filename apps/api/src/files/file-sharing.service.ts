@@ -12,6 +12,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { PanelAccess } from '../panel-network/panel-access.js';
 
 /**
  * File sharing rules for chats (docs/file-sharing.md); what is in a file is the security gate's
@@ -25,12 +26,20 @@ export class FileSharingService {
     private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
+    private readonly panel: PanelAccess,
   ) {}
 
   async policy(tenantId: string): Promise<FileSharingPolicy> {
     const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { fileSharing: 1 } });
     const r = FileSharingPolicySchema.safeParse(t?.fileSharing ?? {});
-    return r.success ? r.data : DEFAULT_FILE_SHARING_POLICY;
+    const policy = r.success ? r.data : DEFAULT_FILE_SHARING_POLICY;
+    // Members of MADP's panels: 1 MB, whatever the rules say (docs/panel-network.md).
+    return this.panel.on ? { ...policy, maxFileMb: 1 } : policy;
+  }
+
+  /** The size MADP set for its members' files; no extra rule on other installations. */
+  assertFits(sizeBytes: number): Promise<void> {
+    return this.panel.assertFileFits(sizeBytes);
   }
 
   async state(ctx: TenantContext): Promise<FileSharingState> {

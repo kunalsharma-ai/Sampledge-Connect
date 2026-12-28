@@ -4447,6 +4447,15 @@ export interface NetworkProfileDoc extends TenantOwned {
    * they open it themselves, which gives it the usual privacy.
    */
   colleaguesOnly?: boolean;
+  /**
+   * A member of one of MADP's panels (docs/panel-network.md). MADP decides the state; anything but
+   * `listed` is also `accountOff`, so every place that hides closed accounts hides them too.
+   */
+  panel?: {
+    state: import('@sampledge/contracts').PanelState;
+    audience: 'adult' | 'teen';
+    groups: string[];
+  };
 }
 
 export interface NetworkRequestDoc extends TenantOwned {

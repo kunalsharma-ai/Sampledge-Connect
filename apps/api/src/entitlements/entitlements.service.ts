@@ -20,6 +20,7 @@ import {
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { BillingPlanDoc, FeatureCatalogueDoc } from '../database/documents.js';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -68,6 +69,7 @@ export class EntitlementsService {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly network: NetworkTenant,
     private readonly realtime: RealtimePublisher,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
   // ─── catalogue ────────────────────────────────────────────────────────────
@@ -218,6 +220,11 @@ export class EntitlementsService {
           r.access = 'locked';
           r.reason = 'plan';
         }
+    // Members of MADP's panels have no calls at all: hidden in the app, refused on the server
+    // (docs/panel-network.md).
+    if (this.cfg.PANEL_NETWORK)
+      for (const [k, r] of Object.entries(rules))
+        if (k.startsWith('calls.')) Object.assign(r, { access: 'off', hidden: true });
     const cached: CachedSource = {
       audience: src.audience,
       source: src.source,

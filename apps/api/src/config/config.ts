@@ -7,6 +7,16 @@ const EnvSchema = z.object({
   MONGO_URL: z.string().default('mongodb://localhost:27017'),
   MONGO_DB: z.string().default('sampledge_connect'),
   REDIS_URL: z.string().default('redis://localhost:6379'),
+  /**
+   * This installation is Connect for the members of MADP's panels (docs/panel-network.md): people
+   * come only from MADP, nobody signs up or signs in here, and only the panel routes answer.
+   */
+  PANEL_NETWORK: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** The key MADP runs Connect with (32+ characters). Required when PANEL_NETWORK is on. */
+  PANEL_NETWORK_KEY: z.string().min(32).optional(),
   /** Ed25519 keys in PKCS8 / SPKI PEM. Required in production. */
   JWT_PRIVATE_KEY: z.string().optional(),
   JWT_PUBLIC_KEY: z.string().optional(),
@@ -156,6 +166,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (cfg.RATE_LIMIT_DISABLED)
       throw new Error('RATE_LIMIT_DISABLED is not allowed in production');
   }
+  if (cfg.PANEL_NETWORK && !cfg.PANEL_NETWORK_KEY)
+    throw new Error('PANEL_NETWORK_KEY is required when PANEL_NETWORK is on');
   if (cfg.SMTP_USER && !cfg.SMTP_PASSWORD)
     throw new Error('SMTP_PASSWORD is required when SMTP_USER is set');
   // Everything is served from one address (issue #128): web at `/`, API at `/api`, call

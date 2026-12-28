@@ -13,6 +13,7 @@ import { surfaceOf } from './safety/safety.interceptor.js';
 import type { RawBodyGate } from './common/raw-body.js';
 import { SecurityGate } from './security/security-gate.service.js';
 import { Metrics } from './health/metrics.js';
+import { PanelAccess } from './panel-network/panel-access.js';
 
 /** Builds the Nest application (used by main.ts and integration tests). */
 export async function createApp(cfg: AppConfig): Promise<NestExpressApplication> {
@@ -41,6 +42,7 @@ export async function createApp(cfg: AppConfig): Promise<NestExpressApplication>
       contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
     }),
   );
+  app.use(app.get(PanelAccess).middleware);
   app.use(app.get(MaintenanceService).middleware);
   app.use(app.get(Metrics).middleware);
   // Notes have no character limit, so saving one may send far more than other requests

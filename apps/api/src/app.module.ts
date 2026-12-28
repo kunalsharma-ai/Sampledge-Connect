@@ -447,6 +447,15 @@ import {
   ClientAppSignInController,
 } from './client-apps/client-apps.controller.js';
 import { ClientAppsService } from './client-apps/client-apps.service.js';
+import { PanelAccess } from './panel-network/panel-access.js';
+import {
+  MadpKeyGuard,
+  MyConnectController,
+  PanelLaunchController,
+  PanelNetworkAdminController,
+} from './panel-network/panel-network.controller.js';
+import { PanelNetworkService } from './panel-network/panel-network.service.js';
+import { PanelStore } from './panel-network/panel-store.js';
 import { SampAppsService } from './partner/samp-apps.service.js';
 import { AppLayoutsService } from './partner/app-layouts.service.js';
 import {
@@ -711,6 +720,9 @@ export class AppModule {
         SampAppsController,
         LaunchController,
         ClientAppsConsoleController,
+        PanelNetworkAdminController,
+        PanelLaunchController,
+        MyConnectController,
         AppLayoutsConsoleController,
         MyAppLayoutController,
         ClientAppFrameController,
@@ -990,6 +1002,10 @@ export class AppModule {
         WorkplaceService,
         PartnerSupportService,
         PartnerKeyGuard,
+        PanelStore,
+        PanelAccess,
+        PanelNetworkService,
+        MadpKeyGuard,
         TasksService,
         ApprovalsService,
         ProjectsService,

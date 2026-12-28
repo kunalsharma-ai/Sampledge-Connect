@@ -1,0 +1,81 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { Collection, Db } from 'mongodb';
+import {
+  PanelNetworkSettingsSchema,
+  type PanelNetworkSettings,
+  type PanelState,
+} from '@sampledge/contracts';
+import { MONGO_DB } from '../database/database.module.js';
+
+/** One person of MADP and the one account they have here. The id is MADP's person id. */
+export interface PanelPersonDoc {
+  _id: string;
+  userId: string;
+  displayName: string;
+  audience: 'adult' | 'teen';
+  active: boolean;
+  noticeAt: Date | null;
+  optedOutAt: Date | null;
+  guardianConsentAt: Date | null;
+  groups: string[];
+  /** Pressed Join or Leave inside Connect. */
+  joinedAt: Date | null;
+  leftAt: Date | null;
+  suspended: { at: Date; reason: string; by: string } | null;
+  /** Merged into this person in MADP; the account is closed. */
+  mergedInto: string | null;
+  state: PanelState;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** One panel account. The id is `<panel>:<member id on the panel>`, so it has one owner. */
+export interface PanelAccountDoc {
+  _id: string;
+  panel: string;
+  externalUserId: string;
+  personId: string;
+  linkedAt: Date;
+}
+
+export interface PanelDoc {
+  _id: string;
+  name: string;
+  origins: string[];
+  enabled: boolean;
+  listing: 'join' | 'notice';
+  keyHash: string | null;
+  keyPrefix: string | null;
+  lastUsedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+type SettingsDoc = { _id: 'settings' } & Partial<PanelNetworkSettings>;
+
+/** The collections of the panel network (migration 171). */
+@Injectable()
+export class PanelStore {
+  readonly people: Collection<PanelPersonDoc>;
+  readonly accounts: Collection<PanelAccountDoc>;
+  readonly panels: Collection<PanelDoc>;
+  private readonly config: Collection<SettingsDoc>;
+
+  constructor(@Inject(MONGO_DB) db: Db) {
+    this.people = db.collection('panel_people');
+    this.accounts = db.collection('panel_accounts');
+    this.panels = db.collection('panel_panels');
+    this.config = db.collection('panel_settings');
+  }
+
+  async settings(): Promise<PanelNetworkSettings> {
+    const doc = await this.config.findOne({ _id: 'settings' });
+    return PanelNetworkSettingsSchema.parse(doc ?? {});
+  }
+
+  async saveSettings(patch: Partial<PanelNetworkSettings>): Promise<PanelNetworkSettings> {
+    if (Object.keys(patch).length)
+      await this.config.updateOne({ _id: 'settings' }, { $set: patch }, { upsert: true });
+    return this.settings();
+  }
+}

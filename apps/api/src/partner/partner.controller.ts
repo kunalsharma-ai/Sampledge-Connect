@@ -58,6 +58,7 @@ import { AppLayoutsService } from './app-layouts.service.js';
 import { SampAppsService } from './samp-apps.service.js';
 import { PartnerSafetyService } from './partner-safety.service.js';
 import { PartnerSupportService } from './partner-support.service.js';
+import { PanelNetworkService } from '../panel-network/panel-network.service.js';
 
 type PartnerRequest = Request & { partnerPrincipal?: PartnerPrincipal };
 const ip = (req: Request) => req.ip ?? null;
@@ -393,10 +394,13 @@ export class SampAppLogoController {
 /** Public: the addresses that may frame the web app (read by the web server, cached a minute). */
 @Controller('v1/public/embed-origins')
 export class EmbedOriginsController {
-  constructor(private readonly partners: PartnerService) {}
+  constructor(
+    private readonly partners: PartnerService,
+    private readonly panels: PanelNetworkService,
+  ) {}
   @Get()
   async get() {
-    return { origins: await this.partners.embedOrigins() };
+    return { origins: [...(await this.partners.embedOrigins()), ...(await this.panels.origins())] };
   }
 }
 

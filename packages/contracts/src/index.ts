@@ -244,6 +244,7 @@ export * from './partner-apps.js';
 export * from './client-apps.js';
 export * from './app-layout.js';
 export * from './partner.js';
+export * from './panel-network.js';
 export * from './plan-expiry.js';
 export * from './trinity.js';
 export * from './learning-solar.js';

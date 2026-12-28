@@ -60,6 +60,7 @@ import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkGate, closedReason } from './network-gate.js';
 import { SafetyService } from '../safety/safety.service.js';
 import { DiscoveryIndexer } from './discovery-index.js';
+import { PanelAccess } from '../panel-network/panel-access.js';
 
 const AVATAR_COLORS = ['#5B8CFF', '#8B5CF6', '#0D9488', '#D97706', '#DB2777', '#059669', '#2563EB'];
 export const colorFor = (id: string) =>
@@ -107,6 +108,7 @@ export class NetworkService {
     private readonly indexer: DiscoveryIndexer,
     private readonly streaks: StreaksService,
     private readonly mailer: MailerService,
+    private readonly panel: PanelAccess,
   ) {}
 
   // ─── helpers ────────────────────────────────────────────────────────────────
@@ -258,7 +260,7 @@ export class NetworkService {
       });
   }
 
-  private async uniqueHandle(net: ScopedDb, base: string): Promise<string> {
+  async uniqueHandle(net: ScopedDb, base: string): Promise<string> {
     let root = base
       .toLowerCase()
       .normalize('NFKD')
@@ -1058,6 +1060,11 @@ export class NetworkService {
   async sendRequest(ctx: TenantContext, input: unknown): Promise<ConnectionRequest | Connection> {
     const net = await this.assertNetwork(ctx);
     const req = parse(SendConnectionRequestSchema, input);
+    if (this.panel.on) {
+      await this.panel.assertMayAsk(ctx.userId, req.toUserId);
+      // A note on a request would be a message to someone who hasn't accepted yet.
+      req.message = '';
+    }
     return this.once(ctx, req.clientActionId, async () => {
       if (req.toUserId === ctx.userId)
         throw new AppError('VALIDATION_FAILED', "You can't connect with yourself");
@@ -1124,6 +1131,7 @@ export class NetworkService {
     myCircle: 'business' | 'friends',
   ): Promise<Connection> {
     const net = await this.net();
+    if (this.panel.on) await this.panel.assertMayAsk(me.userId, other.userId);
     const reason = await this.policy.pairBlockedReason(me, other);
     if (reason) throw forbidden(reason);
     const now = new Date();

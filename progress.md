@@ -1,3 +1,11 @@
+# Progress: Connect for MADP's panels (branch claude/panel-network-base)
+
+Done, part 1: a separate installation (`PANEL_NETWORK`) run only by MADP: one account per person, states (notice, join,
+opt-out, guardian), a closed list of routes, messages only between connections, 1 MB files, no calls, the teen side.
+Migration 171. Docs: panel-network.md. Tests: api/test/panel-network, api/src/panel-network.
+Decisions (Kunal 2026-12-28): 16 sections with fixed names; T2O and MFR adults listed after a notice, MHO by joining.
+Pending: the web view with the 16 sections, paged directory, Vibe, Publish, broadcasting and communities from MADP.
+
 # Progress: threat protection for files and links (branch claude/project-thread-oft7mi)
 
 Done: one server-side gate for every file and link (type, macros, archives, PDF, QR, links, ClamAV), quarantine,

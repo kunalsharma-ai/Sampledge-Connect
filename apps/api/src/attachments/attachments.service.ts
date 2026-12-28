@@ -140,6 +140,7 @@ export class AttachmentsService {
       await this.sharing.policy(ctx.tenantId),
     );
     if (refused) throw new AppError('VALIDATION_FAILED', refused, { reason: 'file-rules' });
+    await this.sharing.assertFits(req.sizeBytes);
     await this.rateLimit.consume('upload', `${ctx.tenantId}:${ctx.userId}`);
     // Storage quotas (docs/storage-quotas.md): refused before a byte is sent.
     await this.quota.assertCanStore(ctx.tenantId, ctx.userId, req.sizeBytes);
