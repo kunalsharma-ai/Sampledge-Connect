@@ -94,7 +94,7 @@ jobs:
       - name: Start API and web
         run: |
           (cd apps/api && node dist/database/migrate-cli.js && (node dist/main.js > ../../api.log 2>&1 &))
-          (cd apps/web && (NODE_ENV=production npx next start --port 3000 > ../../web.log 2>&1 &))
+          (cd apps/web && (NODE_ENV=production INTERNAL_API_URL=http://localhost:8080/api npx next start --port 3000 > ../../web.log 2>&1 &))
           (node scripts/dev-gateway.mjs > gateway.log 2>&1 &)
           for i in $(seq 60); do curl -sf localhost:8080/api/health/ready && curl -sf -o /dev/null localhost:8080/login && exit 0; sleep 2; done
           cat api.log web.log; exit 1
