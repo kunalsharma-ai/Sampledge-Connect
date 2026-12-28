@@ -73,6 +73,15 @@ const MOVED = [
   'hub_views',
   'hub_acks',
   'hub_reports',
+  'hub_limits',
+  'hub_mod_log',
+  'hub_follower_sets',
+  'hub_follow_log',
+  'hub_brand',
+  'social_accounts',
+  'social_posts',
+  'social_deliveries',
+  'social_stats',
   'creative_items',
   'creative_links',
   'kh_items',
@@ -299,6 +308,11 @@ export async function moveOrganization(
         // A channel's page has the id of its chat.
         const chat = name === 'hub_channels' ? row._id : (row.conversationId ?? row.channelId);
         if (staying.has(chat as string)) {
+          count(result.left, name);
+          continue;
+        }
+        // Going out right now: moved, its result would be lost and it would be posted twice.
+        if (name === 'social_deliveries' && row.status === 'publishing') {
           count(result.left, name);
           continue;
         }

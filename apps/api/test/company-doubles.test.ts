@@ -397,6 +397,13 @@ describe('the move itself', () => {
     ]);
     await put('hub_posts', [{ _id: 'p1', tenantId: from, channelId: 'ca', authorId: k1 }]);
     await put('hub_reactions', [{ _id: 'r1', tenantId: from, postId: 'p1', userId: m1 }]);
+    await put('hub_limits', [
+      { _id: 'l1', tenantId: from, userId: k1, channelId: 'ca', limit: 'mute' },
+    ]);
+    await put('social_deliveries', [
+      { _id: 's1', tenantId: from, userId: k1, status: 'queued' },
+      { _id: 's2', tenantId: from, userId: k1, status: 'publishing' },
+    ]);
     await put('kh_items', [{ _id: 'n1', tenantId: from, ownerId: k1, title: 'Plan' }]);
     // Signed for the address as it was: it must stay letter for letter.
     const picture = `/v1/creative/media/${'s'.repeat(32)}/${from}.${oid('e', 1)}`;
@@ -510,6 +517,9 @@ describe('the move itself', () => {
     expect(await row('hub_follows', 'f2')).toMatchObject({ tenantId: into, userId: k2 });
     expect(await row('hub_posts', 'p1')).toMatchObject({ tenantId: into, authorId: k2 });
     expect(await row('hub_reactions', 'r1')).toMatchObject({ tenantId: into, userId: m2 });
+    expect(await row('hub_limits', 'l1')).toMatchObject({ tenantId: into, userId: k2 });
+    expect(await row('social_deliveries', 's1')).toMatchObject({ tenantId: into, userId: k2 });
+    expect(await row('social_deliveries', 's2')).toMatchObject({ tenantId: from });
     expect(await row('kh_items', 'n1')).toMatchObject({ tenantId: into, ownerId: k2 });
     expect(await row('creative_items', 'i1')).toMatchObject({
       tenantId: into,
