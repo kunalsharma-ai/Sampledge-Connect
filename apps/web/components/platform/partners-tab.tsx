@@ -166,8 +166,9 @@ function CompanyMatches({
         </h2>
         <p className="text-meta text-text-muted">
           A company that uses several Samp apps shares one organization here, so its people can chat
-          with each other whichever app they work in. Answer once for each company below. Its chat
-          starts by itself after that.
+          with each other whichever app they work in. When the app has proved the owner’s email and
+          that person already owns one organization here, it is joined by itself and never shows up
+          here. Answer once for each company below. Its chat starts by itself after that.
         </p>
       </div>
       {rows.map((r) => {
