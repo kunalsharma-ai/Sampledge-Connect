@@ -124,7 +124,7 @@ export class SafetyNotices {
     });
   }
 
-  suspended(who: Identity, s: SafetySettings, lock: SafetyLockDoc) {
+  suspended(who: Identity, s: SafetySettings, lock: SafetyLockDoc, o: { extended?: boolean } = {}) {
     this.run('Suspension email', async () => {
       const to = await this.to(who);
       if (!to) return;
@@ -142,6 +142,7 @@ export class SafetyNotices {
             : null,
           needsApproval: lock.restore === 'console',
           caseNo: lock.caseNo,
+          extended: o.extended,
           link: await this.portal(who),
         }),
       );

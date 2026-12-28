@@ -86,6 +86,7 @@ import {
 } from 'lucide-react';
 import {
   Avatar,
+  useAccountStatus,
   Badge,
   ConnectivityIndicator,
   StateView,
@@ -146,6 +147,7 @@ import { ConfirmDialog } from '../games/confirm-dialog';
 import { KhDraftSync } from '../knowledge/kh-draft-sync';
 import { khAccount, setKhAccount } from '@/lib/knowledge-account';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
+import { AccountStatusBar } from '../safety/account-status';
 import { ProtectionNotices } from '../safety/protection-notice';
 import { SafetyReportDialog, SafetySupportListener } from './safety-parts';
 import { useDailyCheckin } from '@/lib/streaks';
@@ -1229,6 +1231,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (n.kind === 'security_sign_in') return setModule('settings-security');
     // Your Safety Matters: what was hidden, and what you can do about it.
     if (n.kind === 'safety_notice') return setModule('settings-safety');
+    // An account SampConnect restricted or gave back: its profile says what applies.
+    if (n.kind === 'account_status') return void (n.actorId && previewFromHeader(n.actorId));
     // My Calendar: the event, or the special day (docs/my-calendy.md).
     if (n.kind.startsWith('calendar_') || n.kind === 'special_day') {
       setCalendyFocus({ eventId: n.calendarEventId ?? null, date: n.calendarDate ?? null });
@@ -2092,6 +2096,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const blockedIds = useMyBlockedIds();
   const dmOther = active?.kind === 'dm' ? (active.memberIds.find((id) => id !== me) ?? null) : null;
   const blockedDm = !!dmOther && blockedIds.has(dmOther);
+  const disabledDm = useAccountStatus(dmOther)?.status === 'disabled';
   // An app chat stays to read once the other person left that app (the server refuses new messages too).
   const leftApp =
     active?.app && active.sharedApps && !active.sharedApps.includes(active.app) ? active.app : null;
@@ -2101,6 +2106,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       announcementOnly ||
       !!leftApp ||
       blockedDm ||
+      disabledDm ||
       !!active.myReadOnly
     : false;
   // Drag and drop files (docs/file-sharing.md): anywhere on the open chat, or onto a chat in
@@ -3452,6 +3458,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       </button>
                                     </Tooltip>
                                   </header>
+                                  {dmOther ? <AccountStatusBar userId={dmOther} /> : null}
                                   {chatSearch ? (
                                     <ChatSearchBar
                                       // Its own key: the Timeline below is keyed by the chat id, and two
@@ -3678,21 +3685,25 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                               'You blocked {name}. Unblock them in My Safety & Privacy to message them.',
                                               { name: nameOf(dmOther!, directory) },
                                             )
-                                          : active.archivedAt
-                                            ? 'This conversation is archived.'
-                                            : leftApp
-                                              ? t(
-                                                  '{name} is not in {app} any more, so a message can’t reach them there. You can read this chat, and write in SampConnect.',
-                                                  {
-                                                    name: personName.split(' ')[0] ?? '',
-                                                    app: sideName(leftApp),
-                                                  },
-                                                )
-                                              : active.myReadOnly
-                                                ? 'You’re a guest in this project: you can read but not post.'
-                                                : announcementOnly
-                                                  ? 'This is an announcement channel. Only moderators can post here.'
-                                                  : 'Join this channel to send messages.'
+                                          : disabledDm
+                                            ? t(
+                                                'SampConnect has permanently disabled this account.',
+                                              )
+                                            : active.archivedAt
+                                              ? 'This conversation is archived.'
+                                              : leftApp
+                                                ? t(
+                                                    '{name} is not in {app} any more, so a message can’t reach them there. You can read this chat, and write in SampConnect.',
+                                                    {
+                                                      name: personName.split(' ')[0] ?? '',
+                                                      app: sideName(leftApp),
+                                                    },
+                                                  )
+                                                : active.myReadOnly
+                                                  ? 'You’re a guest in this project: you can read but not post.'
+                                                  : announcementOnly
+                                                    ? 'This is an announcement channel. Only moderators can post here.'
+                                                    : 'Join this channel to send messages.'
                                       }
                                       onCreatePoll={() => setPollOpen(true)}
                                       onGames={

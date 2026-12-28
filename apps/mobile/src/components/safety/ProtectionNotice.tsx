@@ -22,6 +22,7 @@ import {
   type SafetyReportReason,
 } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
+import { useAccountStatusSync } from '../../lib/accountStatus';
 import { useMySafety, useMySafetyActions, useMySafetySync } from '../../lib/mySafety';
 import { safetyStore } from '../../lib/safetyLock';
 import { alpha, mix } from '../../theme/themes';
@@ -37,6 +38,7 @@ import { HazardTape, PROTECTION_COLOURS, ProtectionArt } from './art';
  */
 export function ProtectionNotices() {
   useMySafetySync();
+  useAccountStatusSync();
   const s = useMySafety();
   const { lock, block } = useSyncExternalStore(safetyStore.subscribe, safetyStore.get);
   /** The one on screen stays until it is closed, also after it was dealt with. */

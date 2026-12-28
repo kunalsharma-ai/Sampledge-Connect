@@ -2,13 +2,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSectionLook } from '../ui/section';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
+import { ACCOUNT_STATUS_INFO } from '@sampledge/contracts';
 import { useAvatarUri, usePresence } from '../state/hooks';
 import { presenceLabelOf } from '../lib/presence';
 import { PresenceBadge } from './PresenceBadge';
 import { fonts, mix } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
+import { useAccountStatus } from '../lib/accountStatus';
 import { PersonPress } from './PersonLink';
+import { AccountStatusIcon } from './safety/AccountStatus';
 
 function initials(name: string): string {
   const parts = name.replace(/^#\s*/, '').trim().split(/\s+/);
@@ -118,11 +121,22 @@ export function PersonAvatar({
   const mapped = useAvatarUri(userId);
   const uri = given ?? mapped;
   const view = usePresence(presence ? userId : null);
+  // Suspended by SampConnect: the shield takes the place of the presence badge.
+  const account = useAccountStatus(userId);
+  const out = account && account.status !== 'lifted' ? account.status : null;
   const badge = Math.max(10, Math.round(size * 0.3));
   const photo = (
     <View style={{ width: size, height: size }}>
       <Avatar name={name} size={size} uri={uri} />
-      {view?.status ? (
+      {out ? (
+        <View
+          testID="account-status-badge"
+          accessibilityLabel={ACCOUNT_STATUS_INFO[out].label}
+          style={{ position: 'absolute', right: -badge * 0.3, bottom: -badge * 0.3 }}
+        >
+          <AccountStatusIcon status={out} size={Math.max(16, Math.round(size * 0.42))} />
+        </View>
+      ) : view?.status ? (
         <PresenceBadge
           status={view.status}
           size={badge}

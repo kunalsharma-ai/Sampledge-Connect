@@ -174,6 +174,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   business_alert: 'git-branch',
   security_sign_in: 'shield-half',
   safety_notice: 'shield-checkmark',
+  account_status: 'shield-half',
   plan_expiry: 'time',
   call_missed: 'call',
   meeting_invite: 'calendar',

@@ -42,6 +42,7 @@ import { ProfileCover } from './profile-cover';
 import { useProfileSafety } from './profile-safety';
 import { SocialIcon, socialTint } from './social-icon';
 import { useCallChoices } from '@/lib/features';
+import { AccountStatusCard } from '../safety/account-status';
 
 export interface ProfilePreviewHandlers {
   onMessage?: (userId: string) => void;
@@ -458,6 +459,7 @@ function Card({
               {p.headline ?? [p.title, p.organizationName].filter(Boolean).join(' · ')}
             </p>
           ) : null}
+          <AccountStatusCard userId={p.userId} className="mt-3" />
           {!p.limited ? <StatusAvatarCard userId={p.userId} className="mt-3 w-fit" /> : null}
         </motion.div>
 

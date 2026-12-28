@@ -362,10 +362,12 @@ export function NotificationCenter({
                 ? { title: 'My Calendar', body: n.preview }
                 : n.kind === 'safety_notice'
                   ? { title: 'Your Safety Matters', body: n.preview }
-                  : {
-                      title: self ? 'You' : withApp(actor.name, conv?.app),
-                      body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
-                    }),
+                  : n.kind === 'account_status'
+                    ? { title: actor.name, body: n.preview }
+                    : {
+                        title: self ? 'You' : withApp(actor.name, conv?.app),
+                        body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
+                      }),
               avatar: actor.avatar,
               ...tintOf(n),
               // Every field it needs to open the exact item (contracts notification-links.ts).

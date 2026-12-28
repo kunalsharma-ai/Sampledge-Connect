@@ -119,6 +119,41 @@ Limits: in groups you share, messages from someone you blocked are folded away, 
 meetings at work are not affected by a block. Groups over 200 people get no notice one by one. A post to
 everyone has no particular recipient, so nobody is notified.
 
+## Suspended by SampConnect
+
+What other people see when SampConnect restricts an account. It is something else than a personal
+block: a block is private, needs nobody's approval and is never shown to anyone as a suspension.
+
+| Status                   | Really in force                                      | Colour |
+| ------------------------ | ---------------------------------------------------- | ------ |
+| Under Security Review    | Locked, no end (`review`, or a critical incident)    | blue   |
+| Temporarily Restricted   | Messaging or publishing limited                      | amber  |
+| Suspended by SampConnect | Locked, with an end or until further notice          | red    |
+| Permanently Disabled     | Disabled by a Console Admin                          | red    |
+| Restriction Lifted       | Given back in the last days, for those who were told | green  |
+
+- `shownStatus()` in `safety/enforcement.ts` reads the status from the real lock, limit or ban, so
+  the badge can't differ from what the account may do. Words and colours: contracts
+  `account-status.ts`.
+- `safety/account-status.service.ts` decides who sees it (`GET /v1/safety/statuses`): colleagues,
+  and in the personal network only people who share a chat or connection. An open profile asks for
+  that one person with `ids`. Other workspaces get nothing.
+- Never sent: the case, the violation, who reported, notes, evidence. A general reason only after a
+  Console Admin approves it for that account (`disclose`); a new restriction starts without one.
+- Told in the bell (`account_status`, never as a push or email): people with messages in a direct
+  chat with the person in the last 90 days. The end is told to exactly those who heard the start.
+  The Console can leave it out for each action, or turn it off in the settings.
+- Refused by the server: calls with a locked or disabled account, adding it to groups, and new
+  direct messages to a disabled one. A message to a suspended person waits until they are back.
+- "SampConnect Security Announcement" is never automatic. A Console Admin opens the account, reads
+  and changes the words, picks the workspace or everyone, and confirms. It ends by itself when the
+  account is given back.
+- An appeal changes nothing by itself. A longer suspension is told to the person by email as
+  "extended following an administrative review".
+- Screens: badge on every `Avatar` with a `userId`, `AccountStatusTag` beside names, the card on
+  profiles and the bar in direct chats (web `components/safety/account-status.tsx`, phone
+  `components/safety/AccountStatus.tsx`).
+
 ## Warnings and suspensions
 
 Set in **Console → Safety & Misconduct Control Center → Enforcement settings** (Kunal, 2026-12-28):

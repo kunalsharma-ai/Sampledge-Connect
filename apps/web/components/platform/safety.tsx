@@ -64,7 +64,12 @@ import {
 } from '@sampledge/ui';
 import { useSafetyApi } from '@/lib/safety';
 import { errorText, usePlatformChange } from './api';
-import { EnforcementSections, MediaSection, ProtectionSection } from './safety-enforcement';
+import {
+  EnforcementSections,
+  MediaSection,
+  ProtectionSection,
+  VisibilitySection,
+} from './safety-enforcement';
 import { ConfirmAction } from './safety-account';
 
 /**
@@ -1324,6 +1329,7 @@ export function SafetySettingsTab({ me, online }: { me: PlatformMe; online: bool
 
       <EnforcementSections s={s} set={setS} canEdit={canEdit} />
       <ProtectionSection s={s} set={setS} canEdit={canEdit} />
+      <VisibilitySection s={s} set={setS} canEdit={canEdit} />
       <MediaSection s={s} set={setS} canEdit={canEdit} />
 
       <section className="grid gap-3 lg:grid-cols-2">

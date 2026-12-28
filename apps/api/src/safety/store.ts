@@ -78,7 +78,7 @@ export interface SafetyRestrictionDoc {
 
 /** A suspension: nothing of SampConnect opens while it is active (enforcement.ts → lockActive). */
 export interface SafetyLockDoc {
-  kind: 'suspension' | 'critical' | 'manual';
+  kind: 'suspension' | 'critical' | 'manual' | 'review';
   at: Date;
   /** null = no end date. */
   until: Date | null;
@@ -114,6 +114,16 @@ export interface SafetyAccountDoc {
   underReview: boolean;
   appealPending: boolean;
   reactivatedAt: Date | null;
+  /** When messaging or publishing was limited last. */
+  restrictedAt?: Date | null;
+  /** The last time SampConnect gave the account back. */
+  restoredAt?: Date | null;
+  /** The reason other people may read, approved by a Console Admin. */
+  disclosed?: SafetyCategory | null;
+  /** Who was told about the restriction: they also hear that it ended. */
+  told?: string[];
+  /** Announcements that name this account: they end when it is given back. */
+  announced?: string[];
   lastViolationAt: Date | null;
   violations: number;
   updatedAt: Date;

@@ -197,7 +197,10 @@ export function NotificationBanner() {
               n,
               category,
               title: who,
-              body: `${verb}${where && !n.headline ? ` in ${where}` : ''}${n.preview ? `: ${n.preview}` : ''}`,
+              body:
+                n.kind === 'account_status' && n.preview
+                  ? n.preview
+                  : `${verb}${where && !n.headline ? ` in ${where}` : ''}${n.preview ? `: ${n.preview}` : ''}`,
               actorId: n.actorId,
               ...(work ? { tint: { ...WORK_CARD_LOOK[work], icon: WORK_KIND_ICON[work] } } : {}),
               // Each thing given to you is its own pop-up; chat ones fold per chat.

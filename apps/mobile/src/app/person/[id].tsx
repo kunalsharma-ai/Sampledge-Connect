@@ -4,6 +4,7 @@ import { StatusAvatarCard } from '../../components/AvatarStatus';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AccountStatusCard } from '../../components/safety/AccountStatus';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
@@ -223,6 +224,7 @@ export default function Person() {
               ) : null}
               <StatusLine userId={u.userId} status={u.userStatus} schedule={u.dndSchedule} center />
               <StatusAvatarCard userId={u.userId} />
+              <AccountStatusCard userId={u.userId} />
             </View>
             {self ? (
               <Button

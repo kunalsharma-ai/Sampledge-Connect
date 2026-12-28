@@ -53,6 +53,8 @@ import {
 } from '@sampledge/contracts';
 import { NOTIFY_ICON, NotifyLevelSheet } from '../../components/NotifyLevelSheet';
 import { netErrorText } from '../../components/NetworkBits';
+import { AccountStatusBar } from '../../components/safety/AccountStatus';
+import { useAccountStatus } from '../../lib/accountStatus';
 import { useMyBlockedIds, useMySafetyActions } from '../../lib/mySafety';
 import { MessageActions, type MessageAction } from '../../components/MessageActions';
 import { MessageBubble, type ReplyPreview } from '../../components/MessageBubble';
@@ -395,6 +397,7 @@ function Conversation() {
   const [fill, setFill] = useState<{ text: string } | null>(null);
   const dmOther = conv?.kind === 'dm' ? conv.memberIds.find((m) => m !== selfId) : undefined;
   const blockedDm = !!dmOther && blockedIds.has(dmOther);
+  const disabledDm = useAccountStatus(dmOther)?.status === 'disabled';
   const peer = useProfile(
     conv?.kind === 'dm' ? (conv.memberIds.find((m) => m !== selfId) ?? '') : '',
   );
@@ -802,7 +805,12 @@ function Conversation() {
                       <Ionicons name="albums-outline" size={22} color={theme.colors.accent} />
                     </Pressable>
                   ) : null}
-                  {callsOn && !personal && conv.myRole !== null && !conv.archivedAt && !blockedDm
+                  {callsOn &&
+                  !personal &&
+                  conv.myRole !== null &&
+                  !conv.archivedAt &&
+                  !blockedDm &&
+                  !disabledDm
                     ? (['audio', 'video'] as const)
                         .filter((m) => (m === 'video' ? callChoices.video : callChoices.voice))
                         .map((m) => (
@@ -975,6 +983,7 @@ function Conversation() {
               onJoin={(media) => void joinCall(media)}
               onDismissError={() => engine.calls.dismissError()}
             />
+            {dmOther ? <AccountStatusBar userId={dmOther} /> : null}
             {pins.length ? (
               <PinnedBar
                 latest={pins[0]!}
@@ -1254,6 +1263,15 @@ function Conversation() {
                   void setBlocked(dmOther, false).catch((e) => setActionError(netErrorText(e)))
                 }
               />
+            </View>
+          ) : disabledDm ? (
+            <View
+              style={[styles.bar, { borderTopColor: theme.colors.border }]}
+              testID="disabled-bar"
+            >
+              <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+                {t('SampConnect has permanently disabled this account.')}
+              </Text>
             </View>
           ) : conv?.archivedAt ? (
             <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>

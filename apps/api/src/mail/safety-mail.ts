@@ -69,16 +69,23 @@ export function safetySuspendedMail(p: {
   hours: number | null;
   needsApproval: boolean;
   caseNo: string | null;
+  /** It ran already and now lasts longer. */
+  extended?: boolean;
   link: string;
 }): OutgoingMail {
-  return renderMail(p.to, `${p.brand.appName} Account Suspension – Action Required`, p.brand, {
+  const subject = p.extended
+    ? `Your ${p.brand.appName} account restriction has been extended`
+    : `${p.brand.appName} Account Suspension – Action Required`;
+  return renderMail(p.to, subject, p.brand, {
     art: 'safety-locked',
     tone: 'danger',
-    eyebrow: 'Account suspended',
+    eyebrow: p.extended ? 'Restriction extended' : 'Account suspended',
     preview: 'Your account is blocked on every device. Here is how to appeal.',
-    title: 'Your account is suspended',
+    title: p.extended ? 'Your account restriction is extended' : 'Your account is suspended',
     paragraphs: [
-      `Your ${p.brand.appName} account broke the rules, so it is blocked on every device${p.hours ? ` for ${p.hours} hours` : ' while a Console Admin reviews it'}. Your chats and files are kept.`,
+      p.extended
+        ? 'Your account restriction has been extended following an administrative review. Your chats and files are kept.'
+        : `Your ${p.brand.appName} account broke the rules, so it is blocked on every device${p.hours ? ` for ${p.hours} hours` : ' while a Console Admin reviews it'}. Your chats and files are kept.`,
       p.needsApproval || !p.until
         ? 'Only a Console Admin can give the account back. It stays blocked until they approve it.'
         : 'The account opens again by itself when the time is over.',

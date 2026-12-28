@@ -309,6 +309,67 @@ const LANGS = [
   ['ara', 'Arabic'],
 ] as const;
 
+/** "Suspended by SampConnect": what other people see of a restricted account, and who is told. */
+export function VisibilitySection({ s, set, canEdit }: Props) {
+  const v = s.visibility;
+  const put = (x: Partial<SafetySettings['visibility']>) =>
+    set({ ...s, visibility: { ...v, ...x } });
+  const num = (k: 'days' | 'liftedDays', label: string, min: number, max: number) => (
+    <Input
+      type="number"
+      min={min}
+      max={max}
+      aria-label={label}
+      disabled={!canEdit || !v.enabled}
+      className="h-9 w-20"
+      value={v[k]}
+      onChange={(ev) =>
+        put({ [k]: Math.min(max, Math.max(min, Math.round(Number(ev.target.value)) || min)) })
+      }
+    />
+  );
+  const row = 'flex flex-wrap items-center gap-2 text-meta text-text-muted';
+  return (
+    <section
+      className="grid gap-3 rounded-xl border border-border bg-surface p-4"
+      data-testid="safety-visibility"
+    >
+      <div>
+        <p className="text-label text-text">Suspended by SampConnect</p>
+        <p className="text-meta text-text-muted">
+          Colleagues, contacts and people in the same chats see that an account is restricted, never
+          why. A reason is shown only when a Console Admin approves it for that account.
+        </p>
+      </div>
+      <label className="flex items-center gap-2 text-meta text-text">
+        <Switch
+          size="sm"
+          disabled={!canEdit}
+          checked={v.enabled}
+          onChange={(enabled) => put({ enabled })}
+          label="Show the status of restricted accounts"
+        />
+        Show the status of restricted accounts
+      </label>
+      <label className="flex items-center gap-2 text-meta text-text">
+        <Switch
+          size="sm"
+          disabled={!canEdit || !v.enabled}
+          checked={v.notify}
+          onChange={(notify) => put({ notify })}
+          label="Tell the people who recently wrote with the person"
+        />
+        Tell the people who recently wrote with the person, when it starts and when it ends
+      </label>
+      <p className={row}>
+        “Recently” means the last {num('days', 'Days that count as recently', 1, 365)} days.
+        “Restriction Lifted” stays for {num('liftedDays', 'Days “Restriction Lifted” stays', 0, 60)}{' '}
+        days.
+      </p>
+    </section>
+  );
+}
+
 /** Pictures, videos, voice messages and documents (docs/safety.md → Pictures, videos and files). */
 /** "Your Safety Matters": what the people it was meant for see, and when moderators hear of it. */
 export function ProtectionSection({ s, set, canEdit }: Props) {

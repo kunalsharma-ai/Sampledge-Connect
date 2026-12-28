@@ -1,17 +1,33 @@
 'use client';
 import * as React from 'react';
-import { Ban, Check, Eye, LockOpen, RotateCcw } from 'lucide-react';
+import { Ban, Check, Eye, LockOpen, Megaphone, RotateCcw } from 'lucide-react';
 import {
+  ACCOUNT_STATUS_INFO,
   SAFETY_ACCOUNT_STATUS_LABELS,
   SAFETY_APPEAL_STATUS_LABELS,
+  SAFETY_CATEGORIES,
+  SAFETY_CATEGORY_INFO,
   SAFETY_SURFACE_LABELS,
+  SECURITY_ANNOUNCEMENT_TITLE,
   platformCan,
+  securityAnnouncementText,
+  type AccountStatus,
   type PlatformMe,
   type SafetyAccountDetail,
   type SafetyAccountRow,
   type SafetyActionRequest,
+  type SafetyCategory,
 } from '@sampledge/contracts';
-import { Badge, Button, Dialog, DialogContent, Input, Textarea, useToast } from '@sampledge/ui';
+import {
+  AccountStatusIcon,
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  Textarea,
+  useToast,
+} from '@sampledge/ui';
 import { useSafetyApi } from '@/lib/safety';
 import { errorText } from './api';
 import { Loading, PersonLine, STATUS_TONE, cat, selectCls, useLoad, when } from './safety';
@@ -163,7 +179,7 @@ const DURATIONS = [
   [720, '30 days'],
 ] as const;
 
-type Ask = 'warn' | 'suspend' | 'publishing' | 'messaging' | 'ban' | 'reset' | 'note';
+type Ask = 'warn' | 'review' | 'suspend' | 'publishing' | 'messaging' | 'ban' | 'reset' | 'note';
 
 const ASKS: Record<
   Ask,
@@ -174,6 +190,8 @@ const ASKS: Record<
     button: string;
     danger?: boolean;
     hours?: true;
+    /** Other people see it: ask whether to tell those who wrote with them. */
+    shown?: true;
   }
 > = {
   warn: {
@@ -182,6 +200,14 @@ const ASKS: Record<
     text: 'An official warning with its own number. It counts like an automatic one, and the person has to acknowledge it.',
     button: 'Send the warning',
   },
+  review: {
+    action: 'review',
+    title: 'Put under security review',
+    text: 'Locked on every device while you look into it, without an end date. Others see “Under Security Review”, which says that nothing is decided yet.',
+    button: 'Start the review',
+    danger: true,
+    shown: true,
+  },
   suspend: {
     action: 'suspend',
     title: 'Suspend this account',
@@ -189,6 +215,7 @@ const ASKS: Record<
     button: 'Suspend',
     danger: true,
     hours: true,
+    shown: true,
   },
   publishing: {
     action: 'restrict_publishing',
@@ -196,6 +223,7 @@ const ASKS: Record<
     text: 'They can still chat, but can’t post, comment or publish.',
     button: 'Stop publishing',
     hours: true,
+    shown: true,
   },
   messaging: {
     action: 'restrict_messaging',
@@ -203,6 +231,7 @@ const ASKS: Record<
     text: 'They can read, but can’t send messages or publish.',
     button: 'Stop messaging',
     hours: true,
+    shown: true,
   },
   ban: {
     action: 'ban',
@@ -210,6 +239,7 @@ const ASKS: Record<
     text: 'The account is disabled on every device until a Console Admin brings it back. Nothing is deleted. Write down the review behind this decision.',
     button: 'Yes, disable permanently',
     danger: true,
+    shown: true,
   },
   reset: {
     action: 'reset_strikes',
@@ -248,12 +278,18 @@ export function AccountDialog({
   );
   const [ask, setAsk] = React.useState<Ask | null>(null);
   const [hours, setHours] = React.useState(48);
+  const [noEnd, setNoEnd] = React.useState(false);
+  const [notify, setNotify] = React.useState(true);
+  const [announcing, setAnnouncing] = React.useState(false);
+  const [reason, setReason] = React.useState<SafetyCategory | '' | null>(null);
   const [dismissing, setDismissing] = React.useState<string | null>(null);
   const [text, setText] = React.useState<string | null>(null);
   const canBan = platformCan(me.role, 'safety.ban');
   const act = (body: SafetyActionRequest) =>
     api.actOnAccount(who.tenantId, who.userId, body).then(reload);
   const locked = !!a?.lock;
+  /** Already suspended: the same button moves the end. */
+  const moving = locked && a?.lock?.kind !== 'review';
   // The lock and the ban have their own lines above.
   const limits = (a?.restrictions ?? []).filter(
     (r) => r.kind === 'messaging' || r.kind === 'publishing',
@@ -271,7 +307,9 @@ export function AccountDialog({
     </Button>
   );
   const q = ask ? ASKS[ask] : null;
-  const suspensions = a?.history.filter((h) => /suspend|lock|lift|reactivat|ban/.test(h.action));
+  const suspensions = a?.history.filter((h) =>
+    /suspend|review|lock|lift|reactivat|ban/.test(h.action),
+  );
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={a ? a.person.name : 'Account'} className="max-w-3xl">
@@ -347,11 +385,53 @@ export function AccountDialog({
               </div>
             ) : null}
 
+            {a.shown ? (
+              <div
+                className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-4 text-meta"
+                data-testid="safety-shown"
+              >
+                <AccountStatusIcon status={a.shown.status} className="size-8" />
+                <div className="min-w-[60%] flex-1">
+                  <p className="text-label text-text">
+                    Others see “{ACCOUNT_STATUS_INFO[a.shown.status].label}”
+                  </p>
+                  <p className="text-text-muted">
+                    {a.shown.reason
+                      ? `With the reason “${SAFETY_CATEGORY_INFO[a.shown.reason].label}”.`
+                      : 'Without a reason. Reports, evidence and notes are never shown.'}
+                  </p>
+                </div>
+                {canBan ? (
+                  <>
+                    {a.shown.status !== 'lifted' ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={!online}
+                        onClick={() => setReason(a.shown!.reason ?? '')}
+                      >
+                        Reason others see
+                      </Button>
+                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!online}
+                      onClick={() => setAnnouncing(true)}
+                    >
+                      <Megaphone className="size-4" /> Announce
+                    </Button>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+
             <div className="flex flex-wrap gap-2">
               {banned ? null : (
                 <>
                   {button('warn', 'Issue warning')}
-                  {button('suspend', locked ? 'Extend or shorten' : 'Suspend')}
+                  {a.lock?.kind === 'review' ? null : button('review', 'Security review')}
+                  {button('suspend', moving ? 'Extend or shorten' : 'Suspend')}
                   {button('publishing', 'Stop publishing')}
                   {button('messaging', 'Stop messaging')}
                 </>
@@ -437,18 +517,26 @@ export function AccountDialog({
         )}
         {q && ask ? (
           <ConfirmAction
-            title={ask === 'suspend' && locked ? 'Change when the suspension ends' : q.title}
+            title={ask === 'suspend' && moving ? 'Change when the suspension ends' : q.title}
             text={
-              ask === 'suspend' && locked
+              ask === 'suspend' && moving
                 ? 'The time runs from now. The person is told about the new end.'
                 : q.text
             }
-            button={ask === 'suspend' && locked ? 'Change the end' : q.button}
+            button={ask === 'suspend' && moving ? 'Change the end' : q.button}
             danger={q.danger}
             onClose={() => setAsk(null)}
-            run={(note) => act({ action: q.action, note, hours: q.hours ? hours : undefined })}
+            run={(note) =>
+              act({
+                action: q.action,
+                note,
+                hours: q.hours && !(ask === 'suspend' && noEnd) ? hours : undefined,
+                noEnd: ask === 'suspend' && noEnd,
+                notify: q.shown ? notify : undefined,
+              })
+            }
           >
-            {q.hours ? (
+            {q.hours && !(ask === 'suspend' && noEnd) ? (
               <div className="flex flex-wrap items-center gap-2 text-meta text-text-muted">
                 <select
                   className={selectCls}
@@ -478,7 +566,62 @@ export function AccountDialog({
                 hours from now
               </div>
             ) : null}
+            {ask === 'suspend' ? (
+              <label className="flex items-start gap-2 text-meta text-text">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={noEnd}
+                  onChange={(e) => setNoEnd(e.target.checked)}
+                />
+                Until further notice: no end date, a Console Admin decides
+              </label>
+            ) : null}
+            {q.shown ? (
+              <label className="flex items-start gap-2 text-meta text-text">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={notify}
+                  onChange={(e) => setNotify(e.target.checked)}
+                />
+                Tell the people who recently wrote with this person. They learn the status, never
+                why.
+              </label>
+            ) : null}
           </ConfirmAction>
+        ) : null}
+        {reason !== null ? (
+          <ConfirmAction
+            title="The reason other people see"
+            text="Only a general reason, and only if you approve it here. Pick “None” to take it away."
+            button="Save"
+            onClose={() => setReason(null)}
+            run={(note) => act({ action: 'disclose', note, category: reason || null })}
+          >
+            <select
+              className={selectCls}
+              aria-label="Reason others see"
+              value={reason}
+              onChange={(e) => setReason(e.target.value as SafetyCategory | '')}
+            >
+              <option value="">None</option>
+              {SAFETY_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {SAFETY_CATEGORY_INFO[c].label}
+                </option>
+              ))}
+            </select>
+          </ConfirmAction>
+        ) : null}
+        {announcing && a?.shown ? (
+          <Announce
+            who={who}
+            name={a.person.name}
+            status={a.shown.status}
+            onClose={() => setAnnouncing(false)}
+            onDone={reload}
+          />
         ) : null}
         {dismissing ? (
           <ConfirmAction
@@ -498,6 +641,103 @@ export function AccountDialog({
             </DialogContent>
           </Dialog>
         ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The wider announcement: never automatic, always read and confirmed by a Console Admin. */
+function Announce({
+  who,
+  name,
+  status,
+  onClose,
+  onDone,
+}: {
+  who: Who;
+  name: string;
+  status: AccountStatus;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const api = useSafetyApi();
+  const { toast } = useToast();
+  const [text, setText] = React.useState(() => securityAnnouncementText(name, status));
+  const [audience, setAudience] = React.useState<'workspace' | 'everyone'>('workspace');
+  const [days, setDays] = React.useState(3);
+  const [sure, setSure] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        title={SECURITY_ANNOUNCEMENT_TITLE}
+        description="A line at the top of the app for many people. It names this person, so use it only when others are really at risk."
+      >
+        <form
+          className="grid gap-3"
+          data-testid="safety-announce"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setBusy(true);
+            api
+              .announceAccount(who.tenantId, who.userId, { text: text.trim(), audience, days })
+              .then(
+                () => (toast({ title: 'Announced', tone: 'success' }), onDone(), onClose()),
+                (err) => toast({ title: errorText(err), tone: 'danger' }),
+              )
+              .finally(() => setBusy(false));
+          }}
+        >
+          <Textarea
+            rows={5}
+            maxLength={500}
+            aria-label="Announcement"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="flex flex-wrap items-center gap-2 text-meta text-text-muted">
+            For
+            <select
+              className={selectCls}
+              aria-label="Who sees it"
+              value={audience}
+              onChange={(e) => setAudience(e.target.value as typeof audience)}
+            >
+              <option value="workspace">this person’s workspace</option>
+              <option value="everyone">everyone on SampConnect</option>
+            </select>
+            during
+            <select
+              className={selectCls}
+              aria-label="How long"
+              value={days}
+              onChange={(e) => setDays(Number(e.target.value))}
+            >
+              {[1, 3, 7, 14, 30].map((d) => (
+                <option key={d} value={d}>
+                  {d === 1 ? '1 day' : `${d} days`}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="flex items-start gap-2 text-meta text-text">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={sure}
+              onChange={(e) => setSure(e.target.checked)}
+            />
+            I read it: no complaint, evidence or name of someone who reported is in it
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy || !sure || text.trim().length < 10}>
+              <Megaphone className="size-4" /> Announce
+            </Button>
+          </div>
+        </form>
       </DialogContent>
     </Dialog>
   );

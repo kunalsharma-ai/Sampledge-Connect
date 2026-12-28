@@ -507,6 +507,7 @@ import { SafetyAdminService } from './safety/safety-admin.service.js';
 import { SafetyGate } from './safety/gate.js';
 import { SafetyAppeals } from './safety/safety-appeals.service.js';
 import { SafetyNotices } from './safety/safety-notices.service.js';
+import { AccountStatusService } from './safety/account-status.service.js';
 import { SafetyProtectionService } from './safety/safety-protection.service.js';
 import { SafetyReports } from './safety/safety-reports.service.js';
 import { ContentPolicyService } from './posts/content-policy.service.js';
@@ -997,6 +998,7 @@ export class AppModule {
         SafetyAppeals,
         SafetyReports,
         SafetyProtectionService,
+        AccountStatusService,
         StatusService,
         CommunitiesService,
         SocialAccounts,

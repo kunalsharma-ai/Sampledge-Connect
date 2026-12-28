@@ -158,6 +158,9 @@ export const NOTIFICATION_KINDS = [
   // Your Safety Matters (docs/safety.md): something meant for you was hidden, or (for group
   // admins) a member asked you to look. Never says what it was; `actorId` is the sender.
   'safety_notice',
+  // An account you wrote with was suspended or given back by SampConnect (docs/safety.md). Bell only;
+  // `actorId` is that person. Never why, unless a Console Admin approved the reason.
+  'account_status',
   // Plan expiry (docs/plan-expiry.md): a reminder before the plan's end date, the plan ended (grace),
   // locked, or renewed. Everyone in the organization; `messageId` is the stage's key (once per end date).
   'plan_expiry',

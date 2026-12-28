@@ -37,6 +37,9 @@ import {
   type SafetySettingsView,
   type SafetyTerm,
   type SafetyTermPage,
+  NETWORK_TENANT_SLUG,
+  SECURITY_ANNOUNCEMENT_TITLE,
+  SafetyAnnouncementSchema,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -56,6 +59,8 @@ import {
   type Actor,
 } from './safety.service.js';
 import { lockDue, lockView } from './enforcement.js';
+import { AccountStatusService } from './account-status.service.js';
+import { SystemNoticesService } from '../system/system-notices.service.js';
 import { SafetyNotices } from './safety-notices.service.js';
 import { MediaScreener } from './media/media-screener.service.js';
 import { mediaTools } from './media/tools.js';
@@ -88,6 +93,8 @@ export class SafetyAdminService {
     private readonly realtime: RealtimePublisher,
     private readonly notices: SafetyNotices,
     private readonly screener: MediaScreener,
+    private readonly statuses: AccountStatusService,
+    private readonly announcements: SystemNoticesService,
   ) {}
 
   private get col() {
@@ -916,6 +923,7 @@ export class SafetyAdminService {
       }),
       suspensions: a.suspendedAt?.length ?? 0,
       lock: lockView(a.lock),
+      shown: await this.statuses.card(a),
     };
   }
 
@@ -1068,13 +1076,17 @@ export class SafetyAdminService {
     if (!user) throw notFound('Person');
     if (tenantId === ctx.tenantId && userId === ctx.userId)
       throw forbidden('You can’t act on your own account');
-    if (req.action === 'suspend') await this.mayShorten(ctx, { tenantId, userId }, req.hours);
+    if (req.action === 'suspend' && !req.noEnd)
+      await this.mayShorten(ctx, { tenantId, userId }, req.hours);
     await this.safety.enforce({ tenantId, userId }, req.action, {
       hours: req.hours,
       note: req.note,
       actor,
       clearRecord: req.clearRecord,
       violationId: req.violationId,
+      noEnd: req.noEnd,
+      category: req.category,
+      notify: req.notify,
     });
     if (req.action === 'lift' || req.action === 'reactivate')
       await this.closeAppeals({ tenantId, userId }, actor.name);
@@ -1091,6 +1103,68 @@ export class SafetyAdminService {
     });
     this.realtime.toPlatform('platform:changed', { area: 'safety' });
     return this.accountDetail(ctx, tenantId, userId);
+  }
+
+  /**
+   * "SampConnect Security Announcement": names a restricted account to a whole workspace or to
+   * everyone. Never automatic: a Console Admin decides, writes the words and confirms.
+   */
+  async announce(
+    ctx: TenantContext,
+    tenantId: string,
+    userId: string,
+    body: unknown,
+    ip: string | null,
+  ): Promise<{ ok: true }> {
+    const actor = await this.actor(ctx, 'safety.ban');
+    const req = parse(SafetyAnnouncementSchema, body);
+    const who = { tenantId, userId };
+    const a = await this.col.accounts.findOne({ _id: accountId(tenantId, userId) });
+    const shown = a && (await this.statuses.card(a));
+    if (!shown)
+      throw new AppError('VALIDATION_FAILED', 'Only a restricted account can be announced');
+    const accounts = await this.safety.identities(who);
+    const network = await this.db.tenants.findOne(
+      { slug: NETWORK_TENANT_SLUG },
+      { projection: { _id: 1 } },
+    );
+    const tenantIds = accounts.map((x) => x.tenantId).filter((id) => id !== network?._id);
+    if (req.audience === 'workspace' && !tenantIds.length)
+      throw new AppError('VALIDATION_FAILED', 'This person isn’t in a workspace');
+    const id = newId();
+    // Never longer than the restriction itself.
+    const end = Math.min(
+      Date.now() + req.days * DAY,
+      shown.until ? Date.parse(shown.until) : Infinity,
+    );
+    await this.announcements.saveAnnouncement(
+      ctx,
+      null,
+      {
+        title: SECURITY_ANNOUNCEMENT_TITLE,
+        text: req.text,
+        tone: shown.status === 'lifted' ? 'success' : 'warning',
+        link: null,
+        audience: req.audience === 'everyone' ? 'everyone' : 'workspaces',
+        tenantIds: req.audience === 'everyone' ? [] : tenantIds,
+        planIds: [],
+        startsAt: null,
+        endsAt: new Date(end).toISOString(),
+        dismissible: true,
+      },
+      ip,
+      id,
+    );
+    if (shown.status !== 'lifted')
+      await this.col.accounts.updateOne({ _id: a!._id }, { $push: { announced: id } });
+    await this.safety.audit({
+      action: 'safety.announced',
+      actor,
+      subject: who,
+      caseNo: a!.lock?.caseNo ?? a!.banned?.caseNo ?? null,
+      note: `${req.audience === 'everyone' ? 'To everyone' : 'To the workspace'}: ${req.text}`,
+    });
+    return { ok: true };
   }
 
   // ─── appeals ──────────────────────────────────────────────────────────────
@@ -1338,7 +1412,7 @@ export const SAFETY_CATEGORY_IDS = SAFETY_CATEGORIES;
 /** Taking access away for good, and giving it back, is for Console Admins. */
 /** What gives an account back or changes its record is for Console Admins. */
 const permissionFor = (action: string): PlatformPermission =>
-  ['ban', 'reactivate', 'lift', 'reset_strikes', 'dismiss_violation'].includes(action)
+  ['ban', 'reactivate', 'lift', 'reset_strikes', 'dismiss_violation', 'disclose'].includes(action)
     ? 'safety.ban'
     : 'safety.review';
 

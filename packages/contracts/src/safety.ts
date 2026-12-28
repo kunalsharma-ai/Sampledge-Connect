@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AccountStatusCard } from './account-status.js';
 
 /**
  * Platform safety and moderation (docs/safety.md). One native, rule-based engine on the
@@ -670,6 +671,17 @@ export const SAFETY_NOTICE_LOOK_LABELS: Record<SafetyNoticeLook, string> = {
   scan: 'Scanning',
 };
 
+/** What other people see of a restricted account (docs/safety.md → Suspended by SampConnect). */
+export const AccountVisibilitySchema = z.object({
+  enabled: z.boolean().default(true),
+  /** Tell the people who recently wrote with the person, when it starts and when it ends. */
+  notify: z.boolean().default(true),
+  /** "Recently" in days. */
+  days: z.number().int().min(1).max(365).default(90),
+  /** How long "Restriction lifted" stays, for the people who were told. */
+  liftedDays: z.number().int().min(0).max(60).default(7),
+});
+
 /** What the people a hidden message was meant for are told (docs/safety.md → Your Safety Matters). */
 export const SafetyProtectionSchema = z.object({
   enabled: z.boolean().default(true),
@@ -733,6 +745,7 @@ export const SafetySettingsSchema = z.object({
   notices: SafetyNoticesSchema.default(() => SafetyNoticesSchema.parse({})),
   wording: SafetyWordingSchema.default(() => SafetyWordingSchema.parse({})),
   protection: SafetyProtectionSchema.default(() => SafetyProtectionSchema.parse({})),
+  visibility: AccountVisibilitySchema.default(() => AccountVisibilitySchema.parse({})),
   context: z.object({
     enabled: z.boolean().default(true),
     /** Highest severity a legitimate context can excuse (critical is never excused). */
@@ -1185,11 +1198,15 @@ export const SAFETY_ACCOUNT_ACTIONS = [
   'restrict_publishing',
   'restrict_messaging',
   'suspend',
+  /** Locked while the Console looks into it; shown as "Under security review". */
+  'review',
   'ban',
   'lift',
   'reactivate',
   'reset_strikes',
   'dismiss_violation',
+  /** Which reason, if any, other people may read. */
+  'disclose',
   'note',
   'block_file',
   'remove_content',
@@ -1212,12 +1229,26 @@ export const SafetyActionSchema = z.object({
   clearRecord: z.boolean().default(false),
   /** With dismiss_violation. */
   violationId: z.string().max(64).optional(),
+  /** With suspend: until further notice, so only the Console ends it. */
+  noEnd: z.boolean().default(false),
+  /** With disclose: the general reason other people may read, or null for none. */
+  category: z.enum(SAFETY_CATEGORIES).nullable().optional(),
+  /** Tell the people who recently wrote with this person. Unset: the setting decides. */
+  notify: z.boolean().optional(),
 });
 export type SafetyActionRequest = z.input<typeof SafetyActionSchema>;
 
+/** POST …/accounts/:tenantId/:userId/announcement: the wider announcement, never automatic. */
+export const SafetyAnnouncementSchema = z.object({
+  text: z.string().trim().min(10).max(500),
+  audience: z.enum(['workspace', 'everyone']),
+  days: z.number().int().min(1).max(30).default(3),
+});
+export type SafetyAnnouncementRequest = z.input<typeof SafetyAnnouncementSchema>;
+
 /** Why and until when an account is locked. */
 export interface SafetyLockView {
-  kind: 'suspension' | 'critical' | 'manual';
+  kind: 'suspension' | 'critical' | 'manual' | 'review';
   at: string;
   /** Null = no end date: the Console decides. */
   until: string | null;
@@ -1239,6 +1270,8 @@ export interface SafetyAccountRow {
   openCases: number;
   suspensions: number;
   lock: SafetyLockView | null;
+  /** What other people see, and the reason they may read. */
+  shown: AccountStatusCard | null;
 }
 export const SafetyAccountQuerySchema = z.object({
   /**
@@ -1557,10 +1590,11 @@ export interface SafetyPolicyVersion {
 /** Realtime to a person's own devices: their standing changed, or they asked for help. */
 export interface SafetyChangedEvent {
   /** `released`: a held message was allowed, so sending it again works. */
-  kind: 'standing' | 'support' | 'released' | 'blocked' | 'notice' | 'privacy';
+  kind: 'standing' | 'support' | 'released' | 'blocked' | 'notice' | 'privacy' | 'statuses';
   /**
    * `notice`: something meant for you was hidden, or a notice changed. `privacy`: your blocked
-   * people or your privacy settings changed on another device.
+   * people or your privacy settings changed on another device. `statuses`: an account you know was
+   * suspended or given back (account-status.ts).
    */
   /** `support`, `released` and `blocked`: the words to show. */
   message?: string;

@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { SafetyPrivacySchema, type SafetyPrivacy } from '@sampledge/contracts';
 import { AppError, forbidden } from '../common/errors.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { lockActive } from '../safety/enforcement.js';
+import { accountId, safetyCollections } from '../safety/store.js';
 import type { Identity } from './linked-identity.js';
 
 export interface SafetyPrivacyDoc extends Partial<SafetyPrivacy> {
@@ -106,8 +108,30 @@ export class ContactRules {
     );
   }
 
+  /**
+   * The ones whose account SampConnect locked or disabled (docs/safety.md → Suspended by
+   * SampConnect). A suspended person still finds later what was written to them meanwhile.
+   */
+  async outOfUse(tenantId: string, ids: string[], disabledOnly = false): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const rows = await safetyCollections(this.db)
+      .accounts.find(
+        {
+          _id: { $in: ids.map((id) => accountId(tenantId, id)) },
+          ...(disabledOnly ? { banned: { $ne: null } } : {}),
+        },
+        { projection: { userId: 1, banned: 1, lock: 1 } },
+      )
+      .toArray();
+    return new Set(rows.filter((a) => a.banned || lockActive(a.lock)).map((a) => a.userId));
+  }
+
   /** Before writing to one person, or starting a chat with them. */
   async assertCanMessage(tenantId: string, me: string, other: string): Promise<void> {
+    if ((await this.outOfUse(tenantId, [other], true)).size)
+      throw new AppError('FORBIDDEN', 'SampConnect has permanently disabled this account.', {
+        reason: 'account_disabled',
+      });
     const b = await this.blocked(tenantId, me, other);
     if (b === 'by_me')
       throw new AppError('FORBIDDEN', 'You blocked this person. Unblock them to write to them.', {
@@ -125,20 +149,28 @@ export class ContactRules {
 
   /** The ones who may be rung by `caller`. */
   async callable(tenantId: string, caller: string, ids: string[]): Promise<string[]> {
-    const [blocked, closed] = await Promise.all([
+    const [blocked, closed, out] = await Promise.all([
       this.blockersOf(tenantId, caller, ids),
       this.closedTo(tenantId, caller, ids, 'callsFrom'),
+      this.outOfUse(tenantId, ids),
     ]);
-    return ids.filter((id) => !blocked.has(id) && !closed.has(id));
+    return ids.filter((id) => !blocked.has(id) && !closed.has(id) && !out.has(id));
   }
 
   /** Before adding people to a group. The answer is the same for a block and a setting. */
   async assertCanAdd(tenantId: string, me: string, ids: string[]): Promise<void> {
     const others = ids.filter((id) => id !== me);
-    const [blocked, closed] = await Promise.all([
+    const [blocked, closed, out] = await Promise.all([
       this.blockersOf(tenantId, me, others),
       this.closedTo(tenantId, me, others, 'groupsFrom'),
+      this.outOfUse(tenantId, others),
     ]);
+    if (out.size)
+      throw new AppError(
+        'FORBIDDEN',
+        'SampConnect has restricted an account you picked. You can add this person once the restriction is lifted.',
+        { reason: 'account_restricted', userIds: [...out] },
+      );
     const no = others.filter((id) => blocked.has(id) || closed.has(id));
     if (!no.length) return;
     const names = await this.db

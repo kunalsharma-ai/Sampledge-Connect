@@ -239,6 +239,18 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     this.accessListeners.push(fn);
   }
 
+  /** Other people see a restriction and its end (account-status.service.ts). */
+  onStatusChange(fn: typeof this.statusListener) {
+    this.statusListener = fn;
+  }
+  private statusListener:
+    ((o: { ids: Identity[]; notify?: boolean; quiet?: boolean }) => Promise<void>) | null = null;
+  private tellStatus(ids: Identity[], o: { notify?: boolean; quiet?: boolean } = {}) {
+    void this.statusListener?.({ ids, ...o }).catch((e: unknown) =>
+      this.log.warn(`Showing the account status failed: ${(e as Error).message}`),
+    );
+  }
+
   // ─── dictionaries, settings, engine ───────────────────────────────────────
 
   /** Adds shipped terms and rules that aren't in the database yet (never re-adds deleted ones). */
@@ -1245,6 +1257,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     l: Omit<SafetyLockDoc, 'owner' | 'dueToldAt'>,
     note = '',
     actor: Actor = SYSTEM,
+    notify?: boolean,
   ): Promise<boolean> {
     const owner = accountId(ids[0]!.tenantId, ids[0]!.userId);
     const lock: SafetyLockDoc = { ...l, owner, dueToldAt: null };
@@ -1265,7 +1278,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         { $push: { suspendedAt: lock.at } },
       );
     }
-    await this.writeAll(ids, { lock });
+    await this.writeAll(ids, { lock, disclosed: null });
     await this.signOutEverywhere(ids, 'safety_suspended');
     await this.audit({
       action: l.kind === 'manual' ? 'safety.suspend' : `safety.auto_${l.kind}`,
@@ -1287,6 +1300,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       caseNo: lock.caseNo,
       at: lock.at,
     });
+    this.tellStatus(ids, { notify });
     this.realtime.toPlatform('platform:changed', { area: 'safety' });
     return true;
   }
@@ -1344,11 +1358,18 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
   private async giveBack(
     who: Identity,
     before: SafetyAccountDoc,
-    o: { note: string; actor: Actor; caseNo?: string | null; clearRecord?: boolean },
+    o: {
+      note: string;
+      actor: Actor;
+      caseNo?: string | null;
+      clearRecord?: boolean;
+      notify?: boolean;
+    },
   ) {
     const ids = await this.identities(who);
     const now = new Date();
     const wasOut = !!before.banned || statusOf(before) === 'suspended' || !!before.lock;
+    const wasLimited = restrictionsOf(before).length > 0;
     const caseNo = o.caseNo ?? before.lock?.caseNo ?? before.banned?.caseNo ?? null;
     const earlier = before.suspendedAt ?? [];
     await this.writeAll(ids, {
@@ -1358,6 +1379,8 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       underReview: false,
       appealPending: false,
       reactivatedAt: now,
+      disclosed: null,
+      ...(wasOut || wasLimited ? { restoredAt: now } : {}),
       ...(o.clearRecord
         ? { resetAt: now, points: 0, suspendedAt: wasOut ? earlier.slice(0, -1) : earlier }
         : {}),
@@ -1373,6 +1396,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         $push: { history: { at: now, by: o.actor.name, action: 'reinstated', note: o.note } },
       },
     );
+    if (wasOut || wasLimited) this.tellStatus(ids, { notify: o.notify });
     if (!wasOut) return;
     const { settings } = await this.settings();
     this.notices.restored(who, settings, caseNo);
@@ -1491,6 +1515,9 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       caseNo?: string | null;
       clearRecord?: boolean;
       violationId?: string;
+      noEnd?: boolean;
+      category?: SafetyCategory | null;
+      notify?: boolean;
     },
   ): Promise<SafetyAccountDoc> {
     const { settings } = await this.settings();
@@ -1588,23 +1615,42 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
             ...acct.restrictions,
             publishUntil: until(opts.hours ?? 24),
           },
+          restrictedAt: new Date(),
         });
+        this.tellStatus(ids, opts);
         break;
       case 'restrict_messaging': {
         const u = until(opts.hours ?? 72);
         await this.writeAll(ids, {
           restrictions: { ...acct.restrictions, messageUntil: u, publishUntil: u },
+          restrictedAt: new Date(),
         });
+        this.tellStatus(ids, opts);
         break;
       }
+      case 'review':
       case 'suspend': {
-        needNote('Write down why the account is suspended');
-        const end = until(opts.hours ?? settings.enforcement.suspendHours);
+        const review = action === 'review';
+        needNote(`Write down why the account is ${review ? 'under review' : 'suspended'}`);
+        const kind = review ? ('review' as const) : ('manual' as const);
+        // A review and "until further notice" have no end: the Console decides.
+        const end =
+          review || opts.noEnd ? null : until(opts.hours ?? settings.enforcement.suspendHours);
         if (lockActive(acct.lock)) {
           // Already locked: this moves the end.
-          const lock = { ...acct.lock!, until: end, dueToldAt: null };
+          const was = acct.lock!;
+          const lock: SafetyLockDoc = {
+            ...was,
+            kind,
+            until: end,
+            dueToldAt: null,
+            ...(end ? {} : { restore: 'console' as const }),
+          };
           await this.writeAll(ids, { lock });
-          this.notices.suspended(who, settings, lock);
+          this.notices.suspended(who, settings, lock, {
+            extended: !review && !!was.until && (!end || end > was.until),
+          });
+          this.tellStatus(ids, { ...opts, quiet: was.kind === kind });
           this.tellAccess({
             accounts: ids,
             access: 'suspended',
@@ -1636,10 +1682,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           ids,
           who,
           {
-            kind: 'manual',
+            kind,
             at: new Date(),
             until: end,
-            restore: settings.enforcement.restore,
+            restore: end ? settings.enforcement.restore : 'console',
             category: about.category,
             severity: about.severity,
             caseNo,
@@ -1647,6 +1693,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           },
           opts.note,
           opts.actor,
+          opts.notify,
         );
         return this.account(who);
       }
@@ -1676,8 +1723,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           banned: { at: new Date(), by: opts.actor.name, caseNo, reason: opts.note },
           lock: null,
           underReview: false,
+          disclosed: null,
         });
         await this.signOutEverywhere(ids, 'safety_banned');
+        this.tellStatus(ids, opts);
         this.notices.banned(who, settings, about.category, caseNo);
         this.tellAccess({
           accounts: ids,
@@ -1697,6 +1746,13 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           needNote('Write down why the suspension ends');
         }
         await this.giveBack(who, acct, opts);
+        break;
+      case 'disclose':
+        consoleOnly('approve the reason other people see');
+        if (!acct.banned && !restrictionsOf(acct).length)
+          throw new AppError('VALIDATION_FAILED', 'This account isn’t restricted');
+        await this.writeAll(ids, { disclosed: opts.category ?? null });
+        this.tellStatus(ids, { quiet: true });
         break;
       case 'reset_strikes':
         consoleOnly('reset someone’s strikes');
