@@ -247,12 +247,24 @@ export class PlatformService {
       },
       ip,
     });
-    const app = req.connect ? await this.clientApps.add(ctx, p.tenant, req.connect, ip) : null;
+    // The Samp apps picked while creating it, then their own app: all in this one step (docs/client-apps.md).
+    const apps = [];
+    const picked = [...new Set(req.apps)];
+    if (req.connect?.kind === 'samp' && !picked.includes(req.connect.product))
+      picked.push(req.connect.product);
+    for (const product of picked)
+      apps.push(await this.clientApps.add(ctx, p.tenant, { kind: 'samp', product }, ip));
+    const app =
+      req.connect?.kind === 'own'
+        ? await this.clientApps.add(ctx, p.tenant, req.connect, ip)
+        : null;
+    if (app) apps.push(app);
     this.changed(tenantId);
     return {
       org: (await this.rows([await this.tenant(tenantId)]))[0]!,
       invite: ownerInvite(invite),
-      app,
+      app: app ?? apps[0] ?? null,
+      apps,
     };
   }
 

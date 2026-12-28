@@ -108,6 +108,13 @@ export class PartnerApiController {
     return { ...(await this.partners.me(p)), webUrl };
   }
 
+  /** The app names the web addresses it shows SampConnect in (docs/connecting-apps.md). */
+  @Put('me/origins')
+  async origins(@PartnerCaller() p: PartnerPrincipal, @Body() body: unknown) {
+    await this.limit(p);
+    return { origins: await this.partners.addOwnOrigins(p, body) };
+  }
+
   @Put('orgs/:externalOrgId')
   async upsertOrg(
     @PartnerCaller() p: PartnerPrincipal,

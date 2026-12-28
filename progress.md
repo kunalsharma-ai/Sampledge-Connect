@@ -4,7 +4,17 @@ Done, part 1: a separate installation (`PANEL_NETWORK`) run only by MADP: one ac
 opt-out, guardian), a closed list of routes, messages only between connections, 1 MB files, no calls, the teen side.
 Migration 171. Docs: panel-network.md. Tests: api/test/panel-network, api/src/panel-network.
 Decisions (Kunal 2026-12-28): 16 sections with fixed names; T2O and MFR adults listed after a notice, MHO by joining.
-Pending: the web view with the 16 sections, paged directory, Vibe, Publish, broadcasting and communities from MADP.
+Also done: the web view with the 16 sections, paged directory, Vibe, Publish, Communities, reports and numbers for MADP.
+
+# Progress: Connected apps, one code per app (branch claude/project-thread-uvbtuk)
+
+Done: Console tab "Connected apps" (was Partner links): a card per app, Connect gives one connection code `scc1_`
+(address + key), the app adds its own web address (`PUT /v1/partner/me/origins`). An app's made double of a company is
+put together by itself once the owner is proved (company-doubles `putTogetherByItself`). Linked companies list all
+members in Network unless they chose their own setting. New client asks for apps next to the Super Admin (`apps`).
+No migration. Docs: connecting-apps.md (Connection B), company-chat.md. Tests: api/test/connected-apps, client-apps.
+Decisions: old keys keep working; the auto put-together keeps the proof rules of ADR 0213 (SampForce side).
+Pending: SampBidx, SampCrew, SampTrek add the code paste box on their side; live server rebuild.
 
 # Progress: threat protection for files and links (branch claude/project-thread-oft7mi)
 
