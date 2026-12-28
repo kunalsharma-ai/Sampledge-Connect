@@ -20,6 +20,14 @@ import {
   testMail,
   verificationCodeMail,
 } from './account-mail.js';
+import {
+  safetyAlertMail,
+  safetyAppealMail,
+  safetyBannedMail,
+  safetyRestoredMail,
+  safetySuspendedMail,
+  safetyWarningMail,
+} from './safety-mail.js';
 import { voiceMail } from '../voice/voice.mail.js';
 import { SAMPCONNECT_BRAND, type MailBrand } from './layout.js';
 import type { OutgoingMail } from './mailer.service.js';
@@ -185,6 +193,113 @@ const TEMPLATES: Template[] = [
         brand: s.org,
         whole: false,
         loginUrl: `${s.base}/login`,
+      }),
+  },
+  {
+    id: 'account_safety_warning',
+    group: 'account',
+    label: 'Safety warning',
+    when: 'Something someone wrote was blocked for the first time',
+    make: (s) =>
+      safetyWarningMail({
+        to: s.to,
+        brand: s.own,
+        category: 'Harassment and bullying',
+        place: 'Group chats',
+        at: s.now,
+        left: 0,
+        nextHours: 48,
+        link: `${s.base}/app`,
+      }),
+  },
+  {
+    id: 'account_safety_suspended',
+    group: 'account',
+    label: 'Safety suspension',
+    when: 'An account is suspended for breaking the rules again',
+    make: (s) =>
+      safetySuspendedMail({
+        to: s.to,
+        brand: s.own,
+        category: 'Harassment and bullying',
+        at: s.now,
+        until: new Date(s.now.getTime() + 2 * DAY),
+        hours: 48,
+        needsApproval: true,
+        caseNo: 'SC-7K2M9QX',
+        link: `${s.base}/appeal#t=example`,
+      }),
+  },
+  {
+    id: 'account_safety_banned',
+    group: 'account',
+    label: 'Permanent restriction',
+    when: 'A Console Admin permanently restricts an account',
+    make: (s) =>
+      safetyBannedMail({
+        to: s.to,
+        brand: s.own,
+        category: 'Threats and violence',
+        at: s.now,
+        caseNo: 'SC-7K2M9QX',
+        link: `${s.base}/appeal#t=example`,
+      }),
+  },
+  {
+    id: 'account_safety_restored',
+    group: 'account',
+    label: 'Account restored after a suspension',
+    when: 'A Console Admin gives a suspended account back',
+    make: (s) =>
+      safetyRestoredMail({
+        to: s.to,
+        brand: s.own,
+        at: s.now,
+        caseNo: 'SC-7K2M9QX',
+        loginUrl: `${s.base}/login`,
+      }),
+  },
+  {
+    id: 'account_safety_appeal',
+    group: 'account',
+    label: 'Appeal update',
+    when: 'An appeal arrives or its status changes',
+    make: (s) =>
+      safetyAppealMail({
+        to: s.to,
+        brand: s.own,
+        appealNo: 'AP-4R8T2WN',
+        status: 'info_required',
+        note: 'Please add a screenshot of the whole conversation.',
+        link: `${s.base}/appeal#t=example`,
+      }),
+  },
+  {
+    id: 'safety_alert',
+    group: 'platform',
+    label: 'Security alert: account suspended',
+    when: 'An account is suspended, an appeal arrives or a critical incident happens',
+    make: (s) =>
+      safetyAlertMail({
+        to: s.to,
+        brand: s.own,
+        kind: 'suspended',
+        person: {
+          name: 'Example Person',
+          email: 'person@example.com',
+          userId: '0190f0c2-example',
+          organization: ORG,
+          accountType: 'Work account',
+        },
+        category: 'Harassment and bullying',
+        severity: 'High',
+        place: 'Group chats',
+        strikes: 2,
+        suspensions: 1,
+        at: s.now,
+        until: new Date(s.now.getTime() + 2 * DAY),
+        caseNo: 'SC-7K2M9QX',
+        link: `${s.base}/console?tab=safety-suspended`,
       }),
   },
   {

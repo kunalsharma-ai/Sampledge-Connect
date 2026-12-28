@@ -31,6 +31,7 @@ import { ReactionFace } from './AvatarReaction';
 import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
 import { AvatarArt, useAvatarMotion } from '../lib/avatar';
+import { StudioCardBubble } from './creative/CardStill';
 import { EmojiArtBubble } from './creative/EmojiArt';
 import { StudioStickerBubble } from './creative/StudioSticker';
 import { StickerArt } from './StickerArt';
@@ -443,6 +444,8 @@ function MessageBubbleImpl({
             <PollCard messageId={m.messageId} poll={m.poll} own={own} nameOf={nameOf} />
           ) : creative?.kind === 'sticker' ? (
             <StudioStickerBubble spec={creative.spec} onLongPress={() => onOpenActions(m)} />
+          ) : creative?.kind === 'card' ? (
+            <StudioCardBubble card={creative.card} onLongPress={() => onOpenActions(m)} />
           ) : creative ? (
             <EmojiArtBubble
               art={creative}

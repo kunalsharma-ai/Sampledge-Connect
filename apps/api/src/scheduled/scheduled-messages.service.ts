@@ -27,6 +27,7 @@ import { MessagesService } from '../messages/messages.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { runJob } from '../health/jobs.js';
+import { SafetyService, chatSurface } from '../safety/safety.service.js';
 
 const SWEEP_MS = 10_000;
 /** A claim older than this is treated as abandoned (the replica died mid-send). */
@@ -68,6 +69,7 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
     private readonly realtime: RealtimePublisher,
+    private readonly safety: SafetyService,
   ) {}
 
   onModuleInit() {
@@ -121,6 +123,19 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
         'VALIDATION_FAILED',
         `You can have up to ${MAX_SCHEDULED_PER_USER} scheduled messages`,
       );
+    // Checked now, so the author hears about it while they are here, and again when it is sent.
+    const chat = await t.conversations.findOne(
+      { _id: conversationId },
+      { projection: { kind: 1, communityId: 1 } },
+    );
+    const surface = chat && chatSurface(chat);
+    if (surface)
+      await this.safety.check(ctx, {
+        surface,
+        texts: [req.content.text],
+        mentions: (req.content.mentions ?? []).length > 0,
+        submissionId: req.clientMessageId,
+      });
     const now = new Date();
     try {
       const doc = await t.scheduled_messages.insertOne({
@@ -274,7 +289,9 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
     } catch (e) {
       const permanent =
         (e instanceof AppError &&
-          ['FORBIDDEN', 'NOT_FOUND', 'VALIDATION_FAILED', 'CONFLICT'].includes(e.code)) ||
+          ['FORBIDDEN', 'NOT_FOUND', 'VALIDATION_FAILED', 'CONFLICT', 'CONTENT_BLOCKED'].includes(
+            e.code,
+          )) ||
         d.attempts >= MAX_ATTEMPTS ||
         immediate;
       const reason =

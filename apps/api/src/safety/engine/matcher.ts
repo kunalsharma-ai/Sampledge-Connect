@@ -7,12 +7,21 @@ import type {
   SafetySeverity,
   SafetySurface,
 } from '@sampledge/contracts';
-import { PUBLIC_SURFACES, SAFETY_CONTEXTS } from '@sampledge/contracts';
+import {
+  PUBLIC_SURFACES,
+  SAFETY_CATEGORY_INFO,
+  SAFETY_CONTEXTS,
+  SAFETY_CONTEXT_LABELS,
+  SAFETY_SEVERITY_LABELS,
+} from '@sampledge/contracts';
+import { judge, strongCue, type ContextHit } from './context.js';
 import {
   NO_SPACE_SCRIPT,
   basic,
   compact,
+  emojiTokens,
   makeToken,
+  pieceRuns,
   singleLetterRuns,
   squeeze,
   stripMarks,
@@ -34,6 +43,7 @@ export interface EngineEntry {
   targeted: boolean;
   exact: boolean;
   support: boolean;
+  ambiguous?: boolean;
   /** Rules only: where the rule applies (empty = everywhere). */
   surfaces?: SafetySurface[];
 }
@@ -79,6 +89,7 @@ class PhraseIndex {
       .flatMap((w) => tokenize(w).map((t) => t.raw))
       .map((w) => (exact ? basic(w) : termKey(w, false)))
       .filter(Boolean);
+    if (!keys.length) keys.push(...emojiTokens(joined).map((t) => t.raw));
     if (!keys.length) return;
     const list = this.byFirst.get(keys[0]!) ?? [];
     list.push({ keys, entry, exact });
@@ -362,13 +373,13 @@ export class CompiledEngine {
   }
 
   /** Contexts present in the text (news, medical, reporting…). */
-  contexts(tokens: Token[], text: string): SafetyContext[] {
-    const found = new Set<SafetyContext>();
-    for (const m of [...this.cueIndex.find(tokens), ...this.cueIndex.findSubstrings(text)])
-      found.add(m.entry.label as SafetyContext);
-    // Quoting someone in a report ("he wrote: '…'") counts as reporting when a reporting cue
-    // is present too; quotes alone don't excuse anything.
-    return [...found];
+  contexts(tokens: Token[], text: string): ContextHit[] {
+    const found = new Map<SafetyContext, boolean>();
+    for (const m of [...this.cueIndex.find(tokens), ...this.cueIndex.findSubstrings(text)]) {
+      const c = m.entry.label as SafetyContext;
+      found.set(c, !!found.get(c) || strongCue(m.entry.id.slice(`cue:${c}:`.length)));
+    }
+    return [...found].map(([context, strong]) => ({ context, strong }));
   }
 
   /** Raw matches in one text (terms, rules), without context decisions. */
@@ -381,15 +392,22 @@ export class CompiledEngine {
     const allowed = new Set<number>();
     for (const a of this.allowIndex.find(tokens))
       for (let i = a.start; i <= a.end; i++) allowed.add(i);
-    const aimed =
-      mentions || tokens.some((t) => [...t.forms.keys()].some((k) => this.secondPerson.has(k)));
+    const you = tokens
+      .filter((t) => [...t.forms.keys()].some((k) => this.secondPerson.has(k)))
+      .map((t) => t.index);
+    const aimed = mentions || you.length > 0;
+    /** "you" inside the words or right beside them. No position (joined text): anywhere counts. */
+    const near = (start: number, end: number) =>
+      start < 0 ? aimed : you.some((i) => i >= start - 4 && i <= end + 4);
     const matches = new Map<string, SafetyMatch>();
-    const push = (e: EngineEntry, via: string[]) => {
+    const push = (e: EngineEntry, via: string[], at: [number, number], guess = false) => {
       if (e.targeted && !aimed) return;
       if (e.surfaces?.length && !e.surfaces.includes(surface)) return;
       const prev = matches.get(e.id);
       if (prev) {
         for (const v of via) if (!prev.via.includes(v)) prev.via.push(v);
+        if (!guess && !e.ambiguous) prev.uncertain = false;
+        if (near(...at)) prev.aimed = true;
         return;
       }
       matches.set(e.id, {
@@ -402,6 +420,8 @@ export class CompiledEngine {
         via: [...via],
         excused: null,
         support: e.support,
+        uncertain: guess || !!e.ambiguous,
+        aimed: near(...at),
       });
     };
     const scan = (toks: Token[], extraVia: string | null) => {
@@ -409,7 +429,11 @@ export class CompiledEngine {
         let inAllowed = true;
         for (let i = m.start; i <= m.end; i++) if (!allowed.has(toks[i]!.index)) inAllowed = false;
         if (extraVia === null && inAllowed) continue;
-        push(m.entry, extraVia ? [...m.via, extraVia] : m.via);
+        push(
+          m.entry,
+          extraVia ? [...m.via, extraVia] : m.via,
+          extraVia ? [-1, -1] : [m.start, m.end],
+        );
       }
     };
     scan(tokens, null);
@@ -420,6 +444,14 @@ export class CompiledEngine {
         runs.map((r, i) => makeToken(r.word, 100_000 + i)),
         'spaced-out letters',
       );
+    const emoji = emojiTokens(text, 300_000);
+    if (emoji.length) scan(emoji, 'emoji');
+    // Small pieces: "ma da r ch od". A guess, so it never counts as a violation by itself.
+    const pieces = pieceRuns(tokens).map((w, i) => makeToken(w, 400_000 + i));
+    if (pieces.length)
+      for (const m of this.phrases.find(pieces))
+        if (m.start === m.end && m.entry.severity >= 2 && !m.entry.exact)
+          push(m.entry, [...m.via, 'word in small pieces'], [-1, -1], true);
     // Two words written as one split in the middle ("mother fucker", "madar chod"): only long
     // results, so "pen is" never reads as one word.
     const joined: Token[] = [];
@@ -430,8 +462,8 @@ export class CompiledEngine {
     if (joined.length)
       for (const m of this.phrases.find(joined))
         if (m.start === m.end && m.entry.severity >= 2 && !m.entry.exact)
-          push(m.entry, [...m.via, 'split word']);
-    for (const s of this.phrases.findSubstrings(text)) push(s.entry, s.via);
+          push(m.entry, [...m.via, 'split word'], [m.start, m.start + 1]);
+    for (const s of this.phrases.findSubstrings(text)) push(s.entry, s.via, [-1, -1]);
     // Combination rules: one word from each group, optionally close together.
     for (const { rule, index } of this.comboRules) {
       const hits = [
@@ -448,7 +480,7 @@ export class CompiledEngine {
       if (rule.within) {
         const positions = [...byGroup.values()].map((p) => p.filter((x) => x >= 0));
         if (positions.some((p) => !p.length)) {
-          push(rule, ['word combination']);
+          push(rule, ['word combination'], [-1, -1]);
           continue;
         }
         // Smallest window holding one hit from every group.
@@ -456,23 +488,27 @@ export class CompiledEngine {
           .flatMap((p, gi) => p.map((x) => ({ x, gi })))
           .sort((a, b) => a.x - b.x);
         let best = Infinity;
+        let at: [number, number] = [-1, -1];
         for (let i = 0; i < all.length; i++) {
           const seen = new Set<number>();
           for (let j = i; j < all.length; j++) {
             seen.add(all[j]!.gi);
             if (seen.size === positions.length) {
-              best = Math.min(best, all[j]!.x - all[i]!.x);
+              if (all[j]!.x - all[i]!.x < best) {
+                best = all[j]!.x - all[i]!.x;
+                at = [all[i]!.x, all[j]!.x];
+              }
               break;
             }
           }
         }
-        if (best <= rule.within) push(rule, ['word combination']);
-      } else push(rule, ['word combination']);
+        if (best <= rule.within) push(rule, ['word combination'], at);
+      } else push(rule, ['word combination'], [-1, -1]);
     }
     if (this.patternRules.length) {
       const views = [basic(text), stripMarks(basic(text))];
       for (const { rule, re } of this.patternRules)
-        if (views.some((v) => re.test(v))) push(rule, ['pattern']);
+        if (views.some((v) => re.test(v))) push(rule, ['pattern'], [-1, -1]);
     }
     return { matches: [...matches.values()], tokens };
   }
@@ -500,43 +536,72 @@ export class CompiledEngine {
           }
       }
     }
-    const contexts = s.context.enabled ? this.contexts(own.tokens, input.text) : [];
-    const disabled = (c: SafetyCategory) => s.categories[c]?.enabled === false;
-    const live = matches.filter((m) => !disabled(m.category));
+    const hits = s.context.enabled ? this.contexts(own.tokens, input.text) : [];
+    const contexts = hits.map((h) => h.context);
+    const live = matches.filter((m) => s.categories[m.category]?.enabled !== false);
     for (const m of live) {
-      if (m.support) continue;
-      const entryCtx =
-        m.kind === 'builtin'
-          ? false
-          : s.context.scope === 'all' || this.isContextSensitive(m, input.extra);
-      if (entryCtx && contexts.length && m.severity <= s.context.maxSeverity)
-        m.excused = contexts[0]!;
-      // Child safety words in a report or news piece: delivered, but a person still looks.
-      if (
-        m.category === 'child_safety' &&
-        entryCtx &&
-        contexts.some((c) => c === 'reporting' || c === 'news' || c === 'academic')
-      )
-        m.excused = contexts.find((c) => c === 'reporting' || c === 'news' || c === 'academic')!;
+      if (m.support || !hits.length || m.kind === 'builtin') continue;
+      if (s.context.scope !== 'all' && !this.isContextSensitive(m, input.extra)) continue;
+      const why = judge(hits, m.category, !!m.aimed);
+      if (!why) continue;
+      // Critical words in a report, news or study: delivered when that is clear (a person still
+      // looks), held for a person when it is only possible. Never waved through silently.
+      if (m.severity <= s.context.maxSeverity || why.strong || m.category === 'child_safety')
+        m.excused = why.context;
+      else m.uncertain = true;
     }
     const counted = live.filter((m) => !m.excused && !m.support);
     const supportOnly = live.some((m) => m.support && !m.excused);
     if (!counted.length) {
       const childFlag = live.some((m) => m.category === 'child_safety');
+      const first = live.find((m) => m.excused);
       return {
-        decision: supportOnly ? 'support' : childFlag || live.length ? 'allow_flag' : 'allow',
+        decision: supportOnly ? 'support' : live.length ? 'allow_flag' : 'allow',
         review:
           childFlag ||
           live.some((m) => m.excused && m.severity >= 3) ||
           live.some((m) => m.support && m.severity >= 4),
         category: supportOnly ? 'self_harm' : (live[0]?.category ?? null),
         severity: (supportOnly ? live.find((m) => m.support)!.severity : live[0]?.severity) ?? null,
-        points: 0,
         matches: live,
         contexts,
+        strike: false,
+        explanation: supportOnly
+          ? 'Someone may be asking for help: delivered, never punished.'
+          : first
+            ? `Delivered: “${first.label}” reads as ${SAFETY_CONTEXT_LABELS[first.excused!].toLowerCase()}.`
+            : 'Nothing found.',
       };
     }
-    const top = counted.reduce((a, b) => (b.severity > a.severity ? b : a));
+    const highest = (list: SafetyMatch[]) =>
+      list.reduce((a, b) => (b.severity > a.severity ? b : a));
+    const confirmed = counted.filter((m) => !m.uncertain);
+    const top = highest(confirmed.length ? confirmed : counted);
+    const how = top.via.filter((v) => v !== 'exact').join(', ');
+    const found = `“${top.label}” (${SAFETY_CATEGORY_INFO[top.category].label}, ${SAFETY_SEVERITY_LABELS[top.severity].toLowerCase()})${how ? `, found through ${how}` : ''}`;
+    const base = {
+      category: top.category,
+      severity: top.severity,
+      matches: live,
+      contexts,
+    };
+    // Only uncertain matches: serious ones wait for a person, mild ones go back for rewording.
+    if (!confirmed.length)
+      return top.severity >= 3
+        ? {
+            ...base,
+            decision: 'hold',
+            review: true,
+            strike: false,
+            explanation: `Held for a person: ${found} is not certain.`,
+          }
+        : {
+            ...base,
+            decision: 'block',
+            review: false,
+            strike: false,
+            explanation: `Sent back for rewording: ${found} is not certain, so it does not count.`,
+          };
     const sev = s.severity[String(top.severity) as '1'];
     let decision: SafetyCheckResult['decision'] =
       sev.action === 'allow_log'
@@ -545,14 +610,17 @@ export class CompiledEngine {
           ? 'block_review'
           : 'block';
     if (decision === 'block' && s.categories[top.category]?.alwaysReview) decision = 'block_review';
+    // The engine's own checks (card numbers, links) protect the sender; they aren't misconduct.
+    const strike = decision !== 'allow_flag' && top.severity >= 2 && top.kind !== 'builtin';
     return {
+      ...base,
       decision,
       review: decision === 'block_review',
-      category: top.category,
-      severity: top.severity,
-      points: decision === 'allow_flag' ? 0 : sev.points,
-      matches: live,
-      contexts,
+      strike,
+      explanation:
+        decision === 'allow_flag'
+          ? `Delivered and logged: ${found}.`
+          : `Blocked: ${found}${hits.length ? '. The context does not explain it' : ''}${strike ? '.' : '. It does not count as a violation.'}`,
     };
   }
 

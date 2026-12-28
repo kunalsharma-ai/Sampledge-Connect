@@ -10,7 +10,7 @@ import {
   STICKER_PALETTE,
   STICKER_SHAPES,
   STICKER_TEXT_STYLES,
-  type CreativeItem,
+  type CreativeStickerItem,
   type EmojiArtItem,
   type StickerSpec,
 } from '@sampledge/contracts';
@@ -63,7 +63,7 @@ export function StickerMaker({
 }: {
   start: StickerSpec;
   /** Your sticker being changed, or null for a new one. */
-  editing: CreativeItem | null;
+  editing: CreativeStickerItem | null;
   lib: EmojiLibraryModule | null;
   items: Pick<ReturnType<typeof useCreativeItems>, 'save' | 'upload'>;
   offline: boolean;

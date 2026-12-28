@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Building2, Copy, KeyRound, Link2, Users } from 'lucide-react';
+import { Building2, Copy, KeyRound, Link2, ShieldAlert, Users } from 'lucide-react';
 import {
   partnerAppName,
   setPartnerApps,
@@ -13,6 +13,8 @@ import {
   type PartnerCredentials,
   type PartnerOrgLinkView,
   type PartnerProduct,
+  type PartnerSafetyNoticeSaved,
+  type PartnerSafetyNoticeView,
   type PartnerView,
 } from '@sampledge/contracts';
 import { Button, Card, Field, Input, StateView, useToast } from '@sampledge/ui';
@@ -166,8 +168,9 @@ function CompanyMatches({
         </h2>
         <p className="text-meta text-text-muted">
           A company that uses several Samp apps shares one organization here, so its people can chat
-          with each other whichever app they work in. Answer once for each company below. Its chat
-          starts by itself after that.
+          with each other whichever app they work in. When the app has proved the owner’s email and
+          that person already owns one organization here, it is joined by itself and never shows up
+          here. Answer once for each company below. Its chat starts by itself after that.
         </p>
       </div>
       {rows.map((r) => {
@@ -600,8 +603,155 @@ function PartnerSection({
           </div>
         )}
       </Card>
+      {live && <SafetyNotice key={live.partnerId} partner={live} online={online} req={req} />}
       {live && <PartnerOrgs partner={live} online={online} req={req} />}
     </section>
+  );
+}
+
+/**
+ * Suspensions in the other app too (docs/safety.md → Connected apps): the address SampConnect tells
+ * when someone is suspended, banned or let back in, its signing secret (shown once) and a test.
+ */
+function SafetyNotice({
+  partner,
+  online,
+  req,
+}: {
+  partner: PartnerView;
+  online: boolean;
+  req: Req;
+}) {
+  const { toast } = useToast();
+  const name = partnerAppName(partner.product);
+  const [notice, setNotice] = React.useState<PartnerSafetyNoticeView>(partner.safetyNotice);
+  const [url, setUrl] = React.useState(partner.safetyNotice.url ?? '');
+  const [secret, setSecret] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const path = `/v1/platform/partners/${partner.partnerId}/safety-notice`;
+  const id = `partner-safety-${partner.product}`;
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast({ title: errorText(e), tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = () =>
+    run(async () => {
+      const r = await req<PartnerSafetyNoticeSaved>('PUT', path, { url: url.trim() || null });
+      setNotice(r.notice);
+      setSecret(r.secret);
+      toast({ title: r.notice.url ? 'Saved. Send a test next.' : `${name} is no longer told.` });
+    });
+  const renew = () =>
+    run(async () => {
+      const r = await req<PartnerSafetyNoticeSaved>('POST', `${path}/secret`);
+      setNotice(r.notice);
+      setSecret(r.secret);
+      toast({ title: `New secret made. ${name} refuses notices until it has it.` });
+    });
+  const test = () =>
+    run(async () => {
+      const r = await req<PartnerSafetyNoticeView>('POST', `${path}/test`);
+      setNotice(r);
+      toast(
+        r.lastOk
+          ? { title: `${name} answered. It will hear about suspensions.` }
+          : { title: `${name} did not accept the test: ${r.lastError}`, tone: 'danger' },
+      );
+    });
+
+  return (
+    <Card className="flex flex-col gap-3 p-4" data-testid={id}>
+      <h2 className="flex items-center gap-2 font-semibold">
+        <ShieldAlert className="size-4" aria-hidden /> Suspensions in {name}
+      </h2>
+      <p className="text-meta text-text-muted">
+        When Trust &amp; Safety suspends, bans or reinstates someone, {name} is told at once so it
+        can lock or open the same person there. Only their id, the status, the end time and the case
+        number are sent, never what they wrote. {name} has to be built to act on it.
+      </p>
+      <Field
+        label={`Address in ${name} that receives the notice`}
+        htmlFor={id}
+        hint="Starts with https://. Leave it empty to turn this off."
+      >
+        <Input
+          id={id}
+          type="url"
+          value={url}
+          placeholder={`https://${partner.product}.yourcompany.com/api/sampconnect/safety`}
+          onChange={(e) => setUrl(e.target.value)}
+          disabled={!online || busy}
+        />
+      </Field>
+      {secret && (
+        <div className="flex flex-col gap-2 rounded-lg border border-border p-3" role="status">
+          <p className="font-medium">Copy the signing secret now: it is not shown again.</p>
+          <code className="break-all rounded bg-surface-2 p-2 text-sm">{secret}</code>
+          <div>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                void navigator.clipboard.writeText(secret).then(() => toast({ title: 'Copied' }))
+              }
+            >
+              <Copy /> Copy secret
+            </Button>
+          </div>
+        </div>
+      )}
+      {notice.url && (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+          <dt className="text-text-muted">Last notice</dt>
+          <dd>
+            {notice.lastAt
+              ? `${when(notice.lastAt)}, ${notice.lastOk ? 'received' : 'not received'}`
+              : 'None sent yet'}
+          </dd>
+          {notice.lastError && (
+            <>
+              <dt className="text-text-muted">What went wrong</dt>
+              <dd className="break-words text-danger">{notice.lastError}</dd>
+            </>
+          )}
+          <dt className="text-text-muted">Waiting to be received</dt>
+          <dd>{notice.waiting}</dd>
+          {notice.failed > 0 && (
+            <>
+              <dt className="text-text-muted">Given up</dt>
+              <dd className="text-danger">
+                {notice.failed}. A test that works sends {notice.failed === 1 ? 'it' : 'them'}{' '}
+                again.
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          disabled={!online || busy || url.trim() === (notice.url ?? '')}
+          onClick={() => void save()}
+        >
+          Save
+        </Button>
+        {notice.url && (
+          <>
+            <Button variant="secondary" disabled={!online || busy} onClick={() => void test()}>
+              Send a test
+            </Button>
+            <Button variant="secondary" disabled={!online || busy} onClick={() => void renew()}>
+              Make a new secret
+            </Button>
+          </>
+        )}
+      </div>
+    </Card>
   );
 }
 

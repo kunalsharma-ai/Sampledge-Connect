@@ -5,7 +5,6 @@ import {
   greetingAllowed,
   greetingOccasion,
   tenantCan,
-  type GreetingCard,
   type GreetingPolicy,
   type GreetingPolicyState,
 } from '@sampledge/contracts';
@@ -40,15 +39,15 @@ export class GreetingsService {
     return r.success ? r.data : DEFAULT_GREETING_POLICY;
   }
 
-  /** Throws unless the organization offers this card. Used when a greeting is sent. */
-  async assertAllowed(tenantId: string, card: GreetingCard): Promise<void> {
+  /** Throws unless the organization offers cards, and this occasion when there is one. */
+  async assertAllowed(tenantId: string, occasionId?: string): Promise<void> {
     const policy = await this.policy(tenantId);
     if (!policy.enabled)
       throw new AppError('VALIDATION_FAILED', 'Greeting cards are turned off in this organization');
-    if (!greetingAllowed(policy, card.occasionId))
+    if (occasionId && !greetingAllowed(policy, occasionId))
       throw new AppError(
         'VALIDATION_FAILED',
-        `Your organization doesn’t offer ${greetingOccasion(card.occasionId)?.name ?? 'that'} cards`,
+        `Your organization doesn’t offer ${greetingOccasion(occasionId)?.name ?? 'that'} cards`,
       );
   }
 

@@ -21,6 +21,7 @@ import { useAuth } from './auth';
 import { loadSession } from './auth-store';
 import Dexie from 'dexie';
 import { API_URL } from './config';
+import { noticeSafety } from './safety-lock';
 
 export type DirectoryEntry = UserSummary;
 
@@ -95,6 +96,7 @@ export function EngineProvider({
       const transport = new HttpSocketTransport({
         baseUrl: API_URL,
         getAccessToken: () => tokenRef.current(),
+        onRefused: (e) => noticeSafety(e.details, true),
       });
       const engine = new SyncEngine({
         db,

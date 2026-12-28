@@ -25,6 +25,7 @@ import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
+import { SafetyGate } from '../safety/gate.js';
 import { WorkspaceLimitsService } from '../workspace-admins/workspace-limits.service.js';
 import { possibleCompanies } from './company-match.js';
 import { moveOrganization, twinAccounts } from './org-merge.js';
@@ -66,6 +67,7 @@ export class CompanyDoublesService {
     private readonly billing: BillingService,
     private readonly appLinks: AppLinksService,
     private readonly conversations: ConversationsService,
+    private readonly gate: SafetyGate,
   ) {}
 
   private get docs() {
@@ -199,6 +201,12 @@ export class CompanyDoublesService {
       { from: { id: from, name: old.name }, into: { id: into }, app: products[0] ?? 'sampforce' },
       twins,
     );
+    // A suspension that came along counts at once.
+    for (const a of await this.raw
+      .collection<{ userId: string }>('safety_accounts')
+      .find({ tenantId: into }, { projection: { userId: 1 } })
+      .toArray())
+      await this.gate.invalidate(into, a.userId);
     await this.moveSettings(from, into, products);
     await this.raw
       .collection<{ tenantId: string; status?: string }>('partner_orgs')

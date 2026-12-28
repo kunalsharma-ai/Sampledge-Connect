@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Filter } from 'mongodb';
 import {
   SAFETY_ACCOUNT_STATUSES,
+  SAFETY_APPEAL_OPEN,
   SAFETY_CATEGORIES,
   SafetyAccountQuerySchema,
   SafetyActionSchema,
@@ -49,14 +50,17 @@ import { safePattern } from './engine/matcher.js';
 import type { Identity } from '../network/linked-identity.js';
 import {
   SafetyService,
+  OPEN_CASE,
   restrictionsOf,
   statusOf,
-  toAppealView,
   type Actor,
 } from './safety.service.js';
+import { lockDue, lockView } from './enforcement.js';
+import { SafetyNotices } from './safety-notices.service.js';
 import {
   accountId,
   type SafetyAccountDoc,
+  type SafetyAppealDoc,
   type SafetyCaseDoc,
   type SafetyRuleDoc,
   type SafetyTermDoc,
@@ -79,6 +83,7 @@ export class SafetyAdminService {
     private readonly admins: PlatformAdmins,
     private readonly platformAudit: PlatformAudit,
     private readonly realtime: RealtimePublisher,
+    private readonly notices: SafetyNotices,
   ) {}
 
   private get col() {
@@ -130,7 +135,7 @@ export class SafetyAdminService {
     const since = (d: number) => new Date(now - d * DAY);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const blocked = { decision: { $in: ['block', 'block_review'] } } as const;
+    const blocked = { decision: { $in: ['block', 'block_review', 'hold'] } } as const;
     const [
       { version },
       terms,
@@ -147,6 +152,7 @@ export class SafetyAdminService {
       child,
       appeals,
       accounts,
+      held,
       byCat,
       bySurface,
       daily,
@@ -170,8 +176,9 @@ export class SafetyAdminService {
         status: { $in: ['open', 'in_review', 'escalated'] },
         category: 'child_safety',
       }),
-      this.col.appeals.countDocuments({ status: 'pending' }),
+      this.col.appeals.countDocuments({ status: { $in: SAFETY_APPEAL_OPEN } }),
       this.col.accounts.find({}).toArray(),
+      this.col.cases.countDocuments({ source: 'held', status: { $in: OPEN_CASE } }),
       this.col.violations
         .aggregate<{ _id: string; n: number }>([
           { $match: { ...blocked, at: { $gte: since(30) } } },
@@ -200,6 +207,7 @@ export class SafetyAdminService {
       number
     >;
     for (const a of accounts) counts[statusOf(a)]++;
+    const locked = accounts.filter((a) => statusOf(a) === 'suspended');
     const days: { day: string; blocked: number }[] = [];
     for (let i = 29; i >= 0; i--) {
       const d = new Date(now - i * DAY).toISOString().slice(0, 10);
@@ -214,6 +222,14 @@ export class SafetyAdminService {
       openCases: { total: open, urgent, childSafety: child },
       pendingAppeals: appeals,
       accounts: counts,
+      locks: {
+        active: locked.length,
+        first: locked.filter((a) => (a.suspendedAt?.length ?? 0) <= 1).length,
+        extended: locked.filter((a) => (a.suspendedAt?.length ?? 0) > 1).length,
+        due: locked.filter((a) => lockDue(a.lock)).length,
+        permanent: counts.banned,
+      },
+      held,
       byCategory30Days: byCat.map((c) => ({ category: c._id as never, count: c.n })),
       bySurface30Days: bySurface.map((c) => ({ surface: c._id as never, count: c.n })),
       daily: days,
@@ -225,21 +241,18 @@ export class SafetyAdminService {
   async getSettings(ctx: TenantContext): Promise<SafetySettingsView> {
     await this.admins.assert(ctx, 'safety.review');
     const s = await this.db.platformSettings.findOne({ _id: 'safety' });
+    const last = await this.col.versions.findOne({ _id: s?.version ?? 0 });
     return {
       settings: withSafetyDefaults(s?.safety),
       version: s?.version ?? 0,
       updatedAt: s?.updatedAt?.toISOString() ?? null,
-      updatedBy: s?.updatedBy ?? null,
+      updatedBy: last?.by ?? null,
     };
   }
 
   async setSettings(ctx: TenantContext, body: unknown): Promise<SafetySettingsView> {
     const actor = await this.actor(ctx, 'safety.manage');
     const settings = parse(SafetySettingsSchema, body);
-    const ladder = [...settings.ladder].sort((a, b) => a.minPoints - b.minPoints);
-    if (new Set(ladder.map((l) => l.minPoints)).size !== ladder.length)
-      throw new AppError('VALIDATION_FAILED', 'Each ladder level needs its own points');
-    settings.ladder = ladder;
     const before = withSafetyDefaults(
       (await this.db.platformSettings.findOne({ _id: 'safety' }))?.safety,
     );
@@ -405,7 +418,9 @@ export class SafetyAdminService {
         header.forEach((h, x) => {
           const v = (cells[x] ?? '').trim();
           if (v === '') return;
-          if (['contextSensitive', 'targeted', 'exact', 'support', 'enabled'].includes(h))
+          if (
+            ['contextSensitive', 'targeted', 'exact', 'support', 'ambiguous', 'enabled'].includes(h)
+          )
             o[h] = /^(true|yes|1)$/i.test(v);
           else if (h === 'severity') o[h] = Number(v);
           else if (h === 'variants')
@@ -489,6 +504,7 @@ export class SafetyAdminService {
       targeted: t.targeted,
       exact: t.exact,
       support: t.support,
+      ambiguous: t.ambiguous ?? false,
       variants: t.variants ?? [],
       enabled: t.enabled,
       note: t.note ?? '',
@@ -503,6 +519,7 @@ export class SafetyAdminService {
       'targeted',
       'exact',
       'support',
+      'ambiguous',
       'variants',
       'enabled',
       'note',
@@ -662,6 +679,7 @@ export class SafetyAdminService {
     if (q.status !== 'all') f.status = q.status;
     if (q.category) f.category = q.category;
     if (q.priority) f.priority = q.priority;
+    if (q.source) f.source = q.source;
     if (q.q) f.caseNo = { $regex: escapeRe(q.q.toUpperCase()) };
     const pri = { urgent: 0, high: 1, normal: 2, low: 3 };
     const [rows, total] = await Promise.all([
@@ -741,9 +759,7 @@ export class SafetyAdminService {
   async actOnCase(ctx: TenantContext, id: string, body: unknown): Promise<SafetyCaseDetail> {
     await this.actor(ctx, 'safety.review');
     const req = parse(SafetyActionSchema, body);
-    const needs: PlatformPermission =
-      req.action === 'ban' || req.action === 'reactivate' ? 'safety.ban' : 'safety.review';
-    const actor = await this.actor(ctx, needs);
+    const actor = await this.actor(ctx, permissionFor(req.action));
     const c = await this.col.cases.findOne({ _id: id });
     if (!c) throw notFound('Case');
     // Someone who asked for help is never punished from their support case (docs/safety.md).
@@ -758,7 +774,10 @@ export class SafetyAdminService {
     let status: SafetyCaseDoc['status'] = 'actioned';
     let legalHold = c.legalHold;
     if (req.action === 'dismiss') status = 'dismissed';
-    else if (req.action === 'escalate') status = 'escalated';
+    else if (req.action === 'approve_content') {
+      await this.safety.allowHeld(c);
+      status = 'dismissed';
+    } else if (req.action === 'escalate') status = 'escalated';
     else if (req.action === 'legal_hold') {
       legalHold = !c.legalHold;
       status = c.status;
@@ -783,7 +802,10 @@ export class SafetyAdminService {
         note: req.note,
         actor,
         caseNo: c.caseNo,
+        clearRecord: req.clearRecord,
       });
+      if (req.action === 'lift' || req.action === 'reactivate')
+        await this.closeAppeals(c.subject, actor.name);
     }
     const closing = status === 'actioned' || status === 'dismissed';
     const { settings } = await this.safety.settings();
@@ -831,8 +853,10 @@ export class SafetyAdminService {
       openCases: await this.col.cases.countDocuments({
         'subject.tenantId': a.tenantId,
         'subject.userId': a.userId,
-        status: { $in: ['open', 'in_review', 'escalated'] },
+        status: { $in: OPEN_CASE },
       }),
+      suspensions: a.suspendedAt?.length ?? 0,
+      lock: lockView(a.lock),
     };
   }
 
@@ -845,7 +869,12 @@ export class SafetyAdminService {
       f.$or = [{ name: re }, { email: re }];
     }
     let rows = await this.col.accounts.find(f).sort({ updatedAt: -1 }).limit(2000).toArray();
-    if (q.status !== 'all') rows = rows.filter((a) => statusOf(a) === q.status);
+    if (q.status === 'locked') rows = rows.filter((a) => statusOf(a) === 'suspended');
+    else if (q.status === 'due')
+      rows = rows.filter((a) => statusOf(a) === 'suspended' && lockDue(a.lock));
+    else if (q.status === 'extended')
+      rows = rows.filter((a) => statusOf(a) === 'suspended' && (a.suspendedAt?.length ?? 0) > 1);
+    else if (q.status !== 'all') rows = rows.filter((a) => statusOf(a) === q.status);
     const page = rows.slice((q.page - 1) * PAGE, q.page * PAGE);
     return {
       items: await Promise.all(page.map((a) => this.row(a))),
@@ -915,11 +944,13 @@ export class SafetyAdminService {
   ): Promise<SafetyAccountDetail> {
     await this.actor(ctx, 'safety.review');
     const req = parse(SafetyActionSchema, body);
-    if (['dismiss', 'escalate', 'legal_hold', 'remove_content'].includes(req.action))
+    if (
+      ['dismiss', 'approve_content', 'escalate', 'legal_hold', 'remove_content'].includes(
+        req.action,
+      )
+    )
       throw new AppError('VALIDATION_FAILED', 'That action is for cases');
-    const needs: PlatformPermission =
-      req.action === 'ban' || req.action === 'reactivate' ? 'safety.ban' : 'safety.review';
-    const actor = await this.actor(ctx, needs);
+    const actor = await this.actor(ctx, permissionFor(req.action));
     const user = await this.db
       .for(tenantId)
       .users.findOne({ _id: userId }, { projection: { _id: 1 } });
@@ -930,7 +961,10 @@ export class SafetyAdminService {
       hours: req.hours,
       note: req.note,
       actor,
+      clearRecord: req.clearRecord,
     });
+    if (req.action === 'lift' || req.action === 'reactivate')
+      await this.closeAppeals({ tenantId, userId }, actor.name);
     await this.platformAudit.record({
       ctx,
       action:
@@ -948,71 +982,116 @@ export class SafetyAdminService {
 
   // ─── appeals ──────────────────────────────────────────────────────────────
 
-  async appeals(ctx: TenantContext, status: string): Promise<SafetyAppealRow[]> {
-    await this.admins.assert(ctx, 'safety.review');
-    const f =
-      status === 'all'
-        ? {}
-        : { status: status === 'decided' ? { $in: ['accepted', 'rejected'] } : 'pending' };
-    const rows = await this.col.appeals
-      .find(f as never)
-      .sort({ createdAt: -1 })
-      .limit(200)
-      .toArray();
+  private async appealRows(rows: SafetyAppealDoc[]): Promise<SafetyAppealRow[]> {
+    const views = await this.safety.appealViews(rows);
     return Promise.all(
-      rows.map(async (a) => ({
-        ...toAppealView(a),
+      rows.map(async (a, i) => ({
+        ...views[i]!,
         person: await this.personRow({ tenantId: a.tenantId, userId: a.userId }),
         enforcement: a.enforcement,
+        category: a.category ?? null,
+        decidedBy: a.decidedBy,
       })),
+    );
+  }
+
+  async appeals(ctx: TenantContext, status: string): Promise<SafetyAppealRow[]> {
+    await this.admins.assert(ctx, 'safety.review');
+    const f: Filter<SafetyAppealDoc> =
+      status === 'all'
+        ? {}
+        : status === 'decided'
+          ? { status: { $nin: SAFETY_APPEAL_OPEN } }
+          : { status: { $in: SAFETY_APPEAL_OPEN } };
+    return this.appealRows(
+      await this.col.appeals.find(f).sort({ createdAt: -1 }).limit(200).toArray(),
+    );
+  }
+
+  /** The account was given back directly: its open appeal has nothing left to decide. */
+  private async closeAppeals(who: Identity, by: string) {
+    const ids = await this.safety.identities(who);
+    await this.col.appeals.updateMany(
+      {
+        status: { $in: SAFETY_APPEAL_OPEN },
+        $or: ids.map((i) => ({ tenantId: i.tenantId, userId: i.userId })),
+      },
+      {
+        $set: {
+          status: 'closed',
+          decisionNote: 'Your account was restored.',
+          decidedBy: by,
+          decidedAt: new Date(),
+          updatedAt: new Date(),
+        },
+      },
     );
   }
 
   async decideAppeal(ctx: TenantContext, id: string, body: unknown): Promise<SafetyAppealRow> {
     await this.actor(ctx, 'safety.review');
     const req = parse(SafetyAppealDecisionSchema, body);
-    const appeal = await this.col.appeals.findOne({ _id: id });
-    if (!appeal) throw notFound('Appeal');
-    if (appeal.status !== 'pending')
-      throw new AppError('CONFLICT', 'This appeal was already decided');
-    const who = { tenantId: appeal.tenantId, userId: appeal.userId };
-    const acct = await this.safety.account(who);
-    // Reversing a permanent ban is the Console's alone, and needs the ban permission.
-    const needs: PlatformPermission =
-      req.decision === 'accept' && acct.banned ? 'safety.ban' : 'safety.review';
-    const actor = await this.actor(ctx, needs);
-    if (req.decision === 'accept')
-      await this.safety.enforce(who, acct.banned ? 'reactivate' : 'lift', {
-        note: `Appeal ${appeal.appealNo} accepted: ${req.note}`,
-        actor,
-        caseNo: appeal.caseNo,
-      });
-    await this.col.appeals.updateOne(
-      { _id: id },
+    const final = req.decision !== 'review' && req.decision !== 'ask';
+    // Reviewers may read and ask. Only a Console Admin decides.
+    const actor = await this.actor(ctx, final ? 'safety.ban' : 'safety.review');
+    if (req.decision !== 'review' && req.note.length < 3)
+      throw new AppError('VALIDATION_FAILED', 'Write a few words: the person reads them');
+    const now = new Date();
+    const status = (
+      {
+        review: 'under_review',
+        ask: 'info_required',
+        accept: 'approved',
+        reject: 'rejected',
+        close: 'closed',
+      } as const
+    )[req.decision];
+    // Two people deciding at once: the first one wins.
+    const appeal = await this.col.appeals.findOneAndUpdate(
+      { _id: id, status: { $in: SAFETY_APPEAL_OPEN } },
       {
         $set: {
-          status: req.decision === 'accept' ? 'accepted' : 'rejected',
-          decisionNote: req.note,
-          decidedBy: actor.name,
-          decidedAt: new Date(),
+          status,
+          updatedAt: now,
+          ...(final ? { decisionNote: req.note, decidedBy: actor.name, decidedAt: now } : {}),
         },
+        ...(req.note
+          ? {
+              $push: {
+                thread: {
+                  at: now,
+                  from: 'console' as const,
+                  by: actor.name,
+                  text: req.note,
+                  files: [],
+                },
+              },
+            }
+          : {}),
       },
+      { returnDocument: 'after' },
     );
-    await this.col.accounts.updateMany(
-      { tenantId: appeal.tenantId, userId: appeal.userId },
-      { $set: { appealPending: false } },
-    );
-    for (const i of await this.safety.identities(who))
-      await this.col.accounts.updateOne(
-        { _id: accountId(i.tenantId, i.userId) },
-        { $set: { appealPending: false } },
-      );
+    if (!appeal) {
+      if (!(await this.col.appeals.findOne({ _id: id }))) throw notFound('Appeal');
+      throw new AppError('CONFLICT', 'This appeal was already decided');
+    }
+    const who = { tenantId: appeal.tenantId, userId: appeal.userId };
+    if (req.decision === 'accept') {
+      const acct = await this.safety.account(who);
+      await this.safety.enforce(who, acct.banned ? 'reactivate' : 'lift', {
+        note: `Appeal ${appeal.appealNo} approved: ${req.note}`,
+        actor,
+        caseNo: appeal.caseNo,
+        clearRecord: req.clearRecord,
+      });
+    } else if (final) await this.safety.setAppealPending(who, false);
     await this.safety.audit({
-      action: 'safety.appeal_decided',
+      action: final ? 'safety.appeal_decided' : 'safety.appeal_updated',
       actor,
       subject: who,
       caseNo: appeal.caseNo,
-      appealStatus: req.decision === 'accept' ? 'accepted' : 'rejected',
+      category: appeal.category ?? null,
+      appealStatus: status,
       note: req.note,
     });
     await this.platformAudit.record({
@@ -1020,14 +1099,11 @@ export class SafetyAdminService {
       action: 'platform.moderation_safety_appeal',
       metadata: { appealNo: appeal.appealNo, decision: req.decision },
     });
-    this.realtime.toUser(appeal.tenantId, appeal.userId, 'safety:changed', { kind: 'standing' });
+    const { settings } = await this.safety.settings();
+    this.notices.appeal(who, settings, { appealNo: appeal.appealNo, status, note: req.note });
+    this.realtime.toUser(who.tenantId, who.userId, 'safety:changed', { kind: 'standing' });
     this.realtime.toPlatform('platform:changed', { area: 'safety' });
-    const fresh = (await this.col.appeals.findOne({ _id: id }))!;
-    return {
-      ...toAppealView(fresh),
-      person: await this.personRow(who),
-      enforcement: fresh.enforcement,
-    };
+    return (await this.appealRows([appeal]))[0]!;
   }
 
   // ─── audit ────────────────────────────────────────────────────────────────
@@ -1086,6 +1162,7 @@ function toTerm(t: SafetyTermDoc): SafetyTerm {
     targeted: t.targeted,
     exact: t.exact,
     support: t.support,
+    ambiguous: t.ambiguous ?? false,
     variants: t.variants ?? [],
     enabled: t.enabled,
     note: t.note ?? '',
@@ -1110,6 +1187,7 @@ function toRule(r: SafetyRuleDoc): SafetyRule {
     contextSensitive: r.contextSensitive,
     targeted: r.targeted,
     support: r.support,
+    ambiguous: r.ambiguous ?? false,
     enabled: r.enabled,
     note: r.note,
     source: r.source,
@@ -1143,3 +1221,7 @@ function parseCsvLine(line: string): string[] {
 }
 
 export const SAFETY_CATEGORY_IDS = SAFETY_CATEGORIES;
+
+/** Taking access away for good, and giving it back, is for Console Admins. */
+const permissionFor = (action: string): PlatformPermission =>
+  action === 'ban' || action === 'reactivate' || action === 'lift' ? 'safety.ban' : 'safety.review';

@@ -345,9 +345,20 @@ export class SessionService {
     const { tenantId, sessionId, secret } = parseRefresh(refreshToken);
     const t = this.db.for(tenantId);
     const session = await t.devices.findOne({ _id: sessionId });
-    if (!session || session.revokedAt) throw new AppError('UNAUTHENTICATED', 'Session revoked');
     const presented = sha256(secret);
     const now = new Date();
+    // Signed out by a suspension: this device still learns why, and gets the appeal page
+    // (docs/safety.md → Suspended accounts). Only with the token it really had.
+    if (
+      session?.revokedAt &&
+      [
+        session.refreshTokenHash,
+        ...(session.graceRefreshTokens ?? []).map((g) => g.hash),
+        ...(session.previousRefreshTokenHash ? [session.previousRefreshTokenHash] : []),
+      ].some((h) => safeEqual(presented, h))
+    )
+      await this.safety.assertCanRefresh(tenantId, session.userId);
+    if (!session || session.revokedAt) throw new AppError('UNAUTHENTICATED', 'Session revoked');
     const grace = (session.graceRefreshTokens ?? []).filter((g) => g.until > now);
 
     if (!safeEqual(presented, session.refreshTokenHash)) {
@@ -359,7 +370,7 @@ export class SessionService {
         const member = await this.loadMember(tenantId, session.userId);
         if (member.status !== 'active')
           throw new AppError('UNAUTHENTICATED', 'Account deactivated');
-        await this.safety.assertActive(tenantId, session.userId);
+        await this.safety.assertCanRefresh(tenantId, session.userId);
         return {
           ...(await this.issue(tenantId, sessionId, session.userId, member.role, current)),
           userId: session.userId,
@@ -383,7 +394,7 @@ export class SessionService {
     await this.assertTenantActive(tenantId);
     const member = await this.loadMember(tenantId, session.userId);
     if (member.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Account deactivated');
-    await this.safety.assertActive(tenantId, session.userId);
+    await this.safety.assertCanRefresh(tenantId, session.userId);
 
     const nextSecret = randomBytes(32).toString('base64url');
     const until = new Date(now.getTime() + this.cfg.REFRESH_REUSE_GRACE_SECONDS * 1000);
@@ -482,7 +493,10 @@ export class SessionService {
       await this.redis.set(key, cached, 'EX', 60);
     }
     const [deviceId, ...marks] = cached && cached !== '0' ? cached.split(' ') : [];
-    if (!deviceId) throw new AppError('UNAUTHENTICATED', 'Session revoked');
+    if (!deviceId) {
+      await this.safety.assertActive(claims.tid, claims.sub);
+      throw new AppError('UNAUTHENTICATED', 'Session revoked');
+    }
     await this.assertTenantActive(claims.tid);
     const member = await this.loadMember(claims.tid, claims.sub);
     if (member.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Account deactivated');

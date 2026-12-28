@@ -31,6 +31,7 @@ import { PendingAccountOpen } from '../lib/accountSwitch';
 import { AccountSwapCover } from '../components/AccountSwapCover';
 import { AppSwitchedOff } from '../components/AppSwitchedOff';
 import { TwoStepGate } from '../components/TwoStepGate';
+import { SafetyLayer } from '../components/safety/SafetyLayer';
 import { SeasonLayer } from '../components/SeasonLayer';
 import { SeasonsSync } from '../state/seasons';
 import { WelcomeGreeting } from '../components/WelcomeGreeting';
@@ -374,6 +375,14 @@ function RootStack() {
                 options={{ title: 'Creative Studio', presentation: 'modal' }}
               />
               <Stack.Screen
+                name="creative/card"
+                options={{ title: 'Your card', presentation: 'modal' }}
+              />
+              <Stack.Screen
+                name="creative/design"
+                options={{ title: 'Create a card', presentation: 'modal' }}
+              />
+              <Stack.Screen
                 name="creative/sticker"
                 options={{ title: 'Make a sticker', presentation: 'modal' }}
               />
@@ -478,6 +487,7 @@ function RootStack() {
           </>
         ) : null}
         <AccountSwapCover />
+        <SafetyLayer />
         <BootSplash />
       </AppLockProvider>
     </PresenceReporter>

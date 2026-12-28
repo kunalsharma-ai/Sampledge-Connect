@@ -14,6 +14,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { WorkStore } from '../integrations/collections.js';
 import type { WorkActivityDoc, WorkCommentDoc } from '../integrations/docs.js';
+import { SafetyService } from '../safety/safety.service.js';
 
 export type TargetKind = 'task' | 'approval';
 
@@ -62,6 +63,7 @@ export class WorkActivityService {
     private readonly store: WorkStore,
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimePublisher,
+    private readonly safety: SafetyService,
   ) {}
 
   async log(
@@ -126,6 +128,12 @@ export class WorkActivityService {
       });
       if (!parent) throw notFound('Comment');
     }
+    await this.safety.check(ctx, {
+      surface: 'comment',
+      texts: [req.text],
+      mentions: req.mentionIds.length > 0,
+      submissionId: req.clientRequestId ?? null,
+    });
     // Mentions only notify people who can see the item, so nothing leaks.
     const mentionIds: string[] = [];
     for (const u of [...new Set(req.mentionIds)])
@@ -205,6 +213,8 @@ export class WorkActivityService {
     });
     if (!c || c.deletedAt) throw notFound('Comment');
     if (c.authorId !== ctx.userId) throw forbidden('Only the author can edit a comment');
+    if (req.text !== c.text)
+      await this.safety.check(ctx, { surface: 'comment', texts: [req.text] });
     const doc = (await w.work_comments.findOneAndUpdate(
       { _id: commentId },
       { $set: { text: req.text, editedAt: new Date() } },

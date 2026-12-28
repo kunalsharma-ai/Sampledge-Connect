@@ -35,7 +35,8 @@ import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MONGO_DB } from '../database/database.module.js';
-import { possibleCompanies } from './company-match.js';
+import { PartnerSafetyService } from './partner-safety.service.js';
+import { possibleCompanies, PUBLIC_MAIL } from './company-match.js';
 import { mergeFeatures, partnerLinks, partnerProducts } from './partner-links.js';
 import { AppLinksService } from '../conversations/app-links.service.js';
 import { WorkplaceService } from './workplace.service.js';
@@ -189,6 +190,7 @@ export class PartnerService {
     private readonly modules: ModuleSettingsService,
     private readonly sampApps: SampAppsService,
     private readonly clientApps: ClientAppsService,
+    private readonly safetyNotices: PartnerSafetyService,
   ) {}
 
   private get partners() {
@@ -226,6 +228,7 @@ export class PartnerService {
       revokedAt: iso(p.revokedAt),
       orgCount: links.length,
       peopleCount,
+      safetyNotice: await this.safetyNotices.view(p._id),
     };
   }
 
@@ -510,6 +513,19 @@ export class PartnerService {
         joined = true;
       }
     }
+    if (!link && req.owner.emailProved) {
+      // The same person, proved on both sides, already runs this company here: join it, no second organization.
+      const mine = await this.ownOrganization(p, externalOrgId, req.owner.email);
+      if (mine) {
+        await this.joinWaiting(partner, externalOrgId, mine);
+        await this.requests.updateOne(
+          { partnerId: p.partnerId, externalOrgId, status: 'waiting' },
+          { $set: { status: 'joined', updatedAt: new Date() } },
+        );
+        link = await this.orgs.findOne({ partnerId: p.partnerId, externalOrgId });
+        joined = true;
+      }
+    }
     if (!link) {
       await this.assertNotSameCompany(p, externalOrgId, req);
       const t = await this.auth.provisionTenant({
@@ -637,6 +653,48 @@ export class PartnerService {
       target: { type: 'tenant', id: tenantId },
       metadata: { by: partner.name, externalOrgId },
     });
+  }
+
+  /**
+   * The organization the partner's owner already runs here (docs/sampforce-partner.md → Same email, one account): the
+   * one open organization, without this app yet, where an account with that email is the owner (or an admin, for a
+   * company mail domain) and its address is proved here too. The partner proved it on its side. None, or more than one,
+   * and a Console Admin decides as before; so does a company a Console Admin already called a different one.
+   */
+  private async ownOrganization(
+    p: PartnerPrincipal,
+    externalOrgId: string,
+    email: string,
+  ): Promise<string | null> {
+    const known = await this.requests.findOne({ partnerId: p.partnerId, externalOrgId });
+    if (known?.status === 'separate') return null;
+    const accounts = await this.raw
+      .collection<{ _id: string; tenantId: string }>('users')
+      .find(
+        { email: email.toLowerCase(), status: 'active' },
+        { projection: { _id: 1, tenantId: 1 } },
+      )
+      .toArray();
+    const company = !PUBLIC_MAIL.test(email.toLowerCase().split('@')[1] ?? '');
+    const found = new Set<string>();
+    for (const a of accounts) {
+      const t = await this.db.tenants.findOne({
+        _id: a.tenantId,
+        archive: null,
+        termination: null,
+        mergedInto: null,
+        status: { $ne: 'suspended' },
+        kind: { $nin: ['network', 'console'] },
+      } as never);
+      if (!t) continue;
+      if ((await partnerProducts(this.raw, t._id)).includes(p.product)) continue;
+      const m = await this.db.for(t._id).memberships.findOne({ userId: a._id });
+      if (!m || !(m.role === 'owner' || (m.role === 'admin' && company))) continue;
+      const user = await this.db.for(t._id).users.findOne({ _id: a._id });
+      if (!user || !(await this.emailProved(user))) continue;
+      found.add(t._id);
+    }
+    return found.size === 1 ? [...found][0]! : null;
   }
 
   /**
@@ -962,11 +1020,14 @@ export class PartnerService {
         // organization" can hold accounts people made themselves). Link only an address proved to
         // belong to that account; otherwise the person proves it once with Forgot password (which
         // verifies the address) and the next sync links them.
-        if (!(await this.emailProved(user)) && !(await this.vouchedFor(tenantId, user._id)))
-          throw new AppError(
-            'CONFLICT',
-            'A SampConnect account with this email exists but the email is not verified yet. Ask the person to verify it in SampConnect (Forgot password), then sync again.',
-          );
+        if (!(await this.emailProved(user)) && !(await this.vouchedFor(tenantId, user._id))) {
+          if (!person.emailProved || guest)
+            throw new AppError(
+              'CONFLICT',
+              'A SampConnect account with this email exists but the email is not verified yet. Ask the person to verify it in SampConnect (Forgot password), then sync again.',
+            );
+          await this.claimForProvedOwner(tenantId, user._id);
+        }
         // SampCrew's support guest needs its own account; SampForce's Console guest who is already a member stays one.
         if (
           guest &&
@@ -1028,6 +1089,29 @@ export class PartnerService {
       { tenantId, module, externalUserId },
       { $set: { partnerRole: role, partnerStatus: active ? 'active' : 'inactive' } },
     );
+  }
+
+  /**
+   * The partner proved the address belongs to its person, and this account never proved it here. The account is that
+   * person's from now on: its address counts as verified, and a password someone may have chosen before (and every
+   * session) stops working, so only the address's owner gets in: through the app, or with Forgot password.
+   */
+  private async claimForProvedOwner(tenantId: string, userId: string) {
+    await this.db.for(tenantId).users.updateOne({ _id: userId }, {
+      $set: {
+        emailVerifiedAt: new Date(),
+        passwordUnset: true,
+        passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS),
+      },
+    } as never);
+    await this.sessions.revokeAllForUser(tenantId, userId, 'email_claimed');
+    await this.audit.record({
+      tenantId,
+      actorId: null,
+      action: 'user.email_claimed',
+      target: { type: 'user', id: userId },
+      metadata: { by: 'partner' },
+    });
   }
 
   /**

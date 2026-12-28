@@ -66,6 +66,7 @@ import {
   waTemplateStatuses,
   type FetchLike,
 } from './whatsapp.js';
+import { SafetyService } from '../../safety/safety.service.js';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const BATCH = 1000;
@@ -105,6 +106,7 @@ export class MarketingService {
     private readonly settingsStore: IntegrationSettingsService,
     private readonly bus: AutomationBus,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly safety: SafetyService,
   ) {}
 
   private t(tenantId: string) {
@@ -825,6 +827,7 @@ export class MarketingService {
 
   async createTemplate(ctx: TenantContext, body: unknown) {
     const input = parse(MarketingTemplateSchema, body);
+    await this.checkWords(ctx, input);
     const now = new Date();
     const _id = newId();
     const doc = await this.t(ctx.tenantId).marketing_templates.insertOne({
@@ -858,6 +861,7 @@ export class MarketingService {
   async updateTemplate(ctx: TenantContext, id: string, body: unknown) {
     const d = await this.templateDoc(ctx.tenantId, id);
     const input = parse(MarketingTemplateSchema, { ...d, ...(body as object), channel: d.channel });
+    await this.checkWords(ctx, input);
     // An approved WhatsApp template is Meta's copy: a change makes a new one to approve again.
     const whatsapp = d.whatsapp
       ? {
@@ -1054,6 +1058,7 @@ export class MarketingService {
 
   async createBroadcast(ctx: TenantContext, body: unknown) {
     const input = parse(BroadcastInputSchema, body);
+    await this.checkWords(ctx, input);
     const now = new Date();
     const doc = await this.t(ctx.tenantId).broadcasts.insertOne({
       ...input,
@@ -1078,6 +1083,19 @@ export class MarketingService {
     return this.broadcastView(ctx, doc);
   }
 
+  /** Platform safety: every text in it, before it can reach a customer. */
+  private async checkWords(ctx: TenantContext, input: unknown) {
+    const texts: string[] = [];
+    const walk = (v: unknown) => {
+      // Ids are not words.
+      if (typeof v === 'string') {
+        if (!/^[\w-]{16,}$/.test(v)) texts.push(v);
+      } else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+    };
+    walk(input);
+    await this.safety.check(ctx, { surface: 'broadcast', texts });
+  }
+
   private assertEditable(ctx: TenantContext, b: BroadcastDoc) {
     if (b.createdBy !== ctx.userId && !this.isManager(ctx))
       throw new AppError(
@@ -1095,6 +1113,7 @@ export class MarketingService {
         'Only drafts can be changed. Cancel it or duplicate it instead.',
       );
     const p = parse(BroadcastPatchSchema, body);
+    await this.checkWords(ctx, p);
     const set: Partial<BroadcastDoc> = { updatedAt: new Date() };
     for (const [k, v] of Object.entries(p))
       if (v !== undefined) (set as Record<string, unknown>)[k] = v;

@@ -3,6 +3,7 @@ import * as React from 'react';
 import { HeartHandshake, ShieldCheck } from 'lucide-react';
 import {
   SAFETY_ACCOUNT_STATUS_LABELS,
+  SAFETY_APPEAL_STATUS_LABELS,
   SAFETY_CATEGORY_INFO,
   SAFETY_REPORT_REASONS,
   SAFETY_REPORT_REASON_LABELS,
@@ -61,8 +62,10 @@ export function AccountStandingCard() {
           </p>
           <p className="text-meta text-text-muted">
             {good
-              ? 'Nothing against your account. SampConnect blocks abusive, sexual, hateful, violent and scam content everywhere; repeated attempts lead to limits.'
-              : `${s.points} point${s.points === 1 ? '' : 's'} from blocked content${s.nextLevelAt ? `; the next limit starts at ${s.nextLevelAt}` : ''}. Points expire over time.`}
+              ? 'Nothing against your account. SampConnect blocks abusive, sexual, hateful, violent and scam content everywhere. After one warning, the next violation suspends the account.'
+              : s.warningsLeft > 0
+                ? `Warnings left before a suspension: ${s.warningsLeft}. Older violations stop counting after a while.`
+                : 'You have used your warning. The next violation suspends your account on every device.'}
           </p>
           {s.restrictions.map((r, i) => (
             <p key={i} className="mt-1 text-meta text-warning">
@@ -82,7 +85,6 @@ export function AccountStandingCard() {
             <li key={i} className="text-meta text-text-muted">
               {when(v.at)} · {SAFETY_CATEGORY_INFO[v.category].label} ·{' '}
               {SAFETY_SURFACE_LABELS[v.surface]}
-              {v.points ? ` · ${v.points} pts` : ''}
               {v.caseNo ? ` · ${v.caseNo}` : ''}
             </li>
           ))}
@@ -92,10 +94,8 @@ export function AccountStandingCard() {
         <ul className="mt-3 grid gap-1 border-t border-border pt-3">
           {s.appeals.map((a) => (
             <li key={a.appealId} className="text-meta text-text-muted">
-              Appeal {a.appealNo} ·{' '}
-              {a.status === 'pending'
-                ? 'waiting for a reviewer'
-                : `${a.status}${a.decisionNote ? `: ${a.decisionNote}` : ''}`}
+              Appeal {a.appealNo} · {SAFETY_APPEAL_STATUS_LABELS[a.status]}
+              {a.decisionNote ? `: ${a.decisionNote}` : ''}
             </li>
           ))}
         </ul>

@@ -8,7 +8,7 @@ organization, and offline (messages wait in the queue like any other).
 | ----- | ------------------------------------------------------------------------------------- | ------- |
 | 1     | Emoji library: 2D, 3D and animated, search, skin tones, recents, favourites, own sets | Built   |
 | 2     | Animated 3D stickers, own uploads, sticker maker                                      | Built   |
-| 3     | Bigger greeting library, animated 3D cards, card creator, My templates                | Planned |
+| 3     | Bigger greeting library, animated 3D cards, card creator, My templates                | Built   |
 | 4     | HTML greeting studio                                                                  | Planned |
 | 5     | Several people, scheduling, share links, GIF/video/email, branding, Console library   | Planned |
 
@@ -39,17 +39,44 @@ organization, and offline (messages wait in the queue like any other).
 - Favourites, recents and **My stickers** (up to 200, `creative_items`, migration 163) follow you to every device.
   Your own stickers can be sent offline; making or deleting one needs a connection.
 
+## Greeting cards
+
+- 106 occasions, each in up to nine styles (luxury, minimalist, traditional Indian, corporate, modern 3D, animated
+  celebration, romantic, nature, premium typography): about 790 designs, 250 of them animated 3D cards.
+  **Greeting cards** shows them all, **3D cards** the animated ones. Filters: category, occasion, style, Coming up,
+  Favourites, and search ("rakhi luxury"). Occasions an admin hid (Administration → Greeting cards) are left out, and
+  the server refuses them.
+- **Openings**: envelope, gift box, folded card, two doors, or a 3D cake whose candles go out when tapped. The person who
+  gets the card opens it themselves, and can play it again.
+- **Writer**: To, From, headline, message (warm, formal, playful, poetic), style, opening and music, then send or save.
+  Longer words are laid out again so they never overlap.
+- **Create a card**: drag, resize and turn text (33 fonts, gold, neon and other effects), 3D and animated emoji, photos
+  and logos, decorations, frames and turning 3D objects; colours, patterns or a photo behind; entrances, movement,
+  falling petals, fireworks and more; undo and redo. On the phone: drag, pinch and turn on the card itself.
+- **My templates** (`creative_items`, kind `card`) follow you to every device: use, edit, copy, delete.
+
+### How a card is made
+
+- A card is checked data, never HTML: `CardDesign` in contracts `card.ts`, 360 × 480 units, one or two pages of
+  layers. The message carries the whole design, so it looks the same for everyone and needs no app update.
+- `card-art.ts` turns it into markup without any script: movement and 3D are CSS, opening is a checkbox and its label.
+  Web draws it in a shadow root; the phone in a web view with JavaScript off. Lists and chats show a still picture and
+  play a card only when it is on screen or tapped, so a chat full of cards stays quick.
+- The library is lines of data in `card-studio.ts` (one line of colours and art per occasion, one layout per style).
+  Condolences only get quiet designs, without music or movement.
+- "Reduce motion" on the device stops the movement. Music starts only when someone presses Music.
+
 ### Uploaded pictures
 
 PNG, JPEG, WebP and GIF only, checked by their first bytes on the server; SVG is refused. They count towards your
 storage. The picture is served at `/v1/creative/media/<signature>/<id>`: the signature is the permission, the link
 never changes, and the answer can't run as a page. A message may only point at such links, never at another
-website. Deleting a sticker frees its picture unless it was sent, so chats keep what they show.
+website. Deleting a sticker or card frees its picture unless it was sent, so chats keep what they show.
 
 ## How it works
 
 - A studio message is an ordinary message with `metadata.creative` (contracts `creative.ts`, a union by
-  `kind`; stage 1 has `emoji`). The server writes `content.text`, so search, notifications, the archive and
+  `kind`: `emoji`, `sticker`, `card`). The server writes `content.text`, so search, notifications, the archive and
   older apps always show a plain version. It is sent on its own, can't be edited, and keeps its art when
   forwarded.
 - Recents, favourites, collections and skin tone are part of the synced appearance (`appearance.creative`).
@@ -63,6 +90,7 @@ website. Deleting a sticker frees its picture unless it was sent, so chats keep 
 | What                              | Source                                                                                  | Licence |
 | --------------------------------- | --------------------------------------------------------------------------------------- | ------- |
 | Emoji list, names, keywords       | `emojibase-data`                                                                        | MIT     |
+| Card music                        | `scripts/build-card-tunes.py` computes every sound; public-domain melodies and our own  | Ours    |
 | 3D pictures and animated pictures | Microsoft Fluent Emoji, through `@lobehub/fluent-emoji-3d` and `fluent-emoji-anim-1..4` | MIT     |
 
 No artwork from WhatsApp, Telegram, Snapchat, X, Apple or Samsung is used.

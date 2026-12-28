@@ -1,27 +1,18 @@
 'use client';
 import * as React from 'react';
-import {
-  Box,
-  Clapperboard,
-  Clock,
-  Search,
-  Send,
-  Smile,
-  Star,
-  Sticker,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Clock, Search, Send, Star, Trash2, X } from 'lucide-react';
 import {
   EMOJI_EFFECTS,
   MAX_EMOJI_ART,
   MAX_MESSAGE_LENGTH,
   emojiArtText,
   stickerArtText,
+  cardText,
+  type CardDesign,
+  type CreativeStickerItem,
   emojiRef,
   type CreativeMessage,
   type EmojiArtItem,
-  type CreativeItem,
   type EmojiEffect,
   type StickerSpec,
 } from '@sampledge/contracts';
@@ -35,18 +26,24 @@ import {
   useStickerLibrary,
 } from '@/lib/creative';
 import { FeatureHelp } from '../feature-help';
+import { useGreetingPolicy } from '@/lib/greetings';
+import { CARD_TABS, CardStudio, type CardTab } from './card-gallery';
 import { EmojiArt, effectClass } from './emoji-art';
 import { EmojiGrid, emojiPicks, type EmojiPick } from './emoji-grid';
 import { NEW_STICKER, StickerMaker } from './sticker-maker';
 import { StickerGrid, StickerNav, stickerTiles, type StickerView } from './sticker-panel';
 
-export type StudioTab = 'emoji' | '3d' | 'anim' | 'stickers' | 'favourites';
-const TABS: { id: StudioTab; name: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'emoji', name: 'Emojis', icon: Smile },
-  { id: '3d', name: '3D emojis', icon: Box },
-  { id: 'anim', name: 'Animated', icon: Clapperboard },
-  { id: 'stickers', name: 'Stickers', icon: Sticker },
-  { id: 'favourites', name: 'Favourites', icon: Star },
+export type StudioTab = 'emoji' | '3d' | 'anim' | 'stickers' | CardTab | 'favourites';
+const TABS: { id: StudioTab; name: string }[] = [
+  { id: 'emoji', name: 'Emojis' },
+  { id: '3d', name: '3D emojis' },
+  { id: 'anim', name: 'Animated' },
+  { id: 'stickers', name: 'Stickers' },
+  { id: 'cards', name: 'Greeting cards' },
+  { id: 'cards3d', name: '3D cards' },
+  { id: 'mine', name: 'My templates' },
+  { id: 'create', name: 'Create a card' },
+  { id: 'favourites', name: 'Favourites' },
 ];
 const TONE_SWATCHES = ['#ffcc33', '#f7dece', '#f3d2a2', '#d5ab88', '#af7e57', '#7c533e'];
 const TONE_NAMES = ['Yellow', 'Light', 'Medium light', 'Medium', 'Medium dark', 'Dark'];
@@ -63,6 +60,8 @@ export function CreativeStudio({
   onInsert,
   onSend,
   stickers = true,
+  greetings = true,
+  names = {},
   offline,
 }: {
   open: boolean;
@@ -73,6 +72,10 @@ export function CreativeStudio({
   onSend: (text: string, creative: CreativeMessage) => Promise<void> | void;
   /** Off when the plan or the owner switched stickers off. */
   stickers?: boolean;
+  /** Off when the plan leaves greeting cards out; the owner's rules are applied on top. */
+  greetings?: boolean;
+  /** Who the card is for and from, to fill in to start with. */
+  names?: { to?: string; from?: string };
   offline: boolean;
 }) {
   const lib = useEmojiLibrary();
@@ -90,11 +93,14 @@ export function CreativeStudio({
   const [pack, setPack] = React.useState<StickerView>('funny');
   const [making, setMaking] = React.useState<{
     spec: StickerSpec;
-    mine: CreativeItem | null;
+    mine: CreativeStickerItem | null;
   } | null>(null);
   const onStickers = open && stickers && (tab === 'stickers' || tab === 'favourites');
   const stickerLib = useStickerLibrary(onStickers);
-  const own = useCreativeItems(onStickers);
+  const { policy } = useGreetingPolicy();
+  const cards = greetings && policy.enabled;
+  const onCards = CARD_TABS.includes(tab);
+  const own = useCreativeItems(onStickers || (open && cards && onCards));
   const scroller = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -177,6 +183,17 @@ export function CreativeStudio({
       toast({ title: 'Couldn’t send', description: (e as Error).message, tone: 'danger' });
     }
   };
+  const sendCard = async (card: CardDesign, ref: string | null) => {
+    try {
+      await onSend(cardText(card), { kind: 'card', card });
+      if (ref) used(ref);
+      onOpenChange(false);
+      return true;
+    } catch (e) {
+      toast({ title: 'Couldn’t send', description: (e as Error).message, tone: 'danger' });
+      return false;
+    }
+  };
   const sticking = tab === 'stickers';
   const tiles = stickerLib
     ? stickerTiles(sticking ? pack : 'favourites', typed, stickerLib, prefs, own.items).filter(
@@ -221,13 +238,15 @@ export function CreativeStudio({
         titleClassName="px-4 pt-4 sm:px-6 sm:pt-5"
         bodyClassName="mt-3 flex min-h-0 flex-1 flex-col"
       >
-        <div className="flex flex-col gap-3 border-b border-border px-4 pb-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3 border-b border-border px-4 pb-3 sm:px-6">
           <div
             role="tablist"
             aria-label="Creative Studio"
             className="scroll-fade-x flex gap-1.5 overflow-x-auto"
           >
-            {TABS.filter((t) => stickers || t.id !== 'stickers').map((t) => (
+            {TABS.filter(
+              (t) => (stickers || t.id !== 'stickers') && (cards || !CARD_TABS.includes(t.id)),
+            ).map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -246,17 +265,19 @@ export function CreativeStudio({
                     : 'bg-surface-raised text-text-muted hover:text-text',
                 )}
               >
-                <t.icon className="size-4" /> {t.name}
+                {t.name}
               </button>
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-surface-raised px-3 focus-within:border-accent lg:w-72">
+            <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-surface-raised px-3 focus-within:border-accent">
               <Search className="size-4 shrink-0 text-text-subtle" aria-hidden />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search: laughing, chai, Diwali…"
+                placeholder={
+                  onCards ? 'Search: birthday, Diwali gold…' : 'Search: laughing, chai, Diwali…'
+                }
                 aria-label="Search the studio"
                 data-testid="studio-search"
                 className="min-w-0 flex-1 bg-transparent text-label text-text outline-none placeholder:text-text-subtle"
@@ -292,7 +313,29 @@ export function CreativeStudio({
             onSend={sendSticker}
           />
         ) : null}
-        <div className={cn('flex min-h-0 flex-1 flex-col md:flex-row', making && 'hidden')}>
+        {onCards && cards ? (
+          <CardStudio
+            tab={tab as CardTab}
+            query={typed}
+            policy={policy}
+            names={names}
+            prefs={prefs}
+            update={update}
+            items={own}
+            offline={offline}
+            onTab={(t) => {
+              setQuery('');
+              setTab(t);
+            }}
+            onSend={sendCard}
+          />
+        ) : null}
+        <div
+          className={cn(
+            'flex min-h-0 flex-1 flex-col md:flex-row',
+            (making || onCards) && 'hidden',
+          )}
+        >
           <nav
             aria-label={
               tab === 'favourites' ? 'Collections' : sticking ? 'Sticker packs' : 'Categories'

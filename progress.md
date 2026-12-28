@@ -14,7 +14,9 @@ offline engine.test.ts.
 Decisions: MIT artwork only (Microsoft Fluent Emoji); every studio message is `metadata.creative` with a plain text
 version written by the server; preferences live in the synced appearance.
 Stage 2, stickers: 354 animated stickers in 20 packs, sticker maker, My stickers. Migration 163.
-Pending: stages 3 greeting library and creator, 4 HTML studio, 5 sending options and Console library.
+Stage 3, cards: 106 occasions, about 790 designs in 9 styles, 3D openings, music, writer, creator, My templates. No migration.
+Decisions: a card is checked data drawn by script-free CSS (contracts card-art.ts), the same on web and phone.
+Pending: stages 4 HTML studio, 5 sending options and Console library.
 
 # Progress: one account and "Send to" any app (branch claude/project-thread-os4e4x)
 
@@ -440,3 +442,11 @@ Done: icon registry (contracts iconverse*.ts), library + drawing styles (design-
 src/icons + migration 156, web components/iconverse, phone settings/icons + IconView + Symbols shim, docs/iconverse.md.
 Decisions: choice lives in appearance.icons (one sync); packs reach section icons only; uploads keep shapes, never the file.
 Pending: check on real devices; uploading from the phone (uploaded icons already work there).
+
+# Progress: Trust & Safety (branch claude/project-thread-m8xfzy)
+
+Done: contracts safety.ts; API src/safety (three stages, lock, appeals, notices), migration 163-trust-safety,
+partner/partner-safety.service.ts (signed notices to Samp apps), org-merge carries locks; web components/safety,
+/appeal, Console platform/safety*.tsx; phone components/safety; docs/safety.md.
+Decisions: a 48-hour suspension stays locked until a Console Admin approves (Kunal); ambiguous words are held, not punished.
+Pending: SampForce and the other apps build their receiving side; native-speaker review of the lists; real phones.

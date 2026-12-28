@@ -1,8 +1,10 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import {
   LOGIN_MESSAGES,
   safetyRestrictionMessage,
+  type SafetyCategory,
   type SafetyRestriction,
   type SafetyRestrictedDetails,
   type SafetySurface,
@@ -10,13 +12,26 @@ import {
 import { AppError } from '../common/errors.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS } from '../redis/redis.module.js';
-import { accountId, safetyCollections, type SafetyAccountDoc } from './store.js';
+import { lockActive } from './enforcement.js';
+import {
+  accountId,
+  safetyCollections,
+  type SafetyAccountDoc,
+  type SafetyLockDoc,
+} from './store.js';
 
 const TTL = 30;
-const key = (tenantId: string, userId: string) => `safety-acct:${tenantId}:${userId}`;
+const tokenHash = (t: string) => createHash('sha256').update(t).digest('hex');
+const key = (tenantId: string, userId: string) => `safety-gate:${tenantId}:${userId}`;
 
 interface Cached {
   banned: { caseNo: string | null } | null;
+  lock: {
+    until: string | null;
+    restore: SafetyLockDoc['restore'];
+    caseNo: string | null;
+    category: SafetyCategory;
+  } | null;
   suspendedUntil: string | null;
   messageUntil: string | null;
   publishUntil: string | null;
@@ -71,6 +86,18 @@ export class SafetyGate {
         restriction: { kind: 'banned', until: null },
         caseNo: c.banned.caseNo,
       };
+    const l = c.lock;
+    if (l && lockActive({ ...l, until: l.until ? new Date(l.until) : null } as SafetyLockDoc))
+      return {
+        reason: 'safety_suspended',
+        restriction: {
+          kind: 'suspended',
+          until: l.until,
+          needsApproval: l.restore === 'console' || !l.until,
+        },
+        caseNo: l.caseNo,
+        category: l.category,
+      };
     if (c.suspendedUntil && new Date(c.suspendedUntil) > new Date())
       return {
         reason: 'safety_suspended',
@@ -80,10 +107,47 @@ export class SafetyGate {
     return null;
   }
 
-  /** Sign-in: refuse a banned or suspended account with the reason the login screen shows. */
+  /**
+   * A key to the appeal page of one account and nothing else. Only given to someone who proved
+   * the account is theirs (password, refresh token, the message that locked it) or by email.
+   */
+  async mintToken(tenantId: string, userId: string, days = 7): Promise<string> {
+    const token = randomBytes(32).toString('base64url');
+    await safetyCollections(this.db).tokens.insertOne({
+      _id: tokenHash(token),
+      tenantId,
+      userId,
+      expiresAt: new Date(Date.now() + days * 86_400_000),
+    });
+    return token;
+  }
+
+  async readToken(token: string): Promise<{ tenantId: string; userId: string } | null> {
+    if (!/^[\w-]{43}$/.test(token)) return null;
+    const t = await safetyCollections(this.db).tokens.findOne({
+      _id: tokenHash(token),
+      expiresAt: { $gt: new Date() },
+    });
+    return t && { tenantId: t.tenantId, userId: t.userId };
+  }
+
+  /** Sign-in: refuse a banned or suspended account, with what the suspension screen shows. */
   async assertCanSignIn(tenantId: string, userId: string) {
+    await this.refuse(tenantId, userId, 'FORBIDDEN');
+  }
+
+  /** Refreshing a session: the same, for a device that was signed in when the account was locked. */
+  async assertCanRefresh(tenantId: string, userId: string) {
+    await this.refuse(tenantId, userId, 'UNAUTHENTICATED');
+  }
+
+  private async refuse(tenantId: string, userId: string, code: 'FORBIDDEN' | 'UNAUTHENTICATED') {
     const b = await this.signInBlock(tenantId, userId);
-    if (b) throw new AppError('FORBIDDEN', LOGIN_MESSAGES[b.reason], b);
+    if (b)
+      throw new AppError(code, LOGIN_MESSAGES[b.reason], {
+        ...b,
+        appealToken: await this.mintToken(tenantId, userId),
+      });
   }
 
   /** Every request: a banned or suspended account's tokens stop working at once. */
@@ -111,6 +175,9 @@ export class SafetyGate {
   }
 
   async assertCanPost(tenantId: string, userId: string, surface: SafetySurface) {
+    // Also for what goes out later by itself, such as scheduled messages.
+    const locked = await this.signInBlock(tenantId, userId);
+    if (locked) throw new AppError('FORBIDDEN', LOGIN_MESSAGES[locked.reason], locked);
     const r = await this.restrictionFor(tenantId, userId, surface);
     if (r) {
       const details: SafetyRestrictedDetails = {
@@ -126,6 +193,14 @@ export class SafetyGate {
 function toCached(a: SafetyAccountDoc | null): Cached {
   return {
     banned: a?.banned ? { caseNo: a.banned.caseNo } : null,
+    lock: a?.lock
+      ? {
+          until: a.lock.until?.toISOString() ?? null,
+          restore: a.lock.restore,
+          caseNo: a.lock.caseNo,
+          category: a.lock.category,
+        }
+      : null,
     suspendedUntil: a?.restrictions.suspendedUntil?.toISOString() ?? null,
     messageUntil: a?.restrictions.messageUntil?.toISOString() ?? null,
     publishUntil: a?.restrictions.publishUntil?.toISOString() ?? null,

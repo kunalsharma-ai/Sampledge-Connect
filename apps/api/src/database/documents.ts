@@ -3654,7 +3654,7 @@ export interface GifPrefsDoc extends TenantOwned {
 /** Something a person made in the Creative Studio and kept (docs/creative-studio.md). */
 export interface CreativeItemDoc extends TenantOwned {
   userId: string;
-  kind: 'sticker';
+  kind: 'sticker' | 'card';
   name: string;
   /** The recipe; checked against its schema again whenever it is read. */
   data: unknown;

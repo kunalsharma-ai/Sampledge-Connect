@@ -60,8 +60,7 @@ export const LOGIN_MESSAGES = {
     'This account isn’t active yet. Open the activation link in your invitation email, or use “Forgot password” to get a new one.',
   sso_required: 'This workspace uses single sign-on. Use the sign-on button instead.',
   choose_workspace: 'Your account is in more than one workspace. Choose where to sign in.',
-  safety_suspended:
-    'This account is temporarily suspended for breaking SampConnect’s rules. You can appeal.',
+  safety_suspended: 'This account is suspended for breaking SampConnect’s rules. You can appeal.',
   account_banned:
     'This account has been permanently banned for breaking SampConnect’s rules. You can appeal to SampConnect.',
   network: 'Unable to connect. Please check your internet connection.',

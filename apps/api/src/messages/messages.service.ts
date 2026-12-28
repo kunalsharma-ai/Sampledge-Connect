@@ -170,7 +170,7 @@ export class MessagesService {
     if (req.greeting) {
       if (req.forwardOf)
         throw new AppError('VALIDATION_FAILED', 'A greeting card can’t also be a forward');
-      await this.greetings.assertAllowed(ctx.tenantId, req.greeting);
+      await this.greetings.assertAllowed(ctx.tenantId, req.greeting.occasionId);
     }
     if (req.avatarSticker && (req.forwardOf || req.greeting))
       throw new AppError(
@@ -204,6 +204,8 @@ export class MessagesService {
           'Send this from the Creative Studio on its own, then send the rest separately.',
         );
       await this.creative.prepareSend(ctx, req.creative);
+      if (req.creative.kind === 'card')
+        await this.greetings.assertAllowed(ctx.tenantId, req.creative.card.occasion);
     }
     if (
       req.loop &&
@@ -259,6 +261,7 @@ export class MessagesService {
         texts: [
           req.content.text,
           ...(loop ? loopTexts(loop) : []),
+          req.creative && creativeText(req.creative, req.content.text),
           forward?.snapshot.text as string | undefined,
           gif?.metadata.title,
           ...ordered.map((f) => f.fileName),
@@ -266,6 +269,7 @@ export class MessagesService {
         conversationId: req.conversationId,
         mentions: (req.content.mentions ?? []).length > 0,
         files: ordered.map((f) => ({ name: f.fileName, type: f.mimeType, size: f.sizeBytes })),
+        submissionId: req.clientMessageId,
       });
 
     let doc: MessageDoc;

@@ -70,6 +70,22 @@ const marks = {
   arrow: line('M-11 0 H10 M2 -8 L10 0 L2 8', '#FFF', 6),
   star: '<path d="M0 -13 L3.8 -4.6 L13 -3.8 L6 2.3 L8.2 11.4 L0 6.6 L-8.2 11.4 L-6 2.3 L-13 -3.8 L-3.8 -4.6Z" fill="#FFF"/>',
 };
+/** The warning sign of Trust & Safety, the same as in the app. */
+const hazard = (x, y, s) =>
+  g(
+    x,
+    y,
+    s,
+    `<path ${SH} d="M0 -74 C6 -74 11 -71 14 -66 L84 54 C91 66 82 80 68 80 H-68 C-82 80 -91 66 -84 54 L-14 -66 C-11 -71 -6 -74 0 -74Z" fill="url(#red)" stroke="#FFF" stroke-width="8" stroke-linejoin="round"/>${line('M0 -26 V22', '#FFF', 15)}${dot(0, 50, 9, '#FFF')}`,
+  );
+const crest = (x, y, s, fill, body) =>
+  g(
+    x,
+    y,
+    s,
+    `<path ${SH} d="M0 -88 C26 -70 52 -62 78 -60 V-4 C78 44 46 76 0 94 C-46 76 -78 44 -78 -4 V-60 C-52 -62 -26 -70 0 -88Z" fill="url(#${fill})" stroke="#FFF" stroke-width="8" stroke-linejoin="round"/>${body}`,
+  );
+const lockMark = `${line('M-20 -8 V-24 A20 20 0 0 1 20 -24 V-8', '#FFF', 10)}${box(-34, -10, 68, 52, 12, '#FFF')}${dot(0, 12, 7, '#141F33')}${line('M0 14 V26', '#141F33', 6)}`;
 const badge = (x, y, fill, mark, s = 1) =>
   g(
     x,
@@ -293,6 +309,24 @@ const art = {
     scene(1) +
     screen(pulse('#07A06B', 'M154 158 L186 146 L214 152 L246 132 L278 138 L326 108')) +
     badge(350, 78, 'green', 'check', 1.1),
+  'safety-warning': scene() + hazard(240, 150, 1.12),
+  'safety-locked':
+    scene(1) + crest(240, 150, 1.12, 'red', lockMark) + badge(332, 214, 'navy', 'pause'),
+  'safety-banned':
+    scene() +
+    crest(240, 150, 1.12, 'navy', line('M-26 -26 L26 26 M26 -26 L-26 26', '#FF8A8F', 14)) +
+    badge(332, 214, 'red', 'bang'),
+  'safety-restored':
+    scene(1) + confetti + crest(240, 150, 1.12, 'green', line('M-30 2 L-8 24 L32 -20', '#FFF', 14)),
+  'safety-appeal':
+    scene() +
+    `<g ${SH}>${box(160, 62, 160, 184, 16)}</g>${[96, 122, 148].map((y) => line(`M186 ${y} H294`, '#C3D0DE', 9)).join('')}${line('M186 174 H246', '#C3D0DE', 9)}` +
+    crest(312, 194, 0.56, 'violet', line('M-30 2 L-8 24 L32 -20', '#FFF', 16)),
+  'safety-alert':
+    scene(1) +
+    crest(222, 152, 1.08, 'navy', '') +
+    hazard(222, 146, 0.52) +
+    badge(322, 84, 'red', 'bang', 1.15),
   sent:
     scene() +
     `${line('M96 236 C140 262 176 226 204 196', '#FFFFFF', 5, 'stroke-dasharray="1 13"')}${plane(256, 138, 1.12)}`,

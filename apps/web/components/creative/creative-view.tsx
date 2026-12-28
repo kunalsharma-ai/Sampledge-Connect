@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import type { CreativeMessage } from '@sampledge/contracts';
+import { CardMessage } from './card';
 import { EmojiArtView } from './emoji-art';
 import { StickerArtView } from './sticker';
 
@@ -18,6 +19,8 @@ export function CreativeView({
   pending?: boolean;
   className?: string;
 }) {
+  if (creative.kind === 'card')
+    return <CardMessage card={creative.card} pending={pending} className={className} />;
   return creative.kind === 'sticker' ? (
     <StickerArtView spec={creative.spec} pending={pending} className={className} />
   ) : (

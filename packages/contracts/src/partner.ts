@@ -63,6 +63,63 @@ export const UpdatePartnerSchema = z.object({
   origins: z.array(Origin).max(10).optional(),
 });
 
+/** Plain http only inside your own network: the notice says that someone is suspended. */
+const privateHost = (h: string) =>
+  !h.includes('.') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+
+/**
+ * Where a Samp app hears that a person was suspended, banned or let back in
+ * (docs/safety.md → Connected apps). `null` turns it off.
+ */
+export const PartnerSafetyNoticeSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine((u) => {
+      try {
+        const x = new URL(u);
+        if (x.username || x.password) return false;
+        return x.protocol === 'https:' || (x.protocol === 'http:' && privateHost(x.hostname));
+      } catch {
+        return false;
+      }
+    }, 'must be an https address')
+    .nullable(),
+});
+
+/** What a Samp app is told. Never the message, the reason or who reported it. */
+export interface PartnerSafetyStatus {
+  externalUserId: string;
+  access: 'active' | 'suspended' | 'banned';
+  /** When a suspension's time is over. The account can stay locked after it, until `access` is active. */
+  until: string | null;
+  caseNo: string | null;
+}
+export interface PartnerSafetyNotice {
+  event: 'account.access_changed' | 'test';
+  /** When it changed. */
+  at: string;
+  externalOrgId: string | null;
+  person: PartnerSafetyStatus | null;
+}
+
+export interface PartnerSafetyNoticeView {
+  url: string | null;
+  lastAt: string | null;
+  lastOk: boolean | null;
+  lastError: string | null;
+  /** Changes the app has not confirmed yet. */
+  waiting: number;
+  /** Changes it never confirmed, after every try. */
+  failed: number;
+}
+/** The signing secret is shown once, when the address is saved for the first time or renewed. */
+export interface PartnerSafetyNoticeSaved {
+  notice: PartnerSafetyNoticeView;
+  secret: string | null;
+}
+
 export interface PartnerView {
   partnerId: string;
   product: PartnerProduct;
@@ -74,6 +131,7 @@ export interface PartnerView {
   revokedAt: string | null;
   orgCount: number;
   peopleCount: number;
+  safetyNotice: PartnerSafetyNoticeView;
 }
 
 /** Returned once, when a key is made or renewed. */
@@ -275,6 +333,12 @@ export const PartnerOrgUpsertSchema = z.object({
     externalUserId: ExternalId,
     email: Email,
     name: z.string().trim().min(1).max(120),
+    /**
+     * The partner has proved this address belongs to the person (they opened a link or code it emailed, or signed in
+     * with a provider that vouched for it). Lets SampConnect join the company's existing organization by itself when
+     * this person already owns it here (docs/sampforce-partner.md → Same email, one account).
+     */
+    emailProved: z.boolean().optional(),
   }),
   /**
    * The partner's own server, if SampConnect should call it back (module actions, health). Saved
@@ -373,6 +437,12 @@ export const PartnerPersonSchema = z.object({
    * Made once; a chat that exists is kept.
    */
   dmWith: z.array(ExternalId).max(50).optional(),
+  /**
+   * The partner has proved this address belongs to the person (emailed link or code, or a provider that vouched for
+   * it). An existing account here with the same email is then linked even when its address was never verified here
+   * (docs/sampforce-partner.md → Same email, one account).
+   */
+  emailProved: z.boolean().optional(),
 });
 export type PartnerPerson = z.input<typeof PartnerPersonSchema>;
 

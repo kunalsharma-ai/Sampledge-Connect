@@ -409,6 +409,25 @@ describe('the move itself', () => {
       { _id: 'a2', tenantId: into, identifier: 'sampforce', oidc: null, categoryId: 'cat' },
     ]);
     const plan = { from: { id: from, name: 'Old' }, into: { id: into }, app: 'sampforce' };
+    // Suspended in the old organization: joining the two must not let them back in.
+    const lock = { until: null, restore: 'console', owner: `${from}:${k1}`, caseNo: 'SC-1' };
+    const standing = (tenantId: string, userId: string, more: object) => ({
+      _id: `${tenantId}:${userId}`,
+      tenantId,
+      userId,
+      points: 0,
+      violations: 0,
+      restrictions: { publishUntil: null, messageUntil: null, suspendedUntil: null },
+      banned: null,
+      lock: null,
+      ...more,
+    });
+    await put('safety_accounts', [
+      standing(from, k1, { lock, points: 2 }),
+      standing(into, k2, { points: 1 }),
+      standing(from, solo, { banned: { caseNo: 'SC-2' } }),
+    ]);
+    await put('safety_cases', [{ _id: 'sc1', subject: { tenantId: from, userId: k1 } }]);
     const twins = await twinAccounts(raw, from, into);
     expect(twins).toEqual(
       new Map([
@@ -437,6 +456,19 @@ describe('the move itself', () => {
     await expect(moveOrganization(flaky, plan, twins)).rejects.toThrow('the server stopped');
     expect(await raw.collection('messages').countDocuments({ tenantId: from })).toBe(700);
     await moveOrganization(raw, plan, twins);
+    const safety = raw.collection<{ _id: string }>('safety_accounts');
+    expect(await safety.countDocuments()).toBe(2);
+    expect(await safety.findOne({ _id: `${into}:${k2}` })).toMatchObject({
+      points: 2,
+      lock: { caseNo: 'SC-1', owner: `${into}:${k2}` },
+    });
+    expect(await safety.findOne({ _id: `${into}:${solo}` })).toMatchObject({
+      userId: solo,
+      banned: { caseNo: 'SC-2' },
+    });
+    expect(await raw.collection('safety_cases').findOne()).toMatchObject({
+      subject: { tenantId: into, userId: k2 },
+    });
 
     expect(await raw.collection('messages').countDocuments({ tenantId: from })).toBe(0);
     expect(await raw.collection('messages').countDocuments({ senderId: k2 })).toBe(600);

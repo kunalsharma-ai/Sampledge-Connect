@@ -216,11 +216,11 @@ export function useCreativeItems(on: boolean) {
 
 const SIDE = 512;
 /**
- * Gets a photo ready for a sticker, on this device: at most 512 pixels, no location or camera
+ * Gets a photo ready for a sticker, on this device: at most `side` pixels, no location or camera
  * details, and (if asked) a plain background made see-through from the edges inwards. GIFs
  * pass through untouched so they keep moving.
  */
-export async function prepareStickerImage(file: File, cutOut: boolean): Promise<Blob> {
+export async function prepareStickerImage(file: File, cutOut: boolean, side = SIDE): Promise<Blob> {
   if (!(CREATIVE_IMAGE_TYPES as readonly string[]).includes(file.type))
     throw new Error('Choose a PNG, JPG, WebP or GIF picture.');
   if (file.type === 'image/gif') {
@@ -229,7 +229,7 @@ export async function prepareStickerImage(file: File, cutOut: boolean): Promise<
   }
   const img = await createImageBitmap(file).catch(() => null);
   if (!img) throw new Error('That picture can’t be opened.');
-  const k = Math.min(1, SIDE / Math.max(img.width, img.height));
+  const k = Math.min(1, side / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(img.width * k));
   c.height = Math.max(1, Math.round(img.height * k));
