@@ -61,7 +61,7 @@ describe('partner keys (SampConnect Console)', () => {
   it('makes a partner key, shown once, with the addresses allowed to show SampConnect', async () => {
     const r = await api<PartnerCredentials>(h, 'POST', '/v1/platform/partners', {
       token: consoleAdmin.accessToken,
-      body: { name: 'SampForce', origins: [`${ORIGIN}/`] },
+      body: { name: 'SampForce', origins: [`${ORIGIN.toUpperCase()}:443/app/login?next=1`] },
     });
     expect(r.status).toBe(201);
     expect(r.body.partnerKey).toMatch(/^pk_sampforce_/);
