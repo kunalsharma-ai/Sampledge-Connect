@@ -35,6 +35,7 @@ import { MenuItem, PopMenu } from '../posts/bits';
 import { PeoplePicker, selectClass } from '../workspace/work-ui';
 import { ChannelSettings } from './hub-channel-form';
 import { HubFeed, StartPost, type HubFrame } from './hub-feed';
+import { LimitNotice } from './hub-moderate';
 import {
   CARD,
   ChannelIcon,
@@ -385,6 +386,7 @@ export function ChannelPage({ id, frame }: { id: string; frame: HubFrame }) {
 
       {tab === 'posts' ? (
         <>
+          {c.me.limited ? <LimitNotice limited={c.me.limited} where="in this channel" /> : null}
           {c.can.post ? <StartPost frame={frame} channelId={id} /> : null}
           <HubFeed
             frame={frame}

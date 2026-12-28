@@ -299,9 +299,31 @@ export function PostEvent({ event: known }: { event: WorldEvent }) {
   );
 }
 
+/** One event in a short list. */
+export function EventLine({ event: e }: { event: WorldEvent }) {
+  const events = useHubEvents();
+  return (
+    <button
+      type="button"
+      onClick={() => events?.open(e)}
+      className="flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left hover:bg-surface-raised"
+    >
+      <span
+        aria-hidden
+        className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-lg"
+      >
+        {WORLD_CATEGORIES.find((c) => c.id === e.category)?.emoji ?? '📌'}
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate text-label text-text">{e.title}</span>
+        <span className="block truncate text-meta text-text-subtle">{whenText(e)}</span>
+      </span>
+    </button>
+  );
+}
+
 /** The next events, for the side panel. */
 export function NextEvents({ items, onAll }: { items: WorldEvent[]; onAll: () => void }) {
-  const events = useHubEvents();
   if (!items.length) return null;
   return (
     <section className={cn(CARD, 'p-3')}>
@@ -316,22 +338,7 @@ export function NextEvents({ items, onAll }: { items: WorldEvent[]; onAll: () =>
       <ul>
         {items.map((e) => (
           <li key={e.eventId}>
-            <button
-              type="button"
-              onClick={() => events?.open(e)}
-              className="flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left hover:bg-surface-raised"
-            >
-              <span
-                aria-hidden
-                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-lg"
-              >
-                {WORLD_CATEGORIES.find((c) => c.id === e.category)?.emoji ?? '📌'}
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-label text-text">{e.title}</span>
-                <span className="block truncate text-meta text-text-subtle">{whenText(e)}</span>
-              </span>
-            </button>
+            <EventLine event={e} />
           </li>
         ))}
       </ul>

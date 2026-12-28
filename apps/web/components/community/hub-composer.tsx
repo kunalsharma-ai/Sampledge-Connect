@@ -31,7 +31,7 @@ import { useWorldList } from '@/lib/world';
 import { EventCard, whenText } from '../calendy/world-card';
 import { useHubEvents } from './hub-events';
 import { KIND_ICON, QuotedPost } from './hub-post-card';
-import { ChannelIcon, MentionBox, namedIn, useNameable } from './hub-ui';
+import { ChannelIcon, MentionBox, channelsIn, namedIn, useNameable } from './hub-ui';
 
 /** How the composer opens. */
 export interface Compose {
@@ -197,11 +197,13 @@ export function HubComposer({
     }
     const publishAt = how === 'post' && later && !live ? isoOf(when) : null;
     const mentionIds = namedIn(words.text, people);
+    const channelIds = channelsIn(words.text, channels);
     const body = {
       channelId,
       kind,
       ...words,
       mentionIds,
+      channelIds,
       comments,
       peopleIds: kind === 'appreciation' ? peopleIds : [],
       media: files.items.map((f) => ({ attachmentId: f.attachmentId!, alt: f.alt })),
@@ -226,6 +228,7 @@ export function HubComposer({
         ? await act.updatePost(old!.postId, {
             ...words,
             mentionIds,
+            channelIds,
             comments,
             ...(kind === 'notice' ? { expiresAt: isoOf(notice.until) } : {}),
           })
@@ -351,12 +354,13 @@ export function HubComposer({
             value={text}
             onChange={setText}
             people={people}
+            channels={channels}
             maxLength={HUB_TEXT_MAX}
             aria-label="Your post"
             placeholder={
               start.repost
                 ? 'Add your own words (optional)'
-                : `${HUB_POST_KIND_INFO[kind].placeholder.replace(/(\w)$/, '$1.')} Use @ for people and # for topics.`
+                : `${HUB_POST_KIND_INFO[kind].placeholder.replace(/(\w)$/, '$1.')} Use @ for people and channels, # for topics.`
             }
             className="min-h-28"
             autoFocus
