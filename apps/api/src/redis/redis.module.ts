@@ -127,6 +127,11 @@ const POLICIES = {
   /** Your Voice: submissions and replies, and votes, comments and reports, per person. */
   voice_submit: { points: 30, duration: 3600 },
   voice_engage: { points: 120, duration: 600 },
+  /** Teams & Channels: posts, comments, everything else, and suggesting channels, per person. */
+  hub_post: { points: 60, duration: 3600 },
+  hub_comment: { points: 60, duration: 600 },
+  hub_engage: { points: 300, duration: 600 },
+  hub_recommend: { points: 20, duration: 3600 },
   /** VibeLive: new broadcasts, opening one, and comments, per person. */
   live_start: { points: 20, duration: 3600 },
   live_join: { points: 60, duration: 60 },

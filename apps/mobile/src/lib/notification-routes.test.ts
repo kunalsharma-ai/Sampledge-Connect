@@ -22,6 +22,22 @@ describe('where a notification opens on the phone', () => {
       );
   });
 
+  it('opens Teams & Channels on the post, the channel or the reported posts', () => {
+    const open = (kind: 'hub_comment' | 'hub_invite' | 'hub_report', more: object) =>
+      pushHref({ type: 'work', kind, ...more }, 'me');
+    expect(
+      open('hub_comment', { hubPostId: 'p1', hubCommentId: 'k1', hubChannelId: 'c1' }),
+    ).toEqual({ pathname: '/channels/post/[id]', params: { id: 'p1', comment: 'k1' } });
+    expect(open('hub_invite', { hubChannelId: 'c1' })).toEqual({
+      pathname: '/channels/[id]',
+      params: { id: 'c1' },
+    });
+    expect(open('hub_report', { hubPostId: 'p1', hubChannelId: 'c1' })).toEqual({
+      pathname: '/channels',
+      params: { view: 'moderation' },
+    });
+  });
+
   it('opens Your Voice on your submission, the desk or the idea', () => {
     const open = (kind: 'voice_reply' | 'voice_new' | 'voice_idea') =>
       pushHref({ type: 'work', kind, voiceId: 'v1' }, 'me');

@@ -8,7 +8,16 @@ import {
 } from '@sampledge/contracts';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LocalMessage } from '../db/store';
@@ -98,8 +107,11 @@ function OptionList<K extends string>({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  const { height } = useWindowDimensions();
   return (
-    <View style={[styles.list, { borderColor: c.border }]}>
+    <ScrollView
+      style={[styles.list, { flexGrow: 0, maxHeight: height * 0.6, borderColor: c.border }]}
+    >
       {options.map((o, i) => (
         <Pressable
           key={o.key}
@@ -118,7 +130,7 @@ function OptionList<K extends string>({
           </Text>
         </Pressable>
       ))}
-    </View>
+    </ScrollView>
   );
 }
 

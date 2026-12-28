@@ -1,0 +1,86 @@
+# Teams & Channels: the community hub
+
+Channels with a page, a company feed and a chat, for people who work together. Web, desktop and
+phone, light and dark. Work accounts only: personal accounts keep the Feed and Communities.
+
+Built in five stages. This page describes what works today (stage 1).
+
+| Stage | What                                                                                 | State |
+| ----- | ------------------------------------------------------------------------------------ | ----- |
+| 1     | Channel pages, create, Discover, follow, company feed, reported posts, menu settings | Done  |
+| 2     | Announcement centre, scheduled posts, events with replies                            | Next  |
+| 3     | Company social accounts, publishing with approval, one social calendar, brand hub    | Open  |
+| 4     | Channel analytics with export, moderation queue, search, naming channels in posts    | Open  |
+| 5     | Leaderboard, campaigns, channel library, the check of every role                     | Open  |
+
+## Three parts, one screen
+
+Kunal's rule: these stay separate inside, whatever the screen shows.
+
+- **Internal channels**: a channel is the chat that was always there (`conversations`) plus its page
+  (`hub_channels`, same id). Name, icon, members and roles belong to the chat, so nothing is kept twice.
+- **Community feed**: posts of one company (`hub_posts`, `hub_comments` and what each person did).
+  They never mix with the Connect feed (`posts`).
+- **Social media accounts**: the company's own accounts elsewhere. Stage 3, on top of
+  [Social publishing](social-publishing.md).
+
+## Channels
+
+| Kind         | Who sees it           | From the start                                    |
+| ------------ | --------------------- | ------------------------------------------------- |
+| Company-wide | Everyone              | Everyone follows it; only its admins post         |
+| Department   | Everyone or by invite | Can add everyone in the department                |
+| Project      | Everyone or by invite | Members post                                      |
+| Community    | Everyone              | Found in Discover                                 |
+| Private      | By invite             | Its name shows nowhere to people who aren't in it |
+
+- **Following** gives you its posts; **being a member** gives you the chat too. Following has four
+  levels: all posts, important only, mentions only, muted.
+- Who can post and who can comment is set per channel.
+- A new channel is made in five steps: kind, details, look, rules, people. Channels that existed
+  before have a page right away, with the usual settings of their kind. Migration `164-community-hub` adds the indexes.
+- Chat settings (name, icon, people, archive) stay in the chat's own details, reached from the page.
+
+## Feed and posts
+
+- Kinds: update, question, poll, project update, achievement, appreciation, important notice
+  (channel admins). Up to 10 photos, videos or files.
+- Six reactions, comments with replies, share into another channel, save, copy link, edit, delete,
+  pin, drafts, `@people` and `#topics`. A shared post is shown only to people who can see the original.
+- Views: For you, Following, Latest, Popular, Most discussed, Important; also Saved, My posts, Drafts.
+  15 posts at a time, more while you scroll.
+- Counts are real: a view is one person once, and a poll shows numbers after you vote or when it ends.
+- What you write goes through [content safety](safety.md) first.
+
+## Reported posts
+
+Anyone can report a post or comment they can see. It goes to the people who run that channel, who keep
+or remove it. The author hears about a removal with the reason, and never who reported it.
+
+## Who may do what
+
+Checked by the server on every request (`apps/api/src/community-hub`), never only hidden on screen.
+A channel you can't see answers "not found", also by its address.
+
+| Who                                              | Can                                                                        |
+| ------------------------------------------------ | -------------------------------------------------------------------------- |
+| Everyone at work                                 | See, follow and join open channels; post where the rules allow             |
+| Channel owner and admins                         | Change the page and rules, pin, remove, decide on reports                  |
+| `community.manage` (Super Admin; Admins with it) | The same in every open channel, the hub's menu, guidelines, Discover picks |
+
+The menu is a setting: entries can be renamed, ordered, hidden or kept for admins, and it decides who can start
+channels. Plan switches: features `community.*` ([entitlements](entitlements.md)).
+
+## Live and offline
+
+Every change sends `hub:changed` and open screens read that part again. The phone keeps the last pages
+to read offline; posts, comments, reactions, votes, saves and follows wait in its outbox. Adding files,
+editing, deleting and channel settings need a connection.
+
+## Code
+
+- Contracts `community-hub.ts` (rules, schemas, texts), used by all three apps.
+- Server `apps/api/src/community-hub`, routes `/v1/hub/*`.
+- Web `components/community`, data in `lib/community-hub.ts`.
+- Phone `app/channels`, `components/community`, data in `state/useCommunityHub.ts`.
+- Tests: `packages/contracts/src/community-hub.test.ts`, `apps/api/test/community-hub.test.ts`.

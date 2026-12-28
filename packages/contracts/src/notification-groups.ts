@@ -76,7 +76,7 @@ export const isNotificationTopic = (v: unknown): v is NotificationTopic =>
   (NOTIFICATION_TOPIC_IDS as readonly unknown[]).includes(v);
 
 /** Kinds that keep one notification per call, meeting, group or game room, replaced as it moves on. */
-const REPLACED = /^(game_|meeting_|call_missed$|group_added$|voice_)/;
+const REPLACED = /^(game_|meeting_|call_missed$|group_added$|hub_|voice_)/;
 
 /** True when `newer` takes the place of `older` in the list. */
 export function replacesNotification(
@@ -115,7 +115,7 @@ export function groupNotifications<T>(
     const about =
       n.kind === 'work_update'
         ? n.taskId || n.approvalId || n.projectId || n.boardId
-        : n.postId || n.statusId || n.conversationId;
+        : n.postId || n.hubPostId || n.statusId || n.conversationId;
     const fold =
       about &&
       n.kind !== 'group_added' &&

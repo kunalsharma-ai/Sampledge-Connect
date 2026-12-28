@@ -1,0 +1,181 @@
+import { Ionicons } from '@expo/vector-icons';
+import type { HubComment, HubPost } from '@sampledge/contracts';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { confirmThen } from '../../lib/confirm';
+import { shortAgo } from '../../lib/posts';
+import { useHubActions, useHubComments } from '../../state/useCommunityHub';
+import { fonts, radius, space } from '../../theme/themes';
+import { useTheme } from '../../theme/ThemeProvider';
+import { PersonLink } from '../PersonLink';
+import { Text } from '../Text';
+import { HubText, PersonFace, count, tryTo, useSheet } from './HubBits';
+import { useReport } from './HubPostCard';
+
+/** One comment with its replies under it. */
+export function HubCommentRow({
+  c,
+  post,
+  focusId,
+  onReply,
+  onEdit,
+  inner,
+}: {
+  c: HubComment;
+  post: HubPost;
+  focusId?: string;
+  onReply: (c: HubComment) => void;
+  onEdit: (c: HubComment) => void;
+  inner?: boolean;
+}) {
+  const col = useTheme().theme.colors;
+  const act = useHubActions();
+  const { show, sheet } = useSheet();
+  const { report, sheet: reasons } = useReport();
+  const [open, setOpen] = useState(!!focusId && c.replies > 0);
+  const [draft, setDraft] = useState<boolean | null>(null);
+  useEffect(() => setDraft(null), [c]);
+  const liked = draft ?? c.me.liked;
+  const likes = c.likes + Number(liked) - Number(c.me.liked);
+  const replies = useHubComments(post.postId, c.commentId, open && !inner);
+  const more = () =>
+    show(c.author.name, [
+      c.can.edit && { label: 'Edit', icon: 'create-outline', run: () => onEdit(c) },
+      !c.me.mine && {
+        label: 'Report',
+        icon: 'flag-outline',
+        run: () => setTimeout(() => report(post.postId, c.commentId), 350),
+      },
+      c.can.delete && {
+        label: c.me.mine ? 'Delete' : 'Remove',
+        icon: 'trash-outline',
+        run: () =>
+          confirmThen(
+            'Delete this comment?',
+            'This can’t be undone.',
+            'Delete',
+            () => void tryTo(act.deleteComment(c.commentId), 'Couldn’t delete it'),
+          ),
+      },
+    ]);
+  return (
+    <View style={{ flexDirection: 'row', gap: space.sm }} testID="hub-comment">
+      <PersonFace person={c.author} size={inner ? 26 : 34} />
+      <View style={{ flex: 1, gap: 4 }}>
+        <View
+          style={[
+            styles.bubble,
+            { backgroundColor: col.surfaceRaised },
+            focusId === c.commentId && { borderWidth: 1.5, borderColor: col.accent },
+          ]}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <PersonLink
+              userId={c.author.userId || null}
+              name={c.author.name}
+              variant="label"
+              numberOfLines={1}
+              style={{ fontFamily: fonts.semibold, flexShrink: 1 }}
+            />
+            <Text variant="meta" tone="subtle" style={{ flex: 1 }}>
+              {shortAgo(c.createdAt)}
+              {c.editedAt ? ' · edited' : ''}
+            </Text>
+            {c.gone ? null : (
+              <Pressable
+                onPress={more}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="More about this comment"
+              >
+                <Ionicons name="ellipsis-horizontal" size={16} color={col.textMuted} />
+              </Pressable>
+            )}
+          </View>
+          {c.gone ? (
+            <Text tone="subtle" style={{ fontStyle: 'italic' }}>
+              This comment was deleted.
+            </Text>
+          ) : (
+            <HubText text={c.text} mentions={c.mentions} />
+          )}
+        </View>
+        <View style={styles.under}>
+          {c.gone || !post.can.react ? null : (
+            <Pressable
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={liked ? 'Unlike' : 'Like'}
+              accessibilityState={{ selected: liked }}
+              onPress={async () => {
+                setDraft(!liked);
+                if (!(await tryTo(act.likeComment(c.commentId, !liked), 'Couldn’t like it')))
+                  setDraft(null);
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+            >
+              <Ionicons
+                name={liked ? 'heart' : 'heart-outline'}
+                size={15}
+                color={liked ? col.danger : col.textMuted}
+              />
+              <Text variant="label" tone={liked ? 'danger' : 'muted'}>
+                {likes || 'Like'}
+              </Text>
+            </Pressable>
+          )}
+          {c.gone || !post.can.comment ? null : (
+            <Text
+              variant="label"
+              tone="muted"
+              accessibilityRole="button"
+              onPress={() => onReply(c)}
+            >
+              Reply
+            </Text>
+          )}
+          {!inner && c.replies ? (
+            <Text
+              variant="label"
+              tone="accent"
+              accessibilityRole="button"
+              onPress={() => setOpen(!open)}
+            >
+              {open ? 'Hide replies' : count(c.replies, 'reply', 'replies')}
+            </Text>
+          ) : null}
+        </View>
+        {open && !inner
+          ? replies.items?.map((r) => (
+              <HubCommentRow
+                key={r.commentId}
+                c={r}
+                post={post}
+                focusId={focusId}
+                onReply={onReply}
+                onEdit={onEdit}
+                inner
+              />
+            ))
+          : null}
+        {open && replies.next ? (
+          <Text
+            variant="label"
+            tone="accent"
+            accessibilityRole="button"
+            onPress={() => void replies.loadMore()}
+          >
+            Show more replies
+          </Text>
+        ) : null}
+      </View>
+      {sheet}
+      {reasons}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bubble: { borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm },
+  under: { flexDirection: 'row', gap: space.lg, paddingLeft: space.md },
+});

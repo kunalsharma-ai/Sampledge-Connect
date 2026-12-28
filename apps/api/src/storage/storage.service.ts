@@ -71,19 +71,19 @@ function chargedTo(userId: string): Filter<AttachmentDoc> {
 /** A Mongo condition matching one Manage storage group (same rules as storageKindOf). */
 function kindMatch(kind: StorageKind): Filter<AttachmentDoc> {
   const plain = {
-    conversationId: { $not: /^(status|post):/ },
+    conversationId: { $not: /^(status|post|hub):/ },
     $or: [{ recording: null }, { recording: { $exists: false } }],
   };
   switch (kind) {
     case 'status':
       return { conversationId: /^status:/ } as Filter<AttachmentDoc>;
     case 'posts':
-      return { conversationId: /^post:/ } as Filter<AttachmentDoc>;
+      return { conversationId: /^(post|hub):/ } as Filter<AttachmentDoc>;
     case 'voice':
-      return { conversationId: { $not: /^(status|post):/ }, recording: 'voice' } as never;
+      return { conversationId: { $not: /^(status|post|hub):/ }, recording: 'voice' } as never;
     case 'recordings':
       return {
-        conversationId: { $not: /^(status|post):/ },
+        conversationId: { $not: /^(status|post|hub):/ },
         recording: { $in: ['video', 'screen', 'call'] },
       } as never;
     case 'photos':
@@ -112,6 +112,9 @@ interface ExportJob {
   /** Vault backups: one ZIP of a set. The backup counts once every ZIP has been sent in full. */
   backup?: { id: string; part: number; parts: number };
 }
+
+/** Files outside chats, listed per kind: every status, post or channel post together. */
+const scopeGroup = (id: string) => /^(status|post|hub):/.exec(id)?.[0] ?? id;
 
 /**
  * Manage storage (docs/storage-quotas.md): what uses a person's space, their biggest files,
@@ -173,11 +176,7 @@ export class StorageService {
       k.bytes += g.bytes;
       k.files += g.files;
       kinds.set(kind, k);
-      const chatId = g._id.c.startsWith('status:')
-        ? 'status:'
-        : g._id.c.startsWith('post:')
-          ? 'post:'
-          : g._id.c;
+      const chatId = scopeGroup(g._id.c);
       const c = chats.get(chatId) ?? { bytes: 0, files: 0 };
       c.bytes += g.bytes;
       c.files += g.files;
@@ -229,6 +228,7 @@ export class StorageService {
     return (id: string): Pick<ChatUsage, 'title' | 'kind'> => {
       if (id.startsWith('status:')) return { title: 'Status updates', kind: 'status' };
       if (id.startsWith('post:')) return { title: 'Posts', kind: 'posts' };
+      if (id.startsWith('hub:')) return { title: 'Teams & Channels', kind: 'posts' };
       if (isVaultScope(id)) return { title: 'Vault', kind: 'other' };
       if (id.startsWith('kh:')) return { title: 'Knowledge Hub', kind: 'other' };
       const c = byId.get(id);
@@ -254,6 +254,7 @@ export class StorageService {
     if (sel.conversationId) {
       if (sel.conversationId === 'status:') and.push({ conversationId: /^status:/ } as never);
       else if (sel.conversationId === 'post:') and.push({ conversationId: /^post:/ } as never);
+      else if (sel.conversationId === 'hub:') and.push({ conversationId: /^hub:/ } as never);
       else and.push({ conversationId: sel.conversationId });
     }
     if (sel.kinds?.length) and.push({ $or: sel.kinds.map(kindMatch) } as never);
@@ -320,15 +321,7 @@ export class StorageService {
     const more = page.length > limit;
     const items = page.slice(0, limit);
     const titles = await this.chatTitles(ctx, [
-      ...new Set(
-        items.map((i) =>
-          i.conversationId.startsWith('status:')
-            ? 'status:'
-            : i.conversationId.startsWith('post:')
-              ? 'post:'
-              : i.conversationId,
-        ),
-      ),
+      ...new Set(items.map((i) => scopeGroup(i.conversationId))),
     ]);
     const scopes = await this.holds.activeScopes(ctx.tenantId).catch(() => []);
     const thumbs = await this.attachments.stableSignedUrls(
@@ -344,13 +337,7 @@ export class StorageService {
         sizeBytes: a.sizeBytes,
         createdAt: a.createdAt.toISOString(),
         conversationId: a.conversationId,
-        chatTitle: titles(
-          a.conversationId.startsWith('status:')
-            ? 'status:'
-            : a.conversationId.startsWith('post:')
-              ? 'post:'
-              : a.conversationId,
-        ).title,
+        chatTitle: titles(scopeGroup(a.conversationId)).title,
         held: LegalHoldsService.covers(scopes, {
           conversationId: a.conversationId,
           occurredAt: a.createdAt,

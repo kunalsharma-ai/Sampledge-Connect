@@ -3,7 +3,7 @@ import type { FeatureHelpId } from '@sampledge/contracts';
 /** Stack screens whose header title gets the feature help mark, by route name. */
 export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   search: 'search',
-  channels: 'channels',
+  'channels/index': 'channels',
   'meetings/index': 'meetings',
   'booking-pages/index': 'booking-pages',
   'minutes/index': 'minutes',
