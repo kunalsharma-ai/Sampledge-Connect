@@ -63,6 +63,56 @@ export const UpdatePartnerSchema = z.object({
   origins: z.array(Origin).max(10).optional(),
 });
 
+/* ---------- One connection code for every app (docs/connecting-apps.md) ---------- */
+
+/**
+ * Kunal, 2026-12-28: every Samp app connects to SampConnect the same way, with one thing to paste. The connection code
+ * carries SampConnect's API address and the app's key together, so nobody types an address or a key by hand. It is
+ * as secret as the key inside it. Apps may also send the code itself as their Bearer key.
+ */
+export const CONNECTION_CODE_PREFIX = 'scc1_';
+
+const toB64Url = (s: string) => {
+  const bytes = new TextEncoder().encode(s);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+const fromB64Url = (s: string) => {
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+};
+
+/** `apiUrl` is SampConnect's API address as apps call it, e.g. `https://connect.example.com/api`. */
+export function makeConnectionCode(apiUrl: string, partnerKey: string): string {
+  return `${CONNECTION_CODE_PREFIX}${toB64Url(JSON.stringify({ u: apiUrl.replace(/\/+$/, ''), k: partnerKey }))}`;
+}
+
+/** The address and key inside a connection code, or null when it is not one. */
+export function readConnectionCode(code: string): { apiUrl: string; partnerKey: string } | null {
+  const c = code.trim();
+  if (!c.startsWith(CONNECTION_CODE_PREFIX)) return null;
+  try {
+    const v = JSON.parse(fromB64Url(c.slice(CONNECTION_CODE_PREFIX.length))) as {
+      u?: unknown;
+      k?: unknown;
+    };
+    if (typeof v.u !== 'string' || !/^https?:\/\//i.test(v.u)) return null;
+    if (typeof v.k !== 'string' || !v.k.startsWith(PARTNER_KEY_PREFIX)) return null;
+    return { apiUrl: v.u, partnerKey: v.k };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `PUT /v1/partner/me/origins`: the app tells SampConnect the web addresses it opens SampConnect in, so nobody types
+ * them in the Console. Added to the ones already saved (at most 10 in all).
+ */
+export const PartnerOriginsSchema = z.object({
+  origins: z.array(Origin).min(1).max(5),
+});
+
 /** Plain http only inside your own network: the notice says that someone is suspended. */
 const privateHost = (h: string) =>
   !h.includes('.') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
@@ -138,6 +188,8 @@ export interface PartnerView {
 export interface PartnerCredentials {
   partner: PartnerView;
   partnerKey: string;
+  /** The key and SampConnect's API address in one string to paste in the app (null when the server has no address). */
+  connectionCode: string | null;
 }
 
 /**

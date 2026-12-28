@@ -212,7 +212,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'calendar', label: 'Global calendar', needs: 'content.manage' },
   { id: 'email', label: 'Email (SMTP)', needs: 'integrations.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
-  { id: 'partners', label: 'Partner links', needs: 'integrations.manage' },
+  { id: 'partners', label: 'Connected apps', needs: 'integrations.manage' },
   { id: 'integration-health', label: 'Workspace integrations', needs: 'orgs.view' },
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
   { id: 'admins', label: 'Console Admins', needs: 'overview.view' },

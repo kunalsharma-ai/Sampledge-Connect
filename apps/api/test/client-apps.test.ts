@@ -208,4 +208,23 @@ describe('a client in a Samp app', () => {
     expect(apps.body).toHaveLength(1);
     expect(apps.body[0]).toMatchObject({ name: 'SampForce', state: 'connected', appReady: true });
   });
+  it('takes several Samp apps while the client is created, all waiting for their app', async () => {
+    const r = await as<CreatedClient>(operator, 'POST', '/v1/platform/clients', {
+      company: { name: 'Northwind', slug: 'northwind-apps' },
+      owner: { name: 'Nia Owner', email: 'nia@northwind.test' },
+      plan: { planId: null, seats: 10 },
+      sendInvite: false,
+      apps: ['sampforce', 'sampbidx', 'sampcrew', 'sampforce'],
+      connect: { kind: 'own', name: 'Client Portal', address: 'https://portal.northwind.test' },
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.apps.map((a) => a.name)).toEqual([
+      'SampForce',
+      'SampBidx',
+      'SampCrew',
+      'Client Portal',
+    ]);
+    expect(r.body.apps.slice(0, 3).every((a) => a.state === 'waiting')).toBe(true);
+    expect(r.body.app).toMatchObject({ kind: 'own' });
+  });
 });

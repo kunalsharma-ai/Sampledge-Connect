@@ -159,6 +159,45 @@ export class CompanyDoublesService {
     return this.list(ctx);
   }
 
+  /**
+   * Kunal, 2026-12-28 (docs/company-chat.md → Here twice): an app made a second organization for a company before
+   * apps joined the one already here. When the app has now proved its owner's email, and that same person runs the
+   * other organization here (the rule that joins a new client by itself), the two are put together with no Console
+   * step. Anything that would stop a Console Admin (a call, a legal hold, too few places, "a different company") stops
+   * this too, and it is tried again the next time the app speaks about that client. Returns whether it was done.
+   */
+  async putTogetherByItself(into: string, from: string): Promise<boolean> {
+    if (into === from) return false;
+    if (!(await this.open(into)) || !(await this.open(from))) return false;
+    if (!(await this.apart(into, from)) || (await this.toldApart(into, from))) return false;
+    const known = await this.docs.findOne({ _id: `${into}:${from}` });
+    if (known?.status === 'separate' || known?.status === 'done') return false;
+    const pair = await this.view(into, from, known?.status === 'moving');
+    if (pair.blocked) {
+      this.log.log(`${from} and ${into} wait to be put together: ${pair.blocked}`);
+      return false;
+    }
+    const owner = await this.db.for(into).memberships.findOne({ role: 'owner' });
+    if (!owner) return false;
+    const lock = 'lock:company-doubles';
+    if ((await this.redis.set(lock, pair.into.tenantId, 'PX', LOCK_MS, 'NX')) !== 'OK')
+      return false;
+    try {
+      const ctx = { tenantId: into, userId: owner.userId } as TenantContext;
+      const joined = await this.move(ctx, pair);
+      await this.platformAudit.record({
+        ctx: null,
+        action: 'platform.company_joined',
+        target: { type: 'tenant', id: into, label: pair.into.name },
+        metadata: { name: pair.from.name, fromTenantId: from, joined, by: 'same proved owner' },
+        ip: null,
+      });
+      return true;
+    } finally {
+      await this.redis.del(lock).catch(() => undefined);
+    }
+  }
+
   private async move(ctx: TenantContext, pair: CompanyDoubleView): Promise<number> {
     const into = pair.into.tenantId;
     const from = pair.from.tenantId;
