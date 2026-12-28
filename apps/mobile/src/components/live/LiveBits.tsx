@@ -25,7 +25,14 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLivePicture, useSince, type LiveRoom } from '../../state/useLive';
+import {
+  useLeft,
+  useLivePicture,
+  useLiveQueued,
+  useSince,
+  type LiveRoom,
+} from '../../state/useLive';
+import { useOnline } from '../../state/useWorld';
 import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
@@ -212,6 +219,80 @@ export function StageNote({ icon, children }: { icon?: IconName; children: React
   );
 }
 
+/** Said over the video without covering it, with what can be done about it. */
+export function StageHint({
+  children,
+  action,
+}: {
+  children: string;
+  action?: { title: string; onPress: () => void };
+}) {
+  return (
+    <View style={styles.hint} accessibilityLiveRegion="polite" testID="live-hint">
+      <Text variant="label" style={{ color: '#1b1200', flexShrink: 1 }}>
+        {children}
+      </Text>
+      {action ? (
+        <Pressable onPress={action.onPress} accessibilityRole="button" style={styles.hintButton}>
+          <Text variant="label" style={{ color: '#fff' }}>
+            {action.title}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** What a host needs to know while the connection is gone: how long the viewers wait. */
+export function Dropped({ lostAt, graceSeconds }: { lostAt: string | null; graceSeconds: number }) {
+  const left = useLeft(
+    lostAt ? new Date(Date.parse(lostAt) + graceSeconds * 1000).toISOString() : null,
+  );
+  return (
+    <StageNote icon="cloud-offline-outline">
+      {left
+        ? `Your connection dropped. Reconnecting. Your viewers are waiting; the broadcast stays open for ${left} more seconds.`
+        : 'Your connection dropped. Reconnecting. If the broadcast has ended by now, you see its numbers when you are back.'}
+    </StageNote>
+  );
+}
+
+/** Told before viewers complain, with the one thing that helps. */
+export function WeakHost({ camOn, camOff }: { camOn: boolean; camOff: () => void }) {
+  return camOn ? (
+    <StageHint action={{ title: 'Send sound only', onPress: camOff }}>
+      Your connection is weak. Viewers get a smaller picture.
+    </StageHint>
+  ) : (
+    <StageHint>Your connection is weak. Only your sound is sent.</StageHint>
+  );
+}
+
+/** What still works without a connection, and what was changed here and waits for one. */
+export function LiveOffline() {
+  const c = useTheme().theme.colors;
+  const online = useOnline();
+  const waiting = useLiveQueued();
+  if (online) return null;
+  return (
+    <View
+      style={[styles.offline, { backgroundColor: c.surface, borderColor: c.border }]}
+      testID="live-offline"
+    >
+      <Text variant="bodyStrong">You’re offline</Text>
+      <Text variant="meta" tone="muted">
+        Plans, rooms and your own numbers are as you last saw them. You can plan, register and
+        write; it is sent when you are connected again.
+      </Text>
+      {waiting.map((a, i) => (
+        <Text key={i} variant="label">
+          {a.label}, waiting for a connection
+        </Text>
+      ))}
+    </View>
+  );
+}
+
 /** A list of choices from the bottom (phones and the web preview alike). */
 export function LiveSheet({
   title,
@@ -367,10 +448,35 @@ export function LiveComments({
 }) {
   const mods = room.live?.moderatorIds ?? [];
   const list = [...room.comments].reverse();
+  const waiting = (
+    <View>
+      {room.waiting.map((w) => (
+        <View key={w.clientCommentId} style={styles.comment} testID="live-waiting">
+          <Ionicons name="time-outline" size={22} color="#d7dbe4" />
+          <View style={styles.bubble}>
+            <Text style={{ color: '#d7dbe4' }}>{w.text}</Text>
+            <Text variant="meta" style={{ color: w.refused ? '#FFC2CF' : '#d7dbe4' }}>
+              {w.refused ? `Not sent. ${w.refused}` : 'Sent when you are connected again'}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => room.unwait(w.clientCommentId)}
+            accessibilityRole="button"
+            accessibilityLabel="Don’t send this comment"
+            hitSlop={10}
+          >
+            <Ionicons name="close" size={20} color="#d7dbe4" />
+          </Pressable>
+        </View>
+      ))}
+    </View>
+  );
   return (
     <FlatList
       inverted
       data={list}
+      // Turned over, so this is the end: the newest.
+      ListHeaderComponent={waiting}
       keyExtractor={(c) => c.commentId}
       style={{ maxHeight: height }}
       keyboardShouldPersistTaps="handled"
@@ -568,6 +674,28 @@ export function SummaryCard({ s }: { s: LiveSummary }) {
 }
 
 export const styles = StyleSheet.create({
+  hint: {
+    position: 'absolute',
+    top: 190,
+    alignSelf: 'center',
+    zIndex: 5,
+    maxWidth: '92%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: radius.lg,
+    backgroundColor: '#F9A825',
+  },
+  hintButton: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    backgroundColor: '#1b1200',
+  },
+  offline: { gap: 4, padding: space.md, borderRadius: radius.lg, borderWidth: 1 },
   card: {
     gap: 10,
     borderRadius: 16,

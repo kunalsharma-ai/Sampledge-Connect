@@ -1038,6 +1038,8 @@ export const FEATURE_HELP = [
     tips: [
       'Only the audience you choose can find or open the broadcast, even with the link.',
       'If your connection drops, viewers wait for a short while and you can carry on.',
+      'On a weak connection, open Picture and data and choose Data saver or Sound only.',
+      'Without a connection you can still plan, register and write in rooms; it is sent when you are back.',
       'A recording needs the yes of every guest, and only you see it until you share it.',
     ],
     related: ['your-voice'],

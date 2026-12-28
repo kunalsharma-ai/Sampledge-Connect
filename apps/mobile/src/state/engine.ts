@@ -40,6 +40,8 @@ import {
   type CreativeItemInput,
   type GifPrefs,
   type GifPrefsChange,
+  liveKept,
+  liveKeptKey,
   newKhId,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
@@ -3445,6 +3447,40 @@ export class ConnectEngine {
   }
   livePicture(path: string) {
     return this.api.livePicture(path);
+  }
+  /** Plans, rooms and your own numbers, kept on this phone (docs/vibelive.md → Weak networks). */
+  async liveCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(liveKeptKey(path));
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+  async keepLive(path: string, data: unknown): Promise<void> {
+    for (const [p, value] of liveKept(path, data))
+      await this.store.setSetting(liveKeptKey(p), JSON.stringify(value));
+  }
+  forgetLive(path: string): Promise<void> {
+    return this.store.deleteSetting(liveKeptKey(path));
+  }
+  /**
+   * A VibeLive change that can wait: sent now when possible, otherwise kept in order and sent when
+   * the connection is back (then null). Refusals are thrown.
+   */
+  async liveLater<T>(
+    method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+    path: string,
+    label: string,
+    body?: unknown,
+  ): Promise<T | null> {
+    const full = `/v1/network/live${path}`;
+    // Not past an earlier change that still waits: follow, then unfollow.
+    const waits = (await this.netPending()).some((a) => a.path.startsWith('/v1/network/live'));
+    if (this.online && !waits)
+      try {
+        return await this.api.live<T>(method, path, body);
+      } catch (e) {
+        if (!(e instanceof TransportError) || e.kind !== 'network') throw e;
+      }
+    await this.netAct({ method, path: full, body, label, scopes: [] });
+    return null;
   }
   liveCover(liveId: string, uri: string) {
     return this.api.liveCover(liveId, uri);

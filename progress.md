@@ -1,3 +1,11 @@
+# Progress: VibeLive on weak and missing networks (branch claude/project-thread-g76luh)
+
+Done: works on a company network without internet (the phone app asked an outside address before); Data saver, Sound
+only and automatic fallback; weak and lost connection notices; comments, plans, rooms and registrations wait for the
+connection; lists readable offline. Web and phone. No migration. Docs: vibelive.md → Weak networks.
+Tests: contracts live-offline.test.ts.
+Pending: real phones on a real weak network, Safari and Firefox.
+
 # Progress: notifications for every Work section (branch claude/project-thread-4m9uw1)
 
 Done: tasks, requests, projects, boards, Knowledge Hub, recordings, minutes and app access send a card in the chat with

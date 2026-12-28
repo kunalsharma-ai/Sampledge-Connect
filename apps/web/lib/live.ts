@@ -1,21 +1,26 @@
 'use client';
 import * as React from 'react';
 import {
+  LIVE_KEPT,
   LIVE_REACT_BURST,
+  LiveCommentOutbox,
+  liveKept,
+  liveKeptKey,
   liveLinkPath,
   mergeLiveComments,
-  uuidv7,
   type LiveComment,
   type LiveCommentPage,
   type LiveReaction,
   type LiveReactionCounts,
   type LiveView,
   type LiveYouEvent,
+  type WaitingComment,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest, apiUpload } from './api';
 import { API_URL } from './config';
 import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
+import { useNetwork, useNetworkOptional, useNetworkOutbox, type NetworkAction } from './network';
 
 /** VibeLive on the web (docs/vibelive.md): requests, and what a screen follows while it is open. */
 
@@ -49,13 +54,57 @@ export function useLiveApi(): LiveApi {
   );
 }
 
+/** The server wasn't reached, or was too busy: worth trying again, unlike its no. */
+export const liveOutOfReach = (e: unknown): boolean => !(e instanceof ApiFailure) || e.transient;
+
+/**
+ * A change that can wait for a connection: kept on this device and sent in order when there is
+ * one. Resolves with the server's answer, or null while it waits. Refusals are thrown.
+ */
+export function useLiveLater() {
+  const net = useNetwork();
+  return React.useCallback(
+    async <T>(method: NetworkAction['method'], path: string, label: string, body?: unknown) => {
+      const got = await net.act<T>({ method, path: LIVE_PATH + path, body, label, scopes: [] });
+      window.dispatchEvent(new Event(CHANGED));
+      return got;
+    },
+    [net],
+  );
+}
+
+/** VibeLive changes made here that the server doesn't have; lists are read again once it does. */
+export function useLiveQueued(): NetworkAction[] {
+  const all = useNetworkOutbox();
+  return React.useMemo(() => all.filter((a) => a.path.startsWith(LIVE_PATH)), [all]);
+}
+/** The same for the section itself, which also keeps them moving. */
+export function useLiveWaiting(): NetworkAction[] {
+  const net = useNetwork();
+  const waiting = useLiveQueued();
+  const had = React.useRef(0);
+  React.useEffect(() => {
+    if (waiting.length < had.current) window.dispatchEvent(new Event(CHANGED));
+    had.current = waiting.length;
+  }, [waiting.length]);
+  // A request that failed on a connection that never broke isn't sent again by a reconnect.
+  const next = net.online ? waiting.find((a) => a.state === 'queued')?.id : undefined;
+  React.useEffect(() => {
+    if (!next) return;
+    const t = setInterval(() => void net.retry(next), 10_000);
+    return () => clearInterval(t);
+  }, [net, next]);
+  return waiting;
+}
+
 export const liveError = (e: unknown): string =>
   e instanceof ApiFailure ? e.error.message : 'Something went wrong. Try again.';
 
 /**
  * Something the server has, fetched again when `live:feed` says so, on reconnect and every `every`
  * ms. `list`: a list of one broadcast, read again when it changes, at most every two seconds, so
- * a rush of votes doesn't become a rush of requests.
+ * a rush of votes doesn't become a rush of requests. Plans, rooms and your own numbers are kept
+ * on this device, so they open without a connection too.
  */
 export function useLiveData<T>(
   path: string | null,
@@ -66,6 +115,7 @@ export function useLiveData<T>(
   React.useEffect(() => () => clearTimeout(later.current ?? undefined), []);
   const read = React.useRef(0);
   const api = useLiveApi();
+  const cache = useNetworkOptional()?.db.cache;
   const [got, setGot] = React.useState<{ path: string; data: T } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const now = React.useRef(path);
@@ -73,15 +123,31 @@ export function useLiveData<T>(
   const reload = React.useCallback(async () => {
     if (path === null) return;
     read.current = Date.now();
+    const kept = LIVE_KEPT.test(path) ? cache : undefined;
     try {
       const data = await api.req<T>('GET', path);
+      const at = Date.now();
+      void kept
+        ?.bulkPut(liveKept(path, data).map(([p, value]) => ({ key: liveKeptKey(p), value, at })))
+        .catch(() => undefined);
       if (now.current !== path) return;
       setGot({ path, data });
       setError(null);
     } catch (e) {
+      if (!liveOutOfReach(e)) void kept?.delete(liveKeptKey(path)).catch(() => undefined);
       if (now.current === path) setError(liveError(e));
     }
-  }, [api, path]);
+  }, [api, cache, path]);
+  React.useEffect(() => {
+    if (!path || !cache || !LIVE_KEPT.test(path)) return;
+    void cache.get(liveKeptKey(path)).then(
+      (row) => {
+        if (row && now.current === path)
+          setGot((have) => (have?.path === path ? have : { path, data: row.value as T }));
+      },
+      () => undefined,
+    );
+  }, [cache, path]);
   React.useEffect(() => {
     setError(null);
     void reload();
@@ -166,10 +232,15 @@ export interface LiveRoom {
   loadMore(): Promise<void>;
   /** The broadcast can't be opened: not found, private, removed. */
   error: string | null;
+  /** Not opened yet because there is no connection; it opens by itself. */
+  away: boolean;
   /** The host put you out. */
   removed: boolean;
   setLive(v: LiveView): void;
   say(text: string, replyTo: LiveComment | null): Promise<void>;
+  /** Written here, not on the server yet. */
+  waiting: readonly WaitingComment[];
+  unwait(clientCommentId: string): void;
   unsay(commentId: string): Promise<void>;
   /** Hide somebody here at once after blocking them. */
   hide(userId: string): void;
@@ -186,6 +257,7 @@ export function useLiveRoom(liveId: string): LiveRoom {
   const [comments, setComments] = React.useState<LiveComment[]>([]);
   const [older, setOlder] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [away, setAway] = React.useState(false);
   const [removed, setRemoved] = React.useState(false);
   const hidden = React.useRef(new Set<string>());
   const reactors = React.useRef(new Set<(c: LiveReactionCounts) => void>());
@@ -209,13 +281,43 @@ export function useLiveRoom(liveId: string): LiveRoom {
       hidden.current = new Set([...hidden.current, ...v.hiddenUserIds]);
       setLive(v);
       setError(null);
+      setAway(false);
       const page = await api.req<LiveCommentPage>('GET', `/${liveId}/comments`);
       add(page.comments);
       setOlder((o) => o ?? page.next);
     } catch (e) {
-      setError(liveError(e));
+      // Out of reach is not "can't be opened": what is on screen stays, and it is tried again.
+      if (liveOutOfReach(e)) setAway(true);
+      else setError(liveError(e));
     }
   }, [api, engine, liveId, add]);
+  React.useEffect(() => {
+    if (!away) return;
+    const t = setInterval(() => void enter(), 4_000);
+    return () => clearInterval(t);
+  }, [away, enter]);
+
+  const [unsent, setUnsent] = React.useState<readonly WaitingComment[]>([]);
+  const outbox = React.useRef<LiveCommentOutbox | null>(null);
+  React.useEffect(() => {
+    const box = new LiveCommentOutbox({
+      send: (c) =>
+        api.req<LiveComment>('POST', `/${liveId}/comments`, {
+          clientCommentId: c.clientCommentId,
+          text: c.text,
+          replyTo: c.replyTo?.commentId ?? null,
+        }),
+      sent: (c) => add([c]),
+      changed: setUnsent,
+      refusal: (e, asked) =>
+        liveOutOfReach(e) && !(asked && e instanceof ApiFailure && e.status === 429)
+          ? null
+          : liveError(e),
+    });
+    outbox.current = box;
+    setUnsent([]);
+    return () => box.close();
+  }, [api, liveId, add]);
 
   React.useEffect(() => {
     setLive(null);
@@ -227,7 +329,10 @@ export function useLiveRoom(liveId: string): LiveRoom {
   }, [enter, engine, liveId]);
 
   useEngineChange(['live'], (e) => {
-    if (e.type === 'reconnected') return void enter();
+    if (e.type === 'reconnected') {
+      void outbox.current?.flush();
+      return void enter();
+    }
     if (e.type !== 'live' || e.liveId !== liveId) return;
     if (e.what === 'status') setLive((v) => (v ? { ...v, ...e.status } : v));
     else if (e.what === 'viewers') setLive((v) => (v ? { ...v, viewers: e.viewers } : v));
@@ -286,16 +391,12 @@ export function useLiveRoom(liveId: string): LiveRoom {
       setOlder(page.next);
     },
     error,
+    away,
     removed,
     setLive,
-    say: async (text, replyTo) => {
-      const c = await api.req<LiveComment>('POST', `/${liveId}/comments`, {
-        clientCommentId: uuidv7(),
-        text,
-        replyTo: replyTo?.commentId ?? null,
-      });
-      add([c]);
-    },
+    say: (text, replyTo) => outbox.current!.say(text, replyTo),
+    waiting: unsent,
+    unwait: (id) => outbox.current?.drop(id),
     unsay: async (commentId) => {
       await api.req('DELETE', `/${liveId}/comments/${commentId}`);
       setComments((have) => have.filter((c) => c.commentId !== commentId));

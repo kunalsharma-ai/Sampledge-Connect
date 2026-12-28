@@ -233,6 +233,7 @@ export * from './voice.js';
 export * from './live.js';
 export * from './live-badges.js';
 export * from './live-events.js';
+export * from './live-offline.js';
 export * from './live-stage.js';
 export * from './partner-apps.js';
 export * from './client-apps.js';
