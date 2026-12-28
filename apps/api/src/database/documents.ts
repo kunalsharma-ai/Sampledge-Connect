@@ -4241,6 +4241,10 @@ export interface TenantCollections {
   hub_mod_log: HubModLogDoc;
   hub_follower_sets: HubFollowerSetDoc;
   hub_follow_log: HubFollowLogDoc;
+  hub_campaigns: HubCampaignDoc;
+  hub_library: HubLibraryDoc;
+  hub_badges: HubBadgeDoc;
+  hub_people: HubPersonDoc;
   hub_settings: HubSettingsDoc;
   hub_brand: HubBrandDoc;
   creative_links: CreativeLinkDoc;
@@ -5663,6 +5667,13 @@ export interface HubPostDoc extends TenantOwned {
   removed: { byId: string; byName: string; reason: string; at: Date; hidden?: boolean } | null;
   /** Channels its words name. */
   channelIds?: string[];
+  /** Ideas (`kind: 'idea'`): the campaign they are for, their votes and what came of them. */
+  campaignId?: string | null;
+  idea?: {
+    votes: number;
+    state: import('@sampledge/contracts').HubIdeaState;
+    answer: string;
+  };
 }
 
 export interface HubCommentDoc extends TenantOwned {
@@ -5702,6 +5713,8 @@ export interface HubVoteDoc extends TenantOwned {
   channelId: string;
   userId: string;
   choices: number[];
+  /** Votes for an idea. */
+  campaignId?: string;
   at: Date;
 }
 export interface HubViewDoc extends TenantOwned {
@@ -5778,6 +5791,61 @@ export interface HubBrandDoc extends TenantOwned {
   social?: import('@sampledge/contracts').CompanySocialSettings;
   updatedBy: string;
   updatedAt: Date;
+}
+
+/** A campaign: posts belong to it by `campaignPosts` (hub-posts.service.ts), never by copying. */
+export interface HubCampaignDoc extends TenantOwned {
+  clientId: string;
+  ownerId: string;
+  kind: import('@sampledge/contracts').HubCampaignKind;
+  title: string;
+  goal: string;
+  about: string;
+  hashtag: string;
+  cover: import('@sampledge/contracts').HubCoverId;
+  /** The first one is its home. */
+  channelIds: string[];
+  startsAt: Date;
+  endsAt: Date | null;
+  ideas: boolean;
+  voting: boolean;
+  votesEach: number | null;
+  targets: import('@sampledge/contracts').HubCampaign['targets'];
+  /** Followers still have to be told that it started. */
+  tell: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** Something kept in a channel's library. Files and recordings stay where they are. */
+export interface HubLibraryDoc extends TenantOwned {
+  clientId: string;
+  channelId: string;
+  addedBy: string;
+  kind: import('@sampledge/contracts').HubLibraryKind;
+  title: string;
+  note: string;
+  tags: string[];
+  source:
+    | ({ type: 'file'; postId: string | null } & HubPostDoc['media'][number])
+    | { type: 'link'; url: string }
+    | { type: 'recording'; recordId: string };
+  pinnedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** A badge somebody has; `byId` '' = it came by itself. */
+export interface HubBadgeDoc extends TenantOwned {
+  userId: string;
+  badgeId: string;
+  byId: string;
+  note: string;
+  at: Date;
+}
+/** What a person chose for themselves in the hub. */
+export interface HubPersonDoc extends TenantOwned {
+  userId: string;
+  /** Not shown to others on the leaderboard. */
+  hidden: boolean;
 }
 
 export interface HubSettingsDoc extends TenantOwned {

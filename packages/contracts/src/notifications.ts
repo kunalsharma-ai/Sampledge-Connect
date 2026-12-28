@@ -235,6 +235,8 @@ export const NOTIFICATION_KINDS = [
   // somebody suggests a channel; hub_report: for moderators;
   // hub_removed: a moderator took your post or comment away; hub_published, hub_failed: your
   // scheduled post went out, or couldn't; hub_remind: an announcement still waits for you.
+  // hub_badge: you got a badge; hub_campaign: a campaign started (`hubPostId` is the campaign);
+  // hub_idea: a new idea for your campaign, or an answer to yours.
   // hub_social_review: a company post for social media waits for your approval;
   // hub_social_update: yours was decided on, went out or failed (`hubPostId` is that company post).
   'hub_post',
@@ -251,6 +253,9 @@ export const NOTIFICATION_KINDS = [
   'hub_published',
   'hub_failed',
   'hub_remind',
+  'hub_badge',
+  'hub_campaign',
+  'hub_idea',
   'hub_social_review',
   'hub_social_update',
 ] as const;

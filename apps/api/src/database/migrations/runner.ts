@@ -102,6 +102,7 @@ import { creativeStudioMigration } from './163-creative-studio.js';
 import { communityAnnouncementsMigration } from './165-community-announcements.js';
 import { companySocialMigration } from './166-company-social.js';
 import { communityInsightsMigration } from './167-community-insights.js';
+import { communityEngageMigration } from './168-community-engage.js';
 import { communityHubMigration } from './164-community-hub.js';
 import { creativeSharingMigration } from './164-creative-sharing.js';
 import { appChatsMigration } from './159-app-chats.js';
@@ -278,6 +279,7 @@ export const MIGRATIONS: Migration[] = [
   communityAnnouncementsMigration,
   companySocialMigration,
   communityInsightsMigration,
+  communityEngageMigration,
   companyChatMigration,
   vibeLiveMigration,
   appChatsMigration,
