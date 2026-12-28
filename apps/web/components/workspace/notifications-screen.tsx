@@ -228,6 +228,9 @@ export const NOTIFICATION_KIND: Record<
   knowledge_comment: { icon: LibraryBig, verb: 'commented on' },
   // Sign-in protection (docs/sign-in.md): opens Settings › Sign-in and security.
   security_sign_in: { icon: ShieldAlert, verb: 'signed in on a new device' },
+  // Your Safety Matters (docs/safety.md): opens My Safety & Privacy.
+  safety_notice: { icon: ShieldAlert, verb: '· Your Safety Matters' },
+  account_status: { icon: ShieldAlert, verb: '· notice from SampConnect' },
   // Held files and links (docs/security.md)
   security_result: { icon: ShieldCheck, verb: '· security check' },
   security_incident: { icon: ShieldAlert, verb: '· security check' },

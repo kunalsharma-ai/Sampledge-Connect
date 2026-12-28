@@ -700,6 +700,8 @@ const KIND_CATEGORY: Partial<
   social_failed: 'publishing',
   social_action: 'publishing',
   security_sign_in: 'security',
+  safety_notice: 'security',
+  account_status: 'security',
   security_result: 'security',
   security_incident: 'security',
   plan_expiry: 'security',

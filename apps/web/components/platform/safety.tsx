@@ -64,7 +64,12 @@ import {
 } from '@sampledge/ui';
 import { useSafetyApi } from '@/lib/safety';
 import { errorText, usePlatformChange } from './api';
-import { EnforcementSections, MediaSection } from './safety-enforcement';
+import {
+  EnforcementSections,
+  MediaSection,
+  ProtectionSection,
+  VisibilitySection,
+} from './safety-enforcement';
 import { ConfirmAction } from './safety-account';
 
 /**
@@ -243,7 +248,9 @@ export function SafetyCasesTab({ me, online }: { me: PlatformMe; online: boolean
               <span className="text-meta text-text-muted">
                 {c.source === 'report'
                   ? `${c.reports} report${c.reports === 1 ? '' : 's'}`
-                  : c.source.replace('_', ' ')}
+                  : c.source === 'targeting'
+                    ? 'same person targeted again'
+                    : c.source.replace('_', ' ')}
                 {c.surface ? ` · ${SAFETY_SURFACE_LABELS[c.surface]}` : ''}
               </span>
               <span className="ml-auto min-w-0 truncate">
@@ -1321,6 +1328,8 @@ export function SafetySettingsTab({ me, online }: { me: PlatformMe; online: bool
       </section>
 
       <EnforcementSections s={s} set={setS} canEdit={canEdit} />
+      <ProtectionSection s={s} set={setS} canEdit={canEdit} />
+      <VisibilitySection s={s} set={setS} canEdit={canEdit} />
       <MediaSection s={s} set={setS} canEdit={canEdit} />
 
       <section className="grid gap-3 lg:grid-cols-2">

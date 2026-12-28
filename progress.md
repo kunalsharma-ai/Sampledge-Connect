@@ -14,7 +14,10 @@ Done, part 1 of 3: 3 warnings (amber, orange, red, acknowledged), then 2 days, 7
 section checked; pictures, videos and documents checked on our server; Unblock user and Reset strikes. Migration 164.
 Docs: safety.md. Tests: api/test/trust-safety, safety-media; engine/disguise.test.ts.
 Decisions (Kunal 2026-12-28): 2 and 7 day suspensions open by themselves; the permanent step waits for a Console Admin.
-Next: part 2, what the recipient sees (Block, Report, My Safety & Privacy); part 3, the visible suspended status.
+Done, part 2 of 3: "Your Safety Matters" notice (Block, Report, Block & Report, Dismiss), My Safety & Privacy, who can
+reach me, new Console numbers and filters. Migration 165. Tests: api/test/safety-protection.
+Done, part 3 of 3: "Suspended by SampConnect": five statuses on photos, names, profiles and chats, notices to the people
+who wrote with the person, approved reason, announcement by a Console Admin. No migration. Tests: api/test/account-status.
 Pending: real phones, real mail, native-speaker review of the lists.
 
 # Progress: VibeLive on weak and missing networks (branch claude/project-thread-g76luh)

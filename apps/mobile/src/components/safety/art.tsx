@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import type { SafetyNoticeLook } from '@sampledge/contracts';
 import { useTheme } from '../../theme/ThemeProvider';
 
 /** The pictures of Trust & Safety: the same drawings as on the web and in the emails. */
@@ -88,13 +89,16 @@ export function Pulse({
   color,
   size,
   children,
+  still: off = false,
 }: {
   color: string;
   size: number;
   children: React.ReactNode;
+  /** Never move, also when the phone allows motion. */
+  still?: boolean;
 }) {
   const { motion } = useTheme();
-  const still = !motion.base;
+  const still = off || !motion.base;
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (still) return;
@@ -185,11 +189,11 @@ export function WarnShield({
 }
 
 /** Hazard tape along the top of a warning. It moves slowly, and stands still with less motion. */
-export function HazardTape({ color }: { color: string }) {
+export function HazardTape({ color, still = false }: { color: string; still?: boolean }) {
   const { motion } = useTheme();
   const x = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (!motion.base) return;
+    if (still || !motion.base) return;
     const loop = Animated.loop(
       Animated.timing(x, {
         toValue: 1,
@@ -200,7 +204,7 @@ export function HazardTape({ color }: { color: string }) {
     );
     loop.start();
     return () => loop.stop();
-  }, [x, motion.base]);
+  }, [x, still, motion.base]);
   return (
     <View style={{ height: 14, overflow: 'hidden', alignSelf: 'stretch' }}>
       <Animated.View
@@ -215,5 +219,105 @@ export function HazardTape({ color }: { color: string }) {
         </Svg>
       </Animated.View>
     </View>
+  );
+}
+
+export type ProtectionLook = SafetyNoticeLook | 'done';
+export const PROTECTION_COLOURS: Record<ProtectionLook, [string, string, string]> = {
+  shield: ['#a5c8ff', '#2f6df0', '#123a91'],
+  alert: ['#ffd08a', '#f2701d', '#9a3405'],
+  card: ['#d6c2ff', '#7c4df2', '#3f1f9b'],
+  glass: ['#c9f4ff', '#22a7c9', '#0b5a75'],
+  scan: ['#a9f3d2', '#12a372', '#065a40'],
+  done: ['#a9f3d2', '#12a372', '#065a40'],
+};
+/** What stands on the shield: a hidden eye, a warning, a hand, a frosted picture, a file. */
+const SIGNS: Record<ProtectionLook, string[]> = {
+  shield: [
+    'M34 56s10-16 26-16 26 16 26 16-10 16-26 16-26-16-26-16Z',
+    'M53 56a7 7 0 1 0 14 0a7 7 0 1 0-14 0',
+    'M38 78 82 34',
+  ],
+  alert: ['M60 34v26M60 74v1'],
+  card: [
+    'M46 62V46a5 5 0 0 1 10 0v-5a5 5 0 0 1 10 0v5a5 5 0 0 1 10 0v18c0 12-7 19-16 19-7 0-11-3-15-9l-7-11c-2-4 3-8 6-5l2 4Z',
+  ],
+  glass: [
+    'M43 36h34a9 9 0 0 1 9 9v22a9 9 0 0 1-9 9H43a9 9 0 0 1-9-9V45a9 9 0 0 1 9-9Z',
+    'm36 70 14-14 10 9 8-7 16 14',
+    'M34 80 88 32',
+  ],
+  scan: [
+    'M46 32h20l12 12v32a5 5 0 0 1-5 5H46a5 5 0 0 1-5-5V37a5 5 0 0 1 5-5Z',
+    'm51 53 17 17M68 53 51 70',
+  ],
+  done: ['m40 57 14 14 27-29'],
+};
+
+/** The pictures of "Your Safety Matters": one shield, a different sign and light per look. */
+export function ProtectionArt({
+  look,
+  still,
+  size = 124,
+}: {
+  look: ProtectionLook;
+  still: boolean;
+  size?: number;
+}) {
+  const colors = PROTECTION_COLOURS[look];
+  const beam = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (still || look !== 'scan') return;
+    const move = (toValue: number) =>
+      Animated.timing(beam, {
+        toValue,
+        duration: 3400,
+        easing: Easing.inOut(Easing.quad),
+        useNativeDriver: true,
+      });
+    const loop = Animated.loop(Animated.sequence([move(1), move(0)]));
+    loop.start();
+    return () => loop.stop();
+  }, [beam, still, look]);
+  return (
+    <Pulse color={colors[1]} size={size + 12} still={still}>
+      <Svg width={size} height={size} viewBox="0 0 120 120">
+        <Fill id={`pr-${look}`} colors={colors} />
+        <Path d={SHIELD} fill={colors[2]} transform="translate(0 6)" />
+        <Path d={SHIELD} fill={`url(#pr-${look})`} stroke="#fff" strokeWidth={4} />
+        {SIGNS[look].map((d) => (
+          <Path
+            key={d}
+            d={d}
+            fill="none"
+            stroke="#fff"
+            strokeWidth={look === 'alert' || look === 'done' ? 10 : 5.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))}
+      </Svg>
+      {look === 'scan' ? (
+        <Animated.View
+          style={{
+            position: 'absolute',
+            left: size * 0.2,
+            right: size * 0.2,
+            top: size * 0.22,
+            height: 3,
+            borderRadius: 3,
+            backgroundColor: '#34d399',
+            transform: [
+              {
+                translateY: beam.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [size * 0.05, size * 0.55],
+                }),
+              },
+            ],
+          }}
+        />
+      ) : null}
+    </Pulse>
   );
 }

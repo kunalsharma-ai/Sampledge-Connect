@@ -756,7 +756,9 @@ export function PostsTab({
           title={
             listTab === 'review'
               ? 'Nothing waits for approval'
-              : `Nothing in ${LIST_LABEL[listTab]}`
+              : listTab === 'all'
+                ? 'No posts yet'
+                : `Nothing in ${LIST_LABEL[listTab]}`
           }
           description="Posts you publish, schedule or save appear here with their status on every platform."
         />

@@ -58,6 +58,8 @@ export function SafetyLayer() {
 
 const days = (h: number) => (h % 24 === 0 && h >= 48 ? `${h / 24} days` : `${h} hours`);
 
+const CHATS: SafetyBlock['surface'][] = ['chat_direct', 'chat_group', 'channel', 'community'];
+
 function BlockWarning({ block: b }: { block: SafetyBlock }) {
   const t = useT();
   const { motion } = useTheme();
@@ -118,6 +120,9 @@ function BlockWarning({ block: b }: { block: SafetyBlock }) {
               <HazardSign tone={tone} />
             </Pulse>
             <Text variant="label" style={{ color: hue, letterSpacing: 2 }}>
+              {t('Content Safety Warning!').toUpperCase()}
+            </Text>
+            <Text variant="label" style={{ color: hue }}>
               {(soft
                 ? t('Not sent')
                 : w
@@ -171,6 +176,11 @@ function BlockWarning({ block: b }: { block: SafetyBlock }) {
             ) : b.kind === 'mild' ? (
               <Text variant="label" style={[ss.white, styles.middle]}>
                 {t('This one doesn’t count against you, but repeating it does.')}
+              </Text>
+            ) : null}
+            {CHATS.includes(b.surface) ? (
+              <Text variant="meta" style={[ss.soft, styles.middle]}>
+                {t('Your message is still in the chat, only for you. Edit it there or remove it.')}
               </Text>
             ) : null}
             <SafetyButton

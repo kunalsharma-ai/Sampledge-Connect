@@ -93,6 +93,9 @@ const VERB: Record<NotificationKind, string> = {
   reward_expiring: '· last day to restore a streak',
   business_alert: '· from a Business workflow',
   security_sign_in: 'signed in on a new device',
+  // Never what was hidden (docs/safety.md → Your Safety Matters).
+  safety_notice: '· something was hidden for your safety',
+  account_status: '· notice from SampConnect',
   security_result: '· security check',
   security_incident: '· security check',
   plan_expiry: '· your plan',

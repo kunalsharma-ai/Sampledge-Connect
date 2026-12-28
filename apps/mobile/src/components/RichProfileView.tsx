@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { AccountStatusCard } from './safety/AccountStatus';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -351,6 +352,7 @@ export function RichProfileView({
               .join(' · ')}
           </Text>
           <ProfileBadges p={p} />
+          <AccountStatusCard userId={p.userId} />
           {p.headline && !social ? (
             <Text style={{ marginTop: space.xs, fontWeight: '600' }} testID="profile-headline">
               {p.headline}

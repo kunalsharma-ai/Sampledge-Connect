@@ -2324,18 +2324,21 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
           : 'Only some people can comment on this post',
       );
     await this.rateLimit.consume('post_engage', me.userId);
-    await this.safety.check(ctx, {
-      surface: 'comment',
-      texts: [req.text],
-      mentions: req.text.includes('@'),
-    });
     let parent: PostCommentDoc | null = null;
+    let answered: string | null = null;
     if (req.parentId) {
       parent = await net.post_comments.findOne({ _id: req.parentId, postId });
+      answered = parent?.authorId ?? null;
       // One level of replies: a reply to a reply joins the same thread.
       if (parent?.parentId) parent = await net.post_comments.findOne({ _id: parent.parentId });
       if (!parent) throw notFound('Comment');
     }
+    await this.safety.check(ctx, {
+      surface: 'comment',
+      texts: [req.text],
+      mentions: req.text.includes('@'),
+      to: [answered ?? post.authorId],
+    });
     const now = new Date();
     let c: PostCommentDoc;
     try {

@@ -205,7 +205,7 @@ const TEMPLATES: Template[] = [
         to: s.to,
         brand: s.own,
         number: 2,
-        heading: 'Second warning: immediate action required',
+        heading: 'Second Safety Warning!',
         category: 'Harassment and bullying',
         place: 'Group chats',
         at: s.now,

@@ -155,6 +155,12 @@ export const NOTIFICATION_KINDS = [
   // Sign-in protection (docs/sign-in.md → New device alert): your account signed in on a device
   // it was never used on. `actorId` is you, `messageId` the new device's session.
   'security_sign_in',
+  // Your Safety Matters (docs/safety.md): something meant for you was hidden, or (for group
+  // admins) a member asked you to look. Never says what it was; `actorId` is the sender.
+  'safety_notice',
+  // An account you wrote with was suspended or given back by SampConnect (docs/safety.md). Bell only;
+  // `actorId` is that person. Never why, unless a Console Admin approved the reason.
+  'account_status',
   // Security (docs/security.md). `headline` says what happened and `messageId` is `sec:<incident>`.
   // security_result: a held file or link of yours was decided; security_incident: for the people
   // who decide, something waits, or malware was stopped.

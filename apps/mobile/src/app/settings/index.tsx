@@ -95,6 +95,12 @@ export default function SettingsHome() {
           hint: 'Last seen, read receipts, 2-step, sign-in methods',
           href: '/settings/security',
         },
+        {
+          icon: 'shield-checkmark-outline',
+          title: 'My Safety & Privacy',
+          hint: 'Blocked people, your reports, who can reach you',
+          href: '/settings/safety' as Href,
+        },
         ...(work
           ? [
               {
@@ -111,17 +117,6 @@ export default function SettingsHome() {
           hint: 'Where you are signed in',
           href: '/settings/devices',
         },
-        ...(network || work
-          ? [
-              {
-                icon: 'ban-outline' as IconName,
-                title: 'Blocked people',
-                hint: 'People who can’t reach you',
-                href: '/network/blocked' as Href,
-                account: 'network' as const,
-              },
-            ]
-          : []),
         {
           icon: 'diamond-outline',
           title: 'Plan and usage',

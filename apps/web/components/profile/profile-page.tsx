@@ -76,6 +76,7 @@ import { useProfileMode } from '@/lib/identity';
 import { usePublicStreaks } from '@/lib/streaks';
 import { FlairChip, frameGradient } from '../streaks/locker';
 import { useCallChoices } from '@/lib/features';
+import { AccountStatusCard } from '../safety/account-status';
 
 export { bannerGradient } from './profile-cover';
 
@@ -547,6 +548,7 @@ function ProfileBody({
                 <span className="truncate">{modeLink.label || companyHost(modeLink.url)}</span>
               </a>
             ) : null}
+            <AccountStatusCard userId={p.userId} className="mt-3 max-w-2xl" />
             {!p.limited ? <StatusAvatarCard userId={p.userId} className="mt-3 w-fit" /> : null}
           </motion.div>
 

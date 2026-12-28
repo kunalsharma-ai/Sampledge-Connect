@@ -2,11 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { AppError, forbidden } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { ConversationDoc } from '../database/documents.js';
+import { ContactRules } from './contact-rules.js';
 import { NetworkTenant } from './network-tenant.js';
 
 /**
- * Network rules the shared conversation code enforces. Organization tenants are unaffected;
- * in the network tenant a DM needs no block and a connection or a follow (issue #199):
+ * Rules the shared conversation code enforces. Personal blocks and My Safety & Privacy
+ * (contact-rules.ts) count everywhere; the rest is only for the network tenant, where a DM needs no block and a connection or a follow (issue #199):
  *  - starting one: you're connected, or they follow you (your followers can be messaged, like
  *    on X/Instagram), or you follow each other;
  *  - sending in one: connected, or either of you follows the other (so whoever was messaged
@@ -15,7 +16,10 @@ import { NetworkTenant } from './network-tenant.js';
  */
 @Injectable()
 export class NetworkRules {
-  constructor(private readonly network: NetworkTenant) {}
+  constructor(
+    private readonly network: NetworkTenant,
+    readonly contacts: ContactRules,
+  ) {}
 
   async isNetwork(tenantId: string) {
     return this.network.isNetwork(tenantId);
@@ -82,11 +86,10 @@ export class NetworkRules {
       );
   }
 
-  /** Before creating a DM in the network tenant. */
+  /** Before creating a DM. */
   async assertCanDm(ctx: TenantContext, otherId: string): Promise<void> {
+    await this.contacts.assertCanMessage(ctx.tenantId, ctx.userId, otherId);
     if (!(await this.isNetwork(ctx.tenantId))) return;
-    if (await this.blockedBetween(ctx.userId, otherId))
-      throw forbidden("You can't message this person");
     if (await this.connected(ctx.userId, otherId)) return;
     if (await this.follows(otherId, ctx.userId)) return;
     throw new AppError(
@@ -95,21 +98,21 @@ export class NetworkRules {
     );
   }
 
-  /** Before sending (and calling) in a network conversation. */
+  /** Before sending (and calling). */
   async assertCanSend(ctx: TenantContext, c: ConversationDoc, memberIds: () => Promise<string[]>) {
-    if (!(await this.isNetwork(ctx.tenantId))) return;
     if (c.kind !== 'dm') return;
     const other = (await memberIds()).find((id) => id !== ctx.userId);
     if (!other) return;
-    if (await this.blockedBetween(ctx.userId, other))
-      throw forbidden("You can't message this person");
+    await this.contacts.assertCanMessage(ctx.tenantId, ctx.userId, other);
+    if (!(await this.isNetwork(ctx.tenantId))) return;
     if (await this.connected(ctx.userId, other)) return;
     if ((await this.follows(other, ctx.userId)) || (await this.follows(ctx.userId, other))) return;
     throw forbidden('You are no longer connected with this person');
   }
 
-  /** Before adding people to a network conversation. */
+  /** Before adding people to a conversation. */
   async assertCanAdd(ctx: TenantContext, c: ConversationDoc, userIds: string[]) {
+    if (c.kind === 'group') await this.contacts.assertCanAdd(ctx.tenantId, ctx.userId, userIds);
     if (!(await this.isNetwork(ctx.tenantId))) return;
     const net = await this.network.scoped();
     if (c.socialOf)

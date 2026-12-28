@@ -196,6 +196,7 @@ export * from './engagement.js';
 export * from './streak-social.js';
 export * from './avatar.js';
 export * from './avatar-art.js';
+export * from './account-status.js';
 export * from './safety.js';
 export * from './security.js';
 export * from './text-studio.js';

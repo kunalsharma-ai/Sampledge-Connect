@@ -71,6 +71,10 @@ export function workHref(kind: WorkCardKind, id: string): Href {
 export function notificationHref(n: NotificationLike, selfId: string): Href {
   // A sign-in on a new device: your devices and sign-in history.
   if (n.kind === 'security_sign_in') return '/settings/devices';
+  // Something meant for you was hidden: My Safety & Privacy, never the chat.
+  if (n.kind === 'safety_notice') return '/settings/safety';
+  if (n.kind === 'account_status' && n.actorId)
+    return { pathname: '/person/[id]', params: { id: n.actorId } };
   // Held files and links (docs/security.md).
   if (n.kind === 'security_result' || n.kind === 'security_incident') return '/settings/threats';
   // A missed call: Calls, to call back. A meeting: its page. Added to a group: the chat.

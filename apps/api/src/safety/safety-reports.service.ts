@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Filter } from 'mongodb';
+import type { z } from 'zod';
 import {
   SAFETY_CATEGORY_INFO,
   SAFETY_LANGUAGE_LABELS,
@@ -11,6 +12,7 @@ import {
   type SafetyNotificationRow,
   type SafetyPerson,
   type SafetyReport,
+  type SafetySeverity,
   type SafetyViolationPage,
   type SafetyViolationRow,
 } from '@sampledge/contracts';
@@ -22,7 +24,7 @@ import type { EmailDeliveryDoc } from '../mail/mailer.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { statusOf } from './enforcement.js';
-import { SafetyService } from './safety.service.js';
+import { OPEN_CASE, SafetyService } from './safety.service.js';
 import { accountId, type SafetyViolationDoc } from './store.js';
 
 const PAGE = 50;
@@ -88,12 +90,36 @@ export class SafetyReports {
     };
   }
 
+  /** The filters the report, the history and the exports share. */
+  private async scope(q: z.output<typeof SafetyRangeSchema>): Promise<Filter<SafetyViolationDoc>> {
+    const f: Filter<SafetyViolationDoc> = {
+      at: this.range(q).at,
+      ...(q.category ? { category: q.category } : {}),
+      ...(q.language ? { language: q.language } : {}),
+      ...(q.surface ? { surface: q.surface } : {}),
+      ...(q.severity ? { severity: q.severity as SafetySeverity } : {}),
+      ...(q.workspace ? { tenantId: q.workspace } : {}),
+    };
+    if (q.status) {
+      // "Active" is everyone without a record, so the others are left out instead.
+      const active = q.status === 'active';
+      const ids = (
+        await this.col.accounts
+          .find(q.workspace ? { tenantId: q.workspace } : {}, { sort: { updatedAt: -1 } })
+          .limit(5000)
+          .toArray()
+      )
+        .filter((a) => (active ? statusOf(a) !== 'active' : statusOf(a) === q.status))
+        .map((a) => ({ tenantId: a.tenantId, userId: a.userId }));
+      if (!active) f.$and = [{ $or: ids.length ? ids : [{ _id: '' }] }];
+      else if (ids.length) f.$and = [{ $nor: ids }];
+    }
+    return f;
+  }
+
   private async filter(query: unknown): Promise<{ f: Filter<SafetyViolationDoc>; page: number }> {
     const q = parse(SafetyViolationQuerySchema, query);
-    const f: Filter<SafetyViolationDoc> = { at: this.range(q).at };
-    if (q.category) f.category = q.category;
-    if (q.surface) f.surface = q.surface;
-    if (q.language) f.language = q.language;
+    const f = await this.scope(q);
     if (q.kind === 'strike') f.strike = true;
     if (q.kind === 'blocked') f.decision = { $in: [...STOPPED] };
     if (q.kind === 'held') f.decision = 'hold';
@@ -178,12 +204,21 @@ export class SafetyReports {
     await this.admins.assert(ctx, 'safety.review');
     const q = parse(SafetyRangeSchema, query);
     const { from, to, at } = this.range(q);
-    const f: Filter<SafetyViolationDoc> = {
-      at,
+    const f = await this.scope(q);
+    const place = q.workspace ? { tenantId: q.workspace } : {};
+    const found = {
       ...(q.category ? { category: q.category } : {}),
-      ...(q.language ? { language: q.language } : {}),
+      ...(q.severity ? { severity: q.severity as SafetySeverity } : {}),
       ...(q.surface ? { surface: q.surface } : {}),
     };
+    const caseWhere = { ...found, ...(q.workspace ? { 'subject.tenantId': q.workspace } : {}) };
+    const mediaCount = (type: RegExp | { $not: RegExp }) =>
+      this.col.cases.countDocuments({
+        ...caseWhere,
+        createdAt: at,
+        media: { $type: 'object' },
+        'files.0.type': type,
+      });
     const stopped = { ...f, decision: { $in: [...STOPPED] } };
     const group = <T extends string | number>(by: string) =>
       this.col.violations
@@ -194,7 +229,7 @@ export class SafetyReports {
         ])
         .toArray();
     const day = (field: string) => ({ $dateToString: { format: '%Y-%m-%d', date: `$${field}` } });
-    const [cats, langs, surfaces, severities, perDay, locks, counts, offenders, appeals] =
+    const [cats, langs, surfaces, severities, perDay, locks, counts, offenders, appeals, more] =
       await Promise.all([
         group<string>('category'),
         group<string>('language'),
@@ -247,7 +282,41 @@ export class SafetyReports {
             { $group: { _id: '$status', n: { $sum: 1 } } },
           ])
           .toArray(),
+        Promise.all([
+          mediaCount(/^image\//),
+          mediaCount(/^video\//),
+          mediaCount(/^audio\//),
+          mediaCount({ $not: /^(image|video|audio)\// }),
+          this.col.incidents
+            .aggregate<{ n: number }>([
+              { $match: { ...place, ...found, at, withdrawn: false } },
+              { $unwind: '$to' },
+              { $group: { _id: { t: '$tenantId', u: '$to.userId' } } },
+              { $count: 'n' },
+            ])
+            .toArray()
+            .then((r) => r[0]?.n ?? 0),
+          this.col.violations
+            .aggregate<{ n: number }>([
+              { $match: { ...f, decision: 'report' } },
+              { $group: { _id: { t: '$tenantId', u: '$userId' } } },
+              { $count: 'n' },
+            ])
+            .toArray()
+            .then((r) => r[0]?.n ?? 0),
+          this.db.raw
+            .collection('network_blocks')
+            .countDocuments({ ...place, createdAt: at, mirror: { $ne: true } }),
+          this.col.cases.countDocuments({ ...caseWhere, status: { $in: OPEN_CASE } }),
+          group<string>('tenantId'),
+        ]),
       ]);
+    const spaces = await this.db.tenants
+      .find(
+        { _id: { $in: more[8].slice(0, 20).map((r) => String(r._id)) } },
+        { projection: { name: 1 } },
+      )
+      .toArray();
     const sum = (actions: string[], d?: string) =>
       locks
         .filter((l) => actions.includes(l._id.a) && (!d || l._id.d === d))
@@ -282,7 +351,20 @@ export class SafetyReports {
         appeals: appealed(),
         appealsApproved: appealed('approved'),
         appealsRejected: appealed('rejected'),
+        images: more[0],
+        videos: more[1],
+        audio: more[2],
+        documents: more[3],
+        protectedPeople: more[4],
+        reportedPeople: more[5],
+        personalBlocks: more[6],
+        pendingCases: more[7],
       },
+      byWorkspace: more[8].slice(0, 20).map((r) => ({
+        tenantId: String(r._id),
+        name: spaces.find((s) => s._id === r._id)?.name ?? 'Closed workspace',
+        count: r.n,
+      })),
       daily,
       byCategory: list(cats, 'category'),
       byLanguage: list(langs, 'language'),
@@ -364,6 +446,14 @@ export class SafetyReports {
       ['Appeals', t.appeals],
       ['Appeals approved', t.appealsApproved],
       ['Appeals rejected', t.appealsRejected],
+      ['Pictures held or blocked', t.images],
+      ['Videos held or blocked', t.videos],
+      ['Voice messages held or blocked', t.audio],
+      ['Documents held or blocked', t.documents],
+      ['People protected by a notice', t.protectedPeople],
+      ['People reported', t.reportedPeople],
+      ['Personal blocks', t.personalBlocks],
+      ['Cases waiting now', t.pendingCases],
       [],
       ['Day', 'Blocked', 'Counted', 'Suspensions'],
       ...r.daily.map((d) => [d.day, d.blocked, d.strikes, d.suspensions]),
@@ -376,6 +466,9 @@ export class SafetyReports {
       [],
       ['Where', 'Blocked'],
       ...r.bySurface.map((c) => [SAFETY_SURFACE_LABELS[c.surface], c.count]),
+      [],
+      ['Workspace', 'Blocked'],
+      ...r.byWorkspace.map((c) => [c.name, c.count]),
     ]);
   }
 

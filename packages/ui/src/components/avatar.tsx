@@ -1,7 +1,8 @@
 'use client';
 import * as React from 'react';
-import type { PresenceStatus } from '@sampledge/contracts';
+import { ACCOUNT_STATUS_INFO, type PresenceStatus } from '@sampledge/contracts';
 import { cn } from '../cn.js';
+import { AccountStatusIcon, useAccountStatus } from './account-status.js';
 import { useOpensProfile } from './person.js';
 import { PresenceBadge, presenceLabelOf, usePresence } from './presence.js';
 
@@ -67,6 +68,9 @@ export function Avatar({
   // the browser's broken-image icon; a new `src` gets a fresh try.
   const [failed, setFailed] = React.useState<string | null>(null);
   const photo = src && failed !== src ? src : null;
+  // Suspended by SampConnect: the shield takes the place of the presence badge.
+  const account = useAccountStatus(userId ?? profileId);
+  const out = account && account.status !== 'lifted' ? account.status : null;
   return (
     <span
       ref={opens.ref}
@@ -82,6 +86,7 @@ export function Avatar({
         className={cn(
           'inline-flex items-center justify-center overflow-hidden rounded-full font-semibold text-white',
           sizes[size],
+          (out === 'suspended' || out === 'disabled') && 'grayscale',
         )}
         style={
           photo
@@ -104,10 +109,26 @@ export function Avatar({
         )}
         <span className="sr-only">
           {name}
+          {out ? `, ${ACCOUNT_STATUS_INFO[out].label}` : ''}
           {opens.props ? ', open profile' : ''}
         </span>
       </span>
-      {status ? (
+      {out ? (
+        <span
+          className="absolute -bottom-1 -right-1 leading-none"
+          title={ACCOUNT_STATUS_INFO[out].label}
+          data-testid="account-status-badge"
+          data-status={out}
+        >
+          <AccountStatusIcon
+            status={out}
+            className={cn(
+              'drop-shadow-[0_0_1.5px_var(--sc-color-surface)]',
+              size === 'lg' ? 'size-6' : size === 'md' ? 'size-[18px]' : 'size-4',
+            )}
+          />
+        </span>
+      ) : status ? (
         <PresenceBadge
           status={status}
           label={label}

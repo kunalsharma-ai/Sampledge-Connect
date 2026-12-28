@@ -46,6 +46,7 @@ import { useInNetwork, useNet, useStatusFeed } from '../state/useNetwork';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Avatar, PersonAvatar } from './Avatar';
+import { AccountStatusCard } from './safety/AccountStatus';
 import { SocialGlyph } from './RichProfileView';
 import { StatusRing } from './StatusRing';
 import { Text } from './Text';
@@ -445,6 +446,7 @@ function Card({
           <Text variant="meta" tone="muted">
             {[p.handle ? `@${p.handle}` : null, p.pronouns, presence].filter(Boolean).join(' · ')}
           </Text>
+          <AccountStatusCard userId={p.userId} />
           {p.headline || p.title ? (
             <Text variant="bodyStrong" style={{ marginTop: 4 }}>
               {p.headline ?? [p.title, p.organizationName].filter(Boolean).join(' · ')}

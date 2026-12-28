@@ -63,6 +63,7 @@ import {
 import { InviteOutcome, OpenInvitations } from './invitations';
 import { PersonChatsDialog } from './person-chats';
 import { avatarUrl, relativeShort } from './helpers';
+import { StatusTag } from '../safety/account-status';
 
 const errorText = (e: unknown) =>
   e instanceof ApiFailure ? e.error.message : (e as Error).message;
@@ -288,6 +289,7 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
                     </span>
                   ) : null}
                 </span>
+                <StatusTag userId={a.userId} />
                 {a.state !== 'active' ? <AccountStateBadge account={a} /> : null}
                 <ConsoleDecision account={a} />
                 <Badge

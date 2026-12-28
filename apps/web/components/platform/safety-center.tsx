@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  SAFETY_ACCOUNT_STATUSES,
   SAFETY_ACCOUNT_STATUS_LABELS,
   SAFETY_APPEAL_OPEN,
   SAFETY_APPEAL_STATUS_LABELS,
@@ -19,6 +20,7 @@ import {
   SAFETY_CATEGORY_INFO,
   SAFETY_LANGUAGES,
   SAFETY_LANGUAGE_LABELS,
+  SAFETY_SEVERITIES,
   SAFETY_SEVERITY_LABELS,
   SAFETY_SURFACES,
   SAFETY_SURFACE_LABELS,
@@ -75,7 +77,10 @@ import { AccountDialog, UnblockUser, isBlocked } from './safety-account';
  * appeals, notifications and reports. The library, rules and settings are in safety.tsx.
  */
 
-type Filters = { from: string; to: string; category: string; language: string; surface: string };
+type Filters = Record<
+  'from' | 'to' | 'category' | 'language' | 'surface' | 'severity' | 'workspace' | 'status',
+  string
+>;
 const DAY = 86_400_000;
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 const preset = (days: number) => ({
@@ -99,6 +104,9 @@ function useFilters() {
     category: '',
     language: '',
     surface: '',
+    severity: '',
+    workspace: '',
+    status: '',
   }));
 }
 
@@ -191,8 +199,59 @@ function FilterBar({
           </option>
         ))}
       </select>
+      <select
+        className={selectCls}
+        aria-label="Severity"
+        value={f.severity}
+        onChange={(e) => set({ ...f, severity: e.target.value })}
+      >
+        <option value="">Any severity</option>
+        {SAFETY_SEVERITIES.map((s) => (
+          <option key={s} value={s}>
+            {SAFETY_SEVERITY_LABELS[s]}
+          </option>
+        ))}
+      </select>
+      <select
+        className={selectCls}
+        aria-label="Account status"
+        value={f.status}
+        onChange={(e) => set({ ...f, status: e.target.value })}
+      >
+        <option value="">Any account status</option>
+        {SAFETY_ACCOUNT_STATUSES.map((s) => (
+          <option key={s} value={s}>
+            {SAFETY_ACCOUNT_STATUS_LABELS[s]}
+          </option>
+        ))}
+      </select>
+      <WorkspaceFilter f={f} set={set} />
       {children}
     </div>
+  );
+}
+
+/** Workspaces with violations in the chosen days. */
+function WorkspaceFilter({ f, set }: { f: Filters; set: (f: Filters) => void }) {
+  const api = useSafetyApi();
+  const { data } = useLoad<SafetyReport>(
+    () => api.periodReport({ from: f.from, to: f.to }),
+    [api, f.from, f.to],
+  );
+  return (
+    <select
+      className={selectCls}
+      aria-label="Workspace"
+      value={f.workspace}
+      onChange={(e) => set({ ...f, workspace: e.target.value })}
+    >
+      <option value="">All workspaces</option>
+      {(data?.byWorkspace ?? []).map((w) => (
+        <option key={w.tenantId} value={w.tenantId}>
+          {w.name}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -340,18 +399,24 @@ export function SafetyDashboardTab({ onOpen }: { onOpen: (tab: string, filter?: 
               hint="News, medical, education"
             />
           </div>
-          <section className={card}>
-            <h3 className="mb-3 text-label text-text">Per day</h3>
-            <TrendChart
-              labels={r.data.daily.map((d) => d.day)}
-              formatLabel={shortDay}
-              series={[
-                { label: 'Blocked', values: r.data.daily.map((d) => d.blocked), area: true },
-                { label: 'Counted violations', values: r.data.daily.map((d) => d.strikes) },
-                { label: 'Suspensions', values: r.data.daily.map((d) => d.suspensions) },
-              ]}
-            />
+          <section className="grid gap-3" data-testid="safety-protection-stats">
+            <h3 className="text-label text-text">Protecting the people it was meant for</h3>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Stat label="People protected by a notice" value={r.data.totals.protectedPeople} />
+              <Stat label="People reported" value={r.data.totals.reportedPeople} />
+              <Stat
+                label="Personal blocks"
+                value={r.data.totals.personalBlocks}
+                hint="Made by users, not suspensions"
+              />
+              <Stat label="Cases waiting" value={r.data.totals.pendingCases} />
+              <Stat label="Pictures held or blocked" value={r.data.totals.images} />
+              <Stat label="Videos held or blocked" value={r.data.totals.videos} />
+              <Stat label="Voice held or blocked" value={r.data.totals.audio} />
+              <Stat label="Documents held or blocked" value={r.data.totals.documents} />
+            </div>
           </section>
+          <Trend daily={r.data.daily} />
           <div className="grid gap-3 lg:grid-cols-2">
             <Bars
               title="Most violated categories"
@@ -377,11 +442,72 @@ export function SafetyDashboardTab({ onOpen }: { onOpen: (tab: string, filter?: 
                 value: c.count,
               }))}
             />
+            <Bars
+              title="Workspaces"
+              items={r.data.byWorkspace.map((w) => ({
+                key: w.tenantId,
+                label: w.name,
+                value: w.count,
+              }))}
+            />
             <Offenders rows={r.data.repeatOffenders} />
           </div>
         </>
       )}
     </div>
+  );
+}
+
+const STEPS = { day: 'Per day', week: 'Per week', month: 'Per month' } as const;
+
+function Trend({ daily }: { daily: SafetyReport['daily'] }) {
+  const [step, setStep] = React.useState<keyof typeof STEPS>('day');
+  const rows = React.useMemo(() => {
+    const out = new Map<string, SafetyReport['daily'][number]>();
+    for (const d of daily) {
+      const at = new Date(`${d.day}T00:00:00Z`);
+      // Weeks start on Monday.
+      if (step === 'week') at.setUTCDate(at.getUTCDate() - ((at.getUTCDay() + 6) % 7));
+      if (step === 'month') at.setUTCDate(1);
+      const key = at.toISOString().slice(0, 10);
+      const x = out.get(key) ?? { day: key, blocked: 0, strikes: 0, suspensions: 0 };
+      out.set(key, {
+        day: key,
+        blocked: x.blocked + d.blocked,
+        strikes: x.strikes + d.strikes,
+        suspensions: x.suspensions + d.suspensions,
+      });
+    }
+    return [...out.values()];
+  }, [daily, step]);
+  return (
+    <section className={card}>
+      <div className="mb-3 flex gap-1" role="group" aria-label="Group by">
+        {(Object.keys(STEPS) as (keyof typeof STEPS)[]).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={step === k}
+            onClick={() => setStep(k)}
+            className={cn(
+              'rounded px-2.5 py-1 text-label',
+              step === k ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
+            )}
+          >
+            {STEPS[k]}
+          </button>
+        ))}
+      </div>
+      <TrendChart
+        labels={rows.map((d) => d.day)}
+        formatLabel={shortDay}
+        series={[
+          { label: 'Blocked', values: rows.map((d) => d.blocked), area: true },
+          { label: 'Counted violations', values: rows.map((d) => d.strikes) },
+          { label: 'Suspensions', values: rows.map((d) => d.suspensions) },
+        ]}
+      />
+    </section>
   );
 }
 
@@ -479,6 +605,14 @@ export function SafetyReportsTab() {
             ['Critical incidents', r.totals.critical],
             ['Held for review', r.totals.held],
             ['Excused by context', r.totals.excused],
+            ['Pictures held or blocked', r.totals.images],
+            ['Videos held or blocked', r.totals.videos],
+            ['Voice messages held or blocked', r.totals.audio],
+            ['Documents held or blocked', r.totals.documents],
+            ['People protected by a notice', r.totals.protectedPeople],
+            ['People reported', r.totals.reportedPeople],
+            ['Personal blocks by users', r.totals.personalBlocks],
+            ['Cases waiting now', r.totals.pendingCases],
           ])}
           {table(
             'By category',
@@ -495,6 +629,10 @@ export function SafetyReportsTab() {
           {table(
             'By place',
             r.bySurface.map((x) => [SAFETY_SURFACE_LABELS[x.surface], x.count]),
+          )}
+          {table(
+            'By workspace',
+            r.byWorkspace.map((x) => [x.name, x.count]),
           )}
           <Offenders rows={r.repeatOffenders} />
         </div>

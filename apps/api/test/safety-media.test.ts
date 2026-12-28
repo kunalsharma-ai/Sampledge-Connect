@@ -12,6 +12,7 @@ import {
   type SafetyBlockDetails,
   type SafetyCaseDetail,
   type SafetyCasePage,
+  type SafetyNotice,
   type SafetyOverview,
   type Session,
   type UploadTicket,
@@ -208,6 +209,13 @@ describe.skipIf(!canRead)('pictures and videos', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(422);
     expect(r.body.error.details!.safety).toMatchObject({ kind: 'strike', surface: 'media' });
     expect(r.body.error.details!.safety.caseNo).toMatch(/^SC-/);
+    // The person it was meant for hears that a picture was hidden, not which one.
+    await new Promise((ok) => setTimeout(ok, 400));
+    const told = await as<{ items: SafetyNotice[] }>(ravi, 'GET', '/v1/safety/notices?new=1');
+    expect(told.body.items).toMatchObject([
+      { sender: { name: 'Lena Fischer' }, hidden: 'image', look: 'scan', group: null },
+    ]);
+    expect(JSON.stringify(told.body)).not.toMatch(/photo\.png|zorgblat/);
   });
 
   it('allows an ordinary picture', async () => {

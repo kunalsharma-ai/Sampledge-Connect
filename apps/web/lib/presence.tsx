@@ -10,6 +10,7 @@ import {
 import { PresenceProvider, usePresence, type PresenceSource } from '@sampledge/ui';
 import type { SyncEngine } from '@sampledge/offline';
 import { useEngine, type DirectoryEntry } from './engine';
+import { AccountStatusLayer } from './account-status';
 import { useAuth } from './auth';
 import { apiRequest } from './api';
 
@@ -211,7 +212,9 @@ export function PresenceLayer({ children }: { children: React.ReactNode }) {
   return (
     <SettingsContext.Provider value={{ settings, setSettings }}>
       <SeedContext.Provider value={seed}>
-        <PresenceProvider value={store}>{children}</PresenceProvider>
+        <PresenceProvider value={store}>
+          <AccountStatusLayer>{children}</AccountStatusLayer>
+        </PresenceProvider>
       </SeedContext.Provider>
     </SettingsContext.Provider>
   );

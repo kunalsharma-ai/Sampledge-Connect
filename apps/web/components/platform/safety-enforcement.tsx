@@ -1,12 +1,16 @@
 'use client';
 import * as React from 'react';
 import {
+  SAFETY_NOTICE_LOOKS,
+  SAFETY_NOTICE_LOOK_LABELS,
   type SafetyBlockDetails,
+  type SafetyNoticeLook,
   type SafetyOverview,
   type SafetySettings,
 } from '@sampledge/contracts';
 import { useSafetyApi } from '@/lib/safety';
 import { Button, Input, Switch, Textarea } from '@sampledge/ui';
+import { ProtectionPreview } from '../safety/protection-notice';
 import { BlockWarning } from '../safety/safety-layer';
 import { selectCls, useLoad } from './safety';
 
@@ -305,7 +309,186 @@ const LANGS = [
   ['ara', 'Arabic'],
 ] as const;
 
+/** "Suspended by SampConnect": what other people see of a restricted account, and who is told. */
+export function VisibilitySection({ s, set, canEdit }: Props) {
+  const v = s.visibility;
+  const put = (x: Partial<SafetySettings['visibility']>) =>
+    set({ ...s, visibility: { ...v, ...x } });
+  const num = (k: 'days' | 'liftedDays', label: string, min: number, max: number) => (
+    <Input
+      type="number"
+      min={min}
+      max={max}
+      aria-label={label}
+      disabled={!canEdit || !v.enabled}
+      className="h-9 w-20"
+      value={v[k]}
+      onChange={(ev) =>
+        put({ [k]: Math.min(max, Math.max(min, Math.round(Number(ev.target.value)) || min)) })
+      }
+    />
+  );
+  const row = 'flex flex-wrap items-center gap-2 text-meta text-text-muted';
+  return (
+    <section
+      className="grid gap-3 rounded-xl border border-border bg-surface p-4"
+      data-testid="safety-visibility"
+    >
+      <div>
+        <p className="text-label text-text">Suspended by SampConnect</p>
+        <p className="text-meta text-text-muted">
+          Colleagues, contacts and people in the same chats see that an account is restricted, never
+          why. A reason is shown only when a Console Admin approves it for that account.
+        </p>
+      </div>
+      <label className="flex items-center gap-2 text-meta text-text">
+        <Switch
+          size="sm"
+          disabled={!canEdit}
+          checked={v.enabled}
+          onChange={(enabled) => put({ enabled })}
+          label="Show the status of restricted accounts"
+        />
+        Show the status of restricted accounts
+      </label>
+      <label className="flex items-center gap-2 text-meta text-text">
+        <Switch
+          size="sm"
+          disabled={!canEdit || !v.enabled}
+          checked={v.notify}
+          onChange={(notify) => put({ notify })}
+          label="Tell the people who recently wrote with the person"
+        />
+        Tell the people who recently wrote with the person, when it starts and when it ends
+      </label>
+      <p className={row}>
+        “Recently” means the last {num('days', 'Days that count as recently', 1, 365)} days.
+        “Restriction Lifted” stays for {num('liftedDays', 'Days “Restriction Lifted” stays', 0, 60)}{' '}
+        days.
+      </p>
+    </section>
+  );
+}
+
 /** Pictures, videos, voice messages and documents (docs/safety.md → Pictures, videos and files). */
+/** "Your Safety Matters": what the people it was meant for see, and when moderators hear of it. */
+export function ProtectionSection({ s, set, canEdit }: Props) {
+  const p = s.protection;
+  const [preview, setPreview] = React.useState<SafetyNoticeLook | null>(null);
+  const put = (x: Partial<SafetySettings['protection']>) =>
+    set({ ...s, protection: { ...p, ...x } });
+  const num = (
+    k: 'maxRecipients' | 'repeatMinutes' | 'targetingCount' | 'targetingDays',
+    min: number,
+    max: number,
+  ) => (
+    <Input
+      type="number"
+      min={min}
+      max={max}
+      aria-label={k}
+      disabled={!canEdit || !p.enabled}
+      className="h-9 w-20"
+      value={p[k]}
+      onChange={(ev) =>
+        put({ [k]: Math.min(max, Math.max(min, Math.round(Number(ev.target.value)) || min)) })
+      }
+    />
+  );
+  const row = 'flex flex-wrap items-center gap-2 text-meta text-text-muted';
+  return (
+    <section
+      className="grid gap-3 rounded-xl border border-border bg-surface p-4"
+      data-testid="safety-protection"
+    >
+      <div>
+        <p className="text-label text-text">Your Safety Matters</p>
+        <p className="text-meta text-text-muted">
+          When something is blocked, the people it was meant for learn who sent it, never what it
+          said, and can block or report that person themselves.
+        </p>
+      </div>
+      <label className="flex items-center gap-2 text-meta text-text">
+        <Switch
+          size="sm"
+          disabled={!canEdit}
+          checked={p.enabled}
+          onChange={(enabled) => put({ enabled })}
+          label="Tell the people it was meant for"
+        />
+        Tell the people it was meant for
+      </label>
+      <label className="flex items-center gap-2 text-meta text-text">
+        <Switch
+          size="sm"
+          disabled={!canEdit || !p.enabled}
+          checked={p.groupAdmins}
+          onChange={(groupAdmins) => put({ groupAdmins })}
+          label="Let people also tell the admins of their group"
+        />
+        Let people also tell the admins of their group
+      </label>
+      <p className={row}>
+        Attempts within {num('repeatMinutes', 1, 1440)} minutes share one notice. In chats with more
+        than {num('maxRecipients', 1, 1000)} people nobody is told one by one.
+      </p>
+      <p className={row}>
+        Moderators are told after {num('targetingCount', 2, 50)} attempts against the same person in{' '}
+        {num('targetingDays', 1, 365)} days.
+      </p>
+      <label className={row}>
+        Look
+        <select
+          className={selectCls}
+          disabled={!canEdit || !p.enabled}
+          value={p.look}
+          onChange={(e) => put({ look: e.target.value as typeof p.look })}
+        >
+          <option value="auto">Picked by what was hidden</option>
+          {SAFETY_NOTICE_LOOKS.map((l) => (
+            <option key={l} value={l}>
+              {SAFETY_NOTICE_LOOK_LABELS[l]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="grid gap-2">
+        <Input
+          aria-label="Title of the notice"
+          disabled={!canEdit || !p.enabled}
+          maxLength={80}
+          value={p.title}
+          onChange={(e) => put({ title: e.target.value })}
+        />
+        <Textarea
+          aria-label="Text of the notice"
+          rows={3}
+          disabled={!canEdit || !p.enabled}
+          maxLength={500}
+          value={p.text}
+          onChange={(e) => put({ text: e.target.value })}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-meta text-text-muted">See it:</span>
+        {SAFETY_NOTICE_LOOKS.map((l) => (
+          <Button key={l} size="sm" variant="secondary" onClick={() => setPreview(l)}>
+            {SAFETY_NOTICE_LOOK_LABELS[l]}
+          </Button>
+        ))}
+      </div>
+      {preview ? (
+        <ProtectionPreview
+          look={preview}
+          title={p.title}
+          text={p.text}
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 export function MediaSection({ s, set, canEdit }: Props) {
   const api = useSafetyApi();
   const { data } = useLoad<SafetyOverview>(() => api.overview(), [api]);

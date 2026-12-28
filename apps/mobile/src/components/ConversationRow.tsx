@@ -16,6 +16,7 @@ import { conversationTitle } from '../state/hooks';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PersonAvatar } from './Avatar';
+import { AccountStatusTag } from './safety/AccountStatus';
 import { GroupIconView } from './GroupIcon';
 import { PersonalSpaceAvatar, Pill } from './ChatSpaces';
 import { useProfilePreview } from './ProfilePreviewSheet';
@@ -190,6 +191,9 @@ function ConversationRowImpl({
             >
               {title}
             </Text>
+            {c.kind === 'dm' ? (
+              <AccountStatusTag userId={c.memberIds.find((m) => m !== selfId)} />
+            ) : null}
             {flame && flame.days > 0 ? (
               <Text
                 variant="meta"

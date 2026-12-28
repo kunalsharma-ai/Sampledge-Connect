@@ -5,6 +5,7 @@ import type {
   SafetyAccountDetail,
   SafetyAccountPage,
   SafetyActionRequest,
+  SafetyAnnouncementRequest,
   SafetyAllowEntry,
   SafetyAppealDecision,
   SafetyAppealRow,
@@ -103,6 +104,12 @@ export function useSafetyApi() {
       find: (email: string) => req<SafetyPerson[]>('GET', `${P}/accounts/find?${qs({ email })}`),
       account: (tenantId: string, userId: string) =>
         req<SafetyAccountDetail>('GET', `${P}/accounts/${enc(tenantId)}/${enc(userId)}`),
+      announceAccount: (tenantId: string, userId: string, body: SafetyAnnouncementRequest) =>
+        req<{ ok: true }>(
+          'POST',
+          `${P}/accounts/${enc(tenantId)}/${enc(userId)}/announcement`,
+          body,
+        ),
       actOnAccount: (tenantId: string, userId: string, body: SafetyActionRequest) =>
         req<SafetyAccountDetail>(
           'POST',

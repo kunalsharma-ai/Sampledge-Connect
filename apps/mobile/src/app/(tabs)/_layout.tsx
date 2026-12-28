@@ -17,6 +17,7 @@ import { useMissedCalls } from '../../state/useCallLog';
 import { loadMenuSide, SideFollowsRoute } from '../../state/menuSide';
 import { StreakMomentsHost } from '../../components/streaks/Moments';
 import { WithSystemNotices } from '../../components/SystemNotices';
+import { ProtectionNotices } from '../../components/safety/ProtectionNotice';
 import { SideTransition } from '../../components/SideTransition';
 import { BusinessSideGuard } from '../../state/useBusiness';
 
@@ -82,6 +83,7 @@ export default function TabsLayout() {
   }, [engine, network]);
   return (
     <View style={{ flex: 1 }}>
+      <ProtectionNotices />
       <WithSystemNotices>
         <Tabs
           tabBar={(props) => <TabBar {...props} />}

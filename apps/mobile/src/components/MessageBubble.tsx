@@ -627,7 +627,7 @@ function MessageBubbleImpl({
       {!deleted ? <MessageLabels message={m} own={own} /> : null}
       {own && m.status === 'failed' && m.error?.startsWith(SAFETY_BLOCKED_PREFIX) ? (
         <Text variant="meta" tone="danger" style={styles.failNote} testID="message-blocked">
-          {m.error.slice(SAFETY_BLOCKED_PREFIX.length)} Tap to remove.
+          {m.error.slice(SAFETY_BLOCKED_PREFIX.length)} Tap to edit or remove it.
         </Text>
       ) : own && m.status === 'failed' && m.error?.startsWith(SECURITY_BLOCKED_PREFIX) ? (
         <Text variant="meta" tone="danger" style={styles.failNote} testID="message-security">

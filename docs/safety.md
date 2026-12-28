@@ -92,6 +92,68 @@ the skin guess, a file blocked before, or a report. Not read: files with a passw
 very large ones, and old `.doc`, `.xls` and `.ppt`. `holdUnchecked` holds those instead of letting them
 through.
 
+## Your Safety Matters
+
+Everything is checked before it is saved, so the person it was meant for never gets the words, picture,
+name, preview or notification of something blocked. They get a notice that names the sender and nothing
+else about it (`safety/safety-protection.service.ts`, web and phone `components/safety/protection-notice`):
+
+- **Block User**, **Report User**, **Block & Report**, **Dismiss**. A block is the person's own choice: it works
+  at once and needs nobody's approval. The report carries the hidden content for the moderators by itself.
+- One notice per person for one incident (`safety_incidents`); more attempts within 10 minutes add to it.
+  In a group everyone decides for themselves, and can also tell the group's admins without being named.
+- Five looks (shield, alert, card, glass, scan) chosen by what was hidden, or one for all. They follow light,
+  dark and reduced motion, and people can switch the movement off.
+- The bell, push and pop-up only say that something was hidden for your safety. No email is sent for it.
+- The same person trying again and again against one other person (3 times in 30 days) opens an urgent
+  case. Words, looks and these numbers: Console → Enforcement settings → Your Safety Matters.
+- The sender reads that the message was not delivered and why in general, never the word or rule. The
+  words stay in their own chat, where they can edit them or remove them.
+
+**My Safety & Privacy** (Settings, web and phone): hidden from you, blocked people, reported people, your reports,
+and who may write, call, send files or add you to groups: everyone, or people you know.
+`network/contact-rules.ts` is the one place that decides it. An organization's owner and admins always count.
+Someone reported never learns who reported them. A personal block is never shown as a suspension.
+
+Limits: in groups you share, messages from someone you blocked are folded away, not removed. Tasks and
+meetings at work are not affected by a block. Groups over 200 people get no notice one by one. A post to
+everyone has no particular recipient, so nobody is notified.
+
+## Suspended by SampConnect
+
+What other people see when SampConnect restricts an account. It is something else than a personal
+block: a block is private, needs nobody's approval and is never shown to anyone as a suspension.
+
+| Status                   | Really in force                                      | Colour |
+| ------------------------ | ---------------------------------------------------- | ------ |
+| Under Security Review    | Locked, no end (`review`, or a critical incident)    | blue   |
+| Temporarily Restricted   | Messaging or publishing limited                      | amber  |
+| Suspended by SampConnect | Locked, with an end or until further notice          | red    |
+| Permanently Disabled     | Disabled by a Console Admin                          | red    |
+| Restriction Lifted       | Given back in the last days, for those who were told | green  |
+
+- `shownStatus()` in `safety/enforcement.ts` reads the status from the real lock, limit or ban, so
+  the badge can't differ from what the account may do. Words and colours: contracts
+  `account-status.ts`.
+- `safety/account-status.service.ts` decides who sees it (`GET /v1/safety/statuses`): colleagues,
+  and in the personal network only people who share a chat or connection. An open profile asks for
+  that one person with `ids`. Other workspaces get nothing.
+- Never sent: the case, the violation, who reported, notes, evidence. A general reason only after a
+  Console Admin approves it for that account (`disclose`); a new restriction starts without one.
+- Told in the bell (`account_status`, never as a push or email): people with messages in a direct
+  chat with the person in the last 90 days. The end is told to exactly those who heard the start.
+  The Console can leave it out for each action, or turn it off in the settings.
+- Refused by the server: calls with a locked or disabled account, adding it to groups, and new
+  direct messages to a disabled one. A message to a suspended person waits until they are back.
+- "SampConnect Security Announcement" is never automatic. A Console Admin opens the account, reads
+  and changes the words, picks the workspace or everyone, and confirms. It ends by itself when the
+  account is given back.
+- An appeal changes nothing by itself. A longer suspension is told to the person by email as
+  "extended following an administrative review".
+- Screens: badge on every `Avatar` with a `userId`, `AccountStatusTag` beside names, the card on
+  profiles and the bar in direct chats (web `components/safety/account-status.tsx`, phone
+  `components/safety/AccountStatus.tsx`).
+
 ## Warnings and suspensions
 
 Set in **Console → Safety & Misconduct Control Center → Enforcement settings** (Kunal, 2026-12-28):
@@ -179,7 +241,7 @@ category and case number, never the text; evidence is read in the Console.
 
 Console group **Safety & Misconduct Control Center** (`web/components/platform/safety*.tsx`): dashboard,
 library, languages, categories, cases, violations, suspended, banned, appeals, notifications,
-settings, audit log, reports. Tests: `api/test/{trust-safety,safety-media,partner-safety,safety,company-doubles}.test.ts`.
+settings, audit log, reports. Tests: `api/test/{trust-safety,safety-protection,safety-media,partner-safety,safety,company-doubles}.test.ts`.
 
 ## Not done
 

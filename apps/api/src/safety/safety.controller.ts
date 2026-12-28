@@ -20,7 +20,9 @@ import { SAFETY_APPEAL_FILE_BYTES } from '@sampledge/contracts';
 import { readRawBody } from '../common/raw-body.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import type { SafetyAppealFileDoc } from './store.js';
+import { AccountStatusService } from './account-status.service.js';
 import { SafetyAppeals } from './safety-appeals.service.js';
+import { SafetyProtectionService } from './safety-protection.service.js';
 import { SafetyReports } from './safety-reports.service.js';
 import { SafetyService } from './safety.service.js';
 import { SafetyAdminService } from './safety-admin.service.js';
@@ -31,7 +33,71 @@ export class SafetyController {
   constructor(
     private readonly safety: SafetyService,
     private readonly appeals: SafetyAppeals,
+    private readonly protection: SafetyProtectionService,
+    private readonly statuses: AccountStatusService,
   ) {}
+
+  /** Your Safety Matters: what was hidden from you, newest first. `new=1`: not dealt with yet. */
+  @Get('notices')
+  @UseGuards(AuthGuard)
+  @Header('Cache-Control', 'no-store')
+  async notices(@Ctx() ctx: TenantContext, @Query('new') fresh?: string) {
+    return { items: await this.protection.notices(ctx, fresh === '1') };
+  }
+
+  /** Restricted accounts among the people you know; `ids`: also these, for an open profile. */
+  @Get('statuses')
+  @UseGuards(AuthGuard)
+  @Header('Cache-Control', 'no-store')
+  async accountStatuses(@Ctx() ctx: TenantContext, @Query('ids') ids?: string) {
+    return {
+      items: await this.statuses.list(
+        ctx,
+        String(ids ?? '')
+          .split(',')
+          .filter(Boolean),
+      ),
+    };
+  }
+
+  /** Dismiss, block, report, or both. */
+  @Post('notices/:id')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  act(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.protection.act(ctx, id, body);
+  }
+
+  @Get('mine')
+  @UseGuards(AuthGuard)
+  @Header('Cache-Control', 'no-store')
+  mySafety(@Ctx() ctx: TenantContext) {
+    return this.protection.mySafety(ctx);
+  }
+
+  @Put('privacy')
+  @UseGuards(AuthGuard)
+  privacy(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.protection.setPrivacy(ctx, body);
+  }
+
+  @Get('blocks')
+  @UseGuards(AuthGuard)
+  async blocks(@Ctx() ctx: TenantContext) {
+    return { items: await this.protection.blocks(ctx) };
+  }
+  @Put('blocks/:userId')
+  @HttpCode(204)
+  @UseGuards(AuthGuard)
+  block(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.protection.block(ctx, userId);
+  }
+  @Delete('blocks/:userId')
+  @HttpCode(204)
+  @UseGuards(AuthGuard)
+  unblock(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.protection.unblock(ctx, userId);
+  }
 
   @Get('me')
   @UseGuards(AuthGuard)
@@ -346,6 +412,18 @@ export class SafetyConsoleController {
     @Param('userId') userId: string,
   ) {
     return this.admin.accountDetail(ctx, tenantId, userId);
+  }
+
+  @Post('accounts/:tenantId/:userId/announcement')
+  @HttpCode(200)
+  announce(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.announce(ctx, tenantId, userId, body, req.ip ?? null);
   }
 
   @Post('accounts/:tenantId/:userId/action')

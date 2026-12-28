@@ -128,6 +128,7 @@ export type ModuleId =
   | 'settings-calls'
   | 'settings-privacy'
   | 'settings-security'
+  | 'settings-safety'
   | 'settings-threats'
   | 'settings-apps'
   | 'settings-shortcuts'
@@ -227,6 +228,13 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
     label: 'Status and privacy',
     hint: 'Status, working hours, time zone, quiet hours, who sees you online',
     icon: EyeOff,
+    group: 'account',
+  }),
+  tab({
+    id: 'settings-safety',
+    label: 'My Safety & Privacy',
+    hint: 'Blocked people, your reports, who can write to you',
+    icon: ShieldCheck,
     group: 'account',
   }),
   tab({
@@ -666,6 +674,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'settings-calls',
       'settings-privacy',
       'settings-security',
+      'settings-safety',
       'settings-threats',
       'settings-apps',
       'settings-shortcuts',
