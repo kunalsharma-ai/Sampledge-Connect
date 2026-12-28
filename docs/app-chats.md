@@ -5,8 +5,9 @@ only in that person's SampForce chat, and a personal chat stays in SampConnect.
 
 ## What people see
 
-- **The switch.** A chat with a colleague who shares a Samp app with you has a switch with the app logos:
-  SampConnect, then every app you **both** use, then Social (when it is available). Each is its own chat with its own
+- **The switch ("Send to").** A chat with a colleague who uses a Samp app has a switch with the app logos:
+  SampConnect, then every app **that person** uses, then Social (when it is available). You don't need to use or open
+  that app yourself (Kunal, 2026-12-28). Each is its own chat with its own
   history, files, theme and unread count. The colours, your bubbles, the message box and Send follow the app.
 - **The list.** One row per person, with the logo and name of the app that has something new (else the newest). Chips
   above the list show one app's chats only.
@@ -31,8 +32,8 @@ integrations):
 1. Give its name, logo (PNG, JPEG, WebP or SVG), colour and sound. The preview shows and plays the switch.
 2. Further down the same page, **make its key** and enter its address. The app's team puts the key in the app and
    connects as described in sampforce-partner.md, with `/v1/partner/...` and `/v1/integration/launch`.
-3. Link its companies: the app creates them, or link one that is already here. Two people linked by the app see it on
-   the switch, in the list's chips, in notifications and in calls.
+3. Link its companies: the app creates them, or link one that is already here. People see it on
+   the switch of everyone the app linked, in the list's chips, in notifications and in calls.
 
 - The **short id** (`sampdesk`) is in chats, keys and links, so it never changes. The name, logo, colour and sound can
   change at any time, for the four apps that come with SampConnect too ("Use the official logo" goes back).
@@ -57,11 +58,14 @@ and quiet periods. With reduced motion the logo, ring and sparks do not play; th
 ## Rules
 
 - A direct chat may carry `app`; there is one chat per pair and app (`dmKey` `a:b:<app>`), and one without an app.
-- The apps on the switch are the ones that linked both people and still have both active. The server checks this
-  whenever a chat is made or written in, not only the screen.
-- When one of the two leaves an app, or the app is suspended, that chat stays readable but nobody can write in it.
+- The apps on the switch are the ones that linked the **other** person and still have them active. The server checks
+  this whenever a chat is made or written in, not only the screen, and says "This person isn't in SampBidx, so a message
+  can't reach them there."
+- Who gets such a message can answer in the app. The sender reads the answer in SampConnect, in the same chat.
+- Guests (an app's support and Console people) are the exception: both must use the app.
+- When the other person leaves an app, or the app is suspended, that chat stays readable but you cannot write in it.
 - Starting a chat without naming an app opens the one used last. With no chat yet, it is SampConnect-only.
-- Colleagues who share **no** app keep their one chat, and it still shows inside their apps (company-chat.md).
+- Colleagues who share **no** app keep their SampConnect chat, and it still shows inside their apps (company-chat.md).
 - Groups and channels do not belong to an app and show everywhere, as before.
 - Admins get nothing new. The Console never reads messages; the compliance archive treats app chats and the SampConnect
   side as work chats, as before.

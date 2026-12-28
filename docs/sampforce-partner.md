@@ -129,7 +129,8 @@ direct chat with that colleague, for SampForce's chat buttons on a person. Stand
 A matching email alone no longer links an account in the organization. People sync links it only when the
 address is proved: the account opened a link we emailed (`emailVerifiedAt`), signed in with a provider that
 vouched for that address, was made with no password anyone chose (by a partner or an admin), or is the owner of an
-organization a SampConnect Console Admin joined to the partner with "Link existing organization". Otherwise that
+organization a SampConnect Console Admin joined to the partner ("Link existing organization", "Same company?" or
+"Here twice"; since 2026-12-28 every member of it, not only the owner; guests still prove theirs). Otherwise that
 person answers `failed` with "email is not verified yet"; once they verify it (Forgot password), the next sync
 links them. When no account uses the email, one is created silently, as before. A person's personal SampConnect
 account (another organization) is never touched.

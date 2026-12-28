@@ -119,6 +119,11 @@ export interface TenantDoc {
     reason: string | null;
     previousStatus: 'active' | 'suspended';
   } | null;
+  /**
+   * Its people, chats and files moved to this organization (docs/company-chat.md → Here twice). Its folder still holds
+   * files the other one uses, so it is never opened again nor erased.
+   */
+  mergedInto?: string | null;
   /** Permanent deletion of an archived organization: erased at `scheduledFor` unless cancelled. */
   deletion?: {
     scheduledFor: Date;

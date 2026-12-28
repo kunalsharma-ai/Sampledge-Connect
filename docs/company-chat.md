@@ -8,8 +8,8 @@ partner). Everything below changes nothing for a company that uses one app.
 
 ## The one confirmation
 
-When an app creates a client (`PUT /v1/partner/orgs/{id}`) that may be a company another app already has here, nothing
-is made. The app gets `409 CONFLICT` with `details.reason: "company_confirmation"` and tries again by itself, as it does
+When an app creates a client (`PUT /v1/partner/orgs/{id}`) that may be a company that is already here, from another app
+or in SampConnect by itself (Kunal, 2026-12-28: never a second account), nothing is made. The app gets `409 CONFLICT` with `details.reason: "company_confirmation"` and tries again by itself, as it does
 after any error. It is never told which company was found.
 
 A Console operator answers once, in **Console → Partner links → Same company?**
@@ -39,6 +39,29 @@ People are matched by email inside the organization, so somebody who uses two ap
 | Switches (calls, meetings) | On when one app switches it on; an app that says nothing does not count                  |
 | Plan dates                 | The plan that lasts longest. The renewal text names that app                             |
 
+## Here twice
+
+Before 2026-12-28 an app made a second organization for a company that used SampConnect by itself, so its people got a
+second account. **Console → Partner links → Here twice** lists such companies. **Same company** puts them together:
+
+- The organization people made in SampConnect stays (of two that apps made, the older one).
+- Whoever has the same email in both keeps one account, the one in the organization that stays, with its password.
+  Everyone else moves with their account as it is.
+- Chats, messages, receipts, files, calls, calendar, projects and tasks move with their ids. Nothing is copied or sent
+  again. Two SampConnect-only chats of the same two people: the old one becomes that app's chat, or a read-back group
+  "Earlier chat" when the app's chat exists too.
+- The app notices nothing: its key, calendar and "Sign in with SampConnect" go on working. People of the old
+  organization are signed out once.
+- The old organization is closed and cannot be opened again. Its bill, settings, audit log and compliance archive stay
+  in it. Erasing the organization that stays erases it too.
+- Not possible during a call there, under a legal hold, or when the organization that stays has too few user places.
+  The card says so.
+- It cannot be undone. A move that was interrupted shows **Finish** and goes on where it stopped.
+
+`GET` and `POST /v1/platform/partners/company-doubles` (`integrations.manage`, both audit logs). Code:
+`partner/company-doubles.service.ts`, `partner/org-merge.ts`. A new collection that holds an organization's own rows
+belongs in the `MOVED` list there.
+
 ## Notifications and names
 
 People who share an app have a separate chat for each app: [app-chats.md](app-chats.md).
@@ -49,9 +72,7 @@ shows small app logos next to the names, and a notification from someone in anot
 
 ## Limits
 
-- A company that **already** has two organizations with chats in them (for example SampForce and SampCrew, both live) is
-  not merged. The confirmation is for apps that join from now on.
 - SampCrew's own notification feed (`workplace-activity`) lists only people SampCrew linked. Messages from colleagues in
   other apps notify through SampConnect's panel, not in that feed.
 
-Tested in `apps/api/test/company-chat.test.ts`.
+Tested in `apps/api/test/company-chat.test.ts` and `company-doubles.test.ts`.

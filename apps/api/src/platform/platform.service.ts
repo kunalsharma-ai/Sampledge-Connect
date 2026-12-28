@@ -845,6 +845,11 @@ export class PlatformService {
   async restore(ctx: TenantContext, tenantId: string, ip: string | null) {
     await this.admins.assert(ctx, 'orgs.manage');
     const t = await this.tenant(tenantId);
+    if (t.mergedInto)
+      throw new AppError(
+        'CONFLICT',
+        'Its people and chats are in another organization now, so it can’t be opened again.',
+      );
     if (t.archive) {
       const res = await this.db.tenants.updateOne(
         { _id: tenantId, 'deletion.purgingAt': null },
@@ -1144,6 +1149,11 @@ export class PlatformService {
         'CONFLICT',
         'Archive this organization first. Only archived organizations can be deleted permanently.',
         { reason: 'not_archived' },
+      );
+    if (t.mergedInto)
+      throw new AppError(
+        'CONFLICT',
+        'Another organization uses its files now. It is erased together with that one.',
       );
     if (confirmSlug !== t.slug)
       throw new AppError('VALIDATION_FAILED', `Type ${t.slug} to confirm.`);
