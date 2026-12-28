@@ -70,9 +70,7 @@ test('Teams & Channels settles on one address', async ({ page }, info) => {
   await page.waitForURL(/\/app/);
   // The app may still be settling right after sign-in; open Channels once it lets us.
   await expect(() => page.goto('/app?s=channels')).toPass({ timeout: 15_000 });
-  await expect(
-    page.locator('aside[aria-label="Conversations"]:visible', { hasText: 'Teams & Channels' }),
-  ).toBeVisible();
+  await expect(page.getByTestId('hub').locator('visible=true').first()).toBeVisible();
   await page.waitForTimeout(2000);
   const before = await page.evaluate(() => (window as unknown as { __writes: number }).__writes);
   await page.waitForTimeout(2000);

@@ -659,6 +659,7 @@ export class TenantDb {
       hub_saves: c('hub_saves'),
       hub_votes: c('hub_votes'),
       hub_views: c('hub_views'),
+      hub_acks: c('hub_acks'),
       hub_reports: c('hub_reports'),
       hub_settings: c('hub_settings'),
       creative_links: c('creative_links'),

@@ -3308,6 +3308,7 @@ export interface WorldEventDoc
       | 'organizer'
       | 'following'
       | 'mine'
+      | 'counts'
       | 'own'
       | 'canEdit'
       | 'nextDate'
@@ -3336,6 +3337,9 @@ export interface WorldEventDoc
   nextDate: string | null;
   nextStart: Date | null;
   nextEnd: Date | null;
+  counts: Omit<import('@sampledge/contracts').WorldEvent['counts'], 'rating'>;
+  /** What people who went said, for the average. */
+  ratings?: { sum: number; people: number };
   /** Popularity, for Trending. */
   score: number;
   createdAt: Date;
@@ -3348,6 +3352,8 @@ export interface WorldEventPersonDoc extends TenantOwned {
   answer: import('@sampledge/contracts').WorldAnswer | null;
   saved: boolean;
   reaction: string | null;
+  /** 1 to 5, once it has started. */
+  rating?: number | null;
   reminders: number[] | null;
   hidden: boolean;
   invitedBy: string | null;
@@ -4216,6 +4222,7 @@ export interface TenantCollections {
   hub_saves: HubSaveDoc;
   hub_votes: HubVoteDoc;
   hub_views: HubViewDoc;
+  hub_acks: HubViewDoc;
   hub_reports: HubReportDoc;
   hub_settings: HubSettingsDoc;
   creative_links: CreativeLinkDoc;
@@ -5582,7 +5589,22 @@ export interface HubPostDoc extends TenantOwned {
   channelId: string;
   authorId: string;
   kind: import('@sampledge/contracts').HubPostKind;
-  status: 'draft' | 'published' | 'removed';
+  status: 'draft' | 'scheduled' | 'published' | 'removed';
+  /** Scheduled posts: when it goes out by itself. */
+  publishAt?: Date | null;
+  /** Why it didn't, for its author. */
+  failed?: string | null;
+  /** Announcements; ones from before categories have none. */
+  announcement?: {
+    category: import('@sampledge/contracts').HubAnnouncementCategory;
+    expiresAt: Date | null;
+    mustAck: boolean;
+    remindedAt: Date | null;
+  } | null;
+  /** Only these teams and people see it (with its author and the channel's admins). */
+  target?: { groupIds: string[]; userIds: string[] } | null;
+  /** A shared event of the calendar. */
+  eventId?: string | null;
   title: string;
   text: string;
   media: {

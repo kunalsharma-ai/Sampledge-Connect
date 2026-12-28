@@ -11,6 +11,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
+import { HubAnnouncements, WaitingBanner } from '../../components/community/HubAnnouncements';
+import { HubEvents } from '../../components/community/HubEvents';
 import { BrowseChannels } from '../../components/community/BrowseChannels';
 import { HubCard, PillTabs, type IconName } from '../../components/community/HubBits';
 import { HubChannels } from '../../components/community/HubChannels';
@@ -30,11 +32,14 @@ const ICONS: Record<CommunitySectionId, IconName> = {
   home: 'home-outline',
   channels: 'chatbubbles-outline',
   discover: 'compass-outline',
+  announcements: 'megaphone-outline',
+  events: 'calendar-outline',
   company: 'business-outline',
   department: 'people-outline',
   project: 'folder-open-outline',
   saved: 'bookmark-outline',
   mine: 'create-outline',
+  scheduled: 'time-outline',
   drafts: 'document-text-outline',
   moderation: 'flag-outline',
   settings: 'settings-outline',
@@ -61,6 +66,7 @@ function Hub() {
   const params = useLocalSearchParams<{ view?: string }>();
   const { data: home, missing, reload } = useHubRead<HubHome>('');
   const [chosen, setView] = useState<string>(params.view ?? 'home');
+  const canPublish = useFeatureShown('calendar.publish');
   const [sort, setSort] = useState<HubFeedView>('foryou');
   useEffect(() => {
     if (params.view) setView(params.view);
@@ -115,7 +121,12 @@ function Hub() {
             key: m.id,
             label: m.label,
             icon: ICONS[m.id],
-            count: m.id === 'moderation' ? home.reported : undefined,
+            count:
+              m.id === 'moderation'
+                ? home.reported
+                : m.id === 'announcements'
+                  ? home.waiting
+                  : undefined,
           }))}
         />
       </View>
@@ -129,7 +140,7 @@ function Hub() {
               title: sort === 'important' ? 'Nothing important right now' : 'It’s quiet here',
               body:
                 sort === 'important'
-                  ? 'Important notices and pinned posts show here.'
+                  ? 'Announcements and pinned posts show here.'
                   : 'Follow a few channels in Discover, or share the first post yourself.',
             }}
             header={
@@ -148,6 +159,9 @@ function Hub() {
                     News, ideas and people from every channel you follow.
                   </Text>
                 </LinearGradient>
+                {home.menu.some((m) => m.id === 'announcements') ? (
+                  <WaitingBanner n={home.waiting} onOpen={() => setView('announcements')} />
+                ) : null}
                 {canPost ? (
                   <HubCard style={{ marginHorizontal: space.lg, gap: space.sm }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -171,6 +185,7 @@ function Hub() {
                           ['image', 'Photo', 'photo', c.success],
                           ['stats-chart', 'Poll', 'poll', c.warning],
                           ['heart', 'Thank', 'appreciation', c.danger],
+                          ['calendar', 'Event', 'event', c.accent],
                         ] as const
                       ).map(([icon, label, kind, color]) => (
                         <Pressable
@@ -197,7 +212,11 @@ function Hub() {
               </View>
             }
           />
-        ) : view === 'saved' || view === 'mine' || view === 'drafts' ? (
+        ) : view === 'announcements' ? (
+          <HubAnnouncements home={home} />
+        ) : view === 'events' ? (
+          <HubEvents canCreate={canPublish} />
+        ) : view === 'saved' || view === 'mine' || view === 'drafts' || view === 'scheduled' ? (
           <HubFeed
             key={view}
             query={{ view }}
@@ -215,11 +234,17 @@ function Hub() {
                       title: 'You haven’t posted yet',
                       body: 'What you share in channels shows here.',
                     }
-                  : {
-                      icon: 'document-text',
-                      title: 'No drafts',
-                      body: 'Save a post for later, and it waits here for you.',
-                    }
+                  : view === 'scheduled'
+                    ? {
+                        icon: 'time',
+                        title: 'Nothing scheduled',
+                        body: 'Choose a day and time when you write a post, and it goes out by itself.',
+                      }
+                    : {
+                        icon: 'document-text',
+                        title: 'No drafts',
+                        body: 'Save a post for later, and it waits here for you.',
+                      }
             }
           />
         ) : view === 'moderation' ? (

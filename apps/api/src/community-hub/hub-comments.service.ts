@@ -121,9 +121,9 @@ export class HubCommentsService {
     return (await this.views(ctx, [c], x))[0]!;
   }
 
-  private async readers(ctx: TenantContext, x: Chan, ids: string[]) {
+  private async readers(ctx: TenantContext, x: Chan, post: HubPostDoc, ids: string[]) {
     if (!ids.length) return [];
-    const { canRead } = await this.channels.audience(ctx.tenantId, x);
+    const { canRead } = await this.channels.audience(ctx.tenantId, x, post);
     return [...new Set(ids)].filter(canRead);
   }
 
@@ -158,7 +158,7 @@ export class HubCommentsService {
         parentId: parent ? (parent.parentId ?? parent._id) : null,
         authorId: ctx.userId,
         text: b.text,
-        mentionIds: await this.readers(ctx, x, b.mentionIds),
+        mentionIds: await this.readers(ctx, x, post, b.mentionIds),
         likes: 0,
         replies: 0,
         createdAt: new Date(),
@@ -200,7 +200,7 @@ export class HubCommentsService {
     answered: string | null,
   ) {
     const [a, person] = await Promise.all([
-      this.channels.audience(ctx.tenantId, x),
+      this.channels.audience(ctx.tenantId, x, post),
       this.channels.people(ctx, [ctx.userId]),
     ]);
     const name = person(ctx.userId).name;
@@ -243,7 +243,7 @@ export class HubCommentsService {
         {
           $set: {
             text: b.text,
-            mentionIds: await this.readers(ctx, x, b.mentionIds),
+            mentionIds: await this.readers(ctx, x, post, b.mentionIds),
             editedAt: new Date(),
           },
         },

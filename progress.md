@@ -31,7 +31,9 @@ Done, stage 1 of 5, web and phone: channel pages, five kinds, create in steps, D
 posts, polls, reactions, comments, shares, drafts and saved, notifications, reported posts, menu settings.
 Migration 164. Docs: community-hub.md. Tests: contracts community-hub.test.ts, api community-hub.test.ts.
 Decisions: a channel is the existing chat plus a page; internal channels, the feed and social accounts are three parts.
-Pending: 2 announcements, scheduling and events; 3 company social accounts; 4 analytics, moderation, search;
+Stage 2, web and phone: announcement centre (10 kinds, chosen teams and people, confirming, readers, reminders, end), scheduled
+posts, events from the shared calendar with ratings. Migration 165. Tests: api community-announcements.test.ts.
+Pending: 3 company social accounts; 4 analytics, moderation, search;
 5 leaderboard, campaigns, library, full role check. A check on real phones.
 
 # Progress: notifications for every Work section (branch claude/project-thread-4m9uw1)

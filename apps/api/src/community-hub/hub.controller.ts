@@ -100,6 +100,15 @@ export class HubController {
   seen(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.posts.seen(ctx, body);
   }
+  @Get('posts/:id/readers')
+  readers(@Ctx() ctx: TenantContext, @Param('id') id: string, @Query() q: Q) {
+    return this.posts.readersOf(ctx, id, q);
+  }
+  @Post('posts/:id/remind')
+  @HttpCode(200)
+  remind(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.posts.remind(ctx, id);
+  }
   @Get('posts/:id')
   post(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.posts.get(ctx, id);
