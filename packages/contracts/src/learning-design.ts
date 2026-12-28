@@ -1,3 +1,10 @@
+import { SOLAR_MOON_COUNTS, SOLAR_SOURCES } from './learning-solar.js';
+import {
+  MISSION_STATES,
+  SPACE_MISSIONS,
+  type MissionState,
+  type SpaceMission,
+} from './learning-space.js';
 import { z } from 'zod';
 import { LEARN_MODULES, type LearnGroup, type LearnModuleId } from './learning.js';
 
@@ -84,7 +91,8 @@ export const LEARN_LOOKS: Record<LearnModuleId, LearnLook> = {
   people: { palette: 'teal', backdrop: 'arcs', floats: '' },
   money: { palette: 'mint', backdrop: 'dots', floats: '$€£¥₹₩₦₺' },
   science: { palette: 'electric', backdrop: 'grid', floats: 'πΣλΔ∞√' },
-  space: { palette: 'cosmos', backdrop: 'stars', floats: '' },
+  solar: { palette: 'cosmos', backdrop: 'stars', floats: '' },
+  space: { palette: 'violet', backdrop: 'stars', floats: '' },
   nature: { palette: 'forest', backdrop: 'leaves', floats: '' },
   inventions: { palette: 'amber', backdrop: 'grid', floats: '' },
   facts: { palette: 'candy', backdrop: 'rays', floats: '?!' },
@@ -189,6 +197,20 @@ export const LearnPolicySchema = z
       )
       .max(120)
       .default([]),
+    /** Newer numbers for the solar system than the ones that came with the app, with their source. */
+    solar: z
+      .object({
+        moons: z.record(
+          Id,
+          z.object({ n: z.number().int().min(0).max(5000), asOf: z.string().regex(/^\d{4}-\d\d$/), url: z.url({ protocol: /^https$/ }).max(300) }).strict(),
+        ).default({}),
+        missions: z.record(
+          Id,
+          z.object({ state: z.enum(Object.keys(MISSION_STATES) as [MissionState, ...MissionState[]]), now: z.string().trim().min(1).max(300), asOf: z.string().regex(/^\d{4}-\d\d-\d\d$/) }).strict(),
+        ).default({}),
+      })
+      .strict()
+      .prefault({}),
     motion: z.enum(['full', 'calm', 'off']).default('full'),
     effects: z
       .object(
@@ -202,6 +224,25 @@ export const LearnPolicySchema = z
   .strict(); // prettier-ignore
 export type LearnPolicy = z.infer<typeof LearnPolicySchema>;
 export const DEFAULT_LEARN_POLICY: LearnPolicy = LearnPolicySchema.parse({});
+
+/** Known moons of a world: the console's number when it is newer than ours. */
+export function solarMoons(
+  policy: LearnPolicy,
+  id: string,
+): { n: number; asOf: string; name: string; url: string } | null {
+  const ours = SOLAR_MOON_COUNTS[id];
+  const own = policy.solar.moons[id];
+  if (own && (!ours || own.asOf >= ours.asOf)) return { ...own, name: new URL(own.url).hostname };
+  return ours
+    ? { ...ours, name: SOLAR_SOURCES[ours.src].name, url: SOLAR_SOURCES[ours.src].url }
+    : null;
+}
+/** The missions with what the console last wrote about them. */
+export const spaceMissions = (policy: LearnPolicy): SpaceMission[] =>
+  SPACE_MISSIONS.map((m) => {
+    const own = policy.solar.missions[m.id];
+    return own && own.asOf >= m.asOf ? { ...m, ...own } : m;
+  }); // prettier-ignore
 
 /** A category as it is shown: the built-in one with the console's changes, or one of its own. */
 export interface LearnCategory {

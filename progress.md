@@ -8,6 +8,32 @@ Decision (Kunal 2026-12-28): built-in checks until ClamAV first answers; from th
 Decisions: malware can't be released by anyone; workspaces can only be stricter; no outside service is on by default.
 Pending: start `clamav` on the live server; Web Risk and VirusTotal need live keys to be tried; no sandbox.
 
+# Progress: Safety & Misconduct Control Center (branch claude/project-thread-m8xfzy)
+
+Done, part 1 of 3: 3 warnings (amber, orange, red, acknowledged), then 2 days, 7 days, then a Console Admin; every
+section checked; pictures, videos and documents checked on our server; Unblock user and Reset strikes. Migration 164.
+Docs: safety.md. Tests: api/test/trust-safety, safety-media; engine/disguise.test.ts.
+Decisions (Kunal 2026-12-28): 2 and 7 day suspensions open by themselves; the permanent step waits for a Console Admin.
+Next: part 2, what the recipient sees (Block, Report, My Safety & Privacy); part 3, the visible suspended status.
+Pending: real phones, real mail, native-speaker review of the lists.
+
+# Progress: VibeLive on weak and missing networks (branch claude/project-thread-g76luh)
+
+Done: works on a company network without internet (the phone app asked an outside address before); Data saver, Sound
+only and automatic fallback; weak and lost connection notices; comments, plans, rooms and registrations wait for the
+connection; lists readable offline. Web and phone. No migration. Docs: vibelive.md → Weak networks.
+Tests: contracts live-offline.test.ts.
+Pending: real phones on a real weak network, Safari and Firefox.
+
+# Progress: Teams & Channels community hub (branch claude/project-thread-lvmbbf)
+
+Done, stage 1 of 5, web and phone: channel pages, five kinds, create in steps, Discover, follow, company feed with
+posts, polls, reactions, comments, shares, drafts and saved, notifications, reported posts, menu settings.
+Migration 164. Docs: community-hub.md. Tests: contracts community-hub.test.ts, api community-hub.test.ts.
+Decisions: a channel is the existing chat plus a page; internal channels, the feed and social accounts are three parts.
+Pending: 2 announcements, scheduling and events; 3 company social accounts; 4 analytics, moderation, search;
+5 leaderboard, campaigns, library, full role check. A check on real phones.
+
 # Progress: notifications for every Work section (branch claude/project-thread-4m9uw1)
 
 Done: tasks, requests, projects, boards, Knowledge Hub, recordings, minutes and app access send a card in the chat with
@@ -26,7 +52,15 @@ version written by the server; preferences live in the synced appearance.
 Stage 2, stickers: 354 animated stickers in 20 packs, sticker maker, My stickers. Migration 163.
 Stage 3, cards: 106 occasions, about 790 designs in 9 styles, 3D openings, music, writer, creator, My templates. No migration.
 Decisions: a card is checked data drawn by script-free CSS (contracts card-art.ts), the same on web and phone.
-Pending: stages 4 HTML studio, 5 sending options and Console library.
+Stage 4, HTML cards: ten layouts for every occasion, upload (HTML, CSS, pictures, ZIP), editing without code, code editor,
+email download. New in contracts: parse5, fflate (already used by the API). No migration.
+Decisions: HTML is cleaned by allow-list on the server, shown only in a sandboxed frame without scripts; links are left out.
+Stage 5a, sending: many chats at once, scheduled cards, email, public links (/card/<code>), picture/GIF/video, drafts, sent and
+shared shelves, company strip with an admin rule. Migration 164. Web and phone; the phone makes files with the page /card/maker.
+Fixed: personal accounts were refused `/v1/creative` (saving own stickers and cards).
+Stage 5b, Console library: occasions, designs and stickers added while everything runs, live on web and phone. No migration.
+Decisions: one small list every app fetches when the studio opens; an occasion is words plus a look, its cards draw themselves.
+Pending: picture, GIF and video on a real iPhone and Android phone.
 
 # Progress: one account and "Send to" any app (branch claude/project-thread-os4e4x)
 
@@ -460,3 +494,13 @@ partner/partner-safety.service.ts (signed notices to Samp apps), org-merge carri
 /appeal, Console platform/safety*.tsx; phone components/safety; docs/safety.md.
 Decisions: a 48-hour suspension stays locked until a Console Admin approves (Kunal); ambiguous words are held, not punished.
 Pending: SampForce and the other apps build their receiving side; native-speaker review of the lists; real phones.
+
+# Progress: Solar System & Space (branch claude/project-thread-966xnu)
+
+Done: category `solar` in the Learning Hub: 3D solar system with real positions, 8 tabs per planet, Sun, moons, small and
+dwarf worlds, Milky Way, universe, missions, distances, comparison, discover, 4 quizzes, 2 badges, 1 path; flat map without
+3D; Console numbers for moons and missions; phone through /world. Docs: solar-system.md.
+Tests: contracts learning-solar, web solar-sky, api learning, web/e2e learning-solar.spec.ts.
+Decisions: overview is never called true to scale; facts are files with source and day; points, saved things and badges are
+the Learning Hub's own; maps only from NASA, USGS and Solar System Scope (CC BY 4.0).
+Pending: real phones.

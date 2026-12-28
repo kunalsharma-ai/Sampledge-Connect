@@ -9,6 +9,8 @@ import {
   LearnReportAnswerSchema,
   LearnReportSchema,
   LearnStateSchema,
+  SOLAR_MOON_COUNTS,
+  SPACE_MISSIONS,
   uuidv7,
   type LearnArticle,
   type LearnArticleRow,
@@ -93,6 +95,13 @@ export class LearningConsoleService {
       throw new AppError('VALIDATION_FAILED', 'Two categories can’t have the same id');
     if (Object.keys(policy.categories).some((id) => !builtIn.has(id)))
       throw new AppError('VALIDATION_FAILED', 'That category doesn’t exist');
+    const { moons, missions } = policy.solar;
+    if (
+      Object.keys(moons).some((id) => !SOLAR_MOON_COUNTS[id]) ||
+      Object.keys(missions).some((id) => !SPACE_MISSIONS.some((m) => m.id === id))
+    )
+      // prettier-ignore
+      throw new AppError('VALIDATION_FAILED', 'That world or mission doesn’t exist');
     this.policyCache = null;
     const before = (await this.policy()).policy;
     await this.c.policy.updateOne(

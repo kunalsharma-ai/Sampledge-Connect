@@ -2,6 +2,7 @@ import type { LiveChange, LiveReaction, LiveView } from '@sampledge/contracts';
 import type {
   CalendyFile,
   JourneyFile,
+  HubChangedEvent,
   JourneyChangedEvent,
   OnlineAlertEvent,
   PresenceActivity,
@@ -39,8 +40,13 @@ import {
   type GifMessageInput,
   type CreativeItem,
   type CreativeItemInput,
+  type CreativeLibrary,
+  creativeLibrary,
+  setCreativeLibrary,
   type GifPrefs,
   type GifPrefsChange,
+  liveKept,
+  liveKeptKey,
   newKhId,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
@@ -307,6 +313,7 @@ import {
   type RecordingsQuery,
   type TaskQuery,
   type SearchParams,
+  type UploadFile,
   type VoiceUploadFile,
 } from '../sync/transport';
 
@@ -356,6 +363,7 @@ export interface PersonalItemsPage {
 /** Settings key for the organization's message editing rules (docs/editing.md). */
 const EDITING_KEY = 'messageEditing';
 const CREATIVE_ITEMS_KEY = 'creative.items';
+const CREATIVE_LIBRARY_KEY = 'creative.library';
 const GREETING_KEY = 'greetingPolicy';
 const FILE_SHARING_KEY = 'fileSharingPolicy';
 const RECENT_KEY = 'search.recent';
@@ -377,6 +385,7 @@ const transcriptKey = (attachmentId: string) => `transcript.${attachmentId}`;
 const NET_PREFIX = 'net:';
 /** Settings keys for Help center questions, by their API path. */
 const supportKey = (path: string) => `support:${path}`;
+const hubKey = (path: string) => `hub:${path}`;
 const CONTACTS_KEY = 'contacts:list';
 const CELEBR_PREFIX = 'celebr:';
 const celebrKey = (path: string) => `${CELEBR_PREFIX}${path}`;
@@ -473,7 +482,7 @@ export class ConnectEngine {
     searchSaving: boolean;
     /** GIF favourites/recents/searches changed here or on another device (docs/gifs.md). */
     gifPrefs: GifPrefs;
-    creative: Record<string, never>;
+    creative: { scope?: 'library' };
     /** Your working hours changed here or on another device. */
     workingHours: MyWorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
@@ -519,6 +528,8 @@ export class ConnectEngine {
     inbox: { conversationId: string | null };
     /** Your Voice changed (here, on another device, or by a team): open screens read again. */
     support: { queryId: string | null };
+    /** Teams & Channels: what changed; null = read again (back online, or a queued change went). */
+    hub: HubChangedEvent | null;
     /** VibeLive changed; null after a reconnect (docs/vibelive.md). */
     live: LiveChange | null;
     /**
@@ -798,6 +809,8 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('compliance', { area: null }),
         ),
         this.realtime.events.on('support', (e) => this.refreshSupport(e.queryId)),
+        this.realtime.events.on('hub', (e) => this.events.emit('hub', e)),
+        this.realtime.events.on('state', (s) => s === 'connected' && this.events.emit('hub', null)),
         this.realtime.events.on('sampApps', () => this.events.emit('sampApps', undefined)),
         this.realtime.events.on('voice', () => this.refreshSupport()),
         this.realtime.events.on('live', (e) => this.events.emit('live', e)),
@@ -1519,7 +1532,7 @@ export class ConnectEngine {
     conversationId: string,
     text: string,
     sendAt: Date,
-    opts: { mentions?: string[]; replyTo?: string | null } = {},
+    opts: { mentions?: string[]; replyTo?: string | null; creative?: CreativeMessage } = {},
   ): Promise<LocalScheduled> {
     const clientMessageId = uuidv7();
     const localId = `${LOCAL_PREFIX}${clientMessageId}`;
@@ -1532,6 +1545,7 @@ export class ConnectEngine {
         content: { text, mentions: opts.mentions ?? [] },
         replyToMessageId: opts.replyTo ?? null,
         sendAt: sendAt.toISOString(),
+        ...(opts.creative ? { creative: opts.creative } : {}),
       },
     });
     this.events.emit('scheduled', null);
@@ -2471,6 +2485,7 @@ export class ConnectEngine {
               text: i.request.content.text,
               mentions: i.request.content.mentions ?? [],
               replyTo: i.request.replyToMessageId ?? null,
+              creative: i.request.creative as CreativeMessage | undefined,
             });
           } else throw err;
         }
@@ -2704,6 +2719,9 @@ export class ConnectEngine {
       case 'support.act':
         await this.api.support(i.method, i.path, i.body);
         break;
+      case 'hub.act':
+        await this.api.hub(i.method, i.path, i.body);
+        break;
       case 'celebrations.act':
         await this.api.celebrations(i.method, i.path, i.body);
         break;
@@ -2795,7 +2813,7 @@ export class ConnectEngine {
       this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
     }
-    if (i.kind === 'contacts.act') {
+    if (i.kind === 'contacts.act' || i.kind === 'hub.act') {
       // The server's copy shows again (they left, blocked you...).
       await this.store.work.complete(a);
       this.afterAction(a);
@@ -2893,6 +2911,7 @@ export class ConnectEngine {
     if ('conversationId' in i && i.conversationId) this.store.notifyMessages(i.conversationId);
     if (i.kind === 'bookmark') void this.emitSaved();
     if (i.kind === 'support.act') this.refreshSupport();
+    if (i.kind === 'hub.act') this.events.emit('hub', null);
     if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
     if (i.kind === 'calendy.act') {
       if (i.path.startsWith('/v1/calendy/world/')) this.events.emit('calendyWorld', null);
@@ -3444,6 +3463,50 @@ export class ConnectEngine {
     this.events.emit('support', { queryId });
   }
 
+  // ------------------------------------------ Teams & Channels (docs/community-hub.md)
+
+  async hubCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(hubKey(path));
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** Reads and keeps a copy (searches aside); offline it answers that copy. */
+  async hubLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      try {
+        const value = await this.api.hub<T>('GET', path);
+        if (!/[?&](q|cursor)=/.test(path))
+          await this.store.setSetting(hubKey(path), JSON.stringify(value));
+        return value;
+      } catch (err) {
+        if (err instanceof TransportError && (err.code === 'NOT_FOUND' || err.code === 'FORBIDDEN'))
+          await this.store.deleteSetting(hubKey(path));
+      }
+    }
+    return this.hubCached<T>(path);
+  }
+
+  hubNow<T>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.hub<T>(method, path, body));
+  }
+
+  /** Sends now, so a refusal is seen; without a connection it waits and answers null. */
+  async hubSend<T>(input: Omit<Extract<ActionInput, { kind: 'hub.act' }>, 'kind'>) {
+    if (this.online) {
+      try {
+        return await this.api.hub<T>(input.method, input.path, input.body);
+      } catch (err) {
+        if (!(err instanceof TransportError) || err.kind !== 'network') throw err;
+      }
+    }
+    await this.queue({ kind: 'hub.act', ...input });
+    return null;
+  }
+
+  hubUpload(file: UploadFile): Promise<string> {
+    return this.serverAction(() => this.api.hubUpload(file));
+  }
+
   // ------------------------------------------------------------ VibeLive (docs/vibelive.md)
 
   /** Nothing here is queued: a broadcast is now or not at all. */
@@ -3452,6 +3515,40 @@ export class ConnectEngine {
   }
   livePicture(path: string) {
     return this.api.livePicture(path);
+  }
+  /** Plans, rooms and your own numbers, kept on this phone (docs/vibelive.md → Weak networks). */
+  async liveCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(liveKeptKey(path));
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+  async keepLive(path: string, data: unknown): Promise<void> {
+    for (const [p, value] of liveKept(path, data))
+      await this.store.setSetting(liveKeptKey(p), JSON.stringify(value));
+  }
+  forgetLive(path: string): Promise<void> {
+    return this.store.deleteSetting(liveKeptKey(path));
+  }
+  /**
+   * A VibeLive change that can wait: sent now when possible, otherwise kept in order and sent when
+   * the connection is back (then null). Refusals are thrown.
+   */
+  async liveLater<T>(
+    method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+    path: string,
+    label: string,
+    body?: unknown,
+  ): Promise<T | null> {
+    const full = `/v1/network/live${path}`;
+    // Not past an earlier change that still waits: follow, then unfollow.
+    const waits = (await this.netPending()).some((a) => a.path.startsWith('/v1/network/live'));
+    if (this.online && !waits)
+      try {
+        return await this.api.live<T>(method, path, body);
+      } catch (e) {
+        if (!(e instanceof TransportError) || e.kind !== 'network') throw e;
+      }
+    await this.netAct({ method, path: full, body, label, scopes: [] });
+    return null;
   }
   liveCover(liveId: string, uri: string) {
     return this.api.liveCover(liveId, uri);
@@ -5246,6 +5343,21 @@ export class ConnectEngine {
       return kept ? (JSON.parse(kept) as CreativeItem[]) : [];
     }
   }
+  /** What the Console added to the studio's library; the last list stays for offline. */
+  async loadCreativeLibrary(): Promise<void> {
+    const kept = creativeLibrary().version
+      ? null
+      : await this.store.getSetting(CREATIVE_LIBRARY_KEY);
+    if (kept) setCreativeLibrary(JSON.parse(kept) as CreativeLibrary);
+    try {
+      const now = await this.api.creative!<CreativeLibrary>('GET', 'library');
+      if (now.version === creativeLibrary().version) return;
+      setCreativeLibrary(now);
+      await this.store.setSetting(CREATIVE_LIBRARY_KEY, JSON.stringify(now));
+    } catch {
+      // Offline: what was there last time stays.
+    }
+  }
   async saveCreativeItem(item: CreativeItemInput, id?: string): Promise<void> {
     await this.serverAction(() =>
       this.api.creative!(id ? 'PUT' : 'POST', id ? `items/${id}` : 'items', item),
@@ -5255,6 +5367,17 @@ export class ConnectEngine {
   async deleteCreativeItem(id: string): Promise<void> {
     await this.serverAction(() => this.api.creative!('DELETE', `items/${id}`));
     this.events.emit('creative', {});
+  }
+  /** Links, emails, sent cards and the company strip of the Creative Studio; online only. */
+  async creativeCall<T>(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    if (!this.api.creative) throw new Error('This needs a connection');
+    const r = await this.serverAction(() => this.api.creative!<T>(method, path, body));
+    if (method !== 'GET') this.events.emit('creative', {});
+    return r;
   }
   uploadCreative(
     meta: { fileName: string; mimeType: string; sizeBytes: number },

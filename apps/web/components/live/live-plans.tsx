@@ -39,7 +39,7 @@ import {
   Textarea,
   useToast,
 } from '@sampledge/ui';
-import { liveError, useLiveApi, useLiveData } from '@/lib/live';
+import { liveError, useLiveApi, useLiveData, useLiveLater, useLiveQueued } from '@/lib/live';
 import { PersonLine, Tabs } from '../network/ui';
 import {
   CoverBox,
@@ -184,9 +184,11 @@ export function PlanDialog({
   event?: LiveEvent;
   setup: LiveSetup;
   onClose: () => void;
-  onSaved: (e: LiveEvent) => void;
+  /** Null: kept here until there is a connection. */
+  onSaved: (e: LiveEvent | null) => void;
 }) {
   const api = useLiveApi();
+  const later = useLiveLater();
   const { toast } = useToast();
   const id = React.useId();
   const [zone, setZone] = React.useState(event?.timeZone ?? ownZone);
@@ -248,12 +250,26 @@ export function PlanDialog({
         timeZone: zone,
       };
       let saved = event
-        ? await api.req<LiveEvent>('PATCH', `/events/${event.eventId}`, body)
-        : await api.req<LiveEvent>('POST', '/events', {
+        ? await later<LiveEvent>(
+            'PATCH',
+            `/events/${event.eventId}`,
+            `Change the plan “${v.title}”`,
+            body,
+          )
+        : await later<LiveEvent>('POST', '/events', `Plan “${v.title}”`, {
             ...body,
             calendar,
             clientEventId: clientEventId.current,
           });
+      if (!saved) {
+        toast({
+          title: 'Kept on this device',
+          description: cover
+            ? 'The plan is sent when you are connected again. Add the cover picture after that.'
+            : 'It is sent when you are connected again.',
+        });
+        return onSaved(null);
+      }
       if (cover) saved = await api.upload<LiveEvent>(`/events/${saved.eventId}/cover`, cover.blob);
       toast({
         title: event ? 'Saved' : 'Planned',
@@ -496,6 +512,7 @@ export function EventDialog({
   onClose: () => void;
 }) {
   const api = useLiveApi();
+  const later = useLiveLater();
   const { toast } = useToast();
   const { data, error, reload } = useLiveData<LiveEvent>(`/events/${id}`, 30_000);
   const [mine, setMine] = React.useState<LiveEvent | null>(null);
@@ -503,7 +520,10 @@ export function EventDialog({
   const [sharing, setSharing] = React.useState(false);
   const [sure, setSure] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const e = mine ?? data;
+  const queued = useLiveQueued().findLast((a) => a.path.endsWith(`/events/${id}/me`));
+  const e =
+    mine ??
+    (data && queued ? { ...data, me: { ...data.me, ...(queued.body as LiveEvent['me']) } } : data);
   const run = async (what: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -543,16 +563,13 @@ export function EventDialog({
       </Dialog>
     );
   const answer = (p: Partial<LiveEventMe>) =>
-    run(async () =>
-      setMine(
-        await api.req<LiveEvent>('POST', `/events/${e.eventId}/me`, {
-          going: e.me.going,
-          remindMinutes: e.me.remindMinutes,
-          calendar: e.me.calendar,
-          ...p,
-        }),
-      ),
-    );
+    run(async () => {
+      const me = { ...e.me, ...p };
+      const label = me.going ? `Register for “${e.title}”` : `Your answer to “${e.title}”`;
+      const saved = await later<LiveEvent>('POST', `/events/${e.eventId}/me`, label, me);
+      // Without one, your answer shows here at once (`queued`) and is sent later.
+      if (saved) setMine(saved);
+    });
   const open = e.state === 'scheduled' || e.state === 'live';
   const elsewhere = e.timeZone !== ownZone();
   return (

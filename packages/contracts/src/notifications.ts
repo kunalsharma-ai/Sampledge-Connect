@@ -233,6 +233,23 @@ export const NOTIFICATION_KINDS = [
   'journey_streak',
   'journey_reward',
   'journey_social',
+  // Teams & Channels (docs/community-hub.md). `hubPostId` is the post and `hubCommentId` the
+  // comment to show; without a post `hubChannelId` is the channel to open. hub_post: new in a
+  // channel you follow; hub_notice: an important notice; hub_mention, hub_comment, hub_reply,
+  // hub_reaction, hub_repost: about you or yours; hub_follow: for channel admins; hub_recommend:
+  // somebody suggests a channel; hub_report: for moderators;
+  // hub_removed: a moderator took your post or comment away.
+  'hub_post',
+  'hub_notice',
+  'hub_mention',
+  'hub_comment',
+  'hub_reply',
+  'hub_reaction',
+  'hub_repost',
+  'hub_follow',
+  'hub_recommend',
+  'hub_report',
+  'hub_removed',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -271,6 +288,10 @@ export const NotificationSchema = z.object({
   knowledgeId: ServerIdSchema.nullable().optional(),
   /** Your Voice: the submission or public idea to open. */
   voiceId: ServerIdSchema.nullable().optional(),
+  /** Teams & Channels: the post (and comment), or the channel, to open. */
+  hubPostId: ServerIdSchema.nullable().optional(),
+  hubCommentId: ServerIdSchema.nullable().optional(),
+  hubChannelId: ServerIdSchema.nullable().optional(),
   /** VibeLive: the broadcast to open. */
   liveId: ServerIdSchema.nullable().optional(),
   /** My Calendar: the event and the day (YYYY-MM-DD) to open. */

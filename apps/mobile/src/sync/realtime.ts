@@ -36,6 +36,7 @@ import type {
   ComplianceChangedEvent,
   NetworkChangedEvent,
   CalendyChangedEvent,
+  HubChangedEvent,
   JourneyChangedEvent,
   CelebrationChangedEvent,
   ContactsChangedEvent,
@@ -144,7 +145,7 @@ type RealtimeEvents = {
   /** GIF favourites, recents or searches changed on one of your devices (docs/gifs.md). */
   gifPrefs: { prefs: GifPrefs };
   /** Something in your Creative Studio was saved or deleted (docs/creative-studio.md). */
-  creative: Record<string, never>;
+  creative: { scope?: 'library' };
   /** Your booking pages or working hours changed (on any of your devices). */
   meetingsChanged: { area: MeetingsArea };
   /** Calendar blocks, calendar preferences or SampForce sync state changed. */
@@ -185,6 +186,8 @@ type RealtimeEvents = {
   support: SupportChangedEvent;
   /** The Samp apps' names, logos or colours changed (docs/app-chats.md). */
   sampApps: undefined;
+  /** Teams & Channels (docs/community-hub.md): a channel, post, comment or setting changed. */
+  hub: HubChangedEvent;
   /** Your Voice: an idea or its settings changed. */
   voice: VoiceChangedEvent;
   /** VibeLive (docs/vibelive.md): the broadcast open on this phone, or who is live. */
@@ -341,7 +344,7 @@ export class RealtimeClient {
     socket.on('booking:changed', (e) => this.events.emit('booking', e));
     socket.on('booking:profile', (e) => this.events.emit('bookingProfile', e));
     socket.on('search:recent', (e) => this.events.emit('searchRecent', e));
-    socket.on('creative:changed', () => this.events.emit('creative', {}));
+    socket.on('creative:changed', (e) => this.events.emit('creative', e));
     socket.on('gifs:changed', (e) => this.events.emit('gifPrefs', e));
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
     socket.on('zone-themes:changed', () => this.events.emit('zoneThemes', null));
@@ -387,6 +390,7 @@ export class RealtimeClient {
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));
     socket.on('samp-apps:changed', () => this.events.emit('sampApps', undefined));
+    socket.on('hub:changed', (e) => this.events.emit('hub', e));
     socket.on('voice:changed', (e) => this.events.emit('voice', e));
     const live = (e: LiveChange) => this.events.emit('live', e);
     socket.on('live:feed', (e) => live({ what: 'feed', ...e }));

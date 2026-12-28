@@ -20,6 +20,7 @@ const ROUTES: [RegExp, SafetySurface | null][] = [
   // These check their own text, with more to go on (the chat, who it is for, files).
   [/^(conversations|messages|scheduled-messages|loop)(\/(?!my-)|$)/, null],
   [/^(network\/(posts|statuses|live|me$|status-|link)|me\/profile|streaks\/sphere)/, null],
+  [/^hub\/(posts|comments|uploads)/, null],
   [/^(voice|knowledge|studio|creative|brain|learning)(\/|$)/, null],
   [/^inbox\/conversations\/[^/]+\/replies/, null],
   // Settings, keys, sign-in, machines talking to machines, and other people's words.
@@ -45,7 +46,7 @@ const ROUTES: [RegExp, SafetySurface | null][] = [
   [/^(meetings|calendar|calendy|booking)/, 'event'],
   [/^(games|game-|streaks|rewards)/, 'games'],
   [/^celebrations/, 'comment'],
-  [/^network\/communities/, 'group_info'],
+  [/^(network\/communities|hub)/, 'group_info'],
   [/^(social-publishing)/, 'post'],
   [/^(me\/(status|social|scan-card)|users|avatar-studio|booking-profile|branding)/, 'profile'],
 ];

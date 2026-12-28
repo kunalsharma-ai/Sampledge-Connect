@@ -9,6 +9,7 @@ import {
   StreaksScreen,
   LearningSection,
   VoiceScreen,
+  HubScreen,
   PublishingScreen,
   AvatarStudio,
   CelebrationsScreen,
@@ -362,6 +363,7 @@ import type {
   Notification,
 } from '@sampledge/contracts';
 import { ForwardDialog, forwardPreview } from './forward';
+import { CardActionsProvider } from '../creative/send-card';
 import { usePresenceLine } from '@/lib/presence';
 import {
   CallButtons,
@@ -388,6 +390,7 @@ import { DownloadTray } from './download-tray';
 import { dropQueryKeys, pinnedSection, readPlace, showPlace } from '@/lib/section-url';
 import { useOnScreenEvent } from '@/lib/account-events';
 import { holdAppUpdate } from '@/lib/app-update';
+import { useHubFocus, type HubFocus } from '@/lib/community-hub';
 import { FeaturesProvider } from '@/lib/features';
 import { AppSwitchedOff } from './app-switched-off';
 import { PreviewPrivate, shownInPreview } from './preview-private';
@@ -725,6 +728,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [scheduleIn, setScheduleIn] = React.useState<string | null>(null);
   const [liveId, setLiveId] = React.useState<string | null>(null);
   const liveOpened = React.useCallback(() => setLiveId(null), []);
+  // Teams & Channels (docs/community-hub.md): the hub, or the chat behind a channel.
+  const hubShown = featureShown(myEntitlements, 'community.hub') && !network;
+  const [hubFocus, setHubFocus] = useHubFocus();
+  const [hubChat, setHubChat] = React.useState(() => {
+    const p = readPlace();
+    return p.section === 'channels' && !!p.chat;
+  });
+  const onHub = module === 'channels' && hubShown && !hubChat;
   const [voiceFocus, setVoiceFocus] = React.useState<VoiceFocus>({ view: 'home' });
   const [noteFocus, setNoteFocus] = React.useState<string | null>(null);
   const clearNoteFocus = React.useCallback(() => setNoteFocus(null), []);
@@ -816,7 +827,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const chatThemes = useChatTheme();
   const personName = active ? conversationTitle(active, me, directory) : '';
   const focusOn =
-    chatFocus && !!active && (module === 'messages' || module === 'channels') && view.visible;
+    chatFocus &&
+    !!active &&
+    (module === 'messages' || module === 'channels') &&
+    !onHub &&
+    view.visible;
   // One section pinned by SampForce's page (its Meetings section shows Calendar & Meetings): no menu or top bar, and
   // a way back to it after Join or Open chat moved elsewhere (docs/sampforce-partner.md → One section inside SampForce).
   const [pinned] = React.useState(() => pinnedSection() as ModuleId | null);
@@ -1320,6 +1335,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setVoiceFocus(f);
     selectModuleRef.current('voice');
   };
+  const openHub = (f: HubFocus) => {
+    setHubFocus(f);
+    setHubChat(false);
+    selectModuleRef.current('channels');
+  };
   const openTarget = (t: PushTarget) => {
     const str = (k: string) => (typeof t[k] === 'string' && t[k] ? (t[k] as string) : null);
     if ((t.space === 'network' || t.space === 'work') && t.space !== here) {
@@ -1337,6 +1357,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (t.type === 'module' && typeof t.module === 'string') {
       const id = t.module as ModuleId;
       if (id === 'people' && typeof t.tab === 'string') setPeopleTab(t.tab as PeopleTab);
+      if (id === 'channels') setHubChat(false);
       return setModule(id);
     }
     const notificationId = str('notificationId');
@@ -1382,6 +1403,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setLiveId(str('liveId'));
       return setModule('live');
     }
+    if (str('kind') === 'hub_report') return openHub({ view: 'moderation' });
+    if (str('hubPostId'))
+      return openHub({ view: 'post', postId: str('hubPostId'), commentId: str('hubCommentId') });
+    if (str('hubChannelId')) return openHub({ view: 'channel', channelId: str('hubChannelId') });
     const voiceId = str('voiceId');
     if (voiceId)
       return openVoice({
@@ -1635,7 +1660,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       shownAt.current = 0;
       return;
     }
-    const chat = module === 'messages' || module === 'channels' ? activeId : null;
+    const chat = module === 'messages' || (module === 'channels' && !onHub) ? activeId : null;
     const now = Date.now();
     // This account just came on screen (People from a work section): a new Back step, so Back
     // returns to the other account. What it opens right after joins that same step.
@@ -1650,7 +1675,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     replaceNextPlace.current = false;
     lastSection.current = module;
     showPlace({ section: module, chat }, push);
-  }, [module, activeId, view.visible]);
+  }, [module, activeId, view.visible, onHub]);
   React.useEffect(() => {
     const onPop = () => {
       if (!visibleRef.current) return;
@@ -1667,6 +1692,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       ) as ModuleId;
       lastSection.current = next;
       setModule(next);
+      if (next === 'channels') setHubChat(!!p.chat);
       if (p.chat) setActiveId(p.chat);
     };
     window.addEventListener('popstate', onPop);
@@ -1733,10 +1759,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
 
   // Teams & Channels shows channels only: don't keep a direct or personal chat open there.
   React.useEffect(() => {
-    if (module !== 'channels' || !conversations) return;
+    if (module !== 'channels' || onHub || !conversations) return;
     const next = channelToShow(conversations, activeId, window.innerWidth >= 1024);
     if (next !== activeId) setActiveId(next);
-  }, [module, conversations, activeId]);
+  }, [module, onHub, conversations, activeId]);
 
   // Mark read when viewing.
   const maxSeq =
@@ -1745,9 +1771,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
       0,
     ) ?? 0;
   React.useEffect(() => {
-    if (!activeId || !maxSeq || document.visibilityState !== 'visible' || !view.visible) return;
+    if (onHub || !activeId || !maxSeq || document.visibilityState !== 'visible' || !view.visible)
+      return;
     void engine.markRead(activeId, maxSeq);
-  }, [activeId, maxSeq, engine, view.visible]);
+  }, [onHub, activeId, maxSeq, engine, view.visible]);
 
   // Keyboard shortcuts (docs/shortcuts.md): your own keys, synced to the account. Only the
   // account on screen answers (both are mounted when work and SampConnect Network are loaded).
@@ -1758,7 +1785,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   useShortcut('app.search', () => selectModuleRef.current('search'), { enabled: view.visible });
 
   /** Your DM with someone, created if needed (the server keeps one DM per pair). */
-  const dmWith = async (userId: string): Promise<string | null> => {
+  const dmWith = async (userId: string, quiet = false): Promise<string | null> => {
     // One of their chats (docs/app-chats.md): the unread one, else where you left them.
     const existing = pickSideChat(
       (conversations ?? [])
@@ -1781,6 +1808,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       void engine.syncNow();
       return conv.conversationId;
     } catch (e) {
+      if (quiet) return null;
       // A colleague: your one chat with them is the work chat (docs/unified-app.md).
       const d = e instanceof ApiFailure ? (e.error.details as { workUserId?: string }) : null;
       if (d?.workUserId) {
@@ -1844,6 +1872,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
       if (target === 'network') return void openNetwork();
       return enterWork();
     }
+    // The menu entry always opens the hub, also from one of its chats.
+    if (m === 'channels') setHubChat(false);
     setModule(m);
   };
   const selectModuleRef = React.useRef(selectModule);
@@ -2305,7 +2335,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Section name for the Select all pill ("All text in Calls selected"); translated there.
   const selectLabel =
     sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ?? mod?.label ?? 'MySpace';
-  return (
+  const withCardActions = (page: React.ReactNode) => (
+    <CardActionsProvider
+      conversations={conversations ?? []}
+      me={me}
+      directory={directory}
+      directChat={(id) => dmWith(id, true)}
+      onStudio={() => {
+        if (active && !readOnly) return true;
+        toast({ title: 'Open the chat to send it in first', tone: 'info' });
+        return false;
+      }}
+    >
+      {page}
+    </CardActionsProvider>
+  );
+  return withCardActions(
     <FeaturesProvider value={myEntitlements}>
       <AppSwitchedOff />
       <WorkspaceAccessProvider value={access}>
@@ -2928,6 +2973,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             }
                             onMine={() => openVoice({ view: 'mine' })}
                           />
+                        ) : onHub ? (
+                          <HubScreen
+                            focus={hubFocus}
+                            onFocus={setHubFocus}
+                            onOpenChat={(id) => {
+                              setActiveId(id);
+                              setHubChat(true);
+                            }}
+                            onChats={() => setHubChat(true)}
+                          />
                         ) : module === 'voice' ? (
                           <VoiceScreen
                             focus={voiceFocus}
@@ -3047,22 +3102,35 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 onReset={() => setListW(LIST_W.initial)}
                                 onCollapse={active ? () => setListHidden(true) : undefined}
                               />
-                              <ConversationList
-                                conversations={conversations}
-                                activeId={activeId}
-                                onSelect={selectChat}
-                                onDropFiles={dropOnChat}
-                                me={me}
-                                directory={directory}
-                                unread={unread}
-                                onNew={() => setDialog('new')}
-                                onOpenPalette={() => setPalette(true)}
-                                filter={module === 'channels' ? 'channels' : 'all'}
-                                onMessagePerson={(id) => void messagePerson(id)}
-                                onOpenOther={(conversationId) =>
-                                  openTarget({ space: there, type: 'message', conversationId })
-                                }
-                              />
+                              <div className="flex h-full flex-col">
+                                {module === 'channels' && hubShown ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setHubChat(false)}
+                                    className="flex h-10 shrink-0 items-center gap-2 border-b border-r border-border bg-surface px-4 text-label text-accent hover:bg-surface-raised"
+                                  >
+                                    <ArrowLeft className="size-4" aria-hidden /> Back to the feed
+                                  </button>
+                                ) : null}
+                                <div className="min-h-0 flex-1">
+                                  <ConversationList
+                                    conversations={conversations}
+                                    activeId={activeId}
+                                    onSelect={selectChat}
+                                    onDropFiles={dropOnChat}
+                                    me={me}
+                                    directory={directory}
+                                    unread={unread}
+                                    onNew={() => setDialog('new')}
+                                    onOpenPalette={() => setPalette(true)}
+                                    filter={module === 'channels' ? 'channels' : 'all'}
+                                    onMessagePerson={(id) => void messagePerson(id)}
+                                    onOpenOther={(conversationId) =>
+                                      openTarget({ space: there, type: 'message', conversationId })
+                                    }
+                                  />
+                                </div>
+                              </div>
                             </div>
 
                             <main
@@ -4378,7 +4446,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
           </AiContext.Provider>
         </ProfileViewerProvider>
       </WorkspaceAccessProvider>
-    </FeaturesProvider>
+    </FeaturesProvider>,
   );
 }
 

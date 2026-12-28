@@ -16,7 +16,13 @@ import {
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { deviceTimeZone } from '../../lib/time';
-import { useAttempt, useLiveData, useLiveSend } from '../../state/useLive';
+import {
+  useAttempt,
+  useLiveData,
+  useLiveLater,
+  useLiveQueued,
+  useLiveSend,
+} from '../../state/useLive';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
@@ -82,7 +88,7 @@ export function RoomsList({ setup }: { setup: LiveSetup | null }) {
           onClose={() => setMaking(null)}
           onSaved={(r) => {
             setMaking(null);
-            liveTo.room(r.roomId);
+            if (r) liveTo.room(r.roomId);
           }}
         />
       ) : null}
@@ -103,9 +109,10 @@ export function RoomSheet({
   start?: { name: string; category: LiveCategory };
   setup: LiveSetup;
   onClose: () => void;
-  onSaved: (r: LiveCommunityRoom) => void;
+  /** Null: kept on this phone until there is a connection. */
+  onSaved: (r: LiveCommunityRoom | null) => void;
 }) {
-  const send = useLiveSend();
+  const later = useLiveLater();
   const { error, busy, run } = useAttempt();
   const [v, setV] = useState({
     name: room?.name ?? start?.name ?? '',
@@ -208,8 +215,13 @@ export function RoomSheet({
             const body = { ...v, times: weekly ? times : null };
             onSaved(
               room
-                ? await send<LiveCommunityRoom>('PATCH', `/rooms/${room.roomId}`, body)
-                : await send<LiveCommunityRoom>('POST', '/rooms', {
+                ? await later<LiveCommunityRoom>(
+                    'PATCH',
+                    `/rooms/${room.roomId}`,
+                    `Change the room “${v.name}”`,
+                    body,
+                  )
+                : await later<LiveCommunityRoom>('POST', '/rooms', `New room “${v.name}”`, {
                     ...body,
                     clientRoomId: id.current,
                   }),
@@ -225,6 +237,10 @@ export function RoomSheet({
 export function RoomPosts({ id }: { id: string }) {
   const c = useTheme().theme.colors;
   const send = useLiveSend();
+  const later = useLiveLater();
+  const waiting = useLiveQueued().filter(
+    (a) => a.method === 'POST' && a.path.endsWith(`/rooms/${id}/posts`),
+  );
   const { error, busy, run } = useAttempt();
   const got = useLiveData<LiveRoomPostPage>(`/rooms/${id}/posts`, 15_000);
   const [older, setOlder] = useState<LiveRoomPostPage | null>(null);
@@ -252,7 +268,7 @@ export function RoomPosts({ id }: { id: string }) {
         disabled={!text.trim()}
         onPress={() =>
           void run(async () => {
-            await send('POST', `/rooms/${id}/posts`, {
+            await later('POST', `/rooms/${id}/posts`, `Post “${text.trim().slice(0, 40)}”`, {
               clientPostId: clientPostId.current,
               text: text.trim(),
             });
@@ -262,6 +278,14 @@ export function RoomPosts({ id }: { id: string }) {
         }
       />
       {error ? <Text tone="danger">{error}</Text> : null}
+      {waiting.map((a, i) => (
+        <View key={i} testID="live-room-waiting">
+          <Text>{(a.body as { text: string }).text}</Text>
+          <Text variant="meta" tone="muted">
+            Sent when you are connected again
+          </Text>
+        </View>
+      ))}
       {posts.map((p) => (
         <LiveBox key={p.postId}>
           <View style={styles.row}>

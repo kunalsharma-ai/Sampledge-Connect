@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
@@ -96,6 +97,8 @@ export class MediaScreener implements OnModuleInit, OnModuleDestroy {
   async needed(a: File): Promise<boolean> {
     if (mediaKind(a.fileName, a.mimeType) === 'other' || !(await this.on())) return false;
     if (isVaultScope(a.conversationId)) return false;
+    // Proof sent with a complaint shows what someone else did.
+    if (a.conversationId.startsWith('voice')) return false;
     if (a.conversationId.includes(':')) return true;
     const c = await this.db
       .for(a.tenantId)
@@ -140,6 +143,30 @@ export class MediaScreener implements OnModuleInit, OnModuleDestroy {
     else this.log.warn(`Checking file ${a._id} failed: ${(e as Error).message}`);
   }
 
+  /**
+   * Files that are not chat or library files (documents on calendar events and bookings, also
+   * from people without an account): refused when something serious is in them, nothing counted.
+   */
+  async refuseBad(tenantId: string, fileName: string, mimeType: string, body: Buffer) {
+    const media = await this.on();
+    if (!media || mediaKind(fileName, mimeType) === 'other') return;
+    const found = await this.turn(() =>
+      this.read(
+        { tenantId, _id: 'upload', fileName, mimeType, sizeBytes: body.length },
+        media,
+        body,
+      ),
+    );
+    const sha256 = createHash('sha256').update(body).digest('hex');
+    const serious = await this.safety.serious(tenantId);
+    if ((await this.knownBad(sha256, found.prints)) || found.parts.some((p) => serious(p.text)))
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'This file can’t be attached: something in it may go against SampConnect’s rules.',
+        { reason: 'screen' },
+      );
+  }
+
   private inspect(a: File): Promise<SafetyScreen | null> {
     return this.turn(async () => {
       const media = await this.on();
@@ -176,7 +203,11 @@ export class MediaScreener implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private async read(a: File, media: SafetyMedia): Promise<MediaFindings> {
+  private async read(
+    a: Pick<File, '_id' | 'tenantId' | 'fileName' | 'mimeType' | 'sizeBytes' | 'storageKey'>,
+    media: SafetyMedia,
+    body?: Buffer,
+  ): Promise<MediaFindings> {
     const empty = (why: string): MediaFindings => ({
       parts: [],
       skin: 0,
@@ -187,7 +218,8 @@ export class MediaScreener implements OnModuleInit, OnModuleDestroy {
     const dir = await mkdtemp(join(tmpdir(), 'sc-media-'));
     try {
       const file = join(dir, 'file');
-      await pipeline(this.storage.get(a.storageKey!), createWriteStream(file));
+      if (body) await writeFile(file, body);
+      else await pipeline(this.storage.get(a.storageKey!), createWriteStream(file));
       const stt = media.speech
         ? await this.integrations
             .get(a.tenantId, AI_TRANSCRIPTION_INTEGRATION_ID)

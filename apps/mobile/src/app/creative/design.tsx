@@ -11,7 +11,6 @@ import {
   CARD_SHAPES,
   CARD_TEXT_EFFECTS,
   CARD_TUNES,
-  CREATIVE_IMAGE_MAX_BYTES,
   CardDesignSchema,
   EMOJI_EFFECTS,
   STUDIO_FONTS,
@@ -29,7 +28,6 @@ import {
   withPages,
 } from '@sampledge/contracts/card-studio';
 import { searchEmojiLibrary } from '@sampledge/contracts/emoji-library';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -50,7 +48,9 @@ import { EmojiArt } from '../../components/creative/EmojiArt';
 import { Choice, Colors, Field, Step, firstName } from '../../components/creative/fields';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { localFileSize } from '../../lib/localFiles';
+import { BrandField } from '../../components/creative/BrandField';
+import { sendCard } from '../../components/creative/CardUses';
+import { uploadCardPhoto } from '../../lib/creativePhoto';
 import { useWorkspace } from '../../state/AppProvider';
 import { usePeople } from '../../state/hooks';
 import { radius, space } from '../../theme/themes';
@@ -146,21 +146,9 @@ export default function CardDesigner() {
     if (!a) return;
     setBusy('photo');
     try {
-      // Drawn again smaller, which also drops place and camera details.
-      const k = Math.min(1, (back ? 1280 : 900) / Math.max(a.width, a.height));
-      const img = await ImageManipulator.manipulate(a.uri)
-        .resize({ width: Math.round(a.width * k), height: Math.round(a.height * k) })
-        .renderAsync();
-      const { uri } = await img.saveAsync({ compress: 0.88, format: SaveFormat.WEBP });
-      const size = await localFileSize(uri);
-      if (!size || size > CREATIVE_IMAGE_MAX_BYTES) throw new Error('Pictures can be up to 5 MB.');
-      const url = await engine.uploadCreative(
-        { fileName: 'photo.webp', mimeType: 'image/webp', sizeBytes: size },
-        uri,
-      );
+      const { url, ratio } = await uploadCardPhoto(engine, a.uri, back ? 1280 : 900);
       if (back) setPageOf({ img: url });
-      else
-        add({ k: 'pic', img: url, w: 190, ratio: Math.min(4, Math.max(0.2, a.height / a.width)) });
+      else add({ k: 'pic', img: url, w: 190, ratio: Math.min(4, Math.max(0.2, ratio)) });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -549,6 +537,7 @@ export default function CardDesigner() {
                 value={card.accent}
                 onChange={(accent) => change({ ...card, accent })}
               />
+              <BrandField value={card.brand} onChange={(brand) => change({ ...card, brand })} />
             </>
           )}
         </ScrollView>
@@ -560,11 +549,22 @@ export default function CardDesigner() {
         <View style={[styles.foot, { borderColor: c.border }]}>
           <Button
             style={{ flex: 1 }}
-            title="Save template"
+            title="Save"
             kind="quiet"
             busy={busy === 'save'}
             disabled={!!busy}
             onPress={() => void finish('save')}
+          />
+          <Button
+            style={{ flex: 1 }}
+            title="More ways"
+            kind="quiet"
+            disabled={!!busy}
+            onPress={() => {
+              const ok = CardDesignSchema.safeParse(card);
+              if (ok.success) sendCard({ kind: 'card', card: ok.data }, p.conversationId);
+              else setError(ok.error.issues[0]?.message ?? 'Check the card');
+            }}
           />
           <Button
             style={{ flex: 1 }}

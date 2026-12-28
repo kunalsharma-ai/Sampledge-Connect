@@ -20,11 +20,13 @@ const Fill = ({ id, colors: [a, b, c] }: { id: string; colors: [string, string, 
 );
 const RED: [string, string, string] = ['#ff9aa0', '#e92d4c', '#8a0d2a'];
 const AMBER: [string, string, string] = ['#ffe39a', '#f5a71c', '#9a5c05'];
+const ORANGE: [string, string, string] = ['#ffc29a', '#f56a1c', '#9a3405'];
 const GREEN: [string, string, string] = ['#8df0c0', '#16b37a', '#056142'];
 
-export function HazardSign({ size = 116, amber = false }: { size?: number; amber?: boolean }) {
-  const colors = amber ? AMBER : RED;
-  const id = amber ? 'hz-amber' : 'hz-red';
+export type HazardTone = 'red' | 'orange' | 'amber';
+export function HazardSign({ size = 116, tone = 'red' }: { size?: number; tone?: HazardTone }) {
+  const colors = { red: RED, orange: ORANGE, amber: AMBER }[tone];
+  const id = `hz-${tone}`;
   return (
     <Svg width={size} height={size} viewBox="0 0 120 120">
       <Fill id={id} colors={colors} />
@@ -179,5 +181,39 @@ export function WarnShield({
         </>
       )}
     </Svg>
+  );
+}
+
+/** Hazard tape along the top of a warning. It moves slowly, and stands still with less motion. */
+export function HazardTape({ color }: { color: string }) {
+  const { motion } = useTheme();
+  const x = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!motion.base) return;
+    const loop = Animated.loop(
+      Animated.timing(x, {
+        toValue: 1,
+        duration: 2400,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [x, motion.base]);
+  return (
+    <View style={{ height: 14, overflow: 'hidden', alignSelf: 'stretch' }}>
+      <Animated.View
+        style={{
+          transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-40, 0] }) }],
+        }}
+      >
+        <Svg width={560} height={14}>
+          {Array.from({ length: 15 }, (_, i) => (
+            <Path key={i} d={`M${i * 40} 14 l14 -14 h20 l-14 14 Z`} fill={color} />
+          ))}
+        </Svg>
+      </Animated.View>
+    </View>
   );
 }

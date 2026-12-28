@@ -45,6 +45,8 @@ import {
   StageButton,
   StageNote,
   SummaryCard,
+  Dropped,
+  WeakHost,
 } from '../../components/live/LiveBits';
 import { DeviceButtons, useAway, type Broadcast } from '../../components/live/DeviceButtons';
 import { LiveGrid } from '../../components/live/LiveGrid';
@@ -235,7 +237,9 @@ function Studio({
                 ? 'The SampConnect team ended it.'
                 : host.summary?.endReason === 'host_lost'
                   ? 'Your connection was away for too long.'
-                  : 'Your broadcast has ended. Only you see these numbers.'}
+                  : host.summary
+                    ? 'Your broadcast has ended. Only you see these numbers.'
+                    : 'Your camera and microphone are off. Without a connection the broadcast ends by itself in a moment. Its numbers are under My broadcasts.'}
           </Text>
           {host.summary ? <SummaryCard s={host.summary} /> : null}
           {host.summary?.replayId ? (
@@ -514,9 +518,7 @@ function OnAir({ host, liveId }: { host: Broadcast; liveId: string }) {
                 <Button title="Close" kind="quiet" onPress={leave} />
               </StageNote>
             ) : host.link !== 'on' ? (
-              <StageNote icon="cloud-offline-outline">
-                Your connection dropped. Reconnecting; your viewers are waiting.
-              </StageNote>
+              <Dropped lostAt={host.lostAt} graceSeconds={live.graceSeconds} />
             ) : paused ? (
               <StageNote icon="pause-circle-outline">
                 <Text style={{ color: '#fff' }}>Paused. Viewers see a pause picture.</Text>
@@ -524,6 +526,8 @@ function OnAir({ host, liveId }: { host: Broadcast; liveId: string }) {
               </StageNote>
             ) : error ? (
               <StageNote icon="alert-circle-outline">{error}</StageNote>
+            ) : host.weak ? (
+              <WeakHost camOn={host.camOn} camOff={() => void host.setCam(false)} />
             ) : null
           }
           end={

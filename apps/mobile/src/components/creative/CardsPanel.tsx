@@ -9,26 +9,32 @@ import {
   upcomingOccasions,
   type CardStyleId,
   type CreativeCardItem,
+  type CreativeHtmlItem,
   type CreativeItem,
   type CreativePrefs,
   type GreetingPolicy,
 } from '@sampledge/contracts';
 import {
   CARD_TEMPLATES,
-  buildCard,
   searchCardTemplates,
+  templateCard,
   type CardTemplate,
 } from '@sampledge/contracts/card-studio';
 import { router } from 'expo-router';
 import { memo, useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useLibraryVersion } from '../../lib/creativeLibrary';
 import { useWorkspace } from '../../state/AppProvider';
 import { space } from '../../theme/themes';
-import { useTheme } from '../../theme/ThemeProvider';
+import { Button } from '../Button';
 import { Text } from '../Text';
 import { CardStill } from './CardStill';
+import { ChipRow } from './fields';
+import { HtmlFrame } from './HtmlFrame';
+import { SentCards, SharedCards } from './SharedCards';
 
-type Tile = { template: CardTemplate } | { mine: CreativeCardItem };
+type Kept = CreativeCardItem | CreativeHtmlItem;
+type Tile = { template: CardTemplate } | { mine: Kept };
 const keyOf = (t: Tile) => ('mine' in t ? `c:${t.mine.id}` : `t:${t.template.id}`);
 
 /** Greeting cards, 3D cards and My templates on the phone: the same library as on the web. */
@@ -51,19 +57,21 @@ export function CardsPanel({
   params: { conversationId: string; replyTo?: string };
 }) {
   const { engine } = useWorkspace();
-  const c = useTheme().theme.colors;
   const [policy, setPolicy] = useState<GreetingPolicy>(DEFAULT_GREETING_POLICY);
   const [view, setView] = useState('soon');
   const [style, setStyle] = useState<CardStyleId | ''>('');
+  const [shelf, setShelf] = useState('saved');
   useEffect(() => {
     void engine.getGreetingPolicy().then(setPolicy);
     return engine.events.on('greetingPolicy', setPolicy);
   }, [engine]);
 
+  const added = useLibraryVersion();
   const tiles = useMemo((): Tile[] => {
     if (tab === 'mine')
       return own
-        .filter((x): x is CreativeCardItem => x.kind === 'card')
+        .filter((x): x is Kept => x.kind !== 'sticker')
+        .filter((x) => !!x.draft === (shelf === 'drafts'))
         .filter((x) => x.name.toLowerCase().includes(typed.toLowerCase()))
         .map((mine) => ({ mine }));
     let l = CARD_TEMPLATES.filter(
@@ -79,30 +87,14 @@ export function CardsPanel({
     } else if (view !== 'all') l = l.filter((t) => t.occasion.category === view);
     if (style) l = l.filter((t) => t.style === style);
     return l.map((template) => ({ template }));
-  }, [tab, typed, own, policy, view, style, prefs.favourites]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- new cards with every `added`
+  }, [tab, typed, own, shelf, policy, view, style, prefs.favourites, added]);
 
-  const chip = (on: boolean, name: string, press: () => void, id: string) => (
-    <Pressable
-      key={id}
-      onPress={press}
-      accessibilityRole="button"
-      accessibilityState={{ selected: on }}
-      testID={`card-view-${id}`}
-      style={[
-        styles.chip,
-        { backgroundColor: on ? c.accent : c.surfaceRaised, borderColor: on ? c.accent : c.border },
-      ]}
-    >
-      <Text variant="label" style={{ color: on ? c.onAccent : c.textMuted }}>
-        {name}
-      </Text>
-    </Pressable>
-  );
   const cols = width > 640 ? 4 : 2;
   const cell = Math.floor((width - space.lg * 2 - 12 * (cols - 1)) / cols);
   const open = (t: Tile) =>
     router.push({
-      pathname: '/creative/card',
+      pathname: 'mine' in t && t.mine.kind === 'html' ? '/creative/html' : '/creative/card',
       params: { ...params, ...('mine' in t ? { itemId: t.mine.id } : { template: t.template.id }) },
     });
   const hold = (t: Tile) => {
@@ -111,10 +103,12 @@ export function CardsPanel({
         {
           text: 'Edit the design',
           onPress: () =>
-            router.push({
-              pathname: '/creative/design',
-              params: { ...params, itemId: t.mine.id, start: JSON.stringify(t.mine.data) },
-            }),
+            t.mine.kind === 'html'
+              ? open(t)
+              : router.push({
+                  pathname: '/creative/design',
+                  params: { ...params, itemId: t.mine.id, start: JSON.stringify(t.mine.data) },
+                }),
         },
         {
           text: 'Delete',
@@ -125,6 +119,30 @@ export function CardsPanel({
       ]);
     else update((p) => toggleCreativeFavourite(p, keyOf(t)));
   };
+  const drafts = own.filter((x) => x.kind !== 'sticker' && x.draft).length;
+  const shelves = (
+    <ChipRow
+      list={[
+        { id: 'saved', name: 'Saved' },
+        { id: 'drafts', name: drafts ? `Drafts (${drafts})` : 'Drafts' },
+        { id: 'sent', name: 'Sent' },
+        { id: 'shared', name: 'Shared' },
+      ]}
+      value={shelf}
+      onChange={setShelf}
+    />
+  );
+  if (tab === 'mine' && (shelf === 'sent' || shelf === 'shared'))
+    return (
+      <View style={{ flex: 1, gap: 8 }}>
+        <View>{shelves}</View>
+        {shelf === 'sent' ? (
+          <SentCards conversationId={params.conversationId} cell={cell} cols={cols} />
+        ) : (
+          <SharedCards />
+        )}
+      </View>
+    );
   return (
     <FlatList
       key={cols}
@@ -141,39 +159,35 @@ export function CardsPanel({
       ListHeaderComponent={
         <View style={{ gap: 8 }}>
           {tab === 'mine' ? (
-            <ScrollView horizontal contentContainerStyle={styles.chips}>
-              {chip(
-                false,
-                '＋ Create a card',
-                () => router.push({ pathname: '/creative/design', params }),
-                'create',
-              )}
-            </ScrollView>
+            <>
+              {shelves}
+              <View style={{ paddingHorizontal: space.lg }}>
+                <Button
+                  kind="quiet"
+                  title="Create a card"
+                  onPress={() => router.push({ pathname: '/creative/design', params })}
+                />
+              </View>
+            </>
           ) : (
             <>
               {typed ? null : (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.chips}
-                >
-                  {[
+                <ChipRow
+                  list={[
                     { id: 'soon', name: 'Coming up' },
                     { id: 'favourites', name: 'Favourites' },
                     { id: 'all', name: 'All' },
                     ...GREETING_CATEGORIES.filter((x) => !policy.hiddenCategories.includes(x.id)),
-                  ].map((x) => chip(view === x.id, x.name, () => setView(x.id), x.id))}
-                </ScrollView>
+                  ]}
+                  value={view}
+                  onChange={setView}
+                />
               )}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chips}
-              >
-                {[{ id: '' as const, name: 'Every style' }, ...CARD_STYLES].map((x) =>
-                  chip(style === x.id, x.name, () => setStyle(x.id), `style-${x.id}`),
-                )}
-              </ScrollView>
+              <ChipRow
+                list={[{ id: '', name: 'Every style' }, ...CARD_STYLES]}
+                value={style}
+                onChange={(x) => setStyle(x as CardStyleId | '')}
+              />
             </>
           )}
         </View>
@@ -183,7 +197,9 @@ export function CardsPanel({
           {typed
             ? `No cards match “${typed}”.`
             : tab === 'mine'
-              ? 'Cards you design or save are kept here, on all your devices.'
+              ? shelf === 'drafts'
+                ? 'Cards you started and kept for later. A draft goes away once you send it.'
+                : 'Cards you design or save are kept here, on all your devices.'
               : 'Nothing here yet. Press and hold a card to add it to your favourites.'}
         </Text>
       }
@@ -215,8 +231,7 @@ const CardTile = memo(
     onHold: () => void;
   }) {
     const card = useMemo(
-      () =>
-        'mine' in tile ? tile.mine.data : buildCard(tile.template.occasion.id, tile.template.style),
+      () => ('mine' in tile ? tile.mine.data : templateCard(tile.template)),
       [tile],
     );
     const name = 'mine' in tile ? tile.mine.name : tile.template.occasion.name;
@@ -230,7 +245,11 @@ const CardTile = memo(
         testID={`card-${keyOf(tile)}`}
         style={{ width, gap: 4 }}
       >
-        <CardStill card={card} width={width} />
+        {'html' in card ? (
+          <HtmlFrame card={{ ...card, shape: 'card' }} still />
+        ) : (
+          <CardStill card={card} width={width} />
+        )}
         {fav ? (
           <View style={styles.star}>
             <Ionicons name="star" size={15} color="#f59e0b" />
@@ -240,9 +259,11 @@ const CardTile = memo(
           {name}
         </Text>
         <Text variant="meta" tone="muted" numberOfLines={1}>
-          {card.opening === 'none'
-            ? CARD_STYLES.find((s) => s.id === card.style)!.name
-            : `✨ ${CARD_OPENINGS.find((o) => o.id === card.opening)!.name}`}
+          {'html' in card
+            ? 'HTML card'
+            : card.opening === 'none'
+              ? CARD_STYLES.find((s) => s.id === card.style)!.name
+              : `✨ ${CARD_OPENINGS.find((o) => o.id === card.opening)!.name}`}
         </Text>
       </Pressable>
     );
@@ -252,15 +273,6 @@ const CardTile = memo(
 );
 
 const styles = StyleSheet.create({
-  chips: { gap: 8, paddingHorizontal: space.lg, alignItems: 'center' },
-  chip: {
-    height: 36,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   star: {
     position: 'absolute',
     right: 8,

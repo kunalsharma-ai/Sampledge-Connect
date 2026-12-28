@@ -8,6 +8,9 @@ import {
   emojiArtText,
   stickerArtText,
   cardText,
+  htmlCardText,
+  type CreativeHtmlItem,
+  type HtmlCard,
   type CardDesign,
   type CreativeStickerItem,
   emojiRef,
@@ -20,6 +23,7 @@ import type { EmojiCategoryId, EmojiKind } from '@sampledge/contracts/emoji-libr
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import {
   canDraw,
+  useAddedLibrary,
   useCreativeItems,
   useCreativePrefs,
   useEmojiLibrary,
@@ -28,12 +32,14 @@ import {
 import { FeatureHelp } from '../feature-help';
 import { useGreetingPolicy } from '@/lib/greetings';
 import { CARD_TABS, CardStudio, type CardTab } from './card-gallery';
+import { useCardActions } from './card-actions';
+import { HtmlStudio } from './html-studio';
 import { EmojiArt, effectClass } from './emoji-art';
 import { EmojiGrid, emojiPicks, type EmojiPick } from './emoji-grid';
 import { NEW_STICKER, StickerMaker } from './sticker-maker';
 import { StickerGrid, StickerNav, stickerTiles, type StickerView } from './sticker-panel';
 
-export type StudioTab = 'emoji' | '3d' | 'anim' | 'stickers' | CardTab | 'favourites';
+export type StudioTab = 'emoji' | '3d' | 'anim' | 'stickers' | CardTab | 'html' | 'favourites';
 const TABS: { id: StudioTab; name: string }[] = [
   { id: 'emoji', name: 'Emojis' },
   { id: '3d', name: '3D emojis' },
@@ -43,6 +49,7 @@ const TABS: { id: StudioTab; name: string }[] = [
   { id: 'cards3d', name: '3D cards' },
   { id: 'mine', name: 'My templates' },
   { id: 'create', name: 'Create a card' },
+  { id: 'html', name: 'HTML studio' },
   { id: 'favourites', name: 'Favourites' },
 ];
 const TONE_SWATCHES = ['#ffcc33', '#f7dece', '#f3d2a2', '#d5ab88', '#af7e57', '#7c533e'];
@@ -99,7 +106,10 @@ export function CreativeStudio({
   const stickerLib = useStickerLibrary(onStickers);
   const { policy } = useGreetingPolicy();
   const cards = greetings && policy.enabled;
-  const onCards = CARD_TABS.includes(tab);
+  const onCards = CARD_TABS.includes(tab) || tab === 'html';
+  const [ownHtml, setOwnHtml] = React.useState<CreativeHtmlItem | null>(null);
+  const [copy, setCopy] = React.useState<{ card: CardDesign; key: number } | null>(null);
+  useAddedLibrary(open);
   const own = useCreativeItems(onStickers || (open && cards && onCards));
   const scroller = React.useRef<HTMLDivElement>(null);
 
@@ -110,6 +120,33 @@ export function CreativeStudio({
     setAdded('');
     setMaking(null);
   }, [open, openTab]);
+  // A sent card to use again (from a chat, or My templates › Sent).
+  const actions = useCardActions();
+  const again = actions?.editing;
+  React.useEffect(() => {
+    if (!open || !again) return;
+    setQuery('');
+    if (again.kind === 'card') {
+      setCopy((c) => ({ card: { ...again.card, to: '' }, key: (c?.key ?? 0) + 1 }));
+      setTab('create');
+    } else {
+      setOwnHtml({
+        id: '',
+        kind: 'html',
+        name: again.card.title,
+        data: { ...again.card, to: '' },
+        updatedAt: new Date().toISOString(),
+      });
+      setTab('html');
+    }
+    actions.edited();
+  }, [open, again, actions]);
+  const tabs = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    tabs.current
+      ?.querySelector('[aria-selected=true]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [tab, open]);
   React.useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
   }, [tab, category, collection, query, pack]);
@@ -183,9 +220,10 @@ export function CreativeStudio({
       toast({ title: 'Couldn’t send', description: (e as Error).message, tone: 'danger' });
     }
   };
-  const sendCard = async (card: CardDesign, ref: string | null) => {
+  const sendCard = async (card: CardDesign | HtmlCard, ref: string | null) => {
     try {
-      await onSend(cardText(card), { kind: 'card', card });
+      if ('html' in card) await onSend(htmlCardText(card), { kind: 'html', card });
+      else await onSend(cardText(card), { kind: 'card', card });
       if (ref) used(ref);
       onOpenChange(false);
       return true;
@@ -240,12 +278,15 @@ export function CreativeStudio({
       >
         <div className="flex flex-col gap-3 border-b border-border px-4 pb-3 sm:px-6">
           <div
+            ref={tabs}
             role="tablist"
             aria-label="Creative Studio"
             className="scroll-fade-x flex gap-1.5 overflow-x-auto"
           >
             {TABS.filter(
-              (t) => (stickers || t.id !== 'stickers') && (cards || !CARD_TABS.includes(t.id)),
+              (t) =>
+                (stickers || t.id !== 'stickers') &&
+                (cards || !(CARD_TABS.includes(t.id) || t.id === 'html')),
             ).map((t) => (
               <button
                 key={t.id}
@@ -256,6 +297,8 @@ export function CreativeStudio({
                 onClick={() => {
                   setTab(t.id);
                   setMaking(null);
+                  setOwnHtml(null);
+                  setCopy(null);
                   if (category === 'recent') setCategory('smileys');
                 }}
                 className={cn(
@@ -313,9 +356,28 @@ export function CreativeStudio({
             onSend={sendSticker}
           />
         ) : null}
-        {onCards && cards ? (
+        {tab === 'html' && cards ? (
+          <HtmlStudio
+            key={ownHtml ? ownHtml.id + ownHtml.updatedAt : 'new'}
+            query={typed}
+            policy={policy}
+            names={names}
+            prefs={prefs}
+            update={update}
+            items={own}
+            offline={offline}
+            start={ownHtml}
+            onSaved={() => {
+              setQuery('');
+              setTab('mine');
+            }}
+            onSend={sendCard}
+          />
+        ) : null}
+        {onCards && tab !== 'html' && cards ? (
           <CardStudio
             tab={tab as CardTab}
+            copy={copy}
             query={typed}
             policy={policy}
             names={names}
@@ -326,6 +388,11 @@ export function CreativeStudio({
             onTab={(t) => {
               setQuery('');
               setTab(t);
+            }}
+            onHtml={(x) => {
+              setQuery('');
+              setOwnHtml(x);
+              setTab('html');
             }}
             onSend={sendCard}
           />

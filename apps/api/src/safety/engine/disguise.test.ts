@@ -37,6 +37,8 @@ describe('disguised words', () => {
     '#zorgblat_you',
     'you zorrrgblaaat',
     'you z0rgbl4t',
+    'such a #z0rg-bl@@t person',
+    'you zorgblaat',
     'you zörgblát',
     'you zоrgblаt', // Cyrillic о and а
     'you ᴢᴏʀɢʙʟᴀᴛ',

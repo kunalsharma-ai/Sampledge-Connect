@@ -43,6 +43,9 @@ import { SpacePage } from './space';
 import { TopicList, WorldClockPage } from './topics';
 import type { MapStyle } from './world-map';
 
+/** Its own download: only people who open space pay for it. */
+const SolarPage = React.lazy(() => import('./solar/solar-page'));
+
 type ShelfId = Exclude<LearnShelf, 'space' | 'science'>;
 type View =
   | { at: 'home' | 'time' | 'languages' | 'money' | 'space' | 'daily' | 'paths' | 'mine' }
@@ -51,13 +54,14 @@ type View =
   | { at: 'country'; code: string; tab?: CountryTab }
   | { at: 'city'; city: LearnCity }
   | { at: 'shelf'; shelf: ShelfId; cc?: string }
-  | { at: 'science' | 'facts'; start?: string }
+  | { at: 'science' | 'facts' | 'solar'; start?: string }
   | { at: 'round'; ask: RoundAsk }
   | { at: 'path' | 'own' | 'article'; id: string };
 
 const VIEWS: View['at'][] = [
   'home', 'globe', 'countries', 'flags', 'time', 'languages', 'money', 'country', 'city', 'shelf',
   'space', 'science', 'facts', 'daily', 'paths', 'path', 'mine', 'own', 'article',
+  'solar',
 ]; // prettier-ignore
 const KEEP = 'sc.learn.view';
 const kept = (): View => {
@@ -229,7 +233,7 @@ function Pages({
     else if (id === 'countries' || id === 'flags') go({ at: id, continent: null });
     else if (id === 'time' || id === 'languages' || id === 'money' || id === 'space')
       go({ at: id });
-    else if (id === 'science' || id === 'facts') go({ at: id });
+    else if (id === 'science' || id === 'facts' || id === 'solar') go({ at: id });
     else if (id === 'daily' || id === 'paths') go({ at: id });
     else if (id === 'challenges') onOpenBrain?.();
     else if (isShelf(id)) go({ at: 'shelf', shelf: id });
@@ -249,6 +253,7 @@ function Pages({
     if (i.kind === 'country') toCountry(i.id);
     else if (i.kind === 'topic') go({ at: 'science', start: i.id });
     else if (i.kind === 'fact') go({ at: 'facts', start: i.id });
+    else if (i.kind === 'space') go({ at: 'solar', start: i.id });
     else if (i.kind === 'article')
       if (articles.some((a) => a.id === i.id)) go({ at: 'article', id: i.id });
       else setOops(`“${i.name}” is no longer published.`);
@@ -296,6 +301,20 @@ function Pages({
           else if (f.kind === 'city') opened({ city: f.city });
         }}
       />
+    );
+
+  if (view.at === 'solar')
+    return (
+      <React.Suspense fallback={<StateView state="loading" title="Opening the Solar System…" />}>
+        <SolarPage
+          key={view.start}
+          start={view.start}
+          deep={globe}
+          quiz={quiz}
+          onBack={back}
+          onRound={round}
+        />
+      </React.Suspense>
     );
 
   const backButton = (
@@ -381,7 +400,7 @@ function Pages({
       case 'shelf':
         return <ShelfPage key={view.shelf} shelf={view.shelf} start={view.cc} onBack={back} />;
       case 'space':
-        return <SpacePage onBack={back} />;
+        return <SpacePage onBack={back} onSolar={() => category('solar')} />;
       case 'science':
         return <SciencePage key={view.start} start={view.start} onBack={back} />;
       case 'facts':

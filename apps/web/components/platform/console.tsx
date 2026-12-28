@@ -11,6 +11,7 @@ import { GameRewardsTab } from './game-rewards';
 import { EngagementTab } from './engagement';
 import { CalendarTab } from './calendar-tab';
 import { JourneyTab } from './journey-tab';
+import { CreativeLibraryTab } from './creative-library-tab';
 import { SeasonsTab } from './seasons-tab';
 import { LearningTab } from './learning-desk';
 import * as React from 'react';
@@ -128,6 +129,7 @@ type Tab =
   | 'content'
   | 'learning'
   | 'seasons'
+  | 'creative'
   | 'live'
   | 'calendar'
   | 'journey'
@@ -190,14 +192,14 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'threats-overview', label: 'Threat overview', needs: 'security.review' },
   { id: 'threats-incidents', label: 'Incidents & quarantine', needs: 'security.review' },
   { id: 'threats-policy', label: 'Security rules & scanner', needs: 'security.review' },
-  { id: 'safety-overview', label: 'Security dashboard', needs: 'safety.review' },
+  { id: 'safety-overview', label: 'Safety dashboard', needs: 'safety.review' },
   { id: 'safety-dictionary', label: 'Restricted keywords library', needs: 'safety.review' },
   { id: 'safety-languages', label: 'Multilingual moderation', needs: 'safety.review' },
   { id: 'safety-categories', label: 'Moderation categories', needs: 'safety.review' },
   { id: 'safety-cases', label: 'Review queue', needs: 'safety.review' },
   { id: 'safety-violations', label: 'Violation history', needs: 'safety.review' },
-  { id: 'safety-suspended', label: 'Suspended accounts', needs: 'safety.review' },
-  { id: 'safety-banned', label: 'Permanent restrictions', needs: 'safety.review' },
+  { id: 'safety-suspended', label: 'Users and suspensions', needs: 'safety.review' },
+  { id: 'safety-banned', label: 'Permanently disabled', needs: 'safety.review' },
   { id: 'safety-appeals', label: 'User appeals', needs: 'safety.review' },
   { id: 'safety-notifications', label: 'Security notifications', needs: 'safety.review' },
   { id: 'safety-settings', label: 'Enforcement settings', needs: 'safety.review' },
@@ -206,6 +208,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'live', label: 'VibeLive', needs: 'content.manage' },
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
+  { id: 'creative', label: 'Creative library', needs: 'content.manage' },
   { id: 'calendar', label: 'Global calendar', needs: 'content.manage' },
   { id: 'email', label: 'Email (SMTP)', needs: 'integrations.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
@@ -321,6 +324,7 @@ const GROUPS: {
       'social',
       'content',
       'seasons',
+      'creative',
       'calendar',
       'f-platform',
     ],
@@ -343,8 +347,8 @@ const GROUPS: {
   },
   {
     id: 'safety',
-    label: 'Trust & Safety Management',
-    hint: 'Keywords, violations, suspensions, appeals',
+    label: 'Safety & Misconduct Control Center',
+    hint: 'Warnings, suspensions, unblock, appeals',
     icon: ShieldBan,
     color: '#ef4444',
     tabs: [
@@ -418,6 +422,7 @@ export function PlatformConsole({
 }) {
   const tabs = TABS.filter((t) => platformCan(me.role, t.needs));
   const [tab, setTab] = React.useState<Tab>('overview');
+  const [safetyFilter, setSafetyFilter] = React.useState<string>();
   // Links in emails open their section (/console?tab=system).
   React.useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('tab');
@@ -433,6 +438,7 @@ export function PlatformConsole({
   const open = (t: Tab) => {
     setTab(t);
     setNavOpen(false);
+    setSafetyFilter(undefined);
     if (t !== 'orgs') setOrgFocus(null);
   };
   const groups = GROUPS.map((g) => ({
@@ -503,7 +509,7 @@ export function PlatformConsole({
                       <Icon className="size-4" />
                     </span>
                     <span className="min-w-0 flex-1 leading-tight">
-                      <span className="block truncate">{g.label}</span>
+                      <span className="block">{g.label}</span>
                       <span className="block truncate text-[11px] font-normal text-text-subtle">
                         {g.hint}
                       </span>
@@ -693,13 +699,14 @@ export function PlatformConsole({
             ) : current === 'threats-policy' ? (
               <PlatformSecurityPolicyView />
             ) : current === 'safety-overview' ? (
-              <SafetyDashboardTab onOpen={(t) => setTab(t as Tab)} />
+              <SafetyDashboardTab onOpen={(t, f) => (setSafetyFilter(f), setTab(t as Tab))} />
             ) : current === 'safety-cases' ? (
               <SafetyCasesTab me={me} online={online} />
             ) : current === 'safety-suspended' || current === 'safety-banned' ? (
               <SafetyLockedTab
                 key={current}
                 view={current === 'safety-banned' ? 'banned' : 'suspended'}
+                filter={safetyFilter}
                 me={me}
                 online={online}
               />
@@ -729,6 +736,8 @@ export function PlatformConsole({
               <PlatformLiveTab online={online} />
             ) : current === 'seasons' ? (
               <SeasonsTab online={online} />
+            ) : current === 'creative' ? (
+              <CreativeLibraryTab online={online} />
             ) : current === 'learning' ? (
               <LearningTab online={online} canEdit={platformCan(me.role, 'content.manage')} />
             ) : current === 'journey' ? (

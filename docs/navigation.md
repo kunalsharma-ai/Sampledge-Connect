@@ -203,7 +203,7 @@ Listed in the order of each side above. Every entry:
 | People              | Find and connect with people outside your company (Network)         |
 | Communities         | Network                                                             |
 | Feed                | Feed · My content                                                   |
-| Teams & Channels    |                                                                     |
+| Teams & Channels    | Its own menu inside ([community-hub.md](community-hub.md))          |
 | Calendar & Meetings |                                                                     |
 | Projects            |                                                                     |
 | Tasks               | Overview, My tasks, Assigned by me, Watching, Boards, Reports       |

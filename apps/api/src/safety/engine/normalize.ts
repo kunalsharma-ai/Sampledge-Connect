@@ -249,6 +249,12 @@ export function makeToken(raw: string, index: number): Token {
       const two = squeeze(k, 2);
       if (two !== k) add(two, 'stretched letters');
       // Squeezing double letters ("pakki" → "paki") would hit innocent words: only for 3+.
+      // English never doubles a, i or u, so "shiit" is a trick. "aa" is normal in names and
+      // Hindi written in Latin letters, so it only counts in longer words.
+      const single = k.replace(/([iu])\1/g, '$1');
+      if (single !== k && single.length >= 4) add(single, 'doubled letters');
+      const long = k.replace(/([aiu])\1/g, '$1');
+      if (long !== k && long.length >= 6) add(long, 'doubled letters');
       if (run >= 3) squeezed.set(squeeze(k, 1), 'stretched letters');
     }
   }

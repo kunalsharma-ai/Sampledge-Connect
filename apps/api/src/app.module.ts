@@ -332,6 +332,14 @@ import { SocialPublishingService } from './social-publishing/social-publishing.s
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
 import { CreativeController } from './creative/creative.controller.js';
 import { CreativeService } from './creative/creative.service.js';
+import { HubChannelsService } from './community-hub/hub-channels.service.js';
+import { HubCommentsService } from './community-hub/hub-comments.service.js';
+import { HubPostsService } from './community-hub/hub-posts.service.js';
+import { HubReportsService } from './community-hub/hub-reports.service.js';
+import { HubController } from './community-hub/hub.controller.js';
+import { CreativeLibraryAdminController } from './creative/creative-library.controller.js';
+import { CreativeLibraryService } from './creative/creative-library.service.js';
+import { CreativeLinksService } from './creative/creative-links.service.js';
 import { GifsController } from './gifs/gifs.controller.js';
 import { GifsService } from './gifs/gifs.service.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
@@ -606,6 +614,7 @@ export class AppModule {
         ZoneThemesController,
         GreetingsController,
         CreativeController,
+        HubController,
         GifsController,
         GamesController,
         LoopController,
@@ -641,6 +650,7 @@ export class AppModule {
         JourneyAdminController,
         CalendyController,
         SeasonsAdminController,
+        CreativeLibraryAdminController,
         LearningController,
         LearningAdminController,
         PublicWorldEventController,
@@ -900,6 +910,12 @@ export class AppModule {
         SocialPublishingService,
         GreetingsService,
         CreativeService,
+        HubChannelsService,
+        HubPostsService,
+        HubCommentsService,
+        HubReportsService,
+        CreativeLinksService,
+        CreativeLibraryService,
         GifsService,
         CelebrationsService,
         AchievementsService,

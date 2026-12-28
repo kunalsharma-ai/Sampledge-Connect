@@ -1,9 +1,9 @@
 # Platform safety
 
 SampConnect checks what people write with its own rule engine, on its own server. There is no
-AI, no machine learning and no outside moderation service, and nothing people write is sent
-anywhere else. Pictures, videos and voice notes are not scanned: people report them and a
-SampConnect reviewer decides.
+AI, no machine learning and no outside moderation service, and nothing people write or upload is sent
+anywhere else. Pictures, videos and documents are checked on the same server before anyone else can
+open them (see Pictures, videos and files).
 
 ## Where it runs
 
@@ -18,6 +18,12 @@ server before anything is saved:
 | Work profile and network profile (name, title, headline, bio, handle)                    | `profile`                                           |
 | Group and channel names and descriptions                                                 | `group_info`                                        |
 | File names, and file types that can't be shared at all (`.exe`, `.bat`, `.ps1`, `.lnk`…) | any                                                 |
+| Pictures, videos, voice messages and documents                                           | `file`                                              |
+| Tasks, projects, boards, calendar, meetings, CRM, knowledge, games and everything else   | `work`, `event`, `games`, `media`, `other`          |
+
+The last row is one interceptor over the whole API (`safety.interceptor.ts`): every request that writes
+text is read before its handler runs, so a new section is covered without doing anything. Its `ROUTES`
+table names the few that are left out (settings, search, passwords, reports and appeals).
 
 My Personal Space is not checked: nobody else reads it. Clients never decide; a blocked send
 answers `422 CONTENT_BLOCKED` with `details.safety` (category, severity, case number, standing),
@@ -38,7 +44,7 @@ which is not retried by the offline outbox.
 
 ## Dictionaries and rules
 
-Stored in MongoDB and edited in **Console → Trust & Safety Management**: `safety_terms` (word or phrase,
+Stored in MongoDB and edited in **Console → Safety & Misconduct Control Center**: `safety_terms` (word or phrase,
 language, category, severity 1–5, whole-word, context-sensitive, aimed-at-someone, help-seeking,
 variants), `safety_rules` (combinations such as "I will" + "kill" + "you" within a few words, or a
 safe regular expression), `safety_allow` (always-allowed phrases). Import and export as CSV or
@@ -62,23 +68,54 @@ Words with an innocent and a bad meaning (`ambiguous`) are never blocked as abus
 message is held back, the writer is told and can reword it, and a reviewer can allow it, after which
 the same text goes through.
 
-## Enforcement: three stages
+## Pictures, videos and files
 
-Set in **Console → Trust & Safety Management → Enforcement settings** (`settings.enforcement`):
+`media/media-screener.service.ts`, with tesseract, ffmpeg and poppler in the API image (build argument
+`SAFETY_MEDIA=0` leaves them out). A file is hidden from everyone else (`attachment.screen`) until its
+check ends; the message shows a placeholder without its name.
 
-1. **First violation:** the text is never delivered and an animated red warning opens (web, desktop,
-   phone), with an email.
-2. **Second violation:** the account is suspended for 48 hours, on every device at once. Only the
-   suspension screen opens, with the case number, the time left, the support address and the appeal.
-3. **After that:** suspended again and sent to a Console Admin for a permanent decision. A permanent
-   ban is never automatic.
+| File                                                         | How it is read                                                             |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| Pictures                                                     | words in the picture (English, Hindi, Arabic; more languages can be added) |
+| Videos and GIFs                                              | words in a frame every 5 seconds, up to 24 frames, and subtitles           |
+| Voice messages and the sound of videos                       | only when a speech-to-text server of your own is connected                 |
+| PDF (also scanned), Word, Excel, PowerPoint, text, CSV, HTML | their text                                                                 |
 
-Critical categories and severity 5 skip the first stage. Mild words count as one violation only when
-several come within 24 hours. The same send tried again is not a second violation. Critical cases
-carry a note that legal reporting duties may apply; nothing is reported outside automatically.
+- A few clear words in a picture or video count like the same words in a message.
+- Documents, speech and pictures with a lot of text (often a screenshot kept as proof) are only held:
+  a person allows or blocks them in the review queue. They never count by themselves.
+- A file a reviewer blocked is recognised when anyone sends it again, also resized or saved again.
+- Mostly skin-coloured pictures are held. That is a rough guess, never proof.
 
-**When the 48 hours are over the account stays locked until a Console Admin approves** (Kunal,
-2026-12-28). `restore: 'auto'` opens it by itself instead.
+**It can't tell what a picture shows.** Nudity, violence or a weapon without words are found only through
+the skin guess, a file blocked before, or a report. Not read: files with a password, damaged files,
+very large ones, and old `.doc`, `.xls` and `.ppt`. `holdUnchecked` holds those instead of letting them
+through.
+
+## Warnings and suspensions
+
+Set in **Console → Safety & Misconduct Control Center → Enforcement settings** (Kunal, 2026-12-28):
+
+| Confirmed violation | What happens                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------- |
+| 1st, 2nd, 3rd       | not delivered, and an official warning: amber, orange, red. It stays until it is acknowledged |
+| 4th                 | suspended for 2 days on every device; opens by itself                                         |
+| next                | suspended for 7 days; opens by itself                                                         |
+| next                | disabled without an end, until a Console Admin confirms it or gives it back                   |
+
+- The number of warnings, the times, every text, the look (danger animation or calm), whether
+  suspensions happen by themselves and whether people can appeal are settings.
+- Every warning is a row in `safety_violations` with its number, category, case and the time it was
+  acknowledged. The same send tried again is not a second violation.
+- Violations stop counting after 90 days. Mild words count as one only when several come within 24 hours.
+- Child safety and credible threats lock the account at once for review. Such cases carry a note that
+  legal reporting duties may apply; nothing is reported outside automatically.
+- Several harmless-looking messages that add up open a case for a person; they never count.
+
+In the Console a person's page has **Unblock user** (one question, a reason, done on every device),
+**Reset strike counter** (separate: the count goes to 0, nothing is unblocked), warn, suspend, extend or
+shorten, stop publishing or messaging, dismiss a violation, notes and disable permanently. Nothing
+removes history. Unblocking, shortening, resetting, dismissing and disabling need `safety.ban`.
 
 **Only a Console Admin with `safety.ban` can reinstate, ban or reactivate.** Locks live in
 `safety_accounts` (`lock`, `banned`), not in a workspace's own user records, so a workspace owner,
@@ -140,11 +177,10 @@ category and case number, never the text; evidence is read in the Console.
 
 ## Where to look
 
-Console group **Trust & Safety Management** (`web/components/platform/safety*.tsx`): dashboard,
+Console group **Safety & Misconduct Control Center** (`web/components/platform/safety*.tsx`): dashboard,
 library, languages, categories, cases, violations, suspended, banned, appeals, notifications,
-settings, audit log, reports. Tests: `api/test/{trust-safety,partner-safety,safety,company-doubles}.test.ts`.
+settings, audit log, reports. Tests: `api/test/{trust-safety,safety-media,partner-safety,safety,company-doubles}.test.ts`.
 
 ## Not done
 
-Pictures, video and voice are not scanned (report and human review only). The starter lists need
-native-speaker review.
+The starter lists need native-speaker review. Real phones and real mailboxes are not tried yet.

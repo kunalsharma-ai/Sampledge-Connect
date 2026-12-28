@@ -2,11 +2,16 @@ import {
   LIVE_GUEST_VIDEO,
   LIVE_SCREEN_VIDEO,
   LIVE_VIDEO,
+  LivePictureGuard,
+  isLiveSaving,
   type LiveJoin,
   type LiveQuality,
+  type LiveSaving,
   type LiveSummary,
 } from '@sampledge/contracts';
+import Storage from 'expo-sqlite/kv-store';
 import {
+  AudioPresets,
   ConnectionQuality,
   DisconnectReason,
   LocalAudioTrack,
@@ -15,9 +20,11 @@ import {
   RoomEvent,
   Track,
   VideoPreset,
+  VideoQuality,
   createLocalAudioTrack,
   createLocalVideoTrack,
   type Participant,
+  type RemoteTrackPublication,
   type RemoteTrack,
   type TrackPublication,
 } from 'livekit-client';
@@ -25,6 +32,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { defaultOutput } from '../lib/audioRoute';
 import { netErrorText } from '../components/NetworkBits';
 import { useWorkspace } from '../state/AppProvider';
+import { liveOutOfReach } from '../state/useLive';
 import { TransportError } from '../sync/transport';
 import {
   listAudioOutputs,
@@ -84,7 +92,8 @@ function follow(room: Room, silent: { current: boolean }, onChange: (p: LivePeop
     })
     .on(RoomEvent.TrackUnsubscribed, (t: RemoteTrack) => {
       if (t.kind === Track.Kind.Audio) stopRemoteAudio(t);
-      look();
+      // The publication lets go of its track just after this.
+      setTimeout(look);
     })
     .on(RoomEvent.TrackMuted, look)
     .on(RoomEvent.TrackUnmuted, look)
@@ -95,6 +104,22 @@ function quiet(room: Room | null) {
   for (const p of room?.remoteParticipants.values() ?? [])
     for (const pub of p.audioTrackPublications.values()) if (pub.track) stopRemoteAudio(pub.track);
 }
+
+/**
+ * Asks the media server for the full picture, a small one, or none at all: without a picture the
+ * whole connection is left for the sound. Pictures that start later follow it too.
+ */
+function takePicture(room: Room | null, how: LiveSaving) {
+  for (const p of room?.remoteParticipants.values() ?? [])
+    for (const pub of p.videoTrackPublications.values() as Iterable<RemoteTrackPublication>) {
+      pub.setSubscribed(how !== 'sound');
+      if (how !== 'sound')
+        pub.setVideoQuality(how === 'saver' ? VideoQuality.LOW : VideoQuality.HIGH);
+    }
+}
+const SAVING_KEY = 'live.saving';
+const isWeak = (q: ConnectionQuality) =>
+  q === ConnectionQuality.Poor || q === ConnectionQuality.Lost;
 
 /** Watching and being on screen overlap for a moment; the sound stops with the last of them. */
 const listening = new Set<object>();
@@ -117,11 +142,27 @@ export function useWatching(liveId: string, on: boolean) {
   const [link, setLink] = useState<LiveLink>('connecting');
   const [people, setPeople] = useState<LivePeople>({});
   const [error, setError] = useState<string | null>(null);
-  const [weak, setWeak] = useState(false);
+  const weak = useRef(false);
+  const guard = useRef(new LivePictureGuard());
+  /** "Automatic" has put the picture away for now. */
+  const [guarded, setGuarded] = useState(false);
+  const [saving, setSaving] = useState<LiveSaving>('auto');
+  useEffect(() => {
+    void Storage.getItem(SAVING_KEY).then((v) => isLiveSaving(v) && setSaving(v));
+  }, []);
+  const how = saving === 'auto' && guarded ? 'sound' : saving;
+  const howNow = useRef(how);
+  howNow.current = how;
   const [silent, setSilentState] = useState(false);
   const silentNow = useRef(false);
   const [again, setAgain] = useState(0);
   const room = useRef<Room | null>(null);
+  useEffect(() => takePicture(room.current, how), [how]);
+  useEffect(() => {
+    if (saving !== 'auto' || link !== 'on') return;
+    const t = setInterval(() => setGuarded(guard.current.step(weak.current, Date.now())), 1_000);
+    return () => clearInterval(t);
+  }, [saving, link]);
 
   useEffect(() => {
     if (!on) return;
@@ -142,9 +183,10 @@ export function useWatching(liveId: string, on: boolean) {
         wait = Math.min(wait * 2, 15_000);
       };
       r.on(RoomEvent.ConnectionQualityChanged, (q, p) => {
-        if (p === r.localParticipant)
-          setWeak(q === ConnectionQuality.Poor || q === ConnectionQuality.Lost);
+        if (p === r.localParticipant) weak.current = isWeak(q);
       })
+        .on(RoomEvent.TrackPublished, () => takePicture(r, howNow.current))
+        .on(RoomEvent.TrackSubscribed, () => takePicture(r, howNow.current))
         .on(RoomEvent.Reconnecting, () => setLink('lost'))
         .on(RoomEvent.Reconnected, () => setLink('on'))
         .on(RoomEvent.Disconnected, (why) => {
@@ -158,6 +200,7 @@ export function useWatching(liveId: string, on: boolean) {
         await r.connect(j.join.url, j.join.token);
         if (stop) return void r.disconnect();
         wait = 1_000;
+        weak.current = false;
         setLink('on');
         await onSpeaker(r);
       } catch (e) {
@@ -183,7 +226,15 @@ export function useWatching(liveId: string, on: boolean) {
   return {
     link,
     people,
-    weak,
+    saving,
+    /** Also "show the picture again": Automatic starts over. */
+    setSaving: (v: LiveSaving) => {
+      void Storage.setItem(SAVING_KEY, v);
+      guard.current = new LivePictureGuard();
+      setGuarded(false);
+      setSaving(v);
+    },
+    guarded: saving === 'auto' && guarded,
     error,
     retry: () => setAgain((n) => n + 1),
     silent,
@@ -214,6 +265,10 @@ export function useBroadcast(quality: LiveQuality, guest = false) {
   const [micOn, setMicOn] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [link, setLink] = useState<LiveLink>('on');
+  /** The connection is there but can't carry a good picture. */
+  const [weak, setWeak] = useState(false);
+  /** When the connection was lost; null while it is there. */
+  const [lostAt, setLostAt] = useState<string | null>(null);
   const [front, setFront] = useState(true);
   const [summary, setSummary] = useState<LiveSummary | null>(null);
   const tracks = useRef<{ video: LocalVideoTrack | null; audio: LocalAudioTrack | null }>({
@@ -320,7 +375,13 @@ export function useBroadcast(quality: LiveQuality, guest = false) {
           degradationPreference: 'balanced',
         });
       if (mic && may.current.mic && !lp.getTrackPublication(Track.Source.Microphone))
-        await lp.publishTrack(mic, { source: Track.Source.Microphone, dtx: true, red: true });
+        await lp.publishTrack(mic, {
+          source: Track.Source.Microphone,
+          dtx: true,
+          red: true,
+          // On a weak connection the voice goes first and the picture gets what is left.
+          audioPreset: { ...AudioPresets.music, priority: 'high' },
+        });
     },
     [guest],
   );
@@ -349,8 +410,18 @@ export function useBroadcast(quality: LiveQuality, guest = false) {
         // Also when sharing is stopped from the phone's own notification.
         if (pub.source === Track.Source.ScreenShare) setSharing(false);
       });
-      r.on(RoomEvent.Reconnecting, () => setLink('lost'))
-        .on(RoomEvent.Reconnected, () => setLink('on'))
+      const lost = () => {
+        setLink('lost');
+        setLostAt((at) => at ?? new Date().toISOString());
+      };
+      r.on(RoomEvent.ConnectionQualityChanged, (q, p) => {
+        if (p === r.localParticipant) setWeak(isWeak(q));
+      })
+        .on(RoomEvent.Reconnecting, lost)
+        .on(RoomEvent.Reconnected, () => {
+          setLink('on');
+          setLostAt(null);
+        })
         .on(RoomEvent.Disconnected, (why) => {
           if (room.current !== r || over.current || ending.current) return;
           room.current = null;
@@ -360,7 +431,7 @@ export function useBroadcast(quality: LiveQuality, guest = false) {
           // Taken off the screen; the broadcast itself goes on.
           if (guest && why === DisconnectReason.PARTICIPANT_REMOVED) return void ended();
           void (async () => {
-            setLink('lost');
+            lost();
             for (let wait = 1_000; !over.current; wait = Math.min(wait * 2, 10_000))
               try {
                 return await connect();
@@ -379,6 +450,8 @@ export function useBroadcast(quality: LiveQuality, guest = false) {
       await publish(r);
       void onSpeaker(r);
       setLink('on');
+      setLostAt(null);
+      setWeak(false);
     },
     [engine, ended, guest, publish],
   );
@@ -396,6 +469,8 @@ export function useBroadcast(quality: LiveQuality, guest = false) {
     micOn,
     mediaError,
     link,
+    weak,
+    lostAt,
     front,
     summary,
     people,
@@ -485,6 +560,10 @@ export function useBroadcast(quality: LiveQuality, guest = false) {
       try {
         const r = await engine.live<{ summary: LiveSummary | null }>('POST', `/${id.current}/end`);
         await ended(r.summary);
+      } catch (e) {
+        if (!liveOutOfReach(e)) throw e;
+        // Not reached: camera and microphone stop here and the broadcast ends by itself soon.
+        await ended(null);
       } finally {
         ending.current = false;
       }

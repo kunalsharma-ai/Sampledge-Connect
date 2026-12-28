@@ -47,12 +47,22 @@ const config: NextConfig = {
         headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
       },
       {
+        // Greeting cards sent with a link: the same.
+        source: '/card/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
+      },
+      {
         source: '/oidc/launch',
         headers: [
           { key: 'Content-Security-Policy', value: launchCsp },
           { key: 'Referrer-Policy', value: 'no-referrer' },
           { key: 'Cache-Control', value: 'no-store' },
         ],
+      },
+      {
+        // HTML cards run in a frame with an origin of its own; browsers want this for its fonts.
+        source: '/fonts/studio/:path*',
+        headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
       },
       {
         source: '/creative/emoji/:path*',

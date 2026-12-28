@@ -172,6 +172,8 @@ export interface LocalAttachment {
   durationMs: number | null;
   /** The recording was deleted (by someone, or by the retention policy); the file is gone. */
   deletedAt: string | null;
+  /** Being checked, held or blocked by the safety check; only the sender sees it. */
+  screen?: Attachment['screen'];
 }
 
 /** A file picked in the composer, already copied into app storage. */
@@ -1200,6 +1202,7 @@ export class LocalStore {
               recording: a.recording ?? null,
               durationMs: a.durationMs ?? null,
               deletedAt: a.deletedAt ?? null,
+              ...(a.screen ? { screen: a.screen } : {}),
             }))
           : mine.map((f) => ({
               attachmentId: f.attachment_id,
@@ -2674,6 +2677,9 @@ const TARGET_KEYS = [
   'calendarDate',
   'knowledgeId',
   'voiceId',
+  'hubPostId',
+  'hubCommentId',
+  'hubChannelId',
   'doneLabel',
 ] as const;
 const targetOf = (n: ServerNotification): string | null => {

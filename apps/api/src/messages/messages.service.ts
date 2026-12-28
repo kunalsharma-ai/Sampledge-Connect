@@ -216,8 +216,8 @@ export class MessagesService {
           'VALIDATION_FAILED',
           'Send this from the Creative Studio on its own, then send the rest separately.',
         );
-      await this.creative.prepareSend(ctx, req.creative);
-      if (req.creative.kind === 'card')
+      req.creative = await this.creative.prepareSend(ctx, req.creative);
+      if (req.creative.kind === 'card' || req.creative.kind === 'html')
         await this.greetings.assertAllowed(ctx.tenantId, req.creative.card.occasion);
     }
     if (

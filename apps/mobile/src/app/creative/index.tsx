@@ -48,12 +48,14 @@ import {
   View,
 } from 'react-native';
 import { Button } from '../../components/Button';
+import { HtmlPanel } from '../../components/creative/HtmlPanel';
 import { CardsPanel } from '../../components/creative/CardsPanel';
 import { EmojiArt, Moving } from '../../components/creative/EmojiArt';
 import { StudioSticker } from '../../components/creative/StudioSticker';
 import { HeaderTitleWithHelp } from '../../components/FeatureHelp';
 import { Screen } from '../../components/Screen';
 import { useAvatarRights } from '../../lib/avatar';
+import { useAddedLibrary } from '../../lib/creativeLibrary';
 import { Text } from '../../components/Text';
 import { useWorkspace } from '../../state/AppProvider';
 import { useAppearanceChoice } from '../../state/useAppearanceChoice';
@@ -61,8 +63,8 @@ import { alpha, fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
 type CardTab = 'cards' | 'cards3d' | 'mine';
-type Tab = 'emoji' | '3d' | 'anim' | 'stickers' | CardTab | 'favourites';
-const CARD_TABS: readonly Tab[] = ['cards', 'cards3d', 'mine'];
+type Tab = 'emoji' | '3d' | 'anim' | 'stickers' | CardTab | 'html' | 'favourites';
+const CARD_TABS: readonly Tab[] = ['cards', 'cards3d', 'mine', 'html'];
 type Tile = { ref: string; name: string; spec: StickerSpec; mine?: string };
 type Pick = { e: string; s: EmojiArtStyle | null };
 const TABS: { id: Tab; name: string }[] = [
@@ -73,6 +75,7 @@ const TABS: { id: Tab; name: string }[] = [
   { id: 'cards', name: 'Greeting cards' },
   { id: 'cards3d', name: '3D cards' },
   { id: 'mine', name: 'My templates' },
+  { id: 'html', name: 'HTML studio' },
   { id: 'favourites', name: 'Favourites' },
 ];
 const TONES = ['#ffcc33', '#f7dece', '#f3d2a2', '#d5ab88', '#af7e57', '#7c533e'];
@@ -127,10 +130,11 @@ export default function CreativeStudio() {
   const [pack, setPack] = useState('funny');
   const [own, setOwn] = useState<CreativeItem[]>([]);
   const [held, setHeld] = useState<Tile | null>(null);
+  const added = useAddedLibrary();
   useEffect(() => {
     const load = () => void engine.creativeItems().then(setOwn);
     load();
-    return engine.events.on('creative', load);
+    return engine.events.on('creative', (e) => (e.scope ? undefined : load()));
   }, [engine]);
   const tiles = useMemo((): Tile[] => {
     const mine = own.flatMap((x): Tile[] =>
@@ -162,7 +166,8 @@ export default function CreativeStudio() {
         return x ? [built(x)] : mine.filter((t) => t.ref === r);
       });
     return STUDIO_STICKERS.filter((x) => x.pack === pack).map(built);
-  }, [own, typed, pack, prefs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- new stickers with every `added`
+  }, [own, typed, pack, prefs, added]);
   const sendSticker = async (t: Tile) => {
     update((x) => pushCreativeRecent(x, t.ref));
     try {
@@ -408,7 +413,15 @@ export default function CreativeStudio() {
             </View>
           ) : null}
         </View>
-        {onCards && cardsOn ? (
+        {tab === 'html' && cardsOn ? (
+          <HtmlPanel
+            typed={typed}
+            width={width}
+            prefs={prefs}
+            update={update}
+            params={{ conversationId, ...(replyTo ? { replyTo } : {}) }}
+          />
+        ) : onCards && cardsOn ? (
           <CardsPanel
             tab={tab as CardTab}
             typed={typed}

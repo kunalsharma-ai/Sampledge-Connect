@@ -71,6 +71,7 @@ export interface AdminPermissionGroup {
     | 'settings'
     | 'voice'
     | 'security'
+    | 'community'
     | 'reports';
   label: string;
   description: string;
@@ -138,6 +139,13 @@ export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
     description:
       'Decide on held files and links, see every security incident, and set stricter rules.',
     permissions: ['security.manage'],
+  },
+  {
+    id: 'community',
+    label: 'Teams & Channels',
+    description:
+      'Make company-wide channels, set the community hub up and decide on reported posts.',
+    permissions: ['community.manage'],
   },
   {
     id: 'reports',

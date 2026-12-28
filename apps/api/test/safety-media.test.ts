@@ -158,17 +158,22 @@ describe('documents', () => {
     });
     expect(got.status).toBe(200);
 
+    const seen = async (who: typeof lena) => {
+      const chat = await as<Message[] | { changes: Message[] }>(
+        who,
+        'GET',
+        `/v1/conversations/${dm.conversationId}/messages`,
+      );
+      return Object.values(chat.body)
+        .flat()
+        .flatMap((m: Message) => m?.attachments ?? [])
+        .find((a) => a.attachmentId === id);
+    };
+    // The name of a held file can say as much as the file.
+    expect(await seen(lena)).toMatchObject({ screen: 'held', fileName: 'File' });
     expect((await decide(c!.caseId, 'approve_content')).status).toBe(200);
     expect((await link(lena, id)).status).toBe(200);
-    const chat = await as<Message[] | { changes: Message[] }>(
-      lena,
-      'GET',
-      `/v1/conversations/${dm.conversationId}/messages`,
-    );
-    const shown = Object.values(chat.body)
-      .flat()
-      .flatMap((m: Message) => m?.attachments ?? []);
-    expect(shown.find((a) => a.attachmentId === id)).toMatchObject({ screen: null });
+    expect(await seen(lena)).toMatchObject({ screen: null, fileName: 'letter.docx' });
   });
 
   it('recognises a file a reviewer blocked, and counts it', async () => {

@@ -967,6 +967,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     const isHost = l.hostId === meId;
     return {
       ...this.toStatus(l, extras),
+      graceSeconds: this.graceMs / 1000,
       host: toPerson(host),
       category: l.category,
       language: l.language,

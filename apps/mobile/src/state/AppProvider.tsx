@@ -1,4 +1,5 @@
 import NetInfo from '@react-native-community/netinfo';
+import { apiUrl } from '@sampledge/contracts';
 import * as Crypto from 'expo-crypto';
 import {
   createContext,
@@ -161,6 +162,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openDb.current = { name, driver, engine };
       engine.events.on('state', setEngineState);
       await engine.start();
+      // "Connected" means this workspace's own server answers. A company network without internet
+      // is enough; asking an outside address would call it offline. Before anything listens.
+      if (s && Platform.OS !== 'web')
+        NetInfo.configure({
+          reachabilityUrl: apiUrl(s.serverUrl, '/health/live'),
+          reachabilityTest: async (r) => r.status === 200,
+          useNativeReachability: false,
+        });
       const net = await NetInfo.fetch();
       engine.setNetworkUp(!!net.isConnected && net.isInternetReachable !== false);
       setWorkspace({ store, engine, selfId, recovered: result.recovered });

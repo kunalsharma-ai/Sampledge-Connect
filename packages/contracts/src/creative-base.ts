@@ -46,6 +46,8 @@ export const EmojiCharSchema = z
   )
   .refine((s) => !/[\p{L}\s<>"'/\\.]/u.test(s.replace('\u2139', '')), 'Not an emoji');
 
+export const CREATIVE_MEDIA_PATTERN =
+  '/v1/creative/media/[A-Za-z0-9_-]{32}/[a-f0-9]{24}\\.[a-f0-9]{24}';
 /**
  * A picture somebody uploaded to the studio. The link is signed by the server, can't be
  * guessed and never changes, so it opens in every chat, also across organizations. Links to
@@ -54,7 +56,40 @@ export const EmojiCharSchema = z
 export const CreativeMediaPathSchema = z
   .string()
   .max(200)
-  .regex(
-    /^\/v1\/creative\/media\/[A-Za-z0-9_-]{32}\/[a-f0-9]{24}\.[a-f0-9]{24}$/,
-    'Not a studio picture',
-  );
+  .regex(new RegExp(`^${CREATIVE_MEDIA_PATTERN}$`), 'Not a studio picture');
+
+/**
+ * The company strip at the foot of a card. With `org` the server fills in the name, logo and
+ * colour from the organization itself, and only for people its rules allow, so nobody can sign
+ * as another company. Without it, they are the sender's own (personal accounts).
+ */
+export const CREATIVE_LOGO_PATTERN = '/v1/branding/logo/[a-f0-9]{24}\\?v=[A-Za-z0-9_-]{8,24}';
+export const CardBrandSchema = z
+  .object({
+    org: z.boolean().default(false),
+    name: z.string().trim().max(60).default(''),
+    logo: z
+      .string()
+      .max(200)
+      .regex(
+        new RegExp(`^(?:${CREATIVE_MEDIA_PATTERN}|${CREATIVE_LOGO_PATTERN})$`),
+        'Not a studio picture',
+      )
+      .optional(),
+    color: z
+      .string()
+      .regex(/^#[0-9a-f]{6}$/i, 'Not a colour')
+      .default('#12825c'),
+    /** A line under the name: "Asha Rao, Sales Director". */
+    sign: z.string().trim().max(80).default(''),
+  })
+  .strict();
+export type CardBrand = z.infer<typeof CardBrandSchema>;
+/** Height of the strip on a card that is 360 wide. */
+export const CARD_BRAND_H = 40;
+/** The uploaded logo on a strip (an organization's own logo is not an upload). */
+export const brandMedia = (b?: CardBrand): string[] =>
+  b?.logo?.startsWith('/v1/creative/') ? [b.logo] : [];
+/** The strip in words, for search and email. */
+export const brandText = (b?: CardBrand): string =>
+  b ? [b.name, b.sign].filter(Boolean).join(' · ') : '';

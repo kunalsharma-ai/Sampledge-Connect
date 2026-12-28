@@ -1,6 +1,17 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, Pencil, Plus, Save, Send, Sparkles, Star, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  FilePen,
+  Pencil,
+  Plus,
+  Save,
+  Send,
+  Share2,
+  Sparkles,
+  Star,
+  Trash2,
+} from 'lucide-react';
 import {
   CARD_OPENINGS,
   CARD_STYLES,
@@ -16,18 +27,24 @@ import {
   type CardStyleId,
   type CardTextLayer,
   type CreativeCardItem,
+  type CreativeHtmlItem,
   type CreativePrefs,
   type GreetingPolicy,
 } from '@sampledge/contracts';
 import type { CardTemplate } from '@sampledge/contracts/card-studio';
 import { Button, Input, Textarea, cn, useToast } from '@sampledge/ui';
 import { useCardStudio, type CardStudioModule } from '@/lib/cards';
-import type { useCreativeItems } from '@/lib/creative';
+import { useLibraryVersion, type useCreativeItems } from '@/lib/creative';
+import { BrandField } from './brand-field';
 import { CardArt, PlayableCard } from './card';
+import { useCardActions } from './card-actions';
+import { SentCards, SharedCards } from './shared-cards';
+import { HtmlFrame } from './html-card';
 import { CardEditor, unfinished } from './card-editor';
 
 export type CardTab = 'cards' | 'cards3d' | 'mine' | 'create';
 export const CARD_TABS: readonly string[] = ['cards', 'cards3d', 'mine', 'create'];
+type Kept = CreativeCardItem | CreativeHtmlItem;
 interface Names {
   to?: string;
   from?: string;
@@ -46,6 +63,7 @@ const select =
 /** The card tabs of the Creative Studio: the library, 3D cards, your templates, the creator. */
 export function CardStudio({
   tab,
+  copy,
   query,
   policy,
   names,
@@ -54,9 +72,12 @@ export function CardStudio({
   items,
   offline,
   onTab,
+  onHtml,
   onSend,
 }: {
   tab: CardTab;
+  /** A card to change a copy of; a new `key` each time. */
+  copy: { card: CardDesign; key: number } | null;
   query: string;
   policy: GreetingPolicy;
   names: Names;
@@ -65,6 +86,8 @@ export function CardStudio({
   items: ReturnType<typeof useCreativeItems>;
   offline: boolean;
   onTab: (t: CardTab) => void;
+  /** Opens a saved HTML card in its own studio. */
+  onHtml: (x: CreativeHtmlItem) => void;
   onSend: (card: CardDesign, ref: string | null) => Promise<boolean>;
 }) {
   const lib = useCardStudio();
@@ -85,10 +108,21 @@ export function CardStudio({
         Loading cards…
       </p>
     );
-  const save = async (card: CardDesign, mine: CreativeCardItem | null) => {
+  const save = async (card: CardDesign, mine: CreativeCardItem | null, unready = false) => {
     try {
-      await items.save({ kind: 'card', name: card.title.slice(0, 60), data: card }, mine?.id);
-      toast({ title: 'Saved in My templates', tone: 'success' });
+      await items.save(
+        {
+          kind: 'card',
+          name: card.title.slice(0, 60),
+          data: card,
+          ...(unready ? { draft: true } : {}),
+        },
+        mine?.id,
+      );
+      toast({
+        title: unready ? 'Draft saved in My templates' : 'Saved in My templates',
+        tone: 'success',
+      });
       setDesign(null);
       onTab('mine');
       return true;
@@ -104,10 +138,11 @@ export function CardStudio({
   if (tab === 'create')
     return (
       <CardEditor
-        key={design?.mine?.id ?? design?.card.title ?? 'new'}
+        key={design?.mine?.id ?? design?.card.title ?? (copy ? `copy${copy.key}` : 'new')}
         lib={lib}
         start={
           design?.card ??
+          copy?.card ??
           unfinished() ?? { ...lib.blankCard(), from: names.from ?? '', to: names.to ?? '' }
         }
         offline={offline}
@@ -125,13 +160,17 @@ export function CardStudio({
         onChange={setDraft}
         onBack={() => setDraft(null)}
         onEdit={() => edit(draft.card, draft.mine)}
+        upload={items.upload}
         onSave={() => save(draft.card, draft.mine)}
-        onSend={() =>
-          onSend(
+        onDraft={() => save(draft.card, draft.mine, true)}
+        onSend={async () => {
+          const ok = await onSend(
             draft.card,
             draft.from ? `t:${draft.from.id}` : draft.mine ? `c:${draft.mine.id}` : null,
-          )
-        }
+          );
+          if (ok && draft.mine?.draft) items.remove(draft.mine.id).catch(() => undefined);
+          return ok;
+        }}
       />
     );
   return (
@@ -142,7 +181,8 @@ export function CardStudio({
       policy={policy}
       prefs={prefs}
       update={update}
-      own={(items.items ?? []).filter((x): x is CreativeCardItem => x.kind === 'card')}
+      own={(items.items ?? []).filter((x): x is Kept => x.kind !== 'sticker')}
+      onHtml={onHtml}
       remove={items.remove}
       onCreate={() => onTab('create')}
       onEdit={edit}
@@ -151,8 +191,10 @@ export function CardStudio({
           from,
           mine,
           card: from
-            ? lib.buildCard(from.occasion.id, from.style, names)
-            : { ...mine!.data, to: names.to ?? '', from: mine!.data.from || (names.from ?? '') },
+            ? lib.templateCard(from, names)
+            : mine!.draft
+              ? mine!.data
+              : { ...mine!.data, to: names.to ?? '', from: mine!.data.from || (names.from ?? '') },
         })
       }
     />
@@ -173,6 +215,7 @@ function CardLibrary({
   onPick,
   onCreate,
   onEdit,
+  onHtml,
 }: {
   lib: CardStudioModule;
   tab: CardTab;
@@ -180,7 +223,8 @@ function CardLibrary({
   policy: GreetingPolicy;
   prefs: CreativePrefs;
   update: (fn: (p: CreativePrefs) => CreativePrefs) => void;
-  own: CreativeCardItem[];
+  own: Kept[];
+  onHtml: (x: CreativeHtmlItem) => void;
   remove: (id: string) => Promise<void>;
   onPick: (t: CardTemplate | null, mine: CreativeCardItem | null) => void;
   onCreate: () => void;
@@ -193,9 +237,11 @@ function CardLibrary({
   const [shown, setShown] = React.useState(PAGE);
   const [asking, setAsking] = React.useState<string | null>(null);
   const scroller = React.useRef<HTMLDivElement>(null);
+  const added = useLibraryVersion();
   const offered = React.useMemo(
     () => lib.CARD_TEMPLATES.filter((t) => greetingAllowed(policy, t.occasion.id)),
-    [lib, policy],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new list with every `added`
+    [lib, policy, added],
   );
   const occasions = React.useMemo(() => [...new Set(offered.map((t) => t.occasion))], [offered]);
   const soon = React.useMemo(() => upcomingOccasions(occasions).map((o) => o.id), [occasions]);
@@ -217,7 +263,11 @@ function CardLibrary({
     scroller.current?.scrollTo({ top: 0 });
   }, [tab, query, view, occasion, style]);
 
-  const mine = own.filter((x) => !query || x.name.toLowerCase().includes(query.toLowerCase()));
+  const [shelf, setShelf] = React.useState<'saved' | 'drafts' | 'sent' | 'shared'>('saved');
+  const drafts = own.filter((x) => x.draft).length;
+  const mine = own
+    .filter((x) => !!x.draft === (shelf === 'drafts'))
+    .filter((x) => !query || x.name.toLowerCase().includes(query.toLowerCase()));
   const chip = (on: boolean) =>
     cn(
       'flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-left text-label transition-colors',
@@ -237,7 +287,26 @@ function CardLibrary({
   if (tab === 'mine')
     return (
       <div className="min-h-0 flex-1 overflow-y-auto p-4" data-testid="my-templates">
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4">
+        <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="My templates">
+          {(
+            [
+              ['saved', 'Saved'],
+              ['drafts', drafts ? `Drafts (${drafts})` : 'Drafts'],
+              ['sent', 'Sent'],
+              ['shared', 'Shared'],
+            ] as const
+          ).map(([id, name]) => (
+            <Chip key={id} on={shelf === id} onClick={() => setShelf(id)}>
+              {name}
+            </Chip>
+          ))}
+        </div>
+        {shelf === 'sent' ? <SentCards /> : null}
+        {shelf === 'shared' ? <SharedCards /> : null}
+        <ul
+          hidden={shelf === 'sent' || shelf === 'shared'}
+          className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4"
+        >
           <li>
             <button
               type="button"
@@ -252,33 +321,44 @@ function CardLibrary({
               <button
                 type="button"
                 aria-label={`Use ${x.name}`}
-                onClick={() => onPick(null, x)}
+                onClick={() => (x.kind === 'html' ? onHtml(x) : onPick(null, x))}
                 className="block w-full rounded-xl focus-visible:outline-2 focus-visible:outline-accent"
               >
-                <CardArt card={x.data} mode="still" />
+                {x.kind === 'html' ? (
+                  <HtmlFrame
+                    card={{ ...x.data, shape: 'card' }}
+                    still
+                    className="border border-border"
+                  />
+                ) : (
+                  <CardArt card={x.data} mode="still" />
+                )}
               </button>
               <p className="mt-1.5 truncate text-label font-semibold text-text">{x.name}</p>
+              {x.kind === 'html' ? <p className="text-meta text-text-muted">HTML card</p> : null}
               <div className="absolute right-2 top-2 flex flex-col gap-1.5">
                 <button
                   type="button"
                   aria-label={`Edit ${x.name}`}
                   title="Edit the design"
-                  onClick={() => onEdit(x.data, x)}
+                  onClick={() => (x.kind === 'html' ? onHtml(x) : onEdit(x.data, x))}
                   className={cn(round, 'opacity-0 group-hover:opacity-100')}
                 >
                   <Pencil className="size-4" />
                 </button>
-                <button
-                  type="button"
-                  aria-label={`Duplicate ${x.name}`}
-                  title="Duplicate"
-                  onClick={() =>
-                    onEdit({ ...x.data, title: `${x.data.title} copy`.slice(0, 80) }, null)
-                  }
-                  className={cn(round, 'opacity-0 group-hover:opacity-100')}
-                >
-                  <Plus className="size-4" />
-                </button>
+                {x.kind === 'card' ? (
+                  <button
+                    type="button"
+                    aria-label={`Duplicate ${x.name}`}
+                    title="Duplicate"
+                    onClick={() =>
+                      onEdit({ ...x.data, title: `${x.data.title} copy`.slice(0, 80) }, null)
+                    }
+                    className={cn(round, 'opacity-0 group-hover:opacity-100')}
+                  >
+                    <Plus className="size-4" />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   aria-label={`Delete ${x.name}`}
@@ -314,11 +394,13 @@ function CardLibrary({
             </li>
           ))}
         </ul>
-        {!mine.length ? (
+        {!mine.length && (shelf === 'saved' || shelf === 'drafts') ? (
           <p className="py-8 text-center text-label text-text-muted">
             {query
               ? `None of your templates match “${query}”.`
-              : 'Cards you design or save are kept here, on all your devices.'}
+              : shelf === 'drafts'
+                ? 'Cards you started and kept for later. A draft goes away once you send it.'
+                : 'Cards you design or save are kept here, on all your devices.'}
           </p>
         ) : null}
       </div>
@@ -439,10 +521,7 @@ const CardTile = React.memo(function CardTile({
   onFav: () => void;
   onPick: () => void;
 }) {
-  const card = React.useMemo(
-    () => lib.buildCard(template.occasion.id, template.style),
-    [lib, template],
-  );
+  const card = React.useMemo(() => lib.templateCard(template), [lib, template]);
   const opening = CARD_OPENINGS.find((o) => o.id === template.opening)!;
   return (
     <li className="group relative">
@@ -462,7 +541,7 @@ const CardTile = React.memo(function CardTile({
       </button>
       <p className="mt-1.5 truncate text-label font-semibold text-text">{template.occasion.name}</p>
       <p className="truncate text-meta text-text-muted">
-        {CARD_STYLES.find((s) => s.id === template.style)!.name}
+        {template.design ? template.name : CARD_STYLES.find((s) => s.id === template.style)!.name}
       </p>
       <button
         type="button"
@@ -491,9 +570,13 @@ function CardWriter({
   onBack,
   onEdit,
   onSave,
+  onDraft,
   onSend,
+  upload,
 }: {
   lib: CardStudioModule;
+  upload: (file: Blob, name: string) => Promise<string>;
+  onDraft: () => Promise<boolean>;
   draft: Draft;
   offline: boolean;
   onChange: (d: Draft) => void;
@@ -503,10 +586,11 @@ function CardWriter({
   onSend: () => Promise<boolean>;
 }) {
   const { card, from } = draft;
-  const [busy, setBusy] = React.useState<'send' | 'save' | null>(null);
+  const actions = useCardActions();
+  const [busy, setBusy] = React.useState<'send' | 'save' | 'draft' | null>(null);
   // As typed: the card itself trims it, and falls back to the usual headline when empty.
   const [headline, setHeadline] = React.useState(card.title);
-  const occasion = from?.occasion ?? null;
+  const occasion = from && !from.design ? from.occasion : null;
   const texts = card.pages
     .flatMap((p) => p.layers)
     .filter((l): l is CardTextLayer => l.k === 'text');
@@ -525,11 +609,12 @@ function CardWriter({
           from: card.from,
         }),
         ...(style === from!.style ? { opening: card.opening, tune: card.tune } : {}),
+        ...(card.brand ? { brand: card.brand } : {}),
       },
     });
   const open = (opening: CardOpening) => set(lib.withPages(card, opening, cardPagesFor(opening)));
   const ready = CardDesignSchema.safeParse(card).success;
-  const run = async (what: 'send' | 'save', fn: () => Promise<boolean>) => {
+  const run = async (what: 'send' | 'save' | 'draft', fn: () => Promise<boolean>) => {
     setBusy(what);
     await fn();
     setBusy(null);
@@ -690,10 +775,25 @@ function CardWriter({
               </select>
             </label>
           </div>
+          <BrandField
+            value={card.brand}
+            onChange={(brand) => set({ brand })}
+            upload={upload}
+            offline={offline}
+          />
         </div>
         <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-border bg-surface p-3 sm:px-5">
           <Button variant="outline" onClick={onEdit} disabled={!ready} data-testid="card-design">
-            <Pencil /> Change the design
+            <Pencil /> Design
+          </Button>
+          <Button
+            variant="secondary"
+            loading={busy === 'draft'}
+            disabled={!!busy || offline || !ready}
+            onClick={() => void run('draft', onDraft)}
+            data-testid="card-draft"
+          >
+            <FilePen /> Draft
           </Button>
           <Button
             variant="secondary"
@@ -703,8 +803,19 @@ function CardWriter({
           >
             <Save /> Save
           </Button>
+          {actions ? (
+            <Button
+              variant="outline"
+              className="ml-auto"
+              disabled={!!busy || !ready}
+              onClick={() => actions.share({ kind: 'card', card: CardDesignSchema.parse(card) })}
+              data-testid="card-more"
+            >
+              <Share2 /> More ways
+            </Button>
+          ) : null}
           <Button
-            className="ml-auto"
+            className={actions ? undefined : 'ml-auto'}
             loading={busy === 'send'}
             disabled={!!busy || !ready}
             onClick={() => void run('send', onSend)}

@@ -86,6 +86,9 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.headline ? { headline: n.headline } : {}),
   ...(n.voiceId ? { voiceId: n.voiceId } : {}),
   ...(n.liveId ? { liveId: n.liveId } : {}),
+  ...(n.hubPostId ? { hubPostId: n.hubPostId } : {}),
+  ...(n.hubCommentId ? { hubCommentId: n.hubCommentId } : {}),
+  ...(n.hubChannelId ? { hubChannelId: n.hubChannelId } : {}),
   ...(n.calendarEventId ? { calendarEventId: n.calendarEventId } : {}),
   ...(n.calendarDate ? { calendarDate: n.calendarDate } : {}),
   ...(n.callId ? { callId: n.callId } : {}),
@@ -1665,6 +1668,9 @@ export class NotificationsService {
       meetingId?: string;
       voiceId?: string;
       liveId?: string;
+      hubPostId?: string;
+      hubCommentId?: string;
+      hubChannelId?: string;
       actorAvatarUrl?: string | null;
       preview: string;
       push: { title: string; body: string; data: Record<string, unknown> };
@@ -1690,6 +1696,9 @@ export class NotificationsService {
             ...(e.meetingId ? { meetingId: e.meetingId } : {}),
             ...(e.voiceId ? { voiceId: e.voiceId } : {}),
             ...(e.liveId ? { liveId: e.liveId } : {}),
+            ...(e.hubPostId ? { hubPostId: e.hubPostId } : {}),
+            ...(e.hubCommentId ? { hubCommentId: e.hubCommentId } : {}),
+            ...(e.hubChannelId ? { hubChannelId: e.hubChannelId } : {}),
             ...(e.actorAvatarUrl ? { actorAvatarUrl: e.actorAvatarUrl } : {}),
             preview: e.preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
             createdAt: now,

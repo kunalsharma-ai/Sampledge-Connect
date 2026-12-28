@@ -920,6 +920,16 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     return (text) => c.base.check({ text, surface: 'media' }).decision !== 'allow';
   }
 
+  /** Text of a file that can't wait for a reviewer. */
+  async serious(tenantId: string): Promise<(text: string) => boolean> {
+    const c = await this.compiled();
+    const extra = await this.extraFor(tenantId);
+    return (text) => {
+      const r = c.base.check({ text, surface: 'media', extra });
+      return ['hold', 'block', 'block_review'].includes(r.decision) && (r.severity ?? 0) >= 3;
+    };
+  }
+
   /**
    * What was read out of a file. A few clear words on a picture or in a film count like written
    * text. Screenshots, documents and speech never do by themselves: they are often evidence,

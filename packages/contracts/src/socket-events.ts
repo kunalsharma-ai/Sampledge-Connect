@@ -202,8 +202,8 @@ export interface ServerToClientEvents {
   /** Your avatar, saved looks, history or avatar privacy changed (docs/avatar-studio.md). */
   'avatar:changed': (e: { scope: 'me' }) => void;
   /** Your GIF favourites, recents or recent searches changed on another device (docs/gifs.md). */
-  /** Something in your Creative Studio was saved or deleted: read it again. */
-  'creative:changed': (e: Record<string, never>) => void;
+  /** Something in your Creative Studio, or in the library for everyone, changed: read it again. */
+  'creative:changed': (e: { scope?: 'library' }) => void;
   'gifs:changed': (e: { prefs: GifPrefs }) => void;
   /** Your Text & Status Studio drafts, templates or saved colours changed on another device. */
   'studio:changed': (e: { scope: 'designs' | 'prefs' }) => void;
@@ -233,6 +233,7 @@ export interface ServerToClientEvents {
   /** The Samp apps' names, logos or colours changed, or your organization joined one (docs/app-chats.md). */
   'samp-apps:changed': () => void;
   /** Your Voice: public ideas or the settings changed; refetch what is open. */
+  'hub:changed': (e: import('./community-hub.js').HubChangedEvent) => void;
   'voice:changed': (e: import('./voice.js').VoiceChangedEvent) => void;
   // VibeLive (docs/vibelive.md). `live:feed`: somebody you know went live or stopped; refetch the
   // list. `live:you`: something the host did about you. The rest go to everyone watching.
