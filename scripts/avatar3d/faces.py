@@ -104,7 +104,7 @@ def beard_field(p, kind):
     soul = np.minimum(np.minimum(0.075 - ax, 6.56 - y), np.minimum(y - 6.4, z - 1.1))
     # The upper lip is narrow: full growth close to its edge, and none on the ears.
     lip, side = lip * 2.4, side * 1.8
-    jaw = np.where((z < 0.62) & (y > 6.85), np.minimum(jaw, 0.74 - ax), jaw)
+    jaw = np.where((z < 0.62) & (y > 6.62), np.minimum(jaw, 0.74 - ax), jaw)
     if kind in ('full', 'long'):
         return np.maximum(jaw, np.maximum(lip, side))
     if kind == 'jawline':

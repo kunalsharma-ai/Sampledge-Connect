@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ASSET_BASE } from './figure';
+import { assetUrl } from './pack';
 
 /**
  * The places an avatar can stand in, out of focus like the background of a portrait photo: real
@@ -294,7 +295,7 @@ async function paint(id: string, bg: readonly [string, string]): Promise<Painted
   let floor: [string, string];
   if (id in PHOTOS) {
     const img = new Image();
-    img.src = `${ASSET_BASE}/places/${id}.webp`;
+    img.src = assetUrl(`${ASSET_BASE}/places/${id}.webp`);
     await img.decode();
     g.drawImage(img, 0, 0, W, H);
     const tone = (y: number) => {

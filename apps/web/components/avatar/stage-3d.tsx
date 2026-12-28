@@ -205,7 +205,7 @@ export function Stage3d({
           aria-label={describeAvatar(spec)}
           tabIndex={0}
           onKeyDown={keys}
-          className="block size-full cursor-grab touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent active:cursor-grabbing"
+          className="block size-full cursor-grab touch-pan-y select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent active:cursor-grabbing"
         />
       </div>
       {first ? (

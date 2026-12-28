@@ -296,7 +296,16 @@ export const AvatarArt = memo(
     const xml = useMemo(
       () => renderAvatarSvg(spec, o),
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [spec, o.expression, o.pose, o.sticker?.id, o.caption, o.nameplate, o.idPrefix],
+      [
+        spec,
+        o.expression,
+        o.pose,
+        o.sticker?.id,
+        o.sticker?.caption,
+        o.caption,
+        o.nameplate,
+        o.idPrefix,
+      ],
     );
     const moving = useMotionStyle(animate);
     const art = (

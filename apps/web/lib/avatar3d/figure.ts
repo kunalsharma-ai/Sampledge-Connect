@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Avatar3dSpec, WearSlot, Worn } from '@sampledge/contracts';
-import { PackLoader, type Pack } from './pack';
+import { assetUrl, PackLoader, type Pack } from './pack';
 import { Rig } from './rig';
 import { faceUnits, fitPiece, shapeBody, type BodyMeta } from './shape';
 import { accumulate, buildPiece, growFur, normalise, readPiece, toScene, type Piece } from './mesh';
@@ -60,7 +60,7 @@ export class Assets {
     return p;
   }
   catalog() {
-    this.cat ??= fetch(`${this.base}/catalog.json`).then((r) => {
+    this.cat ??= fetch(assetUrl(`${this.base}/catalog.json`)).then((r) => {
       if (!r.ok) throw new Error('Could not load the 3D wardrobe');
       return r.json() as Promise<Catalog>;
     });

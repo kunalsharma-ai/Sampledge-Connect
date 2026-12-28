@@ -87,7 +87,7 @@ def _(F):
 
 
 def hoodie(F, zip=False):
-    p = shell(F, lambda F: top(F, 0.45, 'crew', sleeve(F, 1.95)), ease=roomy(0.22, 0.32, 0.16), loose=110, hem=0.09)
+    p = shell(F, lambda F: top(F, 0.45 if zip else 0.1, 'crew', sleeve(F, 1.95)), ease=roomy(0.22, 0.32, 0.16), loose=110, hem=0.09)
     q, _ = surface(F, p)
     # the hood lies folded behind the neck
     a = np.linspace(-2.75, 2.75, 41)

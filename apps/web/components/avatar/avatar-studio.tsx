@@ -11,6 +11,7 @@ import {
   X,
   Redo2,
   RotateCcw,
+  Send,
   Save,
   Shirt,
   Shuffle,
@@ -72,7 +73,9 @@ import {
   type AvatarPrivacy,
   type AvatarPose,
   type AvatarSpec,
+  type AvatarStickerInfo,
   type AvatarStudioState,
+  avatarPacksAllowed,
   featureUsable,
   AVATAR_STATUSES,
   avatar3dFrom2d,
@@ -84,6 +87,7 @@ import {
   avatarStatusUntil,
   type AvatarStatusDuration,
 } from '@sampledge/contracts';
+import { SendGreetingDialog } from './send-greeting';
 import { useMyEntitlements } from '@/components/plans/usage';
 import {
   Switch,
@@ -147,7 +151,7 @@ const PART_3D: Partial<Record<Cat, string>> = {
 const TABS: { id: Tab; label: string; icon: typeof Smile }[] = [
   { id: 'studio', label: 'Studio', icon: WandSparkles },
   { id: 'looks', label: 'Saved looks', icon: Shirt },
-  { id: 'stickers', label: 'Reactions', icon: Smile },
+  { id: 'stickers', label: 'Greetings', icon: Smile },
   { id: 'status', label: 'Status', icon: Activity },
   { id: 'history', label: 'History', icon: History },
   { id: 'privacy', label: 'Privacy', icon: Lock },
@@ -295,7 +299,7 @@ export function AvatarStudio() {
   const offered = in3d && !!saved && !saved.body3d;
 
   if (error && !data)
-    return <StateView state="error" title="Avatar Studio didn’t load" description={error} />;
+    return <StateView state="error" title="3D Avatar Studio didn’t load" description={error} />;
 
   return (
     <main className="min-h-0 flex-1 overflow-y-auto" data-testid="avatar-studio">
@@ -359,7 +363,7 @@ export function AvatarStudio() {
           <>
             <nav
               className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1 scroll-fade-x"
-              aria-label="Avatar Studio"
+              aria-label="3D Avatar Studio"
             >
               {TABS.map((t) => (
                 <button
@@ -506,7 +510,7 @@ function Actions3d({
   const [lookOpen, setLookOpen] = React.useState(false);
   const s = d.draft!;
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex items-center gap-1.5 sm:gap-2">
       <Button
         variant="ghost"
         size="icon-sm"
@@ -552,8 +556,10 @@ function Actions3d({
         size="sm"
         disabled={looks >= MAX_AVATAR_LOOKS}
         onClick={() => setLookOpen(true)}
+        aria-label={t('Save as a look')}
+        title={t('Save as a look')}
       >
-        <Shirt aria-hidden /> {t('Save as a look')}
+        <Shirt aria-hidden /> <span className="hidden sm:inline">{t('Save as a look')}</span>
       </Button>
       <Button
         size="sm"
@@ -1791,6 +1797,9 @@ function StickersPanel({ spec }: { spec: AvatarSpec }) {
   const motion = useAvatarMotion();
   const [filter, setFilter] = React.useState<string>('all');
   const [query, setQuery] = React.useState('');
+  const [sending, setSending] = React.useState<AvatarStickerInfo | null>(null);
+  const rights = useMyEntitlements({ skipUsage: true });
+  const t = useT();
   const list = query.trim()
     ? searchAvatarStickers(query)
     : filter === 'all'
@@ -1814,13 +1823,15 @@ function StickersPanel({ spec }: { spec: AvatarSpec }) {
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-title font-bold">Your avatar reactions</h2>
+          <h2 className="text-title font-bold">{t('Greetings and stickers')}</h2>
           <p className="mt-1 text-small text-text-muted">
-            {AVATAR_STICKERS.length} reactions drawn with your avatar,{' '}
-            {AVATAR_STICKERS.filter((x) => x.motion).length} of them animated. Send them with the{' '}
-            <UserRound className="inline size-4 align-text-bottom" aria-label="avatar" /> button in
-            the message box. Sent stickers keep the look you had when you sent them. Tap one to
-            download it.
+            {t(
+              'Your avatar in {count} greetings, {moving} of them moving. Tap one to send it with your own words. In a chat, use the avatar button in the message box.',
+              {
+                count: AVATAR_STICKERS.length,
+                moving: AVATAR_STICKERS.filter((x) => x.motion).length,
+              },
+            )}
           </p>
         </div>
         <label className="flex h-9 w-full items-center gap-2 rounded-md border border-border bg-surface-raised px-2 sm:w-64">
@@ -1897,11 +1908,9 @@ function StickersPanel({ spec }: { spec: AvatarSpec }) {
           <button
             key={st.id}
             type="button"
-            title={`Download “${st.caption}”`}
-            aria-label={`Download sticker ${st.caption}`}
-            onClick={async () =>
-              downloadFile(`avatar-${st.id}.png`, await avatarPng(spec, 512, { sticker: st }))
-            }
+            title={st.caption}
+            aria-label={t('Send “{caption}”', { caption: st.caption })}
+            onClick={() => setSending(st)}
             className="group relative rounded-xl border border-border bg-surface-raised p-1 transition hover:-translate-y-0.5 hover:border-accent motion-reduce:transition-none motion-reduce:hover:translate-y-0"
           >
             <AvatarImage
@@ -1924,13 +1933,23 @@ function StickersPanel({ spec }: { spec: AvatarSpec }) {
                 <Play className="size-3 fill-current" />
               </span>
             ) : null}
-            <Download
+            <Send
               className="absolute right-1.5 top-1.5 size-4 text-text-muted opacity-0 group-hover:opacity-100"
               aria-hidden
             />
           </button>
         ))}
       </div>
+      {sending ? (
+        <SendGreetingDialog
+          spec={spec}
+          sticker={sending}
+          canSend={
+            featureUsable(rights, 'avatar.stickers') && avatarPacksAllowed(rights, sending.packs)
+          }
+          onClose={() => setSending(null)}
+        />
+      ) : null}
     </section>
   );
 }

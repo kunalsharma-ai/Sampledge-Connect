@@ -34,6 +34,7 @@ const STILL = 384;
 const FRAME = 256;
 const FRAMES = 12;
 const KEEP = 800;
+/** Signing out empties every `avatar3d-` store (lib/auth.tsx). */
 const STORE = `avatar3d-${AVATAR_3D_VERSION}`;
 
 let assets: Assets | null = null;
@@ -83,14 +84,6 @@ async function keep(key: string, f: AvatarFigure) {
     // Private windows and full disks: the picture is simply drawn again next time.
   }
 }
-/** Forgets every kept picture (signing out). */
-export async function forgetAvatarPictures() {
-  memory.clear();
-  if (typeof caches === 'undefined') return;
-  const names = await caches.keys().catch(() => []);
-  await Promise.all(names.filter((n) => n.startsWith('avatar3d-')).map((n) => caches.delete(n)));
-}
-
 // ---------------------------------------------------------------- the hidden renderer
 
 interface Job {

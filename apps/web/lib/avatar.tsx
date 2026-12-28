@@ -233,6 +233,7 @@ function cachedDataUrl(spec: AvatarSpec, o: RenderAvatarOptions) {
     o.expression,
     o.pose,
     o.sticker?.id,
+    o.sticker?.caption,
     o.caption,
     o.nameplate,
     o.animate,
@@ -325,7 +326,7 @@ export function AvatarImage({
   const src = React.useMemo(
     () => (waiting ? EMPTY : cachedDataUrl(spec, { ...o, figure: f || null })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [spec, waiting, f, o.expression, o.pose, o.sticker?.id, o.caption, o.nameplate, o.animate, o.idPrefix], // prettier-ignore
+    [spec, waiting, f, o.expression, o.pose, o.sticker?.id, o.sticker?.caption, o.caption, o.nameplate, o.animate, o.idPrefix], // prettier-ignore
   );
   // eslint-disable-next-line @next/next/no-img-element
   return (

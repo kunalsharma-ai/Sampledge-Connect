@@ -1,3 +1,8 @@
+import { AVATAR_3D_VERSION } from '@sampledge/contracts';
+
+/** Files are kept by the browser for a year; the version in the address brings new ones. */
+export const assetUrl = (path: string) => `${path}?v=${AVATAR_3D_VERSION}`;
+
 /** Reads the packs made by scripts/avatar3d: gzip of [header length][JSON header][arrays]. */
 type Arr = Float32Array | Int16Array | Uint16Array | Uint32Array | Uint8Array;
 const TYPES = { Float32Array, Int16Array, Uint16Array, Uint32Array, Uint8Array };
@@ -35,7 +40,7 @@ export class PackLoader {
   get<M>(file: string): Promise<Pack<M>> {
     let p = this.cache.get(file);
     if (!p) {
-      p = fetch(`${this.base}/${file}`).then(async (r) => {
+      p = fetch(assetUrl(`${this.base}/${file}`)).then(async (r) => {
         if (!r.ok) throw new Error(`Could not load ${file} (${r.status})`);
         return readPack(await gunzip(await r.arrayBuffer()));
       });

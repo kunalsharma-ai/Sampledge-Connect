@@ -60,10 +60,11 @@ import { useT } from '@sampledge/i18n/react';
 import { Button, Input, cn } from '@sampledge/ui';
 import { AvatarImage } from '@/lib/avatar';
 import type { Focus } from '@/lib/avatar3d/live';
+import { assetUrl } from '@/lib/avatar3d/pack';
 import { Stage3d } from './stage-3d';
 
 const ASSETS = '/avatar3d';
-const thumb = (id: string) => `${ASSETS}/thumbs/${id}.webp`;
+const thumb = (id: string) => assetUrl(`${ASSETS}/thumbs/${id}.webp`);
 
 type Tab = { id: string; label: string; focus: Focus };
 const GROUPS: { id: string; label: string; icon: LucideIcon; tabs: Tab[] }[] = [
@@ -207,40 +208,43 @@ export function Editor3d({
           focus={now.focus}
           moving={moving}
           onFail={onFail}
-          className="h-[46svh] min-h-72 w-full lg:h-[calc(100svh-15rem)] lg:min-h-[520px]"
+          className="h-[max(36svh,15rem)] w-full lg:h-[calc(100svh-24rem)] lg:min-h-[440px]"
         />
         {actions}
       </div>
       <section className="flex min-w-0 flex-col gap-3 rounded-3xl border border-border bg-surface p-3 sm:p-4">
-        <div className="grid grid-cols-7 gap-1" role="tablist" aria-label={t('What to change')}>
-          {GROUPS.map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              role="tab"
-              aria-selected={group.id === g.id}
-              onClick={() => setTab(g.tabs[0]!.id)}
-              className={cn(
-                'flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0.5 py-2 text-meta font-semibold transition-colors',
-                group.id === g.id
-                  ? 'bg-accent text-accent-fg shadow-sm'
-                  : 'text-text-muted hover:bg-surface-raised hover:text-text',
-              )}
-            >
-              <g.icon className="size-5" aria-hidden />
-              <span className="max-w-full truncate text-[11px] leading-tight">{t(g.label)}</span>
-            </button>
-          ))}
-        </div>
-        <div className="scroll-fade-x flex gap-1.5 overflow-x-auto pb-0.5" role="tablist">
-          {group.tabs.map((x) => (
-            <Pill key={x.id} role="tab" on={x.id === tab} onClick={() => setTab(x.id)}>
-              {t(x.label)}
-            </Pill>
-          ))}
+        {/* On phones the tabs stay under the avatar while the shelf scrolls. */}
+        <div className="sticky top-[calc(max(36svh,15rem)+3.25rem)] z-10 -mx-3 -mt-3 flex flex-col gap-2 rounded-t-3xl bg-surface px-3 pb-1 pt-3 sm:-mx-4 sm:-mt-4 sm:px-4 lg:static lg:m-0 lg:gap-3 lg:p-0">
+          <div className="grid grid-cols-7 gap-1" role="tablist" aria-label={t('What to change')}>
+            {GROUPS.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                role="tab"
+                aria-selected={group.id === g.id}
+                onClick={() => setTab(g.tabs[0]!.id)}
+                className={cn(
+                  'flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0 py-2 text-meta font-semibold transition-colors',
+                  group.id === g.id
+                    ? 'bg-accent text-accent-fg shadow-sm'
+                    : 'text-text-muted hover:bg-surface-raised hover:text-text',
+                )}
+              >
+                <g.icon className="size-5" aria-hidden />
+                <span className="max-w-full truncate text-[10px] leading-tight sm:text-[11px]">{t(g.label)}</span>
+              </button>
+            ))}
+          </div>
+          <div className="scroll-fade-x flex gap-1.5 overflow-x-auto pb-0.5" role="tablist">
+            {group.tabs.map((x) => (
+              <Pill key={x.id} role="tab" on={x.id === tab} onClick={() => setTab(x.id)}>
+                {t(x.label)}
+              </Pill>
+            ))}
+          </div>
         </div>
         <div
-          className="flex flex-col gap-5 lg:max-h-[calc(100svh-15rem)] lg:min-h-[420px] lg:overflow-y-auto lg:pe-1"
+          className="flex flex-col gap-5 lg:max-h-[calc(100svh-28rem)] lg:min-h-[380px] lg:overflow-y-auto lg:pe-1"
           role="tabpanel"
           data-testid={`avatar-tab-${tab}`}
         >
@@ -426,8 +430,11 @@ function Colours({
   value,
   onPick,
   none,
+  line,
 }: {
   label: string;
+  /** One line that scrolls sideways, to leave room for the shelf below. */
+  line?: boolean;
   colours: readonly string[];
   value: string | null;
   onPick: (c: string | null) => void;
@@ -439,7 +446,14 @@ function Colours({
   return (
     <div>
       <h3 className="mb-2 text-label font-semibold">{label}</h3>
-      <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label={label}>
+      <div
+        className={cn(
+          'flex items-center gap-2',
+          line ? 'scroll-fade-x -mx-1 overflow-x-auto px-1 py-1 *:shrink-0' : 'flex-wrap',
+        )}
+        role="radiogroup"
+        aria-label={label}
+      >
         {none ? (
           <Pill role="radio" on={value === null} onClick={() => onPick(null)}>
             {none}
@@ -907,6 +921,7 @@ function Shelf({ slot, b, set }: Panel & { slot: WearSlot }) {
             )}
           </div>
           <Colours
+            line
             label={t('Colour')}
             colours={CLOTH_COLORS_3D}
             value={on.color}
@@ -915,6 +930,7 @@ function Shelf({ slot, b, set }: Panel & { slot: WearSlot }) {
           />
           {item.color2 || on.print ? (
             <Colours
+              line
               label={on.print ? t('Print colour') : t('Second colour')}
               colours={CLOTH_COLORS_3D}
               value={on.color2}
@@ -924,7 +940,11 @@ function Shelf({ slot, b, set }: Panel & { slot: WearSlot }) {
           {printable ? (
             <div>
               <h3 className="mb-2 text-label font-semibold">{t('Print')}</h3>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('Print')}>
+              <div
+                className="scroll-fade-x -mx-1 flex items-center gap-2 overflow-x-auto px-1 py-1 *:shrink-0"
+                role="radiogroup"
+                aria-label={t('Print')}
+              >
                 <Pill role="radio" on={!on.print} onClick={() => change({ print: null })}>
                   {t('Plain')}
                 </Pill>
@@ -941,7 +961,9 @@ function Shelf({ slot, b, set }: Panel & { slot: WearSlot }) {
                       'size-9 overflow-hidden rounded-lg border border-black/15 ring-offset-2 ring-offset-surface-raised',
                       on.print === p.id && 'ring-2 ring-accent',
                     )}
-                    style={{ background: `url(${ASSETS}/t/print-${p.id}.webp) center/64px` }}
+                    style={{
+                      background: `url(${assetUrl(`${ASSETS}/t/print-${p.id}.webp`)}) center/64px`,
+                    }}
                   />
                 ))}
               </div>

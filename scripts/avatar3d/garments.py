@@ -292,8 +292,8 @@ def collar(F, height=0.36, gap=0.1, open_front=0.12, fold=False, lean=0.05, wide
         base.append(np.percentile(al[m], 85) if m.any() else 0.9)
     even = lambda r: np.convolve(np.r_[r[-3:], r, r[:3]], np.ones(7) / 7, 'valid')
     rad = even(np.array([r for _, r in ring]))
-    # At the nape the collar reaches down over the edge of the cloth.
-    nape = np.clip(1.6 - np.abs(ang - np.pi), 0, 0.5) * 2
+    # The collar reaches down over the edge of the cloth, furthest at the nape.
+    nape = np.maximum(np.clip(1.6 - np.abs(ang - np.pi), 0, 0.5) * 2, 0.8)
     foot = np.minimum(even(np.array(base)), rad + 0.4) * nape + rad * (1 - nape)
     dirs = np.array([d for d, _ in ring])
     foot = c + dirs * (foot + gap + 0.02)[:, None] - up * (0.12 + 0.26 * nape)[:, None]

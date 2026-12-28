@@ -36,6 +36,16 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 const ID = /^[a-f0-9]{24}$/;
 
 /**
+ * App versions from before 3D avatars send a recipe without `body3d`. Leaving it out keeps the
+ * 3D person that is already there; taking it off is an explicit null.
+ */
+function keep3d(body: unknown, stored: AvatarSpec | null | undefined) {
+  const spec = (body as { spec?: unknown } | null)?.spec;
+  if (!stored?.body3d || !spec || typeof spec !== 'object' || 'body3d' in spec) return body;
+  return { ...(body as object), spec: { ...spec, body3d: stored.body3d } };
+}
+
+/**
  * Avatar Studio (docs/avatar-studio.md). The avatar is a recipe drawn on the device, so the
  * server only keeps small JSON: one document per person with the avatar, up to 20 saved looks
  * and the last 30 versions. Works in work and personal accounts alike. Changes reach every
@@ -125,8 +135,8 @@ export class AvatarStudioService {
   /** Saves the avatar and adds a version (skipped when nothing changed since the last one). */
   async save(ctx: TenantContext, body: unknown) {
     await this.allowEdit(ctx);
-    const req = parse(SaveAvatarSchema, body);
     const doc = await this.ensure(ctx);
+    const req = parse(SaveAvatarSchema, keep3d(body, doc.avatar));
     const now = new Date();
     const latest = doc.versions[0];
     const versions = sameAvatar(latest?.spec, req.spec)
@@ -240,8 +250,9 @@ export class AvatarStudioService {
 
   async updateLook(ctx: TenantContext, id: string, body: unknown) {
     await this.allowEdit(ctx);
-    const req = parse(UpdateAvatarLookSchema, body);
     if (!ID.test(id)) throw notFound('Look');
+    const old = (await this.load(ctx))?.looks.find((l) => l.id === id);
+    const req = parse(UpdateAvatarLookSchema, keep3d(body, old?.spec));
     const set: Record<string, unknown> = { 'looks.$.updatedAt': new Date(), updatedAt: new Date() };
     if (req.name !== undefined) set['looks.$.name'] = req.name;
     if (req.spec !== undefined) set['looks.$.spec'] = req.spec;

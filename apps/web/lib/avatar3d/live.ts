@@ -287,7 +287,7 @@ export class LiveAvatar {
     this.slow = ms > 34 ? this.slow + 1 : Math.max(0, this.slow - 1);
     this.quick = ms < 18 ? this.quick + 1 : 0;
     const most = Math.min(window.devicePixelRatio || 1, 2);
-    if (this.slow > 20 && this.ratio > 0.8) this.ratio = Math.max(0.8, this.ratio * 0.8);
+    if (this.slow > 20 && this.ratio > 1) this.ratio = Math.max(1, this.ratio * 0.8);
     else if (this.quick > 600 && this.ratio < most) this.ratio = Math.min(most, this.ratio * 1.2);
     else return;
     this.slow = this.quick = 0;

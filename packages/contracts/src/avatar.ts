@@ -828,6 +828,9 @@ export * from './avatar-library.js';
 export * from './avatar3d.js';
 export * from './avatar-status.js';
 
+/** Longer greetings would no longer be readable under the avatar. */
+export const MAX_STICKER_WORDS = 28;
+
 /**
  * Sent with a chat message as `metadata.avatarSticker`. The message text is the caption with
  * its emoji, so notifications, search and older apps still read it. The look is a snapshot:
@@ -836,15 +839,23 @@ export * from './avatar-status.js';
 export const AvatarStickerMessageSchema = z.object({
   sticker: z.enum(AVATAR_STICKER_IDS),
   look: AvatarSpecSchema,
+  /** The sender's own words in place of the sticker's caption (greetings). */
+  words: z.string().trim().min(1).max(MAX_STICKER_WORDS).optional(),
 });
+
 export type AvatarStickerMessage = z.infer<typeof AvatarStickerMessageSchema>;
 export function avatarStickerOf(m: { metadata?: Record<string, unknown> }) {
   const r = AvatarStickerMessageSchema.safeParse(m.metadata?.avatarSticker);
   return r.success ? r.data : null;
 }
-export function avatarStickerText(id: string) {
+export function avatarStickerText(id: string, words?: string) {
   const s = avatarSticker(id);
-  return s ? `${s.emoji} ${s.caption}` : '';
+  return s ? `${s.emoji} ${words ?? s.caption}` : '';
+}
+/** The sticker as sent: with the sender's own words when there are any. */
+export function sentSticker(m: Pick<AvatarStickerMessage, 'sticker' | 'words'>) {
+  const s = avatarSticker(m.sticker);
+  return s && m.words ? { ...s, caption: m.words } : s;
 }
 
 /** How each sticker moves when animations are on ('none' = a still sticker). */

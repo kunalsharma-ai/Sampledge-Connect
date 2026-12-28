@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assetUrl } from './pack';
 
 /** How a piece is drawn (catalog.json, written by scripts/avatar3d). */
 export interface PieceLook {
@@ -35,7 +36,7 @@ export class Textures {
     const key = `${name}:${srgb}`;
     let t = this.cache.get(key);
     if (!t) {
-      t = this.loader.loadAsync(`${this.base}/${name}.webp`).then((x) => {
+      t = this.loader.loadAsync(assetUrl(`${this.base}/${name}.webp`)).then((x) => {
         x.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         x.anisotropy = this.anisotropy;
         x.wrapS = x.wrapT = THREE.RepeatWrapping;

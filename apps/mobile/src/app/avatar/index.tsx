@@ -211,7 +211,7 @@ function AvatarStudioScreen() {
 
   return (
     <Screen edges={[]}>
-      <Stack.Screen options={{ title: 'Avatar Studio' }} />
+      <Stack.Screen options={{ title: '3D Avatar Studio' }} />
       <ScrollView
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 120 }}
         testID="avatar-studio"
@@ -223,7 +223,7 @@ function AvatarStudioScreen() {
             style={[styles.offNote, { borderColor: c.warning, backgroundColor: c.surfaceRaised }]}
           >
             <Text variant="label">
-              Avatar Studio is switched off in this workspace, so changes can’t be saved. You can
+              3D Avatar Studio is switched off in this workspace, so changes can’t be saved. You can
               still change your privacy, download your avatar or delete it (Privacy tab).
             </Text>
           </View>
@@ -248,7 +248,7 @@ function AvatarStudioScreen() {
             )}
           </View>
           <Text variant="overline" style={{ color: '#fff', opacity: 0.9 }}>
-            ✨ Avatar Studio
+            ✨ 3D Avatar Studio
           </Text>
           <Text variant="title" style={{ color: '#fff', textAlign: 'center' }}>
             Your Identity. Your Avatar. Your World.

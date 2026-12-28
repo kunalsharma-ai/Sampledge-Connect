@@ -110,6 +110,17 @@ interface AuthContextValue {
   renameOrganization(tenantId: string, name: string): void;
 }
 
+/** The 3D avatar pictures kept on this device (lib/avatar3d/snapshot.ts). */
+async function forgetAvatarPictures() {
+  if (typeof caches === 'undefined') return;
+  const names = await caches.keys().catch(() => []);
+  await Promise.all(
+    names
+      .filter((n) => n.startsWith('avatar3d-'))
+      .map((n) => caches.delete(n).catch(() => undefined)),
+  );
+}
+
 const AuthContext = React.createContext<AuthContextValue | null>(null);
 
 export function useAuth() {
@@ -512,6 +523,7 @@ export function AuthProvider({
     access.current.clear();
     slots.current.clear();
     clearAllDrafts();
+    await forgetAvatarPictures();
     await clearSession();
     channel.current?.postMessage({ type: 'logout' } satisfies AuthBroadcast);
     setPrimary(null);
