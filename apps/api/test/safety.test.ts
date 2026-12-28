@@ -98,7 +98,9 @@ describe('platform safety', () => {
     expect(blocked.body.error.details?.safety.category).toBe('profanity');
     const standing = await as<SafetyStanding>(ravi, 'GET', '/v1/safety/me');
     expect(standing.body.violations.length).toBe(1);
-    expect(standing.body.status).toBe('warned');
+    // Mild and only once: blocked, but it doesn't count.
+    expect(blocked.body.error.details?.safety.kind).toBe('mild');
+    expect(standing.body.points).toBe(0);
   });
 
   it('does not punish someone asking for help', async () => {
@@ -169,7 +171,7 @@ describe('platform safety', () => {
     const list = await as<SafetyAppealRow[]>(
       consoleAdmin,
       'GET',
-      '/v1/platform/safety/appeals?status=pending',
+      '/v1/platform/safety/appeals?status=open',
     );
     const mine = list.body.find((a) => a.person?.userId === ravi.user.userId);
     expect(mine).toBeTruthy();

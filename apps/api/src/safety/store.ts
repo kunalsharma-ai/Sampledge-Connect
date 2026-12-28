@@ -1,6 +1,8 @@
 import type { Collection } from 'mongodb';
 import type {
   SafetyAccountStatus,
+  SafetyAppealStatus,
+  SafetyCaseSource,
   SafetyCaseStatus,
   SafetyCategory,
   SafetyContext,
@@ -73,6 +75,24 @@ export interface SafetyRestrictionDoc {
   suspendedUntil: Date | null;
 }
 
+/** A suspension: nothing of SampConnect opens while it is active (enforcement.ts → lockActive). */
+export interface SafetyLockDoc {
+  kind: 'suspension' | 'critical' | 'manual';
+  at: Date;
+  /** null = no end date. */
+  until: Date | null;
+  /** How it ends, fixed when it starts: later settings changes don't touch running ones. */
+  restore: 'console' | 'auto';
+  category: SafetyCategory;
+  severity: SafetySeverity;
+  caseNo: string | null;
+  by: string;
+  /** The account it was put on; linked accounts carry a copy. */
+  owner: string;
+  /** The Console was told that the time is over. */
+  dueToldAt: Date | null;
+}
+
 /** One person's standing, per account (a linked work + network pair gets the same values). */
 export interface SafetyAccountDoc {
   _id: string; // `${tenantId}:${userId}`
@@ -80,9 +100,14 @@ export interface SafetyAccountDoc {
   userId: string;
   name: string;
   email: string;
+  /** Counted violations (strikes) in the current window. */
   points: number;
-  /** Highest ladder level applied in the current points window (0 = none). */
-  level: number;
+  /** Missing on accounts from before the three stages. */
+  lock?: SafetyLockDoc | null;
+  /** Every suspension, for "how many already". */
+  suspendedAt?: Date[];
+  /** Strikes before this don't count (a mistake was put right). */
+  resetAt?: Date | null;
   restrictions: SafetyRestrictionDoc;
   banned: { at: Date; by: string; caseNo: string | null; reason: string } | null;
   underReview: boolean;
@@ -99,12 +124,19 @@ export interface SafetyViolationDoc {
   userId: string;
   at: Date;
   surface: SafetySurface;
-  decision: 'block' | 'block_review' | 'allow_flag' | 'support' | 'report' | 'manual';
+  decision: 'block' | 'block_review' | 'hold' | 'allow_flag' | 'support' | 'report' | 'manual';
   category: SafetyCategory;
   severity: SafetySeverity;
   points: number;
+  /** Counts towards a suspension. Missing on violations from before the three stages. */
+  strike?: boolean;
+  /** Certain but mild; several in a day become a strike. */
+  mild?: boolean;
+  language?: string | null;
   ruleIds: string[];
   excused: SafetyContext | null;
+  /** The text of a counted violation, encrypted. Only revealed on request, audited. */
+  evidence?: string | null;
   caseNo: string | null;
   action: string;
 }
@@ -112,7 +144,7 @@ export interface SafetyViolationDoc {
 export interface SafetyCaseDoc {
   _id: string;
   caseNo: string;
-  source: 'auto' | 'report' | 'escalation' | 'ban_review' | 'support';
+  source: SafetyCaseSource;
   status: SafetyCaseStatus;
   priority: SafetyPriority;
   category: SafetyCategory;
@@ -135,6 +167,8 @@ export interface SafetyCaseDoc {
   legalHold: boolean;
   evidenceExpiresAt: Date | null;
   networkReportId: string | null;
+  /** Held text: what to allow when the case is approved. */
+  releaseId?: string | null;
   history: { at: Date; by: string; action: string; note: string }[];
   createdAt: Date;
   updatedAt: Date;
@@ -147,12 +181,43 @@ export interface SafetyAppealDoc {
   userId: string;
   caseNo: string | null;
   enforcement: SafetyAccountStatus;
+  category?: SafetyCategory | null;
   message: string;
-  status: 'pending' | 'accepted' | 'rejected';
+  status: SafetyAppealStatus;
+  thread: { at: Date; from: 'person' | 'console'; by: string; text: string; files: string[] }[];
+  updatedAt: Date;
   decisionNote: string;
   decidedBy: string | null;
   createdAt: Date;
   decidedAt: Date | null;
+}
+
+/** A screenshot or document sent with an appeal. Only the Console and its sender can open it. */
+export interface SafetyAppealFileDoc {
+  _id: string;
+  tenantId: string;
+  userId: string;
+  /** null until the appeal or answer it belongs to is sent. */
+  appealId: string | null;
+  name: string;
+  type: string;
+  size: number;
+  key: string;
+  createdAt: Date;
+}
+
+/** Opens the appeal page of one account, nothing else. Only a hash is kept. */
+export interface SafetyTokenDoc {
+  _id: string;
+  tenantId: string;
+  userId: string;
+  expiresAt: Date;
+}
+
+/** A held text the Console allowed for one person. */
+export interface SafetyReleaseDoc {
+  _id: string;
+  expiresAt: Date;
 }
 
 export interface SafetyAuditDoc {
@@ -200,6 +265,11 @@ export function safetyCollections(db: TenantDb) {
     ) as Collection<SafetyViolationDoc>,
     cases: raw.collection<SafetyCaseDoc>('safety_cases') as Collection<SafetyCaseDoc>,
     appeals: raw.collection<SafetyAppealDoc>('safety_appeals') as Collection<SafetyAppealDoc>,
+    appealFiles: raw.collection<SafetyAppealFileDoc>(
+      'safety_appeal_files',
+    ) as Collection<SafetyAppealFileDoc>,
+    tokens: raw.collection<SafetyTokenDoc>('safety_tokens') as Collection<SafetyTokenDoc>,
+    releases: raw.collection<SafetyReleaseDoc>('safety_releases') as Collection<SafetyReleaseDoc>,
     audit: raw.collection<SafetyAuditDoc>('safety_audit') as Collection<SafetyAuditDoc>,
     versions: raw.collection<SafetyVersionDoc>(
       'safety_policy_versions',

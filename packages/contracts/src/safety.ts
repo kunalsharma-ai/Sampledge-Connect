@@ -490,37 +490,76 @@ export interface SafetyAllowEntry extends z.output<typeof SafetyAllowInputSchema
 export const SAFETY_SEVERITY_ACTIONS = ['allow_log', 'block', 'block_review'] as const;
 export type SafetySeverityAction = (typeof SAFETY_SEVERITY_ACTIONS)[number];
 
-export const SAFETY_LEVEL_ACTIONS = [
-  'warning',
-  'restrict_publishing',
-  'restrict_messaging',
-  'suspend',
-  'ban_review',
-] as const;
-export type SafetyLevelAction = (typeof SAFETY_LEVEL_ACTIONS)[number];
-export const SAFETY_LEVEL_ACTION_LABELS: Record<SafetyLevelAction, string> = {
-  warning: 'Content blocked and warning',
-  restrict_publishing: 'Can’t publish (status, posts, comments, broadcasts)',
-  restrict_messaging: 'Can’t send messages or publish',
-  suspend: 'Account suspended (signed out everywhere)',
-  ban_review: 'Sent to the Console for a permanent ban review',
-};
+const Severity = z.object({ action: z.enum(SAFETY_SEVERITY_ACTIONS) });
 
-const Severity = z.object({
-  action: z.enum(SAFETY_SEVERITY_ACTIONS),
-  points: z.number().int().min(0).max(100),
+/**
+ * The three stages (docs/safety.md → Enforcement). A strike is a confirmed violation: uncertain,
+ * excused and very mild matches never are. Up to `warnings` strikes only warn; the next one
+ * suspends the account; more of them suspend it for longer, then until the Console decides.
+ */
+export const SafetyEnforcementSchema = z.object({
+  /** Strikes that only bring the warning. */
+  warnings: z.number().int().min(0).max(10).default(1),
+  suspendHours: z.number().int().min(1).max(8760).default(48),
+  /** Every suspension after the first one. */
+  repeatSuspendHours: z.number().int().min(1).max(8760).default(168),
+  /** From this many suspensions on, there is no end date: the Console reviews the account. */
+  reviewAfterSuspensions: z.number().int().min(2).max(20).default(3),
+  /** Strikes and suspensions older than this no longer count. */
+  windowDays: z.number().int().min(1).max(730).default(90),
+  /** `console`: locked until a Console Admin approves, also after the time is up. */
+  restore: z.enum(['console', 'auto']).default('console'),
+  /** This many mild words within `mildWindowHours` count as one strike (0 = never). */
+  mildLimit: z.number().int().min(0).max(50).default(3),
+  mildWindowHours: z.number().int().min(1).max(720).default(24),
+  /** Critical matches (child safety, credible threats) lock the account at once, for review. */
+  criticalLock: z.boolean().default(true),
 });
-const Level = z.object({
-  minPoints: z.number().int().min(1).max(1000),
-  action: z.enum(SAFETY_LEVEL_ACTIONS),
-  /** For restrictions and suspensions. */
-  hours: z
-    .number()
-    .int()
-    .min(1)
-    .max(24 * 365)
-    .default(24),
+export type SafetyEnforcement = z.output<typeof SafetyEnforcementSchema>;
+
+const EmailAddress = z.string().trim().toLowerCase().email().max(254);
+export const SafetyNoticesSchema = z.object({
+  /** Shown to suspended people; null = the platform's support email. */
+  supportEmail: EmailAddress.nullable().default(null),
+  /** Every Console operator who may lift suspensions gets the alerts. */
+  notifyOperators: z.boolean().default(true),
+  /** More addresses for the alerts, such as a safety team inbox. */
+  recipients: z.array(EmailAddress).max(20).default([]),
+  /** Also email people their first warning. */
+  warningEmail: z.boolean().default(true),
 });
+export type SafetyNotices = z.output<typeof SafetyNoticesSchema>;
+
+/** The words on the warning and the suspension screen (Console → Enforcement settings). */
+export const SafetyWordingSchema = z.object({
+  warningTitle: z.string().trim().min(3).max(80).default('Security warning: message blocked'),
+  warningText: z
+    .string()
+    .trim()
+    .min(10)
+    .max(500)
+    .default(
+      'What you wrote goes against SampConnect’s rules, so it was blocked and nobody received it.',
+    ),
+  suspendedTitle: z.string().trim().min(3).max(80).default('Your account is suspended'),
+  suspendedText: z
+    .string()
+    .trim()
+    .min(10)
+    .max(500)
+    .default(
+      'SampConnect is blocked for this account on every device because its rules were broken more than once. Your chats and files are kept.',
+    ),
+  appealHelp: z
+    .string()
+    .trim()
+    .min(10)
+    .max(500)
+    .default(
+      'If you think this is a mistake, tell us what happened and add screenshots. A Console Admin reads every appeal.',
+    ),
+});
+export type SafetyWording = z.output<typeof SafetyWordingSchema>;
 
 /** Moderation powers the Console gives a (super) workspace. Never more than these. */
 export const SafetyPowersSchema = z.object({
@@ -552,16 +591,9 @@ export const SafetySettingsSchema = z.object({
     '4': Severity,
     '5': Severity,
   }),
-  /** Enforcement ladder: the highest level whose points are reached applies. */
-  ladder: z.array(Level).min(1).max(5),
-  pointsWindowDays: z.number().int().min(1).max(730).default(90),
-  /** Critical (child safety) matches restrict the sender at once, pending review. */
-  criticalRestrictHours: z
-    .number()
-    .int()
-    .min(0)
-    .max(24 * 30)
-    .default(72),
+  enforcement: SafetyEnforcementSchema.default(() => SafetyEnforcementSchema.parse({})),
+  notices: SafetyNoticesSchema.default(() => SafetyNoticesSchema.parse({})),
+  wording: SafetyWordingSchema.default(() => SafetyWordingSchema.parse({})),
   context: z.object({
     enabled: z.boolean().default(true),
     /** Highest severity a legitimate context can excuse (critical is never excused). */
@@ -654,7 +686,6 @@ export interface SafetyCheckResult {
   decision: SafetyDecision;
   category: SafetyCategory | null;
   severity: SafetySeverity | null;
-  points: number;
   matches: SafetyMatch[];
   contexts: SafetyContext[];
   /** Counts towards the warning and the suspension. Uncertain and very mild matches don't. */
@@ -673,9 +704,25 @@ export const SafetyTestSchema = z.object({
   previous: z.array(z.string().max(200)).max(10).default([]),
 });
 
-/** `details.safety` of a CONTENT_BLOCKED error. Clients show `message` and offer to edit. */
+/** How a block lands on the person: what the warning says and how strong it looks. */
+export const SAFETY_BLOCK_KINDS = [
+  /** Not certain: reword it. Nothing is counted. */
+  'reword',
+  /** Not certain and serious: a person looks before it can be sent. Nothing is counted. */
+  'held',
+  /** Against the rules, but mild: blocked, not counted yet. */
+  'mild',
+  /** Counted. The warning. */
+  'strike',
+  /** Counted, and the account is locked now. */
+  'suspended',
+] as const;
+export type SafetyBlockKind = (typeof SAFETY_BLOCK_KINDS)[number];
+
+/** `details.safety` of a CONTENT_BLOCKED error. Clients show the warning and offer to edit. */
 export interface SafetyBlockDetails {
   safety: {
+    kind: SafetyBlockKind;
     category: SafetyCategory;
     severity: SafetySeverity;
     surface: SafetySurface;
@@ -684,6 +731,16 @@ export interface SafetyBlockDetails {
     /** What happened to the account because of this, if anything. */
     standing: SafetyStanding['status'];
     restriction: SafetyRestriction | null;
+    /** Counted violations so far, and warnings left before a suspension. */
+    strikes: number;
+    warningsLeft: number;
+    /** How long the next counted violation suspends the account; null = until reviewed. */
+    nextSuspendHours: number | null;
+    title: string;
+    text: string;
+    supportEmail: string | null;
+    /** With `suspended`: opens the appeal page for this account and nothing else. */
+    appealToken?: string;
   };
 }
 
@@ -734,16 +791,20 @@ export const SAFETY_ACCOUNT_STATUS_LABELS: Record<SafetyAccountStatus, string> =
 
 export interface SafetyRestriction {
   kind: 'publishing' | 'messaging' | 'suspended' | 'banned';
-  /** null = until a Console admin lifts it (bans). */
+  /** null = until a Console Admin decides. */
   until: string | null;
+  /** Stays locked after `until` too, until a Console Admin approves. */
+  needsApproval?: boolean;
 }
 
 /** GET /v1/safety/me — your own standing, and why. Never shows anyone else’s content. */
 export interface SafetyStanding {
   status: SafetyAccountStatus;
+  /** Counted violations in the current window. */
   points: number;
-  /** Points from the enforcement ladder's next level, or null at the top. */
+  /** The count that suspends the account; null when the next one already does. */
   nextLevelAt: number | null;
+  warningsLeft: number;
   restrictions: SafetyRestriction[];
   violations: {
     at: string;
@@ -764,6 +825,9 @@ export interface SafetyRestrictedDetails {
   reason: 'safety_restricted' | 'safety_suspended' | 'account_banned';
   restriction: SafetyRestriction;
   caseNo: string | null;
+  category?: SafetyCategory | null;
+  /** When the person proved it is their account: opens the appeal page and nothing else. */
+  appealToken?: string;
 }
 
 export function safetyRestrictionMessage(r: SafetyRestriction): string {
@@ -776,7 +840,9 @@ export function safetyRestrictionMessage(r: SafetyRestriction): string {
     case 'messaging':
       return `You can’t send messages or publish${until} because of repeated rule breaks.`;
     case 'suspended':
-      return `This account is suspended${until} for breaking SampConnect’s rules.`;
+      return r.needsApproval || !r.until
+        ? 'This account is suspended until a Console Admin approves it.'
+        : `This account is suspended${until} for breaking SampConnect’s rules.`;
     case 'banned':
       return 'This account has been permanently banned for breaking SampConnect’s rules. Only SampConnect can review it.';
   }
@@ -874,10 +940,22 @@ export interface SafetyPerson {
   status: SafetyAccountStatus;
 }
 
+/** `held`: waiting to be allowed or refused. `suspension`: opened with every suspension. */
+export const SAFETY_CASE_SOURCES = [
+  'auto',
+  'report',
+  'escalation',
+  'ban_review',
+  'support',
+  'held',
+  'suspension',
+] as const;
+export type SafetyCaseSource = (typeof SAFETY_CASE_SOURCES)[number];
+
 export interface SafetyCaseSummary {
   caseId: string;
   caseNo: string;
-  source: 'auto' | 'report' | 'escalation' | 'ban_review' | 'support';
+  source: SafetyCaseSource;
   status: SafetyCaseStatus;
   priority: SafetyPriority;
   category: SafetyCategory;
@@ -916,6 +994,7 @@ export const SafetyCaseQuerySchema = z.object({
   status: z.enum([...SAFETY_CASE_STATUSES, 'all']).default('open'),
   category: z.enum(SAFETY_CATEGORIES).optional(),
   priority: z.enum(SAFETY_PRIORITIES).optional(),
+  source: z.enum(SAFETY_CASE_SOURCES).optional(),
   q: z.string().trim().max(120).optional(),
   page: z.coerce.number().int().min(1).default(1),
 });
@@ -926,9 +1005,10 @@ export interface SafetyCasePage {
   pageSize: number;
 }
 
-/** Actions on an account, from a case or from Accounts. `ban` and `reactivate` need `safety.ban`. */
+/** Actions on an account. `ban`, `lift` and `reactivate` need `safety.ban` (Console Admin). */
 export const SAFETY_ACCOUNT_ACTIONS = [
   'dismiss',
+  'approve_content',
   'warn',
   'restrict_publishing',
   'restrict_messaging',
@@ -950,10 +1030,24 @@ export const SafetyActionSchema = z.object({
     .min(1)
     .max(24 * 365)
     .optional(),
-  /** Required for ban and reactivate: the review that justifies it. */
+  /** Required for suspend, ban, lift and reactivate: the review that justifies it. */
   note: z.string().trim().max(1000).default(''),
+  /** With lift or reactivate: it was a mistake, so the violations behind it no longer count. */
+  clearRecord: z.boolean().default(false),
 });
 export type SafetyActionRequest = z.input<typeof SafetyActionSchema>;
+
+/** Why and until when an account is locked. */
+export interface SafetyLockView {
+  kind: 'suspension' | 'critical' | 'manual';
+  at: string;
+  /** Null = no end date: the Console decides. */
+  until: string | null;
+  needsApproval: boolean;
+  category: SafetyCategory;
+  caseNo: string | null;
+  by: string;
+}
 
 export interface SafetyAccountRow {
   person: SafetyPerson;
@@ -964,9 +1058,12 @@ export interface SafetyAccountRow {
   bannedAt: string | null;
   bannedBy: string | null;
   openCases: number;
+  suspensions: number;
+  lock: SafetyLockView | null;
 }
 export const SafetyAccountQuerySchema = z.object({
-  status: z.enum([...SAFETY_ACCOUNT_STATUSES, 'all']).default('all'),
+  /** `locked`: suspended now. `due`: the time is up and it waits for approval. */
+  status: z.enum([...SAFETY_ACCOUNT_STATUSES, 'locked', 'due', 'extended', 'all']).default('all'),
   q: z.string().trim().max(120).optional(),
   page: z.coerce.number().int().min(1).default(1),
 });
@@ -1000,24 +1097,181 @@ export const SafetyPublicAppealSchema = z.object({
   caseNo: z.string().trim().min(4).max(20),
   message: z.string().trim().min(10).max(3000),
 });
+
+export const SAFETY_APPEAL_STATUSES = [
+  'submitted',
+  'under_review',
+  'info_required',
+  'approved',
+  'rejected',
+  'closed',
+] as const;
+export type SafetyAppealStatus = (typeof SAFETY_APPEAL_STATUSES)[number];
+export const SAFETY_APPEAL_STATUS_LABELS: Record<SafetyAppealStatus, string> = {
+  submitted: 'Submitted',
+  under_review: 'Under review',
+  info_required: 'Additional information required',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  closed: 'Closed',
+};
+/** Still waiting for someone. */
+export const SAFETY_APPEAL_OPEN: SafetyAppealStatus[] = [
+  'submitted',
+  'under_review',
+  'info_required',
+];
+
+export const SAFETY_APPEAL_MAX_FILES = 5;
+export const SAFETY_APPEAL_FILE_BYTES = 10 * 1024 * 1024;
+export const SAFETY_APPEAL_FILE_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/pdf',
+] as const;
+export interface SafetyAppealFile {
+  fileId: string;
+  name: string;
+  type: string;
+  size: number;
+}
+export interface SafetyAppealMessage {
+  at: string;
+  from: 'person' | 'console';
+  text: string;
+  files: SafetyAppealFile[];
+}
+
 export interface SafetyAppealView {
   appealId: string;
   appealNo: string;
   caseNo: string | null;
-  status: 'pending' | 'accepted' | 'rejected';
+  status: SafetyAppealStatus;
   message: string;
+  /** Everything said since, oldest first (the first entry is `message`). */
+  thread: SafetyAppealMessage[];
   decisionNote: string;
   createdAt: string;
+  updatedAt: string;
   decidedAt: string | null;
 }
 export interface SafetyAppealRow extends SafetyAppealView {
   person: SafetyPerson | null;
   enforcement: SafetyAccountStatus;
+  category: SafetyCategory | null;
+  decidedBy: string | null;
 }
 export const SafetyAppealDecisionSchema = z.object({
-  decision: z.enum(['accept', 'reject']),
-  note: z.string().trim().min(3).max(1000),
+  /** `review` and `ask` keep it open; `accept` gives the account back. */
+  decision: z.enum(['review', 'ask', 'accept', 'reject', 'close']),
+  /** The person reads this. Needed for everything except `review`. */
+  note: z.string().trim().max(1000).default(''),
+  /** With `accept`: it was a mistake, so the violations behind it no longer count. */
+  clearRecord: z.boolean().default(false),
 });
+export type SafetyAppealDecision = z.input<typeof SafetyAppealDecisionSchema>;
+
+/** Sent from the appeal page: a new appeal, or an answer to an open one. */
+export const SafetyPortalMessageSchema = z.object({
+  message: z.string().trim().min(10).max(3000),
+  fileIds: z.array(z.string().max(64)).max(SAFETY_APPEAL_MAX_FILES).default([]),
+});
+
+/** The appeal page of a locked account. Nothing else of the account opens with its token. */
+export interface SafetyPortal {
+  /** `active`: the account works again. */
+  state: 'suspended' | 'banned' | 'active';
+  name: string;
+  /** Partly hidden. */
+  email: string;
+  category: SafetyCategory | null;
+  caseNo: string | null;
+  since: string | null;
+  until: string | null;
+  needsApproval: boolean;
+  title: string;
+  text: string;
+  appealHelp: string;
+  supportEmail: string | null;
+  canAppeal: boolean;
+  appeals: SafetyAppealView[];
+}
+
+// ─── history and reports ────────────────────────────────────────────────────
+
+export const SafetyRangeSchema = z.object({
+  /** Days, inclusive (YYYY-MM-DD). The last 30 days when left out. */
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  category: z.enum(SAFETY_CATEGORIES).optional(),
+  language: z.enum(SAFETY_LANGUAGES).optional(),
+  surface: z.enum(SAFETY_SURFACES).optional(),
+});
+export const SafetyViolationQuerySchema = SafetyRangeSchema.extend({
+  /** `strike` counted, `blocked` all that was stopped, `excused` delivered in context. */
+  kind: z.enum(['all', 'strike', 'blocked', 'held', 'excused', 'reported']).default('all'),
+  q: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+});
+export interface SafetyViolationRow {
+  id: string;
+  at: string;
+  person: SafetyPerson;
+  category: SafetyCategory;
+  severity: SafetySeverity;
+  surface: SafetySurface;
+  language: SafetyLanguage | null;
+  strike: boolean;
+  action: string;
+  caseNo: string | null;
+  /** What was written can still be opened (recorded). */
+  evidenceKept: boolean;
+}
+export interface SafetyViolationPage {
+  items: SafetyViolationRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** Console → Trust & Safety → Safety reports, for one date range. */
+export interface SafetyReport {
+  from: string;
+  to: string;
+  totals: {
+    violations: number;
+    strikes: number;
+    held: number;
+    excused: number;
+    critical: number;
+    /** People with at least one counted violation. */
+    firstWarnings: number;
+    suspensions: number;
+    reinstated: number;
+    permanent: number;
+    appeals: number;
+    appealsApproved: number;
+    appealsRejected: number;
+  };
+  daily: { day: string; blocked: number; strikes: number; suspensions: number }[];
+  byCategory: { category: SafetyCategory; count: number }[];
+  byLanguage: { language: SafetyLanguage; count: number }[];
+  bySurface: { surface: SafetySurface; count: number }[];
+  bySeverity: { severity: SafetySeverity; count: number }[];
+  repeatOffenders: { person: SafetyPerson; strikes: number; suspensions: number }[];
+}
+
+/** A safety email and whether it left (Console → Security notifications). */
+export interface SafetyNotificationRow {
+  id: string;
+  at: string;
+  category: string;
+  to: string;
+  subject: string;
+  status: string;
+  failureReason: string | null;
+}
 
 // ─── overview, audit, versions ──────────────────────────────────────────────
 
@@ -1030,6 +1284,10 @@ export interface SafetyOverview {
   openCases: { total: number; urgent: number; childSafety: number };
   pendingAppeals: number;
   accounts: Record<SafetyAccountStatus, number>;
+  /** Locked accounts by kind; `due`: the time is up and a Console Admin has to approve. */
+  locks: { active: number; first: number; extended: number; due: number; permanent: number };
+  /** Held messages waiting for someone. */
+  held: number;
   byCategory30Days: { category: SafetyCategory; count: number }[];
   bySurface30Days: { surface: SafetySurface; count: number }[];
   /** Blocks per day for the last 30 days, oldest first (YYYY-MM-DD). */
@@ -1074,7 +1332,8 @@ export interface SafetyPolicyVersion {
 
 /** Realtime to a person's own devices: their standing changed, or they asked for help. */
 export interface SafetyChangedEvent {
-  kind: 'standing' | 'support';
-  /** For `support`: the words to show. */
+  /** `released`: a held message was allowed, so sending it again works. */
+  kind: 'standing' | 'support' | 'released';
+  /** For `support` and `released`: the words to show. */
   message?: string;
 }

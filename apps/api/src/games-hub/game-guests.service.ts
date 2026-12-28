@@ -25,6 +25,7 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { GamesHubService } from './games-hub.service.js';
+import { SafetyService } from '../safety/safety.service.js';
 
 const LINK = /^([0-9a-f]{24})\.([A-Za-z0-9_-]{32})$/;
 const KEY = /^([0-9a-f]{24})\.([0-9a-f]{24})\.([A-Za-z0-9_-]{32})$/;
@@ -48,6 +49,7 @@ export class GameGuestsService {
     private readonly rateLimit: RateLimitService,
     private readonly audit: AuditService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly safety: SafetyService,
   ) {
     this.secret = cfg.FILES_URL_SECRET
       ? createHmac('sha256', cfg.FILES_URL_SECRET).update('game-guest-links').digest()
@@ -305,6 +307,7 @@ export class GameGuestsService {
     const { text } = parse(GuestMessageRequestSchema, body);
     const { doc, me } = await this.byKey(key);
     await this.rateLimit.consume('game_guest_chat', me);
+    await this.safety.checkGuest(doc.tenantId, 'chat_group', text);
     const name = doc.members.find((m) => m.userId === me)?.name ?? 'Guest';
     return this.view((await this.post(doc, me, `${name} (guest)`, text)) ?? doc, me);
   }

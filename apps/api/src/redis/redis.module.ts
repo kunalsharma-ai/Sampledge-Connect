@@ -34,6 +34,9 @@ const POLICIES = {
   /** Platform safety (docs/safety.md): reports per person, and appeals from signed-out people per IP. */
   safety_report: { points: 30, duration: 3600 },
   safety_appeal_ip: { points: 5, duration: 3600 },
+  /** The appeal page, per IP, and files added to an appeal, per account. */
+  safety_portal_ip: { points: 120, duration: 600 },
+  safety_appeal_file: { points: 20, duration: 3600 },
   reaction: { points: 60, duration: 10 },
   upload: { points: 30, duration: 60 },
   api_user: { points: 300, duration: 60 },

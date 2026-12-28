@@ -11,20 +11,18 @@ import type { Redis } from 'ioredis';
 import {
   REPORT_REASON_CATEGORY,
   SAFETY_CATEGORY_INFO,
-  SafetyAppealSchema,
-  SafetyPublicAppealSchema,
   SafetyReportSchema,
   safetyBlockMessage,
   type SafetyAccountAction,
   type SafetyAccountStatus,
   type SafetyAppealView,
   type SafetyBlockDetails,
+  type SafetyBlockKind,
   type SafetyCategory,
   type SafetyCheckResult,
   type SafetyMatch,
   type SafetyPriority,
   type SafetyReportReason,
-  type SafetyRestriction,
   type SafetySettings,
   type SafetySeverity,
   type SafetyStanding,
@@ -48,18 +46,33 @@ import {
 import { compact } from './engine/normalize.js';
 import { withSafetyDefaults } from './engine/defaults.js';
 import { SEED_ALLOW, SEED_VERSION, seedRules, seedTerms } from './seed/index.js';
+import {
+  lockActive,
+  nextSuspension,
+  recentSuspensions,
+  restrictionsOf,
+  statusOf,
+  stepFor,
+  warningsLeft,
+} from './enforcement.js';
 import { SafetyGate } from './gate.js';
+import { SafetyNotices } from './safety-notices.service.js';
 import {
   accountId,
   caseRef,
   safetyCollections,
   type SafetyAccountDoc,
   type SafetyAuditDoc,
+  type SafetyAppealDoc,
   type SafetyCaseDoc,
+  type SafetyLockDoc,
   type SafetyRuleDoc,
   type SafetyTermDoc,
 } from './store.js';
+
+export { restrictionsOf, statusOf } from './enforcement.js';
 import { runJob } from '../health/jobs.js';
+import { PlatformAdmins } from '../platform/platform-admins.js';
 
 const DAY = 86_400_000;
 const CHECK_EVERY_MS = 10_000;
@@ -87,6 +100,18 @@ export interface CheckInput {
   files?: { name: string; type: string; size: number }[];
   /** What it is, once saved (message, status, post id…), for the case. */
   target?: { type: 'submission'; id: string | null };
+  /** The same send, tried again (a client message id): never counted twice. */
+  submissionId?: string | null;
+}
+
+/** What to tell other parts of SampConnect when an account is locked or given back. */
+export interface AccountAccessChange {
+  accounts: Identity[];
+  access: 'suspended' | 'banned' | 'active';
+  until: Date | null;
+  category: SafetyCategory | null;
+  caseNo: string | null;
+  at: Date;
 }
 
 /** Which safety surface a chat is. My Personal Space has no audience, so it is not checked. */
@@ -100,15 +125,6 @@ export function chatSurface(c: {
   if (c.kind === 'group') return 'chat_group';
   return 'channel';
 }
-
-/** The account status each ladder step leads to (as the console and the person see it). */
-const LADDER_STATUS: Record<string, SafetyAccountStatus> = {
-  warning: 'warned',
-  restrict_publishing: 'restricted',
-  restrict_messaging: 'restricted',
-  suspend: 'suspended',
-  ban_review: 'under_review',
-};
 
 const MESSAGING: SafetySurface[] = [
   'chat_direct',
@@ -135,7 +151,8 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     tenants: Map<string, CompiledEngine | null>;
   } | null = null;
   private building: Promise<NonNullable<typeof this.cache>> | null = null;
-  private sweep: NodeJS.Timeout | null = null;
+  private readonly timers: NodeJS.Timeout[] = [];
+  private readonly accessListeners: ((c: AccountAccessChange) => Promise<void>)[] = [];
 
   constructor(
     private readonly db: TenantDb,
@@ -146,6 +163,8 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     private readonly linked: LinkedIdentity,
     private readonly rateLimit: RateLimitService,
     private readonly platformAudit: PlatformAudit,
+    private readonly notices: SafetyNotices,
+    private readonly operators: PlatformAdmins,
     private readonly moduleRef: ModuleRef,
   ) {
     this.col = safetyCollections(db);
@@ -157,14 +176,21 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       this.log.error(`Seeding safety dictionaries failed: ${(e as Error).message}`);
     }
-    this.sweep = setInterval(
-      () => void runJob('safety.retention', () => this.retention()),
-      3_600_000,
-    );
-    this.sweep.unref?.();
+    const every = (ms: number, job: string, fn: () => Promise<unknown>) => {
+      const t = setInterval(() => void runJob(job, fn), ms);
+      t.unref?.();
+      this.timers.push(t);
+    };
+    every(3_600_000, 'safety.retention', () => this.retention());
+    every(60_000, 'safety.locks', () => this.sweepLocks());
   }
   onModuleDestroy() {
-    if (this.sweep) clearInterval(this.sweep);
+    for (const t of this.timers) clearInterval(t);
+  }
+
+  /** Connected apps hear about every account that is locked or given back (docs/safety.md). */
+  onAccessChange(fn: (c: AccountAccessChange) => Promise<void>) {
+    this.accessListeners.push(fn);
   }
 
   // ─── dictionaries, settings, engine ───────────────────────────────────────
@@ -416,20 +442,21 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           excused: null,
           support: false,
         };
-        const sev = s.severity['2'];
         result = {
           ...result,
           decision: 'block',
           category: 'spam',
           severity: 2,
-          points: sev.points,
           matches: [m],
           review: false,
+          strike: false,
+          explanation: `Blocked: ${m.label}.`,
         };
       }
     }
     if (fragKey) {
-      if (result.decision.startsWith('block')) await this.redis.del(fragKey);
+      if (result.decision.startsWith('block') || result.decision === 'hold')
+        await this.redis.del(fragKey);
       else if (text.trim().length <= 24) {
         await this.redis.rpush(fragKey, text.trim());
         await this.redis.ltrim(fragKey, -(s.splitMessages.maxParts - 1), -1);
@@ -461,14 +488,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
             })
           ).caseNo
         : null;
-      await this.recordViolation(
-        who,
-        input.surface,
-        result,
-        0,
+      await this.recordViolation(who, input.surface, result, {
         caseNo,
-        result.decision === 'support' ? 'supported' : 'excused',
-      );
+        action: result.decision === 'support' ? 'supported' : 'excused',
+      });
       if (result.decision === 'support')
         this.realtime.toUser(ctx.tenantId, ctx.userId, 'safety:changed', {
           kind: 'support',
@@ -477,17 +500,84 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       return result;
     }
 
-    // Blocked.
-    const top = result.category as SafetyCategory;
-    const critical = result.severity === 5;
-    const theCase =
+    await this.refuse(who, input, result, text, s);
+    return result; // only a held text the Console has allowed gets here
+  }
+
+  /**
+   * Text that may not go out: records it, moves the account through the stages, and throws what
+   * the warning shows. The same send tried again gets the same answer without counting twice.
+   */
+  private async refuse(
+    who: Identity,
+    input: CheckInput,
+    result: SafetyCheckResult,
+    text: string,
+    s: SafetySettings,
+  ): Promise<void> {
+    const category = result.category as SafetyCategory;
+    const severity = result.severity as SafetySeverity;
+    const textId = `${who.tenantId}:${who.userId}:${sha256(compact(text))}`;
+    const target = input.target ?? { type: 'submission' as const, id: null };
+    const files = input.files ?? [];
+
+    if (result.decision === 'hold') {
+      if (await this.col.releases.findOne({ _id: textId, expiresAt: { $gt: new Date() } })) return;
+      const targetKey = `held:${textId}`;
+      const again = await this.col.cases.findOne({ targetKey, status: { $in: OPEN_CASE } });
+      const held =
+        again ??
+        (await this.openCase({
+          source: 'held',
+          priority: severity >= 4 ? 'high' : 'normal',
+          result,
+          subject: who,
+          surface: input.surface,
+          text,
+          files,
+          target,
+          targetKey,
+          releaseId: textId,
+          details: result.explanation,
+        }));
+      if (!again)
+        await this.recordViolation(who, input.surface, result, {
+          caseNo: held.caseNo,
+          action: 'held',
+        });
+      return this.throwBlock('held', who, input.surface, result, s, held.caseNo);
+    }
+
+    const live = result.matches.filter((m) => !m.excused && !m.support);
+    const uncertain = !live.some((m) => !m.uncertain);
+    const once = await this.redis.set(
+      `safety-once:${textId}:${input.submissionId ?? input.surface}`,
+      '1',
+      'EX',
+      input.submissionId ? 7 * 86_400 : 60,
+      'NX',
+    );
+    if (!once)
+      return this.throwBlock(
+        uncertain ? 'reword' : result.strike ? 'strike' : 'mild',
+        who,
+        input.surface,
+        result,
+        s,
+        null,
+      );
+
+    const mild = !uncertain && !result.strike && live.some((m) => m.kind !== 'builtin');
+    const strike = result.strike || (mild && (await this.mildAddsUp(who, s)));
+    const critical = strike && severity === 5;
+    let theCase =
       result.decision === 'block_review'
         ? await this.openCase({
             source: 'auto',
             priority:
-              critical || top === 'child_safety'
+              critical || category === 'child_safety'
                 ? 'urgent'
-                : (result.severity ?? 0) >= 4
+                : severity >= 4
                   ? 'high'
                   : 'normal',
             result,
@@ -495,60 +585,215 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
             surface: input.surface,
             text,
             files,
-            target: input.target ?? { type: 'submission', id: null },
+            target,
+            details: result.explanation,
           })
         : null;
-    await this.recordViolation(
-      who,
-      input.surface,
-      result,
-      result.points,
-      theCase?.caseNo ?? null,
-      'blocked',
-    );
-    const acct = await this.afterViolation(
-      who,
-      critical ? s.criticalRestrictHours : 0,
-      theCase?.caseNo ?? null,
-      result.category ?? 'profanity',
-    );
+    await this.recordViolation(who, input.surface, result, {
+      caseNo: theCase?.caseNo ?? null,
+      action: uncertain ? 'reworded' : 'blocked',
+      strike,
+      mild: mild && !strike,
+      evidence: strike ? text : null,
+    });
+
+    let kind: SafetyBlockKind = uncertain ? 'reword' : strike ? 'strike' : 'mild';
+    if (strike) {
+      const ids = await this.identities(who);
+      const acct = await this.account(who);
+      const e = s.enforcement;
+      const strikes = await this.strikes(ids, acct, e.windowDays);
+      const before = recentSuspensions(acct, e);
+      const step = stepFor(strikes, before, e);
+      await this.writeAll(ids, { points: strikes, lastViolationAt: new Date() }, { violations: 1 });
+      // The Console's own accounts can't be locked by a rule: nobody could undo it.
+      const operator = who.tenantId === (await this.operators.consoleId());
+      const lockNow = (critical && e.criticalLock) || step.action === 'suspend';
+      if (lockNow && !operator) {
+        theCase ??= await this.openCase({
+          source: 'suspension',
+          priority: 'high',
+          result,
+          subject: who,
+          surface: input.surface,
+          text,
+          files,
+          target,
+          details: result.explanation,
+        });
+        const hours = critical && e.criticalLock ? null : step.hours;
+        const locked = await this.lock(ids, who, {
+          kind: critical && e.criticalLock ? 'critical' : 'suspension',
+          at: new Date(),
+          until: hours ? new Date(Date.now() + hours * 3_600_000) : null,
+          restore: hours ? e.restore : 'console',
+          category,
+          severity,
+          caseNo: theCase.caseNo,
+          by: SYSTEM.name,
+        });
+        if (locked) {
+          kind = 'suspended';
+          const fresh = await this.account(who);
+          this.notices.alert(critical ? 'critical' : hours ? 'suspended' : 'review', s, fresh, {
+            category,
+            severity,
+            surface: input.surface,
+            caseNo: theCase.caseNo,
+          });
+        }
+      } else {
+        if (severity >= 4 || lockNow) {
+          theCase ??= await this.openCase({
+            source: 'auto',
+            priority: critical ? 'urgent' : 'high',
+            result,
+            subject: who,
+            surface: input.surface,
+            text,
+            files,
+            target,
+            details: result.explanation,
+          });
+          if (critical)
+            this.notices.alert('critical', s, await this.account(who), {
+              category,
+              severity,
+              surface: input.surface,
+              caseNo: theCase.caseNo,
+            });
+        }
+        this.notices.warned(who, s, {
+          category,
+          surface: input.surface,
+          left: warningsLeft(strikes, before, e),
+          nextHours: nextSuspension(before, e),
+        });
+      }
+    }
+    const acct = await this.account(who);
+    // Another violation locked it at the same moment.
+    if (strike && statusOf(acct) === 'suspended') kind = 'suspended';
     await this.audit({
-      action: 'safety.blocked',
+      action: strike ? 'safety.strike' : 'safety.blocked',
       actor: SYSTEM,
       subject: who,
       caseNo: theCase?.caseNo ?? null,
-      category: top,
-      ruleId: result.matches.find((m) => !m.excused && !m.support)?.ruleId ?? null,
-      newStatus: acct.status,
-      note: `${input.surface}: ${result.matches
+      category,
+      ruleId: live[0]?.ruleId ?? null,
+      newStatus: statusOf(acct),
+      note: `${input.surface}: ${live
         .map((m) => m.label)
         .slice(0, 5)
         .join(', ')}`,
       evidenceRef: theCase?.evidenceHash ?? null,
     });
-    const details: SafetyBlockDetails = {
-      safety: {
-        category: top,
-        severity: result.severity as SafetySeverity,
-        surface: input.surface,
-        caseNo: theCase?.caseNo ?? null,
-        standing: acct.status,
-        restriction: acct.restriction,
-      },
-    };
-    throw new AppError('CONTENT_BLOCKED', safetyBlockMessage(top, input.surface), details);
+    return this.throwBlock(kind, who, input.surface, result, s, theCase?.caseNo ?? null);
   }
 
-  // ─── violations and the enforcement ladder ────────────────────────────────
+  private async throwBlock(
+    kind: SafetyBlockKind,
+    who: Identity,
+    surface: SafetySurface,
+    result: SafetyCheckResult,
+    s: SafetySettings,
+    caseNo: string | null,
+  ): Promise<never> {
+    const category = result.category as SafetyCategory;
+    const acct = await this.account(who);
+    const before = recentSuspensions(acct, s.enforcement);
+    const suspended = kind === 'suspended';
+    const details: SafetyBlockDetails = {
+      safety: {
+        kind,
+        category,
+        severity: result.severity as SafetySeverity,
+        surface,
+        caseNo,
+        standing: statusOf(acct),
+        restriction: restrictionsOf(acct)[0] ?? null,
+        strikes: acct.points,
+        warningsLeft: warningsLeft(acct.points, before, s.enforcement),
+        nextSuspendHours: nextSuspension(before, s.enforcement),
+        title: suspended
+          ? s.wording.suspendedTitle
+          : kind === 'strike' || kind === 'mild'
+            ? s.wording.warningTitle
+            : kind === 'held'
+              ? 'Waiting for a check'
+              : 'Please reword this',
+        text: suspended
+          ? s.wording.suspendedText
+          : kind === 'strike' || kind === 'mild'
+            ? s.wording.warningText
+            : kind === 'held'
+              ? 'It was not sent. A person checks it first, because it could be read as something our rules don’t allow. This does not count against you.'
+              : 'It was not sent, because part of it could be read as something our rules don’t allow. This does not count against you.',
+        supportEmail: await this.notices.supportEmail(s),
+        ...(suspended ? { appealToken: await this.gate.mintToken(who.tenantId, who.userId) } : {}),
+      },
+    };
+    throw new AppError('CONTENT_BLOCKED', safetyBlockMessage(category, surface), details);
+  }
+
+  /** People without an account (meeting and game guests): blocked the same way, nothing counted. */
+  async checkGuest(tenantId: string, surface: SafetySurface, text: string): Promise<void> {
+    const c = await this.compiled();
+    const s = c.settings;
+    if (!s.enabled || s.surfaces[surface] === false) return;
+    const result = c.base.check({ text, surface, extra: await this.extraFor(tenantId) });
+    if (!['hold', 'block', 'block_review'].includes(result.decision)) return;
+    const theCase =
+      (result.severity ?? 0) >= 4 && result.strike
+        ? await this.openCase({
+            source: 'auto',
+            priority: result.severity === 5 ? 'urgent' : 'high',
+            result,
+            subject: null,
+            surface,
+            text,
+            files: [],
+            target: { type: 'submission', id: null },
+            details: `Written by a guest without an account. ${result.explanation}`,
+          })
+        : null;
+    const category = result.category as SafetyCategory;
+    const details: SafetyBlockDetails = {
+      safety: {
+        kind: result.strike ? 'mild' : 'reword',
+        category,
+        severity: result.severity as SafetySeverity,
+        surface,
+        caseNo: theCase?.caseNo ?? null,
+        standing: 'active',
+        restriction: null,
+        strikes: 0,
+        warningsLeft: 0,
+        nextSuspendHours: null,
+        title: s.wording.warningTitle,
+        text: s.wording.warningText,
+        supportEmail: null,
+      },
+    };
+    throw new AppError('CONTENT_BLOCKED', safetyBlockMessage(category, surface), details);
+  }
+
+  // ─── violations and the three stages ──────────────────────────────────────
 
   private async recordViolation(
     who: Identity,
     surface: SafetySurface,
     r: SafetyCheckResult,
-    points: number,
-    caseNo: string | null,
-    action: string,
+    o: {
+      caseNo: string | null;
+      action: string;
+      strike?: boolean;
+      mild?: boolean;
+      evidence?: string | null;
+    },
   ) {
+    const main =
+      r.matches.find((m) => m.category === r.category && m.severity === r.severity) ?? r.matches[0];
     await this.col.violations.insertOne({
       _id: newId(),
       tenantId: who.tenantId,
@@ -558,12 +803,214 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       decision: r.decision as 'block',
       category: (r.category ?? 'spam') as SafetyCategory,
       severity: (r.severity ?? 1) as SafetySeverity,
-      points,
+      points: o.strike ? 1 : 0,
+      strike: !!o.strike,
+      mild: !!o.mild,
+      language: main?.language ?? null,
       ruleIds: r.matches.map((m) => m.ruleId).slice(0, 20),
       excused: r.matches.find((m) => m.excused)?.excused ?? null,
-      caseNo,
-      action,
+      evidence: o.evidence ? encryptSecret(o.evidence) : null,
+      caseNo: o.caseNo,
+      action: o.action,
     });
+  }
+
+  private mine(ids: Identity[]) {
+    return { $or: ids.map((i) => ({ tenantId: i.tenantId, userId: i.userId })) };
+  }
+
+  /** Counted violations in the window, without those a Console Admin took back. */
+  private strikes(ids: Identity[], acct: SafetyAccountDoc, windowDays: number): Promise<number> {
+    const since = Math.max(Date.now() - windowDays * DAY, acct.resetAt?.getTime() ?? 0);
+    return this.col.violations.countDocuments({
+      ...this.mine(ids),
+      strike: true,
+      at: { $gt: new Date(since) },
+    });
+  }
+
+  /** Mild words since the last strike: is this the one that makes them count? */
+  private async mildAddsUp(who: Identity, s: SafetySettings): Promise<boolean> {
+    const { mildLimit, mildWindowHours } = s.enforcement;
+    if (!mildLimit) return false;
+    const ids = await this.identities(who);
+    const [acct, last] = await Promise.all([
+      this.account(who),
+      this.col.violations.findOne({ ...this.mine(ids), strike: true }, { sort: { at: -1 } }),
+    ]);
+    const since = Math.max(
+      Date.now() - mildWindowHours * 3_600_000,
+      acct.resetAt?.getTime() ?? 0,
+      last?.at.getTime() ?? 0,
+    );
+    const n = await this.col.violations.countDocuments({
+      ...this.mine(ids),
+      mild: true,
+      at: { $gt: new Date(since) },
+    });
+    return n + 1 >= mildLimit;
+  }
+
+  /**
+   * Locks an account and everything linked to it: devices are signed out, tokens stop working,
+   * the person and the connected apps are told. False when it was locked already.
+   */
+  private async lock(
+    ids: Identity[],
+    who: Identity,
+    l: Omit<SafetyLockDoc, 'owner' | 'dueToldAt'>,
+    note = '',
+    actor: Actor = SYSTEM,
+  ): Promise<boolean> {
+    const owner = accountId(ids[0]!.tenantId, ids[0]!.userId);
+    const lock: SafetyLockDoc = { ...l, owner, dueToldAt: null };
+    const prev = statusOf(await this.account(who));
+    await this.account(ids[0]!);
+    const current = await this.col.accounts.findOne({ _id: owner });
+    if (current?.lock && !lockActive(current.lock)) await this.release(ids);
+    // Two violations at the same moment: only the first one locks.
+    const claimed = await this.col.accounts.updateOne(
+      { _id: owner, 'lock.at': { $exists: false } },
+      { $set: { lock } },
+    );
+    if (!claimed.modifiedCount) return false;
+    for (const i of ids) {
+      await this.account(i);
+      await this.col.accounts.updateOne(
+        { _id: accountId(i.tenantId, i.userId) },
+        { $push: { suspendedAt: lock.at } },
+      );
+    }
+    await this.writeAll(ids, { lock });
+    await this.signOutEverywhere(ids, 'safety_suspended');
+    await this.audit({
+      action: l.kind === 'manual' ? 'safety.suspend' : `safety.auto_${l.kind}`,
+      actor,
+      subject: who,
+      caseNo: l.caseNo,
+      category: l.category,
+      prevStatus: prev,
+      newStatus: 'suspended',
+      note: note || (l.until ? `Until ${l.until.toISOString()}` : 'No end date'),
+    });
+    const { settings } = await this.settings();
+    this.notices.suspended(who, settings, lock);
+    this.tellAccess({
+      accounts: ids,
+      access: 'suspended',
+      until: lock.until,
+      category: lock.category,
+      caseNo: lock.caseNo,
+      at: lock.at,
+    });
+    this.realtime.toPlatform('platform:changed', { area: 'safety' });
+    return true;
+  }
+
+  private release(ids: Identity[]) {
+    return this.col.accounts.updateMany(
+      { _id: { $in: ids.map((i) => accountId(i.tenantId, i.userId)) } },
+      { $set: { lock: null } },
+    );
+  }
+
+  private tellAccess(c: AccountAccessChange) {
+    for (const fn of this.accessListeners)
+      void fn(c).catch((e: unknown) =>
+        this.log.warn(`Telling connected apps failed: ${(e as Error).message}`),
+      );
+  }
+
+  /** Every minute: ends the suspensions that may end by themselves, and asks for the others. */
+  async sweepLocks() {
+    const now = new Date();
+    const over = await this.col.accounts
+      .find({ 'lock.until': { $lte: now }, $expr: { $eq: ['$_id', '$lock.owner'] } } as never)
+      .limit(500)
+      .toArray();
+    const { settings } = await this.settings();
+    for (const a of over) {
+      const l = a.lock!;
+      const who = { tenantId: a.tenantId, userId: a.userId };
+      if (l.restore === 'auto') {
+        const mine = await this.col.accounts.updateOne(
+          { _id: a._id, 'lock.at': l.at },
+          { $set: { lock: null } },
+        );
+        if (mine.modifiedCount)
+          await this.giveBack(who, a, { note: 'The suspension time is over', actor: SYSTEM });
+        continue;
+      }
+      if (l.dueToldAt) continue;
+      const mine = await this.col.accounts.updateOne(
+        { _id: a._id, 'lock.at': l.at, 'lock.dueToldAt': null },
+        { $set: { 'lock.dueToldAt': now } },
+      );
+      if (!mine.modifiedCount || a.banned) continue;
+      this.notices.alert('due', settings, a, {
+        category: l.category,
+        severity: l.severity,
+        caseNo: l.caseNo,
+      });
+      this.realtime.toPlatform('platform:changed', { area: 'safety' });
+    }
+  }
+
+  /** The account works again everywhere, and everyone who has to know is told. */
+  private async giveBack(
+    who: Identity,
+    before: SafetyAccountDoc,
+    o: { note: string; actor: Actor; caseNo?: string | null; clearRecord?: boolean },
+  ) {
+    const ids = await this.identities(who);
+    const now = new Date();
+    const wasOut = !!before.banned || statusOf(before) === 'suspended' || !!before.lock;
+    const caseNo = o.caseNo ?? before.lock?.caseNo ?? before.banned?.caseNo ?? null;
+    const earlier = before.suspendedAt ?? [];
+    await this.writeAll(ids, {
+      banned: null,
+      lock: null,
+      restrictions: { publishUntil: null, messageUntil: null, suspendedUntil: null },
+      underReview: false,
+      appealPending: false,
+      reactivatedAt: now,
+      ...(o.clearRecord
+        ? { resetAt: now, points: 0, suspendedAt: wasOut ? earlier.slice(0, -1) : earlier }
+        : {}),
+    });
+    await this.col.cases.updateMany(
+      {
+        source: { $in: ['suspension', 'ban_review'] },
+        status: { $in: OPEN_CASE },
+        $or: ids.map((i) => ({ 'subject.tenantId': i.tenantId, 'subject.userId': i.userId })),
+      },
+      {
+        $set: { status: 'actioned', updatedAt: now },
+        $push: { history: { at: now, by: o.actor.name, action: 'reinstated', note: o.note } },
+      },
+    );
+    if (!wasOut) return;
+    const { settings } = await this.settings();
+    this.notices.restored(who, settings, caseNo);
+    this.tellAccess({
+      accounts: ids,
+      access: 'active',
+      until: null,
+      category: null,
+      caseNo,
+      at: now,
+    });
+    if (o.actor.kind === 'system')
+      await this.audit({
+        action: 'safety.reinstated',
+        actor: o.actor,
+        subject: who,
+        caseNo,
+        prevStatus: 'suspended',
+        newStatus: 'reactivated',
+        note: o.note,
+      });
+    this.realtime.toPlatform('platform:changed', { area: 'safety' });
   }
 
   /** Both accounts of one person (work + SampConnect Network) share their standing. */
@@ -601,7 +1048,9 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       name: p.name,
       email: p.email.toLowerCase(),
       points: 0,
-      level: 0,
+      lock: null,
+      suspendedAt: [],
+      resetAt: null,
       restrictions: { publishUntil: null, messageUntil: null, suspendedUntil: null },
       banned: null,
       underReview: false,
@@ -613,28 +1062,6 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     };
     await this.col.accounts.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
     return (await this.col.accounts.findOne({ _id: id }))!;
-  }
-
-  private async points(
-    ids: Identity[],
-    settings: SafetySettings,
-    resetAt: Date | null,
-  ): Promise<number> {
-    const since = new Date(
-      Math.max(Date.now() - settings.pointsWindowDays * DAY, resetAt?.getTime() ?? 0),
-    );
-    const rows = await this.col.violations
-      .aggregate<{ p: number }>([
-        {
-          $match: {
-            $or: ids.map((i) => ({ tenantId: i.tenantId, userId: i.userId })),
-            at: { $gte: since },
-          },
-        },
-        { $group: { _id: null, p: { $sum: '$points' } } },
-      ])
-      .toArray();
-    return rows[0]?.p ?? 0;
   }
 
   /** Writes the same standing to every linked account, then refreshes caches and devices. */
@@ -661,92 +1088,20 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Recounts points and climbs the ladder when a new level is reached. */
-  private async afterViolation(
-    who: Identity,
-    criticalHours: number,
-    caseNo: string | null,
-    category: SafetyCategory,
-  ): Promise<{ status: SafetyAccountStatus; restriction: SafetyRestriction | null }> {
-    const { settings } = await this.settings();
-    const ids = await this.identities(who);
-    const acct = await this.account(who);
-    const resetAt = (acct as { resetAt?: Date | null }).resetAt ?? null;
-    const points = await this.points(ids, settings, resetAt);
-    const ladder = [...settings.ladder].sort((a, b) => a.minPoints - b.minPoints);
-    let level = 0;
-    ladder.forEach((l, i) => {
-      if (points >= l.minPoints) level = i + 1;
-    });
-    const r = { ...acct.restrictions };
-    const now = Date.now();
-    const later = (cur: Date | null, hours: number) =>
-      new Date(Math.max(cur?.getTime() ?? 0, now + hours * 3_600_000));
-    let underReview = acct.underReview;
-    let suspended = false;
-    if (level > acct.level) {
-      const step = ladder[level - 1]!;
-      if (step.action === 'restrict_publishing') r.publishUntil = later(r.publishUntil, step.hours);
-      if (step.action === 'restrict_messaging') {
-        r.messageUntil = later(r.messageUntil, step.hours);
-        r.publishUntil = later(r.publishUntil, step.hours);
-      }
-      if (step.action === 'suspend') {
-        r.suspendedUntil = later(r.suspendedUntil, step.hours);
-        suspended = true;
-      }
-      if (step.action === 'ban_review' && !underReview) {
-        underReview = true;
-        await this.openCase({
-          source: 'ban_review',
-          priority: 'urgent',
-          result: null,
-          subject: who,
-          surface: null,
-          text: null,
-          files: [],
-          target: { type: 'submission', id: null },
-          category,
-          severity: 4,
-          details: `Reached ${points} points (ban review threshold ${step.minPoints}). Permanent bans need a Console Admin.`,
-        });
-      }
-      await this.audit({
-        action: `safety.ladder_${step.action}`,
-        actor: SYSTEM,
-        subject: who,
-        caseNo,
-        prevStatus: statusOf(acct),
-        newStatus: LADDER_STATUS[step.action],
-        note: `Level ${level} at ${points} points`,
-      });
-    }
-    if (criticalHours > 0) r.messageUntil = later(r.messageUntil, criticalHours);
-    r.publishUntil = criticalHours > 0 ? later(r.publishUntil, criticalHours) : r.publishUntil;
-    await this.writeAll(
-      ids,
-      {
-        points,
-        level: Math.max(level, 0),
-        restrictions: r,
-        underReview,
-        lastViolationAt: new Date(),
-      },
-      { violations: 1 },
-    );
-    if (suspended) await this.signOutEverywhere(ids, 'safety_suspended');
-    const fresh = (await this.col.accounts.findOne({ _id: acct._id }))!;
-    return { status: statusOf(fresh), restriction: activeRestriction(fresh) };
-  }
-
   /**
    * One enforcement action on a person, from a case, Accounts, an appeal or a workspace.
-   * Permanent bans and reactivation are Console-only (the controller checks `safety.ban`).
+   * Bans, reinstating and reactivating are for Console Admins (the callers check `safety.ban`).
    */
   async enforce(
     who: Identity,
     action: SafetyAccountAction,
-    opts: { hours?: number; note: string; actor: Actor; caseNo?: string | null },
+    opts: {
+      hours?: number;
+      note: string;
+      actor: Actor;
+      caseNo?: string | null;
+      clearRecord?: boolean;
+    },
   ): Promise<SafetyAccountDoc> {
     const { settings } = await this.settings();
     const ids = await this.identities(who);
@@ -754,8 +1109,13 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     const prev = statusOf(acct);
     const now = Date.now();
     const until = (h: number) => new Date(now + h * 3_600_000);
-    const ladderHours = (a: string, d: number) =>
-      settings.ladder.find((l) => l.action === a)?.hours ?? d;
+    const needNote = (what: string) => {
+      if (opts.note.trim().length < 3) throw new AppError('VALIDATION_FAILED', what);
+    };
+    const consoleOnly = (what: string) => {
+      if (opts.actor.kind !== 'console')
+        throw forbidden(`Only the SampConnect Console can ${what}`);
+    };
     let caseNo = opts.caseNo ?? null;
     switch (action) {
       case 'warn':
@@ -780,33 +1140,78 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         await this.writeAll(ids, {
           restrictions: {
             ...acct.restrictions,
-            publishUntil: until(opts.hours ?? ladderHours(action, 24)),
+            publishUntil: until(opts.hours ?? 24),
           },
         });
         break;
       case 'restrict_messaging': {
-        const u = until(opts.hours ?? ladderHours(action, 72));
+        const u = until(opts.hours ?? 72);
         await this.writeAll(ids, {
           restrictions: { ...acct.restrictions, messageUntil: u, publishUntil: u },
         });
         break;
       }
-      case 'suspend':
-        await this.writeAll(ids, {
-          restrictions: {
-            ...acct.restrictions,
-            suspendedUntil: until(opts.hours ?? ladderHours('suspend', 168)),
+      case 'suspend': {
+        needNote('Write down why the account is suspended');
+        const end = until(opts.hours ?? settings.enforcement.suspendHours);
+        if (lockActive(acct.lock)) {
+          // Already locked: this moves the end.
+          const lock = { ...acct.lock!, until: end, dueToldAt: null };
+          await this.writeAll(ids, { lock });
+          this.notices.suspended(who, settings, lock);
+          this.tellAccess({
+            accounts: ids,
+            access: 'suspended',
+            until: end,
+            category: lock.category,
+            caseNo: lock.caseNo,
+            at: new Date(),
+          });
+          break;
+        }
+        const linked = caseNo ? await this.col.cases.findOne({ caseNo }) : null;
+        const about =
+          linked ??
+          (await this.openCase({
+            source: 'suspension',
+            priority: 'normal',
+            result: null,
+            subject: who,
+            surface: null,
+            text: null,
+            files: [],
+            target: { type: 'submission', id: null },
+            category: 'harassment',
+            severity: 3,
+            details: opts.note,
+          }));
+        caseNo = about.caseNo;
+        await this.lock(
+          ids,
+          who,
+          {
+            kind: 'manual',
+            at: new Date(),
+            until: end,
+            restore: settings.enforcement.restore,
+            category: about.category,
+            severity: about.severity,
+            caseNo,
+            by: opts.actor.name,
           },
-        });
-        await this.signOutEverywhere(ids, 'safety_suspended');
-        break;
+          opts.note,
+          opts.actor,
+        );
+        return this.account(who);
+      }
       case 'ban': {
-        if (opts.actor.kind !== 'console')
-          throw forbidden('Only the SampConnect Console can ban an account');
-        if (opts.note.trim().length < 3)
-          throw new AppError('VALIDATION_FAILED', 'Write down the review behind this ban');
-        if (!caseNo) {
-          const c = await this.openCase({
+        consoleOnly('ban an account');
+        needNote('Write down the review behind this ban');
+        const known = caseNo ? await this.col.cases.findOne({ caseNo }) : null;
+        const about =
+          known ??
+          (acct.lock?.caseNo ? await this.col.cases.findOne({ caseNo: acct.lock.caseNo }) : null) ??
+          (await this.openCase({
             source: 'ban_review',
             priority: 'high',
             result: null,
@@ -819,37 +1224,38 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
             severity: 4,
             details: opts.note,
             status: 'actioned',
-          });
-          caseNo = c.caseNo;
-        }
+          }));
+        caseNo = about.caseNo;
         await this.writeAll(ids, {
           banned: { at: new Date(), by: opts.actor.name, caseNo, reason: opts.note },
+          lock: null,
           underReview: false,
         });
         await this.signOutEverywhere(ids, 'safety_banned');
+        this.notices.banned(who, settings, about.category, caseNo);
+        this.tellAccess({
+          accounts: ids,
+          access: 'banned',
+          until: null,
+          category: about.category,
+          caseNo,
+          at: new Date(),
+        });
         break;
       }
       case 'lift':
-        await this.writeAll(ids, {
-          restrictions: { publishUntil: null, messageUntil: null, suspendedUntil: null },
-          underReview: false,
-        });
+        if (acct.banned)
+          throw new AppError('VALIDATION_FAILED', 'This account is banned: use Reactivate');
+        if (lockActive(acct.lock)) {
+          consoleOnly('end a suspension');
+          needNote('Write down why the suspension ends');
+        }
+        await this.giveBack(who, acct, opts);
         break;
       case 'reactivate':
-        if (opts.actor.kind !== 'console')
-          throw forbidden('Only the SampConnect Console can reactivate a banned account');
-        if (opts.note.trim().length < 3)
-          throw new AppError('VALIDATION_FAILED', 'Write down why the account is reactivated');
-        await this.writeAll(ids, {
-          banned: null,
-          underReview: false,
-          appealPending: false,
-          reactivatedAt: new Date(),
-          restrictions: { publishUntil: null, messageUntil: null, suspendedUntil: null },
-          level: 0,
-          points: 0,
-          resetAt: new Date(),
-        } as Partial<SafetyAccountDoc>);
+        consoleOnly('reactivate a banned account');
+        needNote('Write down why the account is reactivated');
+        await this.giveBack(who, acct, opts);
         break;
       default:
         break;
@@ -885,6 +1291,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     reporter?: Identity | null;
     targetKey?: string | null;
     networkReportId?: string | null;
+    releaseId?: string | null;
     status?: SafetyCaseDoc['status'];
   }): Promise<SafetyCaseDoc> {
     if (o.targetKey) {
@@ -937,6 +1344,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       legalHold: childSafety,
       evidenceExpiresAt: null,
       networkReportId: o.networkReportId ?? null,
+      releaseId: o.releaseId ?? null,
       history: [
         {
           at: new Date(),
@@ -1160,7 +1568,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       this.col.violations
         .find({
           $or: ids.map((i) => ({ tenantId: i.tenantId, userId: i.userId })),
-          decision: { $in: ['block', 'block_review', 'manual'] },
+          decision: { $in: ['block', 'block_review', 'hold', 'manual'] },
         })
         .sort({ at: -1 })
         .limit(50)
@@ -1171,14 +1579,15 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         .limit(20)
         .toArray(),
     ]);
-    const points = a?.points ?? 0;
-    const ladder = [...settings.ladder].sort((x, y) => x.minPoints - y.minPoints);
-    const next = ladder.find((l) => l.minPoints > points)?.minPoints ?? null;
+    const e = settings.enforcement;
+    const points = a ? await this.strikes(ids, a, e.windowDays) : 0;
+    const past = recentSuspensions(a, e);
     const status = a ? statusOf(a) : 'active';
     return {
       status,
       points,
-      nextLevelAt: next,
+      nextLevelAt: past ? null : e.warnings + 1,
+      warningsLeft: warningsLeft(points, past, e),
       restrictions: a ? restrictionsOf(a) : [],
       violations: violations.map((v) => ({
         at: v.at.toISOString(),
@@ -1189,70 +1598,56 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         action: v.action,
         caseNo: v.caseNo,
       })),
-      appeals: appeals.map(toAppealView),
+      appeals: await this.appealViews(appeals),
       canAppeal: !!a && status !== 'active' && status !== 'reactivated' && !a.appealPending,
     };
   }
 
-  async appeal(ctx: TenantContext, input: unknown): Promise<SafetyAppealView> {
-    const req = parse(SafetyAppealSchema, input);
-    const who = { tenantId: ctx.tenantId, userId: ctx.userId };
-    const a = await this.col.accounts.findOne({ _id: accountId(who.tenantId, who.userId) });
-    if (!a || statusOf(a) === 'active' || statusOf(a) === 'reactivated')
-      throw new AppError('CONFLICT', 'There is nothing to appeal on your account');
-    return this.fileAppeal(who, a, req.message, req.caseNo ?? a.banned?.caseNo ?? null);
+  /** An open appeal shows on both accounts of the person. */
+  async setAppealPending(who: Identity, appealPending: boolean) {
+    await this.writeAll(await this.identities(who), { appealPending });
   }
 
-  /** Signed-out appeal (banned or suspended): email + case number. Same answer either way. */
-  async publicAppeal(input: unknown, ip: string | null): Promise<{ ok: true }> {
-    const req = parse(SafetyPublicAppealSchema, input);
-    await this.rateLimit.consume('safety_appeal_ip', ip ?? 'unknown');
-    const c = await this.col.cases.findOne({ caseNo: req.caseNo.toUpperCase() });
-    if (c?.subject) {
-      const a = await this.col.accounts.findOne({
-        _id: accountId(c.subject.tenantId, c.subject.userId),
-      });
-      if (a && a.email && a.email === req.email && !a.appealPending && statusOf(a) !== 'active')
-        await this.fileAppeal(c.subject, a, req.message, c.caseNo);
-    }
-    return { ok: true };
-  }
-
-  private async fileAppeal(
-    who: Identity,
-    a: SafetyAccountDoc,
-    message: string,
-    caseNo: string | null,
-  ) {
-    if (a.appealPending)
-      throw new AppError('CONFLICT', 'You already have an appeal waiting for a decision');
-    const status = statusOf(a);
-    const doc = {
-      _id: newId(),
-      appealNo: caseRef('AP'),
-      tenantId: who.tenantId,
-      userId: who.userId,
-      caseNo,
-      enforcement: status,
-      message,
-      status: 'pending' as const,
-      decisionNote: '',
-      decidedBy: null,
-      createdAt: new Date(),
-      decidedAt: null,
-    };
-    await this.col.appeals.insertOne(doc);
-    await this.writeAll(await this.identities(who), { appealPending: true });
-    await this.audit({
-      action: 'safety.appeal_filed',
-      actor: { kind: 'user', tenantId: who.tenantId, userId: who.userId, name: a.name },
-      subject: who,
-      caseNo,
-      appealStatus: 'pending',
-      note: '',
+  /** The Console allowed a held text: this person may send exactly that for a week. */
+  async allowHeld(c: SafetyCaseDoc) {
+    if (!c.releaseId || !c.subject)
+      throw new AppError('VALIDATION_FAILED', 'Nothing is waiting to be allowed in this case');
+    await this.col.releases.updateOne(
+      { _id: c.releaseId },
+      { $set: { expiresAt: new Date(Date.now() + 7 * DAY) } },
+      { upsert: true },
+    );
+    this.realtime.toUser(c.subject.tenantId, c.subject.userId, 'safety:changed', {
+      kind: 'released',
+      message: 'What you wrote was checked and is fine. You can send it again now.',
     });
-    this.realtime.toPlatform('platform:changed', { area: 'safety' });
-    return toAppealView(doc);
+  }
+
+  /** Appeals with the names of the files in them, for the person and for the Console. */
+  async appealViews(rows: SafetyAppealDoc[]): Promise<SafetyAppealView[]> {
+    const ids = rows.flatMap((a) => a.thread.flatMap((m) => m.files));
+    const files = ids.length
+      ? await this.col.appealFiles.find({ _id: { $in: ids } }).toArray()
+      : [];
+    return rows.map((a) => ({
+      appealId: a._id,
+      appealNo: a.appealNo,
+      caseNo: a.caseNo,
+      status: a.status,
+      message: a.message,
+      thread: a.thread.map((m) => ({
+        at: m.at.toISOString(),
+        from: m.from,
+        text: m.text,
+        files: files
+          .filter((f) => m.files.includes(f._id))
+          .map((f) => ({ fileId: f._id, name: f.name, type: f.type, size: f.size })),
+      })),
+      decisionNote: a.decisionNote,
+      createdAt: a.createdAt.toISOString(),
+      updatedAt: a.updatedAt.toISOString(),
+      decidedAt: a.decidedAt?.toISOString() ?? null,
+    }));
   }
 
   // ─── audit and retention ──────────────────────────────────────────────────
@@ -1309,6 +1704,13 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         $push: { history: { at: now, by: 'SampConnect', action: 'evidence_expired', note: '' } },
       },
     );
+    await this.col.violations.updateMany(
+      {
+        evidence: { $type: 'string' },
+        at: { $lt: new Date(now.getTime() - settings.retention.evidenceDays * DAY) },
+      },
+      { $set: { evidence: null } },
+    );
     await this.col.violations.deleteMany({
       at: { $lt: new Date(now.getTime() - settings.retention.recordsDays * DAY) },
     });
@@ -1338,66 +1740,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
+export const OPEN_CASE: SafetyCaseDoc['status'][] = ['open', 'in_review', 'escalated'];
 const PRIORITY_ORDER: SafetyPriority[] = ['low', 'normal', 'high', 'urgent'];
 const higher = (a: SafetyPriority, b: SafetyPriority) =>
   PRIORITY_ORDER.indexOf(a) >= PRIORITY_ORDER.indexOf(b) ? a : b;
-
-export function statusOf(a: SafetyAccountDoc): SafetyAccountStatus {
-  const now = Date.now();
-  if (a.banned) return 'banned';
-  if (a.restrictions.suspendedUntil && a.restrictions.suspendedUntil.getTime() > now)
-    return 'suspended';
-  if (a.appealPending) return 'appeal_pending';
-  if (a.underReview) return 'under_review';
-  if (
-    (a.restrictions.messageUntil && a.restrictions.messageUntil.getTime() > now) ||
-    (a.restrictions.publishUntil && a.restrictions.publishUntil.getTime() > now)
-  )
-    return 'restricted';
-  if (a.reactivatedAt && (!a.lastViolationAt || a.lastViolationAt < a.reactivatedAt))
-    return 'reactivated';
-  if (a.points > 0 && a.lastViolationAt) return 'warned';
-  return 'active';
-}
-
-export function restrictionsOf(a: SafetyAccountDoc): SafetyRestriction[] {
-  const now = Date.now();
-  const out: SafetyRestriction[] = [];
-  if (a.banned) out.push({ kind: 'banned', until: null });
-  const r = a.restrictions;
-  if (r.suspendedUntil && r.suspendedUntil.getTime() > now)
-    out.push({ kind: 'suspended', until: r.suspendedUntil.toISOString() });
-  if (r.messageUntil && r.messageUntil.getTime() > now)
-    out.push({ kind: 'messaging', until: r.messageUntil.toISOString() });
-  else if (r.publishUntil && r.publishUntil.getTime() > now)
-    out.push({ kind: 'publishing', until: r.publishUntil.toISOString() });
-  return out;
-}
-
-const activeRestriction = (a: SafetyAccountDoc): SafetyRestriction | null =>
-  restrictionsOf(a)[0] ?? null;
-
-export function toAppealView(a: {
-  _id: string;
-  appealNo: string;
-  caseNo: string | null;
-  status: 'pending' | 'accepted' | 'rejected';
-  message: string;
-  decisionNote: string;
-  createdAt: Date;
-  decidedAt: Date | null;
-}): SafetyAppealView {
-  return {
-    appealId: a._id,
-    appealNo: a.appealNo,
-    caseNo: a.caseNo,
-    status: a.status,
-    message: a.message,
-    decisionNote: a.decisionNote,
-    createdAt: a.createdAt.toISOString(),
-    decidedAt: a.decidedAt?.toISOString() ?? null,
-  };
-}
 
 function toEngineTerm(t: SafetyTermDoc): EngineTerm {
   return {

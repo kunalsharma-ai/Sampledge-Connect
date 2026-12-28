@@ -88,7 +88,7 @@ describe('safety engine', () => {
   it('supports people asking for help instead of punishing them', () => {
     const r = check('I want to die, I need help');
     expect(r.decision).toBe('support');
-    expect(r.points).toBe(0);
+    expect(r.strike).toBe(false);
   });
 
   it('blocks encouraging self-harm', () => {

@@ -563,7 +563,6 @@ export class CompiledEngine {
           live.some((m) => m.support && m.severity >= 4),
         category: supportOnly ? 'self_harm' : (live[0]?.category ?? null),
         severity: (supportOnly ? live.find((m) => m.support)!.severity : live[0]?.severity) ?? null,
-        points: 0,
         matches: live,
         contexts,
         strike: false,
@@ -593,7 +592,6 @@ export class CompiledEngine {
             ...base,
             decision: 'hold',
             review: true,
-            points: 0,
             strike: false,
             explanation: `Held for a person: ${found} is not certain.`,
           }
@@ -601,7 +599,6 @@ export class CompiledEngine {
             ...base,
             decision: 'block',
             review: false,
-            points: 0,
             strike: false,
             explanation: `Sent back for rewording: ${found} is not certain, so it does not count.`,
           };
@@ -619,7 +616,6 @@ export class CompiledEngine {
       ...base,
       decision,
       review: decision === 'block_review',
-      points: decision === 'allow_flag' ? 0 : sev.points,
       strike,
       explanation:
         decision === 'allow_flag'

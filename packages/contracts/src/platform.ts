@@ -573,6 +573,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.moderation_safety_ban': 'Permanently banned an account',
   'platform.moderation_safety_reactivate': 'Reactivated a banned account',
   'platform.moderation_safety_appeal': 'Decided a safety appeal',
+  'platform.moderation_safety_export': 'Downloaded a safety report',
   'platform.moderation_safety_evidence': 'Opened preserved safety evidence',
 };
 

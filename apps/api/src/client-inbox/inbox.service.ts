@@ -43,6 +43,7 @@ import {
 } from './mappers.js';
 import { OutboxSignal } from './outbox-signal.js';
 import { LINKED_RECORD_RESOLVER, type LinkedRecordResolver } from './linked-records.js';
+import { SafetyService } from '../safety/safety.service.js';
 
 const isDuplicate = (e: unknown) => e instanceof MongoServerError && e.code === 11000;
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -59,6 +60,7 @@ export class InboxService {
     private readonly limits: RateLimitService,
     private readonly worker: OutboxSignal,
     @Inject(LINKED_RECORD_RESOLVER) private readonly resolver: LinkedRecordResolver,
+    private readonly safety: SafetyService,
   ) {}
 
   async settings(tenantId: string): Promise<InboxSettings> {
@@ -450,6 +452,11 @@ export class InboxService {
         throw new AppError('CONFLICT', 'clientMessageId already used');
       return toMessage(existing);
     }
+    await this.safety.check(ctx, {
+      surface: 'chat_direct',
+      texts: [req.text],
+      submissionId: req.clientMessageId,
+    });
     const connector = await t.connectors.findOne({ _id: c.connectorId });
     if (!connector || connector.deletedAt)
       throw new AppError(

@@ -568,21 +568,12 @@ export function defaultSafetySettings(): SafetySettings {
       non_consensual_intimate: { enabled: true, alwaysReview: true },
     },
     severity: {
-      '1': { action: 'block', points: 1 },
-      '2': { action: 'block', points: 2 },
-      '3': { action: 'block', points: 3 },
-      '4': { action: 'block_review', points: 5 },
-      '5': { action: 'block_review', points: 10 },
+      '1': { action: 'block' },
+      '2': { action: 'block' },
+      '3': { action: 'block' },
+      '4': { action: 'block_review' },
+      '5': { action: 'block_review' },
     },
-    ladder: [
-      { minPoints: 1, action: 'warning', hours: 24 },
-      { minPoints: 6, action: 'restrict_publishing', hours: 24 },
-      { minPoints: 12, action: 'restrict_messaging', hours: 72 },
-      { minPoints: 20, action: 'suspend', hours: 24 * 7 },
-      { minPoints: 30, action: 'ban_review', hours: 24 },
-    ],
-    pointsWindowDays: 90,
-    criticalRestrictHours: 72,
     context: { enabled: true, maxSeverity: 4, cues: DEFAULT_CUES },
     splitMessages: { enabled: true, windowSeconds: 120, maxParts: 6 },
     duplicates: { enabled: true, windowMinutes: 10, maxChats: 15 },
@@ -639,6 +630,9 @@ export function withSafetyDefaults(saved: unknown): SafetySettings {
     retention: { ...d.retention, ...(s.retention ?? {}) },
     workspaceDefaults: { ...d.workspaceDefaults, ...(s.workspaceDefaults ?? {}) },
     categories: { ...d.categories, ...(s.categories ?? {}) },
+    enforcement: { ...d.enforcement, ...(s.enforcement ?? {}) },
+    notices: { ...d.notices, ...(s.notices ?? {}) },
+    wording: { ...d.wording, ...(s.wording ?? {}) },
   };
   const parsed = SafetySettingsSchema.safeParse(merged);
   return parsed.success ? parsed.data : d;

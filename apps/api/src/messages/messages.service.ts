@@ -244,6 +244,7 @@ export class MessagesService {
         conversationId: req.conversationId,
         mentions: (req.content.mentions ?? []).length > 0,
         files: ordered.map((f) => ({ name: f.fileName, type: f.mimeType, size: f.sizeBytes })),
+        submissionId: req.clientMessageId,
       });
 
     let doc: MessageDoc;
