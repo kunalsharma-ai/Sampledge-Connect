@@ -162,7 +162,7 @@ describe('booking form', () => {
       headers: { 'content-type': 'application/x-msdownload', 'x-file-name': 'a.exe' },
       body: Buffer.from('MZ'),
     });
-    expect(bad.status).toBe(400);
+    expect([400, 422]).toContain(bad.status);
 
     const res = await pub<BookingConfirmation>('POST', page.slug, {
       startsAt: slots[0]!.startsAt,

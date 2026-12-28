@@ -82,6 +82,7 @@ const decide = (caseId: string, action: string) =>
   });
 const docx = (text: string) =>
   zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
     'word/document.xml': strToU8(`<w:document><w:p><w:t>${text}</w:t></w:p></w:document>`),
   });
 

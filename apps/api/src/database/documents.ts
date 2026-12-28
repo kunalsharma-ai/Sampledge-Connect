@@ -1127,6 +1127,8 @@ export interface AttachmentDoc extends TenantOwned {
     /** Kept for the reviewer after the file was deleted. */
     key?: string | null;
   } | null;
+  /** Found to be dangerous after it was delivered (docs/security.md): nobody can open it. */
+  security?: { status: 'blocked'; ref: string; at: Date } | null;
   /** A Creative Studio picture that is in a chat, so it outlives its sticker. */
   creativeSent?: boolean;
   /** Where the bytes live. Absent on older rows (GridFS). */

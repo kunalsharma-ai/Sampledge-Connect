@@ -22,7 +22,6 @@ import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -59,6 +58,7 @@ import { useWorldActions, useWorldEvent, useWorldList } from '../../state/useWor
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { openAddress } from '../../lib/openAddress';
 
 type Icon = ComponentProps<typeof Ionicons>['name'];
 const ANSWERS: [WorldAnswer, string, Icon][] = [
@@ -330,7 +330,7 @@ function Body({
               onPress={() =>
                 e.meetingId && e.canEdit
                   ? router.push({ pathname: '/meeting/[id]', params: { id: e.meetingId } })
-                  : void Linking.openURL(e.link!)
+                  : void openAddress(e.link!)
               }
             />
           ) : null}

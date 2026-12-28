@@ -125,7 +125,7 @@ import {
   SideTile,
   useDockSwitch,
 } from './chat-dock';
-import { pickSideChat, type PartnerProduct } from '@sampledge/contracts';
+import { pickSideChat, type PartnerProduct, reportableOf } from '@sampledge/contracts';
 import { forgetSocialStatuses, useChatSides } from '@/lib/social-side';
 import {
   ChatModeToggle,
@@ -867,6 +867,25 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const editRules = useMessageEditing();
   const [deleting, setDeleting] = React.useState<LocalMessage[] | null>(null);
   const [forwarding, setForwarding] = React.useState<LocalMessage | null>(null);
+  /** A file or link that got through but looks dangerous (docs/security.md). */
+  const reportThreat = async (m: LocalMessage) => {
+    try {
+      const token = await getAccessToken();
+      for (const body of reportableOf({ text: m.content.text, attachments: m.attachments }))
+        await apiRequest('POST', '/v1/security/reports', { token, body });
+      toast({
+        title: 'Reported. Thank you.',
+        description: 'A security admin will check it. Don’t open it until then.',
+        tone: 'success',
+      });
+    } catch (e) {
+      toast({
+        title: 'Couldn’t send the report',
+        description: (e as Error).message,
+        tone: 'danger',
+      });
+    }
+  };
   const [reporting, setReporting] = React.useState<LocalMessage | null>(null);
   // Archived Chats and My Personal Space (docs/chat-spaces.md).
   const [remindOf, setRemindOf] = React.useState<LocalMessage | null>(null);
@@ -1225,6 +1244,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (n.kind === 'work_update' || n.kind === 'work_shared') return setModule('notifications');
     // A sign-in on a new device: your devices and sign-in history.
     if (n.kind === 'security_sign_in') return setModule('settings-security');
+    // Held files and links: what became of yours, or the ones you decide on (docs/security.md).
+    if (n.kind === 'security_result' || n.kind === 'security_incident')
+      return setModule('settings-threats');
     // My Calendar: the event, or the special day (docs/my-calendy.md).
     if (n.kind.startsWith('calendar_') || n.kind === 'special_day') {
       setCalendyFocus({ eventId: n.calendarEventId ?? null, date: n.calendarDate ?? null });
@@ -2212,6 +2234,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
       onReport:
         !own && !!m.messageId && m.messageType !== 'system' && !m.deletedAt
           ? () => setReporting(m)
+          : undefined,
+      onReportThreat:
+        !own &&
+        !!m.messageId &&
+        !m.deletedAt &&
+        reportableOf({ text: m.content.text, attachments: m.attachments }).length
+          ? () => void reportThreat(m)
           : undefined,
       onRemind:
         m.messageId && !m.deletedAt && !m.metadata?.reminder ? () => setRemindOf(m) : undefined,

@@ -122,6 +122,7 @@ export function voiceSectionOf(screen: string | null | undefined): string | null
     'settings-notifications': 'notifications',
     'settings-calls': 'calls',
     'settings-security': 'sign-in',
+    'settings-threats': 'sign-in',
     admin: 'workspace',
     billing: 'workspace',
     branding: 'workspace',

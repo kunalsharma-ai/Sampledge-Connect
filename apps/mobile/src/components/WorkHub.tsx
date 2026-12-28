@@ -8,12 +8,13 @@ import {
   type WorkComment,
 } from '@sampledge/contracts';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import { alpha, radius, space, type as typeScale } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Glass } from './Glass';
 import { Text } from './Text';
+import { openAddress } from '../lib/openAddress';
 
 export function ProgressBar({ value, color }: { value: number; color?: string }) {
   const { theme } = useTheme();
@@ -185,7 +186,7 @@ export function FilesSection({ files }: { files: Task['attachments'] }) {
               const url = /^https?:/i.test(f.url)
                 ? f.url
                 : `${serverUrl.replace(/\/+$/, '')}/api${f.url}`;
-              void Linking.openURL(url);
+              void openAddress(url);
             }}
             accessibilityRole="link"
             accessibilityLabel={`Open ${f.fileName}`}

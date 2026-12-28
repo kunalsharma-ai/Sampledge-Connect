@@ -30,6 +30,7 @@ import {
   Plug,
   Search,
   Settings,
+  ShieldAlert,
   Shapes,
   HardDrive,
   ShieldCheck,
@@ -127,6 +128,7 @@ export type ModuleId =
   | 'settings-calls'
   | 'settings-privacy'
   | 'settings-security'
+  | 'settings-threats'
   | 'settings-apps'
   | 'settings-shortcuts'
   | 'settings-translation'
@@ -232,6 +234,13 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
     label: 'Sign-in and security',
     hint: 'Password, 2-step, devices, sign-in history',
     icon: KeyRound,
+    group: 'account',
+  }),
+  tab({
+    id: 'settings-threats',
+    label: 'Threat protection',
+    hint: 'Viruses and dangerous links: what was stopped, decisions, rules',
+    icon: ShieldAlert,
     group: 'account',
   }),
   tab({
@@ -657,6 +666,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'settings-calls',
       'settings-privacy',
       'settings-security',
+      'settings-threats',
       'settings-apps',
       'settings-shortcuts',
       'settings-translation',

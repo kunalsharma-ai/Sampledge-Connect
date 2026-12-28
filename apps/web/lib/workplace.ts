@@ -166,6 +166,7 @@ export const COMMUNICATION_MODULES: ReadonlySet<string> = new Set([
   'settings-icons',
   'settings-privacy',
   'settings-security',
+  'settings-threats',
   'settings-translation',
   'help',
 ]);

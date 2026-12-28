@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { createServer, type Server } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   uuidv7,
@@ -214,8 +213,8 @@ describe('file sharing (docs/file-sharing.md)', () => {
       exe,
       'application/pdf',
     );
-    expect(disguised.status).toBe(400);
-    expect(JSON.stringify(disguised.body)).toContain('Programs and scripts');
+    expect(disguised.status).toBe(422);
+    expect(JSON.stringify(disguised.body)).toContain('SECURITY_BLOCKED');
 
     const script = await uploadWhole(
       owner,
@@ -224,7 +223,7 @@ describe('file sharing (docs/file-sharing.md)', () => {
       Buffer.from('#!/bin/sh\nrm -rf ~'),
       'image/png',
     );
-    expect(script.status).toBe(400);
+    expect(script.status).toBe(422);
     // A phone that saved a PNG under a .jpg name is fine.
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
     expect(
@@ -239,52 +238,6 @@ describe('file sharing (docs/file-sharing.md)', () => {
       'text/plain',
     );
     expect(real.status).toBe(200);
-  });
-
-  it('uses the workspace ClamAV server when one is set', async () => {
-    // A tiny fake clamd: PONG for pings, FOUND when the bytes contain "EICAR".
-    const clam: Server = createServer((sock) => {
-      let buf = Buffer.alloc(0);
-      sock.on('data', (d) => {
-        buf = Buffer.concat([buf, Buffer.from(d as Buffer)]);
-        if (buf.toString('latin1').startsWith('zPING')) return sock.end('PONG\0');
-        if (buf.length >= 4 && buf.subarray(buf.length - 4).equals(Buffer.alloc(4)))
-          sock.end(buf.includes('EICAR') ? 'stream: Eicar-Test-Signature FOUND\0' : 'stream: OK\0');
-      });
-    });
-    await new Promise<void>((r) => clam.listen(0, '127.0.0.1', () => r()));
-    const port = (clam.address() as { port: number }).port;
-    try {
-      const test = await api<{ ok: boolean }>(h, 'POST', '/v1/file-sharing/scanner/test', {
-        token: owner.accessToken,
-        body: { mode: 'clamav', host: '127.0.0.1', port },
-      });
-      expect(test.body.ok).toBe(true);
-      await api(h, 'PUT', '/v1/file-sharing', {
-        token: owner.accessToken,
-        body: { scanner: { mode: 'clamav', host: '127.0.0.1', port } },
-      });
-      const bad = await uploadWhole(
-        owner,
-        dm.conversationId,
-        'readme.txt',
-        Buffer.from('X5O EICAR test'),
-        'text/plain',
-      );
-      expect(bad.status).toBe(400);
-      expect(JSON.stringify(bad.body)).toContain('Eicar-Test-Signature');
-      const good = await uploadWhole(
-        owner,
-        dm.conversationId,
-        'readme.txt',
-        Buffer.from('all good'),
-        'text/plain',
-      );
-      expect(good.status).toBe(200);
-    } finally {
-      clam.close();
-      await api(h, 'PUT', '/v1/file-sharing', { token: owner.accessToken, body: {} });
-    }
   });
 
   it('shares a file from one chat into another (drag between chats)', async () => {

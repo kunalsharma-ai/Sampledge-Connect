@@ -566,7 +566,7 @@ describe('files, ticks and settings', () => {
   it('opens a document for whoever can open its event', async () => {
     const f = (await (await upload(ravi, 'Agenda.pdf', 'application/pdf')).json()) as CalendyFile;
     expect(f).toMatchObject({ fileName: 'Agenda.pdf', mimeType: 'application/pdf' });
-    expect((await upload(ravi, 'x.exe', 'application/x-msdownload')).status).toBe(400);
+    expect((await upload(ravi, 'x.exe', 'application/x-msdownload')).status).toBe(422);
     expect((await open(meera, f.fileId)).status).toBe(404);
     // Somebody else can't put my upload on their event.
     expect(

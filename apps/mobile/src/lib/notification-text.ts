@@ -93,6 +93,8 @@ const VERB: Record<NotificationKind, string> = {
   reward_expiring: '· last day to restore a streak',
   business_alert: '· from a Business workflow',
   security_sign_in: 'signed in on a new device',
+  security_result: '· security check',
+  security_incident: '· security check',
   plan_expiry: '· your plan',
   // My Journey (docs/my-journey.md): the preview says what it is about.
   journey_habit: '· a habit of yours',

@@ -17,6 +17,10 @@ export const ERROR_CODES = {
   PAYLOAD_TOO_LARGE: { status: 413, retryable: false },
   /** Platform safety blocked the text (docs/safety.md); `details.safety` says why. */
   CONTENT_BLOCKED: { status: 422, retryable: false },
+  /** A file or link failed the security check (docs/security.md); `details.security` says why. */
+  SECURITY_BLOCKED: { status: 422, retryable: false },
+  /** The security check of a file is still running: ask again, it is not delivered until then. */
+  SCAN_PENDING: { status: 503, retryable: true },
   RATE_LIMITED: { status: 429, retryable: true },
   INTERNAL: { status: 500, retryable: true },
   UNAVAILABLE: { status: 503, retryable: true },

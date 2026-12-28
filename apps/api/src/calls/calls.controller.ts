@@ -71,7 +71,7 @@ export class CallsController {
   @UseGuards(AuthGuard)
   @HttpCode(200)
   async caption(@Ctx() ctx: TenantContext, @Param('callId') callId: string, @Req() req: Request) {
-    const audio = await readRawBody(req, CAPTION_CLIP_MAX_BYTES);
+    const audio = await readRawBody(req, CAPTION_CLIP_MAX_BYTES, { scan: false });
     const forId = typeof req.query.for === 'string' ? req.query.for.slice(0, 80) : undefined;
     return this.captions.member(ctx, callId, audio, req.headers['content-type'], forId);
   }

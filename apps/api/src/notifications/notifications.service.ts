@@ -1302,6 +1302,43 @@ export class NotificationsService {
   }
 
   /**
+   * Security (docs/security.md): a held file or link of yours was decided, or, for the people who
+   * decide, one waits. One per incident, replaced as it moves on.
+   */
+  async notifySecurity(
+    tenantId: string,
+    userIds: string[],
+    input: { incidentId: string; headline: string; preview: string; admin: boolean },
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const preview = input.preview.replace(/\s+/g, ' ').slice(0, NOTIFICATION_PREVIEW_LENGTH);
+    const kind = input.admin ? 'security_incident' : 'security_result';
+    const messageId = `sec:${input.incidentId}`;
+    for (const userId of new Set(userIds)) {
+      await t.notifications.deleteMany({ userId, messageId });
+      const d = await t.notifications.insertOne({
+        userId,
+        kind,
+        conversationId: null,
+        messageId,
+        actorId: userId,
+        headline: input.headline,
+        preview,
+        createdAt: new Date(),
+        readAt: null,
+      });
+      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      await this.pushToUsers(tenantId, [userId], input.headline, preview, {
+        type: 'security',
+        kind,
+        notificationId: d._id,
+        messageId,
+        actorId: userId,
+      });
+    }
+  }
+
+  /**
    * A "Remind me" came due: the reminder card in the person's Personal Space notifies them
    * (in-app, live event, push). Muting the Personal Space ('none') keeps the card but sends
    * nothing; do-not-disturb holds the push as for any message. Idempotent per card.

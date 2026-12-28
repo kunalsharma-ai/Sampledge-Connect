@@ -1,3 +1,13 @@
+# Progress: threat protection for files and links (branch claude/project-thread-oft7mi)
+
+Done: one server-side gate for every file and link (type, macros, archives, PDF, QR, links, ClamAV), quarantine,
+incidents, decisions, roles, Security Command Center in the Console, Threat protection in Settings, warnings and "where
+does this link go?" on web and phone, `clamav` service. Migration 170. Docs: security.md.
+Tests: api/test/security-gate.test.ts, api/src/security/*.test.ts.
+Decision (Kunal 2026-12-28): built-in checks until ClamAV first answers; from then on no file passes without its scan.
+Decisions: malware can't be released by anyone; workspaces can only be stricter; no outside service is on by default.
+Pending: start `clamav` on the live server; Web Risk and VirusTotal need live keys to be tried; no sandbox.
+
 # Progress: Safety & Misconduct Control Center (branch claude/project-thread-m8xfzy)
 
 Done, part 1 of 3: 3 warnings (amber, orange, red, acknowledged), then 2 days, 7 days, then a Console Admin; every

@@ -34,6 +34,7 @@ import {
   Server,
   Settings2,
   ShieldCheck,
+  Bug,
   ShieldBan,
   Users,
   Wallet,
@@ -43,6 +44,7 @@ import {
   PLATFORM_ROLE_INFO,
   platformCan,
   type PlatformMe,
+  type SecurityIncidentQuery,
   type PlatformOverview,
   type FeatureCategory,
   type PlatformPermission,
@@ -71,6 +73,11 @@ import { CommandCentre } from './command-centre';
 import { PlatformInsights } from './dashboard';
 import { ControlOverviewPanel, SignInSecurityTab } from './control-overview';
 import { LegalTab } from './legal';
+import {
+  PlatformSecurityPolicyView,
+  SecurityIncidentsView,
+  SecurityOverviewView,
+} from '../security/security-center';
 import { SafetyAuditTab, SafetyCasesTab, SafetyDictionaryTab, SafetySettingsTab } from './safety';
 import {
   SafetyAppealsTab,
@@ -149,6 +156,9 @@ type Tab =
   | 'f-personalisation'
   | 'f-platform'
   | 'legal'
+  | 'threats-overview'
+  | 'threats-incidents'
+  | 'threats-policy'
   | 'safety-overview'
   | 'safety-dictionary'
   | 'safety-languages'
@@ -179,6 +189,9 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'sections', label: 'Sections & menus', needs: 'overview.view' },
   { id: 'support', label: 'Your Voice', needs: 'support.view' },
   { id: 'moderation', label: 'Network reports', needs: 'moderation' },
+  { id: 'threats-overview', label: 'Threat overview', needs: 'security.review' },
+  { id: 'threats-incidents', label: 'Incidents & quarantine', needs: 'security.review' },
+  { id: 'threats-policy', label: 'Security rules & scanner', needs: 'security.review' },
   { id: 'safety-overview', label: 'Safety dashboard', needs: 'safety.review' },
   { id: 'safety-dictionary', label: 'Restricted keywords library', needs: 'safety.review' },
   { id: 'safety-languages', label: 'Multilingual moderation', needs: 'safety.review' },
@@ -325,6 +338,14 @@ const GROUPS: {
     tabs: ['audit', 'sign-in-security', 'activity', 'legal'],
   },
   {
+    id: 'threats',
+    label: 'Security Command Center',
+    hint: 'Viruses, dangerous links, quarantine, rules',
+    icon: Bug,
+    color: '#2f80ed',
+    tabs: ['threats-overview', 'threats-incidents', 'threats-policy'],
+  },
+  {
     id: 'safety',
     label: 'Safety & Misconduct Control Center',
     hint: 'Warnings, suspensions, unblock, appeals',
@@ -410,6 +431,7 @@ export function PlatformConsole({
   const alerts = useHealthAlerts();
   const [orgFocus, setOrgFocus] = React.useState<string | null>(null);
   /** "New client" on the Command centre opens Organizations with the New client form open. */
+  const [threats, setThreats] = React.useState<SecurityIncidentQuery>({});
   const [newClient, setNewClient] = React.useState(false);
   const [navOpen, setNavOpen] = React.useState(false);
   const current = tabs.some((t) => t.id === tab) ? tab : 'overview';
@@ -660,6 +682,22 @@ export function PlatformConsole({
               />
             ) : current === 'support' ? (
               <PlatformVoiceTab manage={platformCan(me.role, 'content.manage')} />
+            ) : current === 'threats-overview' ? (
+              <SecurityOverviewView
+                where="platform"
+                onOpen={(q) => {
+                  setThreats(q);
+                  open('threats-incidents');
+                }}
+              />
+            ) : current === 'threats-incidents' ? (
+              <SecurityIncidentsView
+                key={JSON.stringify(threats)}
+                where="platform"
+                start={threats}
+              />
+            ) : current === 'threats-policy' ? (
+              <PlatformSecurityPolicyView />
             ) : current === 'safety-overview' ? (
               <SafetyDashboardTab onOpen={(t, f) => (setSafetyFilter(f), setTab(t as Tab))} />
             ) : current === 'safety-cases' ? (

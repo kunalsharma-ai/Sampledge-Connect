@@ -18,7 +18,6 @@ import {
 } from '@sampledge/contracts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -39,6 +38,7 @@ import { PersonAvatar } from './Avatar';
 import { Button } from './Button';
 import { FileLinks } from './calendar/Fields';
 import { Text } from './Text';
+import { openAddress } from '../lib/openAddress';
 
 const HOUR = 52;
 /** Official holiday: a dot. Cultural occasion: a ring. International observance: a diamond. */
@@ -592,7 +592,7 @@ export function CalendyItemSheet({
                 {e.location ? line('location-outline', e.location) : null}
                 {e.link ? (
                   <Pressable
-                    onPress={() => void Linking.openURL(e.link!)}
+                    onPress={() => void openAddress(e.link!)}
                     accessibilityRole="link"
                     style={styles.inline}
                   >

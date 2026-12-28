@@ -37,6 +37,7 @@ import {
   creativeOf,
   creativeText,
   type SafetyScreen,
+  findLinks,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -58,6 +59,7 @@ import { prepareTemporary } from './temporary.js';
 import { AuditService } from '../audit/audit.service.js';
 import { GreetingsService } from '../greetings/greetings.controller.js';
 import { CelebrationsService } from '../celebrations/celebrations.service.js';
+import { SecurityGate } from '../security/security-gate.service.js';
 import { MediaScreener } from '../safety/media/media-screener.service.js';
 import { SafetyService, chatSurface } from '../safety/safety.service.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
@@ -86,6 +88,7 @@ export class MessagesService {
     private readonly gifs: GifsService,
     private readonly creative: CreativeService,
     private readonly screener: MediaScreener,
+    private readonly security: SecurityGate,
   ) {
     screener.onScreen((a, screen) => this.markAttachmentScreen(a, screen));
   }
@@ -492,6 +495,15 @@ export class MessagesService {
           .find({ _id: { $in: live.map((a) => a.attachmentId) }, deletedAt: null, status: 'ready' })
           .toArray()
       : [];
+    if (originals.some((o) => o.security))
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'That file was blocked because it is dangerous, so it can’t be forwarded',
+      );
+    // Known files and links pass at once; ones from before the security gate are checked now.
+    const going = { surface: 'other', conversationId: targetConversationId };
+    for (const o of originals) await this.security.stored(ctx, o, going);
+    await this.security.links(ctx, findLinks(src.content.text), going, { count: false });
     const waiting = originals.find((o) => o.screen);
     if (waiting)
       throw new AppError(

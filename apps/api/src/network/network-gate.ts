@@ -19,6 +19,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/system' },
   // Account standing, reports and appeals work in both accounts (docs/safety.md).
   { prefix: '/v1/safety' },
+  // Warnings about your files and links, "send anyway" and reports (docs/security.md). The
+  // incidents of others need a permission no personal account has.
+  { prefix: '/v1/security' },
   { prefix: '/v1/users', methods: ['GET'] },
   { prefix: '/v1/profiles', methods: ['GET'] },
   { prefix: '/v1/presence', methods: ['GET'] },

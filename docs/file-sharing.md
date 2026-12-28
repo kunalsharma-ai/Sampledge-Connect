@@ -63,19 +63,9 @@ open app picks them up. Audit: `files.rules_updated`.
 
 ## Security checks
 
-Run when an upload completes, before the file is stored for good (`FileSharingService.scan`):
-
-- **Built-in, always on:** a compiled program (Windows, Linux, macOS, Java) is refused whatever
-  its name, and so is a script (`#!`) named like a document, picture, video, song or archive.
-  Formats are not otherwise second-guessed (phones often save a PNG as .jpg). Downloads are
-  always served with `nosniff` and a sandbox CSP, so a file can't run inside the app.
-- **ClamAV (optional, self-hosted):** turn on "Scan files with ClamAV", give the clamd address
-  and port (default 3310) and press Test connection (`POST /v1/file-sharing/scanner/test`,
-  clamd `PING`). Files are streamed to clamd `INSTREAM`. When the scanner can't be reached the
-  file is shared after the built-in checks, unless "Refuse files when the scanner can't be
-  reached" is on. Mind clamd's `StreamMaxLength` (25 MB by default) if you allow bigger files.
-- A refused file is deleted, the upload answers 400 with `details.reason: 'scan'`, and
-  `files.blocked` is written to the audit log.
+Every file goes through the security gate when its upload completes: see [security.md](security.md).
+A refused file answers 422 `SECURITY_BLOCKED`, one still being checked 503 `SCAN_PENDING`. Downloads
+are always served with `nosniff` and a sandbox CSP, so a file can't run inside the app.
 
 ## Shared files in each chat
 

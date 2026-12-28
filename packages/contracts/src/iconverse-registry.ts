@@ -92,6 +92,7 @@ const TABS: Nav[] = [
   ['recordings', 'Recordings', 'clapperboard', 'video-live', 'videocam'],
   ['settings-privacy', 'Status and privacy', 'eye-off', 'shield-check-live', 'eye-off'],
   ['settings-security', 'Sign-in and security', 'key-round', 'key-turn', 'key'],
+  ['settings-threats', 'Threat protection', 'shield-alert', 'shield-check-live', 'shield-half'],
   ['settings-appearance', 'Appearance and language', 'palette', 'palette-mix', 'color-palette'],
   ['settings-icons', 'Iconverse Studio', 'shapes', 'star-sparkle', 'shapes'],
   ['settings-notifications', 'Notifications and sounds', 'bell', 'bell-ringing', 'notifications'],

@@ -122,6 +122,11 @@ export default function SecuritySettings() {
             title: 'Account standing',
             href: '/settings/standing' as const,
           },
+          {
+            icon: 'bug-outline' as const,
+            title: 'Threat protection',
+            href: '/settings/threats' as const,
+          },
         ].map((r, i) => (
           <Pressable
             key={r.href}
