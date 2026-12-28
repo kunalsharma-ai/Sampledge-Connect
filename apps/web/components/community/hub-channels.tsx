@@ -512,7 +512,7 @@ function About({ channel: c, frame }: { channel: HubChannelPage; frame: HubFrame
               key={t}
               type="button"
               onClick={() => frame.go({ view: 'tag', tag: t })}
-              className="rounded-full bg-accent-soft px-2.5 py-1 text-meta text-accent"
+              className="rounded-full bg-accent-soft px-2.5 py-1 text-meta text-text"
             >
               #{t}
             </button>
@@ -605,7 +605,7 @@ function People({ channel: c, list }: { channel: HubChannelPage; list: 'members'
                 <span className="block truncate text-meta text-text-subtle">{p.title}</span>
               </span>
               {p.role && p.role !== 'member' ? (
-                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-meta text-accent">
+                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-meta text-text">
                   {p.role === 'owner' ? 'Owner' : 'Admin'}
                 </span>
               ) : null}

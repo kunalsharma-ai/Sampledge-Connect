@@ -3,7 +3,7 @@ import { AccountStatusCard } from './safety/AccountStatus';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   FadeInDown,
   useAnimatedStyle,
@@ -43,6 +43,7 @@ import { Button } from './Button';
 import { ProfileBadges, ProfileSectionsView } from './ProfileSectionsView';
 import { Text } from './Text';
 import { useCallChoices } from '../lib/features';
+import { openAddress } from '../lib/openAddress';
 
 export function SocialGlyph({ network, size = 18 }: { network: SocialNetwork; size?: number }) {
   const { theme } = useTheme();
@@ -374,7 +375,7 @@ export function RichProfileView({
           ) : null}
           {modeLink ? (
             <Pressable
-              onPress={() => void Linking.openURL(modeLink.url)}
+              onPress={() => void openAddress(modeLink.url)}
               accessibilityRole="link"
               testID="profile-mode-link"
               style={{
@@ -403,7 +404,7 @@ export function RichProfileView({
                 <Pressable
                   key={f.icon}
                   disabled={!f.href}
-                  onPress={() => f.href && void Linking.openURL(f.href)}
+                  onPress={() => f.href && void openAddress(f.href)}
                   style={styles.fact}
                 >
                   <Ionicons name={f.icon} size={14} color={c.textSubtle} />
@@ -503,7 +504,7 @@ export function RichProfileView({
                   >
                     <Pressable
                       disabled={!href}
-                      onPress={() => href && void Linking.openURL(href)}
+                      onPress={() => href && void openAddress(href)}
                       accessibilityRole="link"
                       accessibilityLabel={`${x.label || SOCIAL_LABELS[x.network].label}: ${x.value}`}
                       style={[
@@ -727,7 +728,7 @@ export function RichProfileView({
                 <Pressable
                   key={r.label}
                   disabled={!r.href}
-                  onPress={() => r.href && void Linking.openURL(r.href)}
+                  onPress={() => r.href && void openAddress(r.href)}
                   style={styles.row}
                   accessibilityRole={r.href ? 'link' : undefined}
                 >
@@ -758,7 +759,7 @@ export function RichProfileView({
                   <Pressable
                     key={`${x.network}-${i}`}
                     disabled={!href}
-                    onPress={() => href && void Linking.openURL(href)}
+                    onPress={() => href && void openAddress(href)}
                     style={styles.row}
                     accessibilityRole="link"
                     accessibilityLabel={`${SOCIAL_LABELS[x.network].label}: ${x.value}`}

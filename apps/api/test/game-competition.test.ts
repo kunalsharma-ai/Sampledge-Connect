@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MongoClient, type Db } from 'mongodb';
 import {
   uuidv7,
@@ -129,14 +129,16 @@ describe('win/loss points', () => {
     const c = (await challenge(ravi, mia)).body;
     expect(c).toMatchObject({ status: 'pending', stakes: 'hard', type: 'ranked' });
     expect(c.preview).toMatchObject({ win: 50, loss: 0, deducts: false });
-    const invite = (
-      await call<{ items: { kind: string; preview: string }[] }>(
+    // The note is written just after the answer, so wait for it.
+    await vi.waitFor(async () => {
+      const list = await call<{ items: { kind: string; preview: string }[] }>(
         mia,
         'GET',
         '/v1/notifications?limit=10',
-      )
-    ).body.items.find((n) => n.kind === 'game_invite');
-    expect(invite?.preview).toMatch(/Ranked · Hard: win 50 points/);
+      );
+      const invite = list.body.items.find((n) => n.kind === 'game_invite');
+      expect(invite?.preview).toMatch(/Ranked · Hard: win 50 points/);
+    });
 
     const r = await play(c, ravi, mia, ravi);
     const m = await matchOf(ravi, r.roomId);
@@ -183,14 +185,17 @@ describe('win/loss points', () => {
     const m = await matchOf(ravi, r.roomId);
     expect(lineOf(m, ravi)).toMatchObject({ result: 'loss', deducted: 10 });
     expect((await summary(ravi)).competitive.deducted).toBe(10);
-    const note = (
-      await call<{ items: { kind: string; preview: string; messageId: string }[] }>(
+    await vi.waitFor(async () => {
+      const list = await call<{ items: { kind: string; preview: string; messageId: string }[] }>(
         ravi,
         'GET',
         '/v1/notifications?limit=20',
-      )
-    ).body.items.find((n) => n.kind === 'game_result' && n.messageId === r.roomId);
-    expect(note?.preview).toMatch(/10 points were deducted.*balance is \d+ points/);
+      );
+      const note = list.body.items.find(
+        (n) => n.kind === 'game_result' && n.messageId === r.roomId,
+      );
+      expect(note?.preview).toMatch(/10 points were deducted.*balance is \d+ points/);
+    });
     // One ledger row per person and match, whatever retries happen.
     const rows = await db
       .collection('reward_ledger')

@@ -502,6 +502,15 @@ import {
 } from './safety/safety.controller.js';
 import { SafetyService } from './safety/safety.service.js';
 import { MediaScreener } from './safety/media/media-screener.service.js';
+import { Antivirus } from './security/antivirus.service.js';
+import { Incidents } from './security/incidents.service.js';
+import { Reputation } from './security/reputation.service.js';
+import { SecurityAdmin } from './security/security-admin.service.js';
+import { SecurityConsoleController, SecurityController } from './security/security.controller.js';
+import { SecurityGate } from './security/security-gate.service.js';
+import { SecurityInterceptor } from './security/security.interceptor.js';
+import { SecurityJobs } from './security/security-jobs.service.js';
+import { SecuritySettings } from './security/security-settings.service.js';
 import { SafetyInterceptor } from './safety/safety.interceptor.js';
 import { SafetyAdminService } from './safety/safety-admin.service.js';
 import { SafetyGate } from './safety/gate.js';
@@ -709,6 +718,8 @@ export class AppModule {
         SafetyController,
         SafetyPortalController,
         SafetyConsoleController,
+        SecurityController,
+        SecurityConsoleController,
         MinutesController,
         ConsoleControlController,
         PreviewController,
@@ -744,6 +755,7 @@ export class AppModule {
       providers: [
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
         { provide: APP_INTERCEPTOR, useClass: EntitlementsInterceptor },
+        { provide: APP_INTERCEPTOR, useClass: SecurityInterceptor },
         { provide: APP_INTERCEPTOR, useClass: SafetyInterceptor },
         EntitlementsService,
         EntitlementsAdminService,
@@ -990,6 +1002,13 @@ export class AppModule {
         MySpaceService,
         PostsService,
         ContentPolicyService,
+        SecuritySettings,
+        Antivirus,
+        Reputation,
+        Incidents,
+        SecurityGate,
+        SecurityAdmin,
+        SecurityJobs,
         SafetyGate,
         SafetyService,
         MediaScreener,

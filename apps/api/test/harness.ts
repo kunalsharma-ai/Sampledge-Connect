@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { io, type Socket } from 'socket.io-client';
 import {
   DEFAULT_TENANT_POLICY,
+  SecurityPolicySchema,
   TENANT_PERMISSIONS,
   TENANT_ROLES,
   socketTarget,
@@ -18,6 +19,8 @@ import {
   type Session,
 } from '@sampledge/contracts';
 import { createApp } from '../src/bootstrap.js';
+import { SecurityGate } from '../src/security/security-gate.service.js';
+import { SecuritySettings } from '../src/security/security-settings.service.js';
 import { loadConfig } from '../src/config/config.js';
 
 export interface Harness {
@@ -31,7 +34,12 @@ export interface Harness {
 /** Boots the real API against real MongoDB + Redis (docker or CI services) on a throwaway database. */
 export async function startHarness(
   overrides: Record<string, string> = {},
-  opts: { port?: number; dbName?: string } = {},
+  opts: {
+    port?: number;
+    dbName?: string;
+    /** The security gate as it ships. Other suites send made-up bytes and links to nowhere. */
+    strictSecurity?: boolean;
+  } = {},
 ): Promise<Harness> {
   const dbName = opts.dbName ?? `sc_test_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const cfg = loadConfig({
@@ -45,6 +53,14 @@ export async function startHarness(
     ...overrides,
   });
   const app = await createApp(cfg);
+  if (!opts.strictSecurity) {
+    // Nothing on the internet is opened in tests: "unreachable" and made-up bytes are let through.
+    app.get(SecurityGate).opener = () => Promise.reject(new Error('no network in tests'));
+    const rules = { unreachable: 'allow', damaged: 'allow', unknown: 'allow' } as const;
+    await app
+      .get(SecuritySettings)
+      .save('platform', SecurityPolicySchema.parse({ rules }), 'tests');
+  }
   await app.listen(opts.port ?? 0, '127.0.0.1');
   const addr = app.getHttpServer().address() as { port: number };
   // The API answers under /api (issue #128); `url` is that base, so `url + '/v1/...'` works.

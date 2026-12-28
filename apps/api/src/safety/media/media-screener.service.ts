@@ -262,14 +262,18 @@ export class MediaScreener implements OnModuleInit, OnModuleDestroy {
         : { $set: { screen: null } },
       { returnDocument: 'after' },
     );
-    if (row)
-      for (const fn of this.listeners)
-        await Promise.resolve(fn(row, status)).catch((e: unknown) =>
-          this.log.warn(
-            `Updating a message after its file was checked failed: ${(e as Error).message}`,
-          ),
-        );
+    if (row) await this.announce(row, status);
     return status;
+  }
+
+  /** Chats show the file's new state. The security gate says so too (docs/security.md). */
+  async announce(row: AttachmentDoc, status: SafetyScreen | null) {
+    for (const fn of this.listeners)
+      await Promise.resolve(fn(row, status)).catch((e: unknown) =>
+        this.log.warn(
+          `Updating a message after its file was checked failed: ${(e as Error).message}`,
+        ),
+      );
   }
 
   // ─── the Console ──────────────────────────────────────────────────────────

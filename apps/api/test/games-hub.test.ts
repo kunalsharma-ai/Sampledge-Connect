@@ -138,7 +138,7 @@ describe('games hub', () => {
     // Words not allowed, reserved names, bad characters, length.
     for (const bad of ['sh1t lord', 'Admin', 'ab', '<script>', 'x'.repeat(21), 'big rape']) {
       r = await set(mia, bad);
-      expect(r.status, bad).toBe(400);
+      expect([400, 422], bad).toContain(r.status);
     }
     // Ordinary words that contain a short blocked word are fine.
     r = await set(mia, 'Grape Peacock');

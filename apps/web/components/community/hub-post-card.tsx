@@ -3,6 +3,7 @@ import * as React from 'react';
 import {
   Award,
   Bookmark,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -30,6 +31,7 @@ import {
   SAFETY_REPORT_REASONS,
   SAFETY_REPORT_REASON_LABELS,
   compactCount,
+  hubAnnouncement,
   hubReaction,
   notificationLink,
   type HubFile,
@@ -47,7 +49,9 @@ import { ConfirmDialog } from '../games/confirm-dialog';
 import { Clamp, MenuItem, PopMenu } from '../posts/bits';
 import { MediaUnavailable } from '../posts/media';
 import { ImageLightbox } from '../profile/profile-cover';
+import { AnnouncementFoot, AnnouncementLine, ReadersDialog, dayTime } from './hub-announcements';
 import { HubComments } from './hub-comments';
+import { PostEvent } from './hub-events';
 import { CARD, ChannelIcon, HubText, PersonFace, count, useRun } from './hub-ui';
 
 export const KIND_ICON: Record<HubPostKind, LucideIcon> = {
@@ -57,6 +61,7 @@ export const KIND_ICON: Record<HubPostKind, LucideIcon> = {
   project: FolderKanban,
   achievement: Award,
   appreciation: HeartHandshake,
+  event: CalendarDays,
   notice: Megaphone,
 };
 
@@ -493,7 +498,7 @@ export function HubPostCard({
   const run = useRun();
   const { go, onChange, onSeen } = handlers;
   const [comments, setComments] = React.useState(!!openComments);
-  const [ask, setAsk] = React.useState<'delete' | 'report' | null>(null);
+  const [ask, setAsk] = React.useState<'delete' | 'report' | 'readers' | null>(null);
   const [draft, setDraft] = React.useState<{ reaction: HubReaction | null; saved: boolean } | null>(
     null,
   );
@@ -534,6 +539,7 @@ export function HubPostCard({
     void engage({ reaction: r }, { reaction: r }, 'Couldn’t react');
 
   const Kind = KIND_ICON[post.kind];
+  const tone = post.announcement && hubAnnouncement(post.announcement.category).tone;
   const shift = Number(!!me.reaction) - Number(!!post.me.reaction);
   const reactions = post.counts.reactions + shift;
   const top = Object.entries(post.counts.byReaction)
@@ -554,7 +560,8 @@ export function HubPostCard({
       className={cn(
         CARD,
         'sc-hub-in',
-        post.kind === 'notice' && 'border-danger/50',
+        tone === 'urgent' && 'border-danger ring-1 ring-danger',
+        tone === 'strong' && 'border-warning',
         post.status === 'removed' && 'opacity-80',
       )}
     >
@@ -588,7 +595,7 @@ export function HubPostCard({
             <span
               className={cn(
                 'inline-flex items-center gap-1',
-                post.kind === 'notice' && 'font-semibold text-danger',
+                tone === 'urgent' && 'font-semibold text-danger',
               )}
             >
               <Kind className="size-3.5" aria-hidden /> {HUB_POST_KIND_INFO[post.kind].label}
@@ -598,7 +605,11 @@ export function HubPostCard({
               dateTime={post.publishedAt ?? post.createdAt}
               title={new Date(post.publishedAt ?? post.createdAt).toLocaleString()}
             >
-              {post.status === 'draft' ? 'Draft' : shortAgo(post.publishedAt ?? post.createdAt)}
+              {post.status === 'draft'
+                ? 'Draft'
+                : post.status === 'scheduled' && post.publishAt
+                  ? `Goes out ${dayTime(post.publishAt)}`
+                  : shortAgo(post.publishedAt ?? post.createdAt)}
             </time>
             {post.editedAt ? <span>· edited</span> : null}
           </p>
@@ -713,6 +724,12 @@ export function HubPostCard({
             this channel can see it.
           </p>
         ) : null}
+        {post.failed ? (
+          <p className="rounded-lg bg-danger/10 px-3 py-2 text-label font-normal text-danger">
+            It didn’t go out: {post.failed}
+          </p>
+        ) : null}
+        <AnnouncementLine post={post} />
         {post.title ? <h3 className="break-words text-h3 text-text">{post.title}</h3> : null}
         {post.text ? (
           <Clamp lines={8}>
@@ -750,12 +767,31 @@ export function HubPostCard({
             }}
           />
         ) : null}
+        {post.event ? <PostEvent event={post.event} /> : null}
+        {post.eventGone ? (
+          <p className="rounded-xl border border-dashed border-border p-3 text-label font-normal text-text-subtle">
+            This event isn’t shared with you, or it was deleted.
+          </p>
+        ) : null}
         {post.repost ? <QuotedPost post={post.repost} go={go} /> : null}
         {post.repostGone ? (
           <p className="rounded-xl border border-dashed border-border p-3 text-label font-normal text-text-subtle">
             The shared post isn’t available to you, or it was deleted.
           </p>
         ) : null}
+        {readOnly ? null : (
+          <AnnouncementFoot
+            post={post}
+            onReaders={() => setAsk('readers')}
+            onAck={async () => {
+              await run(
+                act.engage(post.postId, { ack: true }).then((p) => p && onChange(p.postId, p)),
+                'Couldn’t confirm it',
+                'Confirmed',
+              );
+            }}
+          />
+        )}
       </div>
 
       {post.status === 'published' && !readOnly ? (
@@ -835,6 +871,7 @@ export function HubPostCard({
         </>
       ) : null}
 
+      {ask === 'readers' ? <ReadersDialog post={post} onClose={() => setAsk(null)} /> : null}
       <ConfirmDialog
         open={ask === 'delete'}
         title={post.me.mine ? 'Delete this post?' : 'Remove this post?'}

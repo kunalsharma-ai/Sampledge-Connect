@@ -46,6 +46,7 @@ export const INTEGRATION_CATEGORIES = [
   'crm',
   'social',
   'media',
+  'security',
 ] as const;
 export type IntegrationCategory = (typeof INTEGRATION_CATEGORIES)[number];
 export const INTEGRATION_CATEGORY_LABELS: Record<IntegrationCategory, string> = {
@@ -60,6 +61,7 @@ export const INTEGRATION_CATEGORY_LABELS: Record<IntegrationCategory, string> = 
   crm: 'CRM & calendars',
   social: 'Social publishing',
   media: 'GIFs & media',
+  security: 'Security & threat checks',
 };
 
 /** A provider is declared once (in contracts, or by the API module that owns it) and rendered generically. */

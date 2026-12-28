@@ -75,6 +75,8 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.kind === 'safety_notice') return '/settings/safety';
   if (n.kind === 'account_status' && n.actorId)
     return { pathname: '/person/[id]', params: { id: n.actorId } };
+  // Held files and links (docs/security.md).
+  if (n.kind === 'security_result' || n.kind === 'security_incident') return '/settings/threats';
   // A missed call: Calls, to call back. A meeting: its page. Added to a group: the chat.
   if (n.kind === 'call_missed') return '/(tabs)/calls';
   if (n.meetingId) return { pathname: '/meeting/[id]', params: { id: n.meetingId } };

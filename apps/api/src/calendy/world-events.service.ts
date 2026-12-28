@@ -294,6 +294,16 @@ export class WorldEventsService {
     return this.one(v, await this.seen(v, id));
   }
 
+  /** Those of these events the caller can see, for posts that show them. */
+  async some(ctx: TenantContext, ids: string[]): Promise<Map<string, WorldEvent>> {
+    if (!ids.length) return new Map();
+    const v = await this.viewer(ctx);
+    const rows = await this.col.events
+      .find({ $and: [{ _id: { $in: ids } }, this.visible(v)] })
+      .toArray();
+    return new Map((await this.out(v, rows)).map((e) => [e.eventId, e]));
+  }
+
   private async one(v: WorldViewer, e: WorldEventDoc): Promise<WorldEvent> {
     const out = (await this.out(v, [e]))[0];
     if (!out) throw notFound('Event');
@@ -430,11 +440,19 @@ export class WorldEventsService {
             ...r.counts,
             going: r.options.participants || canEdit ? r.counts.going : 0,
             interested: r.options.participants || canEdit ? r.counts.interested : 0,
+            rating: r.ratings?.people
+              ? {
+                  average: Math.round((r.ratings.sum / r.ratings.people) * 10) / 10,
+                  people: r.ratings.people,
+                }
+              : null,
           },
           mine: {
             answer: m?.answer ?? null,
             saved: !!m?.saved,
             reaction: m?.reaction ?? null,
+            rating: m?.rating ?? null,
+            canRate: this.canRate(r, m),
             reminders: m?.reminders ?? r.reminders,
             hidden: !!m?.hidden,
             invitedBy: m?.invitedBy ?? null,
@@ -481,6 +499,17 @@ export class WorldEventsService {
       case 'team':
         and.push(scoped(['groups', 'departments']));
         break;
+      case 'work': {
+        const own = this.ours(v, undefined, v.admin);
+        and.push(
+          v.member
+            ? ({
+                $or: [...own, { tenantId: v.tenantId, scope: 'people' }],
+              } as Filter<WorldEventDoc>)
+            : none,
+        );
+        break;
+      }
       case 'shared':
         and.push({ scope: 'people' });
         break;
@@ -1337,12 +1366,17 @@ export class WorldEventsService {
       }
       const { _id, ...rest } = next;
       const done = await this.col.people.updateOne(
-        { _id, answer: was.answer, reaction: was.reaction },
+        { _id, answer: was.answer, reaction: was.reaction, rating: was.rating ?? null },
         { $set: rest },
       );
       if (done.matchedCount) return was;
       if (tries > 3) throw new AppError('CONFLICT', 'Try again');
     }
+  }
+
+  /** Only people who said they would be there, once it has begun. */
+  private canRate(e: WorldEventDoc, p: WorldEventPersonDoc | undefined | null): boolean {
+    return e.status === 'live' && p?.answer === 'going' && e.firstAt.getTime() <= Date.now();
   }
 
   async setMine(ctx: TenantContext, id: string, body: unknown): Promise<WorldEvent> {
@@ -1354,6 +1388,11 @@ export class WorldEventsService {
       throw forbidden('The organizer turned reactions off for this event');
     if ((r.answer === 'going' || r.answer === 'interested') && e.status !== 'live')
       throw new AppError('CONFLICT', 'This event is no longer on');
+    if (r.rating) {
+      const mine = await this.col.people.findOne({ eventId: id, userId: v.me.userId });
+      if (!this.canRate(e, mine))
+        throw forbidden('You can say how it was once it has started, if you said you would go');
+    }
     let reserved = false;
     if (r.answer === 'going') {
       const was = await this.col.people.findOne({ eventId: id, userId: v.me.userId });
@@ -1390,6 +1429,11 @@ export class WorldEventsService {
       if (r.answer === 'going' && !reserved) add('counts.going', 1, 3);
       if (r.answer === 'interested') add('counts.interested', 1, 2);
     } else if (reserved) add('counts.going', -1, 3);
+    const rated = was?.rating ?? null;
+    if (r.rating !== undefined && r.rating !== rated) {
+      inc['ratings.sum'] = (r.rating ?? 0) - (rated ?? 0);
+      inc['ratings.people'] = Number(!!r.rating) - Number(!!rated);
+    }
     if (r.reaction !== undefined && r.reaction !== (was?.reaction ?? null)) {
       if (was?.reaction) add(`counts.reactions.${was.reaction}`, -1, 1);
       if (r.reaction) add(`counts.reactions.${r.reaction}`, 1, 1);

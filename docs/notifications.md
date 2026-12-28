@@ -41,7 +41,7 @@ when the app or browser tab is closed. This covers both accounts (work and perso
 | My Calendar: invited to an event, an event changed or answered                                       | meetings                           | `CalendyService.notify`                                               |
 | VibeLive: live now, invitations, requests to join, moderator, mentions, plans, reminders, replays    | live                               | `LiveService` (docs/vibelive.md)                                      |
 | Your Voice: answers, status, new submissions (team), news about ideas                                | work                               | `VoiceService`, `VoiceIdeasService` (docs/your-voice.md)              |
-| Teams & Channels: posts, comments, replies, reactions, mentions, shares, invitations, reports        | work                               | `Hub…Service` (docs/community-hub.md)                                 |
+| Teams & Channels: posts, comments, replies, reactions, mentions, shares, announcements, reports      | work                               | `Hub…Service` (docs/community-hub.md)                                 |
 | Colleague online now (off by default)                                                                | online                             | team status                                                           |
 
 Everything except posts and "online now" is sent **high priority** (Expo `priority: high`, FCM

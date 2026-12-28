@@ -5,7 +5,6 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -39,6 +38,7 @@ import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 import { useProjectColor } from '../projects';
+import { openAddress } from '../../lib/openAddress';
 
 /** One project: how it stands, its channel, open tasks, milestones and people. */
 function ProjectScreen() {
@@ -192,7 +192,7 @@ function ProjectScreen() {
             title={t('Open in Samptrek')}
             icon="open-outline"
             kind="quiet"
-            onPress={() => void Linking.openURL(p.url!)}
+            onPress={() => void openAddress(p.url!)}
           />
         ) : null}
         {failed ? (

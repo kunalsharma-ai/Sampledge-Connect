@@ -87,6 +87,7 @@ export function WorldEventDialog({
   onDuplicate,
   onShare,
   onOrganizer,
+  shareLabel = 'Share in chat',
 }: {
   id: string | null;
   known?: WorldEvent;
@@ -100,6 +101,7 @@ export function WorldEventDialog({
   onShare: (e: WorldEvent) => void;
   /** Everything this organizer has published. */
   onOrganizer: (e: WorldEvent) => void;
+  shareLabel?: string;
 }) {
   const { event: e, error, reload } = useWorldEvent(id, known);
   return (
@@ -114,7 +116,7 @@ export function WorldEventDialog({
             <Body
               key={e.eventId}
               {...{ e, onClose, actions, directory, online, canPublish }}
-              {...{ onEdit, onDuplicate, onShare, onOrganizer, reload }}
+              {...{ onEdit, onDuplicate, onShare, onOrganizer, reload, shareLabel }}
             />
           ) : error ? (
             <StateView
@@ -143,6 +145,7 @@ function Body({
   onShare,
   onOrganizer,
   reload,
+  shareLabel,
 }: {
   e: WorldEvent;
   onClose: () => void;
@@ -155,6 +158,7 @@ function Body({
   onShare: (e: WorldEvent) => void;
   onOrganizer: (e: WorldEvent) => void;
   reload: () => Promise<void>;
+  shareLabel: string;
 }) {
   const { toast } = useToast();
   const now = useNow(1000);
@@ -336,7 +340,7 @@ function Body({
             onClick={() => onShare(e)}
             data-testid="world-share"
           >
-            <Forward /> Share in chat
+            <Forward /> {shareLabel}
           </Button>
         ) : null}
         {invite ? (
@@ -473,6 +477,10 @@ function Body({
           </Button>
         ) : null}
       </div>
+
+      {e.mine.canRate || e.counts.rating ? (
+        <Rating e={e} onRate={(rating) => void actions.mine(e, { rating })} />
+      ) : null}
 
       {e.options.reactions ? (
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="React">
@@ -614,6 +622,42 @@ function Body({
             </Button>
           </div>
         </form>
+      ) : null}
+    </div>
+  );
+}
+
+/** How it was: the average, and my own stars once it has started and I said I would go. */
+function Rating({ e, onRate }: { e: WorldEvent; onRate: (n: number | null) => void }) {
+  const r = e.counts.rating;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-surface-raised p-3">
+      {e.mine.canRate ? (
+        <div role="group" aria-label="How was it?" className="flex items-center gap-1">
+          <span className="mr-1 text-label text-text">How was it?</span>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={e.mine.rating === n}
+              aria-label={`${n} of 5`}
+              onClick={() => onRate(e.mine.rating === n ? null : n)}
+              className="rounded p-1 transition hover:scale-110 focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Star
+                className={cn(
+                  'size-5',
+                  n <= (e.mine.rating ?? 0) ? 'fill-amber-400 text-amber-400' : 'text-text-subtle',
+                )}
+              />
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {r ? (
+        <span className="text-meta text-text-muted">
+          {r.average.toFixed(1)} of 5 from {r.people} {r.people === 1 ? 'person' : 'people'}
+        </span>
       ) : null}
     </div>
   );

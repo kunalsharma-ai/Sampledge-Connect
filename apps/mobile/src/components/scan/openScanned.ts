@@ -1,7 +1,8 @@
 import { parseScannedText } from '@sampledge/contracts';
 import { router } from 'expo-router';
-import { Alert, Linking } from 'react-native';
+import { Alert } from 'react-native';
 import { useApp } from '../../state/AppProvider';
+import { openAddress } from '../../lib/openAddress';
 
 /** Opens what a scanned or pasted code points at. Returns an error to show, or null. */
 export function useOpenScanned() {
@@ -28,7 +29,7 @@ export function useOpenScanned() {
     if (t.kind === 'link') {
       Alert.alert('Open this link?', t.url, [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Open', onPress: () => void Linking.openURL(t.url) },
+        { text: 'Open', onPress: () => void openAddress(t.url) },
       ]);
       return null;
     }

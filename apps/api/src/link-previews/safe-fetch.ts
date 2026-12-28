@@ -89,14 +89,18 @@ export interface FetchResult {
   body: Buffer;
 }
 
+export interface OneResponse {
+  status: number;
+  location: string | null;
+  contentType: string;
+  /** Content-Disposition: a file name when the address downloads something. */
+  disposition: string;
+  body: Buffer;
+}
+
 /** One GET, no redirects followed. Stops reading after `maxBytes`. */
-function getOnce(u: URL, maxBytes: number, timeoutMs: number, accept: string) {
-  return new Promise<{
-    status: number;
-    location: string | null;
-    contentType: string;
-    body: Buffer;
-  }>((resolve, reject) => {
+export function getOnce(u: URL, maxBytes: number, timeoutMs: number, accept: string) {
+  return new Promise<OneResponse>((resolve, reject) => {
     const mod = u.protocol === 'https:' ? https : http;
     const req = mod.request(
       u,
@@ -115,9 +119,11 @@ function getOnce(u: URL, maxBytes: number, timeoutMs: number, accept: string) {
       (res) => {
         const status = res.statusCode ?? 0;
         const contentType = String(res.headers['content-type'] ?? '').toLowerCase();
+        const disposition = String(res.headers['content-disposition'] ?? '');
         if (status >= 300 && status < 400) {
-          res.resume();
+          res.destroy();
           return resolve({
+            disposition,
             status,
             location: res.headers.location ?? null,
             contentType,
@@ -131,12 +137,24 @@ function getOnce(u: URL, maxBytes: number, timeoutMs: number, accept: string) {
           if (size > maxBytes) {
             chunks.push(c.subarray(0, Math.max(0, maxBytes - (size - c.length))));
             res.destroy();
-            return resolve({ status, location: null, contentType, body: Buffer.concat(chunks) });
+            return resolve({
+              status,
+              location: null,
+              contentType,
+              disposition,
+              body: Buffer.concat(chunks),
+            });
           }
           chunks.push(c);
         });
         res.on('end', () =>
-          resolve({ status, location: null, contentType, body: Buffer.concat(chunks) }),
+          resolve({
+            status,
+            location: null,
+            contentType,
+            disposition,
+            body: Buffer.concat(chunks),
+          }),
         );
         res.on('error', reject);
       },

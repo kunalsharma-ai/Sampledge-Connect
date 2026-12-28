@@ -56,8 +56,8 @@ describe('white-label branding', () => {
     expect((await put(ravi, { appName: 'Hijack' })).status).toBe(403);
     expect((await put(owner, { primary: 'red' })).status).toBe(400);
     expect((await put(owner, { logo: 'https://example.com/logo.png' })).status).toBe(400);
-    expect((await put(owner, { logo: svg('<script>alert(1)</script>') })).status).toBe(400);
-    expect((await put(owner, { logo: svg('<rect onload="x()"/>') })).status).toBe(400);
+    expect((await put(owner, { logo: svg('<script>alert(1)</script>') })).status).toBe(422);
+    expect((await put(owner, { logo: svg('<rect onload="x()"/>') })).status).toBe(422);
     const big = `data:image/png;base64,${Buffer.alloc(300 * 1024, 1).toString('base64')}`;
     expect((await put(owner, { logo: big })).status).toBe(413); // over the 256 KB body limit;
   });

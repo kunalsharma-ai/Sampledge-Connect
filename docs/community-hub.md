@@ -3,13 +3,13 @@
 Channels with a page, a company feed and a chat, for people who work together. Web, desktop and
 phone, light and dark. Work accounts only: personal accounts keep the Feed and Communities.
 
-Built in five stages. This page describes what works today (stage 1).
+Built in five stages. This page describes what works today (stages 1 and 2).
 
 | Stage | What                                                                                 | State |
 | ----- | ------------------------------------------------------------------------------------ | ----- |
 | 1     | Channel pages, create, Discover, follow, company feed, reported posts, menu settings | Done  |
-| 2     | Announcement centre, scheduled posts, events with replies                            | Next  |
-| 3     | Company social accounts, publishing with approval, one social calendar, brand hub    | Open  |
+| 2     | Announcement centre, scheduled posts, events with replies                            | Done  |
+| 3     | Company social accounts, publishing with approval, one social calendar, brand hub    | Next  |
 | 4     | Channel analytics with export, moderation queue, search, naming channels in posts    | Open  |
 | 5     | Leaderboard, campaigns, channel library, the check of every role                     | Open  |
 
@@ -43,7 +43,7 @@ Kunal's rule: these stay separate inside, whatever the screen shows.
 
 ## Feed and posts
 
-- Kinds: update, question, poll, project update, achievement, appreciation, important notice
+- Kinds: update, question, poll, project update, achievement, appreciation, event, announcement
   (channel admins). Up to 10 photos, videos or files.
 - Six reactions, comments with replies, share into another channel, save, copy link, edit, delete,
   pin, drafts, `@people` and `#topics`. A shared post is shown only to people who can see the original.
@@ -51,6 +51,36 @@ Kunal's rule: these stay separate inside, whatever the screen shows.
   15 posts at a time, more while you scroll.
 - Counts are real: a view is one person once, and a poll shows numbers after you vote or when it ends.
 - What you write goes through [content safety](safety.md) first.
+
+## Announcements
+
+- Ten kinds: general, management, HR, holiday, policy update, recognition, important, emergency, event,
+  business update. Important has an orange edge; only an emergency is red.
+- **Who it is for**: everyone who follows the channel, or only chosen teams and people. For everyone
+  else a targeted announcement doesn't exist: not in feeds, counts, comments, topics, or by its address,
+  and it can't be shared. Someone who can't open the channel doesn't get it either, also when chosen.
+- **Confirming**: people press "I have read this". What still waits shows on the Home Feed, in the menu
+  and under To confirm. It notifies people who muted the channel too. A confirmation can't be undone.
+- **Who has read it**: its author and the channel's admins see read and not read, confirmed and not
+  confirmed, and can remind the rest once an hour.
+- **End**: after it, the announcement leaves the feeds and stays under Past.
+- Saved in `hub_posts.announcement` and `hub_acks`; reads are the post's views (`hub_views`).
+
+## Scheduled posts
+
+Any post can go out later, up to a year ahead and 100 waiting at a time. Only its author sees it before. The server
+publishes it as its author, with the rights they have at that moment. When it can't go out (they left
+the channel, the rules changed), it goes back to Drafts with the reason and they are told. Each post is
+claimed first, so several servers never publish it twice.
+
+## Events & Activities
+
+These are the calendar's [shared events](global-calendar.md), not a second system: same registration,
+answers, guest list, reminders, files, video meeting and comments. The hub shows every event shared inside the
+company that the reader may see (`list=work`). An event post holds only the event's id, so it always shows
+its present state, and someone outside the event's audience sees that it isn't shared with them.
+After an event starts, people who said "Going" can give it one to five stars. Who may publish to
+everyone at work is the calendar's own rule (at first admins).
 
 ## Reported posts
 

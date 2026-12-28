@@ -96,6 +96,24 @@ services:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 10s
 
+  # Virus scanner (ClamAV, GPL-2.0, docs/security.md). Every uploaded file goes through it on this
+  # server; nothing is sent out. The API reaches it as clamav:3310; no port is published. About
+  # 2 GB of memory. The first start takes a minute; from its first answer on, no file is delivered
+  # without a scan.
+  clamav:
+    image: registry.sampledge.com/samp-connect/clamav:1.0.0
+    build: { context: deploy/clamav }
+    restart: unless-stopped
+    # Optional, so servers set up before it existed start without a new settings file.
+    env_file: [{ path: environment/clamav.env, required: false }]
+    networks: [samp-connect]
+    volumes: [clamav-signatures:/var/lib/clamav]
+    healthcheck:
+      test: ['CMD', 'clamdcheck.sh']
+      interval: 60s
+      timeout: 30s
+      start_period: 5m
+
   # Self-hosted SFU for voice/video calls and screen sharing (LiveKit, Apache-2.0). No
   # third-party media, STUN or TURN service. Its own container: other services reach it as
   # livekit:7880 on the `samp-connect` network, browsers reach signalling at /rtc through the
@@ -205,5 +223,6 @@ networks:
 volumes:
   mongo-data:
   redis-data:
+  clamav-signatures:
   recordings-spool:
   files-data:

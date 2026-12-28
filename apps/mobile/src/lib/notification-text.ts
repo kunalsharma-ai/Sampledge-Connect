@@ -96,6 +96,8 @@ const VERB: Record<NotificationKind, string> = {
   // Never what was hidden (docs/safety.md → Your Safety Matters).
   safety_notice: '· something was hidden for your safety',
   account_status: '· notice from SampConnect',
+  security_result: '· security check',
+  security_incident: '· security check',
   plan_expiry: '· your plan',
   // My Journey (docs/my-journey.md): the preview says what it is about.
   journey_habit: '· a habit of yours',
@@ -117,7 +119,10 @@ const VERB: Record<NotificationKind, string> = {
   voice_idea: 'has news about an idea',
   // Teams & Channels (docs/community-hub.md)
   hub_post: 'posted in a channel',
-  hub_notice: 'posted an important notice',
+  hub_notice: 'posted an announcement',
+  hub_published: 'published your scheduled post',
+  hub_failed: 'couldn’t publish your scheduled post',
+  hub_remind: 'reminds you to read an announcement',
   hub_mention: 'mentioned you in a channel',
   hub_comment: 'commented on your post',
   hub_reply: 'replied to your comment',

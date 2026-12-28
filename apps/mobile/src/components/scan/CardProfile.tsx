@@ -10,13 +10,14 @@ import {
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
 import { Glass } from '../Glass';
 import { FramedImage } from '../profile/ProfileCover';
 import { Text } from '../Text';
+import { openAddress } from '../../lib/openAddress';
 
 const fillColors = (f: QrFill): [string, string] => [f.colors[0], f.colors[1]];
 
@@ -25,7 +26,7 @@ export function CardProfile({ card, actions }: { card: PublicCard; actions?: Rea
   const { theme } = useTheme();
   const c = theme.colors;
   const role = card.headline ?? card.title;
-  const open = (url: string) => void Linking.openURL(url).catch(() => undefined);
+  const open = (url: string) => void openAddress(url).catch(() => undefined);
   return (
     <Glass>
       <View style={styles.banner}>

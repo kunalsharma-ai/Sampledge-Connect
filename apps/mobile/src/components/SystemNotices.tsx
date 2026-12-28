@@ -10,7 +10,7 @@ import {
 } from '@sampledge/contracts';
 import { useI18n } from '@sampledge/i18n/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   getNotices,
@@ -27,6 +27,7 @@ import { alpha, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { TopInsetHandled } from './AppTopBar';
 import { Text } from './Text';
+import { openAddress } from '../lib/openAddress';
 
 /** Asked this often while maintenance is on: the live connection may be away too. */
 const WHILE_ON_MS = 60_000;
@@ -286,7 +287,7 @@ export function WithSystemNotices({ children }: { children: ReactNode }) {
                     <Pressable
                       accessibilityRole="link"
                       hitSlop={8}
-                      onPress={() => void Linking.openURL(a.link!).catch(() => undefined)}
+                      onPress={() => void openAddress(a.link!).catch(() => undefined)}
                     >
                       <Text variant="meta" style={{ textDecorationLine: 'underline' }}>
                         {t('Read more')}

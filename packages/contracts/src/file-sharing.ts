@@ -100,23 +100,6 @@ const Extension = z
   .transform((s) => s.replace(/^\.+/, ''))
   .pipe(z.string().regex(/^[a-z0-9]{1,12}$/, 'Use extensions like "iso" or "psd"'));
 
-export const SCANNER_MODES = ['basic', 'clamav'] as const;
-export type ScannerMode = (typeof SCANNER_MODES)[number];
-
-export const FileScannerSchema = z.object({
-  /**
-   * basic: built-in checks (the file's real content must match its name, programs and scripts
-   * are refused whatever they are called). clamav: the basic checks plus your own ClamAV server.
-   */
-  mode: z.enum(SCANNER_MODES).default('basic'),
-  /** ClamAV (clamd) address on your own network, e.g. `clamav` or `10.0.0.5`. */
-  host: z.string().trim().max(253).default(''),
-  port: z.number().int().min(1).max(65535).default(3310),
-  /** What happens when the ClamAV server can't be reached: let the file through or refuse it. */
-  onUnavailable: z.enum(['allow', 'block']).default('allow'),
-});
-export type FileScanner = z.infer<typeof FileScannerSchema>;
-
 export const FileSharingPolicySchema = z.object({
   /** Largest file in MB (1 to 2000). */
   maxFileMb: z
@@ -145,12 +128,6 @@ export const FileSharingPolicySchema = z.object({
     }),
   /** Extra extensions this workspace refuses (on top of the built-in list). */
   blockedExtensions: z.array(Extension).max(50).default([]),
-  scanner: FileScannerSchema.default({
-    mode: 'basic',
-    host: '',
-    port: 3310,
-    onUnavailable: 'allow',
-  }),
 });
 export type FileSharingPolicy = z.infer<typeof FileSharingPolicySchema>;
 export const DEFAULT_FILE_SHARING_POLICY: FileSharingPolicy = FileSharingPolicySchema.parse({});
@@ -160,12 +137,6 @@ export interface FileSharingState {
   policy: FileSharingPolicy;
   /** Settings → Storage → File sharing rules can be changed by this person. */
   canManage: boolean;
-}
-
-/** POST /v1/file-sharing/scanner/test */
-export interface ScannerTestResult {
-  ok: boolean;
-  message: string;
 }
 
 /** GET /v1/uploads/:id: how much of a resumable upload the server already has. */

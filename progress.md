@@ -1,3 +1,13 @@
+# Progress: threat protection for files and links (branch claude/project-thread-oft7mi)
+
+Done: one server-side gate for every file and link (type, macros, archives, PDF, QR, links, ClamAV), quarantine,
+incidents, decisions, roles, Security Command Center in the Console, Threat protection in Settings, warnings and "where
+does this link go?" on web and phone, `clamav` service. Migration 170. Docs: security.md.
+Tests: api/test/security-gate.test.ts, api/src/security/*.test.ts.
+Decision (Kunal 2026-12-28): built-in checks until ClamAV first answers; from then on no file passes without its scan.
+Decisions: malware can't be released by anyone; workspaces can only be stricter; no outside service is on by default.
+Pending: start `clamav` on the live server; Web Risk and VirusTotal need live keys to be tried; no sandbox.
+
 # Progress: Safety & Misconduct Control Center (branch claude/project-thread-m8xfzy)
 
 Done, part 1 of 3: 3 warnings (amber, orange, red, acknowledged), then 2 days, 7 days, then a Console Admin; every
@@ -24,7 +34,9 @@ Done, stage 1 of 5, web and phone: channel pages, five kinds, create in steps, D
 posts, polls, reactions, comments, shares, drafts and saved, notifications, reported posts, menu settings.
 Migration 164. Docs: community-hub.md. Tests: contracts community-hub.test.ts, api community-hub.test.ts.
 Decisions: a channel is the existing chat plus a page; internal channels, the feed and social accounts are three parts.
-Pending: 2 announcements, scheduling and events; 3 company social accounts; 4 analytics, moderation, search;
+Stage 2, web and phone: announcement centre (10 kinds, chosen teams and people, confirming, readers, reminders, end), scheduled
+posts, events from the shared calendar with ratings. Migration 165. Tests: api community-announcements.test.ts.
+Pending: 3 company social accounts; 4 analytics, moderation, search;
 5 leaderboard, campaigns, library, full role check. A check on real phones.
 
 # Progress: notifications for every Work section (branch claude/project-thread-4m9uw1)

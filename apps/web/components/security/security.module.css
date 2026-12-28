@@ -1,0 +1,97 @@
+/* The security gate's pop-ups (docs/security.md), on top of safety.module.css. */
+.shield [data-part='sign'] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: beat 1.8s ease-in-out infinite;
+}
+.shield [data-part='scan'] {
+  animation: scan 2.4s ease-in-out infinite alternate;
+}
+.item {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgb(0 0 0 / 0.35);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  max-height: 84px;
+  overflow: auto;
+}
+.item small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+.reasons {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  display: grid;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.reasons li {
+  position: relative;
+  padding-left: 20px;
+}
+.reasons li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0.5em;
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: rgb(var(--hue));
+}
+.actions {
+  margin-top: 18px;
+  display: grid;
+  gap: 10px;
+}
+.host {
+  display: block;
+  margin-top: 6px;
+  font-size: 24px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.trust {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  opacity: 0.9;
+}
+@keyframes beat {
+  50% {
+    transform: scale(1.12);
+  }
+}
+@keyframes scan {
+  from {
+    transform: translateY(-34px);
+  }
+  to {
+    transform: translateY(34px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shield * {
+    animation: none !important;
+  }
+}
+.blue .actions > button:first-child {
+  color: #fff;
+  background: linear-gradient(180deg, #4b93ff, #1f66e0);
+  box-shadow: 0 12px 24px -10px rgb(47 127 240 / 0.8);
+}
+.blue .actions > button + button {
+  box-shadow: none;
+}

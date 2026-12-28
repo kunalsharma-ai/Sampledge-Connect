@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { qrFileName, type CardUnavailable, type PublicCard } from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, Share, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, Share, View } from 'react-native';
 import { Button } from '../../../components/Button';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
@@ -12,6 +12,7 @@ import { useWorkspace } from '../../../state/AppProvider';
 import { TransportError } from '../../../sync/transport';
 import { space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
+import { openAddress } from '../../../lib/openAddress';
 
 const UNAVAILABLE: Record<
   CardUnavailable,
@@ -181,7 +182,7 @@ export default function ScannedCardScreen() {
               <CardAction
                 icon="globe-outline"
                 label="Open page"
-                onPress={() => void Linking.openURL(card.url)}
+                onPress={() => void openAddress(card.url)}
               />
             </>
           }

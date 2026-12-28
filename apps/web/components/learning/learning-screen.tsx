@@ -227,13 +227,23 @@ function Pages({
   const toCountry = (code: string) => go({ at: 'country', code });
   const toCity = (city: LearnCity) => go({ at: 'city', city });
   const lucky = () => void surprise(countries).then((focus) => go({ at: 'globe', focus }));
+  const toSolar = (start?: string) => {
+    // Opened anew it starts with the whole system, not where the last visit ended.
+    try {
+      if (!start) sessionStorage.removeItem('sc.learn.solar');
+    } catch {
+      // Nothing was kept then.
+    }
+    go({ at: 'solar', start });
+  };
   const category = (id: string) => {
     if (id === 'globe') go({ at: 'globe', focus: null });
     else if (id === 'atlas') go({ at: 'globe', focus: null, style: 'physical' });
     else if (id === 'countries' || id === 'flags') go({ at: id, continent: null });
     else if (id === 'time' || id === 'languages' || id === 'money' || id === 'space')
       go({ at: id });
-    else if (id === 'science' || id === 'facts' || id === 'solar') go({ at: id });
+    else if (id === 'solar') toSolar();
+    else if (id === 'science' || id === 'facts') go({ at: id });
     else if (id === 'daily' || id === 'paths') go({ at: id });
     else if (id === 'challenges') onOpenBrain?.();
     else if (isShelf(id)) go({ at: 'shelf', shelf: id });
@@ -253,7 +263,7 @@ function Pages({
     if (i.kind === 'country') toCountry(i.id);
     else if (i.kind === 'topic') go({ at: 'science', start: i.id });
     else if (i.kind === 'fact') go({ at: 'facts', start: i.id });
-    else if (i.kind === 'space') go({ at: 'solar', start: i.id });
+    else if (i.kind === 'space') toSolar(i.id);
     else if (i.kind === 'article')
       if (articles.some((a) => a.id === i.id)) go({ at: 'article', id: i.id });
       else setOops(`“${i.name}” is no longer published.`);
@@ -269,7 +279,11 @@ function Pages({
     else if (i.shelf && i.shelf in LEARN_LIBRARY) void thing(i.id, i.name, i.shelf as LearnShelf);
   };
   const row = ([q, name, shelf]: SearchRow) =>
-    shelf === 'topic' ? go({ at: 'science', start: q }) : void thing(q, name, shelf);
+    shelf === 'topic'
+      ? go({ at: 'science', start: q })
+      : shelf === 'solar'
+        ? toSolar(q || undefined)
+        : void thing(q, name, shelf);
   const hit = (h: LearnHit) =>
     h.kind === 'country'
       ? toCountry(h.country.code)

@@ -56,6 +56,7 @@ import {
   Radio,
   Gift,
   ClipboardList,
+  ShieldCheck,
 } from 'lucide-react';
 import { DeleteConfirm, useSelection } from './delete-confirm';
 import {
@@ -140,7 +141,10 @@ export const NOTIFICATION_KIND: Record<
   post_failed: { icon: CircleAlert, verb: 'Your scheduled post couldn’t be posted' },
   // Teams & Channels (docs/community-hub.md): the server names the channel in `headline`.
   hub_post: { icon: Newspaper, verb: 'posted in a channel' },
-  hub_notice: { icon: CircleAlert, verb: 'posted an important notice' },
+  hub_notice: { icon: CircleAlert, verb: 'posted an announcement' },
+  hub_published: { icon: Newspaper, verb: 'published your scheduled post' },
+  hub_failed: { icon: CircleAlert, verb: 'couldn’t publish your scheduled post' },
+  hub_remind: { icon: CircleAlert, verb: 'reminds you to read an announcement' },
   hub_mention: { icon: AtSign, verb: 'mentioned you in a channel' },
   hub_comment: { icon: MessageCircle, verb: 'commented on your post' },
   hub_reply: { icon: CornerUpLeft, verb: 'replied to your comment' },
@@ -225,6 +229,9 @@ export const NOTIFICATION_KIND: Record<
   // Your Safety Matters (docs/safety.md): opens My Safety & Privacy.
   safety_notice: { icon: ShieldAlert, verb: '· Your Safety Matters' },
   account_status: { icon: ShieldAlert, verb: '· notice from SampConnect' },
+  // Held files and links (docs/security.md)
+  security_result: { icon: ShieldCheck, verb: '· security check' },
+  security_incident: { icon: ShieldAlert, verb: '· security check' },
   // Plan expiry (docs/plan-expiry.md): the preview says which stage.
   plan_expiry: { icon: CalendarClock, verb: '· your plan' },
   // Vault (docs/vault.md)

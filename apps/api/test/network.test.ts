@@ -91,6 +91,16 @@ describe('identity', () => {
       });
       expect(r.status, `${m} ${p}`).toBe(403);
     }
+    // What every chat asks for when it opens is allowed; changing the rules is not.
+    for (const p of ['/v1/file-sharing', '/v1/translation/status']) {
+      const r = await api(h, 'GET', p, { token: priyaNet.accessToken });
+      expect(r.status, p).toBe(200);
+    }
+    const rules = await api(h, 'PUT', '/v1/file-sharing', {
+      token: priyaNet.accessToken,
+      body: {},
+    });
+    expect(rules.status).toBe(403);
     // An organization token can't call network-side endpoints.
     const r = await api(h, 'GET', '/v1/network/me', { token: acme.session.accessToken });
     expect(r.status).toBe(403);

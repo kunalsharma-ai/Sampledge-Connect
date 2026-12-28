@@ -9,6 +9,9 @@ import type { AppConfig } from './config/config.js';
 import { RedisIoAdapter } from './realtime/redis-io.adapter.js';
 import { ModuleSettingsService } from './integrations/module-settings.service.js';
 import { MaintenanceService } from './system/maintenance.service.js';
+import { surfaceOf } from './safety/safety.interceptor.js';
+import type { RawBodyGate } from './common/raw-body.js';
+import { SecurityGate } from './security/security-gate.service.js';
 import { Metrics } from './health/metrics.js';
 
 /** Builds the Nest application (used by main.ts and integration tests). */
@@ -25,6 +28,13 @@ export async function createApp(cfg: AppConfig): Promise<NestExpressApplication>
     rawBody: true,
   });
   app.set('trust proxy', 1);
+  const security = app.get(SecurityGate);
+  app.getHttpAdapter().getInstance().locals.securityGate = ((req, body) =>
+    security.rawBody(
+      req,
+      body,
+      surfaceOf(String(req.originalUrl)) ?? 'file',
+    )) satisfies RawBodyGate;
   app.disable('x-powered-by');
   app.use(
     helmet({

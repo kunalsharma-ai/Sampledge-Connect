@@ -253,7 +253,7 @@ export function EmojiPicker({
           onClick={onStudio}
           className="flex h-10 w-full items-center gap-2 border-t border-border px-3 text-label font-semibold text-accent hover:bg-surface-raised"
         >
-          <Sparkles className="size-4" /> 3D and animated emoji
+          <Sparkles className="size-4" /> Creative Studio: 3D and animated emoji
         </button>
       ) : null}
     </div>

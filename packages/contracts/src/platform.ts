@@ -40,6 +40,10 @@ export const PLATFORM_PERMISSIONS = [
   'safety.manage',
   /** Platform safety: permanently ban accounts and reactivate banned accounts. */
   'safety.ban',
+  /** Security Command Center: incidents, quarantine, release false positives (docs/security.md). */
+  'security.review',
+  /** Security Command Center: platform policy, virus scanner, lists of dangerous websites. */
+  'security.manage',
   /** Running the platform: health alerts and who gets them (docs/monitoring.md). */
   'system.manage',
 ] as const;
@@ -53,7 +57,7 @@ const ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermission[]> = {
   ),
   billing: ['overview.view', 'orgs.view', 'billing.manage'],
   support: ['overview.view', 'orgs.view', 'support.view', 'audit.view', 'activity.view'],
-  moderator: ['overview.view', 'moderation', 'content.manage', 'safety.review'],
+  moderator: ['overview.view', 'moderation', 'content.manage', 'safety.review', 'security.review'],
 };
 
 export const PLATFORM_ROLE_INFO: Record<PlatformRole, { label: string; description: string }> = {

@@ -26,7 +26,6 @@ import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
-  Linking,
   Platform,
   Pressable,
   Text as RNText,
@@ -45,6 +44,7 @@ import { GradientIcon } from '../../ui/GradientIcon';
 import { formatBytes, iconFor } from '../Attachments';
 import { CODE_INPUT_FONT } from '../CodeSnippet';
 import { Text } from '../Text';
+import { openAddress } from '../../lib/openAddress';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -157,7 +157,7 @@ export function VoiceText({ text, muted = false }: { text: string; muted?: boole
     parseFormatting(s).map((f, i) => (
       <RNText
         key={i}
-        onPress={f.href ? () => void Linking.openURL(f.href!) : undefined}
+        onPress={f.href ? () => void openAddress(f.href!) : undefined}
         accessibilityRole={f.href ? 'link' : undefined}
         style={[
           f.bold && { fontFamily: fonts.semibold },
@@ -474,7 +474,7 @@ export function VoiceFileList({
           <Pressable
             key={f.attachmentId}
             disabled={!url}
-            onPress={() => url && void Linking.openURL(url)}
+            onPress={() => url && void openAddress(url)}
             accessibilityRole="link"
             accessibilityLabel={url ? `Open ${f.fileName}` : `${f.fileName} was deleted`}
             style={

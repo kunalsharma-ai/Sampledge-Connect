@@ -127,14 +127,15 @@ describe('profile photo', () => {
       '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
     );
     const html = Buffer.from('<html><script>alert(1)</script></html>');
-    for (const image of [
-      dataUrl(html, 'png'),
-      `data:image/svg+xml;base64,${svg.toString('base64')}`,
-      'not a data url',
-    ])
+    // A web page or a picture with a script in it is stopped by the security check.
+    for (const [image, status] of [
+      [dataUrl(html, 'png'), 422],
+      [`data:image/svg+xml;base64,${svg.toString('base64')}`, 422],
+      ['not a data url', 400],
+    ] as const)
       expect(
         (await api(h, 'PUT', '/v1/me/avatar', { token: ravi.accessToken, body: { image } })).status,
-      ).toBe(400);
+      ).toBe(status);
     const big = Buffer.concat([PNG, Buffer.alloc(170 * 1024)]);
     expect(
       (

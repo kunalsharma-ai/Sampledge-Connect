@@ -309,7 +309,7 @@ describe('from the first warning to the restored account', () => {
 
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
     const fake = new TextEncoder().encode('<html><script>alert(1)</script>');
-    expect((await portal(token, 'POST', '/files?name=x.png', fake)).status).toBe(400);
+    expect((await portal(token, 'POST', '/files?name=x.png', fake)).status).toBe(422);
     const file = await portal<SafetyAppealFile>(token, 'POST', '/files?name=proof.png', png);
     expect(file.status, JSON.stringify(file.body)).toBe(201);
     const sent = await portal(token, 'POST', '/messages', {

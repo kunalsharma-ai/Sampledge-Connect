@@ -28,6 +28,7 @@ import { MyIntegrationsCard } from './my-integrations-card';
 import { ShortcutsSettings } from '../shortcuts/shortcuts-settings';
 import { TranslationSettings } from '../translation/translation-settings';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
+import { ThreatProtectionPanel } from '../security/security-center';
 import { useOrgBranding } from '@/lib/org-branding';
 import { MenuGlyph } from '../iconverse/icon-view';
 import { IconStudio } from '../iconverse/studio';
@@ -204,6 +205,7 @@ export const PERSONAL_PANEL_IDS = [
   'settings-privacy',
   'settings-security',
   'settings-safety',
+  'settings-threats',
   'settings-apps',
   'settings-shortcuts',
   'settings-translation',
@@ -225,6 +227,10 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
   'settings-security': [
     'Sign-in and security',
     'Your password, the accounts you sign in with, 2-step verification, your devices and sign-in history.',
+  ],
+  'settings-threats': [
+    'Threat protection',
+    'Every file and link is checked for viruses, phishing and hidden dangers before anyone gets it.',
   ],
   'settings-appearance': [
     'Appearance and language',
@@ -322,6 +328,10 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
               <DevicesCard />
               <AccountStandingCard />
             </>
+          ) : tab === 'settings-threats' ? (
+            <div className="mt-4">
+              <ThreatProtectionPanel />
+            </div>
           ) : tab === 'settings-appearance' ? (
             <>
               {themeLocked ? (

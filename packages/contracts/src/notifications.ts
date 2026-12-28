@@ -161,6 +161,11 @@ export const NOTIFICATION_KINDS = [
   // An account you wrote with was suspended or given back by SampConnect (docs/safety.md). Bell only;
   // `actorId` is that person. Never why, unless a Console Admin approved the reason.
   'account_status',
+  // Security (docs/security.md). `headline` says what happened and `messageId` is `sec:<incident>`.
+  // security_result: a held file or link of yours was decided; security_incident: for the people
+  // who decide, something waits, or malware was stopped.
+  'security_result',
+  'security_incident',
   // Plan expiry (docs/plan-expiry.md): a reminder before the plan's end date, the plan ended (grace),
   // locked, or renewed. Everyone in the organization; `messageId` is the stage's key (once per end date).
   'plan_expiry',
@@ -236,10 +241,11 @@ export const NOTIFICATION_KINDS = [
   'journey_social',
   // Teams & Channels (docs/community-hub.md). `hubPostId` is the post and `hubCommentId` the
   // comment to show; without a post `hubChannelId` is the channel to open. hub_post: new in a
-  // channel you follow; hub_notice: an important notice; hub_mention, hub_comment, hub_reply,
+  // channel you follow; hub_notice: an announcement; hub_mention, hub_comment, hub_reply,
   // hub_reaction, hub_repost: about you or yours; hub_follow: for channel admins; hub_recommend:
   // somebody suggests a channel; hub_report: for moderators;
-  // hub_removed: a moderator took your post or comment away.
+  // hub_removed: a moderator took your post or comment away; hub_published, hub_failed: your
+  // scheduled post went out, or couldn't; hub_remind: an announcement still waits for you.
   'hub_post',
   'hub_notice',
   'hub_mention',
@@ -251,6 +257,9 @@ export const NOTIFICATION_KINDS = [
   'hub_recommend',
   'hub_report',
   'hub_removed',
+  'hub_published',
+  'hub_failed',
+  'hub_remind',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

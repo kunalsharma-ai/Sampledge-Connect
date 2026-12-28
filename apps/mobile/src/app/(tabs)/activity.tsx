@@ -175,6 +175,8 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   security_sign_in: 'shield-half',
   safety_notice: 'shield-checkmark',
   account_status: 'shield-half',
+  security_result: 'shield-checkmark',
+  security_incident: 'shield-half',
   plan_expiry: 'time',
   call_missed: 'call',
   meeting_invite: 'calendar',

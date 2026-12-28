@@ -4,12 +4,15 @@ import {
   ArrowLeft,
   Bookmark,
   Building2,
+  CalendarClock,
+  CalendarDays,
   Compass,
   FileText,
   Flag,
   FolderKanban,
   Hash,
   House,
+  Megaphone,
   MessageSquare,
   PanelRightClose,
   PanelRightOpen,
@@ -31,9 +34,11 @@ import {
 } from '@sampledge/contracts';
 import { Button, StateView, cn } from '@sampledge/ui';
 import { useHubRead, useSeenPosts, type HubFocus } from '@/lib/community-hub';
+import { AnnouncementsSection, WaitingBanner } from './hub-announcements';
 import { ChannelList, ChannelPage } from './hub-channels';
 import { CreateChannel } from './hub-channel-form';
 import { HubComposer, type Compose } from './hub-composer';
+import { EventsSection, HubEventsProvider, NextEvents } from './hub-events';
 import { FeedTabs, HubFeed, StartPost, type HubFrame } from './hub-feed';
 import { HubReports, HubSettingsForm } from './hub-manage';
 import { HubPostCard } from './hub-post-card';
@@ -43,11 +48,14 @@ const ICONS: Record<CommunitySectionId, LucideIcon> = {
   home: House,
   channels: Hash,
   discover: Compass,
+  announcements: Megaphone,
+  events: CalendarDays,
   company: Building2,
   department: Users,
   project: FolderKanban,
   saved: Bookmark,
   mine: PencilLine,
+  scheduled: CalendarClock,
   drafts: FileText,
   moderation: Flag,
   settings: Settings,
@@ -66,6 +74,13 @@ const LISTS = {
   mine: {
     title: 'My posts',
     empty: { title: 'You haven’t posted yet', text: 'What you share in channels shows here.' },
+  },
+  scheduled: {
+    title: 'Scheduled posts',
+    empty: {
+      title: 'Nothing scheduled',
+      text: 'Choose a day and time when you write a post, and it goes out by itself.',
+    },
   },
   drafts: {
     title: 'Drafts',
@@ -99,7 +114,12 @@ export function HubScreen({
   React.useEffect(() => setSide(localStorage.getItem('sc:hub-side') !== '0'), []);
   const scroll = React.useRef<HTMLDivElement>(null);
   const place = `${focus.view}|${focus.channelId}|${focus.postId}|${focus.tag}`;
-  React.useEffect(() => void scroll.current?.scrollTo({ top: 0 }), [place]);
+  const tabs = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    scroll.current?.scrollTo({ top: 0 });
+    const on = tabs.current?.querySelector<HTMLElement>('[aria-current]');
+    if (on) tabs.current!.scrollTo({ left: on.offsetLeft - 48, behavior: 'smooth' });
+  }, [place]);
 
   if (!home)
     return (
@@ -181,7 +201,11 @@ export function HubScreen({
         }
         create={createButton && <span className="lg:hidden">{createButton}</span>}
       />
-    ) : view === 'saved' || view === 'mine' || view === 'drafts' ? (
+    ) : view === 'announcements' ? (
+      <AnnouncementsSection frame={frame} title={entry!.label} />
+    ) : view === 'events' ? (
+      <EventsSection title={entry!.label} />
+    ) : view === 'saved' || view === 'mine' || view === 'drafts' || view === 'scheduled' ? (
       <section className="space-y-4">
         <h2 className="text-h2 text-text">{entry?.label ?? LISTS[view].title}</h2>
         <HubFeed key={view} frame={frame} query={{ view }} empty={LISTS[view].empty} />
@@ -215,6 +239,7 @@ export function HubScreen({
             ) : null}
           </div>
         </section>
+        <WaitingBanner frame={frame} />
         <StartPost frame={frame} />
         <FeedTabs value={sort} onChange={setSort} />
         <HubFeed
@@ -225,7 +250,7 @@ export function HubScreen({
             title: sort === 'important' ? 'Nothing important right now' : 'It’s quiet here',
             text:
               sort === 'important'
-                ? 'Important notices and pinned posts show here.'
+                ? 'Important announcements and pinned posts show here.'
                 : 'Follow a few channels, or share the first post yourself.',
             action: (
               <Button variant="outline" onClick={() => onFocus({ view: 'discover' })}>
@@ -237,151 +262,160 @@ export function HubScreen({
       </div>
     );
 
-  const badge = (m: HubMenuEntry) => (m.id === 'moderation' ? home.reported : 0);
+  const badge = (m: HubMenuEntry) =>
+    m.id === 'moderation' ? home.reported : m.id === 'announcements' ? home.waiting : 0;
   return (
-    <div className="flex min-h-0 min-w-0 flex-1" data-testid="hub">
-      <nav
-        aria-label="Teams & Channels"
-        className="hidden w-60 shrink-0 overflow-y-auto border-r border-border bg-surface p-3 lg:block"
-      >
-        {createButton ? <div className="mb-3 [&>button]:w-full">{createButton}</div> : null}
-        {GROUPS.map(([g, label]) => {
-          const list = home.menu.filter((m) => m.group === g);
-          return list.length ? (
-            <div key={g} className="mb-3">
-              <p className="px-3 pb-1 text-overline text-text-subtle">{label}</p>
-              {list.map((m) => (
-                <NavItem
-                  key={m.id}
-                  icon={ICONS[m.id]}
-                  label={m.label}
-                  badge={badge(m)}
-                  on={view === m.id}
-                  onClick={() => onFocus({ view: m.id })}
-                />
-              ))}
-              {g === 'community' ? (
-                <NavItem icon={MessageSquare} label="Channel chats" onClick={onChats} />
-              ) : null}
-            </div>
-          ) : null;
-        })}
-        {mine.length ? (
-          <div className="mb-3">
-            <p className="px-3 pb-1 text-overline text-text-subtle">You follow</p>
-            {mine.slice(0, 12).map((c) => (
-              <button
-                key={c.channelId}
-                type="button"
-                aria-current={
-                  view === 'channel' && focus.channelId === c.channelId ? 'page' : undefined
-                }
-                onClick={() => onFocus({ view: 'channel', channelId: c.channelId })}
-                className={cn(
-                  'flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-label font-normal',
-                  view === 'channel' && focus.channelId === c.channelId
-                    ? 'bg-accent-soft text-accent'
-                    : 'text-text hover:bg-surface-raised',
-                )}
-              >
-                <ChannelIcon channel={c} size={24} />
-                <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                {c.me.unseen && c.me.level !== 'muted' ? <Badge n={c.me.unseen} /> : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </nav>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div
-          role="navigation"
+    <HubEventsProvider frame={frame}>
+      <div className="flex min-h-0 min-w-0 flex-1" data-testid="hub">
+        <nav
           aria-label="Teams & Channels"
-          className="scroll-fade-x flex shrink-0 gap-1.5 overflow-x-auto border-b border-border bg-surface px-3 py-2 lg:hidden"
+          className="hidden w-60 shrink-0 overflow-y-auto border-r border-border bg-surface p-3 lg:block"
         >
-          {home.menu.map((m) => {
-            const Icon = ICONS[m.id];
-            return (
-              <button
-                key={m.id}
-                type="button"
-                aria-current={view === m.id ? 'page' : undefined}
-                onClick={() => onFocus({ view: m.id })}
-                className={cn(
-                  'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-label',
-                  view === m.id ? 'bg-accent text-accent-fg' : 'bg-surface-raised text-text-muted',
-                )}
-              >
-                <Icon className="size-4" aria-hidden /> {m.label}
-                {badge(m) ? <Badge n={badge(m)} /> : null}
-              </button>
-            );
+          {createButton ? <div className="mb-3 [&>button]:w-full">{createButton}</div> : null}
+          {GROUPS.map(([g, label]) => {
+            const list = home.menu.filter((m) => m.group === g);
+            return list.length ? (
+              <div key={g} className="mb-3">
+                <p className="px-3 pb-1 text-overline text-text-subtle">{label}</p>
+                {list.map((m) => (
+                  <NavItem
+                    key={m.id}
+                    icon={ICONS[m.id]}
+                    label={m.label}
+                    badge={badge(m)}
+                    on={view === m.id}
+                    onClick={() => onFocus({ view: m.id })}
+                  />
+                ))}
+                {g === 'community' ? (
+                  <NavItem icon={MessageSquare} label="Channel chats" onClick={onChats} />
+                ) : null}
+              </div>
+            ) : null;
           })}
+          {mine.length ? (
+            <div className="mb-3">
+              <p className="px-3 pb-1 text-overline text-text-subtle">You follow</p>
+              {mine.slice(0, 12).map((c) => (
+                <button
+                  key={c.channelId}
+                  type="button"
+                  aria-current={
+                    view === 'channel' && focus.channelId === c.channelId ? 'page' : undefined
+                  }
+                  onClick={() => onFocus({ view: 'channel', channelId: c.channelId })}
+                  className={cn(
+                    'flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-label font-normal',
+                    view === 'channel' && focus.channelId === c.channelId
+                      ? 'bg-accent-soft text-text [&_svg]:text-accent'
+                      : 'text-text hover:bg-surface-raised',
+                  )}
+                >
+                  <ChannelIcon channel={c} size={24} />
+                  <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                  {c.me.unseen && c.me.level !== 'muted' ? <Badge n={c.me.unseen} /> : null}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </nav>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div
+            ref={tabs}
+            role="navigation"
+            aria-label="Teams & Channels"
+            className="scroll-fade-x flex shrink-0 gap-1.5 overflow-x-auto border-b border-border bg-surface px-3 py-2 lg:hidden"
+          >
+            {home.menu.map((m) => {
+              const Icon = ICONS[m.id];
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-current={view === m.id ? 'page' : undefined}
+                  onClick={() => onFocus({ view: m.id })}
+                  className={cn(
+                    'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-label',
+                    view === m.id
+                      ? 'bg-accent text-accent-fg'
+                      : 'bg-surface-raised text-text-muted',
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden /> {m.label}
+                  {badge(m) ? <Badge n={badge(m)} /> : null}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={onChats}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface-raised px-3 text-label text-text-muted"
+            >
+              <MessageSquare className="size-4" aria-hidden /> Channel chats
+            </button>
+          </div>
+          <main
+            ref={scroll}
+            className="min-h-0 flex-1 overflow-y-auto bg-surface-sunken pb-24 md:pb-8"
+          >
+            <div
+              className={cn(
+                'mx-auto w-full px-3 py-4 sm:px-5 sm:py-5',
+                ['discover', 'channels', 'events', 'company', 'department', 'project'].includes(
+                  view,
+                )
+                  ? 'max-w-5xl'
+                  : 'max-w-[720px]',
+              )}
+            >
+              {main}
+            </div>
+          </main>
+        </div>
+
+        <div className="hidden shrink-0 flex-col border-l border-border bg-surface xl:flex">
           <button
             type="button"
-            onClick={onChats}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface-raised px-3 text-label text-text-muted"
+            aria-expanded={side}
+            aria-label={side ? 'Hide the side panel' : 'Show the side panel'}
+            onClick={() => {
+              localStorage.setItem('sc:hub-side', side ? '0' : '1');
+              setSide(!side);
+            }}
+            className="m-2 self-end rounded-md p-2 text-text-subtle hover:bg-surface-raised hover:text-text"
           >
-            <MessageSquare className="size-4" aria-hidden /> Channel chats
+            {side ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
           </button>
+          {side ? <SidePanel frame={frame} /> : null}
         </div>
-        <main
-          ref={scroll}
-          className="min-h-0 flex-1 overflow-y-auto bg-surface-sunken pb-24 md:pb-8"
-        >
-          <div
-            className={cn(
-              'mx-auto w-full px-3 py-4 sm:px-5 sm:py-5',
-              ['discover', 'channels', 'company', 'department', 'project'].includes(view)
-                ? 'max-w-5xl'
-                : 'max-w-[720px]',
-            )}
-          >
-            {main}
-          </div>
-        </main>
-      </div>
 
-      <div className="hidden shrink-0 flex-col border-l border-border bg-surface xl:flex">
-        <button
-          type="button"
-          aria-expanded={side}
-          aria-label={side ? 'Hide the side panel' : 'Show the side panel'}
-          onClick={() => {
-            localStorage.setItem('sc:hub-side', side ? '0' : '1');
-            setSide(!side);
-          }}
-          className="m-2 self-end rounded-md p-2 text-text-subtle hover:bg-surface-raised hover:text-text"
-        >
-          {side ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
-        </button>
-        {side ? <SidePanel frame={frame} /> : null}
+        {composing ? (
+          <HubComposer
+            start={composing}
+            channels={home.channels.filter((c) => !c.archived)}
+            guidelines={home.settings.guidelines}
+            departments={home.departments}
+            onClose={() => setComposing(null)}
+            onDone={() => {
+              setSaved((n) => n + 1);
+              void refresh();
+            }}
+          />
+        ) : null}
+        {creating ? (
+          <CreateChannel
+            home={home}
+            onClose={() => setCreating(false)}
+            onDone={(channelId) => {
+              setCreating(false);
+              void refresh();
+              onFocus({ view: 'channel', channelId });
+            }}
+          />
+        ) : null}
       </div>
-
-      {composing ? (
-        <HubComposer
-          start={composing}
-          channels={home.channels.filter((c) => !c.archived)}
-          guidelines={home.settings.guidelines}
-          onClose={() => setComposing(null)}
-          onDone={() => {
-            setSaved((n) => n + 1);
-            void refresh();
-          }}
-        />
-      ) : null}
-      {creating ? (
-        <CreateChannel
-          home={home}
-          onClose={() => setCreating(false)}
-          onDone={(channelId) => {
-            setCreating(false);
-            void refresh();
-            onFocus({ view: 'channel', channelId });
-          }}
-        />
-      ) : null}
-    </div>
+    </HubEventsProvider>
   );
 }
 
@@ -414,7 +448,7 @@ function NavItem({
       className={cn(
         'flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-label transition-colors',
         on
-          ? 'bg-accent-soft text-accent'
+          ? 'bg-accent-soft text-text [&_svg]:text-accent'
           : 'text-text-muted hover:bg-surface-raised hover:text-text',
       )}
     >
@@ -509,6 +543,7 @@ function SidePanel({ frame }: { frame: HubFrame }) {
       aria-label="Trending"
       className="min-h-0 w-[300px] flex-1 space-y-4 overflow-y-auto px-3 pb-6"
     >
+      <NextEvents items={data.events} onAll={() => frame.go({ view: 'events' })} />
       {channels('Trending channels', data.trendingChannels)}
       {data.hashtags.length ? (
         <section className={cn(CARD, 'p-3')}>
@@ -521,7 +556,7 @@ function SidePanel({ frame }: { frame: HubFrame }) {
                 key={h.tag}
                 type="button"
                 onClick={() => frame.go({ view: 'tag', tag: h.tag })}
-                className="rounded-full bg-accent-soft px-2.5 py-1 text-meta text-accent"
+                className="rounded-full bg-accent-soft px-2.5 py-1 text-meta text-text"
                 title={count(h.posts, 'post')}
               >
                 #{h.tag}
@@ -531,7 +566,10 @@ function SidePanel({ frame }: { frame: HubFrame }) {
         </section>
       ) : null}
       {channels('Suggested for you', data.recommended)}
-      {!data.trendingChannels.length && !data.hashtags.length && !data.recommended.length ? (
+      {!data.events.length &&
+      !data.trendingChannels.length &&
+      !data.hashtags.length &&
+      !data.recommended.length ? (
         <p className="px-2 text-label font-normal text-text-subtle">
           Popular channels and topics show here once people start posting.
         </p>

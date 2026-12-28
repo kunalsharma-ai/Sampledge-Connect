@@ -13,6 +13,7 @@ import {
   SAFETY_CATEGORY_INFO,
   SAFETY_REPORT_REASON_LABELS,
   SafetyReportSchema,
+  findLinks,
   safetyBlockMessage,
   type SafetyAccountAction,
   type SafetyAccountStatus,
@@ -32,6 +33,7 @@ import {
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
+import { SecurityGate } from '../security/security-gate.service.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { SessionService } from '../auth/session.service.js';
@@ -212,6 +214,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     private readonly notices: SafetyNotices,
     private readonly operators: PlatformAdmins,
     private readonly moduleRef: ModuleRef,
+    private readonly security: SecurityGate,
   ) {
     this.col = safetyCollections(db);
   }
@@ -442,6 +445,14 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     ctx: Pick<TenantContext, 'tenantId' | 'userId'>,
     input: CheckInput,
   ): Promise<SafetyCheckResult | null> {
+    // Dangerous links are the security gate's (docs/security.md): never switched off with the
+    // word filter, and here so that sockets and scheduled messages are covered too.
+    const links = input.texts.flatMap((t) => findLinks(t));
+    if (links.length)
+      await this.security.links(ctx, links, {
+        surface: input.surface,
+        conversationId: input.conversationId,
+      });
     const c = await this.compiled();
     const s = c.settings;
     if (!s.enabled || s.surfaces[input.surface] === false) return null;

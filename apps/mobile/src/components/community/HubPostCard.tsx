@@ -5,6 +5,7 @@ import {
   SAFETY_REPORT_REASONS,
   SAFETY_REPORT_REASON_LABELS,
   compactCount,
+  hubAnnouncement,
   hubReaction,
   type HubFile,
   type HubPost,
@@ -25,6 +26,8 @@ import { ClipPlayerModal } from '../MediaClips';
 import { PersonLink } from '../PersonLink';
 import { ImageViewer } from '../profile/ProfileCover';
 import { Text } from '../Text';
+import { AnnouncementFoot, AnnouncementLine, dayTime } from './HubAnnouncements';
+import { PostEvent } from './HubEvents';
 import {
   ChannelIcon,
   HubCard,
@@ -46,6 +49,7 @@ export const KIND_ICON: Record<HubPostKind, IconName> = {
   project: 'folder-open-outline',
   achievement: 'ribbon-outline',
   appreciation: 'heart-outline',
+  event: 'calendar-outline',
   notice: 'megaphone-outline',
 };
 
@@ -321,6 +325,7 @@ export const HubPostCard = memo(function HubPostCard({
     .sort((a, b) => (post.counts.byReaction[b.id] ?? 0) - (post.counts.byReaction[a.id] ?? 0))
     .slice(0, 3);
   const live = post.status === 'published';
+  const tone = post.announcement && hubAnnouncement(post.announcement.category).tone;
 
   const engage = async (b: Parameters<typeof act.engage>[1], next: Partial<typeof me>) => {
     setPicker(false);
@@ -424,7 +429,8 @@ export const HubPostCard = memo(function HubPostCard({
     <HubCard
       style={[
         { gap: space.sm + 2 },
-        post.kind === 'notice' && { borderColor: alpha(c.danger, 0.6) },
+        tone === 'urgent' && { borderColor: c.danger, borderWidth: 1.5 },
+        tone === 'strong' && { borderColor: c.warning },
       ]}
     >
       <View testID="hub-post" style={{ gap: space.sm + 2 }}>
@@ -464,13 +470,18 @@ export const HubPostCard = memo(function HubPostCard({
               <Ionicons
                 name={KIND_ICON[post.kind]}
                 size={13}
-                color={post.kind === 'notice' ? c.danger : c.textSubtle}
+                color={tone === 'urgent' ? c.danger : c.textSubtle}
               />
-              <Text variant="meta" tone={post.kind === 'notice' ? 'danger' : 'subtle'}>
+              <Text variant="meta" tone={tone === 'urgent' ? 'danger' : 'subtle'}>
                 {HUB_POST_KIND_INFO[post.kind].label}
               </Text>
               <Text variant="meta" tone="subtle">
-                · {post.status === 'draft' ? 'Draft' : shortAgo(post.publishedAt ?? post.createdAt)}
+                ·{' '}
+                {post.status === 'draft'
+                  ? 'Draft'
+                  : post.status === 'scheduled' && post.publishAt
+                    ? `Goes out ${dayTime(post.publishAt)}`
+                    : shortAgo(post.publishedAt ?? post.createdAt)}
                 {post.editedAt ? ' · edited' : ''}
               </Text>
             </View>
@@ -492,6 +503,12 @@ export const HubPostCard = memo(function HubPostCard({
             {post.removed.reason ? `: ${post.removed.reason}` : ''}
           </Text>
         ) : null}
+        {post.failed ? (
+          <Text variant="label" tone="danger">
+            It didn’t go out: {post.failed}
+          </Text>
+        ) : null}
+        <AnnouncementLine post={post} />
         {post.title ? <Text variant="heading">{post.title}</Text> : null}
         {post.text ? (
           <HubText text={post.text} mentions={post.mentions} fold={full ? 1000 : 8} />
@@ -519,12 +536,29 @@ export const HubPostCard = memo(function HubPostCard({
             }}
           />
         ) : null}
+        {post.event ? <PostEvent event={post.event} /> : null}
+        {post.eventGone ? (
+          <Text variant="label" tone="subtle">
+            This event isn’t shared with you, or it was deleted.
+          </Text>
+        ) : null}
         {post.repost ? <QuotedPost post={post.repost} /> : null}
         {post.repostGone ? (
           <Text variant="label" tone="subtle">
             The shared post isn’t available to you, or it was deleted.
           </Text>
         ) : null}
+        {readOnly ? null : (
+          <AnnouncementFoot
+            post={post}
+            onAck={async () => {
+              await tryTo(
+                act.engage(post.postId, { ack: true }).then((p) => p && onChange(p.postId, p)),
+                'Couldn’t confirm it',
+              );
+            }}
+          />
+        )}
         {live && !readOnly ? (
           <>
             {total || post.counts.comments || post.counts.reposts || post.counts.views ? (

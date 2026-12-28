@@ -197,7 +197,7 @@ describe('studio stickers', () => {
 
   it('refuses files that only pretend to be pictures, and links it did not give out', async () => {
     const fake = await upload(Buffer.from('<svg onload="alert(1)">not a picture</svg>'));
-    expect(fake.status).toBe(400);
+    expect(fake.status).toBe(422);
     const made = `/v1/creative/media/${'a'.repeat(32)}/${'b'.repeat(24)}.${'c'.repeat(24)}`;
     const r = await send(owner, {
       creative: { kind: 'sticker', spec: { ...spec, art: { img: made, shape: 'free' } } },

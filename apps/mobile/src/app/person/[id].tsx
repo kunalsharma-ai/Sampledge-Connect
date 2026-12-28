@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusAvatarCard } from '../../components/AvatarStatus';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AccountStatusCard } from '../../components/safety/AccountStatus';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
@@ -21,6 +21,7 @@ import { RichProfileView } from '../../components/RichProfileView';
 import { useInNetwork, useStatusFeed } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { openAddress } from '../../lib/openAddress';
 
 /** Someone's profile card: photo, role, contact details, local time and a direct message. */
 export default function Person() {
@@ -252,7 +253,7 @@ export default function Person() {
                   <Pressable
                     key={r.label}
                     disabled={!r.href}
-                    onPress={() => r.href && void Linking.openURL(r.href)}
+                    onPress={() => r.href && void openAddress(r.href)}
                     accessibilityRole={r.href ? 'link' : undefined}
                     accessibilityLabel={`${r.label}: ${r.value}`}
                     style={[

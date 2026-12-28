@@ -31,6 +31,7 @@ import { PendingAccountOpen } from '../lib/accountSwitch';
 import { AccountSwapCover } from '../components/AccountSwapCover';
 import { AppSwitchedOff } from '../components/AppSwitchedOff';
 import { TwoStepGate } from '../components/TwoStepGate';
+import { SecurityLayer } from '../components/security/SecurityLayer';
 import { SafetyLayer } from '../components/safety/SafetyLayer';
 import { SeasonLayer } from '../components/SeasonLayer';
 import { SeasonsSync } from '../state/seasons';
@@ -221,6 +222,7 @@ function RootStack() {
               {/* Teams & Channels (docs/community-hub.md). */}
               <Stack.Screen name="channels/index" options={{ title: 'Teams & Channels' }} />
               <Stack.Screen name="channels/[id]" options={{ title: 'Channel' }} />
+              <Stack.Screen name="channels/readers" options={{ title: 'Who has read it' }} />
               <Stack.Screen name="channels/tag" options={{ title: 'Topic' }} />
               <Stack.Screen name="channels/post/[id]" options={{ title: 'Post' }} />
               <Stack.Screen name="channels/edit/[id]" options={{ title: 'Channel settings' }} />
@@ -496,6 +498,7 @@ function RootStack() {
           </>
         ) : null}
         <AccountSwapCover />
+        <SecurityLayer />
         <SafetyLayer />
         <BootSplash />
       </AppLockProvider>

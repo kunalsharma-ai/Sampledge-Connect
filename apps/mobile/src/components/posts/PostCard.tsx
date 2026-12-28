@@ -41,6 +41,7 @@ import { Avatar } from '../Avatar';
 import { LookImage } from './LookImage';
 import { Text } from '../Text';
 import { PersonLink } from '../PersonLink';
+import { openAddress } from '../../lib/openAddress';
 
 const AUDIENCE_ICON = {
   public: 'globe-outline',
@@ -298,7 +299,7 @@ function Body({ post, compact }: { post: Post; compact?: boolean }) {
         <Pressable
           onPress={() => {
             trackPostLinkClick(post.postId);
-            void Linking.openURL(post.link!.url);
+            void openAddress(post.link!.url);
           }}
           accessibilityRole="link"
           style={[styles.row, styles.card, { borderColor: c.border, gap: space.md }]}
@@ -620,7 +621,7 @@ export const PostCard = memo(function PostCard({
           <Pressable
             onPress={() => {
               trackPostLinkClick(post.postId);
-              void Linking.openURL(post.cta!.url);
+              void openAddress(post.cta!.url);
             }}
             accessibilityRole="link"
             style={[styles.cta, { backgroundColor: c.accent }]}
