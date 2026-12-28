@@ -21,6 +21,7 @@ import {
   type GroupIcon,
   type HubChangedEvent,
   type HubChannel,
+  type HubChannelBrief,
   type HubChannelCan,
   type HubChannelPage,
   type HubChannelPerson,
@@ -914,11 +915,12 @@ export class HubChannelsService {
   }
 
   /** Posts that quote a channel need only these. */
-  brief(x: Chan): Pick<HubChannel, 'channelId' | 'name' | 'type' | 'icon' | 'cover'> {
+  brief(x: Chan): HubChannelBrief {
     return {
       channelId: x.c._id,
       name: x.c.name ?? 'Channel',
       type: x.page.type,
+      visibility: x.c.kind === 'channel_public' ? 'open' : 'invite',
       icon: iconOf(x.c),
       cover: x.page.cover,
     };

@@ -279,6 +279,12 @@ export interface HubChannel {
   can: HubChannelCan;
 }
 
+/** Enough of a channel to name it on a post. */
+export type HubChannelBrief = Pick<
+  HubChannel,
+  'channelId' | 'name' | 'type' | 'visibility' | 'icon' | 'cover'
+>;
+
 export interface HubChannelPage extends HubChannel {
   owner: HubPerson | null;
   admins: HubPerson[];
@@ -504,7 +510,7 @@ export interface HubPoll {
 export interface HubPost {
   postId: string;
   clientId: string;
-  channel: Pick<HubChannel, 'channelId' | 'name' | 'type' | 'icon' | 'cover'>;
+  channel: HubChannelBrief;
   author: HubPerson;
   kind: HubPostKind;
   status: 'draft' | 'published' | 'removed';
@@ -624,6 +630,50 @@ export const hubHotness = (
 ): number =>
   Math.log10(1 + c.reactions + 2 * c.comments + 3 * c.reposts) + at.getTime() / 86_400_000;
 
+/** `@name` at the end of what was typed so far; shows the people list. */
+export function hubMentionQuery(text: string, caret: number) {
+  const m = /(^|\s)@([\p{L}\p{N}._-]{0,30})$/u.exec(text.slice(0, caret));
+  return m ? { start: caret - m[2]!.length - 1, query: m[2]! } : null;
+}
+
+export type HubTextPart =
+  { t: 'text' | 'tag' | 'link'; text: string } | { t: 'person'; text: string; userId: string };
+
+/** A post's words cut into plain text, #hashtags, links and the people it names. */
+export function hubTextParts(
+  text: string,
+  people: readonly Pick<HubPerson, 'userId' | 'name'>[] = [],
+): HubTextPart[] {
+  // Longest first, so "@Asha Mehta" isn't taken for "@Asha".
+  const names = [...people].sort((a, b) => b.name.length - a.name.length);
+  const out: HubTextPart[] = [];
+  const add = (s: string) => {
+    const last = out.at(-1);
+    if (!s) return;
+    if (last?.t === 'text') last.text += s;
+    else out.push({ t: 'text', text: s });
+  };
+  const at = /https?:\/\/[^\s<]+|(?<![\p{L}\p{N}_&/])[#@]/giu;
+  let i = 0;
+  for (let m = at.exec(text); m; m = at.exec(text)) {
+    let part: HubTextPart | null = null;
+    if (m[0] === '@') {
+      const who = names.find((p) => text.startsWith(`@${p.name}`, m!.index));
+      if (who) part = { t: 'person', text: `@${who.name}`, userId: who.userId };
+    } else if (m[0] === '#') {
+      const tag = /^#[\p{L}\p{N}_]{1,50}/u.exec(text.slice(m.index))?.[0];
+      if (tag && !/^#\d+$/.test(tag)) part = { t: 'tag', text: tag };
+    } else part = { t: 'link', text: m[0].replace(/[.,;:!?)\]]+$/, '') };
+    if (!part) continue;
+    add(text.slice(i, m.index));
+    out.push(part);
+    i = m.index + part.text.length;
+    at.lastIndex = i;
+  }
+  add(text.slice(i));
+  return out;
+}
+
 // ─── reports ────────────────────────────────────────────────────────────────
 
 export const HubReportSchema = z.object({
@@ -652,6 +702,7 @@ export type HubDecisionRequest = z.input<typeof HubDecisionSchema>;
 /** The entries of the hub's own menu, in their built-in order. */
 export const COMMUNITY_SECTIONS = [
   { id: 'home', label: 'Home Feed', group: 'community', required: true },
+  { id: 'channels', label: 'My Channels', group: 'community', required: true },
   { id: 'discover', label: 'Discover', group: 'community', required: false },
   { id: 'company', label: 'Company', group: 'channels', required: false },
   { id: 'department', label: 'Departments', group: 'channels', required: false },

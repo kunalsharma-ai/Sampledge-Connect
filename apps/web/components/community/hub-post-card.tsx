@@ -1,0 +1,936 @@
+'use client';
+import * as React from 'react';
+import {
+  Award,
+  Bookmark,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  FileText,
+  Flag,
+  HeartHandshake,
+  HelpCircle,
+  Link2,
+  Megaphone,
+  MessageCircle,
+  MoreHorizontal,
+  PencilLine,
+  Pin,
+  PinOff,
+  Repeat2,
+  ThumbsUp,
+  Trash2,
+  Vote,
+  FolderKanban,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  HUB_POST_KIND_INFO,
+  HUB_REACTIONS,
+  SAFETY_REPORT_REASONS,
+  SAFETY_REPORT_REASON_LABELS,
+  compactCount,
+  hubReaction,
+  notificationLink,
+  type HubFile,
+  type HubPost,
+  type HubPostKind,
+  type HubReaction,
+  type SafetyReportReason,
+} from '@sampledge/contracts';
+import { Button, Dialog, DialogContent, PersonLink, Textarea, cn } from '@sampledge/ui';
+import { useHubActions, type HubFocus } from '@/lib/community-hub';
+import { toApiUrl } from '@/lib/config';
+import { shortAgo } from '@/lib/posts';
+import { formatBytes } from '@/lib/uploads';
+import { ConfirmDialog } from '../games/confirm-dialog';
+import { Clamp, MenuItem, PopMenu } from '../posts/bits';
+import { MediaUnavailable } from '../posts/media';
+import { ImageLightbox } from '../profile/profile-cover';
+import { HubComments } from './hub-comments';
+import { CARD, ChannelIcon, HubText, PersonFace, count, useRun } from './hub-ui';
+
+export const KIND_ICON: Record<HubPostKind, LucideIcon> = {
+  update: PencilLine,
+  question: HelpCircle,
+  poll: Vote,
+  project: FolderKanban,
+  achievement: Award,
+  appreciation: HeartHandshake,
+  notice: Megaphone,
+};
+
+export interface PostHandlers {
+  go: (f: HubFocus) => void;
+  onEdit: (p: HubPost) => void;
+  onRepost: (p: HubPost) => void;
+  /** The server's newest copy, or null when the post is gone. */
+  onChange: (id: string, p: HubPost | null) => void;
+  onSeen?: (id: string) => void;
+}
+
+const isPicture = (f: HubFile) => /^(image|video)\//.test(f.mimeType);
+
+function Picture({
+  file,
+  className,
+  onOpen,
+}: {
+  file: HubFile;
+  className?: string;
+  onOpen: () => void;
+}) {
+  const [failed, setFailed] = React.useState(false);
+  const src = file.url ? toApiUrl(file.url) : null;
+  React.useEffect(() => setFailed(false), [src]);
+  if (!src || failed)
+    return (
+      <MediaUnavailable
+        kind={file.mimeType.startsWith('video/') ? 'video' : 'photo'}
+        href={src ?? ''}
+        onRetry={() => setFailed(false)}
+        className={className}
+      />
+    );
+  if (file.mimeType.startsWith('video/'))
+    return (
+      <video
+        src={src}
+        controls
+        preload="metadata"
+        aria-label={file.alt || file.fileName}
+        onError={() => setFailed(true)}
+        className={cn('bg-black object-contain', className)}
+      />
+    );
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="contents"
+      aria-label={file.alt || 'Open photo'}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={file.alt}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className={cn('cursor-zoom-in object-cover', className)}
+      />
+    </button>
+  );
+}
+
+/** Photos and videos side by side, a slider from five on; other files as rows. */
+export function HubMedia({ files }: { files: HubFile[] }) {
+  const [open, setOpen] = React.useState<HubFile | null>(null);
+  const [at, setAt] = React.useState(0);
+  const pictures = files.filter(isPicture);
+  const rest = files.filter((f) => !isPicture(f));
+  const n = pictures.length;
+  const shown = pictures[Math.min(at, n - 1)];
+  return (
+    <>
+      {n === 1 ? (
+        <Picture
+          file={pictures[0]!}
+          className="max-h-[560px] w-full rounded-xl"
+          onOpen={() => setOpen(pictures[0]!)}
+        />
+      ) : n > 1 && n < 5 ? (
+        <div className="grid grid-cols-2 gap-1 overflow-hidden rounded-xl">
+          {pictures.map((f, i) => (
+            <Picture
+              key={f.attachmentId}
+              file={f}
+              className={cn('h-52 w-full sm:h-64', n === 3 && i === 0 && 'col-span-2')}
+              onOpen={() => setOpen(f)}
+            />
+          ))}
+        </div>
+      ) : shown ? (
+        <div className="relative overflow-hidden rounded-xl bg-black">
+          <Picture
+            key={shown.attachmentId}
+            file={shown}
+            className="h-[420px] w-full !object-contain"
+            onOpen={() => setOpen(shown)}
+          />
+          <span className="absolute right-3 top-3 rounded-full bg-black/60 px-2 py-0.5 text-meta text-white">
+            {at + 1}/{n}
+          </span>
+          {(
+            [
+              [-1, 'Previous', ChevronLeft, 'left-2'],
+              [1, 'Next', ChevronRight, 'right-2'],
+            ] as const
+          ).map(([step, label, Icon, side]) =>
+            pictures[at + step] ? (
+              <button
+                key={label}
+                type="button"
+                aria-label={label}
+                onClick={() => setAt(at + step)}
+                className={cn(
+                  'absolute top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2 text-black shadow',
+                  side,
+                )}
+              >
+                <Icon className="size-4" />
+              </button>
+            ) : null,
+          )}
+        </div>
+      ) : null}
+      {rest.map((f) => (
+        <a
+          key={f.attachmentId}
+          href={f.url ? `${toApiUrl(f.url)}&download=1` : undefined}
+          aria-disabled={!f.url}
+          className="flex items-center gap-3 rounded-xl border border-border bg-surface-raised px-3 py-2.5 hover:border-border-strong"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+            <FileText className="size-5" aria-hidden />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-label text-text">{f.fileName}</span>
+            <span className="block text-meta text-text-subtle">
+              {f.url ? formatBytes(f.sizeBytes) : 'This file is no longer available'}
+            </span>
+          </span>
+        </a>
+      ))}
+      <ImageLightbox
+        src={open?.url ? toApiUrl(open.url) : null}
+        title={open?.alt || open?.fileName || 'Photo'}
+        open={!!open}
+        onOpenChange={(o) => !o && setOpen(null)}
+      />
+    </>
+  );
+}
+
+function Poll({ post, onVote }: { post: HubPost; onVote: (choices: number[]) => Promise<void> }) {
+  const poll = post.poll!;
+  const [pick, setPick] = React.useState(poll.mine);
+  const [busy, setBusy] = React.useState(false);
+  const mine = poll.mine.join();
+  React.useEffect(() => setPick(mine ? mine.split(',').map(Number) : []), [mine]);
+  const results = poll.options[0]?.votes !== null && poll.options.length > 0;
+  const [again, setAgain] = React.useState(false);
+  const choosing = !poll.closed && post.can.react && (!results || again);
+  const left = poll.closesAt ? new Date(poll.closesAt) : null;
+  const send = async (choices: number[]) => {
+    setBusy(true);
+    await onVote(choices);
+    setBusy(false);
+    setAgain(false);
+  };
+  return (
+    <div className="space-y-2" data-testid="hub-poll">
+      {poll.options.map((o, i) => {
+        const share =
+          o.votes !== null && poll.voters ? Math.round((o.votes / poll.voters) * 100) : 0;
+        const on = pick.includes(i);
+        return choosing ? (
+          <button
+            key={i}
+            type="button"
+            role={poll.multiple ? 'checkbox' : 'radio'}
+            aria-checked={on}
+            disabled={busy}
+            onClick={() => {
+              if (!poll.multiple) return void send([i]);
+              setPick(on ? pick.filter((x) => x !== i) : [...pick, i]);
+            }}
+            className={cn(
+              'flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-label text-text transition-colors hover:border-accent',
+              on ? 'border-accent bg-accent-soft' : 'border-border',
+            )}
+          >
+            <span
+              className={cn(
+                'size-4 shrink-0 border-2',
+                poll.multiple ? 'rounded-[5px]' : 'rounded-full',
+                on ? 'border-accent bg-accent' : 'border-border-strong',
+              )}
+            />
+            {o.text}
+          </button>
+        ) : (
+          <div
+            key={i}
+            className="relative overflow-hidden rounded-xl border border-border px-3 py-2.5"
+          >
+            <span
+              aria-hidden
+              className={cn(
+                'absolute inset-y-0 left-0 transition-[width] duration-500',
+                poll.mine.includes(i) ? 'bg-accent/25' : 'bg-surface-raised',
+              )}
+              style={{ width: `${share}%` }}
+            />
+            <span className="relative flex justify-between gap-3 text-label text-text">
+              <span className="min-w-0 break-words">
+                {o.text}
+                {poll.mine.includes(i) ? (
+                  <span className="ml-2 text-meta text-accent">Your vote</span>
+                ) : null}
+              </span>
+              <span className="shrink-0 font-semibold">{o.votes === null ? '' : `${share}%`}</span>
+            </span>
+          </div>
+        );
+      })}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-text-subtle">
+        <span>{count(poll.voters, 'person voted', 'people voted')}</span>
+        <span>
+          {poll.closed
+            ? 'Closed'
+            : left
+              ? `Open until ${left.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+              : 'Open'}
+        </span>
+        {choosing && poll.multiple ? (
+          <Button size="sm" disabled={!pick.length || busy} onClick={() => void send(pick)}>
+            Vote
+          </Button>
+        ) : null}
+        {!poll.closed && results && !again && post.can.react ? (
+          <button
+            type="button"
+            className="text-accent hover:underline"
+            onClick={() => setAgain(true)}
+          >
+            Change vote
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ReactButton({
+  post,
+  mine,
+  onReact,
+}: {
+  post: HubPost;
+  mine: HubReaction | null;
+  onReact: (r: HubReaction | null) => void;
+}) {
+  const now = hubReaction(mine);
+  const [open, setOpen] = React.useState(false);
+  const wait = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const later = (o: boolean) => {
+    if (wait.current) clearTimeout(wait.current);
+    wait.current = setTimeout(() => setOpen(o), o ? 350 : 250);
+  };
+  React.useEffect(() => () => void (wait.current && clearTimeout(wait.current)), []);
+  return (
+    <div
+      className="relative flex-1"
+      onPointerEnter={(e) => e.pointerType === 'mouse' && later(true)}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && later(false)}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setOpen(true);
+        }
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation();
+          setOpen(false);
+        }
+      }}
+    >
+      <ActionButton
+        disabled={!post.can.react}
+        pressed={!!mine}
+        label={now ? now.label : 'Like'}
+        onClick={() => onReact(mine ? null : 'like')}
+        onLongPress={() => setOpen(true)}
+        icon={
+          now ? (
+            <span key={now.id} className="sc-hub-pop text-[17px] leading-none" aria-hidden>
+              {now.emoji}
+            </span>
+          ) : (
+            <ThumbsUp className="size-[18px]" aria-hidden />
+          )
+        }
+      />
+      {open && post.can.react ? (
+        <div
+          role="group"
+          aria-label="Reactions"
+          className="sc-hub-in absolute bottom-full left-0 z-30 mb-1 flex gap-0.5 rounded-full border border-border bg-surface p-1.5 shadow-lg"
+        >
+          {HUB_REACTIONS.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              title={r.label}
+              aria-label={r.label}
+              aria-pressed={mine === r.id}
+              onClick={() => {
+                setOpen(false);
+                onReact(mine === r.id ? null : r.id);
+              }}
+              className={cn(
+                'flex size-10 items-center justify-center rounded-full text-[22px] transition-transform hover:-translate-y-1 hover:scale-125 focus-visible:ring-2 focus-visible:ring-accent',
+                mine === r.id && 'bg-accent-soft',
+              )}
+            >
+              {r.emoji}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ActionButton({
+  icon,
+  label,
+  pressed,
+  onClick,
+  onLongPress,
+  ...rest
+}: {
+  icon: React.ReactNode;
+  label: string;
+  pressed?: boolean;
+  onLongPress?: () => void;
+  onClick: () => void;
+} & Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'aria-expanded'>) {
+  const hold = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = React.useRef(false);
+  const stop = () => void (hold.current && clearTimeout(hold.current));
+  return (
+    <button
+      type="button"
+      {...rest}
+      aria-pressed={pressed}
+      onPointerDown={(e) => {
+        held.current = false;
+        if (onLongPress && e.pointerType !== 'mouse')
+          hold.current = setTimeout(() => {
+            held.current = true;
+            onLongPress();
+          }, 400);
+      }}
+      onPointerUp={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => held.current && e.preventDefault()}
+      onClick={() => !held.current && onClick()}
+      className={cn(
+        'flex h-10 w-full flex-1 select-none items-center justify-center gap-2 rounded-lg text-label transition-colors hover:bg-surface-raised disabled:opacity-45',
+        pressed ? 'text-accent' : 'text-text-muted',
+      )}
+    >
+      {icon}
+      <span className="max-[420px]:sr-only">{label}</span>
+    </button>
+  );
+}
+
+/** The post another one shares, without its own buttons. */
+export function QuotedPost({ post, go }: { post: HubPost; go: (f: HubFocus) => void }) {
+  return (
+    <div className="space-y-2 rounded-xl border border-border p-3">
+      <div className="flex items-center gap-2 text-meta text-text-subtle">
+        <PersonFace person={post.author} size="xs" />
+        <PersonLink
+          userId={post.author.userId}
+          name={post.author.name}
+          className="truncate font-medium text-text"
+        />
+        <span className="shrink-0">· {shortAgo(post.publishedAt ?? post.createdAt)}</span>
+      </div>
+      {post.title ? <p className="text-label text-text">{post.title}</p> : null}
+      {post.text ? (
+        <Clamp lines={4}>
+          <HubText
+            text={post.text}
+            mentions={post.mentions}
+            onTag={(tag) => go({ view: 'tag', tag })}
+            className="text-label font-normal text-text"
+          />
+        </Clamp>
+      ) : null}
+      <HubMedia files={post.media} />
+      <button
+        type="button"
+        onClick={() => go({ view: 'post', postId: post.postId })}
+        className="text-meta font-medium text-accent hover:underline"
+      >
+        Open the original in {post.channel.name}
+      </button>
+    </div>
+  );
+}
+
+/** One post in a feed, on its own page or in the reported list (then without buttons). */
+export function HubPostCard({
+  post,
+  handlers,
+  inChannel,
+  openComments,
+  commentId,
+  readOnly,
+}: {
+  post: HubPost;
+  handlers: PostHandlers;
+  /** Already on the channel's page: its name would only repeat. */
+  inChannel?: boolean;
+  openComments?: boolean;
+  commentId?: string | null;
+  readOnly?: boolean;
+}) {
+  const act = useHubActions();
+  const run = useRun();
+  const { go, onChange, onSeen } = handlers;
+  const [comments, setComments] = React.useState(!!openComments);
+  const [ask, setAsk] = React.useState<'delete' | 'report' | null>(null);
+  const [draft, setDraft] = React.useState<{ reaction: HubReaction | null; saved: boolean } | null>(
+    null,
+  );
+  React.useEffect(() => setDraft(null), [post]);
+  const me = draft ?? post.me;
+
+  const ref = React.useRef<HTMLElement>(null);
+  const track = !!onSeen && !post.me.mine && post.status === 'published';
+  React.useEffect(() => {
+    if (!track || !ref.current) return;
+    const io = new IntersectionObserver(
+      (es) => {
+        if (!es.some((e) => e.isIntersecting)) return;
+        onSeen!(post.postId);
+        io.disconnect();
+      },
+      { threshold: 0.5 },
+    );
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [track, onSeen, post.postId]);
+
+  const engage = async (
+    b: Parameters<typeof act.engage>[1],
+    next: Partial<NonNullable<typeof draft>>,
+    fail: string,
+    ok?: string,
+  ) => {
+    setDraft({ reaction: me.reaction, saved: me.saved, ...next });
+    const done = await run(
+      act.engage(post.postId, b).then((p) => p && onChange(p.postId, p)),
+      fail,
+      ok,
+    );
+    if (!done) setDraft(null);
+  };
+  const react = (r: HubReaction | null) =>
+    void engage({ reaction: r }, { reaction: r }, 'Couldn’t react');
+
+  const Kind = KIND_ICON[post.kind];
+  const shift = Number(!!me.reaction) - Number(!!post.me.reaction);
+  const reactions = post.counts.reactions + shift;
+  const top = Object.entries(post.counts.byReaction)
+    .filter(([, n]) => n)
+    .sort((a, b) => b[1]! - a[1]!)
+    .map(([k]) => k as HubReaction);
+  if (me.reaction && !top.includes(me.reaction)) top.unshift(me.reaction);
+  const link = async () =>
+    navigator.clipboard.writeText(
+      window.location.origin + notificationLink({ type: 'work', hubPostId: post.postId }),
+    );
+
+  return (
+    <article
+      ref={ref}
+      data-testid="hub-post"
+      aria-label={`${HUB_POST_KIND_INFO[post.kind].label} by ${post.author.name}`}
+      className={cn(
+        CARD,
+        'sc-hub-in',
+        post.kind === 'notice' && 'border-l-4 border-l-danger',
+        post.status === 'removed' && 'opacity-80',
+      )}
+    >
+      {post.pinned ? (
+        <p className="flex items-center gap-1.5 px-4 pt-3 text-meta text-text-subtle">
+          <Pin className="size-3.5" aria-hidden /> Pinned
+        </p>
+      ) : null}
+      <header className="flex items-start gap-3 px-4 pt-4">
+        <PersonFace person={post.author} />
+        <div className="min-w-0 flex-1">
+          <PersonLink
+            userId={post.author.userId}
+            name={post.author.name}
+            className="block truncate text-label font-semibold text-text"
+          />
+          <p className="flex flex-wrap items-center gap-x-1.5 text-meta text-text-subtle">
+            {inChannel ? null : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => go({ view: 'channel', channelId: post.channel.channelId })}
+                  className="inline-flex max-w-48 items-center gap-1 font-medium text-text-muted hover:underline"
+                >
+                  <ChannelIcon channel={post.channel} size={16} />
+                  <span className="truncate">{post.channel.name}</span>
+                </button>
+                <span aria-hidden>·</span>
+              </>
+            )}
+            <span
+              className={cn(
+                'inline-flex items-center gap-1',
+                post.kind === 'notice' && 'font-semibold text-danger',
+              )}
+            >
+              <Kind className="size-3.5" aria-hidden /> {HUB_POST_KIND_INFO[post.kind].label}
+            </span>
+            <span aria-hidden>·</span>
+            <time
+              dateTime={post.publishedAt ?? post.createdAt}
+              title={new Date(post.publishedAt ?? post.createdAt).toLocaleString()}
+            >
+              {post.status === 'draft' ? 'Draft' : shortAgo(post.publishedAt ?? post.createdAt)}
+            </time>
+            {post.editedAt ? <span>· edited</span> : null}
+          </p>
+        </div>
+        {readOnly ? null : (
+          <PopMenu
+            trigger={({ open, toggle }) => (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="More about this post"
+                aria-haspopup="menu"
+                aria-expanded={open}
+                onClick={toggle}
+              >
+                <MoreHorizontal />
+              </Button>
+            )}
+          >
+            {(close) => {
+              const item = (fn: () => void) => () => {
+                close();
+                fn();
+              };
+              const change = (b: Parameters<typeof act.updatePost>[1], fail: string, ok: string) =>
+                void run(
+                  act.updatePost(post.postId, b).then((p) => onChange(p.postId, p)),
+                  fail,
+                  ok,
+                );
+              return (
+                <>
+                  {post.status === 'published' ? (
+                    <MenuItem
+                      icon={Link2}
+                      onClick={item(
+                        () => void run(link(), 'Couldn’t copy the link', 'Link copied'),
+                      )}
+                    >
+                      Copy link
+                    </MenuItem>
+                  ) : null}
+                  {post.can.edit ? (
+                    <MenuItem icon={PencilLine} onClick={item(() => handlers.onEdit(post))}>
+                      Edit
+                    </MenuItem>
+                  ) : null}
+                  {post.can.edit && post.status === 'published' ? (
+                    <MenuItem
+                      icon={MessageCircle}
+                      onClick={item(() =>
+                        change(
+                          { comments: !post.commentsOn },
+                          'Couldn’t change that',
+                          post.commentsOn ? 'Comments are off' : 'Comments are on',
+                        ),
+                      )}
+                    >
+                      Turn comments {post.commentsOn ? 'off' : 'on'}
+                    </MenuItem>
+                  ) : null}
+                  {post.poll && !post.poll.closed && (post.me.mine || post.can.pin) ? (
+                    <MenuItem
+                      icon={Vote}
+                      onClick={item(() =>
+                        change({ closePoll: true }, 'Couldn’t close the poll', 'Poll closed'),
+                      )}
+                    >
+                      Close the poll
+                    </MenuItem>
+                  ) : null}
+                  {post.can.pin ? (
+                    <MenuItem
+                      icon={post.pinned ? PinOff : Pin}
+                      onClick={item(() =>
+                        change(
+                          { pinned: !post.pinned },
+                          'Couldn’t pin it',
+                          post.pinned ? 'Unpinned' : 'Pinned to the top of the channel',
+                        ),
+                      )}
+                    >
+                      {post.pinned ? 'Unpin' : 'Pin to the channel'}
+                    </MenuItem>
+                  ) : null}
+                  {!post.me.mine && post.status === 'published' ? (
+                    <MenuItem
+                      icon={Flag}
+                      disabled={post.me.reported}
+                      onClick={item(() => setAsk('report'))}
+                    >
+                      {post.me.reported ? 'Reported' : 'Report'}
+                    </MenuItem>
+                  ) : null}
+                  {post.can.delete ? (
+                    <MenuItem icon={Trash2} danger onClick={item(() => setAsk('delete'))}>
+                      {post.me.mine ? 'Delete' : 'Remove'}
+                    </MenuItem>
+                  ) : null}
+                </>
+              );
+            }}
+          </PopMenu>
+        )}
+      </header>
+
+      <div className="space-y-3 px-4 pb-3 pt-3">
+        {post.removed ? (
+          <p className="rounded-lg bg-danger/10 px-3 py-2 text-label font-normal text-danger">
+            Removed by {post.removed.byName}
+            {post.removed.reason ? `: ${post.removed.reason}` : ''}. Only you and the people who run
+            this channel can see it.
+          </p>
+        ) : null}
+        {post.title ? <h3 className="break-words text-h3 text-text">{post.title}</h3> : null}
+        {post.text ? (
+          <Clamp lines={8}>
+            <HubText
+              text={post.text}
+              mentions={post.mentions}
+              onTag={(tag) => go({ view: 'tag', tag })}
+              className="text-body text-text"
+            />
+          </Clamp>
+        ) : null}
+        {post.people.length ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-accent-soft p-3">
+            <HeartHandshake className="size-5 text-accent" aria-hidden />
+            {post.people.map((p) => (
+              <span
+                key={p.userId}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface py-0.5 pl-0.5 pr-2.5 text-label text-text"
+              >
+                <PersonFace person={p} size="xs" />
+                <PersonLink userId={p.userId} name={p.name} />
+              </span>
+            ))}
+          </div>
+        ) : null}
+        <HubMedia files={post.media} />
+        {post.poll ? (
+          <Poll
+            post={post}
+            onVote={async (vote) => {
+              await run(
+                act.engage(post.postId, { vote }).then((p) => p && onChange(p.postId, p)),
+                'Couldn’t vote',
+              );
+            }}
+          />
+        ) : null}
+        {post.repost ? <QuotedPost post={post.repost} go={go} /> : null}
+        {post.repostGone ? (
+          <p className="rounded-xl border border-dashed border-border p-3 text-label font-normal text-text-subtle">
+            The shared post isn’t available to you, or it was deleted.
+          </p>
+        ) : null}
+      </div>
+
+      {post.status === 'published' && !readOnly ? (
+        <>
+          <div className="flex min-h-6 items-center gap-3 px-4 pb-1 text-meta text-text-subtle">
+            {reactions > 0 ? (
+              <span
+                className="flex items-center gap-1"
+                title={HUB_REACTIONS.filter((r) => post.counts.byReaction[r.id])
+                  .map((r) => `${r.label}: ${post.counts.byReaction[r.id]}`)
+                  .join(', ')}
+              >
+                <span className="flex -space-x-1" aria-hidden>
+                  {top.slice(0, 3).map((k) => (
+                    <span
+                      key={k}
+                      className="flex size-5 items-center justify-center rounded-full border border-surface bg-surface-raised text-[11px]"
+                    >
+                      {hubReaction(k)!.emoji}
+                    </span>
+                  ))}
+                </span>
+                <span aria-label={count(reactions, 'reaction')}>{compactCount(reactions)}</span>
+              </span>
+            ) : null}
+            <span className="ml-auto flex items-center gap-3">
+              {post.counts.comments ? (
+                <button
+                  type="button"
+                  className="hover:underline"
+                  onClick={() => setComments((o) => !o)}
+                >
+                  {count(post.counts.comments, 'comment')}
+                </button>
+              ) : null}
+              {post.counts.reposts ? <span>{count(post.counts.reposts, 'share')}</span> : null}
+              {post.counts.views ? (
+                <span className="flex items-center gap-1" title="People who saw it">
+                  <Eye className="size-3.5" aria-hidden />
+                  {count(post.counts.views, 'view')}
+                </span>
+              ) : null}
+            </span>
+          </div>
+          <div className="mx-2 flex border-t border-border py-1">
+            <ReactButton post={post} mine={me.reaction} onReact={react} />
+            <ActionButton
+              icon={<MessageCircle className="size-[18px]" aria-hidden />}
+              label="Comment"
+              aria-expanded={comments}
+              onClick={() => setComments((o) => !o)}
+            />
+            {post.can.repost ? (
+              <ActionButton
+                icon={<Repeat2 className="size-[18px]" aria-hidden />}
+                label="Share"
+                onClick={() => handlers.onRepost(post)}
+              />
+            ) : null}
+            <ActionButton
+              icon={
+                <Bookmark className={cn('size-[18px]', me.saved && 'fill-current')} aria-hidden />
+              }
+              label={me.saved ? 'Saved' : 'Save'}
+              pressed={me.saved}
+              onClick={() =>
+                void engage(
+                  { saved: !me.saved },
+                  { saved: !me.saved },
+                  'Couldn’t save it',
+                  me.saved ? 'Removed from saved' : 'Saved for later',
+                )
+              }
+            />
+          </div>
+          {comments ? <HubComments post={post} go={go} focusId={commentId ?? null} /> : null}
+        </>
+      ) : null}
+
+      <ConfirmDialog
+        open={ask === 'delete'}
+        title={post.me.mine ? 'Delete this post?' : 'Remove this post?'}
+        description={
+          post.me.mine
+            ? 'Its comments, reactions and files go with it. This can’t be undone.'
+            : 'It disappears for everyone. Its author is told and still sees it.'
+        }
+        confirm={post.me.mine ? 'Delete' : 'Remove'}
+        tone="danger"
+        onClose={() => setAsk(null)}
+        onConfirm={async () => {
+          if (
+            await run(
+              act.deletePost(post.postId),
+              'Couldn’t delete it',
+              post.me.mine ? 'Deleted' : 'Removed',
+            )
+          )
+            onChange(post.postId, null);
+          setAsk(null);
+        }}
+      />
+      {ask === 'report' ? (
+        <HubReportDialog postId={post.postId} commentId={null} onClose={() => setAsk(null)} />
+      ) : null}
+    </article>
+  );
+}
+
+/** Goes to the people who run the channel. */
+export function HubReportDialog({
+  postId,
+  commentId,
+  onClose,
+}: {
+  postId: string;
+  commentId: string | null;
+  onClose: () => void;
+}) {
+  const act = useHubActions();
+  const run = useRun();
+  const [reason, setReason] = React.useState<SafetyReportReason | null>(null);
+  const [details, setDetails] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        title={commentId ? 'Report this comment' : 'Report this post'}
+        description="The people who run this channel look at it. Its author isn’t told who reported it."
+      >
+        <fieldset className="grid gap-2">
+          <legend className="sr-only">Reason</legend>
+          {SAFETY_REPORT_REASONS.map((r) => (
+            <label key={r} className="flex items-center gap-2.5 text-label font-normal text-text">
+              <input
+                type="radio"
+                name="hub-reason"
+                checked={reason === r}
+                onChange={() => setReason(r)}
+              />
+              {SAFETY_REPORT_REASON_LABELS[r]}
+            </label>
+          ))}
+        </fieldset>
+        <Textarea
+          rows={3}
+          className="mt-4"
+          maxLength={1000}
+          value={details}
+          onChange={(e) => setDetails(e.target.value)}
+          aria-label="More details"
+          placeholder="Anything else they should know (optional)"
+        />
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!reason}
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              const ok = await run(
+                act.report({ postId, commentId, reason: reason!, details }),
+                'Couldn’t send the report',
+                'Thanks. The people who run this channel will look at it.',
+              );
+              setBusy(false);
+              if (ok) onClose();
+            }}
+          >
+            Send report
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
