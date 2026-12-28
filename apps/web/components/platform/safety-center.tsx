@@ -381,7 +381,7 @@ export function SafetyDashboardTab({
             <button
               key={label}
               onClick={() => onOpen(tab, filter)}
-              className="rounded-xl text-left transition hover:ring-2 hover:ring-accent/40 focus-visible:ring-2 focus-visible:ring-accent"
+              className="rounded-xl text-left transition hover:ring-2 hover:ring-accent/40 focus-visible:ring-2 focus-visible:ring-accent [&>*]:h-full"
             >
               <Stat label={label} value={value.toLocaleString()} />
             </button>
