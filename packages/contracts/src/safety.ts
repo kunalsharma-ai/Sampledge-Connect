@@ -179,6 +179,42 @@ export const SAFETY_LANGUAGES = [
   'ne',
   'or',
   'as',
+  'ro',
+  'ca',
+  'sv',
+  'da',
+  'no',
+  'fi',
+  'is',
+  'cs',
+  'sk',
+  'hu',
+  'sr',
+  'bg',
+  'el',
+  'lt',
+  'lv',
+  'et',
+  'sq',
+  'ps',
+  'ku',
+  'az',
+  'uz',
+  'kk',
+  'ka',
+  'hy',
+  'mn',
+  'si',
+  'my',
+  'km',
+  'lo',
+  'am',
+  'ha',
+  'yo',
+  'ig',
+  'zu',
+  'af',
+  'so',
 ] as const;
 export type SafetyLanguage = (typeof SAFETY_LANGUAGES)[number];
 
@@ -230,6 +266,42 @@ export const SAFETY_LANGUAGE_LABELS: Record<SafetyLanguage, string> = {
   ne: 'Nepali',
   or: 'Odia',
   as: 'Assamese',
+  ro: 'Romanian',
+  ca: 'Catalan',
+  sv: 'Swedish',
+  da: 'Danish',
+  no: 'Norwegian',
+  fi: 'Finnish',
+  is: 'Icelandic',
+  cs: 'Czech',
+  sk: 'Slovak',
+  hu: 'Hungarian',
+  sr: 'Serbian, Croatian and Bosnian',
+  bg: 'Bulgarian',
+  el: 'Greek',
+  lt: 'Lithuanian',
+  lv: 'Latvian',
+  et: 'Estonian',
+  sq: 'Albanian',
+  ps: 'Pashto',
+  ku: 'Kurdish',
+  az: 'Azerbaijani',
+  uz: 'Uzbek',
+  kk: 'Kazakh',
+  ka: 'Georgian',
+  hy: 'Armenian',
+  mn: 'Mongolian',
+  si: 'Sinhala',
+  my: 'Burmese',
+  km: 'Khmer',
+  lo: 'Lao',
+  am: 'Amharic',
+  ha: 'Hausa',
+  yo: 'Yoruba',
+  ig: 'Igbo',
+  zu: 'Zulu',
+  af: 'Afrikaans',
+  so: 'Somali',
 };
 
 /** Where content is checked. Every path that takes text from people names one of these. */
@@ -304,6 +376,8 @@ export const SAFETY_CONTEXT_LABELS: Record<SafetyContext, string> = {
  *   would otherwise collide with innocent words in other languages).
  * - `support`: a person asking for help (self-harm). Delivered, never punished; the sender
  *   gets a supportive note and a reviewer is told when the risk looks immediate.
+ * - `ambiguous`: an everyday word elsewhere, or not confirmed yet. Low severity is sent back for
+ *   rewording and high severity is held for a person; neither counts as a violation.
  */
 export const SafetyTermInputSchema = z.object({
   term: z.string().trim().min(1).max(120),
@@ -314,6 +388,7 @@ export const SafetyTermInputSchema = z.object({
   targeted: z.boolean().default(false),
   exact: z.boolean().default(false),
   support: z.boolean().default(false),
+  ambiguous: z.boolean().default(false),
   /** Extra spellings that should count as the same word. */
   variants: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
   enabled: z.boolean().default(true),
@@ -384,6 +459,7 @@ export const SafetyRuleInputSchema = z.object({
   contextSensitive: z.boolean().default(false),
   targeted: z.boolean().default(false),
   support: z.boolean().default(false),
+  ambiguous: z.boolean().default(false),
   enabled: z.boolean().default(true),
   note: z.string().trim().max(300).default(''),
 });
@@ -548,6 +624,8 @@ export const SAFETY_DECISIONS = [
   'allow',
   'allow_flag',
   'support',
+  /** Not delivered and not counted: the match is uncertain, so a person decides. */
+  'hold',
   'block',
   'block_review',
 ] as const;
@@ -566,6 +644,10 @@ export interface SafetyMatch {
   /** This match was excused by the context. */
   excused: SafetyContext | null;
   support: boolean;
+  /** Not certain (everyday word elsewhere, guessed spelling, possible legitimate context). */
+  uncertain?: boolean;
+  /** Said to the person reading it ("you…"), so a stray "news" or "course" can't excuse it. */
+  aimed?: boolean;
 }
 
 export interface SafetyCheckResult {
@@ -575,6 +657,10 @@ export interface SafetyCheckResult {
   points: number;
   matches: SafetyMatch[];
   contexts: SafetyContext[];
+  /** Counts towards the warning and the suspension. Uncertain and very mild matches don't. */
+  strike: boolean;
+  /** One plain sentence on why the engine decided this (Console only). */
+  explanation: string;
   /** Delivered, but a person should look (excused high-severity words, child safety words). */
   review: boolean;
   /** Shown only in the Console tester. */

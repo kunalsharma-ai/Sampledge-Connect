@@ -47,7 +47,7 @@ import {
 } from './engine/matcher.js';
 import { compact } from './engine/normalize.js';
 import { withSafetyDefaults } from './engine/defaults.js';
-import { SEED_VERSION, seedRules, seedTerms } from './seed/index.js';
+import { SEED_ALLOW, SEED_VERSION, seedRules, seedTerms } from './seed/index.js';
 import { SafetyGate } from './gate.js';
 import {
   accountId,
@@ -199,31 +199,66 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         },
       }));
       await this.col.terms.bulkWrite(ops as never, { ordered: false });
+      // An upgrade also corrects shipped terms nobody has touched. A Console change always wins.
+      if (seeded)
+        await this.col.terms.bulkWrite(
+          terms.slice(i, i + 500).map((t) => ({
+            updateOne: {
+              filter: { _id: t._id, source: 'seed' as const, updatedBy: null },
+              update: {
+                $set: {
+                  severity: t.severity,
+                  contextSensitive: t.contextSensitive,
+                  targeted: t.targeted,
+                  exact: t.exact,
+                  ambiguous: t.ambiguous,
+                  enabled: t.enabled,
+                },
+              },
+            },
+          })),
+          { ordered: false },
+        );
     }
+    if (seeded < 2)
+      for (const phrase of SEED_ALLOW)
+        await this.col.allow.updateOne(
+          { _id: `seed_allow_${phrase.replace(/ /g, '_')}` },
+          {
+            $setOnInsert: { phrase, language: 'any', note: '', updatedAt: now, updatedBy: null },
+          },
+          { upsert: true },
+        );
     for (const r of seedRules()) {
       if (dead.has(r._id)) continue;
-      await this.col.rules.updateOne(
-        { _id: r._id },
-        {
-          $setOnInsert: {
-            ...r,
-            within: r.within ?? null,
-            pattern: r.pattern ?? '',
-            surfaces: r.surfaces ?? [],
-            contextSensitive: r.contextSensitive ?? false,
-            targeted: r.targeted ?? false,
-            support: r.support ?? false,
-            enabled: r.enabled ?? true,
-            note: r.note ?? '',
-            groups: r.groups ?? [],
-            source: 'seed',
-            tenantId: null,
-            updatedAt: now,
-            updatedBy: null,
-          } as never,
-        },
-        { upsert: true },
+      const rule = {
+        ...r,
+        within: r.within ?? null,
+        pattern: r.pattern ?? '',
+        surfaces: r.surfaces ?? [],
+        contextSensitive: r.contextSensitive ?? false,
+        targeted: r.targeted ?? false,
+        support: r.support ?? false,
+        ambiguous: r.ambiguous ?? false,
+        enabled: r.enabled ?? true,
+        note: r.note ?? '',
+        groups: r.groups ?? [],
+        source: 'seed' as const,
+        tenantId: null,
+        updatedAt: now,
+        updatedBy: null,
+      };
+      const { _id, ...fields } = rule;
+      const done = await this.col.rules.updateOne(
+        { _id, source: 'seed', updatedBy: null },
+        { $set: fields as never },
       );
+      if (!done.matchedCount)
+        await this.col.rules.updateOne(
+          { _id },
+          { $setOnInsert: fields as never },
+          { upsert: true },
+        );
     }
     await this.db.platformSettings.updateOne(
       { _id: 'safety' },
@@ -1376,6 +1411,7 @@ function toEngineTerm(t: SafetyTermDoc): EngineTerm {
     targeted: t.targeted,
     exact: t.exact,
     support: t.support,
+    ambiguous: t.ambiguous ?? false,
     words: [t.term, ...(t.variants ?? [])],
   };
 }
@@ -1393,6 +1429,7 @@ function toEngineRule(r: SafetyRuleDoc): EngineRule {
     targeted: r.targeted,
     exact: false,
     support: r.support,
+    ambiguous: r.ambiguous ?? false,
     surfaces: r.surfaces,
     groups: r.groups,
     within: r.within,

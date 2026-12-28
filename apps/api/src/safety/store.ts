@@ -28,6 +28,8 @@ export interface SafetyTermDoc {
   targeted: boolean;
   exact: boolean;
   support: boolean;
+  /** Missing on terms from before this flag existed. */
+  ambiguous?: boolean;
   variants: string[];
   enabled: boolean;
   note: string;

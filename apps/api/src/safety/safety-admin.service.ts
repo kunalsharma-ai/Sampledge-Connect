@@ -405,7 +405,9 @@ export class SafetyAdminService {
         header.forEach((h, x) => {
           const v = (cells[x] ?? '').trim();
           if (v === '') return;
-          if (['contextSensitive', 'targeted', 'exact', 'support', 'enabled'].includes(h))
+          if (
+            ['contextSensitive', 'targeted', 'exact', 'support', 'ambiguous', 'enabled'].includes(h)
+          )
             o[h] = /^(true|yes|1)$/i.test(v);
           else if (h === 'severity') o[h] = Number(v);
           else if (h === 'variants')
@@ -489,6 +491,7 @@ export class SafetyAdminService {
       targeted: t.targeted,
       exact: t.exact,
       support: t.support,
+      ambiguous: t.ambiguous ?? false,
       variants: t.variants ?? [],
       enabled: t.enabled,
       note: t.note ?? '',
@@ -503,6 +506,7 @@ export class SafetyAdminService {
       'targeted',
       'exact',
       'support',
+      'ambiguous',
       'variants',
       'enabled',
       'note',
@@ -1086,6 +1090,7 @@ function toTerm(t: SafetyTermDoc): SafetyTerm {
     targeted: t.targeted,
     exact: t.exact,
     support: t.support,
+    ambiguous: t.ambiguous ?? false,
     variants: t.variants ?? [],
     enabled: t.enabled,
     note: t.note ?? '',
@@ -1110,6 +1115,7 @@ function toRule(r: SafetyRuleDoc): SafetyRule {
     contextSensitive: r.contextSensitive,
     targeted: r.targeted,
     support: r.support,
+    ambiguous: r.ambiguous ?? false,
     enabled: r.enabled,
     note: r.note,
     source: r.source,

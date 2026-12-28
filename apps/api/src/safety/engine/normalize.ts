@@ -109,7 +109,11 @@ export const NO_SPACE_SCRIPT =
 
 /** Unicode compatibility form, lower case, invisible characters removed. */
 export function basic(text: string): string {
-  return text.normalize('NFKC').replace(INVISIBLE, '').toLowerCase();
+  return text
+    .normalize('NFKC')
+    .replace(INVISIBLE, '')
+    .replace(/[‘’ʼ`´]/g, "'")
+    .toLowerCase();
 }
 
 /** Accents, nuktas, Arabic points and letter variants folded. */
@@ -261,6 +265,31 @@ export function singleLetterRuns(text: string): { word: string; at: number }[] {
   }
   if ([...cur].length >= 3) runs.push({ word: cur, at: start });
   return runs;
+}
+
+/** Emoji in the text, one token each (skin tones dropped), for terms written in emoji. */
+export function emojiTokens(text: string, from = 0): Token[] {
+  return [...basic(text).matchAll(/\p{Extended_Pictographic}/gu)].map((m, i) =>
+    makeToken(m[0], from + i),
+  );
+}
+
+/**
+ * Words broken into small pieces ("ma da r ch od"): every stretch of three or more pieces of up
+ * to three letters, joined. Only long results, and always treated as a guess.
+ */
+export function pieceRuns(tokens: Token[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    let word = '';
+    for (let j = i; j < tokens.length && j < i + 9; j++) {
+      const raw = tokens[j]!.raw;
+      if ([...raw].length > 3) break;
+      word += raw;
+      if (j - i >= 2 && [...word].length >= 7) out.push(word);
+    }
+  }
+  return out;
 }
 
 /** Text with spaces and punctuation removed, for no-space scripts (Chinese, Japanese, Thai…). */

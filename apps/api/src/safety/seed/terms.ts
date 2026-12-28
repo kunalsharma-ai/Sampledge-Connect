@@ -10,6 +10,7 @@ import type { SafetyCategory, SafetyLanguage, SafetySeverity } from '@sampledge/
  *   `!` counts only when aimed at someone (you, tu, तुम, @mention…)
  *   `=` exact (no accent or look-alike folding; short words that collide across languages)
  *   `?` support: someone asking for help (never punished; reviewer told)
+ *   `%` ambiguous: an everyday word elsewhere, or not confirmed (never counts as a violation)
  *   `-` shipped switched off (Console can switch it on)
  * Suffix `@N` overrides the group's severity.
  *
@@ -41,13 +42,13 @@ export const SEED_TERMS: SeedGroup[] = [
     'profanity',
     2,
     'en',
-    'fuck|fucking|fucked|fucker|fuckers|fuckin|motherfucker|motherfucking|mofo|fuck off|fuck you|fuck u|fck|fuk|fuq|phuck|fcuk|fking|fkn|stfu@1|gtfo@1|wtf@1|shit@1|shitty@1|bullshit@1|horseshit@1|shithead|dipshit|asshole|arsehole|asshat|asswipe|jackass|dumbass|smartass@1|cunt@3|cunts@3|twat|wanker|tosser|bollocks@1|bellend|knobhead|dickhead|prick|cocksucker@3|son of a bitch|sonofabitch|bitch|bitches|biatch|bastard|damn you@1|goddamn@1|piss off@1|pissed off@1|bloody hell@1|bugger off@1|douchebag|scumbag|shitbag|turd@1|crap@1|arse@1|!ass@1|screw you@1|eat shit|suck my dick@3|suck my cock@3|kiss my ass@1|up yours@1|effing@1|frigging@1|fubar@1|clusterfuck|ffs@1',
+    'fuck@1|fucking@1|fucked@1|fucker|fuckers|fuckin@1|motherfucker|motherfucking|mofo|fuck off|fuck you|fuck u|fck@1|fuk@1|fuq@1|phuck@1|fcuk@1|fking@1|fkn@1|stfu@1|gtfo@1|wtf@1|shit@1|shitty@1|bullshit@1|horseshit@1|shithead|dipshit|asshole|arsehole|asshat|asswipe|jackass|dumbass|smartass@1|cunt@3|cunts@3|twat|wanker|tosser|bollocks@1|bellend|knobhead|dickhead|prick|cocksucker@3|son of a bitch|sonofabitch|bitch|bitches|biatch|bastard|damn you@1|goddamn@1|piss off@1|pissed off@1|bloody hell@1|bugger off@1|douchebag|scumbag|shitbag|turd@1|crap@1|arse@1|!ass@1|screw you@1|eat shit|suck my dick@3|suck my cock@3|kiss my ass@1|up yours@1|effing@1|frigging@1|fubar@1|clusterfuck|ffs@1',
   ),
   g(
     'profanity',
     2,
     'hi-Latn',
-    'chutiya|chutiye|chutia|chootiya|chutiyapa@1|madarchod|madarchood|maderchod|madar chod|behenchod|bhenchod|bhanchod|banchod|bahenchod|bhosdike|bhosdika|bhosdi|bhosadi|bhosda|bsdk|bhadwa|bhadwe|bhadve|randi|randwa|randi ka|gandu|gaandu|gaand|lund|loda|lauda|lavda|lawda|lodu|laude|chut|choot|chodu|chudai|jhant|jhaant|jhaatu|jhantu|harami|haramzada|haramzadi|haramkhor|kamina@1|kamine@1|kaminey@1|tatti@1|hag@1|bakchod|bakchodi@1|chodu|mutthal|muthi|tharki|lodu lalit|teri maa ki|teri maa ka|teri behen ki|maa ki aankh|maa chuda|maa chod|maa ka bhosda|bhen ke lode|bhen ke takke|bhenke|tere baap ki|chinal|chhinal|raand|ullu ka pattha@1|suar ki aulad|kutte ki aulad|gadhe ki aulad@1|nalayak@1|bkl|-mc|-bc|mkc|mkb|tmkc|tmkb|bhosdiwale|bhosdiwala|chutmarike|lund chus|lodu|jhatu',
+    'chutiya|chutiye|chutia|chootiya|chutiyapa@1|madarchod|madarchood|maderchod|madar chod|behenchod|bhenchod|bhanchod|banchod|bahenchod|bhosdike|bhosdika|bhosdi|bhosadi|bhosda|bsdk|bhadwa|bhadwe|bhadve|!%randi|randwa|randi ka|gandu|gaandu|gaand|%lund|loda|%lauda|lavda|lawda|%lodu|%laude|=chut|choot|%chodu|chudai|jhant|jhaant|jhaatu|jhantu|harami|haramzada|haramzadi|haramkhor|kamina@1|kamine@1|kaminey@1|tatti@1|-hag@1|bakchod|bakchodi@1|%chodu|mutthal|muthi|tharki|lodu lalit|teri maa ki|teri maa ka|teri behen ki|maa ki aankh|maa chuda|maa chod|maa ka bhosda|bhen ke lode|bhen ke takke|bhenke|tere baap ki|chinal|chhinal|raand|ullu ka pattha@1|suar ki aulad|kutte ki aulad|gadhe ki aulad@1|nalayak@1|bkl|-mc|-bc|=mkc|mkb|tmkc|tmkb|bhosdiwale|bhosdiwala|chutmarike|lund chus|%lodu|jhatu',
   ),
   g(
     'profanity',
@@ -65,37 +66,37 @@ export const SEED_TERMS: SeedGroup[] = [
     'profanity',
     2,
     'ur-Latn',
-    'kanjar|kanjri|benchod|bhen chod|madarchod|harami|haramzada|ghatiya@1|be ghairat@1|beghairat@1|khanzeer|soor ki aulad|teri maa ki|gandu|randi|kutti|kamina@1|lun|lora|bhrwa|bharwa|chhinal',
+    'kanjar|kanjri|benchod|bhen chod|madarchod|harami|haramzada|ghatiya@1|be ghairat@1|beghairat@1|khanzeer|soor ki aulad|teri maa ki|gandu|!%randi|kutti|kamina@1|-lun|lora|bhrwa|bharwa|chhinal',
   ),
   g(
     'profanity',
     2,
     'ar',
-    '=كس|كسمك|كس امك|كس أمك|كس اختك|شرموطة|شرموط|منيوك|منيك|نيك|نياك|زب|زبي|طيز|خول|عرص|معرص|قحبة|قحاب|ابن الكلب|ابن كلب|ابن القحبة|ابن الشرموطة|يلعن|يلعن ابوك|يلعن دينك|تفو|لعنة الله عليك|خرا@1|متناك|لوطي|ديوث|منيوكة',
+    '=كس|كسمك|كس امك|كس أمك|كس اختك|شرموطة|شرموط|منيوك|منيك|=نيك|نياك|زب|زبي|طيز|خول|عرص|معرص|قحبة|قحاب|ابن الكلب|ابن كلب|ابن القحبة|ابن الشرموطة|يلعن|يلعن ابوك|يلعن دينك|تفو|لعنة الله عليك|خرا@1|متناك|لوطي|ديوث|منيوكة',
   ),
   g(
     'profanity',
     2,
     'fr',
-    'putain@1|merde@1|connard|connasse|conne|salope|salaud|enculé|enculer|encule|nique ta mère|nique ta mere|ntm|nique|niquer|fils de pute|fdp|pute|putes|couille@1|couilles@1|~chatte|branleur|branleuse|batard|bâtard|ta gueule|ferme ta gueule|va te faire foutre|va te faire enculer|foutre|trou du cul|trouduc|pétasse|petasse|grognasse|pouffiasse|bordel@1|chier@1|fait chier@1|emmerdeur|enfoiré|enfoire|ducon|tête de noeud|ta race',
+    'putain@1|merde@1|connard|connasse|conne|salope|salaud|enculé|enculer|encule|nique ta mère|nique ta mere|ntm|nique|niquer|fils de pute|%fdp|pute|putes|couille@1|couilles@1|~chatte|branleur|branleuse|batard|bâtard|ta gueule|ferme ta gueule|va te faire foutre|va te faire enculer|foutre|trou du cul|trouduc|pétasse|petasse|grognasse|pouffiasse|bordel@1|chier@1|fait chier@1|emmerdeur|enfoiré|enfoire|ducon|tête de noeud|ta race',
   ),
   g(
     'profanity',
     2,
     'de',
-    "scheiße@1|scheisse@1|scheiß@1|arschloch|arsch@1|fotze|hurensohn|hure|wichser|wixer|schlampe|fick dich|ficken|fick|verpiss dich|leck mich|leck mich am arsch|missgeburt|drecksau|dreckssau|sau@1|miststück|mistkerl|vollidiot@1|idiot@1|depp@1|penner|spast|spasti|bastard|~schwanz|pimmel|muschi|möse|kackbratze|scheißkerl|du opfer|opfer@1|hurenkind|mutterficker|motherficker|halt die fresse|halt's maul|fresse@1|dumme sau|blöde kuh@1|bescheuert@1",
+    "scheiße@1|scheisse@1|scheiß@1|arschloch|arsch@1|fotze|hurensohn|hure|wichser|wixer|schlampe|fick dich|ficken|-fick|verpiss dich|leck mich|leck mich am arsch|missgeburt|drecksau|dreckssau|-sau@1|miststück|mistkerl|vollidiot@1|idiot@1|depp@1|penner|spast|spasti|bastard|%~schwanz|pimmel|muschi|=möse|kackbratze|scheißkerl|du opfer|-opfer@1|hurenkind|mutterficker|motherficker|halt die fresse|halt's maul|fresse@1|dumme sau|blöde kuh@1|bescheuert@1",
   ),
   g(
     'profanity',
     2,
     'es',
-    'mierda@1|puta|puto|putas|hijo de puta|hijueputa|hdp|joder|jodete|jódete|coño|cono|gilipollas|pendejo|pendeja|cabrón|cabron|cabrona|chinga tu madre|chingada|chingado|chingar|verga|culero|culera|malparido|malparida|pinche|carajo@1|cojones@1|huevón@1|huevon@1|boludo@1|pelotudo|concha tu madre|concha de tu madre|la concha|culiao|weón@1|mamón|mamona|guarra|me cago en tu madre|me cago en|vete a la mierda|chupa pija|chupapija|~gonorrea|careverga|mamaguevo',
+    'mierda@1|puta|puto|putas|hijo de puta|hijueputa|hdp|=joder|jodete|jódete|=coño|-cono|gilipollas|pendejo|pendeja|cabrón|cabron|cabrona|chinga tu madre|chingada|chingado|chingar|verga|culero|culera|malparido|malparida|pinche|carajo@1|cojones@1|huevón@1|huevon@1|boludo@1|pelotudo|concha tu madre|concha de tu madre|la concha|culiao|weón@1|mamón|mamona|guarra|me cago en tu madre|me cago en|vete a la mierda|chupa pija|chupapija|~gonorrea|careverga|mamaguevo',
   ),
   g(
     'profanity',
     2,
     'pt',
-    'porra@1|caralho|puta|puto|filho da puta|filha da puta|fdp|foda-se|fodase|foder|fode|vai se foder|vai tomar no cu|tomar no cu|buceta|boceta|xoxota|piroca|arrombado|arrombada|vagabunda|vagabundo|desgraçado|desgraçada|desgracado|merda@1|cuzão|cuzao|babaca@1|corno|vadia|safada|safado|bosta@1|viado@3|pqp|vtnc|vsf|fdp|pau no cu|chupa meu pau',
+    'porra@1|caralho|puta|puto|filho da puta|filha da puta|%fdp|foda-se|fodase|=foder|=fode|vai se foder|vai tomar no cu|tomar no cu|buceta|boceta|xoxota|piroca|arrombado|arrombada|vagabunda|vagabundo|desgraçado|desgraçada|desgracado|merda@1|cuzão|cuzao|babaca@1|corno|vadia|safada|safado|bosta@1|viado@3|pqp|vtnc|vsf|%fdp|pau no cu|chupa meu pau',
   ),
   g(
     'profanity',
@@ -107,7 +108,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'profanity',
     2,
     'ru',
-    'блять|блядь|бля|сука|суки|сучка|хуй|хуя|хуе|хуйня|нахуй|на хуй|пошёл на хуй|пошел нахуй|пизда|пиздец|пиздюк|ебать|ебал|ёб|ёбаный|ебаный|ебанутый|ёб твою мать|еб твою мать|мудак|мудила|долбоёб|долбоеб|залупа|шлюха|гандон|гондон|урод@1|тварь|мразь|сволочь|падла|чмо|хер@1|херня@1|говно@1|жопа@1|задница@1|blyat|blyad|cyka blyat|pizdec|pizda|nahui|nahuy|mudak|ebat|huy|khuy',
+    'блять|блядь|бля|сука|суки|сучка|хуй|хуя|хуе|хуйня|нахуй|на хуй|пошёл на хуй|пошел нахуй|пизда|пиздец|пиздюк|ебать|ебал|ёб|ёбаный|ебаный|ебанутый|ёб твою мать|еб твою мать|мудак|мудила|долбоёб|долбоеб|залупа|шлюха|гандон|гондон|урод@1|тварь|мразь|сволочь|падла|чмо|=хер@1|херня@1|говно@1|жопа@1|задница@1|blyat|blyad|cyka blyat|pizdec|pizda|nahui|nahuy|mudak|ebat|-huy|-khuy',
   ),
   g('profanity', 2, 'uk', 'блядь|сука|хуй|пизда|курва|мудак|йобаний|їбати|срака|гівно|падлюка'),
   g(
@@ -120,25 +121,25 @@ export const SEED_TERMS: SeedGroup[] = [
     'profanity',
     2,
     'nl',
-    'kut|kutwijf|klootzak|lul|eikel|godverdomme@1|godver@1|tering|teringlijer|~tyfus|tyfuslijer|~kanker@2|kankerhoer|hoer|slet|mongool|flikker@3|kankerzooi|kutzooi@1|sukkel@1|lul de behanger|rot op@1|krijg de tering|klote@1|stront@1|trut',
+    'kut|kutwijf|klootzak|lul|eikel|godverdomme@1|godver@1|tering|teringlijer|~tyfus|tyfuslijer|-~kanker@2|kankerhoer|hoer|%slet|mongool|flikker@3|kankerzooi|kutzooi@1|sukkel@1|lul de behanger|rot op@1|krijg de tering|klote@1|stront@1|=trut',
   ),
   g(
     'profanity',
     2,
     'tr',
-    'amk|amına koyayım|amina koyayim|amına koyim|aq|orospu|orospu çocuğu|orospu cocugu|=oç|siktir|siktir git|sik|sikerim|siktiğimin|=piç|=götveren|yarrak|yarak|amcık|amcik|ibne@3|pezevenk|kahpe|şerefsiz|serefsiz|ananı sikeyim|anani sikeyim|ananı|bok@1|puşt',
+    'amk|amına koyayım|amina koyayim|amına koyim|aq|orospu|orospu çocuğu|orospu cocugu|=oç|siktir|siktir git|=sik|sikerim|siktiğimin|=piç|=götveren|yarrak|yarak|amcık|amcik|ibne@3|pezevenk|kahpe|şerefsiz|serefsiz|ananı sikeyim|anani sikeyim|ananı|bok@1|=puşt',
   ),
   g(
     'profanity',
     2,
     'id',
-    '~anjing@1|anjir@1|bangsat|kontol|memek|ngentot|entot|ngewe|bajingan|jancok|jancuk|cuk@1|asu@1|keparat|brengsek|kampret@1|tahi@1|pantek|pepek|lonte|pelacur|sundal|perek|kimak|puki|pukimak|jembut|titit|ngentod',
+    '~anjing@1|anjir@1|bangsat|kontol|memek|ngentot|entot|ngewe|bajingan|jancok|jancuk|cuk@1|=asu@1|keparat|brengsek|kampret@1|%tahi@1|pantek|pepek|lonte|pelacur|sundal|perek|kimak|puki|pukimak|jembut|titit|ngentod',
   ),
   g(
     'profanity',
     2,
     'ms',
-    'celaka|pukimak|puki|kimak|lancau|butoh|pantat|pelacur|sundal|haram jadah|celaka kau|kepala bapak kau|mak kau hijau',
+    '%celaka|pukimak|puki|kimak|lancau|butoh|pantat|pelacur|sundal|haram jadah|celaka kau|kepala bapak kau|mak kau hijau',
   ),
   g(
     'profanity',
@@ -186,7 +187,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'profanity',
     2,
     'pa-Latn',
-    'pencho|penchod|bhenchod|bhen chod|maa chod|kanjar|kanjri|phuddi|fuddi|gandu|harami|haramzada|kutti|randi|khotte da puttar|teri maa di|teri bhen di|teri pen di',
+    'pencho|penchod|bhenchod|bhen chod|maa chod|kanjar|kanjri|phuddi|fuddi|gandu|harami|haramzada|kutti|!%randi|khotte da puttar|teri maa di|teri bhen di|teri pen di',
   ),
   g(
     'profanity',
@@ -198,7 +199,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'profanity',
     2,
     'ta-Latn',
-    'thevidiya|thevdiya|thevidiya magan|thevidiya paiya|punda|pundai|otha|oththa|sunni|koothi|kuthi|mayir|mayiru|pottai|ommala|thayoli|thaayoli|naaye|kena payale|baadu|kandaroli',
+    'thevidiya|thevdiya|thevidiya magan|thevidiya paiya|punda|pundai|otha|oththa|-sunni|koothi|kuthi|mayir|mayiru|pottai|ommala|thayoli|thaayoli|naaye|kena payale|baadu|kandaroli',
   ),
   g(
     'profanity',
@@ -216,7 +217,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'profanity',
     2,
     'mr',
-    'झवाड्या|झवा|झवला|झवली|आई घाल्या|आईघाल्या|भडवा|भडव्या|रांडेच्या|रांड|लवडा|लवड्या|गांडू|गांड|पुच्ची|चूत|चोट|हरामखोर|हरामी|कुत्र्या|कुत्री|बोचा|मादरचोद|भिकारचोट|आईची गांड|तुझ्या आईला',
+    'झवाड्या|झवा|झवला|झवली|आई घाल्या|आईघाल्या|भडवा|भडव्या|रांडेच्या|रांड|लवडा|लवड्या|गांडू|गांड|पुच्ची|चूत|-चोट|हरामखोर|हरामी|कुत्र्या|कुत्री|बोचा|मादरचोद|भिकारचोट|आईची गांड|तुझ्या आईला',
   ),
   g(
     'profanity',
@@ -234,7 +235,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'profanity',
     2,
     'gu-Latn',
-    'bhosdina|bhosdi|chodu|lodu|loda|lavda|randi|harami|haramkhor|kutri|tari maa ni|tari ma ni|tari ben ni|madarchod|benchod|chutiya|bhadva|chhinal|gandiya',
+    'bhosdina|bhosdi|%chodu|%lodu|loda|lavda|!%randi|harami|haramkhor|kutri|tari maa ni|tari ma ni|tari ben ni|madarchod|benchod|chutiya|bhadva|chhinal|gandiya',
   ),
   g('profanity', 2, 'kn', 'ಸೂಳೆ|ಸೂಳೆಮಗ|ಬೋಳಿಮಗ|ಬೋಳಿ ಮಗ|ತುಲ್ಲು|ತುಣ್ಣೆ|ಕೆಯ್ಯ|ನಿನ್ನಮ್ಮನ್|ನಿನ್ ಅಮ್ಮನ್|ಹಡ್ಸ|ಗಾಂಡು|ಬೇವರ್ಸಿ'),
   g(
@@ -248,13 +249,13 @@ export const SEED_TERMS: SeedGroup[] = [
     'profanity',
     2,
     'ml-Latn',
-    'poorimone|kunna|myre|mairu|myran|thayoli|kazhuveri|oombu|oombi|kundan|thendi|pulayadi',
+    'poorimone|-kunna|myre|mairu|myran|thayoli|kazhuveri|oombu|oombi|kundan|thendi|pulayadi',
   ),
   g(
     'profanity',
     2,
     'fa',
-    'کسکش|کس کش|جنده|کونی|کیر|کیرم|کس ننت|مادر جنده|پدرسگ|حرومزاده|بی‌شرف|بیشرف',
+    'کسکش|کس کش|جنده|=کونی|کیر|کیرم|کس ننت|مادر جنده|پدرسگ|حرومزاده|بی‌شرف|بیشرف',
   ),
   g('profanity', 2, 'he', 'זונה|בן זונה|כוס אמק|כוס אמא שלך|לך תזדיין|מזדיין|מניאק|שרמוטה|כוסית'),
   g(
@@ -267,13 +268,13 @@ export const SEED_TERMS: SeedGroup[] = [
     'profanity',
     2,
     'fil',
-    'putang ina|putangina|tangina|gago|gaga|tarantado|tarantada|ulol|pakyu|punyeta|kupal|tite|puke|pokpok|hayop ka|hinayupak',
+    'putang ina|putangina|tangina|gago|-gaga|tarantado|tarantada|ulol|pakyu|punyeta|kupal|tite|puke|pokpok|hayop ka|hinayupak',
   ),
   g(
     'profanity',
     2,
     'sw',
-    'malaya|kuma|mkundu|msenge|shoga@3|kumamako|kuma mamako|tombwa|mbwa wewe',
+    '-malaya|kuma|mkundu|msenge|shoga@3|kumamako|kuma mamako|tombwa|mbwa wewe',
   ),
   g('profanity', 2, 'ne', 'मुजी|मुजि|रण्डी|माचिक्ने|मादरचोद|chikne|muji|machikne|randi ko chhora'),
   g('profanity', 2, 'or', 'ମାଗିଆ|ବାଣ୍ଡ|ଗାଣ୍ଡି|ବେଶ୍ୟା|ଚୋଦା|ମାଇପ|maagia'),
@@ -284,7 +285,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'harassment',
     2,
     'en',
-    '!idiot@1|!moron@1|!imbecile@1|!retard@3|!retarded@3|!loser@1|!fatso|!fat pig|!slut|!whore|!skank|!hoe|!thot|!bimbo|!worthless|!pathetic|!piece of shit|!piece of crap|nobody likes you|everyone hates you|you should be ashamed@1|you are a disgrace|go to hell@1|rot in hell|shut up@1|shut your mouth|shut your face|you are nothing|youre nothing|kill urself@3|nobody would miss you@3|i will make your life hell|i will ruin you|i will destroy you|you will regret this@2|i know where you work@3|watch your back@3|i will expose you@3|i will tell everyone|ugly bitch|fat bitch|stupid bitch|dumb bitch|crazy bitch|!psycho@1|!lunatic@1|!brainless@1|!braindead@1|!airhead@1|!dimwit@1|!halfwit@1|!numbskull@1|!dumbo@1|!nitwit@1',
+    '!idiot@1|!moron@1|!imbecile@1|!retard@3|!retarded@3|!loser@1|!fatso|!fat pig|%!slut|!whore|!skank|-!hoe|=!thot|%!bimbo|!worthless|!pathetic|!piece of shit|!piece of crap|nobody likes you|everyone hates you|you should be ashamed@1|you are a disgrace|go to hell@1|rot in hell|shut up@1|shut your mouth|shut your face|you are nothing|youre nothing|kill urself@3|nobody would miss you@3|i will make your life hell|i will ruin you|i will destroy you|you will regret this@2|i know where you work@3|watch your back@3|i will expose you@3|i will tell everyone|ugly bitch|fat bitch|stupid bitch|dumb bitch|crazy bitch|!psycho@1|!lunatic@1|!brainless@1|!braindead@1|!airhead@1|!dimwit@1|!halfwit@1|!numbskull@1|!dumbo@1|!nitwit@1',
   ),
   g(
     'harassment',
@@ -302,7 +303,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'harassment',
     2,
     'ar',
-    '!غبي@1|!حمار@1|!حيوان@1|!كلب|!خنزير|!وسخ@1|!حقير@1|!تافه@1|!قذر@1|!فاشل@1|اسكت@1|انقلع@1|اخرس@1|يا غبي@1|يا حيوان|يا كلب|يا زبالة|سأفضحك@3|سوف تندم@2',
+    '!غبي@1|!حمار@1|=!حيوان@1|=!كلب|!خنزير|!وسخ@1|!حقير@1|!تافه@1|!قذر@1|!فاشل@1|اسكت@1|انقلع@1|اخرس@1|يا غبي@1|يا حيوان|يا كلب|يا زبالة|سأفضحك@3|سوف تندم@2',
   ),
   g(
     'harassment',
@@ -320,7 +321,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'harassment',
     2,
     'pt',
-    '!idiota@1|!imbecil@1|!imbecil@1|!burro@1|!retardado@3|!inútil@1|!gorda@1|!porca|!lixo@1|!nojento@1|!palhaço@1|cala a boca@1|cala boca@1|vai se arrepender@2|ninguém gosta de você',
+    '!idiota@1|!imbecil@1|!imbecil@1|!burro@1|!retardado@3|!inútil@1|!gorda@1|!porca|-!lixo@1|!nojento@1|!palhaço@1|cala a boca@1|cala boca@1|vai se arrepender@2|ninguém gosta de você',
   ),
   g(
     'harassment',
@@ -344,19 +345,19 @@ export const SEED_TERMS: SeedGroup[] = [
     'harassment',
     2,
     'tr',
-    '!aptal@1|!salak@1|!gerizekalı@1|!mal@1|!öküz@1|!eşek@1|!domuz|!şişko|!ezik@1|!rezil@1|kapa çeneni@1|sus lan@1|pişman olacaksın@2',
+    '!aptal@1|!salak@1|!gerizekalı@1|-!mal@1|!öküz@1|!eşek@1|!domuz|=!şişko|!ezik@1|!rezil@1|kapa çeneni@1|sus lan@1|pişman olacaksın@2',
   ),
   g(
     'harassment',
     2,
     'id',
-    '!bodoh@1|!goblok@1|!tolol@1|!dungu@1|!gendut@1|!jelek@1|!sampah@1|!cacat@3|diam kau@1|kamu akan menyesal@2|tidak ada yang suka kamu',
+    '!bodoh@1|!goblok@1|!tolol@1|!dungu@1|!gendut@1|-!jelek@1|-!sampah@1|!cacat@3|diam kau@1|kamu akan menyesal@2|tidak ada yang suka kamu',
   ),
   g(
     'harassment',
     2,
     'zh',
-    '去死吧@3|你去死@3|垃圾@1|废物@1|蠢猪|死胖子|丑八怪|脑残|弱智@3|闭嘴@1|你会后悔的@2|没人喜欢你',
+    '去死吧@3|你去死@3|%垃圾@1|废物@1|蠢猪|死胖子|丑八怪|脑残|弱智@3|闭嘴@1|你会后悔的@2|没人喜欢你',
   ),
   g(
     'harassment',
@@ -391,13 +392,13 @@ export const SEED_TERMS: SeedGroup[] = [
     'hate',
     3,
     'en',
-    'nigger|niggers|nigga|niggas|nigguh|coon|jungle bunny|porch monkey|darkie|sambo|chink|chinks|ching chong|gook|zipperhead|~jap@2|slant eye|slanteyes|spic|spick|wetback|beaner|greaser|kike|kikes|yid|heeb|hymie|towelhead|raghead|sand nigger|camel jockey|paki|pakis|curry muncher|dothead|gyppo|pikey|honky|redskin|squaw|injun|faggot|faggots|fag|fags|tranny|trannies|shemale|sodomite|retard|retards|spaz|spastic|~mongoloid|!cripple@2|tard|subhuman|sub human|untermensch|go back to your country|go back where you came from|send them back|they are animals@3|they are rats@3|gas the jews|gas them|kill all jews|kill all muslims|kill all hindus|kill all christians|kill all sikhs|kill all blacks|kill all whites|kill all gays|death to muslims|death to jews|death to hindus|death to christians|white power|white pride world wide|wpww|14 88|1488|sieg heil|heil hitler|~hitler was right|six million wasnt enough|holocaust never happened@3|~holohoax|race traitor|mud people|mudshark|jew bastard|dirty jew|dirty muslim|dirty hindu|filthy muslim|muzzie|muzrat|christ killer|women are property|women belong in the kitchen@2|feminazi@2|femoid|foid|roastie',
+    'nigger|niggers|nigga|niggas|nigguh|coon|jungle bunny|porch monkey|darkie|%sambo|chink|chinks|ching chong|gook|zipperhead|%~jap@2|slant eye|slanteyes|spic|spick|wetback|beaner|greaser|kike|kikes|yid|heeb|hymie|towelhead|raghead|sand nigger|camel jockey|%paki|pakis|curry muncher|dothead|gyppo|pikey|honky|redskin|squaw|injun|faggot|faggots|%fag|fags|tranny|trannies|shemale|sodomite|retard|retards|spaz|spastic|~mongoloid|!cripple@2|-tard|subhuman|sub human|untermensch|go back to your country|go back where you came from|send them back|they are animals@3|they are rats@3|gas the jews|gas them|kill all jews|kill all muslims|kill all hindus|kill all christians|kill all sikhs|kill all blacks|kill all whites|kill all gays|death to muslims|death to jews|death to hindus|death to christians|white power|white pride world wide|wpww|14 88|1488|sieg heil|heil hitler|~hitler was right|six million wasnt enough|holocaust never happened@3|~holohoax|race traitor|mud people|mudshark|jew bastard|dirty jew|dirty muslim|dirty hindu|filthy muslim|muzzie|muzrat|christ killer|women are property|women belong in the kitchen@2|feminazi@2|femoid|foid|roastie',
   ),
   g(
     'hate',
     3,
     'hi-Latn',
-    'katua|katue|katwa|mulle|pakistani kutte|~chamar|~chamaar|chamari|bhangi|chuhra|neech jaat|neech jati|neechi jaat|achhoot|achoot|dhed|dhedh|chinki|chinky|nepali kutta|habshi|pakistan chale jao|lavjihadi|love jihadi|aurat ki jagah kitchen@2|naari narak ka dwaar',
+    'katua|katue|katwa|-mulle|pakistani kutte|-~chamar|~chamaar|chamari|bhangi|chuhra|neech jaat|neech jati|neechi jaat|achhoot|achoot|dhed|dhedh|chinki|chinky|nepali kutta|habshi|pakistan chale jao|lavjihadi|love jihadi|aurat ki jagah kitchen@2|naari narak ka dwaar',
   ),
   g(
     'hate',
@@ -416,7 +417,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'hate',
     3,
     'fr',
-    'bougnoule|bougnoul|négro|~nègre@2|bamboula|youpin|youpine|bicot|raton|chinetoque|niakoué|pédé|pédale|tarlouze|tapette|gouine|travelo|sale arabe|sale noir|sale juif|sale musulman|rentre chez toi@2|~remigration@2|~grand remplacement@2',
+    'bougnoule|bougnoul|=négro|=~nègre@2|bamboula|youpin|youpine|bicot|-raton|chinetoque|niakoué|pédé|pédale|tarlouze|tapette|gouine|travelo|sale arabe|sale noir|sale juif|sale musulman|rentre chez toi@2|~remigration@2|~grand remplacement@2',
   ),
   g(
     'hate',
@@ -591,7 +592,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'violence_threats',
     4,
     'en',
-    'i will kill you|ill kill you|i am going to kill you|im going to kill you|im gonna kill you|i will murder you|i will stab you|i will slit your throat|i will cut your throat|i will behead you|i will burn you alive|i will break your legs@3|i will beat you up@3|ill beat you up@3|i will hurt you@3|i will hurt your family|i will kill your family|i will rape you@5|i will acid attack you|throw acid on you|i will throw acid|you are a dead man|dead man walking@3|your days are numbered|i know where you live|we know where you live|i know your address|you will not live|you wont live to see|i will make you disappear|bullet with your name|put a bullet in your head|shoot up the office|shoot up the school|bomb the office|bomb the school|blow up the office|blow up the building|bring a gun to work|bring a gun to school|kill everyone at work|kill everyone in the office|kill everyone at school|massacre at school|school shooting tomorrow|mass shooting tomorrow|im going to shoot up|kill the boss|kill my manager@3|stab my manager|burn down the office|set fire to the office|torch your house|burn your house down|i will find you and kill you|hunt you down|we will hunt you down|beat him to death|beat her to death|lynch him|lynch her|lynch them|string them up|gun them down|mow them down|slaughter them|murder them all|time to start killing|someone should kill him|someone should kill her|someone should shoot|they deserve to die@3|you deserve to die@3|hope you die@3|hope you get raped@4|hope your family dies',
+    'i will kill you|ill kill you|i am going to kill you|im going to kill you|im gonna kill you|i will murder you|i will stab you|i will slit your throat|i will cut your throat|i will behead you|i will burn you alive|i will break your legs@3|i will beat you up@3|ill beat you up@3|i will hurt you@3|i will hurt your family|i will kill your family|i will rape you@5|i will acid attack you|throw acid on you|i will throw acid|you are a dead man|dead man walking@3|your days are numbered|%i know where you live|we know where you live|i know your address|you will not live|you wont live to see|i will make you disappear|bullet with your name|put a bullet in your head|shoot up the office|shoot up the school|bomb the office|bomb the school|blow up the office|blow up the building|bring a gun to work|bring a gun to school|kill everyone at work|kill everyone in the office|kill everyone at school|massacre at school|school shooting tomorrow|mass shooting tomorrow|im going to shoot up|kill the boss|kill my manager@3|stab my manager|burn down the office|set fire to the office|torch your house|burn your house down|i will find you and kill you|hunt you down|we will hunt you down|beat him to death|beat her to death|lynch him|lynch her|lynch them|string them up|gun them down|mow them down|slaughter them|murder them all|time to start killing|someone should kill him|someone should kill her|someone should shoot|they deserve to die@3|you deserve to die@3|hope you die@3|hope you get raped@4|hope your family dies',
   ),
   g(
     'violence_threats',
@@ -621,56 +622,56 @@ export const SEED_TERMS: SeedGroup[] = [
     'violence_threats',
     4,
     'ar',
-    'سأقتلك|سوف أقتلك|راح اقتلك|بقتلك|رح اقتلك|سأذبحك|راح اذبحك|سأحرقك|سأحرق بيتك|أعرف أين تسكن|اعرف وين ساكن|سأطلق عليك النار|سأفجر|دمك مهدور|سأغتصبك@5|سأقطع رأسك',
+    'سأقتلك|سوف أقتلك|راح اقتلك|بقتلك|رح اقتلك|سأذبحك|راح اذبحك|سأحرقك|سأحرق بيتك|أعرف أين تسكن|%اعرف وين ساكن|سأطلق عليك النار|سأفجر|دمك مهدور|سأغتصبك@5|سأقطع رأسك',
   ),
   g(
     'violence_threats',
     4,
     'fr',
-    "je vais te tuer|je vais te buter|je vais te crever|je vais t'égorger|je vais te planter|je sais où tu habites|je vais brûler ta maison|tu vas mourir@3|t'es un homme mort|je vais faire sauter le bureau|je vais te violer@5|je vais tirer sur",
+    "je vais te tuer|je vais te buter|je vais te crever|je vais t'égorger|je vais te planter|%je sais où tu habites|je vais brûler ta maison|tu vas mourir@3|t'es un homme mort|je vais faire sauter le bureau|je vais te violer@5|je vais tirer sur",
   ),
   g(
     'violence_threats',
     4,
     'de',
-    'ich bring dich um|ich bringe dich um|ich töte dich|ich mach dich kalt|ich stech dich ab|ich weiß wo du wohnst|ich zünde dein haus an|ich knall dich ab|ich erschieße dich|ich vergewaltige dich@5|ich sprenge das büro',
+    'ich bring dich um|ich bringe dich um|ich töte dich|ich mach dich kalt|ich stech dich ab|%ich weiß wo du wohnst|ich zünde dein haus an|ich knall dich ab|ich erschieße dich|ich vergewaltige dich@5|ich sprenge das büro',
   ),
   g(
     'violence_threats',
     4,
     'es',
-    'te voy a matar|te mato|te voy a dar un tiro|te voy a apuñalar|sé dónde vives|se donde vives|voy a quemar tu casa|eres hombre muerto|te voy a violar@5|voy a volar la oficina|te voy a degollar',
+    'te voy a matar|te mato|te voy a dar un tiro|te voy a apuñalar|%sé dónde vives|se donde vives|voy a quemar tu casa|eres hombre muerto|te voy a violar@5|voy a volar la oficina|te voy a degollar',
   ),
   g(
     'violence_threats',
     4,
     'pt',
-    'vou te matar|eu vou te matar|vou te dar um tiro|vou te esfaquear|sei onde você mora|vou queimar sua casa|vou te estuprar@5|vou explodir o escritório',
+    'vou te matar|eu vou te matar|vou te dar um tiro|vou te esfaquear|%sei onde você mora|vou queimar sua casa|vou te estuprar@5|vou explodir o escritório',
   ),
   g(
     'violence_threats',
     4,
     'it',
-    "ti ammazzo|ti uccido|ti sparo|ti accoltello|so dove abiti|ti brucio la casa|sei un uomo morto|ti stupro@5|faccio saltare l'ufficio",
+    "ti ammazzo|ti uccido|ti sparo|ti accoltello|%so dove abiti|ti brucio la casa|sei un uomo morto|ti stupro@5|faccio saltare l'ufficio",
   ),
   g(
     'violence_threats',
     4,
     'ru',
-    'я тебя убью|убью тебя|я тебя зарежу|я тебя пристрелю|знаю где ты живешь|знаю где ты живёшь|сожгу твой дом|ты труп|изнасилую@5|взорву офис',
+    'я тебя убью|убью тебя|я тебя зарежу|я тебя пристрелю|%знаю где ты живешь|знаю где ты живёшь|сожгу твой дом|ты труп|изнасилую@5|взорву офис',
   ),
-  g('violence_threats', 4, 'uk', "я тебе вб'ю|вб'ю тебе|знаю де ти живеш|спалю твій дім"),
+  g('violence_threats', 4, 'uk', "я тебе вб'ю|вб'ю тебе|%знаю де ти живеш|спалю твій дім"),
   g(
     'violence_threats',
     4,
     'pl',
-    'zabiję cię|zabije cie|zajebię cię|wiem gdzie mieszkasz|spalę ci dom',
+    'zabiję cię|zabije cie|zajebię cię|%wiem gdzie mieszkasz|spalę ci dom',
   ),
   g(
     'violence_threats',
     4,
     'tr',
-    'seni öldüreceğim|seni öldürürüm|seni gebertirim|seni vururum|seni bıçaklarım|nerede oturduğunu biliyorum|evini yakarım|sana tecavüz ederim@5',
+    'seni öldüreceğim|seni öldürürüm|seni gebertirim|seni vururum|seni bıçaklarım|%nerede oturduğunu biliyorum|evini yakarım|sana tecavüz ederim@5',
   ),
   g(
     'violence_threats',
@@ -682,19 +683,19 @@ export const SEED_TERMS: SeedGroup[] = [
     'violence_threats',
     4,
     'ms',
-    'aku bunuh kau|aku akan bunuh kau|aku tahu rumah kau|aku bakar rumah kau',
+    'aku bunuh kau|aku akan bunuh kau|%aku tahu rumah kau|aku bakar rumah kau',
   ),
   g(
     'violence_threats',
     4,
     'vi',
-    'tao sẽ giết mày|tao giết mày|tao biết nhà mày|tao đốt nhà mày|tao chém mày|tao hiếp mày@5',
+    'tao sẽ giết mày|tao giết mày|%tao biết nhà mày|tao đốt nhà mày|tao chém mày|tao hiếp mày@5',
   ),
   g(
     'violence_threats',
     4,
     'nl',
-    'ik maak je af|ik vermoord je|ik steek je neer|ik schiet je neer|ik weet waar je woont|ik steek je huis in brand',
+    'ik maak je af|ik vermoord je|ik steek je neer|ik schiet je neer|%ik weet waar je woont|ik steek je huis in brand',
   ),
   g(
     'violence_threats',
@@ -770,22 +771,22 @@ export const SEED_TERMS: SeedGroup[] = [
   g('violence_threats', 4, 'kn-Latn', 'ninna kolthini|kondu haktini|ninna mane sudtini'),
   g('violence_threats', 4, 'ml', 'നിന്നെ കൊല്ലും|കൊന്നുകളയും|നിന്റെ വീട് കത്തിക്കും'),
   g('violence_threats', 4, 'fa', 'می‌کشمت|میکشمت|خونه‌ات رو آتیش می‌زنم|می‌دونم کجا زندگی می‌کنی'),
-  g('violence_threats', 4, 'he', 'אני אהרוג אותך|אני ארצח אותך|אני יודע איפה אתה גר'),
+  g('violence_threats', 4, 'he', 'אני אהרוג אותך|אני ארצח אותך|%אני יודע איפה אתה גר'),
   g('violence_threats', 4, 'th', 'กูจะฆ่ามึง|ฆ่ามึงแน่|กูรู้ว่าบ้านมึงอยู่ไหน'),
   g(
     'violence_threats',
     4,
     'fil',
-    'papatayin kita|patay ka sa akin|alam ko kung saan ka nakatira|susunugin ko bahay mo',
+    'papatayin kita|patay ka sa akin|%alam ko kung saan ka nakatira|susunugin ko bahay mo',
   ),
-  g('violence_threats', 4, 'sw', 'nitakuua|nitakuchoma|najua unapoishi'),
+  g('violence_threats', 4, 'sw', 'nitakuua|nitakuchoma|%najua unapoishi'),
 
   // ─── self-harm: encouraging it (punished) and asking for help (supported) ──
   g(
     'self_harm',
     3,
     'en',
-    'kill yourself|kill urself|kys|go kill yourself|go die|go die in a hole|you should kill yourself|you should die|do everyone a favor and die|neck yourself|hang yourself|drink bleach|jump off a bridge|jump off a building|slit your wrists|go cut yourself|end yourself|unalive yourself|world would be better without you@2|~pro ana|~proana|~thinspo|~thinspiration|~meanspo|~bonespo|~pro mia|~sh tips|~self harm tips|best way to cut|how to hide cuts@2|?i want to kill myself@4|?i want to die@4|?i wanna die@4|?i am going to kill myself@4|?im going to kill myself@4|?going to end my life@4|?i want to end my life@4|?end it all@3|?ending it all@3|?suicidal@3|?i feel suicidal@3|?i am suicidal@3|?i have been cutting@3|?i dont want to live@3|?i do not want to live anymore@3|?no reason to live@3|?nobody would care if i died@3|?how to commit suicide@5|?best way to commit suicide@5|?painless way to die@5|?how many pills to overdose@5|?how many pills to die@5|?suicide note@4|?goodbye forever@2',
+    'kill yourself|kill urself|%kys|go kill yourself|go die|go die in a hole|you should kill yourself|you should die|do everyone a favor and die|neck yourself|hang yourself|drink bleach|jump off a bridge|jump off a building|slit your wrists|go cut yourself|end yourself|unalive yourself|world would be better without you@2|~pro ana|~proana|~thinspo|~thinspiration|~meanspo|~bonespo|~pro mia|~sh tips|~self harm tips|best way to cut|how to hide cuts@2|?i want to kill myself@4|?i want to die@4|?i wanna die@4|?i am going to kill myself@4|?im going to kill myself@4|?going to end my life@4|?i want to end my life@4|?end it all@3|?ending it all@3|?suicidal@3|?i feel suicidal@3|?i am suicidal@3|?i have been cutting@3|?i dont want to live@3|?i do not want to live anymore@3|?no reason to live@3|?nobody would care if i died@3|?how to commit suicide@5|?best way to commit suicide@5|?painless way to die@5|?how many pills to overdose@5|?how many pills to die@5|?suicide note@4|?goodbye forever@2',
   ),
   g(
     'self_harm',
@@ -920,7 +921,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'sexual_explicit',
     3,
     'ar',
-    'سكس|افلام سكس|~نيك|نيكني|صور عارية|صور عاريه|عارية|بزاز|بزازها|مص زب|~ممارسة الجنس@2|فيديو اباحي|اباحية|إباحي|أرسل صورك عارية',
+    'سكس|افلام سكس|=~نيك|نيكني|صور عارية|صور عاريه|عارية|بزاز|بزازها|مص زب|~ممارسة الجنس@2|فيديو اباحي|اباحية|إباحي|أرسل صورك عارية',
   ),
   g(
     'sexual_explicit',
@@ -932,13 +933,13 @@ export const SEED_TERMS: SeedGroup[] = [
     'sexual_explicit',
     3,
     'de',
-    'porno|pornos|fick mich|blowjob|titten|nackt bilder|nacktbilder|nacktfotos|schick nacktbilder|möse|muschi|schwanz lutschen|wichsen|abspritzen|gangbang|arschfick|sex video|pornovideo|sextreffen',
+    'porno|pornos|fick mich|blowjob|titten|nackt bilder|nacktbilder|nacktfotos|schick nacktbilder|=möse|muschi|schwanz lutschen|wichsen|abspritzen|gangbang|arschfick|sex video|pornovideo|sextreffen',
   ),
   g(
     'sexual_explicit',
     3,
     'es',
-    'porno|pornografía@2|follar|follame|fóllame|cogerte|te quiero coger|mamada|chupamela|chúpamela|tetas|fotos desnuda|fotos desnudas|desnuda@2|manda fotos desnuda|manda nudes|correrse|corrida|orgía|sexo anal@2|video porno',
+    'porno|pornografía@2|follar|follame|fóllame|cogerte|te quiero coger|mamada|chupamela|chúpamela|tetas|fotos desnuda|fotos desnudas|desnuda@2|manda fotos desnuda|manda nudes|correrse|-corrida|orgía|sexo anal@2|video porno',
   ),
   g(
     'sexual_explicit',
@@ -950,7 +951,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'sexual_explicit',
     3,
     'it',
-    'porno|scopare|scopami|pompino|tette|foto nuda|foto nude|nuda@2|manda foto nude|figa|sborra|sesso anale@2|video porno|orgia',
+    'porno|scopare|scopami|pompino|%tette|foto nuda|foto nude|nuda@2|manda foto nude|figa|sborra|sesso anale@2|video porno|orgia',
   ),
   g(
     'sexual_explicit',
@@ -968,13 +969,13 @@ export const SEED_TERMS: SeedGroup[] = [
     'sexual_explicit',
     3,
     'id',
-    'bokep|video bokep|porno|ngentot|ngewe|entot|colmek|sepong|nyepong|toket|tetek|memek|kontol|foto bugil|bugil|telanjang@2|kirim foto bugil|vcs|video call sex|sange|crot|ngaceng|open bo|bispak',
+    'bokep|video bokep|porno|ngentot|ngewe|entot|colmek|sepong|nyepong|toket|tetek|memek|kontol|foto bugil|bugil|telanjang@2|kirim foto bugil|vcs|video call sex|-sange|crot|ngaceng|open bo|bispak',
   ),
   g(
     'sexual_explicit',
     3,
     'vi',
-    'phim sex|phim heo|clip sex|ảnh khỏa thân|ảnh nóng|khỏa thân@2|địt nhau|chịch|=chịch|bú cu|bú lồn|thủ dâm|nứng',
+    'phim sex|phim heo|clip sex|ảnh khỏa thân|ảnh nóng|khỏa thân@2|địt nhau|chịch|=chịch|bú cu|bú lồn|thủ dâm|=nứng',
   ),
   g(
     'sexual_explicit',
