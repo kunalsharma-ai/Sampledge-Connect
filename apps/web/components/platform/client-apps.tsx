@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Copy, Globe, KeyRound, Mail, MessageCircle, Plug, Trash2 } from 'lucide-react';
+import { Check, Copy, Globe, KeyRound, Mail, MessageCircle, Plug, Trash2 } from 'lucide-react';
 import {
   BUILT_IN_PARTNER_APPS,
   CLIENT_APP_REF,
@@ -50,12 +50,15 @@ export function ConnectChoice({
   value,
   onChange,
   none = true,
+  samp = true,
 }: {
   title: string;
   value: ConnectDraft;
   onChange: (d: ConnectDraft) => void;
   /** Offer "In SampConnect only". */
   none?: boolean;
+  /** Offer "In a Samp app" (New client picks Samp apps with the Super Admin instead). */
+  samp?: boolean;
 }) {
   const api = usePlatformApi();
   const id = React.useId();
@@ -88,7 +91,7 @@ export function ConnectChoice({
       label: 'In a Samp app',
       text: 'Connects by itself. Nothing to send.',
     },
-  ].filter((o) => none || o.kind !== 'none');
+  ].filter((o) => (none || o.kind !== 'none') && (samp || o.kind !== 'samp'));
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-3 text-body font-semibold text-text">{title}</legend>
@@ -174,6 +177,63 @@ export function ConnectChoice({
   );
 }
 
+/**
+ * The Samp apps a new client uses, picked with its Super Admin (Kunal 2026-12-28): one step, any number of apps, the
+ * same for every app. Each joins by itself when the app adds the client with the same Super Admin email.
+ */
+export function AppPicker({
+  value,
+  onChange,
+  email,
+}: {
+  value: string[];
+  onChange: (apps: string[]) => void;
+  email: string;
+}) {
+  const api = usePlatformApi();
+  const [apps, setApps] = React.useState<PartnerAppInfo[]>([...BUILT_IN_PARTNER_APPS]);
+  React.useEffect(() => {
+    api.sampApps().then(
+      (list) => setApps(withLogoUrls(list)),
+      () => undefined,
+    );
+  }, [api]);
+  const flip = (key: string) =>
+    onChange(value.includes(key) ? value.filter((k) => k !== key) : [...value, key]);
+  return (
+    <fieldset className="flex flex-col gap-2" data-testid="new-client-apps">
+      <legend className="mb-1 text-label font-semibold text-text">Apps this client uses</legend>
+      <p className="text-meta text-text-muted">
+        Tick every app. Their people get SampConnect accounts by themselves when the app adds this
+        client with the same Super Admin email{email.trim() ? ` (${email.trim()})` : ''}. Nothing
+        else to connect.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {apps.map((a) => {
+          const on = value.includes(a.key);
+          return (
+            <button
+              key={a.key}
+              type="button"
+              role="checkbox"
+              aria-checked={on}
+              onClick={() => flip(a.key)}
+              data-app={a.key}
+              className={cn(
+                'flex items-center gap-2 rounded-lg border px-3 py-2 text-label text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                on ? 'border-accent bg-accent/15' : 'border-border bg-surface',
+              )}
+            >
+              <PartnerAppMark app={a} size={24} /> {a.name}
+              {on ? <Check className="size-4 text-accent" aria-hidden /> : null}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 const STATE = {
   connected: { tone: 'success', label: 'Connected' },
   waiting: { tone: 'warning', label: 'Waiting' },
@@ -190,7 +250,7 @@ export function SampAppNote({ app, email }: { app: ClientAppView; email: string 
       <p>
         {app.appReady
           ? `Now add this client in ${app.name} with the same Super Admin email${email ? ` (${email})` : ''}. The two connect by themselves.`
-          : `${app.name} has no key yet. Make it once under Platform configuration → Partner links, then add this client in ${app.name} with the same Super Admin email.`}
+          : `${app.name} has no key yet. Connect it once under Platform configuration → Connected apps, then add this client in ${app.name} with the same Super Admin email.`}
       </p>
     </div>
   );
@@ -507,7 +567,7 @@ export function ClientAppsCard({
                     : a.state === 'waiting'
                       ? a.appReady
                         ? `Add this client in ${a.name} with the same Super Admin email.`
-                        : `${a.name} needs its key first (Partner links).`
+                        : `${a.name} must be connected first (Connected apps).`
                       : `Managed by ${a.name}`}
                 </p>
               </div>
