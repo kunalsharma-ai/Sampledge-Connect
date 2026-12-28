@@ -3,9 +3,11 @@ import * as React from 'react';
 import {
   ArrowRight,
   Bookmark,
+  CalendarRange,
   Flame,
   Globe,
   Orbit,
+  Play,
   Shuffle,
   Sparkles,
   TrendingUp,
@@ -16,14 +18,15 @@ import {
   LEARN_GROUPS,
   LEARN_HOME,
   LEARN_PATHS,
-  LEARN_QUIZZES,
-  LEARN_QUIZ_IDS,
+  LEARN_SUBJECTS,
   learnBannerShown,
   learnHome,
   learnNextLesson,
+  learnNorm,
   learnNumber,
   learnOfDay,
   learnShort,
+  learnWeekOf,
   type LearnArticle,
   type LearnCategory,
   type LearnCity,
@@ -31,24 +34,33 @@ import {
   type LearnGroup,
   type LearnHomeId,
   type LearnItem,
+  type LearnMe,
   type LearnShelf,
+  type LearnSubjectId,
+  type LearnSubjectIndex,
   type LearnThing,
   type LearnTrend,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
 import { localDay } from '@/lib/games-hub';
-import { loadCities, loadFacts, loadHighlights, useLoaded } from '@/lib/learning';
+import { loadCities, loadFacts, loadHighlights, loadSubjects, useLoaded } from '@/lib/learning';
 import { Flag, LandmarkArt } from '../brain/geo/geo-visuals';
 import { FeatureHelp } from '../feature-help';
+import { KnowledgeBoard } from './board';
 import { START_LAYERS, type Focus } from './explorer';
 import { FactCard, mixFacts } from './facts';
-import { Backdrop, Count, Press, Reveal, Ring, Section, Shelf, Tint, Waiting, Words, paletteVars, useKit } from './kit'; // prettier-ignore
+import { LAB_NAMES } from './lab-names';
+import { Backdrop, Count, Press, Reveal, Ring, Section, Shelf, Tabs, Tint, Waiting, Words, paletteVars, useKit } from './kit'; // prettier-ignore
 import { ModuleTile } from './learn-ui';
+import { SaveButton } from './library';
 import { useMine } from './me';
 import { ItemRow } from './my-learning';
-import { QUIZ_ICON, type RoundAsk } from './quiz';
+import type { RoundAsk } from './quiz';
+import { ShareCardButton } from './share-card';
 import { Poster } from './shelves';
 import { SolarInvite } from './solar/invite';
+import { SubjectArt } from './subject-art';
+import { ReadCard, factCard } from './subjects';
 import { WorldMap } from './world-map';
 
 /** The hub's first page (docs/learning-hub.md → First page). The console orders its sections. */
@@ -72,85 +84,214 @@ export interface HomeProps {
   onItem: (i: LearnItem) => void;
   onRound: (r: RoundAsk) => void;
   onPath: (id: string) => void;
+  onRead: (id: string) => void;
+  onSession: (id: LearnSubjectId) => void;
+  onLab: (id: LearnSubjectId) => void;
   onMine: () => void;
 }
 const HERO_LAYERS = { ...START_LAYERS, names: false, capitals: false };
 
 export function Home(p: HomeProps) {
-  const { policy, motion, categories } = useKit();
+  const { policy, categories } = useKit();
   const solar = categories.some((c) => c.id === 'solar' && c.on);
-  const [no3d, setNo3d] = React.useState(false);
+  const open = categories.filter((c) => c.on && c.group === 'subjects');
   const today = localDay();
+  const quick = learnOfDay(open, today, 2);
   const parts: Record<LearnHomeId, () => React.ReactNode> = {
-    today: () => <Today {...p} today={today} />,
-    featured: () => <Featured {...p} today={today} />,
+    spark: () => <Spark {...p} today={today} />,
+    challenge: () => <Challenge {...p} today={today} />,
     progress: () => <Progress {...p} today={today} />,
+    subjects: () => <Subjects {...p} />,
+    labs: () => <Labs {...p} today={today} />,
+    foryou: () => <ForYou {...p} today={today} />,
+    today: () => <Today {...p} today={today} />,
+    board: () => (
+      <Section title={LEARN_HOME.board} text="Only people who chose to be on it">
+        <KnowledgeBoard />
+      </Section>
+    ),
+    featured: () => <Featured {...p} today={today} />,
     categories: () => <Categories {...p} />,
     facts: () => <Facts {...p} today={today} />,
     trending: () => <Trending {...p} />,
-    challenge: () => <Challenge {...p} today={today} />,
     stories: () => <Stories {...p} />,
   };
+  const shown = learnHome(policy).filter(
+    (id) => p.canQuiz || !['challenge', 'progress', 'board'].includes(id),
+  );
+  // The globe and the solar system stand behind the subjects, or first when those are switched off.
+  const after = shown.includes('subjects') ? 'subjects' : shown[0];
+  const onDark = 'border border-white/30 text-white hover:bg-white/15 hover:text-white';
   return (
-    <div className="lh-page mx-auto w-full max-w-7xl space-y-9 p-4 md:p-6">
+    <div className="lh-page mx-auto w-full max-w-7xl space-y-12 p-4 md:p-6">
       <Banner {...p} today={today} />
+      {/* The search list may hang over the header's edge, so only the backdrop is clipped. */}
       <section
-        className="relative isolate flex min-h-[36rem] flex-col overflow-hidden rounded-3xl bg-[#030817] text-white lg:min-h-[34rem] lg:flex-row"
-        style={paletteVars('ocean')}
+        className="lh-hero !overflow-visible flex flex-col rounded-3xl lg:min-h-[36rem] lg:flex-row lg:items-center"
+        style={paletteVars('cosmos')}
       >
-        <Backdrop kind="stars" />
-        <div className="relative z-10 flex flex-col justify-center gap-4 p-6 md:p-10 lg:w-[52%]">
-          <h1 className="flex items-center gap-2 text-display text-white">
+        <span aria-hidden className="absolute inset-0 -z-10 overflow-hidden rounded-3xl">
+          <span className="lh-hero-light" />
+          <Backdrop kind="stars" />
+        </span>
+        <div className="relative z-20 flex min-w-0 flex-col justify-center gap-4 p-6 md:p-10 lg:w-[54%]">
+          <h1 className="flex items-center gap-2 text-display-lg text-white">
             <span>
-              <Words text="Welcome to Learning Hub" />
+              <Words text="My Learning Hub" />
             </span>
             <FeatureHelp id="learning-hub" />
           </h1>
-          <p className="lh-shine w-fit text-h3">Your World of Knowledge Starts Here.</p>
-          <p className="max-w-lg text-body text-slate-200">
-            Explore countries, discover cultures, understand history, learn fascinating facts and
-            expand your knowledge of the world.
+          <p className="lh-shine w-fit text-h2">Two minutes a day. A world of ideas.</p>
+          <p className="max-w-lg text-body text-white/95">
+            Facts with their sources, things you can move, short readings and quizzes in 18 subjects,
+            with the whole world and the solar system next door.
           </p>
           {p.search}
-          <div className={cn('flex flex-wrap gap-2', solar && 'sm:grid sm:w-fit sm:grid-cols-2')}>
+          <div className="flex flex-wrap gap-2 max-sm:grid max-sm:grid-cols-2 max-sm:[&>button]:px-3">
+{quick ? (
             <Button
               size="lg"
-              onClick={() => p.onGlobe(null)}
-              data-testid="learn-explore"
-              className="bg-white text-[#0a1a4f] hover:bg-sky-100"
+              onClick={() => p.onSession(quick.id as LearnSubjectId)}
+              data-testid="learn-start"
+              className="max-sm:col-span-2 bg-white text-[var(--lh-deep)] hover:bg-white/90"
             >
+              <Play aria-hidden /> Today’s quick session
+            </Button>
+) : null}
+            <Button size="lg" variant="ghost" onClick={() => p.onGlobe(null)} data-testid="learn-explore" className={onDark}>
               <Globe aria-hidden /> Explore the globe
             </Button>
             {solar ? (
-              <Button
-                size="lg"
-                onClick={() => p.onCategory('solar')}
-                data-testid="learn-solar-open"
-                className="bg-[#6d4be0] text-white hover:bg-[#5b3cc4]"
-              >
+              <Button size="lg" variant="ghost" onClick={() => p.onCategory('solar')} data-testid="learn-solar-open" className={onDark}>
                 <Orbit aria-hidden /> Solar System
               </Button>
             ) : null}
-            <Button
-              size="lg"
-              variant="ghost"
-              onClick={p.onSurprise}
-              className="border border-white/30 text-white hover:bg-white/15 hover:text-white"
-            >
-              <Shuffle aria-hidden /> Surprise me
-            </Button>
-            <Button
-              size="lg"
-              variant="ghost"
-              onClick={p.onMine}
-              data-testid="learn-mine"
-              className="border border-white/30 text-white hover:bg-white/15 hover:text-white"
-            >
-              <Bookmark aria-hidden /> My learning
+            <Button size="lg" variant="ghost" onClick={p.onMine} data-testid="learn-mine" className={onDark}>
+              <Bookmark aria-hidden /> My progress
             </Button>
           </div>
         </div>
-        <div className="relative h-80 shrink-0 lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[54%] lg:[mask-image:linear-gradient(90deg,transparent,#000_24%)]">
+        <Drums onOpen={p.onCategory} />
+      </section>
+      {shown.map((id) => (
+        <React.Fragment key={id}>
+          {parts[id]()}
+          {id === after ? <Explorers {...p} solar={solar} /> : null}
+        </React.Fragment>
+      ))}
+    </div>
+  ); // prettier-ignore
+}
+
+/**
+ * The subjects on two drums that turn against each other. Drag to spin, press to open. For the eye
+ * only: the same subjects stand in the list below, where a keyboard and a screen reader find them.
+ */
+function Drums({ onOpen }: { onOpen: (id: string) => void }) {
+  const { categories } = useKit();
+  const list = categories.filter((c) => c.group === 'subjects' && c.on);
+  const turn = React.useRef<HTMLDivElement>(null);
+  const drag = React.useRef({ from: 0, at: 0, moved: false, down: false });
+  if (list.length < 6) return null;
+  const half = Math.ceil(list.length / 2);
+  return (
+    <div
+      aria-hidden
+      data-testid="learn-drums"
+      className="lh-drums relative h-[18.5rem] w-full min-w-0 shrink-0 lg:w-auto lg:shrink lg:flex-1 cursor-grab touch-pan-y select-none overflow-hidden rounded-3xl [mask-image:linear-gradient(90deg,transparent,#000_14%_86%,transparent)] [perspective:1100px] active:cursor-grabbing lg:h-[34rem]"
+      onPointerDown={(e) => (drag.current = { ...drag.current, from: e.clientX, down: true, moved: false })}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d.down || Math.abs(e.clientX - d.from) < 6) return;
+        d.moved = true;
+        turn.current?.style.setProperty('--turn', `${d.at + (e.clientX - d.from) * 0.4}deg`);
+      }}
+      onPointerUp={(e) => {
+        const d = drag.current;
+        if (d.moved) d.at += (e.clientX - d.from) * 0.4;
+        d.down = false;
+      }}
+      onPointerLeave={() => (drag.current.down = false)}
+    >
+      <div ref={turn} className="absolute left-1/2 top-1/2 h-0 w-0 scale-[.6] [transform-style:preserve-3d] lg:scale-100">
+        <span className="absolute -left-20 -top-20 size-40 rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,var(--lh-spark)_35%,var(--lh-mid)_75%)] opacity-90 shadow-[0_0_90px_30px_var(--lh-spark)]" />
+        {[list.slice(0, half), list.slice(half)].map((row, k) => (
+          <div
+            key={k}
+            className="[transform-style:preserve-3d]"
+            style={{ transform: `translateY(${k ? 14 : -182}px) rotateY(calc(var(--turn, 0deg) * ${k ? -1 : 1}))` }}
+          >
+            <div className="lh-drum" data-back={k ? 'yes' : 'no'}>
+              {row.map((c, i) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  tabIndex={-1}
+                  onClick={() => (drag.current.moved ? undefined : onOpen(c.id))}
+                  className="lh-hero -left-[4.25rem] top-0 flex h-[10.5rem] w-[8.5rem] flex-col items-center justify-between rounded-2xl border border-white/30 p-3 text-center shadow-xl"
+                  style={{ ...paletteVars(c.palette), '--at': `${(360 / row.length) * i}deg`, '--far': `${Math.max(205, row.length * 24)}px` } as React.CSSProperties}
+                >
+                  <SubjectArt id={c.id as LearnSubjectId} className="w-full" />
+                  <span className="text-label leading-tight text-white">{c.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  ); // prettier-ignore
+}
+
+/** Loads what is heavy only when somebody gets close to it. */
+function Near({ children, className }: { children: React.ReactNode; className?: string }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [near, setNear] = React.useState(false);
+  React.useEffect(() => {
+    const o = new IntersectionObserver(([e]) => e!.isIntersecting && setNear(true), {
+      rootMargin: '400px',
+    });
+    if (ref.current) o.observe(ref.current);
+    return () => o.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={className}>
+      {near ? children : null}
+    </div>
+  );
+}
+
+/** The two big ways out: the living globe and the solar system. */
+function Explorers(p: HomeProps & { solar: boolean }) {
+  const { policy, motion } = useKit();
+  const [no3d, setNo3d] = React.useState(false);
+  return (
+    <div className="space-y-5">
+      <section
+        aria-labelledby="learn-world"
+        data-testid="learn-world"
+        className="relative isolate flex flex-col overflow-hidden rounded-3xl bg-[#030817] text-white lg:min-h-[26rem] lg:flex-row"
+        style={paletteVars('ocean')}
+      >
+        <Backdrop kind="stars" />
+        <div className="relative z-10 flex flex-col justify-center gap-4 p-6 md:p-10 lg:w-[48%]">
+          <h2 id="learn-world" className="text-h1 text-white">
+            <Words text="The whole world, one turn away" />
+          </h2>
+          <p className="max-w-md text-body text-slate-200">
+            Every country, region and city, with its flag, food, clocks and history. Press the globe
+            anywhere.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="lg" onClick={() => p.onGlobe(null)} className="bg-white text-[#0a1a4f] hover:bg-sky-100">
+              <Globe aria-hidden /> Open the globe
+            </Button>
+            <Button size="lg" variant="ghost" onClick={p.onSurprise} className="border border-white/30 text-white hover:bg-white/15 hover:text-white">
+              <Shuffle aria-hidden /> Surprise me
+            </Button>
+          </div>
+        </div>
+        <Near className="relative h-80 shrink-0 lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[56%] lg:[mask-image:linear-gradient(90deg,transparent,#000_24%)]">
           <WorldMap
             countries={p.countries}
             flat={!p.globe || no3d}
@@ -160,31 +301,20 @@ export function Home(p: HomeProps) {
             onNo3d={() => setNo3d(true)}
             small
             spin={motion !== 'off'}
-            effects={
-              motion === 'full' && policy.effects.ambient
-                ? 'rich'
-                : motion === 'off'
-                  ? 'off'
-                  : 'light'
-            }
+            effects={motion === 'full' && policy.effects.ambient ? 'rich' : motion === 'off' ? 'off' : 'light'}
             onPick={(spot) =>
               spot.code ? p.onGlobe({ kind: 'country', code: spot.code }) : undefined
             }
           />
-        </div>
+        </Near>
       </section>
-      {solar ? (
+      {p.solar ? (
         <SolarInvite
           onOpen={(x) => (x ? p.onItem({ kind: 'space', ...x }) : p.onCategory('solar'))}
         />
       ) : null}
-      {learnHome(policy)
-        .filter((id) => p.canQuiz || (id !== 'challenge' && id !== 'progress'))
-        .map((id) => (
-          <React.Fragment key={id}>{parts[id]()}</React.Fragment>
-        ))}
     </div>
-  );
+  ); // prettier-ignore
 }
 type Part = HomeProps & { today: string };
 
@@ -223,6 +353,337 @@ function Banner({ today, onCategory, onCountry }: Part) {
       </button>
     </aside>
   );
+}
+
+// ─── fact of the day ────────────────────────────────────────────────────────
+
+/** Subjects that the console shows, by id. */
+const useSubjects = () => {
+  const { categories } = useKit();
+  return React.useMemo(
+    () => new Map(categories.filter((c) => c.on && c.group === 'subjects').map((c) => [c.id, c])),
+    [categories],
+  );
+};
+function Spark({ today, onCategory, onSession }: Part) {
+  const { data, error } = useLoaded(loadSubjects);
+  const shown = useSubjects();
+  const { motion } = useKit();
+  const [more, setMore] = React.useState(0);
+  const list = React.useMemo(() => (data?.facts ?? []).filter((f) => shown.has(f.subject)), [data, shown]); // prettier-ignore
+  const f = learnOfDay(list, today, more);
+  if (error || (data && !f)) return null;
+  if (!f) return <Waiting className="h-80" />;
+  const c = shown.get(f.subject)!;
+  return (
+    <section
+      aria-label={LEARN_HOME.spark}
+      style={paletteVars(c.palette)}
+      className="lh lh-hero rounded-3xl"
+      data-testid="learn-fact-day"
+    >
+      <span aria-hidden className="lh-hero-light" />
+      <Backdrop kind="rays" />
+      <div
+        key={f.id}
+        className="lh-story-next flex flex-col gap-6 p-6 md:p-10 lg:flex-row lg:items-center"
+      >
+        <SubjectArt id={f.subject} live={motion === 'full'} className="mx-auto h-44 shrink-0 md:h-56 lg:h-72" />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2 text-label text-white">
+            <span className="rounded-full bg-white/20 px-3 py-1">
+              {more ? 'One more fact' : 'Fact of the day'}
+            </span>
+            {c.label}
+          </p>
+          <h2 className="mt-3 text-display text-white">{f.title}</h2>
+          <p className="mt-3 max-w-2xl text-h3 font-normal leading-relaxed text-white">{f.text}</p>
+          <p className="mt-3 text-meta font-normal text-white/90">
+            Source:{' '}
+            {f.src.map(([name, url], i) => (
+              <React.Fragment key={url}>
+                {i ? '; ' : null}
+                <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                  {name}
+                </a>
+              </React.Fragment>
+            ))}
+          </p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => onSession(f.subject)} className="bg-white text-[var(--lh-deep)] hover:bg-white/90">
+              <Play aria-hidden /> More like this
+            </Button>
+            <SaveButton onDark item={{ kind: 'fact', id: f.id, name: f.title, shelf: f.subject }} />
+            <ShareCardButton onDark card={factCard(f, c)} />
+            <Button size="sm" variant="ghost" onClick={() => setMore((n) => n + 1)} className="border border-white/35 text-white hover:bg-white/15 hover:text-white">
+              <Shuffle aria-hidden /> Another fact
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => onCategory(f.subject)} className="border border-white/35 text-white hover:bg-white/15 hover:text-white">
+              Open the subject <ArrowRight aria-hidden />
+            </Button>
+          </div>
+        </div>
+      </div>
+    </section>
+  ); // prettier-ignore
+}
+
+// ─── the 18 subjects ────────────────────────────────────────────────────────
+
+const STATES = { all: 'All', new: 'Not started', going: 'In progress', done: 'Finished', liked: 'My interests' } as const; // prettier-ignore
+function Subjects({ onCategory }: HomeProps) {
+  const { categories } = useKit();
+  const { me } = useMine();
+  const [show, setShow] = React.useState<keyof typeof STATES>('all');
+  const [word, setWord] = React.useState('');
+  const all = categories.filter((c) => c.on && c.group === 'subjects');
+  const partOf = (id: string) => {
+    const path = LEARN_PATHS.find((p) => p.id === id)!;
+    return path.lessons.filter((l) => me.paths[id]?.includes(l.id)).length;
+  };
+  const list = all.filter((c) => {
+    const n = partOf(c.id);
+    const fits = show === 'all' || (show === 'new' ? !n : show === 'going' ? n > 0 && n < 6 : show === 'done' ? n === 6 : me.prefs.interests.includes(c.id)); // prettier-ignore
+    return fits && learnNorm(`${c.label} ${c.text}`).includes(learnNorm(word));
+  });
+  if (!all.length) return null;
+  const whole = list.length === 18;
+  return (
+    <Section
+      title="18 subjects, one curious mind"
+      text="Each has facts, something to try, two readings, an infographic, cards and a quiz"
+      data-testid="learn-subjects"
+    >
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          aria-label="Find a subject"
+          placeholder="Find a subject"
+          value={word}
+          onChange={(e) => setWord(e.target.value)}
+          className="h-10 w-full rounded-full border border-input-border bg-input px-4 text-body text-text placeholder:text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-60"
+        />
+        <Tabs
+          label="Show subjects"
+          className="min-w-0 max-w-full flex-1"
+          value={show}
+          onChange={setShow}
+          tabs={(Object.keys(STATES) as (keyof typeof STATES)[]).map((id) => ({ id, label: STATES[id] }))}
+        />
+      </div>
+      {list.length ? (
+        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
+          {list.map((c, i) => (
+            <Reveal as="li" key={c.id} i={i % 4} from="zoom" className={cn('flex', whole && (i === 0 || i === 11) && 'lg:col-span-2')}>
+              <SubjectCard c={c} n={partOf(c.id)} wide={whole && (i === 0 || i === 11)} onOpen={() => onCategory(c.id)} />
+            </Reveal>
+          ))}
+        </ul>
+      ) : (
+        <div className="flex flex-col items-center gap-3 rounded-3xl border border-dashed border-border-strong p-10 text-center">
+          <SubjectArt id="sub-mind" className="lh-fill h-28 rounded-2xl px-4" />
+          <p className="text-body text-text">
+            {word ? `No subject matches “${word}”.` : show === 'liked' ? 'You have not picked any interests yet. You can do it under “Picked for you” or in My progress.' : show === 'done' ? 'No finished journey yet. The first one takes about fifteen minutes.' : 'Nothing here right now.'}
+          </p>
+          <Button variant="secondary" onClick={() => { setWord(''); setShow('all'); }}>
+            Show all subjects
+          </Button>
+        </div>
+      )}
+    </Section>
+  ); // prettier-ignore
+}
+function SubjectCard({
+  c,
+  n,
+  wide,
+  onOpen,
+}: {
+  c: LearnCategory;
+  n: number;
+  wide: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-testid={`learn-module-${c.id}`}
+      style={paletteVars(c.palette)}
+      className="lh lh-hero lh-press lh-tilt flex min-h-56 w-full flex-col rounded-3xl p-4 md:p-5"
+    >
+      <Backdrop kind={c.backdrop} />
+      <SubjectArt id={c.id as LearnSubjectId} className={cn('lh-zoom mx-auto h-24 md:h-32', wide && 'lg:-mb-28 lg:mr-0 lg:h-52')} />
+      <span className="mt-auto block pt-3">
+        <span className="block text-body font-bold leading-tight text-white md:text-h3">
+          {c.label}
+        </span>
+        <span className="mt-0.5 block text-label font-normal text-white/90 max-sm:hidden">
+          {c.text}
+        </span>
+      </span>
+      <span className="mt-3 flex items-center gap-2 text-meta text-white">
+        <span aria-hidden className="flex flex-1 gap-1">
+          {Array.from({ length: 6 }, (_, i) => (
+            <span
+              key={i}
+              className={cn('h-1.5 flex-1 rounded-full', i < n ? 'bg-[var(--lh-bright)]' : 'bg-white/25')}
+            />
+          ))}
+        </span>
+        <span>
+          {n === 6 ? 'Finished' : `${n}/6`}
+          <span className="sr-only"> steps done</span>
+        </span>
+      </span>
+    </button>
+  ); // prettier-ignore
+}
+
+// ─── try it yourself ────────────────────────────────────────────────────────
+
+const SubjectLab = React.lazy(() => import('./labs'));
+function Labs({ today, onLab }: Part) {
+  const shown = useSubjects();
+  const ids = LEARN_SUBJECTS.map((s) => s.id).filter((id) => shown.has(id));
+  const [picked, pick] = React.useState<LearnSubjectId | null>(null);
+  const id = picked ?? learnOfDay(ids, today, 4);
+  if (!id) return null;
+  return (
+    <Section title={LEARN_HOME.labs} text="An illustration you can move. There is one in every subject.">
+      <Tint palette={shown.get(id)!.palette} className="lh-card p-4 md:p-6" data-testid="learn-lab-day">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-h2 text-text">{LAB_NAMES[id][0]}</h3>
+            <p className="text-label font-normal text-text-muted">{LAB_NAMES[id][1]}</p>
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => onLab(id)}>
+            {shown.get(id)!.label} <ArrowRight aria-hidden />
+          </Button>
+        </div>
+        <Near className="min-h-80">
+          <React.Suspense fallback={<div className="lh-wait h-80" />}>
+            <SubjectLab id={id} />
+          </React.Suspense>
+        </Near>
+      </Tint>
+      <div className="mt-3">
+        <Shelf label="More to try">
+          {ids.map((x) => (
+            <li key={x}>
+              <button
+                type="button"
+                aria-pressed={x === id}
+                onClick={() => pick(x)}
+                style={paletteVars(shown.get(x)!.palette)}
+                className={cn(
+                  'lh flex h-12 items-center gap-2 whitespace-nowrap rounded-full border pl-1.5 pr-4 text-label transition-colors',
+                  x === id ? 'lh-fill border-transparent' : 'border-border bg-surface text-text hover:border-border-strong',
+                )}
+              >
+                <span className="lh-fill flex size-9 items-center justify-center rounded-full">
+                  <ModuleTile id={x} bare className="size-4" />
+                </span>
+                {LAB_NAMES[x][0]}
+              </button>
+            </li>
+          ))}
+        </Shelf>
+      </div>
+    </Section>
+  ); // prettier-ignore
+}
+
+// ─── picked for you ─────────────────────────────────────────────────────────
+
+type Hint = LearnSubjectIndex['reads'][number] & { why: string };
+/** Unread readings, each with the plain reason it is here. Worked out on this device. */
+export function hintsFor(
+  reads: LearnSubjectIndex['reads'],
+  me: Pick<LearnMe, 'paths' | 'prefs' | 'recent'>,
+  nameOf: (id: string) => string | undefined,
+  today: string,
+): Hint[] {
+  const nth = new Map<string, number>();
+  const fresh = reads.filter((r) => {
+    const n = (nth.get(r.subject) ?? 0) + 1;
+    nth.set(r.subject, n);
+    return nameOf(r.subject) && !me.paths[r.subject]?.includes(`read-${n}`);
+  });
+  const out: Hint[] = [];
+  const add = (r: Hint | undefined) => {
+    if (r && out.length < 4 && !out.some((x) => x.id === r.id)) out.push(r);
+  };
+  const last = me.recent.find((r) => r.shelf?.startsWith('sub-'));
+  if (last) {
+    const r = fresh.find((x) => x.subject === last.shelf && x.id !== last.id);
+    add(r && { ...r, why: `Because you opened “${last.name}”` });
+  }
+  for (const id of me.prefs.interests) {
+    const r = fresh.find((x) => x.subject === id && !out.some((o) => o.id === x.id));
+    add(r && { ...r, why: `You like ${nameOf(id)}` });
+  }
+  for (let salt = 0; out.length < 4 && salt < 24; salt++) {
+    const r = learnOfDay(fresh, today, salt);
+    if (r && !out.some((x) => x.subject === r.subject)) add({ ...r, why: 'Something new to you' });
+  }
+  return out;
+}
+function ForYou({ today, onRead }: Part) {
+  const { data, error } = useLoaded(loadSubjects);
+  const { me, prefs, ready } = useMine();
+  const shown = useSubjects();
+  const list = data && ready ? hintsFor(data.reads, me, (id) => shown.get(id)?.label, today) : null;
+  const liked = new Set(me.prefs.interests);
+  if (error) return null;
+  return (
+    <Section title={LEARN_HOME.foryou} text="From what you like and what you opened. The reason stands on each card." data-testid="learn-foryou">
+      {list?.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-border-strong p-5 text-body text-text">
+          You have read everything there is. That is rare. New readings come with the next version.
+        </p>
+      ) : (
+        <ul className="grid gap-4 lg:grid-cols-2">
+          {list ? (
+            list.map((r, i) => (
+              <Reveal as="li" key={r.id} i={i % 2} from={i % 2 ? 'right' : 'left'} className="flex flex-col gap-1.5">
+                <p className="flex items-center gap-1.5 text-meta text-text-muted">
+                  <Sparkles aria-hidden className="size-3.5" /> {r.why}
+                </p>
+                <ReadCard read={r} onOpen={() => onRead(r.id)} />
+              </Reveal>
+            ))
+          ) : (
+            <Waiting n={4} className="h-40" />
+          )}
+        </ul>
+      )}
+      <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="What do you like?">
+        <span className="mr-1 text-label text-text">What do you like?</span>
+        {[...shown.values()].map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            aria-pressed={liked.has(c.id)}
+            onClick={() =>
+              prefs({
+                interests: liked.has(c.id)
+                  ? me.prefs.interests.filter((x) => x !== c.id)
+                  : [...me.prefs.interests, c.id],
+              })
+            }
+            style={paletteVars(c.palette)}
+            className={cn(
+              'lh min-h-9 rounded-full border px-3.5 text-label transition-colors',
+              liked.has(c.id) ? 'lh-fill border-transparent' : 'border-border bg-surface text-text hover:border-border-strong',
+            )}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+    </Section>
+  ); // prettier-ignore
 }
 
 // ─── today ──────────────────────────────────────────────────────────────────
@@ -455,6 +916,7 @@ const ShelfTint = ({ shelf, children }: { shelf: string; children: React.ReactNo
 
 function Progress({ today, onMine, onItem, onPath, onCategory }: Part) {
   const { me, call, ready } = useMine();
+  const { categories } = useKit();
   const [n] = me.days[today] ?? [0, 0];
   const goal = me.prefs.goal;
   const going = LEARN_PATHS.filter((p) => me.paths[p.id]?.length && learnNextLesson(p, me.paths[p.id])); // prettier-ignore
@@ -468,7 +930,7 @@ function Progress({ today, onMine, onItem, onPath, onCategory }: Part) {
       }
       action={
         <Button size="sm" variant="secondary" onClick={onMine}>
-          My learning <ArrowRight aria-hidden />
+          My progress <ArrowRight aria-hidden />
         </Button>
       }
     >
@@ -497,7 +959,9 @@ function Progress({ today, onMine, onItem, onPath, onCategory }: Part) {
             <ModuleTile id={path?.look ?? 'paths'} />
             <span className="min-w-0">
               <span className="block text-body font-semibold text-text">
-                {path ? path.label : 'Start a learning path'}
+                {path
+                  ? (categories.find((c) => c.id === path.id)?.label ?? path.label)
+                  : 'Start a learning journey'}
               </span>
               <span className="block text-label font-normal text-text-muted">
                 {path
@@ -533,33 +997,35 @@ function Categories({ onCategory, canPlay, canQuiz }: HomeProps) {
   const liked = new Set(me.prefs.interests);
   return (
     <div className="space-y-7">
-      {(Object.keys(LEARN_GROUPS) as LearnGroup[]).map((g) => {
-        const list = categories
-          .filter(
-            (c) =>
-              c.on &&
-              c.group === g &&
-              (c.id !== 'challenges' || canPlay) &&
-              (canQuiz || (c.id !== 'daily' && c.id !== 'paths')),
-          )
-          .sort((a, b) => +liked.has(b.id) - +liked.has(a.id));
-        return list.length ? (
-          <Section key={g} title={LEARN_GROUPS[g]}>
-            <ul className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4">
-              {list.map((c, i) => (
-                <Reveal
-                  as="li"
-                  key={c.id}
-                  i={i % 4}
-                  className={cn('flex', !i && list.length % 4 === 3 && 'lg:col-span-2')}
-                >
-                  <CategoryCard c={c} onOpen={() => onCategory(c.id)} />
-                </Reveal>
-              ))}
-            </ul>
-          </Section>
-        ) : null;
-      })}
+      {(Object.keys(LEARN_GROUPS) as LearnGroup[])
+        .filter((g) => g !== 'subjects')
+        .map((g) => {
+          const list = categories
+            .filter(
+              (c) =>
+                c.on &&
+                c.group === g &&
+                (c.id !== 'challenges' || canPlay) &&
+                (canQuiz || (c.id !== 'daily' && c.id !== 'paths')),
+            )
+            .sort((a, b) => +liked.has(b.id) - +liked.has(a.id));
+          return list.length ? (
+            <Section key={g} title={LEARN_GROUPS[g]}>
+              <ul className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4">
+                {list.map((c, i) => (
+                  <Reveal
+                    as="li"
+                    key={c.id}
+                    i={i % 4}
+                    className={cn('flex', !i && list.length % 4 === 3 && 'lg:col-span-2')}
+                  >
+                    <CategoryCard c={c} onOpen={() => onCategory(c.id)} />
+                  </Reveal>
+                ))}
+              </ul>
+            </Section>
+          ) : null;
+        })}
     </div>
   );
 }
@@ -671,63 +1137,91 @@ function Trending({ trending, byCode, onCountry, onCategory }: HomeProps) {
 
 function Challenge({ today, onRound, onCategory }: Part) {
   const { me } = useMine();
-  const did = !!me.dailyDone && me.dailyDone >= today;
-  const subject = learnOfDay(LEARN_QUIZ_IDS.slice(1), today, 5)!;
-  const Icon = QUIZ_ICON[subject];
+  const shown = useSubjects();
+  const daily = !!me.dailyDone && me.dailyDone >= today;
+  const week = learnWeekOf(today);
+  const weekly = !!me.weeklyDone && me.weeklyDone >= week;
+  const left = 7 - Math.round((Date.parse(today) - Date.parse(week)) / 86_400_000);
+  const quick = learnOfDay([...shown.values()], today, 5);
+  const cards = [
+    {
+      id: 'daily', palette: 'sunset', icon: Sparkles, title: 'Daily challenge',
+      text: daily ? 'You have done it. A new one starts tomorrow.' : 'Ten questions, the same for everybody, once a day.',
+      note: daily ? '' : 'Counts on the leaderboard', done: daily,
+      play: () => onRound({ quiz: 'mixed', level: 'intermediate', daily: true }),
+    },
+    {
+      id: 'weekly', palette: 'plum', icon: CalendarRange, title: 'Weekly challenge',
+      text: weekly ? 'You have done it. A new one starts on Monday.' : 'One question from each of the 18 subjects. Stop and go on when you like.',
+      note: weekly ? '' : left === 1 ? 'Last day' : `${left} days left`, done: weekly,
+      play: () => onRound({ quiz: 'weekly', level: 'intermediate' }),
+    },
+  ] as const; // prettier-ignore
   return (
-    <Section title={LEARN_HOME.challenge}>
-      <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
-        <Reveal className="flex">
-          <div
-            className="lh-hero flex w-full flex-wrap items-center gap-5 rounded-3xl p-6"
-            style={paletteVars('sunset')}
-          >
-            <span aria-hidden className="lh-hero-light" />
-            <Sparkles aria-hidden className="size-14 shrink-0" strokeWidth={1.3} />
-            <div className="min-w-0 flex-1 basis-60">
-              <p className="text-h2 text-white">Today’s challenge</p>
-              <p className="mt-1 text-body text-white/95">
-                {did
-                  ? 'You have done it. A new one starts tomorrow.'
-                  : 'Ten questions, the same for everybody, once a day.'}
-              </p>
+    <Section
+      title={LEARN_HOME.challenge}
+      action={
+        <Button size="sm" variant="secondary" onClick={() => onCategory('daily')}>
+          All quizzes <ArrowRight aria-hidden />
+        </Button>
+      }
+    >
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {cards.map((c, i) => (
+          <Reveal key={c.id} i={i} className="flex">
+            <div
+              className="lh lh-hero flex min-h-64 w-full flex-col rounded-3xl p-6"
+              style={paletteVars(c.palette)}
+            >
+              <span aria-hidden className="lh-hero-light" />
+              <Backdrop kind={i ? 'arcs' : 'rays'} />
+              <div className="flex items-start justify-between gap-3">
+                <c.icon aria-hidden className="size-12" strokeWidth={1.4} />
+                {c.note ? (
+                  <span className="rounded-full bg-white/20 px-3 py-1 text-meta text-white">
+                    {c.note}
+                  </span>
+                ) : null}
+              </div>
+              <h3 className="mt-4 text-h2 text-white">{c.title}</h3>
+              <p className="mt-1 text-body text-white/95">{c.text}</p>
+              <Button
+                size="lg"
+                disabled={c.done}
+                onClick={c.play}
+                data-testid={`learn-home-${c.id}`}
+                className="mt-auto w-full bg-white text-[var(--lh-deep)] hover:bg-white/90"
+              >
+                {c.done ? 'Done' : 'Start'}
+              </Button>
             </div>
-            <Button
-              size="lg"
-              disabled={did}
-              onClick={() => onRound({ quiz: 'mixed', level: 'intermediate', daily: true })}
-              className="bg-white text-[var(--lh-deep)] hover:bg-white/90"
-            >
-              {did ? 'Done' : 'Start'}
-            </Button>
-          </div>
-        </Reveal>
-        <Reveal i={1} className="flex">
-          <Tint palette="violet" className="flex w-full flex-col gap-3">
-            <Press
-              onClick={() => onRound({ quiz: subject, level: 'beginner' })}
-              className="!flex flex-1 items-center gap-4 p-4"
-            >
-              <span className="lh-fill flex size-12 shrink-0 items-center justify-center rounded-2xl">
-                <Icon aria-hidden className="lh-wag size-6" />
-              </span>
-              <span>
-                <span className="block text-body font-semibold text-text">
-                  {LEARN_QUIZZES[subject].label}
+          </Reveal>
+        ))}
+        {quick ? (
+          <Reveal i={2} className="flex md:max-lg:col-span-2">
+            <Tint palette={quick.palette} className="flex w-full">
+              <Press
+                tilt
+                onClick={() => onRound({ quiz: quick.id as LearnSubjectId, level: 'intermediate', path: quick.id, lesson: 'quiz' })}
+                className="min-h-64"
+              >
+                <span className="lh-hero flex flex-1 items-center justify-center p-4">
+                  <SubjectArt id={quick.id as LearnSubjectId} className="h-28" />
                 </span>
-                <span className="block text-label font-normal text-text-muted">
-                  Today’s subject for a quick round
+                <span className="block p-5">
+                  <span className="lh-text block text-label">Today’s quick quiz</span>
+                  <span className="block text-h3 text-text">{quick.label}</span>
+                  <span className="block text-label font-normal text-text-muted">
+                    Ten questions, about two minutes
+                  </span>
                 </span>
-              </span>
-            </Press>
-            <Button variant="secondary" onClick={() => onCategory('daily')}>
-              All quizzes <ArrowRight aria-hidden />
-            </Button>
-          </Tint>
-        </Reveal>
+              </Press>
+            </Tint>
+          </Reveal>
+        ) : null}
       </div>
     </Section>
-  );
+  ); // prettier-ignore
 }
 
 function Stories({ articles, onArticle }: HomeProps) {

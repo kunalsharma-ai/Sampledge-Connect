@@ -329,11 +329,150 @@ svg.lh-pattern {
   }
 }
 
+/* ── drawings of the subjects: they move in a header, or when their card is pointed at ── */
+/* Only what moves: a drawing's own rotate(…) keeps the drawing's centre. */
+.lh-art [class*='lh-a-'] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.lh-art :is(.lh-a-spin, .lh-a-pulse, .lh-a-beat, .lh-a-float, .lh-a-swim, .lh-a-rock, .lh-a-blink) {
+  animation: lh-orbit 14s linear infinite paused;
+}
+.lh-art .lh-a-pulse {
+  animation: lh-a-pulse 2.4s ease-in-out infinite alternate paused;
+}
+.lh-art .lh-a-beat {
+  animation: lh-a-beat 0.9s ease-in-out infinite paused;
+}
+.lh-art .lh-a-float {
+  animation: lh-a-float 3.4s ease-in-out infinite alternate paused;
+}
+.lh-art .lh-a-swim {
+  animation: lh-a-swim 6s ease-in-out infinite alternate paused;
+}
+.lh-art .lh-a-rock {
+  animation: lh-a-rock 3s ease-in-out infinite alternate paused;
+}
+.lh-art .lh-a-blink {
+  animation: lh-a-blink 1.6s ease-in-out infinite alternate paused;
+}
+.lh-art[data-live] *,
+.lh-press:hover .lh-art *,
+.lh-press:focus-visible .lh-art * {
+  animation-play-state: running;
+}
+@keyframes lh-a-pulse {
+  to {
+    transform: scale(1.16);
+  }
+}
+@keyframes lh-a-beat {
+  15% {
+    transform: scale(1.12);
+  }
+  30% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.06);
+  }
+}
+@keyframes lh-a-float {
+  to {
+    transform: translateY(-7px);
+  }
+}
+@keyframes lh-a-swim {
+  to {
+    transform: translateX(26px);
+  }
+}
+@keyframes lh-a-rock {
+  from {
+    transform: rotate(-6deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+@keyframes lh-a-blink {
+  to {
+    opacity: 0.25;
+  }
+}
+
+/* ── the drum of subjects in the first page's header ── */
+.lh-drum {
+  position: relative;
+  transform-style: preserve-3d;
+  animation: lh-drum 70s linear infinite;
+}
+.lh-drum[data-back='yes'] {
+  animation-direction: reverse;
+}
+.lh-drums:hover .lh-drum {
+  animation-play-state: paused;
+}
+.lh-drum > * {
+  position: absolute;
+  backface-visibility: hidden;
+  transform: rotateY(var(--at)) translateZ(var(--far));
+}
+@keyframes lh-drum {
+  to {
+    transform: rotateY(-360deg);
+  }
+}
+
+/* ── stories ── */
+.lh-story-next {
+  animation: lh-story-next 0.45s var(--lh-ease) backwards;
+}
+.lh-story-back {
+  animation: lh-story-back 0.45s var(--lh-ease) backwards;
+}
+@keyframes lh-story-next {
+  from {
+    opacity: 0;
+    transform: perspective(1200px) translateX(18%) rotateY(-24deg);
+  }
+}
+@keyframes lh-story-back {
+  from {
+    opacity: 0;
+    transform: perspective(1200px) translateX(-18%) rotateY(24deg);
+  }
+}
+
+/* ── illustrations to try: `--beat` is one turn of what moves ── */
+.lh-lab-beat {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lh-a-beat var(--beat) ease-in-out infinite;
+}
+.lh-lab-flap {
+  transform-box: fill-box;
+  animation: lh-lab-flap var(--beat) ease-in-out infinite alternate;
+}
+@keyframes lh-lab-flap {
+  from {
+    transform: rotate(calc(var(--side) * -38deg));
+  }
+  to {
+    transform: rotate(calc(var(--side) * 34deg));
+  }
+}
+.lh-slide {
+  transition: transform 0.6s var(--lh-ease);
+}
+
 /* ── less movement ── */
 [data-lh-motion='calm'] .lh-hero-light::before,
 [data-lh-motion='calm'] .lh-hero-light::after,
 [data-lh-motion='calm'] .lh-floats span,
 [data-lh-motion='calm'] .lh-star,
+[data-lh-motion='calm'] .lh-drum,
+.lh[data-lh-ambient='off'] .lh-drum,
 .lh[data-lh-ambient='off'] .lh-hero-light::before,
 .lh[data-lh-ambient='off'] .lh-hero-light::after,
 .lh[data-lh-ambient='off'] .lh-star {

@@ -3448,7 +3448,7 @@ export interface OccasionThemesDoc {
 // Learning Hub (docs/learning-hub.md → API). Global: a person's record is keyed by the person.
 export interface LearnMeDoc extends Omit<
   import('@sampledge/contracts').LearnMe,
-  'streak' | 'countries'
+  'streak' | 'countries' | 'weeklyDone' | 'finished'
 > {
   _id: string;
   streak: import('@sampledge/contracts').LearnStreakState;
@@ -3459,8 +3459,15 @@ export interface LearnMeDoc extends Omit<
   tally: Pick<
     import('@sampledge/contracts').LearnTally,
     'answered' | 'right' | 'rounds' | 'perfect' | 'dailies' | 'expert'
-  >;
+  > & { weeklies?: number };
   quizzes: string[];
+  /** Not set before the 18 subjects existed, like the three below. */
+  weeklyDone?: string | null;
+  finished?: Record<string, string>;
+  /** Right answers in the daily and weekly challenges, by month (YYYY-MM). */
+  challenge?: Record<string, number>;
+  /** The account on the leaderboard; set when somebody joins it. */
+  owner?: { tenantId: string; userId: string };
   /** The last day with an answer, for the console's totals. */
   lastDay?: Date;
   createdAt: Date;
@@ -3478,7 +3485,9 @@ export interface LearnRoundDoc {
   /** The questions are made again from this, so answers are never stored next to them. */
   seed: string;
   answers: boolean[];
-  createdAt: Date;
+  /** It goes away two days after this; a weekly challenge goes away at `until` instead. */
+  createdAt?: Date;
+  until?: Date;
 }
 export interface LearnSeenDoc {
   _id: string;

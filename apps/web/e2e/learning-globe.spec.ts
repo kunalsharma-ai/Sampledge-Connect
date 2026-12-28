@@ -33,6 +33,8 @@ test('explore the world on the globe and the flat map', async ({ page }, info) =
     await page.screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png` });
   };
   await openHub(page);
+  // The globe on the home is drawn when somebody comes near it.
+  await page.getByTestId('learn-world').scrollIntoViewIfNeeded();
   await calm(map(page)).toHaveAttribute('data-ready', 'true');
   await shot('home');
 

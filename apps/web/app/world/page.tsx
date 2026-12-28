@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { WorldPage } from '@/components/learning/world-page';
 
-export const metadata: Metadata = { title: 'Learning Hub', robots: { index: false } };
+export const metadata: Metadata = { title: 'My Learning Hub', robots: { index: false } };
 
-/** Learning Hub on its own, for the phone app (docs/learning-hub.md → The phone). Public facts only. */
+/** My Learning Hub on its own, for the phone app (docs/learning-hub.md → The phone). Public facts only. */
 export default function Page() {
   return <WorldPage />;
 }

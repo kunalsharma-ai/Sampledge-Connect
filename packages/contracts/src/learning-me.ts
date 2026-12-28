@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LEARN_MODULES } from './learning.js';
+import { LEARN_MODULES, LEARN_SUBJECTS, isLearnSubject, type LearnSubjectId } from './learning.js';
 import { SOLAR_QUIZZES, solarQuestion } from './learning-solar-quiz.js';
 
 /**
@@ -10,7 +10,7 @@ import { SOLAR_QUIZZES, solarQuestion } from './learning-solar-quiz.js';
 
 // ─── quizzes ────────────────────────────────────────────────────────────────
 
-export const LEARN_QUIZZES = {
+const CLASSIC = {
   mixed: { label: 'A bit of everything', text: 'Ten questions from every subject' },
   flags: { label: 'Flags', text: 'Whose flag is this?' },
   capitals: { label: 'Capitals', text: 'Which city is the capital?' },
@@ -24,7 +24,15 @@ export const LEARN_QUIZZES = {
   science: { label: 'Elements and planets', text: 'Symbols, numbers and worlds' },
   ...SOLAR_QUIZZES,
 } as const;
-export type LearnQuizId = keyof typeof LEARN_QUIZZES;
+/** The quizzes that make new questions each time and have four levels. */
+export const LEARN_CLASSIC_QUIZZES = Object.keys(CLASSIC) as (keyof typeof CLASSIC)[];
+export type LearnQuizId = keyof typeof CLASSIC | LearnSubjectId | 'weekly';
+export const LEARN_QUIZZES = {
+  ...CLASSIC,
+  /** One question from each subject, the same for everybody, once a week. */
+  weekly: { label: 'Weekly challenge', text: 'One question from each of the 18 subjects' },
+  ...Object.fromEntries(LEARN_SUBJECTS.map((s) => [s.id, { label: s.label, text: s.text }])),
+} as Record<LearnQuizId, { label: string; text: string }>;
 export const LEARN_QUIZ_IDS = Object.keys(LEARN_QUIZZES) as LearnQuizId[];
 export const LEARN_LEVELS = {
   beginner: { label: 'Beginner', points: 1 },
@@ -35,6 +43,11 @@ export const LEARN_LEVELS = {
 export type LearnLevel = keyof typeof LEARN_LEVELS;
 export const LEARN_LEVEL_IDS = Object.keys(LEARN_LEVELS) as LearnLevel[];
 export const LEARN_ROUND = 10;
+/** Subjects and the weekly challenge have one level. */
+export const learnLevelOf = (quiz: LearnQuizId, level: LearnLevel): LearnLevel =>
+  quiz === 'weekly' || isLearnSubject(quiz) ? 'intermediate' : level;
+export const learnRoundSize = (quiz: LearnQuizId) =>
+  quiz === 'weekly' ? LEARN_SUBJECTS.length : LEARN_ROUND;
 
 export interface LearnQuestion {
   ask: string;
@@ -66,6 +79,8 @@ export interface LearnBank {
   inventions: [string, string, number, string][];
   /** atomic number, symbol, name */
   elements: [number, string, string][];
+  /** By subject: question, right answer, three wrong ones, why. */
+  subjects: Record<string, [ask: string, right: string, wrong: string[], why: string][]>;
 }
 
 /** The same numbers for the same seed, on every machine. */
@@ -94,7 +109,7 @@ export function learnRound(
   quiz: LearnQuizId,
   level: LearnLevel,
   seed: string,
-  size: number = LEARN_ROUND,
+  size: number = learnRoundSize(quiz),
 ): LearnMarkedQuestion[] {
   const dice = learnDice(`${seed}|${quiz}|${level}`);
   const any = <T>(l: readonly T[]) => l[Math.floor(dice() * l.length)]!;
@@ -200,17 +215,33 @@ export function learnRound(
         ? mix({ ask: `Which element has the symbol ${e[1]}?`, why: `${e[1]} is ${e[2]}, number ${e[0]}.` }, e[2], wrong.map((x) => x[2])) // prettier-ignore
         : mix({ ask: `How many protons does an atom of ${e[2].toLowerCase()} have?`, why: `${e[2]} is element number ${e[0]}, so ${e[0]}.` }, String(e[0]), wrong.map((x) => String(x[0]))); // prettier-ignore
     },
-  } as Record<Exclude<LearnQuizId, 'mixed'>, () => LearnMarkedQuestion | null>;
+  } as Record<Exclude<LearnQuizId, 'mixed' | 'weekly'>, () => LearnMarkedQuestion | null>;
   for (const id of Object.keys(SOLAR_QUIZZES) as (keyof typeof SOLAR_QUIZZES)[])
     make[id] = () => {
       const q = solarQuestion(id, step, dice);
       return mix(q, q.right, q.wrong);
     };
-  const kinds = Object.keys(make) as (keyof typeof make)[];
+  const classic = Object.keys(make) as (keyof typeof make)[];
+  for (const { id } of LEARN_SUBJECTS)
+    make[id] = () => {
+      const list = bank.subjects[id];
+      if (!list?.length) return null;
+      const [ask, right, wrong, why] = any(list);
+      return mix({ ask, why }, right, wrong);
+    };
+  const from = (i: number): keyof typeof make =>
+    quiz === 'weekly'
+      ? LEARN_SUBJECTS[i % LEARN_SUBJECTS.length]!.id
+      : quiz !== 'mixed'
+        ? quiz
+        : // Half from the 18 subjects, half from the quizzes about places and things.
+          i % 2
+          ? any(classic)
+          : any(LEARN_SUBJECTS).id;
   const out: LearnMarkedQuestion[] = [];
   const asked = new Set<string>();
-  for (let i = 0; out.length < size && i < size * 30; i++) {
-    const q = make[quiz === 'mixed' ? kinds[(out.length + i) % kinds.length]! : quiz]();
+  for (let i = 0; out.length < size && i < size * 40; i++) {
+    const q = make[from(out.length)]();
     const key = q && `${q.ask}${q.flag ?? ''}${q.shape ?? ''}${q.body ?? ''}${q.options[q.right]}`;
     if (!q || asked.has(key!)) continue;
     asked.add(key!);
@@ -230,13 +261,16 @@ export const LEARN_SAVE_KINDS = [
   'fact',
   'article',
   'space',
+  'subject',
+  'read',
 ] as const;
 export const LearnItemSchema = z
   .object({
     kind: z.enum(LEARN_SAVE_KINDS),
     /**
      * Wikidata number, country code, "city|country", topic or article id. `space`: a world, a place
-     * or, with `mission:` and `fact:` in front, one of those.
+     * or, with `mission:` and `fact:` in front, one of those. A fact, reading or illustration of a
+     * subject starts with the subject: `sub-ocean:light`.
      */
     id: z.string().min(1).max(120),
     name: z.string().trim().min(1).max(160),
@@ -259,11 +293,18 @@ export const LearnPrefsSchema = z
     goal: z.number().int().min(0).max(100),
     /** Keep a list of what was opened. Off also empties it. */
     history: z.boolean(),
+    /** Shown with their name on the knowledge leaderboard. Off until they say so. */
+    board: z.boolean(),
   })
   .strict()
   .partial();
 export type LearnPrefs = Required<z.infer<typeof LearnPrefsSchema>>;
-export const DEFAULT_LEARN_PREFS: LearnPrefs = { interests: [], goal: 10, history: true };
+export const DEFAULT_LEARN_PREFS: LearnPrefs = {
+  interests: [],
+  goal: 10,
+  history: true,
+  board: false,
+};
 
 export const StartLearnRoundSchema = z
   .object({
@@ -285,6 +326,8 @@ export interface LearnRoundView {
   level: LearnLevel;
   daily: boolean;
   questions: LearnQuestion[];
+  /** Already answered: a challenge that was left goes on where it stopped. */
+  done?: boolean[];
 }
 export const LearnAnswerSchema = z
   .object({ at: z.number().int().min(0).max(49), choice: z.number().int().min(0).max(3) })
@@ -319,6 +362,10 @@ export interface LearnMe {
   paths: Record<string, string[]>;
   /** Today's challenge is done. */
   dailyDone: string | null;
+  /** The Monday of the last weekly challenge that was finished. */
+  weeklyDone: string | null;
+  /** When each journey was finished. */
+  finished: Record<string, string>;
   countries: number;
 }
 export const EMPTY_LEARN_ME: LearnMe = {
@@ -332,11 +379,20 @@ export const EMPTY_LEARN_ME: LearnMe = {
   badges: [],
   paths: {},
   dailyDone: null,
+  weeklyDone: null,
+  finished: {},
   countries: 0,
 };
 
 export const learnDayBefore = (d: string) =>
   new Date(Date.parse(`${d}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+/** The Monday of a date's week. */
+export function learnWeekOf(d: string): string {
+  const at = Date.parse(`${d}T00:00:00Z`);
+  return new Date(at - ((new Date(at).getUTCDay() + 6) % 7) * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
 /** Days in a row with at least one answered question, up to today or yesterday. */
 export interface LearnStreakState {
   n: number;
@@ -351,6 +407,39 @@ export function learnStreakNext(s: LearnStreakState, day: string): LearnStreakSt
 }
 export const learnStreakNow = (s: LearnStreakState, today: string) =>
   s.last && s.last >= learnDayBefore(today) ? s.n : 0;
+
+// ─── knowledge leaderboard ──────────────────────────────────────────────────
+
+/**
+ * Only people who chose to be on it, and only right answers in the daily and weekly challenges,
+ * which are the same for everybody and can be played once. Starts again every month.
+ */
+export const LEARN_CIRCLES = { mine: 'Connections and colleagues', everyone: 'Everyone' } as const;
+export type LearnCircle = keyof typeof LEARN_CIRCLES;
+export interface LearnBoardRow {
+  userId: string;
+  name: string;
+  avatarUrl: string | null;
+  handle: string | null;
+  me: boolean;
+  rank: number;
+  score: number;
+}
+export interface LearnBoard {
+  /** YYYY-MM */
+  month: string;
+  rows: LearnBoardRow[];
+  joined: boolean;
+  /** The person's own score, also when they aren't on the board. */
+  score: number;
+}
+
+/** A journey walked to its end, with the name on the account: for the completion card. */
+export interface LearnCertificate {
+  name: string;
+  label: string;
+  at: string;
+}
 
 // ─── badges ─────────────────────────────────────────────────────────────────
 
@@ -371,6 +460,11 @@ export interface LearnTally {
   worlds: number;
   /** Finished kinds of space quiz. */
   space: number;
+  weeklies: number;
+  /** Subjects whose quiz is finished. */
+  subjects: number;
+  /** Subject journeys walked to the end. */
+  journeys: number;
 }
 export const LEARN_BADGES: readonly {
   id: string;
@@ -393,7 +487,12 @@ export const LEARN_BADGES: readonly {
   { id: 'astronomer', label: 'Astronomer', text: 'Finish every space quiz', of: 'space', need: Object.keys(SOLAR_QUIZZES).length },
   { id: 'collector', label: 'Collector', text: 'Save 20 things', of: 'saved', need: 20 },
   { id: 'daily', label: 'Daily regular', text: 'Finish 10 daily challenges', of: 'dailies', need: 10 },
-  { id: 'allround', label: 'All-rounder', text: 'Finish every kind of quiz', of: 'quizzes', need: LEARN_QUIZ_IDS.length },
+  { id: 'allround', label: 'All-rounder', text: 'Finish every kind of quiz', of: 'quizzes', need: LEARN_CLASSIC_QUIZZES.length },
   { id: 'expert', label: 'Expert', text: 'Get 8 of 10 right on Expert', of: 'expert', need: 1 },
-  { id: 'path', label: 'Path finder', text: 'Finish a learning path', of: 'paths', need: 1 },
+  { id: 'path', label: 'Path finder', text: 'Finish a learning journey', of: 'paths', need: 1 },
+  { id: 'open-mind', label: 'Open mind', text: 'Finish the quiz of 3 subjects', of: 'subjects', need: 3 },
+  { id: 'polymath', label: 'Polymath', text: 'Finish the quiz of all 18 subjects', of: 'subjects', need: LEARN_SUBJECTS.length },
+  { id: 'journeys', label: 'Seasoned learner', text: 'Finish 5 subject journeys', of: 'journeys', need: 5 },
+  { id: 'weekly', label: 'Weekender', text: 'Finish a weekly challenge', of: 'weeklies', need: 1 },
+  { id: 'weekly10', label: 'Ten good weeks', text: 'Finish 10 weekly challenges', of: 'weeklies', need: 10 },
 ]; // prettier-ignore

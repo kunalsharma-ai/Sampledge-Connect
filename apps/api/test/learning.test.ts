@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_LEARN_POLICY,
   LEARN_PATHS,
+  LEARN_SUBJECTS,
   SOLAR_PLANETS,
   SOLAR_QUIZZES,
   learnRound,
@@ -9,6 +10,8 @@ import {
   type LearnArticle,
   type LearnArticleRow,
   type LearnBank,
+  type LearnBoard,
+  type LearnCertificate,
   type LearnMarked,
   type LearnMe,
   type LearnPolicyView,
@@ -118,6 +121,62 @@ describe('rounds are marked by the server', () => {
     const won = await play(ravi, { quiz: 'flags', path: path.id, lesson: step.id }, 6);
     expect(won.last.result!.lesson).toBe(true);
     expect(won.last.result!.badges).toContain('path');
+  });
+});
+
+describe('subjects, the weekly challenge and the leaderboard', () => {
+  it('walks a subject journey to its end, with the date it was finished', async () => {
+    const id = LEARN_SUBJECTS[7].id;
+    for (const l of LEARN_PATHS.find((p) => p.id === id)!.lessons)
+      if ('subject' in l.open) expect((await call(mia, 'POST', '/v1/learning/me/lessons', { path: id, lesson: l.id })).status).toBe(200); // prettier-ignore
+    expect((await me(mia)).finished[id]).toBeUndefined();
+    const { round, last } = await play(mia, { quiz: id, level: 'expert', path: id, lesson: 'quiz' }, 10); // prettier-ignore
+    // A subject has one level, whatever was asked for.
+    expect(round.level).toBe('intermediate');
+    expect(last.result).toMatchObject({ right: 10, points: 20, lesson: true });
+    const m = await me(mia);
+    expect(m.finished[id]!.slice(0, 10)).toBe(today);
+    const card = await call<LearnCertificate>(mia, 'GET', `/v1/learning/certificates/${id}`);
+    expect(card.body).toMatchObject({ name: 'Mia Chen', at: m.finished[id] });
+    expect((await call(ravi, 'GET', `/v1/learning/certificates/${id}`)).status).toBe(404);
+    const item = { kind: 'read', id: `${id}:light`, name: 'A reading', shelf: id };
+    expect((await call(mia, 'POST', '/v1/learning/me/saved', item)).status).toBe(200);
+    await call(mia, 'DELETE', `/v1/learning/me/saved/${encodeURIComponent(`read:${id}:light`)}`);
+    expect((await me(mia)).saved).toEqual([]);
+  });
+
+  it('a challenge that was left goes on where it stopped, and is played once a week', async () => {
+    const start = () => call<LearnRoundView>(mia, 'POST', '/v1/learning/rounds', { quiz: 'weekly', day: today }); // prettier-ignore
+    const a = (await start()).body;
+    expect(a.questions).toHaveLength(LEARN_SUBJECTS.length);
+    await call(mia, 'POST', `/v1/learning/rounds/${a.id}/answers`, { at: 0, choice: 0 });
+    const b = (await start()).body;
+    expect(b.id).toBe(a.id);
+    expect(b.done).toHaveLength(1);
+    for (let at = 1; at < a.questions.length; at++)
+      await call(mia, 'POST', `/v1/learning/rounds/${a.id}/answers`, { at, choice: 1 });
+    expect((await start()).status).toBe(409);
+    const m = await me(mia);
+    expect(m.weeklyDone).toBeTruthy();
+    expect(m.badges.map((x) => x.id)).toContain('weekly');
+  });
+
+  it('shows only people who joined, with their challenge answers', async () => {
+    const board = async (s: Session, circle = 'mine') =>
+      (await call<LearnBoard>(s, 'GET', `/v1/learning/board?circle=${circle}&day=${today}`)).body;
+    expect(await board(ravi)).toMatchObject({ rows: [], joined: false, score: 5 });
+    await call(mia, 'PATCH', '/v1/learning/me/prefs', { board: true });
+    const seen = await board(ravi);
+    expect(seen.rows).toHaveLength(1);
+    expect(seen.rows[0]).toMatchObject({ name: 'Mia Chen', me: false, rank: 1 });
+    await call(ravi, 'PATCH', '/v1/learning/me/prefs', { board: true });
+    const both = await board(mia);
+    expect(both.rows.map((r) => r.name).sort()).toEqual(['Mia Chen', 'Ravi Kumar']);
+    expect(both.rows.find((r) => r.me)!.name).toBe('Mia Chen');
+    // Somebody from another organization does not see them among colleagues.
+    expect((await board(staff)).rows).toEqual([]);
+    await call(mia, 'PATCH', '/v1/learning/me/prefs', { board: false });
+    expect((await board(ravi)).rows.map((r) => r.name)).toEqual(['Ravi Kumar']);
   });
 });
 

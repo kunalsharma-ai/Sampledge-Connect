@@ -13,7 +13,7 @@ import { withSection } from '../../ui/section';
 import { openAddress } from '../../lib/openAddress';
 
 /**
- * Learning Hub (docs/learning-hub.md → The phone): the web app's own globe and country pages, so
+ * My Learning Hub (docs/learning-hub.md → The phone): the web app's own globe and country pages, so
  * the map, the facts and the gestures are the same everywhere. For what is personal (saved things,
  * quizzes) the page asks the app, and the app makes the request: the page never gets a token.
  */
@@ -62,7 +62,7 @@ function LearningHub() {
       <Screen edges={['bottom']}>
         <EmptyState
           icon="earth"
-          title="Learning Hub could not be loaded"
+          title="My Learning Hub could not be loaded"
           body="Check your connection and try again."
         >
           <Button title="Try again" onPress={() => setFailed(false)} />

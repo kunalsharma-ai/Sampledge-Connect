@@ -336,10 +336,10 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       section: 'communities',
       href: '/brain' as Href,
     },
-    // Learning Hub (docs/learning-hub.md).
+    // My Learning Hub (docs/learning-hub.md).
     {
       key: 'learning',
-      title: 'Learning Hub',
+      title: 'My Learning Hub',
       icon: 'earth',
       section: 'communities',
       href: '/learning' as Href,

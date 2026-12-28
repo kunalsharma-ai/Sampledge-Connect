@@ -500,8 +500,8 @@ export const MODULES: ModuleDef[] = [
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
-  // Learning Hub (docs/learning-hub.md).
-  { id: 'learning', label: 'Learning Hub', icon: Earth, built: true },
+  // My Learning Hub (docs/learning-hub.md).
+  { id: 'learning', label: 'My Learning Hub', icon: Earth, built: true },
   // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   // Work's own figures (docs/analytics.md): on the Work side only, never in Connect's Insights.
@@ -596,7 +596,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
-  { id: 'learning', label: 'Learning Hub', icon: Earth, built: true },
+  { id: 'learning', label: 'My Learning Hub', icon: Earth, built: true },
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   {
     id: 'content',
@@ -746,7 +746,7 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'games',
   // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
   'brain',
-  // Learning Hub (docs/learning-hub.md): the world, on the Connect side only.
+  // My Learning Hub (docs/learning-hub.md): the world, on the Connect side only.
   'learning',
   'people',
   // Your Voice (docs/your-voice.md).

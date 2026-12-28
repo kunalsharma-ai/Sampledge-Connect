@@ -982,7 +982,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   }),
   f({
     key: 'learning.hub',
-    label: 'Learning Hub',
+    label: 'My Learning Hub',
     category: 'social',
     description:
       'Explore every country and territory: maps, flags, capitals, languages, currencies',
@@ -992,7 +992,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     key: 'learning.globe',
     label: '3D globe',
     category: 'social',
-    description: 'The 3D globe in Learning Hub; without it people see the flat map',
+    description: 'The 3D globe in My Learning Hub; without it people see the flat map',
     audiences: BOTH,
     dependsOn: ['learning.hub'],
   }),
@@ -1000,7 +1000,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     key: 'learning.quiz',
     label: 'Quizzes and learning paths',
     category: 'social',
-    description: 'Quiz rounds, the daily challenge and learning paths in Learning Hub',
+    description: 'Quiz rounds, the daily challenge and learning journeys in My Learning Hub',
     audiences: BOTH,
     dependsOn: ['learning.hub'],
   }),

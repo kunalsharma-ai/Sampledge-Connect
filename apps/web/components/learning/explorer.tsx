@@ -270,7 +270,7 @@ export function Explorer({
           type="button"
           className={cn(tool, 'shrink-0')}
           onClick={onBack}
-          aria-label="Back to Learning Hub"
+          aria-label="Back to My Learning Hub"
         >
           <ArrowLeft className="size-5" aria-hidden />
         </button>

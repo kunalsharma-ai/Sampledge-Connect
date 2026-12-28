@@ -1,3 +1,11 @@
+# Progress: My Learning Hub, 18 subjects and a new first page (branch claude/project-thread-j6t373)
+
+Done: 18 subjects (facts, illustration to move, readings, infographic, word cards, quiz, quick session, journey with
+certificate), Fact of the day, weekly challenge, opt-in Knowledge leaderboard, Picked for you, share cards, new first page, new
+name. Migration 171. Docs: learning-hub.md. Tests: contracts learning*.test.ts, api/test/learning, e2e learning-subjects.
+Decisions: the leaderboard is off until a person joins; journeys give a certificate that says it is no accredited qualification.
+Pending: a person who knows each subject should read the texts once; real phones; full-screen world and Solar System are another thread.
+
 # Progress: threat protection for files and links (branch claude/project-thread-oft7mi)
 
 Done: one server-side gate for every file and link (type, macros, archives, PDF, QR, links, ClamAV), quarantine,
