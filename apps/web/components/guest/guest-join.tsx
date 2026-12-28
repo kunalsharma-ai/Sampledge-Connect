@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Users,
   Video,
+  VenetianMask,
   VideoOff,
   X,
 } from 'lucide-react';
@@ -35,6 +36,7 @@ import {
   type GuestChatResponse,
   type GuestJoinState,
   type GuestMeetingView,
+  wearsFilters,
 } from '@sampledge/contracts';
 import { setShareAttr, shareInfoOf, startScreenShare } from '@/lib/call-share';
 import { Button, Input, StateView, cn } from '@sampledge/ui';
@@ -44,7 +46,15 @@ import { CallChatView, type ChatLine } from '@/components/workspace/call-chat';
 import { CallDeviceSettings } from '@/components/workspace/call-devices';
 import { CaptionsButton, CaptionsOverlay } from '@/components/workspace/call-captions';
 import { useLiveCaptions } from '@/lib/captions';
-import { useGuestCallBackground } from '@/lib/call-backgrounds';
+import {
+  roomCamera,
+  useApplyEffects,
+  useEffectsStatus,
+  useGuestCallBackground,
+} from '@/lib/call-backgrounds';
+import { useFilters, useHoldFilters, usePreviewCamera } from '@/lib/camera-filters';
+import { jitsiCameraNote, useJitsiCamera } from '@/lib/jitsi-camera';
+import { FiltersDock } from '@/components/filters/filter-panel';
 import { hdRoomOptions } from '@/lib/call-quality';
 import { deviceOptions } from '@/lib/call-devices';
 import { ApiFailure, apiRequest, postCaptionClip } from '@/lib/api';
@@ -541,42 +551,43 @@ function MeetingCard({
 }
 
 function CameraPreview({ on }: { on: boolean }) {
-  const [track, setTrack] = React.useState<LocalTrack | null>(null);
-  const [blocked, setBlocked] = React.useState(false);
-  React.useEffect(() => {
-    if (!on) return;
-    let t: LocalTrack | null = null;
-    let live = true;
-    createLocalTracks({
-      video: { resolution: VideoPresets.h540.resolution, ...deviceOptions().video },
-      audio: false,
-    })
-      .then(([v]) => {
-        if (!live) return v?.stop();
-        t = v ?? null;
-        setTrack(t);
-        setBlocked(false);
-      })
-      .catch(() => live && setBlocked(true));
-    return () => {
-      live = false;
-      t?.stop();
-      setTrack(null);
-    };
-  }, [on]);
+  const backgrounds = useGuestCallBackground();
+  const { track, blocked, status } = usePreviewCamera(on, backgrounds);
+  const [filters, setFilters] = React.useState(false);
   return (
-    <div className="relative aspect-video overflow-hidden rounded-xl border border-border bg-surface-sunken">
-      {on && track ? (
-        <TrackVideo track={track as never} mirror />
-      ) : (
-        <div className="flex size-full flex-col items-center justify-center gap-2 text-text-subtle">
-          <VideoOff className="size-6" />
-          <span className="text-meta">
-            {on && blocked ? 'Camera blocked. Allow it in the address bar.' : 'Camera is off'}
-          </span>
-        </div>
-      )}
-    </div>
+    <>
+      <div className="relative aspect-video overflow-hidden rounded-xl border border-border bg-surface-sunken">
+        {on && track ? (
+          <>
+            <TrackVideo track={track} mirror />
+            <button
+              type="button"
+              onClick={() => setFilters((o) => !o)}
+              data-testid="guest-filters"
+              className="absolute bottom-2 right-2 flex h-10 items-center gap-1.5 rounded-full bg-black/60 px-3 text-meta font-medium text-white hover:bg-black/80"
+            >
+              <VenetianMask className="size-4" aria-hidden /> Filters
+            </button>
+          </>
+        ) : (
+          <div className="flex size-full flex-col items-center justify-center gap-2 text-text-subtle">
+            <VideoOff className="size-6" />
+            <span className="text-meta">
+              {on && blocked ? 'Camera blocked. Allow it in the address bar.' : 'Camera is off'}
+            </span>
+          </div>
+        )}
+      </div>
+      {on && track && filters ? (
+        <FiltersDock
+          ctl={backgrounds}
+          camOn
+          status={status}
+          onClose={() => setFilters(false)}
+          className="h-96 w-0 min-w-full sm:h-96 sm:w-0"
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -815,6 +826,15 @@ function GuestCall({
 }) {
   const reduce = useReducedMotion();
   const backgrounds = useGuestCallBackground();
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const [filterError, setFilterError] = React.useState<string | null>(null);
+  const filters = useFilters();
+  useHoldFilters(true, 'call');
+  useApplyEffects(room, filters, setFilterError);
+  const filterStatus = useEffectsStatus(
+    roomCamera(room),
+    filtersOpen && room.localParticipant.isCameraEnabled,
+  );
   const captions = useLiveCaptions(room, {
     enabled: captionsEnabled,
     myName: `${myName} (guest)`,
@@ -915,7 +935,12 @@ function GuestCall({
             You’re a guest
           </span>
         </header>
-        <div className="relative flex min-h-0 flex-1 gap-3 p-3 sm:p-4">
+        <div
+          className={cn(
+            'relative flex min-h-0 flex-1 gap-3 p-3 sm:p-4',
+            filtersOpen && 'max-sm:flex-col',
+          )}
+        >
           {share && sharer ? (
             <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl border border-white/10 bg-black">
               <TrackVideo track={share} contain />
@@ -945,6 +970,15 @@ function GuestCall({
               ))}
             </div>
           )}
+          {filtersOpen ? (
+            <FiltersDock
+              ctl={backgrounds}
+              camOn={lp.isCameraEnabled}
+              status={filterStatus}
+              error={filterError}
+              onClose={() => setFiltersOpen(false)}
+            />
+          ) : null}
           <CaptionsOverlay state={captions} saved={captionsSaved} />
           {chatOpen ? (
             <div className="absolute inset-3 z-10 flex sm:static sm:inset-auto">
@@ -972,6 +1006,17 @@ function GuestCall({
               onClick={() => void lp.setCameraEnabled(!lp.isCameraEnabled)}
             >
               {lp.isCameraEnabled ? <Video /> : <VideoOff />}
+            </ControlButton>
+          ) : null}
+          {can.video || lp.isCameraEnabled ? (
+            <ControlButton
+              on={filtersOpen || wearsFilters(filters.worn) ? true : undefined}
+              label="Face filters, beauty and backgrounds"
+              onClick={() => setFiltersOpen((o) => !o)}
+            >
+              <VenetianMask
+                className={cn((filtersOpen || wearsFilters(filters.worn)) && 'text-accent')}
+              />
             </ControlButton>
           ) : null}
           {can.screenShare || lp.isScreenShareEnabled ? (
@@ -1030,6 +1075,9 @@ function GuestJitsiCall({
 }) {
   const frame = React.useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = React.useState(false);
+  const backgrounds = useGuestCallBackground();
+  const camera = useJitsiCamera(frame, url, backgrounds);
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
   const leaveRef = React.useRef(onLeave);
   leaveRef.current = onLeave;
   React.useEffect(() => {
@@ -1050,11 +1098,20 @@ function GuestJitsiCall({
     >
       <header className="flex items-center gap-3 px-4 py-2.5 sm:px-6">
         <p className="min-w-0 flex-1 truncate font-display text-h3">{title}</p>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-white/80 hover:bg-white/10 hover:text-white"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((o) => !o)}
+        >
+          <VenetianMask /> Filters
+        </Button>
         <Button size="sm" className="bg-danger text-white hover:bg-danger/90" onClick={onLeave}>
           <PhoneOff /> Leave
         </Button>
       </header>
-      <div className="relative min-h-0 flex-1 p-2 sm:p-3">
+      <div className="relative flex min-h-0 flex-1 gap-3 p-2 max-sm:flex-col sm:p-3">
         {!loaded ? (
           <p className="absolute inset-0 flex items-center justify-center text-meta text-white/60">
             Connecting…
@@ -1068,8 +1125,17 @@ function GuestJitsiCall({
           allow="camera; microphone; display-capture; fullscreen; autoplay; clipboard-write; speaker-selection"
           allowFullScreen
           referrerPolicy="no-referrer"
-          className="size-full rounded-xl border border-white/10 bg-black"
+          className="min-h-0 w-full min-w-0 flex-1 rounded-xl border border-white/10 bg-black"
         />
+        {filtersOpen ? (
+          <FiltersDock
+            ctl={backgrounds}
+            camOn={camera.on}
+            status={camera.status}
+            error={jitsiCameraNote(camera, loaded)}
+            onClose={() => setFiltersOpen(false)}
+          />
+        ) : null}
       </div>
     </div>
   );

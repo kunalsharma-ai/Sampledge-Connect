@@ -2117,6 +2117,8 @@ export interface CallBackgroundPrefDoc extends TenantOwned {
   imageKey?: string | null;
   /** How they look on camera (CallAppearance); absent = as the camera sees it. */
   appearance?: Record<string, unknown> | null;
+  /** Favourite face filters (FaceFilterId). What is worn is never saved. */
+  filterFavourites?: string[] | null;
   /** Ringtones, volume, vibration and mute for incoming calls (CallSoundPrefs). */
   sounds?: Record<string, unknown> | null;
   /** Own voice changer presets, favourites and recents (VoiceEffectPrefs). */

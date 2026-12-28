@@ -113,6 +113,7 @@ export const UNKNOWN_CALL_BACKGROUND: CallBackgroundState = {
   policy: { defaultChoice: { kind: 'none' }, enforceLogo: false, canManage: false },
   brand: { name: '', logo: null, primary: '#1f3a5f', secondary: '#c9a227' },
   appearance: DEFAULT_CALL_APPEARANCE,
+  filterFavourites: [],
 };
 
 const PRESET_NAMES = new Map<string, string>(CALL_BACKGROUND_PRESETS.map((p) => [p.id, p.name]));

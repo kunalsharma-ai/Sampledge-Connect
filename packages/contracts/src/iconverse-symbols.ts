@@ -91,6 +91,8 @@ export const ACTION_SYMBOLS: readonly Row[] = [
   ['flag', 'Flag', 'flag'],
   ['key-round', 'Password', 'key'],
   ['palette', 'Colours', 'color-palette'],
+  ['venetian-mask', 'Face filters', 'glasses'],
+  ['battery-low', 'Save battery', 'battery-half'],
   ['layout-grid', 'Grid view', 'grid'],
   ['list', 'List view', 'list'],
   ['menu', 'Menu', 'menu'],

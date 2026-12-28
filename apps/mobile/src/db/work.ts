@@ -40,6 +40,7 @@ import {
   type LanguageCode,
   type ChatThemeId,
   type CallAppearance,
+  type FaceFilterId,
   type CallBackgroundChoice,
   type MinutesEditableField,
   type MeetingMinutes,
@@ -173,6 +174,8 @@ export type ActionInput =
   | { kind: 'callbg.imageRemove'; imageId?: string }
   /** How you look on camera (the latest wins). */
   | { kind: 'callbg.appearance'; appearance: CallAppearance }
+  /** My favourite face filters. */
+  | { kind: 'callbg.filters'; favourites: FaceFilterId[] }
   /** Ringtones, volume, vibration and mute for calls (the latest wins). */
   | { kind: 'callsounds.set'; prefs: CallSoundPrefs }
   /** Notification settings, the whole value (the latest wins). */
@@ -504,6 +507,8 @@ const targetOf = (a: ActionInput): string => {
       return 'language:me';
     case 'callbg.appearance':
       return 'callappearance:me';
+    case 'callbg.filters':
+      return 'filterfavourites:me';
     case 'callsounds.set':
       return 'callsounds:me';
     case 'notifyprefs.set':
@@ -1041,6 +1046,7 @@ export class WorkStore {
           await insert(input);
           break;
         case 'callbg.appearance':
+        case 'callbg.filters':
         case 'callsounds.set':
         case 'notifyprefs.set':
         case 'translation.set':
@@ -1958,6 +1964,17 @@ export class WorkStore {
     ).map(toAction);
     const last = rows[rows.length - 1]?.input;
     return last?.kind === 'callbg.appearance' ? last.appearance : null;
+  }
+
+  /** Favourite face filters changed on this device and not on the server yet. */
+  async pendingFilterFavourites(): Promise<FaceFilterId[] | null> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'filterfavourites:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const last = rows[rows.length - 1]?.input;
+    return last?.kind === 'callbg.filters' ? last.favourites : null;
   }
 
   /** Call background changes made on this device and not on the server yet, oldest first. */

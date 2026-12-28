@@ -9,6 +9,19 @@ enum Backgrounds {
     return upright(image)
   }
 
+  /// The still face filters worn together, back to front, in one picture.
+  static func stack(_ uris: [String]) -> CGImage? {
+    let pictures = uris.compactMap { load($0) }
+    guard let first = pictures.first else { return nil }
+    let size = CGSize(width: first.width, height: first.height)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = false
+    return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+      for p in pictures { UIImage(cgImage: p).draw(in: CGRect(origin: .zero, size: size)) }
+    }.cgImage
+  }
+
   private static func upright(_ image: UIImage) -> CGImage? {
     if image.imageOrientation == .up, let cg = image.cgImage { return cg }
     let format = UIGraphicsImageRendererFormat()

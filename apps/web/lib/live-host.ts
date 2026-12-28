@@ -21,6 +21,7 @@ import {
   LIVE_THUMB_EVERY_MS,
   LIVE_THUMB_MAX_BYTES,
   LIVE_VIDEO,
+  type CallBackgroundChoice,
   type CreateLiveRequest,
   type LiveJoin,
   type LiveOrientation,
@@ -30,6 +31,13 @@ import {
   type LiveView,
 } from '@sampledge/contracts';
 import { loadDevicePrefs, saveDevicePrefs } from './call-devices';
+import {
+  applyEffects,
+  effectsBackground,
+  type CameraTarget,
+  type Effects,
+} from './call-backgrounds';
+import { followFilters, holdFilters } from './camera-filters';
 import { ApiFailure } from './api';
 import type { LiveApi } from './live';
 import { beforeRetry, followTracks, type LiveTracks } from './live-tracks';
@@ -53,6 +61,9 @@ export interface HostState {
   soundBlocked: boolean;
   camOn: boolean;
   micOn: boolean;
+  /** Behind me in this broadcast; every broadcast starts with my own room. */
+  background: CallBackgroundChoice;
+  /** That background is the blur. */
   blur: boolean;
   /** Why the camera or microphone can't be used. */
   camError: string | null;
@@ -76,6 +87,7 @@ const OFF: HostState = {
   soundBlocked: false,
   camOn: true,
   micOn: true,
+  background: { kind: 'none' },
   blur: false,
   camError: null,
   micError: null,
@@ -126,6 +138,7 @@ class LiveHost {
   };
   private set(patch: Partial<HostState>) {
     this.state = { ...this.state, ...patch };
+    this.followFilters(this.state.phase !== 'off' && this.state.phase !== 'ended');
     for (const fn of this.listeners) fn();
   }
 
@@ -165,7 +178,7 @@ class LiveHost {
       });
       if (turn !== this.turn) return video.stop();
       this.set({ video, camOn: true });
-      if (this.state.blur) await this.setBlur(true);
+      await this.setEffects({});
     } catch (e) {
       if (turn === this.turn) this.set({ camOn: false, camError: mediaError(e, 'camera') });
     }
@@ -235,23 +248,40 @@ class LiveHost {
     }
     this.set({});
   }
-  async setBlur(on: boolean) {
-    const { video } = this.state;
-    const fx = await import('./camera-effects');
-    this.set({ blur: on });
-    if (!video) return;
+  /** My camera for the effects (docs/camera-filters.md); they stay when it is opened again. */
+  readonly camera: CameraTarget = { track: () => this.state.video };
+  /** False: they can't run here. */
+  async setEffects(patch: Partial<Effects>): Promise<boolean> {
     try {
-      if (on)
-        await video.setProcessor(
-          new fx.CameraEffectsProcessor({
-            ...fx.NO_EFFECTS,
-            background: { mode: 'blur', blurRadius: 14 },
-          }),
-        );
-      else await video.stopProcessor();
+      await applyEffects(this.camera, patch);
+      return true;
     } catch {
-      this.set({ blur: false, camError: 'Background blur doesn’t work on this device.' });
+      this.set({ camError: 'Camera effects don’t work on this device.' });
+      return false;
     }
+  }
+  /** Face filters stay on my camera while the broadcast is open, whatever screen shows it. */
+  private letGo: (() => void) | null = null;
+  private followFilters(on: boolean) {
+    if (on === !!this.letGo) return;
+    this.letGo?.();
+    this.letGo = null;
+    if (!on) return;
+    const release = holdFilters('call');
+    const stop = followFilters((f) => void this.setEffects(f));
+    this.letGo = () => {
+      stop();
+      release();
+    };
+  }
+  /** `image`: the picture to show for it, when it is one. */
+  async setBackground(background: CallBackgroundChoice, image: string | null) {
+    this.set({ background, blur: background.kind === 'blur' });
+    if (await this.setEffects({ background: effectsBackground(background, image) })) return;
+    this.set({ background: { kind: 'none' }, blur: false });
+  }
+  setBlur(on: boolean) {
+    return this.setBackground({ kind: on ? 'blur' : 'none' }, null);
   }
 
   // ─── the broadcast ────────────────────────────────────────────────────────
@@ -523,10 +553,13 @@ class LiveHost {
   async close(summary: LiveSummary | null = null): Promise<void> {
     this.turn++;
     await this.drop();
+    const { background } = this.state;
     this.state.video?.stop();
     this.state.audio?.stop();
     this.state.screen?.stop();
     this.set({ ...OFF, phase: summary ? 'ended' : 'off', summary });
+    // The next broadcast starts with my own room behind me.
+    if (background.kind !== 'none') void this.setEffects({ background: { mode: 'off' } });
   }
   private async drop() {
     if (this.thumbs) clearInterval(this.thumbs);

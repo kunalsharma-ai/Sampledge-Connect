@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { Settings2, X } from 'lucide-react';
+import { usesFaceShaping } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 import {
   blurSupported,
@@ -10,8 +11,10 @@ import {
   type DevicePrefs,
 } from '@/lib/call-devices';
 import {
-  useApplyAppearance,
+  roomCamera,
   useApplyBackground,
+  useApplyEffects,
+  useEffectsStatus,
   type BackgroundController,
 } from '@/lib/call-backgrounds';
 import { AppearancePicker } from './call-appearance-picker';
@@ -73,7 +76,12 @@ export function CallDeviceSettings({
     void blurSupported().then(setCanBlur);
   }, [room]);
   useApplyBackground(room, backgrounds, setError);
-  useApplyAppearance(room, backgrounds.appearance, setError);
+  const { appearance } = backgrounds;
+  useApplyEffects(room, { appearance }, setError);
+  const status = useEffectsStatus(
+    roomCamera(room),
+    open && tab === 'appearance' && camOn && usesFaceShaping(appearance),
+  );
 
   React.useEffect(() => {
     const sync = () => setCamOn(room.localParticipant.isCameraEnabled);
@@ -234,8 +242,8 @@ export function CallDeviceSettings({
           ) : null}
           {tab === 'appearance' ? (
             <AppearancePicker
-              room={room}
-              appearance={backgrounds.appearance}
+              face={status.face}
+              appearance={appearance}
               onChange={backgrounds.setAppearance}
               supported={canBlur}
               camOn={camOn}

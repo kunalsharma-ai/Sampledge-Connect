@@ -23,9 +23,8 @@ inside the call.
 Ringing, missed-call cards, "Video call ended · 12m 03s" cards, live updates on every device and
 push for incoming calls work exactly as with LiveKit, because SampConnect still owns the call record.
 
-Not available on Jitsi calls yet: SampConnect recording (LiveKit Egress), SampConnect live captions,
-SampConnect's own backgrounds and appearance controls (Jitsi has its own background picker). Calls
-already running keep the engine they started on.
+Not available on Jitsi calls yet: SampConnect recording (LiveKit Egress), SampConnect live captions.
+Calls already running keep the engine they started on.
 
 **Voice effects and High noise cancellation** work on Jitsi calls too (the waveform button above the
 call): `deploy/jitsi/sampconnect-voice.js` runs our own audio engine inside the Jitsi page and changes
@@ -34,6 +33,12 @@ only the sound that is sent. It ships in the `jitsi-web` image, so **rebuild and
 image, or another Jitsi server, calls work as before and the panel says the voices aren't available.
 Guests have no voice tools, others see no "voice changed" tag, and shared computer sound is never
 changed. See [calls.md](calls.md).
+
+**Face filters, looks and SampConnect's backgrounds** work on Jitsi calls the same way (the mask button
+above the call): `deploy/jitsi/sampconnect-camera.js` runs our own camera effects inside the Jitsi page.
+They are built into the `jitsi-web` image too, so **rebuild and push it** when updating. With an older
+image, or another Jitsi server, the panel says that filters aren't available. See
+[camera-filters.md](camera-filters.md).
 
 ## Set it up
 

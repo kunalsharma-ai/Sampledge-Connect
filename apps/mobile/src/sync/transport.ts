@@ -95,6 +95,7 @@ import {
   type MessageEditingPolicy,
   type MessageEditingState,
   type CallAppearance,
+  type FaceFilterId,
   type CallBackgroundChoice,
   type CallBackgroundPolicyInput,
   type CallBackgroundState,
@@ -548,6 +549,7 @@ export interface ApiTransport {
   uploadCallBackground(localUri: string, name?: string): Promise<CallBackgroundState>;
   removeCallBackgroundImage(imageId?: string): Promise<CallBackgroundState>;
   setCallAppearance(appearance: CallAppearance): Promise<CallBackgroundState>;
+  setFilterFavourites(favourites: FaceFilterId[]): Promise<CallBackgroundState>;
   /** My notification settings: categories, tones, volume, priority people (docs/notifications.md). */
   getNotificationPrefs(): Promise<NotificationPrefsState>;
   /** Translation preferences (docs/translation.md). */
@@ -1972,6 +1974,12 @@ export class HttpTransport implements ApiTransport {
     );
   }
 
+  setFilterFavourites(favourites: FaceFilterId[]): Promise<CallBackgroundState> {
+    return this.request<CallBackgroundState>('PUT', '/v1/me/camera-filters/favourites', {
+      favourites,
+    }).then((s) => this.withBackgroundUrl(s));
+  }
+
   async addOrganizationCallBackground(
     localUri: string,
     name?: string,
@@ -3196,6 +3204,7 @@ export class NoServerTransport implements ApiTransport {
   uploadCallBackground = async (): Promise<CallBackgroundState> => this.fail();
   removeCallBackgroundImage = async (): Promise<CallBackgroundState> => this.fail();
   setCallAppearance = async (): Promise<CallBackgroundState> => this.fail();
+  setFilterFavourites = async (): Promise<CallBackgroundState> => this.fail();
   getNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
   getTranslationPrefs = async (): Promise<TranslationPrefsState> => this.fail();
   setTranslationPrefs = async (): Promise<TranslationPrefsState> => this.fail();

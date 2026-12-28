@@ -259,8 +259,7 @@ Live updates: `meetings:changed {area: 'call_background'}` to all of my devices,
 
 The **Appearance** tab in call settings changes how you look on camera, for everyone in the call:
 
-- **Looks** (one tap): Natural, Fresh, Warm, Cool, Vivid, Soft glow, Studio, Black and white, Noir
-  and Vintage (`CALL_LOOK_FILTERS` in the contracts, shared with mobile).
+- **Looks** (one tap): 19, from Natural and Black and white to Cinema and Neon night (`CALL_LOOK_FILTERS` in the contracts, shared with mobile).
 - **Light and colour**: brightness, contrast, colour (saturation), warmth and low light (lifts dark
   areas in a dim room).
 - **Touch-up**: smooth skin (edge-preserving, stronger on skin tones) and sharpness.
@@ -274,6 +273,12 @@ combine (`apps/web/lib/camera-effects.ts`). With no look and no background the c
 processed at all. Members' look is saved to their account (`appearance` in
 `GET /v1/me/call-background`), applied live on their other devices and queued while offline; guests'
 look stays in their browser. Phones apply it to their own camera too (below).
+
+### Face filters
+
+Glasses, hats, masks, animated effects and face shapes that follow the face are in the **Filters**
+panel beside the camera button, together with looks, beauty and backgrounds. See
+[camera-filters.md](camera-filters.md).
 
 ### Phone camera effects
 
@@ -298,6 +303,8 @@ on any device reaches a call in progress within a moment; offline the saved copy
   first. A picture that isn't on the phone yet shows as blur, and until the first person mask is
   ready the background covers the whole frame, so the room never shows. If the phone can't run
   segmentation the camera is sent as it is. Nothing leaves the phone.
+- Face filters come from pictures that ship in the app (`assets/filters`), laid on the face in the same
+  pass (see [camera-filters.md](camera-filters.md)).
 - Needs a development or store build (not Expo Go). Builds made before this module send the camera
   as it is, and the settings screens say so.
 

@@ -69,7 +69,14 @@ varying vec2 v_uv;
 uniform mat4 tex_mat;
 uniform vec2 u_res;
 uniform float u_bright, u_contrast, u_sat, u_warm, u_gray, u_sepia, u_glow, u_vig;
-uniform float u_low, u_sharp, u_smooth;
+uniform float u_low, u_sharp, u_smooth, u_split, u_fade, u_tint;
+uniform int u_bulgeN;
+uniform vec4 u_bulge[4];
+// Face filters: pictures laid on the face (artMap in FaceWarps.kt).
+uniform float u_artOn, u_sceneOn, u_cell;
+uniform vec3 u_artU, u_artV;
+uniform sampler2D u_art;
+uniform sampler2D u_scene;
 uniform int u_shiftN, u_eyeN;
 uniform vec4 u_shift[8];
 uniform float u_shiftR[8];
@@ -98,6 +105,15 @@ vec2 magnify(vec2 p, vec2 c, float r, float k) {
   return c + d * (1.0 - k * (1.0 - t * t));
 }
 
+// Face shapes: like magnify, with a softer edge; a negative k makes the part smaller.
+vec2 bulge(vec2 p, vec4 b) {
+  vec2 d = p - b.xy;
+  float t = length(d) / b.z;
+  if (t >= 1.0) return p;
+  float q = 1.0 - t * t;
+  return b.xy + d * (1.0 - b.w * q * q);
+}
+
 // Light and colour, the same steps and numbers as the web shader.
 vec3 grade(vec3 c, vec2 img) {
   c = clamp(c, 0.0, 1.0);
@@ -111,6 +127,9 @@ vec3 grade(vec3 c, vec2 img) {
                     dot(c, vec3(0.349, 0.686, 0.168)),
                     dot(c, vec3(0.272, 0.534, 0.131)));
   c = mix(c, sepia, u_sepia);
+  c += mix(vec3(-0.07, 0.015, 0.075), vec3(0.085, 0.02, -0.07), smoothstep(0.15, 0.8, dot(c, LUM))) * u_split;
+  c += vec3(0.07, -0.055, 0.05) * u_tint;
+  c = mix(c, c * 0.8 + vec3(0.13, 0.12, 0.135), u_fade);
   c *= 1.0 - u_vig * 0.6 * smoothstep(0.3, 0.8, length(img - 0.5));
   return clamp(c, 0.0, 1.0);
 }
@@ -118,6 +137,10 @@ vec3 grade(vec3 c, vec2 img) {
 void main() {
   vec2 img0 = vec2(v_uv.x, 1.0 - v_uv.y);
   vec2 p = img0 * u_res;
+  for (int i = 0; i < 4; i++) {
+    if (i >= u_bulgeN) break;
+    p = bulge(p, u_bulge[i]);
+  }
   vec2 move = vec2(0.0);
   float weight = 0.0;
   for (int i = 0; i < 8; i++) {
@@ -186,6 +209,21 @@ void main() {
       bg = texture2D(u_bg, u_bgRect.xy + img0 * u_bgRect.zw).rgb;
     }
     c = mix(bg, c, m);
+  }
+  if (u_artOn > 0.5 || u_sceneOn > 0.5) {
+    // Looked up where the face shape took this point from, so a filter bends with the face.
+    vec2 a = vec2(dot(u_artU, vec3(p, 1.0)), dot(u_artV, vec3(p, 1.0)));
+    if (a.x > 0.0 && a.x < 1.0 && a.y > 0.0 && a.y < 1.0) {
+      if (u_artOn > 0.5) {
+        vec4 s = texture2D(u_art, a);
+        c = c * (1.0 - s.a) + s.rgb;
+      }
+      if (u_sceneOn > 0.5) {
+        vec2 cell = vec2(mod(u_cell, 5.0), floor(u_cell / 5.0));
+        vec4 s = texture2D(u_scene, (cell + clamp(a, 0.004, 0.996)) / 5.0);
+        c = c * (1.0 - s.a) + s.rgb;
+      }
+    }
   }
   gl_FragColor = vec4(c, 1.0);
 }

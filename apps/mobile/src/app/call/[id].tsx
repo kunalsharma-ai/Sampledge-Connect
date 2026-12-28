@@ -44,7 +44,9 @@ import {
   recordingChipLabel,
   useCallRecord,
 } from '../../calls/CallRecording';
-import { CameraEffects } from '../../calls/CameraEffects';
+import { NO_JITSI_CAMERA, type JitsiCamera } from '../../calls/jitsiBridge';
+import { FilterSheet, stopFilterPreview } from '../../filters/FilterSheet';
+import { useWorn } from '../../filters/worn';
 import { JitsiCallView } from '../../calls/JitsiCallView';
 import { useCallSession, useTalkedFor } from '../../calls/CallSession';
 import type { CallTile } from '../../calls/useCallMedia';
@@ -63,7 +65,7 @@ import { useWorkspace } from '../../state/AppProvider';
 import { conversationTitle, useCalls, useConversations, usePeople } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
-import { ALL_CALL_RIGHTS, featureShown } from '@sampledge/contracts';
+import { ALL_CALL_RIGHTS, featureShown, wearsFilters } from '@sampledge/contracts';
 import { useFeatures } from '../../lib/features';
 
 /** The call you are in: people, their video, and the controls. Media goes to the self-hosted SFU. */
@@ -80,8 +82,10 @@ export default function CallScreen() {
   const [deciding, setDeciding] = useState<string | null>(null);
   const [audioOpen, setAudioOpen] = useState(false);
   const [sheet, setSheet] = useState<
-    null | 'keypad' | 'add' | 'react' | 'record' | 'notes' | 'voice'
+    null | 'keypad' | 'add' | 'react' | 'record' | 'notes' | 'voice' | 'filters'
   >(null);
+  const [jitsiCamera, setJitsiCamera] = useState(NO_JITSI_CAMERA);
+  const filtersOn = wearsFilters(useWorn().worn);
   const [notice, setNotice] = useState<'audio' | 'video' | null>(null);
   const { conversations } = useConversations();
   const lobbySeen = useRef(new Set<string>());
@@ -336,7 +340,7 @@ export default function CallScreen() {
           </Text>
         </View>
         {lobbyView}
-        <JitsiCallView url={call.join.url} onLeft={() => void leave()} />
+        <JitsiCallView url={call.join.url} onLeft={() => void leave()} onCamera={setJitsiCamera} />
         {sheet === 'notes' ? (
           <CallNotesPanel
             callId={call.call.callId}
@@ -347,7 +351,15 @@ export default function CallScreen() {
           />
         ) : null}
         {sheet === 'voice' ? <VoiceEffectsPanel onClose={() => setSheet(null)} /> : null}
-        <TrimControls.Provider value={sheet === 'voice'}>
+        {sheet === 'filters' ? (
+          <FilterSheet
+            where="call"
+            camOn={jitsiCamera.on}
+            note={jitsiFilterNote(jitsiCamera)}
+            onClose={() => setSheet(null)}
+          />
+        ) : null}
+        <TrimControls.Provider value={sheet === 'voice' || sheet === 'filters'}>
           <View style={[styles.controls, { paddingBottom: insets.bottom + space.md }]}>
             <Control
               icon="pulse"
@@ -356,6 +368,15 @@ export default function CallScreen() {
               keep
               onPress={() => setSheet((cur) => (cur === 'voice' ? null : 'voice'))}
             />
+            {call.media === 'video' ? (
+              <Control
+                icon="glasses"
+                label="Filters"
+                active={sheet === 'filters' || filtersOn}
+                keep
+                onPress={() => setSheet((cur) => (cur === 'filters' ? null : 'filters'))}
+              />
+            ) : null}
             <Control
               icon="chatbubble-ellipses"
               label={chatUnread ? `Chat · ${chatUnread}` : 'Chat'}
@@ -601,7 +622,11 @@ export default function CallScreen() {
         voiceView
       ) : (
         <ScrollView contentContainerStyle={styles.grid}>
-          {tiles.map((t) => (
+          {(sheet === 'filters'
+            ? // My own picture first, above the filters.
+              [...tiles.filter((t) => t.isLocal), ...others]
+            : tiles
+          ).map((t) => (
             <View
               key={t.userId}
               style={[
@@ -700,6 +725,9 @@ export default function CallScreen() {
       ) : null}
       {sheet === 'keypad' ? <KeypadPanel onKey={media.sendDtmf} /> : null}
       {sheet === 'voice' ? <VoiceEffectsPanel onClose={() => setSheet(null)} /> : null}
+      {sheet === 'filters' && !voice ? (
+        <FilterSheet where="call" camOn={media.camOn} onClose={() => setSheet(null)} />
+      ) : null}
       {sheet === 'react' ? (
         <ReactionsPanel
           onPick={(e) => {
@@ -794,7 +822,7 @@ export default function CallScreen() {
           </Text>
         </View>
       ) : null}
-      <TrimControls.Provider value={sheet === 'voice'}>
+      <TrimControls.Provider value={sheet === 'voice' || (sheet === 'filters' && !voice)}>
         <View style={[styles.controls, { paddingBottom: insets.bottom + space.lg }]}>
           <Control
             icon={media.micOn ? 'mic' : 'mic-off'}
@@ -809,7 +837,20 @@ export default function CallScreen() {
               icon={media.camOn ? 'videocam' : 'videocam-off'}
               label={media.camOn ? 'Camera off' : 'Camera on'}
               active={!media.camOn}
-              onPress={() => void media.toggleCamera()}
+              keep={sheet === 'filters'}
+              onPress={() => {
+                stopFilterPreview();
+                void media.toggleCamera();
+              }}
+            />
+          )}
+          {voice || (!can.video && !media.camOn) ? null : (
+            <Control
+              icon="glasses"
+              label="Filters"
+              active={sheet === 'filters' || filtersOn}
+              keep={sheet === 'filters'}
+              onPress={() => toggleSheet('filters')}
             />
           )}
           {!voice && media.camOn ? (
@@ -935,7 +976,16 @@ export default function CallScreen() {
   );
 }
 
-/** On while the voices sheet is open: it needs the room, so only the `keep` buttons stay. */
+const jitsiFilterNote = (c: JitsiCamera): string | null =>
+  !c.ready
+    ? 'Filters start when the call has connected. If they don’t, this Jitsi server needs SampConnect’s camera tools: your administrator can update the jitsi-web image.'
+    : c.failed
+      ? 'Camera effects couldn’t start in this call.'
+      : c.face === 'unavailable'
+        ? 'Face filters can’t run on this phone. Colours and backgrounds still work.'
+        : null;
+
+/** On while the voices or filters sheet is open: it needs the room, so only the `keep` buttons stay. */
 const TrimControls = createContext(false);
 
 /**
@@ -957,7 +1007,7 @@ function Control({
   active?: boolean;
   danger?: boolean;
   disabled?: boolean;
-  /** Stays while the voices sheet is open; End must stay in reach. */
+  /** Stays while such a sheet is open; End must stay in reach. */
   keep?: boolean;
 }) {
   const c = useTheme().theme.colors;
