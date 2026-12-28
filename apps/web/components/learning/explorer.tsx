@@ -6,12 +6,12 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Compass,
   Layers,
   Map as MapIcon,
   Minus,
   MoonStar,
   PanelRight,
-  Plane,
   Plus,
   RotateCcw,
   Shuffle,
@@ -618,7 +618,7 @@ export function Explorer({
                 {tour.on ? (
                   <X aria-hidden className="size-6" />
                 ) : (
-                  <Plane aria-hidden className="size-6" />
+                  <Compass aria-hidden className="size-6" />
                 )}
                 <span className="text-meta">{tour.on ? 'End tour' : 'Tour'}</span>
               </button>
