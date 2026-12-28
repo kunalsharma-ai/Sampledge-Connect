@@ -450,3 +450,13 @@ partner/partner-safety.service.ts (signed notices to Samp apps), org-merge carri
 /appeal, Console platform/safety*.tsx; phone components/safety; docs/safety.md.
 Decisions: a 48-hour suspension stays locked until a Console Admin approves (Kunal); ambiguous words are held, not punished.
 Pending: SampForce and the other apps build their receiving side; native-speaker review of the lists; real phones.
+
+# Progress: Solar System & Space (branch claude/project-thread-966xnu)
+
+Done: category `solar` in the Learning Hub: 3D solar system with real positions, 8 tabs per planet, Sun, moons, small and
+dwarf worlds, Milky Way, universe, missions, distances, comparison, discover, 4 quizzes, 2 badges, 1 path; flat map without
+3D; Console numbers for moons and missions; phone through /world. Docs: solar-system.md.
+Tests: contracts learning-solar, web solar-sky, api learning, web/e2e learning-solar.spec.ts.
+Decisions: overview is never called true to scale; facts are files with source and day; points, saved things and badges are
+the Learning Hub's own; maps only from NASA, USGS and Solar System Scope (CC BY 4.0).
+Pending: real phones; photos of nebulae and more missions.

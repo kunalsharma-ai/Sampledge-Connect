@@ -3389,6 +3389,8 @@ export interface LearnMeDoc extends Omit<
   streak: import('@sampledge/contracts').LearnStreakState;
   /** Codes of the countries opened. */
   countries: string[];
+  /** Planets opened in the solar system; not set before it existed. */
+  worlds?: string[];
   tally: Pick<
     import('@sampledge/contracts').LearnTally,
     'answered' | 'right' | 'rounds' | 'perfect' | 'dailies' | 'expert'

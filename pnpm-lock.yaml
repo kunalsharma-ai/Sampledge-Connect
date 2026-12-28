@@ -628,6 +628,9 @@ importers:
       '@tiptap/starter-kit':
         specifier: 3.35.3
         version: 3.35.3
+      astronomy-engine:
+        specifier: 2.1.19
+        version: 2.1.19
       country-flag-icons:
         specifier: ^1.6.20
         version: 1.6.20
@@ -3985,6 +3988,9 @@ packages:
   astronomia@4.3.1:
     resolution: {integrity: sha512-P8FuwL/SO5P1/o59EY/GRCzuCWo+y5/uhP0gKtSFTiMXWQTtdojJTmqAhus8P+Xpd4a+6bS46Rib7WYfKyaJOQ==}
     engines: {node: '>=22.0.0'}
+
+  astronomy-engine@2.1.19:
+    resolution: {integrity: sha512-8yWKNf7UeNbH458h3sAJ6ZgAjE5jTXp/mNNRFoC20j2SHwZIjAQeEsBB2Q3uCFRaTCCJRv33K2XhkhZQMXoX6w==}
 
   async-exit-hook@2.0.1:
     resolution: {integrity: sha512-NW2cX8m1Q7KPA7a5M2ULQeZ2wR5qI5PAbw5L0UOMxdioVk9PMZ0h1TmyZEkPYrCvYjDlFICusOu1dlEKAAeXBw==}
@@ -11113,6 +11119,8 @@ snapshots:
   assertion-error@2.0.1: {}
 
   astronomia@4.3.1: {}
+
+  astronomy-engine@2.1.19: {}
 
   async-exit-hook@2.0.1: {}
 

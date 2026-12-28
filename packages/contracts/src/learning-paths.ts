@@ -126,6 +126,17 @@ export const LEARN_PATHS: readonly LearnPath[] = [
     ],
   },
   {
+    id: 'space-explorer', label: 'Space explorer', look: 'solar',
+    text: 'From the Sun to the edge of what we can see.',
+    lessons: [
+      page('solar', 'Fly to every planet', 'Open all eight in the 3D solar system'),
+      quiz('check-planets', 'planets', 'beginner', 'Check: planets'),
+      quiz('check-moons', 'moons', 'beginner', 'Check: moons and small worlds'),
+      quiz('check-distances', 'distances', 'beginner', 'Check: distances in space'),
+      quiz('check-cosmos', 'cosmos', 'beginner', 'Check: missions and galaxies'),
+    ],
+  },
+  {
     id: 'digital-world', label: 'The digital world', look: 'inventions',
     text: 'What happens inside computers, the internet and AI.',
     lessons: [
