@@ -90,6 +90,10 @@ in the organization who is also listed as a guest keeps their own role.
   (only to the address that embeds it), so SampForce's icon shows the unread count. It also posts
   `{ type: 'sampconnect:ready' }` once loaded.
 - SampForce posts `{ type: 'sampconnect:shown', shown }` when it opens or closes its SampConnect panel.
+- The app posts `{ type: 'sampconnect:conversation', id }` (the open chat's id, or null; never names or text) whenever
+  the open chat changes. SampForce's **Open full SampConnect** passes it as `conversationId` with `view: 'tab'`, so the
+  full app opens on the same chat: it is the same account and the same chat (on the SampForce side of the chat's app
+  switch, [app-chats.md](app-chats.md)), never a copy. A pinned frame does not send it.
 - **Only SampForce people notify inside SampForce.** `GET /v1/me/partner-circle` (session) lists the other active people
   of your organization that SampForce, or another Samp app of the same company, linked
   ([company-chat.md](company-chat.md)). Inside SampForce, tones, rings,

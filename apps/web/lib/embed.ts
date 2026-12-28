@@ -190,6 +190,21 @@ export function useEmbedUnread(count: number) {
 }
 
 /**
+ * Tells the embedding page which chat is open (its id only, never names or text), so its "Open full SampConnect" opens
+ * the full app on that same chat (docs/sampforce-partner.md → Inside SampForce). A frame pinned to one section says
+ * nothing: SampForce's own panel does.
+ */
+export function embedConversation(conversationId: string | null) {
+  const origin = embedParent();
+  if (!origin || pinnedSection()) return;
+  window.parent.postMessage({ type: 'sampconnect:conversation', id: conversationId }, origin);
+}
+
+export function useEmbedConversation(conversationId: string | null) {
+  React.useEffect(() => embedConversation(conversationId), [conversationId]);
+}
+
+/**
  * Tells the embedding page that a call is ringing (or stopped ringing), so it can bring SampConnect
  * into view while it is tucked away (SampCrew opens its SampConnect panel). Only the caller's
  * name and the kind of call are sent: never who else is in the conversation or what it is about.
