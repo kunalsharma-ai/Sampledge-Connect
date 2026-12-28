@@ -3,6 +3,7 @@ import {
   CREATIVE_RECENT_MAX,
   CreativeMessageSchema,
   CreativePrefsSchema,
+  StickerSpecSchema,
   EMPTY_CREATIVE_PREFS,
   creativeOf,
   creativeText,
@@ -16,6 +17,8 @@ import {
   toggleCreativeFavourite,
   toggleInCollection,
 } from './creative.js';
+import { stickerCaptionSvg } from './sticker-art.js';
+import { STUDIO_STICKERS, STUDIO_STICKER_PACKS, searchStudioStickers } from './sticker-library.js';
 import {
   EMOJI_CATEGORIES,
   EMOJI_LIBRARY,
@@ -84,8 +87,10 @@ describe('studio messages', () => {
     expect(emojiArtText(items)).toBe('🎉🥳');
     const text = emojiArtText(items, 'Well done\nteam');
     expect(emojiArtWords(text)).toBe('Well done\nteam');
-    expect(creativeText({ items }, 'something else\nWell done')).toBe('🎉🥳\nWell done');
-    expect(creativeText({ items }, 'spoofed')).toBe('🎉🥳');
+    expect(
+      creativeText({ kind: 'emoji', items, effect: 'none' }, 'something else\nWell done'),
+    ).toBe('🎉🥳\nWell done');
+    expect(creativeText({ kind: 'emoji', items, effect: 'none' }, 'spoofed')).toBe('🎉🥳');
     expect(creativeOf({ metadata: { creative: { kind: 'emoji', items } } })?.effect).toBe('none');
     expect(creativeOf({ metadata: { creative: { kind: 'later' } } })).toBeNull();
   });
@@ -101,5 +106,37 @@ describe('studio messages', () => {
     expect(p.collections[0]!.refs).toEqual(['e:🤝']);
     expect(CreativePrefsSchema.safeParse(p).success).toBe(true);
     expect(toggleInCollection(p, 'c1', 'e:🤝').collections[0]!.refs).toEqual([]);
+  });
+});
+
+describe('studio stickers', () => {
+  it('has a large library whose every sticker is valid and has its art', () => {
+    expect(STUDIO_STICKERS.length).toBeGreaterThan(290);
+    expect(new Set(STUDIO_STICKERS.map((x) => x.id)).size).toBe(STUDIO_STICKERS.length);
+    for (const x of STUDIO_STICKERS) {
+      expect(StickerSpecSchema.safeParse(x.spec).error?.issues, x.id).toBeUndefined();
+      const all = [x.spec.art, ...x.spec.around];
+      for (const a of all)
+        expect('e' in a && libraryEmoji(a.e)?.has3d, `${x.id} ${JSON.stringify(a)}`).toBe(true);
+    }
+    for (const p of STUDIO_STICKER_PACKS)
+      expect(STUDIO_STICKERS.filter((x) => x.pack === p.id).length, p.id).toBeGreaterThan(11);
+  });
+
+  it('finds stickers by words, pack and language', () => {
+    expect(searchStudioStickers('diwali').length).toBeGreaterThan(1);
+    expect(searchStudioStickers('good morning').some((x) => x.id === 'morning.chai')).toBe(true);
+    expect(searchStudioStickers('shukriya')[0]?.pack).toBe('thanks');
+  });
+
+  it('only takes pictures the studio stored, and never lets words become markup', () => {
+    const spec = { art: { img: 'https://evil.example/x.png', shape: 'free' } };
+    expect(StickerSpecSchema.safeParse(spec).success).toBe(false);
+    const drawn = stickerCaptionSvg(
+      StickerSpecSchema.parse({ art: { e: '🎉', s: '3d' }, caption: '<script>&"' }),
+    )!;
+    expect(drawn).not.toContain('<script');
+    expect(drawn).toContain('‹script›&#38;”');
+    expect(creativeText({ kind: 'sticker', spec: STUDIO_STICKERS[0]!.spec }, 'x')).toBe('🤣 ROFL');
   });
 });

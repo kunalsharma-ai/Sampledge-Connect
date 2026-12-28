@@ -871,7 +871,22 @@ export function Composer({
               <Pressable
                 onPress={() => {
                   setAttachOpen(false);
-                  router.push({ pathname: '/avatar/stickers', params: { conversationId } });
+                  // The studio holds the stickers; the older screen is for plans without it.
+                  if (
+                    featureShown(rights, 'messaging.creative') &&
+                    featureShown(rights, 'messaging.stickers')
+                  )
+                    router.push({
+                      pathname: '/creative',
+                      params: {
+                        conversationId,
+                        tab: 'stickers',
+                        ...(mode?.kind === 'reply' && mode.message.messageId
+                          ? { replyTo: mode.message.messageId }
+                          : {}),
+                      },
+                    });
+                  else router.push({ pathname: '/avatar/stickers', params: { conversationId } });
                 }}
                 accessibilityRole="button"
                 testID="sticker-button"

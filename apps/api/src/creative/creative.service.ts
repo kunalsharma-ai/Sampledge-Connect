@@ -1,0 +1,242 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  CREATIVE_ITEMS_MAX,
+  CreativeItemInputSchema,
+  CreativeUploadRequestSchema,
+  StickerSpecSchema,
+  creativeMedia,
+  type CreativeItem,
+  type CreativeMessage,
+} from '@sampledge/contracts';
+import { AppError, notFound, parse } from '../common/errors.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { TenantDb } from '../database/tenant-db.js';
+import type { CreativeItemDoc } from '../database/documents.js';
+import { AttachmentsService } from '../attachments/attachments.service.js';
+import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
+import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { sniff } from '../directory/profile.controller.js';
+
+const scope = (userId: string) => `creative:${userId}`;
+const ID = /^[a-f0-9]{24}$/;
+
+/** What you make in the Creative Studio and keep (docs/creative-studio.md). */
+@Injectable()
+export class CreativeService {
+  private readonly log = new Logger('Creative');
+  private readonly secret: string;
+
+  constructor(
+    private readonly db: TenantDb,
+    @Inject(APP_CONFIG) cfg: AppConfig,
+    private readonly attachments: AttachmentsService,
+    private readonly entitlements: EntitlementsService,
+    private readonly realtime: RealtimePublisher,
+    @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+  ) {
+    // Stable across restarts and replicas: these links live on in chat history.
+    this.secret = cfg.FILES_URL_SECRET ?? cfg.SETTINGS_ENCRYPTION_KEY ?? 'sampconnect-creative';
+  }
+
+  // ─── pictures ───────────────────────────────────────────────────────────────────────────
+
+  private sig(target: string) {
+    return createHmac('sha256', this.secret)
+      .update(`creative.${target}`)
+      .digest('base64url')
+      .slice(0, 32);
+  }
+  private path(tenantId: string, id: string) {
+    const target = `${tenantId}.${id}`;
+    return `/v1/creative/media/${this.sig(target)}/${target}`;
+  }
+  private openPath(sig: string, target: string): { tenantId: string; id: string } | null {
+    const expected = Buffer.from(this.sig(target));
+    const given = Buffer.from(sig);
+    if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+    const [tenantId, id] = target.split('.');
+    return tenantId && id && ID.test(tenantId) && ID.test(id) ? { tenantId, id } : null;
+  }
+  private target(path: string) {
+    const [sig, target] = path.split('/').slice(-2) as [string, string];
+    return this.openPath(sig, target);
+  }
+
+  async upload(ctx: TenantContext, body: unknown) {
+    await this.entitlements.check(ctx, 'messaging.creative');
+    return this.attachments.createScopedUpload(
+      ctx,
+      scope(ctx.userId),
+      parse(CreativeUploadRequestSchema, body),
+    );
+  }
+
+  /** Finishes an upload: only a real PNG, JPEG, WebP or GIF gets a link. */
+  async uploaded(ctx: TenantContext, uploadId: string): Promise<{ url: string }> {
+    const files = this.db.for(ctx.tenantId).attachments;
+    const mine = { _id: uploadId, uploaderId: ctx.userId, conversationId: scope(ctx.userId) };
+    const pending = await files.findOne(mine);
+    if (!pending) throw notFound('Upload');
+    if (pending.status !== 'ready') await this.attachments.complete(ctx, uploadId);
+    const file = await files.findOne(mine);
+    if (!file?.storageKey) throw new AppError('CONFLICT', 'Upload the file first');
+    const head = await this.head(file.storageKey);
+    const gif = /^GIF8[79]a/.test(head.toString('latin1'));
+    if ((gif ? 'image/gif' : sniff(head)) !== file.mimeType) {
+      await this.attachments.erase(ctx.tenantId, file, ctx.userId);
+      throw new AppError('VALIDATION_FAILED', 'That file isn’t a real picture', {
+        reason: 'not-picture',
+      });
+    }
+    return { url: this.path(ctx.tenantId, uploadId) };
+  }
+
+  private head(key: string): Promise<Buffer> {
+    return new Promise((resolve) => {
+      const parts: Buffer[] = [];
+      this.storage
+        .get(key, { start: 0, end: 31 })
+        .on('data', (c: Buffer) => parts.push(c))
+        .on('end', () => resolve(Buffer.concat(parts)))
+        .on('error', () => resolve(Buffer.alloc(0)));
+    });
+  }
+
+  /** The bytes behind a studio link. The signature is the permission. */
+  async media(sig: string, target: string) {
+    const t = this.openPath(sig, target);
+    const file = t && (await this.db.for(t.tenantId).attachments.findOne({ _id: t.id }));
+    if (!file || !file.conversationId.startsWith('creative:') || file.status !== 'ready')
+      throw notFound('Picture');
+    const key = file.storageKey;
+    if (!key || (this.storage.exists && !(await this.storage.exists(key))))
+      throw notFound('Picture');
+    return { mimeType: file.mimeType, size: file.sizeBytes, open: () => this.storage.get(key) };
+  }
+
+  // ─── sending ────────────────────────────────────────────────────────────────────────────
+
+  /** Plan checks, and that every picture in it is one the studio stored. */
+  async prepareSend(ctx: TenantContext, c: CreativeMessage): Promise<void> {
+    await this.entitlements.check(ctx, 'messaging.creative');
+    if (c.kind === 'sticker') await this.entitlements.check(ctx, 'messaging.stickers');
+    for (const path of creativeMedia(c)) {
+      const t = this.target(path);
+      const file =
+        t &&
+        (await this.db.for(t.tenantId).attachments.findOneAndUpdate(
+          { _id: t.id, status: 'ready', deletedAt: null },
+          // Once it is in a chat, deleting it from "My stickers" must not empty that chat.
+          { $set: { creativeSent: true } },
+        ));
+      if (!file)
+        throw new AppError('VALIDATION_FAILED', 'That picture isn’t in the studio any more', {
+          reason: 'creative-media',
+        });
+    }
+  }
+
+  // ─── what you saved ─────────────────────────────────────────────────────────────────────
+
+  private view(d: CreativeItemDoc): CreativeItem | null {
+    const data = StickerSpecSchema.safeParse(d.data);
+    return data.success
+      ? {
+          id: d._id,
+          kind: d.kind,
+          name: d.name,
+          data: data.data,
+          updatedAt: d.updatedAt.toISOString(),
+        }
+      : null;
+  }
+  private changed(ctx: TenantContext) {
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'creative:changed', {});
+  }
+
+  async list(ctx: TenantContext): Promise<{ items: CreativeItem[] }> {
+    const docs = await this.db
+      .for(ctx.tenantId)
+      .creative_items.find({ userId: ctx.userId })
+      .sort({ updatedAt: -1 })
+      .limit(CREATIVE_ITEMS_MAX)
+      .toArray();
+    return { items: docs.map((d) => this.view(d)).filter((x): x is CreativeItem => !!x) };
+  }
+
+  private input(body: unknown) {
+    const req = parse(CreativeItemInputSchema, body);
+    if ('img' in req.data.art && !this.target(req.data.art.img))
+      throw new AppError('VALIDATION_FAILED', 'Upload the picture to the studio first');
+    return req;
+  }
+
+  async create(ctx: TenantContext, body: unknown): Promise<CreativeItem> {
+    await this.entitlements.check(ctx, 'messaging.creative');
+    const req = this.input(body);
+    const items = this.db.for(ctx.tenantId).creative_items;
+    if ((await items.countDocuments({ userId: ctx.userId })) >= CREATIVE_ITEMS_MAX)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        `You can keep up to ${CREATIVE_ITEMS_MAX} of your own. Delete some first.`,
+      );
+    const at = new Date();
+    const doc = await items.insertOne({
+      userId: ctx.userId,
+      kind: req.kind,
+      name: req.name,
+      data: req.data,
+      createdAt: at,
+      updatedAt: at,
+    });
+    this.changed(ctx);
+    return this.view(doc)!;
+  }
+
+  async update(ctx: TenantContext, id: string, body: unknown): Promise<CreativeItem> {
+    const req = this.input(body);
+    const doc = await this.db
+      .for(ctx.tenantId)
+      .creative_items.findOneAndUpdate(
+        { _id: id, userId: ctx.userId },
+        { $set: { name: req.name, data: req.data, updatedAt: new Date() } },
+        { returnDocument: 'before' },
+      );
+    if (!doc) throw notFound('Sticker');
+    await this.dropMedia(ctx, doc);
+    this.changed(ctx);
+    return this.view({ ...doc, name: req.name, data: req.data, updatedAt: new Date() })!;
+  }
+
+  async remove(ctx: TenantContext, id: string): Promise<{ ok: true }> {
+    const items = this.db.for(ctx.tenantId).creative_items;
+    const doc = await items.findOne({ _id: id, userId: ctx.userId });
+    if (doc) {
+      await items.deleteMany({ _id: id, userId: ctx.userId });
+      await this.dropMedia(ctx, doc);
+      this.changed(ctx);
+    }
+    return { ok: true };
+  }
+
+  /** Frees a picture nothing uses: never sent, and in none of your other stickers. */
+  private async dropMedia(ctx: TenantContext, was: CreativeItemDoc) {
+    const spec = StickerSpecSchema.safeParse(was.data);
+    if (!spec.success || !('img' in spec.data.art)) return;
+    const t = this.target(spec.data.art.img);
+    if (!t || t.tenantId !== ctx.tenantId) return;
+    const db = this.db.for(ctx.tenantId);
+    const still = await db.creative_items.countDocuments({
+      userId: ctx.userId,
+      'data.art.img': spec.data.art.img,
+    } as never);
+    const file = still ? null : await db.attachments.findOne({ _id: t.id, uploaderId: ctx.userId });
+    if (file && !file.creativeSent)
+      await this.attachments
+        .erase(ctx.tenantId, file, ctx.userId)
+        .catch((e) => this.log.warn(`could not free ${file._id}: ${String(e)}`));
+  }
+}

@@ -1113,6 +1113,8 @@ export interface AttachmentDoc extends TenantOwned {
    * links from an open viewing session work.
    */
   temporary?: boolean;
+  /** A Creative Studio picture that is in a chat, so it outlives its sticker. */
+  creativeSent?: boolean;
   /** Where the bytes live. Absent on older rows (GridFS). */
   storage?: {
     backend: 'disk' | 'gridfs' | 'nextcloud';
@@ -3645,6 +3647,17 @@ export interface GifPrefsDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+/** Something a person made in the Creative Studio and kept (docs/creative-studio.md). */
+export interface CreativeItemDoc extends TenantOwned {
+  userId: string;
+  kind: 'sticker';
+  name: string;
+  /** The recipe; checked against its schema again whenever it is read. */
+  data: unknown;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 /** The workspace's own GIFs (docs/gifs.md → Workspace library). The file is an attachment. */
 export interface GifLibraryDoc extends TenantOwned {
   attachmentId: string;
@@ -4132,6 +4145,7 @@ export interface TenantCollections {
   marketing_workflow_logs: MarketingWorkflowLogDoc;
   avatar_studios: AvatarStudioDoc;
   avatar_sticker_stats: AvatarStickerStatDoc;
+  creative_items: CreativeItemDoc;
   gif_prefs: GifPrefsDoc;
   gif_library: GifLibraryDoc;
   gif_reports: GifReportDoc;

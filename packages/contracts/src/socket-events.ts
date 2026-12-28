@@ -202,6 +202,8 @@ export interface ServerToClientEvents {
   /** Your avatar, saved looks, history or avatar privacy changed (docs/avatar-studio.md). */
   'avatar:changed': (e: { scope: 'me' }) => void;
   /** Your GIF favourites, recents or recent searches changed on another device (docs/gifs.md). */
+  /** Something in your Creative Studio was saved or deleted: read it again. */
+  'creative:changed': (e: Record<string, never>) => void;
   'gifs:changed': (e: { prefs: GifPrefs }) => void;
   /** Your Text & Status Studio drafts, templates or saved colours changed on another device. */
   'studio:changed': (e: { scope: 'designs' | 'prefs' }) => void;

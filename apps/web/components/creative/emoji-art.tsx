@@ -79,7 +79,7 @@ export function PlainEmoji({ emoji, size }: { emoji: string; size: number }) {
 const sizeFor = (count: number) => (count === 1 ? 128 : count <= 3 ? 84 : count <= 6 ? 60 : 46);
 
 /** Tapping an emoji in the chat makes a few copies fly up and fade. */
-function burst(from: HTMLElement) {
+export function burst(from: HTMLElement) {
   const img = from.querySelector('img');
   if (!img || prefersStill()) return;
   const box = img.getBoundingClientRect();

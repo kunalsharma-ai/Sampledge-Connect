@@ -30,6 +30,13 @@ export const EMOJI_EFFECTS = [
   { id: 'spin', name: 'Spin' },
   { id: 'pulse', name: 'Pulse' },
   { id: 'wiggle', name: 'Wiggle' },
+  { id: 'jump', name: 'Jump' },
+  { id: 'dance', name: 'Dance' },
+  { id: 'swing', name: 'Swing' },
+  { id: 'sway', name: '3D sway' },
+  { id: 'shake', name: 'Shake' },
+  { id: 'tada', name: 'Ta-da' },
+  { id: 'zoom', name: 'Zoom' },
 ] as const;
 export type EmojiEffect = (typeof EMOJI_EFFECTS)[number]['id'];
 const EFFECT_IDS = EMOJI_EFFECTS.map((x) => x.id) as [EmojiEffect, ...EmojiEffect[]];
@@ -59,7 +66,70 @@ export const EmojiArtMessageSchema = z
   })
   .strict();
 
-export const CreativeMessageSchema = z.discriminatedUnion('kind', [EmojiArtMessageSchema]);
+/**
+ * A picture somebody uploaded to the studio. The link is signed by the server, can't be
+ * guessed and never changes, so it opens in every chat, also across organizations. Links to
+ * anywhere else are refused.
+ */
+export const CreativeMediaPathSchema = z
+  .string()
+  .max(200)
+  .regex(
+    /^\/v1\/creative\/media\/[A-Za-z0-9_-]{32}\/[a-f0-9]{24}\.[a-f0-9]{24}$/,
+    'Not a studio picture',
+  );
+
+export const STICKER_TEXT_STYLES = ['pop', 'plate', 'bubble', 'neon', 'ribbon'] as const;
+export const STICKER_COLORS = [
+  'sun',
+  'coral',
+  'rose',
+  'berry',
+  'grape',
+  'sky',
+  'mint',
+  'leaf',
+  'ink',
+] as const;
+export const STICKER_BACKS = [
+  'none',
+  'circle',
+  'burst',
+  'rays',
+  'blob',
+  'heart',
+  'cloud',
+  'confetti',
+] as const;
+export const STICKER_SHAPES = ['free', 'rounded', 'circle'] as const;
+export const STICKER_CAPTION_MAX = 40;
+
+/** The whole recipe of a sticker; `sticker-art.ts` turns it into a drawing on every device. */
+export const StickerSpecSchema = z
+  .object({
+    art: z.union([
+      EmojiArtItemSchema,
+      z.object({ img: CreativeMediaPathSchema, shape: z.enum(STICKER_SHAPES) }).strict(),
+    ]),
+    around: z.array(EmojiArtItemSchema).max(3).default([]),
+    caption: z.string().trim().max(STICKER_CAPTION_MAX).default(''),
+    style: z.enum(STICKER_TEXT_STYLES).default('pop'),
+    color: z.enum(STICKER_COLORS).default('sky'),
+    back: z.enum(STICKER_BACKS).default('none'),
+    motion: z.enum(EFFECT_IDS).default('none'),
+  })
+  .strict();
+export type StickerSpec = z.infer<typeof StickerSpecSchema>;
+
+export const StickerArtMessageSchema = z
+  .object({ kind: z.literal('sticker'), spec: StickerSpecSchema })
+  .strict();
+export type StickerArtMessage = z.infer<typeof StickerArtMessageSchema>;
+
+export const CreativeMessageSchema = z.discriminatedUnion('kind', [
+  EmojiArtMessageSchema,
+  StickerArtMessageSchema,
+]);
 export type CreativeMessage = z.infer<typeof CreativeMessageSchema>;
 export type CreativeMessageInput = z.input<typeof CreativeMessageSchema>;
 export type EmojiArtMessage = z.infer<typeof EmojiArtMessageSchema>;
@@ -80,17 +150,57 @@ export function emojiArtWords(text: string): string {
   return i < 0 ? '' : text.slice(i + 1);
 }
 
+export const stickerArtText = (spec: Pick<StickerSpec, 'art' | 'caption'>): string =>
+  ['e' in spec.art ? spec.art.e : '', spec.caption || ('e' in spec.art ? '' : 'Sticker')]
+    .filter(Boolean)
+    .join(' ');
+
 /**
  * The text stored with a studio message. The server writes it, so what search, notifications
  * and older apps show always matches what the message draws.
  */
-export function creativeText(c: { items: readonly EmojiArtItem[] }, text: string): string {
-  return emojiArtText(c.items, emojiArtWords(text));
+export function creativeText(c: CreativeMessage, text: string): string {
+  return c.kind === 'sticker' ? stickerArtText(c.spec) : emojiArtText(c.items, emojiArtWords(text));
 }
+
+/** The uploaded pictures a studio message shows; the server checks each link before sending. */
+export function creativeMedia(c: CreativeMessage): string[] {
+  return c.kind === 'sticker' && 'img' in c.spec.art ? [c.spec.art.img] : [];
+}
+
+/** Something you made and kept in the studio ("My stickers"; cards join later). */
+export const CREATIVE_ITEMS_MAX = 200;
+export const CreativeItemInputSchema = z
+  .object({
+    kind: z.literal('sticker'),
+    name: z.string().trim().min(1).max(60),
+    data: StickerSpecSchema,
+  })
+  .strict();
+export type CreativeItemInput = z.input<typeof CreativeItemInputSchema>;
+export interface CreativeItem {
+  id: string;
+  kind: 'sticker';
+  name: string;
+  data: StickerSpec;
+  updatedAt: string;
+}
+
+/** Pictures for the studio: checked by their first bytes on the server, never SVG. */
+export const CREATIVE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
+export const CREATIVE_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const CreativeUploadRequestSchema = z
+  .object({
+    fileName: z.string().trim().min(1).max(200),
+    mimeType: z.enum(CREATIVE_IMAGE_TYPES),
+    sizeBytes: z.number().int().min(1).max(CREATIVE_IMAGE_MAX_BYTES),
+  })
+  .strict();
 
 /**
  * Your recents, favourites and collections. A reference is a letter and what it points at:
- * `e:😀` a plain emoji, `3:😀` its 3D picture, `a:😀` its animated picture. They are part of
+ * `e:😀` a plain emoji, `3:😀` its 3D picture, `a:😀` its animated picture, `s:<id>` a library
+ * sticker, `m:<id>` a sticker you made. They are part of
  * your appearance, so they follow you to every device and queue offline.
  */
 export const CREATIVE_RECENT_MAX = 32;

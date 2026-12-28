@@ -65,7 +65,21 @@ export function Moving({
   useEffect(() => {
     v.setValue(0);
     if (!on) return;
-    const ms = { none: 0, bounce: 1100, float: 3000, spin: 2800, pulse: 1600, wiggle: 1800 };
+    const ms = {
+      none: 0,
+      bounce: 1100,
+      float: 3000,
+      spin: 2800,
+      pulse: 1600,
+      wiggle: 1800,
+      jump: 1700,
+      dance: 1300,
+      swing: 2000,
+      sway: 3000,
+      shake: 1500,
+      tada: 2000,
+      zoom: 1900,
+    };
     const loop = Animated.loop(
       Animated.timing(v, {
         toValue: 1,
@@ -101,6 +115,30 @@ export function Moving({
         ),
       },
     ],
+    jump: [
+      { translateY: at([0, 0.08, 0.28, 0.46, 0.55, 1], [0, 3, -18, 2, 0, 0]) },
+      { scaleY: at([0, 0.08, 0.28, 0.46, 0.55, 1], [1, 0.9, 1.05, 0.94, 1, 1]) },
+    ],
+    dance: [
+      { translateX: at([0, 0.5, 1], [-5, 5, -5]) },
+      { translateY: at([0, 0.25, 0.5, 0.75, 1], [0, -7, 0, -7, 0]) },
+      { rotate: at([0, 0.5, 1], ['-8deg', '8deg', '-8deg']) },
+    ],
+    swing: [{ rotate: at([0, 0.5, 1], ['-9deg', '9deg', '-9deg']) }],
+    sway: [{ perspective: 500 }, { rotateY: at([0, 0.5, 1], ['-32deg', '32deg', '-32deg']) }],
+    shake: [
+      { translateX: at([0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.5, 1], [0, -4, 4, -4, 4, -4, 0, 0]) },
+    ],
+    tada: [
+      { scale: at([0, 0.08, 0.18, 0.42, 0.6, 1], [1, 0.9, 1.12, 1.12, 1, 1]) },
+      {
+        rotate: at(
+          [0, 0.08, 0.18, 0.26, 0.34, 0.42, 0.6, 1],
+          ['0deg', '-4deg', '5deg', '-5deg', '5deg', '-5deg', '0deg', '0deg'],
+        ),
+      },
+    ],
+    zoom: [{ scale: at([0, 0.5, 1], [0.86, 1.1, 0.86]) }],
   }[effect];
   return <Animated.View style={{ transform }}>{children}</Animated.View>;
 }
@@ -149,7 +187,7 @@ export function EmojiArtBubble({
   );
 }
 
-function Jump({
+export function Jump({
   children,
   label,
   onLongPress,

@@ -141,6 +141,8 @@ type RealtimeEvents = {
   searchRecent: { recent: string[]; saving?: boolean };
   /** GIF favourites, recents or searches changed on one of your devices (docs/gifs.md). */
   gifPrefs: { prefs: GifPrefs };
+  /** Something in your Creative Studio was saved or deleted (docs/creative-studio.md). */
+  creative: Record<string, never>;
   /** Your booking pages or working hours changed (on any of your devices). */
   meetingsChanged: { area: MeetingsArea };
   /** Calendar blocks, calendar preferences or SampForce sync state changed. */
@@ -335,6 +337,7 @@ export class RealtimeClient {
     socket.on('booking:changed', (e) => this.events.emit('booking', e));
     socket.on('booking:profile', (e) => this.events.emit('bookingProfile', e));
     socket.on('search:recent', (e) => this.events.emit('searchRecent', e));
+    socket.on('creative:changed', () => this.events.emit('creative', {}));
     socket.on('gifs:changed', (e) => this.events.emit('gifPrefs', e));
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
     socket.on('zone-themes:changed', () => this.events.emit('zoneThemes', null));
