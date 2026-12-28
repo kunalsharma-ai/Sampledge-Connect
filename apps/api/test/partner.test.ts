@@ -318,10 +318,20 @@ describe('calendar for every SampForce person, even after access was narrowed', 
     try {
       // How a calendar sync ends in 403: the grant missing (an organization made before it existed) and the access
       // rule left at "selected people" with nobody chosen, and the meeting feature switched off.
-      await db.collection('tenants').updateOne({ _id: org.tenantId as never }, { $set: { 'limits.grantedIntegrations': [] } });
+      await db
+        .collection('tenants')
+        .updateOne({ _id: org.tenantId as never }, { $set: { 'limits.grantedIntegrations': [] } });
       await db.collection('integration_access').updateOne(
         { tenantId: org.tenantId, integrationId: 'sampforce.calendar' },
-        { $set: { enabled: false, mode: 'selected', userIds: [], groupIds: [], disabledFeatures: ['meetings'] } },
+        {
+          $set: {
+            enabled: false,
+            mode: 'selected',
+            userIds: [],
+            groupIds: [],
+            disabledFeatures: ['meetings'],
+          },
+        },
       );
       h.app.get(WorkspaceLimitsService).invalidate(org.tenantId);
       await h.app.get(IntegrationAccessService).invalidate(org.tenantId, 'sampforce.calendar');
