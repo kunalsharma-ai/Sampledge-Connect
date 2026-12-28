@@ -40,6 +40,14 @@ export class SafetyController {
     return this.safety.standing({ tenantId: ctx.tenantId, userId: ctx.userId });
   }
 
+  /** Acknowledge under a warning. */
+  @Post('warnings/:id/acknowledge')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  acknowledge(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.safety.acknowledge({ tenantId: ctx.tenantId, userId: ctx.userId }, id);
+  }
+
   @Post('reports')
   @UseGuards(AuthGuard)
   report(@Ctx() ctx: TenantContext, @Body() body: unknown) {
@@ -65,7 +73,7 @@ const appealToken = (req: Request) => /^Appeal (\S+)$/.exec(req.headers.authoriz
 
 async function sendFile(
   res: Response,
-  f: { file: SafetyAppealFileDoc; body: NodeJS.ReadableStream },
+  f: { file: Pick<SafetyAppealFileDoc, 'name' | 'type' | 'size'>; body: NodeJS.ReadableStream },
 ) {
   res
     .status(200)
@@ -301,6 +309,15 @@ export class SafetyConsoleController {
   @Header('Cache-Control', 'no-store')
   evidence(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.admin.revealEvidence(ctx, id);
+  }
+
+  @Get('cases/:id/file')
+  async caseFile(@Ctx() ctx: TenantContext, @Param('id') id: string, @Res() res: Response) {
+    const { file, body } = await this.admin.openCaseMedia(ctx, id);
+    await sendFile(res, {
+      file: { name: file.fileName, type: file.mimeType, size: file.sizeBytes },
+      body,
+    });
   }
 
   @Post('cases/:id/action')

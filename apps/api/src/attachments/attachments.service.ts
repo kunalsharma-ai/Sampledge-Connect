@@ -16,6 +16,7 @@ import {
   fileRejectReason,
   type Attachment,
   type AttachmentUrl,
+  type SafetyScreen,
   type UploadProgress,
   type UploadTicket,
   isVaultScope,
@@ -32,6 +33,7 @@ import { FILE_STORAGE, type FileStorage } from './file-storage.js';
 import { StorageQuotaService } from '../storage/storage-quota.service.js';
 import { FileSharingService } from '../files/file-sharing.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { MediaScreener } from '../safety/media/media-screener.service.js';
 import { filesDir } from './disk-storage.js';
 
 export function toAttachment(a: AttachmentDoc): Attachment {
@@ -49,8 +51,21 @@ export function toAttachment(a: AttachmentDoc): Attachment {
     recording: a.recording ?? null,
     durationMs: a.durationMs ?? null,
     deletedAt: a.deletedAt?.toISOString() ?? null,
+    screen: a.screen?.status ?? null,
   };
 }
+
+/** Being checked, held or blocked (docs/safety.md): only its sender can open it, a blocked one nobody. */
+const hiddenFrom = (a: Pick<AttachmentDoc, 'screen' | 'uploaderId'>, userId: string | null) =>
+  !!a.screen && (a.screen.status === 'blocked' || a.uploaderId !== userId);
+const hiddenError = (a: Pick<AttachmentDoc, 'screen'>) =>
+  new AppError(
+    'FORBIDDEN',
+    a.screen?.status === 'blocked'
+      ? 'This file was blocked because it goes against SampConnect’s rules'
+      : 'This file is still being checked',
+    { reason: 'screen', screen: a.screen?.status },
+  );
 
 /** Step that stable signed links round their expiry up to (seconds). */
 export const STABLE_LINK_STEP_SECONDS = 5 * 60;
@@ -96,6 +111,7 @@ export class AttachmentsService {
     private readonly sharing: FileSharingService,
     private readonly audit: AuditService,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly screener: MediaScreener,
   ) {
     // Dev/test: a per-process key (signed URLs simply expire on restart).
     this.secret = cfg.FILES_URL_SECRET ? Buffer.from(cfg.FILES_URL_SECRET) : randomBytes(32);
@@ -387,13 +403,19 @@ export class AttachmentsService {
       throw new AppError('VALIDATION_FAILED', blocked, { reason: 'scan' });
     }
     const { fields, saved } = await this.place(ctx.tenantId, a._id, a.storageKey, a.sizeBytes);
-    const updated = await this.db
-      .for(ctx.tenantId)
-      .attachments.findOneAndUpdate(
-        { _id: a._id, status: 'pending' },
-        { $set: { status: 'ready', completedAt: new Date(), ...fields } },
-        { returnDocument: 'after' },
-      );
+    const check = await this.screener.needed(a);
+    const updated = await this.db.for(ctx.tenantId).attachments.findOneAndUpdate(
+      { _id: a._id, status: 'pending' },
+      {
+        $set: {
+          status: 'ready',
+          completedAt: new Date(),
+          ...fields,
+          ...(check ? { screen: { status: 'checking', at: new Date() } } : {}),
+        },
+      },
+      { returnDocument: 'after' },
+    );
     if (!updated) {
       // Another request completed it first.
       const now = await this.db.for(ctx.tenantId).attachments.findOne({ _id: a._id });
@@ -401,7 +423,8 @@ export class AttachmentsService {
     }
     saved();
     await this.quota.added(ctx.tenantId, a.uploaderId, a.sizeBytes);
-    return toAttachment(updated);
+    if (!check) return toAttachment(updated);
+    return { ...toAttachment(updated), screen: await this.screener.screen(updated) };
   }
 
   /**
@@ -441,8 +464,17 @@ export class AttachmentsService {
       copyOf: src.copyOf ?? src._id,
       callId: null,
       callRecordId: null,
+      screen: null,
     });
-    return toAttachment(copy);
+    return { ...toAttachment(copy), screen: await this.screenCopy(copy) };
+  }
+
+  /** Files from a private place (Vault, Personal Space) are checked when they are shared. */
+  async screenCopy(copy: AttachmentDoc): Promise<SafetyScreen | null> {
+    if (!(await this.screener.needed(copy))) return null;
+    const screen = { status: 'checking' as const, at: new Date() };
+    await this.db.for(copy.tenantId).attachments.updateOne({ _id: copy._id }, { $set: { screen } });
+    return this.screener.screen({ ...copy, screen });
   }
 
   /** Your own Vault (docs/vault.md), or a conversation you can open. Nobody else's Vault. */
@@ -468,6 +500,7 @@ export class AttachmentsService {
     }
     // Files of temporary messages come only from POST /v1/messages/:id/view.
     if (a.temporary && a.uploaderId !== ctx.userId) throw notFound('Attachment');
+    if (hiddenFrom(a, ctx.userId)) throw hiddenError(a);
     return a;
   }
 
@@ -624,18 +657,25 @@ export class AttachmentsService {
   /** Removes the bytes and tombstones the row. Returns false if it was already deleted. */
   async erase(tenantId: string, a: AttachmentDoc, by: string | null): Promise<boolean> {
     const at = new Date();
-    const res = await this.db
-      .for(tenantId)
-      .attachments.findOneAndUpdate(
-        { _id: a._id, deletedAt: null },
-        { $set: { deletedAt: at, deletedBy: by, storageKey: null } },
-        { returnDocument: 'after' },
-      );
+    // Held and blocked files stay for the reviewer (docs/safety.md); everyone else lost them.
+    const evidence = !!a.screen?.caseNo && a.screen.status !== 'checking';
+    const res = await this.db.for(tenantId).attachments.findOneAndUpdate(
+      { _id: a._id, deletedAt: null },
+      {
+        $set: {
+          deletedAt: at,
+          deletedBy: by,
+          storageKey: null,
+          ...(evidence ? { 'screen.key': a.storageKey } : {}),
+        },
+      },
+      { returnDocument: 'after' },
+    );
     if (!res) return false;
     if (a.status === 'ready' && !a.copyOf)
       await this.quota.removed(tenantId, a.uploaderId, a.sizeBytes);
     // Forwarded copies share bytes: delete them only when no live row still points at them.
-    if (a.storageKey) {
+    if (a.storageKey && !evidence) {
       const shared = await this.db
         .for(tenantId)
         .attachments.countDocuments({ storageKey: a.storageKey, deletedAt: null });
@@ -705,7 +745,11 @@ export class AttachmentsService {
     const items = rows
       .filter(
         (a) =>
-          allowed.has(a.conversationId) && a.status === 'ready' && !a.deletedAt && !a.temporary,
+          allowed.has(a.conversationId) &&
+          a.status === 'ready' &&
+          !a.deletedAt &&
+          !a.temporary &&
+          !hiddenFrom(a, ctx.userId),
       )
       .map((a) => ({
         attachmentId: a._id,
@@ -753,7 +797,8 @@ export class AttachmentsService {
     return list
       .map((id) => byId.get(id))
       .filter(
-        (a): a is AttachmentDoc => !!a && a.status === 'ready' && !!a.storageKey && !a.deletedAt,
+        (a): a is AttachmentDoc =>
+          !!a && a.status === 'ready' && !!a.storageKey && !a.deletedAt && !a.screen,
       )
       .map((a) => ({
         fileName: a.fileName,
@@ -768,7 +813,7 @@ export class AttachmentsService {
    */
   async signedUrlUnchecked(tenantId: string, attachmentId: string): Promise<AttachmentUrl | null> {
     const a = await this.db.for(tenantId).attachments.findOne({ _id: attachmentId });
-    if (!a || a.status !== 'ready' || a.deletedAt || a.temporary) return null;
+    if (!a || a.status !== 'ready' || a.deletedAt || a.temporary || a.screen) return null;
     const exp = Math.floor(Date.now() / 1000) + DOWNLOAD_URL_TTL_SECONDS;
     const path = `/v1/files/${tenantId}/${a._id}?exp=${exp}&sig=${this.sign(tenantId, a._id, exp)}`;
     return {
@@ -793,12 +838,12 @@ export class AttachmentsService {
       .for(tenantId)
       .attachments.find(
         { _id: { $in: [...new Set(attachmentIds)] } },
-        { projection: { _id: 1, status: 1, deletedAt: 1, mimeType: 1, temporary: 1 } },
+        { projection: { _id: 1, status: 1, deletedAt: 1, mimeType: 1, temporary: 1, screen: 1 } },
       )
       .toArray();
     const exp = stableExpiry(Date.now());
     for (const a of rows) {
-      if (a.status !== 'ready' || a.deletedAt || a.temporary) continue;
+      if (a.status !== 'ready' || a.deletedAt || a.temporary || a.screen) continue;
       const path = `/v1/files/${tenantId}/${a._id}?exp=${exp}&sig=${this.sign(tenantId, a._id, exp)}`;
       out.set(a._id, {
         url: (this.cfg.PUBLIC_API_URL ?? '') + path,
@@ -895,6 +940,7 @@ export class AttachmentsService {
     }
     const a = await this.db.for(tenantId).attachments.findOne({ _id: id });
     if (!a || a.status !== 'ready' || !a.storageKey || a.deletedAt) throw notFound('Attachment');
+    if (a.screen?.status === 'blocked') throw hiddenError(a);
     // Temporary message files (docs/temporary-messages.md): only session links, and only while
     // that viewing session is open. Ordinary links (even old ones) are refused.
     if (a.temporary || sessionId) {

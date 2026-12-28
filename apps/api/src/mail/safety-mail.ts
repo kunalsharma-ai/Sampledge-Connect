@@ -16,6 +16,9 @@ const facts = (rows: [string, string | null | undefined][]) =>
 export function safetyWarningMail(p: {
   to: To;
   brand: MailBrand;
+  /** Which warning, and its heading. */
+  number: number;
+  heading: string;
   category: string;
   place: string;
   at: Date;
@@ -23,23 +26,30 @@ export function safetyWarningMail(p: {
   left: number;
   nextHours: number | null;
   link: string;
+  /** Given by a reviewer, not by the engine. */
+  manual?: boolean;
 }): OutgoingMail {
   const next = p.nextHours
-    ? `your account will be suspended for ${p.nextHours} hours`
+    ? `your account will be suspended for ${p.nextHours % 24 ? `${p.nextHours} hours` : `${p.nextHours / 24} days`}`
     : 'your account will be locked until a Console Admin has reviewed it';
-  return renderMail(p.to, 'Security warning: something you wrote was blocked', p.brand, {
+  return renderMail(p.to, p.heading, p.brand, {
     art: 'safety-warning',
     tone: 'danger',
     eyebrow: 'Security warning',
-    preview: 'It was blocked and nobody received it.',
-    title: 'Something you wrote was blocked',
+    preview: p.manual
+      ? 'A reviewer gave you an official warning.'
+      : 'It was blocked and nobody received it.',
+    title: p.heading,
     paragraphs: [
-      `It goes against ${p.brand.appName}’s rules, so it was stopped before anyone received it.`,
+      p.manual
+        ? `A reviewer looked at your account and gave you an official warning, because something goes against ${p.brand.appName}’s rules.`
+        : `What you wrote or shared goes against ${p.brand.appName}’s rules, so it was stopped before anyone received it.`,
       p.left > 0
         ? `You have ${p.left} more ${p.left === 1 ? 'warning' : 'warnings'}. After that, ${next}.`
-        : `This was your warning. If it happens again, ${next}.`,
+        : `This was your final warning. If it happens again, ${next}.`,
     ],
     facts: facts([
+      ['Warning', String(p.number)],
       ['Reason', p.category],
       ['Where', p.place],
       ['Date', mailDate(p.at)],

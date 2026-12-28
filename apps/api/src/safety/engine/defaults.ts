@@ -566,6 +566,7 @@ export function defaultSafetySettings(): SafetySettings {
       extremism: { enabled: true, alwaysReview: true },
       trafficking: { enabled: true, alwaysReview: true },
       non_consensual_intimate: { enabled: true, alwaysReview: true },
+      organizational: { enabled: true, alwaysReview: true },
     },
     severity: {
       '1': { action: 'block' },
@@ -625,6 +626,8 @@ export function withSafetyDefaults(saved: unknown): SafetySettings {
     },
     splitMessages: { ...d.splitMessages, ...(s.splitMessages ?? {}) },
     duplicates: { ...d.duplicates, ...(s.duplicates ?? {}) },
+    conversation: { ...d.conversation, ...(s.conversation ?? {}) },
+    media: { ...d.media, ...(s.media ?? {}) },
     links: { ...d.links, ...(s.links ?? {}) },
     files: { ...d.files, ...(s.files ?? {}) },
     retention: { ...d.retention, ...(s.retention ?? {}) },

@@ -15,6 +15,7 @@ import {
   type SafetyPortal,
   type SafetyReport,
   type SafetyRestrictedDetails,
+  type SafetySettings,
   type SafetyStanding,
   type SafetyViolationPage,
   type Session,
@@ -177,7 +178,7 @@ describe('from the first warning to the restored account', () => {
   let caseNo = '';
   let appealId = '';
 
-  it('1-4: blocks before delivery, warns once, and records it', async () => {
+  it('1-3: blocks before delivery and gives three numbered warnings', async () => {
     const id = uuidv7();
     const r = await say(ravi, 'you zorgblat', id);
     expect(r.status).toBe(422);
@@ -186,8 +187,10 @@ describe('from the first warning to the restored account', () => {
       kind: 'strike',
       category: 'harassment',
       strikes: 1,
-      warningsLeft: 0,
+      warningsLeft: 2,
       nextSuspendHours: 48,
+      title: 'First warning: inappropriate activity detected',
+      warning: { number: 1, of: 3, mustAcknowledge: true },
       supportEmail: 'support@samp.test',
     });
     // The same send tried again (a lost answer, the Retry button) is not a second violation.
@@ -200,21 +203,48 @@ describe('from the first warning to the restored account', () => {
     );
     expect(JSON.stringify(chat.body)).not.toContain('zorgblat');
     const me = await as<SafetyStanding>(ravi, 'GET', '/v1/safety/me');
-    expect(me.body).toMatchObject({ status: 'warned', points: 1, warningsLeft: 0 });
+    expect(me.body).toMatchObject({ status: 'warned', points: 1, warningsLeft: 2 });
+    // Acknowledged once, by the person it is for and nobody else.
+    const w = r.body.error.details!.safety.warning!;
+    const ack = `/v1/safety/warnings/${w.id}/acknowledge`;
+    const mark = async () =>
+      (await as<SafetyStanding>(ravi, 'GET', '/v1/safety/me')).body.violations[0]!.acknowledgedAt;
+    await as(lena, 'POST', ack);
+    expect(await mark()).toBeNull();
+    expect((await as(ravi, 'POST', ack)).status).toBe(200);
+    expect(await mark()).toBeTruthy();
     // Everything else still works.
     expect((await say(ravi, 'Sorry. Shall we meet at 4 pm?')).status).toBe(200);
-    const m = await mail(emailOf('Ravi Kumar'), /Security warning/);
-    expect(m.text).toContain('48 hours');
-    expect(m.text).not.toContain('zorgblat');
+    // The second one in a task: every section counts towards the same three warnings.
+    const task = await as<Failure<SafetyBlockDetails>>(ravi, 'POST', '/v1/tasks', {
+      title: 'Tell them z-o-r-g-b-l-a-t',
+    });
+    expect(task.body.error.details!.safety).toMatchObject({
+      surface: 'work',
+      strikes: 2,
+      warningsLeft: 1,
+      warning: { number: 2, of: 3 },
+    });
+    expect((await say(ravi, '#ZorgblatDay')).body.error.details!.safety).toMatchObject({
+      strikes: 3,
+      warningsLeft: 0,
+      title: 'Final warning: account suspension imminent',
+      warning: { number: 3, of: 3 },
+    });
+    for (const n of [/^First warning/, /^Second warning/, /^Final warning/]) {
+      const m = await mail(emailOf('Ravi Kumar'), n);
+      expect(m.text).toContain('2 days');
+      expect(m.text.toLowerCase()).not.toContain('zorgblat');
+    }
   });
 
-  it('5-6: the second violation locks the account on every device at once', async () => {
+  it('4: the fourth violation locks the account for 2 days on every device at once', async () => {
     const socket = await connect(h, raviPhone.accessToken);
     const gone = new Promise<void>((r) => socket.on('disconnect', () => r()));
     const r = await say(ravi, 'zorgblat again');
     const s = r.body.error.details!.safety;
-    expect(s).toMatchObject({ kind: 'suspended', standing: 'suspended', strikes: 2 });
-    expect(s.restriction).toMatchObject({ kind: 'suspended', needsApproval: true });
+    expect(s).toMatchObject({ kind: 'suspended', standing: 'suspended', strikes: 4 });
+    expect(s.restriction).toMatchObject({ kind: 'suspended', needsApproval: false });
     const hours = (Date.parse(s.restriction!.until!) - Date.now()) / 3_600_000;
     expect(hours).toBeGreaterThan(47.9);
     expect(hours).toBeLessThan(48.1);
@@ -269,7 +299,7 @@ describe('from the first warning to the restored account', () => {
       caseNo,
       category: 'harassment',
       canAppeal: true,
-      needsApproval: true,
+      needsApproval: false,
       supportEmail: 'support@samp.test',
     });
     expect(JSON.stringify(page.body)).not.toContain('zorgblat');
@@ -337,23 +367,7 @@ describe('from the first warning to the restored account', () => {
     ]);
   });
 
-  it('11: stays locked after 48 hours, and only a Console Admin can give it back', async () => {
-    await db()
-      .collection('safety_accounts')
-      .updateMany(
-        { userId: ravi.user.userId },
-        { $set: { 'lock.until': new Date(Date.now() - 1000) } },
-      );
-    await h.app.get(SafetyService).sweepLocks();
-    expect((await login('Ravi Kumar')).status).toBe(403);
-    await mail(admin.user.email!, /waiting for your approval/);
-    const due = await as<SafetyAccountPage>(
-      admin,
-      'GET',
-      '/v1/platform/safety/accounts?status=due',
-    );
-    expect(due.body.total).toBe(1);
-
+  it('11: only a Console Admin can give it back early', async () => {
     const lift = { action: 'lift', note: 'Looks fine' };
     expect((await as(owner, 'POST', `${accountPath(ravi)}/action`, lift)).status).toBe(403);
     expect((await as(reviewer, 'POST', `${accountPath(ravi)}/action`, lift)).status).toBe(403);
@@ -391,22 +405,42 @@ describe('from the first warning to the restored account', () => {
     );
   });
 
-  it('suspends for longer after that, and a third time until the Console decides', async () => {
+  it('7 days after that, open again by itself, then locked until the Console decides', async () => {
     const again = await say(ravi, 'zorgblat number three');
     const s = again.body.error.details!.safety;
     expect(s.kind).toBe('suspended');
     expect((Date.parse(s.restriction!.until!) - Date.now()) / 3_600_000).toBeGreaterThan(167);
-    // A mistake: the record is cleared, so the next one starts with the count before it.
-    const lift = await as<SafetyAccountDetail>(admin, 'POST', `${accountPath(ravi)}/action`, {
-      action: 'lift',
-      note: 'The rule was wrong',
-      clearRecord: true,
+    expect(s.title).toBe('Second account suspension');
+    // Taken back as a mistake: the suspension it brought goes with it.
+    const seen = await as<SafetyAccountDetail>(admin, 'GET', accountPath(ravi));
+    const wrong = seen.body.standing.violations[0]!.id;
+    const act = (body: object) =>
+      as<SafetyAccountDetail>(admin, 'POST', `${accountPath(ravi)}/action`, body);
+    const undone = await act({
+      action: 'dismiss_violation',
+      violationId: wrong,
+      note: 'It was a product name',
     });
-    expect(lift.body.suspensions).toBe(1);
+    expect(undone.body, JSON.stringify(undone.body)).toMatchObject({ suspensions: 1, lock: null });
+    expect(undone.body.standing.violations[0]).toMatchObject({ dismissed: true, points: 0 });
     ravi = (await login('Ravi Kumar')).body;
+
     await say(ravi, 'zorgblat number four');
-    await as(admin, 'POST', `${accountPath(ravi)}/action`, { action: 'lift', note: 'Second try' });
-    ravi = (await login('Ravi Kumar')).body;
+    expect((await login('Ravi Kumar')).status).toBe(403);
+    await db()
+      .collection('safety_accounts')
+      .updateMany(
+        { userId: ravi.user.userId },
+        { $set: { 'lock.until': new Date(Date.now() - 1000) } },
+      );
+    await h.app.get(SafetyService).sweepLocks();
+    const open = await login('Ravi Kumar');
+    expect(open.status).toBe(200);
+    ravi = open.body;
+    const after = await as<SafetyAccountDetail>(admin, 'GET', accountPath(ravi));
+    expect(after.body.suspensions).toBe(2);
+    expect(after.body.standing.violations.length).toBeGreaterThanOrEqual(5);
+
     // Written on a sticker from the Creative Studio it counts the same.
     const sticker = await as<Failure<SafetyBlockDetails>>(
       ravi,
@@ -420,7 +454,34 @@ describe('from the first warning to the restored account', () => {
     );
     const last = sticker.body.error.details!.safety;
     expect(last.restriction).toMatchObject({ kind: 'suspended', until: null, needsApproval: true });
+    expect(last.title).toBe('Account disabled');
     await mail(admin.user.email!, /permanent restriction/);
+    const due = await as<SafetyAccountPage>(
+      admin,
+      'GET',
+      '/v1/platform/safety/accounts?status=due',
+    );
+    expect(due.body.total).toBe(1);
+
+    // Disabling for good, and giving it back, are for a Console Admin with a written reason.
+    const ban = { action: 'ban', note: 'Two suspensions and it went on' };
+    expect((await as(reviewer, 'POST', `${accountPath(ravi)}/action`, ban)).status).toBe(403);
+    expect((await act({ action: 'ban' })).status).toBe(400);
+    expect((await act(ban)).body.person.status).toBe('banned');
+    expect((await act({ action: 'reactivate', note: 'Appeal by phone' })).body.lock).toBeNull();
+    ravi = (await login('Ravi Kumar')).body;
+    expect(ravi.accessToken).toBeTruthy();
+    // Unblocking keeps the count; starting it again is a separate step.
+    const kept = await as<SafetyAccountDetail>(admin, 'GET', accountPath(ravi));
+    expect(kept.body.points).toBeGreaterThan(3);
+    const reset = await act({ action: 'reset_strikes', note: 'A fresh start' });
+    expect(reset.body).toMatchObject({ points: 0, suspensions: 0 });
+    expect(reset.body.standing.violations.length).toBe(kept.body.standing.violations.length);
+    expect(
+      (await say(ravi, 'zorgblat once more')).body.error.details!.safety.warning,
+    ).toMatchObject({
+      number: 1,
+    });
   });
 });
 
@@ -465,6 +526,77 @@ describe('proportionate', () => {
   });
 });
 
+describe('every section', () => {
+  let mia: Session;
+  beforeAll(async () => {
+    mia = await inviteAndLogin(h, owner, slug, 'Mia Costa');
+    const saved = await as<{ settings: SafetySettings }>(
+      admin,
+      'GET',
+      '/v1/platform/safety/settings',
+    );
+    const { settings } = saved.body;
+    // Only the coverage is of interest here.
+    settings.enforcement.warnings = 10;
+    const r = await as(admin, 'PUT', '/v1/platform/safety/settings', settings);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+  });
+
+  it.each([
+    ['work', 'POST', '/v1/projects', { name: 'you zorgblat' }],
+    ['work', 'POST', '/v1/boards', { name: 'Plan', description: 'you zorgblat' }],
+    ['work', 'POST', '/v1/approvals', { title: 'Budget', description: 'z_o_r_g_b_l_a_t' }],
+    ['event', 'POST', '/v1/meetings', { title: 'you zorgblat' }],
+    ['event', 'POST', '/v1/calendy/events', { title: 'Lunch', notes: 'you zorgblat' }],
+    ['games', 'POST', '/v1/games/teams', { name: 'zorgblat team' }],
+    ['profile', 'PUT', '/v1/me/status', { text: 'you zorgblat' }],
+    ['comment', 'POST', '/v1/celebrations/birthdays/x/wishes', { text: 'you zorgblat' }],
+    ['group_info', 'POST', '/v1/network/communities', { name: 'Zorg-blat club' }],
+    ['other', 'POST', '/v1/a-section-added-later', { title: 'you zorgblat' }],
+  ] as const)('%s: %s %s', async (surface, method, path, body) => {
+    const r = await as<Failure<SafetyBlockDetails>>(mia, method, path, body);
+    // A route that does not exist yet has no handler to protect.
+    if (path.includes('added-later')) return expect(r.status).toBe(404);
+    expect(r.status, JSON.stringify(r.body)).toBe(422);
+    expect(r.body.error.details!.safety.surface).toBe(surface);
+  });
+
+  it('a report that quotes the words is never held against the reporter', async () => {
+    const before = await as<SafetyStanding>(lena, 'GET', '/v1/safety/me');
+    const msg = await as<{ messageId: string }>(
+      mia,
+      'POST',
+      `/v1/conversations/${dm.conversationId}/messages`,
+      { clientMessageId: uuidv7(), content: { text: 'hi' } },
+    );
+    expect(msg.status).not.toBe(200); // not in that chat
+    const r = await as(lena, 'POST', '/v1/safety/reports', {
+      targetType: 'profile',
+      targetId: mia.user.userId,
+      reason: 'harassment',
+      details: 'She wrote “you zorgblat” to me',
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const after = await as<SafetyStanding>(lena, 'GET', '/v1/safety/me');
+    expect(after.body.points).toBe(before.body.points);
+  });
+
+  it('messages that only add up together are delivered and shown to a person', async () => {
+    const talk = [
+      'I will send the customer list',
+      'the whole customer database',
+      'to our competitor before I leave',
+    ];
+    for (const t of talk) expect((await say(lena, t)).status).toBe(200);
+    const q = await as<SafetyCasePage>(
+      admin,
+      'GET',
+      '/v1/platform/safety/cases?category=organizational',
+    );
+    expect(q.body.total).toBe(1);
+  });
+});
+
 describe('Console', () => {
   it('lists violations, reports a range and exports it without any text', async () => {
     const v = await as<SafetyViolationPage>(
@@ -472,7 +604,7 @@ describe('Console', () => {
       'GET',
       '/v1/platform/safety/violations?kind=strike&q=ravi',
     );
-    expect(v.body.total).toBe(5);
+    expect(v.body.total).toBe(7);
     expect(v.body.items[0]).toMatchObject({ language: 'en', strike: true, evidenceKept: true });
     const text = await as<{ text: string }>(
       admin,
@@ -484,7 +616,7 @@ describe('Console', () => {
     const r = await as<SafetyReport>(reviewer, 'GET', '/v1/platform/safety/report');
     expect(r.body.totals).toMatchObject({ suspensions: 5, appeals: 1, appealsApproved: 1 });
     expect(r.body.daily).toHaveLength(30);
-    expect(r.body.repeatOffenders[0]!.person.name).toBe('Ravi Kumar');
+    expect(r.body.repeatOffenders.map((x) => x.person.name)).toContain('Ravi Kumar');
     for (const kind of ['violations', 'summary']) {
       const file = await fetch(`${h.url}/v1/platform/safety/report/export?kind=${kind}`, {
         headers: { authorization: `Bearer ${admin.accessToken}` },

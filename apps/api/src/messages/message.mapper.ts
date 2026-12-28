@@ -22,6 +22,7 @@ export function toMessage(m: MessageDoc): Message {
     content: m.content,
     attachmentIds: m.attachmentIds,
     attachments: (m.attachments ?? []).map((a) => ({
+      screen: a.screen ?? null,
       attachmentId: a.attachmentId,
       conversationId: m.conversationId,
       uploaderId: m.senderId,

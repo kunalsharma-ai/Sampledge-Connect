@@ -187,7 +187,7 @@ export type ChangeEvent =
   /** Console Admins: an area of the SampConnect Console changed (`me`: your own role). */
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
   /** Platform safety (docs/safety.md): your standing changed, or someone asked for help. */
-  | { type: 'safety'; kind: 'standing' | 'support' | 'released'; message?: string }
+  | ({ type: 'safety' } & import('@sampledge/contracts').SafetyChangedEvent)
   /** Maintenance or announcements changed (docs/maintenance.md). */
   | ({ type: 'system' } & SystemChangedEvent)
   /** Your plan, its features or your usage changed: refetch GET /v1/me/entitlements. */

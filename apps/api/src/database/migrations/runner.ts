@@ -98,6 +98,7 @@ import { myJourneyMigration } from './160-my-journey.js';
 import { clientAppsMigration } from './161-client-apps.js';
 import { appLayoutsMigration } from './162-app-layouts.js';
 import { trustSafetyMigration } from './163-trust-safety.js';
+import { safetyLadderMigration } from './164-safety-ladder.js';
 import { creativeStudioMigration } from './163-creative-studio.js';
 import { appChatsMigration } from './159-app-chats.js';
 import { sampAppsMigration } from './160-samp-apps.js';
@@ -267,6 +268,7 @@ export const MIGRATIONS: Migration[] = [
   clientAppsMigration,
   appLayoutsMigration,
   trustSafetyMigration,
+  safetyLadderMigration,
   creativeStudioMigration,
   companyChatMigration,
   vibeLiveMigration,
