@@ -76,11 +76,21 @@ test('from the hub to the first planet, and back out', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await openHub(page);
+  // It is offered at the top of the first page, and the search knows it.
+  await expect(page.getByTestId('learn-solar-open')).toBeVisible();
+  await shot(page, '00-first-page');
+  await page.getByTestId('learn-search').first().fill('sat');
   await page
-    .getByTestId('learning-hub')
-    .getByRole('button', { name: /^Solar System/ })
+    .getByRole('option', { name: /^Saturn/ })
     .first()
     .click();
+  await expect(page.getByTestId('solar-body').getByRole('heading', { name: 'Saturn', exact: true })).toBeVisible(); // prettier-ignore
+  await solar(page)
+    .getByRole('button', { name: 'Learning Hub' })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await page.getByTestId('solar-invite-open').click();
   await calm(solar(page).locator('canvas').first()).toBeVisible();
   await expect(page.getByTestId('solar-scale')).toHaveText('Overview: not to scale');
   await tidy(page, 'the first page');

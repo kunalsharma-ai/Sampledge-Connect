@@ -30,6 +30,9 @@ import {
 import {
   LEARN_FIELDS,
   LEARN_KINDS,
+  SOLAR_BODIES,
+  SPACE_MISSIONS,
+  SPACE_PLACES,
   learnNorm,
   learnSearch,
   type LearnHit,
@@ -39,7 +42,21 @@ import {
 import { cn } from '@sampledge/ui';
 import { loadSearch, useLoaded, type SearchRow } from '@/lib/learning';
 import { Flag } from '../brain/geo/geo-visuals';
-import { paletteVars, useCategory } from './kit';
+import { paletteVars, useCategory, useKit } from './kit';
+
+/** Everything in the Solar System category, for the search box: what it opens, its name, what it is. */
+const SOLAR_ROWS: SearchRow[] = [
+  ['', 'Solar System', 'solar', 'Every planet, in 3D', ''],
+  ...SOLAR_BODIES.map((b): SearchRow => [b.id, b.name, 'solar', b.type, '']),
+  ...SPACE_MISSIONS.map((m): SearchRow => [
+    `mission:${m.id}`,
+    m.name,
+    'solar',
+    'Space mission',
+    '',
+  ]),
+  ...SPACE_PLACES.map((p): SearchRow => [p.id, p.name, 'solar', 'Solar System and space', '']),
+];
 
 /** Each category's sign (docs/learning-hub.md → Design). */
 export const MODULE_ICON: Record<LearnModuleId, LucideIcon> = {
@@ -141,7 +158,12 @@ export function LearnSearch({
     [index, slow],
   );
   const [used, setUsed] = React.useState(false);
-  const rows = useLoaded(loadSearch, used && !!onThing).data;
+  const loaded = useLoaded(loadSearch, used && !!onThing).data;
+  const solar = useKit().categories.some((c) => c.id === 'solar' && c.on);
+  const rows = React.useMemo(
+    () => (solar ? [...SOLAR_ROWS, ...(loaded ?? [])] : loaded),
+    [solar, loaded],
+  );
   const hits = React.useMemo<(LearnHit | ThingHit)[]>(() => {
     const places = found?.hits ?? [];
     const things = rows && onThing ? findThings(rows, slow) : [];
@@ -251,7 +273,7 @@ export function LearnSearch({
             <button
               key={
                 h.kind === 'thing'
-                  ? h.row[0]
+                  ? `${h.row[2]} ${h.row[0]}`
                   : h.kind === 'country'
                     ? h.country.code
                     : h.kind === 'city'
@@ -334,7 +356,9 @@ function HitRow({ hit }: { hit: LearnHit | ThingHit }) {
           b={
             shelf === 'topic'
               ? LEARN_FIELDS[kind as keyof typeof LEARN_FIELDS]
-              : (LEARN_KINDS[shelf][kind]?.[0] ?? '')
+              : shelf === 'solar'
+                ? kind
+                : (LEARN_KINDS[shelf][kind]?.[0] ?? '')
           }
         />
       </>
