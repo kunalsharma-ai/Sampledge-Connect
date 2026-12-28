@@ -471,4 +471,4 @@ dwarf worlds, Milky Way, universe, missions, distances, comparison, discover, 4 
 Tests: contracts learning-solar, web solar-sky, api learning, web/e2e learning-solar.spec.ts.
 Decisions: overview is never called true to scale; facts are files with source and day; points, saved things and badges are
 the Learning Hub's own; maps only from NASA, USGS and Solar System Scope (CC BY 4.0).
-Pending: real phones; photos of nebulae and more missions.
+Pending: real phones.

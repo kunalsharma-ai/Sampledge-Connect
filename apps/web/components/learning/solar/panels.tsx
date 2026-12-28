@@ -10,11 +10,39 @@ import { Button } from '@sampledge/ui';
 import { distanceBetween } from '@/lib/solar-sky';
 import { Tabs, useKit } from '../kit';
 import { Pic } from '../library';
-import { PHOTOS, SOLAR_MAPS } from './maps';
+import { PHOTOS, SOLAR_MAPS, SPACE_PHOTOS } from './maps';
 import { Globe, Head, Item, Keep, Para, Rows, Source, big, dateText, fieldClass, lightTime, num, sourceOf, spinText, worldVars, yearText } from './parts'; // prettier-ignore
 import { compareRows } from './compare';
 
 export function Photo({ id, alt }: { id: string; alt: string }) {
+  const nasa = SPACE_PHOTOS[id];
+  if (nasa)
+    return (
+      <figure data-testid="solar-photo">
+        {/* A small ready-made file: next/image would only add work for the server. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={`/learn/solar/photos/${nasa.file ?? id}.webp`}
+          alt={nasa.shows}
+          loading="lazy"
+          decoding="async"
+          className="w-full rounded-2xl bg-black object-cover"
+          style={{ aspectRatio: nasa.shape ?? 1.5 }}
+        />
+        <figcaption className="mt-1.5 text-meta font-normal text-text-muted">
+          {nasa.art ? 'Painted, not a photo. ' : ''}
+          {nasa.shows}{' '}
+          <a
+            href={`https://images.nasa.gov/details/${nasa.nasa}`}
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            {nasa.art ? 'Picture' : 'Photo'}: {nasa.by}
+          </a>
+        </figcaption>
+      </figure>
+    );
   const q = PHOTOS[id];
   if (!q) return null;
   return (

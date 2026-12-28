@@ -57,3 +57,42 @@ export const PHOTOS: Record<string, string> = {
   europa: 'Q3143', io: 'Q3123', ganymede: 'Q3169', callisto: 'Q3134', triton: 'Q3359',
   charon: 'Q6604', andromeda: 'Q2469', hubble: 'Q2513', webb: 'Q186447',
 }; // prettier-ignore
+
+/** A picture from NASA's own library (images.nasa.gov) on the page of a place or a mission. */
+export interface SpacePhoto {
+  /** The file, when it is not named like the page. */
+  file?: string;
+  by: string;
+  /** Its number in the library. */
+  nasa: string;
+  /** What it shows, and how: a photo, false colour or a painting. */
+  shows: string;
+  /** Painted, not photographed. */
+  art?: true;
+  /** Width by height; 3 by 2 when left out. */
+  shape?: number;
+}
+const VOYAGER: SpacePhoto = { file: 'voyager', by: 'NASA/JPL-Caltech', nasa: 'PIA17049', art: true, shows: 'A Voyager probe among the stars. Voyager 1 and 2 are built alike.' }; // prettier-ignore
+export const SPACE_PHOTOS: Record<string, SpacePhoto> = {
+  'orion-nebula': { by: 'NASA and the Hubble Heritage Team (STScI/AURA)', nasa: 'PIA04227', shows: 'A small part of the nebula, seen by Hubble. The curved wave is gas pushed by a very young star.' },
+  'crab-nebula': { by: 'NASA/ESA/JPL/Arizona State University', nasa: 'PIA03606', shows: 'Put together from 24 Hubble pictures. The colours show different gases.' },
+  'eagle-nebula': { by: 'NASA/JPL-Caltech', nasa: 'PIA25433', shows: 'Infrared light seen by the WISE telescope, turned into colours that eyes can see.' },
+  pillars: { by: 'NASA, J. Hester and P. Scowen (Arizona State University)', nasa: '9514774', shape: 1325 / 1300, shows: 'Hubble’s picture of 1995. The colours show different gases. The empty corner was not photographed.' },
+  sombrero: { by: 'NASA/STScI/AURA', nasa: 'PIA15226', shows: 'Seen by Hubble.' },
+  sunspots: { by: 'NASA/SDO', nasa: 'GSFC_20171208_Archive_e000923', shape: 1024 / 1000, shows: 'The Sun in October 2014, with the largest spot group of that solar cycle. The orange is added.' },
+  flares: { by: 'NASA/GSFC/Solar Dynamics Observatory', nasa: 'PIA21949', shows: 'The strong flare of 6 September 2017 in ultraviolet light. The straight bright line comes from the camera, not from the Sun.' },
+  voyager1: VOYAGER,
+  voyager2: VOYAGER,
+  cassini: { by: 'NASA/JPL', nasa: 'PIA03883', art: true, shows: 'Cassini arriving at Saturn.' },
+  juno: { by: 'NASA/JPL-Caltech', nasa: 'PIA19639', art: true, shows: 'Juno passing close over Jupiter.' },
+  newhorizons: { by: 'NASA/Johns Hopkins APL/Southwest Research Institute/Steve Gribben', nasa: 'PIA22190', art: true, shows: 'New Horizons, small in front of the Sun, at the Kuiper Belt object Arrokoth. Painted before the visit; the real one is flatter.' },
+  perseverance: { by: 'NASA/JPL-Caltech/MSSS', nasa: 'PIA26344', shows: 'The rover on Mars on 23 July 2024, put together from 62 pictures taken by the camera on its arm.' },
+  curiosity: { by: 'NASA/JPL-Caltech/MSSS', nasa: 'PIA20602', shows: 'The rover on Mars in May 2016, put together from pictures taken by the camera on its arm.' },
+  parker: { by: 'NASA/Kim Shiflett', nasa: 'KSC-20180419-PH_KLS01_0054', shape: 1280 / 1500, shows: 'The probe during tests in Florida, four months before launch.' },
+  galileo: { by: 'NASA', nasa: 'PIA18176', art: true, shows: 'Galileo flying past the moon Io, with Jupiter behind. Its large antenna is shown open; on the real flight it never opened fully.' },
+  clipper: { by: 'NASA/JPL-Caltech', nasa: 'PIA26433', art: true, shows: 'Europa Clipper with its panels open, on a basketball court to show its size.' },
+  messenger: { by: 'NASA/Johns Hopkins APL/Carnegie Institution of Washington', nasa: 'PIA18145', art: true, shows: 'MESSENGER at Mercury.' },
+  magellan: { by: 'NASA', nasa: 's30-71-063', shows: 'Magellan drifting away from the Space Shuttle Atlantis on 4 May 1989.' },
+  dawn: { by: 'NASA/JPL', nasa: 'PIA12033', art: true, shows: 'Dawn with Vesta and Ceres. In truth the two are far apart.' },
+  apollo11: { by: 'NASA/Neil Armstrong', nasa: 'as11-40-5903', shows: 'Buzz Aldrin on the Moon on 20 July 1969.' },
+}; // prettier-ignore

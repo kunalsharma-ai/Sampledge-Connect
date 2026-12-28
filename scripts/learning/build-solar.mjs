@@ -6,6 +6,7 @@
  * SOLAR_IN holds one map per body, `<id>.jpg|webp|png`, longitude 0 in the middle and north up,
  * `saturn-rings.*` (one row of colours from the inner to the outer edge), and `sky/` with the files
  * stars.6.json, constellations.json and constellations.lines.json of the `d3-celestial` package.
+ * `photos/` holds the page photos from images.nasa.gov; without that folder they stay as they are.
  * Who made each map and what was changed is in apps/web/components/learning/solar/maps.ts.
  */
 import fs from 'node:fs';
@@ -38,6 +39,38 @@ for (const f of fs.readdirSync(from)) {
   await save(look(sharp(src)).resize(512, 256, { fit: 'fill' }), `${name}-small.webp`, 78);
   await save(look(sharp(src)).resize(wide, wide / 2, { fit: 'fill' }), `${name}-large.webp`, 80);
 }
+
+// Page photos: [left, top, width, height] of the part that is shown.
+const PARTS = {
+  apollo11: [0, 0, 1920, 1280],
+  cassini: [0, 0, 1920, 1280],
+  clipper: [150, 0, 1620, 1080],
+  'crab-nebula': [0, 320, 1920, 1280],
+  curiosity: [0, 460, 1430, 953],
+  dawn: [56, 0, 1807, 1205],
+  'eagle-nebula': [0, 320, 1920, 1280],
+  flares: [0, 250, 1800, 1200],
+  galileo: [0, 130, 1920, 1280],
+  juno: [150, 0, 1620, 1080],
+  magellan: [640, 815, 600, 400],
+  messenger: [0, 150, 2130, 1420],
+  newhorizons: [600, 0, 1800, 1200],
+  'orion-nebula': [0, 200, 1920, 1280],
+  parker: [0, 250, 1280, 1500],
+  perseverance: [0, 0, 1920, 1280],
+  pillars: [95, 150, 1325, 1300],
+  sombrero: [240, 0, 2520, 1680],
+  sunspots: [0, 0, 1024, 1000],
+  voyager: [100, 0, 1080, 720],
+};
+if (fs.existsSync(path.join(from, 'photos'))) {
+  fs.mkdirSync(path.join(out, 'photos'), { recursive: true });
+  for (const [id, [left, top, width, height]] of Object.entries(PARTS)) {
+    const img = sharp(path.join(from, 'photos', `${id}.jpg`)).extract({ left, top, width, height });
+    await save(img.resize({ width: 880, withoutEnlargement: true }), `photos/${id}.webp`, 74);
+  }
+}
+if (!fs.existsSync(path.join(from, 'sky'))) process.exit(0);
 
 const sky = (f) => JSON.parse(fs.readFileSync(path.join(from, 'sky', f), 'utf8')).features;
 const r = (x, d = 2) => Number(Number(x).toFixed(d));

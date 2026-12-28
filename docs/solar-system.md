@@ -48,12 +48,17 @@ and the models: black hole, comet, meteor, neutron star, exoplanets and others.
 
 ## Pictures
 
-`apps/web/public/learn/solar/`, 3.1 MB in all, about 0.4 MB for the first view. `maps.ts` names maker, licence
+`apps/web/public/learn/solar/`, 3.9 MB in all, loaded as needed. `maps.ts` names maker, licence
 and address of every map and what was changed; world pages and "What is real here" show it. NASA and USGS maps
 are in the public domain. Solar System Scope is CC BY 4.0 and is credited. Stars and constellations come from
 d3-celestial (BSD 3-Clause, Olaf Frohn). `scripts/learning/build-solar.mjs` builds the folder; raise
 `LEARN_DATA_VERSION` after changing a file that is already out. Worlds without a map are drawn from their
-measured colours. Photos on the pages come from the Learning Hub's own pictures.
+measured colours.
+
+Pictures on the pages of places and missions come from NASA's library, images.nasa.gov (`photos/`, 0.8 MB,
+loaded one page at a time). `SPACE_PHOTOS` gives maker, number and what each shows; paintings, false colour and
+infrared say so. Only NASA's own pictures: those of ESA, JAXA and ISRO have other rules, so BepiColombo, Juice
+and the ISRO missions have none. Other photos are the Learning Hub's own.
 
 ## Drawing
 

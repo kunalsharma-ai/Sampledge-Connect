@@ -1,5 +1,7 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { SOLAR_BODIES, solarBody } from '@sampledge/contracts';
+import { SOLAR_BODIES, SPACE_MISSIONS, SPACE_PLACES, solarBody } from '@sampledge/contracts';
+import { SPACE_PHOTOS } from '../components/learning/solar/maps';
 import {
   SKY_FROM,
   SKY_TO,
@@ -70,4 +72,13 @@ describe('where the planets are', () => {
       expect((Math.acos(cos) * 180) / Math.PI, id).toBeCloseTo(solarBody(id)!.lean!, 0);
     }
   });
+});
+
+it('has a file and a page for every NASA picture', () => {
+  const pages = new Set([...SPACE_PLACES, ...SPACE_MISSIONS].map((p) => p.id));
+  for (const [id, p] of Object.entries(SPACE_PHOTOS)) {
+    expect(pages, id).toContain(id);
+    const file = new URL(`../public/learn/solar/photos/${p.file ?? id}.webp`, import.meta.url);
+    expect(existsSync(file), id).toBe(true);
+  }
 });

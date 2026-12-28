@@ -186,6 +186,9 @@ test('distances, comparing, missions, discovering and the controls', async ({ pa
   await panel(page).getByRole('radio', { name: 'Timeline' }).click();
   await panel(page).getByRole('button', { name: 'Cassini–Huygens is launched.' }).click();
   await expect(page.getByTestId('solar-mission')).toContainText('Checked');
+  const photo = page.getByTestId('solar-photo');
+  await expect(photo).toContainText('Painted, not a photo.');
+  await expect.poll(() => photo.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0); // prettier-ignore
   await tidy(page, 'a mission');
   await shot(page, '17-mission');
 
