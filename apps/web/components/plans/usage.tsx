@@ -9,9 +9,11 @@ import {
   type LimitUsage,
   type MyEntitlements,
   type PlanBlockDetails,
+  withAppLayout,
 } from '@sampledge/contracts';
 import { Badge, Button, Dialog, DialogContent, cn } from '@sampledge/ui';
 import { PLAN_BLOCK_EVENT } from '@/lib/api';
+import { useAppLayout } from '@/lib/app-layout';
 import { useEngineChange } from '@/lib/engine';
 import { useEntitlementsApi } from './api';
 import { useOnScreenEvent } from '@/lib/account-events';
@@ -38,7 +40,8 @@ export function useMyEntitlements(opts: { skipUsage?: boolean } = {}): MyEntitle
     if (skipUsage && ev.type === 'entitlements' && ev.reason === 'usage') return;
     load();
   });
-  return e;
+  const layout = useAppLayout();
+  return React.useMemo(() => withAppLayout(e, layout), [e, layout]);
 }
 
 const when = (iso: string) =>

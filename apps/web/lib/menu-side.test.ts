@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const workplace = vi.hoisted(() => ({ on: false }));
-vi.mock('./workplace', () => ({ isWorkplace: () => workplace.on }));
+vi.mock('./workplace', () => ({ isWorkplace: () => workplace.on, openedFrom: () => null }));
 
 /** The same browser holds the full app and SampCrew's workplace view, so they share the remembered side. */
 describe('menu side', () => {

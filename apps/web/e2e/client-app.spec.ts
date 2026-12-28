@@ -64,7 +64,7 @@ test('New client gives one line that puts the chat in the client’s own site', 
     info.project.name === 'phone',
     'the Console is a computer screen; the frame is the same',
   );
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const operator = `operator-${run}@hq.test`;
   const out = execFileSync(
     'node',
@@ -203,6 +203,64 @@ test('New client gives one line that puts the chat in the client’s own site', 
   await expect(card).toContainText('Connected');
   await card.scrollIntoViewIfNeeded();
   await shot(page, 'console-5-client-page');
+
+  // The full SampConnect, in a tab of its own, already signed in: Work, Connect and every section.
+  await portal.bringToFront();
+  const [full] = await Promise.all([
+    context.waitForEvent('page'),
+    portal.getByRole('button', { name: /Open full SampConnect/ }).click(),
+  ]);
+  const menu = (name: string) => full.getByRole('button', { name, exact: true }).first();
+  const connectSide = full.getByTestId('side-social').first();
+  await expect(menu('Vault')).toBeVisible({ timeout: 30_000 });
+  await expect(connectSide).toBeVisible();
+  const skip = full.getByTestId('welcome-skip');
+  if (await skip.isVisible()) await skip.click();
+  await expect(skip).toHaveCount(0);
+  await shot(full, 'full-1-everything');
+
+  // The Console hides features for this app, and the open tab follows.
+  await page.bringToFront();
+  await card.getByRole('button', { name: /what the full SampConnect shows/ }).click();
+  const features = page.getByTestId('app-layout');
+  await expect(features).toContainText('Everything shows');
+  await features.getByRole('switch', { name: 'Vault' }).click();
+  await expect(features).toContainText('1 hidden');
+  await expect(features.getByRole('switch', { name: 'Tasks' })).toBeEnabled();
+  await shot(page, 'console-6-features');
+  await full.bringToFront();
+  await expect(menu('Vault')).toHaveCount(0);
+  await connectSide.click();
+  await expect(menu('Games')).toBeVisible();
+  await page.bringToFront();
+  await features.getByRole('switch', { name: 'Connect side' }).click();
+  await expect(features.getByRole('switch', { name: 'Games' })).not.toBeChecked();
+  await full.bringToFront();
+  await expect(connectSide).toHaveCount(0);
+  await expect(menu('Tasks')).toBeVisible();
+  await full.reload();
+  await expect(menu('Tasks')).toBeVisible({ timeout: 30_000 });
+  await expect(connectSide).toHaveCount(0);
+  await expect(menu('Vault')).toHaveCount(0);
+  await shot(full, 'full-2-hidden');
+
+  // Opened on its own, SampConnect shows everything.
+  const direct = await context.newPage();
+  await direct.goto('/app');
+  await expect(direct.getByRole('button', { name: 'Vault', exact: true }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await direct.close();
+
+  await page.bringToFront();
+  await features.getByRole('button', { name: 'Bring everything back' }).click();
+  await expect(features).toContainText('Everything shows');
+  await full.bringToFront();
+  await expect(connectSide).toBeVisible();
+  await expect(menu('Vault')).toBeVisible();
+  await full.close();
+  await page.bringToFront();
+  await page.keyboard.press('Escape');
   await card.getByRole('button', { name: 'Turn off' }).click();
   await expect(card.getByText('Off', { exact: true })).toBeVisible();
   await portal.reload();

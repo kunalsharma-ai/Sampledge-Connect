@@ -28,6 +28,9 @@ A chat button appears at the bottom right. Each member of the client's workspace
 SampConnect's own, and stays signed in there. They see chats, groups, calls, contacts and meetings of their
 organization, never the personal side. The client adds its people in SampConnect as always.
 
+**Open full SampConnect** at the top of the chat opens the whole SampConnect in a tab. What shows there is chosen in the
+Console ([app-layout.md](app-layout.md)).
+
 - `SampConnect.open()` and `SampConnect.close()` open and close it from the app's own buttons.
 - A site with a Content-Security-Policy allows the SampConnect address in `script-src` and `frame-src`. A site with
   `Cross-Origin-Opener-Policy: same-origin` uses automatic sign-in, because that setting can cut off the sign-in window.

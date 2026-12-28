@@ -59,3 +59,28 @@ describe('Open full SampConnect', () => {
     expect([reloaded.isWorkplace(), reloaded.isCommunicationOnly()]).toEqual([true, true]);
   });
 });
+
+describe('openedFrom', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('remembers the app for the tab, and forgets it on the next launch or in a panel', async () => {
+    const kept = new Map<string, string>();
+    expect((await frame('/app', '', kept)).openedFrom()).toBeNull();
+    const tab = await frame('/launch', '#code=x&from=sampforce', kept);
+    tab.isWorkplace();
+    expect(tab.openedFrom()).toBe('sampforce');
+    expect((await frame('/app', '', kept)).openedFrom()).toBe('sampforce');
+    const panel = await frame('/launch', '#code=x&embed=1&mode=communication', new Map(kept));
+    expect(panel.openedFrom()).toBeNull();
+    const again = await frame('/launch', '#code=x', kept);
+    again.isWorkplace();
+    expect(again.openedFrom()).toBeNull();
+  });
+
+  it('opens the full SampConnect from a client’s own app, whatever its panel left behind', async () => {
+    const kept = new Map<string, string>();
+    (await frame('/embed/abc123', '', kept)).isWorkplace();
+    const tab = await frame('/open-full/abc123', '', new Map(kept));
+    expect([tab.isWorkplace(), tab.openedFrom()]).toEqual([false, 'client-app:abc123']);
+  });
+});

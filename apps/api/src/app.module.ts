@@ -427,6 +427,11 @@ import {
 } from './client-apps/client-apps.controller.js';
 import { ClientAppsService } from './client-apps/client-apps.service.js';
 import { SampAppsService } from './partner/samp-apps.service.js';
+import { AppLayoutsService } from './partner/app-layouts.service.js';
+import {
+  AppLayoutsConsoleController,
+  MyAppLayoutController,
+} from './partner/app-layouts.controller.js';
 import { PartnerService } from './partner/partner.service.js';
 import { WorkplaceService } from './partner/workplace.service.js';
 import { PartnerSupportService } from './partner/partner-support.service.js';
@@ -656,6 +661,8 @@ export class AppModule {
         SampAppsController,
         LaunchController,
         ClientAppsConsoleController,
+        AppLayoutsConsoleController,
+        MyAppLayoutController,
         ClientAppFrameController,
         ClientAppSignInController,
         IntegrationsController,
@@ -907,6 +914,7 @@ export class AppModule {
         ModuleKeyGuard,
         PartnerService,
         SampAppsService,
+        AppLayoutsService,
         ClientAppsService,
         WorkplaceService,
         PartnerSupportService,

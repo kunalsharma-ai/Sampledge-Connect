@@ -312,6 +312,8 @@ import {
   isWorkplace,
   PERSONAL_MODULES,
 } from '@/lib/workplace';
+import { useAppLayout } from '@/lib/app-layout';
+import { useAppLayoutSync } from '@/lib/app-layout-sync';
 import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sampledge/contracts';
 import { useNotifications } from '@/lib/notifications';
 import { NavRail } from './nav-rail';
@@ -560,7 +562,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Sections & menus: the console's names/order/hidden + each section follows its features.
   const myEntitlements = useMyEntitlements({ skipUsage: true });
   // SampCrew's workplace view leaves the personal sections out (the server refuses their routes too).
-  const workplace = isWorkplace();
+  // So does a full app opened from an app the Console hid the Connect side for (docs/app-layout.md).
+  useAppLayoutSync(!network);
+  const noConnect = useAppLayout()?.connect === false;
+  const workplace = isWorkplace() || noConnect;
   // SampForce's communication-only view: chat, groups, calls, contacts, meetings and their settings.
   const communicationOnly = isCommunicationOnly();
   // Admin switch: with threads off, existing threads stay readable but take no new replies.
@@ -1823,9 +1828,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (!view.visible) return;
     const s = sideOf(module);
     // SampCrew's workplace view has no Connect side: a link to one of its sections opens Messages.
-    if (s === 'social' && isWorkplace()) return setModule('messages');
+    if (s === 'social' && workplace) return setModule('messages');
     if (s !== 'both' && s !== getMenuSide()) setMenuSide(s);
-  }, [module, view.visible]);
+  }, [module, view.visible, workplace]);
   const welcomePlaying = useWelcomePlaying();
   /** The switch's sound: Settings lives in the work account, so its choices count in both. */
   function playSwitch(

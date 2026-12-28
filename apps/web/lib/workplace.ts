@@ -1,4 +1,4 @@
-import { isPartnerAppKey, type PartnerProduct } from '@sampledge/contracts';
+import { CLIENT_APP_REF, isPartnerAppKey, type PartnerProduct } from '@sampledge/contracts';
 
 /**
  * Workplace mode (docs/sampcrew-partner.md → Workplace mode). SampCrew opens SampConnect inside its own page as a
@@ -16,6 +16,8 @@ const COMM_KEY = 'sampconnect.communication';
 /** The frame inside a client's own app, and the window it signs people in with (docs/client-apps.md). */
 export const CLIENT_FRAME = '/embed/';
 export const CLIENT_SIGN_IN = '/connect-app/';
+/** The full SampConnect, opened from a client's own app (docs/app-layout.md). */
+export const CLIENT_FULL = '/open-full/';
 const CLIENT_KEY = 'sampconnect.client-frame';
 const inClientFrame = (path: string) => path.startsWith(CLIENT_FRAME);
 
@@ -36,6 +38,19 @@ export function clientFrame(): string | null {
   }
 }
 
+const FROM_KEY = 'sampconnect.opened-from';
+
+/** The app this tab's full SampConnect was opened from (docs/app-layout.md), or null when opened on its own. */
+export function openedFrom(): string | null {
+  if (typeof window === 'undefined' || isWorkplace()) return null;
+  try {
+    const v = sessionStorage.getItem(FROM_KEY);
+    return v && /^[\w:-]{1,80}$/.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 let cached: boolean | null = null;
 
 export function isWorkplace(): boolean {
@@ -43,7 +58,11 @@ export function isWorkplace(): boolean {
   if (typeof window === 'undefined') return false;
   try {
     if (window.location.pathname === '/launch') {
-      const mode = new URLSearchParams(window.location.hash.slice(1)).get('mode');
+      const hash = new URLSearchParams(window.location.hash.slice(1));
+      const mode = hash.get('mode');
+      const from = hash.get('from');
+      if (from) sessionStorage.setItem(FROM_KEY, from);
+      else sessionStorage.removeItem(FROM_KEY);
       // No mode means full. A tab opened from an app's page starts with a copy of its panel's storage, so the marks of
       // that panel are taken off here: "Open full SampConnect" would show the panel's short menu otherwise.
       if (mode === 'workplace' || mode === 'communication') sessionStorage.setItem(KEY, '1');
@@ -60,6 +79,13 @@ export function isWorkplace(): boolean {
       sessionStorage.removeItem(KEY);
       sessionStorage.removeItem(COMM_KEY);
       sessionStorage.removeItem(CLIENT_KEY);
+    }
+    if (window.location.pathname.startsWith(CLIENT_FULL)) {
+      for (const k of [KEY, COMM_KEY, CLIENT_KEY]) sessionStorage.removeItem(k);
+      sessionStorage.setItem(
+        FROM_KEY,
+        CLIENT_APP_REF + window.location.pathname.slice(CLIENT_FULL.length),
+      );
     }
     cached = sessionStorage.getItem(KEY) === '1';
   } catch {

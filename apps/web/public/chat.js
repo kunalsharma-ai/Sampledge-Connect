@@ -38,6 +38,9 @@
     .bar span { flex: 1; }
     .bar button { width: 36px; height: 36px; border-radius: 9px; background: transparent; color: #fff; font-size: 17px; }
     .bar button:hover { background: rgb(255 255 255 / .16); }
+    .bar .full { width: auto; height: 30px; margin-right: 4px; padding: 0 11px; background: #fff; color: #0f6b4f;
+      font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .bar .full:hover { background: #e7f5ef; }
     iframe { flex: 1; width: 100%; border: 0; background: #fff; }
     .card { position: fixed; right: 20px; bottom: 92px; width: min(320px, calc(100vw - 40px)); padding: 12px 16px;
       text-align: left; border-radius: 14px; background: #fff; color: #0f172a; box-shadow: 0 12px 36px rgb(15 23 42 / .28); }
@@ -97,12 +100,21 @@
     const size = el('button', { className: 'size', type: 'button', textContent: '⤢' });
     size.setAttribute('aria-label', 'Larger or smaller');
     size.onclick = () => panel.classList.toggle('big');
+    // The person's own SampConnect in a tab, with their own sign-in: this page never holds it.
+    const full = el('button', {
+      className: 'full',
+      type: 'button',
+      hidden: true,
+      textContent: 'Open full SampConnect ↗',
+      onclick: () =>
+        window.open(`${base}/open-full/${encodeURIComponent(id)}`, '_blank', 'noopener'),
+    });
     const close = el('button', { type: 'button', textContent: '✕', onclick: () => show(false) });
     close.setAttribute('aria-label', 'Close chat');
     const panel = el(
       'div',
       { className: 'panel', inert: true },
-      el('div', { className: 'bar' }, el('span', { textContent: 'Chat' }), size, close),
+      el('div', { className: 'bar' }, el('span', { textContent: 'Chat' }), full, size, close),
       frame,
     );
     panel.setAttribute('role', 'dialog');
@@ -111,7 +123,7 @@
     root.append(el('style', { textContent: css }), panel, card, fab);
     root.addEventListener('keydown', (e) => e.key === 'Escape' && show(false));
     document.body.append(host);
-    ui = { fab, frame, panel, count, card };
+    ui = { fab, frame, panel, count, card, full };
     waitForFrame(4);
   }
 
@@ -167,6 +179,7 @@
     if (d.type === 'sampconnect:frame-ready') {
       ready = true;
       ui.fab.hidden = false;
+      ui.full.hidden = !d.full;
       if (wanted) show(true);
     } else if (d.type === 'sampconnect:ready') {
       send({ type: 'sampconnect:shown', shown });

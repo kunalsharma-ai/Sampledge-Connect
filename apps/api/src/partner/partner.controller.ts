@@ -52,6 +52,7 @@ import {
 import { WorkStore } from '../integrations/collections.js';
 import { PartnerService, type PartnerPrincipal } from './partner.service.js';
 import { PlanExpiryService } from '../plan-expiry/plan-expiry.service.js';
+import { AppLayoutsService } from './app-layouts.service.js';
 import { SampAppsService } from './samp-apps.service.js';
 import { PartnerSupportService } from './partner-support.service.js';
 
@@ -376,6 +377,7 @@ export class LaunchController {
     private readonly partners: PartnerService,
     private readonly conversations: ConversationsService,
     private readonly sampApps: SampAppsService,
+    private readonly layouts: AppLayoutsService,
   ) {}
 
   @Post('v1/integration/launch')
@@ -401,7 +403,9 @@ export class LaunchController {
     const mode = req.mode ?? 'full';
     if (
       mode === 'full' &&
-      !(await this.workplace.fullAllowed(p.tenantId, p.module, req.user.externalUserId))
+      (!(await this.workplace.fullAllowed(p.tenantId, p.module, req.user.externalUserId)) ||
+        // Switched off for this app in the SampConnect Console (docs/app-layout.md).
+        !(await this.layouts.resolve(p.module, p.tenantId)).open)
     )
       throw new AppError(
         'FORBIDDEN',
@@ -460,6 +464,8 @@ export class LaunchController {
       ...(req.view === 'embed' ? { embed: '1' } : {}),
       ...(req.mode ? { mode } : {}),
       ...(viaApp ? { app: viaApp } : {}),
+      // The tab shows what the Console chose for this app (docs/app-layout.md).
+      ...(mode === 'full' && !viaApp ? { from: p.module } : {}),
     });
     return {
       code,
