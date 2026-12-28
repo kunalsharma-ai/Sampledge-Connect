@@ -10,12 +10,14 @@ import {
   CreateHubPostSchema,
   HUB_ADMIN_KINDS,
   HUB_FILES_MAX,
+  HUB_IDEA_STATES,
   HUB_POST_KIND_INFO,
   HUB_REMIND_EVERY_MS,
   HUB_SCHEDULED_MAX,
   HUB_TEXT_MAX,
   HUB_TITLE_MAX,
   HubFeedQuerySchema,
+  HubIdeaAnswerSchema,
   HubPostActionSchema,
   HubPostMeSchema,
   HubReadersQuerySchema,
@@ -25,11 +27,13 @@ import {
   checkPostFile,
   hashtagsOf,
   hubAnnouncement,
+  hubCampaignState,
   hubHotness,
   hubPostProblem,
   hubReaction,
   hubScheduleProblem,
   type HubFile,
+  type HubIdeaView,
   type HubListPage,
   type HubPost,
   type HubReaction,
@@ -47,7 +51,7 @@ import { WorldEventsService } from '../calendy/world-events.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import { runJob } from '../health/jobs.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { HubPostDoc, SocialPostDoc } from '../database/documents.js';
+import type { HubCampaignDoc, HubPostDoc, SocialPostDoc } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { ContentPolicyService } from '../posts/content-policy.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
@@ -62,6 +66,17 @@ const SWEEP_MS = 20_000;
 const READERS_PAGE = 50;
 /** Popular and Most discussed look back this far, so old favourites don't sit on top for ever. */
 const POPULAR_DAYS = 90;
+
+/** Published posts that belong to a campaign: its ideas, and posts with its hashtag while it runs. */
+export const campaignPosts = (
+  c: Pick<HubCampaignDoc, '_id' | 'hashtag' | 'channelIds' | 'startsAt' | 'endsAt'>,
+): Filter<HubPostDoc> =>
+  ({
+    status: 'published',
+    channelId: { $in: c.channelIds },
+    publishedAt: { $gte: c.startsAt, ...(c.endsAt ? { $lte: c.endsAt } : {}) },
+    $or: [{ campaignId: c._id }, { hashtags: c.hashtag }],
+  }) as Filter<HubPostDoc>;
 
 const uploadScope = (userId: string) => `hub:${userId}`;
 const NO_COUNTS = { reactions: 0, byReaction: {}, comments: 0, reposts: 0, views: 0 };
@@ -82,6 +97,7 @@ type Content = Pick<
   | 'announcement'
   | 'target'
   | 'eventId'
+  | 'campaignId'
 >;
 type Parsed = z.output<typeof CreateHubPostSchema>;
 /** Still in its author's hands: nobody else has seen it. */
@@ -171,6 +187,11 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     const and: Filter<HubPostDoc>[] = [];
     if (f.tag) and.push({ hashtags: f.tag.replace(/^#/, '').toLowerCase() });
     if (f.kind) and.push({ kind: f.kind });
+    if (f.campaignId) {
+      const c = await t.hub_campaigns.findOne({ _id: f.campaignId });
+      if (!c || !c.channelIds.some((id) => scope.has(id))) throw notFound('Campaign');
+      and.push(campaignPosts(c));
+    }
     const forMe = await this.channels.forMe(ctx, scope);
 
     if (f.view === 'saved') {
@@ -238,6 +259,11 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
           ? { 'announcement.expiresAt': { $lte: new Date() } }
           : current(),
       );
+      if (f.view === 'ideas') {
+        and.push({ kind: 'idea' });
+        sort = { 'idea.votes': -1, publishedAt: -1, _id: -1 };
+        by = null;
+      } else if (f.campaignId) and.push({ kind: { $ne: 'idea' } });
       if (f.view === 'following') ids = following();
       if (f.view === 'foryou') {
         const mine = following().filter((id) => scope.get(id)!.follow?.level !== 'muted');
@@ -309,7 +335,8 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     return this.attachments.createScopedUpload(ctx, uploadScope(ctx.userId), f);
   }
 
-  private async claim(
+  /** Files the caller just uploaded, as a post or the library keeps them. */
+  async claim(
     ctx: TenantContext,
     media: { attachmentId: string; alt: string }[],
   ): Promise<HubPostDoc['media']> {
@@ -358,7 +385,8 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     c: Content,
     at?: Date,
   ): Promise<HubRule | null> {
-    if (!this.channels.can(ctx, x).post)
+    if (c.kind === 'idea') await this.ideaPlace(ctx, c.campaignId ?? null, x);
+    else if (!this.channels.can(ctx, x).post)
       throw forbidden(
         x.c.archivedAt
           ? 'This channel is archived'
@@ -391,6 +419,35 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       ...(c.poll?.options ?? []),
       ...c.media.flatMap((m) => [m.alt, m.fileName]),
     ]);
+  }
+
+  /** The campaign an idea is for, while it takes ideas from this person in this channel. */
+  private async ideaPlace(
+    ctx: TenantContext,
+    campaignId: string | null,
+    x: Chan,
+  ): Promise<HubCampaignDoc> {
+    const c = campaignId
+      ? await this.db.for(ctx.tenantId).hub_campaigns.findOne({ _id: campaignId })
+      : null;
+    if (!c || c.channelIds[0] !== x.c._id) throw notFound('Campaign');
+    if (!this.mayShareIdea(ctx, x))
+      throw forbidden(
+        x.limited ? 'A moderator stopped you from posting here' : 'You can’t share an idea here',
+      );
+    if (!c.ideas) throw new AppError('CONFLICT', 'This campaign doesn’t collect ideas');
+    const state = hubCampaignState(c);
+    if (state !== 'running')
+      throw new AppError(
+        'CONFLICT',
+        state === 'over' ? 'This campaign is over' : 'This campaign hasn’t started yet',
+      );
+    return c;
+  }
+
+  /** Ideas are welcome from everyone who can read the channel, also where only admins post. */
+  mayShareIdea(ctx: TenantContext, x: Chan): boolean {
+    return !x.c.archivedAt && !x.limited && (!!x.role || ctx.role !== 'guest');
   }
 
   /** The channels a post names that its author can open. */
@@ -510,8 +567,13 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       b.kind === 'notice'
         ? await this.announcementOf(ctx, x, b.announcement)
         : { announcement: null, target: null };
+    if (b.kind === 'idea') {
+      if (when) throw new AppError('VALIDATION_FAILED', 'An idea can’t be scheduled');
+      await this.ideaPlace(ctx, b.campaignId, x);
+    }
     const content: Content = {
       ...notice,
+      campaignId: b.kind === 'idea' ? b.campaignId : null,
       eventId: b.kind === 'event' ? await this.eventFor(ctx, b.eventId) : null,
       kind: b.kind,
       title: b.title,
@@ -532,6 +594,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
         channelId: b.channelId,
         authorId: ctx.userId,
         ...content,
+        ...(b.kind === 'idea' ? { idea: { votes: 0, state: 'new' as const, answer: '' } } : {}),
         status: b.draft ? 'draft' : when ? 'scheduled' : 'published',
         publishAt: when,
         failed: null,
@@ -582,7 +645,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     const base = { preview: words, channelId: post.channelId, postId: post._id };
     const told = new Set([ctx.userId]);
     const send = async (
-      kind: 'hub_mention' | 'hub_repost' | 'hub_notice' | 'hub_post',
+      kind: 'hub_mention' | 'hub_repost' | 'hub_notice' | 'hub_post' | 'hub_idea',
       ids: Iterable<string>,
       title: string,
       body: string,
@@ -614,7 +677,12 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
         await send('hub_repost', [original.authorId], name, `Shared your post in ${where}`);
     }
     const loud = [...a.followers];
-    if (post.kind === 'notice')
+    if (post.kind === 'idea') {
+      // Only the person behind the campaign: a hundred ideas aren't a hundred pop-ups for all.
+      const c = await this.db.for(ctx.tenantId).hub_campaigns.findOne({ _id: post.campaignId! });
+      if (c && a.canRead(c.ownerId))
+        await send('hub_idea', [c.ownerId], `${name} · ${c.title}`, `New idea: ${words}`);
+    } else if (post.kind === 'notice')
       await send(
         'hub_notice',
         loud.filter(
@@ -674,6 +742,8 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     const to =
       b.channelId && b.channelId !== post.channelId ? await this.channels.one(ctx, b.channelId) : x;
     const kind = b.kind ?? post.kind;
+    if ((kind === 'idea') !== (post.kind === 'idea') || (kind === 'idea' && publishAt))
+      throw new AppError('VALIDATION_FAILED', 'Ideas are shared inside their campaign');
     const kept = new Map(post.media.map((m) => [m.attachmentId, m]));
     const notice =
       kind !== 'notice'
@@ -692,6 +762,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       };
     const content: Content = {
       ...notice,
+      campaignId: post.campaignId ?? null,
       eventId:
         kind !== 'event'
           ? null
@@ -849,6 +920,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       announcement: null,
       target: null,
       eventId: null,
+      campaignId: null,
     };
     const rule = await this.assertReady(ctx, id, x, content);
     let post: HubPostDoc;
@@ -990,9 +1062,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** The author as they are today: with the role they have now, or not at all when they left. */
-  private async asAuthor(
-    p: Pick<HubPostDoc, 'tenantId' | 'authorId'>,
-  ): Promise<TenantContext | null> {
+  async asAuthor(p: Pick<HubPostDoc, 'tenantId' | 'authorId'>): Promise<TenantContext | null> {
     const t = this.db.for(p.tenantId);
     const [m, u] = await Promise.all([
       t.memberships.findOne({ userId: p.authorId }),
@@ -1275,13 +1345,16 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     return this.get(ctx, id);
   }
 
-  private async dropFile(ctx: TenantContext, attachmentId: string) {
+  /** Gone for good, unless a post or a channel's library still shows it. */
+  async dropFile(ctx: TenantContext, attachmentId: string) {
     const t = this.db.for(ctx.tenantId);
-    const [a, used] = await Promise.all([
+    const [a, used, kept] = await Promise.all([
       t.attachments.findOne({ _id: attachmentId }),
       t.hub_posts.countDocuments({ 'media.attachmentId': attachmentId } as Filter<HubPostDoc>),
+      t.hub_library.countDocuments({ 'source.attachmentId': attachmentId } as never),
     ]);
-    if (a && !a.deletedAt && !used) await this.attachments.erase(ctx.tenantId, a, ctx.userId);
+    if (a && !a.deletedAt && !used && !kept)
+      await this.attachments.erase(ctx.tenantId, a, ctx.userId);
   }
 
   // ─── taking part ─────────────────────────────────────────────────────────
@@ -1351,7 +1424,92 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  private async voteIdea(ctx: TenantContext, post: HubPostDoc, on: boolean) {
+    const t = this.db.for(ctx.tenantId);
+    const c = await t.hub_campaigns.findOne({ _id: post.campaignId ?? '' });
+    if (!c?.voting || hubCampaignState(c) !== 'running')
+      throw new AppError('CONFLICT', 'Voting is closed');
+    if (post.authorId === ctx.userId)
+      throw new AppError('VALIDATION_FAILED', 'You can’t vote for your own idea');
+    const me = { postId: post._id, userId: ctx.userId };
+    if (!on) await t.hub_votes.deleteMany(me);
+    else {
+      const r = await upsert(() =>
+        t.hub_votes.updateOne(
+          me,
+          {
+            $setOnInsert: {
+              ...me,
+              channelId: post.channelId,
+              campaignId: c._id,
+              choices: [0],
+              at: new Date(),
+            } as never,
+          },
+          { upsert: true },
+        ),
+      );
+      // Counted after it is in, so two devices at once can't get past the limit.
+      if (r?.upsertedCount && c.votesEach && (await this.votesUsed(ctx, c._id)) > c.votesEach) {
+        await t.hub_votes.deleteMany(me);
+        throw new AppError(
+          'CONFLICT',
+          `You have ${c.votesEach} ${c.votesEach === 1 ? 'vote' : 'votes'} in this campaign. Take one back first.`,
+        );
+      }
+    }
+    const votes = await t.hub_votes.countDocuments({ postId: post._id });
+    await t.hub_posts.updateOne({ _id: post._id }, { $set: { 'idea.votes': votes } as never });
+  }
+
+  /** The caller's votes on ideas of this campaign that are still there. */
+  async votesUsed(ctx: TenantContext, campaignId: string): Promise<number> {
+    const t = this.db.for(ctx.tenantId);
+    const mine = await t.hub_votes.find({ campaignId, userId: ctx.userId }).toArray();
+    return mine.length
+      ? t.hub_posts.countDocuments({
+          _id: { $in: mine.map((v) => v.postId) },
+          status: 'published',
+        })
+      : 0;
+  }
+
+  /** What came of an idea, from the people who run its channel. */
+  async answerIdea(ctx: TenantContext, id: string, body: unknown): Promise<HubPost> {
+    const b = parse(HubIdeaAnswerSchema, body);
+    const { post, x } = await this.live(ctx, id);
+    if (post.kind !== 'idea') throw notFound('Idea');
+    if (!x.admin) throw forbidden('Only the people who run this channel can do that');
+    if (b.answer)
+      await this.safety.check(ctx, {
+        surface: 'comment',
+        texts: [b.answer],
+        target: { type: 'submission', id },
+      });
+    const had = post.idea;
+    if (had?.state === b.state && had.answer === b.answer) return this.get(ctx, id);
+    await this.db.for(ctx.tenantId).hub_posts.updateOne(
+      { _id: id },
+      {
+        $set: { 'idea.state': b.state, 'idea.answer': b.answer, updatedAt: new Date() } as never,
+      },
+    );
+    this.channels.changed(x, { area: 'post', channelId: post.channelId, postId: id });
+    const state = HUB_IDEA_STATES.find((s) => s.id === b.state)!.label;
+    void this.channels.tell(ctx, [post.authorId], {
+      kind: 'hub_idea',
+      key: `hub:idea:${id}:${Date.now()}`,
+      preview: b.answer || state,
+      title: `Your idea: ${post.title}`,
+      body: b.answer ? `${state}. ${b.answer.slice(0, 160)}` : state,
+      channelId: post.channelId,
+      postId: id,
+    });
+    return this.get(ctx, id);
+  }
+
   private async vote(ctx: TenantContext, post: HubPostDoc, picked: number[]) {
+    if (post.kind === 'idea') return this.voteIdea(ctx, post, picked.length > 0);
     const poll = post.poll;
     if (!poll) throw new AppError('VALIDATION_FAILED', 'This post has no poll');
     if (poll.closesAt && poll.closesAt.getTime() <= Date.now())
@@ -1453,6 +1611,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     const t = this.db.for(ctx.tenantId);
     const ids = posts.map((p) => p._id);
     const polls = posts.filter((p) => p.poll).map((p) => p._id);
+    const ideas = posts.filter((p) => p.kind === 'idea');
     const mine = { userId: ctx.userId, postId: { $in: ids } };
     const eventIds = posts.flatMap((p) => p.eventId ?? []);
     const mustAck = posts.filter((p) => p.announcement?.mustAck).map((p) => p._id);
@@ -1470,6 +1629,8 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       asked,
       targets,
       socials,
+      campaigns,
+      ideaVotes,
     ] = await Promise.all([
       this.channels.people(
         ctx,
@@ -1493,7 +1654,17 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       mustAck.length ? this.channels.waiting(ctx, await this.channels.scope(ctx)) : [],
       this.targetNames(ctx, posts),
       this.socialLinks(ctx, posts),
+      ideas.length
+        ? t.hub_campaigns.find({ _id: { $in: ideas.map((p) => p.campaignId ?? '') } }).toArray()
+        : [],
+      ideas.length
+        ? t.hub_votes
+            .find({ userId: ctx.userId, postId: { $in: ideas.map((p) => p._id) } })
+            .toArray()
+        : [],
     ]);
+    const campaignOf = new Map(campaigns.map((c) => [c._id, c]));
+    const votedFor = new Set(ideaVotes.map((v) => v.postId));
     const acked = new Set(acks.map((a) => a.postId));
     const waits = new Set(asked);
     // A shared post shows only to people who can read the channel it came from.
@@ -1557,6 +1728,13 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
         hashtags: p.hashtags,
         repost: (p.repostOf && quote.get(p.repostOf)) || null,
         repostGone: !nested && !!p.repostOf && !quote.has(p.repostOf),
+        idea:
+          p.kind === 'idea'
+            ? this.ideaView(p, campaignOf.get(p.campaignId ?? ''), votedFor.has(p._id), {
+                vote: live && can.react && !own,
+                answer: live && x.admin,
+              })
+            : null,
         social: p.socialPostId ? (socials.get(p.socialPostId) ?? []) : null,
         pinned: !!p.pinnedAt,
         createdAt: p.createdAt.toISOString(),
@@ -1576,6 +1754,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
           delete: own || (x.admin && p.status === 'published'),
           pin: live && x.admin,
           repost: live && x.c.kind === 'channel_public' && !p.target,
+          keep: live && can.post && !p.target && p.media.length > 0,
           readers: live && p.kind === 'notice' && (own || x.admin),
           moderate: x.admin && !x.c.archivedAt && (live || p.status === 'removed'),
         },
@@ -1605,6 +1784,24 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       people: t.userIds.length,
       ...(full ? t : {}),
     });
+  }
+
+  private ideaView(
+    p: HubPostDoc,
+    c: HubCampaignDoc | undefined,
+    voted: boolean,
+    can: { vote: boolean; answer: boolean },
+  ): HubIdeaView {
+    return {
+      campaignId: p.campaignId ?? '',
+      campaign: c?.title ?? null,
+      state: p.idea?.state ?? 'new',
+      answer: p.idea?.answer ?? '',
+      votes: p.idea?.votes ?? 0,
+      voted,
+      canVote: can.vote && !!c?.voting && hubCampaignState(c) === 'running',
+      canAnswer: can.answer,
+    };
   }
 
   private pollView(

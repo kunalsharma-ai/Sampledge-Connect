@@ -4,6 +4,12 @@ import { ServerIdSchema } from './ids.js';
 import type { ConversationKind, NotifyLevel } from './conversations.js';
 import type { ConversationRole } from './permissions.js';
 import { SAFETY_REPORT_REASONS, type SafetyReportReason } from './safety.js';
+import {
+  DEFAULT_RECOGNITION,
+  HubRecognitionSchema,
+  type HubCampaign,
+  type HubIdeaView,
+} from './community-engage.js';
 import { HUB_RULES_MAX, HubRuleSchema, type HubMyLimit } from './community-moderation.js';
 import type { HubSocialLink } from './company-social.js';
 import type { WorldEvent } from './world-events.js';
@@ -369,6 +375,7 @@ export const HUB_POST_KINDS = [
   'appreciation',
   'event',
   'notice',
+  'idea',
 ] as const;
 export type HubPostKind = (typeof HUB_POST_KINDS)[number];
 export const HUB_POST_KIND_INFO: Record<HubPostKind, { label: string; placeholder: string }> = {
@@ -380,9 +387,12 @@ export const HUB_POST_KIND_INFO: Record<HubPostKind, { label: string; placeholde
   appreciation: { label: 'Appreciation', placeholder: 'What are you thankful for?' },
   event: { label: 'Event', placeholder: 'What should people know about it?' },
   notice: { label: 'Announcement', placeholder: 'What does everyone need to know?' },
+  idea: { label: 'Idea', placeholder: 'How would it work, and what gets better?' },
 };
 /** Announcements are for people who look after the channel. */
 export const HUB_ADMIN_KINDS: readonly HubPostKind[] = ['notice'];
+/** What the usual composer offers; ideas are written inside their campaign. */
+export const HUB_WRITE_KINDS = HUB_POST_KINDS.filter((k) => k !== 'idea');
 
 export const HUB_REACTIONS = [
   { id: 'like', label: 'Like', emoji: '👍' },
@@ -540,6 +550,8 @@ export const CreateHubPostSchema = z.object({
   repostOf: ServerIdSchema.nullable().default(null),
   announcement: PostFields.announcement.default(null),
   eventId: PostFields.eventId.default(null),
+  /** Ideas: the campaign (community-engage.ts) it is for; its channel is the campaign's. */
+  campaignId: ServerIdSchema.nullable().default(null),
   draft: z.boolean().default(false),
   /** Goes out by itself at this moment. */
   publishAt: IsoTime.nullable().default(null),
@@ -583,6 +595,7 @@ export function hubPostProblem(p: {
   repost: boolean;
   event?: boolean;
 }): string | null {
+  if (p.kind === 'idea') return p.title ? null : 'Give your idea a name first.';
   if (p.kind === 'event') return p.event ? null : 'Choose the event first.';
   if (p.kind === 'notice' && !p.title && !p.text) return 'Write the announcement first.';
   if (p.kind === 'poll') {
@@ -645,6 +658,8 @@ export interface HubPost {
   /** The shared post; `repostGone` when the reader can't see it or it was deleted. */
   repost: HubPost | null;
   repostGone: boolean;
+  /** An idea for a campaign, with its votes and what came of it. */
+  idea: HubIdeaView | null;
   /** Published on the company's social media too: where. */
   social: HubSocialLink[] | null;
   pinned: boolean;
@@ -667,6 +682,8 @@ export interface HubPost {
     delete: boolean;
     pin: boolean;
     repost: boolean;
+    /** Put its files in the channel's library. */
+    keep: boolean;
     /** See who read it, and remind the others. */
     readers: boolean;
     /** Hide, remove or bring back, and turn its comments on or off. */
@@ -733,7 +750,15 @@ export const HUB_FEEDS = [
   { id: 'important', label: 'Important' },
 ] as const;
 export type HubFeedView = (typeof HUB_FEEDS)[number]['id'];
-export const HUB_LISTS = ['saved', 'scheduled', 'drafts', 'mine', 'announcements'] as const;
+export const HUB_LISTS = [
+  'saved',
+  'scheduled',
+  'drafts',
+  'mine',
+  'announcements',
+  /** A campaign's ideas, most votes first. */
+  'ideas',
+] as const;
 export type HubListView = (typeof HUB_LISTS)[number];
 const VIEW_IDS = [...HUB_FEEDS.map((f) => f.id), ...HUB_LISTS] as unknown as [
   HubFeedView | HubListView,
@@ -745,6 +770,8 @@ export const HubFeedQuerySchema = z.object({
   channelId: ServerIdSchema.optional(),
   tag: z.string().trim().max(50).optional(),
   kind: z.enum(HUB_POST_KINDS).optional(),
+  /** Only what belongs to this campaign: posts with its hashtag, and its ideas. */
+  campaignId: ServerIdSchema.optional(),
   /** The announcement centre: one category; what waits for my confirmation, or what is over. */
   category: z.enum(ANNOUNCEMENT_IDS).optional(),
   state: z.enum(['current', 'waiting', 'past']).default('current'),
@@ -860,6 +887,9 @@ export const COMMUNITY_SECTIONS = [
   { id: 'discover', label: 'Discover', group: 'community', required: false },
   { id: 'announcements', label: 'Announcements', group: 'community', required: false },
   { id: 'events', label: 'Events & Activities', group: 'community', required: false },
+  { id: 'campaigns', label: 'Campaigns', group: 'community', required: false },
+  { id: 'leaderboard', label: 'Leaderboard', group: 'community', required: false },
+  { id: 'library', label: 'Library', group: 'community', required: false },
   { id: 'company', label: 'Company', group: 'channels', required: false },
   { id: 'department', label: 'Departments', group: 'channels', required: false },
   { id: 'project', label: 'Projects', group: 'channels', required: false },
@@ -911,6 +941,8 @@ export const HubSettingsSchema = z.object({
     .refine((l) => new Set(l.map((r) => r.id)).size === l.length, 'Two rules are the same'),
   /** Hide something by itself once this many people reported it; 0 = never. */
   autoHide: z.number().int().min(0).max(50).default(0),
+  /** Points and badges of the leaderboard. */
+  recognition: HubRecognitionSchema.default(DEFAULT_RECOGNITION),
 });
 export type HubSettings = z.output<typeof HubSettingsSchema>;
 export const DEFAULT_HUB_SETTINGS: HubSettings = HubSettingsSchema.parse({});
@@ -923,11 +955,19 @@ export interface HubMenuEntry {
 /** The menu one person sees. `manage` entries only for people who can use them. */
 export function hubMenu(
   s: Pick<HubSettings, 'sections'>,
-  me: { manager: boolean; moderator: boolean; publisher?: boolean; insights?: boolean },
+  me: {
+    manager: boolean;
+    moderator: boolean;
+    publisher?: boolean;
+    insights?: boolean;
+    /** Not in the plan, or not for this person. */
+    off?: readonly CommunitySectionId[];
+  },
 ): HubMenuEntry[] {
   const set = new Map(s.sections.map((x, i) => [x.id, { ...x, order: i }]));
   return COMMUNITY_SECTIONS.map((d, i) => ({ d, c: set.get(d.id), i }))
     .filter(({ d, c }) => {
+      if (me.off?.includes(d.id)) return false;
       if (d.id === 'settings') return me.manager;
       if (d.id === 'moderation') return me.moderator;
       if (d.id === 'insights') return me.moderator && !!me.insights && !c?.hidden;
@@ -968,11 +1008,23 @@ export interface CommunitySide {
   /** The next events shared inside the company. */
   events: WorldEvent[];
   hashtags: { tag: string; posts: number }[];
+  /** Running now, the ones that end first on top. */
+  campaigns: HubCampaign[];
 }
 
 /** Live: something in a channel you can read changed. Ids only, never words. */
 export interface HubChangedEvent {
-  area: 'post' | 'comments' | 'channel' | 'settings' | 'reports' | 'brand' | 'limits';
+  area:
+    | 'post'
+    | 'comments'
+    | 'channel'
+    | 'settings'
+    | 'reports'
+    | 'brand'
+    | 'limits'
+    | 'campaigns'
+    | 'library'
+    | 'badges';
   channelId?: string;
   postId?: string;
   /** A post was added or taken away, so lists change too. */

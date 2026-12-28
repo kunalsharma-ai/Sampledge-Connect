@@ -3,6 +3,7 @@ import * as React from 'react';
 import {
   Award,
   Ban,
+  BookOpen,
   Bookmark,
   CalendarDays,
   ChevronLeft,
@@ -13,6 +14,7 @@ import {
   Flag,
   HeartHandshake,
   HelpCircle,
+  Lightbulb,
   Link2,
   Megaphone,
   MessageCircle,
@@ -58,6 +60,8 @@ import { ImageLightbox } from '../profile/profile-cover';
 import { AnnouncementFoot, AnnouncementLine, ReadersDialog, dayTime } from './hub-announcements';
 import { HubComments } from './hub-comments';
 import { PostEvent } from './hub-events';
+import { IdeaBlock } from './hub-idea';
+import { LibraryForm } from './hub-library';
 import { LimitDialog, TakeAwayDialog } from './hub-moderate';
 import { CARD, ChannelIcon, HubInfo, HubText, PersonFace, count, useRun } from './hub-ui';
 
@@ -70,6 +74,7 @@ export const KIND_ICON: Record<HubPostKind, LucideIcon> = {
   appreciation: HeartHandshake,
   event: CalendarDays,
   notice: Megaphone,
+  idea: Lightbulb,
 };
 
 export interface PostHandlers {
@@ -506,8 +511,9 @@ export function HubPostCard({
   const run = useRun();
   const { go, onChange, onSeen } = handlers;
   const [comments, setComments] = React.useState(!!openComments);
+  const canKeep = React.useContext(HubInfo).library && post.can.keep;
   const [ask, setAsk] = React.useState<
-    'delete' | 'report' | 'readers' | 'hide' | 'remove' | 'limit' | null
+    'delete' | 'report' | 'readers' | 'hide' | 'remove' | 'limit' | 'keep' | null
   >(null);
   const [draft, setDraft] = React.useState<{ reaction: HubReaction | null; saved: boolean } | null>(
     null,
@@ -669,6 +675,11 @@ export function HubPostCard({
                       Copy link
                     </MenuItem>
                   ) : null}
+                  {canKeep ? (
+                    <MenuItem icon={BookOpen} onClick={item(() => setAsk('keep'))}>
+                      Keep in the library
+                    </MenuItem>
+                  ) : null}
                   {post.can.edit ? (
                     <MenuItem icon={PencilLine} onClick={item(() => handlers.onEdit(post))}>
                       Edit
@@ -812,6 +823,7 @@ export function HubPostCard({
           </div>
         ) : null}
         <HubMedia files={post.media} />
+        {post.idea ? <IdeaBlock post={post} go={go} onChange={onChange} /> : null}
         {post.poll ? (
           <Poll
             post={post}
@@ -958,6 +970,9 @@ export function HubPostCard({
         </>
       ) : null}
 
+      {ask === 'keep' ? (
+        <LibraryForm channelId={post.channel.channelId} post={post} onClose={() => setAsk(null)} />
+      ) : null}
       {ask === 'readers' ? <ReadersDialog post={post} onClose={() => setAsk(null)} /> : null}
       <ConfirmDialog
         open={ask === 'delete'}

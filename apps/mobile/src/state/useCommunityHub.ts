@@ -1,9 +1,13 @@
 import {
   uuidv7,
+  type CreateHubCampaignRequest,
   type CreateHubChannelRequest,
   type CreateHubCommentRequest,
+  type CreateHubLibraryRequest,
   type CreateHubPostRequest,
   type HubBrand,
+  type HubCampaign,
+  type HubCampaignList,
   type HubChangedEvent,
   type HubChannelPage,
   type HubChannelPerson,
@@ -11,8 +15,12 @@ import {
   type HubCommentAction,
   type HubDecisionRequest,
   type HubFollowRequest,
+  type HubGiveBadgeRequest,
   type HubHistoryItem,
+  type HubIdeaAnswer,
   type HubInsightFile,
+  type HubLibraryItem,
+  type HubLibraryPage,
   type HubLimitPerson,
   type HubListPage,
   type HubPost,
@@ -27,7 +35,9 @@ import {
   type HubSearchResult,
   type HubSettings,
   type UpdateHubBrandRequest,
+  type UpdateHubCampaignRequest,
   type UpdateHubChannelRequest,
+  type UpdateHubLibraryRequest,
   type UpdateHubPostRequest,
 } from '@sampledge/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -173,6 +183,41 @@ export const useHubHistory = (channelId: string) =>
     (h) => h.id,
   );
 
+const anything = () => true;
+/** One campaign; a vote or a post changes its numbers. */
+export const useHubCampaign = (id: string | null) =>
+  useRemote<HubCampaign>(useSource(anything), id && `${HUB}/campaigns/${id}`);
+
+const campaigns = (e: HubChangedEvent) => e.area === 'campaigns' || e.area === 'channel';
+export function useHubCampaigns(state: 'current' | 'over') {
+  const list = useRemoteList<HubCampaign, HubCampaignList>(
+    useSource(campaigns),
+    `${HUB}/campaigns?state=${state}`,
+    (c) => c.campaignId,
+  );
+  return { ...list, canCreate: !!list.data?.canCreate };
+}
+
+const library = (e: HubChangedEvent) => e.area === 'library' || e.area === 'channel';
+export function useHubLibrary(f: {
+  channelId?: string;
+  q: string;
+  kind: string | null;
+  tag: string | null;
+}) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
+  const list = useRemoteList<HubLibraryItem, HubLibraryPage>(
+    useSource(library),
+    `${HUB}/library?${p.toString()}`,
+    (i) => i.itemId,
+  );
+  // The kinds stay while the next search loads, so the row does not jump.
+  const kinds = useRef<HubLibraryPage['kinds']>({});
+  if (list.data) kinds.current = list.data.kinds;
+  return { ...list, kinds: kinds.current };
+}
+
 /**
  * What was found; an older answer never replaces a newer one, and `null` asks for nothing.
  * `loadMore` adds the next page of the one kind that is open. It needs a connection.
@@ -287,6 +332,19 @@ export function useHubActions() {
             ? 'application/pdf'
             : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ),
+      boardMe: (hidden: boolean) => now<void>('PUT', '/board/me', { hidden }),
+      giveBadge: (b: HubGiveBadgeRequest) => now<void>('POST', '/badges', b),
+      takeBadge: (userId: string, badgeId: string) =>
+        now<void>('DELETE', `/badges/${userId}/${encodeURIComponent(badgeId)}`),
+      createCampaign: (b: CreateHubCampaignRequest) => now<HubCampaign>('POST', '/campaigns', b),
+      updateCampaign: (id: string, b: UpdateHubCampaignRequest) =>
+        now<HubCampaign>('PATCH', `/campaigns/${id}`, b),
+      deleteCampaign: (id: string) => now<void>('DELETE', `/campaigns/${id}`),
+      answerIdea: (postId: string, b: HubIdeaAnswer) => now<HubPost>('PUT', `/ideas/${postId}`, b),
+      addLibrary: (b: CreateHubLibraryRequest) => now<HubLibraryItem>('POST', '/library', b),
+      updateLibrary: (id: string, b: UpdateHubLibraryRequest) =>
+        now<HubLibraryItem>('PATCH', `/library/${id}`, b),
+      removeLibrary: (id: string) => now<void>('DELETE', `/library/${id}`),
       saveBrand: (b: UpdateHubBrandRequest) => now<HubBrand>('PUT', '/brand', b),
       saveSettings: (s: HubSettings) => now<HubSettings>('PUT', '/settings', s),
     };

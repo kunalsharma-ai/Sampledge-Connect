@@ -21,6 +21,7 @@ import { selectClass } from '../workspace/work-ui';
 import { ChannelCard } from './hub-channels';
 import { EventLine } from './hub-events';
 import type { HubFrame } from './hub-feed';
+import { LibraryRow } from './hub-library';
 import { HubPostCard } from './hub-post-card';
 import { CARD, HubEmpty, PersonFace, PostSkeleton, count } from './hub-ui';
 
@@ -316,6 +317,14 @@ function Results({ kind, d, frame }: { kind: HubSearchType; d: HubSearchResult; 
           </button>
         ))}
       </div>
+    );
+  if (kind === 'library')
+    return (
+      <ul className={cn(CARD, 'divide-y divide-border')}>
+        {d.library!.items.map((x) => (
+          <LibraryRow key={x.itemId} item={x} frame={frame} placed />
+        ))}
+      </ul>
     );
   return (
     <div className={cn(CARD, 'p-2')}>

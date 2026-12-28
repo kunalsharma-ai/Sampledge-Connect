@@ -8,6 +8,7 @@ import {
   type HubPerson,
   type HubPost,
 } from './community-hub.js';
+import type { HubLibraryItem } from './community-engage.js';
 import { ServerIdSchema } from './ids.js';
 import type { SocialPlatformId } from './social-publishing.js';
 import type { WorldEvent } from './world-events.js';
@@ -24,6 +25,7 @@ export const HUB_SEARCH_TYPES = [
   { id: 'people', label: 'People' },
   { id: 'events', label: 'Events' },
   { id: 'files', label: 'Documents & files' },
+  { id: 'library', label: 'Library' },
   { id: 'social', label: 'Social media posts' },
   { id: 'topics', label: 'Topics' },
 ] as const;
@@ -105,6 +107,7 @@ export interface HubSearchResult {
   people?: HubFound<HubPerson>;
   events?: HubFound<WorldEvent>;
   files?: HubFound<HubFoundFile>;
+  library?: HubFound<HubLibraryItem>;
   social?: HubFound<HubFoundSocial>;
   topics?: HubFound<{ tag: string; posts: number }>;
   /** A kind took too long and came back short. */

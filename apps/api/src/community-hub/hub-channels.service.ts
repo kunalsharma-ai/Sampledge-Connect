@@ -16,6 +16,7 @@ import {
   hubTypeOfKind,
   isGroupAdmin,
   tenantCan,
+  type CommunitySectionId,
   type CommunitySide,
   type ConversationRole,
   type GroupIcon,
@@ -389,7 +390,7 @@ export class HubChannelsService {
   }
 
   /** Active people who aren't outside guests, and the guests apart. */
-  private async activePeople(tenantId: string) {
+  async activePeople(tenantId: string) {
     const t = this.db.for(tenantId);
     const [users, guests] = await Promise.all([
       t.users.find({ status: 'active' }, { projection: { _id: 1 } }).toArray(),
@@ -572,7 +573,12 @@ export class HubChannelsService {
 
   async home(
     ctx: TenantContext,
-    social: { publisher: boolean; toApprove: number; insights: boolean },
+    social: {
+      publisher: boolean;
+      toApprove: number;
+      insights: boolean;
+      off: CommunitySectionId[];
+    },
   ): Promise<HubHome> {
     const t = this.db.for(ctx.tenantId);
     const scope = await this.scope(ctx);
@@ -604,6 +610,7 @@ export class HubChannelsService {
         moderator,
         publisher: social.publisher,
         insights: social.insights,
+        off: social.off,
       }),
       settings,
       manager,
@@ -678,7 +685,7 @@ export class HubChannelsService {
   }
 
   /** The right-hand panel: only from channels the caller can read. */
-  async side(ctx: TenantContext): Promise<CommunitySide> {
+  async side(ctx: TenantContext): Promise<Omit<CommunitySide, 'campaigns'>> {
     const t = this.db.for(ctx.tenantId);
     const scope = await this.scope(ctx);
     const ids = [...scope.keys()];
@@ -1032,6 +1039,11 @@ export class HubChannelsService {
   changed(x: Pick<Chan, 'c'>, e: HubChangedEvent) {
     if (x.c.kind === 'channel_public') this.realtime.toTenant(x.c.tenantId, 'hub:changed', e);
     else this.realtime.toConversation(x.c.tenantId, x.c._id, 'hub:changed', e);
+  }
+
+  /** Live, to everyone in the workspace. */
+  changedAll(tenantId: string, e: HubChangedEvent) {
+    this.realtime.toTenant(tenantId, 'hub:changed', e);
   }
 
   /** Live, on the caller's own devices only. */

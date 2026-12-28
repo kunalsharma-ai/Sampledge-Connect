@@ -16,6 +16,7 @@ import {
   type SocialOverview,
   type SocialPlatformId,
   type SocialPostView,
+  type CommunitySectionId,
 } from '@sampledge/contracts';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -435,12 +436,21 @@ export class CompanySocialService implements OnModuleInit {
   /** For the hub's menu: whether this person publishes, and what waits for them. */
   async forMenu(ctx: TenantContext) {
     const on = await this.entitlements.can(ctx, 'community.social');
-    const [sp, insights] = await Promise.all([
+    const [sp, insights, board, campaigns, library] = await Promise.all([
       on ? this.space(ctx) : null,
       this.entitlements.can(ctx, 'community.insights'),
+      this.entitlements.can(ctx, 'community.recognition'),
+      this.entitlements.can(ctx, 'community.campaigns'),
+      this.entitlements.can(ctx, 'community.library'),
     ]);
+    const off: CommunitySectionId[] = [];
+    // The company's leaderboard is about colleagues, so outside guests don't get it.
+    if (!board || ctx.role === 'guest') off.push('leaderboard');
+    if (!campaigns) off.push('campaigns');
+    if (!library) off.push('library');
     return {
       insights,
+      off,
       publisher: !!sp,
       toApprove: sp?.manager
         ? await this.db

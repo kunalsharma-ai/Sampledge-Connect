@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   BadgeCheck,
   BarChart3,
+  BookOpen,
   Bookmark,
   Building2,
   CalendarClock,
@@ -23,7 +24,9 @@ import {
   Search,
   Settings,
   Share2,
+  Target,
   TrendingUp,
+  Trophy,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -41,12 +44,15 @@ import { useHubRead, useSeenPosts, type HubFocus } from '@/lib/community-hub';
 import { useEngineChange } from '@/lib/engine';
 import { AnnouncementsSection, WaitingBanner } from './hub-announcements';
 import { BrandPage } from './hub-brand';
+import { CampaignPage, CampaignsSection, RunningCampaigns } from './hub-campaigns';
 import { ChannelList, ChannelPage } from './hub-channels';
 import { CreateChannel } from './hub-channel-form';
 import { HubComposer, type Compose } from './hub-composer';
 import { EventsSection, HubEventsProvider, NextEvents } from './hub-events';
 import { FeedTabs, HubFeed, StartPost, type HubFrame } from './hub-feed';
 import { HubInsightsSection } from './hub-insights';
+import { LeaderboardSection } from './hub-leaderboard';
+import { HubLibrary } from './hub-library';
 import { HubModeration, HubSettingsForm } from './hub-manage';
 import { LimitNotice } from './hub-moderate';
 import { HubPostCard } from './hub-post-card';
@@ -72,6 +78,9 @@ const ICONS: Record<CommunitySectionId, LucideIcon> = {
   settings: Settings,
   brand: BadgeCheck,
   social: Share2,
+  campaigns: Target,
+  leaderboard: Trophy,
+  library: BookOpen,
 };
 const GROUPS: [HubSectionGroup, string][] = [
   ['community', 'Community'],
@@ -108,6 +117,7 @@ export function HubScreen({
   onOpenChat,
   onChats,
   onOpenIntegrations,
+  onOpenRecording,
 }: {
   focus: HubFocus;
   onFocus: (f: HubFocus) => void;
@@ -116,6 +126,7 @@ export function HubScreen({
   onChats: () => void;
   /** Where platform app keys are kept, for people who may change them. */
   onOpenIntegrations?: () => void;
+  onOpenRecording?: (recordId: string) => void;
 }) {
   const {
     data: home,
@@ -133,7 +144,7 @@ export function HubScreen({
   const [side, setSide] = React.useState(true);
   React.useEffect(() => setSide(localStorage.getItem('sc:hub-side') !== '0'), []);
   const scroll = React.useRef<HTMLDivElement>(null);
-  const place = `${focus.view}|${focus.channelId}|${focus.postId}|${focus.tag}|${focus.q ?? ''}`;
+  const place = `${focus.view}|${focus.channelId}|${focus.postId}|${focus.tag}|${focus.campaignId}|${focus.q ?? ''}`;
   const tabs = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     scroll.current?.scrollTo({ top: 0 });
@@ -146,6 +157,7 @@ export function HubScreen({
       rules: home?.settings.rules ?? [],
       manager: !!home?.manager,
       channels: home?.channels ?? [],
+      library: !!home?.menu.some((m) => m.id === 'library'),
     }),
     [home],
   );
@@ -167,11 +179,14 @@ export function HubScreen({
     compose: setComposing,
     saved,
     openChat: onOpenChat,
+    openRecording: onOpenRecording,
   };
   const entry = home.menu.find((m) => m.id === focus.view);
   // A section that was hidden meanwhile falls back to the feed.
   const view =
-    entry || ['channel', 'post', 'tag', 'search'].includes(focus.view) ? focus.view : 'home';
+    entry || ['channel', 'post', 'tag', 'search', 'campaign'].includes(focus.view)
+      ? focus.view
+      : 'home';
   // Limited everywhere, not just in one channel.
   const limited = home.channels.every((c) => c.me.limited || c.archived)
     ? home.channels.find((c) => !c.archived)?.me.limited
@@ -194,6 +209,14 @@ export function HubScreen({
       <ChannelPage key={focus.channelId} id={focus.channelId} frame={frame} />
     ) : view === 'post' && focus.postId ? (
       <PostPage key={focus.postId} focus={focus} frame={frame} />
+    ) : view === 'campaign' && focus.campaignId ? (
+      <CampaignPage key={focus.campaignId} id={focus.campaignId} frame={frame} />
+    ) : view === 'campaigns' ? (
+      <CampaignsSection frame={frame} title={entry!.label} />
+    ) : view === 'leaderboard' ? (
+      <LeaderboardSection frame={frame} title={entry!.label} onSaved={() => void refresh()} />
+    ) : view === 'library' ? (
+      <HubLibrary frame={frame} title={entry!.label} />
     ) : view === 'tag' && focus.tag ? (
       <section className="space-y-4">
         <BackTitle title={`#${focus.tag}`} onBack={() => onFocus({ view: 'home' })} />
@@ -444,6 +467,7 @@ export function HubScreen({
                           'discover',
                           'channels',
                           'events',
+                          'campaigns',
                           'company',
                           'department',
                           'project',
@@ -604,7 +628,7 @@ function PostPage({ focus, frame }: { focus: HubFocus; frame: HubFrame }) {
 }
 
 function SidePanel({ frame }: { frame: HubFrame }) {
-  const { data } = useHubRead<CommunitySide>('/side', ['channel', 'list']);
+  const { data } = useHubRead<CommunitySide>('/side', ['channel', 'list', 'campaigns']);
   if (!data) return null;
   const channels = (title: string, list: CommunitySide['recommended']) =>
     list.length ? (
@@ -637,6 +661,7 @@ function SidePanel({ frame }: { frame: HubFrame }) {
       aria-label="Trending"
       className="min-h-0 w-[300px] flex-1 space-y-4 overflow-y-auto px-3 pb-6"
     >
+      <RunningCampaigns items={data.campaigns} frame={frame} />
       <NextEvents items={data.events} onAll={() => frame.go({ view: 'events' })} />
       {channels('Trending channels', data.trendingChannels)}
       {data.hashtags.length ? (
@@ -660,7 +685,8 @@ function SidePanel({ frame }: { frame: HubFrame }) {
         </section>
       ) : null}
       {channels('Suggested for you', data.recommended)}
-      {!data.events.length &&
+      {!data.campaigns.length &&
+      !data.events.length &&
       !data.trendingChannels.length &&
       !data.hashtags.length &&
       !data.recommended.length ? (

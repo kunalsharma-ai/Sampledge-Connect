@@ -50,7 +50,9 @@ export const HubInfo = React.createContext<{
   /** Runs every channel, so a limit can count everywhere. */
   manager: boolean;
   channels: HubChannel[];
-}>({ rules: [], manager: false, channels: [] });
+  /** The library is on here. */
+  library: boolean;
+}>({ rules: [], manager: false, channels: [], library: false });
 
 export function useRun() {
   const { toast } = useToast();

@@ -40,8 +40,10 @@ Stage 3, web and phone: company social accounts on the Publishing engine (`compa
 posts shown in a channel. Migration 166. Docs: company-social.md. Tests: api company-social.test.ts.
 Stage 4, web and phone: moderation (queue, hide, remove, limits, rules, history), channel analytics with Excel and PDF, search,
 channels named in posts. Migration 167. Tests: api community-care.test.ts.
-Pending: real platform keys to try a real connection;
-5 leaderboard, campaigns, library, full role check. A check on real phones.
+Stage 5, web and phone: leaderboard with points and badges, campaigns with ideas and results, channel library. Migration 168.
+Tests: api community-engage.test.ts, community-roles.test.ts (every route as ten kinds of account). `community.manage` now
+needs the Super Admin's switch: before, every admin had it.
+Pending: real platform keys to try a real connection. A check on real phones.
 
 # Progress: notifications for every Work section (branch claude/project-thread-4m9uw1)
 

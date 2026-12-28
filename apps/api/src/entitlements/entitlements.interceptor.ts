@@ -141,6 +141,10 @@ export const ROUTE_RULES: RouteRule[] = [
   P('POST', '/v1/hub/social/posts', (req) =>
     req.body?.draft === true ? null : 'community.social',
   ),
+  Q('GET', '/v1/hub/board', 'community.recognition'),
+  P('POST', '/v1/hub/badges', 'community.recognition'),
+  P('POST', '/v1/hub/campaigns', 'community.campaigns'),
+  P('POST', '/v1/hub/library', 'community.library'),
   Q('GET', '/v1/hub/insights', 'community.insights'),
   Q('GET', '/v1/hub/insights/file', 'community.insights'),
   Q('POST', '/v1/hub/social/connect', 'community.social'),

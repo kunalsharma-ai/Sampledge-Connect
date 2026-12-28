@@ -19,13 +19,20 @@ import { AttachmentsService } from '../attachments/attachments.service.js';
 import { WorldEventsService } from '../calendy/world-events.service.js';
 import { notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { HubCommentDoc, HubPostDoc, SocialPostDoc, UserDoc } from '../database/documents.js';
+import type {
+  HubCommentDoc,
+  HubLibraryDoc,
+  HubPostDoc,
+  SocialPostDoc,
+  UserDoc,
+} from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { MAX_TIME_MS, allTerms, ranOutOfTime } from '../search/terms.js';
 import { CompanySocialService } from './company-social.service.js';
 import { HubChannelsService, type Chan } from './hub-channels.service.js';
 import { HubCommentsService } from './hub-comments.service.js';
+import { HubLibraryService } from './hub-library.service.js';
 import { HubPostsService } from './hub-posts.service.js';
 
 const FEW = 4;
@@ -60,6 +67,7 @@ export class HubSearchService {
     private readonly posts: HubPostsService,
     private readonly comments: HubCommentsService,
     private readonly company: CompanySocialService,
+    private readonly library: HubLibraryService,
     private readonly world: WorldEventsService,
     private readonly attachments: AttachmentsService,
     private readonly rateLimit: RateLimitService,
@@ -109,6 +117,7 @@ export class HubSearchService {
     people: (l) => this.peopleHits(l),
     events: (l) => this.eventHits(l),
     files: (l) => this.fileHits(l),
+    library: (l) => this.libraryHits(l),
     social: (l) => this.socialHits(l),
     topics: (l) => this.topicHits(l),
   };
@@ -321,6 +330,26 @@ export class HubSearchService {
       })),
       next,
     };
+  }
+
+  private async libraryHits(l: Look) {
+    const when = this.between(l.f);
+    const found = await this.db
+      .for(l.ctx.tenantId)
+      .hub_library.find(
+        {
+          $and: [
+            { channelId: { $in: [...l.scope.keys()] } },
+            ...(l.f.authorId ? [{ addedBy: l.f.authorId }] : []),
+            ...(when ? [{ createdAt: when }] : []),
+            this.library.matching(l.terms),
+          ],
+        } as Filter<HubLibraryDoc>,
+        { sort: { createdAt: -1, _id: -1 }, ...this.page(l) },
+      )
+      .toArray();
+    const { rows, next } = this.cut(l, found);
+    return { items: await this.library.views(l.ctx, rows, l.all), next };
   }
 
   /** What the company published on its accounts: publishers see all, others what a channel shows. */

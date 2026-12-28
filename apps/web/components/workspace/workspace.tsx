@@ -1414,6 +1414,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (str('kind') === 'hub_report') return openHub({ view: 'moderation' });
     if (str('kind')?.startsWith('hub_social_'))
       return openHub({ view: 'social', postId: str('hubPostId') });
+    if (str('kind') === 'hub_badge') return openHub({ view: 'leaderboard' });
+    if (str('kind') === 'hub_campaign')
+      return openHub({ view: 'campaign', campaignId: str('hubPostId') });
     if (str('hubPostId'))
       return openHub({ view: 'post', postId: str('hubPostId'), commentId: str('hubCommentId') });
     if (str('hubChannelId')) return openHub({ view: 'channel', channelId: str('hubChannelId') });
@@ -2999,6 +3002,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 ? () => setModule('integrations')
                                 : undefined
                             }
+                            onOpenRecording={openCallRecord}
                           />
                         ) : module === 'voice' ? (
                           <VoiceScreen

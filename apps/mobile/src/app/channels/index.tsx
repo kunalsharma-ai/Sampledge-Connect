@@ -17,9 +17,12 @@ import { HubBrandPage } from '../../components/community/HubBrand';
 import { HubEvents } from '../../components/community/HubEvents';
 import { BrowseChannels } from '../../components/community/BrowseChannels';
 import { HubCard, PillTabs, type IconName } from '../../components/community/HubBits';
+import { HubCampaigns } from '../../components/community/HubCampaigns';
 import { HubChannels } from '../../components/community/HubChannels';
 import { HubFeed } from '../../components/community/HubFeed';
 import { HubInsightsPage } from '../../components/community/HubInsights';
+import { HubLeaderboard } from '../../components/community/HubLeaderboard';
+import { HubLibrary } from '../../components/community/HubLibrary';
 import { HubModeration, HubSettingsForm, LimitNotice } from '../../components/community/HubManage';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -50,6 +53,9 @@ const ICONS: Record<CommunitySectionId, IconName> = {
   settings: 'settings-outline',
   brand: 'ribbon-outline',
   social: 'share-social-outline',
+  campaigns: 'flash-outline',
+  leaderboard: 'trophy-outline',
+  library: 'library-outline',
 };
 const TEXT: Partial<Record<CommunitySectionId, string>> = {
   channels: 'The channels you are in or follow.',
@@ -250,6 +256,12 @@ function Hub() {
           />
         ) : view === 'announcements' ? (
           <HubAnnouncements home={home} />
+        ) : view === 'campaigns' ? (
+          <HubCampaigns />
+        ) : view === 'leaderboard' ? (
+          <HubLeaderboard home={home} onSaved={() => void reload()} />
+        ) : view === 'library' ? (
+          <HubLibrary home={home} />
         ) : view === 'brand' ? (
           <HubBrandPage home={home} />
         ) : view === 'social' ? (

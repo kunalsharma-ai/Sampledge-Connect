@@ -90,6 +90,9 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.kind === 'hub_social_review' || n.kind === 'hub_social_update')
     return { pathname: '/channels/social', params: { post: n.hubPostId ?? '' } };
   if (n.kind === 'hub_report') return { pathname: '/channels', params: { view: 'moderation' } };
+  if (n.kind === 'hub_badge') return { pathname: '/channels', params: { view: 'leaderboard' } };
+  if (n.kind === 'hub_campaign')
+    return { pathname: '/channels/campaign/[id]', params: { id: n.hubPostId ?? '' } } as Href;
   if (n.hubPostId)
     return {
       pathname: '/channels/post/[id]',

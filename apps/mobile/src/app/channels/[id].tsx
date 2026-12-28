@@ -34,6 +34,7 @@ import {
   useSheet,
 } from '../../components/community/HubBits';
 import { HubFeed } from '../../components/community/HubFeed';
+import { HubLibrary } from '../../components/community/HubLibrary';
 import { PeoplePicker } from '../../components/PeoplePicker';
 import { PersonLink } from '../../components/PersonLink';
 import { LimitNotice } from '../../components/community/HubManage';
@@ -47,7 +48,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
 
-type Tab = 'posts' | 'about' | 'members' | 'followers';
+type Tab = 'posts' | 'library' | 'about' | 'members' | 'followers';
 
 /** One channel: cover, follow, chat, and its posts, details and people. */
 function ChannelScreen() {
@@ -118,6 +119,9 @@ function ChannelScreen() {
     ]);
   const tabs: [Tab, string][] = [
     ['posts', 'Posts'],
+    ...(home?.menu.some((m) => m.id === 'library')
+      ? [['library', 'Library'] as [Tab, string]]
+      : []),
     ['about', 'About'],
     ['members', `Members ${ch.members}`],
     ['followers', `Followers ${ch.followers}`],
@@ -227,6 +231,8 @@ function ChannelScreen() {
               : 'Follow it, and you hear about the first one.',
           }}
         />
+      ) : tab === 'library' ? (
+        <HubLibrary home={home} channelId={id} header={header} />
       ) : tab === 'about' ? (
         <ScrollView contentContainerStyle={{ paddingBottom: 110 }}>
           {header}

@@ -6,7 +6,7 @@ import {
   HUB_ANNOUNCEMENTS,
   HUB_FILES_MAX,
   HUB_POLL_OPTIONS,
-  HUB_POST_KINDS,
+  HUB_WRITE_KINDS,
   HUB_POST_KIND_INFO,
   HUB_TEXT_MAX,
   HUB_TITLE_MAX,
@@ -38,6 +38,8 @@ export interface Compose {
   channelId?: string | null;
   kind?: HubPostKind;
   files?: File[];
+  /** Words to start with, such as a campaign's hashtag. */
+  text?: string;
   edit?: HubPost;
   repost?: HubPost;
   /** An event of the calendar to tell people about. */
@@ -47,12 +49,12 @@ export interface Compose {
 const EMPTY_POLL = { options: ['', ''], multiple: false, days: 7 as number | null };
 
 /** What `<input type="datetime-local">` takes, in this device's time. */
-const localInput = (iso: string | null | undefined) => {
+export const localInput = (iso: string | null | undefined) => {
   if (!iso) return '';
   const d = new Date(iso);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
-const isoOf = (local: string) => (local ? new Date(local).toISOString() : null);
+export const isoOf = (local: string) => (local ? new Date(local).toISOString() : null);
 
 /** Write, edit or share a post. A post that is out only lets its words change. */
 export function HubComposer({
@@ -84,7 +86,7 @@ export function HubComposer({
   );
   const [kind, setKind] = React.useState<HubPostKind>(old?.kind ?? start.kind ?? 'update');
   const [title, setTitle] = React.useState(old?.title ?? '');
-  const [text, setText] = React.useState(old?.text ?? '');
+  const [text, setText] = React.useState(old?.text ?? start.text ?? '');
   const [comments, setComments] = React.useState(old?.commentsOn ?? true);
   const [peopleIds, setPeople] = React.useState(old?.people.map((p) => p.userId) ?? []);
   const [poll, setPoll] = React.useState(
@@ -139,7 +141,7 @@ export function HubComposer({
 
   const channel = channels.find((c) => c.channelId === channelId) ?? null;
   const people = useNameable(channelId || null, channel?.visibility !== 'invite');
-  const kinds = HUB_POST_KINDS.filter((k) => !HUB_ADMIN_KINDS.includes(k) || channel?.can.manage);
+  const kinds = HUB_WRITE_KINDS.filter((k) => !HUB_ADMIN_KINDS.includes(k) || channel?.can.manage);
   React.useEffect(() => {
     if (channel && HUB_ADMIN_KINDS.includes(kind) && !channel.can.manage) setKind('update');
   }, [channel, kind]);
@@ -151,7 +153,7 @@ export function HubComposer({
   const dirty =
     !live &&
     (!!title.trim() ||
-      !!text.trim() ||
+      text.trim() !== (start.text ?? '').trim() ||
       files.items.length > 0 ||
       (kind === 'event' && !!event) ||
       poll.options.some((o) => o.trim()));
