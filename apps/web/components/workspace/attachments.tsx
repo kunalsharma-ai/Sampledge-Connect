@@ -180,8 +180,13 @@ const SCREEN_TEXT = {
   held: 'Waiting for a safety review. Nobody else can see it yet.',
   blocked: 'Blocked for safety. It wasn’t delivered.',
 };
+const SCREEN_TEXT_OTHERS = {
+  checking: 'A file is being checked for safety.',
+  held: 'A file is waiting for a safety review.',
+  blocked: 'A file was blocked for your safety.',
+};
 /** A file the safety check has not let through (docs/safety.md → Pictures, videos and files). */
-function ScreenedFile({ a }: { a: Attachment }) {
+function ScreenedFile({ a, own }: { a: Attachment; own: boolean }) {
   return (
     <div
       className="flex max-w-full items-start gap-2.5 rounded-lg border border-border bg-surface-raised px-3 py-2 text-left"
@@ -199,8 +204,9 @@ function ScreenedFile({ a }: { a: Attachment }) {
         />
       )}
       <span className="min-w-0">
-        <span className="block truncate text-label text-text">{a.fileName}</span>
-        <span className="block text-meta text-text-muted">{SCREEN_TEXT[a.screen!]}</span>
+        <span className="block text-meta text-text-muted">
+          {(own ? SCREEN_TEXT : SCREEN_TEXT_OTHERS)[a.screen!]}
+        </span>
       </span>
     </div>
   );
@@ -239,7 +245,7 @@ export function MessageAttachments({
       {media.map((a) => (
         <RecordingAttachment key={a.attachmentId} a={a} own={own} />
       ))}
-      {all.map((a) => (a.screen ? <ScreenedFile key={a.attachmentId} a={a} /> : null))}
+      {all.map((a) => (a.screen ? <ScreenedFile key={a.attachmentId} a={a} own={own} /> : null))}
       {files.map((a) =>
         a.deletedAt ? (
           <span key={a.attachmentId} className="text-meta text-text-subtle">

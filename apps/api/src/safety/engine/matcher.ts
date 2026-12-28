@@ -449,6 +449,8 @@ export class CompiledEngine {
           m.entry,
           extraVia ? [...m.via, extraVia] : m.via,
           extraVia ? [-1, -1] : [m.start, m.end],
+          // Another language may have a short word like that, so a person decides.
+          m.via.includes('doubled letters') && m.entry.label.length < 6,
         );
       }
     };

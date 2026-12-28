@@ -483,7 +483,7 @@ export function PlatformConsole({
                       <Icon className="size-4" />
                     </span>
                     <span className="min-w-0 flex-1 leading-tight">
-                      <span className="block truncate">{g.label}</span>
+                      <span className="block">{g.label}</span>
                       <span className="block truncate text-[11px] font-normal text-text-subtle">
                         {g.hint}
                       </span>

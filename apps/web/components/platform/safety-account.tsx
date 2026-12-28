@@ -254,6 +254,10 @@ export function AccountDialog({
   const act = (body: SafetyActionRequest) =>
     api.actOnAccount(who.tenantId, who.userId, body).then(reload);
   const locked = !!a?.lock;
+  // The lock and the ban have their own lines above.
+  const limits = (a?.restrictions ?? []).filter(
+    (r) => r.kind === 'messaging' || r.kind === 'publishing',
+  );
   const banned = !!a?.bannedAt;
   const button = (k: Ask, label: string, o: { danger?: boolean; icon?: React.ReactNode } = {}) => (
     <Button
@@ -328,7 +332,7 @@ export function AccountDialog({
                       </p>
                     </>
                   ) : null}
-                  {a.restrictions.map((r, i) => (
+                  {limits.map((r, i) => (
                     <p key={i}>
                       Limited: {r.kind}
                       {r.until ? ` until ${when(r.until)}` : ''}

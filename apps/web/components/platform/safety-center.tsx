@@ -232,7 +232,7 @@ export function SafetyDashboardTab({ onOpen }: { onOpen: (tab: string, filter?: 
   const todo = [
     {
       n: locks.due,
-      text: locks.due === 1 ? 'finished suspension to approve' : 'finished suspensions to approve',
+      text: locks.due === 1 ? 'account waits for your decision' : 'accounts wait for your decision',
       tab: 'safety-suspended',
     },
     {
@@ -680,7 +680,7 @@ const VIEWS = {
     ['ending', 'Suspension ends within 24 hours'],
     ['strikes', 'With warnings that count'],
     ['repeat', 'Suspended more than once'],
-    ['due', 'Time is up, waiting for approval'],
+    ['due', 'Waiting for your decision'],
     ['extended', 'Extended suspensions'],
     ['restricted', 'Limited accounts'],
     ['warned', 'Warned'],

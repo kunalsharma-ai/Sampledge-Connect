@@ -103,6 +103,8 @@ export class FilesService {
     if (q.before) and.push({ createdAt: { $lt: new Date(q.before) } });
     for (const term of (q.q ?? '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8))
       and.push({ fileName: new RegExp(escapeRe(term), 'i') });
+    // Files the safety check holds back are listed for their sender only.
+    and.push({ $or: [{ screen: null }, { uploaderId: ctx.userId }] });
     const rows = await this.db
       .for(ctx.tenantId)
       .attachments.find({ $and: and } as Filter<AttachmentDoc>, {

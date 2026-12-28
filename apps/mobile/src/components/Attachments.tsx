@@ -208,6 +208,11 @@ const SCREEN_TEXT = {
   held: 'Waiting for a safety review. Nobody else can see it yet.',
   blocked: 'Blocked for safety. It wasn’t delivered.',
 };
+const SCREEN_TEXT_OTHERS = {
+  checking: 'A file is being checked for safety.',
+  held: 'A file is waiting for a safety review.',
+  blocked: 'A file was blocked for your safety.',
+};
 /** A file the safety check has not let through (docs/safety.md → Pictures, videos and files). */
 function ScreenedFile({ a, own }: { a: LocalAttachment; own: boolean }) {
   const { theme } = useTheme();
@@ -221,11 +226,8 @@ function ScreenedFile({ a, own }: { a: LocalAttachment; own: boolean }) {
         color={a.screen === 'blocked' ? c.danger : fg}
       />
       <View style={{ flex: 1 }}>
-        <Text variant="label" numberOfLines={1} style={{ color: fg }}>
-          {a.fileName}
-        </Text>
-        <Text variant="meta" style={{ color: alpha(fg, 0.75) }}>
-          {SCREEN_TEXT[a.screen!]}
+        <Text variant="meta" style={{ color: alpha(fg, 0.85) }}>
+          {(own ? SCREEN_TEXT : SCREEN_TEXT_OTHERS)[a.screen!]}
         </Text>
       </View>
     </View>
