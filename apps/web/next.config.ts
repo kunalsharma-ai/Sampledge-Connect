@@ -55,6 +55,11 @@ const config: NextConfig = {
         ],
       },
       {
+        // HTML cards run in a frame with an origin of its own; browsers want this for its fonts.
+        source: '/fonts/studio/:path*',
+        headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
+      },
+      {
         source: '/creative/emoji/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },
