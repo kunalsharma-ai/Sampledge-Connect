@@ -28,7 +28,7 @@ export const FEATURE_MODULES = [
   { id: 'calendar', label: 'My Calendar' },
   { id: 'knowledge', label: 'Knowledge Hub' },
   { id: 'vault', label: 'Vault' },
-  { id: 'learning', label: 'Learning Hub' },
+  { id: 'learning', label: 'My Learning Hub' },
   { id: 'voice', label: 'Your Voice' },
   { id: 'live', label: 'VibeLive' },
   { id: 'files', label: 'Files & uploads' },

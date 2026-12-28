@@ -3,15 +3,17 @@ import * as React from 'react';
 import { BookOpenText, Check, CircleHelp, Compass } from 'lucide-react';
 import {
   LEARN_PATHS,
+  isLearnSubject,
   learnNextLesson,
   learnPathDone,
   type LearnLesson,
   type LearnPath,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
-import { Cheer, LearnPage, Press, Reveal, Ring, Tint, useCategory } from './kit';
+import { Cheer, LearnPage, Press, Reveal, Ring, Section, Tint, useCategory, useKit } from './kit';
 import { ModuleTile } from './learn-ui';
 import { useMine } from './me';
+import { CertificateButton } from './subjects';
 
 /** Learning Paths (docs/learning-hub.md → Paths): a trail of steps that remembers the place. */
 export const pathPart = (p: LearnPath, done: string[] | undefined) =>
@@ -36,7 +38,9 @@ export function PathCard({ path: p, onOpen }: { path: LearnPath; onOpen: () => v
             )}
           </Ring>
         </span>
-        <span className="mt-4 block text-h3 text-text">{p.label}</span>
+        <span className="mt-4 block text-h3 text-text">
+          {isLearnSubject(p.id) ? c.label : p.label}
+        </span>
         <span className="mt-1 block text-label font-normal text-text-muted">{p.text}</span>
       </Press>
     </Tint>
@@ -51,6 +55,12 @@ export function PathsPage({
   onPath: (id: string) => void;
 }) {
   const { call } = useMine();
+  const { categories } = useKit();
+  const on = new Set(categories.filter((c) => c.on).map((c) => c.id));
+  const parts = [
+    ['A journey through each subject', 'Six steps: a quick session, two readings, something to try, one infographic and a quiz', LEARN_PATHS.filter((p) => isLearnSubject(p.id) && on.has(p.id))],
+    ['Across the hub', 'Made of its maps, collections and quizzes', LEARN_PATHS.filter((p) => !isLearnSubject(p.id))],
+  ] as const; // prettier-ignore
   return (
     <LearnPage
       category="paths"
@@ -62,15 +72,20 @@ export function PathsPage({
           Without an account your steps stay on this device, and quiz steps can’t be ticked off.
         </p>
       )}
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {LEARN_PATHS.map((p, i) => (
-          <Reveal as="li" key={p.id} i={i % 4}>
-            <PathCard path={p} onOpen={() => onPath(p.id)} />
-          </Reveal>
-        ))}
-      </ul>
+      {parts.map(([title, text, list]) => (
+        <Section key={title} title={title} text={text}>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {list.map((p, i) => (
+              <Reveal as="li" key={p.id} i={i % 4}>
+                <PathCard path={p} onOpen={() => onPath(p.id)} />
+              </Reveal>
+            ))}
+          </ul>
+        </Section>
+      ))}
       <p className="text-meta font-normal text-text-subtle">
-        Paths are for your own learning. They aren’t accredited courses and give no certificate.
+        Journeys are for your own learning. The certificate at the end says that you finished one;
+        it is not an accredited qualification.
       </p>
     </LearnPage>
   );
@@ -88,7 +103,7 @@ export function PathPage({
   onStep: (path: LearnPath, lesson: LearnLesson) => void;
 }) {
   const p = LEARN_PATHS.find((x) => x.id === id) ?? LEARN_PATHS[0]!;
-  const { me } = useMine();
+  const { me, call } = useMine();
   const done = me.paths[p.id];
   const next = learnNextLesson(p, done);
   const all = learnPathDone(p, done);
@@ -125,10 +140,15 @@ export function PathPage({
       {all ? (
         <div className="lh-card relative overflow-hidden p-6 text-center">
           <Cheer palette={c.palette} />
-          <h2 className="text-h2 text-text">You walked the whole path</h2>
+          <h2 className="text-h2 text-text">You walked the whole journey</h2>
           <p className="mt-1 text-body text-text-muted">
             Every step stays open, so you can come back to any of them.
           </p>
+          {call && me.finished[p.id] ? (
+            <div className="mt-4">
+              <CertificateButton id={p.id} />
+            </div>
+          ) : null}
         </div>
       ) : null}
       <ol className="relative space-y-4 pl-16" data-testid="learn-steps">
@@ -168,7 +188,7 @@ export function PathPage({
         })}
       </ol>
       <p className="text-meta font-normal text-text-subtle">
-        This path is for your own learning. It isn’t an accredited course and gives no certificate.
+        This journey is for your own learning. Its certificate is not an accredited qualification.
       </p>
     </LearnPage>
   );

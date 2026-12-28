@@ -82,6 +82,14 @@ export class LearningController {
     return this.learning.lesson(ctx, body);
   }
 
+  @Get('certificates/:path')
+  certificate(@Ctx() ctx: TenantContext, @Param('path') path: string) {
+    return this.learning.certificate(ctx, path);
+  }
+  @Get('board')
+  board(@Ctx() ctx: TenantContext, @Query('circle') circle: unknown, @Query('day') day: unknown) {
+    return this.learning.board(ctx, circle, day);
+  }
   @Post('rounds')
   start(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.learning.start(ctx, body);

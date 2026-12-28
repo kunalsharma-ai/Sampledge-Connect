@@ -3,6 +3,7 @@ import * as React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import {
   LEARN_LIBRARY,
+  isLearnSubject,
   type LearnArticle,
   type LearnCity,
   type LearnContinent,
@@ -10,6 +11,7 @@ import {
   type LearnHit,
   type LearnItem,
   type LearnShelf,
+  type LearnSubjectId,
   type LearnTrend,
 } from '@sampledge/contracts';
 import { Button, StateView } from '@sampledge/ui';
@@ -40,6 +42,7 @@ import { QuizPage, Round, type RoundAsk } from './quiz';
 import { SciencePage } from './science';
 import { ShelfPage } from './shelves';
 import { SpacePage } from './space';
+import { ReadPage, SessionPage, SubjectPage, subjectOf } from './subjects';
 import { TopicList, WorldClockPage } from './topics';
 import type { MapStyle } from './world-map';
 
@@ -56,12 +59,14 @@ type View =
   | { at: 'shelf'; shelf: ShelfId; cc?: string }
   | { at: 'science' | 'facts' | 'solar'; start?: string }
   | { at: 'round'; ask: RoundAsk }
-  | { at: 'path' | 'own' | 'article'; id: string };
+  | { at: 'subject'; id: LearnSubjectId; start?: string }
+  | { at: 'session'; id: LearnSubjectId }
+  | { at: 'path' | 'own' | 'article' | 'read'; id: string };
 
 const VIEWS: View['at'][] = [
   'home', 'globe', 'countries', 'flags', 'time', 'languages', 'money', 'country', 'city', 'shelf',
   'space', 'science', 'facts', 'daily', 'paths', 'path', 'mine', 'own', 'article',
-  'solar',
+  'solar', 'subject', 'session', 'read',
 ]; // prettier-ignore
 const KEEP = 'sc.learn.view';
 const kept = (): View => {
@@ -133,12 +138,12 @@ function Hub(p: ScreenProps & DeskProps) {
     return error ? (
       <StateView
         state="error"
-        title="Learning Hub could not be loaded"
+        title="My Learning Hub could not be loaded"
         description="Check your connection and try again."
         action={<Button onClick={retry}>Try again</Button>}
       />
     ) : (
-      <StateView state="loading" title="Opening Learning Hub…" />
+      <StateView state="loading" title="Opening My Learning Hub…" />
     );
   return (
     <LibraryWindow
@@ -217,8 +222,8 @@ function Pages({
     if (view.at === 'country') opened({ country: byCode.get(view.code) });
     else if (view.at === 'city') opened({ city: view.city });
     else if (view.at === 'shelf') notes.current.seen(view.shelf);
-    else if (view.at === 'own') notes.current.seen(view.id);
-    else if (!['home', 'mine', 'round', 'path', 'article'].includes(view.at))
+    else if (view.at === 'own' || view.at === 'subject') notes.current.seen(view.id);
+    else if (!['home', 'mine', 'round', 'path', 'article', 'read', 'session'].includes(view.at))
       notes.current.seen(view.at);
     // Only when another page opens, not when its tab changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -237,7 +242,8 @@ function Pages({
     go({ at: 'solar', start });
   };
   const category = (id: string) => {
-    if (id === 'globe') go({ at: 'globe', focus: null });
+    if (isLearnSubject(id)) go({ at: 'subject', id });
+    else if (id === 'globe') go({ at: 'globe', focus: null });
     else if (id === 'atlas') go({ at: 'globe', focus: null, style: 'physical' });
     else if (id === 'countries' || id === 'flags') go({ at: id, continent: null });
     else if (id === 'time' || id === 'languages' || id === 'money' || id === 'space')
@@ -262,6 +268,10 @@ function Pages({
   const item = (i: LearnItem) => {
     if (i.kind === 'country') toCountry(i.id);
     else if (i.kind === 'topic') go({ at: 'science', start: i.id });
+    else if (i.kind === 'subject') category(i.id);
+    else if (i.kind === 'read') go({ at: 'read', id: i.id });
+    else if (i.kind === 'fact' && isLearnSubject(subjectOf(i.id)))
+      go({ at: 'subject', id: subjectOf(i.id), start: i.id });
     else if (i.kind === 'fact') go({ at: 'facts', start: i.id });
     else if (i.kind === 'space') toSolar(i.id);
     else if (i.kind === 'article')
@@ -283,7 +293,13 @@ function Pages({
       ? go({ at: 'science', start: q })
       : shelf === 'solar'
         ? toSolar(q || undefined)
-        : void thing(q, name, shelf);
+        : shelf === 'subject'
+          ? category(q)
+          : shelf === 'read'
+            ? go({ at: 'read', id: q })
+            : shelf === 'subfact'
+              ? go({ at: 'subject', id: subjectOf(q), start: q })
+              : void thing(q, name, shelf);
   const hit = (h: LearnHit) =>
     h.kind === 'country'
       ? toCountry(h.country.code)
@@ -293,6 +309,10 @@ function Pages({
           ? toCity(h.city)
           : go({ at: 'countries', continent: h.id });
   const round = (ask: RoundAsk) => go({ at: 'round', ask });
+  const subjectQuiz = (id: LearnSubjectId) =>
+    round({ quiz: id, level: 'intermediate', path: id, lesson: 'quiz' });
+  /** A subject's journey is walked on the subject's own page. */
+  const path = (id: string) => (isLearnSubject(id) ? category(id) : go({ at: 'path', id }));
 
   if (view.at === 'globe')
     return (
@@ -426,7 +446,42 @@ function Pages({
       case 'round':
         return <Round key={JSON.stringify(view.ask)} ask={view.ask} onLeave={back} />;
       case 'paths':
-        return <PathsPage onBack={back} onPath={(id) => go({ at: 'path', id })} />;
+        return <PathsPage onBack={back} onPath={path} />;
+      case 'subject':
+        return (
+          <SubjectPage
+            key={view.id}
+            id={view.id}
+            start={view.start}
+            canQuiz={quiz}
+            onBack={back}
+            onSession={() => go({ at: 'session', id: view.id })}
+            onRead={(id) => go({ at: 'read', id })}
+            onQuiz={() => subjectQuiz(view.id)}
+            onSubject={category}
+            onCategory={category}
+          />
+        );
+      case 'session':
+        return (
+          <SessionPage
+            key={view.id}
+            id={view.id}
+            canQuiz={quiz}
+            onBack={back}
+            onQuiz={() => subjectQuiz(view.id)}
+          />
+        );
+      case 'read':
+        return (
+          <ReadPage
+            key={view.id}
+            id={view.id}
+            onBack={back}
+            onRead={(id) => go({ at: 'read', id })}
+            onSubject={() => category(subjectOf(view.id))}
+          />
+        );
       case 'path':
         return (
           <PathPage
@@ -435,7 +490,9 @@ function Pages({
             onStep={(path, l) => {
               if ('quiz' in l.open) return round({ ...l.open, path: path.id, lesson: l.id });
               lesson(path.id, l.id);
-              if ('topic' in l.open) go({ at: 'science', start: l.open.topic });
+              if ('subject' in l.open)
+                go({ at: 'subject', id: l.open.subject, start: l.open.part });
+              else if ('topic' in l.open) go({ at: 'science', start: l.open.topic });
               else category(l.open.page);
             }}
           />
@@ -445,7 +502,7 @@ function Pages({
           <MyLearningPage
             onBack={back}
             onOpen={item}
-            onPath={(id) => go({ at: 'path', id })}
+            onPath={path}
             onQuiz={quiz ? () => go({ at: 'daily' }) : undefined}
           />
         );
@@ -495,7 +552,10 @@ function Pages({
       onArticle={(id) => go({ at: 'article', id })}
       onItem={item}
       onRound={round}
-      onPath={(id) => go({ at: 'path', id })}
+      onPath={path}
+      onRead={(id) => go({ at: 'read', id })}
+      onLab={(id) => go({ at: 'subject', id, start: 'lab' })}
+      onSession={(id) => go({ at: 'session', id })}
       onMine={() => go({ at: 'mine' })}
     />
   );
@@ -505,9 +565,11 @@ function Pages({
       ? articles.filter((a) => a.countries.includes(view.code))
       : view.at === 'shelf'
         ? articles.filter((a) => a.category === view.shelf)
-        : ['countries', 'flags', 'time', 'languages', 'money', 'space', 'science', 'facts'].includes(view.at) // prettier-ignore
-          ? articles.filter((a) => a.category === view.at)
-          : [];
+        : view.at === 'subject'
+          ? articles.filter((a) => a.category === view.id)
+          : ['countries', 'flags', 'time', 'languages', 'money', 'space', 'science', 'facts'].includes(view.at) // prettier-ignore
+            ? articles.filter((a) => a.category === view.at)
+            : [];
   return (
     <div
       ref={page}

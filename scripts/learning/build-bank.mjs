@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { learnFacts, learnThe, readWorld, whatIsAt } from '../../packages/contracts/dist/index.js';
+import { SUBJECTS } from './subjects/index.mjs';
 
 const root = process.cwd();
 const data = path.join(root, 'apps/web/public/learn/data');
@@ -43,6 +44,7 @@ const bank = {
   food: read('food').filter((r) => r.kind === 'food' && fair(r) && plainOrigin(r)).slice(0, 260).map((r) => [r.q, r.name, r.cc[0]]), // prettier-ignore
   inventions: read('inventions').filter((r) => r.from >= 1400 && r.name.length < 50 && !/shit|syndrome|torture/i.test(r.name)).slice(0, 160).map((r) => [r.q, r.name, r.from, r.by.length === 1 ? r.by[0] : '']), // prettier-ignore
   elements: read('science').map((r) => [r.no, r.sym, r.name]),
+  subjects: Object.fromEntries(SUBJECTS.map((s) => [s.id, s.quiz])),
 };
 const text = JSON.stringify(bank);
 fs.writeFileSync(path.join(data, 'bank.json'), text);
@@ -51,7 +53,7 @@ fs.writeFileSync(
   path.join(root, 'apps/api/src/learning/bank.ts'),
   `// Made by scripts/learning/build-bank.mjs. Do not edit.\n/* eslint-disable */\n// prettier-ignore\nexport const BANK_JSON = ${JSON.stringify(text)};\n`,
 );
-console.log(Object.entries(bank).map(([k, v]) => `${k} ${v.length}`).join(', '), Math.round(text.length / 1024), 'KB'); // prettier-ignore
+console.log(Object.entries(bank).map(([k, v]) => `${k} ${v.length ?? Object.keys(v).length}`).join(', '), Math.round(text.length / 1024), 'KB'); // prettier-ignore
 
 // ─── small files made of the large ones ─────────────────────────────────────
 const shelf = (k) => read(k);

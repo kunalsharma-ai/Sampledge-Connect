@@ -5,6 +5,14 @@ hidden; tours, sky colours, country markers, population towers, facts with sourc
 Docs: learning-hub.md → Full screen, solar-system.md → Screen. Tests: contracts learning.test.ts, e2e learning-*.
 Pending: real phones.
 
+# Progress: My Learning Hub, 18 subjects and a new first page (branch claude/project-thread-j6t373)
+
+Done: 18 subjects (facts, illustration to move, readings, infographic, word cards, quiz, quick session, journey with
+certificate), Fact of the day, weekly challenge, opt-in Knowledge leaderboard, Picked for you, share cards, new first page, new
+name. Migration 171. Docs: learning-hub.md. Tests: contracts learning*.test.ts, api/test/learning, e2e learning-subjects.
+Decisions: the leaderboard is off until a person joins; journeys give a certificate that says it is no accredited qualification.
+Pending: a person who knows each subject should read the texts once; real phones; full-screen world and Solar System are another thread.
+
 # Progress: Connected apps, one code per app (branch claude/project-thread-uvbtuk)
 
 Done: Console tab "Connected apps" (was Partner links): a card per app, Connect gives one connection code `scc1_`
