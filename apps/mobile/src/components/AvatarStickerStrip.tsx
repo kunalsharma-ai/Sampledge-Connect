@@ -3,6 +3,7 @@ import {
   AVATAR_TRENDING_DEFAULT,
   avatarSticker,
   avatarStickerText,
+  sentSticker,
   stickerAnimation,
   type AvatarStickerMessage,
 } from '@sampledge/contracts';
@@ -82,7 +83,7 @@ export function AvatarStickerComment({
   size?: number;
 }) {
   const motion = useAvatarMotion();
-  const info = avatarSticker(sticker.sticker);
+  const info = sentSticker(sticker);
   if (!info) return null;
   return (
     <AvatarArt

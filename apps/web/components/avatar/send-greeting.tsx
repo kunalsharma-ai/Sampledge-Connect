@@ -14,7 +14,7 @@ import { Button, Dialog, DialogContent, Field, Input, useToast } from '@sampledg
 import { useAuth } from '@/lib/auth';
 import { AvatarImage, avatarPng, downloadFile, useAvatarMotion } from '@/lib/avatar';
 import { useConversations, useEngine } from '@/lib/engine';
-import { ConversationPicker } from '../workspace/forward';
+import { ConversationPicker, NEW_CHAT } from '../workspace/forward';
 
 /**
  * One greeting with your avatar: your own words if you like, then into chats and groups, to
@@ -24,34 +24,49 @@ export function SendGreetingDialog({
   spec,
   sticker,
   canSend,
+  directChat,
   onClose,
 }: {
   spec: AvatarSpec;
   sticker: AvatarStickerInfo;
   /** False when the workspace switched avatar stickers off: saving still works. */
   canSend: boolean;
+  directChat: (userId: string) => Promise<string | null>;
   onClose: () => void;
 }) {
   const t = useT();
   const { engine, state, directory } = useEngine();
-  const conversations = useConversations() ?? [];
+  const all = useConversations();
+  const conversations = React.useMemo(() => all ?? [], [all]);
   const me = useAuth().session!.user.userId;
   const { toast } = useToast();
   const motion = useAvatarMotion();
   const [picked, setPicked] = React.useState<string[]>([]);
   const [text, setText] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  // Colleagues and connections you have no chat with yet.
+  const people = React.useMemo(() => {
+    const known = new Set(conversations.filter((c) => c.kind === 'dm').flatMap((c) => c.memberIds));
+    return [...directory.values()]
+      .filter((p) => p.userId !== me && p.status === 'active' && !known.has(p.userId))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  }, [conversations, directory, me]);
   const words = text.trim() || undefined;
   const shown = sentSticker({ sticker: sticker.id as never, words }) ?? sticker;
 
   const send = async () => {
     setBusy(true);
     try {
-      for (const c of picked)
-        await engine.compose(c, avatarStickerText(sticker.id, words), {
+      for (const id of picked) {
+        const chat = id.startsWith(NEW_CHAT) ? await directChat(id.slice(NEW_CHAT.length)) : id;
+        if (!chat) throw new Error(t('Couldn’t open a chat with one of them.'));
+        // Sent there: trying again after a failure must not send it twice.
+        setPicked((p) => p.filter((x) => x !== id));
+        await engine.compose(chat, avatarStickerText(sticker.id, words), {
           mentions: [],
           avatarSticker: { sticker: sticker.id as never, look: spec, ...(words ? { words } : {}) },
         });
+      }
       toast({
         title:
           picked.length === 1
@@ -121,7 +136,7 @@ export function SendGreetingDialog({
           </Field>
           {canSend ? (
             <ConversationPicker
-              {...{ conversations, me, directory, picked }}
+              {...{ conversations, me, directory, picked, people }}
               onChange={setPicked}
               className="max-h-44"
             />

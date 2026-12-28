@@ -158,7 +158,7 @@ const TABS: { id: Tab; label: string; icon: typeof Smile }[] = [
 ];
 
 /** Undo/redo for the draft. */
-function useDraft() {
+export function useDraft() {
   const [state, setState] = React.useState<{
     past: AvatarSpec[];
     now: AvatarSpec | null;
@@ -215,7 +215,12 @@ function useDraft() {
  * layers, keep saved looks and history, use it as your profile picture, send it as stickers,
  * and choose who sees it. The recipe is drawn on this device; the server keeps only JSON.
  */
-export function AvatarStudio() {
+export function AvatarStudio({
+  directChat,
+}: {
+  /** Your chat with somebody, started when there is none yet. */
+  directChat: (userId: string) => Promise<string | null>;
+}) {
   const { data, error, setData } = useAvatarStudio();
   const studioOn = featureUsable(useMyEntitlements({ skipUsage: true }), 'avatar.studio');
   const api = useAvatarApi();
@@ -477,7 +482,9 @@ export function AvatarStudio() {
             {tab === 'looks' ? (
               <LooksPanel data={data} run={run} onEdit={(s) => (d.set(s), setTab('studio'))} />
             ) : null}
-            {tab === 'stickers' && saved ? <StickersPanel spec={saved} /> : null}
+            {tab === 'stickers' && saved ? (
+              <StickersPanel spec={saved} directChat={directChat} />
+            ) : null}
             {tab === 'status' ? <StatusPanel data={data} run={run} /> : null}
             {tab === 'history' ? <HistoryPanel data={data} run={run} /> : null}
             {tab === 'privacy' && privacy ? <PrivacyPanel data={data} run={run} /> : null}
@@ -489,7 +496,7 @@ export function AvatarStudio() {
 }
 
 /** Undo, surprise, discard and save, under the live 3D avatar. */
-function Actions3d({
+export function Actions3d({
   d,
   dirty,
   busy,
@@ -1793,7 +1800,13 @@ function LooksPanel({
   );
 }
 
-function StickersPanel({ spec }: { spec: AvatarSpec }) {
+function StickersPanel({
+  spec,
+  directChat,
+}: {
+  spec: AvatarSpec;
+  directChat: (userId: string) => Promise<string | null>;
+}) {
   const motion = useAvatarMotion();
   const [filter, setFilter] = React.useState<string>('all');
   const [query, setQuery] = React.useState('');
@@ -1944,6 +1957,7 @@ function StickersPanel({ spec }: { spec: AvatarSpec }) {
         <SendGreetingDialog
           spec={spec}
           sticker={sending}
+          directChat={directChat}
           canSend={
             featureUsable(rights, 'avatar.stickers') && avatarPacksAllowed(rights, sending.packs)
           }

@@ -2563,7 +2563,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             }
                           />
                         ) : module === 'avatar' ? (
-                          <AvatarStudio />
+                          <AvatarStudio directChat={(id) => dmWith(id, true)} />
                         ) : module === 'streaks' ? (
                           <StreaksScreen
                             focus={streaksFocus}

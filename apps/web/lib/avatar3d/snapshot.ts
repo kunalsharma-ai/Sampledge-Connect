@@ -3,11 +3,8 @@ import {
   AVATAR_3D_VERSION,
   putOn,
   worn,
-  type Avatar3dSpec,
-  type AvatarAnimation,
-  type AvatarExpression,
   type AvatarFigure,
-  type AvatarPose,
+  type AvatarShot as Shot,
 } from '@sampledge/contracts';
 import { ASSET_BASE, Assets, Figure } from './figure';
 import { addLights, studioEnvironment } from './light';
@@ -19,16 +16,6 @@ import { drawPlace } from './stage';
  * Pictures of 3D avatars for lists, chats, stickers and profile photos. One hidden renderer
  * draws them one at a time; each picture is kept on the device, so it is drawn only once.
  */
-export interface Shot {
-  spec: Avatar3dSpec;
-  pose: AvatarPose;
-  expression: AvatarExpression;
-  /** 'none' = a still picture. */
-  motion: AvatarAnimation;
-  /** Head and shoulders, or from the waist up with room for effects (stickers). */
-  view: 'portrait' | 'sticker';
-  hat?: 'party-hat' | 'santa-hat' | null;
-}
 
 const STILL = 384;
 const FRAME = 256;

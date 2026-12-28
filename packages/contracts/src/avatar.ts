@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AVATAR_STICKER_IDS, avatarSticker } from './avatar-library.js';
+import { AVATAR_STICKER_IDS, avatarSticker, type AvatarStickerInfo } from './avatar-library.js';
 import { Avatar3dSpecSchema, describeAvatar3d, flatFrom3d, type Avatar3dSpec } from './avatar3d.js';
 import { ServerIdSchema } from './ids.js';
 import type { AvatarStatusChoice, AvatarStatusId } from './avatar-status.js';
@@ -856,6 +856,40 @@ export function avatarStickerText(id: string, words?: string) {
 export function sentSticker(m: Pick<AvatarStickerMessage, 'sticker' | 'words'>) {
   const s = avatarSticker(m.sticker);
   return s && m.words ? { ...s, caption: m.words } : s;
+}
+
+/** One picture of a 3D avatar, drawn by the web app's 3D engine (lib/avatar3d/snapshot.ts). */
+export interface AvatarShot {
+  spec: Avatar3dSpec;
+  pose: AvatarPose;
+  expression: AvatarExpression;
+  /** 'none' = a still picture. */
+  motion: AvatarAnimation;
+  /** Head and shoulders, or from the waist up with room for effects (stickers). */
+  view: 'portrait' | 'sticker';
+  hat?: 'party-hat' | 'santa-hat' | null;
+}
+/** The picture of a 3D avatar these options ask for; null for a drawn one. */
+export function avatarShot(
+  spec: AvatarSpec,
+  o: {
+    sticker?: AvatarStickerInfo | null;
+    pose?: AvatarPose;
+    expression?: AvatarExpression;
+    animate?: AvatarAnimation;
+  },
+): AvatarShot | null {
+  if (!spec.body3d) return null;
+  const hat = o.sticker?.hat;
+  return {
+    spec: spec.body3d,
+    pose: o.sticker?.pose ?? o.pose ?? spec.pose,
+    expression: o.sticker?.expression ?? o.expression ?? spec.expression,
+    // Breathing is too small to see in a picture; it only moves in the studio.
+    motion: !o.animate || o.animate === 'idle' ? 'none' : o.animate,
+    view: o.sticker ? 'sticker' : 'portrait',
+    hat: hat === 'party-hat' || hat === 'santa-hat' ? hat : null,
+  };
 }
 
 /** How each sticker moves when animations are on ('none' = a still sticker). */

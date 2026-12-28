@@ -2,6 +2,7 @@
 import * as React from 'react';
 import {
   avatarDataUrl,
+  avatarShot,
   renderAvatarSvg,
   type AvatarLook,
   type AvatarPrivacy,
@@ -18,7 +19,6 @@ import { useMyEntitlements } from '@/components/plans/usage';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
 import { useEngineChange } from './engine';
-import type { Shot } from './avatar3d/snapshot';
 
 /** Avatar Studio client (docs/avatar-studio.md). */
 export function useAvatarApi() {
@@ -249,24 +249,10 @@ function cachedDataUrl(spec: AvatarSpec, o: RenderAvatarOptions) {
   return url;
 }
 
-/** The picture of a 3D avatar these options ask for; null for a drawn one. */
-function shotFor(spec: AvatarSpec, o: RenderAvatarOptions): Shot | null {
-  if (!spec.body3d) return null;
-  const hat = o.sticker?.hat;
-  return {
-    spec: spec.body3d,
-    pose: o.sticker?.pose ?? o.pose ?? spec.pose,
-    expression: o.sticker?.expression ?? o.expression ?? spec.expression,
-    // Breathing is too small to see in a picture; it only moves in the studio.
-    motion: !o.animate || o.animate === 'idle' ? 'none' : o.animate,
-    view: o.sticker ? 'sticker' : 'portrait',
-    hat: hat === 'party-hat' || hat === 'santa-hat' ? hat : null,
-  };
-}
 // The 3D engine loads only when somebody on the page has a 3D avatar.
 const engine3d = () => import('./avatar3d/snapshot');
 async function figureFor(spec: AvatarSpec, o: RenderAvatarOptions) {
-  const shot = shotFor(spec, o);
+  const shot = avatarShot(spec, o);
   if (!shot) return null;
   const { can3d, shoot } = await engine3d();
   return can3d() ? shoot(shot) : null;
@@ -290,7 +276,7 @@ export function AvatarImage({
   lazy?: boolean;
 } & RenderAvatarOptions) {
   const ref = React.useRef<HTMLImageElement>(null);
-  const shot = shotFor(spec, o);
+  const shot = avatarShot(spec, o);
   const id = shot ? JSON.stringify(shot) : null;
   // `false`: this device cannot draw 3D, so it shows the drawn avatar.
   const [figure, setFigure] = React.useState<{ id: string; f: AvatarFigure | false } | null>(null);

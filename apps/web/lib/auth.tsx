@@ -111,7 +111,7 @@ interface AuthContextValue {
 }
 
 /** The 3D avatar pictures kept on this device (lib/avatar3d/snapshot.ts). */
-async function forgetAvatarPictures() {
+export async function forgetAvatarPictures() {
   if (typeof caches === 'undefined') return;
   const names = await caches.keys().catch(() => []);
   await Promise.all(

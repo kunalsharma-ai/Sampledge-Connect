@@ -43,6 +43,7 @@ import { MobileI18nProvider } from '../lib/i18n';
 import { useT } from '@sampledge/i18n/react';
 import { HeaderTitleWithHelp } from '../components/FeatureHelp';
 import { ROUTE_HELP } from '../lib/featureHelpRoutes';
+import { AvatarPainter } from '../components/avatar/AvatarPainter';
 import { AppProvider, useApp } from '../state/AppProvider';
 import { fonts } from '../theme/themes';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
@@ -498,6 +499,7 @@ function RootStack() {
             <ActionRefusedBanner />
             <PlanBlockAlert />
             <PushOpenHandler />
+            <AvatarPainter />
             <CallSessionHost />
             <PendingCall />
             <IncomingCall />

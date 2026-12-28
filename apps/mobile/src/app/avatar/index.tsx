@@ -54,7 +54,7 @@ import {
   featureUsable,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Alert,
@@ -107,7 +107,7 @@ const CATS: [Cat, string, boolean][] = [
 const TABS: [Tab, string][] = [
   ['studio', 'Studio'],
   ['looks', 'Looks'],
-  ['stickers', 'Stickers'],
+  ['stickers', 'Greetings'],
   ['status', 'Status'],
   ['history', 'History'],
   ['privacy', 'Privacy'],
@@ -205,6 +205,9 @@ function AvatarStudioScreen() {
   };
 
   const shown = d.draft ?? saved;
+  const in3d = !!shown?.body3d;
+  const open3d = (tab?: string) =>
+    router.push({ pathname: '/avatar/studio', params: tab ? { tab } : {} });
   const simple = !!data?.privacy.simpleMode;
   const motion = useAvatarMotion();
   const festival = upcomingFestivalPacks()[0] ?? null;
@@ -263,23 +266,27 @@ function AvatarStudioScreen() {
               <HeroBtn
                 icon="color-wand-outline"
                 label="Edit"
-                onPress={() => (setTab('studio'), setCat('face'))}
+                onPress={() => (in3d ? open3d() : (setTab('studio'), setCat('face')))}
               />
               <HeroBtn
                 icon="shirt-outline"
                 label="Outfit"
-                onPress={() => (setTab('studio'), setCat('clothing'))}
+                onPress={() => (in3d ? open3d('outfits') : (setTab('studio'), setCat('clothing')))}
               />
               <HeroBtn
                 icon="happy-outline"
                 label="Expressions"
-                onPress={() => (setTab('studio'), setCat('expressions'))}
+                onPress={() =>
+                  in3d ? open3d('expressions') : (setTab('studio'), setCat('expressions'))
+                }
               />
               {festival ? (
                 <HeroBtn
                   icon="sparkles-outline"
                   label={`${festival.emoji} ${festival.name}`}
-                  onPress={() => (setTab('studio'), setCat('festival'))}
+                  onPress={() =>
+                    in3d ? open3d('festival') : (setTab('studio'), setCat('festival'))
+                  }
                 />
               ) : null}
               <HeroBtn
@@ -298,7 +305,12 @@ function AvatarStudioScreen() {
         {data && !saved && !d.draft && !creating ? (
           <View style={[styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}>
             <Text variant="heading">Create my avatar</Text>
-            <Text tone="muted">Pick a starting point. You can change every detail next.</Text>
+            <Text tone="muted">
+              A full 3D person: choose the face, body, hair, clothes and shoes, then make it wave,
+              dance and send greetings.
+            </Text>
+            <BigBtn label="Create in 3D" onPress={() => open3d()} />
+            <Text tone="muted">Or start from a drawn avatar:</Text>
             <View style={styles.grid}>
               {AVATAR_STARTERS.map((s, i) => (
                 <Pressable
@@ -344,7 +356,24 @@ function AvatarStudioScreen() {
               ))}
             </ScrollView>
 
-            {tab === 'studio' && d.draft ? (
+            {tab === 'studio' && saved ? (
+              <View
+                style={[styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
+                testID="avatar-3d"
+              >
+                <Text variant="heading">{in3d ? 'Your 3D avatar' : 'Meet your avatar in 3D'}</Text>
+                <Text tone="muted">
+                  {in3d
+                    ? 'Turn it around, dress it, and try moves, expressions and places.'
+                    : 'We keep your skin, hair, clothes and glasses. Nothing changes until you save.'}
+                </Text>
+                <BigBtn
+                  label={in3d ? 'Open the 3D studio' : 'See it in 3D'}
+                  onPress={() => open3d()}
+                />
+              </View>
+            ) : null}
+            {tab === 'studio' && d.draft && !in3d ? (
               <View style={{ gap: space.md }}>
                 <View
                   style={[
@@ -457,9 +486,8 @@ function AvatarStudioScreen() {
             {tab === 'stickers' && saved ? (
               <View style={{ gap: space.sm }}>
                 <Text tone="muted">
-                  {AVATAR_STICKERS.length} reactions with your avatar,{' '}
-                  {AVATAR_STICKERS.filter((x) => x.motion).length} animated. Send them with the
-                  avatar button in any chat.
+                  {AVATAR_STICKERS.length} greetings and stickers with your avatar. Tap one to send
+                  it with your own words, or use the avatar button in any chat.
                 </Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -483,7 +511,15 @@ function AvatarStudioScreen() {
                   {AVATAR_STICKERS.filter((x) =>
                     reactionCat === 'animated' ? !!x.motion : x.category === reactionCat,
                   ).map((st) => (
-                    <View key={st.id} style={[styles.tile, { borderColor: c.border }]}>
+                    <Pressable
+                      key={st.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Send “${st.caption}”`}
+                      onPress={() =>
+                        router.push({ pathname: '/avatar/greeting', params: { sticker: st.id } })
+                      }
+                      style={[styles.tile, { borderColor: c.border }]}
+                    >
                       <AvatarArt
                         spec={saved}
                         sticker={st}
@@ -494,7 +530,7 @@ function AvatarStudioScreen() {
                         idPrefix={`tab${st.id}`}
                         label={st.caption}
                       />
-                    </View>
+                    </Pressable>
                   ))}
                 </View>
               </View>

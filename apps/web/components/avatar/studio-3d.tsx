@@ -231,7 +231,9 @@ export function Editor3d({
                 )}
               >
                 <g.icon className="size-5" aria-hidden />
-                <span className="max-w-full truncate text-[10px] leading-tight sm:text-[11px]">{t(g.label)}</span>
+                <span className="max-w-full truncate text-[10px] leading-tight sm:text-[11px]">
+                  {t(g.label)}
+                </span>
               </button>
             ))}
           </div>

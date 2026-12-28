@@ -11,7 +11,7 @@ import {
   stickerOf,
   creativeOf,
   temporaryOf,
-  avatarSticker,
+  sentSticker,
   isStyled,
   parseBlocks,
   stickerAnimation,
@@ -184,7 +184,7 @@ function MessageBubbleImpl({
   const fwd = forwardedOf(m);
   const greeting = deleted ? null : greetingOf(m);
   const sticker = deleted ? null : avatarStickerOf(m);
-  const stickerInfo = sticker ? avatarSticker(sticker.sticker) : null;
+  const stickerInfo = sticker ? sentSticker(sticker) : null;
   const libSticker = deleted ? null : stickerOf(m);
   const creative = deleted ? null : creativeOf(m);
   const game = deleted ? null : gameOf(m);
