@@ -68,7 +68,7 @@ function notAllowed(origin: string): NextResponse {
     ? '<p>SampConnect could not read its list of allowed addresses, so it stays closed. Its web server cannot reach its API: check that both are running, then try again.</p>'
     : `<p>A SampConnect Console admin has to allow this address:</p>
 <code>${origin}</code>
-<p>In the SampConnect Console open <b>Partner links</b>, find this app, add the address above under its <b>addresses</b> and press <b>Save addresses</b>. The app needs a working partner key there. Then try again.</p>`;
+<p>In the SampConnect Console open <b>Connected apps</b>, find this app, open <b>More</b>, add the address above under <b>Where it shows SampConnect</b> and press <b>Save addresses</b>. The app must be connected there. Then try again.</p>`;
   return new NextResponse(
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>SampConnect is not allowed here yet</title>

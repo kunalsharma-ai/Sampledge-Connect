@@ -38,6 +38,7 @@ import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { InviteLink } from '../workspace/invitations';
 import { day, when } from './console';
 import {
+  AppPicker,
   ConnectChoice,
   SampAppNote,
   OwnAppSetup,
@@ -85,9 +86,9 @@ export function InviteLinkCard({ invite, email }: { invite: OwnerInvite; email: 
 
 const STEPS = [
   { id: 'company', label: 'Company', icon: Building2 },
-  { id: 'owner', label: 'Super Admin', icon: UserRound },
+  { id: 'owner', label: 'Super Admin & apps', icon: UserRound },
   { id: 'plan', label: 'Plan & users', icon: CreditCard },
-  { id: 'app', label: 'Connect app', icon: Plug },
+  { id: 'app', label: 'Own website', icon: Plug },
 ] as const;
 
 /**
@@ -130,6 +131,7 @@ export function NewClientDialog({
   });
   const [f, setF] = React.useState(blank);
   const [connect, setConnect] = React.useState<ConnectDraft>(noApp);
+  const [apps, setApps] = React.useState<string[]>([]);
   const [step, setStep] = React.useState(0);
   const [plans, setPlans] = React.useState<BillingPlan[]>([]);
   const [error, setError] = React.useState<string | null>(null);
@@ -139,6 +141,7 @@ export function NewClientDialog({
     if (!open) return;
     setF(blank());
     setConnect(noApp);
+    setApps([]);
     setStep(0);
     setError(null);
     setDone(null);
@@ -192,6 +195,7 @@ export function NewClientDialog({
       },
       sendInvite: f.sendInvite,
       connect: connectBody(connect) ?? null,
+      apps,
     };
     try {
       setDone(await api.createClient(body));
@@ -225,6 +229,11 @@ export function NewClientDialog({
               />
             </div>
             <InviteLinkCard invite={done.invite} email={f.ownerEmail} />
+            {done.apps
+              .filter((a) => a.kind === 'samp')
+              .map((a) => (
+                <SampAppNote key={a.id} app={a} email={f.ownerEmail} />
+              ))}
             {done.app?.kind === 'own' ? (
               <OwnAppSetup
                 tenantId={done.org.tenantId}
@@ -232,8 +241,6 @@ export function NewClientDialog({
                 email={f.ownerEmail}
                 manage
               />
-            ) : done.app ? (
-              <SampAppNote app={done.app} email={f.ownerEmail} />
             ) : null}
             <div className="flex justify-end">
               <Button onClick={() => onCreated(done)}>Open the workspace</Button>
@@ -362,6 +369,9 @@ export function NewClientDialog({
                 <Field label="Super Admin’s job title (optional)" htmlFor="nc-owner-title">
                   <Input id="nc-owner-title" value={f.ownerTitle} onChange={set('ownerTitle')} />
                 </Field>
+                <div className="sm:col-span-2">
+                  <AppPicker value={apps} onChange={setApps} email={f.ownerEmail} />
+                </div>
                 <p className="mt-1 text-meta font-medium uppercase tracking-wide text-text-subtle sm:col-span-2">
                   Billing contact (optional)
                 </p>
@@ -379,9 +389,10 @@ export function NewClientDialog({
               </div>
             ) : step === 3 ? (
               <ConnectChoice
-                title={`Where will ${f.name.trim() || 'this client'} use the chat?`}
+                title={`Does ${f.name.trim() || 'this client'} also want the chat on its own website? (optional)`}
                 value={connect}
                 onChange={setConnect}
+                samp={false}
               />
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">

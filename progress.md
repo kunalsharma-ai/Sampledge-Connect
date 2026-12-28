@@ -7,6 +7,16 @@ Tests: contracts avatar3d.test.ts, api/test/avatar-studio.test.ts.
 Decisions: a drawn avatar changes only when its owner saves the 3D one; pictures are drawn on the viewer's device.
 Pending: real phones and graphics cards, avatar as a moving camera picture (after the camera filters PR), translations.
 
+# Progress: Connected apps, one code per app (branch claude/project-thread-uvbtuk)
+
+Done: Console tab "Connected apps" (was Partner links): a card per app, Connect gives one connection code `scc1_`
+(address + key), the app adds its own web address (`PUT /v1/partner/me/origins`). An app's made double of a company is
+put together by itself once the owner is proved (company-doubles `putTogetherByItself`). Linked companies list all
+members in Network unless they chose their own setting. New client asks for apps next to the Super Admin (`apps`).
+No migration. Docs: connecting-apps.md (Connection B), company-chat.md. Tests: api/test/connected-apps, client-apps.
+Decisions: old keys keep working; the auto put-together keeps the proof rules of ADR 0213 (SampForce side).
+Pending: SampBidx, SampCrew, SampTrek add the code paste box on their side; live server rebuild.
+
 # Progress: threat protection for files and links (branch claude/project-thread-oft7mi)
 
 Done: one server-side gate for every file and link (type, macros, archives, PDF, QR, links, ClamAV), quarantine,
