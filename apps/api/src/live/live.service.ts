@@ -11,13 +11,19 @@ import {
   CreateLiveSchema,
   LIVE_AUDIENCE_IDS,
   LIVE_COVER_MAX_BYTES,
+  LIVE_DOOR_AUDIENCES,
+  LIVE_PICTURE_MAX_BYTES,
   LIVE_STARTING_MINUTES,
   LIVE_THUMB_MAX_BYTES,
   LiveListQuerySchema,
   LiveViewerActionSchema,
   UpdateLiveSchema,
+  liveAlertWanted,
   liveQualitiesUpTo,
   type LiveComment,
+  type LiveDoor,
+  type LiveListName,
+  type LiveReactionCounts,
   type LiveEndReason,
   type LiveJoin,
   type LiveMe,
@@ -42,6 +48,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import type {
   LiveCommentDoc,
+  LivePictureDoc,
   LiveSessionDoc,
   LiveViewerDoc,
   NetworkProfileDoc,
@@ -95,6 +102,16 @@ const NOBODY: LiveMe = {
 };
 export const mutedOut = (d: Date | null | undefined): string | 'forever' | null =>
   !d || d <= new Date() ? null : d >= FOREVER ? 'forever' : d.toISOString();
+
+/** Not those who only knocked. */
+const WAS_HERE = {
+  $or: [{ joins: { $gt: 0 } }, { removed: true }, { door: { $exists: false } }],
+};
+export const countReacts = (r: Record<string, string> | undefined): LiveReactionCounts => {
+  const n: LiveReactionCounts = {};
+  for (const k of Object.values(r ?? {})) n[k] = (n[k] ?? 0) + 1;
+  return n;
+};
 
 /** What decides whether somebody may watch. */
 export interface Eyes {
@@ -250,6 +267,30 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       default:
         return false;
     }
+  }
+
+  /** Not for them, but the host lets people like them see its title and ask. */
+  mayKnock(l: LiveSessionDoc, host: NetworkProfileDoc | undefined, e: Eyes): boolean {
+    return (
+      l.state === 'live' &&
+      !!host &&
+      !host.suspendedAt &&
+      l.allow.watchRequests === true &&
+      (LIVE_DOOR_AUDIENCES as readonly string[]).includes(l.audience) &&
+      !e.hidden.has(l.hostId) &&
+      !this.mayWatch(l, host, e)
+    );
+  }
+  toDoor(l: LiveSessionDoc, host: NetworkProfileDoc, mine: LiveViewerDoc | null): LiveDoor {
+    const state = mine?.door;
+    return {
+      liveId: l._id,
+      host: toPerson(host),
+      title: l.title,
+      category: l.category,
+      startedAt: l.startedAt!.toISOString(),
+      state: state === 'asked' || state === 'declined' ? state : 'none',
+    };
   }
 
   /**
@@ -698,11 +739,30 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       // Registered for it, or following the room.
       this.hooks.started?.(net, l),
     ]);
-    const people = [...new Set([...circle, ...(planned ?? [])])];
+    const asked = new Set([
+      ...(planned ?? []),
+      ...(l.audience === 'private' ? circle : []),
+      ...l.invitedUserIds,
+    ]);
+    const people = await this.wantToKnow(net, l, host, circle, asked);
     for (const id of [l.hostId, ...people])
       this.realtime.toUser(l.tenantId, id, 'live:feed', { liveId: l._id });
-    const kind = l.audience === 'private' ? 'live_invite' : 'live_started';
-    await this.notifications.notifyEvent(l.tenantId, people, {
+    await this.tellLiveStart(l, host, people, l.audience === 'private');
+  }
+
+  /** People the host asked while on air. */
+  async tellLiveInvite(l: LiveSessionDoc, to: string[]) {
+    await this.tellLiveStart(l, await this.network.requireProfile(l.hostId), to, true);
+    for (const id of to) this.realtime.toUser(l.tenantId, id, 'live:feed', { liveId: l._id });
+  }
+  private async tellLiveStart(
+    l: LiveSessionDoc,
+    host: NetworkProfileDoc,
+    to: string[],
+    invited: boolean,
+  ) {
+    const kind = invited ? 'live_invite' : 'live_started';
+    await this.notifications.notifyEvent(l.tenantId, to, {
       kind,
       key: `live:${l._id}`,
       actorId: l.hostId,
@@ -711,12 +771,60 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       liveId: l._id,
       preview: l.title,
       push: {
-        title: host.displayName,
-        body:
-          kind === 'live_invite' ? `Invited you to watch live: ${l.title}` : `Is live: ${l.title}`,
+        title: invited ? `🔴 ${host.displayName} invited you` : `🔴 ${host.displayName} is live`,
+        body: l.title,
         data: { type: 'network', kind, liveId: l._id, actorId: l.hostId },
       },
     });
+  }
+
+  /**
+   * Everyone who should hear that this broadcast started: the people the host knows, for a public
+   * one also colleagues and whoever asked to hear about it, each by their own choice (Explore →
+   * My choices, and the bell of one broadcaster).
+   */
+  private async wantToKnow(
+    net: ScopedDb,
+    l: LiveSessionDoc,
+    host: NetworkProfileDoc,
+    circle: string[],
+    asked: ReadonlySet<string>,
+  ): Promise<string[]> {
+    const open = l.audience === 'public' && !host.privacy.privateAccount;
+    const known = new Set([...circle, ...asked]);
+    if (open && l.homeTenantId)
+      for (const p of await net.network_profiles
+        .find(
+          { homeTenantId: l.homeTenantId, colleaguesOnly: { $ne: true } },
+          { projection: { userId: 1 }, limit: ANNOUNCE_MAX },
+        )
+        .toArray())
+        known.add(p.userId);
+    const rows = await net.live_creators
+      .find(
+        {
+          $or: [
+            { userId: { $in: [...known] } },
+            ...(open ? [{ 'prefs.alerts': 'everyone' }, { [`bells.${l.hostId}`]: 'on' }] : []),
+          ],
+        } as never,
+        { limit: 2 * ANNOUNCE_MAX },
+      )
+      .toArray();
+    const choice = new Map(rows.map((r) => [r.userId, r]));
+    const hidden = await this.network.hiddenFor(l.hostId);
+    const want = [...new Set([...known, ...choice.keys()])].filter((id) => {
+      if (id === l.hostId || hidden.has(id)) return false;
+      const c = choice.get(id);
+      return liveAlertWanted(
+        { alerts: c?.prefs?.alerts ?? 'known', bell: c?.bells?.[l.hostId] ?? 'default' },
+        { known: known.has(id), asked: asked.has(id) },
+      );
+    });
+    return [...(await this.entitlements.withFeature(l.tenantId, want, 'live.hub'))].slice(
+      0,
+      ANNOUNCE_MAX,
+    );
   }
 
   /** Tells people about a broadcast, a plan, a room or a replay: `about._id` is what opens. */
@@ -728,6 +836,8 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       | 'live_guest_invite'
       | 'live_guest_request'
       | 'live_moderator'
+      | 'live_watch_request'
+      | 'live_watch_accepted'
       | 'live_event'
       | 'live_reminder'
       | 'live_replay',
@@ -761,27 +871,29 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     const rows = await net.live_sessions
       .find({ state: 'live' }, { sort: { startedAt: -1 }, limit: 200 })
       .toArray();
-    if (!rows.length) return { items: [], total: 0 };
-    const [hosts, eyes, removed] = await Promise.all([
+    if (!rows.length) return { items: [], total: 0, doors: [] };
+    const [hosts, eyes, been] = await Promise.all([
       net.network_profiles.find({ userId: { $in: rows.map((r) => r.hostId) } }).toArray(),
       this.eyes(net, me),
       net.live_viewers
-        .find({ userId: ctx.userId, liveId: { $in: rows.map((r) => r._id) }, removed: true })
+        .find({ userId: ctx.userId, liveId: { $in: rows.map((r) => r._id) } })
         .toArray(),
     ]);
     const host = new Map(hosts.map((h) => [h.userId, h]));
-    const out = new Set(removed.map((r) => r.liveId));
+    const mine = new Map(been.map((r) => [r.liveId, r]));
+    const out = new Set(been.filter((r) => r.removed).map((r) => r.liveId));
     const seen = rows.filter((r) => !out.has(r._id) && this.mayWatch(r, host.get(r.hostId), eyes));
     const words = q.q.toLowerCase().split(/\s+/).filter(Boolean);
     const known = (l: LiveSessionDoc) =>
       Number(eyes.following.has(l.hostId) || eyes.connected.has(l.hostId));
+    const matches = (l: LiveSessionDoc) => {
+      if (q.category && l.category !== q.category) return false;
+      const h = host.get(l.hostId)!;
+      const hay = `${l.title} ${l.description} ${h.displayName} ${h.handle}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    };
     const items = seen
-      .filter((l) => !q.category || l.category === q.category)
-      .filter((l) => {
-        const h = host.get(l.hostId)!;
-        const hay = `${l.title} ${l.description} ${h.displayName} ${h.handle}`.toLowerCase();
-        return words.every((w) => hay.includes(w));
-      })
+      .filter(matches)
       .filter((l) => {
         switch (q.filter) {
           case 'following':
@@ -812,6 +924,10 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         this.card(l, host.get(l.hostId)!, ctx.userId, rel.get(l.hostId) ?? null),
       ),
       total: seen.length,
+      doors: rows
+        .filter((l) => !out.has(l._id) && this.mayKnock(l, host.get(l.hostId), eyes) && matches(l))
+        .slice(0, 30)
+        .map((l) => this.toDoor(l, host.get(l.hostId)!, mine.get(l._id) ?? null)),
     };
   }
 
@@ -826,7 +942,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   async view(ctx: TenantContext, liveId: string): Promise<LiveView> {
     const { net, me, live, host, isHost, mine } = await this.access(ctx, liveId);
     const s = await this.settings.get();
-    const [rel, extras, blocked, mineToo, screen, record] = await Promise.all([
+    const [rel, extras, blocked, mineToo, screen, record, own] = await Promise.all([
       isHost ? null : this.network.relationships(ctx.userId, [host]),
       this.extras(net, live),
       net.network_blocks
@@ -835,8 +951,9 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       meOf(net, live, ctx.userId, mine),
       s.screenShare && this.allowed(ctx, me, 'live.screen'),
       isHost && this.mayRecord(ctx, me, s),
+      isHost ? null : net.live_creators.findOne({ userId: ctx.userId }),
     ]);
-    return this.toView(
+    const view = this.toView(
       live,
       host,
       ctx.userId,
@@ -847,6 +964,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       mineToo,
       { screen, record },
     );
+    return isHost ? view : { ...view, bell: own?.bells?.[live.hostId] ?? 'default' };
   }
 
   async join(ctx: TenantContext, liveId: string): Promise<LiveJoin> {
@@ -886,7 +1004,8 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
 
   // ─── what people see ──────────────────────────────────────────────────────
 
-  async toComments(net: ScopedDb, live: LiveSessionDoc, rows: LiveCommentDoc[]) {
+  /** `meId`: with that person's own reactions. */
+  async toComments(net: ScopedDb, live: LiveSessionDoc, rows: LiveCommentDoc[], meId?: string) {
     if (!rows.length) return [];
     const people = new Map(
       (
@@ -906,9 +1025,10 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
               author: toPerson(p),
               isHost: r.userId === live.hostId,
               text: r.text,
-              replyTo: r.replyTo
-                ? { commentId: r.replyTo.commentId, name: r.replyTo.name, text: r.replyTo.text }
-                : null,
+              media: r.media ?? null,
+              replyTo: r.replyTo,
+              reacts: countReacts(r.reacts),
+              ...(meId ? { myReact: r.reacts?.[meId] ?? null } : {}),
               createdAt: r.createdAt.toISOString(),
             },
           ]
@@ -943,7 +1063,8 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
           ? new Date(l.hostAwayAt.getTime() + this.graceMs).toISOString()
           : null,
       endsAt: l.endsAt?.toISOString() ?? null,
-      allow: l.allow,
+      // Broadcasts from before these switches existed.
+      allow: { ...l.allow, media: l.allow.media ?? true, watchRequests: !!l.allow.watchRequests },
       slowModeSeconds: l.slowModeSeconds,
       ...extras,
       maxGuests: l.maxGuests,
@@ -1024,7 +1145,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       });
   }
   /** The host, co-hosts and moderators: a list they manage changed. */
-  tellLists(l: LiveSessionDoc, list: 'questions' | 'guests') {
+  tellLists(l: LiveSessionDoc, list: LiveListName) {
     if (list === 'questions')
       return this.realtime.toLive(l.tenantId, l._id, 'live:lists', { liveId: l._id, list });
     for (const id of new Set([
@@ -1116,6 +1237,10 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     this.realtime.leaveLive(live.tenantId, liveId);
     await this.closeRoom(live);
     await this.redis.del(thumbKey(liveId)).catch(() => undefined);
+    // "Is live" would be wrong from now on: the alert stays in the list as something that was.
+    await this.notifications
+      .markGameDone(live.tenantId, `live:${liveId}`, null, 'Ended')
+      .catch((e) => this.log.warn(`alerts of ${liveId}: ${String(e)}`));
     for (const id of [live.hostId, ...(await this.circle(net, live))])
       this.realtime.toUser(live.tenantId, id, 'live:feed', { liveId });
     return true;
@@ -1196,10 +1321,13 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     if (!isHost && (!live.allow.audienceList || live.state !== 'live'))
       throw forbidden('The host doesn’t share who is watching');
     const rows = await net.live_viewers
-      .find(isHost ? { liveId } : { liveId, online: true, removed: false }, {
-        sort: { online: -1, lastAt: -1 },
-        limit: 500,
-      })
+      .find(
+        (isHost ? { liveId, ...WAS_HERE } : { liveId, online: true, removed: false }) as never,
+        {
+          sort: { online: -1, lastAt: -1 },
+          limit: 500,
+        },
+      )
       .toArray();
     const hidden = await this.network.hiddenFor(ctx.userId);
     const people = new Map(
@@ -1568,6 +1696,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       .find({ eraseCommentsAt: { $lte: now, $gt: new Date(0) } }, { limit: 20 })
       .toArray()) {
       await net.live_comments.deleteMany({ liveId: l._id });
+      await this.dropPictures(net, { liveId: l._id });
       await net.live_questions.deleteMany({ liveId: l._id });
       await net.live_sessions.updateOne({ _id: l._id }, {
         $unset: { eraseCommentsAt: '' },
@@ -1623,6 +1752,43 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     await net.live_sessions.updateOne({ _id: liveId }, { $set: { coverKey: key } });
     await this.dropCover(live);
     return this.view(ctx, liveId);
+  }
+
+  /** For a comment somebody is about to send. */
+  async addPicture(ctx: TenantContext, liveId: string, data: Buffer) {
+    const { net, me, live, isHost, mine } = await this.access(ctx, liveId);
+    if (live.state !== 'live') throw new AppError('CONFLICT', 'This broadcast isn’t on air');
+    if (!isHost && (!live.allow.comments || live.allow.media === false))
+      throw forbidden('The host doesn’t allow pictures in comments');
+    if (!(await this.allowed(ctx, me, 'live.comments')))
+      throw forbidden('Live comments aren’t included for your account');
+    if (mutedOut(mine?.mutedUntil)) throw forbidden('The host stopped your comments for now');
+    await this.rateLimit.consume('live_picture', ctx.userId);
+    if (data.length > LIVE_PICTURE_MAX_BYTES)
+      throw new AppError('VALIDATION_FAILED', 'Use a picture up to 600 KB');
+    const _id = newId();
+    const key = await this.savePicture(live.tenantId, `${liveId}-c-${_id}`, data);
+    await net.live_pictures.insertOne({
+      _id,
+      liveId,
+      userId: ctx.userId,
+      key,
+      commentId: null,
+      at: new Date(),
+    } as never);
+    return { pictureId: _id };
+  }
+  /** Only while its comment is there; the person who sent it also sees it before. */
+  async commentPicture(ctx: TenantContext, liveId: string, pictureId: string) {
+    const { net } = await this.access(ctx, liveId);
+    const p = await net.live_pictures.findOne({ _id: pictureId, liveId });
+    if (!p || (!p.commentId && p.userId !== ctx.userId)) throw notFound('Picture');
+    return this.readPicture(p.key);
+  }
+  async dropPictures(net: ScopedDb, of: Partial<LivePictureDoc>) {
+    const rows = await net.live_pictures.find(of).toArray();
+    for (const p of rows) await this.storage.delete(p.key).catch(() => undefined);
+    if (rows.length) await net.live_pictures.deleteMany(of);
   }
 
   async dropCover(live: { coverKey?: string | null }) {
@@ -1711,6 +1877,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     await this.dropCover(live);
     await this.hooks.erase?.(net, live);
     await net.live_comments.deleteMany({ liveId: live._id });
+    await this.dropPictures(net, { liveId: live._id });
     await net.live_viewers.deleteMany({ liveId: live._id });
     await net.live_sessions.deleteMany({ _id: live._id });
   }
@@ -1722,6 +1889,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       if (l.state !== 'ended') await this.finish(net, l._id, 'moderator');
       await this.erase(net, l);
     }
+    await this.dropPictures(net, { userId });
     await this.hooks.forget?.(net, userId);
   }
 

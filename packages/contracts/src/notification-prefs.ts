@@ -309,7 +309,7 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     group: 'social',
     generic: 'Live now',
     name: 'VibeLive broadcasts',
-    description: 'People you follow go live, and invitations to private broadcasts.',
+    description: 'People you know go live, invitations, and hosts who let you watch.',
     tone: 'tone-sparkle',
   },
   {
@@ -640,6 +640,8 @@ const KIND_CATEGORY: Partial<
   live_guest_request: 'live_stage',
   live_moderator: 'live_stage',
   live_mention: 'live_stage',
+  live_watch_request: 'live_stage',
+  live_watch_accepted: 'live',
   live_event: 'live_events',
   live_reminder: 'live_events',
   live_replay: 'live_events',

@@ -147,6 +147,9 @@ const POLICIES = {
   live_vote: { points: 40, duration: 60 },
   /** Asking to come on screen, and inviting. */
   live_ask: { points: 15, duration: 60 },
+  /** Pictures in comments. */
+  live_picture: { points: 10, duration: 60 },
+  live_comment_react: { points: 60, duration: 60 },
   /** Plans, rooms and messages in rooms. */
   live_plan: { points: 30, duration: 600 },
   /** My Journey: uploads, and invitations and shares, per person. */

@@ -220,7 +220,8 @@ export const NOTIFICATION_KINDS = [
   // live_guest_invite: come on screen; live_guest_request: for the host, a viewer asks to;
   // live_moderator: you help run a broadcast or room; live_mention: the host mentioned you;
   // live_event: somebody planned a broadcast for you; live_reminder: it starts soon;
-  // live_replay: the recording of a broadcast you watched is ready.
+  // live_watch_request: for the host, somebody it isn't for asks to watch; live_watch_accepted: the
+  // host lets you watch; live_replay: the recording of a broadcast you watched is ready.
   'live_guest_invite',
   'live_guest_request',
   'live_moderator',
@@ -228,6 +229,8 @@ export const NOTIFICATION_KINDS = [
   'live_event',
   'live_reminder',
   'live_replay',
+  'live_watch_request',
+  'live_watch_accepted',
   // My Journey (docs/my-journey.md), to the person only; `messageId` is `journey:<what>:<id>`.
   // journey_habit: a habit's reminder; journey_goal: a goal, milestone or step is coming up;
   // journey_review: time for the week's or month's review, or the year is ready; journey_streak:

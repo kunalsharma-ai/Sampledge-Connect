@@ -13,7 +13,11 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { LIVE_COVER_MAX_BYTES, LIVE_THUMB_MAX_BYTES } from '@sampledge/contracts';
+import {
+  LIVE_COVER_MAX_BYTES,
+  LIVE_PICTURE_MAX_BYTES,
+  LIVE_THUMB_MAX_BYTES,
+} from '@sampledge/contracts';
 import type { Request, Response } from 'express';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { readRawBody } from '../common/raw-body.js';
@@ -21,6 +25,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { LiveActivitiesService } from './live-activities.service.js';
 import { LiveChatService } from './live-chat.service.js';
 import { LiveConsoleService } from './live-console.service.js';
+import { LiveDoorService } from './live-door.service.js';
 import { LiveEventsService } from './live-events.service.js';
 import { LiveInsightsService } from './live-insights.service.js';
 import { LiveRecordingsService } from './live-recordings.service.js';
@@ -48,6 +53,7 @@ export class LiveAroundController {
     private readonly rooms: LiveRoomsService,
     private readonly replays: LiveRecordingsService,
     private readonly insights: LiveInsightsService,
+    private readonly door: LiveDoorService,
   ) {}
 
   @Get('explore')
@@ -65,6 +71,10 @@ export class LiveAroundController {
   @Get('creators/:userId')
   creator(@Ctx() ctx: TenantContext, @Param('userId') userId: Id) {
     return this.insights.creator(ctx, userId);
+  }
+  @Put('creators/:userId/bell')
+  bell(@Ctx() ctx: TenantContext, @Param('userId') userId: Id, @Body() body: unknown) {
+    return this.door.setBell(ctx, userId, body);
   }
   @Get('open/:id')
   open(@Ctx() ctx: TenantContext, @Param('id') id: Id) {
@@ -251,6 +261,7 @@ export class LiveController {
     private readonly activities: LiveActivitiesService,
     private readonly recordings: LiveRecordingsService,
     private readonly insights: LiveInsightsService,
+    private readonly door: LiveDoorService,
   ) {}
 
   @Get('setup')
@@ -318,6 +329,67 @@ export class LiveController {
     @Param('commentId') commentId: string,
   ) {
     return this.chat.remove(ctx, id, commentId);
+  }
+
+  @Put(':id/comments/:commentId/react')
+  @HttpCode(204)
+  reactToComment(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Body() body: unknown,
+  ) {
+    return this.chat.reactTo(ctx, id, commentId, body);
+  }
+  @Put(':id/pictures')
+  async addPicture(@Ctx() ctx: TenantContext, @Param('id') id: Id, @Req() req: Request) {
+    return this.live.addPicture(ctx, id, await readRawBody(req, LIVE_PICTURE_MAX_BYTES));
+  }
+  @Get(':id/pictures/:pictureId')
+  async commentPicture(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: Id,
+    @Param('pictureId') pictureId: Id,
+    @Res() res: Response,
+  ) {
+    picture(res, await this.live.commentPicture(ctx, id, pictureId));
+  }
+
+  /** Asking to watch, and invitations while on air. */
+  @Get(':id/door')
+  look(@Ctx() ctx: TenantContext, @Param('id') id: Id) {
+    return this.door.look(ctx, id);
+  }
+  @Put(':id/door')
+  knock(@Ctx() ctx: TenantContext, @Param('id') id: Id) {
+    return this.door.ask(ctx, id, true);
+  }
+  @Delete(':id/door')
+  unknock(@Ctx() ctx: TenantContext, @Param('id') id: Id) {
+    return this.door.ask(ctx, id, false);
+  }
+  @Get(':id/door/asked')
+  doorQueue(@Ctx() ctx: TenantContext, @Param('id') id: Id) {
+    return this.door.queue(ctx, id);
+  }
+  @Post(':id/door/:userId')
+  @HttpCode(200)
+  answerDoor(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: Id,
+    @Param('userId') userId: Id,
+    @Body() body: unknown,
+  ) {
+    return this.door.answer(ctx, id, userId, body);
+  }
+  @Post(':id/invite')
+  @HttpCode(200)
+  invitePeople(@Ctx() ctx: TenantContext, @Param('id') id: Id, @Body() body: unknown) {
+    return this.door.invite(ctx, id, body);
+  }
+  @Get(':id/pulse')
+  pulse(@Ctx() ctx: TenantContext, @Param('id') id: Id) {
+    return this.insights.pulse(ctx, id);
   }
 
   @Get(':id/viewers')

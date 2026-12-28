@@ -218,6 +218,8 @@ export const NOTIFICATION_KIND: Record<
   live_invite: { icon: Radio, verb: 'invited you to watch live' },
   live_guest_invite: { icon: Radio, verb: 'invited you on screen in their broadcast' },
   live_guest_request: { icon: Radio, verb: 'asks to join your broadcast' },
+  live_watch_request: { icon: Radio, verb: 'asks to watch your broadcast' },
+  live_watch_accepted: { icon: Radio, verb: 'lets you watch their broadcast' },
   live_moderator: { icon: Radio, verb: 'made you a moderator on VibeLive' },
   live_mention: { icon: Radio, verb: 'mentioned you in their broadcast' },
   live_event: { icon: Radio, verb: 'planned a broadcast' },

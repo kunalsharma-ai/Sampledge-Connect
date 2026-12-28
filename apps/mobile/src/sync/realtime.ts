@@ -399,6 +399,7 @@ export class RealtimeClient {
     socket.on('live:comments', (e) => live({ what: 'comments', ...e }));
     socket.on('live:comment_removed', (e) => live({ what: 'removed', ...e }));
     socket.on('live:reactions', (e) => live({ what: 'reactions', ...e }));
+    socket.on('live:comment_reacts', (e) => live({ what: 'reacts', ...e }));
     socket.on('live:lists', (e) => live({ what: 'lists', ...e }));
     socket.on('live:you', (you) => live({ what: 'you', liveId: you.liveId, you }));
     socket.on('session:expired', () => {
