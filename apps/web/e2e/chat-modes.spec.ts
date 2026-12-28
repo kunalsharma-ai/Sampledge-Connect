@@ -87,13 +87,24 @@ test.beforeAll(async () => {
     ).conversationId;
   dm = await chat(ravi);
   stranger = await chat(sam);
-  const say = (s: Session, c: string, text: string) =>
-    api(
-      'POST',
-      `/v1/conversations/${c}/messages`,
-      { clientMessageId: randomUUID(), content: { text, mentions: [] } },
-      s.accessToken,
-    );
+  const say = async (s: Session, c: string, text: string) => {
+    const body = { clientMessageId: randomUUID(), content: { text, mentions: [] } };
+    const path = `/v1/conversations/${c}/messages`;
+    const first = await fetch(`${API}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${s.accessToken}` },
+      body: JSON.stringify(body),
+    });
+    if (first.ok) return;
+    // An address nobody can open asks first (docs/security.md): say yes, as a person would.
+    const refused = (await first.json()) as {
+      error: { details?: { security?: { ackToken: string | null } } };
+    };
+    const token = refused.error.details?.security?.ackToken;
+    expect(token, JSON.stringify(refused)).toBeTruthy();
+    await api('POST', '/v1/security/acknowledge', { token }, s.accessToken);
+    await api('POST', path, body, s.accessToken);
+  };
   for (const [s, t] of [
     [ravi, 'Morning'],
     [owner, LONG],
