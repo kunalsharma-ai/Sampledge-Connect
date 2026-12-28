@@ -6,6 +6,7 @@ Docs: safety.md. Tests: api/test/trust-safety, safety-media; engine/disguise.tes
 Decisions (Kunal 2026-12-28): 2 and 7 day suspensions open by themselves; the permanent step waits for a Console Admin.
 Next: part 2, what the recipient sees (Block, Report, My Safety & Privacy); part 3, the visible suspended status.
 Pending: real phones, real mail, native-speaker review of the lists.
+
 # Progress: Teams & Channels community hub (branch claude/project-thread-lvmbbf)
 
 Done, stage 1 of 5, web and phone: channel pages, five kinds, create in steps, Discover, follow, company feed with
