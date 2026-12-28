@@ -46,6 +46,12 @@ Picture quality: automatic, simple (fewer points, no moving clouds) or best. Wit
 `deep.ts` draws the Milky Way (arms where they were measured, the rest a model), the universe in steps of ten
 and the models: black hole, comet, meteor, neutron star, exoplanets and others.
 
+## Ways in
+
+The hub's first page offers it at the top: a button beside "Explore the globe" and a banner under the globe
+(`invite.tsx`) with all eight planets. The search box finds worlds, places and missions. Its card under "Science
+and knowledge" and the button in Space & Astronomy open it too. All of them go when the console hides the category.
+
 ## Pictures
 
 `apps/web/public/learn/solar/`, 3.9 MB in all, loaded as needed. `maps.ts` names maker, licence
