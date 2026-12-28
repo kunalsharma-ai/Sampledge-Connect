@@ -5,6 +5,7 @@ import {
   liveCount,
   liveDuration,
   type LiveAnalytics,
+  type LiveExplore,
   type LiveMinePage,
   type LiveReport,
   type LiveTotals,
@@ -20,8 +21,9 @@ import { Chips } from '../Chips';
 import { HBarsM, LineChartM } from '../InsightCharts';
 import { SmallButton } from '../NetworkBits';
 import { Text } from '../Text';
+import { AchievementSheet } from './LiveAchievement';
 import { SummaryCard } from './LiveBits';
-import { ListState, LiveBox, LiveSection, liveTo, liveWhen } from './LiveCards';
+import { ListState, LiveBox, PastRow, LiveSection, liveTo, liveWhen } from './LiveCards';
 
 /** Your own broadcasts and their numbers. Only you see them. */
 
@@ -117,12 +119,51 @@ export function MySessions() {
   );
 }
 
+/** What you watched, for you only; kept while "Keep what I watched" is on in Explore. */
+export function Watched() {
+  const got = useLiveData<LiveExplore>('/explore');
+  const watched = got.data?.watched ?? [];
+  return (
+    <View>
+      {watched.map((p) => (
+        <PastRow key={p.liveId} past={p} />
+      ))}
+      <ListState
+        of={got}
+        what="what you watched"
+        icon="time-outline"
+        empty={
+          !watched.length && {
+            title: 'Nothing here yet',
+            body: got.data?.prefs.history
+              ? 'Broadcasts you watched appear here once they are over. Only you see this.'
+              : 'You switched this off in Explore, under What Explore shows me.',
+          }
+        }
+      />
+    </View>
+  );
+}
+
 function Report({ id }: { id: string }) {
+  const [share, setShare] = useState(false);
   const got = useLiveData<LiveReport>(`/${id}/report`);
   const r = got.data;
   if (!r) return <ListState of={got} what="its numbers" />;
   return (
     <View style={{ gap: space.lg }}>
+      <Button icon="trophy-outline" title="Share your achievement" onPress={() => setShare(true)} />
+      {share ? (
+        <AchievementSheet
+          of={{
+            title: r.summary.title,
+            startedAt: r.summary.startedAt,
+            numbers: r.summary,
+            first: r.first,
+          }}
+          onClose={() => setShare(false)}
+        />
+      ) : null}
       {r.timeline.length > 1 ? (
         <LiveSection title="People watching, minute by minute">
           <LineChartM

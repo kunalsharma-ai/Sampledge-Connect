@@ -3557,6 +3557,9 @@ export class ConnectEngine {
   liveCover(liveId: string, uri: string) {
     return this.api.liveCover(liveId, uri);
   }
+  liveAddPicture(liveId: string, uri: string) {
+    return this.api.liveAddPicture(liveId, uri);
+  }
   /** Follow a broadcast's comments, counts and reactions; null without a live connection. */
   async enterLive(liveId: string): Promise<LiveView | null> {
     return this.realtime ? this.realtime.enterLive(liveId) : null;

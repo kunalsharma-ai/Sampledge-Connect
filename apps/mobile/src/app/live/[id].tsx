@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CallVideo } from '../../calls/CallVideo';
 import { useBroadcast, useWatching } from '../../calls/useLiveMedia';
 import { Button } from '../../components/Button';
-import { DeviceButtons, useAway } from '../../components/live/DeviceButtons';
+import { DeviceButtons, deviceTools, useAway } from '../../components/live/DeviceButtons';
 import {
   LiveCover,
   LiveSheet,
@@ -16,12 +16,14 @@ import {
   WeakHost,
 } from '../../components/live/LiveBits';
 import { LiveGrid } from '../../components/live/LiveGrid';
+import { LiveEffectsButton } from '../../components/live/LiveEffects';
+import { AskAtDoor, BELL_ICON, BellSheet, useDoor } from '../../components/live/LiveSocial';
 import {
   DetailsSheet,
   LiveStage,
-  StageTools,
   ViewersSheet,
   useShareLive,
+  useStageTools,
 } from '../../components/live/LiveStage';
 import { GuestOffer } from '../../components/live/LiveTogether';
 import { SmallButton, useMessagePerson } from '../../components/NetworkBits';
@@ -106,9 +108,12 @@ function WatchLive({ id }: { id: string }) {
           </Text>
         ) : null}
         {room.error ? (
-          <Text style={styles.white}>
-            It may have ended, or it is only for certain people. {room.error}
-          </Text>
+          <>
+            <Text style={styles.white}>
+              It may have ended, or it is only for certain people. {room.error}
+            </Text>
+            <AskAtDoor liveId={id} />
+          </>
         ) : null}
       </Closed>
     );
@@ -207,7 +212,10 @@ function Watching({
   const share = useShareLive();
   const { message } = useMessagePerson();
   const { error, run } = useAttempt();
-  const [open, setOpen] = useState<'viewers' | 'details' | 'saving' | null>(null);
+  const [open, setOpen] = useState<'viewers' | 'details' | 'saving' | 'bell' | null>(null);
+  const stage = useStageTools(live, room.setLive);
+  const door = useDoor(live);
+  const asked = door.data?.asked.length ?? 0;
   const { guest } = live.me;
   const seen = Object.values(tv.people).some((p) => p.camera || p.screen);
   return (
@@ -250,74 +258,101 @@ function Watching({
         }
         end={<Corner room={room} live={live} />}
         cards={<GuestOffer live={live} setLive={room.setLive} onScreen={false} onReady={onReady} />}
-        tools={(report) => (
-          <>
-            {live.maxGuests &&
-            (live.allow.guestRequests || guest === 'asked') &&
-            (guest === 'none' || guest === 'asked') ? (
-              <StageButton
-                icon="hand-left-outline"
-                label={guest === 'asked' ? 'Stop asking to join' : 'Ask to join on screen'}
-                off={guest === 'asked'}
-                onPress={() =>
-                  void run(async () =>
-                    room.setLive(
-                      await send<LiveView>(
-                        guest === 'asked' ? 'DELETE' : 'PUT',
-                        `/${live.liveId}/stage/request`,
+        tools={(report) => [
+          ...(live.maxGuests &&
+          (live.allow.guestRequests || guest === 'asked') &&
+          (guest === 'none' || guest === 'asked')
+            ? [
+                {
+                  icon: 'hand-left-outline' as const,
+                  caption: guest === 'asked' ? 'Asked' : 'Join in',
+                  label: guest === 'asked' ? 'Stop asking to join' : 'Ask to join on screen',
+                  off: guest === 'asked',
+                  onPress: () =>
+                    void run(async () =>
+                      room.setLive(
+                        await send<LiveView>(
+                          guest === 'asked' ? 'DELETE' : 'PUT',
+                          `/${live.liveId}/stage/request`,
+                        ),
                       ),
                     ),
-                  )
-                }
-              />
-            ) : null}
-            <StageTools live={live} setLive={room.setLive} />
-            <StageButton
-              icon={tv.silent ? 'volume-mute' : 'volume-high'}
-              label={tv.silent ? 'Sound on' : 'Sound off'}
-              off={tv.silent}
-              onPress={() => tv.setSilent(!tv.silent)}
-            />
-            <StageButton
-              icon="speedometer-outline"
-              label="Picture and data"
-              off={tv.saving !== 'auto'}
-              onPress={() => setOpen('saving')}
-            />
-            <StageButton
-              icon="share-social-outline"
-              label="Share"
-              onPress={() => share(live.liveId, live.title)}
-            />
-            <StageButton
-              icon="information-circle-outline"
-              label="About this broadcast"
-              onPress={() => setOpen('details')}
-            />
-            {live.allow.audienceList || live.me.rights.includes('viewers') ? (
-              <StageButton
-                icon="people-outline"
-                label="Audience"
-                onPress={() => setOpen('viewers')}
-              />
-            ) : null}
-            {live.relationship?.canMessage ? (
-              <StageButton
-                icon="chatbubble-outline"
-                label={`Message ${live.host.displayName}`}
-                onPress={() => void message(live.host.userId)}
-              />
-            ) : null}
-            <StageButton
-              icon="flag-outline"
-              label="Report broadcast"
-              onPress={() =>
-                report({ targetType: 'live', targetId: live.liveId, name: live.host.displayName })
-              }
-            />
-          </>
-        )}
+                },
+              ]
+            : []),
+          {
+            icon: 'share-social-outline',
+            caption: 'Share',
+            label: 'Share',
+            onPress: () => share(live.liveId, live.title),
+          },
+          ...(live.allow.audienceList || live.me.rights.includes('viewers')
+            ? [
+                {
+                  icon: 'people-outline' as const,
+                  caption: 'Audience',
+                  label: asked ? `Audience, ${asked} asking to watch` : 'Audience',
+                  count: asked,
+                  onPress: () => setOpen('viewers'),
+                },
+              ]
+            : []),
+          ...stage.tools,
+          {
+            icon: tv.silent ? 'volume-mute' : 'volume-high',
+            caption: 'Sound',
+            label: tv.silent ? 'Sound on' : 'Sound off',
+            off: tv.silent,
+            onPress: () => tv.setSilent(!tv.silent),
+          },
+          {
+            icon: BELL_ICON[live.bell ?? 'default'],
+            caption: 'Alerts',
+            label: `Alerts when ${live.host.displayName} goes live`,
+            onPress: () => setOpen('bell'),
+          },
+          {
+            icon: 'speedometer-outline',
+            caption: 'Data',
+            label: 'Picture and data',
+            off: tv.saving !== 'auto',
+            onPress: () => setOpen('saving'),
+          },
+          {
+            icon: 'information-circle-outline',
+            caption: 'About',
+            label: 'About this broadcast',
+            onPress: () => setOpen('details'),
+          },
+          ...(live.relationship?.canMessage
+            ? [
+                {
+                  icon: 'chatbubble-outline' as const,
+                  caption: 'Message',
+                  label: `Message ${live.host.displayName}`,
+                  onPress: () => void message(live.host.userId),
+                },
+              ]
+            : []),
+          {
+            icon: 'flag-outline',
+            caption: 'Report',
+            label: 'Report broadcast',
+            danger: true,
+            onPress: () =>
+              report({ targetType: 'live', targetId: live.liveId, name: live.host.displayName }),
+          },
+        ]}
       />
+      {stage.sheets}
+      {open === 'bell' ? (
+        <BellSheet
+          host={live.host}
+          bell={live.bell ?? 'default'}
+          onChange={(bell) => room.setLive({ ...live, bell })}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
       {open === 'saving' ? (
         <LiveSheet title="Picture and data" onClose={() => setOpen(null)}>
           {LIVE_SAVING.map((s) => (
@@ -337,7 +372,9 @@ function Watching({
           </Text>
         </LiveSheet>
       ) : null}
-      {open === 'viewers' ? <ViewersSheet live={live} onClose={() => setOpen(null)} /> : null}
+      {open === 'viewers' ? (
+        <ViewersSheet live={live} door={door} onClose={() => setOpen(null)} />
+      ) : null}
       {open === 'details' ? <DetailsSheet live={live} onClose={() => setOpen(null)} /> : null}
     </>
   );
@@ -375,6 +412,7 @@ function OnScreen({ room, live, onDone }: { room: LiveRoom; live: LiveView; onDo
     [send, live.liveId],
   );
   const left = useLeft(place?.until ?? null);
+  const stage = useStageTools(live, room.setLive);
 
   if (phase !== 'live') {
     const recording = !!live.recording;
@@ -425,59 +463,62 @@ function OnScreen({ room, live, onDone }: { room: LiveRoom; live: LiveView; onDo
     );
   }
   return (
-    <LiveStage
-      room={room}
-      picture={
-        <LiveGrid
-          live={live}
-          people={host.people}
-          me={{
-            userId: selfId,
-            mirror: host.front,
-            sharing: host.sharing,
-            media: {
-              camera: host.camOn && cam ? (host.picture ?? undefined) : undefined,
-              mic: host.micOn && mic,
-            },
-          }}
-        />
-      }
-      note={
-        host.link === 'elsewhere' ? (
-          <StageNote icon="cloud-offline-outline">
-            <Text style={styles.white}>You are on screen from another device now.</Text>
-            <Button title="Just watch" onPress={onDone} />
-          </StageNote>
-        ) : host.link !== 'on' ? (
-          <StageNote icon="cloud-offline-outline">Your connection dropped. Reconnecting</StageNote>
-        ) : error ? (
-          <StageNote icon="alert-circle-outline">{error}</StageNote>
-        ) : (
-          (hostNote(live) ??
-          (host.weak ? (
-            <WeakHost camOn={host.camOn && cam} camOff={() => void host.setCam(false)} />
-          ) : null))
-        )
-      }
-      end={<Corner room={room} live={live} />}
-      cards={<GuestOffer live={live} setLive={room.setLive} onScreen onReady={() => undefined} />}
-      tools={() => (
-        <>
-          <DeviceButtons host={host} may={may} onError={(e) => void run(() => Promise.reject(e))} />
-          <StageButton
-            icon="exit-outline"
-            danger
-            label={
-              place?.until
-                ? `Leave the screen and keep watching, ${left} seconds left`
-                : 'Leave the screen and keep watching'
-            }
-            onPress={() => void host.leaveAsGuest()}
+    <>
+      <LiveStage
+        room={room}
+        picture={
+          <LiveGrid
+            live={live}
+            people={host.people}
+            me={{
+              userId: selfId,
+              mirror: host.front,
+              sharing: host.sharing,
+              media: {
+                camera: host.camOn && cam ? (host.picture ?? undefined) : undefined,
+                mic: host.micOn && mic,
+              },
+            }}
           />
-          <StageTools live={live} setLive={room.setLive} />
-        </>
-      )}
-    />
+        }
+        note={
+          host.link === 'elsewhere' ? (
+            <StageNote icon="cloud-offline-outline">
+              <Text style={styles.white}>You are on screen from another device now.</Text>
+              <Button title="Just watch" onPress={onDone} />
+            </StageNote>
+          ) : host.link !== 'on' ? (
+            <StageNote icon="cloud-offline-outline">
+              Your connection dropped. Reconnecting
+            </StageNote>
+          ) : error ? (
+            <StageNote icon="alert-circle-outline">{error}</StageNote>
+          ) : (
+            (hostNote(live) ??
+            (host.weak ? (
+              <WeakHost camOn={host.camOn && cam} camOff={() => void host.setCam(false)} />
+            ) : null))
+          )
+        }
+        end={<Corner room={room} live={live} />}
+        cards={<GuestOffer live={live} setLive={room.setLive} onScreen onReady={() => undefined} />}
+        lead={<LiveEffectsButton where="stage" />}
+        tools={() => [
+          ...deviceTools(host, may, (e) => void run(() => Promise.reject(e))),
+          {
+            icon: 'exit-outline',
+            caption: 'Step down',
+            danger: true,
+            label: place?.until
+              ? `Leave the screen and keep watching, ${left} seconds left`
+              : 'Leave the screen and keep watching',
+            onPress: () => void host.leaveAsGuest(),
+          },
+          ...stage.tools,
+        ]}
+      />
+      {stage.sheets}
+    </>
   );
 }
 

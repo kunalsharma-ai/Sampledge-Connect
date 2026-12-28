@@ -1,11 +1,18 @@
 import {
+  LIVE_COMMENT_FILTERS,
+  LIVE_QUICK_REACTIONS,
   LIVE_SLOW_MODES,
   LIVE_TITLE_MAX,
+  liveCommentText,
   liveLinkPath,
+  liveReactionLabel,
   liveDuration,
   uuidv7,
   type LiveComment,
+  type LiveCommentFilter,
   type LiveModRight,
+  type MyNetworkProfile,
+  type NetworkPerson,
   type LiveStageQueue,
   type LiveView,
   type LiveViewer,
@@ -13,21 +20,22 @@ import {
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { confirmThen } from '../../lib/confirm';
 import { shareLink } from '../../lib/shareLink';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useLiveData, useLiveSend, type LiveRoom } from '../../state/useLive';
+import { useNet } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { Avatar } from '../Avatar';
 import { Button } from '../Button';
@@ -39,14 +47,18 @@ import { PeopleSheet } from './LiveTogether';
 import {
   FloatingReactions,
   LiveBadge,
-  LiveComments,
-  LiveComposer,
   LiveSheet,
+  ReactionArt,
   SheetRow,
   Since,
   StageButton,
   Viewers,
+  type StageTool,
 } from './LiveBits';
+import { EmojiSheet, LiveComments, LiveComposer } from './LiveChat';
+import { ChipRow } from './LiveFields';
+import { useKnownPeople } from './LivePeoplePick';
+import { DoorQueue, useDoor } from './LiveSocial';
 
 const REASONS = [
   ['spam', 'Spam'],
@@ -63,6 +75,7 @@ export function LiveStage({
   note,
   end,
   tools,
+  lead,
   cards,
 }: {
   room: LiveRoom;
@@ -70,7 +83,10 @@ export function LiveStage({
   note: ReactNode;
   /** Top right: Follow and close, or End. */
   end: ReactNode;
-  tools: (report: (r: Report) => void) => ReactNode;
+  /** The most used first: what doesn't fit is under More. */
+  tools: (report: (r: Report) => void) => StageTool[];
+  /** Before them in the same row. */
+  lead?: ReactNode;
   /** Invitations and the like, before the polls and battles. */
   cards?: ReactNode;
 }) {
@@ -82,9 +98,14 @@ export function LiveStage({
   const live = room.live!;
   const may = (r: LiveModRight) => live.me.rights.includes(r);
   const [asking, setAsking] = useState(false);
+  const [more, setMore] = useState(false);
+  const [filter, setFilter] = useState<LiveCommentFilter>('all');
+  const [anyEmoji, setAnyEmoji] = useState<LiveComment | null>(null);
+  const { width, height } = useWindowDimensions();
   const busy = !!(live.battle || live.poll || live.question || live.me.consentAsked);
   const insets = useSafeAreaInsets();
   const { engine, selfId } = useWorkspace();
+  const handle = useNet<MyNetworkProfile>('/v1/network/me').data?.handle ?? '';
   const [replyTo, setReplyTo] = useState<LiveComment | null>(null);
   const [picked, setPicked] = useState<LiveComment | null>(null);
   const [report, setReport] = useState<Report | null>(null);
@@ -103,6 +124,36 @@ export function LiveStage({
   };
   const viewer = (c: LiveComment, action: 'remove' | 'mute' | 'block') =>
     engine.live('POST', `/${live.liveId}/viewers/${c.author.userId}`, { action, minutes: 0 });
+  const reactTo = (c: LiveComment, kind: string) => run(() => room.reactTo(c, kind));
+  const known = useKnownPeople();
+  /** Who can be named: the people on screen and in the comments, then those you know. */
+  const people = useMemo(() => {
+    const by = new Map<string, NetworkPerson>();
+    for (const p of [
+      live.host,
+      ...live.stage.map((s) => s.person),
+      ...[...room.comments].reverse().map((c) => c.author),
+      ...known,
+    ])
+      if (p.userId !== selfId) by.set(p.userId, by.get(p.userId) ?? p);
+    return [...by.values()];
+  }, [live.host, live.stage, room.comments, known, selfId]);
+  const all: StageTool[] = [
+    ...(live.allow.questions || may('questions')
+      ? [
+          {
+            icon: 'help-circle-outline' as const,
+            caption: 'Questions',
+            label: 'Questions',
+            onPress: () => setAsking(true),
+          },
+        ]
+      : []),
+    ...tools(setReport),
+  ];
+  const fit = Math.max(3, Math.floor((width - 24) / 60));
+  const shown = all.length > fit ? all.slice(0, fit - 1) : all;
+  const rest = all.slice(shown.length);
   const mine = picked?.author.userId === selfId;
   const name = picked?.author.displayName ?? '';
   return (
@@ -158,10 +209,10 @@ export function LiveStage({
               onPress={() => setPicked(live.pinned)}
               style={styles.pinned}
               accessibilityRole="button"
-              accessibilityLabel={`Pinned: ${live.pinned.author.displayName}: ${live.pinned.text}`}
+              accessibilityLabel={`Pinned: ${live.pinned.author.displayName}: ${liveCommentText(live.pinned)}`}
             >
               <Text variant="label" style={styles.white} numberOfLines={2}>
-                📌 {live.pinned.author.displayName}: {live.pinned.text}
+                📌 {live.pinned.author.displayName}: {liveCommentText(live.pinned)}
               </Text>
             </Pressable>
           ) : null}
@@ -175,29 +226,103 @@ export function LiveStage({
           <OnScreenCards live={live} setLive={room.setLive} me={selfId}>
             {cards}
           </OnScreenCards>
-          <LiveComments room={room} onPick={setPicked} height={busy ? 96 : 220} />
-          <LiveComposer room={room} replyTo={replyTo} onReplyDone={() => setReplyTo(null)} />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: space.sm }}
-          >
-            {live.allow.questions || may('questions') ? (
+          {room.comments.length > 5 ? (
+            <ChipRow
+              label="Show comments"
+              options={LIVE_COMMENT_FILTERS.map((f) => ({ key: f.id, label: f.label }))}
+              selected={[filter]}
+              onToggle={setFilter}
+            />
+          ) : null}
+          <LiveComments
+            room={room}
+            me={{ userId: selfId, handle }}
+            filter={filter}
+            onPick={setPicked}
+            onReact={reactTo}
+            height={busy ? 96 : Math.min(260, height * 0.28)}
+          />
+          <LiveComposer
+            room={room}
+            people={people}
+            replyTo={replyTo}
+            onReplyDone={() => setReplyTo(null)}
+          />
+          <View style={styles.tools}>
+            {lead}
+            {shown.map((t) => (
+              <StageButton key={t.caption ?? t.label} {...t} />
+            ))}
+            {rest.length ? (
               <StageButton
-                icon="help-circle-outline"
-                label="Questions"
-                onPress={() => setAsking(true)}
+                icon="ellipsis-horizontal"
+                caption="More"
+                label="More"
+                count={rest.reduce((n, t) => n + (t.count ?? 0), 0)}
+                onPress={() => setMore(true)}
               />
             ) : null}
-            {tools(setReport)}
-          </ScrollView>
+          </View>
         </View>
       </KeyboardAvoidingView>
 
+      {more ? (
+        <LiveSheet title="More" onClose={() => setMore(false)}>
+          <View>
+            {rest.map((t) => (
+              <SheetRow
+                key={t.caption ?? t.label}
+                icon={t.icon}
+                label={t.label}
+                danger={t.danger}
+                onPress={() => {
+                  setMore(false);
+                  t.onPress();
+                }}
+              />
+            ))}
+          </View>
+        </LiveSheet>
+      ) : null}
+      {anyEmoji ? (
+        <EmojiSheet
+          title={`React to ${anyEmoji.author.displayName}`}
+          onPick={(e) => {
+            reactTo(anyEmoji, e);
+            setAnyEmoji(null);
+          }}
+          onClose={() => setAnyEmoji(null)}
+        />
+      ) : null}
       {asking ? <QuestionsSheet live={live} onClose={() => setAsking(false)} /> : null}
       {picked ? (
         <LiveSheet title={mine ? 'Your comment' : name} onClose={() => setPicked(null)}>
-          <Text tone="muted">{picked.text}</Text>
+          <Text tone="muted">{liveCommentText(picked)}</Text>
+          {live.allow.reactions || live.isHost ? (
+            <View style={styles.reacts}>
+              {LIVE_QUICK_REACTIONS.map((k) => (
+                <Pressable
+                  key={k}
+                  onPress={() => reactTo(picked, k)}
+                  accessibilityRole="button"
+                  accessibilityLabel={liveReactionLabel(k)}
+                  accessibilityState={{ selected: picked.myReact === k }}
+                  style={styles.react}
+                >
+                  <ReactionArt kind={k} size={30} />
+                </Pressable>
+              ))}
+              <SmallButton
+                icon="add"
+                title="More"
+                accessibilityLabel="React with any emoji"
+                onPress={() => {
+                  setAnyEmoji(picked);
+                  setPicked(null);
+                }}
+              />
+            </View>
+          ) : null}
           <View>
             {live.isHost || live.allow.comments ? (
               <SheetRow
@@ -313,62 +438,67 @@ export function LiveStage({
   );
 }
 
-/** Buttons for whoever runs the broadcast or helps with guests. */
-export function StageTools({ live, setLive }: { live: LiveView; setLive: (v: LiveView) => void }) {
+/** Buttons for whoever runs the broadcast or helps with guests, and what they open. */
+export function useStageTools(
+  live: LiveView | null,
+  setLive: (v: LiveView) => void,
+): { tools: StageTool[]; sheets: ReactNode } {
   const send = useLiveSend();
   const [open, setOpen] = useState<'people' | 'poll' | 'battle' | null>(null);
-  const guests = live.me.rights.includes('guests') && live.maxGuests > 0;
-  const boss = live.isHost || live.me.cohost;
+  const guests = !!live && live.me.rights.includes('guests') && live.maxGuests > 0;
   const { data } = useLiveData<LiveStageQueue>(guests ? `/${live.liveId}/stage` : null, 0, {
-    liveId: live.liveId,
+    liveId: live?.liveId ?? '',
     of: 'guests',
   });
+  if (!live) return { tools: [], sheets: null };
+  const boss = live.isHost || live.me.cohost;
   const asked = data?.asked.length ?? 0;
   const close = () => setOpen(null);
-  return (
-    <>
-      {guests ? (
-        <View>
-          <StageButton
-            icon="person-add-outline"
-            label={asked ? `Guests, ${asked} asking to join` : 'Guests'}
-            onPress={() => setOpen('people')}
-          />
-          {asked ? (
-            <View style={styles.count} pointerEvents="none">
-              <Text variant="meta" style={{ color: '#1b1200' }}>
-                {asked}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-      {boss && live.stage.length ? (
-        <StageButton
-          icon="grid-outline"
-          label={live.layout === 'auto' ? 'Show one person large' : 'Show everyone the same size'}
-          onPress={() =>
-            void send<LiveView>('PUT', `/${live.liveId}/layout`, {
-              layout: live.layout === 'auto' ? 'focus' : 'auto',
-            }).then(setLive, () => undefined)
-          }
-        />
-      ) : null}
-      {boss ? (
-        <StageButton
-          icon="stats-chart-outline"
-          label="Poll or quiz"
-          onPress={() => setOpen('poll')}
-        />
-      ) : null}
-      {boss && live.maxGuests && !live.battle?.open ? (
-        <StageButton icon="trophy-outline" label="Battle" onPress={() => setOpen('battle')} />
-      ) : null}
-      {open === 'people' ? <PeopleSheet live={live} onClose={close} /> : null}
-      {open === 'poll' ? <PollSheet live={live} setLive={setLive} onClose={close} /> : null}
-      {open === 'battle' ? <BattleSheet live={live} setLive={setLive} onClose={close} /> : null}
-    </>
-  );
+  const tools: StageTool[] = [];
+  if (guests)
+    tools.push({
+      icon: 'person-add-outline',
+      caption: 'Guests',
+      label: asked ? `Guests, ${asked} asking to join` : 'Guests',
+      count: asked,
+      onPress: () => setOpen('people'),
+    });
+  if (boss) {
+    tools.push({
+      icon: 'stats-chart-outline',
+      caption: 'Poll',
+      label: 'Poll or quiz',
+      onPress: () => setOpen('poll'),
+    });
+    if (live.stage.length)
+      tools.push({
+        icon: 'grid-outline',
+        caption: 'Layout',
+        label: live.layout === 'auto' ? 'Show one person large' : 'Show everyone the same size',
+        onPress: () =>
+          void send<LiveView>('PUT', `/${live.liveId}/layout`, {
+            layout: live.layout === 'auto' ? 'focus' : 'auto',
+          }).then(setLive, () => undefined),
+      });
+    if (live.maxGuests && !live.battle?.open)
+      tools.push({
+        icon: 'trophy-outline',
+        caption: 'Battle',
+        label: 'Battle',
+        onPress: () => setOpen('battle'),
+      });
+  }
+  return {
+    tools,
+    sheets:
+      open === 'people' ? (
+        <PeopleSheet live={live} onClose={close} />
+      ) : open === 'poll' ? (
+        <PollSheet live={live} setLive={setLive} onClose={close} />
+      ) : open === 'battle' ? (
+        <BattleSheet live={live} setLive={setLive} onClose={close} />
+      ) : null,
+  };
 }
 
 /** Shares a link to a broadcast, plan, room or replay; the server decides who may open it. */
@@ -378,8 +508,16 @@ export function useShareLive() {
     void shareLink(`${sessions.serverUrl}${liveLinkPath(id)}`, title).catch(() => undefined);
 }
 
-/** Who is watching. The host can stop comments, remove, let back in and block. */
-export function ViewersSheet({ live, onClose }: { live: LiveView; onClose: () => void }) {
+/** Who is watching or asks to. The host can stop comments, remove, let back in and block. */
+export function ViewersSheet({
+  live,
+  onClose,
+  door,
+}: {
+  live: LiveView;
+  onClose: () => void;
+  door: ReturnType<typeof useDoor>;
+}) {
   const { engine, selfId } = useWorkspace();
   const [rows, setRows] = useState<LiveViewer[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -402,6 +540,7 @@ export function ViewersSheet({ live, onClose }: { live: LiveView; onClose: () =>
       .then(load, (e) => setError(netErrorText(e)));
   return (
     <LiveSheet title={`${live.viewers} watching`} onClose={onClose}>
+      <DoorQueue live={live} door={door} />
       {error ? <Text tone="danger">{error}</Text> : null}
       <View>
         {rows && !rows.length ? <Text tone="muted">Nobody has joined yet.</Text> : null}
@@ -489,9 +628,13 @@ export function SettingsSheet({ live, onClose }: { live: LiveView; onClose: () =
         [
           ['comments', 'Comment'],
           ['reactions', 'React'],
+          ['media', 'Send stickers, GIFs and pictures'],
           ['questions', 'Ask questions'],
           ['guestRequests', 'Ask to come on screen'],
           ['audienceList', 'See who is watching'],
+          ...(live.audience === 'followers' || live.audience === 'connections'
+            ? [['watchRequests', 'Ask to watch, when it isn’t for them'] as const]
+            : []),
         ] as const
       ).map(([k, label]) => (
         <View key={k} style={styles.row}>
@@ -555,15 +698,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  count: {
-    position: 'absolute',
-    top: -3,
-    right: -3,
-    minWidth: 20,
-    alignItems: 'center',
-    borderRadius: 10,
-    backgroundColor: '#F9A825',
-  },
+  tools: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
+  reacts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
+  react: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   said: {
     alignSelf: 'center',
     color: '#fff',

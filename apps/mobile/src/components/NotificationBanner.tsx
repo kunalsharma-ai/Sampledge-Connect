@@ -37,6 +37,7 @@ import { notificationSays } from '../lib/notification-text';
 import { conversationTitle, useCalls, usePeople } from '../state/hooks';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { LiveAlert, liveToJoin } from './notifications/LiveAlert';
 import { PopupCard, type PopupCardData } from './notifications/PopupCard';
 import { WORK_KIND_ICON } from './WorkRows';
 
@@ -156,7 +157,11 @@ export function NotificationBanner() {
           id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
           groupKey: plan.groupKey,
           count,
-          durationMs: plan.durationMs,
+          // Joining takes a moment to decide.
+          durationMs:
+            input.n && liveToJoin(input.n) && plan.durationMs
+              ? Math.max(plan.durationMs, 12_000)
+              : plan.durationMs,
         };
         return [next, ...rest].slice(0, look.stacking === 'replace' ? 1 : look.maxVisible);
       });
@@ -170,8 +175,8 @@ export function NotificationBanner() {
     () =>
       engine.events.on('notification', (n) => {
         if (n.conversationId && path.current === `/conversation/${n.conversationId}`) return;
-        // The broadcast itself asks, with its own buttons.
-        if (n.kind === 'live_guest_invite' && path.current === `/live/${n.liveId}`) return;
+        // You are in it already; the broadcast itself asks, with its own buttons.
+        if (liveToJoin(n) && path.current === `/live/${n.liveId}`) return;
         // The meeting reminder has its own banner with Join.
         if (n.kind === 'meeting_reminder') return;
         // "Your Safety Matters" opens by itself over the app.
@@ -204,7 +209,11 @@ export function NotificationBanner() {
               actorId: n.actorId,
               ...(work ? { tint: { ...WORK_CARD_LOOK[work], icon: WORK_KIND_ICON[work] } } : {}),
               // Each thing given to you is its own pop-up; chat ones fold per chat.
-              groupKey: work ? n.notificationId : (n.conversationId ?? n.actorId),
+              groupKey: work
+                ? n.notificationId
+                : n.liveId
+                  ? `live:${n.liveId}`
+                  : (n.conversationId ?? n.actorId),
             });
           });
         // It rang here: the "Missed call" notice with Call back follows a moment later instead.
@@ -234,7 +243,9 @@ export function NotificationBanner() {
   useEffect(() => {
     setItems((list) =>
       list.filter(
-        (x) => !x.n?.conversationId || pathname !== `/conversation/${x.n.conversationId}`,
+        (x) =>
+          (!x.n?.conversationId || pathname !== `/conversation/${x.n.conversationId}`) &&
+          (!x.n?.liveId || pathname !== `/live/${x.n.liveId}`),
       ),
     );
   }, [pathname]);
@@ -279,6 +290,12 @@ export function NotificationBanner() {
               dismiss(x.id);
               save({ mutedUntil: new Date(Date.now() + 3_600_000).toISOString() });
             }}
+            onQuiet={() => {
+              dismiss(x.id);
+              void engine
+                .live('PUT', `/creators/${x.n!.actorId}/bell`, { bell: 'off' })
+                .catch(() => undefined);
+            }}
           />
         </Animated.View>
       ))}
@@ -293,12 +310,14 @@ function TimedPopup({
   onOpen,
   onClose,
   onMute,
+  onQuiet,
 }: {
   item: Shown;
   look: NotificationLook;
   onOpen: () => void;
   onClose: () => void;
   onMute: () => void;
+  onQuiet: () => void;
 }) {
   const [left, setLeft] = useState(1);
   const closeRef = useRef(onClose);
@@ -316,13 +335,26 @@ function TimedPopup({
     }, 200);
     return () => clearInterval(t);
   }, [item.durationMs]);
+  const progress = item.durationMs == null ? null : left;
+  if (item.n && liveToJoin(item.n))
+    return (
+      <LiveAlert
+        n={item.n}
+        name={item.title}
+        look={look}
+        progress={progress}
+        onJoin={onOpen}
+        onClose={onClose}
+        onQuiet={onQuiet}
+      />
+    );
   const chat =
     item.category === 'messages' || item.category === 'groups' || item.category === 'mentions';
   return (
     <PopupCard
       data={item}
       look={look}
-      progress={item.durationMs == null ? null : left}
+      progress={progress}
       onPress={onOpen}
       onClose={onClose}
       actions={[

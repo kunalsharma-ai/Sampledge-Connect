@@ -45,7 +45,11 @@ export interface PngSource {
 }
 
 /** PNG of the rendered card, `width` pixels wide, as base64 (no data: prefix). */
-export function pngOf(src: PngSource, svg: QrCardSvg, width = 1600): Promise<string> {
+export function pngOf(
+  src: PngSource,
+  svg: Pick<QrCardSvg, 'width' | 'height'>,
+  width = 1600,
+): Promise<string> {
   const height = Math.round((svg.height / svg.width) * width);
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('Could not draw the card')), 8000);
