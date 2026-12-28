@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect';
 import {
   Award,
   BarChart3,
@@ -431,7 +432,7 @@ function Hero({
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {data && data.flame > 0 ? (
+          {data && data.flame > 0 && !isConnect() ? (
             <button
               type="button"
               disabled={shareBusy === 'flame'}

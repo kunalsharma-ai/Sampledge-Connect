@@ -49,10 +49,44 @@ as closed accounts (`accountOff`), and a moderator of SampConnect can't lift it.
   nobody finds them. MADP can give less, never more.
 - **Members don't publish:** no posts, statuses, communities, broadcasts or chats in games.
 
+- **Profiles:** no e-mail, phone, websites or outside accounts, neither shown nor stored. Free text (headline, about) is the
+  member's own; the content safety filter reads it like everywhere else.
+- **No panel in the directory:** members can't filter by panel, because that would tell who uses the health panel.
+
 ## The 16 sections
 
-Names and order are in `packages/contracts/src/panel-network.ts`. `BUILT_CONNECT_SECTIONS` says which of them the API
-serves; **Vibe** and **Publish** are not built yet and stay closed whatever MADP switches on.
+Names, order and groups are in `packages/contracts/src/panel-network.ts`. The groups are headings only. MADP switches
+sections per installation and per group of members; a switched-off section also closes its routes.
+
+## Official content
+
+Only MADP writes in public (`panel-content.service.ts`): **Publish** (news), **Vibe** (questions) and **Communities**
+(places the team runs). A post has text, up to six pictures or videos, an optional vote, an audience (adults, teens,
+groups), a start time and a pin. Members react, vote and save, and nothing else. A mood in Vibe is seen by the member's
+connections, or only by themselves, and clears the next day. **Live** is for hosts MADP names; everybody else watches.
+
+## Directory
+
+`GET /v1/connect/people` reads one indexed collection with a cursor, so the whole Network can be paged through: name and
+@username, designation, organisation, interest, city, newest or by name. A detail is found only by people it is shown to.
+
+## MADP's screens
+
+SampConnect has no admin of its own here. MADP reads `reports` and acts on them, reads the `audit` log and the `analytics`
+(counts, no names). Every call names the admin in `X-Madp-Actor`.
+
+## The screen
+
+`apps/web/components/connect/`, opened by `/launch#code=…&connect=1[&s=<section>]` in a frame of the dashboard or a tab.
+
+- `connect-app.tsx` decides from the server's answer: the full app, **Join**, the teen side, or closed. There is no sign-in
+  page; when the session ends the frame tells the dashboard (`connect:expired`), which opens it again.
+- The dashboard hears `connect:unread` with a number for its badge. Never a name or a text.
+- `nav.tsx`: side panel with groups on a computer, icons on a tablet, and My Space, Network, Messages, Publish and More on a
+  phone.
+- My Space, Network, Vibe, Publish, Communities and Settings are Connect's own screens; the other sections are
+  SampConnect's, without what does not exist here (calls, groups, public posts, comments, going live, sharing outside).
+- `lib/connect-mode.ts` says whether a page is Connect.
 
 ## API
 
@@ -67,13 +101,17 @@ made by MADP and shown once.
 | `POST /v1/panel-network/admin/people`                        | MADP   | Accounts, with `dryRun`                           |
 | `POST /v1/panel-network/admin/people/:id/suspend`, `restore` | MADP   | Moderation                                        |
 | `GET /v1/panel-network/admin/counts`                         | MADP   | People per state and per panel                    |
+| `GET /v1/panel-network/admin/reports`, `POST …/:id/action`   | MADP   | Reports from members and what was decided         |
+| `GET /v1/panel-network/admin/audit`, `GET …/analytics`       | MADP   | Who changed what; numbers                         |
+| `/v1/panel-network/admin/posts`, `media`, `communities`      | MADP   | Official content                                  |
 | `POST /v1/panel-network/launch`                              | Panel  | A one-use address for its signed-in member (60 s) |
 | `GET /v1/panel-network/me`, `POST …/join`, `…/leave`         | Member | State and sections, joining, leaving              |
 
 ## Setting it up
 
 1. A new database and `PANEL_NETWORK=true`, `PANEL_NETWORK_KEY=<openssl rand -base64 48>` in `environment/api.env`.
-2. In MADP: the address, the key, then the three panels. The main switch starts **off**.
+2. `PANEL_NETWORK=true` in `environment/web.env`, so every address but Connect's leads to Connect.
+3. In MADP: the address, the key, then the three panels. The main switch starts **off**.
 
-Tests: `apps/api/test/panel-network.test.ts`, `apps/api/src/panel-network/panel-network.test.ts`. Migration
+Tests: `apps/api/test/panel-network.test.ts`, `panel-content.test.ts`, in a browser `apps/web/e2e/connect.spec.ts`, `apps/api/src/panel-network/panel-network.test.ts`. Migration
 `171-panel-network`.

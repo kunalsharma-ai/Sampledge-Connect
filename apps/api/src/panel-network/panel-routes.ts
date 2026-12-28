@@ -66,6 +66,8 @@ const ROUTES: PanelRoute[] = [
 
   // Network.
   { methods: 'GET PATCH', path: '/v1/network/me' },
+  // You, your connections and the people you wrote with: never the whole network.
+  { methods: READ, path: '/v1/users' },
   { methods: READ, path: '/v1/users/:id' },
   { methods: READ, path: '/v1/profiles/:id' },
   { methods: READ, path: '/v1/profiles/:id/**' },
@@ -141,6 +143,10 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PUT', path: '/v1/calendy/world/events/:id/me', section: 'my-calendar' },
   { methods: 'GET POST', path: '/v1/calendy/files', section: 'my-calendar' },
   { methods: READ, path: '/v1/calendy/files/:id', section: 'my-calendar' },
+
+  // Your own reminders, shown in the calendar.
+  { methods: 'GET POST', path: '/v1/reminders', section: 'my-calendar' },
+  { methods: 'PATCH DELETE', path: '/v1/reminders/:id', section: 'my-calendar' },
 
   { methods: READ, path: '/v1/journey', section: 'my-journey' },
   { methods: ANY, path: '/v1/journey/**', section: 'my-journey' },

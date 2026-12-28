@@ -1,6 +1,7 @@
 'use client';
 import './calendy.css';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
@@ -103,6 +104,9 @@ const FOCUS = [
   { id: 'team', label: 'Team' },
   { id: 'shared', label: 'Shared' },
 ] as const;
+/** SAM Connect has no organization, team or shared calendars. */
+const FOCUS_HERE = () =>
+  FOCUS.filter((f) => !isConnect() || !['organization', 'team', 'shared'].includes(f.id));
 type Focus = (typeof FOCUS)[number]['id'];
 
 const remembered = (key: string) => {
@@ -531,7 +535,7 @@ export function CalendyScreen({
     onMove,
   };
   const startDay = view === 'day' || view === 'agenda' || date >= today ? date : today;
-  const layers = FOCUS.filter(
+  const layers = FOCUS_HERE().filter(
     (f) => f.id === 'all' || (prefs.layers[f.id] && (f.id === 'personal' || worldOn)),
   );
   const pageKey = view === 'month' ? date.slice(0, 7) : view === 'list' ? '' : first;

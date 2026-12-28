@@ -11,6 +11,7 @@ import { MongoServerError } from 'mongodb';
 import type { Redis } from 'ioredis';
 import { ZodError } from 'zod';
 import {
+  DEFAULT_APPEARANCE,
   DEFAULT_NETWORK_PRIVACY,
   PANEL_STATES,
   PanelIdSchema,
@@ -443,6 +444,8 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
           passwordUnset: true,
           displayName: doc.displayName,
           title: null,
+          // Light or dark as the member's device has it, until they choose.
+          appearance: { ...DEFAULT_APPEARANCE, mode: 'system' },
           status: 'active',
           createdAt: now,
         })

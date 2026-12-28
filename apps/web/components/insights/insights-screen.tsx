@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect';
 import {
   ArrowLeft,
   BarChart3,
@@ -55,7 +56,10 @@ const isData = (id: HubSectionId): id is HubDataSectionId => id !== 'goals' && i
 const PLACE_KEY = 'sampledge.insights.place';
 /** Personal and social figures only; work figures are in Work Analytics (docs/analytics.md). */
 const SIDE: HubSide = 'social';
-const SECTIONS = hubSections(SIDE);
+/** SAM Connect has no calls, own posts, stories or groups, so nothing is counted for them. */
+const NOT_IN_CONNECT: string[] = ['calls', 'groups', 'content', 'stories', 'social'];
+const sectionsHere = () =>
+  hubSections(SIDE).filter((s) => !isConnect() || !NOT_IN_CONNECT.includes(s.id));
 interface Place {
   section: HubSectionId;
   sel: InsightsSelection;
@@ -65,7 +69,7 @@ function savedPlace(): Place {
   const start: Place = { section: 'overview', sel: { period: 'last_30_days' }, compare: true };
   try {
     const p = JSON.parse(sessionStorage.getItem(PLACE_KEY) ?? 'null') as Place | null;
-    return p && SECTIONS.some((s) => s.id === p.section) && p.sel?.period
+    return p && sectionsHere().some((s) => s.id === p.section) && p.sel?.period
       ? { ...start, ...p }
       : start;
   } catch {
@@ -146,7 +150,7 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
         : null,
     [data, compare, go, move, sel],
   );
-  const info = SECTIONS.find((s) => s.id === section)!;
+  const info = sectionsHere().find((s) => s.id === section)!;
 
   return (
     <main
@@ -160,7 +164,9 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
             <SectionIcon section="insights" icon={BarChart3} size={40} interactive />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h1 className="truncate font-display text-h3 text-text">Analytics & Insights</h1>
+                <h1 className="truncate font-display text-h3 text-text">
+                  {isConnect() ? 'Insights' : 'Analytics & Insights'}
+                </h1>
                 <FeatureHelp id="insights" />
               </div>
               <p className="truncate text-meta text-text-subtle">
@@ -257,7 +263,7 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
             aria-label="Sections"
             className="-mb-1 flex gap-1.5 overflow-x-auto pb-1 xl:hidden scroll-fade-x"
           >
-            {SECTIONS.map((s) => {
+            {sectionsHere().map((s) => {
               const Icon = HUB_ICONS[s.id as HubSectionId];
               return (
                 <Look key={s.id} section={s.id as HubSectionId} className="shrink-0">
@@ -285,30 +291,32 @@ export function InsightsScreen({ workSpace = false }: { workSpace?: boolean }) {
           aria-label="Sections"
           className="sticky top-36 hidden max-h-[calc(100vh-13rem)] w-56 shrink-0 space-y-4 overflow-y-auto xl:block"
         >
-          {HUB_GROUPS.filter((g) => SECTIONS.some((s) => s.group === g.id)).map((g) => (
+          {HUB_GROUPS.filter((g) => sectionsHere().some((s) => s.group === g.id)).map((g) => (
             <div key={g.id}>
               <p className="mb-1 px-3 text-meta text-text-subtle">{g.label}</p>
-              {SECTIONS.filter((s) => s.group === g.id).map((s) => {
-                const on = s.id === section;
-                return (
-                  <Look key={s.id} section={s.id as HubSectionId}>
-                    <button
-                      aria-current={on ? 'page' : undefined}
-                      data-testid={`insights-nav-${s.id}`}
-                      onClick={() => go(s.id as HubSectionId)}
-                      className={cn(
-                        'group flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-label transition',
-                        on
-                          ? 'sc-ins-vivid shadow-md'
-                          : 'text-text-muted hover:bg-accent-soft hover:text-text',
-                      )}
-                    >
-                      <HubIcon section={s.id as HubSectionId} size={26} />
-                      <span className="truncate">{s.label}</span>
-                    </button>
-                  </Look>
-                );
-              })}
+              {sectionsHere()
+                .filter((s) => s.group === g.id)
+                .map((s) => {
+                  const on = s.id === section;
+                  return (
+                    <Look key={s.id} section={s.id as HubSectionId}>
+                      <button
+                        aria-current={on ? 'page' : undefined}
+                        data-testid={`insights-nav-${s.id}`}
+                        onClick={() => go(s.id as HubSectionId)}
+                        className={cn(
+                          'group flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-label transition',
+                          on
+                            ? 'sc-ins-vivid shadow-md'
+                            : 'text-text-muted hover:bg-accent-soft hover:text-text',
+                        )}
+                      >
+                        <HubIcon section={s.id as HubSectionId} size={26} />
+                        <span className="truncate">{s.label}</span>
+                      </button>
+                    </Look>
+                  );
+                })}
             </div>
           ))}
         </nav>
@@ -465,7 +473,7 @@ function JoinCard({ workSpace }: { workSpace: boolean }) {
               style={{ ['--i' as string]: i }}
             >
               <HubIcon section={id} size={28} />
-              {SECTIONS.find((s) => s.id === id)!.label}
+              {sectionsHere().find((s) => s.id === id)!.label}
             </li>
           ),
         )}
@@ -500,7 +508,7 @@ function HowWeCount({
           onChange={(e) => setPicked(e.target.value as HubDataSectionId)}
           className="mb-3 h-9 w-full rounded-md border border-border bg-surface-raised px-2 text-label text-text"
         >
-          {hubSections(SIDE)
+          {sectionsHere()
             .filter((s) => hubDataSections(SIDE).includes(s.id as HubDataSectionId))
             .map((s) => (
               <option key={s.id} value={s.id}>

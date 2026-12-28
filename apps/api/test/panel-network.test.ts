@@ -12,6 +12,7 @@ import {
   type PanelNetworkCounts,
   type PanelPersonInput,
   type ProvisionResult,
+  type RichProfile,
   type Session,
 } from '@sampledge/contracts';
 import { api, connect, device, startHarness, type Harness } from './harness.js';
@@ -394,6 +395,45 @@ describe('teens', () => {
     expect((await as(g, 'GET', `/v1/network/people/${t.user.userId}`)).status).toBe(404);
     expect((await ask(g, t)).status).toBe(404);
     expect((await dm(g, t)).status).toBe(403);
+  });
+});
+
+describe('profiles', () => {
+  it('carry no way to reach somebody outside Connect', async () => {
+    await provision(person('card'), person('viewer'));
+    const [card, viewer] = [
+      await open('t2o', 'demo-t2o-card'),
+      await open('t2o', 'demo-t2o-viewer'),
+    ];
+    for (const body of [
+      { phone: '+919876543210' },
+      { websites: [{ url: 'https://example.com', label: null }] },
+      { socials: [{ network: 'instagram', value: 'demo' }] },
+    ])
+      expect((await as(card, 'PATCH', '/v1/me/profile/full', body)).status).toBe(403);
+    expect(
+      (await as(card, 'PATCH', '/v1/me/profile/full', { headline: 'Demo cook', phone: null }))
+        .status,
+    ).toBe(200);
+    // Even when it is in the database (an old account that was carried over).
+    const tenantId = await h.app.get(NetworkTenant).id();
+    await h.app
+      .get(TenantDb)
+      .for(tenantId)
+      .network_profiles.updateOne(
+        { userId: card.user.userId },
+        { $set: { phone: '+919876543210', email: 'demo@example.invalid' } },
+      );
+    for (const s of [viewer, card]) {
+      const p = await as<RichProfile>(s, 'GET', `/v1/profiles/${card.user.userId}`);
+      expect(p.status).toBe(200);
+      expect(p.body.headline).toBe('Demo cook');
+      expect(p.body).toMatchObject({ phone: null, email: null, socials: [] });
+      expect(JSON.stringify(p.body)).not.toMatch(/9876543210|example\.invalid|t2o|madp/i);
+    }
+    // The people a chat list needs: yourself and who you know, without addresses.
+    const list = await as<{ userId: string; email: string }[]>(viewer, 'GET', '/v1/users');
+    expect(list.body.map((u) => u.userId)).toEqual([viewer.user.userId]);
   });
 });
 

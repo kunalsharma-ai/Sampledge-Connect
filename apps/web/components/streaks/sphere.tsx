@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect';
 import { Flag, Forward, MessageCircle, SmilePlus, Sparkles, Trash2, X } from 'lucide-react';
 import {
   ACHIEVEMENT_COMMENT_MAX,
@@ -409,7 +410,8 @@ export function PostCard({
             onPick={(r) => void act(async () => onChange(await api.react(p.id, r)))}
           />
         ) : null}
-        {p.can.comment || p.commentCount ? (
+        {/* SAM Connect: only the team writes in public, so people react and nothing more. */}
+        {!isConnect() && (p.can.comment || p.commentCount) ? (
           <Button
             size="sm"
             variant="ghost"
@@ -420,9 +422,11 @@ export function PostCard({
             {p.commentCount ? ` (${p.commentCount})` : ''}
           </Button>
         ) : null}
-        <Button size="sm" variant="ghost" onClick={() => sphere.share(p)}>
-          <Forward /> Share
-        </Button>
+        {isConnect() ? null : (
+          <Button size="sm" variant="ghost" onClick={() => sphere.share(p)}>
+            <Forward /> Share
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"

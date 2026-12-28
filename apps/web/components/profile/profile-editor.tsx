@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect-mode';
 import { Camera, ImagePlus, Lock, Move, Trash2, Users, Globe, UserCheck, X } from 'lucide-react';
 import {
   MOOD_SUGGESTIONS,
@@ -205,7 +206,7 @@ export function ProfileEditor({
         ) : (
           <div className="flex flex-col gap-4">
             <div role="tablist" className="flex flex-wrap gap-1 rounded-xl bg-surface-sunken p-1">
-              {TABS.map((t) => (
+              {TABS.filter((t) => !isConnect() || t.id !== 'social').map((t) => (
                 <button
                   key={t.id}
                   role="tab"
@@ -343,17 +344,22 @@ export function ProfileEditor({
 
             {tab === 'contact' ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                <EmailField me={me} online={online} />
-                <Field label="Phone" htmlFor="pe-phone">
-                  <Input
-                    id="pe-phone"
-                    type="tel"
-                    value={draft.phone}
-                    maxLength={32}
-                    placeholder="+91 98765 43210"
-                    onChange={(e) => set('phone', e.target.value)}
-                  />
-                </Field>
+                {/* SAM Connect profiles carry no way to reach someone outside it. */}
+                {isConnect() ? null : (
+                  <>
+                    <EmailField me={me} online={online} />
+                    <Field label="Phone" htmlFor="pe-phone">
+                      <Input
+                        id="pe-phone"
+                        type="tel"
+                        value={draft.phone}
+                        maxLength={32}
+                        placeholder="+91 98765 43210"
+                        onChange={(e) => set('phone', e.target.value)}
+                      />
+                    </Field>
+                  </>
+                )}
                 <Field label="Location" htmlFor="pe-location">
                   <Input
                     id="pe-location"

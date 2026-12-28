@@ -16,11 +16,14 @@ import { SecurityGate, type Sender } from './security-gate.service.js';
  * not in this list has its links checked, so a new section is covered without doing anything.
  */
 const NOT_SENT =
-  /^(admin|ai|apps|auth|billing|branding|client-apps|client-errors|compliance|connectors|console|evidence|file-sharing|gifs|integrations?|network\/live\/[^/]+\/(ingest|whip)|oidc|partner|platform|push|safety|search|security|storage|sync|system|translation|uploads|webhooks?)(\/|$)/;
+  /^(admin|ai|apps|auth|billing|branding|client-apps|client-errors|compliance|connectors|console|evidence|file-sharing|gifs|integrations?|network\/live\/[^/]+\/(ingest|whip)|oidc|panel-network\/admin\/(panels|settings)|partner|platform|push|safety|search|security|storage|sync|system|translation|uploads|webhooks?)(\/|$)/;
 /** These call SafetyService.check(), which counts their links. */
 const COUNTED = /^(conversations|messages|scheduled-messages)(\/|$)/;
-/** Notes are saved while someone types: addresses are read, not opened, until they are shared. */
-const TYPING = /^(knowledge\/(?!.*shar)|studio|creative|me\/chat)/;
+/**
+ * Notes are saved while someone types: addresses are read, not opened, until they are shared. What
+ * MADP publishes is read the same way: its server may not reach a website that members can.
+ */
+const TYPING = /^(panel-network\/admin|knowledge\/(?!.*shar)|studio|creative|me\/chat)/;
 /** Fields that hold one whole address. */
 const ADDRESS = /(url|link|href|website|site|address|src)s?$/i;
 /** Whole addresses that lead to code, not to a website. */

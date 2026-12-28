@@ -14,6 +14,7 @@ export {
   format,
   createTranslator,
   placeholders,
+  setProductName,
   type Catalog,
   type TFunction,
   type Vars,

@@ -1,6 +1,7 @@
 'use client';
 import { StatusAvatarCard } from '@/components/avatar/status';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect-mode';
 import {
   AnimatePresence,
   motion,
@@ -266,21 +267,25 @@ function ProfileBody({
       .catch(() => undefined);
   const canTalk = !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection);
   const statuses = net?.statuses ?? [];
-  const showPosts = !!p.handle && !p.blockedByMe && !p.limited;
+  const showPosts = !isConnect() && !!p.handle && !p.blockedByMe && !p.limited;
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = !social
     ? [
         { id: 'overview', label: 'Overview', icon: <User /> },
         { id: 'portfolio', label: 'Portfolio', icon: <FolderKanban /> },
         { id: 'timeline', label: 'Career timeline', icon: <Milestone /> },
         { id: 'credentials', label: 'Credentials', icon: <Award /> },
-        { id: 'links', label: 'Contact & links', icon: <Link2 /> },
+        ...(isConnect()
+          ? []
+          : [{ id: 'links' as const, label: 'Contact & links', icon: <Link2 /> }]),
         ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
       ]
     : [
         { id: 'overview', label: 'Overview', icon: <User /> },
         ...(showPosts ? [{ id: 'posts' as const, label: 'Posts', icon: <LayoutGrid /> }] : []),
         ...SOCIAL_TABS.map((id) => ({ id, ...SOCIAL_TAB_META[id] })),
-        { id: 'links', label: 'Social handles', icon: <Link2 /> },
+        ...(isConnect()
+          ? []
+          : [{ id: 'links' as const, label: 'Social handles', icon: <Link2 /> }]),
         ...(qr && !previewing
           ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }]
           : []),
@@ -457,7 +462,7 @@ function ProfileBody({
                   <Pencil /> Edit profile
                 </Button>
               ) : null}
-              {p.isSelf && (qr || onShareProfile) ? (
+              {p.isSelf && !isConnect() && (qr || onShareProfile) ? (
                 <Button
                   variant="secondary"
                   onClick={qr ? showQr : onShareProfile}
@@ -968,7 +973,7 @@ function StatsRow({
       ]
     : stats
       ? [
-          { key: 'posts', label: 'Posts', value: stats.posts },
+          ...(isConnect() ? [] : [{ key: 'posts', label: 'Posts', value: stats.posts }]),
           { key: 'followers', label: 'Followers', value: stats.followers },
           { key: 'following', label: 'Following', value: stats.following },
           { key: 'connections', label: 'Connections', value: stats.connections },

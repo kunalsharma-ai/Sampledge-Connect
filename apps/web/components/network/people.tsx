@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect-mode';
 import {
   Ban,
   Check,
@@ -522,7 +523,11 @@ export function ReportDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title={`Report ${name}`}
-        description="Reports go to the SampConnect team, and to the community’s moderators for messages in a community. No one is told who reported."
+        description={
+          isConnect()
+            ? 'Our team reads every report. No one is told who reported.'
+            : 'Reports go to the SampConnect team, and to the community’s moderators for messages in a community. No one is told who reported.'
+        }
       >
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-1.5">
@@ -1058,7 +1063,7 @@ function Invite() {
   );
 }
 
-function Blocked() {
+export function Blocked() {
   const { data } = useNet<NetworkPerson[]>('/v1/network/blocks', ['blocks']);
   const net = useNetwork();
   return (

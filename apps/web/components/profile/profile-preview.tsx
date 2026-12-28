@@ -1,6 +1,7 @@
 'use client';
 import { StatusAvatarCard } from '@/components/avatar/status';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect-mode';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -312,13 +313,15 @@ function Card({
           tone: 'from-[#a855f7] to-[#6d28d9]',
         }
       : null,
-    {
-      id: 'share',
-      label: 'Share',
-      icon: Share2,
-      run: () => void share(),
-      tone: 'from-[#f59e0b] to-[#ea580c]',
-    },
+    isConnect()
+      ? null
+      : {
+          id: 'share',
+          label: 'Share',
+          icon: Share2,
+          run: () => void share(),
+          tone: 'from-[#f59e0b] to-[#ea580c]',
+        },
     p.isSelf && onEdit
       ? {
           id: 'edit',

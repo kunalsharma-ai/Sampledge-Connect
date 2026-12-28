@@ -26,6 +26,8 @@ import {
 } from '@sampledge/contracts';
 import { PALETTES, PALETTE_IDS, THEMES, getTheme, paletteTheme } from '@sampledge/design-tokens';
 import { Avatar, Tooltip, cn, useTheme, type AppearanceChoice } from '@sampledge/ui';
+import { useConnect } from '@/lib/connect';
+import { ConnectMark } from '../connect/nav';
 import { useShortcut } from '@/lib/shortcuts';
 import { useT } from '@sampledge/i18n/react';
 import type { DirectoryEntry } from '@/lib/engine';
@@ -838,7 +840,9 @@ export function TopBar({
   useLanguageSync();
   // Kunal 2026-12-18: the header starts hidden every time the app opens; the small tab at the
   // top shows it until the app is closed. Deliberately not saved, like the side menu.
-  const [shown, setShown] = React.useState(false);
+  // SAM Connect starts with it: the bell is how a member sees what is new.
+  const connect = useConnect();
+  const [shown, setShown] = React.useState(!!connect);
   const count = useBellCount(notifications);
   if (!shown)
     return (
@@ -856,10 +860,14 @@ export function TopBar({
     >
       {sectionId ? <SectionAmbientArt section={sectionKeyFor(sectionId)} inBar /> : null}
       <span className="flex items-center gap-2 md:hidden">
-        <OrgLogo
-          className="size-7 shrink-0 rounded-md object-contain"
-          fallback={<LogoMark className="size-7 shrink-0" />}
-        />
+        {connect ? (
+          <ConnectMark className="size-7 shrink-0" />
+        ) : (
+          <OrgLogo
+            className="size-7 shrink-0 rounded-md object-contain"
+            fallback={<LogoMark className="size-7 shrink-0" />}
+          />
+        )}
       </span>
       {sectionIcon && sectionId ? (
         <SectionIcon
@@ -874,7 +882,9 @@ export function TopBar({
       shrinks): a long one such as "Calendar & Meetings" pushed the bell off phone screens. */}
       <p className="min-w-[4.5rem] max-w-[45%] truncate text-label text-text">
         <span className="hidden xl:inline">
-          <span className="font-display font-semibold">{displayName}</span>
+          <span className="font-display font-semibold">
+            {connect ? 'SAM Connect' : displayName}
+          </span>
           <span className="mx-1.5 text-text-subtle" aria-hidden>
             /
           </span>

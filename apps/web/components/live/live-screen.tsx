@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect, useConnect } from '@/lib/connect';
 import { ArrowLeft, Radio, WifiOff } from 'lucide-react';
 import {
   LIVE_CATEGORIES,
@@ -106,14 +107,19 @@ export function LiveScreen({
               : nav.room(o.id),
       );
   }, [openId, onOpened, api, nav]);
+  // SAM Connect: official broadcasts only, so just the hosts MADP named see how to start one.
+  const connect = useConnect();
+  const mayHost = !connect || connect.host;
   const mineOpen = host.phase === 'live' && !!host.liveId;
   const page = pages.at(-1);
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ScreenHeader
-        title="VibeLive"
-        subtitle="Go Live. Connect Live. Experience Together."
+        title={connect ? 'Live' : 'VibeLive'}
+        subtitle={
+          connect ? 'Official live sessions' : 'Go Live. Connect Live. Experience Together.'
+        }
         help="vibelive"
         section="live"
         icon={Radio}
@@ -124,10 +130,10 @@ export function LiveScreen({
           items={[
             { id: 'live', label: 'Live' },
             { id: 'explore', label: 'Explore' },
-            { id: 'go', label: 'Go Live' },
+            ...(mayHost ? [{ id: 'go' as const, label: 'Go Live' }] : []),
             { id: 'upcoming', label: 'Upcoming' },
-            { id: 'rooms', label: 'Rooms' },
-            { id: 'mine', label: 'My Live' },
+            ...(connect ? [] : [{ id: 'rooms' as const, label: 'Rooms' }]),
+            ...(mayHost ? [{ id: 'mine' as const, label: 'My Live' }] : []),
           ]}
         />
       </ScreenHeader>
@@ -159,7 +165,7 @@ export function LiveScreen({
             )}
           </>
         ) : tab === 'live' ? (
-          <LiveNow onOpen={nav.watch} onGoLive={() => nav.go()} />
+          <LiveNow onOpen={nav.watch} onGoLive={mayHost ? () => nav.go() : null} />
         ) : tab === 'explore' ? (
           <ExploreTab nav={nav} />
         ) : tab === 'go' ? (
@@ -170,7 +176,7 @@ export function LiveScreen({
             onPlan={() => nav.plan()}
           />
         ) : tab === 'upcoming' ? (
-          <UpcomingTab nav={nav} mayPlan={!!setup?.scheduling} />
+          <UpcomingTab nav={nav} mayPlan={mayHost && !!setup?.scheduling} />
         ) : tab === 'rooms' ? (
           <RoomsTab nav={nav} setup={setup} />
         ) : (
@@ -292,7 +298,13 @@ function LiveOffline() {
   );
 }
 
-function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive: () => void }) {
+function LiveNow({
+  onOpen,
+  onGoLive,
+}: {
+  onOpen: (id: string) => void;
+  onGoLive: (() => void) | null;
+}) {
   const [filter, setFilter] = React.useState<LiveFilter>('all');
   const [category, setCategory] = React.useState<LiveCategory | null>(null);
   const [text, setText] = React.useState('');
@@ -314,51 +326,62 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
             <h2 className="font-display text-h2 text-white">
               {data?.total && !offline
                 ? `${data.total} ${data.total === 1 ? 'broadcast' : 'broadcasts'} on air`
-                : 'Share what is happening, live'}
+                : onGoLive
+                  ? 'Share what is happening, live'
+                  : 'Watch the team live'}
             </h2>
             <p className="text-label font-normal text-white/90">
-              Watch people you know, or start your own in a minute.
+              {onGoLive
+                ? 'Watch people you know, or start your own in a minute.'
+                : 'Official sessions appear here the moment they start.'}
             </p>
           </div>
-          <Button
-            onClick={onGoLive}
-            className="bg-white text-[#7A1FA2] hover:bg-white/90"
-            data-testid="start-live"
-          >
-            <Radio /> Go live
-          </Button>
+          {onGoLive ? (
+            <Button
+              onClick={onGoLive}
+              className="bg-white text-[#7A1FA2] hover:bg-white/90"
+              data-testid="start-live"
+            >
+              <Radio /> Go live
+            </Button>
+          ) : null}
         </div>
       </div>
 
       <div className="space-y-3">
         <LiveSearch value={text} onChange={setText} label="Search by title or person" />
-        <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Show">
-          {LIVE_FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              aria-pressed={filter === f.id}
-              onClick={() => setFilter(f.id)}
-              className={liveChip(filter === f.id)}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Category">
-          {LIVE_CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              aria-pressed={category === c.id}
-              title={c.hint}
-              onClick={() => setCategory(category === c.id ? null : c.id)}
-              className={liveChip(category === c.id)}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
+        {/* Official sessions only: nothing to sort by friends or colleagues. */}
+        {isConnect() ? null : (
+          <>
+            <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Show">
+              {LIVE_FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={filter === f.id}
+                  onClick={() => setFilter(f.id)}
+                  className={liveChip(filter === f.id)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Category">
+              {LIVE_CATEGORIES.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={category === c.id}
+                  title={c.hint}
+                  onClick={() => setCategory(category === c.id ? null : c.id)}
+                  className={liveChip(category === c.id)}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       {offline ? (
@@ -373,7 +396,7 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
             <LiveCard
               key={l.liveId}
               live={l}
-              onOpen={() => (l.isHost ? onGoLive() : onOpen(l.liveId))}
+              onOpen={() => (l.isHost && onGoLive ? onGoLive() : onOpen(l.liveId))}
             />
           ))}
         </div>
@@ -391,7 +414,9 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
           description={
             filtered && data.total
               ? 'Try another filter or search.'
-              : 'You get a notification when someone you follow goes live.'
+              : onGoLive
+                ? 'You get a notification when someone you follow goes live.'
+                : 'Look at Upcoming to see what is planned.'
           }
           action={
             filtered && data.total
@@ -403,7 +428,9 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
                     setText('');
                   },
                 }
-              : { label: 'Go live', onClick: onGoLive }
+              : onGoLive
+                ? { label: 'Go live', onClick: onGoLive }
+                : undefined
           }
         />
       ) : (

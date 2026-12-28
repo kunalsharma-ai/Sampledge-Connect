@@ -237,7 +237,9 @@ describe('authentication on every route', () => {
       const key = `${r.method} ${r.path}`;
       if (PUBLIC.has(key)) continue;
       const status = await call(r.method, r.path);
-      if (status !== 401) leaks.push(`${status} ${key}`);
+      // Connect for MADP's panels (docs/panel-network.md) does not exist on a normal installation.
+      const absent = /\/v1\/(panel-network|connect\/media)\//.test(r.path) && status === 404;
+      if (status !== 401 && !absent) leaks.push(`${status} ${key}`);
     }
     expect(leaks).toEqual([]);
   });

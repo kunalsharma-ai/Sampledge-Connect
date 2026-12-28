@@ -29,6 +29,7 @@ export type SectionKey =
   | 'celebrations'
   | 'games'
   | 'publishing'
+  | 'vibe'
   | 'insights'
   | 'analytics'
   | 'ai'
@@ -235,6 +236,14 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     motion: 'sparkle',
     scene: 'confetti',
   },
+  // SAM Connect's own sections (docs/panel-network.md).
+  vibe: {
+    vibe: 'Coral to violet, a heartbeat',
+    work: { from: '#DB2777', via: '#F43F5E', to: '#FB923C' },
+    network: { from: '#E11D74', via: '#F43F5E', to: '#FB923C' },
+    motion: 'sparkle',
+    scene: 'confetti',
+  },
   insights: {
     vibe: 'Midnight navy to aqua, charts that draw in',
     work: { from: '#1E3A8A', via: '#0EA5E9', to: '#22D3EE' },
@@ -405,6 +414,7 @@ export const SECTION_KEYS = Object.keys(SECTION_IDENTITIES) as SectionKey[];
 
 /** Navigation ids that are not section keys themselves, mapped to the section they belong to. */
 const ALIASES: Record<string, SectionKey> = {
+  publish: 'publishing',
   'network-home': 'home',
   network: 'people',
   content: 'feed',

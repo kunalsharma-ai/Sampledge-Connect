@@ -1,0 +1,200 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+/**
+ * SAM Connect as a panel member sees it (docs/panel-network.md → The screen). Needs an installation
+ * with PANEL_NETWORK=true and its key; makes its own demo people, so it can run again and again:
+ *   PANEL_NETWORK_KEY=… WEB_URL=http://localhost:8090 API_URL=http://localhost:8090/api \
+ *     pnpm --filter @sampledge/web e2e e2e/connect.spec.ts
+ */
+const MADP = process.env.PANEL_NETWORK_KEY ?? '';
+const API = process.env.API_URL ?? 'http://localhost:8080/api';
+const RUN = randomUUID().slice(0, 6);
+const OLD = new Date(Date.now() - 20 * 86_400_000).toISOString();
+const keys: Record<string, string> = {};
+/** Panels of its own, so the keys of the ones already there stay as they are. */
+const ASKS = `demo-asks-${RUN}`;
+const LISTS = `demo-lists-${RUN}`;
+
+test.skip(!MADP, 'needs an installation for panel members (PANEL_NETWORK_KEY)');
+test.describe.configure({ mode: 'default' });
+
+async function call<T>(method: string, path: string, token: string, body?: unknown): Promise<T> {
+  const r = await fetch(`${API}/v1/panel-network/${path}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  expect(r.ok, `${method} ${path}: ${r.status}`).toBe(true);
+  return (await r.json()) as T;
+}
+const id = (who: string) => `demo-e2e-${who}-${RUN}`;
+const nameOf = (who: string) => `${who} Demo${RUN}`;
+
+/** Opens Connect the way a dashboard does: a one-use address from the panel's server. */
+async function enter(browser: Browser, who: string, panel = LISTS, section?: string) {
+  const { url } = await call<{ url: string }>('POST', 'launch', keys[panel]!, {
+    externalUserId: id(who),
+    ...(section ? { section } : {}),
+  });
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(url);
+  await page.waitForURL('**/app**');
+  return page;
+}
+const go = async (page: Page, section: string) => {
+  await page.goto(`/app?s=${section}`);
+};
+
+test.beforeAll(async () => {
+  await call('PATCH', 'admin/settings', MADP, { enabled: true });
+  for (const [panel, listing] of [
+    [LISTS, 'notice'],
+    [ASKS, 'join'],
+  ] as const) {
+    await call('PUT', `admin/panels/${panel}`, MADP, {
+      name: 'Demo panel',
+      origins: ['https://panel.example.invalid'],
+      enabled: true,
+      listing,
+    });
+    keys[panel] = (await call<{ key: string }>('POST', `admin/panels/${panel}/key`, MADP)).key;
+  }
+  const adult = (who: string, panel = LISTS) => ({
+    personId: id(who),
+    displayName: nameOf(who),
+    audience: 'adult',
+    accounts: [{ panel, externalUserId: id(who) }],
+    noticeAt: OLD,
+  });
+  await call('POST', 'admin/people', MADP, {
+    people: [
+      adult('Ana'),
+      adult('Bo'),
+      adult('Mira', ASKS),
+      {
+        ...adult('Tim'),
+        audience: 'teen',
+        guardianConsentAt: OLD,
+      },
+    ],
+  });
+});
+
+test('opens signed in, with the sections in their groups and no other menus', async ({
+  browser,
+  isMobile,
+}) => {
+  const page = await enter(browser, 'Ana');
+  await expect(page.getByTestId('connect-home')).toBeVisible();
+  await expect(page).toHaveTitle(/SAM Connect/);
+  if (isMobile) await page.getByRole('button', { name: 'More' }).last().click();
+  const menu = isMobile ? page.getByRole('dialog') : page.getByTestId('connect-nav');
+  for (const label of [
+    ...['My Space', 'My Calendar', 'My Journey', 'Live', 'Vibe', 'Streaks & Rewards'],
+    ...['Avatar Studio', 'Publish', 'Celebration', 'Insights', 'Communities', 'Games'],
+    ...['Brain Arena', 'Learning Hub', 'Network', 'Messages'],
+  ])
+    await expect(menu.getByRole('button', { name: label }).first()).toBeAttached();
+  await expect(menu.getByText(/^(Work|Business|Feed|Calls)$/)).toHaveCount(0);
+});
+
+test('every section opens, without an error and without sideways scrolling', async ({
+  browser,
+  isMobile,
+}) => {
+  test.setTimeout(150_000);
+  const page = await enter(browser, 'Ana');
+  const broken: string[] = [];
+  page.on('pageerror', (e) => broken.push(String(e)));
+  page.on('response', (r) => {
+    if (r.status() >= 400 && r.url().includes('/api/'))
+      broken.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`);
+  });
+  for (const s of [
+    ...['network-home', 'my-calendy', 'journey', 'live', 'vibe', 'streaks', 'avatar', 'publish'],
+    ...['celebrations', 'insights', 'communities', 'games', 'brain', 'learning', 'people'],
+    ...['messages', 'settings', 'profile', 'notifications'],
+  ]) {
+    await go(page, s);
+    await expect(page.getByTestId(isMobile ? 'connect-bar' : 'connect-nav')).toBeVisible();
+    await page.waitForTimeout(900);
+    expect(page.url(), s).toContain(`s=${s}`);
+    await expect(page.getByText('Something went wrong'), s).toHaveCount(0);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(wide, `${s} scrolls sideways`).toBeLessThanOrEqual(1);
+  }
+  expect(broken).toEqual([]);
+});
+
+test('people connect first and write then; no calls; 1 MB', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const ana = await enter(browser, 'Ana', LISTS, 'network');
+  const search = ana.getByTestId('connect-search');
+  await search.fill(nameOf('Bo'));
+  const card = ana.getByTestId('connect-person').filter({ hasText: nameOf('Bo') });
+  await expect(card).toHaveCount(1);
+  await expect(card.getByRole('button', { name: 'Message' })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Connect' }).click();
+  await expect(card.getByRole('button', { name: 'Requested' })).toBeDisabled();
+
+  const bo = await enter(browser, 'Bo', LISTS, 'network');
+  await bo.getByRole('tab', { name: /Requests/ }).click();
+  await bo.getByRole('button', { name: 'Accept' }).click();
+
+  // Without a reload: the card now offers a message.
+  await card.getByRole('button', { name: 'Message' }).click();
+  const box = ana.getByRole('textbox', { name: /message/i }).last();
+  await box.fill(`Hello from ${RUN}`);
+  await box.press('Enter');
+  await expect(ana.getByText(`Hello from ${RUN}`).last()).toBeVisible();
+  // The new connection's name is there at once, and nothing offers a call.
+  await expect(ana.locator('header, [role=banner]').getByText(nameOf('Bo')).first()).toBeVisible();
+  await expect(ana.getByRole('button', { name: /call/i })).toHaveCount(0);
+
+  await go(bo, 'messages');
+  await bo.locator('[data-conversation-item]', { hasText: nameOf('Ana') }).click();
+  await expect(bo.getByText(`Hello from ${RUN}`).last()).toBeVisible();
+
+  const file = (kb: number) => ({
+    name: `demo-${kb}.txt`,
+    mimeType: 'text/plain',
+    buffer: Buffer.alloc(kb * 1024, 'a '),
+  });
+  const input = ana.locator('input[type=file]').first();
+  await input.setInputFiles(file(1100));
+  await expect(ana.getByText(/1 MB/).first()).toBeVisible();
+  await input.setInputFiles(file(40));
+  await ana.getByRole('button', { name: /^Send/ }).last().click();
+  await expect(bo.getByText('demo-40.txt').first()).toBeVisible({ timeout: 20_000 });
+});
+
+test('a member of a panel that asks first joins, and can leave again', async ({ browser }) => {
+  const page = await enter(browser, 'Mira', ASKS);
+  await expect(page.getByTestId('connect-join')).toBeVisible();
+  await page.getByRole('button', { name: 'Join Connect' }).click();
+  await expect(page.getByTestId('connect-home')).toBeVisible();
+  await go(page, 'settings');
+  await page.getByRole('button', { name: 'Leave Connect' }).click();
+  await page.getByRole('button', { name: 'Leave', exact: true }).click({ timeout: 8000 });
+  await expect(page.getByRole('heading', { name: /Come back/ })).toBeVisible();
+});
+
+test('teens get games and official updates, and no other people', async ({ browser }) => {
+  const page = await enter(browser, 'Tim');
+  await expect(page.getByTestId('connect-teen')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Network|Messages|Search/ })).toHaveCount(0);
+  await page
+    .getByRole('button', { name: /Memory/ })
+    .first()
+    .click();
+  await expect(page.locator('main')).toContainText(/Memory/);
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByRole('heading', { name: 'Publish' })).toBeVisible();
+});
+
+test('without the dashboard there is no sign-in', async ({ page }) => {
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'Open Connect again' })).toBeVisible();
+  await expect(page.locator('input[type=password]')).toHaveCount(0);
+});

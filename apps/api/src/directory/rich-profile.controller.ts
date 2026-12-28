@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Inject,
   Param,
   Patch,
   Post,
@@ -14,6 +15,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import argon2 from 'argon2';
 import {
   PROFILE_PEOPLE_KINDS,
@@ -145,6 +147,8 @@ export function profileLimited(
  * so search and cards stay in step). Every change emits `directory:updated` (and
  * `network:changed` in the Network) so every device of everyone who can see it refreshes.
  */
+const CONTACT_FIELDS: ProfileField[] = ['contact', 'phone', 'websites', 'socials'];
+
 @Controller('v1')
 @UseGuards(AuthGuard)
 export class RichProfileController {
@@ -156,6 +160,7 @@ export class RichProfileController {
     private readonly network: NetworkService,
     private readonly indexer: DiscoveryIndexer,
     private readonly attachments: AttachmentsService,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
   private async inNetwork(ctx: TenantContext) {
@@ -216,7 +221,11 @@ export class RichProfileController {
     const privacy = profilePrivacyOf(user.profilePrivacy);
     const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
     const limited = profileLimited(vis, ctx.userId, rel);
-    const can = (f: ProfileField) => !limited && audienceAllows(privacy[f], rel);
+    // Members of MADP's panels never see each other's contact details (docs/panel-network.md).
+    const can = (f: ProfileField) =>
+      !limited &&
+      !(this.cfg.PANEL_NETWORK && CONTACT_FIELDS.includes(f)) &&
+      audienceAllows(privacy[f], rel);
     // A limited profile still shows the photo when its own audience allows (like a private account).
     const canPhoto = (!rel.blocked || !!rel.blockedByMe) && audienceAllows(privacy.photo, rel);
     const hidden = PROFILE_FIELDS.filter((f) => !(f === 'photo' ? canPhoto : can(f)));
@@ -512,6 +521,14 @@ export class RichProfileController {
   @Patch('me/profile/full')
   async update(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<MyRichProfile> {
     const req = parse(UpdateRichProfileSchema, body);
+    if (
+      this.cfg.PANEL_NETWORK &&
+      (req.phone ||
+        req.socials?.length ||
+        req.websites?.length ||
+        Object.values(req.modes?.link ?? {}).some(Boolean))
+    )
+      throw forbidden('Contact details can’t be added to a profile here');
     const { network, user, net } = await this.load(ctx, ctx.userId);
     const t = this.db.for(ctx.tenantId);
     const $set: Record<string, unknown> = {};

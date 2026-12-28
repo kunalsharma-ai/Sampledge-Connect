@@ -321,6 +321,13 @@ import { useAppLayout } from '@/lib/app-layout';
 import { useAppLayoutSync } from '@/lib/app-layout-sync';
 import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sampledge/contracts';
 import { useNotifications } from '@/lib/notifications';
+import { ConnectMobileNav, ConnectNav } from '../connect/nav';
+import { ConnectHome } from '../connect/home';
+import { ConnectNetworkScreen } from '../connect/network';
+import { ConnectCommunitiesScreen, PublishScreen, VibeScreen } from '../connect/screens';
+import { ConnectSettings } from '../connect/settings';
+import { connectModules } from '../connect/menu';
+import { tellDashboard, useConnect } from '@/lib/connect';
 import { NavRail } from './nav-rail';
 import { Timeline } from './timeline';
 import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
@@ -461,7 +468,11 @@ function NetworkRequestCount({ onCount }: { onCount: (n: number) => void }) {
 /** When Back/Forward last moved between places: the account it brings on screen adds no step. */
 /** A section id from a link or Back: work sections and SampConnect Network ones (People,
  * Communities...) both count, so /app?s=people opens People instead of Home. */
-const SECTION_IDS = new Set<string>([...MODULES, ...NETWORK_MODULES].map((m) => m.id));
+const SECTION_IDS = new Set<string>([
+  ...[...MODULES, ...NETWORK_MODULES].map((m) => m.id),
+  'vibe',
+  'publish',
+]);
 const isSectionId = (id: string | null | undefined): id is ModuleId => !!id && SECTION_IDS.has(id);
 
 let lastPopAt = 0;
@@ -472,7 +483,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const { session, primary, getAccessToken, enterNetwork, enterWork, linkNetwork, scope } =
     useAuth();
   const previewing = scope === 'preview';
-  const { engine, db, state, directory, signOut } = useEngine();
+  const { engine, db, state, directory, refreshDirectory, signOut } = useEngine();
   const { toast } = useToast();
   // Daily check-in streak: counted once a day while the app is open (docs/streaks.md).
   useDailyCheckin();
@@ -520,6 +531,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     return null;
   });
   const side = useMenuSide();
+  // SAM Connect inside MADP's panels (docs/panel-network.md): its own 16 sections and menu.
+  const connect = useConnect();
   const [module, setModule] = React.useState<ModuleId>(() => {
     const s = startPlace.section;
     // A section of the other account opens there (see the start effect below), not here.
@@ -527,6 +540,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (s && theirs && (theirs === 'current' || theirs === (network ? 'network' : 'work')))
       return s as ModuleId;
     if (startPlace.chat && !s) return 'messages';
+    if (connect) return 'network-home';
     if (isCommunicationOnly()) return 'messages';
     // Work opens on Messages, Social on Home.
     if (getMenuSide() === 'work') return 'messages';
@@ -594,9 +608,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
       ),
     [platformRole, canSee, complianceMe, business, myEntitlements, workplace, communicationOnly],
   );
+  const connectSections = connect?.sections;
   const networkModules = React.useMemo(
-    () => applySections(NETWORK_MODULES, myEntitlements),
-    [myEntitlements],
+    () =>
+      connectSections
+        ? connectModules(connectSections)
+        : applySections(NETWORK_MODULES, myEntitlements),
+    [myEntitlements, connectSections],
   );
   const navModules = network ? networkModules : orgModules;
   // ── One app, both accounts (docs/unified-app.md) ──
@@ -672,6 +690,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (!network && def?.ownerOnly && loadedAccess === undefined) return;
     if (!network && (def?.business || def?.id === 'business-access') && !business.loaded) return;
     replaceNextPlace.current = true;
+    if (connectSections) {
+      const first = connectModules(connectSections).find((m) => !m.hidden)?.id ?? 'profile';
+      return void (first !== module && setModule(first));
+    }
     // The communication-only view has no MySpace: anything else falls back to Messages.
     setModule(network ? 'network-home' : isCommunicationOnly() ? 'messages' : 'home');
   }, [module, navModules, network, platformRole, complianceMe, business.loaded, loadedAccess]);
@@ -797,8 +819,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
   }, []);
 
   const active = conversations?.find((c) => c.conversationId === activeId) ?? null;
+  // Somebody you connected with a moment ago: their name and picture, once per person.
+  const stranger =
+    network && active?.kind === 'dm' && directory.size
+      ? (active.memberIds.find((id) => id !== me && !directory.has(id)) ?? null)
+      : null;
+  React.useEffect(() => {
+    if (stranger) void refreshDirectory().catch(() => undefined);
+  }, [stranger, refreshDirectory]);
   // The Work and Social side of the open chat (docs/messaging.md → Work and Social mode).
-  const sides = useChatSides(active, here, me, view.dual);
+  // SAM Connect has one kind of chat, so nothing is said about Work and Social sides.
+  const foundSides = useChatSides(active, here, me, view.dual);
+  const sides = connect ? null : foundSides;
   const t = useT();
   // The app switch of a direct chat: a separate chat in each Samp app the other person uses (docs/app-chats.md).
   const dock = useAppDock(active, sides, here, me, conversations, unread);
@@ -2080,6 +2112,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
 
   // MySpace, the Connect side's social dashboard (docs/home.md → MySpace).
+  const connectNav = {
+    modules: networkModules,
+    active: navEntryOf(module, networkModules),
+    onSelect: selectModule,
+    badges: { messages: unreadTotal, people: requestCount },
+    userName: directory.get(me)?.displayName ?? session!.user.displayName,
+    userAvatar: avatarOf(me, directory),
+  };
+  React.useEffect(() => {
+    if (connect) tellDashboard({ type: 'connect:unread', count: unreadTotal });
+  }, [connect, unreadTotal]);
   const mySpaceProps: Omit<MySpaceProps, 'network'> = {
     me,
     conversations: conversations ?? [],
@@ -2392,7 +2435,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 inSettings={inSettings}
                 className="flex h-[var(--app-height,100dvh)] overflow-hidden"
               >
-                {chromeOff ? null : (
+                {chromeOff ? null : connect ? (
+                  <ConnectNav {...connectNav} />
+                ) : (
                   <NavRail
                     active={navEntryOf(module, sideNav)}
                     onSelect={selectModule}
@@ -2523,6 +2568,33 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               }
                             />
                           </main>
+                        ) : connect && module === 'network-home' ? (
+                          <ConnectHome
+                            name={connectNav.userName}
+                            avatar={connectNav.userAvatar}
+                            modules={networkModules}
+                            unread={unreadTotal}
+                            requests={requestCount}
+                            onOpen={selectModule}
+                          />
+                        ) : module === 'publish' ? (
+                          <PublishScreen />
+                        ) : module === 'vibe' ? (
+                          <VibeScreen />
+                        ) : connect && module === 'settings' ? (
+                          <ConnectSettings />
+                        ) : connect && module === 'communities' ? (
+                          <ConnectCommunitiesScreen />
+                        ) : connect && module === 'people' ? (
+                          <ConnectNetworkScreen
+                            key={peopleTab}
+                            initialTab={
+                              peopleTab === 'requests' || peopleTab === 'connections'
+                                ? peopleTab
+                                : 'discover'
+                            }
+                            onMessage={connect.messaging ? (id) => void messagePerson(id) : null}
+                          />
                         ) : module === 'network-home' && network ? (
                           <MySpaceScreen {...mySpaceProps} network />
                         ) : module === 'people' && network ? (
@@ -4118,7 +4190,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   conversations={conversations ?? []}
                   onOpen={(t) => openTargetRef.current(t)}
                 />
-                <PushPrompt />
+                {connect ? null : <PushPrompt />}
                 <OnlineAlerts onMessage={(id) => void messagePerson(id)} />
                 <CallStage
                   conversations={conversations ?? []}
@@ -4199,26 +4271,30 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     onOpen={() => selectModule('live')}
                   />
                 ) : null}
-                <MobileNav
-                  onArrange={canArrangeMenu ? () => setArranging(true) : undefined}
-                  userName={directory.get(me)?.displayName ?? session!.user.displayName}
-                  userAvatar={avatarOf(me, directory) ?? undefined}
-                  network={network && !view.dual}
-                  modules={sideMenu}
-                  side={side}
-                  switcher={sideSwitcher(true, 'py-0.5')}
-                  active={module}
-                  onSelect={selectModule}
-                  unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
-                  notificationCount={
-                    notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
-                  }
-                  missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
-                  isAdmin={isAdmin}
-                  canSee={canSee}
-                  platform={!!platformRole}
-                  compliance={!!complianceMe}
-                />
+                {connect ? (
+                  <ConnectMobileNav {...connectNav} hidden={module === 'messages' && !!active} />
+                ) : (
+                  <MobileNav
+                    onArrange={canArrangeMenu ? () => setArranging(true) : undefined}
+                    userName={directory.get(me)?.displayName ?? session!.user.displayName}
+                    userAvatar={avatarOf(me, directory) ?? undefined}
+                    network={network && !view.dual}
+                    modules={sideMenu}
+                    side={side}
+                    switcher={sideSwitcher(true, 'py-0.5')}
+                    active={module}
+                    onSelect={selectModule}
+                    unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
+                    notificationCount={
+                      notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
+                    }
+                    missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
+                    isAdmin={isAdmin}
+                    canSee={canSee}
+                    platform={!!platformRole}
+                    compliance={!!complianceMe}
+                  />
+                )}
 
                 <NewConversationDialog
                   open={dialog === 'new'}
@@ -4339,7 +4415,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     <ShortcutTour onOpenSettings={() => selectModule('settings-shortcuts')} />
                     <ShortcutToast />
                     <ShortcutConfirm />
-                    {previewing ? null : (
+                    {previewing || connect ? null : (
                       <ShortcutTips
                         section={module}
                         onChangeTips={(tips) => saveShortcuts({ ...getShortcutPrefs(), tips })}

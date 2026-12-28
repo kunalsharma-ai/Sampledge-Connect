@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect';
 import {
   ArrowLeft,
   Brain,
@@ -258,7 +259,9 @@ function Landing({
           <div className="flex items-center gap-2 text-meta font-semibold uppercase tracking-[0.2em] text-cyan-200">
             <Brain className="size-4" /> Practice · Intelligence · Skills
           </div>
-          <h1 className="text-display font-black">Brain & Skills Arena</h1>
+          <h1 className="text-display font-black">
+            {isConnect() ? 'Brain Arena' : 'Brain & Skills Arena'}
+          </h1>
           <p className="max-w-2xl text-body text-slate-200">
             Typing, maths, geography, memory, logic and more. Practise a little every day, beat your
             personal bests and challenge your team. Every score is checked by the server.
