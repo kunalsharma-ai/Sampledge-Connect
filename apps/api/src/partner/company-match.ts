@@ -3,7 +3,7 @@ import type { PartnerProduct } from '@sampledge/contracts';
 import { partnerProducts } from './partner-links.js';
 
 /** Addresses anybody can have: sharing one says nothing about the company. */
-const PUBLIC_MAIL =
+export const PUBLIC_MAIL =
   /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|pm|gmx|zoho|zohomail|rediffmail|mail|yandex|fastmail|qq|163)\.[a-z.]+$/;
 const MAX = 5;
 
