@@ -119,10 +119,12 @@ export function useSocialApi() {
       upload: async (
         meta: Omit<SocialMediaMeta, 'attachmentId'> & { fileName: string },
         localUri: string,
-      ): Promise<SocialMediaMeta> => ({
-        ...meta,
-        attachmentId: await engine.uploadSocialMedia(meta, localUri, base),
-      }),
+      ): Promise<SocialMediaMeta> => {
+        // A cropped picture, and some library picks, come without a size; the server needs one.
+        const sizeBytes = meta.sizeBytes || (await bytesOf(localUri));
+        const sent = { ...meta, sizeBytes };
+        return { ...sent, attachmentId: await engine.uploadSocialMedia(sent, localUri, base) };
+      },
     };
   }, [engine, base]);
 }
@@ -171,6 +173,9 @@ export async function pickSocialMedia() {
     };
   });
 }
+
+const bytesOf = async (uri: string) =>
+  Platform.OS === 'web' ? (await (await fetch(uri)).blob()).size : new File(uri).size;
 
 /** The middle of a picture in another shape, as a new JPEG on the phone. */
 export async function cropSocialPhoto(uri: string, ratio: number) {

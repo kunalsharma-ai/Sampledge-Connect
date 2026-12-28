@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { ChevronDown, Clipboard, Download, HandHelping, Send, X } from 'lucide-react';
+import { ChevronDown, Clipboard, Download, UserCheck, Send, X } from 'lucide-react';
 import {
   SOCIAL_FORMAT_INFO,
   SOCIAL_PLATFORM_BY_ID,
@@ -35,7 +35,9 @@ const FIT: Record<SocialFit, { title: string; hint: string }> = {
 export function FitTable({
   input,
 }: {
-  input: Omit<SocialCheckInput, 'media'> & { media: (SocialMediaMeta & { preview?: string | null })[] };
+  input: Omit<SocialCheckInput, 'media'> & {
+    media: (SocialMediaMeta & { preview?: string | null })[];
+  };
 }) {
   const [open, setOpen] = React.useState(false);
   const { toast } = useToast();
@@ -94,7 +96,7 @@ export function FitTable({
                   {fit === 'direct' ? (
                     <Send className="size-4 text-success" aria-hidden />
                   ) : fit === 'assisted' ? (
-                    <HandHelping className="size-4 text-warning" aria-hidden />
+                    <UserCheck className="size-4 text-warning" aria-hidden />
                   ) : (
                     <X className="size-4 text-text-subtle" aria-hidden />
                   )}

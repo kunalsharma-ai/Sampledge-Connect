@@ -222,13 +222,13 @@ function SocialLinkCards({ links }: { links: HubBrandLink[] }) {
                 href={l.url}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={`${l.name} on ${p.name}, opens in a new tab`}
                 className={cn(
                   look,
                   'sc-hub-lift hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
                 )}
               >
                 {body}
+                <span className="sr-only">Opens in a new tab</span>
               </a>
             ) : (
               <span className={look}>{body}</span>

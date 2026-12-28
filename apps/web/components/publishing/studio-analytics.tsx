@@ -238,7 +238,11 @@ export function AnalyticsTab() {
             </section>
           </div>
           {a.byAccount.length ? (
-            <section className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm">
+            <section
+              tabIndex={0}
+              aria-label="Numbers by account"
+              className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
               <table className="w-full text-label">
                 <caption className="px-4 pt-4 text-left text-label font-semibold text-text">
                   By account

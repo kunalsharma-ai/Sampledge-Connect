@@ -253,11 +253,7 @@ export function useSocialPosts(tab: SocialListTab, find: SocialFind = {}) {
 }
 
 /** Crops a photo to a ratio in the browser ("Fit for Instagram"), returning a JPEG. */
-export async function cropImage(
-  src: Blob,
-  ratio: number,
-  maxSide = 2160,
-): Promise<Blob> {
+export async function cropImage(src: Blob, ratio: number, maxSide = 2160): Promise<Blob> {
   const bmp = await createImageBitmap(src);
   // The picture's own size, whatever was written down when it was uploaded.
   const box = cropToRatio(bmp.width, bmp.height, ratio);

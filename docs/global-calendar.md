@@ -114,7 +114,7 @@ its event. A public event is announced to the organizer's followers, not to ever
 | `POST`, `GET /v1/calendy/files`                       | Files                                          |
 | `GET`, `PUT /v1/platform/calendar`, `…/events`        | Console: rules and review                      |
 
-`…/discover?list=work` is everything shared inside my organization, as Teams & Channels shows it
+`…/discover?list=work` is everything shared inside my organization, as Community Hub shows it
 ([community hub](community-hub.md)). A rating is one to five stars, for people who said they would go, once it has
 started; the event shows the average.
 
