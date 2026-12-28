@@ -68,6 +68,9 @@ Words with an innocent and a bad meaning (`ambiguous`) are never blocked as abus
 message is held back, the writer is told and can reword it, and a reviewer can allow it, after which
 the same text goes through.
 
+Names: an uncertain mild word that is written as part of a name ("Max Lund") is let through. By itself, in
+small letters or aimed at someone it is still looked at.
+
 ## Pictures, videos and files
 
 `media/media-screener.service.ts`, with tesseract, ffmpeg and poppler in the API image (build argument
