@@ -9,7 +9,7 @@ organization, and offline (messages wait in the queue like any other).
 | 1     | Emoji library: 2D, 3D and animated, search, skin tones, recents, favourites, own sets | Built   |
 | 2     | Animated 3D stickers, own uploads, sticker maker                                      | Built   |
 | 3     | Bigger greeting library, animated 3D cards, card creator, My templates                | Built   |
-| 4     | HTML greeting studio                                                                  | Planned |
+| 4     | HTML greeting studio                                                                  | Built   |
 | 5     | Several people, scheduling, share links, GIF/video/email, branding, Console library   | Planned |
 
 ## Emoji library
@@ -66,6 +66,31 @@ organization, and offline (messages wait in the queue like any other).
   Condolences only get quiet designs, without music or movement.
 - "Reduce motion" on the device stops the movement. Music starts only when someone presses Music.
 
+## HTML cards
+
+- **HTML studio** has ten layouts (letter, banner, business, gold frame, photo, poster, 3D flip, open the gift, night
+  lights, garland), each dressed for every occasion: over 1,000 cards. Six are tables with their styles in place, marked
+  "good for email".
+- **Upload HTML**: a page with its CSS and pictures, or a ZIP of them (20 MB together, 20 pictures). **Write HTML** starts
+  from an example. A card's HTML can be up to 60,000 characters.
+- Words, pictures and colours can be changed without touching the code; the code tab is there too. `{name}` and `{from}`
+  become the names. Save keeps it in My templates (`creative_items`, kind `html`).
+- **Download** (Share as a file on the phone) gives a page with full picture addresses for a browser or an email. Mail apps
+  leave out movement and studio fonts.
+
+### Safety
+
+1. **Cleaning** (contracts `html-studio.ts`, `cleanHtml`). The HTML is parsed the way browsers do it and only known safe tags,
+   attributes and styles are written out again. Scripts, event handlers, forms, frames, SVG, video, links, `@import`,
+   `@font-face` and any picture that is not the studio's own are left out, and the person is told what was. The app cleans
+   while editing; **the server always cleans again** before it stores or sends.
+2. **The frame**. The card is shown in an iframe with an empty `sandbox` on the web, and a web view with JavaScript, storage and
+   file access off on the phone. It can't run scripts, open anything, or reach SampConnect.
+3. **The policy** inside the page (`default-src 'none'`) allows pictures and fonts from the studio's own folders only.
+
+Uploaded HTML is never put into the app's own page. The attack list is in `html-studio.test.ts`; add to it when something
+new turns up. Links are left out on purpose: a card is an easy place to hide a false address.
+
 ### Uploaded pictures
 
 PNG, JPEG, WebP and GIF only, checked by their first bytes on the server; SVG is refused. They count towards your
@@ -76,7 +101,7 @@ website. Deleting a sticker or card frees its picture unless it was sent, so cha
 ## How it works
 
 - A studio message is an ordinary message with `metadata.creative` (contracts `creative.ts`, a union by
-  `kind`: `emoji`, `sticker`, `card`). The server writes `content.text`, so search, notifications, the archive and
+  `kind`: `emoji`, `sticker`, `card`, `html`). The server writes `content.text`, so search, notifications, the archive and
   older apps always show a plain version. It is sent on its own, can't be edited, and keeps its art when
   forwarded.
 - Recents, favourites, collections and skin tone are part of the synced appearance (`appearance.creative`).

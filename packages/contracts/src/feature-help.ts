@@ -285,7 +285,7 @@ export const FEATURE_HELP = [
     how: [
       'Pick an occasion. Coming up shows the festivals of this month and next, or search by name.',
       'Pick a design, then write who it is for, the headline and the message. Choose how it opens and its music.',
-      'Create a card starts from an empty page: drag text, photos, emoji and 3D objects into place.',
+      'Create a card starts from an empty page: drag text, photos, emoji and 3D objects into place. HTML studio takes your own HTML page, or lets you change a ready one.',
       'Save keeps a card in My templates, on all your devices.',
       'Send it. It works offline too and sends when you reconnect.',
     ],
