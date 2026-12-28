@@ -705,7 +705,7 @@ export function HubComposer({
         {problem ? (
           <p
             role="alert"
-            className="border-t border-border bg-danger/10 px-5 py-2 text-label font-normal text-danger"
+            className="border-t border-border bg-danger/10 px-5 py-2 text-label font-normal text-text"
           >
             {problem}
           </p>

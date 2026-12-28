@@ -579,7 +579,7 @@ export function HubPostCard({
         'sc-hub-in',
         tone === 'urgent' && 'border-danger ring-1 ring-danger',
         tone === 'strong' && 'border-warning',
-        post.status === 'removed' && 'opacity-80',
+        post.status === 'removed' && 'border-dashed',
       )}
     >
       {post.pinned ? (
@@ -601,7 +601,7 @@ export function HubPostCard({
                 <button
                   type="button"
                   onClick={() => go({ view: 'channel', channelId: post.channel.channelId })}
-                  className="inline-flex max-w-48 items-center gap-1 font-medium text-text-muted hover:underline"
+                  className="inline-flex min-h-6 max-w-48 items-center gap-1 font-medium text-text-muted hover:underline"
                 >
                   <ChannelIcon channel={post.channel} size={16} />
                   <span className="truncate">{post.channel.name}</span>
@@ -771,7 +771,7 @@ export function HubPostCard({
 
       <div className="space-y-3 px-4 pb-3 pt-3">
         {post.removed ? (
-          <p className="rounded-lg bg-danger/10 px-3 py-2 text-label font-normal text-danger">
+          <p className="rounded-lg bg-danger/10 px-3 py-2 text-label font-normal text-text">
             {post.removed.hidden
               ? `Hidden by ${post.removed.byName} until a moderator decides`
               : `Removed by ${post.removed.byName}`}
@@ -780,7 +780,7 @@ export function HubPostCard({
           </p>
         ) : null}
         {post.failed ? (
-          <p className="rounded-lg bg-danger/10 px-3 py-2 text-label font-normal text-danger">
+          <p className="rounded-lg bg-danger/10 px-3 py-2 text-label font-normal text-text">
             It didn’t go out: {post.failed}
           </p>
         ) : null}
