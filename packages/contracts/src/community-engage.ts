@@ -19,17 +19,52 @@ import type { SocialMetrics, SocialPlatformId, SocialPostStatus } from './social
 // ─── points ─────────────────────────────────────────────────────────────────
 
 export const HUB_POINTS = [
-  { id: 'post', label: 'Publish a post', did: 'posts', points: 10 },
-  { id: 'idea', label: 'Share an idea in a campaign', did: 'ideas', points: 12 },
-  { id: 'comment', label: 'Comment on somebody’s post', did: 'comments', points: 4 },
-  { id: 'reaction', label: 'React to somebody’s post', did: 'reactions', points: 1 },
-  { id: 'vote', label: 'Vote in a poll or for an idea', did: 'votes', points: 1 },
-  { id: 'received', label: 'Get a reaction on your post', did: 'reactions received', points: 2 },
-  { id: 'answered', label: 'Get a comment on your post', did: 'comments received', points: 3 },
-  { id: 'thanked', label: 'Be thanked in an appreciation', did: 'times thanked', points: 8 },
+  { id: 'post', label: 'Publish a post', one: 'post', did: 'posts', points: 10 },
+  { id: 'idea', label: 'Share an idea in a campaign', one: 'idea', did: 'ideas', points: 12 },
+  {
+    id: 'comment',
+    label: 'Comment on somebody’s post',
+    one: 'comment',
+    did: 'comments',
+    points: 4,
+  },
+  {
+    id: 'reaction',
+    label: 'React to somebody’s post',
+    one: 'reaction',
+    did: 'reactions',
+    points: 1,
+  },
+  { id: 'vote', label: 'Vote in a poll or for an idea', one: 'vote', did: 'votes', points: 1 },
+  {
+    id: 'received',
+    label: 'Get a reaction on your post',
+    one: 'reaction received',
+    did: 'reactions received',
+    points: 2,
+  },
+  {
+    id: 'answered',
+    label: 'Get a comment on your post',
+    one: 'comment received',
+    did: 'comments received',
+    points: 3,
+  },
+  {
+    id: 'thanked',
+    label: 'Be thanked in an appreciation',
+    one: 'time thanked',
+    did: 'times thanked',
+    points: 8,
+  },
 ] as const;
 export type HubPointId = (typeof HUB_POINTS)[number]['id'];
 export const HUB_POINT_IDS = HUB_POINTS.map((p) => p.id) as [HubPointId, ...HubPointId[]];
+/** "1 post", "5 posts". */
+export const hubDid = (id: HubPointId, n: number) => {
+  const p = HUB_POINTS.find((x) => x.id === id)!;
+  return `${n.toLocaleString('en')} ${n === 1 ? p.one : p.did}`;
+};
 export type HubPointCounts = Record<HubPointId, number>;
 export const noHubPoints = (): HubPointCounts =>
   Object.fromEntries(HUB_POINT_IDS.map((id) => [id, 0])) as HubPointCounts;

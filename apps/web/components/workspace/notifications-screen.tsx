@@ -8,6 +8,7 @@ import {
   AlarmClock,
   Flame,
   AtSign,
+  Award,
   Bell,
   CakeSlice,
   CalendarCheck,
@@ -153,6 +154,9 @@ export const NOTIFICATION_KIND: Record<
   hub_repost: { icon: Repeat2, verb: 'shared your post' },
   hub_follow: { icon: UserPlus, verb: 'started following your channel' },
   hub_recommend: { icon: Hash, verb: 'suggested a channel' },
+  hub_badge: { icon: Award, verb: 'gave you a badge' },
+  hub_campaign: { icon: Newspaper, verb: 'started a campaign' },
+  hub_idea: { icon: MessageCircle, verb: 'answered your idea' },
   hub_report: { icon: CircleAlert, verb: 'wrote something that was reported' },
   hub_removed: { icon: CircleAlert, verb: 'removed your post' },
   // Games hub (docs/games-hub.md): no conversation; they open the game room.

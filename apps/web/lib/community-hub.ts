@@ -2,19 +2,27 @@
 import * as React from 'react';
 import {
   uuidv7,
+  type CreateHubCampaignRequest,
   type CreateHubChannelRequest,
   type CreateHubCommentRequest,
+  type CreateHubLibraryRequest,
   type CreateHubPostRequest,
   type HubBrand,
+  type HubCampaign,
+  type HubCampaignList,
   type HubChannelPage,
   type HubChannelPerson,
   type HubComment,
   type HubCommentAction,
   type HubDecisionRequest,
   type HubFollowRequest,
+  type HubGiveBadgeRequest,
   type HubHistoryItem,
+  type HubIdeaAnswer,
   type HubInsightFile,
   type HubInsights,
+  type HubLibraryItem,
+  type HubLibraryPage,
   type HubLimitPerson,
   type HubLimitedPerson,
   type HubListPage,
@@ -27,7 +35,9 @@ import {
   type HubSearchResult,
   type HubSettings,
   type UpdateHubBrandRequest,
+  type UpdateHubCampaignRequest,
   type UpdateHubChannelRequest,
+  type UpdateHubLibraryRequest,
   type UpdateHubPostRequest,
   type UploadTicket,
 } from '@sampledge/contracts';
@@ -56,6 +66,7 @@ export interface HubFocus {
   postId?: string | null;
   commentId?: string | null;
   tag?: string | null;
+  campaignId?: string | null;
   /** What is looked for, on the search page. */
   q?: string | null;
 }
@@ -144,6 +155,36 @@ export const useHubPeople = (channelId: string, list: 'members' | 'followers', q
     ['hub'],
     (e) => e.type === 'hub' && e.area === 'channel' && e.channelId === channelId,
   );
+
+export function useHubCampaigns(state: 'current' | 'over') {
+  const list = useLiveList<HubCampaign, HubCampaignList>(
+    `${HUB}/campaigns?state=${state}`,
+    (c) => c.campaignId,
+    ['hub'],
+    (e) => e.type === 'hub' && (e.area === 'campaigns' || e.area === 'channel'),
+  );
+  return { ...list, canCreate: !!list.data?.canCreate };
+}
+
+export function useHubLibrary(f: {
+  channelId?: string;
+  q: string;
+  kind: string | null;
+  tag: string | null;
+}) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
+  const list = useLiveList<HubLibraryItem, HubLibraryPage>(
+    `${HUB}/library?${p.toString()}`,
+    (i) => i.itemId,
+    ['hub'],
+    (e) => e.type === 'hub' && (e.area === 'library' || e.area === 'channel'),
+  );
+  // The kinds stay while the next search loads, so the row does not jump.
+  const kinds = React.useRef<HubLibraryPage['kinds']>({});
+  if (list.data) kinds.current = list.data.kinds;
+  return { ...list, kinds: kinds.current };
+}
 
 export const useHubReports = () =>
   useLiveList<HubReportItem, HubListPage<HubReportItem>>(
@@ -342,6 +383,21 @@ export function useHubActions() {
         }
         saveBlob(await res.blob(), `channel-analytics.${format}`);
       },
+      boardMe: (hidden: boolean) => now<void>('PUT', `${HUB}/board/me`, { hidden }),
+      giveBadge: (b: HubGiveBadgeRequest) => now<void>('POST', `${HUB}/badges`, b),
+      takeBadge: (userId: string, badgeId: string) =>
+        now<void>('DELETE', `${HUB}/badges/${userId}/${encodeURIComponent(badgeId)}`),
+      createCampaign: (b: CreateHubCampaignRequest) =>
+        now<HubCampaign>('POST', `${HUB}/campaigns`, b),
+      updateCampaign: (id: string, b: UpdateHubCampaignRequest) =>
+        now<HubCampaign>('PATCH', `${HUB}/campaigns/${id}`, b),
+      deleteCampaign: (id: string) => now<void>('DELETE', `${HUB}/campaigns/${id}`),
+      answerIdea: (postId: string, b: HubIdeaAnswer) =>
+        now<HubPost>('PUT', `${HUB}/ideas/${postId}`, b),
+      addLibrary: (b: CreateHubLibraryRequest) => now<HubLibraryItem>('POST', `${HUB}/library`, b),
+      updateLibrary: (id: string, b: UpdateHubLibraryRequest) =>
+        now<HubLibraryItem>('PATCH', `${HUB}/library/${id}`, b),
+      removeLibrary: (id: string) => now<void>('DELETE', `${HUB}/library/${id}`),
       saveBrand: (b: UpdateHubBrandRequest) => now<HubBrand>('PUT', `${HUB}/brand`, b),
       saveSettings: (s: HubSettings) => now<HubSettings>('PUT', `${HUB}/settings`, s),
       upload: async (file: File, onProgress: (n: number) => void, signal: AbortSignal) => {

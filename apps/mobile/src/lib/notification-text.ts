@@ -127,6 +127,9 @@ const VERB: Record<NotificationKind, string> = {
   hub_repost: 'shared your post',
   hub_follow: 'started following your channel',
   hub_recommend: 'suggested a channel',
+  hub_badge: 'gave you a badge',
+  hub_campaign: 'started a campaign',
+  hub_idea: 'answered your idea',
   hub_report: 'wrote something that was reported',
   hub_removed: 'removed your post',
   // Calls, meetings and groups

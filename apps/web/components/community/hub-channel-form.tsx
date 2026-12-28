@@ -56,7 +56,15 @@ export interface Look {
 }
 
 /** A gradient, or an own picture. */
-export function CoverPicker({ look, onLook }: { look: Look; onLook: (l: Look) => void }) {
+export function CoverPicker({
+  look,
+  onLook,
+  colorsOnly,
+}: {
+  look: Look;
+  onLook: (l: Look) => void;
+  colorsOnly?: boolean;
+}) {
   const act = useHubActions();
   const run = useRun();
   const [busy, setBusy] = React.useState(false);
@@ -107,9 +115,11 @@ export function CoverPicker({ look, onLook }: { look: Look; onLook: (l: Look) =>
           if (f) void upload(f);
         }}
       />
-      <Button size="sm" variant="outline" loading={busy} onClick={() => input.current?.click()}>
-        <ImagePlus /> Own picture
-      </Button>
+      {colorsOnly ? null : (
+        <Button size="sm" variant="outline" loading={busy} onClick={() => input.current?.click()}>
+          <ImagePlus /> Own picture
+        </Button>
+      )}
       {look.coverUrl ? (
         <Button
           size="sm"

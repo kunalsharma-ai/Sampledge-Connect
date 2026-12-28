@@ -35,6 +35,7 @@ import { MenuItem, PopMenu } from '../posts/bits';
 import { PeoplePicker, selectClass } from '../workspace/work-ui';
 import { ChannelSettings } from './hub-channel-form';
 import { HubFeed, StartPost, type HubFrame } from './hub-feed';
+import { HubLibrary } from './hub-library';
 import { LimitNotice } from './hub-moderate';
 import {
   CARD,
@@ -205,7 +206,7 @@ export function ChannelList({
   );
 }
 
-type Tab = 'posts' | 'about' | 'members' | 'followers';
+type Tab = 'posts' | 'library' | 'about' | 'members' | 'followers';
 
 /** One channel: cover, follow, chat, and its posts, details and people. */
 export function ChannelPage({ id, frame }: { id: string; frame: HubFrame }) {
@@ -250,6 +251,9 @@ export function ChannelPage({ id, frame }: { id: string; frame: HubFrame }) {
   };
   const tabs: [Tab, string][] = [
     ['posts', 'Posts'],
+    ...(frame.home.menu.some((m) => m.id === 'library')
+      ? [['library', 'Library'] as [Tab, string]]
+      : []),
     ['about', 'About'],
     ['members', `Members ${c.members}`],
     ['followers', `Followers ${c.followers}`],
@@ -400,6 +404,8 @@ export function ChannelPage({ id, frame }: { id: string; frame: HubFrame }) {
             }}
           />
         </>
+      ) : tab === 'library' ? (
+        <HubLibrary frame={frame} channelId={id} />
       ) : tab === 'about' ? (
         <About channel={c} frame={frame} />
       ) : (

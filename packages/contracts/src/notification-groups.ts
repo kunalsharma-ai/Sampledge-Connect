@@ -142,6 +142,7 @@ export function groupNotifications<T>(
 
 /** What a notification about your own meeting says after "You". */
 export const OWN_MEETING_VERB: Partial<Record<NotificationKind, string>> = {
+  hub_badge: 'earned a badge',
   meeting_invite: 'have a new booking',
   meeting_updated: 'have a changed meeting',
   meeting_cancelled: 'have a cancelled meeting',

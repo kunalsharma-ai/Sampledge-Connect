@@ -22,6 +22,8 @@ export interface HubFrame {
   /** Counts up after the composer saved something: lists read again. */
   saved: number;
   openChat: (id: string) => void;
+  /** Opens a recorded call in Calls. */
+  openRecording?: (recordId: string) => void;
 }
 
 export function StartPost({ frame, channelId }: { frame: HubFrame; channelId?: string }) {
