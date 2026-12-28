@@ -243,3 +243,4 @@ export * from './trinity.js';
 export * from './learning-solar.js';
 export * from './learning-space.js';
 export * from './learning-solar-quiz.js';
+export * from './community-hub.js';

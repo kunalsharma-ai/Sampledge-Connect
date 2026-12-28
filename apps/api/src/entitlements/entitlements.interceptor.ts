@@ -51,6 +51,8 @@ const Q = (method: string, path: string, feature: RouteRule['feature']): RouteRu
   quiet: true,
 });
 
+const hubPostFeature = (kind: unknown) => (kind === 'poll' ? 'community.polls' : 'community.posts');
+
 /**
  * Where the server holds features to their plan (docs/entitlements.md → What the server
  * enforces). Actions that create or use something are gated; reading is refused only where the
@@ -119,6 +121,23 @@ export const ROUTE_RULES: RouteRule[] = [
   Q('GET', '/v1/voice/ideas', 'voice.ideas'),
   P('PUT', '/v1/voice/ideas/:id/me', 'voice.ideas'),
   P('POST', '/v1/voice/ideas/:id/comments', 'voice.ideas'),
+  // Teams & Channels (docs/community-hub.md); reading stays with the hub itself.
+  Q('POST', '/v1/hub/uploads', 'community.posts'),
+  P('POST', '/v1/hub/posts', (req) => hubPostFeature(req.body?.kind)),
+  // Publishing a draft poll needs polls too, whatever the request says it is.
+  Q('PATCH', '/v1/hub/posts/:id', async (req, ctx, db) =>
+    hubPostFeature(
+      req.body?.kind ??
+        (
+          await db
+            .for(ctx.tenantId)
+            .hub_posts.findOne({ _id: String(req.params.id) }, { projection: { kind: 1 } })
+        )?.kind,
+    ),
+  ),
+  P('POST', '/v1/hub/posts/:id/comments', 'community.comments'),
+  Q('PUT', '/v1/hub/posts/:id/me', (req) => (req.body?.reaction ? 'community.comments' : null)),
+  Q('PUT', '/v1/hub/comments/:id/me', 'community.comments'),
   // VibeLive (docs/vibelive.md); reactions come over the socket and are checked there.
   P('POST', '/v1/network/live', 'live.broadcast'),
   P('POST', '/v1/network/live/:id/comments', 'live.comments'),

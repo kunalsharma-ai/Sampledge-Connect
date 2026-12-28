@@ -11,6 +11,7 @@ import {
   MAX_GROUP_ICON_BYTES,
   isGroupAdmin,
   receiptForViewer,
+  tenantCan,
   type Conversation,
   type GroupInvitePreview,
   type MessageSeenBy,
@@ -80,6 +81,12 @@ export class GroupsService {
         (id): id is string => typeof id === 'string' && id !== ctx.userId,
       );
       if (other) await this.conversations.assertNotColleagueDm(ctx, other);
+    }
+    // Teams & Channels settings can keep new channels to the people who run it.
+    if (String(b?.kind).startsWith('channel') && !tenantCan(ctx, 'community.manage')) {
+      const hub = await this.db.for(ctx.tenantId).hub_settings.findOne({});
+      if (hub?.value.createChannels === 'admins')
+        throw forbidden('Your organization lets only its admins make new channels');
     }
     const c = await this.conversations.create(ctx, body);
     if (c.kind === 'group' && c.lastChangeSequence === 0) {

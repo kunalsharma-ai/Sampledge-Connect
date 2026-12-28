@@ -1,6 +1,13 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
-import { fonts, radius } from '../../theme/themes';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native';
+import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
 
@@ -12,8 +19,9 @@ export const firstName = (name: string) =>
 export function Field({
   label,
   tall,
+  height = 96,
   ...input
-}: { label: string; tall?: boolean } & TextInputProps) {
+}: { label: string; tall?: boolean; height?: number } & TextInputProps) {
   const c = useTheme().theme.colors;
   return (
     <View style={{ gap: 6, flex: tall ? undefined : 1 }}>
@@ -27,7 +35,7 @@ export function Field({
         {...input}
         style={[
           styles.field,
-          tall && { height: 96, paddingTop: 10, textAlignVertical: 'top' },
+          tall && { height, paddingTop: 10, textAlignVertical: 'top' },
           { color: c.text, borderColor: c.border, backgroundColor: c.surfaceRaised },
         ]}
       />
@@ -80,6 +88,47 @@ export function Choice<T extends string>({
   );
 }
 
+/** Choices in one line that scrolls sideways. */
+export function ChipRow({
+  list,
+  value,
+  onChange,
+}: {
+  list: readonly { id: string; name: string }[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const c = useTheme().theme.colors;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: 8, paddingHorizontal: space.lg, alignItems: 'center' }}
+    >
+      {list.map((x) => (
+        <Pressable
+          key={x.id}
+          onPress={() => onChange(x.id)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: value === x.id }}
+          testID={`chip-${x.id}`}
+          style={[
+            styles.chip,
+            {
+              backgroundColor: value === x.id ? c.accent : c.surfaceRaised,
+              borderColor: value === x.id ? c.accent : c.border,
+            },
+          ]}
+        >
+          <Text variant="label" style={{ color: value === x.id ? c.onAccent : c.textMuted }}>
+            {x.name}
+          </Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
 const COLORS = [
   '#ffffff',
   '#1f2937',
@@ -103,10 +152,12 @@ const COLORS = [
 export function Colors({
   label,
   value,
+  colors = COLORS,
   onChange,
 }: {
   label: string;
   value: string;
+  colors?: readonly string[];
   onChange: (c: string) => void;
 }) {
   const c = useTheme().theme.colors;
@@ -116,7 +167,7 @@ export function Colors({
         {label}
       </Text>
       <View style={styles.wrap}>
-        {COLORS.map((x) => (
+        {colors.map((x) => (
           <Pressable
             key={x}
             onPress={() => onChange(x)}

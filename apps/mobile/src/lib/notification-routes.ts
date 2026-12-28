@@ -31,6 +31,9 @@ export type NotificationLike = Pick<
       | 'crmContactId'
       | 'knowledgeId'
       | 'voiceId'
+      | 'hubPostId'
+      | 'hubCommentId'
+      | 'hubChannelId'
       | 'liveId'
       | 'calendarEventId'
       | 'calendarDate'
@@ -77,6 +80,14 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (work) return workHref(work, String(n[WORK_CARD_REF[work]]));
   // VibeLive: the broadcast itself.
   if (n.liveId) return { pathname: '/live/[id]', params: { id: n.liveId } } as Href;
+  // Teams & Channels (docs/community-hub.md): the reported posts, the post or the channel.
+  if (n.kind === 'hub_report') return { pathname: '/channels', params: { view: 'moderation' } };
+  if (n.hubPostId)
+    return {
+      pathname: '/channels/post/[id]',
+      params: { id: n.hubPostId, ...(n.hubCommentId ? { comment: n.hubCommentId } : {}) },
+    };
+  if (n.hubChannelId) return { pathname: '/channels/[id]', params: { id: n.hubChannelId } };
   // Your Voice (docs/your-voice.md): the idea, the desk's copy or your own submission.
   if (n.voiceId)
     return n.kind === 'voice_idea'
@@ -226,6 +237,9 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
         crmContactId: s(data, 'crmContactId'),
         knowledgeId: s(data, 'knowledgeId'),
         voiceId: s(data, 'voiceId'),
+        hubPostId: s(data, 'hubPostId'),
+        hubCommentId: s(data, 'hubCommentId'),
+        hubChannelId: s(data, 'hubChannelId'),
         liveId: s(data, 'liveId'),
         calendarEventId: s(data, 'calendarEventId'),
         calendarDate: s(data, 'calendarDate'),

@@ -80,13 +80,22 @@ export async function downloadDocument(
 ): Promise<string> {
   const res = await expoFetch(url, init);
   if (!res.ok) throw Object.assign(new Error(await documentError(res)), { status: res.status });
+  return writeCacheFile(fileName, new Uint8Array(await res.arrayBuffer()));
+}
+
+/** Keeps bytes made or unpacked here as a file for a moment, to upload or share them. */
+export async function writeCacheFile(fileName: string, bytes: Uint8Array): Promise<string> {
   const dir = new Directory(Paths.cache, 'documents');
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   const file = new File(dir, fileName.replace(/[\\/:*?"<>|]+/g, ' '));
   if (file.exists) file.delete();
   file.create();
-  file.write(new Uint8Array(await res.arrayBuffer()));
+  file.write(bytes);
   return file.uri;
+}
+
+export async function readFileBytes(uri: string): Promise<Uint8Array> {
+  return new File(uri).bytes();
 }
 
 async function documentError(res: { status: number; text(): Promise<string> }): Promise<string> {

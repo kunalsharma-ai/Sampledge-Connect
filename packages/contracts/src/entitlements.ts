@@ -782,6 +782,40 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: BOTH,
   }),
 
+  // Teams & Channels, the community hub (docs/community-hub.md)
+  f({
+    key: 'community.hub',
+    label: 'Community hub',
+    category: 'workspace',
+    description: 'Channel pages, followers, discovery and the company feed in Teams & Channels',
+    audiences: ['workspace'],
+  }),
+  f({
+    key: 'community.posts',
+    label: 'Post in channels',
+    category: 'workspace',
+    description: 'Publish updates, questions and files in the company feed',
+    audiences: ['workspace'],
+    units: USES,
+    dependsOn: ['community.hub'],
+  }),
+  f({
+    key: 'community.polls',
+    label: 'Polls in the company feed',
+    category: 'workspace',
+    description: 'Ask people to vote in a channel',
+    audiences: ['workspace'],
+    dependsOn: ['community.posts'],
+  }),
+  f({
+    key: 'community.comments',
+    label: 'Comments and reactions in the company feed',
+    category: 'workspace',
+    description: 'Comment on, react to and share channel posts',
+    audiences: ['workspace'],
+    dependsOn: ['community.hub'],
+  }),
+
   // Professional network
   f({
     key: 'professional.profile',
