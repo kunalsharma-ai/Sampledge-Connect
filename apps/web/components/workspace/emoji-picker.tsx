@@ -59,6 +59,8 @@ export function EmojiPicker({
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // Used up here: a full screen behind it (a live broadcast) stays open.
+      e.preventDefault();
       // First Escape clears a search, the next one closes the picker.
       if (searchRef.current?.value) {
         setQuery('');

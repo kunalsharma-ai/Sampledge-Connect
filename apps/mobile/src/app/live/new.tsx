@@ -18,6 +18,7 @@ import {
   type LiveJoin,
   type LiveSetup,
   type LiveView,
+  liveMilestones,
 } from '@sampledge/contracts';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
@@ -48,16 +49,24 @@ import {
   Dropped,
   WeakHost,
 } from '../../components/live/LiveBits';
-import { DeviceButtons, useAway, type Broadcast } from '../../components/live/DeviceButtons';
+import { AchievementSheet, type LiveAchievement } from '../../components/live/LiveAchievement';
+import {
+  DeviceButtons,
+  deviceTools,
+  useAway,
+  type Broadcast,
+} from '../../components/live/DeviceButtons';
+import { LiveEffectsButton } from '../../components/live/LiveEffects';
 import { LiveGrid } from '../../components/live/LiveGrid';
 import { LivePeoplePick } from '../../components/live/LivePeoplePick';
 import {
   LiveStage,
   SettingsSheet,
-  StageTools,
   ViewersSheet,
   useShareLive,
+  useStageTools,
 } from '../../components/live/LiveStage';
+import { InviteWatchSheet, PulseSheet, useDoor } from '../../components/live/LiveSocial';
 import { Empty, Field, SmallButton, netErrorText } from '../../components/NetworkBits';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -135,6 +144,9 @@ function Studio({
     audienceList: false,
     questions: true,
     guestRequests: setup.maxGuests > 0,
+    media: true,
+    /** Only counts for followers and connections, where the switch is shown. */
+    watchRequests: true,
     ...LIVE_MODES[category]?.allow,
   });
   const chooseCategory = (c: LiveCategory) => {
@@ -145,6 +157,7 @@ function Studio({
   const [error, setError] = useState<string | null>(null);
   const [count, setCount] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [share, setShare] = useState<LiveAchievement | null>(null);
 
   const problem = !title.trim()
     ? 'Give your broadcast a title'
@@ -241,7 +254,20 @@ function Studio({
                     ? 'Your broadcast has ended. Only you see these numbers.'
                     : 'Your camera and microphone are off. Without a connection the broadcast ends by itself in a moment. Its numbers are under My broadcasts.'}
           </Text>
-          {host.summary ? <SummaryCard s={host.summary} /> : null}
+          {host.summary ? (
+            <>
+              <SummaryCard s={host.summary} />
+              <Button
+                icon="trophy-outline"
+                title="Share your achievement"
+                onPress={() => {
+                  const s = host.summary!;
+                  setShare({ title: s.title, startedAt: s.startedAt, numbers: s });
+                }}
+              />
+            </>
+          ) : null}
+          {share ? <AchievementSheet of={share} onClose={() => setShare(null)} /> : null}
           {host.summary?.replayId ? (
             <Text>
               Your recording is being saved. Only you can see it until you choose who may watch.
@@ -381,9 +407,15 @@ function Studio({
           [
             ['comments', 'Comment', setup.comments],
             ['reactions', 'React', setup.reactions],
+            ['media', 'Send stickers, GIFs and pictures', setup.comments],
             ['questions', 'Ask questions', true],
             ['guestRequests', 'Ask to come on screen', setup.maxGuests > 0],
             ['audienceList', 'See who is watching', true],
+            [
+              'watchRequests',
+              'Ask to watch, when it isn’t for them. They see the title; you decide who comes in',
+              audience === 'followers' || audience === 'connections',
+            ],
           ] as const
         ).map(([k, label, can]) =>
           can ? (
@@ -439,13 +471,24 @@ function Studio({
   );
 }
 
+const airTime = (l: LiveView) => (l.startedAt ? (Date.now() - Date.parse(l.startedAt)) / 1000 : 0);
+
 function OnAir({ host, liveId }: { host: Broadcast; liveId: string }) {
   const { selfId } = useWorkspace();
   const send = useLiveSend();
   const room = useLiveRoom(liveId);
   const { live } = room;
   const share = useShareLive();
-  const [open, setOpen] = useState<'viewers' | 'settings' | 'end' | null>(null);
+  const [open, setOpen] = useState<'viewers' | 'settings' | 'end' | 'numbers' | 'invite' | null>(
+    null,
+  );
+  const [won, setWon] = useState<LiveAchievement | null>(null);
+  const stage = useStageTools(live, room.setLive);
+  const door = useDoor(live);
+  const asked = door.data?.asked.length ?? 0;
+  const devices = deviceTools(host, { mic: true, cam: true, screen: !!live?.can.screen }, (e) =>
+    setError(netErrorText(e)),
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const paused = !!live?.paused;
@@ -545,49 +588,86 @@ function OnAir({ host, liveId }: { host: Broadcast; liveId: string }) {
               </StageCard>
             ) : null
           }
-          tools={() => (
-            <>
-              <DeviceButtons
-                host={host}
-                may={{ mic: true, cam: true, screen: live.can.screen }}
-                onError={(e) => setError(netErrorText(e))}
-              />
-              <StageTools live={live} setLive={room.setLive} />
-              {live.can.record || rec ? (
-                <StageButton
-                  icon={rec ? 'stop-circle-outline' : 'recording-outline'}
-                  label={rec ? 'Stop recording' : 'Record'}
-                  off={!!rec}
-                  onPress={() => rec?.state !== 'stopping' && record(!rec)}
-                />
-              ) : null}
-              <StageButton
-                icon={paused ? 'play' : 'pause'}
-                label={paused ? 'Continue' : 'Pause'}
-                onPress={() => attempt(() => hold(!paused))}
-              />
-              <StageButton
-                icon="people-outline"
-                label="Audience"
-                onPress={() => setOpen('viewers')}
-              />
-              <StageButton
-                icon="share-social-outline"
-                label="Share"
-                onPress={() => share(live.liveId, live.title)}
-              />
-              <StageButton
-                icon="options-outline"
-                label="Settings"
-                onPress={() => setOpen('settings')}
-              />
-            </>
-          )}
+          lead={<LiveEffectsButton where="stage" />}
+          tools={() => [
+            ...devices.slice(0, 3),
+            {
+              icon: 'people-outline',
+              caption: 'Audience',
+              label: asked ? `Audience, ${asked} asking to watch` : 'Audience',
+              count: asked,
+              onPress: () => setOpen('viewers'),
+            },
+            {
+              icon: 'trending-up-outline',
+              caption: 'Numbers',
+              label: 'Your numbers',
+              onPress: () => setOpen('numbers'),
+            },
+            ...devices.slice(3),
+            ...stage.tools,
+            {
+              icon: 'person-add-outline',
+              caption: 'Invite',
+              label: 'Invite people to watch',
+              onPress: () => setOpen('invite'),
+            },
+            {
+              icon: 'share-social-outline',
+              caption: 'Share',
+              label: 'Share',
+              onPress: () => share(live.liveId, live.title),
+            },
+            {
+              icon: paused ? 'play' : 'pause',
+              caption: 'Pause',
+              label: paused ? 'Continue' : 'Pause',
+              onPress: () => attempt(() => hold(!paused)),
+            },
+            ...(live.can.record || rec
+              ? [
+                  {
+                    icon: rec ? ('stop-circle-outline' as const) : ('recording-outline' as const),
+                    caption: 'Record',
+                    label: rec ? 'Stop recording' : 'Record',
+                    off: !!rec,
+                    onPress: () => void (rec?.state !== 'stopping' && record(!rec)),
+                  },
+                ]
+              : []),
+            {
+              icon: 'options-outline',
+              caption: 'Settings',
+              label: 'Settings',
+              onPress: () => setOpen('settings'),
+            },
+          ]}
         />
       )}
       {open === 'viewers' && live ? (
-        <ViewersSheet live={live} onClose={() => setOpen(null)} />
+        <ViewersSheet live={live} door={door} onClose={() => setOpen(null)} />
       ) : null}
+      {stage.sheets}
+      {open === 'invite' && live ? (
+        <InviteWatchSheet live={live} setLive={room.setLive} onClose={() => setOpen(null)} />
+      ) : null}
+      {open === 'numbers' && live ? (
+        <PulseSheet
+          live={live}
+          milestones={(p) => liveMilestones({ ...p, durationSeconds: airTime(live) })}
+          onShare={(p, milestone) => {
+            setOpen(null);
+            setWon({
+              title: live.title,
+              startedAt: live.startedAt!,
+              numbers: { ...p, durationSeconds: airTime(live) },
+              milestone,
+            });
+          }}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+      {won ? <AchievementSheet of={won} onClose={() => setWon(null)} /> : null}
       {open === 'settings' && live ? (
         <SettingsSheet live={live} onClose={() => setOpen(null)} />
       ) : null}

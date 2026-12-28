@@ -510,6 +510,7 @@ export class TenantDb {
       live_sessions: c('live_sessions'),
       live_viewers: c('live_viewers'),
       live_comments: c('live_comments'),
+      live_pictures: c('live_pictures'),
       live_suspensions: c('live_suspensions'),
       live_questions: c('live_questions'),
       live_polls: c('live_polls'),

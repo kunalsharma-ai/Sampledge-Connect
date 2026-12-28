@@ -21,6 +21,15 @@ Docs: camera-filters.md. Tests: contracts/camera-filters, web/camera-look, filte
 Decisions: what is worn is never saved; the phone uses pictures of the web's models; a live background is for that broadcast only.
 Pending: VibeLive's stage and setup screens mount the button in their own redesign; build jitsi-web again; try on real phones (iPhone code not compiled yet).
 
+# Progress: VibeLive alerts, asking to watch, richer comments (branch claude/project-thread-0rjuvu)
+
+Done, web and phone: live card with Join in every account, alert choices and a bell per person, Ask to watch, invite
+while on air, any emoji as reaction (also on comments), stickers, GIFs, pictures, @names and comment filters, live
+numbers, achievement pictures, new live screen. Migration 172. Docs: vibelive.md.
+Tests: api/test/live.test.ts, contracts live.test.ts.
+Decision: "Others may ask to watch" starts on for followers and connections; the host can switch it off.
+Pending: camera filters (own thread fills components/live/live-effects.tsx and LiveEffects.tsx); real phones, Safari, Firefox.
+
 # Progress: Connected apps, one code per app (branch claude/project-thread-uvbtuk)
 
 Done: Console tab "Connected apps" (was Partner links): a card per app, Connect gives one connection code `scc1_`

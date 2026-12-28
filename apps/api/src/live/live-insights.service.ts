@@ -13,6 +13,7 @@ import {
   type LiveExplore,
   type LiveOpen,
   type LivePrefs,
+  type LivePulse,
   type LiveReport,
   type LiveSummary,
   type LiveTotals,
@@ -103,11 +104,75 @@ export class LiveInsightsService {
     };
   }
 
+  /** The numbers while on air, for the host's own panel. */
+  async pulse(ctx: TenantContext, liveId: string): Promise<LivePulse> {
+    const { net, live } = await this.live.asHost(ctx, liveId);
+    if (live.state !== 'live' || !live.startedAt) throw notFound('Broadcast');
+    const now = Date.now();
+    const [viewers, commenters, newFollowers] = await Promise.all([
+      net.live_viewers
+        .find(
+          { liveId, joins: { $gt: 0 } },
+          { projection: { userId: 1, watchMs: 1, online: 1, since: 1, taps: 1 } },
+        )
+        .toArray(),
+      net.live_comments
+        .aggregate<{ _id: string; n: number }>([
+          { $match: { liveId, deletedAt: null, userId: { $ne: live.hostId } } },
+          { $group: { _id: '$userId', n: { $sum: 1 } } },
+        ])
+        .toArray(),
+      net.network_follows.countDocuments({
+        targetType: 'user',
+        targetId: live.hostId,
+        createdAt: { $gte: live.startedAt },
+      }),
+    ]);
+    const watchMs = viewers.reduce(
+      (n, v) => n + v.watchMs + (v.online && v.since ? now - v.since.getTime() : 0),
+      0,
+    );
+    const said = new Map(commenters.map((c) => [c._id, c.n]));
+    const taps = new Map(viewers.map((v) => [v.userId, v.taps ?? 0]));
+    // A comment takes more than a tap.
+    const score = (id: string) => (said.get(id) ?? 0) * 5 + (taps.get(id) ?? 0);
+    const top = [...new Set([...said.keys(), ...taps.keys()])]
+      .filter((id) => score(id) > 0)
+      .sort((a, b) => score(b) - score(a) || (a < b ? -1 : 1))
+      .slice(0, 5);
+    const people = new Map(
+      (await net.network_profiles.find({ userId: { $in: top } }).toArray()).map((p) => [
+        p.userId,
+        toPerson(p),
+      ]),
+    );
+    return {
+      liveId,
+      viewers: live.viewers,
+      peakViewers: live.peakViewers,
+      uniqueViewers: viewers.length,
+      watchSeconds: Math.round(watchMs / 1000),
+      averageWatchSeconds: viewers.length ? Math.round(watchMs / viewers.length / 1000) : 0,
+      comments: live.comments,
+      commenters: commenters.length,
+      questions: live.questions,
+      reactionTotal: Object.values(live.reactions).reduce((a, b) => a + (b ?? 0), 0),
+      reactions: live.reactions,
+      newFollowers,
+      invited: live.invitedUserIds.length,
+      timeline: [...live.timeline.slice(-60), live.viewers],
+      fans: top.flatMap((id) => {
+        const person = people.get(id);
+        return person ? [{ person, comments: said.get(id) ?? 0, taps: taps.get(id) ?? 0 }] : [];
+      }),
+    };
+  }
+
   async report(ctx: TenantContext, liveId: string): Promise<LiveReport> {
     const { net, live } = await this.live.asHost(ctx, liveId);
     if (live.state !== 'ended' || !live.startedAt) throw notFound('Broadcast');
     const length = live.endedAt!.getTime() - live.startedAt.getTime();
-    const [summary, viewers, polls, questions] = await Promise.all([
+    const [summary, viewers, polls, questions, before] = await Promise.all([
       this.live.summaries(net, [live]),
       net.live_viewers
         .find({ liveId, joins: { $gt: 0 } }, { projection: { watchMs: 1 } })
@@ -116,9 +181,14 @@ export class LiveInsightsService {
       net.live_questions
         .find({ liveId, state: { $ne: 'hidden' } }, { sort: { votes: -1 }, limit: 50 })
         .toArray(),
+      net.live_sessions.countDocuments(
+        { hostId: ctx.userId, state: 'ended', startedAt: { $lt: live.startedAt } },
+        { limit: 1 },
+      ),
     ]);
     return {
       summary: summary[0]!,
+      first: !before,
       timeline: live.timeline.map((n, minute) => ({ minute, viewers: n })),
       retention: viewers.length
         ? Array.from({ length: 11 }, (_, i) =>
@@ -182,7 +252,7 @@ export class LiveInsightsService {
     const userId = who === 'me' ? ctx.userId : who;
     const [p, eyes] = await Promise.all([this.network.profileOf(userId), this.live.eyes(net, me)]);
     if (!p || p.suspendedAt || eyes.hidden.has(userId)) throw notFound('Person');
-    const [live, past, events, replays, rooms, rel, followers, following, badges] =
+    const [live, past, events, replays, rooms, rel, followers, following, badges, own] =
       await Promise.all([
         net.live_sessions.findOne({ hostId: userId, state: 'live' }),
         net.live_sessions
@@ -200,6 +270,7 @@ export class LiveInsightsService {
         net.network_follows.countDocuments({ targetId: userId, targetType: 'user' }),
         net.network_follows.countDocuments({ followerId: userId, targetType: 'user' }),
         this.badges(net, userId),
+        net.live_creators.findOne({ userId: ctx.userId }),
       ]);
     // Only what this person could have watched, so nothing private shows, not even as a number.
     const recent = await this.rooms.pastSeen(net, past, eyes);
@@ -207,6 +278,7 @@ export class LiveInsightsService {
     return {
       person: toPerson(p),
       relationship: r,
+      bell: own?.bells?.[userId] ?? 'default',
       bio:
         p.privacy.privateAccount && !r?.following && userId !== ctx.userId ? null : (p.bio ?? null),
       followers,
@@ -227,11 +299,19 @@ export class LiveInsightsService {
 
   private async prefsOf(net: ScopedDb, userId: string): Promise<LivePrefs> {
     const row = await net.live_creators.findOne({ userId });
-    return row?.prefs ?? DEFAULT_PREFS;
+    return { ...DEFAULT_PREFS, ...row?.prefs };
+  }
+  async myPrefs(ctx: TenantContext): Promise<LivePrefs> {
+    const { net } = await this.live.enterSection(ctx);
+    return this.prefsOf(net, ctx.userId);
   }
   async setPrefs(ctx: TenantContext, body: unknown): Promise<LivePrefs> {
     const { net } = await this.live.enterSection(ctx);
-    const prefs = parse(LivePrefsSchema, body);
+    // An app that doesn't know a choice yet doesn't reset it.
+    const prefs = parse(LivePrefsSchema, {
+      ...(await this.prefsOf(net, ctx.userId)),
+      ...(body as object),
+    });
     await net.live_creators.updateOne(
       { userId: ctx.userId },
       { $set: { prefs } },
@@ -343,6 +423,7 @@ export class LiveInsightsService {
     const others = page.items.filter((l) => !l.isHost);
     return {
       prefs,
+      doors: page.doors ?? [],
       trending: [...page.items].sort((a, b) => heat(b) - heat(a)).slice(0, 12),
       following: others.filter((l) => eyes.following.has(l.host.userId)).slice(0, 12),
       forYou: others

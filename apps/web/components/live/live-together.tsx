@@ -29,6 +29,7 @@ import { liveHost, useLiveHost } from '@/lib/live-host';
 import { liveError, useLiveApi, useLiveData } from '@/lib/live';
 import { Tabs } from '../network/ui';
 import { MicMeter, SELECT, useKnownPeople } from './go-live';
+import { LiveEffectsButton } from './live-effects';
 import { SelfView } from './live-self';
 import { StageButton } from './live-ui';
 
@@ -108,6 +109,7 @@ function GetReady({ live, onClose }: { live: LiveView; onClose: () => void }) {
               >
                 {host.micOn ? <Mic /> : <MicOff />}
               </StageButton>
+              <LiveEffectsButton where="stage" />
             </div>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">

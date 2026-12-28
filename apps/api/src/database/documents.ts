@@ -2437,6 +2437,11 @@ export interface LiveViewerDoc extends TenantOwned {
   /** Invited for the Audience Spotlight: this long. */
   spotlightSeconds?: number | null;
   wasGuest?: boolean;
+  /** Asked to watch a broadcast that isn't for them (live-door.service.ts). */
+  door?: 'none' | 'asked' | 'declined' | 'in';
+  doorAt?: Date;
+  /** Reactions they sent. */
+  taps?: number;
 }
 export interface LiveQuestionDoc extends TenantOwned {
   liveId: string;
@@ -2557,7 +2562,9 @@ export interface LiveReplayViewDoc extends TenantOwned {
 /** Somebody's own choices for Explore, and whether the team features them. */
 export interface LiveCreatorDoc extends TenantOwned {
   userId: string;
-  prefs?: import('@sampledge/contracts').LivePrefs;
+  prefs?: Partial<import('@sampledge/contracts').LivePrefs>;
+  /** By broadcaster: hear when they go live, or don't, whatever `prefs.alerts` says. */
+  bells?: Record<string, 'on' | 'off'>;
   featured?: boolean;
 }
 export interface LiveCommentDoc extends TenantOwned {
@@ -2565,9 +2572,20 @@ export interface LiveCommentDoc extends TenantOwned {
   userId: string;
   clientCommentId: string;
   text: string;
+  media?: import('@sampledge/contracts').LiveCommentMedia | null;
   replyTo: { commentId: string; userId: string; name: string; text: string } | null;
+  /** By person: one emoji each. */
+  reacts?: Record<string, string>;
   createdAt: Date;
   deletedAt: Date | null;
+}
+/** A picture sent with a live comment. Nobody sees it before its comment is there. */
+export interface LivePictureDoc extends TenantOwned {
+  liveId: string;
+  userId: string;
+  key: string;
+  commentId: string | null;
+  at: Date;
 }
 /** Somebody the SampConnect team doesn't let go live. */
 export interface LiveSuspensionDoc extends TenantOwned {
@@ -4331,6 +4349,7 @@ export interface TenantCollections {
   live_sessions: LiveSessionDoc;
   live_viewers: LiveViewerDoc;
   live_comments: LiveCommentDoc;
+  live_pictures: LivePictureDoc;
   live_suspensions: LiveSuspensionDoc;
   live_questions: LiveQuestionDoc;
   live_polls: LivePollDoc;

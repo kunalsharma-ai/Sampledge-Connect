@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
-  LIVE_COMMENT_MAX,
-  LIVE_REACTIONS,
   liveCount,
+  liveReactionEmoji,
+  liveReactionLabel,
+  liveTopReactions,
   type LiveAudience,
   type LiveCategory,
-  type LiveComment,
   type LiveReaction,
   type LiveReactionCounts,
   type LiveSummary,
@@ -15,13 +15,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
   Easing,
-  FlatList,
   Image,
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -35,8 +33,7 @@ import {
 import { useOnline } from '../../state/useWorld';
 import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Avatar } from '../Avatar';
-import { netErrorText } from '../NetworkBits';
+import { EmojiArt } from '../creative/EmojiArt';
 import { Text } from '../Text';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -119,21 +116,22 @@ export function LiveCover({
   );
 }
 
-/** A round button over the video. */
-export function StageButton({
-  icon,
-  label,
-  onPress,
-  off,
-  danger,
-}: {
+/** A button over the video, or in "More" when there is no room for it. */
+export interface StageTool {
   icon: IconName;
+  /** Read out: what pressing it does. */
   label: string;
+  /** Its name, under the button. */
+  caption?: string;
+  /** How many wait for you behind it. */
+  count?: number;
   onPress: () => void;
   off?: boolean;
   danger?: boolean;
-}) {
-  return (
+}
+/** A round button over the video. */
+export function StageButton({ icon, label, caption, count, onPress, off, danger }: StageTool) {
+  const button = (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
@@ -147,7 +145,27 @@ export function StageButton({
       ]}
     >
       <Ionicons name={icon} size={21} color={off ? '#0b1220' : '#fff'} />
+      {count ? (
+        <View style={styles.count}>
+          <Text style={styles.countText}>{count > 99 ? '99+' : count}</Text>
+        </View>
+      ) : null}
     </Pressable>
+  );
+  return caption ? (
+    <View style={{ alignItems: 'center', gap: 3, width: 56 }}>
+      {button}
+      <Text
+        numberOfLines={1}
+        accessible={false}
+        importantForAccessibility="no"
+        style={styles.caption}
+      >
+        {caption}
+      </Text>
+    </View>
+  ) : (
+    button
   );
 }
 
@@ -349,22 +367,45 @@ export function SheetRow({
   );
 }
 
-const EMOJI = Object.fromEntries(LIVE_REACTIONS.map((r) => [r.id, r.emoji])) as Record<
-  LiveReaction,
-  string
->;
+/** A reaction as its 3D picture; the plain emoji when that can't load. */
+export function ReactionArt({ kind, size }: { kind: LiveReaction; size: number }) {
+  return <EmojiArt emoji={liveReactionEmoji(kind)} style="3d" size={size} />;
+}
+/** What people sent, most used first. */
+export function ReactionChips({ counts }: { counts: LiveReactionCounts }) {
+  const { theme } = useTheme();
+  const top = liveTopReactions(counts, 10);
+  if (!top.length) return null;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      {top.map(([k, n]) => (
+        <View
+          key={k}
+          accessible
+          accessibilityLabel={`${liveReactionLabel(k)}, ${n}`}
+          style={[styles.chip, { backgroundColor: theme.colors.surfaceRaised }]}
+        >
+          <ReactionArt kind={k} size={18} />
+          <Text variant="label">{liveCount(n)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
 /** At most this many at once, however many people tap. */
-const MAX_FLOATING = 18;
+const MAX_FLOATING = 24;
 
 function Floating({
-  emoji,
+  kind,
   x,
   delay,
+  size,
   onDone,
 }: {
-  emoji: string;
+  kind: LiveReaction;
   x: number;
   delay: number;
+  size: number;
   onDone: () => void;
 }) {
   const v = useRef(new Animated.Value(0)).current;
@@ -380,12 +421,11 @@ function Floating({
     }).start(() => done.current());
   }, [v, delay]);
   return (
-    <Animated.Text
+    <Animated.View
       style={{
         position: 'absolute',
         bottom: 0,
         right: x,
-        fontSize: 28,
         opacity: v.interpolate({ inputRange: [0, 0.1, 0.7, 1], outputRange: [0, 1, 1, 0] }),
         transform: [
           { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -260] }) },
@@ -393,15 +433,17 @@ function Floating({
         ],
       }}
     >
-      {emoji}
-    </Animated.Text>
+      <ReactionArt kind={kind} size={size} />
+    </Animated.View>
   );
 }
 
 /** Reactions rising over the video; none move when the phone asks for less motion. */
 export function FloatingReactions({ listen }: { listen: LiveRoom['onReactions'] }) {
   const { motion } = useTheme();
-  const [items, setItems] = useState<{ id: number; emoji: string; x: number; delay: number }[]>([]);
+  const [items, setItems] = useState<
+    { id: number; kind: LiveReaction; x: number; delay: number; size: number }[]
+  >([]);
   const next = useRef(0);
   const still = !motion.base;
   useEffect(() => {
@@ -410,7 +452,8 @@ export function FloatingReactions({ listen }: { listen: LiveRoom['onReactions'] 
       const add = (Object.entries(counts) as [LiveReaction, number][]).flatMap(([k, n]) =>
         Array.from({ length: Math.min(n, 6) }, () => ({
           id: next.current++,
-          emoji: EMOJI[k],
+          kind: k,
+          size: 28 + Math.random() * 16,
           x: Math.random() * 56,
           delay: n > 1 ? Math.random() * 900 : 0,
         })),
@@ -432,208 +475,6 @@ export function FloatingReactions({ listen }: { listen: LiveRoom['onReactions'] 
           onDone={() => setItems((have) => have.filter((x) => x.id !== i.id))}
         />
       ))}
-    </View>
-  );
-}
-
-/** Newest at the bottom; it stays where you are while you read older ones. */
-export function LiveComments({
-  room,
-  onPick,
-  height,
-}: {
-  room: LiveRoom;
-  onPick: (c: LiveComment) => void;
-  height: number;
-}) {
-  const mods = room.live?.moderatorIds ?? [];
-  const list = [...room.comments].reverse();
-  const waiting = (
-    <View>
-      {room.waiting.map((w) => (
-        <View key={w.clientCommentId} style={styles.comment} testID="live-waiting">
-          <Ionicons name="time-outline" size={22} color="#d7dbe4" />
-          <View style={styles.bubble}>
-            <Text style={{ color: '#d7dbe4' }}>{w.text}</Text>
-            <Text variant="meta" style={{ color: w.refused ? '#FFC2CF' : '#d7dbe4' }}>
-              {w.refused ? `Not sent. ${w.refused}` : 'Sent when you are connected again'}
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => room.unwait(w.clientCommentId)}
-            accessibilityRole="button"
-            accessibilityLabel="Don’t send this comment"
-            hitSlop={10}
-          >
-            <Ionicons name="close" size={20} color="#d7dbe4" />
-          </Pressable>
-        </View>
-      ))}
-    </View>
-  );
-  return (
-    <FlatList
-      inverted
-      data={list}
-      // Turned over, so this is the end: the newest.
-      ListHeaderComponent={waiting}
-      keyExtractor={(c) => c.commentId}
-      style={{ maxHeight: height }}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 60 }}
-      onEndReached={() => void room.loadMore().catch(() => undefined)}
-      renderItem={({ item: c }) => (
-        <Pressable
-          onPress={() => onPick(c)}
-          accessibilityRole="button"
-          accessibilityLabel={`${c.author.displayName}: ${c.text}`}
-          accessibilityHint="Reply and more"
-          style={styles.comment}
-        >
-          <Avatar name={c.author.displayName} uri={c.author.avatarUrl} size={28} />
-          <View style={styles.bubble}>
-            {c.replyTo ? (
-              <Text variant="meta" numberOfLines={1} style={{ color: '#d7dbe4' }}>
-                ↩ {c.replyTo.name}: {c.replyTo.text}
-              </Text>
-            ) : null}
-            <Text variant="meta" style={{ color: '#fff', fontFamily: fonts.semibold }}>
-              {c.author.displayName}
-              {c.isHost ? '  HOST' : mods.includes(c.author.userId) ? '  MODERATOR' : ''}
-              <Text variant="meta" style={{ color: '#d7dbe4' }}>
-                {'  '}
-                {new Date(c.createdAt).toLocaleTimeString([], {
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}
-              </Text>
-            </Text>
-            <Text style={{ color: '#fff' }}>{c.text}</Text>
-          </View>
-        </Pressable>
-      )}
-    />
-  );
-}
-
-export function LiveComposer({
-  room,
-  replyTo,
-  onReplyDone,
-}: {
-  room: LiveRoom;
-  replyTo: LiveComment | null;
-  onReplyDone: () => void;
-}) {
-  const live = room.live!;
-  const [text, setText] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [more, setMore] = useState(false);
-  const off = !live.isHost && !live.allow.comments;
-  const muted = !live.isHost && !!live.mutedUntil;
-  const send = async () => {
-    const t = text.trim();
-    if (!t || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await room.say(t, replyTo);
-      setText('');
-      onReplyDone();
-    } catch (e) {
-      setError(netErrorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <View style={{ gap: 6 }}>
-      {replyTo ? (
-        <Pressable
-          onPress={onReplyDone}
-          accessibilityRole="button"
-          accessibilityLabel="Don’t reply"
-          style={[styles.pill, { alignSelf: 'flex-start' }]}
-        >
-          <Text style={styles.pillText}>Reply to {replyTo.author.displayName}</Text>
-          <Ionicons name="close" size={14} color="#fff" />
-        </Pressable>
-      ) : null}
-      {error ? (
-        <Text variant="label" style={styles.error} accessibilityLiveRegion="assertive">
-          {error}
-        </Text>
-      ) : null}
-      {more ? (
-        <View style={styles.reactions}>
-          {LIVE_REACTIONS.map((r) => (
-            <Pressable
-              key={r.id}
-              onPress={() => room.react(r.id)}
-              accessibilityRole="button"
-              accessibilityLabel={r.label}
-              style={styles.reaction}
-            >
-              <Text style={{ fontSize: 24, lineHeight: 30 }}>{r.emoji}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-      <View style={styles.row}>
-        <View style={styles.inputWrap}>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            editable={!off && !muted}
-            maxLength={LIVE_COMMENT_MAX}
-            placeholder={
-              off
-                ? 'Comments are off'
-                : muted
-                  ? 'The host stopped your comments'
-                  : live.slowModeSeconds && !live.isHost
-                    ? `One comment every ${live.slowModeSeconds} s`
-                    : 'Say something nice'
-            }
-            placeholderTextColor="#c3c9d6"
-            accessibilityLabel="Write a comment"
-            returnKeyType="send"
-            onSubmitEditing={() => void send()}
-            submitBehavior="submit"
-            style={styles.input}
-          />
-          {text.trim() ? (
-            <Pressable
-              onPress={() => void send()}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel="Send comment"
-              hitSlop={8}
-            >
-              <Ionicons name="send" size={20} color="#fff" />
-            </Pressable>
-          ) : null}
-        </View>
-        {live.allow.reactions && !live.isHost ? (
-          <>
-            <Pressable
-              onPress={() => room.react('heart')}
-              accessibilityRole="button"
-              accessibilityLabel="Send a heart"
-              style={styles.round}
-            >
-              <Text style={{ fontSize: 21, lineHeight: 27 }}>❤️</Text>
-            </Pressable>
-            <StageButton
-              icon={more ? 'close' : 'happy-outline'}
-              label={more ? 'Fewer reactions' : 'More reactions'}
-              onPress={() => setMore(!more)}
-            />
-          </>
-        ) : null}
-      </View>
     </View>
   );
 }
@@ -669,6 +510,7 @@ export function SummaryCard({ s }: { s: LiveSummary }) {
           </Text>
         </View>
       ))}
+      <ReactionChips counts={s.reactions} />
     </View>
   );
 }
@@ -753,43 +595,28 @@ export const styles = StyleSheet.create({
   },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10 },
   floating: { position: 'absolute', right: 16, bottom: 130, width: 90, height: 300 },
-  comment: { flexDirection: 'row', gap: 8, paddingVertical: 4, paddingRight: 40 },
-  bubble: {
-    flexShrink: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    borderRadius: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  error: {
-    color: '#fff',
-    backgroundColor: 'rgba(160,20,50,0.92)',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    overflow: 'hidden',
-  },
-  reactions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: 'rgba(20,24,34,0.85)',
-    borderRadius: 24,
-    padding: 4,
-  },
-  reaction: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  inputWrap: {
-    flex: 1,
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.45)',
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    paddingHorizontal: 14,
+    gap: 5,
+    borderRadius: 14,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
   },
-  input: { flex: 1, color: '#fff', fontFamily: fonts.regular, fontSize: 15, paddingVertical: 8 },
+  caption: { color: '#fff', fontFamily: fonts.medium, fontSize: 11, lineHeight: 14 },
+  count: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+    backgroundColor: '#F9A825',
+  },
+  countText: { color: '#1b1200', fontFamily: fonts.bold, fontSize: 11, lineHeight: 14 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tile: { flexGrow: 1, flexBasis: '30%', borderRadius: radius.md, padding: space.md, gap: 2 },
 });

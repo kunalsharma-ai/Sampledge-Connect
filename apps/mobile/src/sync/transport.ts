@@ -361,6 +361,8 @@ export interface ApiTransport {
   live<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   livePicture(path: string): Promise<{ uri: string; headers: Record<string, string> }>;
   liveCover(liveId: string, uri: string): Promise<void>;
+  /** A picture for a comment; the comment then names it. */
+  liveAddPicture(liveId: string, uri: string): Promise<{ pictureId: string }>;
   /** Uploads a file on this phone into the Vault. */
   vaultUpload(req: VaultUploadRequest, localUri: string): Promise<Attachment>;
   /** Contacts (`/v1/contacts...`); photo links made absolute. */
@@ -1090,6 +1092,12 @@ export class HttpTransport implements ApiTransport {
 
   async liveCover(liveId: string, uri: string): Promise<void> {
     await this.putRaw(`/v1/network/live/${liveId}/cover`, uri, 'image/jpeg');
+  }
+
+  async liveAddPicture(liveId: string, uri: string): Promise<{ pictureId: string }> {
+    return JSON.parse(
+      await this.putRaw(`/v1/network/live/${liveId}/pictures`, uri, 'image/jpeg'),
+    ) as { pictureId: string };
   }
 
   /** Vault (`/v1/vault...`, docs/vault.md). */
@@ -3032,6 +3040,7 @@ export class NoServerTransport implements ApiTransport {
   live = async <T>(): Promise<T> => this.fail();
   livePicture = async (): Promise<{ uri: string; headers: Record<string, string> }> => this.fail();
   liveCover = async (): Promise<void> => this.fail();
+  liveAddPicture = async (): Promise<{ pictureId: string }> => this.fail();
   calendyUpload = async (): Promise<CalendyFile> => this.fail();
   calendyFile = async (): Promise<{ url: string; headers: Record<string, string> }> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();

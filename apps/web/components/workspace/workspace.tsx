@@ -107,6 +107,7 @@ import {
   takePendingOpen,
   peekPendingOpen,
   clearPendingOpen,
+  hasPendingOpen,
   PENDING_OPEN_EVENT,
   useAccountEntry,
 } from '@/lib/accounts';
@@ -1571,8 +1572,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
   React.useEffect(() => {
     if (!strayChat || !activeId) return;
     setActiveId(null);
+    // Coming here to open something else (Join on a live alert): the chat in the address is only
+    // what the other account showed last, so it must not take the screen back.
+    if (hasPendingOpen(here) || (module !== 'messages' && module !== 'channels')) return;
     openTargetRef.current({ space: there, type: 'message', conversationId: activeId });
-  }, [strayChat, activeId, there]);
+  }, [strayChat, activeId, there, here, module]);
   /** A chat picked in this account's list: the newest pick wins over anything still queued. */
   const selectChat = React.useCallback((id: string) => {
     clearPendingOpen();

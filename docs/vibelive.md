@@ -22,6 +22,42 @@ off for their Connect account too.
 
 Audiences: Public, Followers, Connections, Colleagues, A group, Invited people.
 
+### Who is told
+
+When somebody goes live, the people who want to know get a card with the face, the title and **Join
+live**, in the app, in the bell and as a push. It appears whatever they are doing, also while their work
+account is open. On the phone, the work account asks every 15 seconds and at once when the push arrives.
+
+- **Alerts** (Live and Explore): everyone who goes live in public, people I know (the start: connections,
+  people you follow and colleagues), only people I chose, or nobody.
+- **The bell** of one broadcaster, on their page or while watching, comes before that choice.
+- Invitations and answers to your own requests always arrive. Sound, look and quiet hours are those of
+  the VibeLive category in notification settings.
+- When the broadcast ends, the notification says "Ended" and has no Join any more.
+- The host can invite up to 50 more people at a time while on air.
+
+### Asking to watch
+
+"Others may ask to watch" is a switch for broadcasts for followers or connections, on when somebody sets
+one up. People it isn't for then see the title, the host and the category, and can press **Ask to watch**.
+The host, or a moderator for viewers, lets them in or declines. Let in, they get the card and may watch
+this broadcast only. With the switch off, and for every other audience, the broadcast stays "not found".
+
+### Comments and reactions
+
+- Any emoji is a reaction to the broadcast or to one comment. The quick ones are one tap away.
+- A comment can have a sticker, a GIF or a picture (JPEG up to 600 KB, drawn again without its hidden
+  data), an answer, and @names. The host can switch stickers, GIFs and pictures off.
+- Filters: all, host and moderators, about you, with media. Pin, delete, stop, remove, block and report
+  are in each comment's menu.
+
+### Numbers and achievements
+
+While on air the host sees watching, most at once, came by, comments, reactions, new followers, average
+stay, minute by minute, and who is most active. Milestones come only from those numbers. **Share your
+achievement** makes a picture in four looks to send in a chat, post, save or share in other apps. It
+names nobody but the host.
+
 ### On screen together
 
 - A viewer asks, or the host (or a moderator with that right) invites. Accepting is only an invitation:
@@ -90,7 +126,8 @@ to be sent later.
 ## Rules the server keeps
 
 - **Who may watch** is checked on every request: list, view, join, comments, pictures. A broadcast you
-  may not see answers "not found", so its existence isn't given away. Blocks work both ways.
+  may not see answers "not found", so its existence isn't given away, unless its host lets others ask
+  (see Asking to watch). Blocks work both ways, there too.
 - A video token is for one broadcast and one person, lasts ten minutes, and lets a viewer listen
   only. Viewers are hidden from each other on the video server.
 - **Viewer numbers are never sent by an app.** They come from the video server's own events, and a
@@ -108,7 +145,7 @@ to be sent later.
   broadcast ends it.
 
 Notifications open the broadcast, plan or replay itself: started, invitation, invited on screen, asks to
-join (host), moderator, mention, planned or moved, reminder, replay. They have their own category,
+join or to watch (host), let in, moderator, mention, planned or moved, reminder, replay. They have their own category,
 VibeLive, in notification settings.
 
 ## Server load
@@ -154,9 +191,9 @@ stopping a person asks for a reason, and every change is in the audit log.
 
 ## Code
 
-`packages/contracts/src/live.ts`, `live-stage.ts`, `live-events.ts`, `live-badges.ts` (rules both apps
+`packages/contracts/src/live.ts`, `live-social.ts` (alerts, asking to watch, reactions, milestones), `live-stage.ts`, `live-events.ts`, `live-badges.ts` (rules both apps
 share), `apps/api/src/live/`, migration
-`159-vibelive`, `apps/web/components/live/` with `lib/live.ts` and `lib/live-host.ts`,
+`159-vibelive` and `172-live-social`, `apps/web/components/live/` with `lib/live.ts` and `lib/live-host.ts`,
 `apps/web/components/platform/live-tab.tsx`, `apps/mobile/src/app/live/` and `components/live/` with
 `calls/useLiveMedia.ts` and `state/useLive.ts`. Tests: `apps/api/test/live.test.ts`,
 `packages/contracts/src/live.test.ts`.
