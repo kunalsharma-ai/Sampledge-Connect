@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { LockOpen, Power, Search, ShieldCheck, ShieldX } from 'lucide-react';
+import { LockOpen, Power, Search, ShieldCheck, ShieldAlert } from 'lucide-react';
 import {
   SAFETY_CATEGORY_INFO,
   platformCan,
@@ -325,7 +325,7 @@ export function AccountSwitch({
   /** Can still sign in, so it can also be closed. */
   const partly = off && !a.lock && !a.bannedAt;
   const now = off ? closed(a) : null;
-  const Sign = off ? ShieldX : ShieldCheck;
+  const Sign = off ? ShieldAlert : ShieldCheck;
   return (
     <section
       className={cn(
