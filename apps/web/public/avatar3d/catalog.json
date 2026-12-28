@@ -1,0 +1,2602 @@
+{
+  "pieces": {
+    "back-backpack": {
+      "file": "back-backpack",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "double": true,
+      "with": [{ "id": "back-backpack-2", "color": "second" }]
+    },
+    "back-backpack-2": { "file": "back-backpack-2", "kind": "plain", "part": true },
+    "back-cape": {
+      "file": "back-cape",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true,
+      "layer": true,
+      "with": [{ "id": "back-cape-2", "color": "#d9a441" }]
+    },
+    "back-cape-2": {
+      "file": "back-cape-2",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "beard-anchor": {
+      "file": "beard-anchor",
+      "kind": "fur",
+      "dye": "strands",
+      "avg": 0.6,
+      "layers": 7,
+      "fall": 0.4
+    },
+    "beard-circle": {
+      "file": "beard-circle",
+      "kind": "fur",
+      "dye": "strands",
+      "avg": 0.6,
+      "layers": 8,
+      "fall": 0.4
+    },
+    "beard-full": {
+      "file": "beard-full",
+      "kind": "fur",
+      "dye": "strands",
+      "avg": 0.6,
+      "layers": 12,
+      "fall": 0.6
+    },
+    "beard-goatee": {
+      "file": "beard-goatee",
+      "kind": "fur",
+      "dye": "strands",
+      "avg": 0.6,
+      "layers": 9,
+      "fall": 0.7
+    },
+    "beard-jawline": {
+      "file": "beard-jawline",
+      "kind": "fur",
+      "dye": "strands",
+      "avg": 0.6,
+      "layers": 6,
+      "fall": 0.3
+    },
+    "beard-long": {
+      "file": "beard-long",
+      "kind": "fur",
+      "dye": "strands",
+      "avg": 0.6,
+      "layers": 20,
+      "fall": 2.2
+    },
+    "beard-moustache": {
+      "file": "beard-moustache",
+      "kind": "fur",
+      "dye": "strands",
+      "avg": 0.6,
+      "layers": 9,
+      "fall": 0.5
+    },
+    "beard-short": {
+      "file": "beard-short",
+      "kind": "fur",
+      "dye": "strands",
+      "avg": 0.6,
+      "layers": 6,
+      "fall": 0.3
+    },
+    "beard-thick-moustache": {
+      "file": "beard-thick-moustache",
+      "kind": "fur",
+      "dye": "strands",
+      "avg": 0.6,
+      "layers": 13,
+      "fall": 0.9
+    },
+    "bottom-bermuda": {
+      "file": "bottom-bermuda",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86
+    },
+    "bottom-chinos": {
+      "file": "bottom-chinos",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86
+    },
+    "bottom-churidar": {
+      "file": "bottom-churidar",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "slim": true
+    },
+    "bottom-denim-shorts": {
+      "file": "bottom-denim-shorts",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "female-casualsuit02-g",
+      "avg": 0.349,
+      "map": "female-casualsuit02",
+      "normal": "female-casualsuit02-n"
+    },
+    "bottom-dhoti": {
+      "file": "bottom-dhoti",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "double": true
+    },
+    "bottom-dhoti-2": {
+      "file": "bottom-dhoti-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.614,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "bottom-formal-trousers": {
+      "file": "bottom-formal-trousers",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "male-elegantsuit01-g",
+      "avg": 0.346
+    },
+    "bottom-jeans": {
+      "file": "bottom-jeans",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "male-casualsuit02-g",
+      "avg": 0.351,
+      "map": "male-casualsuit02",
+      "normal": "male-casualsuit02-n"
+    },
+    "bottom-joggers": {
+      "file": "bottom-joggers",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "slim": true
+    },
+    "bottom-leggings": {
+      "file": "bottom-leggings",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "slim": true
+    },
+    "bottom-lehenga": {
+      "file": "bottom-lehenga",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "with": [{ "id": "bottom-lehenga-2", "color": "second" }],
+      "tuck": 2.0
+    },
+    "bottom-lehenga-2": {
+      "file": "bottom-lehenga-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.4,
+      "part": true
+    },
+    "bottom-lungi": {
+      "file": "bottom-lungi",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [{ "id": "bottom-lungi-2", "color": "second" }],
+      "tuck": 2.0
+    },
+    "bottom-lungi-2": {
+      "file": "bottom-lungi-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.4,
+      "part": true
+    },
+    "bottom-maxi-skirt": {
+      "file": "bottom-maxi-skirt",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "tuck": 2.0
+    },
+    "bottom-midi-skirt": {
+      "file": "bottom-midi-skirt",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "tuck": 2.0
+    },
+    "bottom-mini-skirt": {
+      "file": "bottom-mini-skirt",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "tuck": 2.0
+    },
+    "bottom-pencil-skirt": {
+      "file": "bottom-pencil-skirt",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "female-elegantsuit01-g",
+      "avg": 0.345,
+      "normal": "female-elegantsuit01-n",
+      "tuck": 2.0
+    },
+    "bottom-pleated-skirt": {
+      "file": "bottom-pleated-skirt",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "tuck": 2.0
+    },
+    "bottom-pyjama": {
+      "file": "bottom-pyjama",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86
+    },
+    "bottom-running-shorts": {
+      "file": "bottom-running-shorts",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52
+    },
+    "bottom-salwar": {
+      "file": "bottom-salwar",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52
+    },
+    "bottom-saree-skirt": {
+      "file": "bottom-saree-skirt",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "with": [{ "id": "bottom-saree-skirt-2", "color": "second" }],
+      "tuck": 2.0
+    },
+    "bottom-saree-skirt-2": {
+      "file": "bottom-saree-skirt-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.4,
+      "part": true
+    },
+    "bottom-shorts": {
+      "file": "bottom-shorts",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86
+    },
+    "bottom-skinny-jeans": {
+      "file": "bottom-skinny-jeans",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "female-casualsuit01-g",
+      "avg": 0.353,
+      "map": "female-casualsuit01",
+      "normal": "female-casualsuit01-n",
+      "slim": true
+    },
+    "bottom-slim-trousers": {
+      "file": "bottom-slim-trousers",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "toigo-female-double-breasted-suit-g",
+      "avg": 0.35,
+      "normal": "toigo-female-double-breasted-suit-n"
+    },
+    "bottom-suit-trousers": {
+      "file": "bottom-suit-trousers",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "toigo-male-double-breasted-suit-g",
+      "avg": 0.352,
+      "normal": "toigo-male-double-breasted-suit-n"
+    },
+    "bottom-tiered-skirt": {
+      "file": "bottom-tiered-skirt",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "toigo-dress-with-tiered-skirt-g",
+      "avg": 0.348,
+      "map": "toigo-dress-with-tiered-skirt",
+      "tuck": 2.0
+    },
+    "bottom-track-pants": {
+      "file": "bottom-track-pants",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "with": [{ "id": "bottom-track-pants-2", "color": "second" }]
+    },
+    "bottom-track-pants-2": {
+      "file": "bottom-track-pants-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "bottom-wide-leg": {
+      "file": "bottom-wide-leg",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "tuck": 2.3
+    },
+    "brows-1": { "file": "brows-1", "kind": "hair", "fine": true, "dye": "brows-1", "avg": 0.76 },
+    "brows-10": {
+      "file": "brows-10",
+      "kind": "hair",
+      "fine": true,
+      "dye": "brows-10",
+      "avg": 0.76
+    },
+    "brows-11": {
+      "file": "brows-11",
+      "kind": "hair",
+      "fine": true,
+      "dye": "brows-11",
+      "avg": 0.76
+    },
+    "brows-12": {
+      "file": "brows-12",
+      "kind": "hair",
+      "fine": true,
+      "dye": "brows-12",
+      "avg": 0.76
+    },
+    "brows-2": { "file": "brows-2", "kind": "hair", "fine": true, "dye": "brows-2", "avg": 0.76 },
+    "brows-3": { "file": "brows-3", "kind": "hair", "fine": true, "dye": "brows-3", "avg": 0.76 },
+    "brows-4": { "file": "brows-4", "kind": "hair", "fine": true, "dye": "brows-4", "avg": 0.76 },
+    "brows-5": { "file": "brows-5", "kind": "hair", "fine": true, "dye": "brows-5", "avg": 0.76 },
+    "brows-6": { "file": "brows-6", "kind": "hair", "fine": true, "dye": "brows-6", "avg": 0.76 },
+    "brows-7": { "file": "brows-7", "kind": "hair", "fine": true, "dye": "brows-7", "avg": 0.76 },
+    "brows-8": { "file": "brows-8", "kind": "hair", "fine": true, "dye": "brows-8", "avg": 0.76 },
+    "brows-9": { "file": "brows-9", "kind": "hair", "fine": true, "dye": "brows-9", "avg": 0.76 },
+    "dress-abaya": {
+      "file": "dress-abaya",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [{ "id": "dress-abaya-2", "color": "second" }],
+      "hem": -7.65
+    },
+    "dress-abaya-2": {
+      "file": "dress-abaya-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "dress-anarkali": {
+      "file": "dress-anarkali",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "with": [{ "id": "dress-anarkali-2", "color": "second" }],
+      "hem": -6.4
+    },
+    "dress-anarkali-2": {
+      "file": "dress-anarkali-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "dress-ball-gown": {
+      "file": "dress-ball-gown",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "with": [{ "id": "dress-ball-gown-2", "color": "second" }],
+      "hem": -7.7
+    },
+    "dress-ball-gown-2": {
+      "file": "dress-ball-gown-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "dress-bodycon": {
+      "file": "dress-bodycon",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "toigo-cut-out-dress-g",
+      "avg": 0.342,
+      "map": "toigo-cut-out-dress",
+      "hem": -1.8
+    },
+    "dress-corset": {
+      "file": "dress-corset",
+      "kind": "cloth",
+      "rough": 0.85,
+      "alpha": "mask",
+      "dye": "toigo-bodice-dress-with-lace-ruffle-skirt-g",
+      "avg": 0.352,
+      "map": "toigo-bodice-dress-with-lace-ruffle-skirt",
+      "hem": -2.61
+    },
+    "dress-evening-gown": {
+      "file": "dress-evening-gown",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "with": [{ "id": "dress-evening-gown-2", "color": "second" }],
+      "hem": -7.7
+    },
+    "dress-evening-gown-2": {
+      "file": "dress-evening-gown-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "dress-halter-midi": {
+      "file": "dress-halter-midi",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "toigo-halter-dress-midi-g",
+      "avg": 0.351,
+      "map": "toigo-halter-dress-midi",
+      "hem": -5.22
+    },
+    "dress-kimono": {
+      "file": "dress-kimono",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "mindfront-kimono-g",
+      "avg": 0.348,
+      "map": "mindfront-kimono",
+      "normal": "mindfront-kimono-n",
+      "double": true,
+      "hem": -8.93
+    },
+    "dress-maxi": {
+      "file": "dress-maxi",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [{ "id": "dress-maxi-2", "color": "second" }],
+      "hem": -7.3
+    },
+    "dress-maxi-2": {
+      "file": "dress-maxi-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "dress-overalls": {
+      "file": "dress-overalls",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "male-worksuit01-g",
+      "avg": 0.322,
+      "map": "male-worksuit01",
+      "normal": "male-worksuit01-n",
+      "hem": -7.65
+    },
+    "dress-saree": {
+      "file": "dress-saree",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true,
+      "with": [
+        { "id": "dress-saree-2", "color": "second" },
+        { "id": "dress-saree-3", "color": "second" },
+        { "id": "dress-saree-4", "color": "main" },
+        { "id": "dress-saree-5", "color": "second" }
+      ],
+      "hem": -7.6
+    },
+    "dress-saree-2": {
+      "file": "dress-saree-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true,
+      "part": true
+    },
+    "dress-saree-3": {
+      "file": "dress-saree-3",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "dress-saree-4": {
+      "file": "dress-saree-4",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true,
+      "part": true
+    },
+    "dress-saree-5": {
+      "file": "dress-saree-5",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true,
+      "part": true
+    },
+    "dress-shirt-and-chinos": {
+      "file": "dress-shirt-and-chinos",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "male-casualsuit01-g",
+      "avg": 0.35,
+      "map": "male-casualsuit01",
+      "normal": "male-casualsuit01-n",
+      "hem": -7.39
+    },
+    "dress-skater": {
+      "file": "dress-skater",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [{ "id": "dress-skater-2", "color": "second" }],
+      "hem": -1.9
+    },
+    "dress-skater-2": {
+      "file": "dress-skater-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "dress-strapless": {
+      "file": "dress-strapless",
+      "kind": "cloth",
+      "rough": 0.85,
+      "alpha": "mask",
+      "dye": "toigo-strapless-ruffle-top-dress-g",
+      "avg": 0.344,
+      "map": "toigo-strapless-ruffle-top-dress",
+      "hem": -2.69
+    },
+    "dress-summer": {
+      "file": "dress-summer",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [{ "id": "dress-summer-2", "color": "second" }],
+      "hem": -2.6
+    },
+    "dress-summer-2": {
+      "file": "dress-summer-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "dress-tee": {
+      "file": "dress-tee",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hem": -1.7
+    },
+    "dress-thobe": {
+      "file": "dress-thobe",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hem": -7.4
+    },
+    "dress-tunic": {
+      "file": "dress-tunic",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "wdg-mycenaean-tunic-g",
+      "avg": 0.348,
+      "map": "wdg-mycenaean-tunic",
+      "hem": -3.82
+    },
+    "dress-wrap-midi": {
+      "file": "dress-wrap-midi",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "aethelraed-flapper-dress-g",
+      "avg": 0.357,
+      "map": "aethelraed-flapper-dress",
+      "double": true,
+      "hem": -6.43
+    },
+    "ears-drops": { "file": "ears-drops", "kind": "metal", "metal": 1.0, "rough": 0.24 },
+    "ears-hoops": { "file": "ears-hoops", "kind": "metal", "metal": 1.0, "rough": 0.24 },
+    "ears-jhumka": { "file": "ears-jhumka", "kind": "metal", "metal": 1.0, "rough": 0.24 },
+    "ears-studs": { "file": "ears-studs", "kind": "metal", "metal": 1.0, "rough": 0.24 },
+    "eyes-aviator": {
+      "file": "eyes-aviator",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "with": [{ "id": "eyes-aviator-2", "color": "second" }]
+    },
+    "eyes-aviator-2": { "file": "eyes-aviator-2", "kind": "glass", "double": true, "part": true },
+    "eyes-cat-eye": {
+      "file": "eyes-cat-eye",
+      "kind": "plain",
+      "rough": 0.25,
+      "with": [{ "id": "eyes-cat-eye-2", "color": "second" }]
+    },
+    "eyes-cat-eye-2": { "file": "eyes-cat-eye-2", "kind": "glass", "double": true, "part": true },
+    "eyes-oversized": {
+      "file": "eyes-oversized",
+      "kind": "plain",
+      "rough": 0.25,
+      "with": [{ "id": "eyes-oversized-2", "color": "second" }]
+    },
+    "eyes-oversized-2": {
+      "file": "eyes-oversized-2",
+      "kind": "glass",
+      "double": true,
+      "part": true
+    },
+    "eyes-rectangle": {
+      "file": "eyes-rectangle",
+      "kind": "plain",
+      "rough": 0.25,
+      "with": [{ "id": "eyes-rectangle-2", "color": "second" }]
+    },
+    "eyes-rectangle-2": {
+      "file": "eyes-rectangle-2",
+      "kind": "glass",
+      "double": true,
+      "part": true
+    },
+    "eyes-round": {
+      "file": "eyes-round",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "with": [{ "id": "eyes-round-2", "color": "second" }]
+    },
+    "eyes-round-2": { "file": "eyes-round-2", "kind": "glass", "double": true, "part": true },
+    "eyes-sport": {
+      "file": "eyes-sport",
+      "kind": "plain",
+      "rough": 0.25,
+      "with": [{ "id": "eyes-sport-2", "color": "second" }]
+    },
+    "eyes-sport-2": { "file": "eyes-sport-2", "kind": "glass", "double": true, "part": true },
+    "eyes-square": {
+      "file": "eyes-square",
+      "kind": "plain",
+      "rough": 0.25,
+      "with": [{ "id": "eyes-square-2", "color": "second" }]
+    },
+    "eyes-square-2": { "file": "eyes-square-2", "kind": "glass", "double": true, "part": true },
+    "hair-afro": {
+      "file": "hair-afro",
+      "kind": "hair",
+      "dye": "hair-afro",
+      "avg": 0.53,
+      "normal": "hair-afro-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-blunt-bob": {
+      "file": "hair-blunt-bob",
+      "kind": "hair",
+      "dye": "hair-blunt-bob",
+      "avg": 0.378,
+      "normal": "hair-blunt-bob-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-blunt-bob-fringe": {
+      "file": "hair-blunt-bob-fringe",
+      "kind": "hair",
+      "dye": "hair-blunt-bob-fringe",
+      "avg": 0.393,
+      "normal": "hair-blunt-bob-fringe-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-braided-bun": {
+      "file": "hair-braided-bun",
+      "kind": "hair",
+      "dye": "hair-braided-bun",
+      "avg": 0.456,
+      "normal": "hair-braided-bun-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-buzz": {
+      "file": "hair-buzz",
+      "kind": "fur",
+      "dye": "strands",
+      "avg": 0.6,
+      "layers": 5,
+      "fall": 0.0
+    },
+    "hair-coils": {
+      "file": "hair-coils",
+      "kind": "fur",
+      "dye": "strands-coil",
+      "avg": 0.6,
+      "layers": 14,
+      "fall": 0.0
+    },
+    "hair-crew-cut": {
+      "file": "hair-crew-cut",
+      "kind": "fur",
+      "dye": "strands",
+      "avg": 0.6,
+      "layers": 12,
+      "fall": 0.0
+    },
+    "hair-curled-bob": {
+      "file": "hair-curled-bob",
+      "kind": "hair",
+      "dye": "hair-curled-bob",
+      "avg": 0.39,
+      "normal": "hair-curled-bob-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-curled-bob-fringe": {
+      "file": "hair-curled-bob-fringe",
+      "kind": "hair",
+      "dye": "hair-curled-bob-fringe",
+      "avg": 0.389,
+      "normal": "hair-curled-bob-fringe-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-double-braid": {
+      "file": "hair-double-braid",
+      "kind": "hair",
+      "dye": "hair-double-braid",
+      "avg": 0.451,
+      "normal": "hair-double-braid-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-french-braid": {
+      "file": "hair-french-braid",
+      "kind": "hair",
+      "dye": "hair-french-braid",
+      "avg": 0.448,
+      "normal": "hair-french-braid-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-high-bun": {
+      "file": "hair-high-bun",
+      "kind": "hair",
+      "dye": "hair-high-bun",
+      "avg": 0.391,
+      "normal": "hair-high-bun-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-high-top": {
+      "file": "hair-high-top",
+      "kind": "fur",
+      "dye": "strands-coil",
+      "avg": 0.6,
+      "layers": 18,
+      "fall": 0.0
+    },
+    "hair-inverted-bob": {
+      "file": "hair-inverted-bob",
+      "kind": "hair",
+      "dye": "hair-inverted-bob",
+      "avg": 0.348,
+      "normal": "hair-inverted-bob-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-inverted-bob-fringe": {
+      "file": "hair-inverted-bob-fringe",
+      "kind": "hair",
+      "dye": "hair-inverted-bob-fringe",
+      "avg": 0.359,
+      "normal": "hair-inverted-bob-fringe-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-locs": {
+      "file": "hair-locs",
+      "kind": "hair",
+      "dye": "hair-locs",
+      "avg": 0.472,
+      "normal": "hair-locs-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-long-fringe-bob": {
+      "file": "hair-long-fringe-bob",
+      "kind": "hair",
+      "dye": "hair-long-fringe-bob",
+      "avg": 0.359,
+      "normal": "hair-long-fringe-bob-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-long-straight": {
+      "file": "hair-long-straight",
+      "kind": "hair",
+      "dye": "hair-long-straight",
+      "avg": 0.387,
+      "normal": "hair-long-straight-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-low-braid": {
+      "file": "hair-low-braid",
+      "kind": "hair",
+      "dye": "hair-low-braid",
+      "avg": 0.455,
+      "normal": "hair-low-braid-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-ponytail": {
+      "file": "hair-ponytail",
+      "kind": "hair",
+      "dye": "hair-ponytail",
+      "avg": 0.383,
+      "normal": "hair-ponytail-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-short-neat": {
+      "file": "hair-short-neat",
+      "kind": "hair",
+      "dye": "hair-short-neat",
+      "avg": 0.416,
+      "normal": "hair-short-neat-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-short-textured": {
+      "file": "hair-short-textured",
+      "kind": "hair",
+      "dye": "hair-short-textured",
+      "avg": 0.379,
+      "normal": "hair-short-textured-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-side-bob": {
+      "file": "hair-side-bob",
+      "kind": "hair",
+      "dye": "hair-side-bob",
+      "avg": 0.428,
+      "normal": "hair-side-bob-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-side-part": {
+      "file": "hair-side-part",
+      "kind": "hair",
+      "dye": "hair-side-part",
+      "avg": 0.379,
+      "normal": "hair-side-part-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-spiky-crop": {
+      "file": "hair-spiky-crop",
+      "kind": "hair",
+      "dye": "hair-spiky-crop",
+      "avg": 0.421,
+      "normal": "hair-spiky-crop-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-swept-back": {
+      "file": "hair-swept-back",
+      "kind": "hair",
+      "dye": "hair-swept-back",
+      "avg": 0.349,
+      "normal": "hair-swept-back-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "hair-textured-crop": {
+      "file": "hair-textured-crop",
+      "kind": "hair",
+      "dye": "hair-textured-crop",
+      "avg": 0.407,
+      "normal": "hair-textured-crop-n",
+      "alpha": "mask",
+      "double": true
+    },
+    "head-beanie": {
+      "file": "head-beanie",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92,
+      "hair": 7.95
+    },
+    "head-bobble-hat": {
+      "file": "head-bobble-hat",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92,
+      "hair": 7.95,
+      "with": [{ "id": "head-bobble-hat-2", "color": "second" }]
+    },
+    "head-bobble-hat-2": {
+      "file": "head-bobble-hat-2",
+      "kind": "cloth",
+      "dye": "fab-wool",
+      "avg": 0.613,
+      "normal": "fab-wool-n",
+      "tiled": true,
+      "rough": 0.92,
+      "part": true
+    },
+    "head-bowler": {
+      "file": "head-bowler",
+      "kind": "cloth",
+      "dye": "fab-wool",
+      "avg": 0.613,
+      "normal": "fab-wool-n",
+      "tiled": true,
+      "rough": 0.92,
+      "double": true,
+      "hair": 7.95,
+      "with": [{ "id": "head-bowler-2", "color": "second" }]
+    },
+    "head-bowler-2": {
+      "file": "head-bowler-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "head-bucket-hat": {
+      "file": "head-bucket-hat",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "double": true,
+      "hair": 7.95,
+      "with": [{ "id": "head-bucket-hat-2", "color": "second" }]
+    },
+    "head-bucket-hat-2": {
+      "file": "head-bucket-hat-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "head-cap": {
+      "file": "head-cap",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hair": 7.95,
+      "with": [{ "id": "head-cap-2", "color": "second" }]
+    },
+    "head-cap-2": {
+      "file": "head-cap-2",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "part": true
+    },
+    "head-cap-back": {
+      "file": "head-cap-back",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hair": 7.95,
+      "with": [{ "id": "head-cap-back-2", "color": "second" }]
+    },
+    "head-cap-back-2": {
+      "file": "head-cap-back-2",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "part": true
+    },
+    "head-cowboy-hat": {
+      "file": "head-cowboy-hat",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.5,
+      "double": true,
+      "hair": 7.95,
+      "with": [{ "id": "head-cowboy-hat-2", "color": "second" }]
+    },
+    "head-cowboy-hat-2": {
+      "file": "head-cowboy-hat-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "head-crown": {
+      "file": "head-crown",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "double": true,
+      "hair": 8.6,
+      "with": [{ "id": "head-crown-2", "color": "second" }]
+    },
+    "head-crown-2": { "file": "head-crown-2", "kind": "plain", "rough": 0.25, "part": true },
+    "head-fedora": {
+      "file": "head-fedora",
+      "kind": "cloth",
+      "rough": 0.75,
+      "dye": "hat-fedora01-g",
+      "avg": 0.42,
+      "normal": "hat-fedora01-n",
+      "hair": 7.95
+    },
+    "head-flower-crown": {
+      "file": "head-flower-crown",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true,
+      "with": [
+        { "id": "head-flower-crown-2", "color": "second" },
+        { "id": "head-flower-crown-3", "color": "#4f7d3a" }
+      ]
+    },
+    "head-flower-crown-2": {
+      "file": "head-flower-crown-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true,
+      "part": true
+    },
+    "head-flower-crown-3": {
+      "file": "head-flower-crown-3",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true,
+      "part": true
+    },
+    "head-graduation-cap": {
+      "file": "head-graduation-cap",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "hair": 7.95,
+      "with": [{ "id": "head-graduation-cap-2", "color": "second" }]
+    },
+    "head-graduation-cap-2": {
+      "file": "head-graduation-cap-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "head-headband": {
+      "file": "head-headband",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86
+    },
+    "head-headphones": {
+      "file": "head-headphones",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.35,
+      "with": [{ "id": "head-headphones-2", "color": "second" }]
+    },
+    "head-headphones-2": {
+      "file": "head-headphones-2",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.7,
+      "part": true
+    },
+    "head-hijab": {
+      "file": "head-hijab",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.8,
+      "hair": "all"
+    },
+    "head-party-hat": {
+      "file": "head-party-hat",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "hair": 8.75,
+      "with": [{ "id": "head-party-hat-2", "color": "second" }]
+    },
+    "head-party-hat-2": {
+      "file": "head-party-hat-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "head-royal-turban": {
+      "file": "head-royal-turban",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "hair": "all",
+      "with": [
+        { "id": "head-royal-turban-2", "color": "#d9a441" },
+        { "id": "head-royal-turban-3", "color": "#f3ede0" }
+      ]
+    },
+    "head-royal-turban-2": {
+      "file": "head-royal-turban-2",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "head-royal-turban-3": {
+      "file": "head-royal-turban-3",
+      "kind": "plain",
+      "rough": 0.25,
+      "part": true
+    },
+    "head-santa-hat": {
+      "file": "head-santa-hat",
+      "kind": "cloth",
+      "dye": "fab-wool",
+      "avg": 0.613,
+      "normal": "fab-wool-n",
+      "tiled": true,
+      "rough": 0.92,
+      "hair": 7.95,
+      "with": [{ "id": "head-santa-hat-2", "color": "second" }]
+    },
+    "head-santa-hat-2": {
+      "file": "head-santa-hat-2",
+      "kind": "cloth",
+      "dye": "fab-wool",
+      "avg": 0.613,
+      "normal": "fab-wool-n",
+      "tiled": true,
+      "rough": 0.92,
+      "part": true
+    },
+    "head-sun-hat": {
+      "file": "head-sun-hat",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92,
+      "double": true,
+      "hair": 7.95,
+      "with": [{ "id": "head-sun-hat-2", "color": "second" }]
+    },
+    "head-sun-hat-2": {
+      "file": "head-sun-hat-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "head-tilted-fedora": {
+      "file": "head-tilted-fedora",
+      "kind": "cloth",
+      "rough": 0.75,
+      "dye": "hat-fedora-cocked-g",
+      "avg": 0.42,
+      "normal": "hat-fedora-cocked-n",
+      "hair": 7.95
+    },
+    "head-top-hat": {
+      "file": "head-top-hat",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true,
+      "hair": 7.95,
+      "with": [{ "id": "head-top-hat-2", "color": "second" }]
+    },
+    "head-top-hat-2": {
+      "file": "head-top-hat-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "head-turban": {
+      "file": "head-turban",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hair": "all"
+    },
+    "lashes-1": { "file": "lashes-1", "kind": "hair", "fine": true, "map": "lashes-1" },
+    "lashes-2": { "file": "lashes-2", "kind": "hair", "fine": true, "map": "lashes-2" },
+    "lashes-3": { "file": "lashes-3", "kind": "hair", "fine": true, "map": "lashes-3" },
+    "lashes-4": { "file": "lashes-4", "kind": "hair", "fine": true, "map": "lashes-4" },
+    "neck-bow-tie": {
+      "file": "neck-bow-tie",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52
+    },
+    "neck-chain": { "file": "neck-chain", "kind": "metal", "metal": 1.0, "rough": 0.24 },
+    "neck-choker": {
+      "file": "neck-choker",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52
+    },
+    "neck-dupatta": {
+      "file": "neck-dupatta",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true,
+      "with": [{ "id": "neck-dupatta-2", "color": "second" }]
+    },
+    "neck-dupatta-2": {
+      "file": "neck-dupatta-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true,
+      "part": true
+    },
+    "neck-garland": {
+      "file": "neck-garland",
+      "kind": "cloth",
+      "dye": "fab-wool",
+      "avg": 0.613,
+      "normal": "fab-wool-n",
+      "tiled": true,
+      "rough": 0.92,
+      "with": [{ "id": "neck-garland-2", "color": "second" }]
+    },
+    "neck-garland-2": {
+      "file": "neck-garland-2",
+      "kind": "cloth",
+      "dye": "fab-wool",
+      "avg": 0.613,
+      "normal": "fab-wool-n",
+      "tiled": true,
+      "rough": 0.92,
+      "part": true
+    },
+    "neck-heart": {
+      "file": "neck-heart",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "with": [{ "id": "neck-heart-2", "color": "second" }]
+    },
+    "neck-heart-2": {
+      "file": "neck-heart-2",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "neck-lanyard": {
+      "file": "neck-lanyard",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "with": [
+        { "id": "neck-lanyard-2", "color": "#f6f7f9" },
+        { "id": "neck-lanyard-3", "color": "#8d939c" }
+      ]
+    },
+    "neck-lanyard-2": { "file": "neck-lanyard-2", "kind": "plain", "rough": 0.25, "part": true },
+    "neck-lanyard-3": {
+      "file": "neck-lanyard-3",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "neck-mala": { "file": "neck-mala", "kind": "plain", "rough": 0.6 },
+    "neck-pearls": { "file": "neck-pearls", "kind": "plain", "rough": 0.25 },
+    "neck-pendant": {
+      "file": "neck-pendant",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "with": [{ "id": "neck-pendant-2", "color": "second" }]
+    },
+    "neck-pendant-2": { "file": "neck-pendant-2", "kind": "plain", "rough": 0.25, "part": true },
+    "neck-scarf": {
+      "file": "neck-scarf",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92,
+      "double": true
+    },
+    "neck-tie": {
+      "file": "neck-tie",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "double": true
+    },
+    "outer-bomber": {
+      "file": "outer-bomber",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "layer": true,
+      "with": [{ "id": "outer-bomber-2", "color": "second" }],
+      "hem": 0.89
+    },
+    "outer-bomber-2": {
+      "file": "outer-bomber-2",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92,
+      "part": true
+    },
+    "outer-cardigan": {
+      "file": "outer-cardigan",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92,
+      "layer": true,
+      "hem": 0.1
+    },
+    "outer-denim-jacket": {
+      "file": "outer-denim-jacket",
+      "kind": "cloth",
+      "dye": "fab-denim",
+      "avg": 0.614,
+      "normal": "fab-denim-n",
+      "tiled": true,
+      "rough": 0.92,
+      "layer": true,
+      "hem": 1.1
+    },
+    "outer-hoodie": {
+      "file": "outer-hoodie",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "layer": true,
+      "with": [
+        { "id": "outer-hoodie-2", "color": "second" },
+        { "id": "outer-hoodie-3", "color": "#8d939c" }
+      ],
+      "hem": 0.37
+    },
+    "outer-hoodie-2": { "file": "outer-hoodie-2", "kind": "plain", "part": true },
+    "outer-hoodie-3": {
+      "file": "outer-hoodie-3",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "outer-leather-jacket": {
+      "file": "outer-leather-jacket",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.38,
+      "layer": true,
+      "hem": 1.0
+    },
+    "outer-long-coat": {
+      "file": "outer-long-coat",
+      "kind": "cloth",
+      "dye": "fab-wool",
+      "avg": 0.613,
+      "normal": "fab-wool-n",
+      "tiled": true,
+      "rough": 0.92,
+      "double": true,
+      "layer": true,
+      "hem": -3.9
+    },
+    "outer-long-coat-2": {
+      "file": "outer-long-coat-2",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.5,
+      "part": true
+    },
+    "outer-nehru-vest": {
+      "file": "outer-nehru-vest",
+      "kind": "cloth",
+      "dye": "fab-wool",
+      "avg": 0.613,
+      "normal": "fab-wool-n",
+      "tiled": true,
+      "rough": 0.92,
+      "layer": true,
+      "closed": true,
+      "with": [{ "id": "outer-nehru-vest-2", "color": "#d9a441" }],
+      "hem": 0.48
+    },
+    "outer-nehru-vest-2": {
+      "file": "outer-nehru-vest-2",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "outer-puffer-jacket": {
+      "file": "outer-puffer-jacket",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "layer": true,
+      "hem": 0.51
+    },
+    "outer-puffer-vest": {
+      "file": "outer-puffer-vest",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "layer": true,
+      "hem": 0.51
+    },
+    "outer-sherwani": {
+      "file": "outer-sherwani",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "layer": true,
+      "closed": true,
+      "with": [
+        { "id": "outer-sherwani-2", "color": "second" },
+        { "id": "outer-sherwani-3", "color": "#d9a441" }
+      ],
+      "hem": -3.3
+    },
+    "outer-sherwani-2": {
+      "file": "outer-sherwani-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "outer-sherwani-3": {
+      "file": "outer-sherwani-3",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "shoes-ankle-boots": {
+      "file": "shoes-ankle-boots",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.45,
+      "sole": 0.32,
+      "with": [{ "id": "shoes-ankle-boots-2", "color": "second" }]
+    },
+    "shoes-ankle-boots-2": {
+      "file": "shoes-ankle-boots-2",
+      "kind": "plain",
+      "rough": 0.75,
+      "part": true
+    },
+    "shoes-chunky-boots": {
+      "file": "shoes-chunky-boots",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.45,
+      "sole": 0.5,
+      "with": [{ "id": "shoes-chunky-boots-2", "color": "second" }]
+    },
+    "shoes-chunky-boots-2": {
+      "file": "shoes-chunky-boots-2",
+      "kind": "plain",
+      "rough": 0.75,
+      "part": true
+    },
+    "shoes-flats": {
+      "file": "shoes-flats",
+      "kind": "leather",
+      "rough": 0.55,
+      "dye": "shoes02-g",
+      "avg": 0.412,
+      "sole": 0.19
+    },
+    "shoes-formal": {
+      "file": "shoes-formal",
+      "kind": "leather",
+      "rough": 0.55,
+      "dye": "shoes06-g",
+      "avg": 0.45,
+      "sole": 0.19
+    },
+    "shoes-high-tops": {
+      "file": "shoes-high-tops",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.8,
+      "sole": 0.28,
+      "with": [{ "id": "shoes-high-tops-2", "color": "second" }]
+    },
+    "shoes-high-tops-2": {
+      "file": "shoes-high-tops-2",
+      "kind": "plain",
+      "rough": 0.75,
+      "part": true
+    },
+    "shoes-knee-boots": {
+      "file": "shoes-knee-boots",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.45,
+      "sole": 0.32,
+      "with": [{ "id": "shoes-knee-boots-2", "color": "second" }]
+    },
+    "shoes-knee-boots-2": {
+      "file": "shoes-knee-boots-2",
+      "kind": "plain",
+      "rough": 0.75,
+      "part": true
+    },
+    "shoes-kolhapuri": {
+      "file": "shoes-kolhapuri",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.55,
+      "sole": 0.16,
+      "with": [
+        { "id": "shoes-kolhapuri-2", "color": "second" },
+        { "id": "shoes-kolhapuri-3", "color": "#d9a441" }
+      ]
+    },
+    "shoes-kolhapuri-2": {
+      "file": "shoes-kolhapuri-2",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.6,
+      "part": true
+    },
+    "shoes-kolhapuri-3": {
+      "file": "shoes-kolhapuri-3",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "shoes-loafers": {
+      "file": "shoes-loafers",
+      "kind": "leather",
+      "rough": 0.55,
+      "dye": "shoes05-g",
+      "avg": 0.463,
+      "sole": 0.19
+    },
+    "shoes-mojari": {
+      "file": "shoes-mojari",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.5,
+      "sole": 0.12,
+      "with": [{ "id": "shoes-mojari-2", "color": "second" }]
+    },
+    "shoes-mojari-2": {
+      "file": "shoes-mojari-2",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.5,
+      "part": true
+    },
+    "shoes-oxfords": {
+      "file": "shoes-oxfords",
+      "kind": "leather",
+      "rough": 0.55,
+      "dye": "shoes04-g",
+      "avg": 0.408,
+      "normal": "shoes04-n",
+      "sole": 0.07
+    },
+    "shoes-rain-boots": {
+      "file": "shoes-rain-boots",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.2,
+      "sole": 0.32,
+      "with": [{ "id": "shoes-rain-boots-2", "color": "second" }]
+    },
+    "shoes-rain-boots-2": {
+      "file": "shoes-rain-boots-2",
+      "kind": "plain",
+      "rough": 0.75,
+      "part": true
+    },
+    "shoes-sandals": {
+      "file": "shoes-sandals",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.5,
+      "sole": 0.2,
+      "with": [{ "id": "shoes-sandals-2", "color": "second" }]
+    },
+    "shoes-sandals-2": { "file": "shoes-sandals-2", "kind": "plain", "rough": 0.6, "part": true },
+    "shoes-slides": {
+      "file": "shoes-slides",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.5,
+      "sole": 0.22,
+      "with": [{ "id": "shoes-slides-2", "color": "second" }]
+    },
+    "shoes-slides-2": { "file": "shoes-slides-2", "kind": "plain", "rough": 0.6, "part": true },
+    "shoes-sneakers": {
+      "file": "shoes-sneakers",
+      "kind": "leather",
+      "rough": 0.55,
+      "dye": "shoes01-g",
+      "avg": 0.342,
+      "normal": "shoes01-n",
+      "sole": 0.07
+    },
+    "shoes-trainers": {
+      "file": "shoes-trainers",
+      "kind": "leather",
+      "rough": 0.55,
+      "dye": "shoes03-g",
+      "avg": 0.526,
+      "sole": 0.3
+    },
+    "teeth": { "file": "teeth", "map": "teeth", "rough": 0.35, "kind": "plain" },
+    "tongue": { "file": "tongue", "map": "tongue", "rough": 0.35, "kind": "plain" },
+    "top-blouse": {
+      "file": "top-blouse",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "female-elegantsuit01-g",
+      "avg": 0.345,
+      "map": "female-elegantsuit01",
+      "normal": "female-elegantsuit01-n",
+      "hem": 0.93
+    },
+    "top-boat-neck": {
+      "file": "top-boat-neck",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hem": 0.38
+    },
+    "top-casual-shirt": {
+      "file": "top-casual-shirt",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [{ "id": "top-casual-shirt-2", "color": "second" }],
+      "hem": 0.39
+    },
+    "top-casual-shirt-2": {
+      "file": "top-casual-shirt-2",
+      "kind": "plain",
+      "rough": 0.25,
+      "part": true
+    },
+    "top-choli": {
+      "file": "top-choli",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "with": [{ "id": "top-choli-2", "color": "second" }],
+      "hem": 2.93
+    },
+    "top-choli-2": {
+      "file": "top-choli-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "top-classic-tee": {
+      "file": "top-classic-tee",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "male-casualsuit06-g",
+      "avg": 0.345,
+      "normal": "male-casualsuit06-n",
+      "hem": 0.08
+    },
+    "top-crop-shirt": {
+      "file": "top-crop-shirt",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [{ "id": "top-crop-shirt-2", "color": "second" }],
+      "hem": 2.21
+    },
+    "top-crop-shirt-2": {
+      "file": "top-crop-shirt-2",
+      "kind": "plain",
+      "rough": 0.25,
+      "part": true
+    },
+    "top-crop-tank": {
+      "file": "top-crop-tank",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hem": 2.58
+    },
+    "top-crop-tee": {
+      "file": "top-crop-tee",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hem": 2.52
+    },
+    "top-denim-shirt": {
+      "file": "top-denim-shirt",
+      "kind": "cloth",
+      "dye": "fab-denim",
+      "avg": 0.614,
+      "normal": "fab-denim-n",
+      "tiled": true,
+      "rough": 0.92,
+      "with": [{ "id": "top-denim-shirt-2", "color": "second" }],
+      "hem": 0.4
+    },
+    "top-denim-shirt-2": {
+      "file": "top-denim-shirt-2",
+      "kind": "plain",
+      "rough": 0.25,
+      "part": true
+    },
+    "top-dinner-jacket": {
+      "file": "top-dinner-jacket",
+      "kind": "cloth",
+      "rough": 0.85,
+      "keep": true,
+      "dye": "toigo-suit-with-dinner-jacket-g",
+      "avg": 0.3,
+      "map": "toigo-suit-with-dinner-jacket",
+      "normal": "toigo-suit-with-dinner-jacket-n",
+      "hem": 0.05
+    },
+    "top-double-breasted": {
+      "file": "top-double-breasted",
+      "kind": "cloth",
+      "rough": 0.85,
+      "keep": true,
+      "dye": "toigo-male-double-breasted-suit-g",
+      "avg": 0.3,
+      "map": "toigo-male-double-breasted-suit",
+      "normal": "toigo-male-double-breasted-suit-n",
+      "hem": -0.32
+    },
+    "top-double-breasted-blazer": {
+      "file": "top-double-breasted-blazer",
+      "kind": "cloth",
+      "rough": 0.85,
+      "keep": true,
+      "dye": "toigo-female-double-breasted-suit-g",
+      "avg": 0.298,
+      "map": "toigo-female-double-breasted-suit",
+      "normal": "toigo-female-double-breasted-suit-n",
+      "hem": -0.2
+    },
+    "top-field-jacket": {
+      "file": "top-field-jacket",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "male-casualsuit05-g",
+      "avg": 0.388,
+      "map": "male-casualsuit05",
+      "normal": "male-casualsuit05-n",
+      "hem": -0.17
+    },
+    "top-fitted-blazer": {
+      "file": "top-fitted-blazer",
+      "kind": "cloth",
+      "rough": 0.85,
+      "alpha": "mask",
+      "keep": true,
+      "dye": "toigo-female-suit-g",
+      "avg": 0.3,
+      "map": "toigo-female-suit",
+      "hem": -0.49
+    },
+    "top-fitted-tee": {
+      "file": "top-fitted-tee",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "female-casualsuit01-g",
+      "avg": 0.353,
+      "normal": "female-casualsuit01-n",
+      "hem": 0.78
+    },
+    "top-formal-shirt": {
+      "file": "top-formal-shirt",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [{ "id": "top-formal-shirt-2", "color": "second" }],
+      "hem": 0.36
+    },
+    "top-formal-shirt-2": {
+      "file": "top-formal-shirt-2",
+      "kind": "plain",
+      "rough": 0.25,
+      "part": true
+    },
+    "top-halter": {
+      "file": "top-halter",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "toigo-dress-with-tiered-skirt-g",
+      "avg": 0.348,
+      "map": "toigo-dress-with-tiered-skirt",
+      "hem": 1.85
+    },
+    "top-hoodie": {
+      "file": "top-hoodie",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [{ "id": "top-hoodie-2", "color": "second" }],
+      "hem": -0.02
+    },
+    "top-hoodie-2": { "file": "top-hoodie-2", "kind": "plain", "part": true },
+    "top-jersey": {
+      "file": "top-jersey",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "with": [{ "id": "top-jersey-2", "color": "second" }],
+      "hem": 0.34
+    },
+    "top-jersey-2": {
+      "file": "top-jersey-2",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "part": true
+    },
+    "top-kurti": {
+      "file": "top-kurti",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [
+        { "id": "top-kurti-2", "color": "second" },
+        { "id": "top-kurti-3", "color": "#d9a441" }
+      ],
+      "hem": -2.4
+    },
+    "top-kurti-2": {
+      "file": "top-kurti-2",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "part": true
+    },
+    "top-kurti-3": {
+      "file": "top-kurti-3",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "top-long-kurta": {
+      "file": "top-long-kurta",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [
+        { "id": "top-long-kurta-2", "color": "second" },
+        { "id": "top-long-kurta-3", "color": "#d9a441" }
+      ],
+      "hem": -3.0
+    },
+    "top-long-kurta-2": {
+      "file": "top-long-kurta-2",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "part": true
+    },
+    "top-long-kurta-3": {
+      "file": "top-long-kurta-3",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "top-long-sleeve": {
+      "file": "top-long-sleeve",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "male-casualsuit02-g",
+      "avg": 0.351,
+      "normal": "male-casualsuit02-n",
+      "hem": 0.02
+    },
+    "top-long-tee": {
+      "file": "top-long-tee",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hem": 0.18
+    },
+    "top-muscle-tank": {
+      "file": "top-muscle-tank",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hem": 0.29
+    },
+    "top-polo": {
+      "file": "top-polo",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92,
+      "with": [{ "id": "top-polo-2", "color": "second" }],
+      "hem": 0.3
+    },
+    "top-polo-2": { "file": "top-polo-2", "kind": "plain", "rough": 0.25, "part": true },
+    "top-relaxed-tee": {
+      "file": "top-relaxed-tee",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hem": 0.05
+    },
+    "top-scoop": {
+      "file": "top-scoop",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hem": 0.38
+    },
+    "top-short-kurta": {
+      "file": "top-short-kurta",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "with": [
+        { "id": "top-short-kurta-2", "color": "second" },
+        { "id": "top-short-kurta-3", "color": "#d9a441" }
+      ],
+      "hem": -0.6
+    },
+    "top-short-kurta-2": {
+      "file": "top-short-kurta-2",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "part": true
+    },
+    "top-short-kurta-3": {
+      "file": "top-short-kurta-3",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "top-sport-crop": {
+      "file": "top-sport-crop",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "female-sportsuit01-g",
+      "avg": 0.355,
+      "normal": "female-sportsuit01-n",
+      "hem": 3.16
+    },
+    "top-striped-shirt": {
+      "file": "top-striped-shirt",
+      "kind": "cloth",
+      "rough": 0.85,
+      "dye": "male-casualsuit03-g",
+      "avg": 0.337,
+      "map": "male-casualsuit03",
+      "normal": "male-casualsuit03-n",
+      "hem": 0.19
+    },
+    "top-suit-jacket": {
+      "file": "top-suit-jacket",
+      "kind": "cloth",
+      "rough": 0.85,
+      "keep": true,
+      "dye": "male-elegantsuit01-g",
+      "avg": 0.3,
+      "map": "male-elegantsuit01",
+      "hem": -0.34
+    },
+    "top-sweater": {
+      "file": "top-sweater",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92,
+      "hem": 0.16
+    },
+    "top-tank": {
+      "file": "top-tank",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hem": 0.38
+    },
+    "top-turtleneck": {
+      "file": "top-turtleneck",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92,
+      "hem": 0.33
+    },
+    "top-tuxedo": {
+      "file": "top-tuxedo",
+      "kind": "cloth",
+      "rough": 0.85,
+      "alpha": "mask",
+      "keep": true,
+      "dye": "toigo-suit-with-jacket-and-bowtie-g",
+      "avg": 0.3,
+      "map": "toigo-suit-with-jacket-and-bowtie",
+      "hem": -0.88
+    },
+    "top-v-neck": {
+      "file": "top-v-neck",
+      "kind": "cloth",
+      "dye": "fab-cotton",
+      "avg": 0.613,
+      "normal": "fab-cotton-n",
+      "tiled": true,
+      "rough": 0.86,
+      "hem": 0.24
+    },
+    "top-varsity-sweater": {
+      "file": "top-varsity-sweater",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92,
+      "with": [{ "id": "top-varsity-sweater-2", "color": "second" }],
+      "hem": 0.22
+    },
+    "top-varsity-sweater-2": {
+      "file": "top-varsity-sweater-2",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92,
+      "part": true
+    },
+    "wrist-bangles": {
+      "file": "wrist-bangles",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "with": [{ "id": "wrist-bangles-2", "color": "second" }]
+    },
+    "wrist-bangles-2": {
+      "file": "wrist-bangles-2",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "wrist-bracelet": { "file": "wrist-bracelet", "kind": "metal", "metal": 1.0, "rough": 0.24 },
+    "wrist-rakhi": {
+      "file": "wrist-rakhi",
+      "kind": "cloth",
+      "dye": "fab-satin",
+      "avg": 0.612,
+      "normal": "fab-satin-n",
+      "tiled": true,
+      "rough": 0.52,
+      "with": [
+        { "id": "wrist-rakhi-2", "color": "#d9a441" },
+        { "id": "wrist-rakhi-3", "color": "second" }
+      ]
+    },
+    "wrist-rakhi-2": {
+      "file": "wrist-rakhi-2",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "wrist-rakhi-3": { "file": "wrist-rakhi-3", "kind": "plain", "rough": 0.25, "part": true },
+    "wrist-smart-watch": {
+      "file": "wrist-smart-watch",
+      "kind": "plain",
+      "rough": 0.6,
+      "with": [
+        { "id": "wrist-smart-watch-2", "color": "second" },
+        { "id": "wrist-smart-watch-3", "color": "#0b0e13" }
+      ]
+    },
+    "wrist-smart-watch-2": {
+      "file": "wrist-smart-watch-2",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "wrist-smart-watch-3": {
+      "file": "wrist-smart-watch-3",
+      "kind": "plain",
+      "rough": 0.25,
+      "part": true
+    },
+    "wrist-sweatband": {
+      "file": "wrist-sweatband",
+      "kind": "cloth",
+      "dye": "fab-knit",
+      "avg": 0.615,
+      "normal": "fab-knit-n",
+      "tiled": true,
+      "rough": 0.92
+    },
+    "wrist-watch": {
+      "file": "wrist-watch",
+      "kind": "leather",
+      "dye": "fab-leather",
+      "avg": 0.576,
+      "normal": "fab-leather-n",
+      "tiled": true,
+      "rough": 0.5,
+      "with": [
+        { "id": "wrist-watch-2", "color": "second" },
+        { "id": "wrist-watch-3", "color": "#10151c" }
+      ]
+    },
+    "wrist-watch-2": {
+      "file": "wrist-watch-2",
+      "kind": "metal",
+      "metal": 1.0,
+      "rough": 0.24,
+      "part": true
+    },
+    "wrist-watch-3": { "file": "wrist-watch-3", "kind": "plain", "rough": 0.25, "part": true }
+  },
+  "skins": {
+    "middleage_african_female": { "avg": "#643625" },
+    "middleage_african_male": { "avg": "#5d3725" },
+    "middleage_asian_female": { "avg": "#daab8c" },
+    "middleage_asian_male": { "avg": "#d6a17e" },
+    "middleage_caucasian_female": { "avg": "#d4a587" },
+    "middleage_caucasian_male": { "avg": "#d4a07f" },
+    "old_african_female": { "avg": "#5f2614" },
+    "old_african_male": { "avg": "#63331d" },
+    "old_asian_female": { "avg": "#cf926f" },
+    "old_asian_male": { "avg": "#c17850" },
+    "old_caucasian_female": { "avg": "#d4a58a" },
+    "old_caucasian_male": { "avg": "#e5a77d" },
+    "young_african_female": { "avg": "#643928" },
+    "young_african_male": { "avg": "#513426" },
+    "young_asian_female": { "avg": "#daaa89" },
+    "young_asian_male": { "avg": "#cf9f81" },
+    "young_caucasian_female": { "avg": "#dcb094" },
+    "young_caucasian_male": { "avg": "#e6ad8a" }
+  },
+  "prints": [
+    "stripes",
+    "breton",
+    "pinstripe",
+    "bars",
+    "gingham",
+    "plaid",
+    "polka",
+    "pin-dot",
+    "floral",
+    "leaves",
+    "stars",
+    "hearts",
+    "bandhani",
+    "block-print",
+    "paisley",
+    "chevron",
+    "ikat",
+    "camo",
+    "leopard",
+    "tie-dye"
+  ],
+  "fabrics": {
+    "cotton": 0.613,
+    "knit": 0.615,
+    "denim": 0.614,
+    "wool": 0.613,
+    "satin": 0.612,
+    "leather": 0.576
+  }
+}

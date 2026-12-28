@@ -40,6 +40,15 @@ social-publishing.md. Tests: api/test/social-studio, community-*, company-social
 Decisions: the company's space reuses the same screens (`SocialSpaceProvider`); no paid service added.
 Pending: real platform connections need app keys and live accounts; a check on real phones.
 
+# Progress: 3D Avatar Studio (branch claude/project-thread-vuojxa)
+
+Done: realistic full-body 3D avatars (people, face, hair, beards, clothes, extras, prints, poses, expressions, places),
+live studio, greetings with own words, pictures in chats, comments, lists and status, camera-off avatar in calls and
+VibeLive; web and phone. No migration. Docs: avatar-studio.md → 3D avatars, avatar-3d-assets.md (all CC0).
+Tests: contracts avatar3d.test.ts, api/test/avatar-studio.test.ts.
+Decisions: a drawn avatar changes only when its owner saves the 3D one; pictures are drawn on the viewer's device.
+Pending: real phones and graphics cards, avatar as a moving camera picture (after the camera filters PR), translations.
+
 # Progress: Connected apps, one code per app (branch claude/project-thread-uvbtuk)
 
 Done: Console tab "Connected apps" (was Partner links): a card per app, Connect gives one connection code `scc1_`

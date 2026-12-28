@@ -8,6 +8,7 @@ import type { LivePeople, LivePerson } from '../../calls/useLiveMedia';
 import { useLeft } from '../../state/useLive';
 import { fonts, radius } from '../../theme/themes';
 import { Avatar } from '../Avatar';
+import { CameraOffAvatar } from '../avatar/CameraOffAvatar';
 import { Text } from '../Text';
 
 /** Your own part, when you are on screen from this phone. */
@@ -138,7 +139,13 @@ function Face({
           colors={['#2a0f3d', '#0b1020']}
           style={[StyleSheet.absoluteFill, styles.middle]}
         >
-          <Avatar name={person.displayName} uri={person.avatarUrl} size={alone ? 96 : 56} />
+          <CameraOffAvatar
+            userId={person.userId}
+            name={person.displayName}
+            size={alone ? 320 : 150}
+          >
+            <Avatar name={person.displayName} uri={person.avatarUrl} size={alone ? 96 : 56} />
+          </CameraOffAvatar>
         </LinearGradient>
       )}
       {alone ? null : (

@@ -5,6 +5,7 @@ import type { Track } from 'livekit-client';
 import type { LiveView, NetworkPerson } from '@sampledge/contracts';
 import { Avatar, cn } from '@sampledge/ui';
 import type { LivePersonTracks, LiveTracks } from '@/lib/live-tracks';
+import { CameraOffAvatar } from '../avatar/camera-off';
 import { SelfView } from './live-self';
 
 /** One picture. LiveKit sends only as much of it as this element needs. */
@@ -69,12 +70,14 @@ function Face({
         />
       ) : (
         <div className="absolute inset-0 grid place-items-center bg-gradient-to-br from-[#2a0f3d] to-[#0b1020]">
-          <Avatar
-            name={person.displayName}
-            src={person.avatarUrl}
-            size={small ? 'md' : 'lg'}
-            profile={false}
-          />
+          <CameraOffAvatar userId={person.userId} name={person.displayName}>
+            <Avatar
+              name={person.displayName}
+              src={person.avatarUrl}
+              size={small ? 'md' : 'lg'}
+              profile={false}
+            />
+          </CameraOffAvatar>
         </div>
       )}
       {alone ? null : (

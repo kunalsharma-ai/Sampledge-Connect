@@ -1142,7 +1142,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
   async comment(ctx: TenantContext, statusId: string, input: unknown): Promise<StatusComment> {
     const req = parse(CreateStatusCommentSchema, input);
     if (req.avatarSticker) {
-      req.text = avatarStickerText(req.avatarSticker.sticker);
+      req.text = avatarStickerText(req.avatarSticker.sticker, req.avatarSticker.words);
       await this.entitlements.checkAvatarSticker(ctx, req.avatarSticker.sticker);
     }
     const s = await this.loadVisible(ctx, statusId);

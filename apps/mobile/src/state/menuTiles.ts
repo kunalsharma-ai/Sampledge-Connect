@@ -310,7 +310,7 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
     },
     {
       key: 'avatar',
-      title: 'Avatar Studio',
+      title: '3D Avatar Studio',
       icon: 'happy',
       section: 'statuses',
       href: '/avatar' as Href,

@@ -2307,7 +2307,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     const req = parse(CreateCommentSchema, input);
     // A sticker's text is always its caption, so notifications and search read it.
     if (req.avatarSticker) {
-      req.text = avatarStickerText(req.avatarSticker.sticker);
+      req.text = avatarStickerText(req.avatarSticker.sticker, req.avatarSticker.words);
       await this.entitlements.checkAvatarSticker(ctx, req.avatarSticker.sticker);
     }
     const { post, v } = await this.loadVisible(me, postId);

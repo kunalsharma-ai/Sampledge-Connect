@@ -73,6 +73,7 @@ import { useLiveCaptions } from '@/lib/captions';
 import { notepad, useNotepad } from '@/lib/call-notepad';
 import { CallNotepad } from './call-notepad';
 import { MinutesButton } from './minutes';
+import { CameraOffAvatar } from '../avatar/camera-off';
 import {
   roomCamera,
   useApplyEffects,
@@ -370,15 +371,17 @@ export function Tile({
       {cam ? (
         <TrackVideo track={cam} mirror={isLocal} />
       ) : (
-        <div className="flex flex-col items-center gap-2">
-          <Avatar
-            name={p.name || nameOf(p.identity, directory)}
-            src={avatarOf(p.identity, directory)}
-            size="lg"
-            userId={p.identity}
-          />
-          {!compact ? <span className="text-meta text-text-subtle">Camera off</span> : null}
-        </div>
+        <CameraOffAvatar userId={p.identity} name={name} speaking={speaking}>
+          <div className="flex flex-col items-center gap-2">
+            <Avatar
+              name={p.name || nameOf(p.identity, directory)}
+              src={avatarOf(p.identity, directory)}
+              size="lg"
+              userId={p.identity}
+            />
+            {!compact ? <span className="text-meta text-text-subtle">Camera off</span> : null}
+          </div>
+        </CameraOffAvatar>
       )}
       <div className="absolute inset-x-2 bottom-2 flex items-center gap-1.5">
         <span className="flex min-w-0 items-center gap-1.5 rounded-md bg-black/55 px-2 py-1 text-meta text-white backdrop-blur">

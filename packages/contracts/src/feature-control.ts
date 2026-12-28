@@ -41,7 +41,7 @@ export const FEATURE_MODULES = [
   { id: 'people', label: 'People & communities' },
   { id: 'profile', label: 'Profiles & insights' },
   { id: 'publishing', label: 'Social Studio' },
-  { id: 'avatar', label: 'Avatar Studio' },
+  { id: 'avatar', label: '3D Avatar Studio' },
   { id: 'look', label: 'Themes & animations' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'ai', label: 'AI' },

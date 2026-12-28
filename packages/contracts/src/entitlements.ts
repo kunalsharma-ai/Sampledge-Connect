@@ -1282,7 +1282,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   // Avatar Studio (docs/avatar-studio.md → Admin controls)
   f({
     key: 'avatar.studio',
-    label: 'Avatar Studio',
+    label: '3D Avatar Studio',
     category: 'personalisation',
     description: 'Create and edit a personal avatar (looks, poses, profile picture)',
     audiences: BOTH,

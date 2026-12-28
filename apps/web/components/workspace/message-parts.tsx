@@ -573,6 +573,7 @@ export function MessageActions({
       {avatarPicker ? (
         <AvatarStickerDialog
           open
+          ownWords={false}
           onOpenChange={setAvatarPicker}
           onSend={(_text, s) => onReact(avatarReactionKey(s.sticker))}
         />

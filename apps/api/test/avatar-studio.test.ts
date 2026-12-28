@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AVATAR_STARTERS,
+  PEOPLE_3D,
+  withBody3d,
   avatarStickerOf,
   avatarStickerText,
   uuidv7,
@@ -52,6 +54,28 @@ describe('avatar studio', () => {
     expect(r.body.avatar).toBeNull();
     expect(r.body.privacy.moodAvatar).toBe(false);
     expect(r.body.privacy.visibility).toBe('everyone');
+  });
+
+  it('keeps a 3D avatar, also when an older app saves without it', async () => {
+    const body3d = PEOPLE_3D[1]!.spec;
+    let r = await call<AvatarStudioState>(ravi, 'PUT', '/me', { spec: withBody3d(look, body3d) });
+    expect(r.status).toBe(200);
+    expect(r.body.avatar?.body3d).toEqual(body3d);
+    const { body3d: _, ...old } = r.body.avatar!;
+    r = await call<AvatarStudioState>(ravi, 'PUT', '/me', { spec: { ...old, pose: 'wave' } });
+    expect(r.body.avatar?.pose).toBe('wave');
+    expect(r.body.avatar?.body3d).toEqual(body3d);
+    // A drawn avatar again, on purpose.
+    r = await call<AvatarStudioState>(ravi, 'PUT', '/me', { spec: { ...old, body3d: null } });
+    expect(r.body.avatar?.body3d).toBeNull();
+    // Someone cannot be sent undressed or under age.
+    const bare = { ...body3d, outfit: {} };
+    r = await call<AvatarStudioState>(ravi, 'PUT', '/me', { spec: { ...old, body3d: bare } });
+    expect(r.body.avatar?.body3d?.outfit.top).toBeTruthy();
+    const child = { ...body3d, body: { ...body3d.body, age: 9 } };
+    r = await call<AvatarStudioState>(ravi, 'PUT', '/me', { spec: { ...old, body3d: child } });
+    expect(r.status).toBe(400);
+    await call(ravi, 'DELETE', '/me');
   });
 
   it('saves, keeps versions without duplicates, and syncs live', async () => {
@@ -247,6 +271,22 @@ describe('avatar stickers in chat', () => {
     expect(avatarStickerOf(r.body.message)?.sticker).toBe('hi');
     expect(avatarStickerOf(await live)?.look.hair).toBe(look.hair);
     sock.disconnect();
+    // Own words are the text of the message too, whatever the app says the text is.
+    const own = await api<SendMessageAck>(
+      h,
+      'POST',
+      `/v1/conversations/${dm.conversationId}/messages`,
+      {
+        token: owner.accessToken,
+        body: {
+          clientMessageId: uuidv7(),
+          content: { text: 'something else', mentions: [] },
+          avatarSticker: { sticker: 'hi', look, words: 'Welcome, Ravi!' },
+        },
+      },
+    );
+    expect(own.body.message.content.text).toBe('👋 Welcome, Ravi!');
+    expect(avatarStickerOf(own.body.message)?.words).toBe('Welcome, Ravi!');
     const bad = await api(h, 'POST', `/v1/conversations/${dm.conversationId}/messages`, {
       token: owner.accessToken,
       body: {

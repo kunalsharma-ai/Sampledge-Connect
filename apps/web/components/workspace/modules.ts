@@ -498,7 +498,7 @@ export const MODULES: ModuleDef[] = [
   // Streaks, XP and rewards (docs/streaks.md): on the Social side.
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
-  { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
+  { id: 'avatar', label: '3D Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
   // My Learning Hub (docs/learning-hub.md).
   { id: 'learning', label: 'My Learning Hub', icon: Earth, built: true },
@@ -594,7 +594,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'brain', label: 'Brain Arena', tabLabel: 'Brain & Skills Arena', icon: Brain, built: true },
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
-  { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
+  { id: 'avatar', label: '3D Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
   { id: 'learning', label: 'My Learning Hub', icon: Earth, built: true },
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
