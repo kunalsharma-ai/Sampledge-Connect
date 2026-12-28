@@ -3,13 +3,13 @@
 Channels with a page, a company feed and a chat, for people who work together. Web, desktop and
 phone, light and dark. Work accounts only: personal accounts keep the Feed and Communities.
 
-Built in five stages. This page describes what works today (stages 1 and 2).
+Built in five stages. This page describes what works today (stages 1 to 3).
 
 | Stage | What                                                                                 | State |
 | ----- | ------------------------------------------------------------------------------------ | ----- |
 | 1     | Channel pages, create, Discover, follow, company feed, reported posts, menu settings | Done  |
 | 2     | Announcement centre, scheduled posts, events with replies                            | Done  |
-| 3     | Company social accounts, publishing with approval, one social calendar, brand hub    | Next  |
+| 3     | Company social accounts, publishing with approval, one social calendar, brand hub    | Done  |
 | 4     | Channel analytics with export, moderation queue, search, naming channels in posts    | Open  |
 | 5     | Leaderboard, campaigns, channel library, the check of every role                     | Open  |
 
@@ -21,8 +21,8 @@ Kunal's rule: these stay separate inside, whatever the screen shows.
   (`hub_channels`, same id). Name, icon, members and roles belong to the chat, so nothing is kept twice.
 - **Community feed**: posts of one company (`hub_posts`, `hub_comments` and what each person did).
   They never mix with the Connect feed (`posts`).
-- **Social media accounts**: the company's own accounts elsewhere. Stage 3, on top of
-  [Social publishing](social-publishing.md).
+- **Social media accounts**: the company's own accounts elsewhere, on top of
+  [Social publishing](social-publishing.md). See [Company social media](company-social.md).
 
 ## Channels
 

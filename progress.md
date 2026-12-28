@@ -14,7 +14,9 @@ Migration 164. Docs: community-hub.md. Tests: contracts community-hub.test.ts, a
 Decisions: a channel is the existing chat plus a page; internal channels, the feed and social accounts are three parts.
 Stage 2, web and phone: announcement centre (10 kinds, chosen teams and people, confirming, readers, reminders, end), scheduled
 posts, events from the shared calendar with ratings. Migration 165. Tests: api community-announcements.test.ts.
-Pending: 3 company social accounts; 4 analytics, moderation, search;
+Stage 3, web and phone: company social accounts on the Publishing engine (`company: true`), approval, calendar, company page,
+posts shown in a channel. Migration 166. Docs: company-social.md. Tests: api company-social.test.ts.
+Pending: real platform keys to try a real connection; 4 analytics, moderation, search;
 5 leaderboard, campaigns, library, full role check. A check on real phones.
 
 # Progress: notifications for every Work section (branch claude/project-thread-4m9uw1)

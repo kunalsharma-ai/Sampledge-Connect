@@ -144,7 +144,7 @@ export const FEATURE_HELP = [
     category: 'messaging',
     audience: 'everyone',
     summary: 'Your company’s own community: channels with a page, a feed and a chat.',
-    what: 'Every channel has a page with a cover, posts, members and followers, and its chat. The Home Feed brings together posts from the channels you follow: updates, questions, polls, thank-yous, events and announcements, with photos, videos and files. Announcements can ask people to confirm that they read them, and any post can go out later by itself.',
+    what: 'Every channel has a page with a cover, posts, members and followers, and its chat. The Home Feed brings together posts from the channels you follow: updates, questions, polls, thank-yous, events and announcements, with photos, videos and files. Announcements can ask people to confirm that they read them, and any post can go out later by itself. The company page shows where to follow the company, and people who may publish for it post to its social media accounts from here.',
     why: 'Discussions are organized by subject, new joiners can read the history, and everyone sees the same decisions.',
     where: {
       web: 'Teams & Channels in the left navigation.',
