@@ -3,6 +3,7 @@ import { HomePrefsSchema } from './home.js';
 import { ChatDisplaySchema } from './chat-display.js';
 import { IconPrefsSchema } from './iconverse.js';
 import { MenuOrderSchema } from './menu-order.js';
+import { CreativePrefsSchema } from './creative.js';
 import { StickerPrefsSchema } from './stickers.js';
 import { TrinitySchema } from './trinity.js';
 import { LaunchGreetingPrefsSchema, SeasonPrefsSchema } from './seasons.js';
@@ -125,6 +126,8 @@ export const AppearanceSchema = z
     chat: ChatDisplaySchema.nullable().optional(),
     /** Sticker picker: recently sent and favourite stickers (see stickers.ts). */
     stickers: StickerPrefsSchema.nullable().optional(),
+    /** Creative Studio: recents, favourites, collections and skin tone (see creative.ts). */
+    creative: CreativePrefsSchema.nullable().optional(),
     /** Your own order of the Work, Connect and Business menus (see menu-order.ts). */
     menuOrder: MenuOrderSchema.nullable().optional(),
     /** Occasion themes: automatic, one you picked, or off; how much moves (see seasons.ts). */

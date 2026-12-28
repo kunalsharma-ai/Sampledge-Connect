@@ -1,3 +1,12 @@
+# Progress: Creative Studio (branch claude/project-thread-r3893m)
+
+Done: stage 1, emoji library on web and phone (2D, 3D, animated; search, tones, recents, favourites, collections,
+movements, words). No migration. Docs: creative-studio.md. Tests: contracts creative.test.ts, api creative.test.ts,
+offline engine.test.ts.
+Decisions: MIT artwork only (Microsoft Fluent Emoji); every studio message is `metadata.creative` with a plain text
+version written by the server; preferences live in the synced appearance.
+Pending: stages 2 stickers, 3 greeting library and creator, 4 HTML studio, 5 sending options and Console library.
+
 # Progress: what the full SampConnect shows, per app (branch claude/project-thread-4yrtjs)
 
 Done: Features switches per connected app (all clients or one), live in open tabs; "Open full SampConnect" button in

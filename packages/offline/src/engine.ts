@@ -21,6 +21,7 @@ import {
   type GreetingCard,
   type AvatarStickerMessage,
   type StickerMessage,
+  type CreativeMessage,
   type GifMessageInput,
   TYPING_TTL_MS,
   type TemporaryOptions,
@@ -516,6 +517,8 @@ export class SyncEngine {
       avatarSticker?: AvatarStickerMessage;
       /** Send as a built-in sticker; the text is its caption (docs/messaging.md → Stickers). */
       sticker?: StickerMessage;
+      /** Send from the Creative Studio (docs/creative-studio.md); the text is the plain version. */
+      creative?: CreativeMessage;
       /** Send as a GIF; the text is an optional caption (docs/gifs.md). */
       gif?: GifMessageInput;
       /** Send as a temporary message (docs/temporary-messages.md). */
@@ -541,6 +544,7 @@ export class SyncEngine {
         ...(opts.greeting ? { greeting: opts.greeting } : {}),
         ...(opts.avatarSticker ? { avatarSticker: opts.avatarSticker } : {}),
         ...(opts.sticker ? { sticker: opts.sticker } : {}),
+        ...(opts.creative ? { creative: opts.creative } : {}),
         ...(opts.gif ? { gif: opts.gif } : {}),
         ...(opts.temporary ? { temporary: opts.temporary } : {}),
         ...(opts.loop ? { loop: opts.loop } : {}),
@@ -584,6 +588,7 @@ export class SyncEngine {
         ...(it.payload.greeting ? { greeting: it.payload.greeting } : {}),
         ...(it.payload.avatarSticker ? { avatarSticker: it.payload.avatarSticker } : {}),
         ...(it.payload.sticker ? { sticker: it.payload.sticker } : {}),
+        ...(it.payload.creative ? { creative: it.payload.creative } : {}),
         ...(it.payload.loop ? { loop: pendingLoopView(it, this.opts.userId) } : {}),
         ...(it.payload.gif ? { gif: it.payload.gif } : {}),
         ...(it.payload.thread && it.payload.replyToMessageId
@@ -917,6 +922,7 @@ export class SyncEngine {
         ...(item.payload.greeting ? { greeting: item.payload.greeting } : {}),
         ...(item.payload.avatarSticker ? { avatarSticker: item.payload.avatarSticker } : {}),
         ...(item.payload.sticker ? { sticker: item.payload.sticker } : {}),
+        ...(item.payload.creative ? { creative: item.payload.creative } : {}),
         ...(item.payload.gif ? { gif: item.payload.gif } : {}),
         ...(item.payload.temporary ? { temporary: item.payload.temporary } : {}),
         ...(item.payload.loop ? { loop: item.payload.loop } : {}),

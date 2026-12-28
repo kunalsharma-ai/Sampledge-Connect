@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import type { LoopDraft, LoopType } from '@sampledge/contracts';
+import type { CreativeMessage, LoopDraft, LoopType } from '@sampledge/contracts';
 import { LoopComposer } from '../loop/loop-composer';
 import { loadLoopDraft } from '@/lib/loop';
 import {
@@ -54,6 +54,8 @@ import type { ApiFailure } from '@/lib/api';
 import { useFileSharing } from '@/lib/file-sharing';
 import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib/recorder';
 import { EmojiPicker } from './emoji-picker';
+import { CreativeStudio, type StudioTab } from '../creative/studio';
+import { preloadEmojiLibrary } from '@/lib/creative';
 import { GifPicker, readGifFile } from './gif-picker';
 import { DraftTray, type DraftAttachment } from './draft-tray';
 import { FormatToolbar, type FormatAction } from './format-toolbar';
@@ -121,6 +123,7 @@ export function Composer({
   onGames: onGamesProp,
   onGreeting: onGreetingProp,
   onAvatarSticker,
+  onCreative,
   onAvatar,
   onLoop: onLoopProp,
   loopMe,
@@ -169,6 +172,8 @@ export function Composer({
   onGreeting?: () => void;
   /** Offers avatar stickers (docs/avatar-studio.md); they queue offline like messages. */
   onAvatarSticker?: () => void;
+  /** Sends from the Creative Studio (docs/creative-studio.md); queues offline like messages. */
+  onCreative?: (text: string, creative: CreativeMessage) => Promise<void> | void;
   /** Avatar reactions (docs/avatar-studio.md): your avatar in ~130 moods, beside Stickers. */
   onAvatar?: () => void;
   /** Offers Loop components (docs/loop-components.md); they queue offline like messages. */
@@ -561,6 +566,9 @@ export function Composer({
   }, [conversationId, disabled]);
 
   const [emojiOpen, setEmojiOpen] = React.useState(false);
+  const [studio, setStudio] = React.useState<StudioTab | null>(null);
+  const studioOn = !!onCreative && featureShown(features, 'messaging.creative');
+  React.useEffect(preloadEmojiLibrary, []);
   // Where the caret goes after a programmatic edit; applied right after React renders the new
   // text (before the next keystroke), so fast typing can't land in the wrong place.
   const pendingSelection = React.useRef<[number, number] | null>(null);
@@ -747,7 +755,30 @@ export function Composer({
     <div className={cn('pb-4', CHAT_GUTTER)}>
       {/* Pop-ups are placed from this box, so they stay on it at every width. */}
       <div className="relative">
-        {emojiOpen ? <EmojiPicker onPick={insertAtCaret} onClose={closeEmoji} /> : null}
+        {emojiOpen ? (
+          <EmojiPicker
+            onPick={insertAtCaret}
+            onClose={closeEmoji}
+            onStudio={
+              studioOn
+                ? () => {
+                    setEmojiOpen(false);
+                    setStudio('3d');
+                  }
+                : undefined
+            }
+          />
+        ) : null}
+        {studioOn ? (
+          <CreativeStudio
+            open={!!studio}
+            tab={studio ?? '3d'}
+            onOpenChange={(o) => setStudio(o ? studio : null)}
+            onInsert={insertAtCaret}
+            onSend={onCreative!}
+            offline={!!offline}
+          />
+        ) : null}
         {gifOpen && gifs?.config?.enabled ? (
           <GifPicker
             config={gifs.config}

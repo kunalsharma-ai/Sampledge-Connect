@@ -2,6 +2,7 @@ import { StickerMessageSchema } from './stickers.js';
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { AttachmentSchema, MAX_ATTACHMENTS_PER_MESSAGE } from './attachments.js';
+import { CreativeMessageSchema } from './creative.js';
 import { GreetingCardSchema } from './greetings.js';
 import { GifMessageSchema } from './gifs.js';
 import { AvatarStickerMessageSchema } from './avatar.js';
@@ -279,6 +280,11 @@ export const SendMessageRequestSchema = z
      */
     sticker: StickerMessageSchema.optional(),
     /**
+     * Send from the Creative Studio (docs/creative-studio.md): 3D and animated emoji. The
+     * server stores this as `metadata.creative`; `content.text` is the plain version.
+     */
+    creative: CreativeMessageSchema.optional(),
+    /**
      * Send as a temporary message (view once, limited views, timed view or expiring;
      * docs/temporary-messages.md). Everyone gets it sealed; the content comes only from
      * POST /v1/messages/:id/view, which enforces the limits.
@@ -310,7 +316,8 @@ export const SendMessageRequestSchema = z
       (r.attachmentIds?.length ?? 0) > 0 ||
       !!r.forwardOf ||
       !!r.loop ||
-      !!r.gif,
+      !!r.gif ||
+      !!r.creative,
     { message: 'message text is empty', path: ['content', 'text'] },
   );
 export type SendMessageRequest = z.input<typeof SendMessageRequestSchema>;

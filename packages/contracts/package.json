@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./emoji-library": {
+      "types": "./dist/emoji-library.d.ts",
+      "default": "./dist/emoji-library.js"
     }
   },
   "files": [

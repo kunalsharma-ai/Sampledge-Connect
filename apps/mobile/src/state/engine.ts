@@ -215,6 +215,7 @@ import {
   type GreetingCard,
   type AvatarStickerMessage,
   type StickerMessage,
+  type CreativeMessage,
   type TemporaryOptions,
   type GreetingPolicy,
   type ChatBackgroundAdjust,
@@ -6024,6 +6025,8 @@ export class ConnectEngine {
       avatarSticker?: AvatarStickerMessage;
       /** Send as a built-in sticker (docs/messaging.md → Stickers); queued like any message. */
       sticker?: StickerMessage;
+      /** Send from the Creative Studio (docs/creative-studio.md); queued like any message. */
+      creative?: CreativeMessage;
       /** Send as a native GIF (docs/gifs.md); queued like any message. */
       gif?: GifMessageInput;
       /** Send as a temporary message (docs/temporary-messages.md). */

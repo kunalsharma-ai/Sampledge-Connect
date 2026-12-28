@@ -55,6 +55,10 @@ const config: NextConfig = {
         ],
       },
       {
+        source: '/creative/emoji/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
         // A guest's link token is in the path: never send it to other sites.
         source: '/join/:path*',
         headers: [

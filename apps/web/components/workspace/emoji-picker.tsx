@@ -2,8 +2,10 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { EMOJI_GROUPS, pushRecentEmoji, searchEmoji } from '@sampledge/contracts';
+import { canDraw, useCreativePrefs, useEmojiLibrary } from '@/lib/creative';
+import { PlainEmoji } from '../creative/emoji-art';
 import { cn, useZoneSurface } from '@sampledge/ui';
-import { Search, Smile } from 'lucide-react';
+import { Search, Smile, Sparkles } from 'lucide-react';
 
 const RECENT_KEY = 'sampconnect.recentEmoji';
 
@@ -25,11 +27,14 @@ function loadRecent(): string[] {
 export function EmojiPicker({
   onPick,
   onClose,
+  onStudio,
   className,
   style,
 }: {
   onPick: (emoji: string) => void;
   onClose: () => void;
+  /** Opens the Creative Studio (3D and animated emoji); only where such messages can be sent. */
+  onStudio?: () => void;
   /** Replaces where it opens (default: above the chat composer, from the left). */
   className?: string;
   style?: React.CSSProperties;
@@ -72,11 +77,40 @@ export function EmojiPicker({
   // Recently used keeps the order it had when the picker opened, so the emoji under the
   // pointer never moves while several are picked in a row.
   const [shownRecent] = React.useState(recent);
-  const groups = [
+  // The full library loads the first time a picker opens. The short built-in list is only
+  // for when it can't load (offline before it was ever used).
+  const lib = useEmojiLibrary();
+  const { prefs } = useCreativePrefs();
+  const [waited, setWaited] = React.useState(false);
+  React.useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 1500);
+    return () => clearTimeout(t);
+  }, []);
+  const library = React.useMemo(
+    () =>
+      lib?.EMOJI_CATEGORIES.map((c) => ({
+        id: c.id as string,
+        label: c.name as string,
+        icon: c.icon as string,
+        emojis: lib
+          .emojiInCategory(c.id)
+          .filter(canDraw)
+          .map((x) => lib.withTone(x, prefs.tone)),
+      })) ?? null,
+    [lib, prefs.tone],
+  );
+  const groups: { id: string; label: string; icon?: string; emojis: string[] }[] = [
     ...(shownRecent.length ? [{ id: 'recent', label: 'Recently used', emojis: shownRecent }] : []),
-    ...EMOJI_GROUPS,
+    ...(library ?? (waited ? EMOJI_GROUPS : [])),
   ];
-  const found = query.trim() ? searchEmoji(query) : null;
+  const found = query.trim()
+    ? lib
+      ? lib
+          .searchEmojiLibrary(query)
+          .filter(canDraw)
+          .map((x) => lib.withTone(x, prefs.tone))
+      : searchEmoji(query)
+    : null;
   const pick = (e: string) => {
     const next = pushRecentEmoji(recent, e);
     setRecent(next);
@@ -103,7 +137,7 @@ export function EmojiPicker({
     const list = listRef.current;
     if (!list || found) return;
     const top = list.scrollTop + list.offsetTop + 8;
-    let current = groups[0]!.id;
+    let current = groups[0]?.id ?? tab;
     for (const el of list.querySelectorAll<HTMLElement>('[data-emoji-group]'))
       if (el.offsetTop <= top) current = el.dataset.emojiGroup!;
     if (current !== tab) setTab(current);
@@ -118,7 +152,7 @@ export function EmojiPicker({
       onClick={() => pick(e)}
       className="flex size-9 items-center justify-center rounded-md text-[22px] leading-none hover:bg-surface-raised focus-visible:bg-surface-raised"
     >
-      {e}
+      <PlainEmoji emoji={e} size={22} />
     </button>
   );
 
@@ -171,7 +205,7 @@ export function EmojiPicker({
               !found && x.id === tab && 'bg-accent-soft',
             )}
           >
-            {x.id === 'recent' ? '🕘' : x.emojis[0]}
+            {x.id === 'recent' ? '🕘' : (x.icon ?? x.emojis[0])}
           </button>
         ))}
       </div>
@@ -192,7 +226,16 @@ export function EmojiPicker({
           </section>
         ) : (
           groups.map((g) => (
-            <section key={g.id} data-emoji-group={g.id} aria-label={g.label}>
+            <section
+              key={g.id}
+              data-emoji-group={g.id}
+              aria-label={g.label}
+              // Groups out of view aren't drawn, so the full library opens at once.
+              className="[content-visibility:auto]"
+              style={{
+                containIntrinsicSize: `auto ${Math.ceil(g.emojis.length / 8) * 38 + 30}px`,
+              }}
+            >
               <p className="sticky top-0 z-[1] bg-surface px-1 pb-1 pt-2 text-meta font-medium uppercase tracking-wide text-text-subtle">
                 {g.label}
               </p>
@@ -203,6 +246,16 @@ export function EmojiPicker({
           ))
         )}
       </div>
+      {onStudio ? (
+        <button
+          type="button"
+          data-testid="open-studio"
+          onClick={onStudio}
+          className="flex h-10 w-full items-center gap-2 border-t border-border px-3 text-label font-semibold text-accent hover:bg-surface-raised"
+        >
+          <Sparkles className="size-4" /> 3D and animated emoji
+        </button>
+      ) : null}
     </div>
   );
 }
