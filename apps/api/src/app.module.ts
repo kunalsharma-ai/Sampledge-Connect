@@ -337,6 +337,7 @@ import { HubCommentsService } from './community-hub/hub-comments.service.js';
 import { HubPostsService } from './community-hub/hub-posts.service.js';
 import { HubReportsService } from './community-hub/hub-reports.service.js';
 import { HubController } from './community-hub/hub.controller.js';
+import { CreativeLinksService } from './creative/creative-links.service.js';
 import { GifsController } from './gifs/gifs.controller.js';
 import { GifsService } from './gifs/gifs.service.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
@@ -895,6 +896,7 @@ export class AppModule {
         HubPostsService,
         HubCommentsService,
         HubReportsService,
+        CreativeLinksService,
         GifsService,
         CelebrationsService,
         AchievementsService,

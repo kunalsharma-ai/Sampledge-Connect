@@ -1,6 +1,17 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, Pencil, Plus, Save, Send, Sparkles, Star, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  FilePen,
+  Pencil,
+  Plus,
+  Save,
+  Send,
+  Share2,
+  Sparkles,
+  Star,
+  Trash2,
+} from 'lucide-react';
 import {
   CARD_OPENINGS,
   CARD_STYLES,
@@ -24,7 +35,10 @@ import type { CardTemplate } from '@sampledge/contracts/card-studio';
 import { Button, Input, Textarea, cn, useToast } from '@sampledge/ui';
 import { useCardStudio, type CardStudioModule } from '@/lib/cards';
 import type { useCreativeItems } from '@/lib/creative';
+import { BrandField } from './brand-field';
 import { CardArt, PlayableCard } from './card';
+import { useCardActions } from './card-actions';
+import { SentCards, SharedCards } from './shared-cards';
 import { HtmlFrame } from './html-card';
 import { CardEditor, unfinished } from './card-editor';
 
@@ -49,6 +63,7 @@ const select =
 /** The card tabs of the Creative Studio: the library, 3D cards, your templates, the creator. */
 export function CardStudio({
   tab,
+  copy,
   query,
   policy,
   names,
@@ -61,6 +76,8 @@ export function CardStudio({
   onSend,
 }: {
   tab: CardTab;
+  /** A card to change a copy of; a new `key` each time. */
+  copy: { card: CardDesign; key: number } | null;
   query: string;
   policy: GreetingPolicy;
   names: Names;
@@ -91,10 +108,21 @@ export function CardStudio({
         Loading cards…
       </p>
     );
-  const save = async (card: CardDesign, mine: CreativeCardItem | null) => {
+  const save = async (card: CardDesign, mine: CreativeCardItem | null, unready = false) => {
     try {
-      await items.save({ kind: 'card', name: card.title.slice(0, 60), data: card }, mine?.id);
-      toast({ title: 'Saved in My templates', tone: 'success' });
+      await items.save(
+        {
+          kind: 'card',
+          name: card.title.slice(0, 60),
+          data: card,
+          ...(unready ? { draft: true } : {}),
+        },
+        mine?.id,
+      );
+      toast({
+        title: unready ? 'Draft saved in My templates' : 'Saved in My templates',
+        tone: 'success',
+      });
       setDesign(null);
       onTab('mine');
       return true;
@@ -110,10 +138,11 @@ export function CardStudio({
   if (tab === 'create')
     return (
       <CardEditor
-        key={design?.mine?.id ?? design?.card.title ?? 'new'}
+        key={design?.mine?.id ?? design?.card.title ?? (copy ? `copy${copy.key}` : 'new')}
         lib={lib}
         start={
           design?.card ??
+          copy?.card ??
           unfinished() ?? { ...lib.blankCard(), from: names.from ?? '', to: names.to ?? '' }
         }
         offline={offline}
@@ -131,13 +160,17 @@ export function CardStudio({
         onChange={setDraft}
         onBack={() => setDraft(null)}
         onEdit={() => edit(draft.card, draft.mine)}
+        upload={items.upload}
         onSave={() => save(draft.card, draft.mine)}
-        onSend={() =>
-          onSend(
+        onDraft={() => save(draft.card, draft.mine, true)}
+        onSend={async () => {
+          const ok = await onSend(
             draft.card,
             draft.from ? `t:${draft.from.id}` : draft.mine ? `c:${draft.mine.id}` : null,
-          )
-        }
+          );
+          if (ok && draft.mine?.draft) items.remove(draft.mine.id).catch(() => undefined);
+          return ok;
+        }}
       />
     );
   return (
@@ -159,7 +192,9 @@ export function CardStudio({
           mine,
           card: from
             ? lib.buildCard(from.occasion.id, from.style, names)
-            : { ...mine!.data, to: names.to ?? '', from: mine!.data.from || (names.from ?? '') },
+            : mine!.draft
+              ? mine!.data
+              : { ...mine!.data, to: names.to ?? '', from: mine!.data.from || (names.from ?? '') },
         })
       }
     />
@@ -226,7 +261,11 @@ function CardLibrary({
     scroller.current?.scrollTo({ top: 0 });
   }, [tab, query, view, occasion, style]);
 
-  const mine = own.filter((x) => !query || x.name.toLowerCase().includes(query.toLowerCase()));
+  const [shelf, setShelf] = React.useState<'saved' | 'drafts' | 'sent' | 'shared'>('saved');
+  const drafts = own.filter((x) => x.draft).length;
+  const mine = own
+    .filter((x) => !!x.draft === (shelf === 'drafts'))
+    .filter((x) => !query || x.name.toLowerCase().includes(query.toLowerCase()));
   const chip = (on: boolean) =>
     cn(
       'flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-left text-label transition-colors',
@@ -246,7 +285,26 @@ function CardLibrary({
   if (tab === 'mine')
     return (
       <div className="min-h-0 flex-1 overflow-y-auto p-4" data-testid="my-templates">
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4">
+        <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="My templates">
+          {(
+            [
+              ['saved', 'Saved'],
+              ['drafts', drafts ? `Drafts (${drafts})` : 'Drafts'],
+              ['sent', 'Sent'],
+              ['shared', 'Shared'],
+            ] as const
+          ).map(([id, name]) => (
+            <Chip key={id} on={shelf === id} onClick={() => setShelf(id)}>
+              {name}
+            </Chip>
+          ))}
+        </div>
+        {shelf === 'sent' ? <SentCards /> : null}
+        {shelf === 'shared' ? <SharedCards /> : null}
+        <ul
+          hidden={shelf === 'sent' || shelf === 'shared'}
+          className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4"
+        >
           <li>
             <button
               type="button"
@@ -334,11 +392,13 @@ function CardLibrary({
             </li>
           ))}
         </ul>
-        {!mine.length ? (
+        {!mine.length && (shelf === 'saved' || shelf === 'drafts') ? (
           <p className="py-8 text-center text-label text-text-muted">
             {query
               ? `None of your templates match “${query}”.`
-              : 'Cards you design or save are kept here, on all your devices.'}
+              : shelf === 'drafts'
+                ? 'Cards you started and kept for later. A draft goes away once you send it.'
+                : 'Cards you design or save are kept here, on all your devices.'}
           </p>
         ) : null}
       </div>
@@ -511,9 +571,13 @@ function CardWriter({
   onBack,
   onEdit,
   onSave,
+  onDraft,
   onSend,
+  upload,
 }: {
   lib: CardStudioModule;
+  upload: (file: Blob, name: string) => Promise<string>;
+  onDraft: () => Promise<boolean>;
   draft: Draft;
   offline: boolean;
   onChange: (d: Draft) => void;
@@ -523,7 +587,8 @@ function CardWriter({
   onSend: () => Promise<boolean>;
 }) {
   const { card, from } = draft;
-  const [busy, setBusy] = React.useState<'send' | 'save' | null>(null);
+  const actions = useCardActions();
+  const [busy, setBusy] = React.useState<'send' | 'save' | 'draft' | null>(null);
   // As typed: the card itself trims it, and falls back to the usual headline when empty.
   const [headline, setHeadline] = React.useState(card.title);
   const occasion = from?.occasion ?? null;
@@ -545,11 +610,12 @@ function CardWriter({
           from: card.from,
         }),
         ...(style === from!.style ? { opening: card.opening, tune: card.tune } : {}),
+        ...(card.brand ? { brand: card.brand } : {}),
       },
     });
   const open = (opening: CardOpening) => set(lib.withPages(card, opening, cardPagesFor(opening)));
   const ready = CardDesignSchema.safeParse(card).success;
-  const run = async (what: 'send' | 'save', fn: () => Promise<boolean>) => {
+  const run = async (what: 'send' | 'save' | 'draft', fn: () => Promise<boolean>) => {
     setBusy(what);
     await fn();
     setBusy(null);
@@ -710,10 +776,25 @@ function CardWriter({
               </select>
             </label>
           </div>
+          <BrandField
+            value={card.brand}
+            onChange={(brand) => set({ brand })}
+            upload={upload}
+            offline={offline}
+          />
         </div>
         <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-border bg-surface p-3 sm:px-5">
           <Button variant="outline" onClick={onEdit} disabled={!ready} data-testid="card-design">
-            <Pencil /> Change the design
+            <Pencil /> Design
+          </Button>
+          <Button
+            variant="secondary"
+            loading={busy === 'draft'}
+            disabled={!!busy || offline || !ready}
+            onClick={() => void run('draft', onDraft)}
+            data-testid="card-draft"
+          >
+            <FilePen /> Draft
           </Button>
           <Button
             variant="secondary"
@@ -723,8 +804,19 @@ function CardWriter({
           >
             <Save /> Save
           </Button>
+          {actions ? (
+            <Button
+              variant="outline"
+              className="ml-auto"
+              disabled={!!busy || !ready}
+              onClick={() => actions.share({ kind: 'card', card: CardDesignSchema.parse(card) })}
+              data-testid="card-more"
+            >
+              <Share2 /> More ways
+            </Button>
+          ) : null}
           <Button
-            className="ml-auto"
+            className={actions ? undefined : 'ml-auto'}
             loading={busy === 'send'}
             disabled={!!busy || !ready}
             onClick={() => void run('send', onSend)}

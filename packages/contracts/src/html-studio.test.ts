@@ -89,7 +89,7 @@ describe('cleaning HTML', () => {
       '<a>site</a>',
     ])
       expect(r.html).toContain(part);
-    expect(htmlCardMedia(r.html)).toEqual([MEDIA]);
+    expect(htmlCardMedia({ html: r.html })).toEqual([MEDIA]);
   });
 
   it('survives pages made to choke it', () => {

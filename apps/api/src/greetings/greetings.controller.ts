@@ -58,13 +58,14 @@ export class GreetingsService {
     const policy: GreetingPolicy = {
       enabled: p.enabled,
       hiddenCategories: [...new Set(p.hiddenCategories)],
+      branding: p.branding,
     };
     await this.db.tenants.updateOne({ _id: ctx.tenantId }, { $set: { greetingPolicy: policy } });
     await this.audit.record({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,
       action: 'tenant.greetings_updated',
-      metadata: { enabled: policy.enabled, hiddenCategories: policy.hiddenCategories },
+      metadata: { ...policy },
     });
     this.realtime.toTenant(ctx.tenantId, 'tenant:updated', { area: 'greetings' });
     return { policy };

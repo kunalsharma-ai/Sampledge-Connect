@@ -446,9 +446,17 @@ function MessageBubbleImpl({
           ) : creative?.kind === 'sticker' ? (
             <StudioStickerBubble spec={creative.spec} onLongPress={() => onOpenActions(m)} />
           ) : creative?.kind === 'card' ? (
-            <StudioCardBubble card={creative.card} onLongPress={() => onOpenActions(m)} />
+            <StudioCardBubble
+              card={creative.card}
+              conversationId={m.conversationId}
+              onLongPress={() => onOpenActions(m)}
+            />
           ) : creative?.kind === 'html' ? (
-            <HtmlCardBubble card={creative.card} onLongPress={() => onOpenActions(m)} />
+            <HtmlCardBubble
+              card={creative.card}
+              conversationId={m.conversationId}
+              onLongPress={() => onOpenActions(m)}
+            />
           ) : creative ? (
             <EmojiArtBubble
               art={creative}

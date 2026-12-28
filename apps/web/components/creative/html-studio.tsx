@@ -8,6 +8,7 @@ import {
   Laptop,
   Save,
   Send,
+  Share2,
   Smartphone,
   Star,
   Upload,
@@ -31,6 +32,8 @@ import type * as Html from '@sampledge/contracts/html-studio';
 import { Button, Input, Textarea, cn, useToast } from '@sampledge/ui';
 import { cardPicture } from '@/lib/cards';
 import { prepareStickerImage, type useCreativeItems } from '@/lib/creative';
+import { useCardActions } from './card-actions';
+import { BrandField } from './brand-field';
 import { HtmlFrame, htmlSite } from './html-card';
 
 type HtmlLib = typeof Html;
@@ -105,7 +108,7 @@ export function HtmlStudio({
             from: start.data.from || (names.from ?? ''),
           },
           mine: start,
-          ref: `c:${start.id}`,
+          ref: start.id ? `c:${start.id}` : null,
           removed: [],
         }
       : null,
@@ -200,7 +203,10 @@ export function HtmlStudio({
         onSave={async (card) => {
           const { mine } = draft;
           try {
-            await items.save({ kind: 'html', name: card.title.slice(0, 60), data: card }, mine?.id);
+            await items.save(
+              { kind: 'html', name: card.title.slice(0, 60), data: card },
+              mine?.id || undefined,
+            );
             toast({ title: 'Saved in My templates', tone: 'success' });
             onSaved();
           } catch (e) {
@@ -452,6 +458,7 @@ function HtmlEditor({
 }) {
   const { card } = draft;
   const { toast } = useToast();
+  const actions = useCardActions();
   const [panel, setPanel] = React.useState<Panel>(card.html === lib.HTML_START ? 'code' : 'words');
   const [wide, setWide] = React.useState(false);
   const [busy, setBusy] = React.useState<'send' | 'save' | number | null>(null);
@@ -636,6 +643,12 @@ function HtmlEditor({
               <p className="text-meta text-text-subtle">
                 {'{name}'} becomes the person’s name, {'{from}'} yours.
               </p>
+              <BrandField
+                value={card.brand}
+                onChange={(brand) => set({ brand })}
+                upload={upload}
+                offline={offline}
+              />
             </>
           ) : panel === 'pictures' ? (
             <>
@@ -747,6 +760,16 @@ function HtmlEditor({
           <p className="min-w-0 flex-1 text-right text-meta text-danger" role="status">
             {checked.success ? '' : checked.error.issues[0]?.message}
           </p>
+          {actions ? (
+            <Button
+              variant="outline"
+              data-testid="html-more"
+              disabled={!checked.success || busy !== null}
+              onClick={() => checked.success && actions.share({ kind: 'html', card: checked.data })}
+            >
+              <Share2 className="size-4" /> More ways
+            </Button>
+          ) : null}
           <Button
             data-testid="html-send"
             loading={busy === 'send'}

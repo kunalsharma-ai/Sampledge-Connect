@@ -30,6 +30,7 @@ import { Text } from '../Text';
 import { CardStill } from './CardStill';
 import { ChipRow } from './fields';
 import { HtmlFrame } from './HtmlFrame';
+import { SentCards, SharedCards } from './SharedCards';
 
 type Kept = CreativeCardItem | CreativeHtmlItem;
 type Tile = { template: CardTemplate } | { mine: Kept };
@@ -58,6 +59,7 @@ export function CardsPanel({
   const [policy, setPolicy] = useState<GreetingPolicy>(DEFAULT_GREETING_POLICY);
   const [view, setView] = useState('soon');
   const [style, setStyle] = useState<CardStyleId | ''>('');
+  const [shelf, setShelf] = useState('saved');
   useEffect(() => {
     void engine.getGreetingPolicy().then(setPolicy);
     return engine.events.on('greetingPolicy', setPolicy);
@@ -67,6 +69,7 @@ export function CardsPanel({
     if (tab === 'mine')
       return own
         .filter((x): x is Kept => x.kind !== 'sticker')
+        .filter((x) => !!x.draft === (shelf === 'drafts'))
         .filter((x) => x.name.toLowerCase().includes(typed.toLowerCase()))
         .map((mine) => ({ mine }));
     let l = CARD_TEMPLATES.filter(
@@ -82,7 +85,7 @@ export function CardsPanel({
     } else if (view !== 'all') l = l.filter((t) => t.occasion.category === view);
     if (style) l = l.filter((t) => t.style === style);
     return l.map((template) => ({ template }));
-  }, [tab, typed, own, policy, view, style, prefs.favourites]);
+  }, [tab, typed, own, shelf, policy, view, style, prefs.favourites]);
 
   const cols = width > 640 ? 4 : 2;
   const cell = Math.floor((width - space.lg * 2 - 12 * (cols - 1)) / cols);
@@ -113,6 +116,30 @@ export function CardsPanel({
       ]);
     else update((p) => toggleCreativeFavourite(p, keyOf(t)));
   };
+  const drafts = own.filter((x) => x.kind !== 'sticker' && x.draft).length;
+  const shelves = (
+    <ChipRow
+      list={[
+        { id: 'saved', name: 'Saved' },
+        { id: 'drafts', name: drafts ? `Drafts (${drafts})` : 'Drafts' },
+        { id: 'sent', name: 'Sent' },
+        { id: 'shared', name: 'Shared' },
+      ]}
+      value={shelf}
+      onChange={setShelf}
+    />
+  );
+  if (tab === 'mine' && (shelf === 'sent' || shelf === 'shared'))
+    return (
+      <View style={{ flex: 1, gap: 8 }}>
+        <View>{shelves}</View>
+        {shelf === 'sent' ? (
+          <SentCards conversationId={params.conversationId} cell={cell} cols={cols} />
+        ) : (
+          <SharedCards />
+        )}
+      </View>
+    );
   return (
     <FlatList
       key={cols}
@@ -129,13 +156,16 @@ export function CardsPanel({
       ListHeaderComponent={
         <View style={{ gap: 8 }}>
           {tab === 'mine' ? (
-            <View style={{ paddingHorizontal: space.lg }}>
-              <Button
-                kind="quiet"
-                title="Create a card"
-                onPress={() => router.push({ pathname: '/creative/design', params })}
-              />
-            </View>
+            <>
+              {shelves}
+              <View style={{ paddingHorizontal: space.lg }}>
+                <Button
+                  kind="quiet"
+                  title="Create a card"
+                  onPress={() => router.push({ pathname: '/creative/design', params })}
+                />
+              </View>
+            </>
           ) : (
             <>
               {typed ? null : (
@@ -164,7 +194,9 @@ export function CardsPanel({
           {typed
             ? `No cards match “${typed}”.`
             : tab === 'mine'
-              ? 'Cards you design or save are kept here, on all your devices.'
+              ? shelf === 'drafts'
+                ? 'Cards you started and kept for later. A draft goes away once you send it.'
+                : 'Cards you design or save are kept here, on all your devices.'
               : 'Nothing here yet. Press and hold a card to add it to your favourites.'}
         </Text>
       }

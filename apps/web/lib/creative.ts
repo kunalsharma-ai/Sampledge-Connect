@@ -6,6 +6,8 @@ import {
   EMPTY_CREATIVE_PREFS,
   pushCreativeRecent,
   toggleCreativeFavourite,
+  type CardBrand,
+  type CreativeBrandState,
   type CreativeItem,
   type CreativeItemInput,
   type CreativePrefs,
@@ -146,6 +148,45 @@ export function useStickerLibrary(on: boolean): StickerLibraryModule | null {
   return lib;
 }
 
+/** Stores a picture for the studio and returns its lasting link. */
+export function useCreativeUpload() {
+  const call = useCreativeCall();
+  const { getAccessToken } = useAuth();
+  return React.useCallback(
+    async (file: Blob, fileName: string): Promise<string> => {
+      const ticket = await call<UploadTicket>('POST', 'uploads', {
+        fileName,
+        mimeType: file.type,
+        sizeBytes: file.size,
+      });
+      const r = await fetch(toApiUrl(ticket.uploadUrl), {
+        method: 'PUT',
+        headers: {
+          authorization: `Bearer ${await getAccessToken()}`,
+          'content-type': 'application/octet-stream',
+        },
+        body: file,
+      });
+      if (!r.ok) throw new Error('The picture didn’t upload. Try again.');
+      return (await call<{ url: string }>('POST', `uploads/${ticket.uploadId}/done`, {})).url;
+    },
+    [call, getAccessToken],
+  );
+}
+
+/** Calls the studio's own API as you. */
+export function useCreativeCall() {
+  const { getAccessToken } = useAuth();
+  return React.useCallback(
+    async <T>(method: string, path: string, body?: unknown) =>
+      apiRequest<T>(method, `/v1/creative/${path}`, {
+        token: await getAccessToken(),
+        ...(body === undefined ? {} : { body }),
+      }),
+    [getAccessToken],
+  );
+}
+
 /**
  * Stickers you made, live on every device. The last list is kept on this device, so your own
  * stickers can be sent offline; making or deleting one needs a connection.
@@ -155,14 +196,7 @@ export function useCreativeItems(on: boolean) {
   const { db, state } = useEngine();
   const { getAccessToken } = useAuth();
   const [items, setItems] = React.useState<CreativeItem[] | null>(null);
-  const call = React.useCallback(
-    async <T>(method: string, path: string, body?: unknown) =>
-      apiRequest<T>(method, `/v1/creative/${path}`, {
-        token: await getAccessToken(),
-        ...(body === undefined ? {} : { body }),
-      }),
-    [getAccessToken],
-  );
+  const call = useCreativeCall();
   const load = React.useCallback(async () => {
     try {
       const r = await call<{ items: CreativeItem[] }>('GET', 'items');
@@ -193,24 +227,7 @@ export function useCreativeItems(on: boolean) {
       await call('DELETE', `items/${id}`);
       await load();
     },
-    /** Stores a picture for the studio and returns its lasting link. */
-    upload: async (file: Blob, fileName: string): Promise<string> => {
-      const ticket = await call<UploadTicket>('POST', 'uploads', {
-        fileName,
-        mimeType: file.type,
-        sizeBytes: file.size,
-      });
-      const r = await fetch(toApiUrl(ticket.uploadUrl), {
-        method: 'PUT',
-        headers: {
-          authorization: `Bearer ${await getAccessToken()}`,
-          'content-type': 'application/octet-stream',
-        },
-        body: file,
-      });
-      if (!r.ok) throw new Error('The picture didn’t upload. Try again.');
-      return (await call<{ url: string }>('POST', `uploads/${ticket.uploadId}/done`, {})).url;
-    },
+    upload: useCreativeUpload(),
   };
 }
 
@@ -284,4 +301,49 @@ export function clearBackground(d: Uint8ClampedArray, w: number, h: number): voi
     if (p >= w) add(p - w);
     if (p < (h - 1) * w) add(p + w);
   }
+}
+
+/** Your company strip: the organization's when its rules let you, and the one you set yourself. */
+export function useCardBrand(on: boolean): { org: CardBrand | null; own: boolean } {
+  const call = useCreativeCall();
+  const [state, setState] = React.useState<{ org: CardBrand | null; own: boolean }>({
+    org: null,
+    own: false,
+  });
+  React.useEffect(() => {
+    if (!on) return;
+    let here = true;
+    call<CreativeBrandState>('GET', 'brand').then(
+      (r) => here && setState({ org: r.brand, own: r.own }),
+      () => undefined, // Offline: the strip is left out.
+    );
+    return () => {
+      here = false;
+    };
+  }, [on, call]);
+  return state;
+}
+
+/** One of the lists you keep on the server ("sent", "links"), live. */
+export function useCreativeList<T>(path: 'sent' | 'links', on: boolean) {
+  const call = useCreativeCall();
+  const { state } = useEngine();
+  const [data, setData] = React.useState<T | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  const load = React.useCallback(
+    () =>
+      call<T>('GET', path).then(
+        (r) => {
+          setData(r);
+          setFailed(false);
+        },
+        () => setFailed(true),
+      ),
+    [call, path],
+  );
+  React.useEffect(() => {
+    if (on) void load();
+  }, [on, load, state.online]);
+  useEngineChange(['creative'], () => void (on && load()));
+  return { data, failed, reload: load, call };
 }

@@ -89,6 +89,7 @@ const ACCOUNT_MAIL =
 /** Codes and meeting titles don't belong in a log that the Console Admin reads. */
 function loggedSubject(category: EmailCategory, subject: string): string {
   if (category === 'meeting') return 'Meeting email (title not kept)';
+  if (category === 'greeting_card') return 'Greeting card (title not kept)';
   return subject.replace(/\d{6}/g, '••••••').slice(0, 300);
 }
 

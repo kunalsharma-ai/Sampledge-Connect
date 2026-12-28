@@ -26,11 +26,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
+import { BrandField } from '../../components/creative/BrandField';
+import { sendCard } from '../../components/creative/CardUses';
 import { Choice, Colors, Field, firstName } from '../../components/creative/fields';
 import { HtmlViewer } from '../../components/creative/HtmlBubble';
 import { HtmlFrame } from '../../components/creative/HtmlFrame';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { cardToSend } from '../../lib/cardToSend';
 import { uploadCardPhoto } from '../../lib/creativePhoto';
 import { readFileBytes, shareDocument, writeCacheFile } from '../../lib/localFiles';
 import { useWorkspace } from '../../state/AppProvider';
@@ -49,6 +52,8 @@ export default function HtmlEditor() {
     template?: string;
     itemId?: string;
     start?: 'upload' | 'write';
+    /** Start from the card handed over by lib/cardToSend. */
+    copy?: string;
   }>();
   const { engine, selfId } = useWorkspace();
   const c = useTheme().theme.colors;
@@ -58,6 +63,8 @@ export default function HtmlEditor() {
   const myName = firstName(nameOf(selfId, { asWritten: true }));
   const theirs = conv?.kind === 'dm' ? firstName(conversationTitle(conv, nameOf, selfId)) : '';
   const [card, setCard] = useState<HtmlCard | null>(() => {
+    const given = p.copy ? cardToSend() : null;
+    if (given?.kind === 'html') return { ...given.card, to: '', from: '' };
     const t = HTML_TEMPLATES.find((x) => x.id === p.template);
     if (t) return buildHtmlCard(t.occasion.id, t.layout);
     return p.start === 'write'
@@ -180,7 +187,7 @@ export default function HtmlEditor() {
           choose({
             creative: pushCreativeRecent(appearance.creative ?? EMPTY_CREATIVE_PREFS, ref),
           });
-        return router.dismiss(2);
+        return router.dismiss(p.copy ? 1 : 2);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -281,6 +288,7 @@ export default function HtmlEditor() {
                 value={card.shape}
                 onChange={(shape) => set({ shape })}
               />
+              <BrandField value={card.brand} onChange={(brand) => set({ brand })} />
             </>
           ) : panel === 'pictures' ? (
             parts.images.length ? (
@@ -367,7 +375,19 @@ export default function HtmlEditor() {
           />
           <Button
             style={{ flex: 1 }}
-            title="Send card"
+            title="More ways"
+            kind="quiet"
+            disabled={!!busy}
+            onPress={() => {
+              const ok = HtmlCardSchema.safeParse(shown);
+              if (ok.success) sendCard({ kind: 'html', card: ok.data }, p.conversationId);
+              else setError(ok.error.issues[0]?.message ?? 'Check the card');
+            }}
+          />
+          <Button
+            style={{ flex: 1 }}
+            title="Send"
+            accessibilityLabel="Send card"
             busy={busy === 'send'}
             disabled={!!busy}
             onPress={() => void act('send')}

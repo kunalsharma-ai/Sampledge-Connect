@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { greetingOccasion, GreetingOccasionIdSchema } from './greetings.js';
 import { STUDIO_FONT_IDS } from './text-studio.js';
 import {
+  brandMedia,
+  CardBrandSchema,
   CreativeMediaPathSchema,
   EMOJI_EFFECT_IDS,
   EmojiCharSchema,
@@ -260,6 +262,7 @@ export const CardDesignSchema = z
     /** Fill `{name}` and `{from}` in the texts. */
     to: z.string().trim().max(60).default(''),
     from: z.string().trim().max(80).default(''),
+    brand: CardBrandSchema.optional(),
   })
   .strict()
   .refine((c) => c.pages.length >= cardPagesFor(c.opening), 'This opening needs a second page')
@@ -302,10 +305,11 @@ export function cardText(c: CardDesign): string {
 
 /** The uploaded pictures on a card. */
 export const cardMedia = (c: CardDesign): string[] => [
-  ...new Set(
-    c.pages.flatMap((p) => [
+  ...new Set([
+    ...brandMedia(c.brand),
+    ...c.pages.flatMap((p) => [
       ...(p.img ? [p.img] : []),
       ...p.layers.flatMap((l) => (l.k === 'pic' ? [l.img] : [])),
     ]),
-  ),
+  ]),
 ];

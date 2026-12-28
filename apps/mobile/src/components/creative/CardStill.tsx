@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  CARD_BRAND_H,
   CARD_OBJECTS,
   cardText,
   cardTunePath,
@@ -17,13 +18,14 @@ import {
 } from '@sampledge/contracts/card-studio';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Image } from 'expo-image';
-import { memo, useRef, useState } from 'react';
+import { memo, type ReactNode, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, Text as Plain, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { useWorkspace } from '../../state/AppProvider';
 import { fonts, radius } from '../../theme/themes';
 import { CardFrame } from './CardFrame';
+import { CardUses } from './CardUses';
 import { EmojiArt } from './EmojiArt';
 
 /** The nearest font the phone has itself; the open card uses the real one. */
@@ -35,6 +37,7 @@ function nearFont(id: string, weight: number): string {
   return weight >= 600 ? fonts.bold : fonts.regular;
 }
 
+const UP = (480 - CARD_BRAND_H) / 480;
 /** A small still picture of a page, drawn by the phone itself so lists stay light. */
 export const CardStill = memo(function CardStill({
   card,
@@ -49,6 +52,9 @@ export const CardStill = memo(function CardStill({
   const p = card.pages[page] ?? card.pages[0]!;
   const k = width / 360;
   const height = 480 * k;
+  // The company strip, on the last page: the rest moves up to make room, as in card-art.ts.
+  const b = page === card.pages.length - 1 ? card.brand : undefined;
+  const strip = b && (b.name || b.logo || b.sign) ? b : null;
   const draw = (l: CardLayer) => {
     if (l.k === 'text') {
       const words = fillCardText(l.text, card);
@@ -115,20 +121,76 @@ export const CardStill = memo(function CardStill({
         height={height}
         style={{ position: 'absolute' }}
       />
-      {p.layers.map((l) => (
+      <View
+        style={
+          strip
+            ? { width, height, transform: [{ scale: UP }], transformOrigin: 'top' }
+            : { width, height }
+        }
+      >
+        {p.layers.map((l) => (
+          <View
+            key={l.id}
+            style={{
+              position: 'absolute',
+              left: (l.x - l.w / 2) * k,
+              top: l.y * k,
+              width: l.w * k,
+              transform: [{ translateY: '-50%' }, { rotate: `${l.rot}deg` }],
+            }}
+          >
+            {draw(l)}
+          </View>
+        ))}
+      </View>
+      {strip ? (
         <View
-          key={l.id}
           style={{
             position: 'absolute',
-            left: (l.x - l.w / 2) * k,
-            top: l.y * k,
-            width: l.w * k,
-            transform: [{ translateY: '-50%' }, { rotate: `${l.rot}deg` }],
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: CARD_BRAND_H * k,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 9 * k,
+            paddingHorizontal: 14 * k,
+            backgroundColor: '#ffffff',
+            borderTopWidth: 3 * k,
+            borderColor: strip.color,
           }}
         >
-          {draw(l)}
+          {strip.logo ? (
+            <Image
+              source={{ uri: engine.serverUrl(strip.logo) }}
+              cachePolicy="disk"
+              contentFit="contain"
+              contentPosition="left"
+              accessible={false}
+              style={{ width: 60 * k, height: 25 * k }}
+            />
+          ) : null}
+          <View style={{ flex: 1 }}>
+            {[strip.name, strip.sign].map((t, i) =>
+              t ? (
+                <Plain
+                  key={i}
+                  allowFontScaling={false}
+                  numberOfLines={1}
+                  style={{
+                    color: '#1f2937',
+                    fontSize: 10.5 * k,
+                    lineHeight: 13.6 * k,
+                    fontFamily: i ? fonts.regular : fonts.bold,
+                  }}
+                >
+                  {t}
+                </Plain>
+              ) : null,
+            )}
+          </View>
         </View>
-      ))}
+      ) : null}
     </View>
   );
 });
@@ -202,7 +264,16 @@ export function PlayableCard({ card }: { card: CardDesign }) {
 }
 
 /** Full screen, over whatever is open. */
-export function CardViewer({ card, onClose }: { card: CardDesign; onClose: () => void }) {
+export function CardViewer({
+  card,
+  onClose,
+  children,
+}: {
+  card: CardDesign;
+  onClose: () => void;
+  /** Buttons under the card. */
+  children?: ReactNode;
+}) {
   const { width, height } = useWindowDimensions();
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
@@ -223,9 +294,13 @@ export function CardViewer({ card, onClose }: { card: CardDesign; onClose: () =>
         >
           <Ionicons name="close" size={30} color="#ffffff" />
         </Pressable>
-        <View testID="card-viewer" style={{ width: Math.min(width - 28, (height - 190) * 0.75) }}>
+        <View
+          testID="card-viewer"
+          style={{ width: Math.min(width - 28, (height - (children ? 250 : 190)) * 0.75) }}
+        >
           <PlayableCard card={card} />
         </View>
+        {children}
       </SafeAreaView>
     </Modal>
   );
@@ -235,9 +310,11 @@ const WIDTH = 236;
 /** A card in the chat. Envelopes and gift boxes stay shut, so opening them is a surprise. */
 export function StudioCardBubble({
   card,
+  conversationId,
   onLongPress,
 }: {
   card: CardDesign;
+  conversationId: string;
   onLongPress: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -285,7 +362,7 @@ export function StudioCardBubble({
         <View
           style={{
             position: 'absolute',
-            bottom: 12,
+            bottom: !shut && card.brand && card.pages.length === 1 ? 36 : 12,
             alignSelf: 'center',
             backgroundColor: 'rgba(255,255,255,0.94)',
             borderRadius: 16,
@@ -298,7 +375,15 @@ export function StudioCardBubble({
           </Plain>
         </View>
       </Pressable>
-      {open ? <CardViewer card={card} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <CardViewer card={card} onClose={() => setOpen(false)}>
+          <CardUses
+            card={{ kind: 'card', card }}
+            conversationId={conversationId}
+            onClose={() => setOpen(false)}
+          />
+        </CardViewer>
+      ) : null}
     </>
   );
 }

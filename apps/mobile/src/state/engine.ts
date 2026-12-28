@@ -1519,7 +1519,7 @@ export class ConnectEngine {
     conversationId: string,
     text: string,
     sendAt: Date,
-    opts: { mentions?: string[]; replyTo?: string | null } = {},
+    opts: { mentions?: string[]; replyTo?: string | null; creative?: CreativeMessage } = {},
   ): Promise<LocalScheduled> {
     const clientMessageId = uuidv7();
     const localId = `${LOCAL_PREFIX}${clientMessageId}`;
@@ -1532,6 +1532,7 @@ export class ConnectEngine {
         content: { text, mentions: opts.mentions ?? [] },
         replyToMessageId: opts.replyTo ?? null,
         sendAt: sendAt.toISOString(),
+        ...(opts.creative ? { creative: opts.creative } : {}),
       },
     });
     this.events.emit('scheduled', null);
@@ -2471,6 +2472,7 @@ export class ConnectEngine {
               text: i.request.content.text,
               mentions: i.request.content.mentions ?? [],
               replyTo: i.request.replyToMessageId ?? null,
+              creative: i.request.creative as CreativeMessage | undefined,
             });
           } else throw err;
         }
@@ -5288,6 +5290,17 @@ export class ConnectEngine {
   async deleteCreativeItem(id: string): Promise<void> {
     await this.serverAction(() => this.api.creative!('DELETE', `items/${id}`));
     this.events.emit('creative', {});
+  }
+  /** Links, emails, sent cards and the company strip of the Creative Studio; online only. */
+  async creativeCall<T>(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    if (!this.api.creative) throw new Error('This needs a connection');
+    const r = await this.serverAction(() => this.api.creative!<T>(method, path, body));
+    if (method !== 'GET') this.events.emit('creative', {});
+    return r;
   }
   uploadCreative(
     meta: { fileName: string; mimeType: string; sizeBytes: number },

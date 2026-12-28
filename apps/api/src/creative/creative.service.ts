@@ -4,8 +4,13 @@ import {
   CREATIVE_ITEMS_MAX,
   CreativeItemInputSchema,
   CreativeUploadRequestSchema,
+  brandText,
   creativeMedia,
+  type CardBrand,
+  type CreativeBrandState,
+  type SentCard,
   HtmlCardSchema,
+  creativeOf,
   itemMessage,
   type HtmlCard,
   type CreativeItem,
@@ -19,6 +24,9 @@ import { TenantDb } from '../database/tenant-db.js';
 import type { CreativeItemDoc } from '../database/documents.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
+import { BrandingService } from '../branding/branding.service.js';
+import { GreetingsService } from '../greetings/greetings.controller.js';
+import { NetworkTenant } from '../network/network-tenant.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { sniff } from '../directory/profile.controller.js';
@@ -38,6 +46,8 @@ export class CreativeService {
     private readonly attachments: AttachmentsService,
     private readonly entitlements: EntitlementsService,
     private readonly realtime: RealtimePublisher,
+    private readonly greetings: GreetingsService,
+    private readonly network: NetworkTenant,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
   ) {
     // Stable across restarts and replicas: these links live on in chat history.
@@ -132,12 +142,20 @@ export class CreativeService {
 
   /** Plan checks, and that every picture in it is one the studio stored. Returns what to store. */
   async prepareSend(ctx: TenantContext, asked: CreativeMessage): Promise<CreativeMessage> {
-    const c = asked.kind === 'html' ? { ...asked, card: this.safe(asked.card) } : asked;
+    let c = asked.kind === 'html' ? { ...asked, card: this.safe(asked.card) } : asked;
+    if ((c.kind === 'card' || c.kind === 'html') && c.card.brand)
+      c = { ...c, card: { ...c.card, brand: await this.signed(ctx, c.card.brand) } } as typeof c;
     await this.entitlements.check(ctx, 'messaging.creative');
     if (c.kind === 'sticker') await this.entitlements.check(ctx, 'messaging.stickers');
     if (c.kind === 'card' || c.kind === 'html')
       await this.entitlements.check(ctx, 'messaging.greetings');
-    for (const path of creativeMedia(c)) {
+    for (const path of creativeMedia(c)) await this.assertPicture(path);
+    return c;
+  }
+
+  /** One of the studio's own uploads, kept from now on. */
+  async assertPicture(path: string | undefined): Promise<void> {
+    if (path) {
       const t = this.target(path);
       const file =
         t &&
@@ -151,13 +169,90 @@ export class CreativeService {
           reason: 'creative-media',
         });
     }
-    return c;
+  }
+
+  // ─── company strip ─────────────────────────────────────────────────────────────────────
+
+  /** The strip your organization lets you put on cards; null when it doesn't, or has none. */
+  async brand(ctx: TenantContext): Promise<CardBrand | null> {
+    if (await this.network.isNetwork(ctx.tenantId)) return null;
+    const { branding } = await this.greetings.policy(ctx.tenantId);
+    const admin = ['owner', 'super_admin', 'admin'].includes(ctx.role);
+    if (branding === 'off' || (branding === 'admins' && !admin)) return null;
+    const t = await this.db.tenants.findOne({ _id: ctx.tenantId });
+    if (!t) return null;
+    const logo = BrandingService.logoPath(t);
+    return {
+      org: true,
+      name: t.name.slice(0, 60),
+      ...(logo ? { logo } : {}),
+      color: BrandingService.resolve(t).primary ?? '#12825c',
+      sign: '',
+    };
+  }
+
+  async brandState(ctx: TenantContext): Promise<CreativeBrandState> {
+    return {
+      brand: await this.brand(ctx),
+      own: await this.network.isNetwork(ctx.tenantId),
+    };
+  }
+
+  /** An organization's strip is always the real one; your own can never borrow a company logo. */
+  private async signed(ctx: TenantContext, b: CardBrand): Promise<CardBrand | undefined> {
+    if (!(await this.network.isNetwork(ctx.tenantId))) {
+      const real = await this.brand(ctx);
+      if (!real)
+        throw new AppError('FORBIDDEN', 'Your organization doesn’t let you use its branding', {
+          reason: 'creative-brand',
+        });
+      return { ...real, sign: b.sign };
+    }
+    const own = {
+      ...b,
+      org: false,
+      ...(b.logo?.startsWith('/v1/branding/') ? { logo: undefined } : {}),
+    };
+    if (!own.logo) delete own.logo;
+    return brandText(own) || own.logo ? own : undefined;
+  }
+
+  /** Cards you sent in chats, each design once, to use again. */
+  async sent(ctx: TenantContext): Promise<{ cards: SentCard[] }> {
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .messages.find(
+        {
+          senderId: ctx.userId,
+          'metadata.creative.kind': { $in: ['card', 'html'] },
+          deletedAt: null,
+        },
+        { projection: { metadata: 1, createdAt: 1 }, sort: { createdAt: -1 }, limit: 200 },
+      )
+      .toArray();
+    const seen = new Set<string>();
+    const cards: SentCard[] = [];
+    for (const r of rows) {
+      const c = creativeOf(r);
+      if (!c || (c.kind !== 'card' && c.kind !== 'html')) continue;
+      const key = JSON.stringify({ ...c.card, to: '' });
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cards.push({ messageId: r._id, creative: c, sentAt: r.createdAt.toISOString() });
+      if (cards.length === 40) break;
+    }
+    return { cards };
   }
 
   // ─── what you saved ─────────────────────────────────────────────────────────────────────
 
   private view(d: CreativeItemDoc): CreativeItem | null {
-    const own = CreativeItemInputSchema.safeParse({ kind: d.kind, name: d.name, data: d.data });
+    const own = CreativeItemInputSchema.safeParse({
+      kind: d.kind,
+      name: d.name,
+      data: d.data,
+      ...(d.draft ? { draft: true } : {}),
+    });
     return own.success
       ? ({ id: d._id, ...own.data, updatedAt: d.updatedAt.toISOString() } as CreativeItem)
       : null;
@@ -199,6 +294,7 @@ export class CreativeService {
       kind: req.kind,
       name: req.name,
       data: req.data,
+      draft: req.draft ?? false,
       createdAt: at,
       updatedAt: at,
     });
@@ -208,17 +304,28 @@ export class CreativeService {
 
   async update(ctx: TenantContext, id: string, body: unknown): Promise<CreativeItem> {
     const req = this.input(body);
-    const doc = await this.db
-      .for(ctx.tenantId)
-      .creative_items.findOneAndUpdate(
-        { _id: id, userId: ctx.userId, kind: req.kind },
-        { $set: { name: req.name, data: req.data, updatedAt: new Date() } },
-        { returnDocument: 'before' },
-      );
+    const doc = await this.db.for(ctx.tenantId).creative_items.findOneAndUpdate(
+      { _id: id, userId: ctx.userId, kind: req.kind },
+      {
+        $set: {
+          name: req.name,
+          data: req.data,
+          draft: req.draft ?? false,
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: 'before' },
+    );
     if (!doc) throw notFound('Item');
     await this.dropMedia(ctx, doc);
     this.changed(ctx);
-    return this.view({ ...doc, name: req.name, data: req.data, updatedAt: new Date() })!;
+    return this.view({
+      ...doc,
+      name: req.name,
+      data: req.data,
+      draft: req.draft ?? false,
+      updatedAt: new Date(),
+    })!;
   }
 
   async remove(ctx: TenantContext, id: string): Promise<{ ok: true }> {

@@ -55,6 +55,7 @@ import { useFileSharing } from '@/lib/file-sharing';
 import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib/recorder';
 import { EmojiPicker } from './emoji-picker';
 import { CreativeStudio, type StudioTab } from '../creative/studio';
+import { useCardActions } from '../creative/card-actions';
 import { preloadEmojiLibrary } from '@/lib/creative';
 import { GifPicker, readGifFile } from './gif-picker';
 import { DraftTray, type DraftAttachment } from './draft-tray';
@@ -571,6 +572,10 @@ export function Composer({
   const [emojiOpen, setEmojiOpen] = React.useState(false);
   const [studio, setStudio] = React.useState<StudioTab | null>(null);
   const studioOn = !!onCreative && featureShown(features, 'messaging.creative');
+  const waiting = useCardActions()?.editing;
+  React.useEffect(() => {
+    if (studioOn && waiting) setStudio((s) => s ?? 'create');
+  }, [studioOn, waiting]);
   const stickersOn = studioOn && featureShown(features, 'messaging.stickers');
   React.useEffect(preloadEmojiLibrary, []);
   // Where the caret goes after a programmatic edit; applied right after React renders the new

@@ -2858,22 +2858,30 @@ export function greetingOccasion(id: string): GreetingOccasion | null {
 }
 
 /** Organization rules: Administration → Greeting cards. Missing means on, everything offered. */
+export const GREETING_BRANDING = ['everyone', 'admins', 'off'] as const;
 export const GreetingPolicySchema = z.object({
   enabled: z.boolean().default(true),
   /** Categories hidden from the picker (for example, to keep festivals out of a client space). */
   hiddenCategories: z.array(GreetingCategorySchema).max(GREETING_CATEGORIES.length).default([]),
+  /** Who may put the organization's name, logo and colour on cards. */
+  branding: z.enum(GREETING_BRANDING).default('admins'),
 });
 export type GreetingPolicy = z.infer<typeof GreetingPolicySchema>;
-export const DEFAULT_GREETING_POLICY: GreetingPolicy = { enabled: true, hiddenCategories: [] };
+export const DEFAULT_GREETING_POLICY: GreetingPolicy = {
+  enabled: true,
+  hiddenCategories: [],
+  branding: 'admins',
+};
 
-export function greetingAllowed(policy: GreetingPolicy, occasionId: string): boolean {
+type Offered = Pick<GreetingPolicy, 'enabled' | 'hiddenCategories'>;
+export function greetingAllowed(policy: Offered, occasionId: string): boolean {
   if (!policy.enabled) return false;
   const occ = greetingOccasion(occasionId);
   return !!occ && !policy.hiddenCategories.includes(occ.category);
 }
 
 /** The occasions on offer under a policy, in catalogue order. */
-export function offeredOccasions(policy: GreetingPolicy): GreetingOccasion[] {
+export function offeredOccasions(policy: Offered): GreetingOccasion[] {
   if (!policy.enabled) return [];
   return (GREETING_OCCASIONS as readonly GreetingOccasion[]).filter(
     (x) => !policy.hiddenCategories.includes(x.category),
