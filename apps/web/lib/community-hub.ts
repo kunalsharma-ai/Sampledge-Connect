@@ -163,6 +163,8 @@ export function useHubActions() {
     const channel = (id: string) => `/channels/${id}`;
     const chat = (id: string) => `/v1/conversations/${id}`;
     return {
+      get: <T>(path: string) => now<T>('GET', HUB + path),
+      remind: (id: string) => now<{ sent: number }>('POST', `${HUB}${post(id)}/remind`),
       createPost: (b: CreateHubPostRequest) =>
         send<HubPost>(`post|${b.clientId}`, 'POST', '/posts', 'Post in a channel', b),
       updatePost: (id: string, b: UpdateHubPostRequest) => now<HubPost>('PATCH', HUB + post(id), b),

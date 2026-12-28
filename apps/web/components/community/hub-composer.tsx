@@ -1,8 +1,9 @@
 'use client';
 import * as React from 'react';
-import { ChevronDown, ImagePlus, Paperclip, Plus, X } from 'lucide-react';
+import { CalendarClock, ChevronDown, ImagePlus, Paperclip, Plus, X } from 'lucide-react';
 import {
   HUB_ADMIN_KINDS,
+  HUB_ANNOUNCEMENTS,
   HUB_FILES_MAX,
   HUB_POLL_OPTIONS,
   HUB_POST_KINDS,
@@ -10,10 +11,13 @@ import {
   HUB_TEXT_MAX,
   HUB_TITLE_MAX,
   hubPostProblem,
+  hubScheduleProblem,
+  type HubAnnouncementCategory,
   uuidv7,
   type HubChannel,
   type HubPost,
   type HubPostKind,
+  type WorldEvent,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, Input, Switch, cn, useToast } from '@sampledge/ui';
 import { useHubActions, useHubFiles } from '@/lib/community-hub';
@@ -23,6 +27,9 @@ import { formatBytes } from '@/lib/uploads';
 import { errorText } from '../network/ui';
 import { MenuItem, PopMenu } from '../posts/bits';
 import { PeoplePicker, selectClass } from '../workspace/work-ui';
+import { useWorldList } from '@/lib/world';
+import { EventCard, whenText } from '../calendy/world-card';
+import { useHubEvents } from './hub-events';
 import { KIND_ICON, QuotedPost } from './hub-post-card';
 import { ChannelIcon, MentionBox, namedIn, useNameable } from './hub-ui';
 
@@ -33,21 +40,33 @@ export interface Compose {
   files?: File[];
   edit?: HubPost;
   repost?: HubPost;
+  /** An event of the calendar to tell people about. */
+  event?: WorldEvent;
 }
 
 const EMPTY_POLL = { options: ['', ''], multiple: false, days: 7 as number | null };
+
+/** What `<input type="datetime-local">` takes, in this device's time. */
+const localInput = (iso: string | null | undefined) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+const isoOf = (local: string) => (local ? new Date(local).toISOString() : null);
 
 /** Write, edit or share a post. A post that is out only lets its words change. */
 export function HubComposer({
   start,
   channels,
   guidelines,
+  departments,
   onClose,
   onDone,
 }: {
   start: Compose;
   channels: HubChannel[];
   guidelines: string;
+  departments: { departmentId: string; name: string }[];
   onClose: () => void;
   onDone: (p: HubPost | null) => void;
 }) {
@@ -77,6 +96,21 @@ export function HubComposer({
         }
       : EMPTY_POLL,
   );
+  const [notice, setNotice] = React.useState(() => {
+    const a = old?.announcement;
+    return {
+      category: (a?.category ?? 'general') as HubAnnouncementCategory,
+      until: localInput(a?.expiresAt),
+      mustAck: a?.mustAck ?? false,
+      chosen: !!a?.target,
+      groupIds: a?.target?.groupIds ?? [],
+      userIds: a?.target?.userIds ?? [],
+    };
+  });
+  const [event, setEvent] = React.useState<WorldEvent | null>(old?.event ?? start.event ?? null);
+  const events = useHubEvents();
+  const [when, setWhen] = React.useState(localInput(old?.publishAt));
+  const [later, setLater] = React.useState(!!old?.publishAt);
   const [busy, setBusy] = React.useState<'draft' | 'post' | null>(null);
   const [problem, setProblem] = React.useState<string | null>(null);
   const files = useHubFiles(
@@ -110,11 +144,16 @@ export function HubComposer({
     if (channel && HUB_ADMIN_KINDS.includes(kind) && !channel.can.manage) setKind('update');
   }, [channel, kind]);
 
+  const comingUp = useWorldList<WorldEvent>(
+    kind === 'event' && !live ? '/discover?list=work&limit=50' : null,
+  );
+
   const dirty =
     !live &&
     (!!title.trim() ||
       !!text.trim() ||
       files.items.length > 0 ||
+      (kind === 'event' && !!event) ||
       poll.options.some((o) => o.trim()));
 
   const addFiles = (list: FileList | null) => {
@@ -140,9 +179,23 @@ export function HubComposer({
         poll: { options },
         people: peopleIds.length,
         repost: !!start.repost || !!old?.repost,
+        event: !!event,
       });
       if (p) return setProblem(p);
+      if (
+        kind === 'notice' &&
+        !live &&
+        notice.chosen &&
+        !notice.groupIds.length &&
+        !notice.userIds.length
+      )
+        return setProblem('Choose who the announcement is for.');
+      if (later && !live) {
+        const bad = hubScheduleProblem(new Date(when));
+        if (bad) return setProblem(bad);
+      }
     }
+    const publishAt = how === 'post' && later && !live ? isoOf(when) : null;
     const mentionIds = namedIn(words.text, people);
     const body = {
       channelId,
@@ -152,22 +205,41 @@ export function HubComposer({
       comments,
       peopleIds: kind === 'appreciation' ? peopleIds : [],
       media: files.items.map((f) => ({ attachmentId: f.attachmentId!, alt: f.alt })),
+      announcement:
+        kind === 'notice'
+          ? {
+              category: notice.category,
+              expiresAt: isoOf(notice.until),
+              mustAck: notice.mustAck,
+              target:
+                notice.chosen && notice.groupIds.length + notice.userIds.length
+                  ? { groupIds: notice.groupIds, userIds: notice.userIds }
+                  : null,
+            }
+          : null,
+      eventId: kind === 'event' ? (event?.eventId ?? null) : null,
       poll: kind === 'poll' && options.length >= HUB_POLL_OPTIONS.min ? { ...poll, options } : null,
     };
     setBusy(how);
     try {
       const saved = live
-        ? await act.updatePost(old!.postId, { ...words, mentionIds, comments })
+        ? await act.updatePost(old!.postId, {
+            ...words,
+            mentionIds,
+            comments,
+            ...(kind === 'notice' ? { expiresAt: isoOf(notice.until) } : {}),
+          })
         : old
           ? await act.updatePost(old.postId, {
               ...body,
-              ...(how === 'post' ? { publish: true as const } : {}),
+              ...(publishAt || how === 'draft' ? { publishAt } : { publish: true as const }),
             })
           : await act.createPost({
               ...body,
               clientId: clientId.current,
               repostOf: start.repost?.postId ?? null,
               draft: how === 'draft',
+              publishAt,
             });
       toast({
         title: !saved
@@ -176,7 +248,9 @@ export function HubComposer({
             ? 'Saved'
             : how === 'draft'
               ? 'Saved in Drafts'
-              : `Posted in ${channel?.name ?? 'the channel'}`,
+              : publishAt
+                ? 'Scheduled. It goes out by itself.'
+                : `Posted in ${channel?.name ?? 'the channel'}`,
         tone: 'success',
       });
       onDone(saved);
@@ -198,7 +272,9 @@ export function HubComposer({
             : start.repost
               ? 'Share this post'
               : old
-                ? 'Your draft'
+                ? old.status === 'scheduled'
+                  ? 'Your scheduled post'
+                  : 'Your draft'
                 : 'New post'
         }
         className="flex w-[min(680px,calc(100vw-1rem))] flex-col overflow-hidden p-0"
@@ -374,6 +450,191 @@ export function HubComposer({
             </div>
           ) : null}
 
+          {kind === 'notice' && !start.repost ? (
+            <fieldset
+              className="space-y-3 rounded-xl border border-border p-3"
+              data-testid="hub-notice"
+            >
+              <legend className="px-1 text-label text-text">Announcement</legend>
+              {live ? null : (
+                <>
+                  <div role="radiogroup" aria-label="Kind" className="flex flex-wrap gap-1.5">
+                    {HUB_ANNOUNCEMENTS.map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={notice.category === a.id}
+                        onClick={() => setNotice({ ...notice, category: a.id })}
+                        className={cn(
+                          'h-8 rounded-full border px-3 text-meta font-medium',
+                          notice.category === a.id
+                            ? 'border-accent bg-accent-soft text-accent'
+                            : 'border-border text-text-muted hover:text-text',
+                        )}
+                      >
+                        {a.emoji} {a.label}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="block text-label text-text">
+                    Who it is for
+                    <select
+                      className={cn(selectClass, 'mt-1')}
+                      value={notice.chosen ? 'chosen' : 'all'}
+                      onChange={(e) =>
+                        setNotice({ ...notice, chosen: e.target.value === 'chosen' })
+                      }
+                    >
+                      <option value="all">
+                        Everyone who follows {channel?.name ?? 'the channel'}
+                      </option>
+                      <option value="chosen">Only teams and people I choose</option>
+                    </select>
+                  </label>
+                  {notice.chosen ? (
+                    <div className="space-y-3">
+                      {departments.length ? (
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Teams">
+                          {departments.map((d) => {
+                            const on = notice.groupIds.includes(d.departmentId);
+                            return (
+                              <button
+                                key={d.departmentId}
+                                type="button"
+                                aria-pressed={on}
+                                onClick={() =>
+                                  setNotice({
+                                    ...notice,
+                                    groupIds: on
+                                      ? notice.groupIds.filter((x) => x !== d.departmentId)
+                                      : [...notice.groupIds, d.departmentId],
+                                  })
+                                }
+                                className={cn(
+                                  'h-8 rounded-full border px-3 text-meta font-medium',
+                                  on
+                                    ? 'border-accent bg-accent-soft text-accent'
+                                    : 'border-border text-text-muted hover:text-text',
+                                )}
+                              >
+                                {d.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+                      <PeoplePicker
+                        candidates={people.map((p) => p.userId)}
+                        picked={notice.userIds}
+                        onChange={(userIds) => setNotice({ ...notice, userIds })}
+                        directory={directory}
+                        label="People it is for"
+                      />
+                      <p className="text-meta text-text-subtle">
+                        Nobody else sees it, and it can’t be shared. People who can’t open this
+                        channel don’t get it.
+                      </p>
+                    </div>
+                  ) : null}
+                  <label className="flex items-center gap-2 text-label font-normal text-text">
+                    <Switch
+                      label="Ask people to confirm that they read it"
+                      checked={notice.mustAck}
+                      onChange={(mustAck) => setNotice({ ...notice, mustAck })}
+                    />
+                    Ask people to confirm that they read it
+                  </label>
+                </>
+              )}
+              <label className="block text-label text-text">
+                Ends <span className="font-normal text-text-subtle">(optional)</span>
+                <Input
+                  type="datetime-local"
+                  className="mt-1"
+                  value={notice.until}
+                  onChange={(e) => setNotice({ ...notice, until: e.target.value })}
+                />
+              </label>
+            </fieldset>
+          ) : null}
+
+          {kind === 'event' && !live ? (
+            <div
+              className="space-y-3 rounded-xl border border-border p-3"
+              data-testid="hub-event-pick"
+            >
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="min-w-48 flex-1 text-label text-text">
+                  Which event?
+                  <select
+                    className={cn(selectClass, 'mt-1')}
+                    value={event?.eventId ?? ''}
+                    onChange={(e) =>
+                      setEvent(
+                        comingUp.items?.find((x) => x.eventId === e.target.value) ??
+                          (e.target.value ? event : null),
+                      )
+                    }
+                  >
+                    <option value="">
+                      {comingUp.items
+                        ? comingUp.items.length
+                          ? 'Choose an event'
+                          : 'No events coming up'
+                        : 'Loading events'}
+                    </option>
+                    {event && !comingUp.items?.some((x) => x.eventId === event.eventId) ? (
+                      <option value={event.eventId}>{event.title}</option>
+                    ) : null}
+                    {comingUp.items?.map((e) => (
+                      <option key={e.eventId} value={e.eventId}>
+                        {e.title}, {whenText(e)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {events?.create ? (
+                  <Button variant="outline" onClick={() => events.create!(setEvent)}>
+                    <Plus /> New event
+                  </Button>
+                ) : null}
+              </div>
+              {event ? <EventCard e={event} onOpen={() => undefined} /> : null}
+              <p className="text-meta text-text-subtle">
+                Only people the event is shared with see it in the post.
+              </p>
+            </div>
+          ) : null}
+
+          {later && !live ? (
+            <div className="flex flex-wrap items-end gap-2 rounded-xl border border-border p-3">
+              <label className="min-w-48 flex-1 text-label text-text">
+                Goes out on
+                <Input
+                  type="datetime-local"
+                  className="mt-1"
+                  value={when}
+                  min={localInput(new Date().toISOString())}
+                  onChange={(e) => setWhen(e.target.value)}
+                />
+              </label>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setLater(false);
+                  setWhen('');
+                }}
+              >
+                Post now instead
+              </Button>
+              <p className="w-full text-meta text-text-subtle">
+                Your time ({Intl.DateTimeFormat().resolvedOptions().timeZone.replace(/_/g, ' ')}).
+                Only you see it until then.
+              </p>
+            </div>
+          ) : null}
+
           {files.items.length ? (
             <ul className="grid gap-2 sm:grid-cols-2" aria-label="Files">
               {files.items.map((f) => (
@@ -488,6 +749,21 @@ export function HubComposer({
               </Button>
             </>
           )}
+          {live ? null : (
+            <Button
+              size="icon"
+              variant={later ? 'secondary' : 'ghost'}
+              aria-label="Schedule it for later"
+              aria-pressed={later}
+              onClick={() => {
+                if (!later && !when)
+                  setWhen(localInput(new Date(Date.now() + 3_600_000).toISOString()));
+                setLater(!later);
+              }}
+            >
+              <CalendarClock />
+            </Button>
+          )}
           <label className="flex items-center gap-2 text-label font-normal text-text-muted">
             <Switch checked={comments} onChange={setComments} label="Comments" /> Comments
           </label>
@@ -503,7 +779,7 @@ export function HubComposer({
               </Button>
             )}
             <Button disabled={!!busy} loading={busy === 'post'} onClick={() => void save('post')}>
-              {live ? 'Save' : start.repost ? 'Share' : 'Post'}
+              {live ? 'Save' : later ? 'Schedule' : start.repost ? 'Share' : 'Post'}
             </Button>
           </span>
         </footer>

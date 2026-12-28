@@ -53,6 +53,7 @@ import { Text } from '../../components/Text';
 import { exportEvents } from '../../lib/calendarFiles';
 import { shareLink } from '../../lib/shareLink';
 import { useWorkspace } from '../../state/AppProvider';
+import { useFeatureShown } from '../../lib/features';
 import { useDirectory, useNow } from '../../state/hooks';
 import { calendarFormat, clockText, dayText } from '../../state/useCalendy';
 import { useWorldActions, useWorldEvent, useWorldList } from '../../state/useWorld';
@@ -112,6 +113,7 @@ function Body({
   const { engine } = useWorkspace();
   const { e: plan } = useMyEntitlements();
   const canPublish = featureUsable(plan, 'calendar.publish');
+  const hub = useFeatureShown('community.hub');
   const actions = useWorldActions();
   const directory = useDirectory();
   const now = new Date(useNow(1000));
@@ -356,6 +358,14 @@ function Body({
                   { testID: 'world-share' },
                 )
               : null}
+            {hub && live && e.audience.kind !== 'public'
+              ? tool('megaphone-outline', 'Post it', () =>
+                  router.push({
+                    pathname: '/channels/write',
+                    params: { kind: 'event', event: e.eventId },
+                  }),
+                )
+              : null}
             {invite ? tool('person-add-outline', 'Invite', () => open('invite')) : null}
             {tool(
               'link-outline',
@@ -504,6 +514,47 @@ function Body({
               />
             ) : null}
           </View>
+
+          {e.mine.canRate || e.counts.rating ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: space.sm,
+              }}
+            >
+              {e.mine.canRate ? (
+                <>
+                  <Text variant="label">How was it?</Text>
+                  <View style={{ flexDirection: 'row' }}>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <Pressable
+                        key={n}
+                        onPress={() => answer({ rating: e.mine.rating === n ? null : n })}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${n} of 5`}
+                        accessibilityState={{ selected: e.mine.rating === n }}
+                        style={{ padding: 5 }}
+                      >
+                        <Ionicons
+                          name={n <= (e.mine.rating ?? 0) ? 'star' : 'star-outline'}
+                          size={24}
+                          color={n <= (e.mine.rating ?? 0) ? '#F59E0B' : c.textMuted}
+                        />
+                      </Pressable>
+                    ))}
+                  </View>
+                </>
+              ) : null}
+              {e.counts.rating ? (
+                <Text variant="meta" tone="muted">
+                  {e.counts.rating.average.toFixed(1)} of 5 from {e.counts.rating.people}{' '}
+                  {e.counts.rating.people === 1 ? 'person' : 'people'}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
 
           {e.options.reactions ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>

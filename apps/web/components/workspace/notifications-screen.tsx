@@ -140,7 +140,10 @@ export const NOTIFICATION_KIND: Record<
   post_failed: { icon: CircleAlert, verb: 'Your scheduled post couldn’t be posted' },
   // Teams & Channels (docs/community-hub.md): the server names the channel in `headline`.
   hub_post: { icon: Newspaper, verb: 'posted in a channel' },
-  hub_notice: { icon: CircleAlert, verb: 'posted an important notice' },
+  hub_notice: { icon: CircleAlert, verb: 'posted an announcement' },
+  hub_published: { icon: Newspaper, verb: 'published your scheduled post' },
+  hub_failed: { icon: CircleAlert, verb: 'couldn’t publish your scheduled post' },
+  hub_remind: { icon: CircleAlert, verb: 'reminds you to read an announcement' },
   hub_mention: { icon: AtSign, verb: 'mentioned you in a channel' },
   hub_comment: { icon: MessageCircle, verb: 'commented on your post' },
   hub_reply: { icon: CornerUpLeft, verb: 'replied to your comment' },

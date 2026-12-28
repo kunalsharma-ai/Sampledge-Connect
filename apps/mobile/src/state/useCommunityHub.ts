@@ -12,6 +12,9 @@ import {
   type HubListPage,
   type HubPost,
   type HubPostMe,
+  type HubPerson,
+  type HubReaderList,
+  type HubReaders,
   type HubReportItem,
   type HubReportRequest,
   type HubSettings,
@@ -133,6 +136,16 @@ export function useHubPeople(channelId: string, list: 'members' | 'followers', q
   );
 }
 
+/** Who read an announcement (or hasn't); `null` = not needed yet. */
+export function useHubReaders(postId: string | null, list: HubReaderList, q: string) {
+  const when = useCallback((e: HubChangedEvent) => e.postId === postId, [postId]);
+  return useRemoteList<HubPerson & { at: string | null }, HubReaders>(
+    useSource(when),
+    postId && `${HUB}/posts/${postId}/readers?${new URLSearchParams({ list, q }).toString()}`,
+    (p) => p.userId,
+  );
+}
+
 const reports = (e: HubChangedEvent) => e.area === 'reports';
 export const useHubReports = () =>
   useRemoteList<HubReportItem, HubListPage<HubReportItem>>(
@@ -151,6 +164,7 @@ export function useHubActions() {
     return {
       createPost: (b: CreateHubPostRequest) => send<HubPost>('POST', '/posts', 'Post', b),
       updatePost: (id: string, b: UpdateHubPostRequest) => now<HubPost>('PATCH', `/posts/${id}`, b),
+      remind: (id: string) => now<{ sent: number }>('POST', `/posts/${id}/remind`),
       deletePost: (id: string) => now<void>('DELETE', `/posts/${id}`),
       engage: (id: string, b: HubPostMe) => send<HubPost>('PUT', `/posts/${id}/me`, 'Reaction', b),
       seen: (postIds: string[]) =>
