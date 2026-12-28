@@ -51,6 +51,10 @@ export function EmojiPicker({
   );
   const [query, setQuery] = React.useState('');
   const searchRef = React.useRef<HTMLInputElement>(null);
+  // Opened near the bottom of a page (a comment box), the page moves so all of it shows.
+  React.useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
   React.useEffect(() => {
     const close = (e: MouseEvent) => {
       const t = e.target as Element;

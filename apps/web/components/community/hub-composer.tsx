@@ -298,11 +298,11 @@ export function HubComposer({
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4">
           {live ? null : (
             <div className="flex flex-wrap items-center gap-2">
-              <label className="flex min-w-0 flex-1 items-center gap-2 text-label text-text-muted">
+              <label className="flex min-w-48 flex-1 items-center gap-2 text-label text-text-muted">
                 {channel ? <ChannelIcon channel={channel} size={28} /> : null}
                 <span className="sr-only">Channel</span>
                 <select
-                  className={cn(selectClass, 'min-w-40')}
+                  className={cn(selectClass, 'min-w-0')}
                   value={channelId}
                   onChange={(e) => setChannelId(e.target.value)}
                 >

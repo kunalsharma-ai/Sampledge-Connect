@@ -40,7 +40,7 @@ import { useAnnounceCallScreen } from '@/lib/call-screen';
 import { LogoMark } from '../brand';
 import { TrackVideo } from './calls';
 import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
-import { useCallChoices } from '@/lib/features';
+import { useCallChoices, useFeatureShown } from '@/lib/features';
 import { otherAppOf } from '@/lib/company-apps';
 import { sideName } from '@/lib/app-chats';
 import { useViaApp } from '@/lib/company-apps';
@@ -438,6 +438,7 @@ export function IncomingCall({
 function SelfPreview() {
   const [on, setOn] = React.useState(false);
   const [filters, setFilters] = React.useState(false);
+  const allowed = useFeatureShown('calls.backgrounds');
   const backgrounds = useMemberCallBackground();
   const { track, blocked, status } = usePreviewCamera(on, backgrounds);
 
@@ -452,14 +453,16 @@ function SelfPreview() {
           <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] text-white">
             You
           </span>
-          <button
-            type="button"
-            aria-label="Face filters, beauty and backgrounds"
-            onClick={() => setFilters((o) => !o)}
-            className="absolute bottom-1 right-1 grid size-9 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80"
-          >
-            <VenetianMask className="size-4" aria-hidden />
-          </button>
+          {allowed ? (
+            <button
+              type="button"
+              aria-label="Face filters, beauty and backgrounds"
+              onClick={() => setFilters((o) => !o)}
+              className="absolute bottom-1 right-1 grid size-9 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80"
+            >
+              <VenetianMask className="size-4" aria-hidden />
+            </button>
+          ) : null}
           {filters ? (
             <FiltersFloat
               ctl={backgrounds}

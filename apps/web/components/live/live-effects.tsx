@@ -10,6 +10,7 @@ import {
   useMemberCallBackground,
 } from '@/lib/call-backgrounds';
 import { useFilters } from '@/lib/camera-filters';
+import { useFeatureShown } from '@/lib/features';
 import { liveHost, useLiveHost } from '@/lib/live-host';
 import { StageButton } from './live-ui';
 
@@ -19,7 +20,11 @@ import { StageButton } from './live-ui';
  * calls; the background is for this broadcast only, and the company's call background rule
  * doesn't apply here.
  */
-export function LiveEffectsButton({ where }: { where: 'stage' | 'setup' }) {
+export function LiveEffectsButton(p: { where: 'stage' | 'setup' }) {
+  // The Console's switch "Face filters, backgrounds and effects".
+  return useFeatureShown('calls.backgrounds') ? <EffectsButton {...p} /> : null;
+}
+function EffectsButton({ where }: { where: 'stage' | 'setup' }) {
   const host = useLiveHost();
   const mine = useMemberCallBackground();
   const { worn } = useFilters();

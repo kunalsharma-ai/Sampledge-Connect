@@ -188,6 +188,12 @@ export function OverviewTab({
   );
   return (
     <div className="space-y-5" data-testid="studio-overview">
+      <div>
+        <h1 className="text-h1 text-text">Social Studio</h1>
+        <p className="text-body text-text-muted">
+          Your own social accounts in one place: write, plan and see how it did.
+        </p>
+      </div>
       <button
         type="button"
         onClick={() => go('create')}

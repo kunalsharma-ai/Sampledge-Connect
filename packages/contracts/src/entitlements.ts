@@ -654,9 +654,9 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   }),
   f({
     key: 'calls.backgrounds',
-    label: 'Call backgrounds and effects',
+    label: 'Face filters, backgrounds and effects',
     category: 'calls',
-    description: 'Blur, photo backgrounds and camera looks',
+    description: 'Face filters, blur, photo backgrounds and camera looks in calls and Vibe Live',
     audiences: BOTH,
   }),
   f({

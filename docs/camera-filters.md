@@ -23,6 +23,9 @@ a colour, beauty and a background on top.
 
 ## Where it is
 
+Console → the feature **Face filters, backgrounds and effects** (`calls.backgrounds`, on by default) hides
+the Filters button in calls and Vibe Live for a company, an app or a person.
+
 - **Video call, web**: the mask button beside the camera button. The panel sits beside the video
   (below it on a narrow screen), and the video makes room, so nothing is covered. While the camera
   is off, _Try them on: only you see it_ opens a private preview.

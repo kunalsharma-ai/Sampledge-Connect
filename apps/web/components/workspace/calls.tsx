@@ -1031,7 +1031,7 @@ export function CallStage({
             {lp.isCameraEnabled ? <Video /> : <VideoOff />}
           </ControlButton>
         ) : null}
-        {cur.can.video || lp.isCameraEnabled ? (
+        {(cur.can.video || lp.isCameraEnabled) && featureShown(features, 'calls.backgrounds') ? (
           <ControlButton
             on={side === 'filters' || wearsFilters(filters.worn) ? true : undefined}
             label="Face filters, beauty and backgrounds"
@@ -1375,7 +1375,7 @@ export function JitsiCallStage({
               </a>
             </Tooltip>
           ) : null}
-          {call.media !== 'audio' ? (
+          {call.media !== 'audio' && featureShown(features, 'calls.backgrounds') ? (
             <Tooltip content="Face filters, beauty and backgrounds">
               <button
                 onClick={() => setFiltersOpen((o) => !o)}

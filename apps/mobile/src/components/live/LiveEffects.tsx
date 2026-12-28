@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FilterSheet } from '../../filters/FilterSheet';
+import { useFeatureShown } from '../../lib/features';
 import { useWorn } from '../../filters/worn';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -15,7 +16,11 @@ import { StageButton } from './LiveBits';
  * going live, and on the stage during it (docs/camera-filters.md). The sheet opens low, so my own
  * picture stays in view above it.
  */
-export function LiveEffectsButton({ where }: { where: 'stage' | 'setup' }) {
+export function LiveEffectsButton(p: { where: 'stage' | 'setup' }) {
+  // The Console's switch "Face filters, backgrounds and effects".
+  return useFeatureShown('calls.backgrounds') ? <EffectsButton {...p} /> : null;
+}
+function EffectsButton({ where }: { where: 'stage' | 'setup' }) {
   const { worn } = useWorn();
   const { theme } = useTheme();
   const c = theme.colors;

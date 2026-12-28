@@ -616,6 +616,7 @@ function HomeHero({ frame }: { frame: HubFrame }) {
           </span>
         ) : null}
         <div className="min-w-0">
+          <h1 className="text-label text-white/90">Community Hub</h1>
           <h2 className="break-words text-h1">{home.company.name}</h2>
           <p className="mt-0.5 text-label font-normal text-white/90">
             {b?.tagline || 'News, ideas and people from every channel you follow.'}

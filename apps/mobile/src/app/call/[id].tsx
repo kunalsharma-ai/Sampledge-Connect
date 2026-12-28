@@ -368,7 +368,7 @@ export default function CallScreen() {
               keep
               onPress={() => setSheet((cur) => (cur === 'voice' ? null : 'voice'))}
             />
-            {call.media === 'video' ? (
+            {call.media === 'video' && featureShown(features, 'calls.backgrounds') ? (
               <Control
                 icon="glasses"
                 label="Filters"
@@ -844,7 +844,9 @@ export default function CallScreen() {
               }}
             />
           )}
-          {voice || (!can.video && !media.camOn) ? null : (
+          {voice ||
+          (!can.video && !media.camOn) ||
+          !featureShown(features, 'calls.backgrounds') ? null : (
             <Control
               icon="glasses"
               label="Filters"
