@@ -20,7 +20,7 @@ import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { liveToJoin } from '../../components/notifications/LiveAlert';
+import { liveToJoin } from '../../lib/liveAlerts';
 import type { LocalNotification } from '../../db/store';
 import { notificationHref } from '../../lib/notification-routes';
 import { notificationSays } from '../../lib/notification-text';

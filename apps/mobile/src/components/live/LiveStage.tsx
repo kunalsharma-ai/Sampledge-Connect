@@ -138,19 +138,21 @@ export function LiveStage({
       if (p.userId !== selfId) by.set(p.userId, by.get(p.userId) ?? p);
     return [...by.values()];
   }, [live.host, live.stage, room.comments, known, selfId]);
-  const all: StageTool[] = [
-    ...(live.allow.questions || may('questions')
+  const questions: StageTool[] =
+    live.allow.questions || may('questions')
       ? [
           {
-            icon: 'help-circle-outline' as const,
+            icon: 'help-circle-outline',
             caption: 'Questions',
             label: 'Questions',
             onPress: () => setAsking(true),
           },
         ]
-      : []),
-    ...tools(setReport),
-  ];
+      : [];
+  const own = tools(setReport);
+  // A host needs the camera, the audience and the numbers closer than the questions.
+  const first = live.isHost ? 5 : 0;
+  const all = [...own.slice(0, first), ...questions, ...own.slice(first)];
   const fit = Math.max(3, Math.floor((width - 24) / 60));
   const shown = all.length > fit ? all.slice(0, fit - 1) : all;
   const rest = all.slice(shown.length);
@@ -170,7 +172,6 @@ export function LiveStage({
         pointerEvents="none"
       />
       {note}
-      <FloatingReactions listen={room.onReactions} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[
@@ -265,6 +266,7 @@ export function LiveStage({
           </View>
         </View>
       </KeyboardAvoidingView>
+      <FloatingReactions listen={room.onReactions} />
 
       {more ? (
         <LiveSheet title="More" onClose={() => setMore(false)}>

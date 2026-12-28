@@ -4,21 +4,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import type { LocalNotification } from '../../db/store';
+import { LIVE_SAYS } from '../../lib/liveAlerts';
 import { fonts, radius } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
 import { Text } from '../Text';
 import { LiveBadge } from '../live/LiveBits';
-
-const SAYS: Record<string, string> = {
-  live_started: 'is live now',
-  live_invite: 'invites you to watch',
-  live_guest_invite: 'wants you on screen',
-  live_watch_accepted: 'let you in',
-};
-/** Only while there is something to join. */
-export const liveToJoin = (n: Pick<LocalNotification, 'kind' | 'liveId'>): boolean =>
-  !!n.liveId && n.kind in SAYS;
 
 /** Somebody went live: their face, what it is about, and one button to be there. */
 export function LiveAlert({
@@ -61,7 +52,7 @@ export function LiveAlert({
       <Pressable
         onPress={onJoin}
         accessibilityRole="button"
-        accessibilityLabel={`${name} ${SAYS[n.kind]}${n.preview ? `: ${n.preview}` : ''}`}
+        accessibilityLabel={`${name} ${LIVE_SAYS[n.kind]}${n.preview ? `: ${n.preview}` : ''}`}
         style={styles.top}
       >
         <View style={styles.face}>
@@ -83,7 +74,8 @@ export function LiveAlert({
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.white} numberOfLines={2}>
-            <Text style={[styles.white, { fontFamily: fonts.bold }]}>{name}</Text> {SAYS[n.kind]}
+            <Text style={[styles.white, { fontFamily: fonts.bold }]}>{name}</Text>{' '}
+            {LIVE_SAYS[n.kind]}
           </Text>
           {n.preview ? (
             <Text variant="label" style={styles.white} numberOfLines={2}>

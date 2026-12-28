@@ -1405,7 +1405,7 @@ describe('the door', () => {
   it('tells colleagues too, and everyone chooses what they hear', async () => {
     const heard = async (s: Session, id: string) => (await bells(s, id)).length > 0;
     const choose = (s: Session, alerts: LivePrefs['alerts']) =>
-      call(s, 'PUT', '/prefs', { recommend: true, remember: true, alerts });
+      call(s, 'PUT', '/prefs', { alerts });
     const bell = (s: Session, b: string) =>
       call(s, 'PUT', `/creators/${host.user.userId}/bell`, { bell: b });
     const a = await goLive(host);
@@ -1416,6 +1416,7 @@ describe('the door', () => {
     expect(JSON.stringify((await bells(mate, a.id))[0])).toContain('Ended');
 
     await choose(mate, 'off');
+    expect((await call<LivePrefs>(mate, 'GET', '/prefs')).body.alerts).toBe('off');
     await choose(stranger, 'everyone');
     const b = await goLive(host);
     expect(await heard(mate, b.id)).toBe(false);

@@ -60,7 +60,17 @@ export function LiveGrid({
       ? (tiles.find((t) => t.person.userId === (live.focusUserId ?? live.host.userId)) ?? tiles[0]!)
       : null;
   if (!sharing && tiles.length === 1)
-    return <View style={StyleSheet.absoluteFill}>{face(tiles[0]!, true)}</View>;
+    return (
+      <View
+        style={
+          live.orientation === 'portrait'
+            ? StyleSheet.absoluteFill
+            : [styles.wide, { top: insets.top + 92 }]
+        }
+      >
+        {face(tiles[0]!, true)}
+      </View>
+    );
   // Under the names at the top, and above the comments.
   const area = [styles.area, { paddingTop: insets.top + 96 }];
   if (sharing || focus)
@@ -148,6 +158,8 @@ function Face({
 }
 
 const styles = StyleSheet.create({
+  /** A wide picture stands above the comments instead of behind them. */
+  wide: { position: 'absolute', left: 0, right: 0, aspectRatio: 16 / 9, maxHeight: '60%' },
   area: { ...StyleSheet.absoluteFill, gap: 6, paddingHorizontal: 6, paddingBottom: 300 },
   row: { flex: 1, flexDirection: 'row', gap: 6 },
   tile: { flex: 1, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#0b1020' },

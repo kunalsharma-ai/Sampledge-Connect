@@ -486,6 +486,9 @@ function OnAir({ host, liveId }: { host: Broadcast; liveId: string }) {
   const stage = useStageTools(live, room.setLive);
   const door = useDoor(live);
   const asked = door.data?.asked.length ?? 0;
+  const devices = deviceTools(host, { mic: true, cam: true, screen: !!live?.can.screen }, (e) =>
+    setError(netErrorText(e)),
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const paused = !!live?.paused;
@@ -587,9 +590,7 @@ function OnAir({ host, liveId }: { host: Broadcast; liveId: string }) {
           }
           lead={<LiveEffectsButton where="stage" />}
           tools={() => [
-            ...deviceTools(host, { mic: true, cam: true, screen: live.can.screen }, (e) =>
-              setError(netErrorText(e)),
-            ),
+            ...devices.slice(0, 3),
             {
               icon: 'people-outline',
               caption: 'Audience',
@@ -603,6 +604,7 @@ function OnAir({ host, liveId }: { host: Broadcast; liveId: string }) {
               label: 'Your numbers',
               onPress: () => setOpen('numbers'),
             },
+            ...devices.slice(3),
             ...stage.tools,
             {
               icon: 'person-add-outline',

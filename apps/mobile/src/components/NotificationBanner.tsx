@@ -30,14 +30,18 @@ import {
 } from '@sampledge/contracts';
 import { playOnce } from '../lib/ringtone';
 import { studioEvents } from '../lib/notificationStudio';
-import { useWorkspace } from '../state/AppProvider';
+import { useApp, useWorkspace } from '../state/AppProvider';
+import { networkCall } from '../state/useOtherAccount';
+import { useOtherLive } from '../state/useOtherLive';
 import { useNotificationPrefs } from '../state/useNotificationPrefs';
+import { openInAccount } from '../lib/accountSwitch';
+import { liveToJoin } from '../lib/liveAlerts';
 import { notificationHref } from '../lib/notification-routes';
 import { notificationSays } from '../lib/notification-text';
 import { conversationTitle, useCalls, usePeople } from '../state/hooks';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
-import { LiveAlert, liveToJoin } from './notifications/LiveAlert';
+import { LiveAlert } from './notifications/LiveAlert';
 import { PopupCard, type PopupCardData } from './notifications/PopupCard';
 import { WORK_KIND_ICON } from './WorkRows';
 
@@ -52,6 +56,8 @@ interface Shown {
   count: number;
   durationMs: number | null;
   tint?: PopupCardData['tint'];
+  /** It belongs to your Connect account while work is on screen: your id there. */
+  otherMe?: string;
 }
 
 /** Entry and exit animations for the look (reduced motion: none). */
@@ -100,6 +106,7 @@ export function NotificationBanner() {
   const { motion } = useTheme();
   const insets = useSafeAreaInsets();
   const { engine, store, selfId } = useWorkspace();
+  const { sessions } = useApp();
   const nameOf = usePeople();
   const pathname = usePathname();
   const path = useRef(pathname);
@@ -177,6 +184,8 @@ export function NotificationBanner() {
         if (n.conversationId && path.current === `/conversation/${n.conversationId}`) return;
         // You are in it already; the broadcast itself asks, with its own buttons.
         if (liveToJoin(n) && path.current === `/live/${n.liveId}`) return;
+        // On air: requests are counted on the buttons, and nothing covers your picture.
+        if (n.liveId && path.current === '/live/new') return;
         // The meeting reminder has its own banner with Join.
         if (n.kind === 'meeting_reminder') return;
         // "Your Safety Matters" opens by itself over the app.
@@ -222,6 +231,17 @@ export function NotificationBanner() {
       }),
     [engine, store, nameOf, selfId],
   );
+  useOtherLive((n, me) =>
+    showRef.current({
+      n,
+      category: notificationCategoryOf({ kind: n.kind }),
+      title: n.actorName ?? 'Someone',
+      body: `${notificationSays(n, false)}${n.preview ? `: ${n.preview}` : ''}`,
+      actorId: n.actorId,
+      groupKey: `live:${n.liveId}`,
+      otherMe: me,
+    }),
+  );
   useEffect(
     () =>
       studioEvents.on('test', (t) =>
@@ -255,6 +275,14 @@ export function NotificationBanner() {
     dismiss(x.id);
     const n = x.n;
     if (!n) return;
+    if (x.otherMe !== undefined) {
+      void networkCall(sessions, 'POST', '/v1/notifications/read', {
+        notificationIds: [n.notificationId],
+      }).catch(() => undefined);
+      return void openInAccount(sessions, 'network', notificationHref(n, x.otherMe)).catch(
+        () => undefined,
+      );
+    }
     void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
     // The exact screen it is about (lib/notification-routes.ts), same as Activity and pushes.
     router.push(notificationHref(n, selfId));
@@ -292,9 +320,9 @@ export function NotificationBanner() {
             }}
             onQuiet={() => {
               dismiss(x.id);
-              void engine
-                .live('PUT', `/creators/${x.n!.actorId}/bell`, { bell: 'off' })
-                .catch(() => undefined);
+              void networkCall(sessions, 'PUT', `/v1/network/live/creators/${x.n!.actorId}/bell`, {
+                bell: 'off',
+              }).catch(() => undefined);
             }}
           />
         </Animated.View>

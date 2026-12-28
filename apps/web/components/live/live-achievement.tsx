@@ -117,8 +117,8 @@ async function drawCard(
   // Confetti in fixed places, so the picture is the same each time.
   const colours = ['#FFFFFF', '#FFD166', '#7CF5C8', '#8EC5FF', '#FF9EC4'];
   for (let i = 0; i < 46; i++) {
-    const x = (i * 379) % W;
-    const y = 130 + ((i * 211) % 600);
+    const x = (i * 379 + i * i * 53) % W;
+    const y = 130 + ((i * 211 + i * i * 37) % 600);
     if (Math.abs(x - W / 2) < 200 && Math.abs(y - 420) < 200) continue;
     c.save();
     c.translate(x, y);

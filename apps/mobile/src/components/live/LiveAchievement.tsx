@@ -77,8 +77,8 @@ function cardSvg(
   ).join('');
   const colours = ['#FFFFFF', '#FFD166', '#7CF5C8', '#8EC5FF', '#FF9EC4'];
   const confetti = Array.from({ length: 46 }, (_, i) => {
-    const x = (i * 379) % W;
-    const y = 130 + ((i * 211) % 600);
+    const x = (i * 379 + i * i * 53) % W;
+    const y = 130 + ((i * 211 + i * i * 37) % 600);
     if (Math.abs(x - W / 2) < 200 && Math.abs(y - 420) < 200) return '';
     const fill = colours[i % colours.length]!;
     return i % 3
@@ -271,7 +271,7 @@ export function AchievementSheet({ of: a, onClose }: { of: LiveAchievement; onCl
         accessibilityLabel={`${m.title}. ${a.title}`}
         testID="live-achievement"
       >
-        <SvgXml xml={svg} width="100%" height="100%" override={{ ref } as object} />
+        <SvgXml xml={svg} override={{ ref, width: (tall * W) / H, height: tall } as object} />
       </View>
       {chats ? (
         <>
