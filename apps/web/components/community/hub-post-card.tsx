@@ -26,6 +26,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import {
+  SOCIAL_PLATFORM_BY_ID,
   HUB_POST_KIND_INFO,
   HUB_REACTIONS,
   SAFETY_REPORT_REASONS,
@@ -48,6 +49,7 @@ import { formatBytes } from '@/lib/uploads';
 import { ConfirmDialog } from '../games/confirm-dialog';
 import { Clamp, MenuItem, PopMenu } from '../posts/bits';
 import { MediaUnavailable } from '../posts/media';
+import { PlatformMark } from '../publishing/platform-ui';
 import { ImageLightbox } from '../profile/profile-cover';
 import { AnnouncementFoot, AnnouncementLine, ReadersDialog, dayTime } from './hub-announcements';
 import { HubComments } from './hub-comments';
@@ -766,6 +768,37 @@ export function HubPostCard({
               );
             }}
           />
+        ) : null}
+        {post.social?.length ? (
+          <p className="flex flex-wrap items-center gap-2 text-meta text-text-muted">
+            Also on
+            {post.social.map((l) => {
+              const mark = (
+                <>
+                  <PlatformMark platform={l.platform} size="sm" className="!size-4 !rounded" />
+                  {SOCIAL_PLATFORM_BY_ID[l.platform].name}
+                </>
+              );
+              const look =
+                'inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-text';
+              return l.url ? (
+                <a
+                  key={l.platform + l.account}
+                  href={l.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={l.account}
+                  className={cn(look, 'hover:bg-accent-soft')}
+                >
+                  {mark}
+                </a>
+              ) : (
+                <span key={l.platform + l.account} title={l.account} className={look}>
+                  {mark}
+                </span>
+              );
+            })}
+          </p>
         ) : null}
         {post.event ? <PostEvent event={post.event} /> : null}
         {post.eventGone ? (

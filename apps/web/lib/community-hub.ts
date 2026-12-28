@@ -5,6 +5,7 @@ import {
   type CreateHubChannelRequest,
   type CreateHubCommentRequest,
   type CreateHubPostRequest,
+  type HubBrand,
   type HubChannelPage,
   type HubChannelPerson,
   type HubComment,
@@ -16,6 +17,7 @@ import {
   type HubReportItem,
   type HubReportRequest,
   type HubSettings,
+  type UpdateHubBrandRequest,
   type UpdateHubChannelRequest,
   type UpdateHubPostRequest,
   type UploadTicket,
@@ -222,6 +224,7 @@ export function useHubActions() {
       report: (b: HubReportRequest) => now<void>('POST', `${HUB}/reports`, b),
       decide: (targetId: string, b: HubDecisionRequest) =>
         now<void>('POST', `${HUB}/reports/${targetId}`, b),
+      saveBrand: (b: UpdateHubBrandRequest) => now<HubBrand>('PUT', `${HUB}/brand`, b),
       saveSettings: (s: HubSettings) => now<HubSettings>('PUT', `${HUB}/settings`, s),
       upload: async (file: File, onProgress: (n: number) => void, signal: AbortSignal) => {
         const token = await getAccessToken();

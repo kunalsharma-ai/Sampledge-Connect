@@ -1381,6 +1381,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return setModule('live');
     }
     if (str('kind') === 'hub_report') return openHub({ view: 'moderation' });
+    if (str('kind')?.startsWith('hub_social_'))
+      return openHub({ view: 'social', postId: str('hubPostId') });
     if (str('hubPostId'))
       return openHub({ view: 'post', postId: str('hubPostId'), commentId: str('hubCommentId') });
     if (str('hubChannelId')) return openHub({ view: 'channel', channelId: str('hubChannelId') });
@@ -2936,6 +2938,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               setHubChat(true);
                             }}
                             onChats={() => setHubChat(true)}
+                            onOpenIntegrations={
+                              navModules.some((m) => m.id === 'integrations')
+                                ? () => setModule('integrations')
+                                : undefined
+                            }
                           />
                         ) : module === 'voice' ? (
                           <VoiceScreen

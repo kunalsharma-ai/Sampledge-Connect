@@ -2,6 +2,7 @@
 import * as React from 'react';
 import {
   ArrowLeft,
+  BadgeCheck,
   Bookmark,
   Building2,
   CalendarClock,
@@ -19,6 +20,7 @@ import {
   PencilLine,
   Plus,
   Settings,
+  Share2,
   TrendingUp,
   Users,
   type LucideIcon,
@@ -34,7 +36,9 @@ import {
 } from '@sampledge/contracts';
 import { Button, StateView, cn } from '@sampledge/ui';
 import { useHubRead, useSeenPosts, type HubFocus } from '@/lib/community-hub';
+import { useEngineChange } from '@/lib/engine';
 import { AnnouncementsSection, WaitingBanner } from './hub-announcements';
+import { BrandPage } from './hub-brand';
 import { ChannelList, ChannelPage } from './hub-channels';
 import { CreateChannel } from './hub-channel-form';
 import { HubComposer, type Compose } from './hub-composer';
@@ -42,6 +46,7 @@ import { EventsSection, HubEventsProvider, NextEvents } from './hub-events';
 import { FeedTabs, HubFeed, StartPost, type HubFrame } from './hub-feed';
 import { HubReports, HubSettingsForm } from './hub-manage';
 import { HubPostCard } from './hub-post-card';
+import { HubSocial } from './hub-social';
 import { CARD, ChannelIcon, FollowButton, count } from './hub-ui';
 
 const ICONS: Record<CommunitySectionId, LucideIcon> = {
@@ -59,6 +64,8 @@ const ICONS: Record<CommunitySectionId, LucideIcon> = {
   drafts: FileText,
   moderation: Flag,
   settings: Settings,
+  brand: BadgeCheck,
+  social: Share2,
 };
 const GROUPS: [HubSectionGroup, string][] = [
   ['community', 'Community'],
@@ -94,18 +101,25 @@ export function HubScreen({
   onFocus,
   onOpenChat,
   onChats,
+  onOpenIntegrations,
 }: {
   focus: HubFocus;
   onFocus: (f: HubFocus) => void;
   onOpenChat: (id: string) => void;
   /** The channels' chats, as a list. */
   onChats: () => void;
+  /** Where platform app keys are kept, for people who may change them. */
+  onOpenIntegrations?: () => void;
 }) {
   const {
     data: home,
     error,
     refresh,
   } = useHubRead<HubHome>('', ['channel', 'settings', 'reports', 'list']);
+  // A company post was sent for approval, or a manager answered one.
+  useEngineChange(['social'], (e) => {
+    if (e.type === 'social' && e.company && e.scope === 'posts') void refresh();
+  });
   const [composing, setComposing] = React.useState<Compose | null>(null);
   const [creating, setCreating] = React.useState(false);
   const [saved, setSaved] = React.useState(0);
@@ -203,6 +217,15 @@ export function HubScreen({
       />
     ) : view === 'announcements' ? (
       <AnnouncementsSection frame={frame} title={entry!.label} />
+    ) : view === 'brand' ? (
+      <BrandPage frame={frame} />
+    ) : view === 'social' ? (
+      <HubSocial
+        frame={frame}
+        title={entry!.label}
+        focus={focus}
+        onOpenIntegrations={onOpenIntegrations}
+      />
     ) : view === 'events' ? (
       <EventsSection title={entry!.label} />
     ) : view === 'saved' || view === 'mine' || view === 'drafts' || view === 'scheduled' ? (
@@ -263,7 +286,13 @@ export function HubScreen({
     );
 
   const badge = (m: HubMenuEntry) =>
-    m.id === 'moderation' ? home.reported : m.id === 'announcements' ? home.waiting : 0;
+    m.id === 'moderation'
+      ? home.reported
+      : m.id === 'announcements'
+        ? home.waiting
+        : m.id === 'social'
+          ? home.toApprove
+          : 0;
   return (
     <HubEventsProvider frame={frame}>
       <div className="flex min-h-0 min-w-0 flex-1" data-testid="hub">
@@ -362,11 +391,13 @@ export function HubScreen({
             <div
               className={cn(
                 'mx-auto w-full px-3 py-4 sm:px-5 sm:py-5',
-                ['discover', 'channels', 'events', 'company', 'department', 'project'].includes(
-                  view,
-                )
-                  ? 'max-w-5xl'
-                  : 'max-w-[720px]',
+                view === 'social'
+                  ? 'max-w-6xl'
+                  : ['discover', 'channels', 'events', 'company', 'department', 'project'].includes(
+                        view,
+                      )
+                    ? 'max-w-5xl'
+                    : 'max-w-[720px]',
               )}
             >
               {main}
@@ -374,7 +405,13 @@ export function HubScreen({
           </main>
         </div>
 
-        <div className="hidden shrink-0 flex-col border-l border-border bg-surface xl:flex">
+        <div
+          className={cn(
+            'hidden shrink-0 flex-col border-l border-border bg-surface',
+            // The calendar and the composer need the room.
+            view !== 'social' && 'xl:flex',
+          )}
+        >
           <button
             type="button"
             aria-expanded={side}
