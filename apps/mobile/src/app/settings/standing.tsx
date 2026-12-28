@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import {
   SAFETY_ACCOUNT_STATUS_LABELS,
+  SAFETY_APPEAL_STATUS_LABELS,
   SAFETY_CATEGORY_INFO,
   SAFETY_SURFACE_LABELS,
   safetyRestrictionMessage,
@@ -78,8 +79,10 @@ export default function AccountStanding() {
               </Text>
               <Text variant="meta" tone="muted">
                 {good
-                  ? 'Nothing against your account. SampConnect blocks abusive, sexual, hateful, violent and scam content everywhere; repeated attempts lead to limits.'
-                  : `${s.points} point${s.points === 1 ? '' : 's'} from blocked content${s.nextLevelAt ? `; the next limit starts at ${s.nextLevelAt}` : ''}. Points expire over time.`}
+                  ? 'Nothing against your account. SampConnect blocks abusive, sexual, hateful, violent and scam content everywhere. After one warning, the next violation suspends the account.'
+                  : s.warningsLeft > 0
+                    ? `Warnings left before a suspension: ${s.warningsLeft}. Older violations stop counting after a while.`
+                    : 'You have used your warning. The next violation suspends your account on every device.'}
               </Text>
               {s.restrictions.map((r, i) => (
                 <Text key={i} variant="meta" style={{ color: c.warning }}>
@@ -103,10 +106,8 @@ export default function AccountStanding() {
             ) : null}
             {s.appeals.map((a) => (
               <Text key={a.appealId} variant="meta" tone="muted">
-                Appeal {a.appealNo} ·{' '}
-                {a.status === 'pending'
-                  ? 'waiting for a reviewer'
-                  : `${a.status}${a.decisionNote ? `: ${a.decisionNote}` : ''}`}
+                Appeal {a.appealNo} · {SAFETY_APPEAL_STATUS_LABELS[a.status]}
+                {a.decisionNote ? `: ${a.decisionNote}` : ''}
               </Text>
             ))}
             {s.canAppeal ? (

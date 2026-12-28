@@ -1,3 +1,4 @@
+import { reportSafety } from '../lib/safetyLock';
 import { withAbsoluteMedia } from './transport';
 import { io, type Socket } from 'socket.io-client';
 import {
@@ -531,5 +532,6 @@ export class RealtimeClient {
 function unwrap<T>(ack: Ack<T>): T {
   if (ack.ok) return ack.data;
   const { message, code, retryAfterMs, details } = ack.error;
+  reportSafety(details, true);
   throw new TransportError(message, failureKind(details), code, retryAfterMs, details);
 }

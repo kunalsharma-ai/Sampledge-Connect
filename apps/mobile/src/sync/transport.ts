@@ -1,4 +1,5 @@
 import { reportPlanBlock } from '../lib/planBlock';
+import { reportSafety, safetyStore } from '../lib/safetyLock';
 import { reportMaintenance } from '../lib/systemNotices';
 import {
   type CalendyFile,
@@ -861,6 +862,7 @@ export class HttpTransport implements ApiTransport {
 
   constructor(private readonly opts: HttpTransportOptions) {
     this.base = apiBaseFor(opts.baseUrl);
+    safetyStore.server(this.base);
     this.fetchImpl = opts.fetchImpl ?? ((...a) => fetch(...a));
   }
 
@@ -2815,6 +2817,7 @@ export class HttpTransport implements ApiTransport {
     const retryAfter = error?.retryAfterMs ?? retryAfterHeader(res.headers.get('retry-after'));
     // Opening a screen quietly hides what isn't allowed; only something the person did explains.
     if (explain) reportPlanBlock(error?.message ?? '', error?.details);
+    reportSafety(error?.details, explain);
     throw new TransportError(
       error?.message ?? `HTTP ${res.status}`,
       failureKind(error?.details),
