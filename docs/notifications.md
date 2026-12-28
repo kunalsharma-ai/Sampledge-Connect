@@ -31,7 +31,7 @@ when the app or browser tab is closed. This covers both accounts (work and perso
 | Reactions to your chat message                                                                       | reactions                          | `onMessageReaction` (one per message, tag `reaction-<id>`)            |
 | Connections, follows, invites                                                                        | connections                        | `notifyNetwork`                                                       |
 | Post and status likes, comments, reposts, new posts                                                  | reactions, comments, shares, posts | `notifyNetwork`, `notifyStatus`                                       |
-| Tasks, approvals, comments on them, module alerts, support, SampForce                                | work                               | `notifyWork`, `notifyAbout`, `pushToUsers`                            |
+| Tasks, approvals, comments on them, module alerts, support, SampForce                                | work                               | `notifyWork` (Work sections, below), `notifyAbout`, `pushToUsers`     |
 | Meeting invites, changes, reminders, accept/decline (to the organizer), a guest waiting in the lobby | meetings                           | `MeetingsService.push`, `pushResponse`, `GuestsService.tellOrganizer` |
 | Games: game on, your move (at most once a minute per game), result                                   | games                              | `GamesService.afterAction`                                            |
 | Loop components: assigned, updated (≤ 1 per 10 min), due tomorrow, voting closing/closed             | loop                               | `LoopService.afterOps`, `notifyLoop` (docs/loop-components.md)        |
@@ -82,6 +82,34 @@ person: a reminder or a cancellation takes the invitation's place (`replacesNoti
 An app that is open shows its own meeting reminder and missed call notice, so the matching pop-up
 is left out and nothing is announced twice.
 
+## Work sections
+
+Whatever someone gives you in a Work section reaches you three ways: a **card in your chat with that
+person** (sent by them), a **named notification** (pop-up, bell, Alert) and a **push** outside the app.
+All go through one place, `WorkCardsService.give` (`apps/api/src/work/work-cards.service.ts`), so a new
+Work section needs one call to join in.
+
+| Section       | Card + notification                                                       | Notification only (`work_update`)                                 |
+| ------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Tasks         | given a task                                                              | status, due date, comments, taken off, added as a watcher         |
+| Approvals     | asked to approve (each step in its turn), asked to decide for someone     | approved, rejected, changes asked, cancelled, watchers; reminders |
+| Projects      | added                                                                     | role, status, due date, taken off, someone left                   |
+| Task boards   | added                                                                     | access changed, archived, taken off, someone left                 |
+| Knowledge Hub | shared with you or a group (≤ 25 people), or with a chat (one card there) | shared with everyone or a bigger group, access changed, comments  |
+| Recordings    | shared with you                                                           |                                                                   |
+| Minutes       | the minutes card in the meeting's chat, and a notification for its people |                                                                   |
+| Applications  | given access to an app (≤ 25 people at once)                              | given to more people at once                                      |
+
+- `headline` on the notification says what happened ("gave you a task"); clients show it after the
+  person's name instead of the kind's own words. Kinds: `task`, `approval`, `work_shared`,
+  `knowledge_shared` (given) and `work_update` (news). All are in the `work` category, so each person's
+  settings, mute and quiet hours apply.
+- The card is a system message with `metadata.work` (contracts `work.ts`: kinds, colours, words).
+  Approve, Reject and Mark done work on it; it follows the task or request (`cards[]` on both).
+- No chat with that person possible (blocked, direct messages off): the notification still goes out.
+- `toIds` on the card lists who is notified, so an open app shows one pop-up, not two.
+- Tests: `apps/api/test/work-notifications.test.ts`.
+
 ## Opening a notification
 
 A click or tap opens exactly what the notification is about, never just the dashboard. Every
@@ -94,7 +122,7 @@ surface uses **one link format**, defined once in `packages/contracts/src/notifi
 - `isNotificationLink(q)` tells a notification link from a refresh link (`/app?s=&c=`).
 
 Keys: `space` (which account owns it, always set), `c` chat, `m` message, `call`, `open=calls`
-(missed call), `post`, `status`, `meeting`, `task`, `approval`, `rec` (call record), `crm`
+(missed call), `post`, `status`, `meeting`, `task`, `approval`, `project`, `board`, `myapp` (My Applications), `rec` (call record), `crm`
 (CRM contact), `person`, `n` notification, `k` kind, `t` open-by-type (game, social, celebration,
 presence.online, support), `room` game room, `uid`, `q` help question, `answer=1`.
 

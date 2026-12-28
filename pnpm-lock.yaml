@@ -441,6 +441,9 @@ importers:
       expo-haptics:
         specifier: ~58.0.8
         version: 58.0.8(expo@58.1.1)
+      expo-image:
+        specifier: ~58.0.19
+        version: 58.0.19(expo@58.1.1)(react-native-web@0.22.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1))(react-native@0.89.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)
       expo-image-manipulator:
         specifier: ~58.0.16
         version: 58.0.16(expo@58.1.1)(react-native@0.89.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)
@@ -4920,6 +4923,17 @@ packages:
     resolution: {integrity: sha512-yqQC9UYMWSUxk6U0jaS1vE1w+b9Ru0FJmQ3KjUf9Q9oVg5xBxmg8+Ts+usazMAuPoskNIXJ++VZ+uK6br9yUGQ==}
     peerDependencies:
       expo: '*'
+
+  expo-image@58.0.19:
+    resolution: {integrity: sha512-coIyqT5vv1wAcHnfqMyKeeyqj2vjGvVhihf5BTbcyf1sqLVU7tkCWyO+AA9ilmqCF0/1NkhevNLW/iu6bGaaVg==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
+      react-native: '*'
+      react-native-web: '*'
+    peerDependenciesMeta:
+      react-native-web:
+        optional: true
 
   expo-json-utils@58.0.1:
     resolution: {integrity: sha512-jNHNElOUPz2/vW3CbDKRn6tTF6eE9wwVbh/Isnqp5c/CdTcONzFVR3YHN3WQ05PnkmieyEqVfeOusOd1X9FDtQ==}
@@ -12194,6 +12208,15 @@ snapshots:
     dependencies:
       expo: 58.1.1(1a7d3e616ba1c0b8530a73bb05187715)
       expo-image-loader: 58.0.3(expo@58.1.1)
+
+  expo-image@58.0.19(expo@58.1.1)(react-native-web@0.22.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1))(react-native@0.89.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1):
+    dependencies:
+      expo: 58.1.1(1a7d3e616ba1c0b8530a73bb05187715)
+      react: 19.3.1
+      react-native: 0.89.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1)
+      sf-symbols-typescript: 2.2.0
+    optionalDependencies:
+      react-native-web: 0.22.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)
 
   expo-json-utils@58.0.1: {}
 

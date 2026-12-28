@@ -370,6 +370,13 @@ export interface ApiTransport {
   avatarStudio?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** GIFs (docs/gifs.md): /v1/gifs/*, /v1/me/gifs*, /v1/admin/gifs. */
   gifs?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** What you made in the Creative Studio (docs/creative-studio.md). */
+  creative?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Stores a picture for the studio; returns its lasting link. */
+  uploadCreative?(
+    meta: { fileName: string; mimeType: string; sizeBytes: number },
+    localUri: string,
+  ): Promise<string>;
   /** Temporary messages: view, close, keep (docs/temporary-messages.md). */
   temporary?<T = unknown>(messageId: string, action: 'view' | 'view/close' | 'keep'): Promise<T>;
   /** Streaks, XP and rewards (docs/streaks.md). */
@@ -1148,6 +1155,24 @@ export class HttpTransport implements ApiTransport {
     if (!/^\/v1\/(gifs|me\/gifs|admin\/gifs)(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not a GIF path: ${path}`);
     return this.request<T>(method, path, body);
+  }
+
+  creative<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^items(\/[a-f0-9]{24})?$/.test(path)) throw new Error(`Not a studio path: ${path}`);
+    return this.request<T>(method, `/v1/creative/${path}`, body);
+  }
+  async uploadCreative(
+    meta: { fileName: string; mimeType: string; sizeBytes: number },
+    localUri: string,
+  ): Promise<string> {
+    const ticket = await this.request<UploadTicket>('POST', '/v1/creative/uploads', meta);
+    await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
+    const done = await this.request<{ url: string }>(
+      'POST',
+      `/v1/creative/uploads/${encodeURIComponent(ticket.uploadId)}/done`,
+      {},
+    );
+    return done.url;
   }
 
   /** Temporary messages (docs/temporary-messages.md). */

@@ -187,6 +187,12 @@ export const NOTIFICATION_KINDS = [
   'meeting_reminder',
   'meeting_response',
   'group_added',
+  // Work sections (docs/notifications.md → Work sections). `headline` says what happened and
+  // `messageId` is the card in your chat when there is one. work_shared: someone gave you
+  // something (a project, a board, a recording, meeting minutes, an app); work_update: news about
+  // something you are part of (a decision, a new status or date, a comment, your role).
+  'work_shared',
+  'work_update',
   // Your Voice (docs/your-voice.md). `voiceId` is the submission (or, for voice_idea, the public
   // idea); `messageId` is `voice:<id>`. voice_reply: the team answered you; voice_status: it was
   // received or moved on; voice_new: for the team, a new submission or follow-up; voice_idea: an
@@ -247,6 +253,12 @@ export const NotificationSchema = z.object({
   /** Task and approval notifications from the Tasks & Approvals hub: the item to open. */
   taskId: ServerIdSchema.nullable().optional(),
   approvalId: ServerIdSchema.nullable().optional(),
+  /** Work sections: the project, task board or application to open. */
+  projectId: ServerIdSchema.nullable().optional(),
+  boardId: ServerIdSchema.nullable().optional(),
+  appId: ServerIdSchema.nullable().optional(),
+  /** What happened, after the person's name ("approved your request"). Wins over the kind's words. */
+  headline: z.string().nullable().optional(),
   /** Call note follow-up reminders: the call record to open (Calls → Recordings & transcripts). */
   callRecordId: ServerIdSchema.nullable().optional(),
   crmContactId: ServerIdSchema.nullable().optional(),

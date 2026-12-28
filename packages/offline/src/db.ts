@@ -10,6 +10,7 @@ import type {
   GreetingCard,
   AvatarStickerMessage,
   StickerMessage,
+  CreativeMessage,
   GifMessageInput,
   TemporaryOptions,
   LoopDraft,
@@ -56,6 +57,8 @@ export interface OutboxItem {
     avatarSticker?: AvatarStickerMessage;
     /** Sent as a built-in sticker (`metadata.sticker`). */
     sticker?: StickerMessage;
+    /** Sent from the Creative Studio (`metadata.creative`). */
+    creative?: CreativeMessage;
     /** Sent as a GIF (`metadata.gif`, docs/gifs.md). */
     gif?: GifMessageInput;
     /** Sent as a temporary message (docs/temporary-messages.md). */

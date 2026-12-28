@@ -38,7 +38,7 @@ import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { LogoMark } from '../brand';
 import { openAppearanceStudio } from './appearance-studio';
 import { conversationTitle, relativeShort } from './helpers';
-import { NOTIFICATION_KIND, actorOf, verbOf } from './notifications-screen';
+import { actorOf, iconOf, verbOf, workBadge } from './notifications-screen';
 import { LanguagePicker } from '../language-picker';
 import { SectionIcon, SectionTitle } from '../section/section-identity';
 import { SectionAmbientArt } from '../section/section-ambient';
@@ -708,8 +708,7 @@ function NotificationBell({
           ) : (
             items.map(({ n, own }) => {
               const who = actorOf(n, own ? directory : other!.directory);
-              const k = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
-              const Icon = k.icon;
+              const Icon = iconOf(n);
               const self = own && n.actorId === me;
               return (
                 <li key={`${own ? 'o' : 'x'}${n.notificationId}`}>
@@ -727,7 +726,10 @@ function NotificationBell({
                   >
                     <span className="relative shrink-0">
                       <Avatar name={who.name} src={who.avatar} size="sm" />
-                      <span className="absolute -bottom-1 -end-1 flex size-4 items-center justify-center rounded-full border-2 border-surface-raised bg-accent text-accent-fg">
+                      <span
+                        className="absolute -bottom-1 -end-1 flex size-4 items-center justify-center rounded-full border-2 border-surface-raised bg-accent text-accent-fg"
+                        style={workBadge(n)}
+                      >
                         <Icon className="size-2.5" />
                       </span>
                     </span>
@@ -737,7 +739,7 @@ function NotificationBell({
                           {self ? t('You') : who.name}
                         </span>{' '}
                         {t(verbOf(n, self))}
-                        {n.conversationId ? (
+                        {n.conversationId && !n.headline ? (
                           <>
                             {' '}
                             <span className="font-semibold text-text">

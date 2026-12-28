@@ -35,8 +35,8 @@ import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MONGO_DB } from '../database/database.module.js';
-import { possibleCompanies } from './company-match.js';
 import { PartnerSafetyService } from './partner-safety.service.js';
+import { possibleCompanies, PUBLIC_MAIL } from './company-match.js';
 import { mergeFeatures, partnerLinks, partnerProducts } from './partner-links.js';
 import { AppLinksService } from '../conversations/app-links.service.js';
 import { WorkplaceService } from './workplace.service.js';
@@ -513,6 +513,19 @@ export class PartnerService {
         joined = true;
       }
     }
+    if (!link && req.owner.emailProved) {
+      // The same person, proved on both sides, already runs this company here: join it, no second organization.
+      const mine = await this.ownOrganization(p, externalOrgId, req.owner.email);
+      if (mine) {
+        await this.joinWaiting(partner, externalOrgId, mine);
+        await this.requests.updateOne(
+          { partnerId: p.partnerId, externalOrgId, status: 'waiting' },
+          { $set: { status: 'joined', updatedAt: new Date() } },
+        );
+        link = await this.orgs.findOne({ partnerId: p.partnerId, externalOrgId });
+        joined = true;
+      }
+    }
     if (!link) {
       await this.assertNotSameCompany(p, externalOrgId, req);
       const t = await this.auth.provisionTenant({
@@ -643,7 +656,49 @@ export class PartnerService {
   }
 
   /**
-   * Another Samp app may already have this company here (docs/company-chat.md). Then nothing is made until a Console
+   * The organization the partner's owner already runs here (docs/sampforce-partner.md → Same email, one account): the
+   * one open organization, without this app yet, where an account with that email is the owner (or an admin, for a
+   * company mail domain) and its address is proved here too. The partner proved it on its side. None, or more than one,
+   * and a Console Admin decides as before; so does a company a Console Admin already called a different one.
+   */
+  private async ownOrganization(
+    p: PartnerPrincipal,
+    externalOrgId: string,
+    email: string,
+  ): Promise<string | null> {
+    const known = await this.requests.findOne({ partnerId: p.partnerId, externalOrgId });
+    if (known?.status === 'separate') return null;
+    const accounts = await this.raw
+      .collection<{ _id: string; tenantId: string }>('users')
+      .find(
+        { email: email.toLowerCase(), status: 'active' },
+        { projection: { _id: 1, tenantId: 1 } },
+      )
+      .toArray();
+    const company = !PUBLIC_MAIL.test(email.toLowerCase().split('@')[1] ?? '');
+    const found = new Set<string>();
+    for (const a of accounts) {
+      const t = await this.db.tenants.findOne({
+        _id: a.tenantId,
+        archive: null,
+        termination: null,
+        mergedInto: null,
+        status: { $ne: 'suspended' },
+        kind: { $nin: ['network', 'console'] },
+      } as never);
+      if (!t) continue;
+      if ((await partnerProducts(this.raw, t._id)).includes(p.product)) continue;
+      const m = await this.db.for(t._id).memberships.findOne({ userId: a._id });
+      if (!m || !(m.role === 'owner' || (m.role === 'admin' && company))) continue;
+      const user = await this.db.for(t._id).users.findOne({ _id: a._id });
+      if (!user || !(await this.emailProved(user))) continue;
+      found.add(t._id);
+    }
+    return found.size === 1 ? [...found][0]! : null;
+  }
+
+  /**
+   * This company may already be here, from another Samp app or by itself (docs/company-chat.md). Then nothing is made until a Console
    * Admin says once whether it is the same company; the partner tries again by itself and gets the answer.
    */
   private async assertNotSameCompany(
@@ -673,7 +728,7 @@ export class PartnerService {
     );
     throw new AppError(
       'CONFLICT',
-      'This company may already use SampConnect through another Samp app. A Console Admin confirms it once in the SampConnect Console, under Partner links.',
+      'This company may already use SampConnect. A Console Admin confirms it once in the SampConnect Console, under Partner links.',
       { reason: COMPANY_MATCH_REASON },
     );
   }
@@ -746,8 +801,10 @@ export class PartnerService {
 
   /**
    * SampForce's calendar sync with no admin steps (docs/sampforce-calendar.md → Made by SampForce): SampForce's
-   * webhook address and secret are saved and the sync turned on; everyone in the organization may use it unless an
-   * admin already chose who may; a calendar key is made when asked. Other choices an admin made are kept.
+   * webhook address and secret are saved and the sync turned on, the organization is given the SampForce calendar
+   * (an organization made before that grant existed gets it now), and everyone in it may use calendar and meetings:
+   * SampForce decides who is in the organization, so a rule that left people out (or nobody in) is opened up again.
+   * Only people an admin took out by name stay out. A calendar key is made when asked.
    */
   private async wireCalendar(
     tenantId: string,
@@ -760,17 +817,19 @@ export class PartnerService {
       { enabled: true, values: { webhookUrl: c.webhookUrl, signingSecret: c.signingSecret } },
       null,
     );
-    const set = await this.db.for(tenantId).integration_access.updateOne(
+    await this.db.tenants.updateOne({ _id: tenantId }, {
+      $addToSet: { 'limits.grantedIntegrations': SAMPFORCE_PROVIDER_ID },
+    } as never);
+    await this.limits.invalidate(tenantId);
+    await this.db.for(tenantId).integration_access.updateOne(
       { integrationId: SAMPFORCE_PROVIDER_ID },
       {
+        $set: { enabled: true, mode: 'everyone', disabledFeatures: [] },
         $setOnInsert: {
           integrationId: SAMPFORCE_PROVIDER_ID,
-          enabled: true,
-          mode: 'everyone',
           userIds: [],
           groupIds: [],
           excludedUserIds: [],
-          disabledFeatures: [],
           // The organization's owner: partner-made organizations have no other admin at first.
           updatedBy: ownerUserId,
           updatedAt: new Date(),
@@ -778,7 +837,7 @@ export class PartnerService {
       } as never,
       { upsert: true },
     );
-    if (set.upsertedCount) await this.access.invalidate(tenantId, SAMPFORCE_PROVIDER_ID);
+    await this.access.invalidate(tenantId, SAMPFORCE_PROVIDER_ID);
     if (!c.issueKey) return null;
     const k = await this.calendarSync.issueKey(
       { tenantId, userId: ownerUserId } as TenantContext,
@@ -961,11 +1020,14 @@ export class PartnerService {
         // organization" can hold accounts people made themselves). Link only an address proved to
         // belong to that account; otherwise the person proves it once with Forgot password (which
         // verifies the address) and the next sync links them.
-        if (!(await this.emailProved(user)) && !(await this.adoptedOwner(tenantId, user._id)))
-          throw new AppError(
-            'CONFLICT',
-            'A SampConnect account with this email exists but the email is not verified yet. Ask the person to verify it in SampConnect (Forgot password), then sync again.',
-          );
+        if (!(await this.emailProved(user)) && !(await this.vouchedFor(tenantId, user._id))) {
+          if (!person.emailProved || guest)
+            throw new AppError(
+              'CONFLICT',
+              'A SampConnect account with this email exists but the email is not verified yet. Ask the person to verify it in SampConnect (Forgot password), then sync again.',
+            );
+          await this.claimForProvedOwner(tenantId, user._id);
+        }
         // SampCrew's support guest needs its own account; SampForce's Console guest who is already a member stays one.
         if (
           guest &&
@@ -1030,13 +1092,37 @@ export class PartnerService {
   }
 
   /**
-   * The owner of an organization a SampConnect Console Admin joined to the partner by hand ("Link existing
-   * organization"): that admin chose this organization for the partner, which vouches for its owner.
+   * The partner proved the address belongs to its person, and this account never proved it here. The account is that
+   * person's from now on: its address counts as verified, and a password someone may have chosen before (and every
+   * session) stops working, so only the address's owner gets in: through the app, or with Forgot password.
    */
-  private async adoptedOwner(tenantId: string, userId: string): Promise<boolean> {
-    const link = await this.orgs.findOne({ tenantId, origin: 'adopted' });
-    if (!link) return false;
-    return (await this.db.for(tenantId).memberships.findOne({ userId }))?.role === 'owner';
+  private async claimForProvedOwner(tenantId: string, userId: string) {
+    await this.db.for(tenantId).users.updateOne({ _id: userId }, {
+      $set: {
+        emailVerifiedAt: new Date(),
+        passwordUnset: true,
+        passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS),
+      },
+    } as never);
+    await this.sessions.revokeAllForUser(tenantId, userId, 'email_claimed');
+    await this.audit.record({
+      tenantId,
+      actorId: null,
+      action: 'user.email_claimed',
+      target: { type: 'user', id: userId },
+      metadata: { by: 'partner' },
+    });
+  }
+
+  /**
+   * A member of an organization a SampConnect Console Admin joined to the app ("Same company", "Link existing
+   * organization"). That admin vouches for the organization. Its members were added by its own admins, by address, and
+   * nobody knows the password of one who has not opened the invitation yet. A guest is not of the company.
+   */
+  private async vouchedFor(tenantId: string, userId: string): Promise<boolean> {
+    if (!(await this.orgs.findOne({ tenantId, origin: 'adopted' }))) return false;
+    const m = await this.db.for(tenantId).memberships.findOne({ userId });
+    return !!m && m.role !== 'guest';
   }
 
   /**

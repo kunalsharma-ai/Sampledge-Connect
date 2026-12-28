@@ -195,6 +195,36 @@ export const CompanyMatchDecisionSchema = z.discriminatedUnion('decision', [
   z.object({ decision: z.literal('separate') }),
 ]);
 export type CompanyMatchDecision = z.input<typeof CompanyMatchDecisionSchema>;
+/**
+ * One company that is in SampConnect twice (docs/company-chat.md → Here twice): before the confirmation existed, an app
+ * made a second organization, with a second account for people who already had one.
+ */
+export interface CompanyDoubleOrg {
+  tenantId: string;
+  name: string;
+  slug: string;
+  ownerEmail: string | null;
+  people: number;
+  products: PartnerProduct[];
+}
+export interface CompanyDoubleView {
+  /** The older organization, which stays. */
+  into: CompanyDoubleOrg;
+  /** The one whose people, chats and files move over. */
+  from: CompanyDoubleOrg;
+  /** People with an account in both; each keeps one. */
+  samePeople: number;
+  /** Why it cannot be done now, in words for the Console Admin. */
+  blocked: string | null;
+  /** A move that stopped half way; pressing the button again finishes it. */
+  unfinished: boolean;
+}
+export const CompanyDoubleDecisionSchema = z.object({
+  decision: z.enum(['together', 'separate']),
+  intoTenantId: ServerIdSchema,
+  fromTenantId: ServerIdSchema,
+});
+export type CompanyDoubleDecision = z.input<typeof CompanyDoubleDecisionSchema>;
 /** `details.reason` of the 409 a partner gets while a company waits for that decision. */
 export const COMPANY_MATCH_REASON = 'company_confirmation';
 
@@ -303,6 +333,12 @@ export const PartnerOrgUpsertSchema = z.object({
     externalUserId: ExternalId,
     email: Email,
     name: z.string().trim().min(1).max(120),
+    /**
+     * The partner has proved this address belongs to the person (they opened a link or code it emailed, or signed in
+     * with a provider that vouched for it). Lets SampConnect join the company's existing organization by itself when
+     * this person already owns it here (docs/sampforce-partner.md → Same email, one account).
+     */
+    emailProved: z.boolean().optional(),
   }),
   /**
    * The partner's own server, if SampConnect should call it back (module actions, health). Saved
@@ -401,6 +437,12 @@ export const PartnerPersonSchema = z.object({
    * Made once; a chat that exists is kept.
    */
   dmWith: z.array(ExternalId).max(50).optional(),
+  /**
+   * The partner has proved this address belongs to the person (emailed link or code, or a provider that vouched for
+   * it). An existing account here with the same email is then linked even when its address was never verified here
+   * (docs/sampforce-partner.md → Same email, one account).
+   */
+  emailProved: z.boolean().optional(),
 });
 export type PartnerPerson = z.input<typeof PartnerPersonSchema>;
 

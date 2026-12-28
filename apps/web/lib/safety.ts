@@ -121,7 +121,8 @@ export function useSafetyApi() {
         req<SafetyViolationPage>('GET', `${P}/violations?${qs(q)}`),
       violationText: (id: string) =>
         req<{ text: string }>('POST', `${P}/violations/${enc(id)}/evidence`),
-      periodReport: (q: Record<string, unknown>) => req<SafetyReport>('GET', `${P}/report?${qs(q)}`),
+      periodReport: (q: Record<string, unknown>) =>
+        req<SafetyReport>('GET', `${P}/report?${qs(q)}`),
       exportReport: (kind: 'violations' | 'summary', q: Record<string, unknown>) =>
         blob(`${P}/report/export?${qs({ ...q, kind })}`),
       notifications: () => req<SafetyNotificationRow[]>('GET', `${P}/notifications`),

@@ -26,6 +26,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MessagesService } from '../messages/messages.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { WorkCardsService } from './work-cards.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { WorkStore } from '../integrations/collections.js';
 import type {
@@ -175,6 +176,7 @@ export class TasksService {
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
     private readonly notifications: NotificationsService,
+    private readonly workCards: WorkCardsService,
     private readonly realtime: RealtimePublisher,
     private readonly actions: ModuleActionsService,
     private readonly webhooks: WebhooksService,
@@ -418,7 +420,7 @@ export class TasksService {
       'created',
       task.doc.title,
     );
-    const doc = await this.afterCreate(ctx.tenantId, task.doc, { postCard: true });
+    const doc = await this.afterCreate(ctx.tenantId, task.doc, { postCard: true, ctx });
     return toTask(doc);
   }
 
@@ -496,6 +498,7 @@ export class TasksService {
         title: t.title,
         status: t.status,
         summary: `${KIND_WORD[t.kind]} · ${t.priority} priority`,
+        toIds: t.assigneeIds,
       },
     };
   }
@@ -507,25 +510,53 @@ export class TasksService {
     return u?.displayName ?? 'Someone';
   }
 
-  /** Assignment notifications for tasks with no conversation card (hub tasks). */
-  private async notifyAssigned(tenantId: string, t: TaskDoc, userIds: string[], actorId: string) {
-    const to = userIds.filter((u) => u !== actorId);
-    if (!to.length) return;
-    const who = await this.nameOf(tenantId, actorId);
+  /** A task given to people: a card in your chat with each of them, and their notification. */
+  private async giveTo(ctx: TenantContext, t: TaskDoc, userIds: string[]): Promise<TaskDoc> {
+    if (!userIds.some((u) => u !== ctx.userId)) return t;
+    const { work } = this.cardMeta(t);
+    const cards = await this.workCards.give(ctx, {
+      userIds,
+      kind: 'task',
+      headline: 'gave you a task',
+      preview: t.title,
+      card: { ...work, kind: 'task', action: 'gave you a task' },
+      text: this.cardText(t),
+      refs: { taskId: t._id },
+    });
+    if (!cards.length) return t;
+    return (
+      (await this.store
+        .for(ctx.tenantId)
+        .tasks.findOneAndUpdate(
+          { _id: t._id },
+          { $push: { cards: { $each: cards } } },
+          { returnDocument: 'after' },
+        )) ?? t
+    );
+  }
+
+  /** News about a task, for people who are part of it. */
+  private async tell(
+    ctx: TenantContext,
+    t: TaskDoc,
+    input: { userIds: string[]; headline: string },
+  ) {
     await this.notifications
-      .notifyWork(tenantId, {
-        userIds: to,
-        actorId,
-        kind: 'task',
+      .notifyWork(ctx.tenantId, {
+        ...input,
+        actorId: ctx.userId,
+        kind: 'work_update',
         taskId: t._id,
-        conversationId: t.conversationId,
-        pushTitle: `${who} assigned you a task`,
         preview: t.title,
       })
       .catch((e) => this.log.warn(`task notify: ${String(e)}`));
   }
 
-  private async afterCreate(tenantId: string, t: TaskDoc, opts: { postCard: boolean }) {
+  private async afterCreate(
+    tenantId: string,
+    t: TaskDoc,
+    opts: { postCard: boolean; ctx?: TenantContext },
+  ) {
     const w = this.store.for(tenantId);
     let doc = t;
     if (opts.postCard && t.conversationId) {
@@ -544,8 +575,22 @@ export class TasksService {
           .notifyAbout(tenantId, m, t.assigneeIds, 'task', 'New task for you')
           .catch((e) => this.log.warn(`task notify: ${String(e)}`));
     } else if (opts.postCard) {
-      await this.notifyAssigned(tenantId, doc, doc.assigneeIds, doc.createdBy);
+      if (opts.ctx) doc = await this.giveTo(opts.ctx, doc, doc.assigneeIds);
     }
+    if (opts.ctx && doc.conversationId) {
+      // Given to someone who isn't in the (public) channel it was made in: their own card.
+      const inChat = await this.conversations.memberIds(tenantId, doc.conversationId);
+      doc = await this.giveTo(
+        opts.ctx,
+        doc,
+        doc.assigneeIds.filter((u) => !inChat.includes(u)),
+      );
+    }
+    if (opts.ctx)
+      await this.tell(opts.ctx, doc, {
+        userIds: (doc.watcherIds ?? []).filter((u) => !doc.assigneeIds.includes(u)),
+        headline: 'added you as a watcher on a task',
+      });
     if (doc.record && doc.origin === 'connect') doc = await this.pushToModule(tenantId, doc);
     await this.broadcast(tenantId, doc);
     void this.webhooks.emit(tenantId, 'task.created', toTask(doc), doc.record?.module ?? null);
@@ -754,7 +799,7 @@ export class TasksService {
     }
     if (changed.length) notes.push({ action: 'updated', detail: changed.join(', ') });
 
-    const doc = (await this.store
+    let doc = (await this.store
       .for(ctx.tenantId)
       .tasks.findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: 'after' }))!;
     const added = (set.assigneeIds ?? []).filter((u) => !t.assigneeIds.includes(u));
@@ -779,26 +824,42 @@ export class TasksService {
       const m = await this.db.for(ctx.tenantId).messages.findOne({ _id: doc.cardMessageId });
       if (m)
         await this.notifications.notifyAbout(ctx.tenantId, m, added, 'task', 'New task for you');
-    } else if (added.length) {
-      await this.notifyAssigned(ctx.tenantId, doc, added, ctx.userId);
-    }
-    if (set.status) {
-      const who = await this.nameOf(ctx.tenantId, ctx.userId);
-      const people = [doc.createdBy, ...doc.assigneeIds, ...(doc.watcherIds ?? [])].filter(
-        (u) => !added.includes(u),
+      const inChat = await this.conversations.memberIds(ctx.tenantId, doc.conversationId!);
+      doc = await this.giveTo(
+        ctx,
+        doc,
+        added.filter((u) => !inChat.includes(u)),
       );
-      await this.notifications
-        .notifyWork(ctx.tenantId, {
-          userIds: people,
-          actorId: ctx.userId,
-          kind: 'task',
-          taskId: doc._id,
-          conversationId: doc.conversationId,
-          pushTitle: `${who} moved a task to ${STATUS_WORD[doc.status]}`,
-          preview: doc.title,
-        })
-        .catch((e) => this.log.warn(`task notify: ${String(e)}`));
+    } else if (added.length) {
+      doc = await this.giveTo(ctx, doc, added);
     }
+    if (doc.title !== t.title || doc.status !== t.status || doc.priority !== t.priority)
+      await this.workCards.refresh(
+        ctx.tenantId,
+        doc.cards,
+        this.cardText(doc),
+        this.cardMeta(doc).work,
+      );
+    await this.tell(ctx, doc, { userIds: removed, headline: 'took you off a task' });
+    await this.tell(ctx, doc, {
+      userIds: (doc.watcherIds ?? []).filter(
+        (u) => !(t.watcherIds ?? []).includes(u) && !added.includes(u),
+      ),
+      headline: 'added you as a watcher on a task',
+    });
+    if (req.dueAt !== undefined && t.dueAt?.getTime() !== doc.dueAt?.getTime())
+      await this.tell(ctx, doc, {
+        userIds: doc.assigneeIds.filter((u) => !added.includes(u)),
+        headline: doc.dueAt ? 'changed when a task is due' : 'took the due date off a task',
+      });
+    if (set.status)
+      await this.tell(ctx, doc, {
+        userIds: [doc.createdBy, ...doc.assigneeIds, ...(doc.watcherIds ?? [])].filter(
+          (u) => !added.includes(u),
+        ),
+        headline:
+          doc.status === 'done' ? 'finished a task' : `moved a task to ${STATUS_WORD[doc.status]}`,
+      });
     await this.broadcast(ctx.tenantId, doc, [
       ...removed,
       ...(t.watcherIds ?? []).filter((u) => !(doc.watcherIds ?? []).includes(u)),
@@ -1155,7 +1216,7 @@ export class TasksService {
       actorId: t.createdBy,
       kind: 'reminder',
       taskId: t._id,
-      conversationId: t.conversationId,
+      headline: '· a task of yours is due',
       pushTitle: `Reminder: “${t.title}” ${text}`,
       preview: `“${t.title}” ${text}`,
     });

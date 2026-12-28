@@ -53,6 +53,23 @@ describe('where a notification opens on the phone', () => {
     ).toEqual({ pathname: '/business/contact/[id]', params: { id: 'x1' } });
   });
 
+  it('opens what someone gave you in a Work section, also from its chat card', () => {
+    const open = (more: object) =>
+      pushHref({ type: 'work', kind: 'work_shared', notificationId: 'n1', ...more }, 'me');
+    expect(open({ projectId: 'p1' })).toEqual({ pathname: '/project/[id]', params: { id: 'p1' } });
+    expect(open({ boardId: 'b1' })).toEqual({ pathname: '/board/[id]', params: { id: 'b1' } });
+    expect(open({ appId: 'x1' })).toBe('/applications');
+    expect(
+      notificationHref({ ...base, kind: 'task', taskId: 't1', conversationId: 'c1' }, 'me'),
+    ).toEqual({ pathname: '/task/[id]', params: { id: 't1' } });
+    // Minutes have only their chat; being taken off a project has nothing to open.
+    expect(open({ conversationId: 'c1', messageId: 'm1' })).toEqual({
+      pathname: '/conversation/[id]',
+      params: { id: 'c1', focus: 'm1' },
+    });
+    expect(notificationHref({ ...base, kind: 'work_update' }, 'me')).toBe('/(tabs)/activity');
+  });
+
   it('opens follows, posts, statuses, games and missed calls from a push', () => {
     expect(
       pushHref({ type: 'network', kind: 'follow', notificationId: 'n', actorId: 'u' }, 'me'),

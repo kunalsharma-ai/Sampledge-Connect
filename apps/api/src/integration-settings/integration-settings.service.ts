@@ -230,6 +230,11 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
     }
   }
 
+  /** An organization's row was moved by the Console (docs/company-chat.md): every node reads it again. */
+  forget(tenantId: string, providerId: string) {
+    return this.changed({ tenantId }, providerId);
+  }
+
   private async changed(scope: Scope, providerId: string) {
     this.invalidate(scope.tenantId, providerId);
     if (scope.tenantId)

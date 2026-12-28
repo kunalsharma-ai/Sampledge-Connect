@@ -34,6 +34,8 @@ import {
   type LoopDraft,
   type LoopRecord,
   threadReplyOf,
+  creativeOf,
+  creativeText,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -57,6 +59,7 @@ import { GreetingsService } from '../greetings/greetings.controller.js';
 import { CelebrationsService } from '../celebrations/celebrations.service.js';
 import { SafetyService, chatSurface } from '../safety/safety.service.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
+import { CreativeService } from '../creative/creative.service.js';
 import { GifsService } from '../gifs/gifs.service.js';
 
 @Injectable()
@@ -79,6 +82,7 @@ export class MessagesService {
     private readonly safety: SafetyService,
     private readonly entitlements: EntitlementsService,
     private readonly gifs: GifsService,
+    private readonly creative: CreativeService,
   ) {}
 
   lockKey(tenantId: string, conversationId: string) {
@@ -183,6 +187,24 @@ export class MessagesService {
         );
       await this.entitlements.check(ctx, 'messaging.stickers');
     }
+    if (req.creative) {
+      // Creative Studio (docs/creative-studio.md): always sent on its own.
+      if (
+        req.forwardOf ||
+        req.greeting ||
+        req.avatarSticker ||
+        req.sticker ||
+        req.loop ||
+        req.gif ||
+        req.temporary ||
+        attachmentIds.length
+      )
+        throw new AppError(
+          'VALIDATION_FAILED',
+          'Send this from the Creative Studio on its own, then send the rest separately.',
+        );
+      await this.creative.prepareSend(ctx, req.creative);
+    }
     if (
       req.loop &&
       (req.forwardOf || req.greeting || req.avatarSticker || req.sticker || req.temporary)
@@ -237,6 +259,7 @@ export class MessagesService {
         texts: [
           req.content.text,
           ...(loop ? loopTexts(loop) : []),
+          req.creative && creativeText(req.creative, req.content.text),
           forward?.snapshot.text as string | undefined,
           gif?.metadata.title,
           ...ordered.map((f) => f.fileName),
@@ -259,7 +282,11 @@ export class MessagesService {
           messageType: 'text',
           content: {
             // A component's text is its plain-text summary (search, archive, older apps).
-            text: loop ? loopPlainText(publicLoop(loop)) : req.content.text,
+            text: loop
+              ? loopPlainText(publicLoop(loop))
+              : req.creative
+                ? creativeText(req.creative, req.content.text)
+                : req.content.text,
             mentions: req.content.mentions ?? [],
           },
           attachmentIds: [
@@ -294,6 +321,8 @@ export class MessagesService {
             ...(req.greeting ? { greeting: req.greeting } : {}),
             ...(req.avatarSticker ? { avatarSticker: req.avatarSticker } : {}),
             ...(req.sticker ? { sticker: req.sticker } : {}),
+            ...(req.creative ? { creative: req.creative } : {}),
+            ...(forward?.creative ? { creative: forward.creative } : {}),
             ...(threadRootId
               ? { thread: { rootId: threadRootId, alsoInChat: req.thread?.alsoInChat ?? false } }
               : {}),
@@ -457,7 +486,8 @@ export class MessagesService {
     }));
     // A forwarded GIF stays a GIF (its file, if any, is among the copies).
     const gif = src.metadata?.gif && typeof src.metadata.gif === 'object' ? src.metadata.gif : null;
-    return { snapshot, copies, gif };
+    // 3D and animated emoji stay as they were sent.
+    return { snapshot, copies, gif, creative: creativeOf(src) };
   }
 
   private duplicateAck(
@@ -494,6 +524,8 @@ export class MessagesService {
       throw new AppError('CONFLICT', 'Edit a Loop component right inside it, not as text.');
     if (m.metadata?.temporary)
       throw new AppError('CONFLICT', 'Temporary messages can’t be edited.');
+    if (m.metadata?.creative)
+      throw new AppError('CONFLICT', 'Creative Studio messages can’t be edited. Send a new one.');
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
     await this.entitlements.check(ctx, 'messaging.editing');
     await this.editing.assertCanEdit(ctx, m);
@@ -611,6 +643,21 @@ export class MessagesService {
     const message = toMessage(doc);
     this.realtime.toConversation(tenantId, conversationId, 'message:new', message);
     return message;
+  }
+
+  /** Keeps a work card current (its task or approval changed); who gave it and why stay. */
+  async patchWorkCard(
+    tenantId: string,
+    messageId: string,
+    text: string,
+    now: { title: string; status: string; summary: string },
+  ): Promise<Message | null> {
+    const m = await this.db.for(tenantId).messages.findOne({ _id: messageId });
+    const work = m?.metadata?.work;
+    if (!m || !work) return null;
+    const next = { ...m.metadata, work: { ...work, ...now } };
+    if (m.content.text === text && JSON.stringify(next) === JSON.stringify(m.metadata)) return null;
+    return this.updateSystem(tenantId, messageId, text, next);
   }
 
   /** Replaces a system message's text and metadata (for example when a call ends). */

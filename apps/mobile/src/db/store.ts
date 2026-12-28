@@ -12,6 +12,7 @@ import {
   type GreetingCard,
   type AvatarStickerMessage,
   type StickerMessage,
+  type CreativeMessage,
   type Meeting,
   type Message,
   type MessageStatus,
@@ -348,7 +349,7 @@ export type LocalGroupInfo = Pick<
   | 'invite'
   | 'gameRoomId'
   | 'socialOf'
-  // Direct chats: the Samp app it belongs to, and those you both use (docs/app-chats.md).
+  // Direct chats: the Samp app it belongs to, and those you can write to them in (docs/app-chats.md).
   | 'app'
   | 'sharedApps'
 >;
@@ -686,6 +687,8 @@ export class LocalStore {
     avatarSticker?: AvatarStickerMessage;
     /** Send as a built-in sticker (`metadata.sticker`); the text is its caption. */
     sticker?: StickerMessage;
+    /** Send from the Creative Studio (`metadata.creative`); the text is the plain version. */
+    creative?: CreativeMessage;
     /** Send as a native GIF (`metadata.gif`, docs/gifs.md); the text is its caption. */
     gif?: GifMessageInput;
     /** Send as a temporary message (docs/temporary-messages.md). */
@@ -730,6 +733,7 @@ export class LocalStore {
             ...(input.greeting ? { greeting: input.greeting } : {}),
             ...(input.avatarSticker ? { avatarSticker: input.avatarSticker } : {}),
             ...(input.sticker ? { sticker: input.sticker } : {}),
+            ...(input.creative ? { creative: input.creative } : {}),
             ...(input.loop && pendingLoop ? { loopDraft: input.loop, loop: pendingLoop } : {}),
             ...(input.gif ? { gif: input.gif } : {}),
             ...(input.thread && input.replyTo
@@ -2658,6 +2662,10 @@ const TARGET_KEYS = [
   'statusId',
   'taskId',
   'approvalId',
+  'projectId',
+  'boardId',
+  'appId',
+  'headline',
   'callRecordId',
   'crmContactId',
   'callId',

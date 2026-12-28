@@ -124,7 +124,7 @@ export function ChatModeToggle({ conv, selfId }: { conv: LocalConversation; self
     };
   }, [ask, id, sessions]);
 
-  // A separate chat in each Samp app you both use (docs/app-chats.md): the switch then has every side.
+  // A separate chat in each Samp app the other person uses (docs/app-chats.md): the switch then has every side.
   const { conversations } = useConversations();
   const { engine } = useWorkspace();
   const appPeer = mode === 'work' ? peer : workUserId;

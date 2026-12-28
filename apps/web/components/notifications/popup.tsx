@@ -87,14 +87,16 @@ export interface PopupData {
   /** Grouped: how many arrived. */
   count?: number;
   priority?: 'high' | 'normal' | 'low';
+  /** Its own icon, colours and name instead of its category's (a Work section). */
+  tint?: { icon: typeof Bell; from: string; to: string; label: string };
 }
 
 export function lookScale(look: NotificationLook): number {
   return look.size === 'custom' ? look.scale : NOTIFICATION_SIZE_SCALE[look.size];
 }
 
-function accentOf(look: NotificationLook, category: NotificationCategory): [string, string] {
-  if (look.accent === 'category') return [KIND_META[category].from, KIND_META[category].to];
+function accentOf(look: NotificationLook, meta: { from: string; to: string }): [string, string] {
+  if (look.accent === 'category') return [meta.from, meta.to];
   if (look.accent === 'theme')
     return ['var(--color-accent, #12825C)', 'var(--color-accent, #12825C)'];
   return [look.accent, look.accent];
@@ -246,9 +248,9 @@ export function NotificationPopup({
   staticPreview?: boolean;
 }) {
   const reduce = !!useReducedMotion();
-  const meta = KIND_META[data.category];
+  const meta = data.tint ?? KIND_META[data.category];
   const Icon = meta.icon;
-  const [from, to] = accentOf(look, data.category);
+  const [from, to] = accentOf(look, meta);
   const surface = surfaceOf(look, from, to);
   const radius = NOTIFICATION_CORNER_RADIUS[look.corners];
   const scale = lookScale(look) / 100;
@@ -264,7 +266,7 @@ export function NotificationPopup({
       : undefined;
   const avatarSize = s === 'compact' ? 'sm' : expanded ? 'lg' : 'md';
   const showAvatar = look.showAvatar && s !== 'minimal';
-  const kindName = notificationCategoryInfo(data.category)?.name ?? '';
+  const kindName = data.tint?.label ?? notificationCategoryInfo(data.category)?.name ?? '';
   const paused = !!pausedProp;
   const Main = staticPreview ? 'span' : 'button';
 

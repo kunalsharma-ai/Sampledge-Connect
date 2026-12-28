@@ -51,6 +51,7 @@ import {
   type ModulePrincipal,
 } from '../integrations/module-keys.service.js';
 import { WorkStore } from '../integrations/collections.js';
+import { CompanyDoublesService } from './company-doubles.service.js';
 import { PartnerService, type PartnerPrincipal } from './partner.service.js';
 import { PlanExpiryService } from '../plan-expiry/plan-expiry.service.js';
 import { AppLayoutsService } from './app-layouts.service.js';
@@ -223,6 +224,7 @@ export class PartnerConsoleController {
   constructor(
     private readonly partners: PartnerService,
     private readonly safety: PartnerSafetyService,
+    private readonly doubles: CompanyDoublesService,
   ) {}
 
   @Get()
@@ -298,6 +300,18 @@ export class PartnerConsoleController {
     @Req() req: Request,
   ) {
     return this.partners.decideCompany(ctx, id, body, ip(req));
+  }
+
+  /** Companies that are here twice, and putting them together (docs/company-chat.md → Here twice). */
+  @Get('company-doubles')
+  companyDoubles(@Ctx() ctx: TenantContext) {
+    return this.doubles.list(ctx);
+  }
+
+  @Post('company-doubles')
+  @HttpCode(200)
+  decideDouble(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.doubles.decide(ctx, body, ip(req));
   }
 
   /** Link an organization that already used SampConnect to this partner (nothing in it changes). */

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import {
   CHAT_EXPORT_MAX_MESSAGES,
@@ -43,6 +43,7 @@ import {
   type LoadedConversation,
 } from '../conversations/conversations.service.js';
 import { MessagesService } from '../messages/messages.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { AiService } from '../ai/ai.service.js';
@@ -82,9 +83,12 @@ export interface RenderedFile {
  */
 @Injectable()
 export class MinutesService {
+  private readonly log = new Logger('Minutes');
+
   constructor(
     private readonly db: TenantDb,
     private readonly conversations: ConversationsService,
+    private readonly notifications: NotificationsService,
     private readonly messages: MessagesService,
     private readonly ai: AiService,
     private readonly transcripts: TranscriptsService,
@@ -685,6 +689,23 @@ export class MinutesService {
       { $set: { messageId: msg.messageId } },
       { returnDocument: 'after' },
     );
+    const members = await t.conversation_members
+      .find(
+        { conversationId: d.conversationId, notifyLevel: { $ne: 'none' } },
+        { projection: { userId: 1 } },
+      )
+      .toArray();
+    const card = { conversationId: d.conversationId, messageId: msg.messageId };
+    await this.notifications
+      .notifyWork(ctx.tenantId, {
+        userIds: members.map((m) => m.userId),
+        actorId: ctx.userId,
+        kind: 'work_shared',
+        headline: 'shared the minutes of a meeting',
+        preview: d.title,
+        cards: new Map(members.map((m) => [m.userId, card])),
+      })
+      .catch((e) => this.log.warn(`minutes notify: ${String(e)}`));
     void this.audit.record({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,

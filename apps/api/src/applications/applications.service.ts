@@ -35,6 +35,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import type { AppCategoryDoc, ApplicationDoc } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
+import { WorkCardsService } from '../work/work-cards.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { runJob } from '../health/jobs.js';
@@ -107,6 +108,7 @@ export class ApplicationsService {
     private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
+    private readonly workCards: WorkCardsService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -219,6 +221,11 @@ export class ApplicationsService {
 
   private async coveredCount(tenantId: string, rule: AppAccessRule): Promise<number | null> {
     if (rule.mode === 'everyone' && !rule.blockedUserIds.length) return null;
+    return (await this.coveredIds(tenantId, rule)).length;
+  }
+
+  /** Everyone a rule lets in. */
+  private async coveredIds(tenantId: string, rule: AppAccessRule): Promise<string[]> {
     const t = this.db.for(tenantId);
     const [members, users, groups] = await Promise.all([
       t.memberships.find({}, { projection: { userId: 1, role: 1, adminAccess: 1 } }).toArray(),
@@ -229,16 +236,18 @@ export class ApplicationsService {
     ]);
     const active = new Set(users.map((u) => u._id));
     const inGroups = new Set(groups.flatMap((g) => g.memberIds ?? []));
-    return members.filter((m) => {
-      if (!active.has(m.userId)) return false;
-      if (m.role === 'owner') return true;
-      if (rule.blockedUserIds.includes(m.userId)) return false;
-      if (rule.mode === 'everyone') return m.role !== 'guest';
-      if (rule.mode === 'admins') return m.role === 'admin' || !!m.adminAccess;
-      return (
-        rule.userIds.includes(m.userId) || rule.roles.includes(m.role) || inGroups.has(m.userId)
-      );
-    }).length;
+    return members
+      .filter((m) => {
+        if (!active.has(m.userId)) return false;
+        if (m.role === 'owner') return true;
+        if (rule.blockedUserIds.includes(m.userId)) return false;
+        if (rule.mode === 'everyone') return m.role !== 'guest';
+        if (rule.mode === 'admins') return m.role === 'admin' || !!m.adminAccess;
+        return (
+          rule.userIds.includes(m.userId) || rule.roles.includes(m.role) || inGroups.has(m.userId)
+        );
+      })
+      .map((m) => m.userId);
   }
 
   // ─── what each person sees ────────────────────────────────────────────────
@@ -754,6 +763,7 @@ export class ApplicationsService {
       if (n !== new Set(rule.groupIds).size)
         throw new AppError('VALIDATION_FAILED', 'One of those groups no longer exists.');
     }
+    const had = new Set(await this.coveredIds(ctx.tenantId, a.access ?? EMPTY_ACCESS));
     await t.applications.updateOne(
       { _id: id },
       { $set: { access: rule, updatedBy: ctx.userId, updatedAt: new Date() } },
@@ -780,6 +790,25 @@ export class ApplicationsService {
       roles: rule.roles,
       blocked: rule.blockedUserIds.length,
     });
+    if (this.card(next, { favourites: [], lastOpened: {} }).openable) {
+      const added = (await this.coveredIds(ctx.tenantId, rule)).filter((u) => !had.has(u));
+      await this.workCards.give(ctx, {
+        userIds: added,
+        kind: 'work_shared',
+        headline: 'gave you access to an app',
+        preview: next.name,
+        card: {
+          kind: 'app',
+          id,
+          title: next.name,
+          status: 'active',
+          summary: 'App · open it from My Applications',
+          action: 'gave you access to an app',
+        },
+        text: `App: ${next.name}`,
+        refs: { appId: id },
+      });
+    }
     return this.adminView(next);
   }
 

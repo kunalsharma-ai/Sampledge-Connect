@@ -6,7 +6,7 @@ import {
   type SafetyBlockDetails,
   type SafetyPortal,
 } from '@sampledge/contracts';
-import { putFileBytes } from './localFiles';
+import { putFileBytes } from '../lib/localFiles';
 
 /**
  * What the server decided about something you wrote, or about your account (docs/safety.md).

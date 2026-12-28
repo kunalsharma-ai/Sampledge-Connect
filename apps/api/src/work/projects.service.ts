@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { MongoServerError } from 'mongodb';
 import {
   CreateProjectRequestSchema,
@@ -17,10 +17,24 @@ import type { ProjectDoc } from '../integrations/docs.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { WorkCardsService } from './work-cards.service.js';
 
 type MemberRow = { userId: string; role: ProjectRole };
 
 const PROJECT_STATUSES = ['active', 'on_hold', 'at_risk', 'completed', 'cancelled'] as const;
+const STATUS_WORD: Record<ProjectDoc['status'], string> = {
+  active: 'active',
+  on_hold: 'on hold',
+  at_risk: 'at risk',
+  completed: 'completed',
+  cancelled: 'cancelled',
+};
+const ROLE_WORD: Record<ProjectRole, string> = {
+  admin: 'an admin',
+  member: 'a member',
+  guest: 'a guest (reads only)',
+};
 const asStatus = (v: unknown): ProjectDoc['status'] | null =>
   typeof v === 'string' && (PROJECT_STATUSES as readonly string[]).includes(v)
     ? (v as ProjectDoc['status'])
@@ -37,13 +51,55 @@ const asDate = (v: unknown): Date | null => {
  */
 @Injectable()
 export class ProjectsService {
+  private readonly log = new Logger('Projects');
+
   constructor(
     private readonly store: WorkStore,
     private readonly conversations: ConversationsService,
     private readonly realtime: RealtimePublisher,
     private readonly audit: AuditService,
     private readonly db: TenantDb,
+    private readonly workCards: WorkCardsService,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /** People put on a project: a card in your chat with each of them, and their notification. */
+  private async giveTo(ctx: TenantContext, p: ProjectDoc, userIds: string[], role: ProjectRole) {
+    await this.workCards.give(ctx, {
+      userIds,
+      kind: 'work_shared',
+      headline: 'added you to a project',
+      preview: p.name,
+      card: {
+        kind: 'project',
+        id: p._id,
+        title: p.name,
+        status: p.status,
+        summary: `Project · you are ${ROLE_WORD[role]}`,
+        action: 'added you to a project',
+      },
+      text: `Project: ${p.name}`,
+      refs: { projectId: p._id },
+    });
+  }
+
+  /** News about a project. Someone taken off it gets no link: they can't open it anymore. */
+  private async tell(
+    ctx: TenantContext,
+    p: ProjectDoc,
+    input: { userIds: string[]; headline: string; link?: boolean },
+  ) {
+    await this.notifications
+      .notifyWork(ctx.tenantId, {
+        userIds: input.userIds,
+        actorId: ctx.userId,
+        kind: 'work_update',
+        headline: input.headline,
+        preview: p.name,
+        ...(input.link === false ? {} : { projectId: p._id }),
+      })
+      .catch((e) => this.log.warn(`project notify: ${String(e)}`));
+  }
 
   /** Project roles from the project channel's members (owner = admin, read-only = guest). */
   private async membersOf(tenantId: string, conversationIds: string[]) {
@@ -227,6 +283,12 @@ export class ProjectsService {
       metadata: { userId, role, previous: before?.role ?? null },
     });
     await this.changed(ctx, updated);
+    if (!before) await this.giveTo(ctx, updated, [userId], role);
+    else if (before.role !== role)
+      await this.tell(ctx, updated, {
+        userIds: [userId],
+        headline: `made you ${ROLE_WORD[role]} of a project`,
+      });
     return this.dto(ctx, updated);
   }
 
@@ -260,6 +322,13 @@ export class ProjectsService {
       metadata: { userId, role: before.role },
     });
     await this.changed(ctx, updated);
+    await this.tell(
+      ctx,
+      updated,
+      self
+        ? { userIds: updated.ownerIds, headline: 'left a project' }
+        : { userIds: [userId], headline: 'took you off a project', link: false },
+    );
     return this.dto(ctx, updated);
   }
 
@@ -329,12 +398,22 @@ export class ProjectsService {
       metadata: { fields: Object.keys(set).filter((k) => k !== 'updatedAt') },
     });
     this.realtime.toTenant(ctx.tenantId, 'project:changed', { projectId: id });
+    const news = [
+      ...(updated.status !== p.status ? [`marked a project ${STATUS_WORD[updated.status]}`] : []),
+      ...(updated.dueAt?.getTime() !== p.dueAt?.getTime()
+        ? [updated.dueAt ? 'changed when a project is due' : 'took the due date off a project']
+        : []),
+    ];
+    if (news.length) {
+      const members = await this.conversations.memberIds(ctx.tenantId, p.conversationId);
+      for (const headline of news) await this.tell(ctx, updated, { userIds: members, headline });
+    }
     return this.dto(ctx, updated);
   }
 
   async create(ctx: TenantContext, body: unknown): Promise<Project> {
     const req = parse(CreateProjectRequestSchema, body);
-    const c = await this.conversations.create(ctx, {
+    const c = await this.conversations.createProjectChannel(ctx, {
       // Only the people added to a project see it (issue #144), so its channel is private.
       kind: 'channel_private',
       name: req.name,
@@ -358,6 +437,7 @@ export class ProjectsService {
       updatedAt: now,
     });
     this.realtime.toTenant(ctx.tenantId, 'project:changed', { projectId: p._id });
+    await this.giveTo(ctx, p, req.memberIds, 'member');
     return this.dto(ctx, p);
   }
 

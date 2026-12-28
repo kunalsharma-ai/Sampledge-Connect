@@ -226,6 +226,56 @@ describe('a chat for each app', () => {
     expect(await dms(await signIn('sampbidx', 'omar'), 'lena')).toEqual(['sc']);
   });
 
+  it('reaches the app the other person uses, also when the sender does not use it', async () => {
+    // Lena has only SampForce, Omar only SampBidx.
+    const lena = await signIn('sampforce', 'lena', true);
+    const omarInBidx = await signIn('sampbidx', 'omar');
+    const omar = await signIn('sampbidx', 'omar', true);
+    const live: string[] = [];
+    const s = await connect(h, omarInBidx);
+    s.on('message:new', (m: Message) => live.push(m.content.text));
+    await wait(300);
+    const before = await db.collection('users').countDocuments({ tenantId });
+
+    const c = await open(lena, 'omar', 'sampbidx');
+    expect(c.status).toBe(201);
+    expect(c.body).toMatchObject({ app: 'sampbidx', sharedApps: ['sampbidx'] });
+    const id_ = c.body.conversationId;
+    expect((await say(lena, id_, 'your bid is ready')).status).toBe(200);
+    await wait(300);
+    s.disconnect();
+    expect(live).toEqual(['your bid is ready']);
+    expect((await list(omarInBidx)).find((x) => x.conversationId === id_)).toMatchObject({
+      sharedApps: ['sampbidx'],
+    });
+
+    // Omar answers inside SampBidx, Lena reads it in SampConnect. Her SampForce panel never shows it.
+    expect((await say(omarInBidx, id_, 'thank you')).status).toBe(200);
+    const read = JSON.stringify(
+      (await api(h, 'GET', `/v1/conversations/${id_}/messages`, { token: lena })).body,
+    );
+    expect(read.match(/thank you/g)).toHaveLength(1);
+    expect((await list(lena)).find((x) => x.conversationId === id_)).toMatchObject({
+      app: 'sampbidx',
+      sharedApps: ['sampbidx'],
+    });
+    const inForce = await signIn('sampforce', 'lena');
+    expect((await list(inForce)).map((x) => x.conversationId)).not.toContain(id_);
+    // Omar sees SampForce for Lena, and this chat stays writable for him in SampConnect.
+    const his = (await list(omar)).find((x) => x.conversationId === id_)!;
+    expect([...his.sharedApps!].sort()).toEqual(['sampbidx', 'sampforce']);
+    // One chat, and nobody got an account from it.
+    expect((await open(omar, 'lena', 'sampbidx')).body.conversationId).toBe(id_);
+    expect(await db.collection('users').countDocuments({ tenantId })).toBe(before);
+
+    const no = await api<{ error: { message: string } }>(h, 'POST', '/v1/conversations', {
+      token: omar,
+      body: { kind: 'dm', memberIds: [id.asha], app: 'samptrek' },
+    });
+    expect(no.status).toBe(403);
+    expect(no.body.error.message).toContain("a message can't reach them there");
+  });
+
   it('makes an app chat read-only once someone leaves that app', async () => {
     const asha = await signIn('sampforce', 'asha', true);
     const c = (await open(asha, 'lena', 'sampforce')).body;
@@ -236,6 +286,9 @@ describe('a chat for each app', () => {
       (await api(h, 'GET', `/v1/conversations/${c.conversationId}/messages`, { token: asha }))
         .status,
     ).toBe(200);
+    expect(
+      (await list(asha)).find((x) => x.conversationId === c.conversationId)?.sharedApps,
+    ).not.toContain('sampforce');
   });
 });
 

@@ -36,6 +36,8 @@ import {
   applyGifChanges,
   EMPTY_GIF_PREFS,
   type GifMessageInput,
+  type CreativeItem,
+  type CreativeItemInput,
   type GifPrefs,
   type GifPrefsChange,
   newKhId,
@@ -215,6 +217,7 @@ import {
   type GreetingCard,
   type AvatarStickerMessage,
   type StickerMessage,
+  type CreativeMessage,
   type TemporaryOptions,
   type GreetingPolicy,
   type ChatBackgroundAdjust,
@@ -350,6 +353,7 @@ export interface PersonalItemsPage {
 }
 /** Settings key for the organization's message editing rules (docs/editing.md). */
 const EDITING_KEY = 'messageEditing';
+const CREATIVE_ITEMS_KEY = 'creative.items';
 const GREETING_KEY = 'greetingPolicy';
 const FILE_SHARING_KEY = 'fileSharingPolicy';
 const RECENT_KEY = 'search.recent';
@@ -466,6 +470,7 @@ export class ConnectEngine {
     searchSaving: boolean;
     /** GIF favourites/recents/searches changed here or on another device (docs/gifs.md). */
     gifPrefs: GifPrefs;
+    creative: Record<string, never>;
     /** Your working hours changed here or on another device. */
     workingHours: MyWorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
@@ -703,6 +708,7 @@ export class ConnectEngine {
           (e) => void this.receiveBookingProfile(e.profile),
         ),
         this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e)),
+        this.realtime.events.on('creative', (e) => this.events.emit('creative', e)),
         this.realtime.events.on('gifPrefs', (e) => void this.receiveGifPrefs(e.prefs)),
         this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
         this.realtime.events.on('storage', (e) => this.events.emit('storage', e)),
@@ -5204,6 +5210,37 @@ export class ConnectEngine {
     return this.serverAction(() => api.gifs!<T>(method, path, body));
   }
 
+  /**
+   * Stickers you made (docs/creative-studio.md). The last list stays on the phone, so they can
+   * be sent offline; making or deleting one needs a connection.
+   */
+  async creativeItems(): Promise<CreativeItem[]> {
+    try {
+      const r = await this.api.creative!<{ items: CreativeItem[] }>('GET', 'items');
+      await this.store.setSetting(CREATIVE_ITEMS_KEY, JSON.stringify(r.items));
+      return r.items;
+    } catch {
+      const kept = await this.store.getSetting(CREATIVE_ITEMS_KEY);
+      return kept ? (JSON.parse(kept) as CreativeItem[]) : [];
+    }
+  }
+  async saveCreativeItem(item: CreativeItemInput, id?: string): Promise<void> {
+    await this.serverAction(() =>
+      this.api.creative!(id ? 'PUT' : 'POST', id ? `items/${id}` : 'items', item),
+    );
+    this.events.emit('creative', {});
+  }
+  async deleteCreativeItem(id: string): Promise<void> {
+    await this.serverAction(() => this.api.creative!('DELETE', `items/${id}`));
+    this.events.emit('creative', {});
+  }
+  uploadCreative(
+    meta: { fileName: string; mimeType: string; sizeBytes: number },
+    localUri: string,
+  ): Promise<string> {
+    return this.serverAction(() => this.api.uploadCreative!(meta, localUri));
+  }
+
   /** Your GIF favourites, recents and searches, with changes not on the server yet laid over. */
   async gifPrefs(): Promise<GifPrefs> {
     const raw = await this.store.getSetting(GIF_PREFS_KEY);
@@ -6024,6 +6061,8 @@ export class ConnectEngine {
       avatarSticker?: AvatarStickerMessage;
       /** Send as a built-in sticker (docs/messaging.md → Stickers); queued like any message. */
       sticker?: StickerMessage;
+      /** Send from the Creative Studio (docs/creative-studio.md); queued like any message. */
+      creative?: CreativeMessage;
       /** Send as a native GIF (docs/gifs.md); queued like any message. */
       gif?: GifMessageInput;
       /** Send as a temporary message (docs/temporary-messages.md). */

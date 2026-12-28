@@ -231,10 +231,26 @@ export function SafetyDashboardTab({ onOpen }: { onOpen: (tab: string) => void }
   if (!o.data) return <Loading error={o.error} />;
   const { locks, openCases, held, dictionary, engine, pendingAppeals } = o.data;
   const todo = [
-    { n: locks.due, text: locks.due === 1 ? 'finished suspension to approve' : 'finished suspensions to approve', tab: 'safety-suspended' },
-    { n: pendingAppeals, text: pendingAppeals === 1 ? 'appeal to answer' : 'appeals to answer', tab: 'safety-appeals' },
-    { n: held, text: held === 1 ? 'message held for a decision' : 'messages held for a decision', tab: 'safety-cases' },
-    { n: openCases.urgent, text: openCases.urgent === 1 ? 'urgent case' : 'urgent cases', tab: 'safety-cases' },
+    {
+      n: locks.due,
+      text: locks.due === 1 ? 'finished suspension to approve' : 'finished suspensions to approve',
+      tab: 'safety-suspended',
+    },
+    {
+      n: pendingAppeals,
+      text: pendingAppeals === 1 ? 'appeal to answer' : 'appeals to answer',
+      tab: 'safety-appeals',
+    },
+    {
+      n: held,
+      text: held === 1 ? 'message held for a decision' : 'messages held for a decision',
+      tab: 'safety-cases',
+    },
+    {
+      n: openCases.urgent,
+      text: openCases.urgent === 1 ? 'urgent case' : 'urgent cases',
+      tab: 'safety-cases',
+    },
   ].filter((x) => x.n);
   return (
     <div className="grid gap-5" data-testid="safety-overview">

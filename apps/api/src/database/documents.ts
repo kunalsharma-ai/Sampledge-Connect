@@ -119,6 +119,11 @@ export interface TenantDoc {
     reason: string | null;
     previousStatus: 'active' | 'suspended';
   } | null;
+  /**
+   * Its people, chats and files moved to this organization (docs/company-chat.md → Here twice). Its folder still holds
+   * files the other one uses, so it is never opened again nor erased.
+   */
+  mergedInto?: string | null;
   /** Permanent deletion of an archived organization: erased at `scheduledFor` unless cancelled. */
   deletion?: {
     scheduledFor: Date;
@@ -1108,6 +1113,8 @@ export interface AttachmentDoc extends TenantOwned {
    * links from an open viewing session work.
    */
   temporary?: boolean;
+  /** A Creative Studio picture that is in a chat, so it outlives its sticker. */
+  creativeSent?: boolean;
   /** Where the bytes live. Absent on older rows (GridFS). */
   storage?: {
     backend: 'disk' | 'gridfs' | 'nextcloud';
@@ -1139,6 +1146,12 @@ export interface NotificationDoc extends TenantOwned {
   crmContactId?: string | null;
   /** Knowledge Hub: the note, page or notebook to open. */
   knowledgeId?: string | null;
+  /** Work sections: the project, task board or application to open. */
+  projectId?: string | null;
+  boardId?: string | null;
+  appId?: string | null;
+  /** What happened, after the person's name; wins over the kind's own words. */
+  headline?: string | null;
   /** Your Voice: the submission or public idea to open. */
   voiceId?: string | null;
   liveId?: string | null;
@@ -3634,6 +3647,17 @@ export interface GifPrefsDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+/** Something a person made in the Creative Studio and kept (docs/creative-studio.md). */
+export interface CreativeItemDoc extends TenantOwned {
+  userId: string;
+  kind: 'sticker';
+  name: string;
+  /** The recipe; checked against its schema again whenever it is read. */
+  data: unknown;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 /** The workspace's own GIFs (docs/gifs.md → Workspace library). The file is an attachment. */
 export interface GifLibraryDoc extends TenantOwned {
   attachmentId: string;
@@ -4121,6 +4145,7 @@ export interface TenantCollections {
   marketing_workflow_logs: MarketingWorkflowLogDoc;
   avatar_studios: AvatarStudioDoc;
   avatar_sticker_stats: AvatarStickerStatDoc;
+  creative_items: CreativeItemDoc;
   gif_prefs: GifPrefsDoc;
   gif_library: GifLibraryDoc;
   gif_reports: GifReportDoc;

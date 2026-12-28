@@ -129,12 +129,36 @@ direct chat with that colleague, for SampForce's chat buttons on a person. Stand
 A matching email alone no longer links an account in the organization. People sync links it only when the
 address is proved: the account opened a link we emailed (`emailVerifiedAt`), signed in with a provider that
 vouched for that address, was made with no password anyone chose (by a partner or an admin), or is the owner of an
-organization a SampConnect Console Admin joined to the partner with "Link existing organization". Otherwise that
+organization a SampConnect Console Admin joined to the partner ("Link existing organization", "Same company?" or
+"Here twice"; since 2026-12-28 every member of it, not only the owner; guests still prove theirs). Otherwise that
 person answers `failed` with "email is not verified yet"; once they verify it (Forgot password), the next sync
 links them. When no account uses the email, one is created silently, as before. A person's personal SampConnect
 account (another organization) is never touched.
+
+## Same email, one account (2026-12-28)
+
+SampForce now says when it has proved a person's address (`emailProved` on the owner of `PUT /v1/partner/orgs/{id}`
+and on each person of `PUT …/people`): they opened an invitation link, a password-reset link or a sign-in code
+SampForce emailed, or signed in through single sign-on. Then:
+
+- **Organization.** If that owner already runs the company here (an open organization without SampForce yet, where an
+  active account with the same email is the `owner`, or an `admin` when the address is a company domain, and that
+  account's address is proved here too), SampForce joins it by itself, as if a Console Admin had pressed "Same
+  company": no second organization, no second account, and every chat, meeting and calendar stays where it is. Exactly
+  one such organization, or nothing happens by itself: none, or several, and the Console decides as before; so does a
+  company a Console Admin already called "A different company". Not proved by SampForce: the Console decides, as before.
+- **Person.** An account in the organization with the same email whose address was never verified here is linked when
+  SampForce proved it. Because someone else might have made that account, it is handed to the address's owner: the
+  address counts as verified, any password chosen before and every session stop working, and the person gets in
+  through SampForce (or Forgot password). Not proved by SampForce: `failed`, "email is not verified yet", as before.
+- A company already here twice (made before this) is put together once in the Console ("Here twice").
 
 ## A separate chat for each app (2026-12-27)
 
 Inside the app people see only the direct chats of that app, and `conversationId` of another app's chat answers 404 at
 launch. What to check on the app's side: [app-chats.md](app-chats.md).
+
+## Suspended people (2026-12-28)
+
+SampConnect tells this app when Trust & Safety suspends, bans or reinstates someone, so it can lock
+or open the same person. What to build is in docs/safety.md → Connected apps.

@@ -1,3 +1,30 @@
+# Progress: notifications for every Work section (branch claude/project-thread-4m9uw1)
+
+Done: tasks, requests, projects, boards, Knowledge Hub, recordings, minutes and app access send a card in the chat with
+the person plus a named notification (pop-up, bell, push); news about them alerts only. Web and phone. No migration.
+Docs: notifications.md → Work sections. Tests: api/test/work-notifications.test.ts.
+Decisions: more than 25 people at once get the notification without a card; taking away a note is silent.
+Pending: a push on a real phone.
+
+# Progress: Creative Studio (branch claude/project-thread-r3893m)
+
+Done: stage 1, emoji library on web and phone (2D, 3D, animated; search, tones, recents, favourites, collections,
+movements, words). No migration. Docs: creative-studio.md. Tests: contracts creative.test.ts, api creative.test.ts,
+offline engine.test.ts.
+Decisions: MIT artwork only (Microsoft Fluent Emoji); every studio message is `metadata.creative` with a plain text
+version written by the server; preferences live in the synced appearance.
+Stage 2, stickers: 354 animated stickers in 20 packs, sticker maker, My stickers. Migration 163.
+Pending: stages 3 greeting library and creator, 4 HTML studio, 5 sending options and Console library.
+
+# Progress: one account and "Send to" any app (branch claude/project-thread-os4e4x)
+
+Done: a company already in SampConnect is recognised when its Samp app joins (one Console confirmation, no second
+accounts); "Here twice" puts existing doubles together; the chat switch offers every app the other person uses.
+Docs: company-chat.md, app-chats.md. Tests: api/test/company-doubles.test.ts, app-chats.test.ts.
+Decisions: the organization made in SampConnect stays; names and mail never join anything by themselves.
+Checked by reading: SampForce and SampBidx (main, 2026-12-28) need no change.
+Pending: deploy, then press Same company in the Console for the live company.
+
 # Progress: what the full SampConnect shows, per app (branch claude/project-thread-4yrtjs)
 
 Done: Features switches per connected app (all clients or one), live in open tabs; "Open full SampConnect" button in
@@ -413,3 +440,11 @@ Done: icon registry (contracts iconverse*.ts), library + drawing styles (design-
 src/icons + migration 156, web components/iconverse, phone settings/icons + IconView + Symbols shim, docs/iconverse.md.
 Decisions: choice lives in appearance.icons (one sync); packs reach section icons only; uploads keep shapes, never the file.
 Pending: check on real devices; uploading from the phone (uploaded icons already work there).
+
+# Progress: Trust & Safety (branch claude/project-thread-m8xfzy)
+
+Done: contracts safety.ts; API src/safety (three stages, lock, appeals, notices), migration 163-trust-safety,
+partner/partner-safety.service.ts (signed notices to Samp apps), org-merge carries locks; web components/safety,
+/appeal, Console platform/safety*.tsx; phone components/safety; docs/safety.md.
+Decisions: a 48-hour suspension stays locked until a Console Admin approves (Kunal); ambiguous words are held, not punished.
+Pending: SampForce and the other apps build their receiving side; native-speaker review of the lists; real phones.

@@ -9,6 +9,7 @@ import {
   greetingOf,
   avatarStickerOf,
   stickerOf,
+  creativeOf,
   temporaryOf,
   avatarSticker,
   isStyled,
@@ -30,6 +31,8 @@ import { ReactionFace } from './AvatarReaction';
 import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
 import { AvatarArt, useAvatarMotion } from '../lib/avatar';
+import { EmojiArtBubble } from './creative/EmojiArt';
+import { StudioStickerBubble } from './creative/StudioSticker';
 import { StickerArt } from './StickerArt';
 import { memo } from 'react';
 import { router } from 'expo-router';
@@ -158,7 +161,7 @@ function MessageBubbleImpl({
     return reminderCardOf(m) ? (
       <ReminderCardView message={m} />
     ) : (
-      <SystemEvent message={m} animate={animate} />
+      <SystemEvent message={m} animate={animate} own={own} senderName={senderName} />
     );
   // ``` snippets are drawn as code blocks; the text around them as usual.
   // While its translation shows, the bubble holds the translation; the message is unchanged.
@@ -181,6 +184,7 @@ function MessageBubbleImpl({
   const sticker = deleted ? null : avatarStickerOf(m);
   const stickerInfo = sticker ? avatarSticker(sticker.sticker) : null;
   const libSticker = deleted ? null : stickerOf(m);
+  const creative = deleted ? null : creativeOf(m);
   const game = deleted ? null : gameOf(m);
   const loop = deleted ? null : loopOf(m);
   // A GIF is its own picture; its copied file (workspace/uploaded GIFs) isn't listed again.
@@ -341,7 +345,7 @@ function MessageBubbleImpl({
             !!translated && { borderColor: alpha(c.accent, 0.45), borderWidth: 1 },
             // A greeting card is its own bubble.
             (greeting || game || loop) && styles.cardBubble,
-            ((sticker && stickerInfo) || libSticker) && styles.stickerBubble,
+            ((sticker && stickerInfo) || libSticker || creative) && styles.stickerBubble,
             gif && !m.text && styles.stickerBubble,
             (game || loop) && { maxWidth: '100%' },
             loop && { width: '100%' },
@@ -437,6 +441,15 @@ function MessageBubbleImpl({
             />
           ) : m.poll && !deleted ? (
             <PollCard messageId={m.messageId} poll={m.poll} own={own} nameOf={nameOf} />
+          ) : creative?.kind === 'sticker' ? (
+            <StudioStickerBubble spec={creative.spec} onLongPress={() => onOpenActions(m)} />
+          ) : creative ? (
+            <EmojiArtBubble
+              art={creative}
+              text={m.text}
+              own={own}
+              onLongPress={() => onOpenActions(m)}
+            />
           ) : libSticker ? (
             <View style={{ transform: [{ rotate: '-2deg' }] }}>
               <StickerArt sticker={libSticker} size={128} />
@@ -632,7 +645,17 @@ const sameContent = (a: Props, b: Props) => {
 export const MessageBubble = memo(MessageBubbleImpl, sameContent);
 
 /** A server-written event in the timeline (e.g. a call), shown centred rather than as a bubble. */
-function SystemEvent({ message: m, animate }: { message: LocalMessage; animate: boolean }) {
+function SystemEvent({
+  message: m,
+  animate,
+  own,
+  senderName,
+}: {
+  message: LocalMessage;
+  animate: boolean;
+  own: boolean;
+  senderName: string;
+}) {
   const { theme, motion } = useTheme();
   const c = theme.colors;
   const work = workMeta(m.metadata);
@@ -710,7 +733,7 @@ function SystemEvent({ message: m, animate }: { message: LocalMessage; animate: 
         entering={animate && motion.base ? FadeInDown.duration(motion.base) : undefined}
         style={styles.systemRow}
       >
-        <WorkCard work={work} time={time(m.createdAt)} />
+        <WorkCard work={work} time={time(m.createdAt)} own={own} senderName={senderName} />
       </Animated.View>
     );
   return (

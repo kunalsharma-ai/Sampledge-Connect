@@ -372,7 +372,7 @@ function Conversation() {
 
   const title = conv ? conversationTitle(conv, nameOf, selfId) : '';
   const t = useT();
-  // An app chat stays to read once one of you left that app.
+  // An app chat stays to read once the other person left that app.
   const leftApp =
     conv?.group?.app && conv.group.sharedApps && !conv.group.sharedApps.includes(conv.group.app)
       ? conv.group.app
@@ -1244,7 +1244,7 @@ function Conversation() {
             <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>
               <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
                 {t(
-                  '{name} and you are no longer both in {app}. You can read this chat, and write in SampConnect.',
+                  '{name} is not in {app} any more, so a message can’t reach them there. You can read this chat, and write in SampConnect.',
                   { name: title.split(' ')[0] ?? title, app: sideName(leftApp) },
                 )}
               </Text>
@@ -1337,6 +1337,7 @@ function Conversation() {
             !!sheetFor &&
             !sheetFor.poll &&
             !temporaryOf(sheetFor) &&
+            !sheetFor.metadata.creative &&
             sheetFor.messageType !== 'system' &&
             !editBlockedReason(sheetFor.createdAt, editRules)
           }

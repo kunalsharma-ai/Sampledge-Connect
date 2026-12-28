@@ -330,6 +330,8 @@ import {
 } from './social-publishing/social-publishing.controller.js';
 import { SocialPublishingService } from './social-publishing/social-publishing.service.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
+import { CreativeController } from './creative/creative.controller.js';
+import { CreativeService } from './creative/creative.service.js';
 import { GifsController } from './gifs/gifs.controller.js';
 import { GifsService } from './gifs/gifs.service.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
@@ -434,6 +436,7 @@ import {
 } from './partner/app-layouts.controller.js';
 import { PartnerSafetyService } from './partner/partner-safety.service.js';
 import { PartnerService } from './partner/partner.service.js';
+import { CompanyDoublesService } from './partner/company-doubles.service.js';
 import { WorkplaceService } from './partner/workplace.service.js';
 import { PartnerSupportService } from './partner/partner-support.service.js';
 import { IntegrationsController } from './integrations/integrations.controller.js';
@@ -442,6 +445,7 @@ import { ApprovalsService } from './work/approvals.service.js';
 import { ProjectsService } from './work/projects.service.js';
 import { WorkController } from './work/work.controller.js';
 import { BoardsService } from './work/boards.service.js';
+import { WorkCardsService } from './work/work-cards.service.js';
 import { WorkActivityService } from './work/work-activity.service.js';
 import { WorkReportService } from './work/work-report.service.js';
 import { WorkRemindersService } from './work/work-reminders.service.js';
@@ -590,6 +594,7 @@ export class AppModule {
         ChatThemesController,
         ZoneThemesController,
         GreetingsController,
+        CreativeController,
         GifsController,
         GamesController,
         LoopController,
@@ -879,6 +884,7 @@ export class AppModule {
         SocialSphereService,
         SocialPublishingService,
         GreetingsService,
+        CreativeService,
         GifsService,
         CelebrationsService,
         AchievementsService,
@@ -923,6 +929,7 @@ export class AppModule {
         ModuleKeyGuard,
         PartnerService,
         PartnerSafetyService,
+        CompanyDoublesService,
         SampAppsService,
         AppLayoutsService,
         ClientAppsService,
@@ -934,6 +941,7 @@ export class AppModule {
         ProjectsService,
         BoardsService,
         WorkActivityService,
+        WorkCardsService,
         WorkReportService,
         WorkRemindersService,
         AiService,

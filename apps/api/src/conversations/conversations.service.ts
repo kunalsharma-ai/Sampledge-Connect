@@ -137,13 +137,34 @@ export class ConversationsService {
     return hiddenInApp(ctx.viaApp, { kind: c.kind, app: c.app, sharedApps });
   }
 
-  /** A message for an app only goes to someone who is in that app now. */
+  /**
+   * The apps of a direct chat for the person reading it. In SampConnect itself: every app the other person can be
+   * written to in, and this chat's own app while they can be answered there. Inside an app: the apps both use, and the same.
+   */
+  private async appsFor(ctx: TenantContext, c: ConversationDoc, ids: string[]) {
+    const other = ids.find((id) => id !== ctx.userId);
+    if (ids.length !== 2 || !other) return [];
+    const apps = ctx.viaApp
+      ? await this.appLinks.shared(ctx.tenantId, ids)
+      : await this.appLinks.reachable(ctx.tenantId, ctx.userId, other);
+    if (c.app && !apps.includes(c.app)) {
+      // They wrote to you in an app that only you use: you can answer there.
+      if (await this.appLinks.answerable(ctx.tenantId, ctx.userId, other, c.app)) apps.push(c.app);
+    }
+    return apps;
+  }
+
+  /** A message for an app goes to someone who is in it now, or answers someone who wrote there from SampConnect. */
   private async assertStillInApp(ctx: TenantContext, c: ConversationDoc, app: PartnerProduct) {
     const [a, b] = (c.dmKey ?? '').split(':');
-    if (a && b && (await this.appLinks.sharedNow(ctx.tenantId, a, b)).includes(app)) return;
+    if (a && b) {
+      const other = a === ctx.userId ? b : a;
+      const used = await this.appLinks.usedNow(ctx.tenantId, ctx.userId, other);
+      if (used.open.includes(app) || used.answer.includes(app)) return;
+    }
     const name = partnerAppName(app);
     throw forbidden(
-      `One of you no longer uses ${name}, so this ${name} chat is read-only. Use another app or SampConnect to write.`,
+      `This person no longer uses ${name}, so this ${name} chat is read-only. Use another app or SampConnect to write.`,
     );
   }
 
@@ -245,7 +266,7 @@ export class ConversationsService {
   ): Promise<Conversation> {
     const ids = memberIds ?? (await this.memberIds(ctx.tenantId, c._id));
     const grouped = c.kind !== 'dm' && c.kind !== 'personal';
-    const sharedApps = c.kind === 'dm' ? await this.appLinks.shared(ctx.tenantId, ids) : [];
+    const sharedApps = c.kind === 'dm' ? await this.appsFor(ctx, c, ids) : [];
     const adminIds = grouped ? (adminIdsIn ?? (await this.adminIds(ctx.tenantId, c._id))) : [];
     const mine =
       me === undefined
@@ -399,6 +420,11 @@ export class ConversationsService {
     return this.createParsed(ctx, parse(CreateConversationRequestSchema, input));
   }
 
+  /** The private channel of a new project. The project tells its people itself. */
+  async createProjectChannel(ctx: TenantContext, input: unknown): Promise<Conversation> {
+    return this.createParsed(ctx, parse(CreateConversationRequestSchema, input), { quiet: true });
+  }
+
   /**
    * The chat a new meeting lives in: a DM for one other person, otherwise a group named after
    * the meeting. A meeting with only external guests gets a group with just the organizer.
@@ -528,8 +554,8 @@ export class ConversationsService {
   }
 
   /**
-   * Which of the chats between two people to open (docs/app-chats.md). An app was picked: both must be in it. Inside an
-   * app: its own chat. Nothing picked: the chat they used last, else the SampConnect-only one.
+   * Which of the chats between two people to open (docs/app-chats.md). An app was picked: the other person must
+   * be in it. Inside an app: its own chat. Nothing picked: the chat they used last, else the SampConnect-only one.
    */
   private async appFor(
     ctx: TenantContext,
@@ -539,10 +565,11 @@ export class ConversationsService {
   ): Promise<PartnerProduct | null> {
     const via = ctx.viaApp;
     if (picked === null && !via) return null;
-    const shared = await this.appLinks.sharedNow(ctx.tenantId, ctx.userId, otherId);
+    const { mine, theirs, open } = await this.appLinks.usedNow(ctx.tenantId, ctx.userId, otherId);
+    const shared = mine.filter((a) => theirs.includes(a));
     const refuse = (app: PartnerProduct) =>
       forbidden(
-        `This person isn't in ${partnerAppName(app)} with you. Message them from SampConnect.`,
+        `This person isn't in ${partnerAppName(app)}, so a message can't reach them there. Message them in SampConnect.`,
       );
     if (via) {
       if (picked && picked !== via) throw refuse(picked);
@@ -553,15 +580,16 @@ export class ConversationsService {
     }
     const t = this.db.for(ctx.tenantId);
     if (picked) {
-      if (shared.includes(picked)) return picked;
+      if (open.includes(picked)) return picked;
       // Someone left the app: the chat they had there still opens to read.
       if (await t.conversations.findOne({ dmKey: `${pair}:${picked}` })) return picked;
       throw refuse(picked);
     }
-    if (!shared.length) return null;
+    const apps = [...new Set([...mine, ...theirs])];
+    if (!apps.length) return null;
     const [last] = await t.conversations
       .find(
-        { dmKey: { $in: [pair, ...shared.map((a) => `${pair}:${a}`)] } },
+        { dmKey: { $in: [pair, ...apps.map((a) => `${pair}:${a}`)] } },
         { sort: { lastMessageAt: -1, createdAt: -1 }, limit: 1, projection: { app: 1 } },
       )
       .toArray();

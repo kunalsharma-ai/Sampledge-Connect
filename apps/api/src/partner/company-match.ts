@@ -3,7 +3,7 @@ import type { PartnerProduct } from '@sampledge/contracts';
 import { partnerProducts } from './partner-links.js';
 
 /** Addresses anybody can have: sharing one says nothing about the company. */
-const PUBLIC_MAIL =
+export const PUBLIC_MAIL =
   /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|pm|gmx|zoho|zohomail|rediffmail|mail|yandex|fastmail|qq|163)\.[a-z.]+$/;
 const MAX = 5;
 
@@ -19,30 +19,24 @@ export const plainName = (name: string) =>
     .trim();
 
 /**
- * Organizations another Samp app already has that may be the same company: the owner is a member there, the owners
- * share a company mail domain, or the names are the same. Only a suggestion: a Console Admin decides.
+ * Organizations already here that may be the same company, whether another Samp app made them or people started in
+ * SampConnect itself: the owner is a member there, the owners share a company mail domain, or the names are the same.
+ * Only a suggestion: a Console Admin decides.
  */
 export async function possibleCompanies(
   raw: Db,
   product: PartnerProduct,
   org: { name: string; ownerEmail: string },
 ): Promise<string[]> {
-  const [linked, expected] = await Promise.all([
-    raw.collection<{ tenantId: string }>('partner_orgs').distinct('tenantId'),
-    // Clients somebody connected this app to in the Console (docs/client-apps.md).
-    raw
-      .collection<{ tenantId: string; kind: string; product: string }>('client_apps')
-      .distinct('tenantId', { kind: 'samp', product }),
-  ]);
-  const ids = [...new Set([...linked, ...expected])];
+  const tenants = await raw
+    .collection<{ _id: string; name: string; kind?: string; archive?: unknown }>('tenants')
+    .find({ kind: { $nin: ['network', 'console'] }, archive: null, termination: null } as never, {
+      projection: { name: 1 },
+    })
+    .toArray();
+  const ids = tenants.map((t) => t._id);
   if (!ids.length) return [];
-  const [tenants, owners, same] = await Promise.all([
-    raw
-      .collection<{ _id: string; name: string; archive?: unknown; termination?: unknown }>(
-        'tenants',
-      )
-      .find({ _id: { $in: ids } }, { projection: { name: 1, archive: 1, termination: 1 } })
-      .toArray(),
+  const [owners, same] = await Promise.all([
     raw
       .collection<{ tenantId: string; userId: string }>('memberships')
       .find({ tenantId: { $in: ids }, role: 'owner' }, { projection: { tenantId: 1, userId: 1 } })
@@ -80,7 +74,6 @@ export async function possibleCompanies(
   const name = plainName(org.name);
   const out: { id: string; rank: number }[] = [];
   for (const t of tenants) {
-    if (t.archive || t.termination) continue;
     const rank =
       (members.has(t._id) ? 4 : 0) +
       (sharing.has(t._id) ? 2 : 0) +

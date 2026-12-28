@@ -465,6 +465,13 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: BOTH,
   }),
   f({
+    key: 'messaging.creative',
+    label: 'Creative Studio',
+    category: 'messaging',
+    description: 'Send 3D and animated emoji and use the Creative Studio in chats',
+    audiences: BOTH,
+  }),
+  f({
     key: 'messaging.threads',
     label: 'Threads',
     category: 'messaging',

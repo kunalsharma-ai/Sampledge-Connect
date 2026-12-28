@@ -68,7 +68,7 @@ import type {
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { noteCallEvent } from '../calls/call-events.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
-import { NotificationsService } from '../notifications/notifications.service.js';
+import { WorkCardsService } from '../work/work-cards.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { filesDir } from '../attachments/disk-storage.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
@@ -211,7 +211,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     private readonly transcripts: TranscriptsService,
     private readonly callLog: CallLogService,
     private readonly text: CallTextVault,
-    private readonly notifications: NotificationsService,
+    private readonly workCards: WorkCardsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly entitlements: EntitlementsService,
@@ -2460,16 +2460,23 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     void noteCallEvent(this.db, ctx.tenantId, r.callId, 'recording.shared', ctx.userId, {
       count: people.length,
     });
-    for (const p of people)
-      await this.notifications
-        .notifyCallNote(ctx.tenantId, {
-          userId: p._id,
-          recordId: r._id,
-          conversationId: r.conversationId,
-          title: 'A call recording was shared with you',
-          preview: this.titleFor(ctx, r),
-        })
-        .catch((e: unknown) => this.log.warn(`share notice failed: ${String(e)}`));
+    const title = this.titleFor(ctx, r);
+    await this.workCards.give(ctx, {
+      userIds: people.map((p) => p._id),
+      kind: 'work_shared',
+      headline: 'shared a call recording with you',
+      preview: title,
+      card: {
+        kind: 'recording',
+        id: r._id,
+        title,
+        status: 'shared',
+        summary: 'Call recording',
+        action: 'shared a call recording',
+      },
+      text: `Call recording: ${title}`,
+      refs: { callRecordId: r._id },
+    });
     this.changed(ctx.tenantId, updated);
     return this.view(ctx, updated);
   }

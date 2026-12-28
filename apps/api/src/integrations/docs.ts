@@ -157,6 +157,8 @@ export interface TaskDoc extends Owned {
   /** Idempotency: client request id, or `module:<module>:<eventId>`. */
   requestKey: string | null;
   cardMessageId: string | null;
+  /** The same card in the chats with people it was given to (docs/notifications.md). */
+  cards?: { userId: string; messageId: string }[];
   moduleSync: { status: ModuleActionDoc['status']; at: Date } | null;
   createdAt: Date;
   updatedAt: Date;
@@ -221,6 +223,8 @@ export interface ApprovalDoc extends Owned {
   origin: 'connect' | 'module';
   requestKey: string | null;
   cardMessageId: string | null;
+  /** The same card in the chats with people it was given to (docs/notifications.md). */
+  cards?: { userId: string; messageId: string }[];
   dueAt: Date | null;
   createdAt: Date;
   decidedAt: Date | null;

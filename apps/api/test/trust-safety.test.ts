@@ -407,7 +407,18 @@ describe('from the first warning to the restored account', () => {
     await say(ravi, 'zorgblat number four');
     await as(admin, 'POST', `${accountPath(ravi)}/action`, { action: 'lift', note: 'Second try' });
     ravi = (await login('Ravi Kumar')).body;
-    const last = (await say(ravi, 'zorgblat number five')).body.error.details!.safety;
+    // Written on a sticker from the Creative Studio it counts the same.
+    const sticker = await as<Failure<SafetyBlockDetails>>(
+      ravi,
+      'POST',
+      `/v1/conversations/${dm.conversationId}/messages`,
+      {
+        clientMessageId: uuidv7(),
+        content: { text: 'Hello' },
+        creative: { kind: 'sticker', spec: { art: { e: '🤣', s: '3d' }, caption: 'you zorgblat' } },
+      },
+    );
+    const last = sticker.body.error.details!.safety;
     expect(last.restriction).toMatchObject({ kind: 'suspended', until: null, needsApproval: true });
     await mail(admin.user.email!, /permanent restriction/);
   });

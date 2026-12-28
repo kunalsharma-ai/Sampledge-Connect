@@ -843,10 +843,50 @@ export function Composer({
                   <Text variant="bodyStrong">Games</Text>
                 </Pressable>
               ) : null}
+              {featureShown(rights, 'messaging.creative') ? (
+                <Pressable
+                  onPress={() => {
+                    setAttachOpen(false);
+                    router.push({
+                      pathname: '/creative',
+                      params: {
+                        conversationId,
+                        ...(mode?.kind === 'reply' && mode.message.messageId
+                          ? { replyTo: mode.message.messageId }
+                          : {}),
+                      },
+                    });
+                  }}
+                  accessibilityRole="button"
+                  testID="creative-button"
+                  style={[
+                    styles.attachRow,
+                    { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+                  ]}
+                >
+                  <Ionicons name="color-wand-outline" size={20} color={c.accent} />
+                  <Text variant="bodyStrong">Creative Studio</Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 onPress={() => {
                   setAttachOpen(false);
-                  router.push({ pathname: '/avatar/stickers', params: { conversationId } });
+                  // The studio holds the stickers; the older screen is for plans without it.
+                  if (
+                    featureShown(rights, 'messaging.creative') &&
+                    featureShown(rights, 'messaging.stickers')
+                  )
+                    router.push({
+                      pathname: '/creative',
+                      params: {
+                        conversationId,
+                        tab: 'stickers',
+                        ...(mode?.kind === 'reply' && mode.message.messageId
+                          ? { replyTo: mode.message.messageId }
+                          : {}),
+                      },
+                    });
+                  else router.push({ pathname: '/avatar/stickers', params: { conversationId } });
                 }}
                 accessibilityRole="button"
                 testID="sticker-button"

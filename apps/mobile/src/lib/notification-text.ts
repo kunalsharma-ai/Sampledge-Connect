@@ -1,4 +1,4 @@
-import { OWN_MEETING_VERB, type NotificationKind } from '@sampledge/contracts';
+import { OWN_MEETING_VERB, type Notification, type NotificationKind } from '@sampledge/contracts';
 
 /** What a notification says after the name, for Alert and the in-app pop-ups. */
 const VERB: Record<NotificationKind, string> = {
@@ -6,6 +6,9 @@ const VERB: Record<NotificationKind, string> = {
   reply: 'replied to you',
   task: 'gave you a task',
   approval: 'needs your approval',
+  // Work sections (docs/notifications.md): the server says what happened (`headline`).
+  work_shared: 'gave you something',
+  work_update: 'has news for you',
   alert: 'posted an update',
   reminder: 'set a reminder in',
   // SampConnect Network (issue #143)
@@ -131,4 +134,12 @@ const VERB: Record<NotificationKind, string> = {
 
 export function notificationVerb(kind: NotificationKind, self = false): string {
   return (self ? OWN_MEETING_VERB[kind] : undefined) ?? VERB[kind] ?? 'notified you';
+}
+
+/** The words for one notification: the server's own when it sent some (Work sections). */
+export function notificationSays(
+  n: Pick<Notification, 'kind'> & Partial<Pick<Notification, 'headline'>>,
+  self = false,
+): string {
+  return n.headline || notificationVerb(n.kind, self);
 }

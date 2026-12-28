@@ -30,6 +30,8 @@ import { partnerLinks } from './partner-links.js';
 interface PartnerNoticeDoc {
   _id: string;
   name: string;
+  /** Missing on keys made before other apps could be a partner: SampForce's. */
+  product?: string;
   revokedAt: Date | null;
   safetyNotice?: {
     url: string | null;
@@ -44,8 +46,6 @@ interface PartnerNoticeDoc {
 interface OutboxDoc {
   _id: string;
   partnerId: string;
-  tenantId: string;
-  userId: string;
   externalOrgId: string;
   externalUserId: string;
   changedAt: Date;
@@ -280,8 +280,6 @@ export class PartnerSafetyService implements OnModuleInit, OnModuleDestroy {
         for (const person of people)
           await this.queue({
             partnerId: p._id,
-            tenantId: a.tenantId,
-            userId: a.userId,
             externalOrgId,
             externalUserId: person.externalUserId,
             changedAt: c.at,
@@ -291,10 +289,7 @@ export class PartnerSafetyService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async queue(
-    r: Pick<
-      OutboxDoc,
-      'partnerId' | 'tenantId' | 'userId' | 'externalOrgId' | 'externalUserId' | 'changedAt'
-    >,
+    r: Pick<OutboxDoc, 'partnerId' | 'externalOrgId' | 'externalUserId' | 'changedAt'>,
   ) {
     await this.outbox.updateOne(
       { _id: `${r.partnerId}|${r.externalOrgId}|${r.externalUserId}` },
@@ -324,22 +319,13 @@ export class PartnerSafetyService implements OnModuleInit, OnModuleDestroy {
         (l) => l.partnerId === partnerId,
       );
       if (!link) continue;
-      for (const s of await this.locked(o.tenantId, link.product)) {
-        const person = await this.people.findOne({
-          tenantId: o.tenantId,
-          module: link.product,
+      for (const s of await this.locked(o.tenantId, link.product))
+        await this.queue({
+          partnerId,
+          externalOrgId: o.externalOrgId,
           externalUserId: s.externalUserId,
+          changedAt: new Date(),
         });
-        if (person)
-          await this.queue({
-            partnerId,
-            tenantId: o.tenantId,
-            userId: person.userId,
-            externalOrgId: o.externalOrgId,
-            externalUserId: s.externalUserId,
-            changedAt: new Date(),
-          });
-      }
     }
   }
 
@@ -374,12 +360,29 @@ export class PartnerSafetyService implements OnModuleInit, OnModuleDestroy {
       await this.outbox.deleteOne({ _id: row._id });
       return;
     }
+    // Found again each time: the organization may have been joined with another one meanwhile.
+    const org = (await this.raw
+      .collection('partner_orgs')
+      .findOne({ partnerId: row.partnerId, externalOrgId: row.externalOrgId })) as {
+      tenantId: string;
+    } | null;
+    const person =
+      org &&
+      (await this.people.findOne({
+        tenantId: org.tenantId,
+        module: p.product ?? 'sampforce',
+        externalUserId: row.externalUserId,
+      }));
+    if (!person) {
+      await this.outbox.deleteOne({ _id: row._id });
+      return;
+    }
     // Read now, not when it was queued: a late delivery must not lock someone who was let back in.
     const error = await this.post(p, {
       event: 'account.access_changed',
       at: row.changedAt.toISOString(),
       externalOrgId: row.externalOrgId,
-      person: await this.status(row.tenantId, row.userId, row.externalUserId),
+      person: await this.status(person.tenantId, person.userId, row.externalUserId),
     });
     const attempts = row.attempts + 1;
     const delay = WEBHOOK_BACKOFF_MS[attempts - 1];

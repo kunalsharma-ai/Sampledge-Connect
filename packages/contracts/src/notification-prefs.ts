@@ -650,6 +650,8 @@ const KIND_CATEGORY: Partial<
   alert: 'work',
   task: 'work',
   approval: 'work',
+  work_shared: 'work',
+  work_update: 'work',
   birthday_today: 'celebrations',
   birthday_tomorrow: 'celebrations',
   birthday_wish: 'celebrations',
