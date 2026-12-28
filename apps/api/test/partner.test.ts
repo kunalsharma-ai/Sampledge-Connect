@@ -18,6 +18,8 @@ import {
   startHarness,
   type Harness,
 } from './harness.js';
+import { IntegrationAccessService } from '../src/integration-hub/integration-access.service.js';
+import { WorkspaceLimitsService } from '../src/workspace-admins/workspace-limits.service.js';
 
 /**
  * Partner provisioning (docs/sampforce-partner.md): SampForce creates its customers' SampConnect
@@ -306,6 +308,58 @@ describe('calendar sync made by SampForce', () => {
       headers: { authorization: `Bearer ${key}` },
     });
     expect(still.status).toBe(200);
+  });
+});
+
+describe('calendar for every SampForce person, even after access was narrowed', () => {
+  it('a 403 for meetings is healed when SampForce asks for the calendar again: grant, everyone, no plan gate', async () => {
+    const c = await MongoClient.connect(h.mongoUrl);
+    const db = c.db(h.dbName);
+    try {
+      // How a calendar sync ends in 403: the grant missing (an organization made before it existed) and the access
+      // rule left at "selected people" with nobody chosen, and the meeting feature switched off.
+      await db.collection('tenants').updateOne({ _id: org.tenantId as never }, { $set: { 'limits.grantedIntegrations': [] } });
+      await db.collection('integration_access').updateOne(
+        { tenantId: org.tenantId, integrationId: 'sampforce.calendar' },
+        { $set: { enabled: false, mode: 'selected', userIds: [], groupIds: [], disabledFeatures: ['meetings'] } },
+      );
+      h.app.get(WorkspaceLimitsService).invalidate(org.tenantId);
+      await h.app.get(IntegrationAccessService).invalidate(org.tenantId, 'sampforce.calendar');
+    } finally {
+      await c.close();
+    }
+    const calendar = {
+      webhookUrl: 'https://sampforce.example.com/api/v1/hooks/sampconnect-calendar/abc',
+      signingSecret: 'whsec_0123456789abcdefghijklmnop',
+    };
+    const r = await asPartner<PartnerOrgResult>('PUT', '/v1/partner/orgs/tenant-frequent', {
+      name: 'Frequent Research',
+      owner,
+      calendar: { ...calendar, issueKey: true },
+    });
+    expect(r.status).toBe(200);
+    const key = r.body.calendarKey!.key;
+    const start = new Date(Date.now() + 2 * 86_400_000);
+    start.setUTCHours(6, 0, 0, 0);
+    // A meeting organised by a member (not an admin): SampConnect takes it.
+    const put = await fetch(`${h.url}/v1/calendar/events/sf-mtg-heal-1`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        title: 'Discovery call',
+        start: start.toISOString(),
+        end: new Date(start.getTime() + 30 * 60_000).toISOString(),
+        timeZone: 'Asia/Kolkata',
+        status: 'confirmed',
+        attendees: [
+          { name: people[4]!.name, email: people[4]!.email, role: 'organizer' },
+          { name: 'Client', email: 'client@northwind.test', role: 'client' },
+        ],
+        revision: 1,
+      }),
+    });
+    expect(put.status).toBe(200);
+    expect(((await put.json()) as { joinUrl: string }).joinUrl).toMatch(/^https?:\/\//);
   });
 });
 

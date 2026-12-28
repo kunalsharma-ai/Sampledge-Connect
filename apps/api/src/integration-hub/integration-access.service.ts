@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import {
+  SAMPFORCE_PROVIDER_ID,
   defaultAccessRule,
   integrationFeatureOf,
   type IntegrationAccessRule,
@@ -9,6 +10,7 @@ import {
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import type { IntegrationAccessDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { partnerProducts } from '../partner/partner-links.js';
 import { REDIS } from '../redis/redis.module.js';
 import { WorkspaceLimitsService } from '../workspace-admins/workspace-limits.service.js';
 
@@ -40,6 +42,13 @@ export class IntegrationAccessService {
   async planAllows(tenantId: string, userId: string, integrationId: string): Promise<boolean> {
     const key = integrationFeatureOf(integrationId);
     if (!key) return true;
+    // SampForce's calendar comes with an organization SampForce made or linked, on top of its plan (as SampForce's
+    // people get calendar and meetings with no setup): only the workspace's own access rule decides who uses it.
+    if (
+      integrationId === SAMPFORCE_PROVIDER_ID &&
+      (await partnerProducts(this.db.raw, tenantId)).includes('sampforce')
+    )
+      return true;
     const m = await this.db
       .for(tenantId)
       .memberships.findOne({ userId }, { projection: { role: 1 } });
