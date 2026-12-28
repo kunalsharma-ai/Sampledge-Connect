@@ -27,7 +27,14 @@ export async function possibleCompanies(
   product: PartnerProduct,
   org: { name: string; ownerEmail: string },
 ): Promise<string[]> {
-  const ids = await raw.collection<{ tenantId: string }>('partner_orgs').distinct('tenantId');
+  const [linked, expected] = await Promise.all([
+    raw.collection<{ tenantId: string }>('partner_orgs').distinct('tenantId'),
+    // Clients somebody connected this app to in the Console (docs/client-apps.md).
+    raw
+      .collection<{ tenantId: string; kind: string; product: string }>('client_apps')
+      .distinct('tenantId', { kind: 'samp', product }),
+  ]);
+  const ids = [...new Set([...linked, ...expected])];
   if (!ids.length) return [];
   const [tenants, owners, same] = await Promise.all([
     raw

@@ -54,6 +54,7 @@ import { ModuleKeysService } from '../integrations/module-keys.service.js';
 import { RecordsService } from '../integrations/records.service.js';
 import { ModuleSettingsService, providerId } from '../integrations/module-settings.service.js';
 import { SampAppsService } from './samp-apps.service.js';
+import { ClientAppsService } from '../client-apps/client-apps.service.js';
 import { hashKey } from '../integrations/signing.js';
 import { ApplicationsService } from '../applications/applications.service.js';
 import { SampforceSyncService } from '../calendar/sampforce-sync.service.js';
@@ -187,6 +188,7 @@ export class PartnerService {
     private readonly appLinks: AppLinksService,
     private readonly modules: ModuleSettingsService,
     private readonly sampApps: SampAppsService,
+    private readonly clientApps: ClientAppsService,
   ) {}
 
   private get partners() {
@@ -340,12 +342,13 @@ export class PartnerService {
     return this.view(doc);
   }
 
-  /** Every address any live partner may show SampConnect inside (the web app's frame-ancestors). */
+  /** Every address any live partner or client's own app may show SampConnect inside (the web app's frame-ancestors). */
   async embedOrigins(): Promise<string[]> {
-    const rows = await this.partners
-      .find({ revokedAt: null }, { projection: { origins: 1 } })
-      .toArray();
-    return [...new Set(rows.flatMap((r) => r.origins))].sort();
+    const [rows, own] = await Promise.all([
+      this.partners.find({ revokedAt: null }, { projection: { origins: 1 } }).toArray(),
+      this.clientApps.origins(),
+    ]);
+    return [...new Set([...rows.flatMap((r) => r.origins), ...own])].sort();
   }
 
   /**
@@ -353,6 +356,19 @@ export class PartnerService {
    * them notifies only for them. Same-organization people only; nobody from Network or another organization.
    */
   async circle(ctx: TenantContext): Promise<PartnerCircle> {
+    // Inside the client's own app (docs/client-apps.md) everyone in the organization is a colleague.
+    if (
+      ctx.context === 'workplace' &&
+      !ctx.viaApp &&
+      (await this.clientApps.hasOwnApp(ctx.tenantId))
+    ) {
+      const everyone = await this.db
+        .for(ctx.tenantId)
+        .users.find({ status: 'active', _id: { $ne: ctx.userId } }, { projection: { _id: 1 } })
+        .limit(20_000)
+        .toArray();
+      return { linked: true, userIds: everyone.map((u) => u._id).sort(), apps: {}, via: null };
+    }
     const col = this.personLinks;
     const linkedBy = (products: readonly string[]) =>
       col.findOne(
@@ -483,7 +499,17 @@ export class PartnerService {
     const product = productOf(partner);
     let link = await this.orgs.findOne({ partnerId: p.partnerId, externalOrgId });
     let created = false;
+    let joined = false;
     let ownerUserId: string;
+    if (!link) {
+      // A client that was made in the Console with "In a Samp app" (docs/client-apps.md) waits for this call.
+      const waiting = await this.clientApps.expected(product, req.owner.email);
+      if (waiting) {
+        await this.joinWaiting(partner, externalOrgId, waiting);
+        link = await this.orgs.findOne({ partnerId: p.partnerId, externalOrgId });
+        joined = true;
+      }
+    }
     if (!link) {
       await this.assertNotSameCompany(p, externalOrgId, req);
       const t = await this.auth.provisionTenant({
@@ -568,7 +594,7 @@ export class PartnerService {
       await this.applyOrgFeatures(tenantId);
     }
     let moduleKey: PartnerOrgResult['moduleKey'] = null;
-    if (created || req.issueModuleKey) {
+    if (created || joined || req.issueModuleKey) {
       const ctx = { tenantId, userId: ownerUserId } as TenantContext;
       const k = await this.keys.issue(ctx, product, {
         generateSigningSecret: true,
@@ -599,6 +625,18 @@ export class PartnerService {
       calendarKey,
       sso,
     };
+  }
+
+  private async joinWaiting(partner: PartnerDoc, externalOrgId: string, tenantId: string) {
+    await this.assertNotClosed(tenantId);
+    await this.linkOrg(partner, externalOrgId, tenantId);
+    await this.audit.record({
+      tenantId,
+      actorId: null,
+      action: 'tenant.partner_linked',
+      target: { type: 'tenant', id: tenantId },
+      metadata: { by: partner.name, externalOrgId },
+    });
   }
 
   /**
@@ -1387,6 +1425,7 @@ export class PartnerService {
     } as never);
     await this.saveModule(product, tenantId, { widgetOrigins: partner.origins.join(',') });
     await this.applyOrgFeatures(tenantId);
+    await this.clientApps.arrived(product, tenantId);
     // Its people now see this app's name and logo.
     this.realtime.toTenant(tenantId, 'samp-apps:changed');
   }

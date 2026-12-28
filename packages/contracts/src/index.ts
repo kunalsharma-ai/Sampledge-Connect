@@ -233,6 +233,7 @@ export * from './live-badges.js';
 export * from './live-events.js';
 export * from './live-stage.js';
 export * from './partner-apps.js';
+export * from './client-apps.js';
 export * from './partner.js';
 export * from './plan-expiry.js';
 export * from './trinity.js';

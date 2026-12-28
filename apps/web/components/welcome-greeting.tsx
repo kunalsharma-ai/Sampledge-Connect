@@ -28,9 +28,13 @@ import {
   stopWelcomeSound,
   type WelcomeNews,
 } from '@/lib/welcome';
+import { clientFrame } from '@/lib/workplace';
 import { prefersReducedMotion } from './section/section-identity';
 import { WelcomeShow } from './welcome/show';
 import { avatarUrl } from './workspace/helpers';
+
+/** No welcome in one section of SampForce, or in the small chat panel of a client's own app (docs/client-apps.md). */
+const quietFrame = () => !!pinnedSection() || !!clientFrame();
 
 /** Settings → Appearance: play the welcome now, the usual one or the full introduction. */
 export function previewGreeting(which: 'usual' | 'intro' = 'usual') {
@@ -90,7 +94,7 @@ export function WelcomeGreeting() {
   const [play, setPlay] = React.useState<Play | null>(null);
   // A plain cover for the moment before it starts, so the app doesn't flash up first.
   const [cover, setCover] = React.useState(
-    () => prefs.show !== 'off' && allowed && !pinnedSection() && greetingLikely(),
+    () => prefs.show !== 'off' && allowed && !quietFrame() && greetingLikely(),
   );
   const user = auth.session?.user;
   const live = React.useRef({
@@ -129,7 +133,7 @@ export function WelcomeGreeting() {
     };
     const greet = async (reopened: boolean) => {
       // Not over a single section shown inside SampForce's page (its Meetings section).
-      if (pinnedSection()) return;
+      if (quietFrame()) return;
       const { show, allowed, userId } = live.current;
       const k = await greetingDue(allowed ? show : 'off', { reopened });
       const away = daysAway();

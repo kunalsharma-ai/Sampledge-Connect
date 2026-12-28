@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BILLING_INTERVALS } from './billing.js';
+import { ConnectClientAppSchema, type ClientAppView } from './client-apps.js';
 import type { PlatformOrg } from './platform.js';
 
 /**
@@ -67,6 +68,8 @@ export const CreateClientSchema = z.object({
   }),
   /** Email the owner their "set your password" link (it can also be copied from the console). */
   sendInvite: z.boolean().default(true),
+  /** Where the client uses the chat besides SampConnect itself (docs/client-apps.md). */
+  connect: ConnectClientAppSchema.nullish(),
 });
 export type CreateClientRequest = z.input<typeof CreateClientSchema>;
 
@@ -99,6 +102,8 @@ export interface OwnerInvite {
 export interface CreatedClient {
   org: PlatformOrg;
   invite: OwnerInvite;
+  /** The app connected in the last step, if any. */
+  app: ClientAppView | null;
 }
 
 /** Can companies create their own workspace at /register? */

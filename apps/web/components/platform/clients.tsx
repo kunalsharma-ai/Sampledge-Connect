@@ -6,6 +6,7 @@ import {
   Copy,
   CreditCard,
   Mail,
+  Plug,
   Rocket,
   ShieldCheck,
   UserRound,
@@ -36,6 +37,14 @@ import {
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { InviteLink } from '../workspace/invitations';
 import { day, when } from './console';
+import {
+  ConnectChoice,
+  SampAppNote,
+  OwnAppSetup,
+  connectBody,
+  type ConnectDraft,
+  noApp,
+} from './client-apps';
 
 const slugify = (s: string) =>
   s
@@ -78,6 +87,7 @@ const STEPS = [
   { id: 'company', label: 'Company', icon: Building2 },
   { id: 'owner', label: 'Super Admin', icon: UserRound },
   { id: 'plan', label: 'Plan & users', icon: CreditCard },
+  { id: 'app', label: 'Connect app', icon: Plug },
 ] as const;
 
 /**
@@ -119,6 +129,7 @@ export function NewClientDialog({
     sendInvite: true,
   });
   const [f, setF] = React.useState(blank);
+  const [connect, setConnect] = React.useState<ConnectDraft>(noApp);
   const [step, setStep] = React.useState(0);
   const [plans, setPlans] = React.useState<BillingPlan[]>([]);
   const [error, setError] = React.useState<string | null>(null);
@@ -127,6 +138,7 @@ export function NewClientDialog({
   React.useEffect(() => {
     if (!open) return;
     setF(blank());
+    setConnect(noApp);
     setStep(0);
     setError(null);
     setDone(null);
@@ -150,7 +162,9 @@ export function NewClientDialog({
     f.name.trim().length >= 2 && f.slug.length >= 3,
     f.ownerName.trim().length > 0 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.ownerEmail.trim()),
     Number(f.seats) >= 1,
+    connectBody(connect) !== undefined,
   ];
+  const last = STEPS.length - 1;
 
   async function submit() {
     setBusy(true);
@@ -177,6 +191,7 @@ export function NewClientDialog({
         trialDays: Number(f.trialDays) || 0,
       },
       sendInvite: f.sendInvite,
+      connect: connectBody(connect) ?? null,
     };
     try {
       setDone(await api.createClient(body));
@@ -210,6 +225,16 @@ export function NewClientDialog({
               />
             </div>
             <InviteLinkCard invite={done.invite} email={f.ownerEmail} />
+            {done.app?.kind === 'own' ? (
+              <OwnAppSetup
+                tenantId={done.org.tenantId}
+                app={done.app}
+                email={f.ownerEmail}
+                manage
+              />
+            ) : done.app ? (
+              <SampAppNote app={done.app} email={f.ownerEmail} />
+            ) : null}
             <div className="flex justify-end">
               <Button onClick={() => onCreated(done)}>Open the workspace</Button>
             </div>
@@ -220,11 +245,11 @@ export function NewClientDialog({
             onSubmit={(e) => {
               e.preventDefault();
               if (!stepOk[step]) return;
-              if (step < 2) setStep(step + 1);
+              if (step < last) setStep(step + 1);
               else void submit();
             }}
           >
-            <ol className="grid grid-cols-3 gap-2" aria-label="Steps">
+            <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Steps">
               {STEPS.map((s, i) => {
                 const Icon = s.icon;
                 const state = i < step ? 'done' : i === step ? 'now' : 'next';
@@ -352,6 +377,12 @@ export function NewClientDialog({
                   />
                 </Field>
               </div>
+            ) : step === 3 ? (
+              <ConnectChoice
+                title={`Where will ${f.name.trim() || 'this client'} use the chat?`}
+                value={connect}
+                onChange={setConnect}
+              />
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Plan" htmlFor="nc-plan">
@@ -434,11 +465,11 @@ export function NewClientDialog({
                 {step ? 'Back' : 'Cancel'}
               </Button>
               <Button type="submit" loading={busy} disabled={!stepOk[step]}>
-                {step < 2 ? (
+                {step < last ? (
                   'Next'
                 ) : (
                   <>
-                    <Rocket /> Create workspace and invite Super Admin
+                    <Rocket /> Create client
                   </>
                 )}
               </Button>

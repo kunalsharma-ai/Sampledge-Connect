@@ -1,5 +1,6 @@
 'use client';
 import { OrgPeopleCard } from './org-people';
+import { ClientAppsCard } from './client-apps';
 import { NewClientDialog, ResendOwnerInvite } from './clients';
 import type { ClientAccountProfile } from '@sampledge/contracts';
 import * as React from 'react';
@@ -495,6 +496,11 @@ function OrgDetail({
       </div>
 
       {d.client ? <ClientPanel client={d.client} tenantId={id} manage={manage} /> : null}
+      <ClientAppsCard
+        tenantId={id}
+        email={d.client?.owner.email ?? ''}
+        manage={manage && !o.archive}
+      />
 
       {o.archive ? (
         <div

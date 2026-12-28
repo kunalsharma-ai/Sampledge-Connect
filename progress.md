@@ -1,3 +1,12 @@
+# Progress: a client's own app, connected from New client (branch claude/project-thread-4yrtjs)
+
+Done: New client → Connect app (SampConnect only, own app or website, Samp app), one line per client (`/chat.js`),
+App connections card on every client's page, email with the line, automatic sign-in with a key. Migration 161.
+Docs: client-apps.md. Tests: api/test/client-apps.test.ts, contracts client-apps.test.ts, web/e2e/client-app.spec.ts.
+Decisions: the client's own team only, not website visitors; one address and switch per connection; passwords are
+typed only in SampConnect's own window; Samp apps join by the Super Admin's exact email.
+Pending: try it on a live client site. Not built: chat for a client's customers, native phone apps of clients.
+
 # Progress: Learning Hub (branch claude/project-thread-52d06l)
 
 Done: all six phases. Globe, 250 country pages, regions, 32,000 cities; library of about 13,500 things

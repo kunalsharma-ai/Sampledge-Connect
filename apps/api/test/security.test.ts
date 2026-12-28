@@ -24,6 +24,9 @@ afterAll(() => h.close());
  * Adding to this list needs a reason in the same change.
  */
 const PUBLIC = new Set([
+  // The chat frame of a client's own app, before sign-in (docs/client-apps.md): its name and organization, only
+  // for the address saved in the Console; rate limited per IP.
+  'POST /v1/public/client-apps/:publicId/open',
   'GET /health/live',
   'GET /health/ready',
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset

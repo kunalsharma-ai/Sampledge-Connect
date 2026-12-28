@@ -141,6 +141,8 @@ From then on the app creates each client's SampConnect organization and accounts
 
 **Company already uses SampConnect?** Before the app creates it, use **Link existing organization** on the same Console page. Type the company's SampConnect address name and its ID in the app. Everyone keeps their account and chats.
 
+**A client's own app or website (not a Samp app):** connect it while creating the client, under **New client → Connect app**, or later on the client's page. You send the client one line ([client-apps.md](client-apps.md)).
+
 **An app that is not in the list yet:** add it under **Partner links → Samp apps → Add an app**, with its name, logo, colour and sound ([app-chats.md](app-chats.md) → Adding an app).
 
 **One company in several Samp apps:** it shares one SampConnect organization, so its people can chat with each other. When the second app creates the company, the SampConnect Console asks once under **Partner links → Same company?** ([company-chat.md](company-chat.md)). A company that already has two separate organizations stays as it is.

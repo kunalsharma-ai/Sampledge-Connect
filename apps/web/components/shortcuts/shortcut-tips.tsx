@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { useCallScreenOpen } from '@/lib/call-screen';
 import { pinnedSection } from '@/lib/section-url';
+import { clientFrame } from '@/lib/workplace';
 import { motion, useReducedMotion } from 'motion/react';
 import { Check, Keyboard, Lightbulb, X } from 'lucide-react';
 import { shortcutAction, type ShortcutActionId } from '@sampledge/contracts';
@@ -243,7 +244,7 @@ export function ShortcutTips({
   React.useEffect(() => {
     setTip(null);
     // Not over one section shown inside SampForce's page (docs/sampforce-partner.md → One section inside SampForce).
-    if (!prefs.tips || !prefs.enabled || !hasKeyboard() || pinnedSection()) return;
+    if (!prefs.tips || !prefs.enabled || !hasKeyboard() || pinnedSection() || clientFrame()) return;
     const seen = seenTips();
     // The very first visit gets the general tip; each section its own after that.
     const id = !seen.has('start') ? 'start' : TIPS[section] ? section : null;
