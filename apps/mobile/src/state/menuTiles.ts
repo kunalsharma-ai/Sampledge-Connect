@@ -153,7 +153,7 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
           // VibeLive (docs/vibelive.md): on the Connect side only.
           {
             key: 'live',
-            title: 'VibeLive',
+            title: 'Vibe Live',
             icon: 'radio',
             section: 'statuses',
             href: '/live' as Href,

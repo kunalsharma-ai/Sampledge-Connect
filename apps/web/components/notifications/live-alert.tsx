@@ -75,7 +75,7 @@ export function LiveAlert({
       .then(() =>
         toast({
           title: `You won’t hear when ${live.name} goes live`,
-          description: 'Change it on their page in VibeLive.',
+          description: 'Change it on their page in Vibe Live.',
           tone: 'success',
         }),
       )

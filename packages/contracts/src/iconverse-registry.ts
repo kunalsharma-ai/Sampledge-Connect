@@ -53,7 +53,7 @@ const CONNECT: Nav[] = [
   ['my-calendy', 'My Calendar', 'calendar-heart', 'calendar-love', 'calendar-number'],
   ['journey', 'My Journey', 'sprout', 'sprout-grow', 'leaf'],
   ['feed', 'Feed', 'newspaper', 'feed-scroll', 'newspaper'],
-  ['live', 'VibeLive', 'radio', 'video-live', 'radio'],
+  ['live', 'Vibe Live', 'radio', 'video-live', 'radio'],
   ['streaks', 'Streaks & Rewards', 'flame', 'flame-streak', 'flame'],
   ['avatar', 'Avatar Studio', 'face-slightly-smiling', 'people-wave', 'happy'],
   ['publishing', 'Social Studio', 'send', 'plane-send', 'megaphone'],

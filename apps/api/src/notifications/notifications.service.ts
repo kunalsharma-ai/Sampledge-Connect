@@ -2219,7 +2219,7 @@ const TEST_TITLE: Record<NotificationCategory, string> = {
   followers: 'New follower',
   stories: 'New story',
   live: 'Live now',
-  live_stage: 'VibeLive invitation',
+  live_stage: 'Vibe Live invitation',
   live_events: 'Upcoming broadcast',
   streaks: 'Keep your streak',
   achievements: 'Achievement unlocked',

@@ -32,6 +32,12 @@ export function LiveEffectsButton({ where }: { where: 'stage' | 'setup' }) {
   React.useEffect(() => void liveHost.setEffects({ appearance: latest.current }), [look]);
   const close = React.useCallback(() => setOpen(false), []);
 
+  // On a narrow screen the panel covers the lower half: bring my picture into the upper half.
+  React.useEffect(() => {
+    if (!open || where !== 'setup' || !window.matchMedia('(max-width: 639px)').matches) return;
+    document.querySelector('[data-live-preview]')?.scrollIntoView({ block: 'start' });
+  }, [open, where]);
+
   const on = open || wearsFilters(worn);
   const toggle = () => setOpen((o) => !o);
   return (
@@ -39,6 +45,7 @@ export function LiveEffectsButton({ where }: { where: 'stage' | 'setup' }) {
       {where === 'stage' ? (
         <StageButton
           label="Filters"
+          caption="Filters"
           onClick={toggle}
           aria-expanded={open}
           data-testid="live-filters"

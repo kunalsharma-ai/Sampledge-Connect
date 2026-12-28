@@ -65,7 +65,7 @@ function Closed({ title, children }: { title: string; children?: ReactNode }) {
           {title}
         </Text>
         {children}
-        <Button title="Back to VibeLive" onPress={back} />
+        <Button title="Back to Vibe Live" onPress={back} />
       </StageNote>
     </View>
   );

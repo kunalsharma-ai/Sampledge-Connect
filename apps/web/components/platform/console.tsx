@@ -206,7 +206,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'safety-audit', label: 'Audit logs', needs: 'safety.review' },
   { id: 'safety-reports', label: 'Safety reports', needs: 'safety.review' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
-  { id: 'live', label: 'VibeLive', needs: 'content.manage' },
+  { id: 'live', label: 'Vibe Live', needs: 'content.manage' },
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
   { id: 'creative', label: 'Creative library', needs: 'content.manage' },
   { id: 'calendar', label: 'Global calendar', needs: 'content.manage' },

@@ -48,7 +48,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'journey', label: 'My Journey', side: 'social', features: ['journey.hub'] },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
   // VibeLive (docs/vibelive.md): live broadcasts, on the Connect side only.
-  { id: 'live', label: 'VibeLive', side: 'social', features: ['live.hub'] },
+  { id: 'live', label: 'Vibe Live', side: 'social', features: ['live.hub'] },
   { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: ['streaks.rewards'] },
   { id: 'avatar', label: 'Avatar Studio', side: 'social', features: ['avatar.studio'] },
   { id: 'publishing', label: 'Social Studio', side: 'social', features: ['social.publishing'] },

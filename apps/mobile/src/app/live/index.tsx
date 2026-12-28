@@ -59,12 +59,12 @@ function VibeLive() {
     <Screen edges={['bottom']}>
       <Empty
         icon="radio-outline"
-        title="VibeLive is on the Connect side"
+        title="Vibe Live is on the Connect side"
         body="Open it with your Connect account."
       />
       <View style={{ padding: space.lg }}>
         <Button
-          title="Open VibeLive"
+          title="Open Vibe Live"
           onPress={() => void openInAccount(sessions, 'network', '/live' as Href)}
         />
       </View>
@@ -115,7 +115,7 @@ function Tabs() {
         </LinearGradient>
         {alerts ? <AlertsSheet onClose={() => setAlerts(false)} /> : null}
         <LiveOffline />
-        <ChipRow label="VibeLive" options={[...TABS]} selected={[tab]} onToggle={setTab} />
+        <ChipRow label="Vibe Live" options={[...TABS]} selected={[tab]} onToggle={setTab} />
         {tab === 'live' ? (
           <LiveNow />
         ) : tab === 'explore' ? (

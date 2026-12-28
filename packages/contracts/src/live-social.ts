@@ -208,7 +208,7 @@ export const LIVE_ALERTS = [
     hint: 'Connections, people you follow and colleagues',
   },
   { id: 'chosen', label: 'Only people I chose', hint: 'Those whose bell you switched on' },
-  { id: 'off', label: 'Nobody', hint: 'You still find broadcasts in VibeLive' },
+  { id: 'off', label: 'Nobody', hint: 'You still find broadcasts in Vibe Live' },
 ] as const;
 export type LiveAlerts = (typeof LIVE_ALERTS)[number]['id'];
 export const LIVE_ALERT_IDS = LIVE_ALERTS.map((a) => a.id) as [LiveAlerts, ...LiveAlerts[]];

@@ -30,7 +30,7 @@ export const FEATURE_MODULES = [
   { id: 'vault', label: 'Vault' },
   { id: 'learning', label: 'My Learning Hub' },
   { id: 'voice', label: 'Your Voice' },
-  { id: 'live', label: 'VibeLive' },
+  { id: 'live', label: 'Vibe Live' },
   { id: 'files', label: 'Files & uploads' },
   { id: 'work', label: 'Projects, tasks & approvals' },
   { id: 'workspace', label: 'Workspace tools' },

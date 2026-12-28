@@ -587,7 +587,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'vault', label: 'Vault', icon: Vault, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   // VibeLive (docs/vibelive.md; Kunal 2026-12-27: on the Connect side only).
-  { id: 'live', label: 'VibeLive', icon: Radio, built: true },
+  { id: 'live', label: 'Vibe Live', icon: Radio, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },

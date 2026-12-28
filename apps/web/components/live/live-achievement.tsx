@@ -154,10 +154,10 @@ async function drawCard(
   c.restore();
   c.textAlign = 'end';
   c.font = `700 32px ${FONT}`;
-  c.fillText('VibeLive', W - 72, 84);
+  c.fillText('Vibe Live', W - 72, 84);
   c.beginPath();
   c.fillStyle = '#FF3B6B';
-  c.arc(W - 72 - c.measureText('VibeLive').width - 26, 84, 10, 0, Math.PI * 2);
+  c.arc(W - 72 - c.measureText('Vibe Live').width - 26, 84, 10, 0, Math.PI * 2);
   c.fill();
   // The medal.
   c.beginPath();
@@ -320,7 +320,7 @@ export function AchievementDialog({
       on = false;
     };
   }, [a, m, look, name, face]);
-  const words = `${m.title} on VibeLive: ${a.title}`;
+  const words = `${m.title} on Vibe Live: ${a.title}`;
   const file = () =>
     new Promise<File>((done, fail) =>
       canvas.current!.toBlob(

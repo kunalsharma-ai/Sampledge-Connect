@@ -213,7 +213,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     const net = await this.network.assertNetwork(ctx);
     const me = await this.network.requireProfile(ctx.userId);
     if (!(await this.allowed(ctx, me, 'live.hub')))
-      throw forbidden('VibeLive is switched off for your account');
+      throw forbidden('Vibe Live is switched off for your account');
     this.graceMs = (await this.settings.get()).hostGraceSeconds * 1000;
     return { net, me };
   }

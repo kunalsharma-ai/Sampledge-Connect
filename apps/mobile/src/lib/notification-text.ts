@@ -151,7 +151,7 @@ const VERB: Record<NotificationKind, string> = {
   live_invite: 'invited you to a live broadcast',
   live_guest_invite: 'invited you on screen in their broadcast',
   live_guest_request: 'asks to join your broadcast',
-  live_moderator: 'made you a moderator on VibeLive',
+  live_moderator: 'made you a moderator on Vibe Live',
   live_mention: 'mentioned you in their broadcast',
   live_watch_request: 'asks to watch your broadcast',
   live_watch_accepted: 'lets you watch their broadcast',

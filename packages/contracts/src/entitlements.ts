@@ -1022,7 +1022,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   // VibeLive (docs/vibelive.md). A rule on somebody's workspace counts for them too.
   f({
     key: 'live.hub',
-    label: 'VibeLive',
+    label: 'Vibe Live',
     category: 'social',
     description: 'Watch live broadcasts on the Connect side',
     audiences: BOTH,

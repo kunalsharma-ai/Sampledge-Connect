@@ -213,7 +213,7 @@ export const StageButton = React.forwardRef<
       className={cn(
         'group/stage shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-40',
         caption
-          ? 'flex w-[62px] flex-col items-center gap-1 rounded-xl'
+          ? 'flex w-[min(62px,13.4vw)] flex-col items-center gap-1 rounded-xl'
           : 'grid place-items-center rounded-full',
         className,
       )}

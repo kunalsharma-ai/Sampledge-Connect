@@ -111,7 +111,7 @@ export function AlertsSheet({ onClose }: { onClose: () => void }) {
 
 const BELLS = [
   { id: 'on', label: 'Always tell me', hint: 'Every time they go live' },
-  { id: 'default', label: 'My usual choice', hint: 'As set for everybody in VibeLive' },
+  { id: 'default', label: 'My usual choice', hint: 'As set for everybody in Vibe Live' },
   { id: 'off', label: 'Never', hint: 'Only when they invite you themselves' },
 ] as const satisfies readonly { id: LiveBell; label: string; hint: string }[];
 export const BELL_ICON: Record<LiveBell, IconName> = {

@@ -125,7 +125,7 @@ export function LiveScreen({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ScreenHeader
-        title="VibeLive"
+        title="Vibe Live"
         subtitle="Go Live. Connect Live. Experience Together."
         help="vibelive"
         section="live"

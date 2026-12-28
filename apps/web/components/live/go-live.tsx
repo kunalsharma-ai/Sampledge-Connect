@@ -509,8 +509,9 @@ function Studio({
     <div className="mx-auto grid max-w-6xl gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <div className="space-y-4 lg:sticky lg:top-4 lg:self-start">
         <div
+          data-live-preview
           className={cn(
-            'relative mx-auto overflow-hidden rounded-2xl bg-[#05070d]',
+            'relative mx-auto scroll-mt-3 overflow-hidden rounded-2xl bg-[#05070d]',
             orientation === 'portrait' ? 'aspect-[9/16] max-h-[60vh]' : 'aspect-video w-full',
           )}
         >
@@ -855,7 +856,7 @@ function Studio({
                     [
                       'watchRequests',
                       'Others may ask to watch',
-                      'People it isn’t for see the title in VibeLive. You decide who comes in.',
+                      'People it isn’t for see the title in Vibe Live. You decide who comes in.',
                     ] as const,
                   ]
                 : []),
@@ -895,7 +896,7 @@ function Studio({
           ) : null}
         </div>
 
-        <div className="sticky bottom-0 -mx-1 space-y-2 bg-gradient-to-t from-bg via-bg to-transparent px-1 pb-3 pt-4">
+        <div className="sticky -bottom-4 -mx-1 space-y-2 bg-gradient-to-t from-bg via-bg to-transparent px-1 pb-3 pt-4 sm:-bottom-6">
           {tried && problems.media ? (
             <p className="text-meta text-danger">{problems.media}</p>
           ) : null}

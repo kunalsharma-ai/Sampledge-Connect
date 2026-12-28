@@ -376,7 +376,7 @@ export function QuizPanel({ onRound }: { onRound: (a: RoundAsk) => void }) {
           <Item key={q} title={SOLAR_QUIZZES[q].label} text={SOLAR_QUIZZES[q].text} art={<span className="lh-fill flex size-11 items-center justify-center rounded-xl"><Icon aria-hidden className="size-5" /></span>} onClick={() => onRound({ quiz: q, level })} end={best ? <span className="flex items-center gap-1 text-label text-[#ffc857]"><Trophy aria-hidden className="size-4" /> {best}/10</span> : <Rocket aria-hidden className="size-5 text-text-muted" />} />
         );
       })}
-      {call ? <p className="text-meta font-normal text-text-subtle">From your last {me.results.length} Learning Hub rounds. Points, streak and badges are the same ones as in the rest of the Learning Hub.</p> : null}
+      {call ? <p className="text-meta font-normal text-text-subtle">From your last {me.results.length} rounds in My Learning Hub. Points, streak and badges are the same ones as in the rest of My Learning Hub.</p> : null}
     </div>
   );
 } // prettier-ignore

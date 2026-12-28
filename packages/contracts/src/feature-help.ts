@@ -1027,15 +1027,15 @@ export const FEATURE_HELP = [
   },
   {
     id: 'vibelive',
-    title: 'VibeLive',
+    title: 'Vibe Live',
     category: 'basics',
     audience: 'everyone',
     summary: 'Go live from your phone or computer, and watch people you follow.',
     what: 'Live video with guests on screen, comments, questions, polls and battles, plus planned broadcasts, community rooms and replays. It is on the Connect side.',
     why: 'Talk to everyone at once: a town hall, a lesson, a demo or just a chat.',
     where: {
-      web: 'Connect > VibeLive in the left navigation.',
-      mobile: 'Connect → Share and watch → VibeLive, or Create (+) > Go live.',
+      web: 'Connect > Vibe Live in the left navigation.',
+      mobile: 'Connect → Share and watch → Vibe Live, or Create (+) > Go live.',
     },
     how: [
       'When somebody goes live you get a card with Join live. Choose who you hear about under Alerts, or with the bell of one person.',

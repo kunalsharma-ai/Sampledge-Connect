@@ -29,7 +29,7 @@ const base = {
 };
 const c = (id: string, at: string) => ({ commentId: id, createdAt: at }) as LiveComment;
 
-describe('VibeLive (docs/vibelive.md)', () => {
+describe('Vibe Live (docs/vibelive.md)', () => {
   it('needs a group or people when the audience is one', () => {
     expect(CreateLiveSchema.safeParse(base).success).toBe(true);
     expect(CreateLiveSchema.safeParse({ ...base, audience: 'group' }).success).toBe(false);

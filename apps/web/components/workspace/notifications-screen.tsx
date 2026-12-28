@@ -222,7 +222,7 @@ export const NOTIFICATION_KIND: Record<
   live_guest_request: { icon: Radio, verb: 'asks to join your broadcast' },
   live_watch_request: { icon: Radio, verb: 'asks to watch your broadcast' },
   live_watch_accepted: { icon: Radio, verb: 'lets you watch their broadcast' },
-  live_moderator: { icon: Radio, verb: 'made you a moderator on VibeLive' },
+  live_moderator: { icon: Radio, verb: 'made you a moderator on Vibe Live' },
   live_mention: { icon: Radio, verb: 'mentioned you in their broadcast' },
   live_event: { icon: Radio, verb: 'planned a broadcast' },
   live_reminder: { icon: Radio, verb: '· the broadcast starts soon' },

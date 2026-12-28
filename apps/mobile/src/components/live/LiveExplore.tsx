@@ -158,7 +158,7 @@ export function Explore() {
             body:
               category || q
                 ? 'Try another category or search.'
-                : 'Broadcasts, plans, rooms and creators appear here as people start using VibeLive.',
+                : 'Broadcasts, plans, rooms and creators appear here as people start using Vibe Live.',
           }
         }
       />

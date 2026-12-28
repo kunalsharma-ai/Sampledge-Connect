@@ -431,7 +431,7 @@ export interface PlatformAuditPage {
 }
 
 const PLATFORM_LABELS: Record<string, string> = {
-  'platform.moderation_live_settings': 'VibeLive settings changed',
+  'platform.moderation_live_settings': 'Vibe Live settings changed',
   'platform.moderation_live_stopped': 'Live broadcast stopped',
   'platform.moderation_live_suspended': 'Suspended somebody from going live',
   'platform.moderation_live_restored': 'Allowed somebody to go live again',
