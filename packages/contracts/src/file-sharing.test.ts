@@ -50,7 +50,6 @@ describe('file sharing rules', () => {
     expect(
       fileRejectReason({ name: 'clip.webm', size: 10, type: 'video/webm', recording: true }, p),
     ).toBeNull();
-    expect(DEFAULT_FILE_SHARING_POLICY.scanner.mode).toBe('basic');
     expect(() => FileSharingPolicySchema.parse({ maxFileMb: 5000 })).toThrow();
   });
 

@@ -16,7 +16,7 @@ import { SuspensionScreen } from './suspension-screen';
 import css from './safety.module.css';
 
 /** Over everything, dialogs included, and nothing behind it can be used or reached by Tab. */
-function TopDialog({
+export function TopDialog({
   children,
   onEscape,
   ...rest

@@ -5,8 +5,6 @@ import {
   FileSharingPolicySchema,
   type FileSharingPolicy,
   type FileSharingState,
-  type FileScanner,
-  type ScannerTestResult,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
@@ -42,7 +40,7 @@ function publish(key: string, next: { policy?: unknown; canManage?: boolean }) {
 
 /**
  * The workspace's file sharing rules (docs/file-sharing.md): size limit, kinds of files,
- * blocked extensions, scanner. Cached on this device so the composer can warn offline, and live
+ * blocked extensions. Cached on this device so the composer can warn offline, and live
  * when the owner changes them (`tenant:updated`, area `files`).
  */
 export function useFileSharing() {
@@ -102,14 +100,5 @@ export function useFileSharing() {
     [getAccessToken, store],
   );
 
-  const testScanner = React.useCallback(
-    async (s: FileScanner) =>
-      apiRequest<ScannerTestResult>('POST', '/v1/file-sharing/scanner/test', {
-        token: await getAccessToken(),
-        body: s,
-      }),
-    [getAccessToken],
-  );
-
-  return { ...current, online, save, testScanner, refresh };
+  return { ...current, online, save, refresh };
 }

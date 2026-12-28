@@ -44,7 +44,7 @@ export function mediaKind(fileName: string, mimeType: string): MediaKind {
 }
 
 // Only real media containers: a playlist could make the reader open other files or addresses.
-const SAFE_INPUT = [
+export const SAFE_INPUT = [
   '-protocol_whitelist',
   'file,pipe',
   '-format_whitelist',

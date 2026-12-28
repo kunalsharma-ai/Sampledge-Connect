@@ -30,6 +30,7 @@ import type {
   TypingActivity,
   TypingEvent,
 } from '@sampledge/contracts';
+import { securityGate, securityNoticeOf } from '../lib/securityGate';
 import { noteServerTime } from '../lib/server-clock';
 import {
   TYPING_REFRESH_MS,
@@ -207,6 +208,7 @@ import {
   type TenantArea,
   type PlatformChangedEvent,
   type SafetyChangedEvent,
+  type SecurityChangedEvent,
   type SystemChangedEvent,
   type ComplianceChangedEvent,
   DEFAULT_GREETING_POLICY,
@@ -429,6 +431,7 @@ export class ConnectEngine {
     /** Console Admins: a console area changed (live), or null after a reconnect: reload. */
     platform: { area: PlatformChangedEvent['area'] | null; tenantId?: string };
     safety: SafetyChangedEvent;
+    security: SecurityChangedEvent;
     /** Maintenance or announcements changed (docs/maintenance.md). */
     system: SystemChangedEvent;
     /** Your plan or usage changed (live), or null after a reconnect: re-read entitlements. */
@@ -624,12 +627,15 @@ export class ConnectEngine {
               ...(f.recording && f.durationMs ? { durationMs: Math.round(f.durationMs) } : {}),
             },
             f.localUri,
+            true,
           );
           return up.attachmentId;
         } finally {
           done();
         }
       },
+      onSecurity: (clientId, details) =>
+        void this.refusedBySecurity(clientId, details).catch(() => undefined),
       runAction: (a) => this.runAction(a),
       refuseAction: (a, err) => this.refuseAction(a, err),
       canSend: () => this._state.networkUp && session.state === 'active',
@@ -765,6 +771,7 @@ export class ConnectEngine {
         this.realtime.events.on('platform', (e) => this.events.emit('platform', e)),
         this.realtime.events.on('system', (e) => this.events.emit('system', e)),
         this.realtime.events.on('safety', (e) => this.events.emit('safety', e)),
+        this.realtime.events.on('security', (e) => this.events.emit('security', e)),
         this.realtime.events.on('entitlements', (e) => this.events.emit('entitlements', e)),
         this.realtime.events.on('gameRoom', (r) => this.events.emit('gameRoom', r)),
         this.realtime.events.on('gameDraw', (e) => this.events.emit('gameDraw', e)),
@@ -4581,6 +4588,21 @@ export class ConnectEngine {
   /** Platform safety (docs/safety.md): standing, reports and appeals. Needs the server. */
   safety<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.safetyRequest<T>(method, path, body));
+  }
+
+  /** Threat protection (docs/security.md): links to open, own incidents, decisions. */
+  security<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.securityRequest<T>(method, path, body));
+  }
+
+  /** The gate refused a queued message: explain it, and send it when the person says it is fine. */
+  private async refusedBySecurity(clientId: string, details: unknown): Promise<void> {
+    const notice = securityNoticeOf(details);
+    if (!notice) return;
+    if (!notice.ackToken) return securityGate.show(notice);
+    if (!(await securityGate.ask(notice))) return;
+    await this.api.securityRequest('POST', '/v1/security/acknowledge', { token: notice.ackToken });
+    await this.retry(clientId);
   }
 
   /** Security & Compliance: needs the server, never queued (holds and approvals are audited). */

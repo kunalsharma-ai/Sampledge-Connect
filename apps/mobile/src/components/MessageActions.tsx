@@ -7,6 +7,7 @@ import {
   featureUsable,
   gameOf,
   loopOf,
+  reportableOf,
 } from '@sampledge/contracts';
 import { router } from 'expo-router';
 import { AvatarArt, useAvatarRights, useAvatarStudio } from '../lib/avatar';
@@ -41,6 +42,7 @@ export type MessageAction =
   | 'remind'
   | 'labels'
   | 'report'
+  | 'reportThreat'
   | 'info'
   | 'copy'
   | 'copyLink'
@@ -196,6 +198,13 @@ export function MessageActions({
         key: 'info',
         label: 'Message info · seen by',
         icon: 'information-circle-outline',
+      });
+    if (canReport && !own && reportableOf(message).length)
+      rows.push({
+        key: 'reportThreat',
+        label: 'Report as dangerous',
+        icon: 'shield-half-outline',
+        danger: true,
       });
     if (canReport && !own)
       rows.push({ key: 'report', label: 'Report message', icon: 'flag-outline', danger: true });

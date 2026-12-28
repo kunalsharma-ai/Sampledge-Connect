@@ -17,8 +17,10 @@ import {
   type Attachment,
   type AttachmentUrl,
   type SafetyScreen,
+  type SecurityBlockDetails,
   type UploadProgress,
   type UploadTicket,
+  isSecurityBlock,
   isVaultScope,
   vaultScope,
 } from '@sampledge/contracts';
@@ -32,8 +34,8 @@ import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { FILE_STORAGE, type FileStorage } from './file-storage.js';
 import { StorageQuotaService } from '../storage/storage-quota.service.js';
 import { FileSharingService } from '../files/file-sharing.service.js';
-import { AuditService } from '../audit/audit.service.js';
 import { MediaScreener } from '../safety/media/media-screener.service.js';
+import { SecurityGate } from '../security/security-gate.service.js';
 import { filesDir } from './disk-storage.js';
 
 export function toAttachment(a: AttachmentDoc): Attachment {
@@ -51,20 +53,24 @@ export function toAttachment(a: AttachmentDoc): Attachment {
     recording: a.recording ?? null,
     durationMs: a.durationMs ?? null,
     deletedAt: a.deletedAt?.toISOString() ?? null,
-    screen: a.screen?.status ?? null,
+    screen: a.security ? 'blocked' : (a.screen?.status ?? null),
   };
 }
 
 /** Being checked, held or blocked (docs/safety.md): only its sender can open it, a blocked one nobody. */
-const hiddenFrom = (a: Pick<AttachmentDoc, 'screen' | 'uploaderId'>, userId: string | null) =>
-  !!a.screen && (a.screen.status === 'blocked' || a.uploaderId !== userId);
-const hiddenError = (a: Pick<AttachmentDoc, 'screen'>) =>
+const hiddenFrom = (
+  a: Pick<AttachmentDoc, 'screen' | 'security' | 'uploaderId'>,
+  userId: string | null,
+) => !!a.security || (!!a.screen && (a.screen.status === 'blocked' || a.uploaderId !== userId));
+const hiddenError = (a: Pick<AttachmentDoc, 'screen' | 'security'>) =>
   new AppError(
     'FORBIDDEN',
-    a.screen?.status === 'blocked'
-      ? 'This file was blocked because it goes against SampConnect’s rules'
-      : 'This file is still being checked',
-    { reason: 'screen', screen: a.screen?.status },
+    a.security
+      ? `This file was blocked because it is dangerous (${a.security.ref})`
+      : a.screen?.status === 'blocked'
+        ? 'This file was blocked because it goes against SampConnect’s rules'
+        : 'This file is still being checked',
+    { reason: 'screen', screen: a.security ? 'blocked' : a.screen?.status },
   );
 
 /** Step that stable signed links round their expiry up to (seconds). */
@@ -109,7 +115,7 @@ export class AttachmentsService {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly quota: StorageQuotaService,
     private readonly sharing: FileSharingService,
-    private readonly audit: AuditService,
+    private readonly security: SecurityGate,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly screener: MediaScreener,
   ) {
@@ -384,23 +390,21 @@ export class AttachmentsService {
     if (!a.storageKey || a.storedBytes !== a.sizeBytes) {
       throw new AppError('CONFLICT', 'Upload the file content before completing');
     }
-    // Built-in checks, plus the workspace's own ClamAV when set (docs/file-sharing.md).
+    // The security gate (docs/security.md). While a scan isn't finished the row stays, so asking
+    // again goes on; after a warning too, so "Send anyway" doesn't upload the file twice. What is
+    // held or blocked is in quarantine by now, and this copy goes.
     const key = a.storageKey;
-    const blocked = await this.sharing.scan(ctx.tenantId, {
-      fileName: a.fileName,
-      open: () => this.storage.get(key),
-    });
-    if (blocked) {
-      await this.storage.delete(key).catch(() => undefined);
-      await this.db.for(ctx.tenantId).attachments.deleteMany({ _id: a._id, status: 'pending' });
-      await this.audit.record({
-        tenantId: ctx.tenantId,
-        actorId: ctx.userId,
-        action: 'files.blocked',
-        target: { type: 'attachment', id: a._id },
-        metadata: { conversationId: a.conversationId, fileName: a.fileName, reason: blocked },
-      });
-      throw new AppError('VALIDATION_FAILED', blocked, { reason: 'scan' });
+    try {
+      await this.security.stored(ctx, a, { surface: 'file', conversationId: a.conversationId });
+    } catch (e) {
+      const level = isSecurityBlock((e as AppError).details)
+        ? ((e as AppError).details as SecurityBlockDetails).security.level
+        : 'pending';
+      if (level !== 'pending' && level !== 'low') {
+        await this.storage.delete(key).catch(() => undefined);
+        await this.db.for(ctx.tenantId).attachments.deleteMany({ _id: a._id, status: 'pending' });
+      }
+      throw e;
     }
     const { fields, saved } = await this.place(ctx.tenantId, a._id, a.storageKey, a.sizeBytes);
     const check = await this.screener.needed(a);
@@ -447,11 +451,14 @@ export class AttachmentsService {
     if (!src || src.status !== 'ready' || src.deletedAt || !src.storageKey)
       throw notFound('Attachment');
     if (src.temporary) throw notFound('Attachment');
+    if (src.security) throw hiddenError(src);
     await this.assertCanCopyFrom(ctx, src.conversationId, target.data);
     // Vault sharing can be switched off in the console (docs/vault.md), so it has its own route.
     if (isVaultScope(src.conversationId) && !opts.fromVault)
       throw forbidden('Share this file from your Vault');
     await this.conversations.authorize(ctx, target.data, 'message.send');
+    // A file stored before the security gate existed is checked now; others are known already.
+    await this.security.stored(ctx, src, { surface: 'file', conversationId: target.data });
     const now = new Date();
     const copy = await t.attachments.insertOne({
       ...src,
@@ -475,6 +482,21 @@ export class AttachmentsService {
     const screen = { status: 'checking' as const, at: new Date() };
     await this.db.for(copy.tenantId).attachments.updateOne({ _id: copy._id }, { $set: { screen } });
     return this.screener.screen({ ...copy, screen });
+  }
+
+  /**
+   * Takes a dangerous file back everywhere (docs/security.md → Recall): nobody can open or
+   * download it any more, whoever has it. The bytes stay out of reach for the security admins.
+   */
+  async recall(sha256: string, ref: string, tenantId: string | null): Promise<number> {
+    if (!sha256) return 0;
+    const col = this.db.raw.collection<AttachmentDoc>('attachments');
+    const hit = { sha256, deletedAt: null, ...(tenantId ? { tenantId } : {}) };
+    const security = { status: 'blocked' as const, ref, at: new Date() };
+    const { modifiedCount } = await col.updateMany(hit, { $set: { security } });
+    for await (const row of col.find({ ...hit, messageId: { $ne: null } }))
+      await this.screener.announce(row, 'blocked');
+    return modifiedCount;
   }
 
   /** Your own Vault (docs/vault.md), or a conversation you can open. Nobody else's Vault. */
@@ -798,7 +820,7 @@ export class AttachmentsService {
       .map((id) => byId.get(id))
       .filter(
         (a): a is AttachmentDoc =>
-          !!a && a.status === 'ready' && !!a.storageKey && !a.deletedAt && !a.screen,
+          !!a && a.status === 'ready' && !!a.storageKey && !a.deletedAt && !a.screen && !a.security,
       )
       .map((a) => ({
         fileName: a.fileName,
@@ -813,7 +835,8 @@ export class AttachmentsService {
    */
   async signedUrlUnchecked(tenantId: string, attachmentId: string): Promise<AttachmentUrl | null> {
     const a = await this.db.for(tenantId).attachments.findOne({ _id: attachmentId });
-    if (!a || a.status !== 'ready' || a.deletedAt || a.temporary || a.screen) return null;
+    if (!a || a.status !== 'ready' || a.deletedAt || a.temporary || a.screen || a.security)
+      return null;
     const exp = Math.floor(Date.now() / 1000) + DOWNLOAD_URL_TTL_SECONDS;
     const path = `/v1/files/${tenantId}/${a._id}?exp=${exp}&sig=${this.sign(tenantId, a._id, exp)}`;
     return {
@@ -838,12 +861,22 @@ export class AttachmentsService {
       .for(tenantId)
       .attachments.find(
         { _id: { $in: [...new Set(attachmentIds)] } },
-        { projection: { _id: 1, status: 1, deletedAt: 1, mimeType: 1, temporary: 1, screen: 1 } },
+        {
+          projection: {
+            _id: 1,
+            status: 1,
+            deletedAt: 1,
+            mimeType: 1,
+            temporary: 1,
+            screen: 1,
+            security: 1,
+          },
+        },
       )
       .toArray();
     const exp = stableExpiry(Date.now());
     for (const a of rows) {
-      if (a.status !== 'ready' || a.deletedAt || a.temporary || a.screen) continue;
+      if (a.status !== 'ready' || a.deletedAt || a.temporary || a.screen || a.security) continue;
       const path = `/v1/files/${tenantId}/${a._id}?exp=${exp}&sig=${this.sign(tenantId, a._id, exp)}`;
       out.set(a._id, {
         url: (this.cfg.PUBLIC_API_URL ?? '') + path,
@@ -940,7 +973,7 @@ export class AttachmentsService {
     }
     const a = await this.db.for(tenantId).attachments.findOne({ _id: id });
     if (!a || a.status !== 'ready' || !a.storageKey || a.deletedAt) throw notFound('Attachment');
-    if (a.screen?.status === 'blocked') throw hiddenError(a);
+    if (a.security || a.screen?.status === 'blocked') throw hiddenError(a);
     // Temporary message files (docs/temporary-messages.md): only session links, and only while
     // that viewing session is open. Ordinary links (even old ones) are refused.
     if (a.temporary || sessionId) {

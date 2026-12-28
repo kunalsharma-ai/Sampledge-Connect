@@ -7,6 +7,7 @@ import {
   unreadDividerLabel,
   unreadFromAfterRead,
   type TypingActivity,
+  reportableOf,
 } from '@sampledge/contracts';
 import { useMyEntitlements } from '../../components/PlanBits';
 import { HeaderAvatar, useProfilePreview } from '../../components/ProfilePreviewSheet';
@@ -610,6 +611,19 @@ function Conversation() {
       case 'save':
       case 'unsave':
         return serverStep(engine.setBookmark(m.messageId!, action === 'save'));
+      case 'reportThreat':
+        // A file or link that got through but looks dangerous (docs/security.md).
+        return void (async () => {
+          for (const body of reportableOf(m))
+            await engine.security('POST', '/v1/security/reports', body);
+        })().then(
+          () =>
+            Alert.alert(
+              'Reported. Thank you.',
+              'A security admin will check it. Don’t open it until then.',
+            ),
+          () => Alert.alert('Couldn’t send the report', 'Try again when you’re online.'),
+        );
       case 'report': {
         // Goes to the SampConnect team, and to the community's moderators in a community group.
         const send = (reason: 'spam' | 'harassment' | 'inappropriate' | 'other') =>

@@ -70,6 +70,7 @@ export interface AdminPermissionGroup {
     | 'business'
     | 'settings'
     | 'voice'
+    | 'security'
     | 'reports';
   label: string;
   description: string;
@@ -130,6 +131,13 @@ export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
     label: 'Your Voice',
     description: 'Answer feedback and questions, approve public ideas and set the hub up.',
     permissions: ['voice.manage'],
+  },
+  {
+    id: 'security',
+    label: 'Security',
+    description:
+      'Decide on held files and links, see every security incident, and set stricter rules.',
+    permissions: ['security.manage'],
   },
   {
     id: 'reports',

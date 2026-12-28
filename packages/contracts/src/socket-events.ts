@@ -250,6 +250,8 @@ export interface ServerToClientEvents {
   'system:changed': (e: import('./system-notices.js').SystemChangedEvent) => void;
   /** Your safety standing changed, or you asked for help (docs/safety.md). */
   'safety:changed': (e: SafetyChangedEvent) => void;
+  /** A held file or link of yours was decided, or the Security Command Center has news (docs/security.md). */
+  'security:changed': (e: import('./security.js').SecurityChangedEvent) => void;
   /**
    * Plans, the feature catalogue, add-ons or overrides changed, or your usage crossed a warning
    * (docs/entitlements.md). Refetch GET /v1/me/entitlements (also on reconnect).

@@ -1,6 +1,6 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ElementRef } from 'react';
-import { BackHandler, Linking } from 'react-native';
+import { BackHandler } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Screen } from '../../components/Screen';
 import { useFeatureShown } from '../../lib/features';
@@ -10,6 +10,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
+import { openAddress } from '../../lib/openAddress';
 
 /**
  * Learning Hub (docs/learning-hub.md → The phone): the web app's own globe and country pages, so
@@ -83,7 +84,7 @@ function LearningHub() {
         // Sources open in the phone's browser; the hub itself never leaves this server.
         onShouldStartLoadWithRequest={(r) => {
           if (r.url.startsWith(`${base}/`) || r.url === 'about:blank') return true;
-          if (r.url.startsWith('https://')) void Linking.openURL(r.url);
+          if (r.url.startsWith('https://')) void openAddress(r.url);
           return false;
         }}
         setSupportMultipleWindows={false}

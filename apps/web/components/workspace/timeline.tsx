@@ -59,6 +59,7 @@ import {
   cn,
   PersonLink,
 } from '@sampledge/ui';
+import { securityNoticeOf, showSecurityNotice } from '@/lib/security-gate';
 import type { ThreadSummary } from '@/lib/threads';
 import type { DirectoryEntry } from '@/lib/engine';
 import { CHAT_GUTTER, avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
@@ -944,7 +945,9 @@ export function Timeline({
                           {m.status === 'queued' ? (
                             <span className="text-warning">Queued</span>
                           ) : null}
-                          {m.status === 'failed' && m.error?.code === 'CONTENT_BLOCKED' ? (
+                          {m.status === 'failed' &&
+                          (m.error?.code === 'CONTENT_BLOCKED' ||
+                            m.error?.code === 'SECURITY_BLOCKED') ? (
                             // Platform safety (docs/safety.md): retrying the same words won't help.
                             <span
                               className="flex items-center gap-2 text-danger"
@@ -952,6 +955,16 @@ export function Timeline({
                             >
                               <ShieldAlert className="size-3.5 shrink-0" aria-hidden />
                               {m.error.message}
+                              {securityNoticeOf(m.error.details) ? (
+                                <button
+                                  onClick={() =>
+                                    showSecurityNotice(securityNoticeOf(m.error!.details)!)
+                                  }
+                                  className="rounded-sm px-1 font-semibold hover:bg-danger/10"
+                                >
+                                  Details
+                                </button>
+                              ) : null}
                               <button
                                 onClick={() => onDiscard(m.clientMessageId)}
                                 className="inline-flex items-center gap-1 rounded-sm px-1 font-semibold hover:bg-danger/10"

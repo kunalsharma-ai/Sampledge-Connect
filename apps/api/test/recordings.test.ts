@@ -341,7 +341,11 @@ describe('chat recordings', () => {
       durationMs: 3000,
     });
     // An ordinary file is never touched by the recording policy.
-    const plain = await clip(ravi, { fileName: 'notes.txt', mimeType: 'text/plain' });
+    const plain = await clip(
+      ravi,
+      { fileName: 'notes.txt', mimeType: 'text/plain' },
+      Buffer.from('Meeting notes of today'),
+    );
 
     await api(h, 'PUT', '/v1/admin/recording-settings', {
       token: owner.accessToken,

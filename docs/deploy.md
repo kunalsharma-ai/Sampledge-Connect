@@ -17,6 +17,7 @@ their configuration baked in, so a production server needs no source code.
 | `api`             | `apps/api/Dockerfile`                         | 4000                 | REST + Socket.IO under `/api`; runs migrations                |
 | `mongo`           | `deploy/mongo` (mongo 7)                      | 27017                | Replica set recommended in production                         |
 | `redis`           | `deploy/redis` (redis 8)                      | 6379                 | Sessions cache, rate limits, presence, fan-out                |
+| `clamav`          | `deploy/clamav` (clamav 1.5)                  | 3310                 | Virus scanner, about 2 GB RAM ([security.md](security.md))    |
 | `livekit`         | `deploy/livekit` (livekit-server)             | 7880, 7881, UDP 7882 | Calls; publishes its media ports (see **Call media**)         |
 | `egress`          | `deploy/egress` (livekit/egress)              | –                    | Call recording; ~2 CPU / 2 GB per recording                   |
 | `recordings-init` | `deploy/recordings-init` (alpine)             | –                    | One-shot permission fix for the recordings volume; no network |
@@ -42,7 +43,8 @@ image works on any domain; nothing about your domain is baked in.
 | up to 1,000       | 4 vCPU / 8 GB                                                         | 100 GB SSD + files/recordings |
 | more              | split Mongo and Redis onto their own machines and run 2+ API replicas |
 
-Add the call server's needs on top (see [calls.md](calls.md)). The measured numbers behind
+Add the call server's needs on top (see [calls.md](calls.md)), and 2 GB for the virus scanner
+(`clamav`, [security.md](security.md)). The measured numbers behind
 these figures are in [launch-readiness.md](launch-readiness.md).
 
 ## 1. Prepare the server

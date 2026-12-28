@@ -18,6 +18,8 @@ export function SafetyButton({
   onPress,
   amber,
   green,
+  blue,
+  quiet,
   disabled,
   busy,
 }: {
@@ -25,6 +27,8 @@ export function SafetyButton({
   onPress: () => void;
   amber?: boolean;
   green?: boolean;
+  blue?: boolean;
+  quiet?: boolean;
   disabled?: boolean;
   busy?: boolean;
 }) {
@@ -40,7 +44,15 @@ export function SafetyButton({
       style={({ pressed }) => [
         styles.button,
         {
-          backgroundColor: amber ? '#f5b13d' : green ? '#12875d' : '#d9274a',
+          backgroundColor: amber
+            ? '#f5b13d'
+            : green
+              ? '#12875d'
+              : blue
+                ? '#1f6fe0'
+                : quiet
+                  ? 'rgba(255,255,255,0.12)'
+                  : '#d9274a',
           opacity: off ? 0.5 : pressed ? 0.85 : 1,
         },
       ]}

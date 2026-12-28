@@ -19,6 +19,7 @@ import {
   PinOff,
   Plus,
   Share2,
+  ShieldAlert,
   SmilePlus,
   Stamp,
   Tag,
@@ -393,6 +394,8 @@ export interface ExtraActions {
   onForward?: () => void;
   /** SampConnect Network: report someone else's message to moderators. */
   onReport?: () => void;
+  /** Its files or link look dangerous (docs/security.md). */
+  onReportThreat?: () => void;
   /** "Remind me" about this message (docs/chat-spaces.md); `reminderSet` when one is waiting. */
   onRemind?: () => void;
   reminderSet?: boolean;
@@ -425,6 +428,7 @@ export function MessageActions({
   onDelete,
   onForward,
   onReport,
+  onReportThreat,
   onRemind,
   reminderSet,
   onLabels,
@@ -529,6 +533,13 @@ export function MessageActions({
       onEdit && { label: 'Edit message', icon: Pencil, run: onEdit },
     ],
     [
+      onReportThreat && {
+        label: 'Report as dangerous',
+        aria: 'Report the file or link in this message as dangerous',
+        icon: ShieldAlert,
+        run: onReportThreat,
+        testId: 'message-report-threat',
+      },
       onReport && { label: 'Report message', icon: Flag, run: onReport, danger: true },
       onDelete && { label: 'Delete message', icon: Trash2, run: onDelete, danger: true },
     ],

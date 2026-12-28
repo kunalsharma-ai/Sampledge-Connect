@@ -188,6 +188,8 @@ export type ChangeEvent =
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
   /** Platform safety (docs/safety.md): your standing changed, or someone asked for help. */
   | ({ type: 'safety' } & import('@sampledge/contracts').SafetyChangedEvent)
+  /** A held file or link was decided, or the security queue changed (docs/security.md). */
+  | { type: 'security'; event: import('@sampledge/contracts').SecurityChangedEvent }
   /** Maintenance or announcements changed (docs/maintenance.md). */
   | ({ type: 'system' } & SystemChangedEvent)
   /** Your plan, its features or your usage changed: refetch GET /v1/me/entitlements. */
@@ -595,6 +597,7 @@ export class HttpSocketTransport implements Transport {
     s.on('platform:changed', (e) => this.handlers?.onChange?.({ type: 'platform', ...e }));
     s.on('system:changed', (e) => this.handlers?.onChange?.({ type: 'system', ...e }));
     s.on('safety:changed', (e) => this.handlers?.onChange?.({ type: 'safety', ...e }));
+    s.on('security:changed', (event) => this.handlers?.onChange?.({ type: 'security', event }));
     s.on('game-room:updated', (room) => this.handlers?.onChange?.({ type: 'gameRoom', room }));
     s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));
     s.on('games:changed', (e) => this.handlers?.onChange?.({ type: 'games', scope: e.scope }));

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useTheme } from '../../theme/ThemeProvider';
 
 /** The pictures of Trust & Safety: the same drawings as on the web and in the emails. */
@@ -130,3 +130,54 @@ export function Pulse({
   );
 }
 const styles = StyleSheet.create({ center: { alignItems: 'center', justifyContent: 'center' } });
+
+const BLUE: [string, string, string] = ['#a5d0ff', '#2f7ff0', '#0a3a8a'];
+const SHIELD_TONES = { red: RED, amber: AMBER, blue: BLUE };
+
+/** The sign of the security gate (docs/security.md): a warning, a caught bug, or a running scan. */
+export function WarnShield({
+  size = 124,
+  tone,
+  sign,
+}: {
+  size?: number;
+  tone: keyof typeof SHIELD_TONES;
+  sign: 'warning' | 'bug' | 'scan';
+}) {
+  const colors = SHIELD_TONES[tone];
+  const id = `ws-${tone}`;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 120 120">
+      <Fill id={id} colors={colors} />
+      <Path d={SHIELD} fill={colors[2]} transform="translate(0 5)" />
+      <Path d={SHIELD} fill={`url(#${id})`} stroke="#fff" strokeWidth={4} strokeLinejoin="round" />
+      <Path
+        d="M60 14c11 7.5 23 11 36 12.5V52C74 44 46 44 24 52V26.5C37 25 49 21.5 60 14Z"
+        fill="#fff"
+        opacity={0.22}
+      />
+      {sign === 'warning' ? (
+        <>
+          <Path d="M60 32v26" stroke="#fff" strokeWidth={10} strokeLinecap="round" />
+          <Circle cx={60} cy={76} r={6.5} fill="#fff" />
+        </>
+      ) : sign === 'bug' ? (
+        <>
+          <Path
+            d="M52 40l-6-8M68 40l6-8M46 52l-13-5M74 52l13-5M46 62H32M74 62h14M48 71l-11 8M72 71l11 8"
+            stroke="#fff"
+            strokeWidth={5}
+            strokeLinecap="round"
+          />
+          <Ellipse cx={60} cy={59} rx={13} ry={17} fill="#fff" />
+          <Path d="M60 45v29" stroke={colors[1]} strokeWidth={3} />
+        </>
+      ) : (
+        <>
+          <Rect x={22} y={52} width={76} height={5} rx={2.5} fill="#fff" />
+          <Rect x={24} y={57} width={72} height={20} fill="#fff" opacity={0.18} />
+        </>
+      )}
+    </Svg>
+  );
+}

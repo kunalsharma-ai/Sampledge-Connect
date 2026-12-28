@@ -1,15 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import {
-  Alert,
-  Image,
-  Linking,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   AWARD_KIND_LABELS,
@@ -34,6 +25,7 @@ import { useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
+import { openAddress } from '../../lib/openAddress';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 export type CareerTab = 'overview' | 'portfolio' | 'timeline' | 'credentials';
@@ -459,7 +451,7 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
             <Pressable
               key={x.id}
               disabled={!x.url}
-              onPress={() => x.url && void Linking.openURL(x.url)}
+              onPress={() => x.url && void openAddress(x.url)}
               style={styles.entry}
             >
               <Ionicons name="ribbon" size={22} color={A} />
@@ -486,7 +478,7 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
             <Pressable
               key={a.id}
               disabled={!a.url}
-              onPress={() => a.url && void Linking.openURL(a.url)}
+              onPress={() => a.url && void openAddress(a.url)}
               style={styles.entry}
             >
               <Ionicons name="trophy" size={22} color="#F5B83D" />
@@ -633,7 +625,7 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
                   ].map((l) => (
                     <Pressable
                       key={l.key}
-                      onPress={() => void Linking.openURL(l.url)}
+                      onPress={() => void openAddress(l.url)}
                       style={[styles.link, { borderColor: c.border }]}
                       accessibilityRole="link"
                     >
