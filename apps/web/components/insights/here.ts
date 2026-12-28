@@ -46,5 +46,6 @@ export function dataHere(d: c.HubSectionData): c.HubSectionData {
     ),
     breakdowns,
     findings: d.findings?.filter((f) => sectionHere(f.section)),
+    notes: d.notes.filter((n) => !n.includes('Work Analytics')),
   };
 }
