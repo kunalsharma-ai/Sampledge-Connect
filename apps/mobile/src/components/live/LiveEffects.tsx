@@ -31,7 +31,13 @@ function EffectsButton({ where }: { where: 'stage' | 'setup' }) {
   return (
     <>
       {where === 'stage' ? (
-        <StageButton icon="glasses" label="Filters" off={on} onPress={() => setOpen(true)} />
+        <StageButton
+          icon="glasses"
+          label="Filters"
+          caption="Filters"
+          off={on}
+          onPress={() => setOpen(true)}
+        />
       ) : (
         <Pressable
           onPress={() => setOpen(true)}

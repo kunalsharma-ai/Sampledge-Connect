@@ -153,7 +153,8 @@ export function LiveStage({
   // A host needs the camera, the audience and the numbers closer than the questions.
   const first = live.isHost ? 5 : 0;
   const all = [...own.slice(0, first), ...questions, ...own.slice(first)];
-  const fit = Math.max(3, Math.floor((width - 24) / 60));
+  // The Filters button in front takes one place of the row.
+  const fit = Math.max(3, Math.floor((width - 24) / 60) - (lead ? 1 : 0));
   const shown = all.length > fit ? all.slice(0, fit - 1) : all;
   const rest = all.slice(shown.length);
   const mine = picked?.author.userId === selfId;
