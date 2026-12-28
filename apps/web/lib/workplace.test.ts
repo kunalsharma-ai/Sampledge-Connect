@@ -37,3 +37,25 @@ describe('launchApp', () => {
     expect((await frame('/launch', '#code=x&app=Not-an-app', kept)).launchApp()).toBeNull();
   });
 });
+
+describe('Open full SampConnect', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows everything in a tab that started with a copy of the panel’s storage', async () => {
+    const kept = new Map<string, string>();
+    const panel = await frame('/launch', '#code=x&embed=1&mode=communication&app=sampforce', kept);
+    expect([panel.isWorkplace(), panel.isCommunicationOnly()]).toEqual([true, true]);
+    // SampForce and SampBidx ask for the full app without naming a mode.
+    const tab = await frame('/launch', '#code=y', new Map(kept));
+    expect([tab.isWorkplace(), tab.isCommunicationOnly(), tab.launchApp()]).toEqual([
+      false,
+      false,
+      null,
+    ]);
+    const crew = await frame('/launch', '#code=y&mode=full', new Map(kept));
+    expect(crew.isWorkplace()).toBe(false);
+    // The panel itself stays as it was after a reload.
+    const reloaded = await frame('/app', '', kept);
+    expect([reloaded.isWorkplace(), reloaded.isCommunicationOnly()]).toEqual([true, true]);
+  });
+});

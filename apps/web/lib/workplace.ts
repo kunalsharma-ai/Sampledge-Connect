@@ -44,10 +44,14 @@ export function isWorkplace(): boolean {
   try {
     if (window.location.pathname === '/launch') {
       const mode = new URLSearchParams(window.location.hash.slice(1)).get('mode');
+      // No mode means full. A tab opened from an app's page starts with a copy of its panel's storage, so the marks of
+      // that panel are taken off here: "Open full SampConnect" would show the panel's short menu otherwise.
       if (mode === 'workplace' || mode === 'communication') sessionStorage.setItem(KEY, '1');
-      else if (mode === 'full') sessionStorage.removeItem(KEY);
+      else sessionStorage.removeItem(KEY);
       if (mode === 'communication') sessionStorage.setItem(COMM_KEY, '1');
-      else if (mode) sessionStorage.removeItem(COMM_KEY);
+      else sessionStorage.removeItem(COMM_KEY);
+      // A client frame's own launch page is inside that frame; in a tab the frame's address means nothing.
+      if (window.parent === window) sessionStorage.removeItem(CLIENT_KEY);
     } else if (inClientFrame(window.location.pathname)) {
       sessionStorage.setItem(KEY, '1');
       sessionStorage.setItem(COMM_KEY, '1');
