@@ -97,12 +97,18 @@ test('New client gives one line that puts the chat in the client’s own site', 
   await dialog.getByLabel('Super Admin’s name').fill('Olivia Owner');
   const owner = `olivia-${run}@northwind.test`;
   await dialog.getByLabel('Super Admin’s email').fill(owner);
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByText('In a Samp app').click();
-  await expect(dialog.getByRole('button', { name: 'Create client' })).toBeDisabled();
+  // Samp apps are ticked with the Super Admin; this client uses none.
+  const samp = dialog.getByTestId('new-client-apps').getByRole('checkbox').first();
+  await samp.click();
+  await expect(samp).toBeChecked();
   await shot(page, 'console-1-samp-app');
+  await samp.click();
+  await expect(samp).not.toBeChecked();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.getByText('In a Samp app')).toHaveCount(0);
   await dialog.getByText('In their own app or website').click();
+  await expect(dialog.getByRole('button', { name: 'Create client' })).toBeDisabled();
   await dialog.getByLabel('App name').fill('Northwind Portal');
   await dialog.getByLabel('Web address').fill(`${address}/projects`);
   await shot(page, 'console-2-own-app');
