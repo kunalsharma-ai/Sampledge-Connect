@@ -47,7 +47,7 @@ export function PushPrompt() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 24 }}
-          className="fixed bottom-20 left-1/2 z-20 md:z-[75] w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 md:bottom-4"
+          className="[body:has(.xp)_&]:hidden fixed bottom-20 left-1/2 z-20 md:z-[75] w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 md:bottom-4"
           data-testid="push-prompt"
         >
           <div className="relative flex items-start gap-3 overflow-hidden rounded-2xl border border-[#F5B83D]/50 bg-surface p-4 shadow-2xl">

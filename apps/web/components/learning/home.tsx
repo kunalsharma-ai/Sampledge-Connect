@@ -119,7 +119,7 @@ export function Home(p: HomeProps) {
               data-testid="learn-explore"
               className="bg-white text-[#0a1a4f] hover:bg-sky-100"
             >
-              <Globe aria-hidden /> Explore the globe
+              <Globe aria-hidden /> World Explorer
             </Button>
             {solar ? (
               <Button
@@ -128,7 +128,7 @@ export function Home(p: HomeProps) {
                 data-testid="learn-solar-open"
                 className="bg-[#6d4be0] text-white hover:bg-[#5b3cc4]"
               >
-                <Orbit aria-hidden /> Solar System
+                <Orbit aria-hidden /> Solar Explorer
               </Button>
             ) : null}
             <Button

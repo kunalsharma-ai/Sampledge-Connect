@@ -11,6 +11,9 @@ import {
   BELT_FRAG, BELT_VERT, PATH_FRAG, PATH_VERT, SKY_FRAG, SKY_VERT, STAR_FRAG, STAR_VERT,
 } from './shaders'; // prettier-ignore
 import { makeTail } from './tail';
+import { SPACE_SKIES, type SpaceSkyId } from './skies';
+import { createWarp } from './warp';
+import { createInset, type Inset } from '../view-inset';
 
 /**
  * The 3D solar system (docs/solar-system.md → The engine). Everything is placed around whatever the
@@ -32,6 +35,8 @@ export interface SpaceOptions {
   effects: boolean;
   /** True to scale, or the overview. */
   real: boolean;
+  /** Colours of the drawn mist between the stars. */
+  sky: SpaceSkyId;
 }
 export type SpaceView = 'system' | DeepView;
 export interface SpaceInput {
@@ -71,6 +76,8 @@ export interface SpaceEngine {
   /** A line between two bodies with words on it; null takes it away. */
   link(pair: { a: string; b: string; text: string } | null): void;
   light(): boolean;
+  /** What floating panels cover: the picture's middle moves out of their way. */
+  inset(i: Inset): void;
   dispose(): void;
 }
 const RAD = Math.PI / 180;
@@ -111,19 +118,32 @@ export function createSpace(input: SpaceInput): SpaceEngine {
   over.setAttribute('aria-hidden', 'true');
   const maps = createMaps(input.onLoading);
   const dots = { value: stage.renderer.getPixelRatio() };
+  const inset = createInset(host);
+  const warp = createWarp(light ? 110 : 300);
+  stage.scene.add(warp.lines);
 
   // ─── the sky ──────────────────────────────────────────────────────────────
   const sky = new THREE.Group();
   const eq = (ra: number, dec: number) =>
     place(toPlane(Math.cos(ra * RAD) * Math.cos(dec * RAD), Math.sin(ra * RAD) * Math.cos(dec * RAD), Math.sin(dec * RAD))); // prettier-ignore
   const nebula = { value: o.effects ? 1 : 0 };
+  const skyOf = (id: SpaceSkyId) => SPACE_SKIES.find((x) => x.id === id) ?? SPACE_SKIES[0]!;
+  const mist = [colour(skyOf(o.sky).mist[0]), colour(skyOf(o.sky).mist[1])] as const;
+  const starTime = { value: 0 };
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(1, 48, 32),
     new THREE.ShaderMaterial({
       defines: { OCTAVES: light ? 3 : 5 },
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
-      uniforms: { north: { value: eq(192.86, 27.13) }, core: { value: eq(266.4, -28.94) }, nebula },
+      uniforms: {
+        north: { value: eq(192.86, 27.13) },
+        core: { value: eq(266.4, -28.94) },
+        nebula,
+        time: starTime,
+        mist1: { value: mist[0] },
+        mist2: { value: mist[1] },
+      },
       side: THREE.BackSide,
       depthWrite: false,
     }),
@@ -131,7 +151,6 @@ export function createSpace(input: SpaceInput): SpaceEngine {
   dome.frustumCulled = false;
   dome.renderOrder = -10;
   sky.add(dome);
-  const starTime = { value: 0 };
   const lineMat = new THREE.ShaderMaterial({
     vertexShader: SKY_VERT,
     fragmentShader: 'varying vec3 vD; void main() { gl_FragColor = vec4(0.42, 0.62, 1.0, 0.34); }',
@@ -355,6 +374,8 @@ export function createSpace(input: SpaceInput): SpaceEngine {
   let playing = !input.still;
   let rate = 10 * 86400;
   let time = 0;
+  /** When the last flight ended. */
+  let landed = -9;
   let lineup: string[] | null = null;
   let told = 0;
 
@@ -378,10 +399,19 @@ export function createSpace(input: SpaceInput): SpaceEngine {
     return [0, 1, 2].map((i) => (a[i]! + b[i]!) / 2) as Vec;
   };
   let linked: { a: string; b: string; text: string } | null = null;
-  const narrow = () => Math.min(1, (host.clientWidth / Math.max(1, host.clientHeight)) * 1.05);
+  /** The part of the picture's height that is free for a round thing. */
+  const narrow = () => {
+    const [w, h] = inset.free();
+    return Math.min(h, w * 1.05) / Math.max(1, host.clientHeight);
+  };
   /** A distance from which something of this size fills most of the picture. */
   const fitting = (r: number, part = 0.62) => r / Math.sin(Math.atan(TAN * narrow() * part));
-  const wide = () => fitting(shownFar(real.value > 0.5 ? 1.75 : 9.5, real.value), 0.93);
+  /** The whole system. Seen at a slant it is wide and low, so a wide screen shows it larger. */
+  const wide = () => {
+    const [w, h] = inset.free();
+    const part = Math.min(h * 1.5, w) / Math.max(1, host.clientHeight);
+    return shownFar(real.value > 0.5 ? 1.75 : 9.5, real.value) / Math.sin(Math.atan(TAN * part * 0.93)); // prettier-ignore
+  };
   const ringed = (id: string) => (id === 'saturn' ? 1.9 : 1);
   const closeOn = (id: string) => fitting(shownSize(id, o.real ? 1 : 0) * ringed(id), 0.6);
   const nearest = () =>
@@ -439,7 +469,7 @@ export function createSpace(input: SpaceInput): SpaceEngine {
     c.near = Math.max(1e-7, dist * 0.004);
     c.far = Math.max(dist * 60, shownFar(60, real.value) * 3);
     if (view !== 'system') c.far = dist * 400;
-    c.updateProjectionMatrix();
+    inset.apply(c);
     c.updateMatrixWorld();
   };
   /** Pixels for one unit at a distance. */
@@ -456,9 +486,20 @@ export function createSpace(input: SpaceInput): SpaceEngine {
     paintSky();
     lastDt = dt;
     time += dt;
+    inset.tick(dt, input.still);
     dots.value = stage.renderer.getPixelRatio();
     starTime.value = o.effects && !input.still ? time : 0;
     nebula.value += ((o.effects ? 1 : 0.25) - nebula.value) * Math.min(1, dt * 3);
+    for (const [i, c] of mist.entries()) c.lerp(colour(skyOf(o.sky).mist[i]!), input.still ? 1 : Math.min(1, dt * 2)); // prettier-ignore
+    const rush =
+      flight && o.effects ? Math.min(1, Math.abs(Math.log(flight.to / flight.dist)) / 2.2) : 0;
+    warp.frame(
+      dt,
+      rush * Math.sin(Math.min(1, flight ? flight.t / flight.ms : 0) * Math.PI),
+      stage.camera.aspect,
+      inset.shift(),
+      host,
+    );
     if (!dist) {
       dist = wide() * (input.still ? 1 : 3.4);
       if (!input.still) {
@@ -497,7 +538,10 @@ export function createSpace(input: SpaceInput): SpaceEngine {
       dist = Math.exp(Math.log(flight.dist) * (1 - k) + Math.log(flight.to) * k);
       turnTo = flight.turn + (flight.turnEnd - flight.turn) * k;
       lift = flight.lift + (flight.liftEnd - flight.lift) * k;
-      if (raw >= 1) flight = null;
+      if (raw >= 1) {
+        flight = null;
+        landed = time;
+      }
     } else if (spin) {
       turnTo += spin.x * dt;
       lift += spin.y * dt;
@@ -642,14 +686,14 @@ export function createSpace(input: SpaceInput): SpaceEngine {
     for (const b of balls.values()) b.group.visible = false;
     for (const s of streaks) s.line.visible = false;
     const c = stage.camera;
-    const span = Math.max(((x - gap) / 2) * k * 1.12, 11 * c.aspect);
-    dist = span / (TAN * c.aspect);
-    if (dist * TAN < 11.5) dist = 11.5 / TAN;
+    const [fw, fh] = inset.free();
+    const across = (TAN * fw) / Math.max(1, host.clientHeight);
+    dist = Math.max((((x - gap) / 2) * k * 1.12) / across, (11.5 * host.clientHeight) / (TAN * fh));
     c.position.set(0, dist * 0.09, dist);
     c.lookAt(0, 0, 0);
     c.near = dist * 0.05;
     c.far = dist * 4;
-    c.updateProjectionMatrix();
+    inset.apply(c);
     c.updateMatrixWorld();
     sunDir.set(-0.62, 0.34, 0.75).normalize();
     ids.forEach((id, i) => {
@@ -681,6 +725,7 @@ export function createSpace(input: SpaceInput): SpaceEngine {
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.clearRect(0, 0, w, h);
     g.textBaseline = 'middle';
+    const edge = inset.covered();
     const taken: [number, number, number, number][] = [];
     /** Writes a name where nothing else stands; gives up rather than cover something. */
     const write = (text: string, x: number, y: number, look: { size: number; weight: number; fill: string; r?: number; must?: boolean; under?: boolean }) => {
@@ -688,11 +733,11 @@ export function createSpace(input: SpaceInput): SpaceEngine {
       const tw = g.measureText(text).width;
       const r = Math.min(look.r ?? 0, 400) + 7;
       const spots: [number, number][] = look.under
-        ? [[x - tw / 2, y + 16]]
+        ? [16, 36].map((d) => [Math.max(x - tw / 2, 9 + edge.left), y + d])
         : [[x + r, y], [x - tw / 2, y - r - look.size * 0.6], [x - r - tw, y], [x - tw / 2, y + r + look.size * 0.6]];
       for (const [tx, ty] of spots) {
         const box: [number, number, number, number] = [tx - 4, ty - look.size * 0.72, tx + tw + 4, ty + look.size * 0.72];
-        if (box[0] < 4 || box[2] > w - 4 || box[1] < 4 || box[3] > h - 4) continue;
+        if (box[0] < 4 + edge.left || box[2] > w - 4 - edge.right || box[1] < 4 + edge.top || box[3] > h - 4 - edge.bottom) continue;
         if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
         taken.push(box);
         g.shadowColor = 'rgba(2,5,18,.95)';
@@ -739,6 +784,34 @@ export function createSpace(input: SpaceInput): SpaceEngine {
         write(linked.text, (a[0]! + b[0]!) / 2, (a[1]! + b[1]!) / 2 + 10, { size: 14, weight: 700, fill: '#48e0d0', under: true }); // prettier-ignore
       }
     }
+    // A breath of its own colour round each planet of the overview, and rings on arrival: signs, not light.
+    if (o.effects && !target && !linked)
+      for (const p of SOLAR_BODIES) {
+        const s = p.kind === 'planet' && seen.get(p.id);
+        if (!s || s.r > 40) continue;
+        const r = s.r * 2 + 13 + (input.still ? 0 : Math.sin(time * 1.6 + p.radius) * 3);
+        const halo = g.createRadialGradient(s.x, s.y, Math.max(1, s.r), s.x, s.y, r);
+        halo.addColorStop(0, `${p.colour}80`);
+        halo.addColorStop(1, `${p.colour}00`);
+        g.fillStyle = halo;
+        g.beginPath();
+        g.arc(s.x, s.y, r, 0, 7);
+        g.arc(s.x, s.y, Math.max(1, s.r), 0, 7, true);
+        g.fill();
+      }
+    const aim = target && !input.still && o.effects ? seen.get(target) : null;
+    if (aim && time - landed < 1.6)
+      for (const wait of [0, 0.35]) {
+        const k = (time - landed - wait) / 1.2;
+        if (k <= 0 || k >= 1) continue;
+        g.globalAlpha = (1 - k) ** 2 * 0.8;
+        g.strokeStyle = solarBody(target!)!.colour;
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.arc(aim.x, aim.y, aim.r * (1.04 + k * 0.7), 0, 7);
+        g.stroke();
+        g.globalAlpha = 1;
+      }
     // The balls themselves are taken: no name crosses a planet.
     for (const [, s] of seen)
       if (s.r > 8) taken.push([s.x - s.r * 0.8, s.y - s.r * 0.8, s.x + s.r * 0.8, s.y + s.r * 0.8]);
@@ -1006,11 +1079,25 @@ export function createSpace(input: SpaceInput): SpaceEngine {
       if (flight) flight.from = from;
     },
     light: () => light,
+    inset(i) {
+      const was = narrow();
+      if (!inset.set(i) || !dist) return;
+      // As large in the free part as it was before.
+      const by = was / narrow();
+      if (flight) flight.to *= by;
+      else if (input.still) dist *= by;
+      else if (!lineup && view === 'system' && Math.abs(by - 1) > 0.02) {
+        const from = centreOf();
+        flight = { t: 0, ms: 600, from, dist, to: dist * by, turn: turnTo, lift, turnEnd: turnTo, liftEnd: lift }; // prettier-ignore
+      }
+      wake();
+    },
     dispose() {
       gone = true;
       drop();
       over.removeEventListener('pointerdown', watch, true);
       over.remove();
+      warp.dispose();
       deep.dispose();
       for (const b of balls.values()) b.dispose();
       maps.dispose();

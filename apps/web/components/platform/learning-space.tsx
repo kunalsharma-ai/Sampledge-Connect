@@ -32,7 +32,7 @@ export function SpaceNumbers({ policy, onChange, select, card }: { policy: Learn
   const said = missions[mission];
   return (
     <section className={card} data-testid="space-numbers">
-      <h2 className="text-h3 text-text">Solar System numbers</h2>
+      <h2 className="text-h3 text-text">Solar Explorer numbers</h2>
       <p className="mt-1 text-label font-normal text-text-muted">
         Moons are still being found and missions go on. Enter only what the source says, with the date you checked it.
       </p>

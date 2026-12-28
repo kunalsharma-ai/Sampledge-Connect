@@ -1,4 +1,5 @@
-import { router, useFocusEffect, type Href } from 'expo-router';
+import { Stack, router, useFocusEffect, type Href } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState, type ElementRef } from 'react';
 import { BackHandler } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -11,6 +12,9 @@ import { Button } from '../../components/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
 import { openAddress } from '../../lib/openAddress';
+
+/** The explorers' own night, also behind the phone's status bar. */
+const SPACE = '#030817';
 
 /**
  * Learning Hub (docs/learning-hub.md → The phone): the web app's own globe and country pages, so
@@ -26,6 +30,8 @@ function LearningHub() {
   const games = useFeatureShown('brain.arena');
   const quiz = useFeatureShown('learning.quiz');
   const [failed, setFailed] = useState(false);
+  /** World Explorer or Solar Explorer is open: they get the whole screen. */
+  const [full, setFull] = useState(false);
 
   // Android's Back goes back inside the hub first; the page says when there is nothing left.
   useFocusEffect(
@@ -70,14 +76,21 @@ function LearningHub() {
       </Screen>
     );
   return (
-    <Screen edges={['bottom']}>
+    <Screen
+      edges={full ? ['top', 'bottom', 'left', 'right'] : ['bottom']}
+      style={full ? { backgroundColor: SPACE } : undefined}
+    >
+      <Stack.Screen options={{ headerShown: !full }} />
+      {full ? <StatusBar style="light" /> : null}
       <WebView
         ref={web}
         source={{
           uri: `${base}/world?mode=${theme.dark ? 'dark' : 'light'}&globe=${globe ? 1 : 0}&games=${games ? 1 : 0}&quiz=${quiz ? 1 : 0}&me=1`,
         }}
         onMessage={(e) => {
-          if (e.nativeEvent.data === 'games') router.push('/brain' as Href);
+          if (e.nativeEvent.data === 'full') setFull(true);
+          else if (e.nativeEvent.data === 'window') setFull(false);
+          else if (e.nativeEvent.data === 'games') router.push('/brain' as Href);
           else if (e.nativeEvent.data === 'leave') router.back();
           else if (e.nativeEvent.url.startsWith(`${base}/world`)) void answer(e.nativeEvent.data);
         }}
@@ -90,8 +103,10 @@ function LearningHub() {
         setSupportMultipleWindows={false}
         onError={() => setFailed(true)}
         onHttpError={(e) => e.nativeEvent.statusCode >= 400 && setFailed(true)}
+        // A page that starts again always starts with the app's bar.
+        onLoadStart={() => setFull(false)}
         startInLoadingState
-        style={{ flex: 1, backgroundColor: theme.colors.background }}
+        style={{ flex: 1, backgroundColor: full ? SPACE : theme.colors.background }}
       />
     </Screen>
   );

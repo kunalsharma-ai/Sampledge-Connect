@@ -1,4 +1,4 @@
-import { LEARN_CONTINENTS, learnList, learnNumber, learnShort, learnThe, type LearnContinent, type LearnCountry, type LearnSourceId } from './learning.js'; // prettier-ignore
+import { LEARN_CONTINENTS, learnList, learnNumber, learnRank, learnShort, learnThe, type LearnContinent, type LearnCountry, type LearnSourceId } from './learning.js'; // prettier-ignore
 import { LEARN_PLANETS, learnYear, type LearnThing } from './learning-library.js';
 
 /**
@@ -164,5 +164,54 @@ export function learnFacts(d: FactInput): LearnFact[] {
     if (a !== b && a.kind !== b.kind && both > 15)
       add('people', a.q, 'They shared the world', `${a.name} and ${b.name} were alive at the same time for about ${both} years.`, 'wikidata', { q: a.q, cc: a.cc[0] }); // prettier-ignore
   });
+  return out;
+}
+
+/**
+ * What World Explorer tells about any place (docs/learning-hub.md → World Explorer). One set of
+ * rules for all countries and territories, worked out from the records; a figure that is missing
+ * leaves its sentence out.
+ */
+export function learnAbout(c: LearnCountry, all: LearnCountry[]): LearnFact[] {
+  const out: LearnFact[] = [];
+  const add = (id: string, title: string, text: string, source: LearnSourceId) =>
+    out.push({ id: `about-${id}-${c.code}`, kind: 'countries', title, text, source, cc: c.code });
+  const The = learnThe(c.name).replace(/^t/, 'T');
+  const nameOf = new Map(all.map((x) => [x.code, x.name]));
+  const world = all.reduce((n, x) => n + (x.pop?.v ?? 0), 0);
+
+  if (c.area) {
+    const at = learnRank(all, c, 'area');
+    add('area', 'Size', `${The} covers ${learnShort(c.area)} km².${at ? ` That is number ${at} in the world by area.` : ''}`, 'countries'); // prettier-ignore
+  }
+  if (c.pop) {
+    const at = learnRank(all, c, 'pop');
+    add('people', 'People', `About ${learnShort(c.pop.v)} people lived here in ${c.pop.y}.${at ? ` That is number ${at} in the world.` : ''}`, c.pop.src); // prettier-ignore
+    const share = (c.pop.v / world) * 1000;
+    if (share >= 1.5)
+      add('share', 'Out of a thousand', `Of every 1,000 people on Earth, about ${learnNumber(share)} live in ${learnThe(c.name)}.`, c.pop.src); // prettier-ignore
+  }
+  if (c.pop && c.area) {
+    const n = c.pop.v / c.area;
+    add('dense', 'Room to live', n >= 1 ? `On average ${times(n)} people share every square kilometre.` : 'There is less than one person for every square kilometre.', c.pop.src); // prettier-ignore
+  }
+  const near = c.borders.map((b) => nameOf.get(b)).filter((x): x is string => !!x);
+  if (near.length)
+    add('near', 'Neighbours', near.length > 6 ? `${The} shares land borders with ${near.length} neighbours.` : `${The} shares a land border with ${learnList(near.map(learnThe))}.`, 'sampconnect'); // prettier-ignore
+  const langs = c.langs.official.map((x) => x.name);
+  if (langs.length)
+    add('langs', langs.length > 1 ? 'Official languages' : 'Official language', langs.length > 6 ? `${The} has ${langs.length} official languages.` : `Official here: ${learnList(langs)}.`, 'cldr'); // prettier-ignore
+  const cur = c.cur[0];
+  if (cur) {
+    const n = all.filter((x) => x !== c && x.cur.some((y) => y.code === cur.code)).length;
+    add('money', 'Money', `People pay with the ${cur.name} (${cur.code})${n ? `, which is also used in ${n} other ${n === 1 ? 'place' : 'places'}` : ', which no other place in our list uses'}.`, 'cldr'); // prettier-ignore
+  }
+  if (c.drive)
+    add(
+      'drive',
+      'On the road',
+      `Traffic keeps to the ${c.drive} side of the road.`,
+      'countrycoder',
+    );
   return out;
 }

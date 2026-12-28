@@ -1,3 +1,10 @@
+# Progress: Solar Explorer and World Explorer, full screen (branch claude/project-thread-9cxb6w)
+
+Done: both explorers fill the screen on web and phone; menu, card, panel and rows float in one grid and can all be
+hidden; tours, sky colours, country markers, population towers, facts with sources for all 250 places. No migration.
+Docs: learning-hub.md → Full screen, solar-system.md → Screen. Tests: contracts learning.test.ts, e2e learning-*.
+Pending: real phones.
+
 # Progress: threat protection for files and links (branch claude/project-thread-oft7mi)
 
 Done: one server-side gate for every file and link (type, macros, archives, PDF, QR, links, ClamAV), quarantine,

@@ -5,10 +5,13 @@
 import { expect, test } from '@playwright/test';
 import {
   calm,
+  fillsTheScreen,
   map,
   openHub,
   ownWorkspace,
   flyAndPress,
+  overlaps,
+  readMore,
   search,
   SHOTS,
 } from './learning-hub.helper';
@@ -39,6 +42,8 @@ test('explore the world on the globe and the flat map', async ({ page }, info) =
   await page.getByTestId('learn-explore').click();
   await calm(map(page)).toHaveAttribute('data-view', '3d');
   await calm(map(page)).toHaveAttribute('data-ready', 'true');
+  await fillsTheScreen(page, 'learn-explorer');
+  expect(await overlaps(page)).toEqual([]);
   await shot('globe');
 
   // A question is answered from the facts; a place opens on the globe.
@@ -46,18 +51,56 @@ test('explore the world on the globe and the flat map', async ({ page }, info) =
   await calm(page.getByTestId('learn-answer')).toContainText('Nairobi');
   await search(page).fill('Japan');
   await page.keyboard.press('Enter');
-  await calm(page.getByTestId('learn-panel')).toContainText('Tokyo');
+  const card = page.getByTestId('learn-card');
+  await calm(card).toContainText('Tokyo');
+  expect(await overlaps(page)).toEqual([]);
   await shot('japan');
+  // Every fact on the card says where it comes from.
+  const fact = card.getByTestId('xp-fact');
+  const before = await fact.textContent();
+  await card.getByTestId('xp-next-fact').click();
+  await expect(fact).not.toHaveText(before!);
+  await expect(fact).toContainText('Source:');
+  await readMore(page);
+  await calm(page.getByTestId('learn-panel')).toContainText('Tokyo');
+  expect(await overlaps(page)).toEqual([]);
+  await shot('japan-panel');
+  await page.getByTestId('learn-panel').getByRole('button', { name: 'Close' }).click();
+
+  // A continent, the towers, a tour that waits when asked, and nothing but the globe.
+  await page.getByRole('button', { name: 'Africa', exact: true }).click();
+  await calm(card).toContainText('Most people');
+  // The globe really turns there: its middle is a country of Africa.
+  let wait = 0;
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Africa', exact: true }).click();
+    await page.waitForTimeout((wait += 4000));
+    await shot('africa');
+    const box = (await page.locator('.xp-free').boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(card).toContainText('· Africa');
+  }).toPass({ timeout: 90_000 });
+  await page.getByRole('button', { name: 'Africa', exact: true }).click();
+  await page.waitForTimeout(wait);
+  await page.getByTestId('learn-towers').click();
+  await expect(page.getByText('The taller the tower')).toBeVisible();
+  expect(await overlaps(page)).toEqual([]);
+  await shot('africa-towers');
+  await page.getByTestId('learn-towers').click();
+  await page.getByTestId('learn-tour').click();
+  await card.getByRole('button', { name: 'Pause the tour' }).click();
+  await card.getByRole('button', { name: 'Next stop' }).click();
+  await expect(card.getByRole('status')).toContainText('Stop 2 of');
+  expect(await overlaps(page)).toEqual([]);
+  await card.getByRole('button', { name: 'Stop the tour' }).click();
+  await page.getByTestId('xp-hide').filter({ visible: true }).click();
+  await expect(page.locator('.xp-hud')).toHaveCount(0);
+  await page.getByTestId('xp-show').click();
 
   // The country in the middle of the screen opens with a click, on both kinds of map.
   for (const view of ['3d', '2d']) {
     await calm(map(page)).toHaveAttribute('data-view', view);
-    await flyAndPress(
-      page,
-      'Australia',
-      () => expect(page.getByTestId('learn-panel')).toContainText('Australia'),
-      true,
-    );
+    await flyAndPress(page, 'Australia', () => expect(card).toContainText('Australia'), true);
     if (view === '3d') {
       await page.getByTestId('learn-3d').click();
       await page.waitForTimeout(2000);

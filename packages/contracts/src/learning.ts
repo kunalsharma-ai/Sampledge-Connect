@@ -441,7 +441,7 @@ export interface LearnModule {
   group: LearnGroup;
 }
 export const LEARN_MODULES = [
-  { id: 'globe', label: 'World Explorer', text: 'Turn the globe and open any country', group: 'explore' },
+  { id: 'globe', label: 'World Explorer', text: 'Turn the whole world in 3D and open any country', group: 'explore' },
   { id: 'countries', label: 'Countries', text: 'Every country and territory, with sources', group: 'explore' },
   { id: 'flags', label: 'Flags of the World', text: 'All flags, by continent', group: 'explore' },
   { id: 'atlas', label: 'World Atlas', text: 'Relief, terrain, rivers and mountain ranges', group: 'explore' },
@@ -454,7 +454,7 @@ export const LEARN_MODULES = [
   { id: 'people', label: 'Famous People', text: 'Scientists, artists, explorers and more', group: 'cultures' },
   { id: 'money', label: 'Currency', text: 'Every currency and where it is used', group: 'cultures' },
   { id: 'science', label: 'Science & Technology', text: 'From atoms to artificial intelligence', group: 'knowledge' },
-  { id: 'solar', label: 'Solar System', text: 'Fly from the Sun to the edge of the universe in 3D', group: 'knowledge' },
+  { id: 'solar', label: 'Solar Explorer', text: 'Fly from the Sun to the edge of the universe in 3D', group: 'knowledge' },
   { id: 'space', label: 'Space & Astronomy', text: 'Moons, stars, galaxies and probes to look up', group: 'knowledge' },
   { id: 'nature', label: 'Nature & Wildlife', text: 'Habitats, animals and conservation', group: 'knowledge' },
   { id: 'inventions', label: 'Inventions', text: 'Who made what, and when', group: 'knowledge' },

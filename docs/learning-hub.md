@@ -79,7 +79,33 @@ globe paints a sharp patch for the part on screen once the view rests, and stops
 nothing moves. Without WebGL 2, or with the feature `learning.globe` off, people get the flat map.
 Keyboard: arrows, `+`, `-`, `0`, Enter. With reduced motion nothing flies or spins.
 
-### Solar System
+- **Country markers** (`globe-marks.ts`): every country and territory beats in the colour of its continent
+  (`continents.ts`). Pressing one opens it, also on islands too small to hit.
+- **Population towers**: heights are to scale with the World Bank's figures, and a line on screen says so.
+- **Continents**, **Tour** (all UN members and observers in a new order every time) and **Surprise me** are in
+  the row below.
+- A place opens a small card: capital, people, area and facts one at a time, each with its source.
+  `learnAbout` in `learning-facts.ts` works them out from the records by one set of rules for all places, and
+  leaves a sentence out when its figure is missing. **Read more** opens the panel.
+
+Clouds, satellites, trails and the sky are decoration, and the menu says so.
+
+### Full screen
+
+World Explorer and Solar Explorer fill the screen, over the app's menus. `immersive.tsx` and `immersive.css` are
+the shared frame:
+
+- `Immersive` covers the window (below calls and dialogs). The button top right goes on to the browser's own
+  full screen where there is one.
+- Bar, buttons, card, row and panel are areas of **one grid**, so they can't lie on each other. A panel takes
+  the place of the card, and on phones also of the row. Phones on their side have a grid of their own.
+- Everything can go: the eye button (or `H` in space) leaves only the picture; Escape brings the controls back.
+- `useInset` measures what is covered, and `view-inset.ts` moves the picture's middle to the open part. Names
+  are not written under a panel.
+
+The tests measure this at every step (`overlaps` in `learning-hub.helper.ts`).
+
+### Solar Explorer
 
 Planets, moons, the galaxy and beyond in 3D: [solar-system.md](solar-system.md).
 
@@ -112,7 +138,8 @@ sights nearby, money and languages of its country.
 ### The phone
 
 The phone's screen shows the web page `/world` in a web view, so the globe and the facts are the
-same. The app passes its look and switches in the address, and the page answers `games` or `leave`.
+same. The app passes its look and switches in the address, and the page answers `games` or `leave`. `full` and
+`window` tell it that an explorer opened or closed: the app then hides its bar and keeps the notch clear.
 Back goes back inside the hub first. For what is personal the page asks the app, which makes the
 request as the signed-in person: the page never gets a token, and `lib/learnBridge.ts` lets through
 nothing but `/v1/learning/`.

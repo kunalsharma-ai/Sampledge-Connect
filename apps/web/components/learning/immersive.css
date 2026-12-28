@@ -1,0 +1,303 @@
+/*
+ * The full-screen explorers (docs/learning-hub.md → Full screen). The picture fills everything;
+ * what floats on it stands in one grid, so no control ever lies over another one.
+ */
+.xp {
+  position: fixed;
+  inset: 0;
+  z-index: 45; /* under calls, notifications and dialogs */
+  overflow: hidden;
+  background: #030817;
+  color: #fff;
+  color-scheme: dark;
+  container: xp / size;
+  outline: none;
+}
+.xp-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  gap: 0.625rem;
+  padding: max(0.625rem, env(safe-area-inset-top)) max(0.625rem, env(safe-area-inset-right))
+    max(0.625rem, env(safe-area-inset-bottom)) max(0.625rem, env(safe-area-inset-left));
+  pointer-events: none;
+  grid-template:
+    'top top' auto
+    'free tools' minmax(0, 1fr)
+    'card card' auto
+    'dock dock' auto / minmax(0, 1fr) auto;
+}
+.xp-hud > * {
+  min-width: 0;
+  min-height: 0;
+}
+.xp-hud > * > *,
+.xp-hud > :is(.xp-card, .xp-panel) {
+  pointer-events: auto;
+}
+.xp-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.xp-free {
+  grid-area: free;
+}
+.xp-tools {
+  grid-area: tools;
+  position: relative;
+  display: flex;
+  /* Where the screen is low, the rest of the buttons stands in a second column, to the left. */
+  flex-flow: column wrap-reverse;
+  align-content: flex-start;
+  gap: 0.5rem;
+}
+.xp-card {
+  grid-area: card;
+  align-self: end;
+}
+.xp-dock {
+  grid-area: dock;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+.xp-panel {
+  grid-area: 3 / 1 / 5 / 3;
+  height: 46cqh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 1.25rem;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 45%);
+  animation: xp-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.xp-panel[data-tall] {
+  height: 76cqh;
+}
+.xp-hud[data-panel] :is(.xp-card, .xp-dock) {
+  display: none;
+}
+@container xp (min-width: 900px) {
+  .xp-hud {
+    padding: max(0.875rem, env(safe-area-inset-top)) 0.875rem 0.875rem;
+    grid-template:
+      'top top top' auto
+      'free tools panel' minmax(0, 1fr)
+      'card tools panel' auto
+      'dock dock panel' auto / minmax(0, 1fr) auto auto;
+  }
+  /* The card stands in a corner and takes no height from the picture. */
+  .xp-free {
+    grid-area: 2 / 1 / 4 / 2;
+  }
+  .xp-card {
+    grid-area: 2 / 1 / 4 / 2;
+    width: min(23rem, 40cqw);
+  }
+  .xp-panel,
+  .xp-panel[data-tall] {
+    grid-area: panel;
+    width: clamp(20rem, 29cqw, 26rem);
+    height: auto;
+    animation-name: xp-side;
+  }
+  .xp-hud[data-panel] .xp-dock {
+    display: flex;
+  }
+  .xp-small {
+    display: none !important;
+  }
+}
+@container xp (max-width: 899px) {
+  .xp-large {
+    display: none !important;
+  }
+  .xp-tool {
+    width: 2.625rem;
+    height: 2.625rem;
+  }
+  /* What the search finds gets the whole width. */
+  .xp-top [role='listbox'] {
+    right: auto;
+    left: -3.125rem;
+    width: calc(100cqw - 1.25rem);
+  }
+}
+/* A phone on its side: the panel stands beside the picture. */
+@container xp (max-width: 899px) and (max-height: 480px) {
+  .xp-top > :last-child {
+    margin-left: auto;
+  }
+  .xp-panel,
+  .xp-panel[data-tall] {
+    grid-area: 2 / 2 / 5 / 3;
+    width: 48cqw;
+    height: auto;
+  }
+  .xp-hud[data-panel] .xp-tools {
+    display: none;
+  }
+  .xp-card {
+    grid-area: 2 / 1 / 5 / 2;
+    align-self: start;
+    width: min(23rem, 52cqw);
+    max-height: 100%;
+    overflow-y: auto;
+  }
+  .xp-hud:has(.xp-card) .xp-free {
+    grid-area: 2 / 1 / 5 / 2;
+    margin-left: min(23.5rem, 54cqw);
+  }
+  .xp-hud:has(.xp-card) .xp-tools {
+    grid-area: 2 / 2 / 5 / 3;
+  }
+  .xp-hud:has(.xp-card) .xp-dock {
+    display: none;
+  }
+}
+
+.xp-glass {
+  background: linear-gradient(150deg, rgb(20 28 66 / 82%), rgb(7 11 30 / 88%));
+  border: 1px solid rgb(160 185 255 / 24%);
+  box-shadow:
+    0 10px 36px rgb(0 0 0 / 38%),
+    inset 0 1px 0 rgb(255 255 255 / 12%);
+  backdrop-filter: blur(14px);
+}
+.xp-tool {
+  display: flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.875rem;
+  color: #fff;
+  transition:
+    transform 0.2s,
+    border-color 0.2s;
+}
+.xp-tool:hover {
+  border-color: var(--xp-c, #7bcfff);
+  transform: scale(1.06);
+}
+.xp-tool:active {
+  transform: scale(0.95);
+}
+.xp-tool:disabled {
+  opacity: 0.4;
+}
+.xp-tool:focus-visible,
+.xp-chip:focus-visible {
+  outline: 2px solid #7bcfff;
+  outline-offset: 2px;
+}
+.xp-tool:is([aria-pressed='true'], [aria-expanded='true']) {
+  background: linear-gradient(135deg, #5b3cc4, #1f6fc9);
+}
+.xp-tool > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.xp-pop {
+  position: absolute;
+  right: calc(100% + 0.625rem);
+  top: 0;
+  z-index: 5;
+  width: min(17rem, calc(100cqw - 5rem));
+  max-height: calc(100cqh - 11rem);
+  overflow: hidden auto;
+  border-radius: 1.125rem;
+  padding: 0.875rem;
+  scrollbar-width: thin;
+}
+.xp-scroll {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #43529a transparent;
+}
+
+/* ── the row of worlds or continents ── */
+.xp-row {
+  display: flex;
+  max-width: 100%;
+  gap: 0.25rem;
+  overflow: auto hidden;
+  border-radius: 1.25rem;
+  padding: 0.375rem;
+  scrollbar-width: none;
+}
+.xp-chip {
+  position: relative;
+  display: flex;
+  min-width: 3.9rem;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 0.9rem;
+  padding: 0.5rem 0.625rem;
+  color: #dbe6ff;
+  transition: background-color 0.2s;
+}
+.xp-chip:hover {
+  background: rgb(255 255 255 / 12%);
+}
+.xp-chip > :first-child {
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.xp-chip:hover > :first-child {
+  transform: translateY(-4px) scale(1.18);
+}
+.xp-chip[aria-pressed='true'] {
+  color: #fff;
+  background: color-mix(in srgb, var(--xp-c) 30%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--xp-c);
+}
+
+/* ── the small card ── */
+.xp-fact {
+  animation: xp-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.xp-rise {
+  animation: xp-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.xp-bar {
+  transform-origin: left;
+  animation: xp-fill linear both;
+}
+@keyframes xp-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes xp-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+@keyframes xp-side {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+@keyframes xp-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+.xp[data-lh-motion='off'] :is(.xp-fact, .xp-rise, .xp-panel, .xp-bar, .xp-tool, .xp-chip > *) {
+  animation: none;
+  transition: none;
+}

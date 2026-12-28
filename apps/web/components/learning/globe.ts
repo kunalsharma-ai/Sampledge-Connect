@@ -1,7 +1,9 @@
 import { sunAt, whatIsAt } from '@sampledge/contracts';
 import { THREE, createStage } from '@sampledge/game-boards/three';
 import { createFx, createSlab, spherePoint, type Slab } from './globe-fx';
+import { createMarks } from './globe-marks';
 import { drawOver, paintMap, type Project } from './map-paint';
+import { createInset } from './view-inset';
 import {
   ease,
   fit,
@@ -118,6 +120,7 @@ export function createGlobe(input: EngineInput): MapEngine {
   stage.canvas.setAttribute('aria-hidden', 'true');
   stage.camera.near = 0.005;
   stage.camera.far = 60;
+  const inset = createInset(host);
   const over = layerCanvas(host);
   over.style.touchAction = input.small ? 'pan-y' : 'none';
   over.style.cursor = 'grab';
@@ -199,6 +202,7 @@ export function createGlobe(input: EngineInput): MapEngine {
     // Never over a map that people read for its colours.
     clouds: () => (o.style === 'satellite' || o.style === 'terrain') && o.clouds,
   });
+  const marks = input.small ? null : createMarks(stage.scene, input.data().countries, effects === 'off'); // prettier-ignore
   const patchAt = { value: new THREE.Vector4() };
   const ground = { map: { value: baseTex }, patch: { value: patchTex }, patchAt };
   let slab: Slab | null = null;
@@ -267,7 +271,7 @@ export function createGlobe(input: EngineInput): MapEngine {
   const distOf = (s: number) => 1 + (RAD * host.clientHeight) / 2 / (TAN * s);
   /** Far enough that the whole ball fits, whatever the shape of the screen. */
   const home = () => {
-    const narrow = Math.min(1, host.clientWidth / Math.max(1, host.clientHeight));
+    const narrow = Math.min(...inset.free()) / Math.max(1, host.clientHeight);
     return 1 / Math.sin(Math.atan(TAN * narrow * (input.small ? 0.9 : 0.86)));
   };
   const near = 1.035;
@@ -286,6 +290,7 @@ export function createGlobe(input: EngineInput): MapEngine {
     stage.camera.position.copy(p);
     stage.camera.up.copy(north);
     stage.camera.lookAt(at);
+    inset.apply(stage.camera);
     stage.camera.updateMatrixWorld();
     shared.eye.value.copy(p);
   };
@@ -330,7 +335,11 @@ export function createGlobe(input: EngineInput): MapEngine {
   };
   /** Paint the part on screen sharply, once the view rests. */
   const paintPatch = () => {
-    const half = Math.atan(TAN * Math.hypot(1, stage.camera.aspect));
+    // Where the middle is moved aside, the far side reaches farther.
+    const [sx, sy] = inset.shift();
+    const up = 1 + (2 * Math.abs(sy)) / Math.max(1, host.clientHeight);
+    const side = stage.camera.aspect * (1 + (2 * Math.abs(sx)) / Math.max(1, host.clientWidth));
+    const half = Math.atan(TAN * Math.hypot(up, side));
     const reach = Math.sin(half) * dist;
     const lean = 1 + tilt * 1.5;
     const theta = (lean * (reach >= 1 ? Math.acos(1 / dist) : Math.asin(reach) - half)) / RAD;
@@ -381,7 +390,7 @@ export function createGlobe(input: EngineInput): MapEngine {
       }
     }
     if (baseStale) paintBase();
-    let moving = false;
+    let moving = inset.tick(dt, !!input.still);
     if (flight) {
       flight.t += dt * 1000;
       const raw = Math.min(1, flight.t / flight.ms);
@@ -432,6 +441,7 @@ export function createGlobe(input: EngineInput): MapEngine {
     }
     place();
     fx.frame(dt, dist, stage.camera.position);
+    if (marks?.frame(dt, dist, stage.renderer.getPixelRatio(), o.layers)) moving = true;
     time += dt;
     for (const x of [slab, regionSlab]) {
       if (!x) continue;
@@ -472,6 +482,7 @@ export function createGlobe(input: EngineInput): MapEngine {
       dark: true,
       outlines: true,
       small: input.small,
+      covered: inset.covered(),
       raised,
       raisedRegion: regionSlab
         ? (la, lo) =>
@@ -517,11 +528,17 @@ export function createGlobe(input: EngineInput): MapEngine {
       tap: (x, y) => {
         over.style.cursor = 'grab';
         const at = spot(x, y);
-        if (at) input.onPick(whatIsAt(input.world, ...at), at);
+        if (!at) return;
+        const found = whatIsAt(input.world, ...at);
+        // Small islands are hard to hit: their marker, pressed at sea, opens them too.
+        const mark = found.code || found.area ? null : marks?.near(x, y, project, o.layers, dist);
+        input.onPick(mark ? { code: mark, area: null } : found, at);
       },
       hover: (x, y) => {
         const at = spot(x, y);
-        const s = at ? whatIsAt(input.world, ...at) : null;
+        let s = at ? whatIsAt(input.world, ...at) : null;
+        const mark = s && !s.code && !s.area ? marks?.near(x, y, project, o.layers, dist) : null;
+        if (mark) s = { code: mark, area: null };
         over.style.cursor = s && (s.code || s.area) ? 'pointer' : 'grab';
         input.onHover(s, x, y, at ?? undefined);
         if ((s?.code ?? null) !== hover) {
@@ -579,7 +596,7 @@ export function createGlobe(input: EngineInput): MapEngine {
     },
     fly(to) {
       if (!to) return go([15, lon, home()]);
-      const s = (Math.min(host.clientWidth, host.clientHeight) * 0.62) / to.span;
+      const s = (Math.min(...inset.free()) * 0.62) / to.span;
       go([to.at[0], to.at[1], Math.max(near + 0.01, Math.min(home(), distOf(s)))]);
     },
     zoom(f) {
@@ -594,6 +611,18 @@ export function createGlobe(input: EngineInput): MapEngine {
       ]);
     },
     centre: () => [lat, lon],
+    inset(i) {
+      const was = home();
+      if (!inset.set(i)) return;
+      if (dist && !flight && !input.still) {
+        // The whole globe stays whole, and a country stays as large in the free part.
+        const to = 1 + ((dist - 1) * (home() - 1)) / (was - 1);
+        if (Math.abs(to - dist) > 0.02 && !spinning)
+          setFlight([lat, lon, dist], [lat, lon, to], 600, 0); // prettier-ignore
+        else dist = to;
+      } else if (flight && Math.abs(flight.to[2]! - was) < 0.01) flight.to[2] = home();
+      wake(true);
+    },
     redraw: () => {
       baseStale = true;
       wake(true);
@@ -606,6 +635,7 @@ export function createGlobe(input: EngineInput): MapEngine {
       slab?.dispose();
       regionSlab?.dispose();
       fx.dispose();
+      marks?.dispose();
       stage.dispose();
       for (const t of [baseTex, patchTex, nightTex]) t.dispose();
     },

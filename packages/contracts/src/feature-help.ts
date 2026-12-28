@@ -1004,7 +1004,7 @@ export const FEATURE_HELP = [
     audience: 'everyone',
     summary:
       'Explore the world on a 3D globe, read about every country, and practise with quizzes.',
-    what: 'A globe you can turn, zoom and click, a page for every country, region and city, a library of heritage, food, culture, history, people, nature, inventions, science and space, and quizzes, learning paths and badges.',
+    what: 'World Explorer, a full-screen globe you can turn, zoom and click, Solar Explorer, the planets and stars in 3D, a page for every country, region and city, a library of heritage, food, culture, history, people, nature, inventions, science and space, and quizzes, learning paths and badges.',
     why: 'Learn about any place in the world without leaving SampConnect. Every country has the same kind of page, wherever you live.',
     where: {
       web: 'Connect > Learning Hub in the left navigation.',

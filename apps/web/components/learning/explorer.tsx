@@ -4,20 +4,31 @@ import {
   ArrowLeft,
   Box,
   Check,
+  ChevronDown,
+  ChevronUp,
   Layers,
   Map as MapIcon,
-  Maximize2,
-  Minimize2,
   Minus,
   MoonStar,
+  PanelRight,
+  Plane,
   Plus,
   RotateCcw,
   Shuffle,
+  Users,
   X,
 } from 'lucide-react';
 import {
   GEO_LANDMARKS,
   LEARN_CONTINENTS,
+  LEARN_PALETTES,
+  LEARN_SOURCES,
+  learnAbout,
+  learnNumber,
+  learnPaletteOf,
+  learnShort,
+  learnStatus,
+  type LearnContinent,
   type LearnArea,
   type LearnCity,
   type LearnCountry,
@@ -25,7 +36,10 @@ import {
   type LearnIndex,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
-import { loadCities, useRegions, type SearchRow } from '@/lib/learning';
+import { loadCities, loadFacts, useLoaded, useRegions, type SearchRow } from '@/lib/learning';
+import { Flag } from '../brain/geo/geo-visuals';
+import { CONTINENT_COLOURS, CONTINENT_SPAN } from './continents';
+import { HideTool, HudCard, Immersive, ShowTools, Tool, ViewTools, useInset, useTour, type HudFact } from './immersive'; // prettier-ignore
 import { useKit } from './kit';
 import { LearnSearch } from './learn-ui';
 import { CityPeek, CountryPeek, RegionPeek } from './peek';
@@ -61,6 +75,9 @@ const LAYERS: { id: keyof MapLayers; label: string }[] = [
   { id: 'cities', label: 'Cities' },
   { id: 'nature', label: 'Rivers, lakes and mountains' },
 ];
+const GLOBE_LAYERS: { id: keyof MapLayers; label: string }[] = [
+  { id: 'markers', label: 'Beating country markers' },
+];
 export const START_LAYERS: MapLayers = {
   borders: true,
   names: true,
@@ -69,6 +86,8 @@ export const START_LAYERS: MapLayers = {
   cities: false,
   nature: false,
   night: false,
+  markers: true,
+  towers: false,
 };
 
 const EFFECTS: { id: EffectLevel; label: string }[] = [
@@ -116,7 +135,7 @@ export async function surprise(countries: LearnCountry[]): Promise<NonNullable<F
   return { kind: 'country', code: any(countries.filter((c) => c.map)).code };
 }
 
-/** World Explorer: the whole screen is the map (docs/learning-hub.md → World Explorer). */
+/** World Explorer: the map fills the screen, everything else floats on it (docs/learning-hub.md). */
 export function Explorer({
   countries,
   index,
@@ -168,6 +187,7 @@ export function Explorer({
       return next;
     });
   const { motion, policy } = useKit();
+  const [continent, setContinent] = React.useState<LearnContinent | null>(null);
   const effects: EffectLevel =
     motion === 'off' || !policy.effects.ambient
       ? 'off'
@@ -175,9 +195,14 @@ export function Explorer({
         ? 'light'
         : look.effects;
   const [menu, setMenu] = React.useState(false);
-  const [full, setFull] = React.useState(false);
+  /** The panel with everything about a place; the small card is there without it. */
+  const [side, setSide] = React.useState(false);
+  const [tall, setTall] = React.useState(false);
+  const [hidden, setHidden] = React.useState(false);
   const map = React.useRef<WorldMapHandle>(null);
   const root = React.useRef<HTMLDivElement>(null);
+  const free = React.useRef<HTMLDivElement>(null);
+  const inset = useInset(root, free, hidden);
   const isFlat = flat || no3d || flatOnly;
 
   const country = focus?.kind === 'country' ? byCode.get(focus.code) : undefined;
@@ -209,13 +234,48 @@ export function Explorer({
   React.useEffect(() => {
     if (focus) visited.current(focus);
   }, [focus]);
-  React.useEffect(() => {
-    const on = () => setFull(document.fullscreenElement === root.current);
-    document.addEventListener('fullscreenchange', on);
-    return () => document.removeEventListener('fullscreenchange', on);
-  }, []);
+  // The tour goes to well-known and little-known places alike, in a new order every time.
+  const stops = React.useMemo(() => {
+    const list = countries.filter((c) => c.map && (c.status === 'un' || c.status === 'observer'));
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j]!, list[i]!];
+    }
+    return list;
+  }, [countries]);
+  const tour = useTour(stops.length, (i) => {
+    setArea(null);
+    setContinent(null);
+    setSide(false);
+    setHidden(false);
+    setMenu(false);
+    setFocus({ kind: 'country', code: stops[i]!.code });
+  });
+  const toContinent = (id: LearnContinent) => {
+    tour.stop();
+    setArea(null);
+    setFocus(null);
+    setSide(false);
+    setMenu(false);
+    setContinent(id);
+    const c = LEARN_CONTINENTS[id];
+    map.current?.go({ at: c.at, span: CONTINENT_SPAN[id] });
+  };
+
+  const known = useLoaded(loadFacts, !!country).data;
+  const facts = React.useMemo<HudFact[]>(() => {
+    if (!country) return [];
+    const more = (known ?? []).filter((f) => f.cc === country.code);
+    return [...learnAbout(country, countries), ...more].map((f) => ({
+      title: f.title,
+      text: f.text,
+      source: LEARN_SOURCES[f.source].name,
+    }));
+  }, [country, countries, known]);
 
   const open = (h: LearnHit) => {
+    tour.stop();
+    setContinent(null);
     setArea(null);
     if (h.kind === 'continent') onOpenContinent(h.id);
     else if (h.kind === 'city') setFocus({ kind: 'city', city: h.city });
@@ -227,18 +287,75 @@ export function Explorer({
       });
   };
   const clear = () => {
+    tour.stop();
+    setContinent(null);
     setFocus(null);
     setArea(null);
   };
   const noNo3d = React.useCallback(() => setNo3d(true), []);
-  const tool =
-    'flex size-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/70 text-white backdrop-blur hover:bg-slate-800/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300';
+  const has = !!(country || city || area);
+  const panel = has && side;
+  const world = countries.filter((c) => c.continents[0] === continent);
+  const card = () => {
+    if (panel || menu) return null;
+    const shared = { tour, length: stops.length, onClose: clear };
+    if (area) return <HudCard key={area.name} {...shared} id={area.name} title={area.name} text="Status disputed" colour="#ffd166" facts={[{ text: area.text, source: LEARN_SOURCES.naturalearth.name }]} more="See who claims it" onMore={() => setSide(true)} data-testid="learn-card" />;
+    if (country) {
+      const p = LEARN_PALETTES[learnPaletteOf(country.code)];
+      const stats: [string, string][] = [
+        ['Capital', country.capitals.map((x) => x.name).join(', ')],
+        ['People', country.pop ? learnShort(country.pop.v) : ''],
+        ['Area', country.area ? `${learnShort(country.area)} km²` : ''],
+      ];
+      return (
+        <HudCard
+          key={`${country.code}${regionId}`}
+          {...shared}
+          id={`${country.code}${regionId}`}
+          title={region?.name ?? country.name}
+          text={region ? `${region.type}, ${country.name}` : [learnStatus(country, (x) => byCode.get(x)?.name), ...country.continents.map((k) => LEARN_CONTINENTS[k].name)].join(' · ')}
+          colour={p.bright}
+          art={<Flag code={country.code} alt="" className="w-12 rounded-md shadow-lg" />}
+          stats={region ? [] : stats.filter((x) => x[1])}
+          facts={facts}
+          more={region ? 'About this region' : 'Read more'}
+          onMore={() => { tour.stop(); setSide(true); }}
+          data-testid="learn-card"
+        />
+      );
+    }
+    if (city) return <HudCard key={city.name} {...shared} id={`${city.name}${city.at}`} title={city.name} text={`${city.capital === 2 ? 'Capital of' : 'City in'} ${byCode.get(city.country)?.name ?? city.country}`} colour="#7bcfff" art={<Flag code={city.country} alt="" className="w-12 rounded-md shadow-lg" />} stats={city.pop ? [['People, estimate', learnShort(city.pop)]] : []} facts={[]} onMore={() => setSide(true)} data-testid="learn-card" />;
+    if (continent) {
+      const people = world.reduce((n, c) => n + (c.pop?.v ?? 0), 0);
+      const top = [...world].sort((a, b) => (b.pop?.v ?? 0) - (a.pop?.v ?? 0))[0];
+      const wide = [...world].sort((a, b) => (b.area ?? 0) - (a.area ?? 0))[0];
+      return (
+        <HudCard
+          key={continent}
+          {...shared}
+          id={continent}
+          title={LEARN_CONTINENTS[continent].name}
+          text="Press a beating point to open its country."
+          colour={CONTINENT_COLOURS[continent]}
+          stats={[['Places', learnNumber(world.length)], ...(people ? [['People', learnShort(people)] as [string, string]] : [])]}
+          facts={[
+            ...(top?.pop ? [{ title: 'Most people', text: `${top.name}, with about ${learnShort(top.pop.v)} in ${top.pop.y}.`, source: LEARN_SOURCES[top.pop.src].name }] : []),
+            ...(wide?.area && world.length > 1 ? [{ title: 'Largest', text: `${wide.name}, with ${learnShort(wide.area)} km².`, source: LEARN_SOURCES.countries.name }] : []),
+          ]}
+          more="All its countries"
+          onMore={() => onOpenContinent(continent)}
+          data-testid="learn-card"
+        />
+      );
+    }
+    return null;
+  }; // prettier-ignore
 
   return (
-    <div
+    <Immersive
       ref={root}
       data-testid="learn-explorer"
-      className="relative flex min-h-0 flex-1 overflow-hidden bg-[#030817]"
+      onEscape={() => (menu ? setMenu(false) : hidden ? setHidden(false) : setSide(false))}
     >
       <WorldMap
         countries={countries}
@@ -253,310 +370,381 @@ export function Explorer({
         sky={look.sky}
         clouds={look.clouds}
         effects={effects}
-        // On a phone the panel takes the lower part, so the place stays in sight above it.
-        className={country || city || area ? 'max-md:h-[57%]' : undefined}
+        inset={inset}
+        className="absolute inset-0"
         onNo3d={noNo3d}
         onPick={(spot, picked) => {
+          tour.stop();
           setMenu(false);
+          setContinent(null);
           setArea(spot.area);
           if (spot.code)
             setFocus({ kind: 'country', code: spot.code, region: picked ?? undefined });
           else setFocus(null);
         }}
       />
+      {hidden ? (
+        <ShowTools onShow={() => setHidden(false)} />
+      ) : (
+        <div className="xp-hud" data-panel={panel ? '' : undefined}>
+          <header className="xp-top relative z-10">
+            <Tool label="Back to Learning Hub" onClick={onBack}>
+              <ArrowLeft aria-hidden />
+            </Tool>
+            <h1 className="xp-large xp-glass flex h-11 shrink-0 items-center rounded-2xl px-4 text-label font-semibold text-white">
+              World Explorer
+            </h1>
+            <h1 className="xp-small sr-only">World Explorer</h1>
+            <LearnSearch
+              index={index}
+              onOpen={open}
+              onThing={onThing}
+              onFocus={onCities}
+              onDark
+              placeholder="Search the world"
+              className="min-w-0 max-w-md flex-1"
+            />
+            <span className="xp-large !pointer-events-none flex-1" />
+            {has ? (
+              <Tool
+                label={side ? 'Hide the information' : 'Show the information'}
+                aria-expanded={side}
+                className="xp-large"
+                onClick={() => setSide((x) => !x)}
+              >
+                <PanelRight aria-hidden />
+              </Tool>
+            ) : null}
+            <ViewTools onClear={() => setHidden(true)} />
+          </header>
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start gap-2 p-3 [&>*]:pointer-events-auto">
-        <button
-          type="button"
-          className={cn(tool, 'shrink-0')}
-          onClick={onBack}
-          aria-label="Back to Learning Hub"
-        >
-          <ArrowLeft className="size-5" aria-hidden />
-        </button>
-        <LearnSearch
-          index={index}
-          onOpen={open}
-          onThing={onThing}
-          onFocus={onCities}
-          onDark
-          className="min-w-0 max-w-md flex-1"
-        />
-        <span className="hidden flex-1 md:block" />
-        <button
-          type="button"
-          className={cn(tool, 'w-auto shrink-0 gap-2 px-3 text-label')}
-          data-testid="learn-surprise"
-          onClick={() => {
-            setArea(null);
-            void surprise(countries).then(setFocus);
-          }}
-        >
-          <Shuffle className="size-4" aria-hidden />
-          <span className="hidden sm:inline">Surprise me</span>
-          <span className="sr-only sm:hidden">Surprise me</span>
-        </button>
-      </div>
+          <div ref={free} className="xp-free !pointer-events-none" />
+          {card()}
 
-      <div className="absolute right-3 top-16 z-20 flex flex-col gap-2">
-        {!flatOnly ? (
-          <button
-            type="button"
-            className={tool}
-            disabled={no3d}
-            aria-label={isFlat ? 'Show the 3D globe' : 'Show the flat map'}
-            title={no3d ? 'This device can’t show the 3D globe' : isFlat ? '3D globe' : 'Flat map'}
-            data-testid="learn-3d"
-            onClick={() => setFlat((f) => !f)}
-          >
-            {isFlat ? (
-              <Box className="size-5" aria-hidden />
-            ) : (
-              <MapIcon className="size-5" aria-hidden />
-            )}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className={tool}
-          aria-label="Zoom in"
-          onClick={() => map.current?.zoom(1.7)}
-        >
-          <Plus className="size-5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className={tool}
-          aria-label="Zoom out"
-          onClick={() => map.current?.zoom(1 / 1.7)}
-        >
-          <Minus className="size-5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className={tool}
-          aria-label="Show the whole world"
-          onClick={() => {
-            clear();
-            map.current?.go(null);
-          }}
-        >
-          <RotateCcw className="size-5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className={cn(tool, layers.night && 'bg-sky-700')}
-          aria-label="Day and night"
-          aria-pressed={layers.night}
-          title="Day and night right now"
-          onClick={() => setLayers((l) => ({ ...l, night: !l.night }))}
-        >
-          <MoonStar className="size-5" aria-hidden />
-        </button>
-        <div className="relative">
-          <button
-            type="button"
-            className={cn(tool, menu && 'bg-sky-700')}
-            aria-label="Map style and layers"
-            aria-expanded={menu}
-            data-testid="learn-layers"
-            onClick={() => setMenu((m) => !m)}
-          >
-            <Layers className="size-5" aria-hidden />
-          </button>
-          {menu ? (
-            <div className="absolute right-12 top-0 lh-pop max-h-[calc(100dvh-11rem)] w-64 origin-top-right overflow-y-auto rounded-xl border border-white/20 bg-slate-950/95 p-3 text-white shadow-xl">
-              <p className="mb-2 text-label">Map style</p>
-              <div className="grid grid-cols-2 gap-2">
-                {STYLES.map((s) => (
+          <div className="xp-tools" role="group" aria-label="View">
+            {!flatOnly ? (
+              <Tool
+                disabled={no3d}
+                label={isFlat ? 'Show the 3D globe' : 'Show the flat map'}
+                title={no3d ? 'This device can’t show the 3D globe' : isFlat ? '3D globe' : 'Flat map'} // prettier-ignore
+                data-testid="learn-3d"
+                onClick={() => setFlat((f) => !f)}
+              >
+                {isFlat ? <Box aria-hidden /> : <MapIcon aria-hidden />}
+              </Tool>
+            ) : null}
+            <Tool label="Zoom in" onClick={() => map.current?.zoom(1.7)}>
+              <Plus aria-hidden />
+            </Tool>
+            <Tool label="Zoom out" onClick={() => map.current?.zoom(1 / 1.7)}>
+              <Minus aria-hidden />
+            </Tool>
+            <Tool
+              label="Show the whole world"
+              onClick={() => {
+                clear();
+                map.current?.go(null);
+              }}
+            >
+              <RotateCcw aria-hidden />
+            </Tool>
+            <Tool
+              label="Day and night"
+              title="Day and night right now"
+              aria-pressed={layers.night}
+              onClick={() => setLayers((l) => ({ ...l, night: !l.night }))}
+            >
+              <MoonStar aria-hidden />
+            </Tool>
+            {!isFlat ? (
+              <Tool
+                label="Population towers"
+                aria-pressed={!!layers.towers}
+                data-testid="learn-towers"
+                onClick={() => setLayers((l) => ({ ...l, towers: !l.towers }))}
+              >
+                <Users aria-hidden />
+              </Tool>
+            ) : null}
+            <Tool
+              label="Map style and layers"
+              aria-expanded={menu}
+              data-testid="learn-layers"
+              onClick={() => setMenu((m) => !m)}
+            >
+              <Layers aria-hidden />
+            </Tool>
+            <HideTool className="xp-small" onHide={() => setHidden(true)} />
+            {menu ? (
+              <div className="xp-pop xp-glass xp-rise text-white">
+                <p className="mb-2 text-label">Map style</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {STYLES.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-pressed={style === s.id}
+                      onClick={() => setStyle(s.id)}
+                      className={cn(
+                        'h-9 rounded-lg border text-label',
+                        style === s.id
+                          ? 'border-sky-300 bg-sky-700'
+                          : 'border-white/20 hover:bg-white/10',
+                      )}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mb-1 mt-4 text-label">Show</p>
+                {[...LAYERS, ...(isFlat ? [] : GLOBE_LAYERS)].map((l) => (
                   <button
-                    key={s.id}
-                    type="button"
-                    aria-pressed={style === s.id}
-                    onClick={() => setStyle(s.id)}
-                    className={cn(
-                      'h-9 rounded-lg border text-label',
-                      style === s.id
-                        ? 'border-sky-300 bg-sky-700'
-                        : 'border-white/20 hover:bg-white/10',
-                    )}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-              <p className="mb-1 mt-4 text-label">Show</p>
-              {LAYERS.map((l) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  role="checkbox"
-                  aria-checked={layers[l.id]}
-                  onClick={() => setLayers((x) => ({ ...x, [l.id]: !x[l.id] }))}
-                  className="flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-label font-normal hover:bg-white/10"
-                >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'flex size-4 shrink-0 items-center justify-center rounded border',
-                      layers[l.id] ? 'border-sky-300 bg-sky-600' : 'border-white/50',
-                    )}
-                  >
-                    {layers[l.id] ? <Check className="size-3" /> : null}
-                  </span>
-                  {l.label}
-                </button>
-              ))}
-              {!isFlat ? (
-                <>
-                  <p className="mb-2 mt-4 text-label">Sky</p>
-                  <div role="radiogroup" aria-label="Sky" className="grid grid-cols-4 gap-2">
-                    {SKY_THEMES.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={look.sky === t.id}
-                        aria-label={t.label}
-                        title={t.label}
-                        onClick={() => change({ sky: t.id as SkyThemeId })}
-                        className={cn(
-                          'h-10 rounded-lg border-2',
-                          look.sky === t.id ? 'border-white' : 'border-white/20',
-                        )}
-                        style={{
-                          background: `linear-gradient(135deg, ${t.nebula[0]}, ${t.air}, ${t.nebula[1]})`,
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <p className="mb-2 mt-4 text-label">Moving effects</p>
-                  <div role="radiogroup" aria-label="Moving effects" className="flex gap-2">
-                    {EFFECTS.map((e) => (
-                      <button
-                        key={e.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={look.effects === e.id}
-                        onClick={() => change({ effects: e.id })}
-                        className={cn(
-                          'h-9 flex-1 rounded-lg border text-label',
-                          look.effects === e.id
-                            ? 'border-sky-300 bg-sky-700'
-                            : 'border-white/20 hover:bg-white/10',
-                        )}
-                      >
-                        {e.label}
-                      </button>
-                    ))}
-                  </div>
-                  <button
+                    key={l.id}
                     type="button"
                     role="checkbox"
-                    aria-checked={look.clouds}
-                    onClick={() => change({ clouds: !look.clouds })}
-                    className="mt-1 flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-label font-normal hover:bg-white/10"
+                    aria-checked={!!layers[l.id]}
+                    onClick={() => setLayers((x) => ({ ...x, [l.id]: !x[l.id] }))}
+                    className="flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-label font-normal hover:bg-white/10"
                   >
                     <span
                       aria-hidden
                       className={cn(
                         'flex size-4 shrink-0 items-center justify-center rounded border',
-                        look.clouds ? 'border-sky-300 bg-sky-600' : 'border-white/50',
+                        layers[l.id] ? 'border-sky-300 bg-sky-600' : 'border-white/50',
                       )}
                     >
-                      {look.clouds ? <Check className="size-3" /> : null}
+                      {layers[l.id] ? <Check className="size-3" /> : null}
                     </span>
-                    Clouds
+                    {l.label}
                   </button>
-                  <p className="mt-1 text-meta font-normal text-slate-300">
-                    Clouds, satellites and trails are decoration, not live data. From a chosen
-                    country, trails lead to its land neighbours.
-                  </p>
-                </>
-              ) : null}
-              <p className="mt-3 text-meta font-normal text-slate-300">
-                Dashed lines are disputed borders. The map takes no side.
+                ))}
+                {!isFlat ? (
+                  <>
+                    <p className="mb-2 mt-4 text-label">Sky</p>
+                    <div role="radiogroup" aria-label="Sky" className="grid grid-cols-4 gap-2">
+                      {SKY_THEMES.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={look.sky === t.id}
+                          aria-label={t.label}
+                          title={t.label}
+                          onClick={() => change({ sky: t.id as SkyThemeId })}
+                          className={cn(
+                            'h-10 rounded-lg border-2',
+                            look.sky === t.id ? 'border-white' : 'border-white/20',
+                          )}
+                          style={{
+                            background: `linear-gradient(135deg, ${t.nebula[0]}, ${t.air}, ${t.nebula[1]})`,
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <p className="mb-2 mt-4 text-label">Moving effects</p>
+                    <div role="radiogroup" aria-label="Moving effects" className="flex gap-2">
+                      {EFFECTS.map((e) => (
+                        <button
+                          key={e.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={look.effects === e.id}
+                          onClick={() => change({ effects: e.id })}
+                          className={cn(
+                            'h-9 flex-1 rounded-lg border text-label',
+                            look.effects === e.id
+                              ? 'border-sky-300 bg-sky-700'
+                              : 'border-white/20 hover:bg-white/10',
+                          )}
+                        >
+                          {e.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={look.clouds}
+                      onClick={() => change({ clouds: !look.clouds })}
+                      className="mt-1 flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-label font-normal hover:bg-white/10"
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          'flex size-4 shrink-0 items-center justify-center rounded border',
+                          look.clouds ? 'border-sky-300 bg-sky-600' : 'border-white/50',
+                        )}
+                      >
+                        {look.clouds ? <Check className="size-3" /> : null}
+                      </span>
+                      Clouds
+                    </button>
+                    <p className="mt-1 text-meta font-normal text-slate-300">
+                      Clouds, satellites and trails are decoration, not live data. From a chosen
+                      country, trails lead to its land neighbours.
+                    </p>
+                  </>
+                ) : null}
+                <p className="mt-3 text-meta font-normal text-slate-300">
+                  Dashed lines are disputed borders. The map takes no side.
+                </p>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="xp-dock">
+            {layers.towers && !isFlat ? (
+              <p className="xp-glass rounded-xl px-3 py-1.5 text-center text-meta font-normal text-slate-100">
+                The taller the tower, the more people. Heights are to scale. Source: World Bank.
               </p>
-            </div>
+            ) : null}
+            {no3d ? (
+              <p
+                role="status"
+                className="xp-glass rounded-xl px-3 py-1.5 text-center text-meta font-normal text-slate-100"
+              >
+                This device can’t show the 3D globe, so you see the flat map.
+              </p>
+            ) : null}
+            <nav aria-label="Fly to a continent" className="xp-row xp-glass">
+              <button
+                type="button"
+                aria-pressed={tour.on}
+                data-testid="learn-tour"
+                onClick={() => (tour.on ? tour.stop() : tour.start())}
+                className="xp-chip bg-gradient-to-br from-[#5b3cc4] to-[#1f6fc9]"
+                style={{ '--xp-c': '#7bcfff' } as React.CSSProperties}
+              >
+                {tour.on ? (
+                  <X aria-hidden className="size-6" />
+                ) : (
+                  <Plane aria-hidden className="size-6" />
+                )}
+                <span className="text-meta">{tour.on ? 'End tour' : 'Tour'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="learn-surprise"
+                className="xp-chip"
+                onClick={() => {
+                  tour.stop();
+                  setContinent(null);
+                  setArea(null);
+                  void surprise(countries).then(setFocus);
+                }}
+              >
+                <Shuffle aria-hidden className="size-6" />
+                <span className="text-meta">Surprise me</span>
+              </button>
+              {(Object.keys(LEARN_CONTINENTS) as LearnContinent[]).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={continent === id}
+                  onClick={() => toContinent(id)}
+                  className="xp-chip"
+                  style={{ '--xp-c': CONTINENT_COLOURS[id] } as React.CSSProperties}
+                >
+                  <ContinentDot colour={CONTINENT_COLOURS[id]} />
+                  <span className="whitespace-nowrap text-meta">{LEARN_CONTINENTS[id].name}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          {panel ? (
+            <aside
+              aria-label="Information"
+              data-testid="learn-panel"
+              data-tall={tall || undefined}
+              className="xp-panel !border-border bg-surface text-text"
+            >
+              <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
+                <p className="min-w-0 flex-1 truncate px-2 text-label text-text">
+                  {region?.name ?? country?.name ?? city?.name ?? area?.name}
+                </p>
+                <PanelButton
+                  label={tall ? 'Smaller panel' : 'Larger panel'}
+                  className="xp-small"
+                  onClick={() => setTall((t) => !t)}
+                >
+                  {tall ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
+                </PanelButton>
+                <PanelButton label="Close" onClick={() => setSide(false)}>
+                  <X aria-hidden />
+                </PanelButton>
+              </div>
+              <div className="xp-scroll min-h-0 flex-1 p-4">
+                {area ? (
+                  <AreaNote
+                    area={area}
+                    byCode={byCode}
+                    onOpen={(code) => setFocus({ kind: 'country', code })}
+                  />
+                ) : null}
+                {country && region ? (
+                  <RegionPeek
+                    region={region}
+                    country={country}
+                    map={regions.data!}
+                    onCountry={() => setFocus({ kind: 'country', code: country.code })}
+                    onOwn={(code) => onOpenCountry(code)}
+                    onOpen={() => onOpenCountry(country.code)}
+                  />
+                ) : country ? (
+                  <CountryPeek
+                    regions={regions.data}
+                    onRegion={(id) => setFocus({ kind: 'country', code: country.code, region: id })}
+                    country={country}
+                    landmark={focus?.kind === 'country' ? focus.landmark : undefined}
+                    onOpen={() => onOpenCountry(country.code)}
+                  />
+                ) : city ? (
+                  <CityPeek
+                    city={city}
+                    country={byCode.get(city.country)}
+                    onOpen={() => onOpenCity(city)}
+                    onCountry={() => onOpenCountry(city.country)}
+                  />
+                ) : null}
+              </div>
+            </aside>
           ) : null}
         </div>
-        <button
-          type="button"
-          className={tool}
-          aria-label={full ? 'Leave full screen' : 'Full screen'}
-          onClick={() =>
-            void (full ? document.exitFullscreen() : root.current?.requestFullscreen?.())?.catch(
-              () => undefined,
-            )
-          }
-        >
-          {full ? (
-            <Minimize2 className="size-5" aria-hidden />
-          ) : (
-            <Maximize2 className="size-5" aria-hidden />
-          )}
-        </button>
-      </div>
+      )}
+    </Immersive>
+  );
+}
 
-      {country || city || area ? (
-        <aside
-          aria-live="polite"
-          data-testid="learn-panel"
-          className="absolute inset-x-3 bottom-3 z-20 lh-page max-h-[42%] overflow-y-auto overflow-x-hidden rounded-2xl border border-border bg-surface p-4 shadow-2xl md:inset-x-auto md:bottom-auto md:left-3 md:top-20 md:max-h-[calc(100%-6.5rem)] md:w-96"
-        >
-          <div className="sticky top-0 z-10 flex h-0 justify-end">
-            <button
-              type="button"
-              aria-label="Close"
-              onClick={clear}
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-black/45 text-white hover:bg-black/70"
-            >
-              <X className="size-4" aria-hidden />
-            </button>
-          </div>
-          {area ? (
-            <AreaNote
-              area={area}
-              byCode={byCode}
-              onOpen={(code) => setFocus({ kind: 'country', code })}
-            />
-          ) : null}
-          {country && region ? (
-            <RegionPeek
-              region={region}
-              country={country}
-              map={regions.data!}
-              onCountry={() => setFocus({ kind: 'country', code: country.code })}
-              onOwn={(code) => onOpenCountry(code)}
-              onOpen={() => onOpenCountry(country.code)}
-            />
-          ) : country ? (
-            <CountryPeek
-              regions={regions.data}
-              onRegion={(id) => setFocus({ kind: 'country', code: country.code, region: id })}
-              country={country}
-              landmark={focus?.kind === 'country' ? focus.landmark : undefined}
-              onOpen={() => onOpenCountry(country.code)}
-            />
-          ) : city ? (
-            <CityPeek
-              city={city}
-              country={byCode.get(city.country)}
-              onOpen={() => onOpenCity(city)}
-              onCountry={() => onOpenCountry(city.country)}
-            />
-          ) : null}
-        </aside>
-      ) : null}
-      {no3d ? (
-        <p
-          role="status"
-          className="absolute bottom-3 right-3 z-10 max-w-60 rounded-lg bg-slate-950/80 px-3 py-2 text-meta font-normal text-slate-200"
-        >
-          This device can’t show the 3D globe, so you see the flat map.
-        </p>
-      ) : null}
-    </div>
+const ContinentDot = ({ colour }: { colour: string }) => (
+  <span
+    aria-hidden
+    className="block size-6 rounded-full"
+    style={{
+      background: `radial-gradient(circle at 32% 28%, #fff, ${colour} 38%, color-mix(in srgb, ${colour} 40%, #050a20))`,
+      boxShadow: `0 0 14px ${colour}66`,
+    }}
+  />
+);
+function PanelButton({
+  label,
+  className,
+  children,
+  ...rest
+}: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...rest}
+      className={cn(
+        'flex size-9 shrink-0 items-center justify-center rounded-xl text-text hover:bg-surface-raised [&_svg]:size-4.5',
+        className,
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -570,7 +758,7 @@ function AreaNote({
   onOpen: (code: string) => void;
 }) {
   return (
-    <div className="mb-3 mr-8 rounded-xl border border-border bg-surface-raised p-3">
+    <div className="mb-3 rounded-xl border border-border bg-surface-raised p-3">
       <p className="text-label text-text">{area.name}</p>
       <p className="mt-1 text-label font-normal text-text-muted">{area.text}</p>
       <div className="mt-2 flex flex-wrap gap-2">

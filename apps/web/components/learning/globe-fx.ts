@@ -288,10 +288,13 @@ varying vec3 vP;
 ${NOISE}
 void main() {
   vec3 d = normalize(vP);
-  float a = fbm(d * 2.2 + time * 0.006);
-  float b = fbm(d * 3.1 - time * 0.008 + 4.0);
-  vec3 deep = vec3(0.012, 0.03, 0.09);
-  gl_FragColor = vec4(deep + c1 * smoothstep(0.38, 0.85, a) * 0.55 + c2 * smoothstep(0.42, 0.9, b) * 0.45, 1.0);
+  float a = fbm(d * 2.2 + time * 0.010);
+  float b = fbm(d * 3.1 - time * 0.013 + 4.0);
+  vec3 deep = vec3(0.010, 0.022, 0.075);
+  // Two mists and, where they meet, a bright seam.
+  vec3 c = deep + c1 * smoothstep(0.34, 0.80, a) * 0.78 + c2 * smoothstep(0.38, 0.84, b) * 0.66;
+  c += (c1 + c2) * pow(smoothstep(0.22, 0.42, a * b), 2.0) * 0.45;
+  gl_FragColor = vec4(c, 1.0);
 }`;
 const CLOUDS = /* glsl */ `
 #define OCTAVES 5

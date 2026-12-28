@@ -319,7 +319,7 @@ function Pages({
 
   if (view.at === 'solar')
     return (
-      <React.Suspense fallback={<StateView state="loading" title="Opening the Solar System…" />}>
+      <React.Suspense fallback={<StateView state="loading" title="Opening Solar Explorer…" />}>
         <SolarPage
           key={view.start}
           start={view.start}

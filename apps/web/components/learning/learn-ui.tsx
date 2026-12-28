@@ -44,9 +44,10 @@ import { loadSearch, useLoaded, type SearchRow } from '@/lib/learning';
 import { Flag } from '../brain/geo/geo-visuals';
 import { paletteVars, useCategory, useKit } from './kit';
 
-/** Everything in the Solar System category, for the search box: what it opens, its name, what it is. */
+/** Everything in Solar Explorer, for the search box: what it opens, its name, what it is. */
 const SOLAR_ROWS: SearchRow[] = [
-  ['', 'Solar System', 'solar', 'Every planet, in 3D', ''],
+  ['', 'Solar Explorer', 'solar', 'The Solar System in 3D, with every planet', ''],
+  ['', 'Solar System', 'solar', 'Open Solar Explorer', ''],
   ...SOLAR_BODIES.map((b): SearchRow => [b.id, b.name, 'solar', b.type, '']),
   ...SPACE_MISSIONS.map((m): SearchRow => [
     `mission:${m.id}`,
@@ -273,7 +274,7 @@ export function LearnSearch({
             <button
               key={
                 h.kind === 'thing'
-                  ? `${h.row[2]} ${h.row[0]}`
+                  ? h.row.slice(0, 3).join(' ')
                   : h.kind === 'country'
                     ? h.country.code
                     : h.kind === 'city'
