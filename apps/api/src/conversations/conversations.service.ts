@@ -116,6 +116,22 @@ export class ConversationsService {
     }
     if (permission === 'message.send' && membership?.readOnly)
       throw forbidden('Guests can read this project but not post in it');
+    if (
+      permission === 'message.send' &&
+      (conversation.kind === 'channel_public' || conversation.kind === 'channel_private') &&
+      !isGroupAdmin(membership?.role) &&
+      ctx.role !== 'owner' &&
+      ctx.role !== 'admin'
+    ) {
+      // Suspended from the channel (docs/community-hub.md → Moderation): its chat too.
+      const suspended = await t.hub_limits.findOne({
+        userId: ctx.userId,
+        channelId: { $in: ['', conversationId] },
+        limit: 'all',
+        $or: [{ until: null }, { until: { $gt: new Date() } }],
+      });
+      if (suspended) throw forbidden('A moderator suspended you from this channel');
+    }
     if (permission === 'message.send' && conversation.app)
       await this.assertStillInApp(ctx, conversation, conversation.app);
     if (permission === 'message.send')
@@ -178,6 +194,18 @@ export class ConversationsService {
       .users.countDocuments({ _id: otherId, status: 'active' });
     if (!found) throw new AppError('VALIDATION_FAILED', 'That person is not available');
     await this.networkRules.assertCanDm(ctx, otherId);
+  }
+
+  /** Before files go into a direct chat (My Safety & Privacy of the other person). */
+  async assertCanSendFiles(ctx: TenantContext, c: ConversationDoc): Promise<void> {
+    if (c.kind !== 'dm') return;
+    const other = (await this.memberIds(ctx.tenantId, c._id)).find((id) => id !== ctx.userId);
+    if (other) await this.networkRules.contacts.assertCanSendFiles(ctx.tenantId, ctx.userId, other);
+  }
+
+  /** An edit reaches the other person like a new message, so a block stops it too. */
+  async assertCanEditTo(ctx: TenantContext, c: ConversationDoc): Promise<void> {
+    await this.networkRules.assertCanSend(ctx, c, () => this.memberIds(ctx.tenantId, c._id));
   }
 
   /** A Network DM with a colleague belongs in the work chat (docs/unified-app.md). */
@@ -512,6 +540,8 @@ export class ConversationsService {
       }
     }
 
+    if (req.kind === 'group' && !opts.quiet)
+      await this.networkRules.contacts.assertCanAdd(ctx.tenantId, ctx.userId, others);
     const name = 'name' in req && req.name ? req.name : null;
     if (req.kind === 'channel_public' || req.kind === 'channel_private') {
       const clash = await t.conversations.findOne({

@@ -104,7 +104,7 @@ export const loadPictures = once(() => get<LearnPictures>('/learn/data/pictures.
 export const loadBank = once(() => get<LearnBank>('/learn/data/bank.json'));
 export const loadFacts = once(() => get<LearnFact[]>('/learn/data/facts.json'));
 /** number, name, shelf, kind (or a topic's field), country. In the order of each shelf: best known first. */
-export type SearchRow = [string, string, LearnShelf | 'topic', string, string];
+export type SearchRow = [string, string, LearnShelf | 'topic' | 'solar', string, string];
 export const loadSearch = once(() => get<SearchRow[]>('/learn/data/search.json'));
 export const loadHighlights = once(() =>
   get<Partial<Record<LearnShelf, LearnThing[]>>>('/learn/data/highlights.json'),

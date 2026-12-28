@@ -36,6 +36,8 @@ import {
   threadReplyOf,
   creativeOf,
   creativeText,
+  type SafetyScreen,
+  findLinks,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -57,6 +59,8 @@ import { prepareTemporary } from './temporary.js';
 import { AuditService } from '../audit/audit.service.js';
 import { GreetingsService } from '../greetings/greetings.controller.js';
 import { CelebrationsService } from '../celebrations/celebrations.service.js';
+import { SecurityGate } from '../security/security-gate.service.js';
+import { MediaScreener } from '../safety/media/media-screener.service.js';
 import { SafetyService, chatSurface } from '../safety/safety.service.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { CreativeService } from '../creative/creative.service.js';
@@ -83,7 +87,11 @@ export class MessagesService {
     private readonly entitlements: EntitlementsService,
     private readonly gifs: GifsService,
     private readonly creative: CreativeService,
-  ) {}
+    private readonly screener: MediaScreener,
+    private readonly security: SecurityGate,
+  ) {
+    screener.onScreen((a, screen) => this.markAttachmentScreen(a, screen));
+  }
 
   lockKey(tenantId: string, conversationId: string) {
     return `lock:seq:${tenantId}:${conversationId}`;
@@ -165,6 +173,11 @@ export class MessagesService {
       );
     }
     const ordered = attachmentIds.map((id) => files.find((f) => f._id === id)!);
+    if (ordered.some((f) => f.screen?.status === 'blocked'))
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'One of these files was blocked because it goes against SampConnect’s rules. Remove it and try again.',
+      );
     if (ordered.some((f) => f.recording === 'voice'))
       await this.entitlements.check(ctx, 'messaging.voice_notes');
     if (req.greeting) {
@@ -253,6 +266,7 @@ export class MessagesService {
     const forward = req.forwardOf
       ? await this.prepareForward(ctx, req.forwardOf, req.conversationId, ordered.length)
       : null;
+    if (ordered.length || gif) await this.conversations.assertCanSendFiles(ctx, conversation);
     // Platform safety (docs/safety.md): the one server-side check every chat text goes through.
     const surface = chatSurface(conversation);
     if (surface)
@@ -307,6 +321,7 @@ export class MessagesService {
               createdAt: f.createdAt,
               recording: f.recording ?? null,
               durationMs: f.durationMs ?? null,
+              ...(f.screen ? { screen: f.screen.status } : {}),
             }),
           ),
           replyToMessageId: req.replyToMessageId ?? null,
@@ -363,8 +378,14 @@ export class MessagesService {
     // Forwarded files become rows of the target conversation that share the original bytes.
     if (forward?.copies.length)
       await t.attachments.insertMany(forward.copies.map((c) => ({ ...c, messageId: doc._id })));
+    for (const c of forward?.copies ?? [])
+      if (c.screen) this.screener.later({ ...c, tenantId: ctx.tenantId });
     if (gif?.copies.length)
       await t.attachments.insertMany(gif.copies.map((c) => ({ ...c, messageId: doc._id })));
+    // A check that ended while the message was being sent.
+    if (ordered.some((f) => f.screen))
+      for (const f of await t.attachments.find({ _id: { $in: attachmentIds } }).toArray())
+        await this.markAttachmentScreen(f, f.screen?.status ?? null);
     const message = toMessage(doc);
     this.realtime.toConversation(ctx.tenantId, req.conversationId, 'message:new', message);
     // Archived Chats: bring it back for people who chose "Restore chats on new messages".
@@ -475,8 +496,33 @@ export class MessagesService {
           .find({ _id: { $in: live.map((a) => a.attachmentId) }, deletedAt: null, status: 'ready' })
           .toArray()
       : [];
+    if (originals.some((o) => o.security))
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'That file was blocked because it is dangerous, so it can’t be forwarded',
+      );
+    // Known files and links pass at once; ones from before the security gate are checked now.
+    const going = { surface: 'other', conversationId: targetConversationId };
+    for (const o of originals) await this.security.stored(ctx, o, going);
+    await this.security.links(ctx, findLinks(src.content.text), going, { count: false });
+    const waiting = originals.find((o) => o.screen);
+    if (waiting)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        waiting.screen!.status === 'blocked'
+          ? 'That file was blocked, so it can’t be forwarded'
+          : 'That file is still being checked. Please try again later.',
+      );
     const now = new Date();
-    const copies: (Omit<AttachmentDoc, 'tenantId'> & { _id: string })[] = originals.map((o) => ({
+    // Files in someone's Personal Space are private and unchecked until they are shared.
+    const check = await Promise.all(
+      originals.map(
+        async (o) =>
+          conversation.kind === 'personal' &&
+          (await this.screener.needed({ ...o, conversationId: targetConversationId })),
+      ),
+    );
+    const copies: (Omit<AttachmentDoc, 'tenantId'> & { _id: string })[] = originals.map((o, i) => ({
       ...o,
       _id: newId(),
       conversationId: targetConversationId,
@@ -485,6 +531,7 @@ export class MessagesService {
       createdAt: now,
       copyOf: o.copyOf ?? o._id,
       callId: null,
+      screen: check[i] ? { status: 'checking' as const, at: now } : null,
     }));
     // A forwarded GIF stays a GIF (its file, if any, is among the copies).
     const gif = src.metadata?.gif && typeof src.metadata.gif === 'object' ? src.metadata.gif : null;
@@ -531,6 +578,7 @@ export class MessagesService {
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
     await this.entitlements.check(ctx, 'messaging.editing');
     await this.editing.assertCanEdit(ctx, m);
+    if (req.content.text !== m.content.text) await this.conversations.assertCanEditTo(ctx, editIn);
     const editSurface = chatSurface(editIn);
     if (editSurface && req.content.text !== m.content.text)
       await this.safety.check(ctx, {
@@ -719,6 +767,34 @@ export class MessagesService {
     const dto = toMessage(updated);
     this.realtime.toConversation(tenantId, m.conversationId, 'message:updated', dto);
     return dto;
+  }
+
+  /** A file on a message was checked, held or blocked: every device shows it (docs/safety.md). */
+  private async markAttachmentScreen(a: AttachmentDoc, screen: SafetyScreen | null) {
+    if (!a.messageId) return;
+    const t = this.db.for(a.tenantId);
+    const m = await t.messages.findOne({ _id: a.messageId });
+    const now = m?.attachments?.find((x) => x.attachmentId === a._id);
+    if (!m || !now || (now.screen ?? null) === screen) return;
+    const updated = await withLock(
+      this.redis,
+      this.lockKey(a.tenantId, m.conversationId),
+      async () => {
+        const seq = await this.nextSequence(a.tenantId, m.conversationId, false);
+        return t.messages.findOneAndUpdate(
+          { _id: m._id, 'attachments.attachmentId': a._id },
+          { $set: { 'attachments.$.screen': screen, changeSequence: seq } },
+          { returnDocument: 'after' },
+        );
+      },
+    );
+    if (updated)
+      this.realtime.toConversation(
+        a.tenantId,
+        m.conversationId,
+        'message:updated',
+        toMessage(updated),
+      );
   }
 
   /** Soft delete: content is erased and a tombstone syncs to every device. */

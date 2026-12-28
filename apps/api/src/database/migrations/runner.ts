@@ -98,7 +98,14 @@ import { myJourneyMigration } from './160-my-journey.js';
 import { clientAppsMigration } from './161-client-apps.js';
 import { appLayoutsMigration } from './162-app-layouts.js';
 import { trustSafetyMigration } from './163-trust-safety.js';
+import { safetyLadderMigration } from './164-safety-ladder.js';
+import { recipientProtectionMigration } from './165-recipient-protection.js';
+import { securityMigration } from './170-security.js';
 import { creativeStudioMigration } from './163-creative-studio.js';
+import { communityAnnouncementsMigration } from './165-community-announcements.js';
+import { companySocialMigration } from './166-company-social.js';
+import { communityInsightsMigration } from './167-community-insights.js';
+import { communityEngageMigration } from './168-community-engage.js';
 import { communityHubMigration } from './164-community-hub.js';
 import { creativeSharingMigration } from './164-creative-sharing.js';
 import { appChatsMigration } from './159-app-chats.js';
@@ -269,13 +276,20 @@ export const MIGRATIONS: Migration[] = [
   clientAppsMigration,
   appLayoutsMigration,
   trustSafetyMigration,
+  safetyLadderMigration,
   creativeStudioMigration,
   communityHubMigration,
   creativeSharingMigration,
+  recipientProtectionMigration,
+  communityAnnouncementsMigration,
+  companySocialMigration,
+  communityInsightsMigration,
+  communityEngageMigration,
   companyChatMigration,
   vibeLiveMigration,
   appChatsMigration,
   sampAppsMigration,
+  securityMigration,
 ];
 
 /**

@@ -31,6 +31,7 @@ import type {
   ModerationChangedEvent,
   PlatformChangedEvent,
   SafetyChangedEvent,
+  SecurityChangedEvent,
   SystemChangedEvent,
   ComplianceChangedEvent,
   NetworkChangedEvent,
@@ -172,6 +173,8 @@ type RealtimeEvents = {
   platform: PlatformChangedEvent;
   /** Platform safety (docs/safety.md): your standing changed, or support to show. */
   safety: SafetyChangedEvent;
+  /** A held file or link was decided, or the queue changed (docs/security.md). */
+  security: SecurityChangedEvent;
   /** Maintenance or announcements changed (docs/maintenance.md). */
   system: SystemChangedEvent;
   /** Your plan, its features or your usage changed (docs/entitlements.md). */
@@ -200,7 +203,7 @@ type RealtimeEvents = {
   knowledge: import('@sampledge/contracts').KhChangedEvent;
   vault: import('@sampledge/contracts').VaultChangedEvent;
   /** Social publishing: your accounts or posts changed (docs/social-publishing.md). */
-  social: { scope: 'accounts' | 'posts'; postId?: string };
+  social: { scope: 'accounts' | 'posts'; postId?: string; company?: boolean };
 };
 
 /**
@@ -370,6 +373,7 @@ export class RealtimeClient {
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
     socket.on('system:changed', (e) => this.events.emit('system', e));
+    socket.on('security:changed', (e) => this.events.emit('security', e));
     socket.on('safety:changed', (e) => this.events.emit('safety', e));
     socket.on('entitlements:changed', (e) => this.events.emit('entitlements', e));
     socket.on('game-room:updated', (r) => this.events.emit('gameRoom', r));

@@ -32,7 +32,7 @@ import { GroupIconPicker, type IconDraft } from '../workspace/groups/group-icon'
 import { PeoplePicker, selectClass } from '../workspace/work-ui';
 import { ChannelIcon, Cover, TYPE_ICON, TypeBadge, useRun } from './hub-ui';
 
-const Field = ({
+export const Field = ({
   label,
   hint,
   children,
@@ -48,32 +48,25 @@ const Field = ({
   </label>
 );
 
-interface Look {
+export interface Look {
   cover: HubCoverId;
   /** `undefined` keeps the picture it has. */
   coverImageId?: string | null;
   coverUrl: string | null;
 }
 
-/** The colours or a picture behind the channel's name, its icon on top. */
-function LookEditor({
-  name,
-  type,
-  icon,
+/** A gradient, or an own picture. */
+export function CoverPicker({
   look,
-  onIcon,
   onLook,
+  colorsOnly,
 }: {
-  name: string;
-  type: HubChannelType;
-  icon: GroupIcon | IconDraft;
   look: Look;
-  onIcon: (i: IconDraft) => void;
   onLook: (l: Look) => void;
+  colorsOnly?: boolean;
 }) {
   const act = useHubActions();
   const run = useRun();
-  const [picking, setPicking] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const input = React.useRef<HTMLInputElement>(null);
   const local = React.useRef<string | null>(null);
@@ -92,6 +85,71 @@ function LookEditor({
     );
     setBusy(false);
   };
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cover">
+      {HUB_COVERS.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          title={c.label}
+          aria-label={`${c.label} cover`}
+          aria-pressed={look.cover === c.id && !look.coverUrl}
+          onClick={() => onLook({ cover: c.id, coverImageId: null, coverUrl: null })}
+          className={cn(
+            'flex size-9 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-surface',
+            look.cover === c.id && !look.coverUrl && 'ring-2 ring-accent',
+          )}
+          style={{ background: `linear-gradient(135deg, ${c.from}, ${c.via} 55%, ${c.to})` }}
+        >
+          {look.cover === c.id && !look.coverUrl ? <Check className="size-4" /> : null}
+        </button>
+      ))}
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void upload(f);
+        }}
+      />
+      {colorsOnly ? null : (
+        <Button size="sm" variant="outline" loading={busy} onClick={() => input.current?.click()}>
+          <ImagePlus /> Own picture
+        </Button>
+      )}
+      {look.coverUrl ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => onLook({ ...look, coverImageId: null, coverUrl: null })}
+        >
+          <Trash2 /> Remove picture
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** The colours or a picture behind the channel's name, its icon on top. */
+function LookEditor({
+  name,
+  type,
+  icon,
+  look,
+  onIcon,
+  onLook,
+}: {
+  name: string;
+  type: HubChannelType;
+  icon: GroupIcon | IconDraft;
+  look: Look;
+  onIcon: (i: IconDraft) => void;
+  onLook: (l: Look) => void;
+}) {
+  const [picking, setPicking] = React.useState(false);
   return (
     <div className="space-y-3">
       <div className="overflow-hidden rounded-2xl border border-border">
@@ -117,48 +175,7 @@ function LookEditor({
           </span>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cover">
-        {HUB_COVERS.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            title={c.label}
-            aria-label={`${c.label} cover`}
-            aria-pressed={look.cover === c.id && !look.coverUrl}
-            onClick={() => onLook({ cover: c.id, coverImageId: null, coverUrl: null })}
-            className={cn(
-              'flex size-9 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-surface',
-              look.cover === c.id && !look.coverUrl && 'ring-2 ring-accent',
-            )}
-            style={{ background: `linear-gradient(135deg, ${c.from}, ${c.via} 55%, ${c.to})` }}
-          >
-            {look.cover === c.id && !look.coverUrl ? <Check className="size-4" /> : null}
-          </button>
-        ))}
-        <input
-          ref={input}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (f) void upload(f);
-          }}
-        />
-        <Button size="sm" variant="outline" loading={busy} onClick={() => input.current?.click()}>
-          <ImagePlus /> Own picture
-        </Button>
-        {look.coverUrl ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onLook({ ...look, coverImageId: null, coverUrl: null })}
-          >
-            <Trash2 /> Remove picture
-          </Button>
-        ) : null}
-      </div>
+      <CoverPicker look={look} onLook={onLook} />
       <GroupIconPicker open={picking} onOpenChange={setPicking} current={icon} onPick={onIcon} />
     </div>
   );

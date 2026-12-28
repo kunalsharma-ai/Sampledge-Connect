@@ -91,6 +91,16 @@ describe('identity', () => {
       });
       expect(r.status, `${m} ${p}`).toBe(403);
     }
+    // What every chat asks for when it opens is allowed; changing the rules is not.
+    for (const p of ['/v1/file-sharing', '/v1/translation/status']) {
+      const r = await api(h, 'GET', p, { token: priyaNet.accessToken });
+      expect(r.status, p).toBe(200);
+    }
+    const rules = await api(h, 'PUT', '/v1/file-sharing', {
+      token: priyaNet.accessToken,
+      body: {},
+    });
+    expect(rules.status).toBe(403);
     // An organization token can't call network-side endpoints.
     const r = await api(h, 'GET', '/v1/network/me', { token: acme.session.accessToken });
     expect(r.status).toBe(403);
@@ -803,5 +813,20 @@ describe('communities', () => {
       { token: gloriaNet.accessToken },
     );
     expect(discover.body.map((x) => x.name)).toEqual(['Market Research Leaders']);
+  });
+});
+
+describe('joining at the same moment', () => {
+  it('gives people with the same name their own ID when they join at the same moment', async () => {
+    const same = await Promise.all(
+      [1, 2, 3].map(async () => (await registerTenant(h, 'Same Name')).session),
+    );
+    const joined = await Promise.all(same.map((s) => link(s)));
+    const ids = await Promise.all(
+      joined.map((s) =>
+        api<{ handle: string }>(h, 'GET', '/v1/network/me', { token: s.accessToken }),
+      ),
+    );
+    expect(new Set(ids.map((r) => r.body.handle)).size).toBe(3);
   });
 });

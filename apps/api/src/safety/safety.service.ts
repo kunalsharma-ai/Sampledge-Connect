@@ -11,7 +11,9 @@ import type { Redis } from 'ioredis';
 import {
   REPORT_REASON_CATEGORY,
   SAFETY_CATEGORY_INFO,
+  SAFETY_REPORT_REASON_LABELS,
   SafetyReportSchema,
+  findLinks,
   safetyBlockMessage,
   type SafetyAccountAction,
   type SafetyAccountStatus,
@@ -31,11 +33,12 @@ import {
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
+import { SecurityGate } from '../security/security-gate.service.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { SessionService } from '../auth/session.service.js';
 import { LinkedIdentity, type Identity } from '../network/linked-identity.js';
-import { encryptSecret } from '../integration-settings/cipher.js';
+import { decryptSecret, encryptSecret } from '../integration-settings/cipher.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import {
   compile,
@@ -102,7 +105,33 @@ export interface CheckInput {
   target?: { type: 'submission'; id: string | null };
   /** The same send, tried again (a client message id): never counted twice. */
   submissionId?: string | null;
+  /** Set by the check itself: several messages read together. */
+  together?: string;
+  targetKey?: string;
+  /** Without a chat: whom it was written to, such as the author of the post (same tenant). */
+  to?: string[];
+  /** The file it was found in. */
+  media?: { attachmentId: string; why: string };
 }
+
+/** A counted violation that was stopped before anyone saw it. */
+export interface HiddenContent {
+  who: Identity;
+  input: CheckInput;
+  category: SafetyCategory;
+  severity: SafetySeverity;
+  violationId: string;
+  caseNo: string | null;
+}
+
+const FOUND_IN: Record<string, string> = {
+  picture: 'Words in the picture',
+  frame: 'Words in the video',
+  subtitles: 'Subtitles of the video',
+  details: 'Title or description of the file',
+  speech: 'Speech, as recognised by the speech-to-text server',
+  document: 'Text of the document',
+};
 
 /** What to tell other parts of SampConnect when an account is locked or given back. */
 export interface AccountAccessChange {
@@ -112,6 +141,36 @@ export interface AccountAccessChange {
   category: SafetyCategory | null;
   caseNo: string | null;
   at: Date;
+}
+
+type Warning = NonNullable<SafetyBlockDetails['safety']['warning']>;
+
+const stageWording = (s: SafetySettings, n: number) =>
+  s.wording.stages[Math.min(Math.max(n, 1), s.wording.stages.length) - 1]!;
+
+/** First suspension, second suspension, or disabled until the Console decides. */
+export function lockWording(
+  s: SafetySettings,
+  a: Pick<SafetyAccountDoc, 'lock' | 'suspendedAt' | 'banned'>,
+): { title: string; text: string } {
+  const w = s.wording;
+  const n = recentSuspensions(a, s.enforcement);
+  // Decided by a person: nothing is claimed about earlier violations.
+  if (a.lock?.kind === 'review')
+    return {
+      title: 'Account under security review',
+      text: 'Your account is closed while SampConnect checks it. Nothing is decided yet. Your chats and files are kept.',
+    };
+  if (a.lock?.kind === 'manual')
+    return {
+      title: w.suspendedTitle,
+      text: 'A SampConnect administrator has closed your account for now. It is closed on every device. Your chats and files are kept.',
+    };
+  if (a.lock?.kind === 'suspension' && !a.lock.until)
+    return { title: w.disabledTitle, text: w.disabledText };
+  return n > 1 && a.lock?.kind === 'suspension'
+    ? { title: w.repeatTitle, text: w.repeatText }
+    : { title: w.suspendedTitle, text: w.suspendedText };
 }
 
 /** Which safety surface a chat is. My Personal Space has no audience, so it is not checked. */
@@ -166,6 +225,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     private readonly notices: SafetyNotices,
     private readonly operators: PlatformAdmins,
     private readonly moduleRef: ModuleRef,
+    private readonly security: SecurityGate,
   ) {
     this.col = safetyCollections(db);
   }
@@ -191,6 +251,18 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
   /** Connected apps hear about every account that is locked or given back (docs/safety.md). */
   onAccessChange(fn: (c: AccountAccessChange) => Promise<void>) {
     this.accessListeners.push(fn);
+  }
+
+  /** Other people see a restriction and its end (account-status.service.ts). */
+  onStatusChange(fn: typeof this.statusListener) {
+    this.statusListener = fn;
+  }
+  private statusListener:
+    ((o: { ids: Identity[]; notify?: boolean; quiet?: boolean }) => Promise<void>) | null = null;
+  private tellStatus(ids: Identity[], o: { notify?: boolean; quiet?: boolean } = {}) {
+    void this.statusListener?.({ ids, ...o }).catch((e: unknown) =>
+      this.log.warn(`Showing the account status failed: ${(e as Error).message}`),
+    );
   }
 
   // ─── dictionaries, settings, engine ───────────────────────────────────────
@@ -384,6 +456,14 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     ctx: Pick<TenantContext, 'tenantId' | 'userId'>,
     input: CheckInput,
   ): Promise<SafetyCheckResult | null> {
+    // Dangerous links are the security gate's (docs/security.md): never switched off with the
+    // word filter, and here so that sockets and scheduled messages are covered too.
+    const links = input.texts.flatMap((t) => findLinks(t));
+    if (links.length)
+      await this.security.links(ctx, links, {
+        surface: input.surface,
+        conversationId: input.conversationId,
+      });
     const c = await this.compiled();
     const s = c.settings;
     if (!s.enabled || s.surfaces[input.surface] === false) return null;
@@ -463,6 +543,8 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         await this.redis.expire(fragKey, s.splitMessages.windowSeconds);
       } else await this.redis.del(fragKey);
     }
+    if (result.decision === 'allow' && input.conversationId && s.conversation.enabled)
+      result = await this.conversationOf(ctx, input, text, c, extra);
     if (result.decision === 'allow') return result;
 
     const who: Identity = { tenantId: ctx.tenantId, userId: ctx.userId };
@@ -482,9 +564,11 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
               result,
               subject: who,
               surface: input.surface,
-              text,
+              text: input.together ?? text,
               files,
               target: input.target ?? { type: 'submission', id: null },
+              targetKey: input.targetKey,
+              details: result.explanation,
             })
           ).caseNo
         : null;
@@ -505,6 +589,84 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Messages that are fine one by one but not together: an offer spread over several lines, or
+   * someone who keeps writing to a person who never answers. They are delivered; a person looks.
+   */
+  private async conversationOf(
+    ctx: Pick<TenantContext, 'tenantId' | 'userId'>,
+    input: CheckInput,
+    text: string,
+    c: { settings: SafetySettings; base: CompiledEngine },
+    extra: CompiledEngine | null,
+  ): Promise<SafetyCheckResult> {
+    const o = c.settings.conversation;
+    const id = `${ctx.tenantId}:${input.conversationId}:${ctx.userId}`;
+    const nothing: SafetyCheckResult = {
+      decision: 'allow',
+      category: null,
+      severity: null,
+      matches: [],
+      contexts: [],
+      strike: false,
+      explanation: 'Nothing found.',
+      review: false,
+    };
+    const flag = (m: SafetyMatch, together: string[]): SafetyCheckResult => {
+      input.together = together.join('\n');
+      input.targetKey = `talk:${id}:${m.ruleId}`;
+      return {
+        ...nothing,
+        decision: 'allow_flag',
+        category: m.category,
+        severity: m.severity,
+        matches: [m],
+        review: true,
+        explanation: `Delivered, and a person looks: “${m.label}” across several messages.`,
+      };
+    };
+    const key = `safety-talk:${id}`;
+    const before = await this.redis.lrange(key, 0, -1);
+    await this.redis.rpush(key, text.slice(0, 600));
+    await this.redis.ltrim(key, -(o.messages - 1), -1);
+    await this.redis.expire(key, o.windowMinutes * 60);
+    if (before.length) {
+      const all = [...before, text];
+      const r = c.base.check({ text: all.join('\n'), surface: input.surface, extra });
+      const m = r.matches.find((x) => x.kind === 'rule' && !x.excused && !x.support);
+      if (m) {
+        await this.redis.del(key);
+        return flag({ ...m, via: [...m.via, 'several messages'] }, all);
+      }
+    }
+    if (o.unanswered && input.surface === 'chat_direct') {
+      // The last writer and how many they sent in a row this hour.
+      const run = `safety-run:${ctx.tenantId}:${input.conversationId}`;
+      const last = await this.redis.hget(run, 'by');
+      if (last !== ctx.userId) {
+        await this.redis.del(run);
+        await this.redis.hset(run, 'by', ctx.userId);
+        await this.redis.expire(run, 3600);
+      }
+      if ((await this.redis.hincrby(run, 'n', 1)) === o.unanswered)
+        return flag(
+          {
+            ruleId: 'builtin:unanswered',
+            kind: 'builtin',
+            label: `${o.unanswered} messages in an hour without an answer`,
+            category: 'harassment',
+            severity: 1,
+            language: 'any',
+            via: ['repeated messages'],
+            excused: null,
+            support: false,
+          },
+          [...before, text],
+        );
+    }
+    return nothing;
+  }
+
+  /**
    * Text that may not go out: records it, moves the account through the stages, and throws what
    * the warning shows. The same send tried again gets the same answer without counting twice.
    */
@@ -520,6 +682,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     const textId = `${who.tenantId}:${who.userId}:${sha256(compact(text))}`;
     const target = input.target ?? { type: 'submission' as const, id: null };
     const files = input.files ?? [];
+    const media = input.media ? { tenantId: who.tenantId, ...input.media } : null;
 
     if (result.decision === 'hold') {
       if (await this.col.releases.findOne({ _id: textId, expiresAt: { $gt: new Date() } })) return;
@@ -539,6 +702,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           targetKey,
           releaseId: textId,
           details: result.explanation,
+          media,
         }));
       if (!again)
         await this.recordViolation(who, input.surface, result, {
@@ -571,7 +735,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     const strike = result.strike || (mild && (await this.mildAddsUp(who, s)));
     const critical = strike && severity === 5;
     let theCase =
-      result.decision === 'block_review'
+      result.decision === 'block_review' || (media && !uncertain)
         ? await this.openCase({
             source: 'auto',
             priority:
@@ -587,9 +751,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
             files,
             target,
             details: result.explanation,
+            media,
           })
         : null;
-    await this.recordViolation(who, input.surface, result, {
+    const violationId = await this.recordViolation(who, input.surface, result, {
       caseNo: theCase?.caseNo ?? null,
       action: uncertain ? 'reworded' : 'blocked',
       strike,
@@ -598,6 +763,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     });
 
     let kind: SafetyBlockKind = uncertain ? 'reword' : strike ? 'strike' : 'mild';
+    let warning: Warning | undefined;
     if (strike) {
       const ids = await this.identities(who);
       const acct = await this.account(who);
@@ -608,7 +774,8 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       await this.writeAll(ids, { points: strikes, lastViolationAt: new Date() }, { violations: 1 });
       // The Console's own accounts can't be locked by a rule: nobody could undo it.
       const operator = who.tenantId === (await this.operators.consoleId());
-      const lockNow = (critical && e.criticalLock) || step.action === 'suspend';
+      const due = (critical && e.criticalLock) || step.action === 'suspend';
+      const lockNow = due && e.automatic;
       if (lockNow && !operator) {
         theCase ??= await this.openCase({
           source: 'suspension',
@@ -620,6 +787,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           files,
           target,
           details: result.explanation,
+          media,
         });
         const hours = critical && e.criticalLock ? null : step.hours;
         const locked = await this.lock(ids, who, {
@@ -643,9 +811,9 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           });
         }
       } else {
-        if (severity >= 4 || lockNow) {
+        if (severity >= 4 || due) {
           theCase ??= await this.openCase({
-            source: 'auto',
+            source: due ? 'suspension' : 'auto',
             priority: critical ? 'urgent' : 'high',
             result,
             subject: who,
@@ -654,6 +822,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
             files,
             target,
             details: result.explanation,
+            media,
           });
           if (critical)
             this.notices.alert('critical', s, await this.account(who), {
@@ -663,7 +832,21 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
               caseNo: theCase.caseNo,
             });
         }
+        if (before === 0) {
+          warning = {
+            id: violationId,
+            number: strikes,
+            of: Math.max(e.warnings, strikes),
+            mustAcknowledge: e.acknowledge,
+          };
+          await this.col.violations.updateOne(
+            { _id: violationId },
+            { $set: { warning: strikes, action: `warning_${strikes}` } },
+          );
+        }
         this.notices.warned(who, s, {
+          number: strikes,
+          title: stageWording(s, strikes).title,
           category,
           surface: input.surface,
           left: warningsLeft(strikes, before, e),
@@ -671,6 +854,15 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         });
       }
     }
+    if (strike)
+      this.protection?.hidden({
+        who,
+        input,
+        category,
+        severity,
+        violationId,
+        caseNo: theCase?.caseNo ?? null,
+      });
     const acct = await this.account(who);
     // Another violation locked it at the same moment.
     if (strike && statusOf(acct) === 'suspended') kind = 'suspended';
@@ -688,7 +880,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         .join(', ')}`,
       evidenceRef: theCase?.evidenceHash ?? null,
     });
-    return this.throwBlock(kind, who, input.surface, result, s, theCase?.caseNo ?? null);
+    return this.throwBlock(kind, who, input.surface, result, s, theCase?.caseNo ?? null, warning);
   }
 
   private async throwBlock(
@@ -698,11 +890,19 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     result: SafetyCheckResult,
     s: SafetySettings,
     caseNo: string | null,
+    warning?: Warning,
   ): Promise<never> {
     const category = result.category as SafetyCategory;
     const acct = await this.account(who);
     const before = recentSuspensions(acct, s.enforcement);
     const suspended = kind === 'suspended';
+    const words =
+      suspended || kind === 'held' || kind === 'reword'
+        ? null
+        : kind === 'strike'
+          ? stageWording(s, warning?.number ?? acct.points)
+          : { title: s.wording.warningTitle, text: s.wording.warningText };
+    const locked = suspended ? lockWording(s, acct) : null;
     const details: SafetyBlockDetails = {
       safety: {
         kind,
@@ -716,20 +916,22 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         warningsLeft: warningsLeft(acct.points, before, s.enforcement),
         nextSuspendHours: nextSuspension(before, s.enforcement),
         title: suspended
-          ? s.wording.suspendedTitle
-          : kind === 'strike' || kind === 'mild'
-            ? s.wording.warningTitle
+          ? locked!.title
+          : words
+            ? words.title
             : kind === 'held'
               ? 'Waiting for a check'
-              : 'Please reword this',
+              : 'Content Safety Warning!',
         text: suspended
-          ? s.wording.suspendedText
-          : kind === 'strike' || kind === 'mild'
-            ? s.wording.warningText
+          ? locked!.text
+          : words
+            ? words.text
             : kind === 'held'
               ? 'It was not sent. A person checks it first, because it could be read as something our rules don’t allow. This does not count against you.'
-              : 'It was not sent, because part of it could be read as something our rules don’t allow. This does not count against you.',
+              : 'Your message has not been delivered. Part of it could be read as something our communication guidelines don’t allow. Please review and modify it before sending. This does not count against you.',
         supportEmail: await this.notices.supportEmail(s),
+        style: s.enforcement.warningStyle,
+        ...(warning ? { warning } : {}),
         ...(suspended ? { appealToken: await this.gate.mintToken(who.tenantId, who.userId) } : {}),
       },
     };
@@ -739,6 +941,201 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         ? `${details.safety.title}. ${details.safety.text}`
         : safetyBlockMessage(category, surface);
     throw new AppError('CONTENT_BLOCKED', message, details);
+  }
+
+  // ─── pictures, videos and documents ───────────────────────────────────────
+
+  private mediaDecision: ((c: SafetyCaseDoc, allow: boolean) => Promise<void>) | null = null;
+  private protection: {
+    hidden: (h: HiddenContent) => void;
+    takenBack: (violationId: string) => Promise<void>;
+  } | null = null;
+  /** Tells the people it was meant for (safety-protection.service.ts). */
+  onHidden(p: NonNullable<typeof this.protection>) {
+    this.protection = p;
+  }
+
+  onMediaDecision(fn: (c: SafetyCaseDoc, allow: boolean) => Promise<void>) {
+    this.mediaDecision = fn;
+  }
+  async decideMedia(c: SafetyCaseDoc, allow: boolean) {
+    if (!c.media) throw new AppError('VALIDATION_FAILED', 'This case is not about a file');
+    await this.mediaDecision?.(c, allow);
+    if (allow && c.subject)
+      this.realtime.toUser(c.subject.tenantId, c.subject.userId, 'safety:changed', {
+        kind: 'released',
+        message: 'Your file was checked and is fine. Everyone can open it now.',
+      });
+  }
+
+  /** Is there anything in this text a closer look is worth? */
+  async suspicious(): Promise<(text: string) => boolean> {
+    const c = await this.compiled();
+    return (text) => c.base.check({ text, surface: 'media' }).decision !== 'allow';
+  }
+
+  /** Text of a file that can't wait for a reviewer. */
+  async serious(tenantId: string): Promise<(text: string) => boolean> {
+    const c = await this.compiled();
+    const extra = await this.extraFor(tenantId);
+    return (text) => {
+      const r = c.base.check({ text, surface: 'media', extra });
+      return ['hold', 'block', 'block_review'].includes(r.decision) && (r.severity ?? 0) >= 3;
+    };
+  }
+
+  /**
+   * What was read out of a file. A few clear words on a picture or in a film count like written
+   * text. Screenshots, documents and speech never do by themselves: they are often evidence,
+   * quotes or work, so a person looks first.
+   */
+  async checkMedia(
+    who: Identity,
+    file: { attachmentId: string; fileName: string; mimeType: string; size: number },
+    found: {
+      parts: { from: string; text: string; at?: number }[];
+      banned: { category: SafetyCategory; severity: SafetySeverity; caseNo: string | null } | null;
+      skin: number | null;
+      unchecked: string[];
+    },
+  ): Promise<{ caseNo: string | null }> {
+    const c = await this.compiled();
+    const s = c.settings;
+    const extra = await this.extraFor(who.tenantId);
+    const files = [{ name: file.fileName, type: file.mimeType, size: file.size }];
+    const input: CheckInput = {
+      surface: 'media',
+      texts: [],
+      files,
+      target: { type: 'submission', id: file.attachmentId },
+      submissionId: `file:${file.attachmentId}`,
+      media: { attachmentId: file.attachmentId, why: '' },
+    };
+    if (found.banned) {
+      const m: SafetyMatch = {
+        ruleId: 'builtin:blocked-file',
+        kind: 'builtin',
+        label: 'A file a reviewer has blocked',
+        category: found.banned.category,
+        severity: found.banned.severity,
+        language: 'any',
+        via: ['same file'],
+        excused: null,
+        support: false,
+      };
+      await this.refuse(
+        who,
+        { ...input, media: { ...input.media!, why: m.label } },
+        {
+          decision: 'block_review',
+          category: m.category,
+          severity: m.severity,
+          matches: [m],
+          contexts: [],
+          strike: m.severity >= 2,
+          review: true,
+          explanation: `Blocked: a copy of the file from case ${found.banned.caseNo ?? '(closed)'}.`,
+        },
+        `file:${file.attachmentId}`,
+        s,
+      );
+    }
+    let hold: { result: SafetyCheckResult; text: string; why: string } | null = null;
+    for (const p of found.parts) {
+      const r = c.base.check({ text: p.text, surface: 'media', extra });
+      if (r.decision === 'allow') continue;
+      const where = p.at === undefined ? FOUND_IN[p.from] : `${FOUND_IN[p.from]} at ${p.at} s`;
+      const short = p.text.split(/\s+/).filter(Boolean).length <= 25;
+      if (r.strike && short && (p.from === 'picture' || p.from === 'frame'))
+        await this.refuse(
+          who,
+          { ...input, media: { ...input.media!, why: where ?? '' } },
+          r,
+          p.text,
+          s,
+        );
+      const serious =
+        r.decision === 'support' || r.decision === 'allow_flag' ? r.review : (r.severity ?? 0) >= 3;
+      if (serious && (!hold || (r.severity ?? 0) > (hold.result.severity ?? 0)))
+        hold = { result: r, text: p.text, why: where ?? '' };
+    }
+    if (hold)
+      return {
+        caseNo: await this.holdFile(
+          { ...file, _id: file.attachmentId, tenantId: who.tenantId, uploaderId: who.userId },
+          `${hold.why}. ${hold.result.explanation}`,
+          hold,
+        ),
+      };
+    const why =
+      found.skin !== null
+        ? `About ${found.skin}% of it has skin-like colours. This is only a rough sign: it can be a harmless photo.`
+        : found.unchecked.length
+          ? `It could not be checked: ${found.unchecked[0]}`
+          : null;
+    return {
+      caseNo: why
+        ? await this.holdFile(
+            { ...file, _id: file.attachmentId, tenantId: who.tenantId, uploaderId: who.userId },
+            why,
+          )
+        : null,
+    };
+  }
+
+  /** Nobody but the sender can open the file until a person has decided. Nothing is counted. */
+  async holdFile(
+    a: {
+      _id: string;
+      tenantId: string;
+      uploaderId: string;
+      fileName: string;
+      mimeType: string;
+      sizeBytes?: number;
+      size?: number;
+    },
+    why: string,
+    words?: { result: SafetyCheckResult; text: string },
+  ): Promise<string> {
+    const severity = words?.result.severity ?? 2;
+    const c = await this.openCase({
+      source: 'held',
+      priority: severity === 5 ? 'urgent' : severity >= 4 ? 'high' : 'normal',
+      result: words?.result ?? null,
+      category: words?.result.category ?? 'sexual_explicit',
+      severity,
+      subject: { tenantId: a.tenantId, userId: a.uploaderId },
+      surface: 'media',
+      // Documents can be long, and only the words that matter are kept.
+      text: words ? words.text.slice(0, 2000) : null,
+      files: [{ name: a.fileName, type: a.mimeType, size: a.sizeBytes ?? a.size ?? 0 }],
+      target: { type: 'submission', id: a._id },
+      targetKey: `file:${a.tenantId}:${a._id}`,
+      details: why,
+      media: { tenantId: a.tenantId, attachmentId: a._id, why },
+    });
+    return c.caseNo;
+  }
+
+  /** A check that ended after the upload: the same warning, on the person's devices. */
+  tellBlocked(tenantId: string, userId: string, e: AppError) {
+    this.realtime.toUser(tenantId, userId, 'safety:changed', {
+      kind: 'blocked',
+      message: e.message,
+      details: e.details,
+    });
+  }
+
+  /** Is the case still open, on legal hold, or within the time evidence is kept? */
+  async evidenceNeeded(caseNo: string | null | undefined): Promise<boolean> {
+    const c = caseNo ? await this.col.cases.findOne({ caseNo }) : null;
+    if (!c) return false;
+    const { settings } = await this.settings();
+    return (
+      OPEN_CASE.includes(c.status) ||
+      c.legalHold ||
+      c.updatedAt.getTime() > Date.now() - settings.retention.evidenceDays * DAY
+    );
   }
 
   /** People without an account (meeting and game guests): blocked the same way, nothing counted. */
@@ -796,11 +1193,12 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       mild?: boolean;
       evidence?: string | null;
     },
-  ) {
+  ): Promise<string> {
+    const _id = newId();
     const main =
       r.matches.find((m) => m.category === r.category && m.severity === r.severity) ?? r.matches[0];
     await this.col.violations.insertOne({
-      _id: newId(),
+      _id,
       tenantId: who.tenantId,
       userId: who.userId,
       at: new Date(),
@@ -818,6 +1216,21 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       caseNo: o.caseNo,
       action: o.action,
     });
+    return _id;
+  }
+
+  /** The person pressed Acknowledge under a warning: kept with it. */
+  async acknowledge(who: Identity, id: string): Promise<{ ok: true }> {
+    await this.col.violations.updateOne(
+      {
+        _id: id,
+        ...this.mine(await this.identities(who)),
+        warning: { $gt: 0 },
+        acknowledgedAt: null,
+      },
+      { $set: { acknowledgedAt: new Date() } },
+    );
+    return { ok: true };
   }
 
   private mine(ids: Identity[]) {
@@ -866,6 +1279,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     l: Omit<SafetyLockDoc, 'owner' | 'dueToldAt'>,
     note = '',
     actor: Actor = SYSTEM,
+    notify?: boolean,
   ): Promise<boolean> {
     const owner = accountId(ids[0]!.tenantId, ids[0]!.userId);
     const lock: SafetyLockDoc = { ...l, owner, dueToldAt: null };
@@ -886,7 +1300,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         { $push: { suspendedAt: lock.at } },
       );
     }
-    await this.writeAll(ids, { lock });
+    await this.writeAll(ids, { lock, disclosed: null });
     await this.signOutEverywhere(ids, 'safety_suspended');
     await this.audit({
       action: l.kind === 'manual' ? 'safety.suspend' : `safety.auto_${l.kind}`,
@@ -908,6 +1322,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       caseNo: lock.caseNo,
       at: lock.at,
     });
+    this.tellStatus(ids, { notify });
     this.realtime.toPlatform('platform:changed', { area: 'safety' });
     return true;
   }
@@ -965,11 +1380,18 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
   private async giveBack(
     who: Identity,
     before: SafetyAccountDoc,
-    o: { note: string; actor: Actor; caseNo?: string | null; clearRecord?: boolean },
+    o: {
+      note: string;
+      actor: Actor;
+      caseNo?: string | null;
+      clearRecord?: boolean;
+      notify?: boolean;
+    },
   ) {
     const ids = await this.identities(who);
     const now = new Date();
     const wasOut = !!before.banned || statusOf(before) === 'suspended' || !!before.lock;
+    const wasLimited = restrictionsOf(before).length > 0;
     const caseNo = o.caseNo ?? before.lock?.caseNo ?? before.banned?.caseNo ?? null;
     const earlier = before.suspendedAt ?? [];
     await this.writeAll(ids, {
@@ -979,6 +1401,8 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       underReview: false,
       appealPending: false,
       reactivatedAt: now,
+      disclosed: null,
+      ...(wasOut || wasLimited ? { restoredAt: now } : {}),
       ...(o.clearRecord
         ? { resetAt: now, points: 0, suspendedAt: wasOut ? earlier.slice(0, -1) : earlier }
         : {}),
@@ -994,6 +1418,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         $push: { history: { at: now, by: o.actor.name, action: 'reinstated', note: o.note } },
       },
     );
+    if (wasOut || wasLimited) this.tellStatus(ids, { notify: o.notify });
     if (!wasOut) return;
     const { settings } = await this.settings();
     this.notices.restored(who, settings, caseNo);
@@ -1045,9 +1470,16 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     const id = accountId(who.tenantId, who.userId);
     const existing = await this.col.accounts.findOne({ _id: id });
     if (existing) return existing;
+    const doc = await this.accountPreview(who);
+    await this.col.accounts.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
+    return (await this.col.accounts.findOne({ _id: id }))!;
+  }
+
+  /** What the record of someone without any violation looks like. Nothing is saved. */
+  async accountPreview(who: Identity): Promise<SafetyAccountDoc> {
     const p = await this.person(who);
-    const doc: SafetyAccountDoc = {
-      _id: id,
+    return {
+      _id: accountId(who.tenantId, who.userId),
       tenantId: who.tenantId,
       userId: who.userId,
       name: p.name,
@@ -1065,8 +1497,6 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       violations: 0,
       updatedAt: new Date(),
     };
-    await this.col.accounts.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
-    return (await this.col.accounts.findOne({ _id: id }))!;
   }
 
   /** Writes the same standing to every linked account, then refreshes caches and devices. */
@@ -1106,6 +1536,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       actor: Actor;
       caseNo?: string | null;
       clearRecord?: boolean;
+      violationId?: string;
+      noEnd?: boolean;
+      category?: SafetyCategory | null;
+      notify?: boolean;
     },
   ): Promise<SafetyAccountDoc> {
     const { settings } = await this.settings();
@@ -1123,47 +1557,123 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     };
     let caseNo = opts.caseNo ?? null;
     switch (action) {
-      case 'warn':
+      case 'warn': {
+        needNote('Write down why the person is warned');
+        // An official warning like the automatic ones: it has a number and it counts.
+        const about = caseNo ? await this.col.cases.findOne({ caseNo }) : null;
+        const e = settings.enforcement;
+        const number = (await this.strikes(ids, acct, e.windowDays)) + 1;
+        const category = about?.category ?? 'harassment';
+        const surface = about?.surface ?? 'other';
         await this.col.violations.insertOne({
           _id: newId(),
           tenantId: who.tenantId,
           userId: who.userId,
           at: new Date(),
-          surface: 'chat_direct',
+          surface,
           decision: 'manual',
-          category: 'harassment',
-          severity: 1,
-          points: 0,
+          category,
+          severity: 2,
+          points: 1,
+          strike: true,
           ruleIds: [],
           excused: null,
           caseNo,
           action: 'warn',
+          warning: number,
         });
-        await this.writeAll(ids, { lastViolationAt: new Date() });
+        await this.writeAll(ids, { points: number, lastViolationAt: new Date() });
+        const before = recentSuspensions(acct, e);
+        this.notices.warned(who, settings, {
+          number,
+          title: stageWording(settings, number).title,
+          category,
+          surface,
+          left: warningsLeft(number, before, e),
+          nextHours: nextSuspension(before, e),
+          manual: true,
+        });
         break;
+      }
+      case 'note':
+        needNote('Write the note');
+        break;
+      case 'dismiss_violation': {
+        needNote('Write down why the violation is dismissed');
+        const v = opts.violationId
+          ? await this.col.violations.findOne({ _id: opts.violationId, ...this.mine(ids) })
+          : null;
+        if (!v) throw notFound('Violation');
+        if (v.dismissed) break;
+        // A suspension this violation started is taken back with it, so it needs the same right.
+        const led = (acct.suspendedAt ?? []).find(
+          (d) => v.strike && d >= v.at && d.getTime() - v.at.getTime() < 10_000,
+        );
+        const opens = !!led && acct.lock?.at.getTime() === led.getTime();
+        if (led || v.strike) consoleOnly('take back a violation');
+        await this.col.violations.updateOne(
+          { _id: v._id },
+          {
+            $set: {
+              strike: false,
+              mild: false,
+              points: 0,
+              dismissed: { at: new Date(), by: opts.actor.name, note: opts.note },
+            },
+          },
+        );
+        await this.protection?.takenBack(v._id);
+        await this.writeAll(ids, {
+          points: await this.strikes(ids, acct, settings.enforcement.windowDays),
+          suspendedAt: (acct.suspendedAt ?? []).filter((d) => d !== led),
+        });
+        caseNo ??= v.caseNo;
+        if (opens) await this.giveBack(who, (await this.account(who))!, { ...opts, caseNo });
+        break;
+      }
       case 'restrict_publishing':
         await this.writeAll(ids, {
           restrictions: {
             ...acct.restrictions,
             publishUntil: until(opts.hours ?? 24),
           },
+          restrictedAt: new Date(),
         });
+        this.tellStatus(ids, opts);
         break;
       case 'restrict_messaging': {
         const u = until(opts.hours ?? 72);
         await this.writeAll(ids, {
           restrictions: { ...acct.restrictions, messageUntil: u, publishUntil: u },
+          restrictedAt: new Date(),
         });
+        this.tellStatus(ids, opts);
         break;
       }
+      case 'review':
       case 'suspend': {
-        needNote('Write down why the account is suspended');
-        const end = until(opts.hours ?? settings.enforcement.suspendHours);
+        const review = action === 'review';
+        needNote(`Write down why the account is ${review ? 'under review' : 'suspended'}`);
+        const kind = review ? ('review' as const) : ('manual' as const);
+        // A review and "until further notice" have no end: the Console decides.
+        const end =
+          review || opts.noEnd ? null : until(opts.hours ?? settings.enforcement.suspendHours);
         if (lockActive(acct.lock)) {
           // Already locked: this moves the end.
-          const lock = { ...acct.lock!, until: end, dueToldAt: null };
+          const was = acct.lock!;
+          const lock: SafetyLockDoc = {
+            ...was,
+            kind,
+            ...(opts.category ? { category: opts.category } : {}),
+            until: end,
+            dueToldAt: null,
+            ...(end ? {} : { restore: 'console' as const }),
+          };
           await this.writeAll(ids, { lock });
-          this.notices.suspended(who, settings, lock);
+          this.notices.suspended(who, settings, lock, {
+            extended: !review && !!was.until && (!end || end > was.until),
+          });
+          this.tellStatus(ids, { ...opts, quiet: was.kind === kind });
           this.tellAccess({
             accounts: ids,
             access: 'suspended',
@@ -1186,7 +1696,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
             text: null,
             files: [],
             target: { type: 'submission', id: null },
-            category: 'harassment',
+            category: opts.category ?? 'harassment',
             severity: 3,
             details: opts.note,
           }));
@@ -1195,10 +1705,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           ids,
           who,
           {
-            kind: 'manual',
+            kind,
             at: new Date(),
             until: end,
-            restore: settings.enforcement.restore,
+            restore: end ? settings.enforcement.restore : 'console',
             category: about.category,
             severity: about.severity,
             caseNo,
@@ -1206,6 +1716,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           },
           opts.note,
           opts.actor,
+          opts.notify,
         );
         return this.account(who);
       }
@@ -1235,8 +1746,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           banned: { at: new Date(), by: opts.actor.name, caseNo, reason: opts.note },
           lock: null,
           underReview: false,
+          disclosed: null,
         });
         await this.signOutEverywhere(ids, 'safety_banned');
+        this.tellStatus(ids, opts);
         this.notices.banned(who, settings, about.category, caseNo);
         this.tellAccess({
           accounts: ids,
@@ -1256,6 +1769,19 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           needNote('Write down why the suspension ends');
         }
         await this.giveBack(who, acct, opts);
+        break;
+      case 'disclose':
+        consoleOnly('approve the reason other people see');
+        if (!acct.banned && !restrictionsOf(acct).length)
+          throw new AppError('VALIDATION_FAILED', 'This account isn’t restricted');
+        await this.writeAll(ids, { disclosed: opts.category ?? null });
+        this.tellStatus(ids, { quiet: true });
+        break;
+      case 'reset_strikes':
+        consoleOnly('reset someone’s strikes');
+        needNote('Write down why the strikes are reset');
+        // Only the count starts again. The violations, a suspension that runs and the audit log stay.
+        await this.writeAll(ids, { resetAt: new Date(), points: 0, suspendedAt: [] });
         break;
       case 'reactivate':
         consoleOnly('reactivate a banned account');
@@ -1298,6 +1824,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     networkReportId?: string | null;
     releaseId?: string | null;
     status?: SafetyCaseDoc['status'];
+    media?: SafetyCaseDoc['media'];
   }): Promise<SafetyCaseDoc> {
     if (o.targetKey) {
       const open = await this.col.cases.findOne({
@@ -1350,6 +1877,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       evidenceExpiresAt: null,
       networkReportId: o.networkReportId ?? null,
       releaseId: o.releaseId ?? null,
+      media: o.media ?? null,
       history: [
         {
           at: new Date(),
@@ -1480,13 +2008,99 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Report from a "Your Safety Matters" notice. Everyone it was meant for ends up in one case,
+   * which already holds what is needed; the person reporting never had to see it.
+   */
+  async reportHidden(o: {
+    reporter: Identity;
+    subject: Identity;
+    reason: SafetyReportReason;
+    details: string;
+    reference: string;
+    violationId: string | null;
+    caseNo: string | null;
+    surface: SafetySurface;
+    category: SafetyCategory;
+    severity: SafetySeverity;
+  }): Promise<string> {
+    await this.rateLimit.consume('safety_report', `${o.reporter.tenantId}:${o.reporter.userId}`);
+    const priority = higher(
+      await this.reportPriority(o.reporter, o.reason),
+      o.severity === 5 ? 'urgent' : o.severity === 4 ? 'high' : 'low',
+    );
+    const note = `Reported from notice ${o.reference}: ${SAFETY_REPORT_REASON_LABELS[o.reason]}.${o.details ? ` ${o.details}` : ''}`;
+    const now = new Date();
+    let theCase = o.caseNo
+      ? await this.col.cases.findOneAndUpdate(
+          { caseNo: o.caseNo, status: { $in: OPEN_CASE } },
+          {
+            $push: {
+              reporters: { ...o.reporter, at: now },
+              history: { at: now, by: 'Report', action: 'reported', note },
+            },
+            $set: { updatedAt: now, reason: o.reason },
+          },
+          { returnDocument: 'after' },
+        )
+      : null;
+    if (theCase) {
+      await this.col.cases.updateOne(
+        { _id: theCase._id },
+        { $set: { priority: higher(theCase.priority, priority) } },
+      );
+      this.realtime.toPlatform('platform:changed', { area: 'safety' });
+    } else {
+      const v = o.violationId
+        ? await this.col.violations.findOne({ _id: o.violationId }, { projection: { evidence: 1 } })
+        : null;
+      theCase = await this.openCase({
+        source: 'report',
+        priority,
+        result: null,
+        category: o.category,
+        severity: o.severity,
+        subject: o.subject,
+        surface: o.surface,
+        text: v?.evidence ? decryptSecret(v.evidence) : null,
+        files: [],
+        target: { type: 'submission', id: null },
+        details: note,
+        reason: o.reason,
+        reporter: o.reporter,
+        targetKey: `notice:${o.reference}`,
+      });
+    }
+    await this.col.violations.insertOne({
+      _id: newId(),
+      tenantId: o.subject.tenantId,
+      userId: o.subject.userId,
+      at: now,
+      surface: o.surface,
+      decision: 'report',
+      category: o.category,
+      severity: o.severity,
+      points: 0,
+      ruleIds: [],
+      excused: null,
+      caseNo: theCase.caseNo,
+      action: 'reported',
+    });
+    await this.audit({
+      action: 'safety.reported',
+      actor: { kind: 'user', ...o.reporter, name: 'Reporter' },
+      subject: o.subject,
+      caseNo: theCase.caseNo,
+      category: o.category,
+      note: `Notice ${o.reference}`,
+    });
+    return theCase.caseNo;
+  }
+
+  /**
    * People whose reports keep being dismissed don't jump the queue (stops report abuse);
    * child safety is always urgent.
    */
-  private async reportPriority(
-    ctx: TenantContext,
-    reason: SafetyReportReason,
-  ): Promise<SafetyPriority> {
+  private async reportPriority(ctx: Identity, reason: SafetyReportReason): Promise<SafetyPriority> {
     if (reason === 'child_safety') return 'urgent';
     const dismissed = await this.col.cases.countDocuments({
       'reporters.tenantId': ctx.tenantId,
@@ -1595,6 +2209,10 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       warningsLeft: warningsLeft(points, past, e),
       restrictions: a ? restrictionsOf(a) : [],
       violations: violations.map((v) => ({
+        id: v._id,
+        warning: v.warning ?? null,
+        acknowledgedAt: v.acknowledgedAt?.toISOString() ?? null,
+        dismissed: !!v.dismissed,
         at: v.at.toISOString(),
         category: v.category,
         severity: v.severity,
@@ -1604,7 +2222,8 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
         caseNo: v.caseNo,
       })),
       appeals: await this.appealViews(appeals),
-      canAppeal: !!a && status !== 'active' && status !== 'reactivated' && !a.appealPending,
+      canAppeal:
+        e.appeals && !!a && status !== 'active' && status !== 'reactivated' && !a.appealPending,
     };
   }
 
@@ -1716,6 +2335,9 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
       },
       { $set: { evidence: null } },
     );
+    await this.col.incidents.deleteMany({
+      at: { $lt: new Date(now.getTime() - settings.retention.recordsDays * DAY) },
+    });
     await this.col.violations.deleteMany({
       at: { $lt: new Date(now.getTime() - settings.retention.recordsDays * DAY) },
     });

@@ -143,7 +143,7 @@ export default function ProfileTab() {
               {
                 icon: 'ban-outline' as IconName,
                 title: t('Blocked people'),
-                href: '/network/blocked' as Href,
+                href: '/settings/safety' as Href,
                 account: 'network' as const,
               },
             ]

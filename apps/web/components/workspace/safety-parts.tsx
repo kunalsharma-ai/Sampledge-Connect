@@ -17,6 +17,7 @@ import { Badge, Button, Dialog, DialogContent, Textarea, useToast } from '@sampl
 import { ApiFailure } from '@/lib/api';
 import { useEngineChange } from '@/lib/engine';
 import { useSafetyApi, useSafetyStanding } from '@/lib/safety';
+import { noticeSafety } from '@/lib/safety-lock';
 
 const errorText = (e: unknown) =>
   e instanceof ApiFailure ? e.error.message : (e as Error).message;
@@ -62,10 +63,10 @@ export function AccountStandingCard() {
           </p>
           <p className="text-meta text-text-muted">
             {good
-              ? 'Nothing against your account. SampConnect blocks abusive, sexual, hateful, violent and scam content everywhere. After one warning, the next violation suspends the account.'
+              ? 'Nothing against your account. SampConnect blocks abusive, sexual, hateful, violent and scam content everywhere. After the official warnings, the next violation suspends the account.'
               : s.warningsLeft > 0
                 ? `Warnings left before a suspension: ${s.warningsLeft}. Older violations stop counting after a while.`
-                : 'You have used your warning. The next violation suspends your account on every device.'}
+                : 'You have used your warnings. The next violation suspends your account on every device.'}
           </p>
           {s.restrictions.map((r, i) => (
             <p key={i} className="mt-1 text-meta text-warning">
@@ -86,6 +87,21 @@ export function AccountStandingCard() {
               {when(v.at)} · {SAFETY_CATEGORY_INFO[v.category].label} ·{' '}
               {SAFETY_SURFACE_LABELS[v.surface]}
               {v.caseNo ? ` · ${v.caseNo}` : ''}
+              {v.warning ? ` · Warning ${v.warning}` : ''}
+              {v.dismissed ? ' · Taken back, it doesn’t count' : ''}
+              {v.warning && !v.dismissed ? (
+                v.acknowledgedAt ? (
+                  ` · Acknowledged ${when(v.acknowledgedAt)}`
+                ) : (
+                  <button
+                    type="button"
+                    className="ml-2 font-medium text-accent underline"
+                    onClick={() => void api.acknowledge(v.id!).then(reload)}
+                  >
+                    Acknowledge
+                  </button>
+                )
+              ) : null}
             </li>
           ))}
         </ul>
@@ -191,8 +207,13 @@ export function SafetyReportDialog({
 /** Someone wrote that they are struggling: show support (never a punishment). */
 export function SafetySupportListener() {
   const [message, setMessage] = React.useState<string | null>(null);
+  const { toast } = useToast();
   useEngineChange(['safety'], (e) => {
-    if (e.type === 'safety' && e.kind === 'support' && e.message) setMessage(e.message);
+    if (e.type !== 'safety') return;
+    if (e.kind === 'support' && e.message) setMessage(e.message);
+    // A file's check ended after it was sent.
+    if (e.kind === 'blocked') noticeSafety(e.details, true);
+    if (e.kind === 'released' && e.message) toast({ title: e.message, tone: 'success' });
   });
   if (!message) return null;
   return (

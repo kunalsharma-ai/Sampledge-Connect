@@ -10,6 +10,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { PlatformAudit } from './platform-audit.service.js';
 import { KeyVault } from '../compliance/key-vault.service.js';
+import { Incidents } from '../security/incidents.service.js';
 import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
 import { runJob } from '../health/jobs.js';
 
@@ -63,6 +64,7 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
     private readonly vault: KeyVault,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+    private readonly security: Incidents,
   ) {}
 
   onModuleInit() {
@@ -155,6 +157,7 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
     }
     // The workspace's folder in the folder store (docs/storage-quotas.md).
     await this.storage.purgeTenant?.(tenantId);
+    await this.security.purgeTenant(tenantId);
     const names = (await raw.listCollections({}, { nameOnly: true }).toArray())
       .map((c) => c.name)
       .filter((n) => !GLOBAL.has(n) && !n.startsWith('system.'));

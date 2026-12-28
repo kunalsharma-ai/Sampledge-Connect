@@ -20,6 +20,9 @@ import { TransportError } from './transport';
 /** A message the server's safety check refused keeps its reason after this marker. */
 export const SAFETY_BLOCKED_PREFIX = 'safety-blocked:';
 
+/** The same for the security gate (docs/security.md): a file or link it did not let through. */
+export const SECURITY_BLOCKED_PREFIX = 'security-blocked:';
+
 export interface OutboxOptions {
   store: LocalStore;
   /** Sends one message; the socket path is preferred and REST is the fallback (see engine). */
@@ -39,6 +42,8 @@ export interface OutboxOptions {
   runAction?: (action: QueuedAction) => Promise<void>;
   /** The server refused an action for good: drop it (server state wins) or keep it as failed. */
   refuseAction?: (action: QueuedAction, err: TransportError) => Promise<void>;
+  /** The security gate refused a message: explain it, or ask whether to send it anyway. */
+  onSecurity?: (clientId: string, details: unknown) => void;
   /** Whether it is worth trying right now (network up, signed in, not paused). */
   canSend: () => boolean;
   /** Called when the server says the session is no longer valid. Sending pauses until resumed. */
@@ -167,6 +172,15 @@ export class OutboxProcessor {
           );
           break; // the link is down: stop and wait for the timer or a connectivity change
         }
+        // A file still being checked waits as long as the check takes (docs/security.md).
+        if (err.code === 'SCAN_PENDING') {
+          await store.markRetry(
+            item.clientId,
+            this.now() + Math.max(err.retryAfterMs ?? 5000, Math.min(attempts, 12) * 5000),
+            err.message,
+          );
+          continue;
+        }
         if (err.retryable && attempts < (this.opts.maxServerAttempts ?? 8)) {
           const delay = err.retryAfterMs ?? backoffDelay(attempts, { random: this.opts.random });
           await store.markRetry(item.clientId, this.now() + delay, err.message);
@@ -175,8 +189,13 @@ export class OutboxProcessor {
         // Platform safety (docs/safety.md): kept with a marker so the bubble says why, not "retry".
         await store.markFailed(
           item.clientId,
-          err.code === 'CONTENT_BLOCKED' ? `${SAFETY_BLOCKED_PREFIX}${err.message}` : err.message,
+          err.code === 'CONTENT_BLOCKED'
+            ? `${SAFETY_BLOCKED_PREFIX}${err.message}`
+            : err.code === 'SECURITY_BLOCKED'
+              ? `${SECURITY_BLOCKED_PREFIX}${err.message}`
+              : err.message,
         );
+        if (err.code === 'SECURITY_BLOCKED') this.opts.onSecurity?.(item.clientId, err.details);
       }
     }
     await this.drainOps();

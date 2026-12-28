@@ -84,7 +84,7 @@ export class GuestsController {
   @HttpCode(200)
   async caption(@Param('token') token: string, @Req() req: Request) {
     await this.limit(req);
-    const audio = await readRawBody(req, CAPTION_CLIP_MAX_BYTES);
+    const audio = await readRawBody(req, CAPTION_CLIP_MAX_BYTES, { scan: false });
     return this.guests.captionClip(token, audio, req.headers['content-type']);
   }
 

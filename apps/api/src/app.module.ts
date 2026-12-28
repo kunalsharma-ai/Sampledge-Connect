@@ -337,6 +337,17 @@ import { HubCommentsService } from './community-hub/hub-comments.service.js';
 import { HubPostsService } from './community-hub/hub-posts.service.js';
 import { HubReportsService } from './community-hub/hub-reports.service.js';
 import { HubController } from './community-hub/hub.controller.js';
+import { HubGuardService } from './community-hub/hub-guard.service.js';
+import { HubCampaignsService } from './community-hub/hub-campaigns.service.js';
+import { HubInsightsService } from './community-hub/hub-insights.service.js';
+import { HubLibraryService } from './community-hub/hub-library.service.js';
+import { HubRecognitionService } from './community-hub/hub-recognition.service.js';
+import { HubSearchService } from './community-hub/hub-search.service.js';
+import {
+  CompanySocialController,
+  HubBrandController,
+} from './community-hub/company-social.controller.js';
+import { CompanySocialService } from './community-hub/company-social.service.js';
 import { CreativeLibraryAdminController } from './creative/creative-library.controller.js';
 import { CreativeLibraryService } from './creative/creative-library.service.js';
 import { CreativeLinksService } from './creative/creative-links.service.js';
@@ -479,6 +490,7 @@ import { TeamStatusController } from './team-status/team-status.controller.js';
 import { PresenceController } from './presence/presence.controller.js';
 import { NetworkPolicyService } from './network/network-policy.service.js';
 import { NetworkGate } from './network/network-gate.js';
+import { ContactRules } from './network/contact-rules.js';
 import { NetworkRules } from './network/network-rules.js';
 import { NetworkService } from './network/network.service.js';
 import { InsightsService } from './insights/insights.service.js';
@@ -500,10 +512,23 @@ import {
   SafetyPortalController,
 } from './safety/safety.controller.js';
 import { SafetyService } from './safety/safety.service.js';
+import { MediaScreener } from './safety/media/media-screener.service.js';
+import { Antivirus } from './security/antivirus.service.js';
+import { Incidents } from './security/incidents.service.js';
+import { Reputation } from './security/reputation.service.js';
+import { SecurityAdmin } from './security/security-admin.service.js';
+import { SecurityConsoleController, SecurityController } from './security/security.controller.js';
+import { SecurityGate } from './security/security-gate.service.js';
+import { SecurityInterceptor } from './security/security.interceptor.js';
+import { SecurityJobs } from './security/security-jobs.service.js';
+import { SecuritySettings } from './security/security-settings.service.js';
+import { SafetyInterceptor } from './safety/safety.interceptor.js';
 import { SafetyAdminService } from './safety/safety-admin.service.js';
 import { SafetyGate } from './safety/gate.js';
 import { SafetyAppeals } from './safety/safety-appeals.service.js';
 import { SafetyNotices } from './safety/safety-notices.service.js';
+import { AccountStatusService } from './safety/account-status.service.js';
+import { SafetyProtectionService } from './safety/safety-protection.service.js';
 import { SafetyReports } from './safety/safety-reports.service.js';
 import { ContentPolicyService } from './posts/content-policy.service.js';
 import { ModerationService } from './network/moderation.service.js';
@@ -603,6 +628,8 @@ export class AppModule {
         ZoneThemesController,
         GreetingsController,
         CreativeController,
+        CompanySocialController,
+        HubBrandController,
         HubController,
         GifsController,
         GamesController,
@@ -704,6 +731,8 @@ export class AppModule {
         SafetyController,
         SafetyPortalController,
         SafetyConsoleController,
+        SecurityController,
+        SecurityConsoleController,
         MinutesController,
         ConsoleControlController,
         PreviewController,
@@ -739,6 +768,8 @@ export class AppModule {
       providers: [
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
         { provide: APP_INTERCEPTOR, useClass: EntitlementsInterceptor },
+        { provide: APP_INTERCEPTOR, useClass: SecurityInterceptor },
+        { provide: APP_INTERCEPTOR, useClass: SafetyInterceptor },
         EntitlementsService,
         EntitlementsAdminService,
         FeatureControlService,
@@ -896,9 +927,16 @@ export class AppModule {
         GreetingsService,
         CreativeService,
         HubChannelsService,
+        HubGuardService,
+        HubInsightsService,
+        HubSearchService,
+        HubRecognitionService,
+        HubCampaignsService,
+        HubLibraryService,
         HubPostsService,
         HubCommentsService,
         HubReportsService,
+        CompanySocialService,
         CreativeLinksService,
         CreativeLibraryService,
         GifsService,
@@ -971,6 +1009,7 @@ export class AppModule {
         NetworkPolicyService,
         NetworkGate,
         NetworkRules,
+        ContactRules,
         NetworkService,
         ContactsService,
         InsightsService,
@@ -983,12 +1022,22 @@ export class AppModule {
         MySpaceService,
         PostsService,
         ContentPolicyService,
+        SecuritySettings,
+        Antivirus,
+        Reputation,
+        Incidents,
+        SecurityGate,
+        SecurityAdmin,
+        SecurityJobs,
         SafetyGate,
         SafetyService,
+        MediaScreener,
         SafetyAdminService,
         SafetyNotices,
         SafetyAppeals,
         SafetyReports,
+        SafetyProtectionService,
+        AccountStatusService,
         StatusService,
         CommunitiesService,
         SocialAccounts,

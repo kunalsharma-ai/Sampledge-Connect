@@ -69,6 +69,7 @@ import {
 } from './search-parts';
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
+import { StatusTag } from '../safety/account-status';
 
 const TABS: { id: SearchTab; label: string; icon: typeof Search }[] = [
   { id: 'all', label: 'All', icon: Search },
@@ -913,6 +914,7 @@ function PeopleRow(p: ResultsProps & { items: SearchResponse['people']['items'] 
                 {[u.title, u.email].filter(Boolean).join(' · ')}
               </span>
             </span>
+            <StatusTag userId={u.userId} />
             {u.userId !== p.me ? (
               <Button size="sm" variant="secondary" onClick={() => p.onMessagePerson(u.userId)}>
                 Message

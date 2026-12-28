@@ -11,7 +11,6 @@ import * as WebBrowser from 'expo-web-browser';
 import { Fragment, useState, type ReactNode } from 'react';
 import {
   Image,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,12 +22,13 @@ import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { formatBytes } from './Attachments';
 import { Text } from './Text';
+import { openAddress } from '../lib/openAddress';
 
 const open = (href: string) => {
   const safe = khSafeHref(href);
   if (!safe || safe.startsWith('/') || safe.startsWith('#')) return;
   if (/^https?:/i.test(safe)) void WebBrowser.openBrowserAsync(safe);
-  else void Linking.openURL(safe);
+  else void openAddress(safe);
 };
 
 const HEADING: Record<number, { fontSize: number; lineHeight: number }> = {

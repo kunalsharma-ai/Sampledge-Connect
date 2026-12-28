@@ -108,11 +108,15 @@ its event. A public event is announced to the organizer's followers, not to ever
 | `GET …/world/options`, `PUT …/world/policy`           | What I may publish; the organization's rules   |
 | `POST …/world/events`, `GET`, `PATCH`, `DELETE …/:id` | Publish, read, change, delete                  |
 | `POST …/events/:id/cancel`, `/invite`, `/report`      | Cancel, invite, report                         |
-| `PUT …/events/:id/me`                                 | My answer, reaction, saved, reminders          |
+| `PUT …/events/:id/me`                                 | My answer, reaction, saved, reminders, rating  |
 | `GET …/events/:id/people`, `GET`, `POST …/comments`   | Participants, comments                         |
 | `PUT`, `DELETE …/world/follows/:organizerId`          | Follow an organizer                            |
 | `POST`, `GET /v1/calendy/files`                       | Files                                          |
 | `GET`, `PUT /v1/platform/calendar`, `…/events`        | Console: rules and review                      |
+
+`…/discover?list=work` is everything shared inside my organization, as Teams & Channels shows it
+([community hub](community-hub.md)). A rating is one to five stars, for people who said they would go, once it has
+started; the event shows the average.
 
 On or off per plan or workspace in Feature management: `calendar.world` and `calendar.publish`.
 Migration `154-global-calendar`.

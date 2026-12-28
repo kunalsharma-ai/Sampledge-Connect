@@ -134,6 +134,11 @@ const POLICIES = {
   hub_comment: { points: 60, duration: 600 },
   hub_engage: { points: 300, duration: 600 },
   hub_recommend: { points: 20, duration: 3600 },
+  hub_search: { points: 120, duration: 60 },
+  hub_insights: { points: 60, duration: 60 },
+  hub_board: { points: 60, duration: 60 },
+  hub_library: { points: 120, duration: 3600 },
+  hub_campaign: { points: 20, duration: 3600 },
   /** VibeLive: new broadcasts, opening one, and comments, per person. */
   live_start: { points: 20, duration: 3600 },
   live_join: { points: 60, duration: 60 },

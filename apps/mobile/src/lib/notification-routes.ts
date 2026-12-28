@@ -71,6 +71,12 @@ export function workHref(kind: WorkCardKind, id: string): Href {
 export function notificationHref(n: NotificationLike, selfId: string): Href {
   // A sign-in on a new device: your devices and sign-in history.
   if (n.kind === 'security_sign_in') return '/settings/devices';
+  // Something meant for you was hidden: My Safety & Privacy, never the chat.
+  if (n.kind === 'safety_notice') return '/settings/safety';
+  if (n.kind === 'account_status' && n.actorId)
+    return { pathname: '/person/[id]', params: { id: n.actorId } };
+  // Held files and links (docs/security.md).
+  if (n.kind === 'security_result' || n.kind === 'security_incident') return '/settings/threats';
   // A missed call: Calls, to call back. A meeting: its page. Added to a group: the chat.
   if (n.kind === 'call_missed') return '/(tabs)/calls';
   if (n.meetingId) return { pathname: '/meeting/[id]', params: { id: n.meetingId } };
@@ -81,7 +87,12 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   // VibeLive: the broadcast itself.
   if (n.liveId) return { pathname: '/live/[id]', params: { id: n.liveId } } as Href;
   // Teams & Channels (docs/community-hub.md): the reported posts, the post or the channel.
+  if (n.kind === 'hub_social_review' || n.kind === 'hub_social_update')
+    return { pathname: '/channels/social', params: { post: n.hubPostId ?? '' } };
   if (n.kind === 'hub_report') return { pathname: '/channels', params: { view: 'moderation' } };
+  if (n.kind === 'hub_badge') return { pathname: '/channels', params: { view: 'leaderboard' } };
+  if (n.kind === 'hub_campaign')
+    return { pathname: '/channels/campaign/[id]', params: { id: n.hubPostId ?? '' } } as Href;
   if (n.hubPostId)
     return {
       pathname: '/channels/post/[id]',

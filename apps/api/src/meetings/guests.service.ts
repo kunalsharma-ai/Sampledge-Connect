@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { shownFileName } from '../messages/message.mapper.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import {
@@ -873,7 +874,7 @@ export class GuestsService {
           fromGuest: !!guest,
           mine: d.senderId === mine,
           text: d.content.text,
-          attachmentNames: (d.attachments ?? []).map((a) => a.fileName),
+          attachmentNames: (d.attachments ?? []).map(shownFileName),
           createdAt: d.createdAt.toISOString(),
           editedAt: d.editedAt?.toISOString() ?? null,
         };

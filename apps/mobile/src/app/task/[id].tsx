@@ -10,7 +10,7 @@ import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { SyncBanner } from '../../components/SyncBanner';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
@@ -30,6 +30,7 @@ import {
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { openAddress } from '../../lib/openAddress';
 
 /** One task: what, who, when, where it came from, and its status. */
 function TaskDetail() {
@@ -263,7 +264,7 @@ function TaskDetail() {
         ) : null}
 
         {t.record?.url ? (
-          <Pressable onPress={() => void Linking.openURL(t.record!.url!)} accessibilityRole="link">
+          <Pressable onPress={() => void openAddress(t.record!.url!)} accessibilityRole="link">
             <Text variant="label" style={{ color: c.accent }}>
               Open in {t.record.module}
             </Text>

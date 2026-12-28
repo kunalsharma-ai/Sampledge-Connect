@@ -89,11 +89,6 @@ export default function SecuritySettings() {
                   title: 'Profile privacy',
                   href: '/network/profile' as const,
                 },
-                {
-                  icon: 'ban-outline' as const,
-                  title: 'Blocked people',
-                  href: '/network/blocked' as const,
-                },
               ]
             : [
                 {
@@ -102,6 +97,11 @@ export default function SecuritySettings() {
                   href: '/settings/password' as const,
                 },
               ]),
+          {
+            icon: 'shield-checkmark-outline' as const,
+            title: 'My Safety & Privacy',
+            href: '/settings/safety' as const,
+          },
           {
             icon: 'keypad-outline' as const,
             title: 'Two-step verification',
@@ -121,6 +121,11 @@ export default function SecuritySettings() {
             icon: 'shield-checkmark-outline' as const,
             title: 'Account standing',
             href: '/settings/standing' as const,
+          },
+          {
+            icon: 'bug-outline' as const,
+            title: 'Threat protection',
+            href: '/settings/threats' as const,
           },
         ].map((r, i) => (
           <Pressable

@@ -155,6 +155,17 @@ export const NOTIFICATION_KINDS = [
   // Sign-in protection (docs/sign-in.md → New device alert): your account signed in on a device
   // it was never used on. `actorId` is you, `messageId` the new device's session.
   'security_sign_in',
+  // Your Safety Matters (docs/safety.md): something meant for you was hidden, or (for group
+  // admins) a member asked you to look. Never says what it was; `actorId` is the sender.
+  'safety_notice',
+  // An account you wrote with was suspended or given back by SampConnect (docs/safety.md). Bell only;
+  // `actorId` is that person. Never why, unless a Console Admin approved the reason.
+  'account_status',
+  // Security (docs/security.md). `headline` says what happened and `messageId` is `sec:<incident>`.
+  // security_result: a held file or link of yours was decided; security_incident: for the people
+  // who decide, something waits, or malware was stopped.
+  'security_result',
+  'security_incident',
   // Plan expiry (docs/plan-expiry.md): a reminder before the plan's end date, the plan ended (grace),
   // locked, or renewed. Everyone in the organization; `messageId` is the stage's key (once per end date).
   'plan_expiry',
@@ -230,10 +241,15 @@ export const NOTIFICATION_KINDS = [
   'journey_social',
   // Teams & Channels (docs/community-hub.md). `hubPostId` is the post and `hubCommentId` the
   // comment to show; without a post `hubChannelId` is the channel to open. hub_post: new in a
-  // channel you follow; hub_notice: an important notice; hub_mention, hub_comment, hub_reply,
+  // channel you follow; hub_notice: an announcement; hub_mention, hub_comment, hub_reply,
   // hub_reaction, hub_repost: about you or yours; hub_follow: for channel admins; hub_recommend:
   // somebody suggests a channel; hub_report: for moderators;
-  // hub_removed: a moderator took your post or comment away.
+  // hub_removed: a moderator took your post or comment away; hub_published, hub_failed: your
+  // scheduled post went out, or couldn't; hub_remind: an announcement still waits for you.
+  // hub_badge: you got a badge; hub_campaign: a campaign started (`hubPostId` is the campaign);
+  // hub_idea: a new idea for your campaign, or an answer to yours.
+  // hub_social_review: a company post for social media waits for your approval;
+  // hub_social_update: yours was decided on, went out or failed (`hubPostId` is that company post).
   'hub_post',
   'hub_notice',
   'hub_mention',
@@ -245,6 +261,14 @@ export const NOTIFICATION_KINDS = [
   'hub_recommend',
   'hub_report',
   'hub_removed',
+  'hub_published',
+  'hub_failed',
+  'hub_remind',
+  'hub_badge',
+  'hub_campaign',
+  'hub_idea',
+  'hub_social_review',
+  'hub_social_update',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

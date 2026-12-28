@@ -7,6 +7,7 @@ import {
   featureUsable,
   gameOf,
   loopOf,
+  reportableOf,
 } from '@sampledge/contracts';
 import { router } from 'expo-router';
 import { AvatarArt, useAvatarRights, useAvatarStudio } from '../lib/avatar';
@@ -29,6 +30,7 @@ export type MessageAction =
   | 'delete'
   | 'retry'
   | 'discard'
+  | 'rewrite'
   | 'pin'
   | 'unpin'
   | 'save'
@@ -41,6 +43,7 @@ export type MessageAction =
   | 'remind'
   | 'labels'
   | 'report'
+  | 'reportThreat'
   | 'info'
   | 'copy'
   | 'copyLink'
@@ -134,9 +137,11 @@ export function MessageActions({
     danger?: boolean;
   }[] = [];
   if (unsent && own) {
-    // A safety block won't change on retry (docs/safety.md): only offer to delete it.
+    // A safety block won't change on retry (docs/safety.md): offer to change or delete it.
     if (!message?.error?.startsWith(SAFETY_BLOCKED_PREFIX))
       rows.push({ key: 'retry', label: 'Retry now', icon: 'refresh' });
+    else if (message.text)
+      rows.push({ key: 'rewrite', label: 'Edit message', icon: 'create-outline' });
     rows.push({
       key: 'discard',
       label: 'Delete unsent message',
@@ -196,6 +201,13 @@ export function MessageActions({
         key: 'info',
         label: 'Message info · seen by',
         icon: 'information-circle-outline',
+      });
+    if (canReport && !own && reportableOf(message).length)
+      rows.push({
+        key: 'reportThreat',
+        label: 'Report as dangerous',
+        icon: 'shield-half-outline',
+        danger: true,
       });
     if (canReport && !own)
       rows.push({ key: 'report', label: 'Report message', icon: 'flag-outline', danger: true });

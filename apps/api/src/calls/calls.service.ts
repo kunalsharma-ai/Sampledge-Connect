@@ -80,6 +80,7 @@ import {
   type EgressInfo,
   type LiveKitWebhookEvent,
 } from './livekit.js';
+import { ContactRules } from '../network/contact-rules.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { jitsiFromValues, jitsiJoin, jitsiTenant, type JitsiSettings } from './jitsi.js';
 import { runJob } from '../health/jobs.js';
@@ -209,6 +210,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     private readonly reach: CallReachService,
     private readonly entitlements: EntitlementsService,
     private readonly streaks: StreaksService,
+    private readonly contacts: ContactRules,
   ) {
     // Hot reload: a saved change (on any API node) drops the old clients.
     this.stopListening = settings.onChange('livekit', () => this.clients.clear());
@@ -615,7 +617,11 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     // People whose console settings give them no calls of this size aren't rung.
     const others = await this.callable(
       ctx.tenantId,
-      members.filter((m) => m !== ctx.userId),
+      await this.contacts.callable(
+        ctx.tenantId,
+        ctx.userId,
+        members.filter((m) => m !== ctx.userId),
+      ),
       members.length > 2,
     );
     if (!others.length && members.length > 1)
@@ -1816,7 +1822,10 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       const existing = call.participants.find((p) => p.userId === userId);
       if (existing?.state === 'joined' || existing?.state === 'ringing') continue;
       if (!members.has(userId)) await this.conversations.assertCanReach(ctx, userId);
-      if (!(await this.callable(ctx.tenantId, [userId], true)).length)
+      if (
+        !(await this.contacts.callable(ctx.tenantId, ctx.userId, [userId])).length ||
+        !(await this.callable(ctx.tenantId, [userId], true)).length
+      )
         throw new AppError('FORBIDDEN', 'Calls are switched off for someone you picked.');
       if (existing) {
         await t.calls.updateOne(

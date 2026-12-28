@@ -20,6 +20,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/attachments' },
   { prefix: '/v1/calls' },
   { prefix: '/v1/notifications' },
+  // The security gate's answers, and reports (docs/security.md).
+  { prefix: '/v1/security' },
   { prefix: '/v1/push' },
   { prefix: '/v1/bookmarks' },
   { prefix: '/v1/link-preview', methods: ['GET'] },

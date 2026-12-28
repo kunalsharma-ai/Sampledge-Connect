@@ -8,6 +8,7 @@ import {
   AlarmClock,
   Flame,
   AtSign,
+  Award,
   Bell,
   CakeSlice,
   CalendarCheck,
@@ -56,6 +57,7 @@ import {
   Radio,
   Gift,
   ClipboardList,
+  ShieldCheck,
 } from 'lucide-react';
 import { DeleteConfirm, useSelection } from './delete-confirm';
 import {
@@ -140,7 +142,12 @@ export const NOTIFICATION_KIND: Record<
   post_failed: { icon: CircleAlert, verb: 'Your scheduled post couldn’t be posted' },
   // Teams & Channels (docs/community-hub.md): the server names the channel in `headline`.
   hub_post: { icon: Newspaper, verb: 'posted in a channel' },
-  hub_notice: { icon: CircleAlert, verb: 'posted an important notice' },
+  hub_notice: { icon: CircleAlert, verb: 'posted an announcement' },
+  hub_published: { icon: Newspaper, verb: 'published your scheduled post' },
+  hub_failed: { icon: CircleAlert, verb: 'couldn’t publish your scheduled post' },
+  hub_remind: { icon: CircleAlert, verb: 'reminds you to read an announcement' },
+  hub_social_review: { icon: Newspaper, verb: 'wrote a company post for you to approve' },
+  hub_social_update: { icon: Newspaper, verb: 'has news about your company post' },
   hub_mention: { icon: AtSign, verb: 'mentioned you in a channel' },
   hub_comment: { icon: MessageCircle, verb: 'commented on your post' },
   hub_reply: { icon: CornerUpLeft, verb: 'replied to your comment' },
@@ -148,6 +155,9 @@ export const NOTIFICATION_KIND: Record<
   hub_repost: { icon: Repeat2, verb: 'shared your post' },
   hub_follow: { icon: UserPlus, verb: 'started following your channel' },
   hub_recommend: { icon: Hash, verb: 'suggested a channel' },
+  hub_badge: { icon: Award, verb: 'gave you a badge' },
+  hub_campaign: { icon: Newspaper, verb: 'started a campaign' },
+  hub_idea: { icon: MessageCircle, verb: 'answered your idea' },
   hub_report: { icon: CircleAlert, verb: 'wrote something that was reported' },
   hub_removed: { icon: CircleAlert, verb: 'removed your post' },
   // Games hub (docs/games-hub.md): no conversation; they open the game room.
@@ -222,6 +232,12 @@ export const NOTIFICATION_KIND: Record<
   knowledge_comment: { icon: LibraryBig, verb: 'commented on' },
   // Sign-in protection (docs/sign-in.md): opens Settings › Sign-in and security.
   security_sign_in: { icon: ShieldAlert, verb: 'signed in on a new device' },
+  // Your Safety Matters (docs/safety.md): opens My Safety & Privacy.
+  safety_notice: { icon: ShieldAlert, verb: '· Your Safety Matters' },
+  account_status: { icon: ShieldAlert, verb: '· notice from SampConnect' },
+  // Held files and links (docs/security.md)
+  security_result: { icon: ShieldCheck, verb: '· security check' },
+  security_incident: { icon: ShieldAlert, verb: '· security check' },
   // Plan expiry (docs/plan-expiry.md): the preview says which stage.
   plan_expiry: { icon: CalendarClock, verb: '· your plan' },
   // Vault (docs/vault.md)

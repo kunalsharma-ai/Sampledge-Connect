@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AccountStatusCard } from './account-status.js';
 
 /**
  * Platform safety and moderation (docs/safety.md). One native, rule-based engine on the
@@ -6,8 +7,9 @@ import { z } from 'zod';
  * no outside moderation service: dictionaries, patterns and rules live in our own database
  * and the SampConnect Console manages them.
  *
- * Pictures, video and audio are NOT understood by the engine. They get file checks, the text
- * around them is checked, and people report them for human review.
+ * What a picture or video SHOWS is not understood. Words inside it are read (text recognition,
+ * frames, subtitles, speech when a speech-to-text server is set) and checked like any text,
+ * copies of files a reviewer banned are recognised, and whatever is uncertain waits for a person.
  */
 
 // ─── categories, severities, languages ──────────────────────────────────────
@@ -27,6 +29,7 @@ export const SAFETY_CATEGORIES = [
   'trafficking',
   'privacy',
   'spam',
+  'organizational',
   'child_safety',
 ] as const;
 export type SafetyCategory = (typeof SAFETY_CATEGORIES)[number];
@@ -107,6 +110,12 @@ export const SAFETY_CATEGORY_INFO: Record<
     label: 'Spam and platform abuse',
     description: 'Repeated messages, bulk promotion, malicious links and ways around these rules.',
     notice: 'spam',
+  },
+  organizational: {
+    label: 'Organizational misconduct',
+    description:
+      'Sharing confidential information or internal documents without permission, posing as management, disrupting work on purpose. Always delivered and looked at by a person: words alone don’t prove it.',
+    notice: 'a possible breach of workplace rules',
   },
   child_safety: {
     label: 'Child safety',
@@ -319,6 +328,11 @@ export const SAFETY_SURFACES = [
   'broadcast',
   'file',
   'link',
+  'work',
+  'event',
+  'games',
+  'media',
+  'other',
 ] as const;
 export type SafetySurface = (typeof SAFETY_SURFACES)[number];
 export const SAFETY_SURFACE_LABELS: Record<SafetySurface, string> = {
@@ -335,6 +349,11 @@ export const SAFETY_SURFACE_LABELS: Record<SafetySurface, string> = {
   broadcast: 'Broadcasts and announcements',
   file: 'File names and documents',
   link: 'Shared links',
+  work: 'Tasks, approvals and projects',
+  event: 'Meetings and calendar',
+  games: 'Games and challenges',
+  media: 'Pictures, videos and documents',
+  other: 'Everywhere else',
 };
 /** Surfaces everyone can see (privacy rules such as identity numbers apply only here). */
 export const PUBLIC_SURFACES: SafetySurface[] = [
@@ -493,13 +512,14 @@ export type SafetySeverityAction = (typeof SAFETY_SEVERITY_ACTIONS)[number];
 const Severity = z.object({ action: z.enum(SAFETY_SEVERITY_ACTIONS) });
 
 /**
- * The three stages (docs/safety.md → Enforcement). A strike is a confirmed violation: uncertain,
+ * The ladder (docs/safety.md → Enforcement). A strike is a confirmed violation: uncertain,
  * excused and very mild matches never are. Up to `warnings` strikes only warn; the next one
- * suspends the account; more of them suspend it for longer, then until the Console decides.
+ * suspends the account; the one after that suspends it for longer; then it is locked until a
+ * Console Admin confirms the permanent block or lets the person back in.
  */
 export const SafetyEnforcementSchema = z.object({
   /** Strikes that only bring the warning. */
-  warnings: z.number().int().min(0).max(10).default(1),
+  warnings: z.number().int().min(0).max(10).default(3),
   suspendHours: z.number().int().min(1).max(8760).default(48),
   /** Every suspension after the first one. */
   repeatSuspendHours: z.number().int().min(1).max(8760).default(168),
@@ -507,13 +527,21 @@ export const SafetyEnforcementSchema = z.object({
   reviewAfterSuspensions: z.number().int().min(2).max(20).default(3),
   /** Strikes and suspensions older than this no longer count. */
   windowDays: z.number().int().min(1).max(730).default(90),
-  /** `console`: locked until a Console Admin approves, also after the time is up. */
-  restore: z.enum(['console', 'auto']).default('console'),
+  /** `auto`: open again when the time is up. `console`: only when a Console Admin approves. */
+  restore: z.enum(['console', 'auto']).default('auto'),
   /** This many mild words within `mildWindowHours` count as one strike (0 = never). */
   mildLimit: z.number().int().min(0).max(50).default(3),
   mildWindowHours: z.number().int().min(1).max(720).default(24),
   /** Critical matches (child safety, credible threats) lock the account at once, for review. */
   criticalLock: z.boolean().default(true),
+  /** Off: warnings still go out, but a person decides about every suspension. */
+  automatic: z.boolean().default(true),
+  /** People may appeal from the app and the suspension screen. */
+  appeals: z.boolean().default(true),
+  /** A warning stays open until the person presses Acknowledge; the time is kept. */
+  acknowledge: z.boolean().default(true),
+  /** How the warning looks. People who asked their device for less motion never see it move. */
+  warningStyle: z.enum(['strong', 'calm']).default('strong'),
 });
 export type SafetyEnforcement = z.output<typeof SafetyEnforcementSchema>;
 
@@ -532,23 +560,65 @@ export type SafetyNotices = z.output<typeof SafetyNoticesSchema>;
 
 /** The words on the warning and the suspension screen (Console → Enforcement settings). */
 export const SafetyWordingSchema = z.object({
-  warningTitle: z.string().trim().min(3).max(80).default('Security warning: message blocked'),
+  warningTitle: z.string().trim().min(3).max(80).default('Content Safety Warning!'),
   warningText: z
     .string()
     .trim()
     .min(10)
     .max(500)
     .default(
-      'What you wrote goes against SampConnect’s rules, so it was blocked and nobody received it.',
+      'Your message appears to contain language or material that may violate SampConnect’s communication guidelines. Your message has not been delivered. Please review and modify your content before sending.',
     ),
-  suspendedTitle: z.string().trim().min(3).max(80).default('Your account is suspended'),
+  /** Warning 1, 2, 3…; the last one is also used for any further warning. */
+  stages: z
+    .array(
+      z.object({
+        title: z.string().trim().min(3).max(80),
+        text: z.string().trim().min(10).max(700),
+      }),
+    )
+    .min(1)
+    .max(10)
+    .default(() => [
+      {
+        title: 'First Safety Warning!',
+        text: 'Your message appears to contain language or material that may violate SampConnect’s communication guidelines. It has not been delivered. Please review and change it before sending. Repeating this can suspend your account.',
+      },
+      {
+        title: 'Second Safety Warning!',
+        text: 'This is your second official warning. The behaviour has continued after the first one. Stop it now, or your account will be suspended.',
+      },
+      {
+        title: 'Final Safety Warning!',
+        text: 'This is your FINAL WARNING. You have broken SampConnect’s Community Safety Guidelines again after two official warnings. The next violation suspends your account automatically.',
+      },
+    ]),
+  suspendedTitle: z.string().trim().min(3).max(80).default('Account temporarily suspended'),
   suspendedText: z
     .string()
     .trim()
     .min(10)
     .max(500)
     .default(
-      'SampConnect is blocked for this account on every device because its rules were broken more than once. Your chats and files are kept.',
+      'Your account has been suspended on every device for repeated violations of SampConnect’s Community Safety Guidelines. Your chats and files are kept.',
+    ),
+  repeatTitle: z.string().trim().min(3).max(80).default('Second account suspension'),
+  repeatText: z
+    .string()
+    .trim()
+    .min(10)
+    .max(500)
+    .default(
+      'Your account is suspended again because the violations continued after the first suspension. Any further violation can disable it permanently.',
+    ),
+  disabledTitle: z.string().trim().min(3).max(80).default('Account disabled'),
+  disabledText: z
+    .string()
+    .trim()
+    .min(10)
+    .max(500)
+    .default(
+      'Your account is disabled because the violations continued after two suspensions. A Console Admin makes the final decision. Your chats and files are kept.',
     ),
   appealHelp: z
     .string()
@@ -560,6 +630,85 @@ export const SafetyWordingSchema = z.object({
     ),
 });
 export type SafetyWording = z.output<typeof SafetyWordingSchema>;
+
+/** Pictures, videos, voice and documents (docs/safety.md → Pictures and videos). */
+export const SafetyMediaSchema = z.object({
+  enabled: z.boolean().default(true),
+  /** Read words inside pictures and video frames. */
+  readText: z.boolean().default(true),
+  /** Tesseract language packs, such as `eng` and `hin`; ones the server lacks are skipped. */
+  languages: z
+    .array(z.string().regex(/^[A-Za-z_]{3,12}$/))
+    .min(1)
+    .max(8)
+    .default(['eng', 'hin']),
+  /** A frame of a video every this many seconds, and never more than `maxFrames`. */
+  frameSeconds: z.number().int().min(1).max(120).default(5),
+  maxFrames: z.number().int().min(1).max(200).default(24),
+  /** Listen to voice messages and videos when a speech-to-text server is set. */
+  speech: z.boolean().default(true),
+  /** Read text files, Word, Excel, PowerPoint and PDF. */
+  documents: z.boolean().default(true),
+  /**
+   * Hold pictures that are mostly skin-coloured. Only a rough guess: it misses things, also holds
+   * harmless ones, and never counts against anyone by itself.
+   */
+  skinHold: z.boolean().default(true),
+  skinPercent: z.number().int().min(30).max(95).default(70),
+  /** Hold what could not be checked at all (tools missing, damaged file) instead of letting it through. */
+  holdUnchecked: z.boolean().default(false),
+});
+export type SafetyMedia = z.output<typeof SafetyMediaSchema>;
+
+/** The look of a protection notice. `auto` picks one by what was hidden. */
+export const SAFETY_NOTICE_LOOKS = ['shield', 'alert', 'card', 'glass', 'scan'] as const;
+export type SafetyNoticeLook = (typeof SAFETY_NOTICE_LOOKS)[number];
+export const SAFETY_NOTICE_LOOK_LABELS: Record<SafetyNoticeLook, string> = {
+  shield: 'Shield',
+  alert: 'Security alert',
+  card: 'Floating card',
+  glass: 'Glass',
+  scan: 'Scanning',
+};
+
+/** What other people see of a restricted account (docs/safety.md → Suspended by SampConnect). */
+export const AccountVisibilitySchema = z.object({
+  enabled: z.boolean().default(true),
+  /** Tell the people who recently wrote with the person, when it starts and when it ends. */
+  notify: z.boolean().default(true),
+  /** "Recently" in days. */
+  days: z.number().int().min(1).max(365).default(90),
+  /** How long "Restriction lifted" stays, for the people who were told. */
+  liftedDays: z.number().int().min(0).max(60).default(7),
+});
+
+/** What the people a hidden message was meant for are told (docs/safety.md → Your Safety Matters). */
+export const SafetyProtectionSchema = z.object({
+  enabled: z.boolean().default(true),
+  title: z.string().trim().min(3).max(80).default('Your Safety Matters!'),
+  text: z
+    .string()
+    .trim()
+    .min(10)
+    .max(500)
+    .default(
+      'A user has attempted to send you content that may violate SampConnect’s safety and communication guidelines. For your protection, this content has been automatically hidden and has not been displayed.',
+    ),
+  look: z.enum(['auto', ...SAFETY_NOTICE_LOOKS]).default('auto'),
+  /** Larger groups and channels: nobody is told one by one, moderators still see it. */
+  maxRecipients: z.number().int().min(1).max(1000).default(200),
+  /** More attempts by the same person in the same chat within this time join the first notice. */
+  repeatMinutes: z.number().int().min(1).max(1440).default(10),
+  /** This many attempts against one person within `targetingDays` tell the moderators. */
+  targetingCount: z.number().int().min(2).max(50).default(3),
+  targetingDays: z.number().int().min(1).max(365).default(30),
+  /** People may also tell the admins of the group it happened in. */
+  groupAdmins: z.boolean().default(true),
+});
+export type SafetyProtection = z.output<typeof SafetyProtectionSchema>;
+
+/** What others get instead of the file. Missing = nothing is wrong with it. */
+export type SafetyScreen = 'checking' | 'held' | 'blocked';
 
 /** Moderation powers the Console gives a (super) workspace. Never more than these. */
 export const SafetyPowersSchema = z.object({
@@ -592,8 +741,11 @@ export const SafetySettingsSchema = z.object({
     '5': Severity,
   }),
   enforcement: SafetyEnforcementSchema.default(() => SafetyEnforcementSchema.parse({})),
+  media: SafetyMediaSchema.default(() => SafetyMediaSchema.parse({})),
   notices: SafetyNoticesSchema.default(() => SafetyNoticesSchema.parse({})),
   wording: SafetyWordingSchema.default(() => SafetyWordingSchema.parse({})),
+  protection: SafetyProtectionSchema.default(() => SafetyProtectionSchema.parse({})),
+  visibility: AccountVisibilitySchema.default(() => AccountVisibilitySchema.parse({})),
   context: z.object({
     enabled: z.boolean().default(true),
     /** Highest severity a legitimate context can excuse (critical is never excused). */
@@ -619,6 +771,16 @@ export const SafetySettingsSchema = z.object({
     /** The same text to this many different chats in the window counts as spam. */
     maxChats: z.number().int().min(2).max(500).default(15),
   }),
+  /** Several harmless-looking messages that add up. Only ever opens a case for a person. */
+  conversation: z
+    .object({
+      enabled: z.boolean().default(true),
+      messages: z.number().int().min(2).max(20).default(6),
+      windowMinutes: z.number().int().min(1).max(120).default(10),
+      /** This many direct messages in an hour without an answer (0 = never). */
+      unanswered: z.number().int().min(0).max(500).default(30),
+    })
+    .default(() => ({ enabled: true, messages: 6, windowMinutes: 10, unanswered: 30 })),
   links: z.object({
     blockedDomains: z.array(z.string().trim().toLowerCase().max(253)).max(5000).default([]),
     blockIpLinks: z.boolean().default(true),
@@ -736,6 +898,9 @@ export interface SafetyBlockDetails {
     warningsLeft: number;
     /** How long the next counted violation suspends the account; null = until reviewed. */
     nextSuspendHours: number | null;
+    /** With `strike`: which warning this is, and the id to acknowledge it with. */
+    warning?: { id: string; number: number; of: number; mustAcknowledge: boolean };
+    style?: SafetyEnforcement['warningStyle'];
     title: string;
     text: string;
     supportEmail: string | null;
@@ -761,7 +926,11 @@ export function safetyBlockMessage(category: SafetyCategory, surface: SafetySurf
             ? 'This wasn’t saved'
             : surface === 'broadcast'
               ? 'This broadcast wasn’t sent'
-              : 'This message wasn’t sent';
+              : surface === 'media' || surface === 'file'
+                ? 'This file wasn’t shared'
+                : ['work', 'event', 'games', 'other'].includes(surface)
+                  ? 'This wasn’t saved'
+                  : 'This message wasn’t sent';
   return `${what}: it looks like ${SAFETY_CATEGORY_INFO[category].notice}, which SampConnect doesn’t allow. Please edit it and try again.`;
 }
 
@@ -783,7 +952,7 @@ export const SAFETY_ACCOUNT_STATUS_LABELS: Record<SafetyAccountStatus, string> =
   warned: 'Warning issued',
   restricted: 'Temporarily restricted',
   suspended: 'Temporarily suspended',
-  banned: 'Permanently banned',
+  banned: 'Permanently disabled',
   under_review: 'Under administrative review',
   appeal_pending: 'Appeal pending',
   reactivated: 'Reactivated',
@@ -814,6 +983,12 @@ export interface SafetyStanding {
     points: number;
     action: string;
     caseNo: string | null;
+    /** Which warning it was, and when the person pressed Acknowledge. */
+    warning?: number | null;
+    acknowledgedAt?: string | null;
+    id?: string;
+    /** A reviewer took it back: it no longer counts. */
+    dismissed?: boolean;
   }[];
   appeals: SafetyAppealView[];
   /** You may appeal the latest enforcement. */
@@ -949,6 +1124,8 @@ export const SAFETY_CASE_SOURCES = [
   'support',
   'held',
   'suspension',
+  /** The same person again and again against one other person. */
+  'targeting',
 ] as const;
 export type SafetyCaseSource = (typeof SAFETY_CASE_SOURCES)[number];
 
@@ -980,6 +1157,14 @@ export interface SafetyCaseDetail extends SafetyCaseSummary {
   evidenceKept: boolean;
   /** Pictures, videos and files attached (names and types only). */
   files: { name: string; type: string; size: number }[];
+  /** The file itself can be opened by a reviewer (recorded). `state` is what others see now. */
+  media: {
+    type: string;
+    name: string;
+    why: string;
+    state: SafetyScreen | null;
+    kept: boolean;
+  } | null;
   history: {
     at: string;
     by: string;
@@ -1013,9 +1198,17 @@ export const SAFETY_ACCOUNT_ACTIONS = [
   'restrict_publishing',
   'restrict_messaging',
   'suspend',
+  /** Locked while the Console looks into it; shown as "Under security review". */
+  'review',
   'ban',
   'lift',
   'reactivate',
+  'reset_strikes',
+  'dismiss_violation',
+  /** Which reason, if any, other people may read. */
+  'disclose',
+  'note',
+  'block_file',
   'remove_content',
   'escalate',
   'legal_hold',
@@ -1034,12 +1227,31 @@ export const SafetyActionSchema = z.object({
   note: z.string().trim().max(1000).default(''),
   /** With lift or reactivate: it was a mistake, so the violations behind it no longer count. */
   clearRecord: z.boolean().default(false),
+  /** With dismiss_violation. */
+  violationId: z.string().max(64).optional(),
+  /** With suspend: until further notice, so only the Console ends it. */
+  noEnd: z.boolean().default(false),
+  /**
+   * With suspend or review: why, as the person reads it. With disclose: the general reason other
+   * people may read, or null for none.
+   */
+  category: z.enum(SAFETY_CATEGORIES).nullable().optional(),
+  /** Tell the people who recently wrote with this person. Unset: the setting decides. */
+  notify: z.boolean().optional(),
 });
 export type SafetyActionRequest = z.input<typeof SafetyActionSchema>;
 
+/** POST …/accounts/:tenantId/:userId/announcement: the wider announcement, never automatic. */
+export const SafetyAnnouncementSchema = z.object({
+  text: z.string().trim().min(10).max(500),
+  audience: z.enum(['workspace', 'everyone']),
+  days: z.number().int().min(1).max(30).default(3),
+});
+export type SafetyAnnouncementRequest = z.input<typeof SafetyAnnouncementSchema>;
+
 /** Why and until when an account is locked. */
 export interface SafetyLockView {
-  kind: 'suspension' | 'critical' | 'manual';
+  kind: 'suspension' | 'critical' | 'manual' | 'review';
   at: string;
   /** Null = no end date: the Console decides. */
   until: string | null;
@@ -1051,6 +1263,7 @@ export interface SafetyLockView {
 
 export interface SafetyAccountRow {
   person: SafetyPerson;
+  department: string | null;
   points: number;
   restrictions: SafetyRestriction[];
   violations: number;
@@ -1060,10 +1273,27 @@ export interface SafetyAccountRow {
   openCases: number;
   suspensions: number;
   lock: SafetyLockView | null;
+  /** What other people see, and the reason they may read. */
+  shown: AccountStatusCard | null;
 }
 export const SafetyAccountQuerySchema = z.object({
-  /** `locked`: suspended now. `due`: the time is up and it waits for approval. */
-  status: z.enum([...SAFETY_ACCOUNT_STATUSES, 'locked', 'due', 'extended', 'all']).default('all'),
+  /**
+   * `locked`: suspended now. `due`: waits for a Console Admin (no end date, or the time is up).
+   * `ending`: opens within 24 hours. `repeat`: suspended more than once.
+   */
+  status: z
+    .enum([
+      ...SAFETY_ACCOUNT_STATUSES,
+      'locked',
+      'due',
+      'extended',
+      'strikes',
+      'ending',
+      'repeat',
+      'all',
+    ])
+    .default('all'),
+  /** Name, email, user ID, workspace or department. Also finds people without any violation. */
   q: z.string().trim().max(120).optional(),
   page: z.coerce.number().int().min(1).default(1),
 });
@@ -1207,6 +1437,11 @@ export const SafetyRangeSchema = z.object({
   category: z.enum(SAFETY_CATEGORIES).optional(),
   language: z.enum(SAFETY_LANGUAGES).optional(),
   surface: z.enum(SAFETY_SURFACES).optional(),
+  severity: z.coerce.number().int().min(1).max(5).optional(),
+  /** One workspace. */
+  workspace: z.string().trim().max(64).optional(),
+  /** The account of the person now. */
+  status: z.enum(SAFETY_ACCOUNT_STATUSES).optional(),
 });
 export const SafetyViolationQuerySchema = SafetyRangeSchema.extend({
   /** `strike` counted, `blocked` all that was stopped, `excused` delivered in context. */
@@ -1253,7 +1488,19 @@ export interface SafetyReport {
     appeals: number;
     appealsApproved: number;
     appealsRejected: number;
+    /** Hidden before anyone saw it: pictures, videos, voice messages and documents. */
+    images: number;
+    videos: number;
+    audio: number;
+    documents: number;
+    /** People who were told that something meant for them was hidden. */
+    protectedPeople: number;
+    reportedPeople: number;
+    /** Personal blocks people made. Never a decision of SampConnect. */
+    personalBlocks: number;
+    pendingCases: number;
   };
+  byWorkspace: { tenantId: string; name: string; count: number }[];
   daily: { day: string; blocked: number; strikes: number; suspensions: number }[];
   byCategory: { category: SafetyCategory; count: number }[];
   byLanguage: { language: SafetyLanguage; count: number }[];
@@ -1286,8 +1533,21 @@ export interface SafetyOverview {
   accounts: Record<SafetyAccountStatus, number>;
   /** Locked accounts by kind; `due`: the time is up and a Console Admin has to approve. */
   locks: { active: number; first: number; extended: number; due: number; permanent: number };
-  /** Held messages waiting for someone. */
+  /** Held messages and files waiting for someone. */
   held: number;
+  people: {
+    total: number;
+    /** With one or more warnings that count now. */
+    warned: number;
+    /** Suspended more than once. */
+    repeat: number;
+    /** Suspensions that open within 24 hours. */
+    endingSoon: number;
+    violations7Days: number;
+    reports: number;
+  };
+  /** What the server can check in pictures, videos and documents. */
+  media: { languages: string[]; video: boolean; pdf: boolean };
   byCategory30Days: { category: SafetyCategory; count: number }[];
   bySurface30Days: { surface: SafetySurface; count: number }[];
   /** Blocks per day for the last 30 days, oldest first (YYYY-MM-DD). */
@@ -1333,7 +1593,131 @@ export interface SafetyPolicyVersion {
 /** Realtime to a person's own devices: their standing changed, or they asked for help. */
 export interface SafetyChangedEvent {
   /** `released`: a held message was allowed, so sending it again works. */
-  kind: 'standing' | 'support' | 'released';
-  /** For `support` and `released`: the words to show. */
+  kind: 'standing' | 'support' | 'released' | 'blocked' | 'notice' | 'privacy' | 'statuses';
+  /**
+   * `notice`: something meant for you was hidden, or a notice changed. `privacy`: your blocked
+   * people or your privacy settings changed on another device. `statuses`: an account you know was
+   * suspended or given back (account-status.ts).
+   */
+  /** `support`, `released` and `blocked`: the words to show. */
   message?: string;
+  /** `blocked`: a file was refused after its upload; the same details as a blocked message. */
+  details?: unknown;
+}
+
+// ─── Your Safety Matters: the people it was meant for ───────────────────────
+
+export const SAFETY_NOTICE_ACTIONS = ['dismiss', 'block', 'report', 'block_report'] as const;
+export type SafetyNoticeAction = (typeof SAFETY_NOTICE_ACTIONS)[number];
+
+/** Kind of content that was hidden. Never the content, its name or a preview. */
+export const SAFETY_HIDDEN_KINDS = ['text', 'image', 'video', 'audio', 'file'] as const;
+export type SafetyHiddenKind = (typeof SAFETY_HIDDEN_KINDS)[number];
+export const SAFETY_HIDDEN_LABELS: Record<SafetyHiddenKind, string> = {
+  text: 'Message',
+  image: 'Picture',
+  video: 'Video',
+  audio: 'Voice message',
+  file: 'File',
+};
+
+export interface SafetyNotice {
+  id: string;
+  /** Quoted in reports; the same for everyone it was meant for. */
+  reference: string;
+  at: string;
+  sender: { userId: string; name: string; avatarUrl: string | null };
+  /** The group or channel, or null for a direct chat or a comment. */
+  group: { conversationId: string; name: string } | null;
+  surface: SafetySurface;
+  category: SafetyCategory;
+  severity: SafetySeverity;
+  hidden: SafetyHiddenKind;
+  /** Attempts so far in this chat. */
+  count: number;
+  /** The same person has done this to you before. */
+  repeated: boolean;
+  look: SafetyNoticeLook;
+  title: string;
+  text: string;
+  state: 'new' | 'seen';
+  blocked: boolean;
+  reported: boolean;
+  canTellAdmins: boolean;
+}
+
+export const SafetyNoticeActionSchema = z.object({
+  action: z.enum(SAFETY_NOTICE_ACTIONS),
+  reason: z.enum(SAFETY_REPORT_REASONS).optional(),
+  details: z.string().trim().max(2000).default(''),
+  /** Also tell the admins of the group. They never learn who told them. */
+  tellAdmins: z.boolean().default(false),
+});
+export type SafetyNoticeActionRequest = z.input<typeof SafetyNoticeActionSchema>;
+export interface SafetyNoticeResult {
+  notice: SafetyNotice;
+  caseNo: string | null;
+}
+
+/** The report reason that fits what was found, chosen beforehand in the form. */
+export function reportReasonFor(category: SafetyCategory): SafetyReportReason {
+  if (category === 'privacy') return 'privacy';
+  if (category === 'profanity') return 'harassment';
+  if (category === 'non_consensual_intimate') return 'nudity';
+  return SAFETY_REPORT_REASONS.find((r) => REPORT_REASON_CATEGORY[r] === category) ?? 'other';
+}
+
+/** A personal block: only this person's own choice, never a suspension by SampConnect. */
+export interface SafetyBlockedPerson {
+  userId: string;
+  /** The same person at work and in the personal network. */
+  ids: string[];
+  name: string;
+  avatarUrl: string | null;
+  title: string | null;
+  at: string;
+}
+
+/** What the person who reported sees. Never what was decided about someone else's account. */
+export const SAFETY_MY_REPORT_STATES = ['received', 'checking', 'closed'] as const;
+export interface SafetyMyReport {
+  caseNo: string;
+  at: string;
+  category: SafetyCategory;
+  about: { userId: string; name: string } | null;
+  state: (typeof SAFETY_MY_REPORT_STATES)[number];
+}
+
+export const SAFETY_WHO = ['everyone', 'known'] as const;
+export type SafetyWho = (typeof SAFETY_WHO)[number];
+/**
+ * My Safety & Privacy. `known`: you have written to them, you are connected or follow them, or
+ * they are one of your favourites; in an organization its owner and admins always count.
+ */
+export const SafetyPrivacySchema = z.object({
+  messagesFrom: z.enum(SAFETY_WHO).default('everyone'),
+  filesFrom: z.enum(SAFETY_WHO).default('everyone'),
+  callsFrom: z.enum(SAFETY_WHO).default('everyone'),
+  groupsFrom: z.enum(SAFETY_WHO).default('everyone'),
+  /** A notification on your devices when something was hidden. The notice in the app always shows. */
+  noticePush: z.boolean().default(true),
+  /** Moving pictures in safety notices. */
+  animations: z.boolean().default(true),
+});
+export type SafetyPrivacy = z.output<typeof SafetyPrivacySchema>;
+export const SafetyPrivacyPatchSchema = z.object({
+  messagesFrom: z.enum(SAFETY_WHO).optional(),
+  filesFrom: z.enum(SAFETY_WHO).optional(),
+  callsFrom: z.enum(SAFETY_WHO).optional(),
+  groupsFrom: z.enum(SAFETY_WHO).optional(),
+  noticePush: z.boolean().optional(),
+  animations: z.boolean().optional(),
+});
+
+/** Everything on My Safety & Privacy in one answer. */
+export interface MySafety {
+  notices: SafetyNotice[];
+  blocked: SafetyBlockedPerson[];
+  reports: SafetyMyReport[];
+  privacy: SafetyPrivacy;
 }

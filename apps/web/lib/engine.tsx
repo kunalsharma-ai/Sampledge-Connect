@@ -22,6 +22,7 @@ import { loadSession } from './auth-store';
 import Dexie from 'dexie';
 import { API_URL } from './config';
 import { noticeSafety } from './safety-lock';
+import { askSecurity, securityNoticeOf, showSecurityNotice } from './security-gate';
 
 export type DirectoryEntry = UserSummary;
 
@@ -96,7 +97,20 @@ export function EngineProvider({
       const transport = new HttpSocketTransport({
         baseUrl: API_URL,
         getAccessToken: () => tokenRef.current(),
-        onRefused: (e) => noticeSafety(e.details, true),
+        onRefused: (e) => {
+          noticeSafety(e.details, true);
+          const notice = securityNoticeOf(e.details);
+          if (!notice || notice.level === 'pending') return; // pending: the queue tries again
+          if (!notice.ackToken) return showSecurityNotice(notice);
+          void askSecurity(notice).then(async (yes) => {
+            if (!yes) return;
+            await transport.request('POST', '/v1/security/acknowledge', { token: notice.ackToken });
+            // The message that was held back for it goes out now.
+            for (const m of await db.outbox.where('state').equals('failed').toArray())
+              if (securityNoticeOf(m.lastError?.details)?.ref === notice.ref)
+                await engine.retry(m.clientMessageId);
+          });
+        },
       });
       const engine = new SyncEngine({
         db,

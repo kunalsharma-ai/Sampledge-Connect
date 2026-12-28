@@ -31,6 +31,7 @@ import { PendingAccountOpen } from '../lib/accountSwitch';
 import { AccountSwapCover } from '../components/AccountSwapCover';
 import { AppSwitchedOff } from '../components/AppSwitchedOff';
 import { TwoStepGate } from '../components/TwoStepGate';
+import { SecurityLayer } from '../components/security/SecurityLayer';
 import { SafetyLayer } from '../components/safety/SafetyLayer';
 import { SeasonLayer } from '../components/SeasonLayer';
 import { SeasonsSync } from '../state/seasons';
@@ -191,6 +192,7 @@ function RootStack() {
               <Stack.Screen name="network/person/[id]" options={{ title: '' }} />
               <Stack.Screen name="network/invite" options={{ title: 'Invite to SampConnect' }} />
               <Stack.Screen name="network/blocked" options={{ title: 'Blocked people' }} />
+              <Stack.Screen name="settings/safety" options={{ title: t('My Safety & Privacy') }} />
               <Stack.Screen name="network/to-invite" options={{ title: 'To invite' }} />
               <Stack.Screen name="network/profile" options={{ title: 'Network profile' }} />
               <Stack.Screen name="network/communities/index" options={{ title: 'Communities' }} />
@@ -220,9 +222,20 @@ function RootStack() {
               {/* Teams & Channels (docs/community-hub.md). */}
               <Stack.Screen name="channels/index" options={{ title: 'Teams & Channels' }} />
               <Stack.Screen name="channels/[id]" options={{ title: 'Channel' }} />
+              <Stack.Screen name="channels/readers" options={{ title: 'Who has read it' }} />
+              <Stack.Screen name="channels/search" options={{ title: 'Search' }} />
+              <Stack.Screen name="channels/moderate" options={{ title: 'Moderation' }} />
               <Stack.Screen name="channels/tag" options={{ title: 'Topic' }} />
               <Stack.Screen name="channels/post/[id]" options={{ title: 'Post' }} />
               <Stack.Screen name="channels/edit/[id]" options={{ title: 'Channel settings' }} />
+              <Stack.Screen name="channels/social" options={{ title: 'Social media' }} />
+              <Stack.Screen name="channels/social-write" options={{ title: 'Company post' }} />
+              <Stack.Screen name="channels/brand-edit" options={{ title: 'Edit company page' }} />
+              <Stack.Screen name="channels/campaign/[id]" options={{ title: 'Campaign' }} />
+              <Stack.Screen name="channels/campaign-edit" options={{ title: 'New campaign' }} />
+              <Stack.Screen name="channels/idea" options={{ title: 'Share an idea' }} />
+              <Stack.Screen name="channels/badge" options={{ title: 'Give a badge' }} />
+              <Stack.Screen name="channels/library-add" options={{ title: 'Add to the library' }} />
               <Stack.Screen name="channels/new" options={{ title: 'Create a channel' }} />
               <Stack.Screen
                 name="channels/write"
@@ -495,6 +508,7 @@ function RootStack() {
           </>
         ) : null}
         <AccountSwapCover />
+        <SecurityLayer />
         <SafetyLayer />
         <BootSplash />
       </AppLockProvider>

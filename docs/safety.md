@@ -1,9 +1,9 @@
 # Platform safety
 
 SampConnect checks what people write with its own rule engine, on its own server. There is no
-AI, no machine learning and no outside moderation service, and nothing people write is sent
-anywhere else. Pictures, videos and voice notes are not scanned: people report them and a
-SampConnect reviewer decides.
+AI, no machine learning and no outside moderation service, and nothing people write or upload is sent
+anywhere else. Pictures, videos and documents are checked on the same server before anyone else can
+open them (see Pictures, videos and files).
 
 ## Where it runs
 
@@ -18,6 +18,12 @@ server before anything is saved:
 | Work profile and network profile (name, title, headline, bio, handle)                    | `profile`                                           |
 | Group and channel names and descriptions                                                 | `group_info`                                        |
 | File names, and file types that can't be shared at all (`.exe`, `.bat`, `.ps1`, `.lnk`…) | any                                                 |
+| Pictures, videos, voice messages and documents                                           | `file`                                              |
+| Tasks, projects, boards, calendar, meetings, CRM, knowledge, games and everything else   | `work`, `event`, `games`, `media`, `other`          |
+
+The last row is one interceptor over the whole API (`safety.interceptor.ts`): every request that writes
+text is read before its handler runs, so a new section is covered without doing anything. Its `ROUTES`
+table names the few that are left out (settings, search, passwords, reports and appeals).
 
 My Personal Space is not checked: nobody else reads it. Clients never decide; a blocked send
 answers `422 CONTENT_BLOCKED` with `details.safety` (category, severity, case number, standing),
@@ -38,7 +44,7 @@ which is not retried by the offline outbox.
 
 ## Dictionaries and rules
 
-Stored in MongoDB and edited in **Console → Trust & Safety Management**: `safety_terms` (word or phrase,
+Stored in MongoDB and edited in **Console → Safety & Misconduct Control Center**: `safety_terms` (word or phrase,
 language, category, severity 1–5, whole-word, context-sensitive, aimed-at-someone, help-seeking,
 variants), `safety_rules` (combinations such as "I will" + "kill" + "you" within a few words, or a
 safe regular expression), `safety_allow` (always-allowed phrases). Import and export as CSV or
@@ -62,23 +68,128 @@ Words with an innocent and a bad meaning (`ambiguous`) are never blocked as abus
 message is held back, the writer is told and can reword it, and a reviewer can allow it, after which
 the same text goes through.
 
-## Enforcement: three stages
+Names: an uncertain mild word that is written as part of a name ("Max Lund") is let through. By itself, in
+small letters or aimed at someone it is still looked at.
 
-Set in **Console → Trust & Safety Management → Enforcement settings** (`settings.enforcement`):
+## Pictures, videos and files
 
-1. **First violation:** the text is never delivered and an animated red warning opens (web, desktop,
-   phone), with an email.
-2. **Second violation:** the account is suspended for 48 hours, on every device at once. Only the
-   suspension screen opens, with the case number, the time left, the support address and the appeal.
-3. **After that:** suspended again and sent to a Console Admin for a permanent decision. A permanent
-   ban is never automatic.
+`media/media-screener.service.ts`, with tesseract, ffmpeg and poppler in the API image (build argument
+`SAFETY_MEDIA=0` leaves them out). A file is hidden from everyone else (`attachment.screen`) until its
+check ends; the message shows a placeholder without its name.
 
-Critical categories and severity 5 skip the first stage. Mild words count as one violation only when
-several come within 24 hours. The same send tried again is not a second violation. Critical cases
-carry a note that legal reporting duties may apply; nothing is reported outside automatically.
+| File                                                         | How it is read                                                             |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| Pictures                                                     | words in the picture (English, Hindi, Arabic; more languages can be added) |
+| Videos and GIFs                                              | words in a frame every 5 seconds, up to 24 frames, and subtitles           |
+| Voice messages and the sound of videos                       | only when a speech-to-text server of your own is connected                 |
+| PDF (also scanned), Word, Excel, PowerPoint, text, CSV, HTML | their text                                                                 |
 
-**When the 48 hours are over the account stays locked until a Console Admin approves** (Kunal,
-2026-12-28). `restore: 'auto'` opens it by itself instead.
+- A few clear words in a picture or video count like the same words in a message.
+- Documents, speech and pictures with a lot of text (often a screenshot kept as proof) are only held:
+  a person allows or blocks them in the review queue. They never count by themselves.
+- A file a reviewer blocked is recognised when anyone sends it again, also resized or saved again.
+- Mostly skin-coloured pictures are held. That is a rough guess, never proof.
+
+**It can't tell what a picture shows.** Nudity, violence or a weapon without words are found only through
+the skin guess, a file blocked before, or a report. Not read: files with a password, damaged files,
+very large ones, and old `.doc`, `.xls` and `.ppt`. `holdUnchecked` holds those instead of letting them
+through.
+
+## Your Safety Matters
+
+Everything is checked before it is saved, so the person it was meant for never gets the words, picture,
+name, preview or notification of something blocked. They get a notice that names the sender and nothing
+else about it (`safety/safety-protection.service.ts`, web and phone `components/safety/protection-notice`):
+
+- **Block User**, **Report User**, **Block & Report**, **Dismiss**. A block is the person's own choice: it works
+  at once and needs nobody's approval. The report carries the hidden content for the moderators by itself.
+- One notice per person for one incident (`safety_incidents`); more attempts within 10 minutes add to it.
+  In a group everyone decides for themselves, and can also tell the group's admins without being named.
+- Five looks (shield, alert, card, glass, scan) chosen by what was hidden, or one for all. They follow light,
+  dark and reduced motion, and people can switch the movement off.
+- The bell, push and pop-up only say that something was hidden for your safety. No email is sent for it.
+- The same person trying again and again against one other person (3 times in 30 days) opens an urgent
+  case. Words, looks and these numbers: Console → Enforcement settings → Your Safety Matters.
+- The sender reads that the message was not delivered and why in general, never the word or rule. The
+  words stay in their own chat, where they can edit them or remove them.
+
+**My Safety & Privacy** (Settings, web and phone): hidden from you, blocked people, reported people, your reports,
+and who may write, call, send files or add you to groups: everyone, or people you know.
+`network/contact-rules.ts` is the one place that decides it. An organization's owner and admins always count.
+Someone reported never learns who reported them. A personal block is never shown as a suspension.
+
+Limits: in groups you share, messages from someone you blocked are folded away, not removed. Tasks and
+meetings at work are not affected by a block. Groups over 200 people get no notice one by one. A post to
+everyone has no particular recipient, so nobody is notified.
+
+## Activate or deactivate
+
+A Console Admin can end any suspension at any moment, whatever its length, and also give back a
+permanently disabled account. Any account can be closed for 1 day to a year, or until it is
+activated, without a report about it. Both ask once, need a reason, are in the audit log and work
+at once on every device and in connected apps. Security reviewers can deactivate, but not activate.
+The same panel (`components/platform/safety-switch.tsx`) is on the safety dashboard, in Users and
+suspensions, and on a person under Users & access.
+
+## Suspended by SampConnect
+
+What other people see when SampConnect restricts an account. It is something else than a personal
+block: a block is private, needs nobody's approval and is never shown to anyone as a suspension.
+
+| Status                   | Really in force                                      | Colour |
+| ------------------------ | ---------------------------------------------------- | ------ |
+| Under Security Review    | Locked, no end (`review`, or a critical incident)    | blue   |
+| Temporarily Restricted   | Messaging or publishing limited                      | amber  |
+| Suspended by SampConnect | Locked, with an end or until further notice          | red    |
+| Permanently Disabled     | Disabled by a Console Admin                          | red    |
+| Restriction Lifted       | Given back in the last days, for those who were told | green  |
+
+- `shownStatus()` in `safety/enforcement.ts` reads the status from the real lock, limit or ban, so
+  the badge can't differ from what the account may do. Words and colours: contracts
+  `account-status.ts`.
+- `safety/account-status.service.ts` decides who sees it (`GET /v1/safety/statuses`): colleagues,
+  and in the personal network only people who share a chat or connection. An open profile asks for
+  that one person with `ids`. Other workspaces get nothing.
+- Never sent: the case, the violation, who reported, notes, evidence. A general reason only after a
+  Console Admin approves it for that account (`disclose`); a new restriction starts without one.
+- Told in the bell (`account_status`, never as a push or email): people with messages in a direct
+  chat with the person in the last 90 days. The end is told to exactly those who heard the start.
+  The Console can leave it out for each action, or turn it off in the settings.
+- Refused by the server: calls with a locked or disabled account, adding it to groups, and new
+  direct messages to a disabled one. A message to a suspended person waits until they are back.
+- "SampConnect Security Announcement" is never automatic. A Console Admin opens the account, reads
+  and changes the words, picks the workspace or everyone, and confirms. It ends by itself when the
+  account is given back.
+- An appeal changes nothing by itself. A longer suspension is told to the person by email as
+  "extended following an administrative review".
+- Screens: badge on every `Avatar` with a `userId`, `AccountStatusTag` beside names, the card on
+  profiles and the bar in direct chats (web `components/safety/account-status.tsx`, phone
+  `components/safety/AccountStatus.tsx`).
+
+## Warnings and suspensions
+
+Set in **Console → Safety & Misconduct Control Center → Enforcement settings** (Kunal, 2026-12-28):
+
+| Confirmed violation | What happens                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------- |
+| 1st, 2nd, 3rd       | not delivered, and an official warning: amber, orange, red. It stays until it is acknowledged |
+| 4th                 | suspended for 2 days on every device; opens by itself                                         |
+| next                | suspended for 7 days; opens by itself                                                         |
+| next                | disabled without an end, until a Console Admin confirms it or gives it back                   |
+
+- The number of warnings, the times, every text, the look (danger animation or calm), whether
+  suspensions happen by themselves and whether people can appeal are settings.
+- Every warning is a row in `safety_violations` with its number, category, case and the time it was
+  acknowledged. The same send tried again is not a second violation.
+- Violations stop counting after 90 days. Mild words count as one only when several come within 24 hours.
+- Child safety and credible threats lock the account at once for review. Such cases carry a note that
+  legal reporting duties may apply; nothing is reported outside automatically.
+- Several harmless-looking messages that add up open a case for a person; they never count.
+
+In the Console a person's page has **Unblock user** (one question, a reason, done on every device),
+**Reset strike counter** (separate: the count goes to 0, nothing is unblocked), warn, suspend, extend or
+shorten, stop publishing or messaging, dismiss a violation, notes and disable permanently. Nothing
+removes history. Unblocking, shortening, resetting, dismissing and disabling need `safety.ban`.
 
 **Only a Console Admin with `safety.ban` can reinstate, ban or reactivate.** Locks live in
 `safety_accounts` (`lock`, `banned`), not in a workspace's own user records, so a workspace owner,
@@ -140,11 +251,10 @@ category and case number, never the text; evidence is read in the Console.
 
 ## Where to look
 
-Console group **Trust & Safety Management** (`web/components/platform/safety*.tsx`): dashboard,
+Console group **Safety & Misconduct Control Center** (`web/components/platform/safety*.tsx`): dashboard,
 library, languages, categories, cases, violations, suspended, banned, appeals, notifications,
-settings, audit log, reports. Tests: `api/test/{trust-safety,partner-safety,safety,company-doubles}.test.ts`.
+settings, audit log, reports. Tests: `api/test/{trust-safety,safety-protection,safety-media,partner-safety,safety,company-doubles}.test.ts`.
 
 ## Not done
 
-Pictures, video and voice are not scanned (report and human review only). The starter lists need
-native-speaker review.
+The starter lists need native-speaker review. Real phones and real mailboxes are not tried yet.

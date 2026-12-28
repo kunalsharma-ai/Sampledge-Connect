@@ -1,16 +1,18 @@
 'use client';
 import * as React from 'react';
 import {
+  BRAND_ICONS,
   SOCIAL_DELIVERY_LABELS,
   SOCIAL_PLATFORM_BY_ID,
   SOCIAL_SUPPORT_INFO,
   type SocialDeliveryStatus,
+  type SocialNetwork,
   type SocialPlatformId,
   type SocialPostStatus,
 } from '@sampledge/contracts';
 import { Badge, cn } from '@sampledge/ui';
 
-/** A brand-coloured mark for a platform (letters only; no trademarked logos are shipped). */
+/** A platform's own glyph on its colour; the few without one keep their letters. */
 export function PlatformMark({
   platform,
   size = 'md',
@@ -22,6 +24,8 @@ export function PlatformMark({
 }) {
   const p = SOCIAL_PLATFORM_BY_ID[platform];
   const light = ['#FFFC00'].includes(p.color);
+  const glyph =
+    BRAND_ICONS[(platform === 'whatsapp_channel' ? 'whatsapp' : platform) as SocialNetwork];
   return (
     <span
       aria-hidden
@@ -40,7 +44,13 @@ export function PlatformMark({
         color: light ? '#111' : '#fff',
       }}
     >
-      {p.mark}
+      {glyph ? (
+        <svg viewBox="0 0 24 24" className="size-[56%]" fill="currentColor">
+          <path d={glyph.path} />
+        </svg>
+      ) : (
+        p.mark
+      )}
     </span>
   );
 }
@@ -49,7 +59,7 @@ export function SupportBadge({ platform }: { platform: SocialPlatformId }) {
   const s = SOCIAL_SUPPORT_INFO[SOCIAL_PLATFORM_BY_ID[platform].support];
   const tone = s.tone === 'info' ? 'accent' : s.tone;
   return (
-    <Badge tone={tone} title={s.label}>
+    <Badge tone={tone} title={s.label} className="text-text">
       {s.short}
     </Badge>
   );
@@ -70,7 +80,11 @@ const DELIVERY_TONE: Record<
   canceled: 'neutral',
 };
 export function DeliveryBadge({ status }: { status: SocialDeliveryStatus }) {
-  return <Badge tone={DELIVERY_TONE[status]}>{SOCIAL_DELIVERY_LABELS[status]}</Badge>;
+  return (
+    <Badge tone={DELIVERY_TONE[status]} className="text-text">
+      {SOCIAL_DELIVERY_LABELS[status]}
+    </Badge>
+  );
 }
 
 export const POST_STATUS: Record<
@@ -78,6 +92,7 @@ export const POST_STATUS: Record<
   { label: string; tone: 'neutral' | 'accent' | 'success' | 'warning' | 'danger' }
 > = {
   draft: { label: 'Draft', tone: 'neutral' },
+  review: { label: 'Waiting for approval', tone: 'warning' },
   scheduled: { label: 'Scheduled', tone: 'accent' },
   publishing: { label: 'Publishing', tone: 'accent' },
   published: { label: 'Published', tone: 'success' },

@@ -42,6 +42,8 @@ export const TENANT_PERMISSIONS = [
   'features.share', // share the features they have with roles, groups and people (docs/feature-allocation.md)
   'knowledge.manage', // Knowledge Hub rules: on/off, notebooks, attachments, trash days (docs/knowledge-hub.md)
   'voice.manage', // Your Voice: answer submissions, moderate ideas, settings (docs/your-voice.md)
+  'security.view', // see security incidents of the people they look after, and escalate them (docs/security.md)
+  'security.manage', // decide on held files and links, and make the workspace's security rules stricter
   'community.manage', // Teams & Channels: company channels, settings, reported posts (docs/community-hub.md)
   'directory.read',
   'conversation.dm.create',
@@ -90,9 +92,11 @@ export const OWNER_ONLY_PERMISSIONS: readonly TenantPermission[] = [
   'messages.manage',
   'admins.delegate',
   'storage.manage',
+  'community.manage',
   'business.manage',
   'features.share',
   'knowledge.manage',
+  'security.manage',
 ];
 const OWNER_ONLY = new Set<TenantPermission>(OWNER_ONLY_PERMISSIONS);
 export const isOwnerOnlyPermission = (p: TenantPermission): boolean => OWNER_ONLY.has(p);
@@ -177,6 +181,8 @@ export const TENANT_PERMISSIONS_BEFORE_KNOWN_LIST: readonly TenantPermission[] =
       p !== 'storage.manage' &&
       p !== 'features.share' &&
       p !== 'voice.manage' &&
+      p !== 'security.view' &&
+      p !== 'security.manage' &&
       p !== 'community.manage',
   );
 
@@ -256,6 +262,14 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
   },
   'voice.manage': {
     label: 'Answer feedback, approve public ideas and set Your Voice up',
+    group: 'Organization',
+  },
+  'security.view': {
+    label: 'See security incidents of their teams and escalate them',
+    group: 'Organization',
+  },
+  'security.manage': {
+    label: 'Decide on held files and links, and set stricter security rules',
     group: 'Organization',
   },
   'features.share': {

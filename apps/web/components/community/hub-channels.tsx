@@ -35,6 +35,8 @@ import { MenuItem, PopMenu } from '../posts/bits';
 import { PeoplePicker, selectClass } from '../workspace/work-ui';
 import { ChannelSettings } from './hub-channel-form';
 import { HubFeed, StartPost, type HubFrame } from './hub-feed';
+import { HubLibrary } from './hub-library';
+import { LimitNotice } from './hub-moderate';
 import {
   CARD,
   ChannelIcon,
@@ -204,7 +206,7 @@ export function ChannelList({
   );
 }
 
-type Tab = 'posts' | 'about' | 'members' | 'followers';
+type Tab = 'posts' | 'library' | 'about' | 'members' | 'followers';
 
 /** One channel: cover, follow, chat, and its posts, details and people. */
 export function ChannelPage({ id, frame }: { id: string; frame: HubFrame }) {
@@ -249,6 +251,9 @@ export function ChannelPage({ id, frame }: { id: string; frame: HubFrame }) {
   };
   const tabs: [Tab, string][] = [
     ['posts', 'Posts'],
+    ...(frame.home.menu.some((m) => m.id === 'library')
+      ? [['library', 'Library'] as [Tab, string]]
+      : []),
     ['about', 'About'],
     ['members', `Members ${c.members}`],
     ['followers', `Followers ${c.followers}`],
@@ -385,6 +390,7 @@ export function ChannelPage({ id, frame }: { id: string; frame: HubFrame }) {
 
       {tab === 'posts' ? (
         <>
+          {c.me.limited ? <LimitNotice limited={c.me.limited} where="in this channel" /> : null}
           {c.can.post ? <StartPost frame={frame} channelId={id} /> : null}
           <HubFeed
             frame={frame}
@@ -398,6 +404,8 @@ export function ChannelPage({ id, frame }: { id: string; frame: HubFrame }) {
             }}
           />
         </>
+      ) : tab === 'library' ? (
+        <HubLibrary frame={frame} channelId={id} />
       ) : tab === 'about' ? (
         <About channel={c} frame={frame} />
       ) : (
@@ -512,7 +520,7 @@ function About({ channel: c, frame }: { channel: HubChannelPage; frame: HubFrame
               key={t}
               type="button"
               onClick={() => frame.go({ view: 'tag', tag: t })}
-              className="rounded-full bg-accent-soft px-2.5 py-1 text-meta text-accent"
+              className="rounded-full bg-accent-soft px-2.5 py-1 text-meta text-text"
             >
               #{t}
             </button>
@@ -605,7 +613,7 @@ function People({ channel: c, list }: { channel: HubChannelPage; list: 'members'
                 <span className="block truncate text-meta text-text-subtle">{p.title}</span>
               </span>
               {p.role && p.role !== 'member' ? (
-                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-meta text-accent">
+                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-meta text-text">
                   {p.role === 'owner' ? 'Owner' : 'Admin'}
                 </span>
               ) : null}

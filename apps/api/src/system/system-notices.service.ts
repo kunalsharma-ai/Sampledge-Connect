@@ -193,7 +193,13 @@ export class SystemNoticesService {
     return this.view(ctx);
   }
 
-  async saveAnnouncement(ctx: TenantContext, id: string | null, body: unknown, ip: string | null) {
+  async saveAnnouncement(
+    ctx: TenantContext,
+    id: string | null,
+    body: unknown,
+    ip: string | null,
+    savedId = id ?? newId(),
+  ) {
     await this.admins.assert(ctx, 'system.manage');
     const next = parse(AnnouncementInputSchema, body);
     next.tenantIds = next.audience === 'workspaces' ? await this.knownTenants(next.tenantIds) : [];
@@ -206,7 +212,6 @@ export class SystemNoticesService {
       endsAt: next.endsAt ? new Date(next.endsAt) : null,
     };
     let before: SystemAnnouncementDoc | null = null;
-    const savedId = id ?? newId();
     if (id) {
       before = await this.announcements.findOneAndUpdate({ _id: id }, { $set: fields });
       if (!before) throw notFound('Announcement');
@@ -248,6 +253,16 @@ export class SystemNoticesService {
     });
     this.announcementsChanged();
     return this.view(ctx);
+  }
+
+  /** What it said is over (a restricted account was given back): nobody sees it any more. */
+  async endAnnouncements(ids: string[]) {
+    const now = new Date();
+    const r = await this.announcements.updateMany(
+      { _id: { $in: ids }, $or: [{ endsAt: null }, { endsAt: { $gt: now } }] },
+      { $set: { endsAt: now } },
+    );
+    if (r.modifiedCount) this.announcementsChanged();
   }
 
   private announcementsChanged() {

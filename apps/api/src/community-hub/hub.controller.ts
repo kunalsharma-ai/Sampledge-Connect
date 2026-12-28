@@ -9,14 +9,23 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { CommunitySide } from '@sampledge/contracts';
+import type { Response } from 'express';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { CompanySocialService } from './company-social.service.js';
+import { HubCampaignsService } from './hub-campaigns.service.js';
 import { HubChannelsService } from './hub-channels.service.js';
 import { HubCommentsService } from './hub-comments.service.js';
+import { HubInsightsService } from './hub-insights.service.js';
+import { HubLibraryService } from './hub-library.service.js';
 import { HubPostsService } from './hub-posts.service.js';
+import { HubRecognitionService } from './hub-recognition.service.js';
 import { HubReportsService } from './hub-reports.service.js';
+import { HubSearchService } from './hub-search.service.js';
 
 type Q = Record<string, unknown>;
 
@@ -32,16 +41,125 @@ export class HubController {
     private readonly posts: HubPostsService,
     private readonly comments: HubCommentsService,
     private readonly reports: HubReportsService,
+    private readonly company: CompanySocialService,
+    private readonly insights: HubInsightsService,
+    private readonly finder: HubSearchService,
+    private readonly recognition: HubRecognitionService,
+    private readonly campaigns: HubCampaignsService,
+    private readonly library: HubLibraryService,
   ) {}
 
   @Get()
-  home(@Ctx() ctx: TenantContext) {
-    return this.channels.home(ctx);
+  async home(@Ctx() ctx: TenantContext) {
+    return this.channels.home(ctx, await this.company.forMenu(ctx));
   }
   @Get('side')
-  side(@Ctx() ctx: TenantContext) {
-    return this.channels.side(ctx);
+  async side(@Ctx() ctx: TenantContext): Promise<CommunitySide> {
+    const { off } = await this.company.forMenu(ctx);
+    const [side, campaigns] = await Promise.all([
+      this.channels.side(ctx),
+      off.includes('campaigns') ? [] : this.campaigns.running(ctx),
+    ]);
+    return { ...side, campaigns };
   }
+  @Get('search')
+  search(@Ctx() ctx: TenantContext, @Query() q: Q) {
+    return this.finder.search(ctx, q);
+  }
+  @Get('insights')
+  readInsights(@Ctx() ctx: TenantContext, @Query() q: Q) {
+    return this.insights.read(ctx, q);
+  }
+  @Get('insights/file')
+  async insightsFile(@Ctx() ctx: TenantContext, @Query() q: Q, @Res() res: Response) {
+    const f = await this.insights.file(ctx, q);
+    res
+      .status(200)
+      .type(f.name.split('.').at(-1)!)
+      .attachment(f.name)
+      .set('Cache-Control', 'no-store')
+      .send(f.body);
+  }
+  @Get('board')
+  board(@Ctx() ctx: TenantContext, @Query() q: Q) {
+    return this.recognition.board(ctx, q);
+  }
+  @Put('board/me')
+  @HttpCode(204)
+  boardMe(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.recognition.setMe(ctx, body);
+  }
+  @Get('highlights')
+  highlights(@Ctx() ctx: TenantContext) {
+    return this.recognition.highlights(ctx);
+  }
+  @Post('badges')
+  @HttpCode(204)
+  giveBadge(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.recognition.give(ctx, body);
+  }
+  @Delete('badges/:userId/:badgeId')
+  @HttpCode(204)
+  takeBadge(
+    @Ctx() ctx: TenantContext,
+    @Param('userId') userId: string,
+    @Param('badgeId') badgeId: string,
+  ) {
+    return this.recognition.takeBack(ctx, userId, badgeId);
+  }
+
+  @Get('campaigns')
+  listCampaigns(@Ctx() ctx: TenantContext, @Query() q: Q) {
+    return this.campaigns.list(ctx, q);
+  }
+  @Post('campaigns')
+  createCampaign(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.campaigns.create(ctx, body);
+  }
+  @Get('campaigns/:id')
+  campaign(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.campaigns.get(ctx, id);
+  }
+  @Get('campaigns/:id/results')
+  campaignResults(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.campaigns.results(ctx, id);
+  }
+  @Patch('campaigns/:id')
+  updateCampaign(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.campaigns.update(ctx, id, body);
+  }
+  @Delete('campaigns/:id')
+  @HttpCode(204)
+  removeCampaign(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.campaigns.remove(ctx, id);
+  }
+  @Put('ideas/:id')
+  answerIdea(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.posts.answerIdea(ctx, id, body);
+  }
+
+  @Get('library')
+  listLibrary(@Ctx() ctx: TenantContext, @Query() q: Q) {
+    return this.library.list(ctx, q);
+  }
+  @Get('library/recordings')
+  libraryRecordings(@Ctx() ctx: TenantContext, @Query('channelId') channelId: unknown) {
+    return this.library.recordingsOf(ctx, channelId);
+  }
+  @Post('library')
+  addToLibrary(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.library.create(ctx, body);
+  }
+  @Patch('library/:id')
+  updateLibrary(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.library.update(ctx, id, body);
+  }
+  @Delete('library/:id')
+  @HttpCode(204)
+  removeFromLibrary(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.library.remove(ctx, id);
+  }
+
   @Put('settings')
   settings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.channels.setSettings(ctx, body);
@@ -100,6 +218,15 @@ export class HubController {
   seen(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.posts.seen(ctx, body);
   }
+  @Get('posts/:id/readers')
+  readers(@Ctx() ctx: TenantContext, @Param('id') id: string, @Query() q: Q) {
+    return this.posts.readersOf(ctx, id, q);
+  }
+  @Post('posts/:id/remind')
+  @HttpCode(200)
+  remind(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.posts.remind(ctx, id);
+  }
   @Get('posts/:id')
   post(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.posts.get(ctx, id);
@@ -153,5 +280,29 @@ export class HubController {
   @HttpCode(204)
   decide(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.reports.decide(ctx, id, body);
+  }
+
+  @Post('moderation/posts/:id')
+  @HttpCode(200)
+  moderatePost(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.posts.moderate(ctx, id, body);
+  }
+  @Post('moderation/comments/:id')
+  @HttpCode(200)
+  moderateComment(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.comments.moderate(ctx, id, body);
+  }
+  @Get('moderation/people')
+  limits(@Ctx() ctx: TenantContext) {
+    return this.reports.limits(ctx);
+  }
+  @Put('moderation/people/:id')
+  @HttpCode(204)
+  limit(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.reports.limit(ctx, id, body);
+  }
+  @Get('moderation/history')
+  history(@Ctx() ctx: TenantContext, @Query() q: Q) {
+    return this.reports.history(ctx, q);
   }
 }

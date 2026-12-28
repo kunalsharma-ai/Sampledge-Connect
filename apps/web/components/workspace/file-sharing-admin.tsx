@@ -16,16 +16,15 @@ const PRESETS = [25, 100, 500, 1000, CEILING_MB];
 
 /**
  * Settings → Storage → File sharing rules (docs/file-sharing.md): the size limit, which kinds
- * of files may be shared in chats, extra blocked extensions and the virus scanner. Only people
+ * of files may be shared in chats, and extra blocked extensions. Only people
  * with storage access (the owner, or a super admin given storage) can change them.
  */
 export function FileSharingRules() {
-  const { policy, canManage, online, save, testScanner } = useFileSharing();
+  const { policy, canManage, online, save } = useFileSharing();
   const { toast } = useToast();
   const [draft, setDraft] = React.useState<FileSharingPolicy>(policy);
   const [ext, setExt] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const [test, setTest] = React.useState<{ ok: boolean; message: string } | null>(null);
   React.useEffect(() => setDraft(policy), [policy]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(policy);
   const locked = !canManage || !online;
@@ -192,80 +191,9 @@ export function FileSharingRules() {
           <ShieldCheck className="size-4 text-success" /> Security checks
         </p>
         <p className="mt-1 text-meta text-text-muted">
-          Built-in checks always run: a program or script is refused whatever it is called. You can
-          also have every file scanned by your own ClamAV server (nothing leaves your network).
+          Every file and link is checked before anyone gets it. These checks can’t be switched off
+          here. See what was stopped, and set stricter rules, in Settings → Threat protection.
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Switch
-            checked={draft.scanner.mode === 'clamav'}
-            disabled={locked}
-            label="Scan files with ClamAV"
-            onChange={(on) =>
-              setDraft({ ...draft, scanner: { ...draft.scanner, mode: on ? 'clamav' : 'basic' } })
-            }
-          />
-          <span className="text-label text-text">Scan files with ClamAV</span>
-        </div>
-        {draft.scanner.mode === 'clamav' ? (
-          <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_7rem]">
-            <Input
-              aria-label="ClamAV server address"
-              placeholder="clamav or 10.0.0.5"
-              disabled={locked}
-              value={draft.scanner.host}
-              onChange={(e) =>
-                setDraft({ ...draft, scanner: { ...draft.scanner, host: e.target.value } })
-              }
-            />
-            <Input
-              aria-label="ClamAV port"
-              inputMode="numeric"
-              disabled={locked}
-              value={String(draft.scanner.port)}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  scanner: { ...draft.scanner, port: Math.max(1, Number(e.target.value) || 3310) },
-                })
-              }
-            />
-            <label className="flex items-center gap-2 text-meta text-text sm:col-span-2">
-              <Switch
-                size="sm"
-                checked={draft.scanner.onUnavailable === 'block'}
-                disabled={locked}
-                label="Refuse files when the scanner can’t be reached"
-                onChange={(on) =>
-                  setDraft({
-                    ...draft,
-                    scanner: { ...draft.scanner, onUnavailable: on ? 'block' : 'allow' },
-                  })
-                }
-              />
-              Refuse files when the scanner can’t be reached (off: they are shared after the
-              built-in checks)
-            </label>
-            <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={locked || !draft.scanner.host}
-                onClick={() =>
-                  void testScanner(draft.scanner).then(setTest, (e: Error) =>
-                    setTest({ ok: false, message: e.message }),
-                  )
-                }
-              >
-                Test connection
-              </Button>
-              {test ? (
-                <span className={cn('text-meta', test.ok ? 'text-success' : 'text-danger')}>
-                  {test.message}
-                </span>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
       </div>
 
       {dirty && canManage ? (

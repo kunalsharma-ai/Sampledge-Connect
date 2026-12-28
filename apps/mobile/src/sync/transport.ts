@@ -1,4 +1,5 @@
 import { reportPlanBlock } from '../lib/planBlock';
+import { securityNoticeOf, throughGate } from '../lib/securityGate';
 import { reportSafety, safetyStore } from '../lib/safetyLock';
 import { reportMaintenance } from '../lib/systemNotices';
 import {
@@ -330,6 +331,8 @@ export interface ApiTransport {
   hub<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a file for a post or a channel's cover; answers its attachment id. */
   hubUpload(file: UploadFile): Promise<string>;
+  /** Where a report of Teams & Channels is downloaded from. */
+  hubSource(path: string): Promise<{ url: string; headers: Record<string, string> }>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** CareerSpace + SocialSphere calls (endorsements, uploads, AI writer, social side). */
@@ -400,6 +403,8 @@ export interface ApiTransport {
       durationMs?: number | null;
     },
     localUri: string,
+    /** Whose posts it is for: my own, or the company's (docs/company-social.md). */
+    base?: string,
   ): Promise<string>;
   workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Group chats: icon, permissions, admins, invite links, Message info (docs/groups.md). */
@@ -422,7 +427,8 @@ export interface ApiTransport {
   deleteMessage(messageId: string, scope?: 'me' | 'everyone'): Promise<Message>;
   setReaction(req: SetReactionRequest): Promise<Message>;
   /** Ticket, bytes, complete. Returns the ready attachment. */
-  uploadFile(req: CreateUploadRequest, localUri: string): Promise<Attachment>;
+  /** `queued`: sent by the outbox, which answers the security gate itself. */
+  uploadFile(req: CreateUploadRequest, localUri: string, queued?: boolean): Promise<Attachment>;
   /** Short-lived signed download URL, absolute. */
   attachmentUrl(attachmentId: string): Promise<AttachmentUrl>;
   listUsers(): Promise<DirectoryUser[]>;
@@ -782,8 +788,14 @@ export interface ApiTransport {
   /** Maintenance and announcements (docs/maintenance.md). */
   systemNotices(): Promise<SystemNotices>;
   dismissAnnouncement(id: string): Promise<void>;
+  /** Threat protection (docs/security.md): only the /v1/security routes. */
+  securityRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T>;
   /** Platform safety: your standing, reports and appeals (docs/safety.md). */
-  safetyRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T>;
+  safetyRequest<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T>;
   /** Call recordings, transcripts and notes (docs/call-records.md). */
   callRecordsRequest<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -953,6 +965,13 @@ export class HttpTransport implements ApiTransport {
   hub<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!/^\/v1\/hub(?=[/?]|$)/.test(path)) throw new Error(`Not a Teams & Channels path: ${path}`);
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  async hubSource(path: string): Promise<{ url: string; headers: Record<string, string> }> {
+    return {
+      url: apiUrl(this.base, path),
+      headers: { authorization: `Bearer ${(await this.opts.getAccessToken()) ?? ''}` },
+    };
   }
 
   hubUpload(file: UploadFile): Promise<string> {
@@ -1225,7 +1244,7 @@ export class HttpTransport implements ApiTransport {
 
   /** Social publishing (docs/social-publishing.md). */
   social<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/social-publishing(\/[^?]*)?(\?.*)?$/.test(path))
+    if (!/^\/v1\/(social-publishing|hub\/social)(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not a social publishing path: ${path}`);
     return this.request<T>(method, path, body);
   }
@@ -1240,8 +1259,9 @@ export class HttpTransport implements ApiTransport {
       durationMs?: number | null;
     },
     localUri: string,
+    base = '/v1/social-publishing',
   ): Promise<string> {
-    const ticket = await this.request<UploadTicket>('POST', '/v1/social-publishing/uploads', meta);
+    const ticket = await this.request<UploadTicket>('POST', `${base}/uploads`, meta);
     await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
     const a = await this.request<{ attachmentId: string }>(
       'POST',
@@ -1262,6 +1282,9 @@ export class HttpTransport implements ApiTransport {
       'POST',
       `/v1/conversations/${encodeURIComponent(req.conversationId)}/messages`,
       req,
+      true,
+      undefined,
+      false,
     );
   }
 
@@ -1363,18 +1386,61 @@ export class HttpTransport implements ApiTransport {
     return ticket.uploadId;
   }
 
-  async uploadFile(req: CreateUploadRequest, localUri: string): Promise<Attachment> {
-    const ticket = await this.request<UploadTicket>('POST', '/v1/uploads', req);
-    await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
-    return this.request(
-      'POST',
-      `/v1/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
-      undefined,
+  async uploadFile(
+    req: CreateUploadRequest,
+    localUri: string,
+    queued = false,
+  ): Promise<Attachment> {
+    // A file that is still being checked, or waits for "send anyway", is already on the server.
+    let uploadId = this.sentFiles.get(localUri);
+    if (!uploadId) {
+      const ticket = await this.request<UploadTicket>('POST', '/v1/uploads', req);
+      await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
+      uploadId = ticket.uploadId;
+    }
+    this.sentFiles.set(localUri, uploadId);
+    try {
+      const done = await this.request<Attachment>(
+        'POST',
+        `/v1/uploads/${encodeURIComponent(uploadId)}/complete`,
+        undefined,
+        true,
+        undefined,
+        !queued,
+      );
+      this.sentFiles.delete(localUri);
+      return done;
+    } catch (e) {
+      const err = e as TransportError;
+      if (
+        err.kind === 'api' &&
+        err.code !== 'SCAN_PENDING' &&
+        !securityNoticeOf(err.details)?.ackToken
+      )
+        this.sentFiles.delete(localUri);
+      throw e;
+    }
+  }
+  private readonly sentFiles = new Map<string, string>();
+
+  private readonly acknowledge = (token: string) =>
+    this.request('POST', '/v1/security/acknowledge', { token });
+
+  /** Streams a file on this device as the raw request body. Returns the response text. */
+  private putRaw(
+    path: string,
+    localUri: string,
+    contentType: string,
+    method: 'PUT' | 'POST' = 'PUT',
+    extra: Record<string, string> = {},
+  ): Promise<string> {
+    return throughGate(
+      () => this.putOnce(path, localUri, contentType, method, extra),
+      this.acknowledge,
     );
   }
 
-  /** Streams a file on this device as the raw request body. Returns the response text. */
-  private async putRaw(
+  private async putOnce(
     path: string,
     localUri: string,
     contentType: string,
@@ -1395,7 +1461,9 @@ export class HttpTransport implements ApiTransport {
       throw new TransportError(err instanceof Error ? err.message : 'Upload failed', 'network');
     }
     if (res.status < 200 || res.status >= 300) {
-      let error: { code?: ErrorCode; message?: string; retryAfterMs?: number } | undefined;
+      let error:
+        | { code?: ErrorCode; message?: string; retryAfterMs?: number; details?: unknown }
+        | undefined;
       try {
         error = (JSON.parse(res.body) as { error?: typeof error }).error;
       } catch {
@@ -1406,6 +1474,7 @@ export class HttpTransport implements ApiTransport {
         'api',
         error?.code ?? codeForStatus(res.status),
         error?.retryAfterMs,
+        error?.details,
       );
     }
     return res.body;
@@ -2686,8 +2755,18 @@ export class HttpTransport implements ApiTransport {
     );
   }
 
+  /** Threat protection (docs/security.md): only the /v1/security routes. */
+  securityRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    if (!path.startsWith('/v1/security/')) throw new Error('Not a security route');
+    return this.request(method, path, body);
+  }
+
   /** Platform safety (docs/safety.md): only the person's own /v1/safety routes. */
-  safetyRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  safetyRequest<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
     if (!path.startsWith('/v1/safety/') || path.startsWith('/v1/safety/appeals/public'))
       throw new Error('Not a safety route');
     return this.request<T>(method, path, body);
@@ -2770,6 +2849,8 @@ export class HttpTransport implements ApiTransport {
     body: unknown,
     auth = true,
     tokenOverride?: string,
+    /** Queued messages answer the security gate themselves (sync/outbox.ts). */
+    gate = true,
   ): Promise<T> {
     if (this.opts.networkSpace && !networkAllows(method, path))
       throw new TransportError('This is not available in SampConnect Network', 'api', 'FORBIDDEN');
@@ -2802,13 +2883,15 @@ export class HttpTransport implements ApiTransport {
     if (method === 'GET') return this.send<T>(method, path, undefined, headers, false);
     this.forgetReads();
     try {
-      return await this.send<T>(
-        method,
-        path,
-        hasBody ? (raw ? (body as Blob) : JSON.stringify(body)) : undefined,
-        headers,
-        true,
-      );
+      const run = () =>
+        this.send<T>(
+          method,
+          path,
+          hasBody ? (raw ? (body as Blob) : JSON.stringify(body)) : undefined,
+          headers,
+          true,
+        );
+      return await (gate && auth && !tokenOverride ? throughGate(run, this.acknowledge) : run());
     } finally {
       this.forgetReads();
     }
@@ -2927,6 +3010,7 @@ export class NoServerTransport implements ApiTransport {
   voiceUpload = async (): Promise<string> => this.fail();
   hub = async <T>(): Promise<T> => this.fail();
   hubUpload = async (): Promise<string> => this.fail();
+  hubSource = async (): Promise<{ url: string; headers: Record<string, string> }> => this.fail();
   scan = async <T>(): Promise<T> => this.fail();
   identity = async <T>(): Promise<T> => this.fail();
   identityPutFile = async (): Promise<string> => this.fail();
@@ -3155,6 +3239,7 @@ export class NoServerTransport implements ApiTransport {
   complianceRequest = async <T>(): Promise<T> => this.fail();
   systemNotices = async (): Promise<SystemNotices> => this.fail();
   dismissAnnouncement = async (): Promise<void> => this.fail();
+  securityRequest = async <T>(): Promise<T> => this.fail();
   safetyRequest = async <T>(): Promise<T> => this.fail();
   callRecordsRequest = async <T>(): Promise<T> => this.fail();
   restoreSuspension = async (): Promise<void> => this.fail();

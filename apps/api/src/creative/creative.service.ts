@@ -21,7 +21,7 @@ import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { TenantDb } from '../database/tenant-db.js';
-import type { CreativeItemDoc } from '../database/documents.js';
+import type { AttachmentDoc, CreativeItemDoc } from '../database/documents.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
 import { BrandingService } from '../branding/branding.service.js';
@@ -80,6 +80,17 @@ export class CreativeService {
     return this.openPath(sig, target);
   }
 
+  /**
+   * Whose picture it is now: when two organizations became one (partner/org-merge.ts) the file moved,
+   * and the address in old chats still names the organization it was made in.
+   */
+  private async holder(t: { tenantId: string; id: string }): Promise<string> {
+    const file = await this.db.raw
+      .collection<AttachmentDoc>('attachments')
+      .findOne({ _id: t.id }, { projection: { tenantId: 1 } });
+    return file?.tenantId ?? t.tenantId;
+  }
+
   async upload(ctx: TenantContext, body: unknown) {
     await this.entitlements.check(ctx, 'messaging.creative');
     return this.attachments.createScopedUpload(
@@ -123,7 +134,7 @@ export class CreativeService {
   /** The bytes behind a studio link. The signature is the permission. */
   async media(sig: string, target: string) {
     const t = this.openPath(sig, target);
-    const file = t && (await this.db.for(t.tenantId).attachments.findOne({ _id: t.id }));
+    const file = t && (await this.db.for(await this.holder(t)).attachments.findOne({ _id: t.id }));
     if (!file || !file.conversationId.startsWith('creative:') || file.status !== 'ready')
       throw notFound('Picture');
     const key = file.storageKey;
@@ -165,7 +176,7 @@ export class CreativeService {
       const file =
         t &&
         (await this.db
-          .for(t.tenantId)
+          .for(await this.holder(t))
           .attachments.findOne({ _id: t.id, status: 'ready', deletedAt: null }));
       if (!file?.storageKey)
         throw new AppError('VALIDATION_FAILED', 'A picture in it isn’t there any more');
@@ -194,7 +205,7 @@ export class CreativeService {
       const t = this.target(path);
       const file =
         t &&
-        (await this.db.for(t.tenantId).attachments.findOneAndUpdate(
+        (await this.db.for(await this.holder(t)).attachments.findOneAndUpdate(
           { _id: t.id, status: 'ready', deletedAt: null },
           // Once it is in a chat, deleting it from "My stickers" must not empty that chat.
           { $set: { creativeSent: true } },
@@ -384,7 +395,7 @@ export class CreativeService {
     );
     for (const path of gone) {
       const t = this.target(path);
-      if (kept.has(path) || !t || t.tenantId !== ctx.tenantId) continue;
+      if (kept.has(path) || !t || (await this.holder(t)) !== ctx.tenantId) continue;
       const file = await this.db
         .for(ctx.tenantId)
         .attachments.findOne({ _id: t.id, uploaderId: ctx.userId });

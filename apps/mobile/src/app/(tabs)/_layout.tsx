@@ -5,6 +5,7 @@ import { Alert, BackHandler, View } from 'react-native';
 import { isTabPath, rememberTab, tabAbove } from '../../lib/tabs';
 import { setInsightSender } from '../../lib/insights';
 import { useDailyCheckin } from '../../lib/streaks';
+import { reportSafety } from '../../lib/safetyLock';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useConversations, useNotifications } from '../../state/hooks';
 import { useInNetwork, useNet } from '../../state/useNetwork';
@@ -16,6 +17,7 @@ import { useMissedCalls } from '../../state/useCallLog';
 import { loadMenuSide, SideFollowsRoute } from '../../state/menuSide';
 import { StreakMomentsHost } from '../../components/streaks/Moments';
 import { WithSystemNotices } from '../../components/SystemNotices';
+import { ProtectionNotices } from '../../components/safety/ProtectionNotice';
 import { SideTransition } from '../../components/SideTransition';
 import { BusinessSideGuard } from '../../state/useBusiness';
 
@@ -68,6 +70,9 @@ export default function TabsLayout() {
     () =>
       engine.events.on('safety', (e) => {
         if (e.kind === 'support' && e.message) Alert.alert('You’re not alone', e.message);
+        // A file's check ended after it was sent.
+        if (e.kind === 'blocked') reportSafety(e.details, true);
+        if (e.kind === 'released' && e.message) Alert.alert('Checked', e.message);
       }),
     [engine],
   );
@@ -78,6 +83,7 @@ export default function TabsLayout() {
   }, [engine, network]);
   return (
     <View style={{ flex: 1 }}>
+      <ProtectionNotices />
       <WithSystemNotices>
         <Tabs
           tabBar={(props) => <TabBar {...props} />}

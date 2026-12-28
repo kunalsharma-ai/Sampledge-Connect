@@ -16,6 +16,7 @@ import {
   hubTypeOfKind,
   isGroupAdmin,
   tenantCan,
+  type CommunitySectionId,
   type CommunitySide,
   type ConversationRole,
   type GroupIcon,
@@ -27,6 +28,7 @@ import {
   type HubChannelPerson,
   type HubHome,
   type HubLevel,
+  type HubMyLimit,
   type HubListPage,
   type HubPerson,
   type HubSettings,
@@ -34,6 +36,7 @@ import {
 } from '@sampledge/contracts';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { WorldEventsService } from '../calendy/world-events.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
@@ -42,6 +45,7 @@ import type {
   ConversationDoc,
   HubChannelDoc,
   HubFollowDoc,
+  HubPostDoc,
   UserDoc,
 } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -63,6 +67,8 @@ export interface Chan {
   role: ConversationRole | null;
   joinedAt: Date | null;
   follow: HubFollowDoc | null;
+  /** What a moderator doesn't let them do here; never set for people who run it. */
+  limited: HubMyLimit | null;
   /** Runs the channel: its admins, and hub managers for channels everyone can open or they are in. */
   admin: boolean;
 }
@@ -86,7 +92,12 @@ export interface HubNotice {
   commentId?: string;
   /** Reports: the row is about this person, titled with the channel, and never names who reported. */
   aboutId?: string;
+  /** From SampConnect itself, so it also reaches the person who caused it. */
+  system?: boolean;
 }
+
+/** Who an announcement is for, when that is not everyone in its channel. */
+type Targeted = Pick<HubPostDoc, 'target' | 'authorId'>;
 
 /**
  * Channels of the community hub (docs/community-hub.md): the conversation decides who can read
@@ -109,6 +120,7 @@ export class HubChannelsService {
     private readonly safety: SafetyService,
     private readonly rateLimit: RateLimitService,
     private readonly audit: AuditService,
+    private readonly world: WorldEventsService,
   ) {}
 
   // ─── what a person can see ───────────────────────────────────────────────
@@ -137,6 +149,69 @@ export class HubChannelsService {
     return chan;
   }
 
+  async teamsOf(ctx: TenantContext): Promise<string[]> {
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .member_groups.find({ memberIds: ctx.userId }, { projection: { _id: 1 } })
+      .toArray();
+    return rows.map((g) => g._id);
+  }
+
+  /** Posts for everyone, and announcements to some teams or people when the caller is one of them. */
+  async forMe(ctx: TenantContext, scope: Map<string, Chan>): Promise<Filter<HubPostDoc>> {
+    const runs = [...scope.values()].filter((x) => x.admin).map((x) => x.c._id);
+    return {
+      $or: [
+        { target: null },
+        { authorId: ctx.userId },
+        { 'target.userIds': ctx.userId },
+        { 'target.groupIds': { $in: await this.teamsOf(ctx) } },
+        ...(runs.length ? [{ channelId: { $in: runs } }] : []),
+      ],
+    } as Filter<HubPostDoc>;
+  }
+
+  /** Announcements that ask the caller to confirm, and still wait for it. */
+  async waiting(ctx: TenantContext, scope: Map<string, Chan>): Promise<string[]> {
+    const t = this.db.for(ctx.tenantId);
+    const followed = [...scope.values()].filter((x) => this.following(ctx, x)).map((x) => x.c._id);
+    const rows = await t.hub_posts
+      .find(
+        {
+          kind: 'notice',
+          status: 'published',
+          'announcement.mustAck': true,
+          authorId: { $ne: ctx.userId },
+          channelId: { $in: [...scope.keys()] },
+          $and: [
+            {
+              $or: [
+                { target: null, channelId: { $in: followed } },
+                { 'target.userIds': ctx.userId },
+                { 'target.groupIds': { $in: await this.teamsOf(ctx) } },
+              ],
+            },
+            {
+              $or: [
+                { 'announcement.expiresAt': null },
+                { 'announcement.expiresAt': { $gt: new Date() } },
+              ],
+            },
+          ],
+        } as Filter<HubPostDoc>,
+        { projection: { _id: 1 }, sort: { publishedAt: -1 }, limit: 500 },
+      )
+      .toArray();
+    if (!rows.length) return [];
+    const ids = rows.map((r) => r._id);
+    const done = new Set(
+      (await t.hub_acks.find({ userId: ctx.userId, postId: { $in: ids } }).toArray()).map(
+        (a) => a.postId,
+      ),
+    );
+    return ids.filter((id) => !done.has(id));
+  }
+
   /** A channel the caller runs. */
   async managed(ctx: TenantContext, id: string): Promise<Chan> {
     const chan = await this.one(ctx, id);
@@ -144,10 +219,17 @@ export class HubChannelsService {
     return chan;
   }
 
-  private async load(ctx: TenantContext, filter: Filter<ConversationDoc>) {
-    const t = this.db.for(ctx.tenantId);
-    const rows = await t.conversations
-      .find(
+  /** The channels of a workspace with their pages, for work nobody in particular asked for. */
+  async allOf(tenantId: string): Promise<Pick<Chan, 'c' | 'page'>[]> {
+    const rows = await this.conversationsOf(tenantId, { archivedAt: null });
+    const page = await this.pagesOf(tenantId, rows);
+    return rows.map((c) => ({ c, page: page(c) }));
+  }
+
+  private conversationsOf(tenantId: string, filter: Filter<ConversationDoc>) {
+    return this.db
+      .for(tenantId)
+      .conversations.find(
         {
           $and: [
             filter,
@@ -163,25 +245,27 @@ export class HubChannelsService {
         { sort: { name: 1 }, limit: 1000 },
       )
       .toArray();
+  }
+
+  /** What each of these channels has around it; one made in the chat has the usual page. */
+  private async pagesOf(tenantId: string, rows: ConversationDoc[]) {
     const ids = rows.map((c) => c._id);
-    const [pages, members, follows, projects] = await Promise.all([
-      t.hub_channels.find({ _id: { $in: ids } }).toArray(),
-      t.conversation_members.find({ userId: ctx.userId, conversationId: { $in: ids } }).toArray(),
-      t.hub_follows.find({ userId: ctx.userId, channelId: { $in: ids } }).toArray(),
+    const [pages, projects] = await Promise.all([
+      this.db
+        .for(tenantId)
+        .hub_channels.find({ _id: { $in: ids } })
+        .toArray(),
       this.work
-        .for(ctx.tenantId)
+        .for(tenantId)
         .projects.find({ conversationId: { $in: ids } }, { projection: { conversationId: 1 } })
         .toArray(),
     ]);
     const pageOf = new Map(pages.map((p) => [p._id, p]));
-    const memberOf = new Map(members.map((m) => [m.conversationId, m]));
-    const followOf = new Map(follows.map((f) => [f.channelId, f]));
     const ofProject = new Set(projects.map((p) => p.conversationId));
-    const manager = isHubManager(ctx);
-    return new Map(
-      rows.map((c): [string, Chan] => {
-        const type = ofProject.has(c._id) ? 'project' : hubTypeOfKind(c.kind);
-        const page: Page = pageOf.get(c._id) ?? {
+    return (c: ConversationDoc): Page => {
+      const type = ofProject.has(c._id) ? 'project' : hubTypeOfKind(c.kind);
+      return (
+        pageOf.get(c._id) ?? {
           type,
           category: 'other',
           tags: [],
@@ -190,17 +274,53 @@ export class HubChannelsService {
           departmentId: null,
           rules: hubDefaultRules(type),
           featured: false,
-        };
+        }
+      );
+    };
+  }
+
+  private async load(ctx: TenantContext, filter: Filter<ConversationDoc>) {
+    const t = this.db.for(ctx.tenantId);
+    const rows = await this.conversationsOf(ctx.tenantId, filter);
+    const ids = rows.map((c) => c._id);
+    const [page, members, follows, limits] = await Promise.all([
+      this.pagesOf(ctx.tenantId, rows),
+      t.conversation_members.find({ userId: ctx.userId, conversationId: { $in: ids } }).toArray(),
+      t.hub_follows.find({ userId: ctx.userId, channelId: { $in: ids } }).toArray(),
+      t.hub_limits
+        .find({
+          userId: ctx.userId,
+          channelId: { $in: ['', ...ids] },
+          $or: [{ until: null }, { until: { $gt: new Date() } }],
+        })
+        .toArray(),
+    ]);
+    const memberOf = new Map(members.map((m) => [m.conversationId, m]));
+    const followOf = new Map(follows.map((f) => [f.channelId, f]));
+    const manager = isHubManager(ctx);
+    return new Map(
+      rows.map((c): [string, Chan] => {
         const m = memberOf.get(c._id) ?? null;
+        const admin = isGroupAdmin(m?.role) || (manager && (c.kind === 'channel_public' || !!m));
+        const here = limits.filter((l) => l.channelId === '' || l.channelId === c._id);
+        const limit = here.find((l) => l.limit === 'all') ?? here[0];
         return [
           c._id,
           {
             c,
-            page,
+            page: page(c),
             role: m?.role ?? null,
             joinedAt: m?.joinedAt ?? null,
             follow: followOf.get(c._id) ?? null,
-            admin: isGroupAdmin(m?.role) || (manager && (c.kind === 'channel_public' || !!m)),
+            limited:
+              limit && !admin
+                ? {
+                    limit: limit.limit,
+                    until: limit.until?.toISOString() ?? null,
+                    reason: limit.reason,
+                  }
+                : null,
+            admin,
           },
         ];
       }),
@@ -219,9 +339,11 @@ export class HubChannelsService {
       guest: ctx.role === 'guest',
     };
     const live = !x.c.archivedAt;
+    const free = x.limited?.limit !== 'all';
     return {
-      post: live && hubAllows(x.page.rules.post, me),
-      comment: live && hubAllows(x.page.rules.comment, me),
+      post: live && !x.limited && hubAllows(x.page.rules.post, me),
+      comment: live && free && hubAllows(x.page.rules.comment, me),
+      react: live && free,
       manage: x.admin,
       feature: isHubManager(ctx) && x.c.kind === 'channel_public',
       join:
@@ -268,7 +390,7 @@ export class HubChannelsService {
   }
 
   /** Active people who aren't outside guests, and the guests apart. */
-  private async activePeople(tenantId: string) {
+  async activePeople(tenantId: string) {
     const t = this.db.for(tenantId);
     const [users, guests] = await Promise.all([
       t.users.find({ status: 'active' }, { projection: { _id: 1 } }).toArray(),
@@ -280,7 +402,7 @@ export class HubChannelsService {
   }
 
   /** Who follows each channel: members and whoever chose to, never someone who can't read it. */
-  private async followersOf(tenantId: string, chans: Pick<Chan, 'c' | 'page'>[]) {
+  async followersOf(tenantId: string, chans: Pick<Chan, 'c' | 'page'>[]) {
     const t = this.db.for(tenantId);
     const ids = chans.map((x) => x.c._id);
     const [people, members, rows] = await Promise.all([
@@ -323,19 +445,35 @@ export class HubChannelsService {
     return out;
   }
 
-  /** The people of one channel for notifications: who can read it, who follows, how loud. */
-  async audience(tenantId: string, x: Pick<Chan, 'c' | 'page'>) {
-    const [f, people] = await Promise.all([
+  /**
+   * The people of one channel for notifications: who can read it, who follows, how loud. With an
+   * announcement to some teams or people, those take the followers' place.
+   */
+  async audience(tenantId: string, x: Pick<Chan, 'c' | 'page'>, post?: Targeted) {
+    const target = post?.target;
+    const [f, people, teams] = await Promise.all([
       this.followersOf(tenantId, [x]),
       this.activePeople(tenantId),
+      target?.groupIds.length
+        ? this.db
+            .for(tenantId)
+            .member_groups.find({ _id: { $in: target.groupIds } }, { projection: { memberIds: 1 } })
+            .toArray()
+        : [],
     ]);
     const { members, followers, levels } = f.get(x.c._id)!;
+    const inChannel = (id: string) =>
+      members.has(id) || (x.c.kind === 'channel_public' && people.staff.has(id));
+    const admins = [...members].filter(([, role]) => isGroupAdmin(role)).map(([id]) => id);
+    const chosen =
+      target &&
+      new Set([...target.userIds, ...teams.flatMap((g) => g.memberIds)].filter(inChannel));
+    const also = new Set([...admins, post?.authorId]);
     return {
-      followers,
-      canRead: (id: string) =>
-        members.has(id) || (x.c.kind === 'channel_public' && people.staff.has(id)),
+      followers: chosen ?? followers,
+      canRead: (id: string) => inChannel(id) && (!chosen || chosen.has(id) || also.has(id)),
       level: (id: string): HubLevel => levels.get(id) ?? 'all',
-      admins: [...members].filter(([, role]) => isGroupAdmin(role)).map(([id]) => id),
+      admins,
     };
   }
 
@@ -343,6 +481,7 @@ export class HubChannelsService {
 
   async toChannels(ctx: TenantContext, chans: Chan[]): Promise<HubChannel[]> {
     if (!chans.length) return [];
+    const forMe = await this.forMe(ctx, new Map(chans.map((x) => [x.c._id, x])));
     const t = this.db.for(ctx.tenantId);
     const ids = chans.map((x) => x.c._id);
     const user = await t.users.findOne({ _id: ctx.userId }, { projection: { createdAt: 1 } });
@@ -353,7 +492,7 @@ export class HubChannelsService {
       this.followersOf(ctx.tenantId, chans),
       t.hub_posts
         .aggregate<{ _id: string; n: number; last: Date }>([
-          { $match: { channelId: { $in: ids }, status: 'published' } },
+          { $match: { channelId: { $in: ids }, status: 'published', ...forMe } },
           { $group: { _id: '$channelId', n: { $sum: 1 }, last: { $max: '$publishedAt' } } },
         ])
         .toArray(),
@@ -364,10 +503,15 @@ export class HubChannelsService {
                 $match: {
                   status: 'published',
                   authorId: { $ne: ctx.userId },
-                  $or: followed.map((x) => ({
-                    channelId: x.c._id,
-                    publishedAt: { $gt: since(x) },
-                  })),
+                  $and: [
+                    forMe,
+                    {
+                      $or: followed.map((x) => ({
+                        channelId: x.c._id,
+                        publishedAt: { $gt: since(x) },
+                      })),
+                    },
+                  ],
                 },
               },
               { $group: { _id: '$channelId', n: { $sum: 1 } } },
@@ -412,13 +556,14 @@ export class HubChannelsService {
           following: this.following(ctx, x),
           level: x.follow?.level ?? 'all',
           unseen: unseenOf.get(x.c._id) ?? 0,
+          limited: x.limited,
         },
         can: this.can(ctx, x),
       };
     });
   }
 
-  private async departments(ctx: Pick<TenantContext, 'tenantId'>) {
+  async departments(ctx: Pick<TenantContext, 'tenantId'>) {
     const rows = await this.db
       .for(ctx.tenantId)
       .member_groups.find({}, { sort: { name: 1 }, projection: { name: 1 } })
@@ -426,13 +571,22 @@ export class HubChannelsService {
     return rows.map((g) => ({ departmentId: g._id, name: g.name }));
   }
 
-  async home(ctx: TenantContext): Promise<HubHome> {
+  async home(
+    ctx: TenantContext,
+    social: {
+      publisher: boolean;
+      toApprove: number;
+      insights: boolean;
+      off: CommunitySectionId[];
+    },
+  ): Promise<HubHome> {
     const t = this.db.for(ctx.tenantId);
-    const chans = [...(await this.scope(ctx)).values()];
+    const scope = await this.scope(ctx);
+    const chans = [...scope.values()];
     const manager = isHubManager(ctx);
     const runs = chans.filter((x) => x.admin).map((x) => x.c._id);
     const guest = ctx.role === 'guest';
-    const [channels, settings, tenant, person, departments, reported] = await Promise.all([
+    const [channels, settings, tenant, person, departments, reported, waiting] = await Promise.all([
       this.toChannels(ctx, chans),
       this.settings(ctx),
       this.db.tenants.findOne({ _id: ctx.tenantId }, { projection: { name: 1 } }),
@@ -441,6 +595,7 @@ export class HubChannelsService {
       runs.length
         ? t.hub_reports.distinct('targetId', { channelId: { $in: runs }, status: 'open' })
         : [],
+      this.waiting(ctx, scope),
     ]);
     const moderator = manager || runs.length > 0;
     const may = manager || settings.createChannels === 'everyone';
@@ -450,7 +605,13 @@ export class HubChannelsService {
       me: person(ctx.userId),
       company: { name: tenant?.name ?? '' },
       channels,
-      menu: hubMenu(settings, { manager, moderator }),
+      menu: hubMenu(settings, {
+        manager,
+        moderator,
+        publisher: social.publisher,
+        insights: social.insights,
+        off: social.off,
+      }),
       settings,
       manager,
       moderator,
@@ -463,7 +624,9 @@ export class HubChannelsService {
         ],
       },
       departments,
+      waiting: waiting.length,
       reported: reported.length,
+      toApprove: social.toApprove,
     };
   }
 
@@ -522,11 +685,12 @@ export class HubChannelsService {
   }
 
   /** The right-hand panel: only from channels the caller can read. */
-  async side(ctx: TenantContext): Promise<CommunitySide> {
+  async side(ctx: TenantContext): Promise<Omit<CommunitySide, 'campaigns'>> {
     const t = this.db.for(ctx.tenantId);
     const scope = await this.scope(ctx);
     const ids = [...scope.keys()];
-    const [active, tags, myTeams] = await Promise.all([
+    const forMe = await this.forMe(ctx, scope);
+    const [active, tags, myTeams, events] = await Promise.all([
       t.hub_posts
         .aggregate<{ _id: string; n: number }>([
           {
@@ -534,6 +698,7 @@ export class HubChannelsService {
               channelId: { $in: ids },
               status: 'published',
               publishedAt: { $gt: new Date(Date.now() - 14 * DAY) },
+              ...forMe,
             },
           },
           { $group: { _id: '$channelId', n: { $sum: { $add: [1, '$score'] } } } },
@@ -547,6 +712,7 @@ export class HubChannelsService {
               channelId: { $in: ids },
               status: 'published',
               publishedAt: { $gt: new Date(Date.now() - 30 * DAY) },
+              ...forMe,
             },
           },
           { $unwind: '$hashtags' },
@@ -555,7 +721,8 @@ export class HubChannelsService {
           { $limit: 8 },
         ])
         .toArray(),
-      t.member_groups.find({ memberIds: ctx.userId }, { projection: { _id: 1 } }).toArray(),
+      this.teamsOf(ctx),
+      this.world.discover(ctx, { list: 'work', limit: 3 }).catch(() => ({ items: [] })),
     ]);
     const open = (x: Chan | undefined): x is Chan =>
       !!x && x.c.kind === 'channel_public' && !x.c.archivedAt;
@@ -565,7 +732,7 @@ export class HubChannelsService {
       .slice(0, 5);
     const mine = [...scope.values()].filter((x) => this.following(ctx, x));
     const likes = new Set(mine.flatMap((x) => [`c:${x.page.category}`, ...x.page.tags]));
-    const team = new Set(myTeams.map((g) => g._id));
+    const team = new Set(myTeams);
     const busy = new Map(active.map((a) => [a._id, a.n]));
     // Your team's channels first, then ones like those you follow, then what's lively.
     const worth = (x: Chan) =>
@@ -583,6 +750,7 @@ export class HubChannelsService {
     return {
       trendingChannels: trending.map((x) => by.get(x.c._id)!),
       recommended: recommended.map((x) => by.get(x.c._id)!),
+      events: events.items,
       hashtags: tags.map((g) => ({ tag: g._id, posts: g.n })),
     };
   }
@@ -650,17 +818,7 @@ export class HubChannelsService {
     const team = b.departmentId ? await t.member_groups.findOne({ _id: b.departmentId }) : null;
     if (b.departmentId && !team)
       throw new AppError('VALIDATION_FAILED', 'That team no longer exists');
-    if (b.coverImageId) {
-      const a = await t.attachments.findOne({
-        _id: b.coverImageId,
-        uploaderId: ctx.userId,
-        conversationId: `hub:${ctx.userId}`,
-        status: 'ready',
-        deletedAt: null,
-      });
-      if (!a || !/^image\//i.test(a.mimeType))
-        throw new AppError('VALIDATION_FAILED', 'Upload the cover picture again');
-    }
+    if (b.coverImageId) await this.coverFile(ctx, b.coverImageId);
     if (b.tags?.length) await this.safety.check(ctx, { surface: 'group_info', texts: b.tags });
     return { coverImageId: b.coverImageId ?? null, team };
   }
@@ -728,7 +886,20 @@ export class HubChannelsService {
     return this.page(ctx, id);
   }
 
-  private async dropCover(ctx: TenantContext, attachmentId: string | null) {
+  /** A cover is a picture the caller has just uploaded. */
+  async coverFile(ctx: TenantContext, id: string) {
+    const a = await this.db.for(ctx.tenantId).attachments.findOne({
+      _id: id,
+      uploaderId: ctx.userId,
+      conversationId: `hub:${ctx.userId}`,
+      status: 'ready',
+      deletedAt: null,
+    });
+    if (!a || !/^image\//i.test(a.mimeType))
+      throw new AppError('VALIDATION_FAILED', 'Upload the cover picture again');
+  }
+
+  async dropCover(ctx: TenantContext, attachmentId: string | null) {
     if (!attachmentId) return;
     const a = await this.db.for(ctx.tenantId).attachments.findOne({ _id: attachmentId });
     if (a && !a.deletedAt) await this.attachments.erase(ctx.tenantId, a, ctx.userId);
@@ -840,7 +1011,7 @@ export class HubChannelsService {
 
   async settings(ctx: Pick<TenantContext, 'tenantId'>): Promise<HubSettings> {
     const doc = await this.db.for(ctx.tenantId).hub_settings.findOne({});
-    return doc?.value ?? DEFAULT_HUB_SETTINGS;
+    return { ...DEFAULT_HUB_SETTINGS, ...doc?.value };
   }
 
   async setSettings(ctx: TenantContext, body: unknown): Promise<HubSettings> {
@@ -870,6 +1041,11 @@ export class HubChannelsService {
     else this.realtime.toConversation(x.c.tenantId, x.c._id, 'hub:changed', e);
   }
 
+  /** Live, to everyone in the workspace. */
+  changedAll(tenantId: string, e: HubChangedEvent) {
+    this.realtime.toTenant(tenantId, 'hub:changed', e);
+  }
+
   /** Live, on the caller's own devices only. */
   changedForMe(ctx: TenantContext, e: HubChangedEvent) {
     this.changedFor(ctx.tenantId, ctx.userId, e);
@@ -881,7 +1057,7 @@ export class HubChannelsService {
 
   /** In the bell and pushed. Never holds up or fails what caused it. */
   async tell(ctx: TenantContext, userIds: string[], n: HubNotice): Promise<void> {
-    const to = userIds.filter((id) => id !== ctx.userId);
+    const to = n.system ? userIds : userIds.filter((id) => id !== ctx.userId);
     if (!to.length) return;
     const ids = {
       ...(n.channelId ? { hubChannelId: n.channelId } : {}),
@@ -894,8 +1070,8 @@ export class HubChannelsService {
         kind: n.kind,
         key: n.key,
         actorId: n.aboutId ?? ctx.userId,
-        actorName: n.aboutId ? n.title : me.name,
-        actorAvatarUrl: n.aboutId ? null : me.avatarUrl,
+        actorName: n.aboutId || n.system ? n.title : me.name,
+        actorAvatarUrl: n.aboutId || n.system ? null : me.avatarUrl,
         ...ids,
         preview: n.preview,
         push: {

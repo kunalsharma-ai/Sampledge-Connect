@@ -40,6 +40,7 @@ import { avatarUrl, relativeShort } from './helpers';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
 import { GroupIconPicker, GroupIconView, type IconDraft } from './groups/group-icon';
 import { groupsApi } from '@/lib/groups';
+import { StatusTag } from '../safety/account-status';
 
 type Kind = 'dm' | 'group' | 'channel_public' | 'channel_private';
 
@@ -271,6 +272,7 @@ export function NewConversationDialog({
                         {u.title ?? u.email}
                       </span>
                     </span>
+                    <StatusTag userId={u.userId} />
                     {on ? <Check className="size-4 text-accent" /> : null}
                   </button>
                 </li>

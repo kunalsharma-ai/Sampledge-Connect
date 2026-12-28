@@ -286,8 +286,9 @@ export function ShortcutTips({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}
           transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-          // Above the message box and its Send button (Kunal, 2026-12-28: nothing may cover the place you type).
-          className="fixed bottom-36 end-6 z-[75] w-[min(340px,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-4 text-text shadow-xl"
+          // Above the message box and its Send button (Kunal, 2026-12-28: nothing may cover the place you type),
+          // and out of the way while a dialog is open.
+          className="[body:has([role=dialog][data-state=open])_&]:hidden fixed bottom-36 end-6 z-[75] w-[min(340px,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-4 text-text shadow-xl"
         >
           <div className="flex items-start gap-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#F5B83D]/15 text-[#C98A0B]">

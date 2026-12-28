@@ -3,10 +3,13 @@ import * as React from 'react';
 import {
   uuidv7,
   type Attachment,
+  type CompanySocialSettings,
   type ComposeSocialPostRequest,
   type ConnectedSocialAccount,
   type SocialAccountOptions,
   type SocialAnalytics,
+  type SocialCalendar,
+  type SocialHistoryItem,
   type SocialIssue,
   type SocialListTab,
   type SocialMediaMeta,
@@ -14,6 +17,7 @@ import {
   type SocialPlatformId,
   type SocialPostPage,
   type SocialPostView,
+  type SocialReviewRequest,
   type UploadTicket,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
@@ -22,12 +26,32 @@ import { useEngineChange } from './engine';
 import { imageSize, putBytes } from './uploads';
 import { mediaDuration } from './posts';
 
-const BASE = '/v1/social-publishing';
+/**
+ * Whose accounts the publishing screens work with: the person's own (Social → Publishing), or the
+ * company's (Teams & Channels → Social media, docs/company-social.md). Same screens and requests.
+ */
+const SPACES = {
+  me: { base: '/v1/social-publishing', back: '/app?s=publishing' },
+  company: { base: '/v1/hub/social', back: '/app?s=channels' },
+} as const;
+const Space = React.createContext<keyof typeof SPACES>('me');
+export const SocialSpaceProvider = Space.Provider;
+
+/** Changes to the accounts and posts of the space on screen. */
+export function useSocialChange(fn: (e: { accounts: boolean; postId?: string }) => void) {
+  const company = React.useContext(Space) === 'company';
+  useEngineChange(['social'], (e) => {
+    if (e.type !== 'social') return fn({ accounts: false });
+    if (!!e.company === company) fn({ accounts: e.scope === 'accounts', postId: e.postId });
+  });
+}
 
 /** Social publishing client (docs/social-publishing.md). */
 export function useSocialApi() {
   const { getAccessToken } = useAuth();
+  const space = React.useContext(Space);
   return React.useMemo(() => {
+    const { base: BASE, back } = SPACES[space];
     const call = async <T>(method: string, path: string, body?: unknown) =>
       apiRequest<T>(method, `${BASE}${path}`, { token: await getAccessToken(), body });
     return {
@@ -35,7 +59,7 @@ export function useSocialApi() {
       connect: (platform: SocialPlatformId, extra: { server?: string; brand?: string } = {}) =>
         call<{ authorizeUrl: string }>('POST', '/connect', {
           platform,
-          returnTo: `${window.location.origin}/app?s=publishing`,
+          returnTo: `${window.location.origin}${back}`,
           ...extra,
         }),
       connectDirect: (b: {
@@ -79,6 +103,15 @@ export function useSocialApi() {
         call<SocialPostView>('POST', `/posts/${id}/deliveries/${deliveryId}/posted`, { url }),
       metrics: (id: string) => call<SocialPostView>('POST', `/posts/${id}/metrics`),
       analytics: (days: number) => call<SocialAnalytics>('GET', `/analytics?days=${days}`),
+      // Company accounts only (docs/company-social.md).
+      sync: (id: string) => call<ConnectedSocialAccount>('POST', `/accounts/${id}/sync`),
+      review: (id: string, b: SocialReviewRequest) =>
+        call<SocialPostView>('POST', `/posts/${id}/review`, b),
+      calendar: (from: Date, to: Date) =>
+        call<SocialCalendar>('GET', `/calendar?from=${from.toISOString()}&to=${to.toISOString()}`),
+      history: () => call<{ items: SocialHistoryItem[] }>('GET', '/history'),
+      saveSettings: (b: CompanySocialSettings) =>
+        call<CompanySocialSettings>('PUT', '/settings', b),
       /** Ticket, bytes (with progress), complete. */
       upload: async (
         file: File | Blob,
@@ -115,7 +148,7 @@ export function useSocialApi() {
         return meta;
       },
     };
-  }, [getAccessToken]);
+  }, [getAccessToken, space]);
 }
 
 export type SocialApi = ReturnType<typeof useSocialApi>;
@@ -134,7 +167,7 @@ export function useSocialOverview() {
     }
   }, [api]);
   React.useEffect(() => void reload(), [reload]);
-  useEngineChange(['social'], () => void reload());
+  useSocialChange(() => void reload());
   return { data, error, reload };
 }
 
@@ -153,9 +186,8 @@ export function useSocialPosts(tab: SocialListTab) {
     setPage(null);
     void reload();
   }, [reload]);
-  useEngineChange(['social'], (e) => {
-    if (e.type === 'social' && e.scope === 'accounts') return;
-    void reload();
+  useSocialChange((e) => {
+    if (!e.accounts) void reload();
   });
   const more = async () => {
     if (!page?.nextCursor) return;

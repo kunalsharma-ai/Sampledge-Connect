@@ -815,6 +815,50 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: ['workspace'],
     dependsOn: ['community.hub'],
   }),
+  f({
+    key: 'community.insights',
+    label: 'Channel analytics',
+    category: 'workspace',
+    description:
+      'Follower growth, engagement and department participation, with Excel and PDF files',
+    audiences: ['workspace'],
+    dependsOn: ['community.hub'],
+  }),
+  f({
+    key: 'community.recognition',
+    label: 'Community leaderboard',
+    category: 'workspace',
+    description: 'Points and badges for taking part, and the highlights of the week',
+    audiences: ['workspace'],
+    dependsOn: ['community.hub'],
+  }),
+  f({
+    key: 'community.campaigns',
+    label: 'Community campaigns',
+    category: 'workspace',
+    description: 'Collect ideas, vote and follow the results across channels and social media',
+    audiences: ['workspace'],
+    dependsOn: ['community.posts'],
+  }),
+  f({
+    key: 'community.library',
+    label: 'Channel library',
+    category: 'workspace',
+    description:
+      'Documents, policies, videos and recordings of each channel, in one searchable place',
+    audiences: ['workspace'],
+    dependsOn: ['community.hub'],
+  }),
+  f({
+    key: 'community.social',
+    label: 'Company social media',
+    category: 'workspace',
+    description:
+      'Connect the company’s Instagram, LinkedIn, X and other accounts, publish with approval and plan in one calendar',
+    audiences: ['workspace'],
+    units: USES,
+    dependsOn: ['community.hub'],
+  }),
 
   // Professional network
   f({

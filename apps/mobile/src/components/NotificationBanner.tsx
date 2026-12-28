@@ -174,6 +174,8 @@ export function NotificationBanner() {
         if (n.kind === 'live_guest_invite' && path.current === `/live/${n.liveId}`) return;
         // The meeting reminder has its own banner with Join.
         if (n.kind === 'meeting_reminder') return;
+        // "Your Safety Matters" opens by itself over the app.
+        if (n.kind === 'safety_notice') return;
         const category = notificationCategoryOf({ kind: n.kind });
         const pop = () =>
           void (
@@ -195,7 +197,10 @@ export function NotificationBanner() {
               n,
               category,
               title: who,
-              body: `${verb}${where && !n.headline ? ` in ${where}` : ''}${n.preview ? `: ${n.preview}` : ''}`,
+              body:
+                n.kind === 'account_status' && n.preview
+                  ? n.preview
+                  : `${verb}${where && !n.headline ? ` in ${where}` : ''}${n.preview ? `: ${n.preview}` : ''}`,
               actorId: n.actorId,
               ...(work ? { tint: { ...WORK_CARD_LOOK[work], icon: WORK_KIND_ICON[work] } } : {}),
               // Each thing given to you is its own pop-up; chat ones fold per chat.

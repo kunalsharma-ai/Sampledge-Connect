@@ -2,7 +2,7 @@ import { linkHref, messageLinks } from '@sampledge/contracts';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
 import { openAttachment, useSignedUrl } from '../../components/Attachments';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -11,6 +11,7 @@ import { useWorkspace } from '../../state/AppProvider';
 import { usePeople } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { openAddress } from '../../lib/openAddress';
 
 type Tab = 'media' | 'links';
 
@@ -107,7 +108,7 @@ export default function ChatShared() {
               accessibilityRole="link"
               onPress={() => {
                 const href = linkHref(item.url);
-                if (href) void Linking.openURL(href);
+                if (href) void openAddress(href);
               }}
               style={[styles.link, { borderBottomColor: c.border }]}
             >

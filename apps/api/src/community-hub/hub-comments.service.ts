@@ -2,12 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { MongoServerError, type Filter } from 'mongodb';
 import {
   CreateHubCommentSchema,
+  HubCommentActionSchema,
   HubCommentMeSchema,
   UpdateHubCommentSchema,
   type HubComment,
   type HubListPage,
 } from '@sampledge/contracts';
-import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { HubCommentDoc, HubPostDoc } from '../database/documents.js';
@@ -15,6 +15,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { SafetyService } from '../safety/safety.service.js';
 import { HubChannelsService, type Chan } from './hub-channels.service.js';
+import { HubGuardService } from './hub-guard.service.js';
 import { HubPostsService } from './hub-posts.service.js';
 
 const PAGE = 30;
@@ -31,7 +32,7 @@ export class HubCommentsService {
     private readonly posts: HubPostsService,
     private readonly safety: SafetyService,
     private readonly rateLimit: RateLimitService,
-    private readonly audit: AuditService,
+    private readonly guard: HubGuardService,
   ) {}
 
   private async one(ctx: TenantContext, id: string) {
@@ -54,7 +55,16 @@ export class HubCommentsService {
     const parentId = typeof q.parent === 'string' && q.parent ? q.parent : null;
     const and: Filter<HubCommentDoc>[] = [
       // A comment that is gone keeps its place only while people answered it.
-      { postId, parentId, $or: [{ goneAt: null }, { replies: { $gt: 0 } }] },
+      {
+        postId,
+        parentId,
+        $or: [
+          { goneAt: null },
+          { replies: { $gt: 0 } },
+          // Hidden until somebody decides: its author and moderators still see it.
+          { hidden: { $gt: {} }, ...(x.admin ? {} : { authorId: ctx.userId }) },
+        ],
+      } as Filter<HubCommentDoc>,
     ];
     if (typeof q.cursor === 'string' && q.cursor) {
       const [at, id] = q.cursor.split('_');
@@ -80,7 +90,7 @@ export class HubCommentsService {
     const [person, likes] = await Promise.all([
       this.channels.people(
         ctx,
-        rows.flatMap((c) => [c.authorId, ...c.mentionIds]),
+        rows.flatMap((c) => [c.authorId, ...(c.hidden ?? c).mentionIds]),
       ),
       this.db
         .for(ctx.tenantId)
@@ -89,8 +99,9 @@ export class HubCommentsService {
     ]);
     const liked = new Set(likes.map((l) => l.targetId));
     return rows.map((c): HubComment => {
-      const gone = !!c.goneAt;
       const mine = c.authorId === ctx.userId;
+      const hidden = c.hidden && (mine || x.admin) ? c.hidden : null;
+      const gone = !!c.goneAt && !hidden;
       return {
         commentId: c._id,
         clientId: c.clientId,
@@ -99,17 +110,19 @@ export class HubCommentsService {
         author: gone
           ? { userId: '', name: 'Removed', title: null, avatarUrl: null }
           : person(c.authorId),
-        text: gone ? '' : c.text,
-        mentions: gone ? [] : c.mentionIds.map(person),
+        text: hidden?.text ?? (gone ? '' : c.text),
+        mentions: gone ? [] : (hidden ?? c).mentionIds.map(person),
         likes: gone ? 0 : c.likes,
         replies: c.replies,
         createdAt: c.createdAt.toISOString(),
         editedAt: c.editedAt?.toISOString() ?? null,
         gone,
+        hidden: !!hidden,
         me: { liked: liked.has(c._id), mine },
         can: {
-          edit: mine && !gone && !x.c.archivedAt,
+          edit: mine && !c.goneAt && !x.c.archivedAt,
           delete: (mine || x.admin) && !gone && !x.c.archivedAt,
+          moderate: x.admin && !gone && !x.c.archivedAt,
         },
       };
     });
@@ -121,14 +134,15 @@ export class HubCommentsService {
     return (await this.views(ctx, [c], x))[0]!;
   }
 
-  private async readers(ctx: TenantContext, x: Chan, ids: string[]) {
+  private async readers(ctx: TenantContext, x: Chan, post: HubPostDoc, ids: string[]) {
     if (!ids.length) return [];
-    const { canRead } = await this.channels.audience(ctx.tenantId, x);
+    const { canRead } = await this.channels.audience(ctx.tenantId, x, post);
     return [...new Set(ids)].filter(canRead);
   }
 
-  private check(ctx: TenantContext, text: string) {
-    return this.safety.check(ctx, { surface: 'comment', texts: [text] });
+  private async check(ctx: TenantContext, text: string, to?: string) {
+    await this.safety.check(ctx, { surface: 'comment', texts: [text], to: to ? [to] : [] });
+    return this.guard.check(ctx, [text]);
   }
 
   async create(ctx: TenantContext, postId: string, body: unknown): Promise<HubComment> {
@@ -140,14 +154,18 @@ export class HubCommentsService {
     if (same) return this.view(ctx, same._id, x);
     if (!post.commentsOn || !this.channels.can(ctx, x).comment)
       throw forbidden(
-        post.commentsOn ? 'You can’t comment in this channel' : 'Comments are off for this post',
+        !post.commentsOn
+          ? 'Comments are off for this post'
+          : x.limited
+            ? 'A moderator suspended you from this channel'
+            : 'You can’t comment in this channel',
       );
     const parent = b.parentId
       ? await t.hub_comments.findOne({ _id: b.parentId, postId, goneAt: null })
       : null;
     if (b.parentId && !parent) throw notFound('Comment');
     await this.rateLimit.consume('hub_comment', `${ctx.tenantId}:${ctx.userId}`);
-    await this.check(ctx, b.text);
+    const rule = await this.check(ctx, b.text, parent?.authorId ?? post.authorId);
     let c: HubCommentDoc;
     try {
       c = await t.hub_comments.insertOne({
@@ -158,7 +176,7 @@ export class HubCommentsService {
         parentId: parent ? (parent.parentId ?? parent._id) : null,
         authorId: ctx.userId,
         text: b.text,
-        mentionIds: await this.readers(ctx, x, b.mentionIds),
+        mentionIds: await this.readers(ctx, x, post, b.mentionIds),
         likes: 0,
         replies: 0,
         createdAt: new Date(),
@@ -170,6 +188,7 @@ export class HubCommentsService {
       return this.view(ctx, (await sent())!._id, x);
     }
     await this.counted(ctx, c, post, x);
+    if (rule) await this.guard.flag(ctx, x, post, c, rule);
     void this.tell(ctx, c, post, x, parent?.authorId ?? null).catch((e) =>
       this.log.warn(`comment ${c._id} not announced: ${String(e)}`),
     );
@@ -200,7 +219,7 @@ export class HubCommentsService {
     answered: string | null,
   ) {
     const [a, person] = await Promise.all([
-      this.channels.audience(ctx.tenantId, x),
+      this.channels.audience(ctx.tenantId, x, post),
       this.channels.people(ctx, [ctx.userId]),
     ]);
     const name = person(ctx.userId).name;
@@ -237,61 +256,139 @@ export class HubCommentsService {
     const { c, post, x } = await this.one(ctx, id);
     if (c.authorId !== ctx.userId) throw forbidden('Only its author can change a comment');
     if (b.text !== c.text) {
-      await this.check(ctx, b.text);
+      const rule = await this.check(ctx, b.text);
       await this.db.for(ctx.tenantId).hub_comments.updateOne(
         { _id: id },
         {
           $set: {
             text: b.text,
-            mentionIds: await this.readers(ctx, x, b.mentionIds),
+            mentionIds: await this.readers(ctx, x, post, b.mentionIds),
             editedAt: new Date(),
           },
         },
       );
+      if (rule) await this.guard.flag(ctx, x, post, { ...c, text: b.text }, rule);
       this.channels.changed(x, { area: 'comments', channelId: post.channelId, postId: post._id });
     }
     return this.view(ctx, id, x);
   }
 
-  async remove(ctx: TenantContext, id: string): Promise<void> {
-    const { c, post, x } = await this.one(ctx, id);
-    if (c.authorId !== ctx.userId && !x.admin) throw forbidden();
-    await this.takeAway(ctx, c, post, x, '');
+  /** Also one that is hidden, for whoever may still see it. */
+  private async kept(ctx: TenantContext, id: string) {
+    const c = await this.db.for(ctx.tenantId).hub_comments.findOne({ _id: id });
+    if (!c?.hidden) return this.one(ctx, id);
+    const { post, x } = await this.posts.one(ctx, c.postId);
+    if (!x.admin && c.authorId !== ctx.userId) throw notFound('Comment');
+    return { c, post, x };
   }
 
-  async takeAway(ctx: TenantContext, c: HubCommentDoc, post: HubPostDoc, x: Chan, reason: string) {
+  async remove(ctx: TenantContext, id: string): Promise<void> {
+    const { c, post, x } = await this.kept(ctx, id);
+    if (c.authorId !== ctx.userId && !x.admin) throw forbidden();
+    await this.takeAway(ctx, c, post, x, { reason: '' });
+  }
+
+  /** What a moderator does with a comment. */
+  async moderate(ctx: TenantContext, id: string, body: unknown): Promise<HubComment> {
+    const b = parse(HubCommentActionSchema, body);
+    const { c, post, x } = await this.kept(ctx, id);
+    if (!x.admin) throw forbidden('Only the people who run this channel can do that');
+    if (b.action === 'restore') await this.bringBack(ctx, c, post, x, b.reason);
+    else await this.takeAway(ctx, c, post, x, { reason: b.reason, hidden: b.action === 'hide' });
+    await this.guard.acted(ctx, x, post, c, b.action, b.reason);
+    return this.view(ctx, id, x);
+  }
+
+  /** `hidden` keeps the words until somebody decides; `auto`: the workspace's own rules did it. */
+  async takeAway(
+    ctx: TenantContext,
+    c: HubCommentDoc,
+    post: HubPostDoc,
+    x: Chan,
+    o: { reason: string; hidden?: boolean; auto?: boolean },
+  ) {
     const t = this.db.for(ctx.tenantId);
-    const own = c.authorId === ctx.userId;
+    const own = !o.auto && !o.hidden && c.authorId === ctx.userId;
+    if (o.hidden && c.goneAt) return;
+    const now = new Date();
+    const words = c.hidden?.text ?? c.text;
     const r = await t.hub_comments.updateOne(
-      { _id: c._id, goneAt: null },
-      // The words really go; the row stays so answers keep their place.
-      { $set: { goneAt: new Date(), text: '', mentionIds: [], likes: 0 } },
+      { _id: c._id, goneAt: c.goneAt },
+      {
+        $set: {
+          goneAt: now,
+          // The words really go; the row stays so answers keep their place.
+          text: '',
+          mentionIds: [],
+          likes: 0,
+          hidden: o.hidden ? { text: c.text, mentionIds: c.mentionIds, at: now } : null,
+        },
+      },
     );
     if (!r.modifiedCount) return;
-    await t.hub_reactions.deleteMany({ targetId: c._id });
+    if (!o.hidden) await t.hub_reactions.deleteMany({ targetId: c._id });
     await this.counted(ctx, c, post, x);
     if (own) return;
-    await this.audit.record({
-      tenantId: ctx.tenantId,
-      actorId: ctx.userId,
-      action: 'community.comment_removed',
-      target: { type: 'hub_comment', id: c._id },
-      metadata: { postId: post._id, authorId: c.authorId, reason },
-    });
-    void this.channels.tell(ctx, [c.authorId], {
-      kind: 'hub_removed',
-      key: `hub:removed:${c._id}`,
-      preview: reason || c.text,
-      title: x.c.name ?? 'Channel',
-      body: reason ? `Your comment was removed: ${reason}` : 'Your comment was removed',
+    await this.guard.log(ctx, {
+      action: o.hidden ? 'hide' : 'remove',
+      target: 'comment',
+      targetId: c._id,
       channelId: post.channelId,
       postId: post._id,
+      userId: c.authorId,
+      excerpt: words,
+      reason: o.reason,
+      auto: o.auto,
+    });
+    const said = o.hidden
+      ? 'Your comment is hidden until a moderator decides'
+      : 'Your comment was removed';
+    void this.channels.tell(ctx, [c.authorId], {
+      kind: 'hub_removed',
+      key: `hub:${o.hidden ? 'hidden' : 'removed'}:${c._id}`,
+      preview: o.reason || words,
+      title: x.c.name ?? 'Channel',
+      body: o.reason ? `${said}: ${o.reason}` : said,
+      channelId: post.channelId,
+      postId: post._id,
+      ...(o.auto ? { system: true } : {}),
+    });
+  }
+
+  async bringBack(ctx: TenantContext, c: HubCommentDoc, post: HubPostDoc, x: Chan, reason: string) {
+    if (!c.hidden) return;
+    const t = this.db.for(ctx.tenantId);
+    const r = await t.hub_comments.updateOne(
+      { _id: c._id, goneAt: c.goneAt },
+      {
+        $set: {
+          goneAt: null,
+          text: c.hidden.text,
+          mentionIds: c.hidden.mentionIds,
+          likes: await t.hub_reactions.countDocuments({ targetId: c._id }),
+          hidden: null,
+        },
+      },
+    );
+    if (!r.modifiedCount) return;
+    await this.counted(ctx, c, post, x);
+    await this.guard.log(ctx, {
+      action: 'restore',
+      target: 'comment',
+      targetId: c._id,
+      channelId: post.channelId,
+      postId: post._id,
+      userId: c.authorId,
+      excerpt: c.hidden.text,
+      reason,
     });
   }
 
   async setMe(ctx: TenantContext, id: string, body: unknown): Promise<HubComment> {
     const { liked } = parse(HubCommentMeSchema, body);
     const { c, post, x } = await this.one(ctx, id);
+    if (liked && !this.channels.can(ctx, x).react)
+      throw forbidden('A moderator suspended you from this channel');
     await this.rateLimit.consume('hub_engage', `${ctx.tenantId}:${ctx.userId}`);
     const t = this.db.for(ctx.tenantId);
     const key = { targetId: id, userId: ctx.userId };
@@ -304,6 +401,7 @@ export class HubCommentsService {
             $setOnInsert: {
               ...key,
               postId: c.postId,
+              channelId: c.channelId,
               reaction: 'like',
               at: new Date(),
             } as never,

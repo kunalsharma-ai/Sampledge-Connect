@@ -20,6 +20,7 @@ import {
   SendHorizontal,
   Smile,
   Video,
+  WandSparkles,
   X,
   UserRound,
 } from 'lucide-react';
@@ -66,6 +67,8 @@ import { loadDraft, saveDraft } from '@/lib/drafts';
 export interface ComposerHandle {
   addFiles(files: Iterable<File>): void;
   addShared(file: DraggedFile): void;
+  /** Puts this text in the box, before anything already there. */
+  write(text: string): void;
 }
 import { RecordClipDialog } from './recordings';
 import { useActivitySignal, useTypingSignal } from '@/lib/typing';
@@ -399,8 +402,6 @@ export function Composer({
     [conversationId, getAccessToken],
   );
 
-  React.useImperativeHandle(handleRef, () => ({ addFiles, addShared }), [addFiles, addShared]);
-
   const [recordKind, setRecordKind] = React.useState<ClipKind | null>(null);
   const [recordingNow, setRecordingNow] = React.useState(false);
   const [sendWhenReady, setSendWhenReady] = React.useState(false);
@@ -498,6 +499,18 @@ export function Composer({
   const [query, setQuery] = React.useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = React.useState(0);
   const ref = React.useRef<HTMLTextAreaElement>(null);
+  React.useImperativeHandle(
+    handleRef,
+    () => ({
+      addFiles,
+      addShared,
+      write: (s) => {
+        setText((now) => (now.trim() ? `${s}\n${now}` : s));
+        requestAnimationFrame(() => ref.current?.focus());
+      },
+    }),
+    [addFiles, addShared],
+  );
   React.useEffect(() => {
     if (!prefill) return;
     setText(prefill.text);
@@ -1114,6 +1127,23 @@ export function Composer({
                     <span className="rounded-[4px] border-[1.5px] border-current px-[3px] text-[10px] font-extrabold leading-[13px] tracking-wide">
                       GIF
                     </span>
+                  </button>
+                </Tooltip>
+              ) : null}
+              {studioOn ? (
+                <Tooltip content="Creative Studio: 3D emoji, stickers and cards" side="top">
+                  <button
+                    type="button"
+                    aria-label="Creative Studio"
+                    data-testid="composer-studio"
+                    onClick={() => {
+                      setEmojiOpen(false);
+                      setGifOpen(false);
+                      setStudio('3d');
+                    }}
+                    className={cn(BAR_BTN, 'text-accent hover:text-accent')}
+                  >
+                    <WandSparkles className="size-4" />
                   </button>
                 </Tooltip>
               ) : null}

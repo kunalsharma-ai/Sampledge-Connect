@@ -1,0 +1,2 @@
+Heuristics.SampConnect.Program.InArchive:*:*:\.([eE][xX][eE]|[sS][cC][rR]|[cC][oO][mM]|[pP][iI][fF]|[dD][lL][lL]|[mM][sS][iI]|[cC][pP][lL]|[aA][pP][kK]|[jJ][aA][rR])$:*:*:0:*:*:*
+Heuristics.SampConnect.Script.InArchive:*:*:\.([bB][aA][tT]|[cC][mM][dD]|[vV][bB][sSeE]|[jJ][sS][eE]|[wW][sS][fFhH]|[pP][sS]1|[hH][tT][aA]|[lL][nN][kK])$:*:*:0:*:*:*

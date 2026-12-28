@@ -16,6 +16,9 @@ const facts = (rows: [string, string | null | undefined][]) =>
 export function safetyWarningMail(p: {
   to: To;
   brand: MailBrand;
+  /** Which warning, and its heading. */
+  number: number;
+  heading: string;
   category: string;
   place: string;
   at: Date;
@@ -23,23 +26,30 @@ export function safetyWarningMail(p: {
   left: number;
   nextHours: number | null;
   link: string;
+  /** Given by a reviewer, not by the engine. */
+  manual?: boolean;
 }): OutgoingMail {
   const next = p.nextHours
-    ? `your account will be suspended for ${p.nextHours} hours`
+    ? `your account will be suspended for ${p.nextHours % 24 ? `${p.nextHours} hours` : `${p.nextHours / 24} days`}`
     : 'your account will be locked until a Console Admin has reviewed it';
-  return renderMail(p.to, 'Security warning: something you wrote was blocked', p.brand, {
+  return renderMail(p.to, p.heading, p.brand, {
     art: 'safety-warning',
     tone: 'danger',
     eyebrow: 'Security warning',
-    preview: 'It was blocked and nobody received it.',
-    title: 'Something you wrote was blocked',
+    preview: p.manual
+      ? 'A reviewer gave you an official warning.'
+      : 'It was blocked and nobody received it.',
+    title: p.heading,
     paragraphs: [
-      `It goes against ${p.brand.appName}’s rules, so it was stopped before anyone received it.`,
+      p.manual
+        ? `A reviewer looked at your account and gave you an official warning, because something goes against ${p.brand.appName}’s rules.`
+        : `What you wrote or shared goes against ${p.brand.appName}’s rules, so it was stopped before anyone received it.`,
       p.left > 0
         ? `You have ${p.left} more ${p.left === 1 ? 'warning' : 'warnings'}. After that, ${next}.`
-        : `This was your warning. If it happens again, ${next}.`,
+        : `This was your final warning. If it happens again, ${next}.`,
     ],
     facts: facts([
+      ['Warning', String(p.number)],
       ['Reason', p.category],
       ['Where', p.place],
       ['Date', mailDate(p.at)],
@@ -59,16 +69,35 @@ export function safetySuspendedMail(p: {
   hours: number | null;
   needsApproval: boolean;
   caseNo: string | null;
+  /** Closed only while the Console checks it: nothing is decided. */
+  review?: boolean;
+  /** It ran already and now lasts longer. */
+  extended?: boolean;
   link: string;
 }): OutgoingMail {
-  return renderMail(p.to, `${p.brand.appName} Account Suspension – Action Required`, p.brand, {
+  const subject = p.extended
+    ? `Your ${p.brand.appName} account restriction has been extended`
+    : `${p.brand.appName} Account Suspension – Action Required`;
+  return renderMail(p.to, subject, p.brand, {
     art: 'safety-locked',
     tone: 'danger',
-    eyebrow: 'Account suspended',
+    eyebrow: p.extended
+      ? 'Restriction extended'
+      : p.review
+        ? 'Security review'
+        : 'Account suspended',
     preview: 'Your account is blocked on every device. Here is how to appeal.',
-    title: 'Your account is suspended',
+    title: p.extended
+      ? 'Your account restriction is extended'
+      : p.review
+        ? 'Your account is under review'
+        : 'Your account is suspended',
     paragraphs: [
-      `Your ${p.brand.appName} account broke the rules, so it is blocked on every device${p.hours ? ` for ${p.hours} hours` : ' while a Console Admin reviews it'}. Your chats and files are kept.`,
+      p.extended
+        ? 'Your account restriction has been extended following an administrative review. Your chats and files are kept.'
+        : p.review
+          ? `Your ${p.brand.appName} account is closed on every device while a Console Admin checks it. Nothing is decided yet. Your chats and files are kept.`
+          : `Your ${p.brand.appName} account broke the rules, so it is blocked on every device${p.hours ? ` for ${p.hours} hours` : ' while a Console Admin reviews it'}. Your chats and files are kept.`,
       p.needsApproval || !p.until
         ? 'Only a Console Admin can give the account back. It stays blocked until they approve it.'
         : 'The account opens again by itself when the time is over.',
@@ -76,7 +105,7 @@ export function safetySuspendedMail(p: {
     ],
     facts: facts([
       ['Account', p.to.email],
-      ['Reason', p.category],
+      ['Reason', p.review ? null : p.category],
       ['Suspended', mailDate(p.at)],
       [p.needsApproval ? 'Earliest return' : 'Ends', p.until && mailDate(p.until)],
       ['Case number', p.caseNo],

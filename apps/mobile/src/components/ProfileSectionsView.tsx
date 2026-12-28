@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   EMPLOYMENT_LABELS,
@@ -12,6 +12,7 @@ import {
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
+import { openAddress } from '../lib/openAddress';
 
 const WORKPLACE: Record<string, string> = {
   on_site: 'On-site',
@@ -132,7 +133,7 @@ export function ProfileSectionsView({ p }: { p: RichProfile }) {
       {p.isSelf ? `Add your ${what} in Edit profile.` : `No ${what} yet.`}
     </Text>
   );
-  const open = (url: string) => void Linking.openURL(url);
+  const open = (url: string) => void openAddress(url);
   const personal = [
     s.gender ? { icon: 'person-outline' as IconName, label: 'Gender', value: s.gender } : null,
     s.relationship

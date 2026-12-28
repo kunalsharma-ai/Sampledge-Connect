@@ -55,8 +55,28 @@ export const openChannel = (id: string) =>
   router.push({ pathname: '/channels/[id]', params: { id } });
 export const openPost = (id: string, comment?: string) =>
   router.push({ pathname: '/channels/post/[id]', params: { id, ...(comment ? { comment } : {}) } });
+export const openCampaign = (id: string) =>
+  router.push({ pathname: '/channels/campaign/[id]', params: { id } } as Href);
 export const openTag = (tag: string) =>
   router.push({ pathname: '/channels/tag', params: { tag } } as Href);
+
+/** Hiding or removing with a reason, and limiting a person, each on a page of its own. */
+export const takeAway = (how: 'hide' | 'remove', postId: string, commentId: string | null) =>
+  router.push({
+    pathname: '/channels/moderate',
+    params: { how, post: postId, ...(commentId ? { comment: commentId } : {}) },
+  } as Href);
+export const limitPerson = (person: HubPerson, channel: Pick<HubChannel, 'channelId' | 'name'>) =>
+  router.push({
+    pathname: '/channels/moderate',
+    params: {
+      how: 'limit',
+      person: person.userId,
+      name: person.name,
+      channel: channel.channelId,
+      where: channel.name,
+    },
+  } as Href);
 
 export const count = (n: number, one: string, many = `${one}s`) =>
   `${compactCount(n)} ${n === 1 ? one : many}`;
@@ -285,20 +305,22 @@ export function FollowButton({ channel }: { channel: HubChannel }) {
   );
 }
 
-/** Words with people, hashtags and links you can open; long ones fold. */
+/** Words with people, channels, hashtags and links you can open; long ones fold. */
 export function HubText({
   text,
   mentions,
+  channels,
   fold = 8,
 }: {
   text: string;
   mentions: HubPerson[];
+  channels?: Pick<HubChannel, 'channelId' | 'name'>[];
   fold?: number;
 }) {
   const c = useTheme().theme.colors;
   const openPerson = useOpenProfile();
   const [open, setOpen] = useState(false);
-  const parts = useMemo(() => hubTextParts(text, mentions), [text, mentions]);
+  const parts = useMemo(() => hubTextParts(text, mentions, channels), [text, mentions, channels]);
   const long = text.length > fold * 55 || text.split('\n').length > fold;
   const link = { color: c.accent, fontFamily: fonts.medium };
   return (
@@ -315,9 +337,11 @@ export function HubText({
               onPress={() =>
                 p.t === 'person'
                   ? openPerson?.(p.userId)
-                  : p.t === 'tag'
-                    ? openTag(p.text.slice(1).toLowerCase())
-                    : void Linking.openURL(p.text)
+                  : p.t === 'channel'
+                    ? openChannel(p.channelId)
+                    : p.t === 'tag'
+                      ? openTag(p.text.slice(1).toLowerCase())
+                      : void Linking.openURL(p.text)
               }
             >
               {p.text}
@@ -350,11 +374,19 @@ export const namedIn = (text: string, people: DirectoryEntry[]) => {
   return [...new Set(hubTextParts(text, all).flatMap((p) => (p.t === 'person' ? [p.userId] : [])))];
 };
 
-/** A text box that offers people after `@`. */
+/** The channels really named in a text. */
+export const channelsIn = (text: string, channels: HubChannel[]) => [
+  ...new Set(
+    hubTextParts(text, [], channels).flatMap((p) => (p.t === 'channel' ? [p.channelId] : [])),
+  ),
+];
+
+/** A text box that offers people, and channels where they can be named, after `@`. */
 export function MentionInput({
   value,
   onChange,
   people,
+  channels = [],
   label,
   style,
   above,
@@ -363,6 +395,7 @@ export function MentionInput({
   value: string;
   onChange: (v: string) => void;
   people: DirectoryEntry[];
+  channels?: HubChannel[];
   label: string;
   /** The names open above the box (it sits at the bottom of the screen). */
   above?: boolean;
@@ -370,8 +403,26 @@ export function MentionInput({
   const c = useTheme().theme.colors;
   const [caret, setCaret] = useState(0);
   const q = hubMentionQuery(value, caret);
+  const fits = (name: string) => name.toLowerCase().includes(q!.query.toLowerCase());
   const found = q
-    ? people.filter((p) => p.displayName.toLowerCase().includes(q.query.toLowerCase())).slice(0, 5)
+    ? [
+        ...people
+          .filter((p) => fits(p.displayName))
+          .slice(0, 5)
+          .map((p) => ({
+            id: p.userId,
+            name: p.displayName,
+            face: <Avatar name={p.displayName} uri={p.avatarUrl} size={26} />,
+          })),
+        ...channels
+          .filter((ch) => fits(ch.name))
+          .slice(0, 3)
+          .map((ch) => ({
+            id: ch.channelId,
+            name: ch.name,
+            face: <ChannelIcon channel={ch} size={26} />,
+          })),
+      ]
     : [];
   const list = found.length ? (
     <ScrollView
@@ -380,18 +431,18 @@ export function MentionInput({
     >
       {found.map((p) => (
         <Pressable
-          key={p.userId}
+          key={p.id}
           accessibilityRole="button"
-          accessibilityLabel={p.displayName}
+          accessibilityLabel={p.name}
           style={styles.person}
           onPress={() => {
             const end = q!.start + 1 + q!.query.length;
-            onChange(`${value.slice(0, q!.start)}@${p.displayName} ${value.slice(end)}`);
-            setCaret(q!.start + p.displayName.length + 2);
+            onChange(`${value.slice(0, q!.start)}@${p.name} ${value.slice(end)}`);
+            setCaret(q!.start + p.name.length + 2);
           }}
         >
-          <Avatar name={p.displayName} uri={p.avatarUrl} size={26} />
-          <Text variant="label">{p.displayName}</Text>
+          {p.face}
+          <Text variant="label">{p.name}</Text>
         </Pressable>
       ))}
     </ScrollView>

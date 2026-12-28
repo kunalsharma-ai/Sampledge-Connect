@@ -9,6 +9,7 @@ import {
 import { cn } from '@sampledge/ui';
 import { AvatarImage, useAvatarMotion, usePublicAvatarLookup } from '@/lib/avatar';
 import { usePresence } from '@/lib/presence';
+import { StatusTag } from '../safety/account-status';
 
 /**
  * Someone's avatar and the status it shows (picked, or following their presence badge), with
@@ -37,23 +38,27 @@ export function AvatarNameBadge({
   className?: string;
 }) {
   const shown = useShownAvatar(userId);
-  if (!shown || !shown.pub.inLists) return null;
+  // Beside every name in a list: also whether SampConnect restricted the account.
+  if (!shown || !shown.pub.inLists) return <StatusTag userId={userId} />;
   const label = shown.info ? `Avatar: ${shown.info.label}` : 'Avatar';
   return (
-    <span
-      className={cn('inline-flex shrink-0 align-middle', className)}
-      title={label}
-      data-testid="avatar-name-badge"
-    >
-      <AvatarImage
-        spec={shown.spec}
-        sticker={avatarStatusSticker(shown.status)}
-        caption={false}
-        size={size}
-        alt={label}
-        lazy
-      />
-    </span>
+    <>
+      <StatusTag userId={userId} />
+      <span
+        className={cn('inline-flex shrink-0 align-middle', className)}
+        title={label}
+        data-testid="avatar-name-badge"
+      >
+        <AvatarImage
+          spec={shown.spec}
+          sticker={avatarStatusSticker(shown.status)}
+          caption={false}
+          size={size}
+          alt={label}
+          lazy
+        />
+      </span>
+    </>
   );
 }
 

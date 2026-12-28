@@ -1,24 +1,47 @@
 import {
   uuidv7,
+  type CreateHubCampaignRequest,
   type CreateHubChannelRequest,
   type CreateHubCommentRequest,
+  type CreateHubLibraryRequest,
   type CreateHubPostRequest,
+  type HubBrand,
+  type HubCampaign,
+  type HubCampaignList,
   type HubChangedEvent,
   type HubChannelPage,
   type HubChannelPerson,
   type HubComment,
+  type HubCommentAction,
   type HubDecisionRequest,
   type HubFollowRequest,
+  type HubGiveBadgeRequest,
+  type HubHistoryItem,
+  type HubIdeaAnswer,
+  type HubInsightFile,
+  type HubLibraryItem,
+  type HubLibraryPage,
+  type HubLimitPerson,
   type HubListPage,
   type HubPost,
+  type HubPostAction,
   type HubPostMe,
+  type HubPerson,
+  type HubReaderList,
+  type HubReaders,
   type HubReportItem,
   type HubReportRequest,
+  type HubSearchQuery,
+  type HubSearchResult,
   type HubSettings,
+  type UpdateHubBrandRequest,
+  type UpdateHubCampaignRequest,
   type UpdateHubChannelRequest,
+  type UpdateHubLibraryRequest,
   type UpdateHubPostRequest,
 } from '@sampledge/contracts';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { openEventFile } from '../lib/calendarFiles';
 import { TransportError } from '../sync/transport';
 import { useWorkspace } from './AppProvider';
 import {
@@ -63,7 +86,8 @@ function useSource(when: (e: HubChangedEvent) => boolean): RemoteSource {
 }
 
 const frame = (e: HubChangedEvent) => !!e.list || !['post', 'comments'].includes(e.area);
-export const useHubRead = <T>(path: string) => useRemote<T>(useSource(frame), HUB + path);
+export const useHubRead = <T>(path: string | null) =>
+  useRemote<T>(useSource(frame), path === null ? null : HUB + path);
 
 export function useHubPost(postId: string) {
   const when = useCallback((e: HubChangedEvent) => e.postId === postId, [postId]);
@@ -133,6 +157,16 @@ export function useHubPeople(channelId: string, list: 'members' | 'followers', q
   );
 }
 
+/** Who read an announcement (or hasn't); `null` = not needed yet. */
+export function useHubReaders(postId: string | null, list: HubReaderList, q: string) {
+  const when = useCallback((e: HubChangedEvent) => e.postId === postId, [postId]);
+  return useRemoteList<HubPerson & { at: string | null }, HubReaders>(
+    useSource(when),
+    postId && `${HUB}/posts/${postId}/readers?${new URLSearchParams({ list, q }).toString()}`,
+    (p) => p.userId,
+  );
+}
+
 const reports = (e: HubChangedEvent) => e.area === 'reports';
 export const useHubReports = () =>
   useRemoteList<HubReportItem, HubListPage<HubReportItem>>(
@@ -140,6 +174,111 @@ export const useHubReports = () =>
     `${HUB}/reports`,
     (r) => r.targetId,
   );
+
+const decided = (e: HubChangedEvent) => e.area === 'reports' || e.area === 'limits';
+export const useHubHistory = (channelId: string) =>
+  useRemoteList<HubHistoryItem, HubListPage<HubHistoryItem>>(
+    useSource(decided),
+    `${HUB}/moderation/history${channelId ? `?channelId=${channelId}` : ''}`,
+    (h) => h.id,
+  );
+
+const anything = () => true;
+/** One campaign; a vote or a post changes its numbers. */
+export const useHubCampaign = (id: string | null) =>
+  useRemote<HubCampaign>(useSource(anything), id && `${HUB}/campaigns/${id}`);
+
+const campaigns = (e: HubChangedEvent) => e.area === 'campaigns' || e.area === 'channel';
+export function useHubCampaigns(state: 'current' | 'over') {
+  const list = useRemoteList<HubCampaign, HubCampaignList>(
+    useSource(campaigns),
+    `${HUB}/campaigns?state=${state}`,
+    (c) => c.campaignId,
+  );
+  return { ...list, canCreate: !!list.data?.canCreate };
+}
+
+const library = (e: HubChangedEvent) => e.area === 'library' || e.area === 'channel';
+export function useHubLibrary(f: {
+  channelId?: string;
+  q: string;
+  kind: string | null;
+  tag: string | null;
+}) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
+  const list = useRemoteList<HubLibraryItem, HubLibraryPage>(
+    useSource(library),
+    `${HUB}/library?${p.toString()}`,
+    (i) => i.itemId,
+  );
+  // The kinds stay while the next search loads, so the row does not jump.
+  const kinds = useRef<HubLibraryPage['kinds']>({});
+  if (list.data) kinds.current = list.data.kinds;
+  return { ...list, kinds: kinds.current };
+}
+
+/**
+ * What was found; an older answer never replaces a newer one, and `null` asks for nothing.
+ * `loadMore` adds the next page of the one kind that is open. It needs a connection.
+ */
+export function useHubSearch(query: HubSearchQuery | null) {
+  const { engine } = useWorkspace();
+  const key = query && JSON.stringify(query);
+  const now = useRef(key);
+  now.current = key;
+  const [got, setGot] = useState<{ key: string; data: HubSearchResult } | null>(null);
+  const [failed, setFailed] = useState<{ key: string; error: Error } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const read = useCallback(
+    (q: HubSearchQuery) => {
+      const p = new URLSearchParams();
+      for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v));
+      return engine.hubNow<HubSearchResult>('GET', `${HUB}/search?${p.toString()}`);
+    },
+    [engine],
+  );
+  const search = useCallback(async () => {
+    if (!key) return;
+    setFailed(null);
+    try {
+      const data = await read(JSON.parse(key) as HubSearchQuery);
+      if (now.current === key) setGot({ key, data });
+    } catch (e) {
+      if (now.current === key) setFailed({ key, error: e as Error });
+    }
+  }, [key, read]);
+  useEffect(() => {
+    const t = setTimeout(() => void search(), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+  const data = got && got.key === key ? got.data : null;
+  const loadMore = async () => {
+    const type = query?.type;
+    const found = type && data?.[type];
+    if (!found || found.next === null || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const more = (await read({ ...query, offset: found.next }))[type];
+      if (now.current === key && more)
+        setGot({
+          key: key!,
+          data: { [type]: { items: [...found.items, ...more.items], next: more.next } },
+        });
+    } catch {
+      // The button stays; tapping it tries again.
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+  return {
+    data,
+    error: failed && failed.key === key ? failed.error : null,
+    again: search,
+    loadMore,
+    loadingMore,
+  };
+}
 
 export function useHubActions() {
   const { engine } = useWorkspace();
@@ -151,6 +290,7 @@ export function useHubActions() {
     return {
       createPost: (b: CreateHubPostRequest) => send<HubPost>('POST', '/posts', 'Post', b),
       updatePost: (id: string, b: UpdateHubPostRequest) => now<HubPost>('PATCH', `/posts/${id}`, b),
+      remind: (id: string) => now<{ sent: number }>('POST', `/posts/${id}/remind`),
       deletePost: (id: string) => now<void>('DELETE', `/posts/${id}`),
       engage: (id: string, b: HubPostMe) => send<HubPost>('PUT', `/posts/${id}/me`, 'Reaction', b),
       seen: (postIds: string[]) =>
@@ -177,6 +317,35 @@ export function useHubActions() {
         now<{ sent: number }>('POST', `/channels/${id}/recommend`, { userIds, note: '' }),
       report: (b: HubReportRequest) => now<void>('POST', '/reports', b),
       decide: (id: string, b: HubDecisionRequest) => now<void>('POST', `/reports/${id}`, b),
+      moderatePost: (id: string, b: HubPostAction) =>
+        now<HubPost>('POST', `/moderation/posts/${id}`, b),
+      moderateComment: (id: string, b: HubCommentAction) =>
+        now<HubComment>('POST', `/moderation/comments/${id}`, b),
+      limitPerson: (userId: string, b: HubLimitPerson) =>
+        now<void>('PUT', `/moderation/people/${userId}`, b),
+      /** Makes the report and offers to save or send it. */
+      saveInsights: async (query: string, format: HubInsightFile) =>
+        openEventFile(
+          await engine.hubSource(`${HUB}/insights/file?${query}&format=${format}`),
+          `channel-analytics.${format}`,
+          format === 'pdf'
+            ? 'application/pdf'
+            : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ),
+      boardMe: (hidden: boolean) => now<void>('PUT', '/board/me', { hidden }),
+      giveBadge: (b: HubGiveBadgeRequest) => now<void>('POST', '/badges', b),
+      takeBadge: (userId: string, badgeId: string) =>
+        now<void>('DELETE', `/badges/${userId}/${encodeURIComponent(badgeId)}`),
+      createCampaign: (b: CreateHubCampaignRequest) => now<HubCampaign>('POST', '/campaigns', b),
+      updateCampaign: (id: string, b: UpdateHubCampaignRequest) =>
+        now<HubCampaign>('PATCH', `/campaigns/${id}`, b),
+      deleteCampaign: (id: string) => now<void>('DELETE', `/campaigns/${id}`),
+      answerIdea: (postId: string, b: HubIdeaAnswer) => now<HubPost>('PUT', `/ideas/${postId}`, b),
+      addLibrary: (b: CreateHubLibraryRequest) => now<HubLibraryItem>('POST', '/library', b),
+      updateLibrary: (id: string, b: UpdateHubLibraryRequest) =>
+        now<HubLibraryItem>('PATCH', `/library/${id}`, b),
+      removeLibrary: (id: string) => now<void>('DELETE', `/library/${id}`),
+      saveBrand: (b: UpdateHubBrandRequest) => now<HubBrand>('PUT', '/brand', b),
       saveSettings: (s: HubSettings) => now<HubSettings>('PUT', '/settings', s),
     };
   }, [engine]);

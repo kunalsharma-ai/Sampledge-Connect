@@ -4,6 +4,7 @@ import {
   BarChart3,
   CheckCircle2,
   Clipboard,
+  CopyPlus,
   Download,
   ExternalLink,
   KeyRound,
@@ -39,13 +40,15 @@ import {
   DialogContent,
   Input,
   StateView,
+  Textarea,
   cn,
   useToast,
 } from '@sampledge/ui';
 import { dropQueryKeys } from '@/lib/section-url';
 import { compact, useSocialApi, useSocialOverview, useSocialPosts } from '@/lib/social-publishing';
 import { shortAgo } from '@/lib/posts';
-import { Composer } from './composer';
+import { ConfirmDialog } from '../games/confirm-dialog';
+import { Composer, type ComposerStart } from './composer';
 import { DeliveryBadge, POST_STATUS, PlatformMark, SupportBadge } from './platform-ui';
 
 type Tab = 'create' | 'posts' | 'accounts' | 'analytics';
@@ -57,7 +60,31 @@ const LIST_LABEL: Record<SocialListTab, string> = {
   failed: 'Failed',
   drafts: 'Drafts',
   needs_action: 'Finish in app',
+  review: 'To approve',
 };
+
+/** Back from a platform's sign-in page: says how it went, once. */
+export function useConnected(then: () => void) {
+  const { toast } = useToast();
+  React.useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const ok = q.get('social_connected');
+    const err = q.get('social_error');
+    if (!ok && !err) return;
+    if (ok) {
+      const n = Number(q.get('social_count') ?? 1);
+      toast({
+        title: `${SOCIAL_PLATFORM_BY_ID[ok as keyof typeof SOCIAL_PLATFORM_BY_ID]?.name ?? ok} connected`,
+        description: n > 1 ? `${n} accounts added` : undefined,
+        tone: 'success',
+      });
+    }
+    if (err)
+      toast({ title: 'Not connected', description: err, tone: 'danger', durationMs: 10_000 });
+    dropQueryKeys('social_connected', 'social_error', 'social_count');
+    then();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+}
 
 /**
  * Social → Publishing (docs/social-publishing.md): connect your own social accounts, create
@@ -73,34 +100,15 @@ export function PublishingScreen({
   onPostOpened?: () => void;
 }) {
   const { data, error, reload } = useSocialOverview();
-  const { toast } = useToast();
   const [tab, setTab] = React.useState<Tab>('create');
   const [listTab, setListTab] = React.useState<SocialListTab>('all');
-  const [editing, setEditing] = React.useState<SocialPostView | null>(null);
+  const [start, setStart] = React.useState<ComposerStart | null>(null);
   const [composerKey, setComposerKey] = React.useState(0);
 
-  // Back from a platform's sign-in page.
-  React.useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    const ok = q.get('social_connected');
-    const err = q.get('social_error');
-    if (!ok && !err) return;
-    if (ok) {
-      const n = Number(q.get('social_count') ?? 1);
-      toast({
-        title: `${SOCIAL_PLATFORM_BY_ID[ok as keyof typeof SOCIAL_PLATFORM_BY_ID]?.name ?? ok} connected`,
-        description: n > 1 ? `${n} accounts added` : undefined,
-        tone: 'success',
-      });
-      setTab('accounts');
-    }
-    if (err) {
-      toast({ title: 'Not connected', description: err, tone: 'danger', durationMs: 10_000 });
-      setTab('accounts');
-    }
-    dropQueryKeys('social_connected', 'social_error', 'social_count');
+  useConnected(() => {
+    setTab('accounts');
     void reload();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  });
 
   React.useEffect(() => {
     if (!openPostId) return;
@@ -111,7 +119,7 @@ export function PublishingScreen({
 
   const counts = data?.counts;
   const tabs: { id: Tab; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: 'create', label: editing ? 'Edit post' : 'Create', icon: <PenSquare /> },
+    { id: 'create', label: start && !start.copy ? 'Edit post' : 'Create', icon: <PenSquare /> },
     {
       id: 'posts',
       label: 'Posts',
@@ -186,12 +194,12 @@ export function PublishingScreen({
 
         {data && tab === 'create' ? (
           <Composer
-            key={`${editing?.id ?? 'new'}-${composerKey}`}
+            key={`${start?.post.id ?? 'new'}-${composerKey}`}
             accounts={data.accounts}
-            editing={editing}
+            start={start}
             onConnectMore={() => setTab('accounts')}
             onDone={() => {
-              setEditing(null);
+              setStart(null);
               setComposerKey((k) => k + 1);
               setTab('posts');
               void reload();
@@ -202,8 +210,12 @@ export function PublishingScreen({
           <PostsTab
             listTab={listTab}
             setListTab={setListTab}
-            onEdit={(p) => {
-              setEditing(p);
+            onEdit={(post) => {
+              setStart({ post });
+              setTab('create');
+            }}
+            onCopy={(post) => {
+              setStart({ post, copy: true });
               setTab('create');
             }}
           />
@@ -228,7 +240,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 // ─── Accounts ───────────────────────────────────────────────────────────────
 
-function AccountsTab({
+export function AccountsTab({
   data,
   reload,
   onOpenIntegrations,
@@ -241,6 +253,14 @@ function AccountsTab({
   const { toast } = useToast();
   const [dialog, setDialog] = React.useState<SocialPlatformDef | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
+  const [leaving, setLeaving] = React.useState<ConnectedSocialAccount | null>(null);
+  // Only the people who run the hub connect the company's accounts.
+  const manage = data.company?.manager ?? true;
+  // The company's list starts with what is connected.
+  const on = (p: SocialPlatformDef) => data.accounts.some((a) => a.platform === p.id);
+  const platforms = data.company
+    ? [...SOCIAL_PLATFORMS].sort((a, b) => Number(on(b)) - Number(on(a)))
+    : SOCIAL_PLATFORMS;
 
   const connect = async (p: SocialPlatformDef) => {
     if (p.auth !== 'oauth') return setDialog(p);
@@ -287,7 +307,7 @@ function AccountsTab({
         </div>
       ) : null}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {SOCIAL_PLATFORMS.map((p) => {
+        {platforms.map((p) => {
           const st = data.platforms.find((x) => x.platform === p.id)!;
           const mine = data.accounts.filter((a) => a.platform === p.id);
           return (
@@ -307,16 +327,14 @@ function AccountsTab({
                 </div>
               </div>
               <div className="flex flex-wrap gap-1">
-                {Object.values(p.formats)
-                  .slice(0, 5)
-                  .map((f) => (
-                    <span
-                      key={f}
-                      className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted"
-                    >
-                      {f}
-                    </span>
-                  ))}
+                {[...new Set(Object.values(p.formats))].slice(0, 5).map((f) => (
+                  <span
+                    key={f}
+                    className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted"
+                  >
+                    {f}
+                  </span>
+                ))}
               </div>
               <details className="text-meta text-text-muted">
                 <summary className="cursor-pointer font-semibold text-text">
@@ -331,52 +349,64 @@ function AccountsTab({
               {mine.length ? (
                 <ul className="flex flex-col gap-2">
                   {mine.map((a) => (
-                    <li
-                      key={a.id}
-                      className="flex items-center gap-2 rounded-xl bg-surface-raised px-2 py-1.5"
-                    >
-                      {a.avatarUrl ? (
-                        <img
-                          src={a.avatarUrl}
-                          alt=""
-                          className="size-7 rounded-full object-cover"
-                        />
-                      ) : (
-                        <PlatformMark platform={p.id} size="sm" className="size-7 rounded-full" />
-                      )}
-                      <div className="min-w-0 flex-1 leading-tight">
-                        <div className="truncate text-label font-semibold text-text">{a.name}</div>
-                        <div className="truncate text-[11px] text-text-subtle">
-                          {a.handle ?? a.kind}
-                          {a.brand ? ` · ${a.brand}` : ''}
+                    <li key={a.id} className="rounded-xl bg-surface-raised px-2 py-1.5">
+                      <div className="flex items-center gap-2">
+                        {a.avatarUrl ? (
+                          <img
+                            src={a.avatarUrl}
+                            alt=""
+                            className="size-7 rounded-full object-cover"
+                          />
+                        ) : (
+                          <PlatformMark platform={p.id} size="sm" className="size-7 rounded-full" />
+                        )}
+                        <div className="min-w-0 flex-1 leading-tight">
+                          <div className="truncate text-label font-semibold text-text">
+                            {a.name}
+                          </div>
+                          <div className="truncate text-[11px] text-text-subtle">
+                            {a.handle ?? a.kind}
+                            {a.brand ? ` · ${a.brand}` : ''}
+                          </div>
                         </div>
+                        {a.status === 'connected' ? (
+                          <CheckCircle2 className="size-4 text-success" aria-label="Connected" />
+                        ) : manage ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => void connect(p)}
+                            title={a.statusReason ?? ''}
+                          >
+                            Reconnect
+                          </Button>
+                        ) : (
+                          <Badge tone="warning" className="text-text">
+                            Needs reconnecting
+                          </Badge>
+                        )}
+                        {manage ? (
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={`Disconnect ${a.name}`}
+                            onClick={() => (a.company ? setLeaving(a) : void disconnect(a))}
+                          >
+                            <Unplug />
+                          </Button>
+                        ) : null}
                       </div>
-                      {a.status === 'connected' ? (
-                        <CheckCircle2 className="size-4 text-success" aria-label="Connected" />
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => void connect(p)}
-                          title={a.statusReason ?? ''}
-                        >
-                          Reconnect
-                        </Button>
-                      )}
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={`Disconnect ${a.name}`}
-                        onClick={() => void disconnect(a)}
-                      >
-                        <Unplug />
-                      </Button>
+                      {a.company ? <CompanyAccount account={a} onSynced={reload} /> : null}
                     </li>
                   ))}
                 </ul>
               ) : null}
               <div className="mt-auto flex flex-wrap items-center gap-2">
-                {st.ready && st.allowed ? (
+                {!manage ? (
+                  mine.length ? null : (
+                    <span className="text-meta text-text-subtle">Not connected</span>
+                  )
+                ) : st.ready && st.allowed ? (
                   <Button size="sm" loading={busy === p.id} onClick={() => void connect(p)}>
                     {mine.length
                       ? `Add another ${p.name} account`
@@ -408,6 +438,18 @@ function AccountsTab({
           <code className="rounded bg-surface-raised px-1">{data.redirectUri}</code>
         </p>
       ) : null}
+      <ConfirmDialog
+        open={!!leaving}
+        title={`Disconnect ${leaving?.name ?? ''}?`}
+        description="SampConnect deletes its access. Posts that are scheduled for this account will not go out there. What is already published stays on the platform."
+        confirm="Disconnect"
+        tone="danger"
+        onClose={() => setLeaving(null)}
+        onConfirm={async () => {
+          await disconnect(leaving!);
+          setLeaving(null);
+        }}
+      />
       <Dialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)}>
         {dialog ? (
           <ConnectDialog
@@ -422,6 +464,90 @@ function AccountsTab({
     </div>
   );
 }
+
+/** What the company sees about an account: its owner, followers, engagement and latest post. */
+function CompanyAccount({
+  account: a,
+  onSynced,
+}: {
+  account: ConnectedSocialAccount;
+  onSynced: () => Promise<void>;
+}) {
+  const api = useSocialApi();
+  const { toast } = useToast();
+  const [busy, setBusy] = React.useState(false);
+  const { owner, followers, syncedAt, activity } = a.company!;
+  const line = metricLine(activity.totals);
+  return (
+    <div className="mt-2 space-y-1.5 border-t border-border pt-2 text-meta text-text-muted">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
+        <Fact label="Followers">
+          {followers === null ? 'Unavailable' : followers.toLocaleString()}
+        </Fact>
+        <Fact label="Posts, 30 days">{activity.posts}</Fact>
+        <Fact label="Engagement, 30 days" wide>
+          {line || 'Unavailable'}
+        </Fact>
+        <Fact label="Connected by">{owner ?? 'Unknown'}</Fact>
+        <Fact label="Last sync">{syncedAt ? shortAgo(syncedAt) : 'Not yet'}</Fact>
+      </dl>
+      {activity.latest ? (
+        <p className="truncate">
+          Latest:{' '}
+          {activity.latest.url ? (
+            <a
+              href={activity.latest.url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-text underline underline-offset-2"
+            >
+              {activity.latest.text || 'Open the post'}
+            </a>
+          ) : (
+            <span className="text-text">{activity.latest.text}</span>
+          )}{' '}
+          · {shortAgo(activity.latest.at)}
+        </p>
+      ) : null}
+      {a.status === 'connected' ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          loading={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await api.sync(a.id);
+              await onSynced();
+            } catch (e) {
+              toast({ title: 'Couldn’t sync', description: (e as Error).message, tone: 'danger' });
+            }
+            setBusy(false);
+          }}
+        >
+          <RefreshCw /> Sync now
+        </Button>
+      ) : a.statusReason ? (
+        <p className="text-warning">{a.statusReason}</p>
+      ) : null}
+    </div>
+  );
+}
+
+const Fact = ({
+  label,
+  wide,
+  children,
+}: {
+  label: string;
+  wide?: boolean;
+  children: React.ReactNode;
+}) => (
+  <div className={cn('min-w-0', wide && 'col-span-2')}>
+    <dt className="text-[11px] text-text-subtle">{label}</dt>
+    <dd className="truncate font-semibold text-text">{children}</dd>
+  </div>
+);
 
 function ConnectDialog({
   platform: p,
@@ -584,20 +710,29 @@ function ConnectDialog({
 
 // ─── Posts ──────────────────────────────────────────────────────────────────
 
-function PostsTab({
+type Start = (p: SocialPostView) => void;
+
+export function PostsTab({
   listTab,
   setListTab,
   onEdit,
+  onCopy,
+  waiting,
+  onOpenHubPost,
 }: {
   listTab: SocialListTab;
   setListTab: (t: SocialListTab) => void;
-  onEdit: (p: SocialPostView) => void;
+  onEdit: Start;
+  onCopy: Start;
+  /** Company posts: how many wait for approval. Without it there is no such list. */
+  waiting?: number;
+  onOpenHubPost?: (postId: string) => void;
 }) {
   const { page, more } = useSocialPosts(listTab);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        {SOCIAL_LIST_TABS.map((t) => (
+        {SOCIAL_LIST_TABS.filter((t) => t !== 'review' || waiting !== undefined).map((t) => (
           <button
             key={t}
             type="button"
@@ -605,11 +740,12 @@ function PostsTab({
             className={cn(
               'rounded-full border px-3 py-1.5 text-label',
               t === listTab
-                ? 'border-accent bg-accent-soft font-semibold text-accent'
+                ? 'border-accent bg-accent-soft font-semibold text-text'
                 : 'border-border text-text-muted hover:text-text',
             )}
           >
             {LIST_LABEL[t]}
+            {t === 'review' && waiting ? ` (${waiting})` : ''}
           </button>
         ))}
       </div>
@@ -617,12 +753,24 @@ function PostsTab({
       {page && !page.items.length ? (
         <StateView
           state="empty"
-          title={`Nothing in ${LIST_LABEL[listTab]}`}
+          title={
+            listTab === 'review'
+              ? 'Nothing waits for approval'
+              : listTab === 'all'
+                ? 'No posts yet'
+                : `Nothing in ${LIST_LABEL[listTab]}`
+          }
           description="Posts you publish, schedule or save appear here with their status on every platform."
         />
       ) : null}
       {page?.items.map((p) => (
-        <PostCard key={p.id} post={p} onEdit={onEdit} />
+        <PostCard
+          key={p.id}
+          post={p}
+          onEdit={onEdit}
+          onCopy={onCopy}
+          onOpenHubPost={onOpenHubPost}
+        />
       ))}
       {page?.nextCursor ? (
         <Button variant="secondary" onClick={() => void more()} className="self-center">
@@ -633,7 +781,17 @@ function PostsTab({
   );
 }
 
-function PostCard({ post, onEdit }: { post: SocialPostView; onEdit: (p: SocialPostView) => void }) {
+export function PostCard({
+  post,
+  onEdit,
+  onCopy,
+  onOpenHubPost,
+}: {
+  post: SocialPostView;
+  onEdit: Start;
+  onCopy: Start;
+  onOpenHubPost?: (postId: string) => void;
+}) {
   const api = useSocialApi();
   const { toast } = useToast();
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -650,7 +808,10 @@ function PostCard({ post, onEdit }: { post: SocialPostView; onEdit: (p: SocialPo
     }
   };
   const m0 = post.media[0];
-  const failed = post.deliveries.filter((d) => d.status === 'failed');
+  const co = post.company;
+  // A company post is changed by its author and the managers; my own always by me.
+  const mine = co?.can.edit ?? true;
+  const failed = mine ? post.deliveries.filter((d) => d.status === 'failed') : [];
   return (
     <article
       className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm"
@@ -670,7 +831,9 @@ function PostCard({ post, onEdit }: { post: SocialPostView; onEdit: (p: SocialPo
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={st.tone}>{st.label}</Badge>
+            <Badge tone={st.tone} className="text-text">
+              {st.label}
+            </Badge>
             <span className="text-meta text-text-subtle">
               {SOCIAL_FORMAT_INFO[post.format].label}
             </span>
@@ -688,9 +851,26 @@ function PostCard({ post, onEdit }: { post: SocialPostView; onEdit: (p: SocialPo
             {post.caption || <span className="text-text-subtle">No caption</span>}
           </p>
           <Totals m={post.totals} />
+          {co ? (
+            <p className="mt-1 text-meta text-text-subtle">
+              By {co.author.name}
+              {co.hubPostId && onOpenHubPost ? (
+                <>
+                  {' · '}
+                  <button
+                    type="button"
+                    className="text-text underline underline-offset-2"
+                    onClick={() => onOpenHubPost(co.hubPostId!)}
+                  >
+                    See it in the channel
+                  </button>
+                </>
+              ) : null}
+            </p>
+          ) : null}
         </div>
         <div className="flex shrink-0 flex-col gap-1">
-          {post.status === 'draft' || post.status === 'scheduled' ? (
+          {mine && ['draft', 'review', 'scheduled'].includes(post.status) ? (
             <Button size="sm" variant="secondary" onClick={() => onEdit(post)}>
               <Pencil /> Edit
             </Button>
@@ -704,7 +884,12 @@ function PostCard({ post, onEdit }: { post: SocialPostView; onEdit: (p: SocialPo
               <RefreshCw /> Retry {failed.length}
             </Button>
           ) : null}
-          {post.status === 'scheduled' ? (
+          {post.status !== 'draft' ? (
+            <Button size="sm" variant="ghost" onClick={() => onCopy(post)}>
+              <CopyPlus /> Duplicate
+            </Button>
+          ) : null}
+          {mine && (post.status === 'scheduled' || post.status === 'review') ? (
             <Button
               size="sm"
               variant="ghost"
@@ -724,12 +909,13 @@ function PostCard({ post, onEdit }: { post: SocialPostView; onEdit: (p: SocialPo
               <BarChart3 /> Stats
             </Button>
           ) : null}
-          {post.status !== 'publishing' ? (
+          {mine && post.status !== 'publishing' ? (
             <Button
               size="sm"
               variant="ghost"
               loading={busy === 'del'}
               onClick={() => void act('del', () => api.remove(post.id), 'Removed from SampConnect')}
+              aria-label="Remove from SampConnect"
               title="Removes it here; posts already live stay on the platforms"
             >
               <Trash2 />
@@ -737,6 +923,7 @@ function PostCard({ post, onEdit }: { post: SocialPostView; onEdit: (p: SocialPo
           ) : null}
         </div>
       </div>
+      {co?.review ? <Review post={post} act={act} busy={busy} /> : null}
       {post.deliveries.length ? (
         <ul className="divide-y divide-border border-t border-border">
           {post.deliveries.map((d) => (
@@ -746,7 +933,8 @@ function PostCard({ post, onEdit }: { post: SocialPostView; onEdit: (p: SocialPo
                 <span className="min-w-0 truncate text-label font-semibold text-text">
                   {d.accountName}
                 </span>
-                <DeliveryBadge status={d.status} />
+                {/* Nothing is on its way while a manager still has to read it. */}
+                {post.status === 'review' ? null : <DeliveryBadge status={d.status} />}
                 {d.metrics ? (
                   <span className="text-meta text-text-subtle">{metricLine(d.metrics)}</span>
                 ) : null}
@@ -761,7 +949,7 @@ function PostCard({ post, onEdit }: { post: SocialPostView; onEdit: (p: SocialPo
                     View <ExternalLink className="size-3" />
                   </a>
                 ) : null}
-                {d.status === 'failed' ? (
+                {mine && d.status === 'failed' ? (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -786,7 +974,7 @@ function PostCard({ post, onEdit }: { post: SocialPostView; onEdit: (p: SocialPo
                     : ''}
                 </p>
               ) : null}
-              {d.status === 'needs_action' ? (
+              {mine && d.status === 'needs_action' ? (
                 <div className="rounded-xl bg-warning/10 p-3 text-meta text-text">
                   <ol className="list-decimal space-y-0.5 pl-4">
                     {d.manualSteps?.map((s) => (
@@ -832,6 +1020,112 @@ function PostCard({ post, onEdit }: { post: SocialPostView; onEdit: (p: SocialPo
   );
 }
 
+/** Where a company post stands with the managers, and their answer. */
+function Review({
+  post,
+  act,
+  busy,
+}: {
+  post: SocialPostView;
+  act: (key: string, fn: () => Promise<unknown>, done?: string) => Promise<void>;
+  busy: string | null;
+}) {
+  const api = useSocialApi();
+  const [note, setNote] = React.useState<string | null>(null);
+  const { review: r, can } = post.company!;
+  if (!r) return null;
+  const decide = (decision: 'approve' | 'changes') =>
+    act(
+      decision,
+      () => api.review(post.id, { decision, note: note ?? '', seen: post.updatedAt }),
+      decision === 'approve' ? 'Approved' : 'Sent back',
+    );
+  if (r.state !== 'waiting')
+    return r.state === 'changes' || post.status !== 'published' ? (
+      <p className="border-t border-border px-4 py-2.5 text-meta text-text-muted">
+        {r.state === 'approved' ? 'Approved' : 'Changes asked'} by {r.byName ?? 'a manager'},{' '}
+        {shortAgo(r.at)}
+        {r.note ? <span className="text-text">: “{r.note}”</span> : null}
+      </p>
+    ) : null;
+  return (
+    <div className="space-y-2 border-t border-border bg-warning/10 px-4 py-3">
+      <p className="text-label text-text">
+        {can.review
+          ? 'Read it, then approve it or ask for changes.'
+          : 'A manager reads this before it goes out.'}
+        {post.scheduledAt ? (
+          <span className="font-normal text-text-muted">
+            {' '}
+            Planned for{' '}
+            {new Date(post.scheduledAt).toLocaleString(undefined, {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}
+            .
+          </span>
+        ) : null}
+      </p>
+      {can.review ? (
+        <>
+          <details className="text-label font-normal text-text">
+            <summary className="cursor-pointer text-meta text-text-muted">
+              Read it as each account gets it
+            </summary>
+            {post.deliveries.map((d) => (
+              <div key={d.id} className="mt-2 flex gap-2">
+                <PlatformMark platform={d.platform} size="sm" />
+                <p className="min-w-0 whitespace-pre-wrap break-words">{d.caption || 'No words'}</p>
+              </div>
+            ))}
+          </details>
+          {note !== null ? (
+            <Textarea
+              rows={2}
+              autoFocus
+              maxLength={500}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="What should change?"
+              aria-label="What should change?"
+            />
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {note === null ? (
+              <>
+                <Button
+                  size="sm"
+                  loading={busy === 'approve'}
+                  onClick={() => void decide('approve')}
+                >
+                  <CheckCircle2 /> Approve
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => setNote('')}>
+                  Ask for changes
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  disabled={!note.trim()}
+                  loading={busy === 'changes'}
+                  onClick={() => void decide('changes')}
+                >
+                  Send back
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setNote(null)}>
+                  Cancel
+                </Button>
+              </>
+            )}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function metricLine(m: SocialMetrics) {
   const parts: string[] = [];
   if (m.views != null) parts.push(`${compact(m.views)} views`);
@@ -849,7 +1143,7 @@ function Totals({ m }: { m: SocialMetrics }) {
 
 // ─── Analytics ──────────────────────────────────────────────────────────────
 
-function AnalyticsTab() {
+export function AnalyticsTab() {
   const api = useSocialApi();
   const [days, setDays] = React.useState(30);
   const [a, setA] = React.useState<SocialAnalytics | null>(null);
@@ -872,7 +1166,7 @@ function AnalyticsTab() {
             className={cn(
               'rounded-full border px-3 py-1.5 text-label',
               d === days
-                ? 'border-accent bg-accent-soft font-semibold text-accent'
+                ? 'border-accent bg-accent-soft font-semibold text-text'
                 : 'border-border text-text-muted',
             )}
           >

@@ -22,11 +22,13 @@ import { PasswordCard } from './password-card';
 import { SignInMethodsCard } from './sign-in-methods-card';
 import { TwoStepCard } from './two-step-card';
 import { DevicesCard } from './devices-card';
+import { MySafetyPanel } from '../safety/my-safety';
 import { AccountStandingCard } from './safety-parts';
 import { MyIntegrationsCard } from './my-integrations-card';
 import { ShortcutsSettings } from '../shortcuts/shortcuts-settings';
 import { TranslationSettings } from '../translation/translation-settings';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
+import { ThreatProtectionPanel } from '../security/security-center';
 import { useOrgBranding } from '@/lib/org-branding';
 import { MenuGlyph } from '../iconverse/icon-view';
 import { IconStudio } from '../iconverse/studio';
@@ -202,6 +204,8 @@ export const PERSONAL_PANEL_IDS = [
   'settings-calls',
   'settings-privacy',
   'settings-security',
+  'settings-safety',
+  'settings-threats',
   'settings-apps',
   'settings-shortcuts',
   'settings-translation',
@@ -216,9 +220,17 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
     'Status and privacy',
     'Your status, working hours and time zone, quiet hours, and who sees when you’re online or last seen.',
   ],
+  'settings-safety': [
+    'My Safety & Privacy',
+    'What was hidden from you, the people you blocked, the reports you sent, and who can reach you.',
+  ],
   'settings-security': [
     'Sign-in and security',
     'Your password, the accounts you sign in with, 2-step verification, your devices and sign-in history.',
+  ],
+  'settings-threats': [
+    'Threat protection',
+    'Every file and link is checked for viruses, phishing and hidden dangers before anyone gets it.',
   ],
   'settings-appearance': [
     'Appearance and language',
@@ -306,6 +318,8 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
               <QuietHoursCard />
               <PresencePrivacyCard />
             </>
+          ) : tab === 'settings-safety' ? (
+            <MySafetyPanel />
           ) : tab === 'settings-security' ? (
             <>
               <PasswordCard />
@@ -314,6 +328,10 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
               <DevicesCard />
               <AccountStandingCard />
             </>
+          ) : tab === 'settings-threats' ? (
+            <div className="mt-4">
+              <ThreatProtectionPanel />
+            </div>
           ) : tab === 'settings-appearance' ? (
             <>
               {themeLocked ? (

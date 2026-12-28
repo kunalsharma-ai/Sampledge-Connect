@@ -107,10 +107,27 @@ const NON_LATIN_LETTER = /[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]/u;
 export const NO_SPACE_SCRIPT =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 
+/** Letters drawn as something else, which Unicode does not fold itself: ᴀ, 🅐, 🅰 and ɐ. */
+const DRAWN = new Map<string, string>([
+  ...[...'ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ'].map((c, i): [string, string] => [
+    c,
+    'abcdefghijklmnoprstuvwyz'[i]!,
+  ]),
+  ...[...'ɐɔǝɟƃɥᴉɾʞɯɹʇʌʍʎ'].map((c, i): [string, string] => [c, 'acefghijkmrtvwy'[i]!]),
+  ...[0x1f150, 0x1f170].flatMap((from) =>
+    Array.from({ length: 26 }, (_, i): [string, string] => [
+      String.fromCodePoint(from + i),
+      String.fromCharCode(97 + i),
+    ]),
+  ),
+]);
+const DRAWN_RE = new RegExp(`[${[...DRAWN.keys()].join('')}]`, 'gu');
+
 /** Unicode compatibility form, lower case, invisible characters removed. */
 export function basic(text: string): string {
   return text
     .normalize('NFKC')
+    .replace(DRAWN_RE, (c) => DRAWN.get(c)!)
     .replace(INVISIBLE, '')
     .replace(/[‘’ʼ`´]/g, "'")
     .toLowerCase();
@@ -190,7 +207,7 @@ export interface Token {
 }
 
 /** Characters that can sit inside a word as a disguise. */
-const TOKEN_RE = /[\p{L}\p{M}\p{N}_*#%@$!|+€¡']+/gu;
+const TOKEN_RE = /[\p{L}\p{M}\p{N}*#%@$!|+€¡']+/gu;
 const EDGE_JUNK = /^[_*#%!|+'¡]+|[_*#%!|+'.¡]+$/gu;
 
 /** Splits text into words. Apostrophes inside words are dropped (you're → youre). */
@@ -223,12 +240,21 @@ export function makeToken(raw: string, index: number): Token {
   const hasLetter = /\p{L}/u.test(raw);
   if (hasLetter && /[0-9@$!|+€¡]/.test(raw))
     for (const d of deLeet(folded)) add(stripMarks(d), 'numbers or symbols for letters');
+  // "wordword": the same word over and over without a space.
+  const twice = /^(.{3,}?)\1+$/u.exec(folded);
+  if (twice) add(twice[1]!, 'repeated word');
   for (const [k, via] of [...forms]) {
     const run = longestRun(k);
     if (run >= 2) {
       const two = squeeze(k, 2);
       if (two !== k) add(two, 'stretched letters');
       // Squeezing double letters ("pakki" → "paki") would hit innocent words: only for 3+.
+      // English never doubles a, i or u, so "shiit" is a trick. "aa" is normal in names and
+      // Hindi written in Latin letters, so it only counts in longer words.
+      const single = k.replace(/([iu])\1/g, '$1');
+      if (single !== k && single.length >= 4) add(single, 'doubled letters');
+      const long = k.replace(/([aiu])\1/g, '$1');
+      if (long !== k && long.length >= 6) add(long, 'doubled letters');
       if (run >= 3) squeezed.set(squeeze(k, 1), 'stretched letters');
     }
   }
@@ -265,6 +291,61 @@ export function singleLetterRuns(text: string): { word: string; at: number }[] {
   }
   if ([...cur].length >= 3) runs.push({ word: cur, at: start });
   return runs;
+}
+
+/**
+ * Words cut by a sign and no space ("wo-rd", "w.ord", "wo/rd"), joined again. Web addresses and
+ * email addresses are left alone.
+ */
+export function cutWords(text: string): string[] {
+  const out: string[] = [];
+  for (const m of basic(text).matchAll(/[^\s]+/gu)) {
+    if (/:\/\/|^www\.|@.*\./.test(m[0])) continue;
+    for (const c of m[0].matchAll(
+      /[\p{L}\p{M}\p{N}]+(?:[^\p{L}\p{M}\p{N}\s]{1,3}[\p{L}\p{M}\p{N}]+)+/gu,
+    )) {
+      const word = c[0].replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+      if ([...word].length >= 4 && [...word].length <= 24) out.push(word);
+    }
+  }
+  return out;
+}
+
+/** Letters written as flags (🇼🇴🇷🇩). Two flags side by side can read like a word: a guess. */
+export function flagWords(text: string): string[] {
+  return [
+    ...text.matchAll(/[\u{1F1E6}-\u{1F1FF}](?:[\s\u200B-\u200D]*[\u{1F1E6}-\u{1F1FF}]){2,}/gu),
+  ].map((m) =>
+    [...m[0]]
+      .map((c) => c.codePointAt(0)! - 0x1f1e6)
+      .filter((n) => n >= 0 && n < 26)
+      .map((n) => String.fromCharCode(97 + n))
+      .join(''),
+  );
+}
+
+/** Short words that stand around another one inside a hashtag. */
+const TAG_FILLERS =
+  'you|your|ur|u|r|are|is|am|a|an|the|this|that|he|she|they|them|him|her|his|we|us|me|my|i|all|every|everyone|everybody|always|so|such|just|big|dirty|stupid|bloody|fucking|to|of|for|in|on|and|or|with|go|be|tu|tum|hai|ho|sab|ka|ki|ke|ko|team|army|gang|club|fan|life|day|now|here|\\d+';
+const FILLED = new RegExp(`^(?:${TAG_FILLERS})*$`);
+
+/** #TwoWords gives its words; #allinone gives itself, to be looked into. */
+export function hashtags(text: string): { words: string[]; whole: string }[] {
+  return [...text.normalize('NFKC').matchAll(/#([\p{L}\p{M}\p{N}_]{3,80})/gu)].map((m) => ({
+    words: m[1]!
+      .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+      .split(/[\s_]+/)
+      .filter(Boolean),
+    whole: stripMarks(foldConfusables(basic(m[1]!.replace(/_/g, '')))),
+  }));
+}
+
+/** Whether everything around `word` in a hashtag is small words (sure), or something else (a guess). */
+export function insideTag(whole: string, word: string): 'sure' | 'guess' | null {
+  const at = whole.indexOf(word);
+  if (at < 0) return null;
+  if (FILLED.test(whole.slice(0, at)) && FILLED.test(whole.slice(at + word.length))) return 'sure';
+  return [...word].length >= 6 ? 'guess' : null;
 }
 
 /** Emoji in the text, one token each (skin tones dropped), for terms written in emoji. */

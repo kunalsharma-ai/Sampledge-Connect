@@ -168,7 +168,7 @@ function People() {
                 <SmallButton
                   icon="ban-outline"
                   title="Blocked"
-                  onPress={() => router.push('/network/blocked')}
+                  onPress={() => router.push('/settings/safety')}
                 />
               </View>
             </Glass>

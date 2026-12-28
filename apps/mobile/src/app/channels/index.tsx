@@ -11,15 +11,24 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
+import { HubAnnouncements, WaitingBanner } from '../../components/community/HubAnnouncements';
+import { CompanySocial } from '../../components/community/CompanySocial';
+import { HubBrandPage } from '../../components/community/HubBrand';
+import { HubEvents } from '../../components/community/HubEvents';
 import { BrowseChannels } from '../../components/community/BrowseChannels';
 import { HubCard, PillTabs, type IconName } from '../../components/community/HubBits';
+import { HubCampaigns } from '../../components/community/HubCampaigns';
 import { HubChannels } from '../../components/community/HubChannels';
 import { HubFeed } from '../../components/community/HubFeed';
-import { HubReports, HubSettingsForm } from '../../components/community/HubManage';
+import { HubInsightsPage } from '../../components/community/HubInsights';
+import { HubLeaderboard } from '../../components/community/HubLeaderboard';
+import { HubLibrary } from '../../components/community/HubLibrary';
+import { HubModeration, HubSettingsForm, LimitNotice } from '../../components/community/HubManage';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { useFeatureShown } from '../../lib/features';
+import { useWorkspace } from '../../state/AppProvider';
 import { useHubRead } from '../../state/useCommunityHub';
 import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -30,14 +39,23 @@ const ICONS: Record<CommunitySectionId, IconName> = {
   home: 'home-outline',
   channels: 'chatbubbles-outline',
   discover: 'compass-outline',
+  announcements: 'megaphone-outline',
+  events: 'calendar-outline',
   company: 'business-outline',
   department: 'people-outline',
   project: 'folder-open-outline',
   saved: 'bookmark-outline',
   mine: 'create-outline',
+  scheduled: 'time-outline',
   drafts: 'document-text-outline',
   moderation: 'flag-outline',
+  insights: 'bar-chart-outline',
   settings: 'settings-outline',
+  brand: 'ribbon-outline',
+  social: 'share-social-outline',
+  campaigns: 'flash-outline',
+  leaderboard: 'trophy-outline',
+  library: 'library-outline',
 };
 const TEXT: Partial<Record<CommunitySectionId, string>> = {
   channels: 'The channels you are in or follow.',
@@ -61,6 +79,16 @@ function Hub() {
   const params = useLocalSearchParams<{ view?: string }>();
   const { data: home, missing, reload } = useHubRead<HubHome>('');
   const [chosen, setView] = useState<string>(params.view ?? 'home');
+  const canPublish = useFeatureShown('calendar.publish');
+  const { engine } = useWorkspace();
+  // A company post was sent for approval, or a manager answered one.
+  useEffect(
+    () =>
+      engine.events.on('social', (e) => {
+        if (e.company && e.scope === 'posts') void reload();
+      }),
+    [engine, reload],
+  );
   const [sort, setSort] = useState<HubFeedView>('foryou');
   useEffect(() => {
     if (params.view) setView(params.view);
@@ -83,27 +111,40 @@ function Hub() {
       </Screen>
     );
   const view = (home.menu.find((m) => m.id === chosen)?.id ?? 'home') as CommunitySectionId;
+  // Limited everywhere, not just in one channel.
+  const limited = home.channels.every((x) => x.me.limited || x.archived)
+    ? home.channels.find((x) => !x.archived)?.me.limited
+    : null;
   const canPost = home.channels.some((x) => x.can.post);
   return (
     <Screen edges={[]}>
       <Stack.Screen
         options={{
           title: 'Teams & Channels',
-          headerRight: withVoiceShortcut(
-            home.create.types.length
-              ? () => (
-                  <Pressable
-                    onPress={() => router.push('/channels/new' as Href)}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel="Create channel"
-                    style={{ paddingHorizontal: space.sm }}
-                  >
-                    <Ionicons name="add-circle-outline" size={24} color={c.accent} />
-                  </Pressable>
-                )
-              : undefined,
-          ),
+          headerRight: withVoiceShortcut(() => (
+            <View style={{ flexDirection: 'row' }}>
+              <Pressable
+                onPress={() => router.push('/channels/search' as Href)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Search Teams & Channels"
+                style={{ paddingHorizontal: space.sm }}
+              >
+                <Ionicons name="search" size={22} color={c.accent} />
+              </Pressable>
+              {home.create.types.length ? (
+                <Pressable
+                  onPress={() => router.push('/channels/new' as Href)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Create channel"
+                  style={{ paddingHorizontal: space.sm }}
+                >
+                  <Ionicons name="add-circle-outline" size={24} color={c.accent} />
+                </Pressable>
+              ) : null}
+            </View>
+          )),
         }}
       />
       <View style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }}>
@@ -115,7 +156,14 @@ function Hub() {
             key: m.id,
             label: m.label,
             icon: ICONS[m.id],
-            count: m.id === 'moderation' ? home.reported : undefined,
+            count:
+              m.id === 'moderation'
+                ? home.reported
+                : m.id === 'announcements'
+                  ? home.waiting
+                  : m.id === 'social'
+                    ? home.toApprove
+                    : undefined,
           }))}
         />
       </View>
@@ -129,7 +177,7 @@ function Hub() {
               title: sort === 'important' ? 'Nothing important right now' : 'It’s quiet here',
               body:
                 sort === 'important'
-                  ? 'Important notices and pinned posts show here.'
+                  ? 'Announcements and pinned posts show here.'
                   : 'Follow a few channels in Discover, or share the first post yourself.',
             }}
             header={
@@ -148,6 +196,14 @@ function Hub() {
                     News, ideas and people from every channel you follow.
                   </Text>
                 </LinearGradient>
+                {limited ? (
+                  <View style={{ marginHorizontal: space.lg }}>
+                    <LimitNotice limited={limited} where="in every channel" />
+                  </View>
+                ) : null}
+                {home.menu.some((m) => m.id === 'announcements') ? (
+                  <WaitingBanner n={home.waiting} onOpen={() => setView('announcements')} />
+                ) : null}
                 {canPost ? (
                   <HubCard style={{ marginHorizontal: space.lg, gap: space.sm }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -171,6 +227,7 @@ function Hub() {
                           ['image', 'Photo', 'photo', c.success],
                           ['stats-chart', 'Poll', 'poll', c.warning],
                           ['heart', 'Thank', 'appreciation', c.danger],
+                          ['calendar', 'Event', 'event', c.accent],
                         ] as const
                       ).map(([icon, label, kind, color]) => (
                         <Pressable
@@ -197,7 +254,21 @@ function Hub() {
               </View>
             }
           />
-        ) : view === 'saved' || view === 'mine' || view === 'drafts' ? (
+        ) : view === 'announcements' ? (
+          <HubAnnouncements home={home} />
+        ) : view === 'campaigns' ? (
+          <HubCampaigns />
+        ) : view === 'leaderboard' ? (
+          <HubLeaderboard home={home} onSaved={() => void reload()} />
+        ) : view === 'library' ? (
+          <HubLibrary home={home} />
+        ) : view === 'brand' ? (
+          <HubBrandPage home={home} />
+        ) : view === 'social' ? (
+          <CompanySocial departments={home.departments} />
+        ) : view === 'events' ? (
+          <HubEvents canCreate={canPublish} />
+        ) : view === 'saved' || view === 'mine' || view === 'drafts' || view === 'scheduled' ? (
           <HubFeed
             key={view}
             query={{ view }}
@@ -215,15 +286,23 @@ function Hub() {
                       title: 'You haven’t posted yet',
                       body: 'What you share in channels shows here.',
                     }
-                  : {
-                      icon: 'document-text',
-                      title: 'No drafts',
-                      body: 'Save a post for later, and it waits here for you.',
-                    }
+                  : view === 'scheduled'
+                    ? {
+                        icon: 'time',
+                        title: 'Nothing scheduled',
+                        body: 'Choose a day and time when you write a post, and it goes out by itself.',
+                      }
+                    : {
+                        icon: 'document-text',
+                        title: 'No drafts',
+                        body: 'Save a post for later, and it waits here for you.',
+                      }
             }
           />
         ) : view === 'moderation' ? (
-          <HubReports />
+          <HubModeration home={home} onSaved={() => void reload()} />
+        ) : view === 'insights' ? (
+          <HubInsightsPage home={home} />
         ) : view === 'settings' ? (
           <HubSettingsForm now={home.settings} onSaved={() => void reload()} />
         ) : (

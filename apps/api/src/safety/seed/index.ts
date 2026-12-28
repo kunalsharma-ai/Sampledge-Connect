@@ -30,7 +30,7 @@ export interface SeedTerm {
 }
 
 /** Bumped whenever the shipped lists change, so upgrades add the new terms once. */
-export const SEED_VERSION = 2;
+export const SEED_VERSION = 3;
 
 export const seedTermId = (language: string, term: string) =>
   `seed_${createHash('sha256')

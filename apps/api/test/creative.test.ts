@@ -1,3 +1,4 @@
+import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   cardText,
@@ -193,11 +194,23 @@ describe('studio stickers', () => {
     expect(pic.status).toBe(200);
     expect(pic.headers.get('content-type')).toBe('image/png');
     expect(pic.headers.get('content-security-policy')).toContain("default-src 'none'");
+
+    // Two organizations became one (partner/org-merge.ts): the file moved, the address didn't change.
+    const c = await MongoClient.connect(h.mongoUrl);
+    try {
+      const files = c.db(h.dbName).collection<{ _id: string; tenantId: string }>('attachments');
+      const [tenantId, id] = up.body.url.split('/').at(-1)!.split('.') as [string, string];
+      await files.updateOne({ _id: id }, { $set: { tenantId: 'f'.repeat(24) } });
+      expect((await fetch(h.url + up.body.url)).status).toBe(200);
+      await files.updateOne({ _id: id }, { $set: { tenantId } });
+    } finally {
+      await c.close();
+    }
   });
 
   it('refuses files that only pretend to be pictures, and links it did not give out', async () => {
     const fake = await upload(Buffer.from('<svg onload="alert(1)">not a picture</svg>'));
-    expect(fake.status).toBe(400);
+    expect(fake.status).toBe(422);
     const made = `/v1/creative/media/${'a'.repeat(32)}/${'b'.repeat(24)}.${'c'.repeat(24)}`;
     const r = await send(owner, {
       creative: { kind: 'sticker', spec: { ...spec, art: { img: made, shape: 'free' } } },

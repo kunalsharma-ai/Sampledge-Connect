@@ -6,6 +6,7 @@ import type {
   SafetyCaseStatus,
   SafetyCategory,
   SafetyContext,
+  SafetyHiddenKind,
   SafetyMatch,
   SafetyPriority,
   SafetyReportReason,
@@ -77,7 +78,7 @@ export interface SafetyRestrictionDoc {
 
 /** A suspension: nothing of SampConnect opens while it is active (enforcement.ts → lockActive). */
 export interface SafetyLockDoc {
-  kind: 'suspension' | 'critical' | 'manual';
+  kind: 'suspension' | 'critical' | 'manual' | 'review';
   at: Date;
   /** null = no end date. */
   until: Date | null;
@@ -113,6 +114,16 @@ export interface SafetyAccountDoc {
   underReview: boolean;
   appealPending: boolean;
   reactivatedAt: Date | null;
+  /** When messaging or publishing was limited last. */
+  restrictedAt?: Date | null;
+  /** The last time SampConnect gave the account back. */
+  restoredAt?: Date | null;
+  /** The reason other people may read, approved by a Console Admin. */
+  disclosed?: SafetyCategory | null;
+  /** Who was told about the restriction: they also hear that it ended. */
+  told?: string[];
+  /** Announcements that name this account: they end when it is given back. */
+  announced?: string[];
   lastViolationAt: Date | null;
   violations: number;
   updatedAt: Date;
@@ -139,6 +150,11 @@ export interface SafetyViolationDoc {
   evidence?: string | null;
   caseNo: string | null;
   action: string;
+  /** Which warning this violation brought, and when the person acknowledged it. */
+  warning?: number | null;
+  acknowledgedAt?: Date | null;
+  /** Taken back by a reviewer: kept, but it no longer counts. */
+  dismissed?: { at: Date; by: string; note: string } | null;
 }
 
 export interface SafetyCaseDoc {
@@ -169,6 +185,8 @@ export interface SafetyCaseDoc {
   networkReportId: string | null;
   /** Held text: what to allow when the case is approved. */
   releaseId?: string | null;
+  /** The file this case is about. */
+  media?: { tenantId: string; attachmentId: string; why: string } | null;
   history: { at: Date; by: string; action: string; note: string }[];
   createdAt: Date;
   updatedAt: Date;
@@ -220,6 +238,16 @@ export interface SafetyReleaseDoc {
   expiresAt: Date;
 }
 
+/** A file a reviewer blocked; `_id` is its SHA-256. Nothing of the file itself is kept here. */
+export interface SafetyMediaDoc {
+  _id: string;
+  prints: string[];
+  category: SafetyCategory;
+  severity: SafetySeverity;
+  caseNo: string | null;
+  at: Date;
+}
+
 export interface SafetyAuditDoc {
   _id: string;
   at: Date;
@@ -250,6 +278,40 @@ export interface SafetyVersionDoc {
   summary: string;
 }
 
+/**
+ * Something that was hidden from the people it was meant for (docs/safety.md → Your Safety
+ * Matters). Who, where and what kind; never the content, its name or a preview.
+ */
+export interface SafetyIncidentDoc {
+  _id: string;
+  /** SI-…, the same for everyone it was meant for. */
+  reference: string;
+  tenantId: string;
+  senderId: string;
+  conversationId: string | null;
+  /** Meant for one person: a direct chat, or a comment on their post. */
+  direct: boolean;
+  surface: SafetySurface;
+  category: SafetyCategory;
+  severity: SafetySeverity;
+  hidden: SafetyHiddenKind;
+  violations: string[];
+  caseNo: string | null;
+  count: number;
+  to: {
+    userId: string;
+    state: 'new' | 'seen';
+    blocked: boolean;
+    /** The case number of their report. */
+    reported: string | null;
+  }[];
+  /** A reviewer took the violation back. */
+  withdrawn: boolean;
+  createdAt: Date;
+  /** The last attempt that counted here. */
+  at: Date;
+}
+
 export function safetyCollections(db: TenantDb) {
   const raw = db.raw;
   return {
@@ -270,6 +332,10 @@ export function safetyCollections(db: TenantDb) {
     ) as Collection<SafetyAppealFileDoc>,
     tokens: raw.collection<SafetyTokenDoc>('safety_tokens') as Collection<SafetyTokenDoc>,
     releases: raw.collection<SafetyReleaseDoc>('safety_releases') as Collection<SafetyReleaseDoc>,
+    media: raw.collection<SafetyMediaDoc>('safety_media') as Collection<SafetyMediaDoc>,
+    incidents: raw.collection<SafetyIncidentDoc>(
+      'safety_incidents',
+    ) as Collection<SafetyIncidentDoc>,
     audit: raw.collection<SafetyAuditDoc>('safety_audit') as Collection<SafetyAuditDoc>,
     versions: raw.collection<SafetyVersionDoc>(
       'safety_policy_versions',
@@ -282,7 +348,7 @@ export const accountId = (tenantId: string, userId: string) => `${tenantId}:${us
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Short, readable reference such as SC-7K2M9Q (no 0/O or 1/I). */
-export function caseRef(prefix: 'SC' | 'AP'): string {
+export function caseRef(prefix: 'SC' | 'AP' | 'SI'): string {
   let out = '';
   const bytes = crypto.getRandomValues(new Uint8Array(7));
   for (const b of bytes) out += ALPHABET[b % ALPHABET.length];

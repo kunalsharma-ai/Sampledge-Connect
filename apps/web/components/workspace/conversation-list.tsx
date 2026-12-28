@@ -101,6 +101,7 @@ import { ArchiveSettingsDialog, PersonalSpaceIcon } from './chat-spaces';
 import { GroupIconView } from './groups/group-icon';
 import { useMyEntitlements } from '../plans/usage';
 import { featureUsable } from '@sampledge/contracts';
+import { StatusTag } from '../safety/account-status';
 
 type View = 'main' | 'archived';
 
@@ -1448,6 +1449,7 @@ function Row({
             >
               {title}
             </span>
+            {other ? <StatusTag userId={other} /> : null}
             {flame && flame.days > 0 ? (
               <span
                 data-testid="chat-flame"

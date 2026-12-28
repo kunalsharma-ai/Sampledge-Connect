@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { SAFETY_BLOCKED_PREFIX } from '../sync/outbox';
+import { SAFETY_BLOCKED_PREFIX, SECURITY_BLOCKED_PREFIX } from '../sync/outbox';
 import {
   messageLinks,
   forwardedOf,
@@ -39,7 +39,6 @@ import { StickerArt } from './StickerArt';
 import { memo } from 'react';
 import { router } from 'expo-router';
 import {
-  Linking,
   Pressable,
   Text as RNText,
   StyleSheet,
@@ -74,6 +73,7 @@ import { LinkPreviewCard, LinkedText } from './LinkPreview';
 import { WorkCard } from './WorkRows';
 import { CODE_INPUT_FONT, CodeBlockView } from './CodeSnippet';
 import { GifBubble } from './Gifs';
+import { openAddress } from '../lib/openAddress';
 
 export interface ReplyPreview {
   /** Server id of the quoted message. */
@@ -213,7 +213,7 @@ function MessageBubbleImpl({
             <RNText
               key={`${i}-${j}`}
               style={spanStyle(f)}
-              onPress={f.href ? () => void Linking.openURL(f.href!) : undefined}
+              onPress={f.href ? () => void openAddress(f.href!) : undefined}
               accessibilityRole={f.href ? 'link' : undefined}
             >
               {f.code || f.href ? (
@@ -627,7 +627,11 @@ function MessageBubbleImpl({
       {!deleted ? <MessageLabels message={m} own={own} /> : null}
       {own && m.status === 'failed' && m.error?.startsWith(SAFETY_BLOCKED_PREFIX) ? (
         <Text variant="meta" tone="danger" style={styles.failNote} testID="message-blocked">
-          {m.error.slice(SAFETY_BLOCKED_PREFIX.length)} Tap to remove.
+          {m.error.slice(SAFETY_BLOCKED_PREFIX.length)} Tap to edit or remove it.
+        </Text>
+      ) : own && m.status === 'failed' && m.error?.startsWith(SECURITY_BLOCKED_PREFIX) ? (
+        <Text variant="meta" tone="danger" style={styles.failNote} testID="message-security">
+          {m.error.slice(SECURITY_BLOCKED_PREFIX.length)}
         </Text>
       ) : own && m.status === 'failed' ? (
         <Text variant="meta" tone="danger" style={styles.failNote}>

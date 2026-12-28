@@ -8,6 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import { AvatarArt, useAvatarMotion, usePublicAvatarLookup } from '../lib/avatar';
 import { usePresence } from '../state/hooks';
 import { useTheme } from '../theme/ThemeProvider';
+import { AccountStatusTag } from './safety/AccountStatus';
 import { Text } from './Text';
 
 /**
@@ -35,19 +36,23 @@ export function AvatarNameBadge({
   size?: number;
 }) {
   const shown = useShownAvatar(userId);
-  if (!shown || !shown.pub.inLists) return null;
+  // Beside every name in a list: also whether SampConnect restricted the account.
+  if (!shown || !shown.pub.inLists) return <AccountStatusTag userId={userId} />;
   const label = shown.info ? `Avatar: ${shown.info.label}` : 'Avatar';
   return (
-    <View testID="avatar-name-badge" style={{ width: size, height: size }}>
-      <AvatarArt
-        spec={shown.spec}
-        sticker={avatarStatusSticker(shown.status)}
-        caption={false}
-        size={size}
-        label={label}
-        idPrefix={`nb${userId}`}
-      />
-    </View>
+    <>
+      <AccountStatusTag userId={userId} />
+      <View testID="avatar-name-badge" style={{ width: size, height: size }}>
+        <AvatarArt
+          spec={shown.spec}
+          sticker={avatarStatusSticker(shown.status)}
+          caption={false}
+          size={size}
+          label={label}
+          idPrefix={`nb${userId}`}
+        />
+      </View>
+    </>
   );
 }
 

@@ -13,6 +13,12 @@ import {
 export const PLAN_BLOCK_EVENT = 'sampconnect:plan-block';
 import { API_URL } from './config';
 import { noticeSafety } from './safety-lock';
+import {
+  askSecurity,
+  securityFinished,
+  securityNoticeOf,
+  showSecurityNotice,
+} from './security-gate';
 
 export class ApiFailure extends Error {
   constructor(
@@ -59,7 +65,52 @@ export function apiRequest<T>(
   return shared.then((v) => (v === undefined || v === null ? v : structuredClone(v)));
 }
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** How long a screen waits for a file's security check before it says "try again later". */
+const SCAN_PATIENCE_MS = 10 * 60_000;
+
+/**
+ * One request, and the questions of the security gate around it (docs/security.md), so every
+ * screen that sends something has them: a mild warning is asked here and the request repeated
+ * when the person agrees; an unfinished file check is waited for.
+ */
 async function send<T>(
+  method: string,
+  path: string,
+  opts: { token?: string | null; body?: unknown; timeoutMs?: number; keepalive?: boolean },
+): Promise<T> {
+  const since = Date.now();
+  let waitingFor: string | null = null;
+  try {
+    for (;;) {
+      try {
+        return await sendOnce<T>(method, path, opts);
+      } catch (e) {
+        const notice = e instanceof ApiFailure ? securityNoticeOf(e.error.details) : null;
+        if (!notice || method === 'GET' || typeof window === 'undefined') throw e;
+        if (notice.level === 'pending') {
+          if (Date.now() - since > SCAN_PATIENCE_MS) throw e;
+          if (!waitingFor) showSecurityNotice(notice);
+          waitingFor = notice.item;
+          await wait((e as ApiFailure).error.retryAfterMs ?? 5000);
+        } else if (notice.ackToken) {
+          if (!(await askSecurity(notice))) throw e;
+          await sendOnce('POST', '/v1/security/acknowledge', {
+            token: opts.token,
+            body: { token: notice.ackToken },
+          });
+        } else {
+          showSecurityNotice(notice);
+          throw e;
+        }
+      }
+    }
+  } finally {
+    if (waitingFor) securityFinished(waitingFor);
+  }
+}
+
+async function sendOnce<T>(
   method: string,
   path: string,
   opts: { token?: string | null; body?: unknown; timeoutMs?: number; keepalive?: boolean },

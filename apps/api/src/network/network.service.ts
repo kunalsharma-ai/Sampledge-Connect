@@ -595,6 +595,9 @@ export class NetworkService {
             homeTenantId: ctx.tenantId,
             homeUserId: ctx.userId,
           });
+          // Somebody with the same name joined at this very moment: take the next free ID.
+          if (!raced && !req.handle && e.keyPattern?.handle)
+            return this.ensureIdentity(homeTenantId, homeUserId, undefined, opts);
           if (!raced) throw new AppError('CONFLICT', 'That Connect ID is taken');
           profile = raced;
         } else throw e;

@@ -86,6 +86,7 @@ import {
 } from 'lucide-react';
 import {
   Avatar,
+  useAccountStatus,
   Badge,
   ConnectivityIndicator,
   StateView,
@@ -125,7 +126,7 @@ import {
   SideTile,
   useDockSwitch,
 } from './chat-dock';
-import { pickSideChat, type PartnerProduct } from '@sampledge/contracts';
+import { pickSideChat, type PartnerProduct, reportableOf } from '@sampledge/contracts';
 import { forgetSocialStatuses, useChatSides } from '@/lib/social-side';
 import {
   ChatModeToggle,
@@ -134,7 +135,8 @@ import {
   SocialPrivacyNote,
 } from './chat-mode-toggle';
 import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
-import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
+import { NetworkProvider, useNet } from '@/lib/network';
+import { useMyBlockedIds } from '@/lib/my-safety';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
 import { ChatPersonAvatar } from './chat-person-avatar';
 import { ChatSearchBar } from './chat-search';
@@ -145,6 +147,8 @@ import { ConfirmDialog } from '../games/confirm-dialog';
 import { KhDraftSync } from '../knowledge/kh-draft-sync';
 import { khAccount, setKhAccount } from '@/lib/knowledge-account';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
+import { AccountStatusBar } from '../safety/account-status';
+import { ProtectionNotices } from '../safety/protection-notice';
 import { SafetyReportDialog, SafetySupportListener } from './safety-parts';
 import { useDailyCheckin } from '@/lib/streaks';
 import { StreakMomentsHost } from '../streaks/moment';
@@ -867,6 +871,25 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const editRules = useMessageEditing();
   const [deleting, setDeleting] = React.useState<LocalMessage[] | null>(null);
   const [forwarding, setForwarding] = React.useState<LocalMessage | null>(null);
+  /** A file or link that got through but looks dangerous (docs/security.md). */
+  const reportThreat = async (m: LocalMessage) => {
+    try {
+      const token = await getAccessToken();
+      for (const body of reportableOf({ text: m.content.text, attachments: m.attachments }))
+        await apiRequest('POST', '/v1/security/reports', { token, body });
+      toast({
+        title: 'Reported. Thank you.',
+        description: 'A security admin will check it. Don’t open it until then.',
+        tone: 'success',
+      });
+    } catch (e) {
+      toast({
+        title: 'Couldn’t send the report',
+        description: (e as Error).message,
+        tone: 'danger',
+      });
+    }
+  };
   const [reporting, setReporting] = React.useState<LocalMessage | null>(null);
   // Archived Chats and My Personal Space (docs/chat-spaces.md).
   const [remindOf, setRemindOf] = React.useState<LocalMessage | null>(null);
@@ -1225,6 +1248,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (n.kind === 'work_update' || n.kind === 'work_shared') return setModule('notifications');
     // A sign-in on a new device: your devices and sign-in history.
     if (n.kind === 'security_sign_in') return setModule('settings-security');
+    // Your Safety Matters: what was hidden, and what you can do about it.
+    if (n.kind === 'safety_notice') return setModule('settings-safety');
+    // An account SampConnect restricted or gave back: its profile says what applies.
+    if (n.kind === 'account_status') return void (n.actorId && previewFromHeader(n.actorId));
+    // Held files and links: what became of yours, or the ones you decide on (docs/security.md).
+    if (n.kind === 'security_result' || n.kind === 'security_incident')
+      return setModule('settings-threats');
     // My Calendar: the event, or the special day (docs/my-calendy.md).
     if (n.kind.startsWith('calendar_') || n.kind === 'special_day') {
       setCalendyFocus({ eventId: n.calendarEventId ?? null, date: n.calendarDate ?? null });
@@ -1382,6 +1412,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return setModule('live');
     }
     if (str('kind') === 'hub_report') return openHub({ view: 'moderation' });
+    if (str('kind')?.startsWith('hub_social_'))
+      return openHub({ view: 'social', postId: str('hubPostId') });
+    if (str('kind') === 'hub_badge') return openHub({ view: 'leaderboard' });
+    if (str('kind') === 'hub_campaign')
+      return openHub({ view: 'campaign', campaignId: str('hubPostId') });
     if (str('hubPostId'))
       return openHub({ view: 'post', postId: str('hubPostId'), commentId: str('hubCommentId') });
     if (str('hubChannelId')) return openHub({ view: 'channel', channelId: str('hubChannelId') });
@@ -2088,6 +2123,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const blockedIds = useMyBlockedIds();
   const dmOther = active?.kind === 'dm' ? (active.memberIds.find((id) => id !== me) ?? null) : null;
   const blockedDm = !!dmOther && blockedIds.has(dmOther);
+  const disabledDm = useAccountStatus(dmOther)?.status === 'disabled';
   // An app chat stays to read once the other person left that app (the server refuses new messages too).
   const leftApp =
     active?.app && active.sharedApps && !active.sharedApps.includes(active.app) ? active.app : null;
@@ -2097,6 +2133,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       announcementOnly ||
       !!leftApp ||
       blockedDm ||
+      disabledDm ||
       !!active.myReadOnly
     : false;
   // Drag and drop files (docs/file-sharing.md): anywhere on the open chat, or onto a chat in
@@ -2212,6 +2249,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
       onReport:
         !own && !!m.messageId && m.messageType !== 'system' && !m.deletedAt
           ? () => setReporting(m)
+          : undefined,
+      onReportThreat:
+        !own &&
+        !!m.messageId &&
+        !m.deletedAt &&
+        reportableOf({ text: m.content.text, attachments: m.attachments }).length
+          ? () => void reportThreat(m)
           : undefined,
       onRemind:
         m.messageId && !m.deletedAt && !m.metadata?.reminder ? () => setRemindOf(m) : undefined,
@@ -2953,6 +2997,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               setHubChat(true);
                             }}
                             onChats={() => setHubChat(true)}
+                            onOpenIntegrations={
+                              navModules.some((m) => m.id === 'integrations')
+                                ? () => setModule('integrations')
+                                : undefined
+                            }
+                            onOpenRecording={openCallRecord}
                           />
                         ) : module === 'voice' ? (
                           <VoiceScreen
@@ -3448,6 +3498,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       </button>
                                     </Tooltip>
                                   </header>
+                                  {dmOther ? <AccountStatusBar userId={dmOther} /> : null}
                                   {chatSearch ? (
                                     <ChatSearchBar
                                       // Its own key: the Timeline below is keyed by the chat id, and two
@@ -3537,6 +3588,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       directory={directory}
                                       onRetry={(id) => void engine.retry(id)}
                                       onDiscard={(id) => void engine.discard(id)}
+                                      onRewrite={(m) => {
+                                        composerRef.current?.write(m.content.text);
+                                        void engine.discard(m.clientMessageId);
+                                      }}
                                       pendingReactions={pendingReactions}
                                       onReact={(m, emoji, add) => {
                                         if (m.messageId)
@@ -3666,22 +3721,29 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       disabled={readOnly}
                                       disabledReason={
                                         blockedDm
-                                          ? `You blocked ${nameOf(dmOther!, directory)}. Open their profile to unblock and message them.`
-                                          : active.archivedAt
-                                            ? 'This conversation is archived.'
-                                            : leftApp
-                                              ? t(
-                                                  '{name} is not in {app} any more, so a message can’t reach them there. You can read this chat, and write in SampConnect.',
-                                                  {
-                                                    name: personName.split(' ')[0] ?? '',
-                                                    app: sideName(leftApp),
-                                                  },
-                                                )
-                                              : active.myReadOnly
-                                                ? 'You’re a guest in this project: you can read but not post.'
-                                                : announcementOnly
-                                                  ? 'This is an announcement channel. Only moderators can post here.'
-                                                  : 'Join this channel to send messages.'
+                                          ? t(
+                                              'You blocked {name}. Unblock them in My Safety & Privacy to message them.',
+                                              { name: nameOf(dmOther!, directory) },
+                                            )
+                                          : disabledDm
+                                            ? t(
+                                                'SampConnect has permanently disabled this account.',
+                                              )
+                                            : active.archivedAt
+                                              ? 'This conversation is archived.'
+                                              : leftApp
+                                                ? t(
+                                                    '{name} is not in {app} any more, so a message can’t reach them there. You can read this chat, and write in SampConnect.',
+                                                    {
+                                                      name: personName.split(' ')[0] ?? '',
+                                                      app: sideName(leftApp),
+                                                    },
+                                                  )
+                                                : active.myReadOnly
+                                                  ? 'You’re a guest in this project: you can read but not post.'
+                                                  : announcementOnly
+                                                    ? 'This is an announcement channel. Only moderators can post here.'
+                                                    : 'Join this channel to send messages.'
                                       }
                                       onCreatePoll={() => setPollOpen(true)}
                                       onGames={
@@ -4238,6 +4300,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   />
                 ) : null}
                 <SafetySupportListener />
+                <ProtectionNotices />
                 <DeleteMessageDialog
                   messages={deleting}
                   me={me}

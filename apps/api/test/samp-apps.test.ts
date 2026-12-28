@@ -151,7 +151,7 @@ describe('Samp apps in the Console', () => {
       [{ ...ok, logo: 'https://example.com/a.png' }, 400],
       [{ ...ok, logo: 'data:image/svg+xml;base64,PHN2Zy8+' }, 400],
       // Says PNG, is a web page.
-      [{ ...ok, logo: `data:image/png;base64,${btoa('<script>alert(1)</script>')}` }, 400],
+      [{ ...ok, logo: `data:image/png;base64,${btoa('<script>alert(1)</script>')}` }, 422],
       [{ ...ok, logo: `data:image/png;base64,${'A'.repeat(360_000)}` }, 400],
     ] as const)
       expect((await consoleApps('POST', '', bad)).status, JSON.stringify(bad).slice(0, 90)).toBe(

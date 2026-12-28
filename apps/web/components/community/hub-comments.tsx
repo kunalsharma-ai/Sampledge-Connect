@@ -6,6 +6,7 @@ import { Button, PersonLink, cn } from '@sampledge/ui';
 import { useHubActions, useHubComments, type HubFocus } from '@/lib/community-hub';
 import { shortAgo } from '@/lib/posts';
 import { MenuItem, PopMenu } from '../posts/bits';
+import { LimitDialog, TakeAwayDialog } from './hub-moderate';
 import { HubReportDialog } from './hub-post-card';
 import { HubText, MentionBox, PersonFace, count, namedIn, useNameable, useRun } from './hub-ui';
 
@@ -129,7 +130,7 @@ function Comment({ c, thread, inner }: { c: HubComment; thread: Thread; inner?: 
   const [open, setOpen] = React.useState(!!focusId && c.replies > 0);
   const [reply, setReply] = React.useState<string | null>(null);
   const [edit, setEdit] = React.useState<string | null>(null);
-  const [report, setReport] = React.useState(false);
+  const [ask, setAsk] = React.useState<'report' | 'hide' | 'remove' | 'limit' | null>(null);
   const [draft, setDraft] = React.useState<boolean | null>(null);
   React.useEffect(() => setDraft(null), [c]);
   const liked = draft ?? c.me.liked;
@@ -189,7 +190,7 @@ function Comment({ c, thread, inner }: { c: HubComment; thread: Thread; inner?: 
                           Edit
                         </MenuItem>
                       ) : null}
-                      {c.can.delete ? (
+                      {c.can.delete && (c.me.mine || !c.can.moderate) ? (
                         <MenuItem
                           danger
                           onClick={() => {
@@ -201,19 +202,53 @@ function Comment({ c, thread, inner }: { c: HubComment; thread: Thread; inner?: 
                             );
                           }}
                         >
-                          {c.me.mine ? 'Delete' : 'Remove'}
+                          Delete
                         </MenuItem>
                       ) : null}
                       {c.me.mine ? null : (
                         <MenuItem
                           onClick={() => {
                             close();
-                            setReport(true);
+                            setAsk('report');
                           }}
                         >
                           Report
                         </MenuItem>
                       )}
+                      {c.can.moderate && c.hidden ? (
+                        <MenuItem
+                          onClick={() => {
+                            close();
+                            void run(
+                              act.moderateComment(c.commentId, { action: 'restore' }),
+                              'Couldn’t do that',
+                              'It is back',
+                            );
+                          }}
+                        >
+                          Bring it back
+                        </MenuItem>
+                      ) : null}
+                      {c.can.moderate && !c.me.mine
+                        ? (
+                            [
+                              ...(c.author.userId ? [['limit', `Limit ${c.author.name}`]] : []),
+                              ...(c.hidden ? [] : [['hide', 'Hide']]),
+                              ['remove', 'Remove'],
+                            ] as ['limit' | 'hide' | 'remove', string][]
+                          ).map(([id, label]) => (
+                            <MenuItem
+                              key={id}
+                              danger={id === 'remove'}
+                              onClick={() => {
+                                close();
+                                setAsk(id);
+                              }}
+                            >
+                              {label}
+                            </MenuItem>
+                          ))
+                        : null}
                     </>
                   )}
                 </PopMenu>
@@ -257,12 +292,19 @@ function Comment({ c, thread, inner }: { c: HubComment; thread: Thread; inner?: 
               This comment was deleted.
             </p>
           ) : (
-            <HubText
-              text={c.text}
-              mentions={c.mentions}
-              onTag={(tag) => go({ view: 'tag', tag })}
-              className="text-label font-normal text-text"
-            />
+            <>
+              {c.hidden ? (
+                <p className="mb-1 text-meta text-danger">
+                  Hidden until a moderator decides. Only its author and they can see it.
+                </p>
+              ) : null}
+              <HubText
+                text={c.text}
+                mentions={c.mentions}
+                go={go}
+                className="text-label font-normal text-text"
+              />
+            </>
           )}
         </div>
         {c.gone && !c.replies ? null : (
@@ -334,11 +376,28 @@ function Comment({ c, thread, inner }: { c: HubComment; thread: Thread; inner?: 
           </div>
         ) : null}
       </div>
-      {report ? (
+      {ask === 'hide' || ask === 'remove' ? (
+        <TakeAwayDialog
+          what="comment"
+          how={ask}
+          onConfirm={(reason) =>
+            run(
+              act.moderateComment(c.commentId, { action: ask, reason }),
+              'Couldn’t do that',
+              ask === 'hide' ? 'Hidden' : 'Removed',
+            )
+          }
+          onClose={() => setAsk(null)}
+        />
+      ) : null}
+      {ask === 'limit' ? (
+        <LimitDialog person={c.author} channel={post.channel} onClose={() => setAsk(null)} />
+      ) : null}
+      {ask === 'report' ? (
         <HubReportDialog
           postId={post.postId}
           commentId={c.commentId}
-          onClose={() => setReport(false)}
+          onClose={() => setAsk(null)}
         />
       ) : null}
     </div>

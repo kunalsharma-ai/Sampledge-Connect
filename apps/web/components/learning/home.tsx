@@ -1,6 +1,16 @@
 'use client';
 import * as React from 'react';
-import { ArrowRight, Bookmark, Flame, Globe, Shuffle, Sparkles, TrendingUp, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Bookmark,
+  Flame,
+  Globe,
+  Orbit,
+  Shuffle,
+  Sparkles,
+  TrendingUp,
+  X,
+} from 'lucide-react';
 import {
   GEO_LANDMARKS,
   LEARN_GROUPS,
@@ -38,6 +48,7 @@ import { useMine } from './me';
 import { ItemRow } from './my-learning';
 import { QUIZ_ICON, type RoundAsk } from './quiz';
 import { Poster } from './shelves';
+import { SolarInvite } from './solar/invite';
 import { WorldMap } from './world-map';
 
 /** The hub's first page (docs/learning-hub.md → First page). The console orders its sections. */
@@ -66,7 +77,8 @@ export interface HomeProps {
 const HERO_LAYERS = { ...START_LAYERS, names: false, capitals: false };
 
 export function Home(p: HomeProps) {
-  const { policy, motion } = useKit();
+  const { policy, motion, categories } = useKit();
+  const solar = categories.some((c) => c.id === 'solar' && c.on);
   const [no3d, setNo3d] = React.useState(false);
   const today = localDay();
   const parts: Record<LearnHomeId, () => React.ReactNode> = {
@@ -100,7 +112,7 @@ export function Home(p: HomeProps) {
             expand your knowledge of the world.
           </p>
           {p.search}
-          <div className="flex flex-wrap gap-2">
+          <div className={cn('flex flex-wrap gap-2', solar && 'sm:grid sm:w-fit sm:grid-cols-2')}>
             <Button
               size="lg"
               onClick={() => p.onGlobe(null)}
@@ -109,6 +121,16 @@ export function Home(p: HomeProps) {
             >
               <Globe aria-hidden /> Explore the globe
             </Button>
+            {solar ? (
+              <Button
+                size="lg"
+                onClick={() => p.onCategory('solar')}
+                data-testid="learn-solar-open"
+                className="bg-[#6d4be0] text-white hover:bg-[#5b3cc4]"
+              >
+                <Orbit aria-hidden /> Solar System
+              </Button>
+            ) : null}
             <Button
               size="lg"
               variant="ghost"
@@ -151,6 +173,11 @@ export function Home(p: HomeProps) {
           />
         </div>
       </section>
+      {solar ? (
+        <SolarInvite
+          onOpen={(x) => (x ? p.onItem({ kind: 'space', ...x }) : p.onCategory('solar'))}
+        />
+      ) : null}
       {learnHome(policy)
         .filter((id) => p.canQuiz || (id !== 'challenge' && id !== 'progress'))
         .map((id) => (

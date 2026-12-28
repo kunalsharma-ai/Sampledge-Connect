@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  SAFETY_ACCOUNT_STATUSES,
   SAFETY_ACCOUNT_STATUS_LABELS,
   SAFETY_APPEAL_OPEN,
   SAFETY_APPEAL_STATUS_LABELS,
@@ -19,6 +20,7 @@ import {
   SAFETY_CATEGORY_INFO,
   SAFETY_LANGUAGES,
   SAFETY_LANGUAGE_LABELS,
+  SAFETY_SEVERITIES,
   SAFETY_SEVERITY_LABELS,
   SAFETY_SURFACES,
   SAFETY_SURFACE_LABELS,
@@ -32,7 +34,6 @@ import {
   type SafetyAppealStatus,
   type SafetyNotificationRow,
   type SafetyOverview,
-  type SafetyPerson,
   type SafetyReport,
   type SafetySettingsView,
   type SafetyTermPage,
@@ -56,7 +57,6 @@ import { HBars, TrendChart } from '../insights/charts';
 import { LockShield } from '../safety/art';
 import { errorText } from './api';
 import {
-  AccountDialog,
   Loading,
   PersonLine,
   SEV_TONE,
@@ -70,13 +70,18 @@ import {
   when,
   type Tone,
 } from './safety';
+import { AccountDialog } from './safety-account';
+import { DeactivateUser, QuickSwitch, UnblockUser, isBlocked } from './safety-switch';
 
 /**
- * Console → Trust & Safety Management (docs/safety.md): the dashboard, histories, locked accounts,
+ * Console → Safety & Misconduct Control Center (docs/safety.md): the dashboard, histories, locked accounts,
  * appeals, notifications and reports. The library, rules and settings are in safety.tsx.
  */
 
-type Filters = { from: string; to: string; category: string; language: string; surface: string };
+type Filters = Record<
+  'from' | 'to' | 'category' | 'language' | 'surface' | 'severity' | 'workspace' | 'status',
+  string
+>;
 const DAY = 86_400_000;
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 const preset = (days: number) => ({
@@ -100,6 +105,9 @@ function useFilters() {
     category: '',
     language: '',
     surface: '',
+    severity: '',
+    workspace: '',
+    status: '',
   }));
 }
 
@@ -192,8 +200,59 @@ function FilterBar({
           </option>
         ))}
       </select>
+      <select
+        className={selectCls}
+        aria-label="Severity"
+        value={f.severity}
+        onChange={(e) => set({ ...f, severity: e.target.value })}
+      >
+        <option value="">Any severity</option>
+        {SAFETY_SEVERITIES.map((s) => (
+          <option key={s} value={s}>
+            {SAFETY_SEVERITY_LABELS[s]}
+          </option>
+        ))}
+      </select>
+      <select
+        className={selectCls}
+        aria-label="Account status"
+        value={f.status}
+        onChange={(e) => set({ ...f, status: e.target.value })}
+      >
+        <option value="">Any account status</option>
+        {SAFETY_ACCOUNT_STATUSES.map((s) => (
+          <option key={s} value={s}>
+            {SAFETY_ACCOUNT_STATUS_LABELS[s]}
+          </option>
+        ))}
+      </select>
+      <WorkspaceFilter f={f} set={set} />
       {children}
     </div>
+  );
+}
+
+/** Workspaces with violations in the chosen days. */
+function WorkspaceFilter({ f, set }: { f: Filters; set: (f: Filters) => void }) {
+  const api = useSafetyApi();
+  const { data } = useLoad<SafetyReport>(
+    () => api.periodReport({ from: f.from, to: f.to }),
+    [api, f.from, f.to],
+  );
+  return (
+    <select
+      className={selectCls}
+      aria-label="Workspace"
+      value={f.workspace}
+      onChange={(e) => set({ ...f, workspace: e.target.value })}
+    >
+      <option value="">All workspaces</option>
+      {(data?.byWorkspace ?? []).map((w) => (
+        <option key={w.tenantId} value={w.tenantId}>
+          {w.name}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -223,17 +282,26 @@ function Bars({
 
 // ─── dashboard ──────────────────────────────────────────────────────────────
 
-export function SafetyDashboardTab({ onOpen }: { onOpen: (tab: string) => void }) {
+export function SafetyDashboardTab({
+  me,
+  online,
+  onOpen,
+}: {
+  me: PlatformMe;
+  online: boolean;
+  onOpen: (tab: string, filter?: string) => void;
+}) {
+  const [person, setPerson] = React.useState<{ tenantId: string; userId: string } | null>(null);
   const api = useSafetyApi();
   const [f, setF] = useFilters();
   const o = useLoad<SafetyOverview>(() => api.overview(), [api]);
   const r = useLoad<SafetyReport>(() => api.periodReport(f), [api, f]);
   if (!o.data) return <Loading error={o.error} />;
-  const { locks, openCases, held, dictionary, engine, pendingAppeals } = o.data;
+  const { locks, openCases, held, dictionary, engine, pendingAppeals, people } = o.data;
   const todo = [
     {
       n: locks.due,
-      text: locks.due === 1 ? 'finished suspension to approve' : 'finished suspensions to approve',
+      text: locks.due === 1 ? 'account waits for your decision' : 'accounts wait for your decision',
       tab: 'safety-suspended',
     },
     {
@@ -270,8 +338,7 @@ export function SafetyDashboardTab({ onOpen }: { onOpen: (tab: string) => void }
             <p className="mt-1 text-meta text-white/80">
               {dictionary.terms.toLocaleString()} words and phrases in {dictionary.languages}{' '}
               languages · {dictionary.rules} rules · policy version {engine.policyVersion}. Checked
-              on SampConnect’s own server. Pictures and videos are reviewed by people after a
-              report.
+              on SampConnect’s own server, including the words in pictures, videos and documents.
             </p>
           </div>
           {todo.length ? (
@@ -290,25 +357,35 @@ export function SafetyDashboardTab({ onOpen }: { onOpen: (tab: string) => void }
           ) : null}
         </div>
       </section>
+      <QuickSwitch me={me} online={online} onOpen={setPerson} onDone={o.reload} />
+      {person ? (
+        <AccountDialog who={person} me={me} online={online} onClose={() => setPerson(null)} />
+      ) : null}
       <section className="grid gap-3">
         <h3 className="text-label text-text">Right now</h3>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat
-            label="First suspensions"
-            value={locks.first}
-            tone={locks.first ? 'danger' : undefined}
-          />
-          <Stat
-            label="Extended suspensions"
-            value={locks.extended}
-            tone={locks.extended ? 'danger' : undefined}
-          />
-          <Stat label="Permanent restrictions" value={locks.permanent} />
-          <Stat
-            label="Open cases"
-            value={openCases.total}
-            hint={`${openCases.childSafety} child safety`}
-          />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          {(
+            [
+              ['Active users', people.total, 'safety-suspended', 'all'],
+              ['Users with warnings', people.warned, 'safety-suspended', 'strikes'],
+              ['Under suspension', locks.active, 'safety-suspended', 'locked'],
+              ['Suspensions ending in 24 hours', people.endingSoon, 'safety-suspended', 'ending'],
+              ['Permanently disabled', locks.permanent, 'safety-banned', undefined],
+              ['Repeat offenders', people.repeat, 'safety-suspended', 'repeat'],
+              ['Reported incidents', people.reports, 'safety-cases', undefined],
+              ['Pending reviews', openCases.total, 'safety-cases', undefined],
+              ['Violations in 7 days', people.violations7Days, 'safety-violations', undefined],
+              ['Appeals waiting', pendingAppeals, 'safety-appeals', undefined],
+            ] as const
+          ).map(([label, value, tab, filter]) => (
+            <button
+              key={label}
+              onClick={() => onOpen(tab, filter)}
+              className="rounded-xl text-left transition hover:ring-2 hover:ring-accent/40 focus-visible:ring-2 focus-visible:ring-accent [&>*]:h-full"
+            >
+              <Stat label={label} value={value.toLocaleString()} />
+            </button>
+          ))}
         </div>
       </section>
       <FilterBar f={f} set={setF} />
@@ -336,18 +413,24 @@ export function SafetyDashboardTab({ onOpen }: { onOpen: (tab: string) => void }
               hint="News, medical, education"
             />
           </div>
-          <section className={card}>
-            <h3 className="mb-3 text-label text-text">Per day</h3>
-            <TrendChart
-              labels={r.data.daily.map((d) => d.day)}
-              formatLabel={shortDay}
-              series={[
-                { label: 'Blocked', values: r.data.daily.map((d) => d.blocked), area: true },
-                { label: 'Counted violations', values: r.data.daily.map((d) => d.strikes) },
-                { label: 'Suspensions', values: r.data.daily.map((d) => d.suspensions) },
-              ]}
-            />
+          <section className="grid gap-3" data-testid="safety-protection-stats">
+            <h3 className="text-label text-text">Protecting the people it was meant for</h3>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Stat label="People protected by a notice" value={r.data.totals.protectedPeople} />
+              <Stat label="People reported" value={r.data.totals.reportedPeople} />
+              <Stat
+                label="Personal blocks"
+                value={r.data.totals.personalBlocks}
+                hint="Made by users, not suspensions"
+              />
+              <Stat label="Cases waiting" value={r.data.totals.pendingCases} />
+              <Stat label="Pictures held or blocked" value={r.data.totals.images} />
+              <Stat label="Videos held or blocked" value={r.data.totals.videos} />
+              <Stat label="Voice held or blocked" value={r.data.totals.audio} />
+              <Stat label="Documents held or blocked" value={r.data.totals.documents} />
+            </div>
           </section>
+          <Trend daily={r.data.daily} />
           <div className="grid gap-3 lg:grid-cols-2">
             <Bars
               title="Most violated categories"
@@ -373,11 +456,72 @@ export function SafetyDashboardTab({ onOpen }: { onOpen: (tab: string) => void }
                 value: c.count,
               }))}
             />
+            <Bars
+              title="Workspaces"
+              items={r.data.byWorkspace.map((w) => ({
+                key: w.tenantId,
+                label: w.name,
+                value: w.count,
+              }))}
+            />
             <Offenders rows={r.data.repeatOffenders} />
           </div>
         </>
       )}
     </div>
+  );
+}
+
+const STEPS = { day: 'Per day', week: 'Per week', month: 'Per month' } as const;
+
+function Trend({ daily }: { daily: SafetyReport['daily'] }) {
+  const [step, setStep] = React.useState<keyof typeof STEPS>('day');
+  const rows = React.useMemo(() => {
+    const out = new Map<string, SafetyReport['daily'][number]>();
+    for (const d of daily) {
+      const at = new Date(`${d.day}T00:00:00Z`);
+      // Weeks start on Monday.
+      if (step === 'week') at.setUTCDate(at.getUTCDate() - ((at.getUTCDay() + 6) % 7));
+      if (step === 'month') at.setUTCDate(1);
+      const key = at.toISOString().slice(0, 10);
+      const x = out.get(key) ?? { day: key, blocked: 0, strikes: 0, suspensions: 0 };
+      out.set(key, {
+        day: key,
+        blocked: x.blocked + d.blocked,
+        strikes: x.strikes + d.strikes,
+        suspensions: x.suspensions + d.suspensions,
+      });
+    }
+    return [...out.values()];
+  }, [daily, step]);
+  return (
+    <section className={card}>
+      <div className="mb-3 flex gap-1" role="group" aria-label="Group by">
+        {(Object.keys(STEPS) as (keyof typeof STEPS)[]).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={step === k}
+            onClick={() => setStep(k)}
+            className={cn(
+              'rounded px-2.5 py-1 text-label',
+              step === k ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
+            )}
+          >
+            {STEPS[k]}
+          </button>
+        ))}
+      </div>
+      <TrendChart
+        labels={rows.map((d) => d.day)}
+        formatLabel={shortDay}
+        series={[
+          { label: 'Blocked', values: rows.map((d) => d.blocked), area: true },
+          { label: 'Counted violations', values: rows.map((d) => d.strikes) },
+          { label: 'Suspensions', values: rows.map((d) => d.suspensions) },
+        ]}
+      />
+    </section>
   );
 }
 
@@ -475,6 +619,14 @@ export function SafetyReportsTab() {
             ['Critical incidents', r.totals.critical],
             ['Held for review', r.totals.held],
             ['Excused by context', r.totals.excused],
+            ['Pictures held or blocked', r.totals.images],
+            ['Videos held or blocked', r.totals.videos],
+            ['Voice messages held or blocked', r.totals.audio],
+            ['Documents held or blocked', r.totals.documents],
+            ['People protected by a notice', r.totals.protectedPeople],
+            ['People reported', r.totals.reportedPeople],
+            ['Personal blocks by users', r.totals.personalBlocks],
+            ['Cases waiting now', r.totals.pendingCases],
           ])}
           {table(
             'By category',
@@ -491,6 +643,10 @@ export function SafetyReportsTab() {
           {table(
             'By place',
             r.bySurface.map((x) => [SAFETY_SURFACE_LABELS[x.surface], x.count]),
+          )}
+          {table(
+            'By workspace',
+            r.byWorkspace.map((x) => [x.name, x.count]),
           )}
           <Offenders rows={r.repeatOffenders} />
         </div>
@@ -534,12 +690,22 @@ function Pager({
   );
 }
 
-function SearchBox({ q, set, hint }: { q: string; set: (q: string) => void; hint: string }) {
+function SearchBox({
+  q,
+  set,
+  hint,
+  wide,
+}: {
+  q: string;
+  set: (q: string) => void;
+  hint: string;
+  wide?: boolean;
+}) {
   return (
     <div className="relative">
       <Search className="absolute left-2.5 top-2.5 size-4 text-text-subtle" aria-hidden />
       <Input
-        className="h-9 w-64 pl-8"
+        className={cn('h-9 pl-8', wide ? 'w-[26rem] max-w-full' : 'w-64')}
         placeholder={hint}
         aria-label={hint}
         value={q}
@@ -663,14 +829,17 @@ export function SafetyViolationsTab() {
 const VIEWS = {
   suspended: [
     ['locked', 'Suspended now'],
-    ['due', 'Time is up, waiting for approval'],
+    ['ending', 'Suspension ends within 24 hours'],
+    ['strikes', 'With warnings that count'],
+    ['repeat', 'Suspended more than once'],
+    ['due', 'Waiting for your decision'],
     ['extended', 'Extended suspensions'],
     ['restricted', 'Limited accounts'],
     ['warned', 'Warned'],
     ['reactivated', 'Reinstated'],
-    ['all', 'Everyone with a record'],
+    ['all', 'Everyone'],
   ],
-  banned: [['banned', 'Permanently restricted']],
+  banned: [['banned', 'Permanently disabled']],
 } as const;
 
 function lockText(a: SafetyAccountRow): { text: string; tone: Tone } {
@@ -684,21 +853,23 @@ function lockText(a: SafetyAccountRow): { text: string; tone: Tone } {
 
 export function SafetyLockedTab({
   view,
+  filter,
   me,
   online,
 }: {
   view: 'suspended' | 'banned';
+  /** Opened from a number on the dashboard. */
+  filter?: string;
   me: PlatformMe;
   online: boolean;
 }) {
   const api = useSafetyApi();
-  const [status, setStatus] = React.useState<string>(VIEWS[view][0][0]);
+  const [status, setStatus] = React.useState<string>(filter ?? VIEWS[view][0][0]);
   const [q, setQ] = React.useState('');
   const [page, setPage] = React.useState(1);
   const [open, setOpen] = React.useState<{ tenantId: string; userId: string } | null>(null);
-  const [email, setEmail] = React.useState('');
-  const [found, setFound] = React.useState<SafetyPerson[] | null>(null);
-  const { data, error } = useLoad<SafetyAccountPage>(
+  const canBan = platformCan(me.role, 'safety.ban');
+  const { data, error, reload } = useLoad<SafetyAccountPage>(
     () => api.accounts({ status, q, page }),
     [api, status, q, page],
   );
@@ -719,52 +890,25 @@ export function SafetyLockedTab({
             ))}
           </select>
         ) : null}
-        <SearchBox q={q} set={(x) => (setQ(x), setPage(1))} hint="Name or email" />
-        <form
-          className="flex items-center gap-2 sm:ml-auto"
-          onSubmit={(e) => {
-            e.preventDefault();
-            api.find(email).then(setFound, () => setFound([]));
-          }}
-        >
-          <Input
-            className="h-9 w-64"
-            type="email"
-            placeholder="Find any account by email"
-            aria-label="Find any account by email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <Button size="sm" variant="secondary" type="submit" disabled={!email.includes('@')}>
-            Find
-          </Button>
-        </form>
-      </div>
-      {found ? (
-        <div className={card}>
-          {found.length ? (
-            found.map((p) => (
-              <button
-                key={`${p.tenantId}:${p.userId}`}
-                className="flex w-full items-center gap-2 py-1 text-left hover:underline"
-                onClick={() => setOpen(p)}
-              >
-                <PersonLine p={p} />
-                <Badge tone={STATUS_TONE[p.status]}>{SAFETY_ACCOUNT_STATUS_LABELS[p.status]}</Badge>
-              </button>
-            ))
-          ) : (
-            <p className="text-meta text-text-muted">No account with that email.</p>
+        <SearchBox
+          wide
+          q={q}
+          // A search looks at everyone, not only at the list that happens to be open.
+          set={(x) => (
+            setQ(x),
+            setPage(1),
+            view === 'suspended' && x && !q ? setStatus('all') : undefined
           )}
-        </div>
-      ) : null}
+          hint="Name, email, user ID, workspace or department"
+        />
+      </div>
       {!data ? (
         <Loading error={error} />
       ) : !data.items.length ? (
         <StateView
           state="empty"
           title="No one here"
-          description="To suspend someone yourself, find them by email above."
+          description="Search for anyone by name, email, user ID, workspace or department."
         />
       ) : (
         <>
@@ -772,13 +916,20 @@ export function SafetyLockedTab({
             {data.items.map((a) => {
               const l = lockText(a);
               return (
-                <button
+                <div
                   key={`${a.person.tenantId}:${a.person.userId}`}
-                  onClick={() => setOpen(a.person)}
                   data-testid="safety-account-row"
-                  className="grid gap-2 rounded-xl border border-border bg-surface p-4 text-left hover:bg-surface-raised md:grid-cols-[1.5fr_1fr_auto] md:items-center"
+                  className="relative grid gap-2 rounded-xl border border-border bg-surface p-4 text-left hover:bg-surface-raised md:grid-cols-[1.5fr_1fr_auto_auto] md:items-center"
                 >
-                  <PersonLine p={a.person} />
+                  <button
+                    onClick={() => setOpen(a.person)}
+                    className="text-left after:absolute after:inset-0"
+                  >
+                    <PersonLine p={a.person} />
+                    {a.department ? (
+                      <span className="block text-meta text-text-subtle">{a.department}</span>
+                    ) : null}
+                  </button>
                   <span className="text-meta text-text-muted">
                     {a.lock ? `${cat(a.lock.category)} · since ${when(a.lock.at)}` : ''}
                     {a.lock?.caseNo ? ` · ${a.lock.caseNo}` : ''}
@@ -789,7 +940,14 @@ export function SafetyLockedTab({
                   <Badge tone={l.tone} className="w-fit">
                     {l.text}
                   </Badge>
-                </button>
+                  <span className="relative z-10">
+                    {!isBlocked(a) ? (
+                      <DeactivateUser a={a} online={online} onDone={reload} />
+                    ) : canBan ? (
+                      <UnblockUser a={a} online={online} onDone={reload} />
+                    ) : null}
+                  </span>
+                </div>
               );
             })}
           </div>

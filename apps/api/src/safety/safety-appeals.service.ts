@@ -24,7 +24,7 @@ import type { Redis } from 'ioredis';
 import { lockActive, restrictionsOf, statusOf } from './enforcement.js';
 import { SafetyGate } from './gate.js';
 import { SafetyNotices } from './safety-notices.service.js';
-import { SafetyService } from './safety.service.js';
+import { SafetyService, lockWording } from './safety.service.js';
 import {
   accountId,
   caseRef,
@@ -109,6 +109,7 @@ export class SafetyAppeals implements OnModuleInit, OnModuleDestroy {
     const r = restrictionsOf(a)[0];
     const banCase = a.banned?.caseNo && (await this.col.cases.findOne({ caseNo: a.banned.caseNo }));
     const rows = await this.mine(who);
+    const words = lockWording(settings, a);
     return {
       state,
       name: person.name,
@@ -118,17 +119,14 @@ export class SafetyAppeals implements OnModuleInit, OnModuleDestroy {
       since: (a.banned?.at ?? lock?.at)?.toISOString() ?? null,
       until: state === 'suspended' ? (r?.until ?? null) : null,
       needsApproval: state === 'banned' || !!r?.needsApproval,
-      title:
-        state === 'banned'
-          ? 'Your account is permanently restricted'
-          : settings.wording.suspendedTitle,
+      title: state === 'banned' ? 'Account permanently disabled' : words.title,
       text:
         state === 'banned'
-          ? 'A Console Admin reviewed this account and decided that it can no longer use SampConnect.'
-          : settings.wording.suspendedText,
+          ? 'A Console Admin reviewed this account and disabled it permanently for repeated violations of SampConnect’s Community Safety Guidelines.'
+          : words.text,
       appealHelp: settings.wording.appealHelp,
       supportEmail: await this.notices.supportEmail(settings),
-      canAppeal: state !== 'active' && this.mayAppeal(rows),
+      canAppeal: settings.enforcement.appeals && state !== 'active' && this.mayAppeal(rows),
       appeals: await this.safety.appealViews(rows),
     };
   }
@@ -250,6 +248,9 @@ export class SafetyAppeals implements OnModuleInit, OnModuleDestroy {
     fileIds: string[],
     caseNo?: string | null,
   ): Promise<SafetyAppealView> {
+    const { settings } = await this.safety.settings();
+    if (!settings.enforcement.appeals)
+      throw new AppError('CONFLICT', 'Appeals are closed. Please contact your administrator.');
     const rows = await this.mine(who);
     if (rows.some((x) => SAFETY_APPEAL_OPEN.includes(x.status)))
       throw new AppError('CONFLICT', 'You already have an appeal waiting for a decision');

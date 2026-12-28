@@ -59,6 +59,7 @@ import {
   cn,
   PersonLink,
 } from '@sampledge/ui';
+import { securityNoticeOf, showSecurityNotice } from '@/lib/security-gate';
 import type { ThreadSummary } from '@/lib/threads';
 import type { DirectoryEntry } from '@/lib/engine';
 import { CHAT_GUTTER, avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
@@ -94,7 +95,8 @@ import { LoopPending } from '../loop/loop-pending';
 import { ModuleActionCard, ModuleCard, WorkCard } from './work-cards';
 import type { MeetingSystemMetadata, Message } from '@sampledge/contracts';
 import { MessageLabels, ReminderCard } from './chat-spaces';
-import { useI18n } from '@sampledge/i18n/react';
+import { useI18n, useT } from '@sampledge/i18n/react';
+import { useMyBlockedIds } from '@/lib/my-safety';
 import { WINDOW_EDGE_PX, hiddenCount, showOlder } from '@/lib/message-window';
 
 const GROUP_WINDOW_MS = 5 * 60_000;
@@ -108,6 +110,7 @@ export function Timeline({
   directory,
   onRetry,
   onDiscard,
+  onRewrite,
   pendingReactions = [],
   onReact,
   onReply,
@@ -136,6 +139,8 @@ export function Timeline({
   directory: Map<string, DirectoryEntry>;
   onRetry: (id: string) => void;
   onDiscard: (id: string) => void;
+  /** Puts a message our rules stopped back in the composer. */
+  onRewrite?: (m: LocalMessage) => void;
   pendingReactions?: PendingReaction[];
   onReact?: (m: LocalMessage, emoji: string, add: boolean) => void;
   onReply?: (m: LocalMessage) => void;
@@ -165,6 +170,9 @@ export function Timeline({
   onOpenForwarded?: (s: ForwardedSnapshot) => void;
 }) {
   const { previewProfile: openProfile } = useProfileViewer();
+  const t = useT();
+  const blocked = useMyBlockedIds();
+  const [shown, setShown] = React.useState<ReadonlySet<string>>(new Set());
   // People a Loop component can assign or pick: everyone in this chat.
   const loopPeople = React.useMemo(
     () =>
@@ -480,7 +488,26 @@ export function Timeline({
                 {unread && unread.beforeId === m.clientMessageId ? (
                   <UnreadLine count={unread.count} reduce={!!reduce} />
                 ) : null}
-                {m.messageType === 'system' && m.metadata?.meeting && !m.deletedAt ? (
+                {m.messageType !== 'system' &&
+                blocked.has(m.senderId) &&
+                conversation.kind !== 'dm' &&
+                !shown.has(m.clientMessageId) ? (
+                  // Someone you blocked, in a group you share: only when you ask for it.
+                  <p
+                    className="my-2 flex items-center gap-2 px-1 text-meta text-text-subtle"
+                    data-testid="message-from-blocked"
+                  >
+                    <Ban className="size-3.5" aria-hidden />
+                    {t('Message from someone you blocked')}
+                    <button
+                      type="button"
+                      className="font-semibold text-accent hover:underline"
+                      onClick={() => setShown((s) => new Set(s).add(m.clientMessageId))}
+                    >
+                      {t('Show')}
+                    </button>
+                  </p>
+                ) : m.messageType === 'system' && m.metadata?.meeting && !m.deletedAt ? (
                   <MeetingCard
                     message={m}
                     me={me}
@@ -944,7 +971,9 @@ export function Timeline({
                           {m.status === 'queued' ? (
                             <span className="text-warning">Queued</span>
                           ) : null}
-                          {m.status === 'failed' && m.error?.code === 'CONTENT_BLOCKED' ? (
+                          {m.status === 'failed' &&
+                          (m.error?.code === 'CONTENT_BLOCKED' ||
+                            m.error?.code === 'SECURITY_BLOCKED') ? (
                             // Platform safety (docs/safety.md): retrying the same words won't help.
                             <span
                               className="flex items-center gap-2 text-danger"
@@ -952,6 +981,24 @@ export function Timeline({
                             >
                               <ShieldAlert className="size-3.5 shrink-0" aria-hidden />
                               {m.error.message}
+                              {onRewrite && m.content.text && !m.attachments?.length ? (
+                                <button
+                                  onClick={() => onRewrite(m)}
+                                  className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-sm px-1 font-semibold hover:bg-danger/10"
+                                >
+                                  <PencilLine className="size-3" /> {t('Edit message')}
+                                </button>
+                              ) : null}
+                              {securityNoticeOf(m.error.details) ? (
+                                <button
+                                  onClick={() =>
+                                    showSecurityNotice(securityNoticeOf(m.error!.details)!)
+                                  }
+                                  className="rounded-sm px-1 font-semibold hover:bg-danger/10"
+                                >
+                                  Details
+                                </button>
+                              ) : null}
                               <button
                                 onClick={() => onDiscard(m.clientMessageId)}
                                 className="inline-flex items-center gap-1 rounded-sm px-1 font-semibold hover:bg-danger/10"

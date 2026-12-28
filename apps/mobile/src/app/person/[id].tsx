@@ -3,13 +3,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusAvatarCard } from '../../components/AvatarStatus';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AccountStatusCard } from '../../components/safety/AccountStatus';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { StatusLine } from '../../components/StatusLine';
 import { Text } from '../../components/Text';
+import { netErrorText } from '../../components/NetworkBits';
+import { useT } from '@sampledge/i18n/react';
+import { useMyBlockedIds, useMySafetyActions } from '../../lib/mySafety';
 import { zoneLabel } from '../../lib/time';
 import { useWorkspace } from '../../state/AppProvider';
 import { useConversations, useNow, useProfile, useRichProfile } from '../../state/hooks';
@@ -17,6 +21,7 @@ import { RichProfileView } from '../../components/RichProfileView';
 import { useInNetwork, useStatusFeed } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { openAddress } from '../../lib/openAddress';
 
 /** Someone's profile card: photo, role, contact details, local time and a direct message. */
 export default function Person() {
@@ -29,6 +34,9 @@ export default function Person() {
   const { conversations } = useConversations();
   const now = useNow();
   const inNetwork = useInNetwork();
+  const t = useT();
+  const blockedIds = useMyBlockedIds();
+  const { setBlocked } = useMySafetyActions();
   const [busy, setBusy] = useState(false);
   const statusFeed = useStatusFeed(inNetwork);
   const [error, setError] = useState<string | null>(null);
@@ -169,6 +177,18 @@ export default function Person() {
               messageBusy={busy}
             />
             <StatusLine status={u.userStatus} schedule={u.dndSchedule} center />
+            {!inNetwork && !self ? (
+              <Button
+                title={blockedIds.has(u.userId) ? t('Unblock') : t('Block')}
+                kind="quiet"
+                icon="ban-outline"
+                onPress={() =>
+                  void setBlocked(u.userId, !blockedIds.has(u.userId)).catch((e) =>
+                    setError(netErrorText(e)),
+                  )
+                }
+              />
+            ) : null}
             {inNetwork && !self ? (
               <Button
                 title={rich.blockedByMe ? 'Unblock or report' : 'Block or report'}
@@ -205,6 +225,7 @@ export default function Person() {
               ) : null}
               <StatusLine userId={u.userId} status={u.userStatus} schedule={u.dndSchedule} center />
               <StatusAvatarCard userId={u.userId} />
+              <AccountStatusCard userId={u.userId} />
             </View>
             {self ? (
               <Button
@@ -232,7 +253,7 @@ export default function Person() {
                   <Pressable
                     key={r.label}
                     disabled={!r.href}
-                    onPress={() => r.href && void Linking.openURL(r.href)}
+                    onPress={() => r.href && void openAddress(r.href)}
                     accessibilityRole={r.href ? 'link' : undefined}
                     accessibilityLabel={`${r.label}: ${r.value}`}
                     style={[

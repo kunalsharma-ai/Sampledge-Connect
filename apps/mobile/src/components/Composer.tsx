@@ -100,7 +100,10 @@ export function Composer({
   onCancelMode,
   thread,
   side = null,
+  fill = null,
 }: {
+  /** Words put back in the box: a message the safety check blocked, to change and send again. */
+  fill?: { text: string } | null;
   /** The app this chat goes to: its colour on the box and Send, its logo on Send (docs/app-chats.md). */
   side?: ChatSide | null;
   conversationId: string;
@@ -194,6 +197,13 @@ export function Composer({
     }
     if (mode) input.current?.focus();
   }, [mode]);
+
+  useEffect(() => {
+    if (!fill) return;
+    typedText.current = fill.text;
+    setText((t) => (t.trim() ? `${fill.text}\n${t}` : fill.text));
+    input.current?.focus();
+  }, [fill]);
 
   useEffect(() => {
     if (!loaded.current || editing) return;

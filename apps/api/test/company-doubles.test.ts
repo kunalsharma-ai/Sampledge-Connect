@@ -383,7 +383,32 @@ describe('the move itself', () => {
       { _id: 'c8', tenantId: from, kind: 'channel_public', name: 'help', lastMessageAt: null },
       { _id: 'c9', tenantId: into, kind: 'channel_public', name: 'help', lastMessageAt: null },
       { _id: 'c7', tenantId: into, kind: 'channel_public', name: 'general', lastMessageAt: at },
+      // Nobody chatted here, but there is a post on its page.
+      { _id: 'ca', tenantId: from, kind: 'channel_public', name: 'news', lastMessageAt: null },
+      { _id: 'cb', tenantId: into, kind: 'channel_public', name: 'news', lastMessageAt: null },
     ]);
+    await put('hub_channels', [
+      { _id: 'c8', tenantId: from, departmentId: null },
+      { _id: 'ca', tenantId: from, departmentId: null },
+    ]);
+    await put('hub_follows', [
+      { _id: 'f1', tenantId: from, channelId: 'c8', userId: k1 },
+      { _id: 'f2', tenantId: from, channelId: 'ca', userId: k1 },
+    ]);
+    await put('hub_posts', [{ _id: 'p1', tenantId: from, channelId: 'ca', authorId: k1 }]);
+    await put('hub_reactions', [{ _id: 'r1', tenantId: from, postId: 'p1', userId: m1 }]);
+    await put('hub_limits', [
+      { _id: 'l1', tenantId: from, userId: k1, channelId: 'ca', limit: 'mute' },
+    ]);
+    await put('social_deliveries', [
+      { _id: 's1', tenantId: from, userId: k1, status: 'queued' },
+      { _id: 's2', tenantId: from, userId: k1, status: 'publishing' },
+    ]);
+    await put('hub_badges', [{ _id: 'b1', tenantId: from, userId: k1, badgeId: 'helper' }]);
+    await put('kh_items', [{ _id: 'n1', tenantId: from, ownerId: k1, title: 'Plan' }]);
+    // Signed for the address as it was: it must stay letter for letter.
+    const picture = `/v1/creative/media/${'s'.repeat(32)}/${from}.${oid('e', 1)}`;
+    await put('creative_items', [{ _id: 'i1', tenantId: from, userId: k1, data: { picture } }]);
     await put('conversation_members', [
       { _id: 'cm1', tenantId: from, conversationId: 'c1', userId: k1 },
       { _id: 'cm4', tenantId: from, conversationId: 'c4', userId: k1 },
@@ -485,6 +510,24 @@ describe('the move itself', () => {
       tenantId: from,
     });
     expect(await chat('c8')).toMatchObject({ tenantId: from });
+    expect(await chat('ca')).toMatchObject({ tenantId: into, name: 'news (Old)' });
+    const row = (name: string, id: string) => raw.collection(name).findOne({ _id: id as never });
+    expect(await row('hub_channels', 'c8')).toMatchObject({ tenantId: from });
+    expect(await row('hub_channels', 'ca')).toMatchObject({ tenantId: into });
+    expect(await row('hub_follows', 'f1')).toMatchObject({ tenantId: from });
+    expect(await row('hub_follows', 'f2')).toMatchObject({ tenantId: into, userId: k2 });
+    expect(await row('hub_posts', 'p1')).toMatchObject({ tenantId: into, authorId: k2 });
+    expect(await row('hub_reactions', 'r1')).toMatchObject({ tenantId: into, userId: m2 });
+    expect(await row('hub_limits', 'l1')).toMatchObject({ tenantId: into, userId: k2 });
+    expect(await row('social_deliveries', 's1')).toMatchObject({ tenantId: into, userId: k2 });
+    expect(await row('social_deliveries', 's2')).toMatchObject({ tenantId: from });
+    expect(await row('hub_badges', 'b1')).toMatchObject({ tenantId: into, userId: k2 });
+    expect(await row('kh_items', 'n1')).toMatchObject({ tenantId: into, ownerId: k2 });
+    expect(await row('creative_items', 'i1')).toMatchObject({
+      tenantId: into,
+      userId: k2,
+      data: { picture },
+    });
     expect(await chat('c6')).toMatchObject({ tenantId: into, name: 'general (Old)' });
     expect(await raw.collection('memberships').findOne({ _id: 'ms' as never })).toMatchObject({
       tenantId: into,

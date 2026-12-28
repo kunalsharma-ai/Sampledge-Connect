@@ -893,6 +893,7 @@ export interface AttachmentSnapshot {
   recording?: RecordingKind | null;
   durationMs?: number | null;
   deletedAt?: Date | null;
+  screen?: import('@sampledge/contracts').SafetyScreen | null;
 }
 
 export interface MessageDoc extends TenantOwned {
@@ -1114,6 +1115,20 @@ export interface AttachmentDoc extends TenantOwned {
    * links from an open viewing session work.
    */
   temporary?: boolean;
+  /**
+   * Check of pictures, videos and documents (docs/safety.md): only its sender can open the file
+   * while this is set. Null once it is fine.
+   */
+  screen?: {
+    status: import('@sampledge/contracts').SafetyScreen;
+    at: Date;
+    caseNo?: string | null;
+    tries?: number;
+    /** Kept for the reviewer after the file was deleted. */
+    key?: string | null;
+  } | null;
+  /** Found to be dangerous after it was delivered (docs/security.md): nobody can open it. */
+  security?: { status: 'blocked'; ref: string; at: Date } | null;
   /** A Creative Studio picture that is in a chat, so it outlives its sticker. */
   creativeSent?: boolean;
   /** Where the bytes live. Absent on older rows (GridFS). */
@@ -2936,10 +2951,35 @@ export interface SocialAccountDoc extends TenantOwned {
   connectedAt: Date;
   updatedAt: Date;
   lastPublishedAt: Date | null;
+  /** Belongs to the workspace, not to `userId` (who connected it). */
+  company?: boolean;
+  /** Company accounts: followers as the platform last reported them (null = it doesn't say). */
+  followers?: number | null;
+  syncedAt?: Date | null;
+}
+
+/** A company account's followers on one day, for growth. Only what the platform reported. */
+export interface SocialStatDoc extends TenantOwned {
+  accountId: string;
+  platform: import('@sampledge/contracts').SocialPlatformId;
+  /** YYYY-MM-DD (UTC). */
+  day: string;
+  followers: number;
 }
 
 export interface SocialPostDoc extends TenantOwned {
   userId: string;
+  /** Written for the workspace's accounts by `userId`. */
+  company?: boolean;
+  review?: {
+    state: 'waiting' | 'approved' | 'changes';
+    note: string;
+    byId: string | null;
+    at: Date;
+  } | null;
+  /** The hub channel it also shows in, and the post there once it is out. */
+  hubChannelId?: string | null;
+  hubPostId?: string | null;
   clientId: string;
   status: import('@sampledge/contracts').SocialPostStatus;
   format: import('@sampledge/contracts').SocialFormat;
@@ -2961,6 +3001,8 @@ export interface SocialPostDoc extends TenantOwned {
 
 export interface SocialDeliveryDoc extends TenantOwned {
   userId: string;
+  /** For one of the workspace's accounts. */
+  company?: boolean;
   postId: string;
   accountId: string;
   platform: import('@sampledge/contracts').SocialPlatformId;
@@ -3293,6 +3335,7 @@ export interface WorldEventDoc
       | 'organizer'
       | 'following'
       | 'mine'
+      | 'counts'
       | 'own'
       | 'canEdit'
       | 'nextDate'
@@ -3321,6 +3364,9 @@ export interface WorldEventDoc
   nextDate: string | null;
   nextStart: Date | null;
   nextEnd: Date | null;
+  counts: Omit<import('@sampledge/contracts').WorldEvent['counts'], 'rating'>;
+  /** What people who went said, for the average. */
+  ratings?: { sum: number; people: number };
   /** Popularity, for Trending. */
   score: number;
   createdAt: Date;
@@ -3333,6 +3379,8 @@ export interface WorldEventPersonDoc extends TenantOwned {
   answer: import('@sampledge/contracts').WorldAnswer | null;
   saved: boolean;
   reaction: string | null;
+  /** 1 to 5, once it has started. */
+  rating?: number | null;
   reminders: number[] | null;
   hidden: boolean;
   invitedBy: string | null;
@@ -4157,6 +4205,7 @@ export interface TenantCollections {
   social_accounts: SocialAccountDoc;
   social_posts: SocialPostDoc;
   social_deliveries: SocialDeliveryDoc;
+  social_stats: SocialStatDoc;
   streaks: StreakDoc;
   streak_marks: StreakMarkDoc;
   reward_profiles: RewardProfileDoc;
@@ -4201,8 +4250,18 @@ export interface TenantCollections {
   hub_saves: HubSaveDoc;
   hub_votes: HubVoteDoc;
   hub_views: HubViewDoc;
+  hub_acks: HubViewDoc;
   hub_reports: HubReportDoc;
+  hub_limits: HubLimitDoc;
+  hub_mod_log: HubModLogDoc;
+  hub_follower_sets: HubFollowerSetDoc;
+  hub_follow_log: HubFollowLogDoc;
+  hub_campaigns: HubCampaignDoc;
+  hub_library: HubLibraryDoc;
+  hub_badges: HubBadgeDoc;
+  hub_people: HubPersonDoc;
   hub_settings: HubSettingsDoc;
+  hub_brand: HubBrandDoc;
   creative_links: CreativeLinkDoc;
   gif_prefs: GifPrefsDoc;
   gif_library: GifLibraryDoc;
@@ -5567,7 +5626,24 @@ export interface HubPostDoc extends TenantOwned {
   channelId: string;
   authorId: string;
   kind: import('@sampledge/contracts').HubPostKind;
-  status: 'draft' | 'published' | 'removed';
+  status: 'draft' | 'scheduled' | 'published' | 'removed';
+  /** Scheduled posts: when it goes out by itself. */
+  publishAt?: Date | null;
+  /** Why it didn't, for its author. */
+  failed?: string | null;
+  /** Announcements; ones from before categories have none. */
+  announcement?: {
+    category: import('@sampledge/contracts').HubAnnouncementCategory;
+    expiresAt: Date | null;
+    mustAck: boolean;
+    remindedAt: Date | null;
+  } | null;
+  /** Only these teams and people see it (with its author and the channel's admins). */
+  target?: { groupIds: string[]; userIds: string[] } | null;
+  /** A shared event of the calendar. */
+  eventId?: string | null;
+  /** A published company post (social_posts) this shows; its files belong to that one. */
+  socialPostId?: string | null;
   title: string;
   text: string;
   media: {
@@ -5590,6 +5666,8 @@ export interface HubPostDoc extends TenantOwned {
   hashtags: string[];
   repostOf: string | null;
   commentsOn: boolean;
+  /** A moderator turned the comments off, so its author can't turn them on again. */
+  commentsHeld?: boolean;
   pinnedAt: Date | null;
   counts: import('@sampledge/contracts').HubPost['counts'];
   /** Reactions, comments and reposts, weighted; for Popular. */
@@ -5600,7 +5678,17 @@ export interface HubPostDoc extends TenantOwned {
   updatedAt: Date;
   publishedAt: Date | null;
   editedAt: Date | null;
-  removed: { byId: string; byName: string; reason: string; at: Date } | null;
+  /** `hidden`: out of sight until a moderator decides. `byId` '' = the community rules. */
+  removed: { byId: string; byName: string; reason: string; at: Date; hidden?: boolean } | null;
+  /** Channels its words name. */
+  channelIds?: string[];
+  /** Ideas (`kind: 'idea'`): the campaign they are for, their votes and what came of them. */
+  campaignId?: string | null;
+  idea?: {
+    votes: number;
+    state: import('@sampledge/contracts').HubIdeaState;
+    answer: string;
+  };
 }
 
 export interface HubCommentDoc extends TenantOwned {
@@ -5617,12 +5705,15 @@ export interface HubCommentDoc extends TenantOwned {
   createdAt: Date;
   editedAt: Date | null;
   goneAt: Date | null;
+  /** Gone for now: its words, until a moderator decides. */
+  hidden?: { text: string; mentionIds: string[]; at: Date } | null;
 }
 
 export interface HubReactionDoc extends TenantOwned {
   /** A post, or a comment (then always `like`). */
   targetId: string;
   postId: string;
+  channelId: string;
   userId: string;
   reaction: import('@sampledge/contracts').HubReaction;
   at: Date;
@@ -5634,12 +5725,16 @@ export interface HubSaveDoc extends TenantOwned {
 }
 export interface HubVoteDoc extends TenantOwned {
   postId: string;
+  channelId: string;
   userId: string;
   choices: number[];
+  /** Votes for an idea. */
+  campaignId?: string;
   at: Date;
 }
 export interface HubViewDoc extends TenantOwned {
   postId: string;
+  channelId: string;
   userId: string;
   at: Date;
 }
@@ -5649,7 +5744,10 @@ export interface HubReportDoc extends TenantOwned {
   postId: string;
   commentId: string | null;
   channelId: string;
+  /** '' = found by one of the workspace's own rules. */
   reporterId: string;
+  /** The community rule it is about (hub_settings). */
+  ruleId?: string | null;
   reason: import('@sampledge/contracts').SafetyReportReason;
   details: string;
   status: 'open' | 'kept' | 'removed';
@@ -5657,6 +5755,114 @@ export interface HubReportDoc extends TenantOwned {
   decidedBy: string | null;
   decidedAt: Date | null;
 }
+/** What a moderator doesn't let one person do; `channelId` '' = in every channel. */
+export interface HubLimitDoc extends TenantOwned {
+  userId: string;
+  channelId: string;
+  limit: import('@sampledge/contracts').HubLimit;
+  until: Date | null;
+  reason: string;
+  byId: string;
+  at: Date;
+}
+/** Every moderation decision, kept when what it was about is deleted. */
+export interface HubModLogDoc extends TenantOwned {
+  action: import('@sampledge/contracts').HubHistoryAction;
+  target: 'post' | 'comment' | 'person';
+  channelId: string;
+  postId: string | null;
+  userId: string;
+  excerpt: string;
+  reason: string;
+  /** '' = the community rules. */
+  byId: string;
+  at: Date;
+}
+/** Who followed a channel when it was last looked at; the changes since are in hub_follow_log. */
+export interface HubFollowerSetDoc extends TenantOwned {
+  channelId: string;
+  userIds: string[];
+  rev: number;
+  /** Follower history of this channel starts here. */
+  since: Date;
+  at: Date;
+}
+export interface HubFollowLogDoc extends TenantOwned {
+  channelId: string;
+  userId: string;
+  on: boolean;
+  at: Date;
+}
+/** The company's page in the hub, one per workspace. Name and logo stay with Branding. */
+export interface HubBrandDoc extends TenantOwned {
+  tagline: string;
+  about: string;
+  website: string;
+  cover: import('@sampledge/contracts').HubCoverId;
+  coverImageId: string | null;
+  channelId: string | null;
+  handles: { platform: import('@sampledge/contracts').SocialPlatformId; handle: string }[];
+  /** Who may publish on the company's social media. */
+  social?: import('@sampledge/contracts').CompanySocialSettings;
+  updatedBy: string;
+  updatedAt: Date;
+}
+
+/** A campaign: posts belong to it by `campaignPosts` (hub-posts.service.ts), never by copying. */
+export interface HubCampaignDoc extends TenantOwned {
+  clientId: string;
+  ownerId: string;
+  kind: import('@sampledge/contracts').HubCampaignKind;
+  title: string;
+  goal: string;
+  about: string;
+  hashtag: string;
+  cover: import('@sampledge/contracts').HubCoverId;
+  /** The first one is its home. */
+  channelIds: string[];
+  startsAt: Date;
+  endsAt: Date | null;
+  ideas: boolean;
+  voting: boolean;
+  votesEach: number | null;
+  targets: import('@sampledge/contracts').HubCampaign['targets'];
+  /** Followers still have to be told that it started. */
+  tell: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** Something kept in a channel's library. Files and recordings stay where they are. */
+export interface HubLibraryDoc extends TenantOwned {
+  clientId: string;
+  channelId: string;
+  addedBy: string;
+  kind: import('@sampledge/contracts').HubLibraryKind;
+  title: string;
+  note: string;
+  tags: string[];
+  source:
+    | ({ type: 'file'; postId: string | null } & HubPostDoc['media'][number])
+    | { type: 'link'; url: string }
+    | { type: 'recording'; recordId: string };
+  pinnedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** A badge somebody has; `byId` '' = it came by itself. */
+export interface HubBadgeDoc extends TenantOwned {
+  userId: string;
+  badgeId: string;
+  byId: string;
+  note: string;
+  at: Date;
+}
+/** What a person chose for themselves in the hub. */
+export interface HubPersonDoc extends TenantOwned {
+  userId: string;
+  /** Not shown to others on the leaderboard. */
+  hidden: boolean;
+}
+
 export interface HubSettingsDoc extends TenantOwned {
   value: import('@sampledge/contracts').HubSettings;
   updatedBy: string;

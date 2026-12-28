@@ -1,6 +1,13 @@
 'use client';
 import * as React from 'react';
-import { BarChart3, HeartHandshake, ImagePlus, Newspaper, Paperclip } from 'lucide-react';
+import {
+  BarChart3,
+  CalendarDays,
+  HeartHandshake,
+  ImagePlus,
+  Newspaper,
+  Paperclip,
+} from 'lucide-react';
 import { HUB_FEEDS, type HubFeedView, type HubHome } from '@sampledge/contracts';
 import { Button, StateView, cn } from '@sampledge/ui';
 import { useHubFeed, useSeenPosts, type HubFocus } from '@/lib/community-hub';
@@ -15,6 +22,8 @@ export interface HubFrame {
   /** Counts up after the composer saved something: lists read again. */
   saved: number;
   openChat: (id: string) => void;
+  /** Opens a recorded call in Calls. */
+  openRecording?: (recordId: string) => void;
 }
 
 export function StartPost({ frame, channelId }: { frame: HubFrame; channelId?: string }) {
@@ -57,7 +66,7 @@ export function StartPost({ frame, channelId }: { frame: HubFrame; channelId?: s
           e.target.value = '';
         }}
       />
-      <div className="mt-2 grid grid-cols-4 gap-1">
+      <div className="mt-2 grid grid-cols-5 gap-1">
         {(
           [
             ['Photo', ImagePlus, () => pick.current?.click(), 'text-success'],
@@ -69,6 +78,7 @@ export function StartPost({ frame, channelId }: { frame: HubFrame; channelId?: s
               () => compose({ channelId, kind: 'appreciation' }),
               'text-danger',
             ],
+            ['Event', CalendarDays, () => compose({ channelId, kind: 'event' }), 'text-accent'],
           ] as const
         ).map(([label, Icon, onClick, tone]) => (
           <button
@@ -78,7 +88,7 @@ export function StartPost({ frame, channelId }: { frame: HubFrame; channelId?: s
             className="flex h-10 items-center justify-center gap-2 rounded-lg text-label text-text-muted hover:bg-surface-raised hover:text-text"
           >
             <Icon className={cn('size-[18px]', tone)} aria-hidden />
-            {label}
+            <span className="max-[460px]:sr-only">{label}</span>
           </button>
         ))}
       </div>

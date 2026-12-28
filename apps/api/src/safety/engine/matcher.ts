@@ -19,7 +19,11 @@ import {
   NO_SPACE_SCRIPT,
   basic,
   compact,
+  cutWords,
   emojiTokens,
+  flagWords,
+  hashtags,
+  insideTag,
   makeToken,
   pieceRuns,
   singleLetterRuns,
@@ -170,6 +174,18 @@ class PhraseIndex {
     return out;
   }
 
+  /** One-word terms inside a hashtag written without spaces (#youword). */
+  findInTag(whole: string): { entry: EngineEntry; sure: boolean }[] {
+    const out: { entry: EngineEntry; sure: boolean }[] = [];
+    for (const list of this.byLength.values())
+      for (const { key, entry } of list) {
+        if (key.length < 4 || key.length === whole.length) continue;
+        const how = insideTag(whole, key);
+        if (how) out.push({ entry, sure: how === 'sure' });
+      }
+    return out;
+  }
+
   findSubstrings(text: string): { entry: EngineEntry; via: string[] }[] {
     if (!this.substrings.length) return [];
     const c = compact(text);
@@ -195,6 +211,23 @@ export interface CheckInput {
   previous?: string[];
   /** Workspace-only extra terms and rules (they can only add, never remove). */
   extra?: CompiledEngine | null;
+}
+
+/**
+ * True when the word is only written as part of a person's name: a capital, beside another word
+ * with a capital that isn't "you". Used for words that are uncertain anyway, never for clear ones.
+ */
+function partOfName(text: string, word: string, you: ReadonlySet<string>): boolean {
+  const parts = text.match(/[\p{L}\p{M}'’-]+|[^\p{L}\p{M}'’\s-]+/gu) ?? [];
+  const named = (w: string | undefined) =>
+    !!w && /^\p{Lu}[\p{L}\p{M}'’-]*\p{Ll}$/u.test(w) && !you.has(basic(w));
+  let found = false;
+  for (const [i, w] of parts.entries()) {
+    if (basic(w) !== word) continue;
+    if (!named(w) || !(named(parts[i - 1]) || named(parts[i + 1]))) return false;
+    found = true;
+  }
+  return found;
 }
 
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']+/giu;
@@ -429,10 +462,20 @@ export class CompiledEngine {
         let inAllowed = true;
         for (let i = m.start; i <= m.end; i++) if (!allowed.has(toks[i]!.index)) inAllowed = false;
         if (extraVia === null && inAllowed) continue;
+        // "Max Lund": people have names that are rude words in another language.
+        if (
+          m.start === m.end &&
+          m.entry.ambiguous &&
+          m.entry.severity <= 2 &&
+          partOfName(text, tokens[m.start]?.raw ?? '', this.secondPerson)
+        )
+          continue;
         push(
           m.entry,
           extraVia ? [...m.via, extraVia] : m.via,
           extraVia ? [-1, -1] : [m.start, m.end],
+          // Another language may have a short word like that, so a person decides.
+          m.via.includes('doubled letters') && m.entry.label.length < 6,
         );
       }
     };
@@ -463,6 +506,25 @@ export class CompiledEngine {
       for (const m of this.phrases.find(joined))
         if (m.start === m.end && m.entry.severity >= 2 && !m.entry.exact)
           push(m.entry, [...m.via, 'split word'], [m.start, m.start + 1]);
+    // Cut by a sign: "wo-rd", "w.ord". Short results may be two real words, so they are a guess.
+    for (const w of cutWords(text)) {
+      const toks = [makeToken(w, 500_000)];
+      for (const m of this.phrases.find(toks))
+        if (m.entry.severity >= 2 && !m.entry.exact)
+          push(m.entry, [...m.via, 'cut by signs'], [-1, -1], [...w].length < 6);
+    }
+    for (const w of flagWords(text))
+      for (const m of this.phrases.find([makeToken(w, 600_000)]))
+        push(m.entry, ['letters as flags'], [-1, -1], true);
+    for (const tag of hashtags(text)) {
+      if (tag.words.length > 1)
+        for (const m of this.phrases.find(
+          tag.words.map((w, i) => makeToken(basic(w), 700_000 + i)),
+        ))
+          push(m.entry, [...m.via, 'hashtag'], [-1, -1]);
+      for (const m of this.phrases.findInTag(tag.whole))
+        if (m.entry.severity >= 2) push(m.entry, ['hashtag'], [-1, -1], !m.sure);
+    }
     for (const s of this.phrases.findSubstrings(text)) push(s.entry, s.via, [-1, -1]);
     // Combination rules: one word from each group, optionally close together.
     for (const { rule, index } of this.comboRules) {
@@ -550,7 +612,9 @@ export class CompiledEngine {
         m.excused = why.context;
       else m.uncertain = true;
     }
-    const counted = live.filter((m) => !m.excused && !m.support);
+    // Words can't prove workplace misconduct: always delivered, and a person looks.
+    const workplace = live.filter((m) => m.category === 'organizational' && !m.excused);
+    const counted = live.filter((m) => !m.excused && !m.support && m.category !== 'organizational');
     const supportOnly = live.some((m) => m.support && !m.excused);
     if (!counted.length) {
       const childFlag = live.some((m) => m.category === 'child_safety');
@@ -559,6 +623,7 @@ export class CompiledEngine {
         decision: supportOnly ? 'support' : live.length ? 'allow_flag' : 'allow',
         review:
           childFlag ||
+          workplace.length > 0 ||
           live.some((m) => m.excused && m.severity >= 3) ||
           live.some((m) => m.support && m.severity >= 4),
         category: supportOnly ? 'self_harm' : (live[0]?.category ?? null),
@@ -568,9 +633,11 @@ export class CompiledEngine {
         strike: false,
         explanation: supportOnly
           ? 'Someone may be asking for help: delivered, never punished.'
-          : first
-            ? `Delivered: “${first.label}” reads as ${SAFETY_CONTEXT_LABELS[first.excused!].toLowerCase()}.`
-            : 'Nothing found.',
+          : workplace.length && !first
+            ? `Delivered, and a person looks: “${workplace[0]!.label}”.`
+            : first
+              ? `Delivered: “${first.label}” reads as ${SAFETY_CONTEXT_LABELS[first.excused!].toLowerCase()}.`
+              : 'Nothing found.',
       };
     }
     const highest = (list: SafetyMatch[]) =>
