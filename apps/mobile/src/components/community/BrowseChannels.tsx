@@ -2,20 +2,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
-import { Avatar } from '../components/Avatar';
-import { Button } from '../components/Button';
-import { Screen } from '../components/Screen';
-import { Text } from '../components/Text';
-import { canInWorkspace } from '../lib/access';
-import { useApp, useWorkspace } from '../state/AppProvider';
-import { useConversations, useTenantRole } from '../state/hooks';
-import { alpha, radius, space, type as typeScale } from '../theme/themes';
-import { useTheme } from '../theme/ThemeProvider';
-import { withSection } from '../ui/section';
+import { withVoiceShortcut } from '../voice/VoiceShortcut';
+import { Avatar } from '../Avatar';
+import { Button } from '../Button';
+import { Screen } from '../Screen';
+import { Text } from '../Text';
+import { canInWorkspace } from '../../lib/access';
+import { useApp, useWorkspace } from '../../state/AppProvider';
+import { useConversations, useTenantRole } from '../../state/hooks';
+import { alpha, radius, space, type as typeScale } from '../../theme/themes';
+import { useTheme } from '../../theme/ThemeProvider';
 
 /** Every public channel in the workspace: open one to read it, or join to post and get notified. */
-function BrowseChannels() {
+export function BrowseChannels() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -185,5 +184,3 @@ const styles = StyleSheet.create({
   },
   tag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },
 });
-
-export default withSection('channels', BrowseChannels);

@@ -227,6 +227,14 @@ export type ActionInput =
       body: unknown;
       label: string;
     }
+  /** Teams & Channels: a post, comment, reaction or follow made offline (docs/community-hub.md). */
+  | {
+      kind: 'hub.act';
+      method: 'POST' | 'PUT';
+      path: string;
+      body: unknown;
+      label: string;
+    }
   /** A birthday wish, reaction, reminder, achievement or celebration setting (in order, offline too). */
   | {
       kind: 'celebrations.act';
@@ -399,6 +407,7 @@ type CacheKind =
   | 'network'
   | 'inbox'
   | 'support'
+  | 'hub'
   | 'celebrations'
   | 'calendy'
   | 'journey'
@@ -514,6 +523,8 @@ const targetOf = (a: ActionInput): string => {
       return 'network';
     case 'support.act':
       return 'support';
+    case 'hub.act':
+      return 'hub';
     case 'celebrations.act':
       return 'celebrations';
     case 'calendy.act':
@@ -770,6 +781,7 @@ export class WorkStore {
         case 'chat.act':
         case 'net.act':
         case 'support.act':
+        case 'hub.act':
         case 'celebrations.act':
         case 'calendy.act':
         case 'journey.act':

@@ -34,6 +34,7 @@ import type {
   ComplianceChangedEvent,
   NetworkChangedEvent,
   CalendyChangedEvent,
+  HubChangedEvent,
   JourneyChangedEvent,
   CelebrationChangedEvent,
   ContactsChangedEvent,
@@ -181,6 +182,8 @@ type RealtimeEvents = {
   support: SupportChangedEvent;
   /** The Samp apps' names, logos or colours changed (docs/app-chats.md). */
   sampApps: undefined;
+  /** Teams & Channels (docs/community-hub.md): a channel, post, comment or setting changed. */
+  hub: HubChangedEvent;
   /** Your Voice: an idea or its settings changed. */
   voice: VoiceChangedEvent;
   /** VibeLive (docs/vibelive.md): the broadcast open on this phone, or who is live. */
@@ -382,6 +385,7 @@ export class RealtimeClient {
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));
     socket.on('samp-apps:changed', () => this.events.emit('sampApps', undefined));
+    socket.on('hub:changed', (e) => this.events.emit('hub', e));
     socket.on('voice:changed', (e) => this.events.emit('voice', e));
     const live = (e: LiveChange) => this.events.emit('live', e);
     socket.on('live:feed', (e) => live({ what: 'feed', ...e }));

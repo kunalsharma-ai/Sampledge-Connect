@@ -112,6 +112,18 @@ const VERB: Record<NotificationKind, string> = {
   voice_status: 'has news about your submission',
   voice_new: 'wrote to your team in Your Voice',
   voice_idea: 'has news about an idea',
+  // Teams & Channels (docs/community-hub.md)
+  hub_post: 'posted in a channel',
+  hub_notice: 'posted an important notice',
+  hub_mention: 'mentioned you in a channel',
+  hub_comment: 'commented on your post',
+  hub_reply: 'replied to your comment',
+  hub_reaction: 'reacted to your post',
+  hub_repost: 'shared your post',
+  hub_follow: 'started following your channel',
+  hub_recommend: 'suggested a channel',
+  hub_report: 'wrote something that was reported',
+  hub_removed: 'removed your post',
   // Calls, meetings and groups
   call_missed: 'called you',
   meeting_invite: 'invited you to a meeting',

@@ -216,7 +216,17 @@ function RootStack() {
                 name="new-conversation"
                 options={{ title: 'New conversation', presentation: 'modal' }}
               />
-              <Stack.Screen name="channels" options={{ title: 'Browse channels' }} />
+              {/* Teams & Channels (docs/community-hub.md). */}
+              <Stack.Screen name="channels/index" options={{ title: 'Teams & Channels' }} />
+              <Stack.Screen name="channels/[id]" options={{ title: 'Channel' }} />
+              <Stack.Screen name="channels/tag" options={{ title: 'Topic' }} />
+              <Stack.Screen name="channels/post/[id]" options={{ title: 'Post' }} />
+              <Stack.Screen name="channels/edit/[id]" options={{ title: 'Channel settings' }} />
+              <Stack.Screen name="channels/new" options={{ title: 'Create a channel' }} />
+              <Stack.Screen
+                name="channels/write"
+                options={{ title: 'New post', presentation: 'modal' }}
+              />
               <Stack.Screen name="meetings/index" options={{ title: 'Meetings' }} />
               {/* My Journey (docs/my-journey.md), Connect side. */}
               <Stack.Screen name="journey/index" options={{ title: 'My Journey' }} />
