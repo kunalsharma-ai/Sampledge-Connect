@@ -483,6 +483,12 @@ function AvatarStudioScreen() {
               )
             ) : null}
 
+            {tab === 'stickers' && !saved ? (
+              <Text tone="muted">
+                Save your avatar first. Your greetings are drawn with your saved avatar.
+              </Text>
+            ) : null}
+
             {tab === 'stickers' && saved ? (
               <View style={{ gap: space.sm }}>
                 <Text tone="muted">

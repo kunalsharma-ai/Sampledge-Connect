@@ -485,6 +485,19 @@ export function AvatarStudio({
             {tab === 'stickers' && saved ? (
               <StickersPanel spec={saved} directChat={directChat} />
             ) : null}
+            {tab === 'stickers' && !saved ? (
+              <Empty icon={Smile} title={t('Save your avatar first')}>
+                {t('Your greetings are drawn with your saved avatar.')}
+                <Button
+                  className="mx-auto mt-4 flex"
+                  loading={busy === 'save'}
+                  disabled={!d.draft || !studioOn}
+                  onClick={() => void save()}
+                >
+                  {t('Save my avatar')}
+                </Button>
+              </Empty>
+            ) : null}
             {tab === 'status' ? <StatusPanel data={data} run={run} /> : null}
             {tab === 'history' ? <HistoryPanel data={data} run={run} /> : null}
             {tab === 'privacy' && privacy ? <PrivacyPanel data={data} run={run} /> : null}
