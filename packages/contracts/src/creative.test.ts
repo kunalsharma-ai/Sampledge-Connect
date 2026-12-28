@@ -102,7 +102,9 @@ describe('studio messages', () => {
       creativeText({ kind: 'emoji', items, effect: 'none' }, 'something else\nWell done'),
     ).toBe('🎉🥳\nWell done');
     expect(creativeText({ kind: 'emoji', items, effect: 'none' }, 'spoofed')).toBe('🎉🥳');
-    expect(creativeOf({ metadata: { creative: { kind: 'emoji', items } } })?.effect).toBe('none');
+    expect(creativeOf({ metadata: { creative: { kind: 'emoji', items } } })).toMatchObject({
+      effect: 'none',
+    });
     expect(creativeOf({ metadata: { creative: { kind: 'later' } } })).toBeNull();
   });
   it('keeps recents, favourites and collections within their limits', () => {
