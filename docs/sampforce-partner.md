@@ -80,7 +80,7 @@ in the organization who is also listed as a guest keeps their own role.
   `GET /v1/public/embed-origins`, kept a minute). If the API can't be asked, it stays `'none'`. The
   console and the sign-in pages are never framed.
 - A page that isn't on the list gets a short text page instead of the browser's blocked picture. It names
-  the exact address to add in Console → Partner links. Nothing of SampConnect loads there. The list is
+  the exact address to add in Console → Connected apps. Nothing of SampConnect loads there. The list is
   asked again before refusing, so a newly saved address works at once. If the browser's own blocked picture shows
   instead, the page hides its address (`no-referrer`), the web image is older than this, or a proxy in front adds
   its own `Content-Security-Policy`.
@@ -108,7 +108,7 @@ in the organization who is also listed as a guest keeps their own role.
 ## Since 2026-12-23
 
 SampCrew is a partner too ([sampcrew-partner.md](sampcrew-partner.md)). Both partners gained
-`POST /v1/partner/orgs/{org}/people/{person}/sign-out` and Console → Partner links → _Link existing
+`POST /v1/partner/orgs/{org}/people/{person}/sign-out` and Console → Connected apps → _Link existing
 organization_ for an organization that used SampConnect before the partner.
 
 ## Not in this change

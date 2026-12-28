@@ -10,6 +10,9 @@ import {
   CompanyMatchDecisionSchema,
   CreatePartnerSchema,
   PARTNER_KEY_PREFIX,
+  makeConnectionCode,
+  PartnerOriginsSchema,
+  readConnectionCode,
   partnerAppName,
   PartnerOrgUpsertSchema,
   PartnerPeopleUpsertSchema,
@@ -36,6 +39,9 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MONGO_DB } from '../database/database.module.js';
 import { PartnerSafetyService } from './partner-safety.service.js';
+import { CompanyDoublesService } from './company-doubles.service.js';
+import { NetworkPolicyService } from '../network/network-policy.service.js';
+import { NetworkService } from '../network/network.service.js';
 import { possibleCompanies, PUBLIC_MAIL } from './company-match.js';
 import { mergeFeatures, partnerLinks, partnerProducts } from './partner-links.js';
 import { AppLinksService } from '../conversations/app-links.service.js';
@@ -57,6 +63,7 @@ import { ModuleSettingsService, providerId } from '../integrations/module-settin
 import { SampAppsService } from './samp-apps.service.js';
 import { ClientAppsService } from '../client-apps/client-apps.service.js';
 import { hashKey } from '../integrations/signing.js';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { ApplicationsService } from '../applications/applications.service.js';
 import { SampforceSyncService } from '../calendar/sampforce-sync.service.js';
 import { IntegrationAccessService } from '../integration-hub/integration-access.service.js';
@@ -191,6 +198,10 @@ export class PartnerService {
     private readonly sampApps: SampAppsService,
     private readonly clientApps: ClientAppsService,
     private readonly safetyNotices: PartnerSafetyService,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly doubles: CompanyDoublesService,
+    private readonly networkPolicy: NetworkPolicyService,
+    private readonly network: NetworkService,
   ) {}
 
   private get partners() {
@@ -273,7 +284,7 @@ export class PartnerService {
       metadata: { product: doc.product, prefix: doc.keyPrefix, origins: doc.origins },
       ip,
     });
-    return { partner: await this.view(doc), partnerKey: k.key };
+    return { partner: await this.view(doc), partnerKey: k.key, connectionCode: this.code(k.key) };
   }
 
   async update(
@@ -325,7 +336,7 @@ export class PartnerService {
       metadata: { prefix: k.prefix },
       ip,
     });
-    return { partner: await this.view(doc), partnerKey: k.key };
+    return { partner: await this.view(doc), partnerKey: k.key, connectionCode: this.code(k.key) };
   }
 
   async revoke(ctx: TenantContext, id: string, ip: string | null): Promise<PartnerView> {
@@ -417,16 +428,52 @@ export class PartnerService {
 
   /** Resolves `Authorization: Bearer pk_sampforce_...` to a partner. */
   async authenticate(authorization: string | undefined): Promise<PartnerPrincipal> {
-    if (!authorization?.startsWith(`Bearer ${PARTNER_KEY_PREFIX}`))
+    // The connection code (key and address together) works as the key too, so an app may store just that.
+    const given = authorization?.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+    const key = readConnectionCode(given)?.partnerKey ?? given;
+    if (!key.startsWith(PARTNER_KEY_PREFIX))
       throw new AppError('UNAUTHENTICATED', 'Missing partner key');
     const doc = await this.partners.findOne({
-      keyHash: hashKey(authorization.slice(7).trim()),
+      keyHash: hashKey(key),
       revokedAt: null,
     });
     if (!doc) throw new AppError('UNAUTHENTICATED', 'Invalid or revoked partner key');
     if (!doc.lastUsedAt || Date.now() - doc.lastUsedAt.getTime() > 60_000)
       void this.partners.updateOne({ _id: doc._id }, { $set: { lastUsedAt: new Date() } });
     return { partnerId: doc._id, name: doc.name, product: productOf(doc) };
+  }
+
+  /** The key and this SampConnect's API address in one string (docs/connecting-apps.md). */
+  private code(key: string): string | null {
+    return this.cfg.PUBLIC_API_URL ? makeConnectionCode(this.cfg.PUBLIC_API_URL, key) : null;
+  }
+
+  /**
+   * `PUT /v1/partner/me/origins`: the app names the web addresses it opens SampConnect in, so the Console never asks
+   * for them. Only adds; the Console can still remove one. A key holder can already open SampConnect for its people,
+   * so letting it say where adds no access.
+   */
+  async addOwnOrigins(p: PartnerPrincipal, body: unknown): Promise<string[]> {
+    const req = parse(PartnerOriginsSchema, body);
+    const doc = await this.partners.findOne({ _id: p.partnerId });
+    if (!doc) throw notFound('Partner');
+    const fresh = req.origins.filter((o) => !doc.origins.includes(o));
+    if (!fresh.length) return doc.origins;
+    const origins = [...doc.origins, ...fresh].slice(-10);
+    const after = (await this.partners.findOneAndUpdate(
+      { _id: p.partnerId },
+      { $set: { origins } },
+      { returnDocument: 'after' },
+    ))!;
+    await this.syncOrigins(after);
+    await this.platformAudit.record({
+      ctx: null,
+      action: 'platform.partner_updated',
+      target: { type: 'partner', id: p.partnerId, label: doc.name },
+      metadata: { origins: fresh, by: 'app' },
+      ip: null,
+    });
+    return origins;
   }
 
   async me(p: PartnerPrincipal): Promise<Omit<PartnerMe, 'webUrl'>> {
@@ -526,6 +573,19 @@ export class PartnerService {
         joined = true;
       }
     }
+    if (link && link.origin === 'created' && req.owner.emailProved) {
+      // Made here twice before apps joined the company's own organization: put together by itself when the same
+      // proved owner runs the other one (docs/company-chat.md → Here twice). Nothing happens otherwise.
+      const mine = await this.ownOrganization(p, externalOrgId, req.owner.email);
+      if (
+        mine &&
+        mine !== link.tenantId &&
+        (await this.doubles.putTogetherByItself(mine, link.tenantId))
+      ) {
+        // The app's module key moved with it and keeps working, so no new key is issued.
+        link = await this.orgs.findOne({ partnerId: p.partnerId, externalOrgId });
+      }
+    }
     if (!link) {
       await this.assertNotSameCompany(p, externalOrgId, req);
       const t = await this.auth.provisionTenant({
@@ -618,6 +678,7 @@ export class PartnerService {
       });
       moduleKey = { connectApiKey: k.connectApiKey, signingSecret: k.signingSecret! };
     }
+    await this.listInNetwork(tenantId, ownerUserId);
     // SampForce's calendar contract is SampForce's alone: another partner's organizations don't get it.
     const calendarKey =
       req.calendar && product === 'sampforce'
@@ -641,6 +702,19 @@ export class PartnerService {
       calendarKey,
       sso,
     };
+  }
+
+  /**
+   * Kunal, 2026-12-28: everyone an app creates can be found in SampConnect Network, whether or not the company uses
+   * SampConnect itself. A company an app brings here lists its members in Network, unless one of its admins already
+   * chose otherwise (Administration → SampConnect Network). Each person can still hide themselves.
+   */
+  private async listInNetwork(tenantId: string, actorId: string) {
+    const saved = await this.db.for(tenantId).tenant_settings.findOne({});
+    if (saved?.networkPolicy || !actorId) return;
+    const now = await this.networkPolicy.get(tenantId);
+    if (!now.enabled || now.listMembers) return;
+    await this.networkPolicy.set(tenantId, actorId, { ...now, listMembers: true });
   }
 
   private async joinWaiting(partner: PartnerDoc, externalOrgId: string, tenantId: string) {
@@ -974,6 +1048,11 @@ export class PartnerService {
       }
     }
     this.appLinks.forget(tenantId);
+    // New people show in SampConnect Network at once, not only at the next scheduled listing.
+    if (changed.length)
+      void this.network
+        .listMembers(tenantId)
+        .catch((e: unknown) => this.log.warn(`listing ${tenantId} in Network: ${String(e)}`));
     if (changed.length) {
       void this.billing.syncSeats(tenantId);
       for (const userId of changed)
