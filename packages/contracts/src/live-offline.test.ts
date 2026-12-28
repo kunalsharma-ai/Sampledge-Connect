@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LiveComment } from './live';
+import type { LiveComment } from './live.js';
 import {
   LIVE_KEPT,
   LIVE_PICTURE_AGAIN_MS,
@@ -7,7 +7,7 @@ import {
   LivePictureGuard,
   liveKept,
   type WaitingComment,
-} from './live-offline';
+} from './live-offline.js';
 
 describe('LivePictureGuard', () => {
   /** Seconds of one kind of connection; returns what it says at the end. */
