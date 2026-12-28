@@ -102,6 +102,23 @@ describe('offline-first outbox', () => {
     expect(local!.metadata.greeting).toEqual(greeting);
   });
 
+  it('queues animated emoji offline, shows them at once and sends them on reconnect', async () => {
+    const server = new FakeServer();
+    server.addConversation('c1', ['me', 'b']);
+    const { db, engine } = await setup(server);
+    const creative = {
+      kind: 'emoji' as const,
+      items: [{ e: '🥳', s: 'anim' as const }],
+      effect: 'bounce' as const,
+    };
+    const m = await engine.compose('c1', '🥳', { creative });
+    expect(m.metadata.creative).toEqual(creative);
+    expect(server.sendCalls).toBe(0);
+    engine.setNetworkAvailable(true);
+    await waitFor(async () => (await db.outbox.count()) === 0);
+    expect(server.messages[0]!.metadata.creative).toEqual(creative);
+  });
+
   it('does not duplicate when the ack is lost after the server committed', async () => {
     const server = new FakeServer();
     server.addConversation('c1', ['me', 'b']);

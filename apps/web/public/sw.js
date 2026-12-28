@@ -6,6 +6,9 @@
 const VERSION = 'sc-shell-v5';
 // Kept across versions: what's needed to renew browser push while SampConnect is closed.
 const PUSH_STORE = 'sc-push';
+// Emoji art people have seen, so sent emoji also show offline (docs/creative-studio.md).
+const EMOJI_STORE = 'sc-emoji-v1';
+const EMOJI_KEEP = 600;
 const RENEW_KEY = '/__sc/push-renew';
 // The manifest and /app-icon/* follow your chosen app icon, so they are never cached here.
 const SHELL = ['/app', '/login', '/register', '/icon.svg'];
@@ -25,7 +28,9 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== VERSION && k !== PUSH_STORE).map((k) => caches.delete(k)),
+          keys
+            .filter((k) => k !== VERSION && k !== PUSH_STORE && k !== EMOJI_STORE)
+            .map((k) => caches.delete(k)),
         ),
       )
       .then(() => self.clients.claim()),
@@ -37,6 +42,39 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // API and sockets: network only
+
+  // Emoji pictures never change under the same name: cache first, in their own store so
+  // clearing the shell keeps them. Oldest go first past the limit.
+  if (url.pathname.startsWith('/creative/emoji/')) {
+    event.respondWith(
+      caches.open(EMOJI_STORE).then((c) =>
+        c.match(req).then(
+          (hit) =>
+            hit ||
+            fetch(req).then((res) => {
+              if (res.status === 200) {
+                const copy = res.clone();
+                event.waitUntil(
+                  c
+                    .put(req, copy)
+                    .then(() => c.keys())
+                    .then((keys) =>
+                      Promise.all(
+                        keys
+                          .slice(0, Math.max(0, keys.length - EMOJI_KEEP))
+                          .map((k) => c.delete(k)),
+                      ),
+                    )
+                    .catch(() => undefined),
+                );
+              }
+              return res;
+            }),
+        ),
+      ),
+    );
+    return;
+  }
 
   // Build files are content-hashed (a new build has new names): cache first.
   if (url.pathname.startsWith('/_next/static/') || /\.woff2?$/.test(url.pathname)) {

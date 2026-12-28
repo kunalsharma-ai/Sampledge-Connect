@@ -843,6 +843,31 @@ export function Composer({
                   <Text variant="bodyStrong">Games</Text>
                 </Pressable>
               ) : null}
+              {featureShown(rights, 'messaging.creative') ? (
+                <Pressable
+                  onPress={() => {
+                    setAttachOpen(false);
+                    router.push({
+                      pathname: '/creative',
+                      params: {
+                        conversationId,
+                        ...(mode?.kind === 'reply' && mode.message.messageId
+                          ? { replyTo: mode.message.messageId }
+                          : {}),
+                      },
+                    });
+                  }}
+                  accessibilityRole="button"
+                  testID="creative-button"
+                  style={[
+                    styles.attachRow,
+                    { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+                  ]}
+                >
+                  <Ionicons name="color-wand-outline" size={20} color={c.accent} />
+                  <Text variant="bodyStrong">Creative Studio</Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 onPress={() => {
                   setAttachOpen(false);

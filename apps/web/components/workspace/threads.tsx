@@ -16,6 +16,7 @@ import type { BookmarksApi } from '@/lib/bookmarks';
 import { threadReplies } from '@/lib/bookmarks';
 import { avatarOf, conversationTitle, formatDay, formatTime, nameOf } from './helpers';
 import { Composer } from './composer';
+import type { CreativeMessage } from '@sampledge/contracts';
 import { StickerDialog, type StickerChoice } from '../avatar/stickers';
 import { Timeline } from './timeline';
 import type { ExtraActions } from './message-parts';
@@ -72,7 +73,7 @@ export function ThreadPanel({
   /** Stickers and avatar reactions in replies (one picker, docs/avatar-studio.md). */
   onSticker?: (
     text: string,
-    choice: StickerChoice,
+    choice: StickerChoice | { creative: CreativeMessage },
     replyToMessageId: string,
     alsoInChat: boolean,
   ) => Promise<void>;
@@ -163,6 +164,15 @@ export function ThreadPanel({
                 const target = replyTo?.messageId ?? root.messageId!;
                 setReplyTo(null);
                 await onLoop(draft, target, alsoInChat);
+              }
+            : undefined
+        }
+        onCreative={
+          onSticker
+            ? async (text, creative) => {
+                const target = replyTo?.messageId ?? root.messageId!;
+                setReplyTo(null);
+                await onSticker(text, { creative }, target, alsoInChat);
               }
             : undefined
         }

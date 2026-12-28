@@ -77,7 +77,10 @@ export class FakeServer {
       createdAt: new Date().toISOString(),
       editedAt: null,
       deletedAt: null,
-      metadata: req.greeting ? { greeting: req.greeting } : {},
+      metadata: {
+        ...(req.greeting ? { greeting: req.greeting } : {}),
+        ...(req.creative ? { creative: req.creative } : {}),
+      },
       reactions: [],
       pinned: null,
     };

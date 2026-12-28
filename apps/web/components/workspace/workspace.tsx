@@ -2134,7 +2134,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
       onSave: temp && !own && !temp.allowSave ? undefined : (on: boolean) => void bookmark(m, on),
       // Text, or a file sent without words (editing adds a caption).
       onEdit:
-        editable && (m.content.text || m.attachments?.length) ? () => setEditing(m) : undefined,
+        editable && !m.metadata.creative && (m.content.text || m.attachments?.length)
+          ? () => setEditing(m)
+          : undefined,
       onHistory:
         m.editedAt &&
         m.messageId &&
@@ -3594,6 +3596,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       }
                                       onGreeting={() => setGreetingOpen(true)}
                                       onAvatarSticker={() => setStickerOpen('library')}
+                                      onCreative={async (text, creative) => {
+                                        const reply = replyTo?.messageId ?? null;
+                                        setReplyTo(null);
+                                        await engine.compose(active.conversationId, text, {
+                                          replyToMessageId: reply,
+                                          creative,
+                                        });
+                                      }}
                                       onAvatar={
                                         featureUsable(myEntitlements, 'avatar.stickers')
                                           ? () => setStickerOpen('avatar')

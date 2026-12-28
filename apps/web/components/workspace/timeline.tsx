@@ -35,6 +35,7 @@ import {
   greetingOf,
   avatarStickerOf,
   stickerOf,
+  creativeOf,
   gifOf,
   temporaryOf,
   unreadDividerLabel,
@@ -68,6 +69,7 @@ import { useProfileViewer } from '../profile/profile-viewer';
 import { LinkPreviewCard } from './link-preview';
 import { GreetingCardView } from './greetings';
 import { AvatarStickerView, StickerView } from '../avatar/stickers';
+import { EmojiArtView } from '../creative/emoji-art';
 import { GifMessageView } from './gif-message';
 import { MessageAttachments } from './attachments';
 import { ForwardedCard } from './forward';
@@ -725,6 +727,14 @@ export function Timeline({
                               )}
                             />
                           </div>
+                        ) : creativeOf(m) && !m.deletedAt ? (
+                          <EmojiArtView
+                            art={creativeOf(m)!}
+                            text={m.content.text}
+                            own={own}
+                            pending={m.status === 'queued' || m.status === 'sending'}
+                            className={cn(m.status === 'failed' && 'rounded-lg ring-2 ring-danger')}
+                          />
                         ) : gifOf(m) && !m.deletedAt ? (
                           <div
                             className={cn(
