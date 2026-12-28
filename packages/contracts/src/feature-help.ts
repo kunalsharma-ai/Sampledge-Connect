@@ -292,7 +292,32 @@ export const FEATURE_HELP = [
       'Surprise me picks a different message and style.',
       'Admins can turn greeting cards off or hide categories in Administration > Greeting cards.',
     ],
-    related: ['polls', 'messages'],
+    related: ['creative-studio', 'polls', 'messages'],
+  },
+  {
+    id: 'creative-studio',
+    title: 'Creative Studio',
+    category: 'messaging',
+    audience: 'everyone',
+    summary: 'Every emoji in the world, plus 3D and animated ones.',
+    what: 'All the emoji there are, with every skin tone, in 19 categories. Most also come as a 3D picture, and hundreds really move. Send one or put up to 12 together with your own words.',
+    why: 'Say it with more feeling than a plain emoji.',
+    where: {
+      web: 'The smiley button in the message box > 3D and animated.',
+      mobile: 'The plus button in the message box > Creative Studio.',
+    },
+    how: [
+      'Pick a tab: Emojis, 3D emojis or Animated.',
+      'Choose a category or search, for example laughing, chai or Diwali.',
+      'Plain emoji go into your message. 3D and animated ones collect at the bottom: add words and a movement, then send.',
+      'Right-click an emoji, or press and hold it, for skin tones, favourites and your own collections.',
+    ],
+    tips: [
+      'Your favourites, collections and skin tone follow you to every device.',
+      'Tap a 3D or animated emoji in a chat for a surprise.',
+      'If you turned movement down in Appearance, animated emoji show as still 3D pictures.',
+    ],
+    related: ['greeting-cards', 'messages'],
   },
   {
     id: 'celebrations',

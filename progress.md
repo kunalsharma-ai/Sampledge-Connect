@@ -5,6 +5,14 @@ the person plus a named notification (pop-up, bell, push); news about them alert
 Docs: notifications.md → Work sections. Tests: api/test/work-notifications.test.ts.
 Decisions: more than 25 people at once get the notification without a card; taking away a note is silent.
 Pending: a push on a real phone.
+# Progress: Creative Studio (branch claude/project-thread-r3893m)
+
+Done: stage 1, emoji library on web and phone (2D, 3D, animated; search, tones, recents, favourites, collections,
+movements, words). No migration. Docs: creative-studio.md. Tests: contracts creative.test.ts, api creative.test.ts,
+offline engine.test.ts.
+Decisions: MIT artwork only (Microsoft Fluent Emoji); every studio message is `metadata.creative` with a plain text
+version written by the server; preferences live in the synced appearance.
+Pending: stages 2 stickers, 3 greeting library and creator, 4 HTML studio, 5 sending options and Console library.
 # Progress: one account and "Send to" any app (branch claude/project-thread-os4e4x)
 
 Done: a company already in SampConnect is recognised when its Samp app joins (one Console confirmation, no second

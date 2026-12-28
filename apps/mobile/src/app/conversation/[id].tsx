@@ -1337,6 +1337,7 @@ function Conversation() {
             !!sheetFor &&
             !sheetFor.poll &&
             !temporaryOf(sheetFor) &&
+            !sheetFor.metadata.creative &&
             sheetFor.messageType !== 'system' &&
             !editBlockedReason(sheetFor.createdAt, editRules)
           }
