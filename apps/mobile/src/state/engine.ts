@@ -5438,7 +5438,7 @@ export class ConnectEngine {
     body?: unknown,
   ): Promise<T> {
     const api = this.api;
-    if (!api.avatarStudio) return Promise.reject(new Error('Avatar Studio is not available'));
+    if (!api.avatarStudio) return Promise.reject(new Error('3D Avatar Studio is not available'));
     return this.serverAction(() => api.avatarStudio!<T>(method, path, body));
   }
 

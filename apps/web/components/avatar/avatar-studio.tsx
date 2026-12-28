@@ -620,114 +620,121 @@ function Hero({
   const motion = useAvatarMotion();
   const festival = upcomingFestivalPacks()[0] ?? null;
   const t = useT();
-  if (small)
-    return (
-      <header
-        className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-4 py-3 text-white shadow-md sm:px-5"
-        style={{ background: 'linear-gradient(120deg,#0B4F40 0%,#1F8A70 45%,#5B4FD9 100%)' }}
-      >
-        <div className="min-w-0 flex-1 basis-56">
-          <h1 className="text-title font-black leading-tight">{t('3D Avatar Studio')}</h1>
-          <p className="text-small text-white/85">{t('Your Identity. Your Avatar. Your World.')}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {onUseAsPhoto ? (
-            <HeroButton onClick={onUseAsPhoto} icon={Camera} busy={busy === 'photo'} solid>
-              {t('Use as profile picture')}
-            </HeroButton>
-          ) : null}
-          {onDownload ? (
-            <HeroButton onClick={onDownload} icon={Download}>
-              {t('Download')}
-            </HeroButton>
-          ) : null}
-        </div>
-      </header>
-    );
-  return (
-    <section
-      className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-7"
-      style={{ background: 'linear-gradient(135deg,#0B4F40 0%,#1F8A70 45%,#5B4FD9 100%)' }}
+  const slim = (
+    <header
+      className={cn(
+        'flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-4 py-3 text-white shadow-md sm:px-5',
+        !small && 'sm:hidden',
+      )}
+      style={{ background: 'linear-gradient(120deg,#0B4F40 0%,#1F8A70 45%,#5B4FD9 100%)' }}
     >
-      <div
-        className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-white/10 blur-2xl"
-        aria-hidden
-      />
-      <div className="relative flex flex-col items-center gap-6 sm:flex-row">
-        <div className="shrink-0 rounded-[2rem] bg-white/15 p-2 shadow-xl ring-1 ring-white/25 backdrop-blur">
-          {spec ? (
-            <AvatarImage
-              spec={spec}
-              size={220}
-              nameplate
-              animate={motion ? 'idle' : 'none'}
-              idPrefix="hero"
-              alt={describeAvatar(spec)}
-              className="rounded-[1.6rem]"
-            />
-          ) : (
-            <div className="flex size-[220px] items-center justify-center rounded-[1.6rem] bg-white/10">
-              <UserRound className="size-20 opacity-70" aria-hidden />
+      <div className="min-w-0 flex-1 basis-56">
+        <h1 className="text-title font-black leading-tight">{t('3D Avatar Studio')}</h1>
+        <p className="text-small text-white/85">{t('Your Identity. Your Avatar. Your World.')}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {onUseAsPhoto ? (
+          <HeroButton onClick={onUseAsPhoto} icon={Camera} busy={busy === 'photo'} solid>
+            {t('Use as profile picture')}
+          </HeroButton>
+        ) : null}
+        {onDownload ? (
+          <HeroButton onClick={onDownload} icon={Download}>
+            {t('Download')}
+          </HeroButton>
+        ) : null}
+      </div>
+    </header>
+  );
+  if (small) return slim;
+  // On a phone the big card would push the open tab off the screen.
+  return (
+    <>
+      {slim}
+      <section
+        className="relative hidden overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:block sm:p-7"
+        style={{ background: 'linear-gradient(135deg,#0B4F40 0%,#1F8A70 45%,#5B4FD9 100%)' }}
+      >
+        <div
+          className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-white/10 blur-2xl"
+          aria-hidden
+        />
+        <div className="relative flex flex-col items-center gap-6 sm:flex-row">
+          <div className="shrink-0 rounded-[2rem] bg-white/15 p-2 shadow-xl ring-1 ring-white/25 backdrop-blur">
+            {spec ? (
+              <AvatarImage
+                spec={spec}
+                size={220}
+                nameplate
+                animate={motion ? 'idle' : 'none'}
+                idPrefix="hero"
+                alt={describeAvatar(spec)}
+                className="rounded-[1.6rem]"
+              />
+            ) : (
+              <div className="flex size-[220px] items-center justify-center rounded-[1.6rem] bg-white/10">
+                <UserRound className="size-20 opacity-70" aria-hidden />
+              </div>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col items-center gap-3 text-center sm:items-start sm:text-left">
+            <span className="rounded-full bg-white/15 px-3 py-1 text-meta font-semibold uppercase tracking-wider">
+              {t('3D Avatar Studio')}
+            </span>
+            <h1 className="text-display font-black leading-tight">
+              Your Identity. Your Avatar. Your World.
+            </h1>
+            <p className="max-w-xl text-body text-white/85">
+              Design an avatar that is unmistakably you, wear it across SampConnect, and send it as
+              stickers in any chat.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
+              {usedAsPhoto ? (
+                <Chip>
+                  <Check className="size-3.5" aria-hidden /> Your profile picture
+                </Chip>
+              ) : null}
+              {moodExpression ? (
+                <Chip>
+                  <Sparkles className="size-3.5" aria-hidden /> Mood avatar on
+                </Chip>
+              ) : null}
             </div>
-          )}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col items-center gap-3 text-center sm:items-start sm:text-left">
-          <span className="rounded-full bg-white/15 px-3 py-1 text-meta font-semibold uppercase tracking-wider">
-            {t('3D Avatar Studio')}
-          </span>
-          <h1 className="text-display font-black leading-tight">
-            Your Identity. Your Avatar. Your World.
-          </h1>
-          <p className="max-w-xl text-body text-white/85">
-            Design an avatar that is unmistakably you, wear it across SampConnect, and send it as
-            stickers in any chat.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
-            {usedAsPhoto ? (
-              <Chip>
-                <Check className="size-3.5" aria-hidden /> Your profile picture
-              </Chip>
-            ) : null}
-            {moodExpression ? (
-              <Chip>
-                <Sparkles className="size-3.5" aria-hidden /> Mood avatar on
-              </Chip>
+            {spec ? (
+              <div className="flex flex-wrap justify-center gap-2 pt-1 sm:justify-start">
+                <HeroButton onClick={() => onEdit('face')} icon={WandSparkles}>
+                  Edit avatar
+                </HeroButton>
+                <HeroButton onClick={() => onEdit('clothing')} icon={Shirt}>
+                  Change outfit
+                </HeroButton>
+                <HeroButton onClick={() => onEdit('expressions')} icon={Smile}>
+                  Expressions
+                </HeroButton>
+                <HeroButton onClick={() => onEdit('poses')} icon={Sparkles}>
+                  Poses & motion
+                </HeroButton>
+                {festival ? (
+                  <HeroButton onClick={() => onEdit('festival')} icon={PartyPopper}>
+                    {festival.emoji} {festival.name} look
+                  </HeroButton>
+                ) : null}
+                {onUseAsPhoto ? (
+                  <HeroButton onClick={onUseAsPhoto} icon={Camera} busy={busy === 'photo'} solid>
+                    Use as profile picture
+                  </HeroButton>
+                ) : null}
+                {onDownload ? (
+                  <HeroButton onClick={onDownload} icon={Download}>
+                    Download
+                  </HeroButton>
+                ) : null}
+              </div>
             ) : null}
           </div>
-          {spec ? (
-            <div className="flex flex-wrap justify-center gap-2 pt-1 sm:justify-start">
-              <HeroButton onClick={() => onEdit('face')} icon={WandSparkles}>
-                Edit avatar
-              </HeroButton>
-              <HeroButton onClick={() => onEdit('clothing')} icon={Shirt}>
-                Change outfit
-              </HeroButton>
-              <HeroButton onClick={() => onEdit('expressions')} icon={Smile}>
-                Expressions
-              </HeroButton>
-              <HeroButton onClick={() => onEdit('poses')} icon={Sparkles}>
-                Poses & motion
-              </HeroButton>
-              {festival ? (
-                <HeroButton onClick={() => onEdit('festival')} icon={PartyPopper}>
-                  {festival.emoji} {festival.name} look
-                </HeroButton>
-              ) : null}
-              {onUseAsPhoto ? (
-                <HeroButton onClick={onUseAsPhoto} icon={Camera} busy={busy === 'photo'} solid>
-                  Use as profile picture
-                </HeroButton>
-              ) : null}
-              {onDownload ? (
-                <HeroButton onClick={onDownload} icon={Download}>
-                  Download
-                </HeroButton>
-              ) : null}
-            </div>
-          ) : null}
         </div>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
 

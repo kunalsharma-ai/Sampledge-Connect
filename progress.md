@@ -1,3 +1,10 @@
+# Progress: Final PR for 29 December, everything together (branch claude/project-thread-7qnj2y, PR #471)
+
+Done: #464, #466 to #470 and #472 in one branch; names follow the brief; face filters follow the Console feature
+`calls.backgrounds`; Vibe Live, Community Hub and avatar screens fixed at phone width; Greetings without a saved avatar.
+Left out: #465 (panels, own installation) and the Dependabot updates.
+Pending: real phones, Safari and Firefox; new phone build; build jitsi-web again.
+
 # Progress: Solar Explorer and World Explorer, full screen (branch claude/project-thread-9cxb6w)
 
 Done: both explorers fill the screen on web and phone; menu, card, panel and rows float in one grid and can all be
