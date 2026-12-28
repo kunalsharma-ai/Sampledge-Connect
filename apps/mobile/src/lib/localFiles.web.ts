@@ -55,6 +55,16 @@ export async function downloadDocument(
   return blobUrl;
 }
 
+export async function writeCacheFile(fileName: string, bytes: Uint8Array): Promise<string> {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
+  lastNames.set(url, fileName);
+  return url;
+}
+
+export async function readFileBytes(uri: string): Promise<Uint8Array> {
+  return new Uint8Array(await (await fetch(uri)).arrayBuffer());
+}
+
 const lastNames = new Map<string, string>();
 
 /** Web preview: saves the file through the browser. */

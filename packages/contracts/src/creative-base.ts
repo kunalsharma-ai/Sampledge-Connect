@@ -46,6 +46,8 @@ export const EmojiCharSchema = z
   )
   .refine((s) => !/[\p{L}\s<>"'/\\.]/u.test(s.replace('\u2139', '')), 'Not an emoji');
 
+export const CREATIVE_MEDIA_PATTERN =
+  '/v1/creative/media/[A-Za-z0-9_-]{32}/[a-f0-9]{24}\\.[a-f0-9]{24}';
 /**
  * A picture somebody uploaded to the studio. The link is signed by the server, can't be
  * guessed and never changes, so it opens in every chat, also across organizations. Links to
@@ -54,7 +56,4 @@ export const EmojiCharSchema = z
 export const CreativeMediaPathSchema = z
   .string()
   .max(200)
-  .regex(
-    /^\/v1\/creative\/media\/[A-Za-z0-9_-]{32}\/[a-f0-9]{24}\.[a-f0-9]{24}$/,
-    'Not a studio picture',
-  );
+  .regex(new RegExp(`^${CREATIVE_MEDIA_PATTERN}$`), 'Not a studio picture');

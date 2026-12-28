@@ -1155,6 +1155,10 @@ export interface NotificationDoc extends TenantOwned {
   /** Your Voice: the submission or public idea to open. */
   voiceId?: string | null;
   liveId?: string | null;
+  /** Teams & Channels: the post and comment, or the channel, to open. */
+  hubPostId?: string | null;
+  hubCommentId?: string | null;
+  hubChannelId?: string | null;
   /** My Calendar: the event and the day to open. */
   calendarEventId?: string | null;
   calendarDate?: string | null;
@@ -3650,7 +3654,7 @@ export interface GifPrefsDoc extends TenantOwned {
 /** Something a person made in the Creative Studio and kept (docs/creative-studio.md). */
 export interface CreativeItemDoc extends TenantOwned {
   userId: string;
-  kind: 'sticker' | 'card';
+  kind: 'sticker' | 'card' | 'html';
   name: string;
   /** The recipe; checked against its schema again whenever it is read. */
   data: unknown;
@@ -4146,6 +4150,16 @@ export interface TenantCollections {
   avatar_studios: AvatarStudioDoc;
   avatar_sticker_stats: AvatarStickerStatDoc;
   creative_items: CreativeItemDoc;
+  hub_channels: HubChannelDoc;
+  hub_follows: HubFollowDoc;
+  hub_posts: HubPostDoc;
+  hub_comments: HubCommentDoc;
+  hub_reactions: HubReactionDoc;
+  hub_saves: HubSaveDoc;
+  hub_votes: HubVoteDoc;
+  hub_views: HubViewDoc;
+  hub_reports: HubReportDoc;
+  hub_settings: HubSettingsDoc;
   gif_prefs: GifPrefsDoc;
   gif_library: GifLibraryDoc;
   gif_reports: GifReportDoc;
@@ -5471,4 +5485,136 @@ export interface JourneyShareDoc extends TenantOwned {
   circles: string[];
   cheers: { key: string; emoji: string; text: string; at: Date }[];
   createdAt: Date;
+}
+
+// ---- Teams & Channels, the community hub (docs/community-hub.md) ----
+// Followers, votes, views and reactions are one row per person, so nothing counts twice.
+
+/** The page around a channel; `_id` is the conversation's id. A channel without one has defaults. */
+export interface HubChannelDoc extends TenantOwned {
+  type: import('@sampledge/contracts').HubChannelType;
+  category: import('@sampledge/contracts').HubChannelCategory;
+  tags: string[];
+  cover: import('@sampledge/contracts').HubCoverId;
+  coverImageId: string | null;
+  /** member_groups id (Users → Teams). */
+  departmentId: string | null;
+  rules: import('@sampledge/contracts').HubChannelRules;
+  featured: boolean;
+  createdBy: string;
+  clientId?: string;
+  updatedAt: Date;
+}
+
+/** One person and one channel. No row: members, and everyone for company channels, follow it. */
+export interface HubFollowDoc extends TenantOwned {
+  channelId: string;
+  userId: string;
+  /** Absent when only `level` or `seenAt` was ever set. */
+  on?: boolean;
+  level?: import('@sampledge/contracts').HubLevel;
+  at: Date;
+  /** The channel's posts were last opened. */
+  seenAt?: Date;
+}
+
+export interface HubPostDoc extends TenantOwned {
+  clientId: string;
+  channelId: string;
+  authorId: string;
+  kind: import('@sampledge/contracts').HubPostKind;
+  status: 'draft' | 'published' | 'removed';
+  title: string;
+  text: string;
+  media: {
+    attachmentId: string;
+    alt: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    width: number | null;
+    height: number | null;
+  }[];
+  poll: {
+    options: string[];
+    multiple: boolean;
+    days: number | null;
+    closesAt: Date | null;
+  } | null;
+  peopleIds: string[];
+  mentionIds: string[];
+  hashtags: string[];
+  repostOf: string | null;
+  commentsOn: boolean;
+  pinnedAt: Date | null;
+  counts: import('@sampledge/contracts').HubPost['counts'];
+  /** Reactions, comments and reposts, weighted; for Popular. */
+  score: number;
+  /** hubHotness, for the For you order. */
+  hot: number;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  editedAt: Date | null;
+  removed: { byId: string; byName: string; reason: string; at: Date } | null;
+}
+
+export interface HubCommentDoc extends TenantOwned {
+  clientId: string;
+  postId: string;
+  channelId: string;
+  /** Always a top-level comment: threads are one level deep. */
+  parentId: string | null;
+  authorId: string;
+  text: string;
+  mentionIds: string[];
+  likes: number;
+  replies: number;
+  createdAt: Date;
+  editedAt: Date | null;
+  goneAt: Date | null;
+}
+
+export interface HubReactionDoc extends TenantOwned {
+  /** A post, or a comment (then always `like`). */
+  targetId: string;
+  postId: string;
+  userId: string;
+  reaction: import('@sampledge/contracts').HubReaction;
+  at: Date;
+}
+export interface HubSaveDoc extends TenantOwned {
+  postId: string;
+  userId: string;
+  at: Date;
+}
+export interface HubVoteDoc extends TenantOwned {
+  postId: string;
+  userId: string;
+  choices: number[];
+  at: Date;
+}
+export interface HubViewDoc extends TenantOwned {
+  postId: string;
+  userId: string;
+  at: Date;
+}
+export interface HubReportDoc extends TenantOwned {
+  /** The comment, or the post when it is about the post itself. */
+  targetId: string;
+  postId: string;
+  commentId: string | null;
+  channelId: string;
+  reporterId: string;
+  reason: import('@sampledge/contracts').SafetyReportReason;
+  details: string;
+  status: 'open' | 'kept' | 'removed';
+  createdAt: Date;
+  decidedBy: string | null;
+  decidedAt: Date | null;
+}
+export interface HubSettingsDoc extends TenantOwned {
+  value: import('@sampledge/contracts').HubSettings;
+  updatedBy: string;
+  updatedAt: Date;
 }

@@ -9,6 +9,7 @@ import {
   type Session,
 } from '@sampledge/contracts';
 import { buildCard } from '@sampledge/contracts/card-studio';
+import { buildHtmlCard } from '@sampledge/contracts/html-studio';
 import {
   api,
   connect,
@@ -248,5 +249,39 @@ describe('greeting cards', () => {
     expect((await policy(['life'])).status).toBe(200);
     expect((await send(owner, { creative: { kind: 'card', card } })).status).toBe(400);
     await policy([]);
+  });
+});
+
+describe('HTML cards', () => {
+  const card = buildHtmlCard('diwali', 'banner', { to: 'Ravi', from: 'Asha' });
+
+  it('cleans the HTML itself, whatever the app sent', async () => {
+    const html = `${card.html}<script>alert(1)</script><img src="https://evil.example/x.png"><a href="https://evil.example" onclick="x()">Win</a>`;
+    const r = await send(owner, { creative: { kind: 'html', card: { ...card, html } } });
+    expect(r.status).toBe(200);
+    const got = creativeOf(r.body.message);
+    if (got?.kind !== 'html') throw new Error('not an HTML card');
+    expect(got.card.html).not.toMatch(/script|evil\.example|onclick/);
+    expect(got.card.html).toContain('Win');
+    expect(r.body.message.content.text).toContain('Dear Ravi,');
+    const kept = await api<{ id: string; data: { html: string } }>(
+      h,
+      'POST',
+      '/v1/creative/items',
+      { token: owner.accessToken, body: { kind: 'html', name: 'Mine', data: { ...card, html } } },
+    );
+    expect(kept.status).toBe(200);
+    expect(kept.body.data.html).toBe(got.card.html);
+    await api(h, 'DELETE', `/v1/creative/items/${kept.body.id}`, { token: owner.accessToken });
+  });
+
+  it('refuses HTML with nothing safe in it, and pictures the studio did not store', async () => {
+    const nothing = { ...card, html: '<script>alert(1)</script>' };
+    expect((await send(owner, { creative: { kind: 'html', card: nothing } })).status).toBe(400);
+    const made = `/v1/creative/media/${'a'.repeat(32)}/${'b'.repeat(24)}.${'c'.repeat(24)}`;
+    const html = `<p>Hi</p><img src="${made}">`;
+    expect(
+      (await send(owner, { creative: { kind: 'html', card: { ...card, html } } })).status,
+    ).toBe(400);
   });
 });

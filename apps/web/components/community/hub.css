@@ -1,0 +1,36 @@
+/* Teams & Channels (docs/community-hub.md): only opacity and transform move, and stop under reduced motion. */
+@keyframes sc-hub-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes sc-hub-pop {
+  40% {
+    transform: scale(1.35);
+  }
+}
+.sc-hub-in {
+  animation: sc-hub-in 0.32s var(--sc-ease-standard, ease) backwards;
+}
+.sc-hub-pop {
+  animation: sc-hub-pop 0.32s var(--sc-ease-standard, ease);
+}
+.sc-hub-lift {
+  transition:
+    transform 0.2s var(--sc-ease-standard, ease),
+    box-shadow 0.2s;
+}
+.sc-hub-lift:hover {
+  transform: translateY(-3px);
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*='sc-hub-'] {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+html[data-motion='reduced'] [class*='sc-hub-'] {
+  animation: none !important;
+  transition: none !important;
+}

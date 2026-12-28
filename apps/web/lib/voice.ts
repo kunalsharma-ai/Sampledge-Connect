@@ -19,7 +19,8 @@ import {
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
-import { useEngine, useEngineChange } from './engine';
+import { useEngine } from './engine';
+import { useLiveList, useLiveRead } from './live-read';
 import { putBytes } from './uploads';
 
 /**
@@ -35,93 +36,16 @@ export const VOICE_DESK_PATH: Record<VoiceRoute, string> = {
 };
 const KEY = 'voice|';
 
-function useCached<T>(path: string | null, live: ('support' | 'voice')[]) {
-  const { getAccessToken } = useAuth();
-  const { db } = useEngine();
-  const [got, setGot] = React.useState<{ path: string; data: T } | null>(null);
-  const [error, setError] = React.useState<Error | null>(null);
-  const now = React.useRef(path);
-  now.current = path;
-
-  const refresh = React.useCallback(async () => {
-    if (!path) return;
-    try {
-      const data = await apiRequest<T>('GET', path, { token: await getAccessToken() });
-      if (now.current !== path) return;
-      setGot({ path, data });
-      setError(null);
-      void db.meta.put({ key: `voice:${path}`, value: data });
-    } catch (e) {
-      if (now.current === path) setError(e as Error);
-    }
-  }, [path, getAccessToken, db]);
-
-  React.useEffect(() => {
-    if (!path) return;
-    let on = true;
-    setError(null);
-    void db.meta.get(`voice:${path}`).then((row) => {
-      if (on && row?.value)
-        setGot((cur) => (cur?.path === path ? cur : { path, data: row.value as T }));
-    });
-    void refresh();
-    return () => {
-      on = false;
-    };
-  }, [path, db, refresh]);
-  useEngineChange(live, () => void refresh());
-
-  const data = got && got.path === path ? got.data : null;
-  const set = React.useCallback(
-    (next: T) => {
-      if (path) setGot({ path, data: next });
-    },
-    [path],
-  );
-  return { data, error, refresh, set };
-}
-
 export function useVoice<T>(path: string | null, live: ('support' | 'voice')[] = ['support']) {
-  return useCached<T>(path, live);
+  return useLiveRead<T>(path, live);
 }
 
-/** A list with "Show more". A live change reloads the first page and keeps what is after it. */
 export function useVoiceList<T, P extends VoicePage<T> = VoicePage<T>>(
   path: string | null,
   idOf: (item: T) => string,
   live: ('support' | 'voice')[] = ['support'],
 ) {
-  const { getAccessToken } = useAuth();
-  const first = useCached<P>(path, live);
-  const [more, setMore] = React.useState<{ path: string; items: T[]; next: string | null } | null>(
-    null,
-  );
-  const [loadingMore, setLoadingMore] = React.useState(false);
-  const extra = more && more.path === path ? more : null;
-  const next = extra ? extra.next : (first.data?.next ?? null);
-  const items = React.useMemo(() => {
-    if (!first.data) return null;
-    const seen = new Set(first.data.items.map(idOf));
-    return [...first.data.items, ...(extra?.items ?? []).filter((i) => !seen.has(idOf(i)))];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [first.data, extra]);
-  const loadMore = async () => {
-    if (!path || !next || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      const r = await apiRequest<P>(
-        'GET',
-        `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(next)}`,
-        { token: await getAccessToken() },
-      );
-      setMore({ path, items: [...(extra?.items ?? []), ...r.items], next: r.next });
-    } catch {
-      // The button stays; tapping it tries again.
-    } finally {
-      setLoadingMore(false);
-    }
-  };
-  return { ...first, items, next, loadMore, loadingMore };
+  return useLiveList<T, P>(path, idOf, live);
 }
 
 /** Changes made here that have not reached the server yet. */

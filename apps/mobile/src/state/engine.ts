@@ -2,6 +2,7 @@ import type { LiveChange, LiveReaction, LiveView } from '@sampledge/contracts';
 import type {
   CalendyFile,
   JourneyFile,
+  HubChangedEvent,
   JourneyChangedEvent,
   OnlineAlertEvent,
   PresenceActivity,
@@ -307,6 +308,7 @@ import {
   type RecordingsQuery,
   type TaskQuery,
   type SearchParams,
+  type UploadFile,
   type VoiceUploadFile,
 } from '../sync/transport';
 
@@ -377,6 +379,7 @@ const transcriptKey = (attachmentId: string) => `transcript.${attachmentId}`;
 const NET_PREFIX = 'net:';
 /** Settings keys for Help center questions, by their API path. */
 const supportKey = (path: string) => `support:${path}`;
+const hubKey = (path: string) => `hub:${path}`;
 const CONTACTS_KEY = 'contacts:list';
 const CELEBR_PREFIX = 'celebr:';
 const celebrKey = (path: string) => `${CELEBR_PREFIX}${path}`;
@@ -518,6 +521,8 @@ export class ConnectEngine {
     inbox: { conversationId: string | null };
     /** Your Voice changed (here, on another device, or by a team): open screens read again. */
     support: { queryId: string | null };
+    /** Teams & Channels: what changed; null = read again (back online, or a queued change went). */
+    hub: HubChangedEvent | null;
     /** VibeLive changed; null after a reconnect (docs/vibelive.md). */
     live: LiveChange | null;
     /**
@@ -793,6 +798,8 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('compliance', { area: null }),
         ),
         this.realtime.events.on('support', (e) => this.refreshSupport(e.queryId)),
+        this.realtime.events.on('hub', (e) => this.events.emit('hub', e)),
+        this.realtime.events.on('state', (s) => s === 'connected' && this.events.emit('hub', null)),
         this.realtime.events.on('sampApps', () => this.events.emit('sampApps', undefined)),
         this.realtime.events.on('voice', () => this.refreshSupport()),
         this.realtime.events.on('live', (e) => this.events.emit('live', e)),
@@ -2699,6 +2706,9 @@ export class ConnectEngine {
       case 'support.act':
         await this.api.support(i.method, i.path, i.body);
         break;
+      case 'hub.act':
+        await this.api.hub(i.method, i.path, i.body);
+        break;
       case 'celebrations.act':
         await this.api.celebrations(i.method, i.path, i.body);
         break;
@@ -2790,7 +2800,7 @@ export class ConnectEngine {
       this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
     }
-    if (i.kind === 'contacts.act') {
+    if (i.kind === 'contacts.act' || i.kind === 'hub.act') {
       // The server's copy shows again (they left, blocked you...).
       await this.store.work.complete(a);
       this.afterAction(a);
@@ -2888,6 +2898,7 @@ export class ConnectEngine {
     if ('conversationId' in i && i.conversationId) this.store.notifyMessages(i.conversationId);
     if (i.kind === 'bookmark') void this.emitSaved();
     if (i.kind === 'support.act') this.refreshSupport();
+    if (i.kind === 'hub.act') this.events.emit('hub', null);
     if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
     if (i.kind === 'calendy.act') {
       if (i.path.startsWith('/v1/calendy/world/')) this.events.emit('calendyWorld', null);
@@ -3437,6 +3448,50 @@ export class ConnectEngine {
   /** Tells open Your Voice screens to read again (a live change, a send or a reconnect). */
   refreshSupport(queryId: string | null = null): void {
     this.events.emit('support', { queryId });
+  }
+
+  // ------------------------------------------ Teams & Channels (docs/community-hub.md)
+
+  async hubCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(hubKey(path));
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** Reads and keeps a copy (searches aside); offline it answers that copy. */
+  async hubLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      try {
+        const value = await this.api.hub<T>('GET', path);
+        if (!/[?&](q|cursor)=/.test(path))
+          await this.store.setSetting(hubKey(path), JSON.stringify(value));
+        return value;
+      } catch (err) {
+        if (err instanceof TransportError && (err.code === 'NOT_FOUND' || err.code === 'FORBIDDEN'))
+          await this.store.deleteSetting(hubKey(path));
+      }
+    }
+    return this.hubCached<T>(path);
+  }
+
+  hubNow<T>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.hub<T>(method, path, body));
+  }
+
+  /** Sends now, so a refusal is seen; without a connection it waits and answers null. */
+  async hubSend<T>(input: Omit<Extract<ActionInput, { kind: 'hub.act' }>, 'kind'>) {
+    if (this.online) {
+      try {
+        return await this.api.hub<T>(input.method, input.path, input.body);
+      } catch (err) {
+        if (!(err instanceof TransportError) || err.kind !== 'network') throw err;
+      }
+    }
+    await this.queue({ kind: 'hub.act', ...input });
+    return null;
+  }
+
+  hubUpload(file: UploadFile): Promise<string> {
+    return this.serverAction(() => this.api.hubUpload(file));
   }
 
   // ------------------------------------------------------------ VibeLive (docs/vibelive.md)

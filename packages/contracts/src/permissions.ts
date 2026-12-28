@@ -42,6 +42,7 @@ export const TENANT_PERMISSIONS = [
   'features.share', // share the features they have with roles, groups and people (docs/feature-allocation.md)
   'knowledge.manage', // Knowledge Hub rules: on/off, notebooks, attachments, trash days (docs/knowledge-hub.md)
   'voice.manage', // Your Voice: answer submissions, moderate ideas, settings (docs/your-voice.md)
+  'community.manage', // Teams & Channels: company channels, settings, reported posts (docs/community-hub.md)
   'directory.read',
   'conversation.dm.create',
   'conversation.group.create',
@@ -175,7 +176,8 @@ export const TENANT_PERMISSIONS_BEFORE_KNOWN_LIST: readonly TenantPermission[] =
       p !== 'admins.delegate' &&
       p !== 'storage.manage' &&
       p !== 'features.share' &&
-      p !== 'voice.manage',
+      p !== 'voice.manage' &&
+      p !== 'community.manage',
   );
 
 /** The built-in policy, used until a Console Admin changes it. */
@@ -246,6 +248,10 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
   },
   'knowledge.manage': {
     label: 'Set Knowledge Hub rules (on or off, notebooks, attachments, recently deleted)',
+    group: 'Organization',
+  },
+  'community.manage': {
+    label: 'Run Teams & Channels: company channels, settings and reported posts',
     group: 'Organization',
   },
   'voice.manage': {

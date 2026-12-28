@@ -34,6 +34,9 @@ export const VoiceScreen = dynamic(
   () => import('../voice/voice-screen').then((m) => m.VoiceScreen),
   { loading },
 );
+export const HubScreen = dynamic(() => import('../community/hub-screen').then((m) => m.HubScreen), {
+  loading,
+});
 export const LiveScreen = dynamic(() => import('../live/live-screen').then((m) => m.LiveScreen), {
   loading,
 });

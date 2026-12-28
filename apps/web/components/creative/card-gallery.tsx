@@ -16,6 +16,7 @@ import {
   type CardStyleId,
   type CardTextLayer,
   type CreativeCardItem,
+  type CreativeHtmlItem,
   type CreativePrefs,
   type GreetingPolicy,
 } from '@sampledge/contracts';
@@ -24,10 +25,12 @@ import { Button, Input, Textarea, cn, useToast } from '@sampledge/ui';
 import { useCardStudio, type CardStudioModule } from '@/lib/cards';
 import type { useCreativeItems } from '@/lib/creative';
 import { CardArt, PlayableCard } from './card';
+import { HtmlFrame } from './html-card';
 import { CardEditor, unfinished } from './card-editor';
 
 export type CardTab = 'cards' | 'cards3d' | 'mine' | 'create';
 export const CARD_TABS: readonly string[] = ['cards', 'cards3d', 'mine', 'create'];
+type Kept = CreativeCardItem | CreativeHtmlItem;
 interface Names {
   to?: string;
   from?: string;
@@ -54,6 +57,7 @@ export function CardStudio({
   items,
   offline,
   onTab,
+  onHtml,
   onSend,
 }: {
   tab: CardTab;
@@ -65,6 +69,8 @@ export function CardStudio({
   items: ReturnType<typeof useCreativeItems>;
   offline: boolean;
   onTab: (t: CardTab) => void;
+  /** Opens a saved HTML card in its own studio. */
+  onHtml: (x: CreativeHtmlItem) => void;
   onSend: (card: CardDesign, ref: string | null) => Promise<boolean>;
 }) {
   const lib = useCardStudio();
@@ -142,7 +148,8 @@ export function CardStudio({
       policy={policy}
       prefs={prefs}
       update={update}
-      own={(items.items ?? []).filter((x): x is CreativeCardItem => x.kind === 'card')}
+      own={(items.items ?? []).filter((x): x is Kept => x.kind !== 'sticker')}
+      onHtml={onHtml}
       remove={items.remove}
       onCreate={() => onTab('create')}
       onEdit={edit}
@@ -173,6 +180,7 @@ function CardLibrary({
   onPick,
   onCreate,
   onEdit,
+  onHtml,
 }: {
   lib: CardStudioModule;
   tab: CardTab;
@@ -180,7 +188,8 @@ function CardLibrary({
   policy: GreetingPolicy;
   prefs: CreativePrefs;
   update: (fn: (p: CreativePrefs) => CreativePrefs) => void;
-  own: CreativeCardItem[];
+  own: Kept[];
+  onHtml: (x: CreativeHtmlItem) => void;
   remove: (id: string) => Promise<void>;
   onPick: (t: CardTemplate | null, mine: CreativeCardItem | null) => void;
   onCreate: () => void;
@@ -252,33 +261,44 @@ function CardLibrary({
               <button
                 type="button"
                 aria-label={`Use ${x.name}`}
-                onClick={() => onPick(null, x)}
+                onClick={() => (x.kind === 'html' ? onHtml(x) : onPick(null, x))}
                 className="block w-full rounded-xl focus-visible:outline-2 focus-visible:outline-accent"
               >
-                <CardArt card={x.data} mode="still" />
+                {x.kind === 'html' ? (
+                  <HtmlFrame
+                    card={{ ...x.data, shape: 'card' }}
+                    still
+                    className="border border-border"
+                  />
+                ) : (
+                  <CardArt card={x.data} mode="still" />
+                )}
               </button>
               <p className="mt-1.5 truncate text-label font-semibold text-text">{x.name}</p>
+              {x.kind === 'html' ? <p className="text-meta text-text-muted">HTML card</p> : null}
               <div className="absolute right-2 top-2 flex flex-col gap-1.5">
                 <button
                   type="button"
                   aria-label={`Edit ${x.name}`}
                   title="Edit the design"
-                  onClick={() => onEdit(x.data, x)}
+                  onClick={() => (x.kind === 'html' ? onHtml(x) : onEdit(x.data, x))}
                   className={cn(round, 'opacity-0 group-hover:opacity-100')}
                 >
                   <Pencil className="size-4" />
                 </button>
-                <button
-                  type="button"
-                  aria-label={`Duplicate ${x.name}`}
-                  title="Duplicate"
-                  onClick={() =>
-                    onEdit({ ...x.data, title: `${x.data.title} copy`.slice(0, 80) }, null)
-                  }
-                  className={cn(round, 'opacity-0 group-hover:opacity-100')}
-                >
-                  <Plus className="size-4" />
-                </button>
+                {x.kind === 'card' ? (
+                  <button
+                    type="button"
+                    aria-label={`Duplicate ${x.name}`}
+                    title="Duplicate"
+                    onClick={() =>
+                      onEdit({ ...x.data, title: `${x.data.title} copy`.slice(0, 80) }, null)
+                    }
+                    className={cn(round, 'opacity-0 group-hover:opacity-100')}
+                  >
+                    <Plus className="size-4" />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   aria-label={`Delete ${x.name}`}

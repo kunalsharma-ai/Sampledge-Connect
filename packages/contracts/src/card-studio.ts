@@ -169,6 +169,10 @@ for (const line of THEMES.trim().split('\n')) {
   });
 }
 
+/** The colours, art and words an occasion starts with; the HTML templates share them. */
+export const occasionTheme = (id: string): Pick<Theme, 'a' | 'b' | 'c' | 'art'> =>
+  themes.get(id) ?? themes.get('best-wishes')!;
+
 // ─── layouts, one per style ─────────────────────────────────────────────────────────────────
 
 /** The size at which words fit a width in at most `lines` lines and `tall` units. */

@@ -241,3 +241,4 @@ export * from './app-layout.js';
 export * from './partner.js';
 export * from './plan-expiry.js';
 export * from './trinity.js';
+export * from './community-hub.js';

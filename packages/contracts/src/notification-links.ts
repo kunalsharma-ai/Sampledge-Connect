@@ -45,6 +45,9 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['board', 'boardId'],
   ['myapp', 'appId'],
   ['voice', 'voiceId'],
+  ['hubp', 'hubPostId'],
+  ['hubm', 'hubCommentId'],
+  ['hubc', 'hubChannelId'],
   ['live', 'liveId'],
   ['cal', 'calendarEventId'],
   ['day', 'calendarDate'],
@@ -89,6 +92,9 @@ export function notificationLink(data: NotificationTarget): string {
   set('board', 'boardId');
   set('myapp', 'appId');
   set('voice', 'voiceId');
+  set('hubp', 'hubPostId');
+  set('hubm', 'hubCommentId');
+  set('hubc', 'hubChannelId');
   set('live', 'liveId');
   set('cal', 'calendarEventId');
   set('day', 'calendarDate');
@@ -127,7 +133,9 @@ export function notificationTargetFromQuery(q: URLSearchParams): NotificationTar
     t.projectId ||
     t.boardId ||
     t.appId ||
-    t.voiceId
+    t.voiceId ||
+    t.hubPostId ||
+    t.hubChannelId
   )
     t.type = 'work';
   else if (t.actorId || t.postId || t.statusId || t.liveId) t.type = 'network';
@@ -154,6 +162,8 @@ export function isNotificationLink(q: URLSearchParams): boolean {
     q.get('board') ||
     q.get('myapp') ||
     q.get('voice') ||
+    q.get('hubp') ||
+    q.get('hubc') ||
     q.get('live') ||
     q.get('cal') ||
     q.get('day') ||
@@ -178,6 +188,9 @@ export function notificationTargetOf(
         | 'boardId'
         | 'appId'
         | 'voiceId'
+        | 'hubPostId'
+        | 'hubCommentId'
+        | 'hubChannelId'
         | 'liveId'
         | 'calendarEventId'
         | 'calendarDate'
@@ -217,6 +230,9 @@ export function notificationTargetOf(
     'boardId',
     'appId',
     'voiceId',
+    'hubPostId',
+    'hubCommentId',
+    'hubChannelId',
     'liveId',
     'calendarEventId',
     'calendarDate',

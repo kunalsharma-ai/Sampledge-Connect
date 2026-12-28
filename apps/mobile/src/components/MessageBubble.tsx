@@ -31,6 +31,7 @@ import { ReactionFace } from './AvatarReaction';
 import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
 import { AvatarArt, useAvatarMotion } from '../lib/avatar';
+import { HtmlCardBubble } from './creative/HtmlBubble';
 import { StudioCardBubble } from './creative/CardStill';
 import { EmojiArtBubble } from './creative/EmojiArt';
 import { StudioStickerBubble } from './creative/StudioSticker';
@@ -446,6 +447,8 @@ function MessageBubbleImpl({
             <StudioStickerBubble spec={creative.spec} onLongPress={() => onOpenActions(m)} />
           ) : creative?.kind === 'card' ? (
             <StudioCardBubble card={creative.card} onLongPress={() => onOpenActions(m)} />
+          ) : creative?.kind === 'html' ? (
+            <HtmlCardBubble card={creative.card} onLongPress={() => onOpenActions(m)} />
           ) : creative ? (
             <EmojiArtBubble
               art={creative}
