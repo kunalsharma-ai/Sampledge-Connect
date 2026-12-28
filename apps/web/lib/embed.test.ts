@@ -98,9 +98,15 @@ describe('SampConnect inside SampForce', () => {
   it('tells SampForce which chat is open, so Open full SampConnect opens the same one', () => {
     embedded(SAMPFORCE);
     embedConversation('dm_abc');
-    expect(parent.postMessage).toHaveBeenCalledWith({ type: 'sampconnect:conversation', id: 'dm_abc' }, SAMPFORCE);
+    expect(parent.postMessage).toHaveBeenCalledWith(
+      { type: 'sampconnect:conversation', id: 'dm_abc' },
+      SAMPFORCE,
+    );
     embedConversation(null);
-    expect(parent.postMessage).toHaveBeenLastCalledWith({ type: 'sampconnect:conversation', id: null }, SAMPFORCE);
+    expect(parent.postMessage).toHaveBeenLastCalledWith(
+      { type: 'sampconnect:conversation', id: null },
+      SAMPFORCE,
+    );
   });
 
   it('opened on its own, SampConnect tells nobody which chat is open', () => {

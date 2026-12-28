@@ -246,7 +246,15 @@ export function ShortcutTips({
     setTip(null);
     // Not over one section shown inside SampForce's page (docs/sampforce-partner.md → One section inside SampForce),
     // and not in SampForce's chat panel at all: the panel is narrow and the card would sit on the message box.
-    if (!prefs.tips || !prefs.enabled || !hasKeyboard() || pinnedSection() || clientFrame() || embedded()) return;
+    if (
+      !prefs.tips ||
+      !prefs.enabled ||
+      !hasKeyboard() ||
+      pinnedSection() ||
+      clientFrame() ||
+      embedded()
+    )
+      return;
     const seen = seenTips();
     // The very first visit gets the general tip; each section its own after that.
     const id = !seen.has('start') ? 'start' : TIPS[section] ? section : null;

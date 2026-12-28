@@ -299,7 +299,13 @@ import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
 import { useUnreadDivider } from '@/lib/unread';
 import { CompanyAppBadges } from '@/components/company-app-badges';
 import { partnerAppsChanged } from '@/lib/partner-apps';
-import { embedCounts, embedded, useEmbedCircle, useEmbedConversation, useEmbedUnread } from '@/lib/embed';
+import {
+  embedCounts,
+  embedded,
+  useEmbedCircle,
+  useEmbedConversation,
+  useEmbedUnread,
+} from '@/lib/embed';
 import {
   COMMUNICATION_MODULES,
   isCommunicationOnly,
@@ -3003,7 +3009,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 active ? 'flex' : 'hidden',
                                 (dock || insideApp) && 'sc-side',
                               )}
-                              style={dock ? sideVars(dockSwitch.shown) : insideApp ? sideVars(insideApp) : undefined}
+                              style={
+                                dock
+                                  ? sideVars(dockSwitch.shown)
+                                  : insideApp
+                                    ? sideVars(insideApp)
+                                    : undefined
+                              }
                               data-side={dock ? dock.current : undefined}
                               data-switch={dock ? dockSwitch.phase : undefined}
                               data-late={dockSwitch.wave?.late ? '' : undefined}
