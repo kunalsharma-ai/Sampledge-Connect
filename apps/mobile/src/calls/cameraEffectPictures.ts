@@ -1,9 +1,15 @@
-import type { CallBackgroundChoice, CallBackgroundState } from '@sampledge/contracts';
+import type {
+  CallBackgroundChoice,
+  CallBackgroundState,
+  FaceFilterId,
+  WornFilters,
+} from '@sampledge/contracts';
 import { Asset } from 'expo-asset';
 import { Directory, File, Paths } from 'expo-file-system';
 import { isLocalUpload, localUploadUri, uploadUrl } from '../lib/callBackground';
 import { PRESET_IMAGES } from '../lib/callBackgroundImages';
-import { logoSource, pictureCacheName, type EffectPictures } from './cameraEffects';
+import { FILTER_PICTURES } from '../filters/filterImages';
+import { filterPictures, logoSource, pictureCacheName, type EffectPictures } from './cameraEffects';
 
 /**
  * Local files for the pictures a background needs, so the camera can read them: bundled presets,
@@ -30,18 +36,21 @@ async function download(url: string): Promise<string | null> {
   }
 }
 
-async function imageFor(
+/** A picture that ships with the app, as a file. */
+async function bundled(module: number): Promise<string | null> {
+  try {
+    const asset = await Asset.fromModule(module).downloadAsync();
+    return asset.localUri ?? asset.uri ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function imageFor(
   choice: CallBackgroundChoice,
   state: Pick<CallBackgroundState, 'uploads' | 'customImageUrl'>,
 ): Promise<string | null> {
-  if (choice.kind === 'preset') {
-    try {
-      const asset = await Asset.fromModule(PRESET_IMAGES[choice.presetId]).downloadAsync();
-      return asset.localUri ?? asset.uri ?? null;
-    } catch {
-      return null;
-    }
-  }
+  if (choice.kind === 'preset') return bundled(PRESET_IMAGES[choice.presetId]);
   if (choice.kind === 'upload' && isLocalUpload(choice.imageId))
     return localUploadUri(choice.imageId);
   const url = uploadUrl(state, choice);
@@ -74,12 +83,20 @@ async function logoFor(
 export async function effectPictures(
   state: Pick<CallBackgroundState, 'effective' | 'uploads' | 'customImageUrl' | 'brand'>,
   svgLogoPng: string | null,
+  worn: WornFilters,
 ): Promise<EffectPictures> {
   const c = state.effective;
-  if (c.kind === 'logo') return { image: null, logo: await logoFor(state.brand, svgLogoPng) };
-  if (c.kind === 'preset' || c.kind === 'upload' || c.kind === 'custom')
-    return { image: await imageFor(c, state), logo: null };
-  return { image: null, logo: null };
+  const filters: Partial<Record<FaceFilterId, string>> = {};
+  const [image, logo] = await Promise.all([
+    c.kind === 'preset' || c.kind === 'upload' || c.kind === 'custom' ? imageFor(c, state) : null,
+    c.kind === 'logo' ? logoFor(state.brand, svgLogoPng) : null,
+    ...filterPictures(worn).map(async (id) => {
+      const picture = FILTER_PICTURES[id];
+      const file = picture ? await bundled(picture) : null;
+      if (file) filters[id] = file;
+    }),
+  ]);
+  return { image, logo, filters };
 }
 
 /** Saves a vector logo drawn to PNG (base64) and returns its file. */

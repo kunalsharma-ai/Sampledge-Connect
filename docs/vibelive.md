@@ -149,7 +149,8 @@ stopping a person asks for a reason, and every change is in the audit log.
 - Screen sharing from a phone works on Android. An iPhone needs a separate extension that isn't built.
 - On the phone, a plan has no cover picture and numbers have no CSV file; the web has both.
 - Broadcasts made on a phone show their cover or category colours in the list, not a live picture.
-- Blur works in browsers that support it.
+- Face filters, beauty and backgrounds ([camera-filters.md](camera-filters.md)) work in browsers that
+  support them, and on phones in app builds that have them.
 
 ## Code
 

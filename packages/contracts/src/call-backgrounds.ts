@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { FaceFilterId } from './camera-filters.js';
 
 /**
  * Prebuilt call backgrounds: real photos of offices and luxury homes (CC0, see
@@ -140,6 +141,8 @@ export interface CallBackgroundState {
   brand: { name: string; logo: string | null; primary: string; secondary: string };
   /** How I look on camera (filter, light, colour, touch-up, face shaping). */
   appearance: CallAppearance;
+  /** My favourite face filters (see camera-filters.ts). */
+  filterFavourites: FaceFilterId[];
 }
 
 // ---------- appearance ----------
@@ -160,6 +163,39 @@ export const CALL_LOOK_FILTERS = [
   { id: 'mono', name: 'Black and white', mix: { grayscale: 1, contrast: 0.08 } },
   { id: 'noir', name: 'Noir', mix: { grayscale: 1, contrast: 0.35, vignette: 0.5 } },
   { id: 'vintage', name: 'Vintage', mix: { sepia: 0.6, contrast: -0.05, vignette: 0.3 } },
+  { id: 'cinema', name: 'Cinema', mix: { split: 0.75, contrast: 0.14, vignette: 0.25 } },
+  {
+    id: 'blockbuster',
+    name: 'Blockbuster',
+    mix: { split: 1, contrast: 0.28, saturation: 0.12, vignette: 0.4 },
+  },
+  {
+    id: 'golden-hour',
+    name: 'Golden hour',
+    mix: { warmth: 0.75, glow: 0.3, saturation: 0.12, brightness: 0.03 },
+  },
+  {
+    id: 'film',
+    name: 'Film',
+    mix: { fade: 0.7, warmth: 0.18, saturation: -0.14, vignette: 0.2 },
+  },
+  {
+    id: 'moonlight',
+    name: 'Moonlight',
+    mix: { warmth: -0.8, saturation: -0.3, contrast: 0.12, brightness: -0.1, vignette: 0.45 },
+  },
+  { id: 'rose', name: 'Rose', mix: { tint: 0.6, glow: 0.25, brightness: 0.05 } },
+  { id: 'emerald', name: 'Emerald', mix: { tint: -0.55, contrast: 0.12, vignette: 0.25 } },
+  {
+    id: 'neon-night',
+    name: 'Neon night',
+    mix: { tint: 0.7, split: 0.5, saturation: 0.45, contrast: 0.2, vignette: 0.35 },
+  },
+  {
+    id: 'pastel',
+    name: 'Pastel',
+    mix: { fade: 0.5, saturation: -0.08, brightness: 0.08, glow: 0.2 },
+  },
 ] as const;
 export type CallLookFilterId = (typeof CALL_LOOK_FILTERS)[number]['id'];
 const LOOK_IDS = CALL_LOOK_FILTERS.map((f) => f.id) as [CallLookFilterId, ...CallLookFilterId[]];
@@ -235,6 +271,12 @@ export interface LookParams {
   lowLight: number;
   sharpness: number;
   smoothing: number;
+  /** Film colouring: cool shadows and warm highlights, 0..1. */
+  split: number;
+  /** Lifted, soft blacks, 0..1. */
+  fade: number;
+  /** Green (-1) to pink (1). */
+  tint: number;
 }
 
 const clampLook = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -253,5 +295,8 @@ export function lookParams(a: CallAppearance): LookParams {
     lowLight: a.lowLight / 100,
     sharpness: a.sharpness / 100,
     smoothing: a.smoothing / 100,
+    split: mix.split ?? 0,
+    fade: mix.fade ?? 0,
+    tint: mix.tint ?? 0,
   };
 }

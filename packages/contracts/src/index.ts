@@ -18,6 +18,7 @@ export * from './scheduled-messages.js';
 export * from './calls.js';
 export * from './call-log.js';
 export * from './call-backgrounds.js';
+export * from './camera-filters.js';
 export * from './call-sounds.js';
 export * from './call-status.js';
 export * from './call-controls.js';

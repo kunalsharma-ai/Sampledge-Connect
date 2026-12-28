@@ -1,5 +1,6 @@
 package com.sampconnect.cameraeffects
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -36,6 +37,31 @@ internal object Backgrounds {
       inPreferredConfig = Bitmap.Config.ARGB_8888
     }
     return open()?.use { BitmapFactory.decodeStream(it, null, opts) }
+  }
+
+  /** The still face filters worn together, back to front, in one picture. */
+  fun stack(context: Context, uris: List<String>): Bitmap? {
+    val pictures = uris.mapNotNull { load(context, it) }
+    val first = pictures.firstOrNull() ?: return null
+    val out = Bitmap.createBitmap(first.width, first.height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(out)
+    val all = RectF(0f, 0f, out.width.toFloat(), out.height.toFloat())
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    for (p in pictures) {
+      canvas.drawBitmap(p, null, all, paint)
+      p.recycle()
+    }
+    return out
+  }
+
+  /** An animated filter's sheet; at half size on phones with little memory. */
+  fun sheet(context: Context, uri: String): Bitmap? {
+    val full = load(context, uri) ?: return null
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    if (am?.isLowRamDevice != true) return full
+    val half = Bitmap.createScaledBitmap(full, full.width / 2, full.height / 2, true)
+    full.recycle()
+    return half
   }
 
   /**

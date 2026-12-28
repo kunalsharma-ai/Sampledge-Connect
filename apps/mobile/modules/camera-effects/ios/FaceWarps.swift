@@ -18,11 +18,13 @@ let cheekLeft = 234
 let cheekRight = 454
 let noseTip = 1
 let noseMid = 4
+let chin = 152
+let mouth = [61, 291]
 let jaw = [132, 58, 172, 361, 288, 397]
 let eyeLeft = [33, 133]
 let eyeRight = [362, 263]
 let noseSides = [64, 294]
-let facePoints = [cheekLeft, cheekRight, noseTip, noseMid] + jaw + eyeLeft + eyeRight + noseSides
+let facePoints = [cheekLeft, cheekRight, noseTip, noseMid, chin] + mouth + jaw + eyeLeft + eyeRight + noseSides
 
 private func dist(_ a: CGPoint, _ b: CGPoint) -> Float { Float(hypot(a.x - b.x, a.y - b.y)) }
 
@@ -65,6 +67,110 @@ func faceWarps(_ lm: [Int: CGPoint], w: Float, h: Float, slim: Float, eyes: Floa
     }
   }
   return Warps(shifts: shifts, radii: radii, eyes: eyeList, eyeScale: eyes * 0.14)
+}
+
+/// At most this many parts per face shape (MAX_BULGES in @sampledge/contracts).
+let maxBulges = 4
+
+/// A face shape as [cx, cy, r, k] per part, in pixels; the same as faceBulges on the web.
+func faceBulges(_ lm: [Int: CGPoint], w: Float, h: Float, shape: [Bulge]) -> [Float] {
+  func px(_ i: Int) -> CGPoint? {
+    guard let p = lm[i] else { return nil }
+    return CGPoint(x: p.x * CGFloat(w), y: p.y * CGFloat(h))
+  }
+  func mid(_ pair: [Int]) -> CGPoint? {
+    guard let a = px(pair[0]), let b = px(pair[1]) else { return nil }
+    return CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+  }
+  guard let l = px(cheekLeft), let r = px(cheekRight) else { return [] }
+  let width = dist(l, r)
+  if width < 20 { return [] }
+  var out: [Float] = []
+  for b in shape.prefix(maxBulges) {
+    let at: CGPoint?
+    switch b.at {
+    case "leftEye": at = mid(eyeLeft)
+    case "rightEye": at = mid(eyeRight)
+    case "mouth": at = mid(mouth)
+    case "nose", "face": at = px(noseTip)
+    case "chin": at = px(chin)
+    default: at = nil
+    }
+    guard let c = at else { continue }
+    out += [Float(c.x), Float(c.y), b.r * width, b.k]
+  }
+  return out
+}
+
+// Where the filter pictures sit on the face: FILTER_ART in @sampledge/contracts (cm, y up).
+let artSize: Float = 44
+let artCentre: (x: Float, y: Float) = (0, 7)
+let artCells = 5
+let artLoop: TimeInterval = 2.5
+private let artPoints: [Int: (x: Float, y: Float)] = [
+  33: (-4.446, 2.664), 133: (-1.856, 2.585), 362: (1.856, 2.585), 263: (4.446, 2.664),
+  234: (-7.664, 0.673), 454: (7.664, 0.673), 152: (0, -9.403),
+]
+
+/**
+ Lays the filter pictures on the face: the best flat fit of the face's points, turned around, so
+ that a point (x, y) of the frame, in pixels, is at u = m0 x + m1 y + m2, v = m3 x + m4 y + m5 of
+ the picture (0,0 top left). Nil when the face is not clear enough. The same as artMap in
+ FaceWarps.kt.
+ */
+func artMap(_ lm: [Int: CGPoint], w: Float, h: Float) -> [Float]? {
+  var pairs: [(ax: Float, ay: Float, px: Float, py: Float)] = []
+  for (i, a) in artPoints {
+    if let p = lm[i] { pairs.append((a.x, a.y, Float(p.x) * w, Float(p.y) * h)) }
+  }
+  if pairs.count < 4 { return nil }
+  let n = Float(pairs.count)
+  var mx: Float = 0
+  var my: Float = 0
+  var mp: Float = 0
+  var mq: Float = 0
+  for p in pairs {
+    mx += p.ax / n
+    my += p.ay / n
+    mp += p.px / n
+    mq += p.py / n
+  }
+  var xx: Float = 0
+  var xy: Float = 0
+  var yy: Float = 0
+  var xp: Float = 0
+  var yp: Float = 0
+  var xq: Float = 0
+  var yq: Float = 0
+  for p in pairs {
+    let x = p.ax - mx
+    let y = p.ay - my
+    xx += x * x
+    xy += x * y
+    yy += y * y
+    xp += x * (p.px - mp)
+    yp += y * (p.px - mp)
+    xq += x * (p.py - mq)
+    yq += y * (p.py - mq)
+  }
+  let det = xx * yy - xy * xy
+  if det < 1e-3 { return nil }
+  // Pixels per cm: x = a X + b Y, y = c X + d Y, around the middles.
+  let a = (xp * yy - yp * xy) / det
+  let b = (yp * xx - xp * xy) / det
+  let c = (xq * yy - yq * xy) / det
+  let d = (yq * xx - xq * xy) / det
+  let turn = a * d - b * c
+  if abs(turn) < 1e-3 { return nil }
+  let ia = d / turn
+  let ib = -b / turn
+  let ic = -c / turn
+  let id = a / turn
+  let left = artCentre.x - artSize / 2
+  let top = artCentre.y + artSize / 2
+  let u2: Float = (mx - ia * mp - ib * mq - left) / artSize
+  let v2: Float = (top - my + ic * mp + id * mq) / artSize
+  return [ia / artSize, ib / artSize, u2, -ic / artSize, -id / artSize, v2]
 }
 
 /// Keeps the face steady between detections (55/45 blend), and forgets it after 700 ms.
@@ -111,7 +217,8 @@ final class FaceSmoother {
  them under the MediaPipe numbers. All points are normalized with a top left origin.
  */
 func mediaPipePoints(
-  contour: [CGPoint], crest: [CGPoint], nose: [CGPoint], leftEye: [CGPoint], rightEye: [CGPoint]
+  contour: [CGPoint], crest: [CGPoint], nose: [CGPoint], leftEye: [CGPoint], rightEye: [CGPoint],
+  lips: [CGPoint]
 ) -> [Int: CGPoint]? {
   guard contour.count >= 5, let tip = crest.max(by: { $0.y < $1.y }) else { return nil }
   var out: [Int: CGPoint] = [:]
@@ -124,6 +231,11 @@ func mediaPipePoints(
   }
   out[cheekLeft] = l
   out[cheekRight] = r
+  out[chin] = contour.max(by: { $0.y < $1.y })
+  if let a = lips.min(by: { $0.x < $1.x }), let b = lips.max(by: { $0.x < $1.x }) {
+    out[mouth[0]] = a
+    out[mouth[1]] = b
+  }
   // Jaw: below the nose tip on each side, a quarter, half and three quarters of the way down.
   func picks(_ side: [CGPoint]) -> [CGPoint] {
     let s = side.sorted { $0.y < $1.y }

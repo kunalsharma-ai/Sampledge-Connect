@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { bridgeEvent, bridgeVoice, JITSI_BRIDGE_SCRIPT, voiceMessageScript } from './jitsiBridge';
+import {
+  bridgeCamera,
+  bridgeEvent,
+  bridgeVoice,
+  JITSI_BRIDGE_SCRIPT,
+  pageMessageScript,
+} from './jitsiBridge';
 
 describe('Jitsi WebView bridge', () => {
   it('reads only the events the bridge forwards', () => {
@@ -50,9 +56,21 @@ describe('Jitsi WebView bridge', () => {
     expect(bridgeVoice(JSON.stringify({ sampconnect: 'voice-state', error: null }))).toBeNull();
     expect(bridgeVoice('not json')).toBeNull();
     const posted: unknown[] = [];
-    new Function('window', voiceMessageScript({ sampconnect: 'voice', denoise: true }))({
+    new Function('window', pageMessageScript({ sampconnect: 'voice', denoise: true }))({
       postMessage: (m: unknown) => posted.push(m),
     });
     expect(posted).toEqual([{ sampconnect: 'voice', denoise: true }]);
+  });
+
+  it('reads what the camera script in the page says', () => {
+    expect(bridgeCamera('{"sampconnect":"camera-ready"}')).toMatchObject({
+      ready: true,
+      on: false,
+    });
+    expect(
+      bridgeCamera('{"sampconnect":"camera-state","on":true,"face":"found","error":null}'),
+    ).toEqual({ ready: true, on: true, face: 'found', failed: false });
+    expect(bridgeCamera('{"sampconnect":"voice-ready"}')).toBeNull();
+    expect(bridgeCamera('not json')).toBeNull();
   });
 });

@@ -25,6 +25,9 @@ class FaceWarpsTest {
     set(263, 0.6f, 0.4f)
     set(64, 0.47f, 0.52f)
     set(294, 0.53f, 0.52f)
+    set(61, 0.45f, 0.58f)
+    set(291, 0.55f, 0.58f)
+    set(152, 0.5f, 0.7f)
     return lm
   }
 
@@ -96,5 +99,34 @@ class FaceWarpsTest {
     assertEquals(Pair(384, 216), analysisSize(1280, 720))
     assertEquals(Pair(216, 384), analysisSize(720, 1280))
     assertEquals(Pair(320, 240), analysisSize(320, 240))
+  }
+
+  @Test
+  fun faceShapesMatchTheWebApp() {
+    val shape = listOf(Bulge("leftEye", 0.32f, 0.58f), Bulge("mouth", 0.36f, -0.6f), Bulge("chin", 0.4f, -0.5f))
+    // Printed from the web app's faceBulges for the same face.
+    val web = floatArrayOf(550.4f, 288f, 122.88f, 0.58f, 640f, 417.6f, 138.24f, -0.6f, 640f, 504f, 153.6f, -0.5f)
+    assertArrayEquals(web, faceBulges(face(), 1280f, 720f, shape), 0.01f)
+    assertEquals(0, faceBulges(emptyMap(), 1280f, 720f, shape).size)
+  }
+
+  @Test
+  fun filterPicturesLieOnTheFace() {
+    // The canonical face itself, 10 pixels to the cm, turned a little and moved to (300, 400).
+    val turn = 0.2f
+    val (sin, cos) = Pair(kotlin.math.sin(turn), kotlin.math.cos(turn))
+    fun at(x: Float, y: Float) = Pt(300f + (x * cos + y * sin) * 10f, 400f + (x * sin - y * cos) * 10f)
+    val cm =
+      mapOf(
+        33 to Pt(-4.446f, 2.664f), 133 to Pt(-1.856f, 2.585f), 362 to Pt(1.856f, 2.585f),
+        263 to Pt(4.446f, 2.664f), 234 to Pt(-7.664f, 0.673f), 454 to Pt(7.664f, 0.673f), 152 to Pt(0f, -9.403f),
+      )
+    val lm = cm.mapValues { (_, p) -> at(p.x, p.y).let { Pt(it.x / 640f, it.y / 480f) } }
+    val m = artMap(lm, 640f, 480f)!!
+    fun uv(p: Pt) = floatArrayOf(m[0] * p.x + m[1] * p.y + m[2], m[3] * p.x + m[4] * p.y + m[5])
+    // The middle of the picture is at (0, 7); its top left corner at (-22, 29).
+    assertArrayEquals(floatArrayOf(0.5f, 0.5f), uv(at(0f, 7f)), 0.002f)
+    assertArrayEquals(floatArrayOf(0f, 0f), uv(at(-22f, 29f)), 0.002f)
+    assertNull(artMap(mapOf(33 to Pt(0.4f, 0.4f)), 640f, 480f))
   }
 }

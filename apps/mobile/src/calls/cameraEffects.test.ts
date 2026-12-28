@@ -1,5 +1,7 @@
 import {
   DEFAULT_CALL_APPEARANCE,
+  FACE_MORPHS,
+  NO_FILTERS,
   lookParams,
   type CallBackgroundState,
 } from '@sampledge/contracts';
@@ -26,37 +28,76 @@ const state = (
   appearance,
   brand,
 });
-const none = { image: null, logo: null };
+const none = { image: null, logo: null, filters: {} };
+const bare = { worn: NO_FILTERS, saver: false };
 
 describe('camera options for the phone', () => {
   it('does nothing when no background and no look are chosen', () => {
-    const o = nativeEffectsOptions(state({ kind: 'none' }), none);
+    const o = nativeEffectsOptions(state({ kind: 'none' }), none, bare);
     expect(o).toEqual({
       background: { mode: 'off' },
       look: null,
       face: { slim: 0, eyes: 0, nose: 0 },
+      filters: { art: [], scene: null, bulges: [], saver: false },
     });
     expect(nativeEffectsOff(o)).toBe(true);
   });
 
   it('blurs, and puts a picture behind you once it is on the phone', () => {
-    expect(nativeEffectsOptions(state({ kind: 'blur' }), none).background).toEqual({
+    expect(nativeEffectsOptions(state({ kind: 'blur' }), none, bare).background).toEqual({
       mode: 'blur',
     });
     const preset = state({ kind: 'preset', presetId: 'boardroom' });
-    expect(nativeEffectsOptions(preset, { image: 'file:///b.jpg', logo: null }).background).toEqual(
-      {
-        mode: 'image',
-        uri: 'file:///b.jpg',
-      },
-    );
+    expect(
+      nativeEffectsOptions(preset, { image: 'file:///b.jpg', logo: null, filters: {} }, bare)
+        .background,
+    ).toEqual({
+      mode: 'image',
+      uri: 'file:///b.jpg',
+    });
     // Not downloaded yet (offline): blur, so the room never shows.
-    expect(nativeEffectsOptions(preset, none).background).toEqual({ mode: 'blur' });
-    expect(nativeEffectsOff(nativeEffectsOptions(preset, none))).toBe(false);
+    expect(nativeEffectsOptions(preset, none, bare).background).toEqual({ mode: 'blur' });
+    expect(nativeEffectsOff(nativeEffectsOptions(preset, none, bare))).toBe(false);
+  });
+
+  it('stacks the worn filters back to front, and leaves out a picture it could not read', () => {
+    const worn = {
+      head: 'top-hat',
+      face: 'freckles',
+      scene: 'floating-hearts',
+      morph: 'big-eyes',
+    } as const;
+    const filters = {
+      'top-hat': 'file:///hat',
+      freckles: 'file:///f',
+      'floating-hearts': 'file:///h',
+    };
+    const o = nativeEffectsOptions(
+      state({ kind: 'none' }),
+      { ...none, filters },
+      { worn, saver: true },
+    );
+    expect(o.filters).toEqual({
+      art: ['file:///f', 'file:///hat'],
+      scene: 'file:///h',
+      bulges: FACE_MORPHS['big-eyes'],
+      saver: true,
+    });
+    expect(nativeEffectsOff(o)).toBe(false);
+    const missing = nativeEffectsOptions(state({ kind: 'none' }), none, {
+      worn: { head: 'top-hat' },
+      saver: false,
+    });
+    expect(missing.filters.art).toEqual([]);
+    expect(nativeEffectsOff(missing)).toBe(true);
   });
 
   it('draws the company background from the branding', () => {
-    const o = nativeEffectsOptions(state({ kind: 'logo' }), { image: null, logo: 'file:///l.png' });
+    const o = nativeEffectsOptions(
+      state({ kind: 'logo' }),
+      { image: null, logo: 'file:///l.png', filters: {} },
+      bare,
+    );
     expect(o.background).toEqual({
       mode: 'brand',
       primary: '#1f3a5f',
@@ -74,7 +115,7 @@ describe('camera options for the phone', () => {
       faceSlim: 60,
       eyes: 20,
     };
-    const o = nativeEffectsOptions(state({ kind: 'none' }, a), none);
+    const o = nativeEffectsOptions(state({ kind: 'none' }, a), none, bare);
     expect(o.look).toEqual(lookParams(a));
     expect(o.look!.grayscale).toBe(1);
     expect(o.face).toEqual({ slim: 0.6, eyes: 0.2, nose: 0 });
@@ -82,6 +123,7 @@ describe('camera options for the phone', () => {
     const shapeOnly = nativeEffectsOptions(
       state({ kind: 'none' }, { ...DEFAULT_CALL_APPEARANCE, nose: 30 }),
       none,
+      bare,
     );
     expect(shapeOnly.look).toBeNull();
     expect(nativeEffectsOff(shapeOnly)).toBe(false);

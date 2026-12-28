@@ -26,6 +26,7 @@ import type {
   ChatThemeId,
   ChatThemePolicy,
   CallAppearance,
+  FaceFilterId,
   CallBackgroundChoice,
   CallBackgroundState,
   AiTranscript,
@@ -151,6 +152,7 @@ async function setup(opts: { network?: boolean } = {}) {
       choice: null as CallBackgroundChoice | null,
       images: [] as { imageId: string; name: string }[],
       appearance: DEFAULT_CALL_APPEARANCE as CallAppearance,
+      filterFavourites: [] as FaceFilterId[],
       policy: { defaultChoice: { kind: 'none' }, enforceLogo: false } as Omit<
         CallBackgroundState['policy'],
         'canManage'
@@ -219,6 +221,7 @@ async function setup(opts: { network?: boolean } = {}) {
       })),
       policy: { ...b.policy, canManage: false },
       brand: { name: 'Acme', logo: null, primary: '#1f3a5f', secondary: '#c9a227' },
+      filterFavourites: b.filterFavourites,
       appearance: b.appearance,
     };
   };
@@ -445,6 +448,11 @@ async function setup(opts: { network?: boolean } = {}) {
     setCallAppearance: async (a: CallAppearance) => {
       step(`setCallAppearance ${a.filter} ${a.smoothing}`);
       server.callbg.appearance = a;
+      return callbgState();
+    },
+    setFilterFavourites: async (favourites: FaceFilterId[]) => {
+      step(`setFilterFavourites ${favourites.join(' ')}`);
+      server.callbg.filterFavourites = favourites;
       return callbgState();
     },
     getRecentSearches: async () => {
@@ -1728,6 +1736,26 @@ describe('call background offline and across devices', () => {
     t.rt.events.emit('meetingsChanged', { area: 'call_background' });
     await new Promise((r) => setTimeout(r, 20));
     expect((await t.engine.getCallBackground()).appearance.filter).toBe('mono');
+  });
+});
+
+describe('favourite face filters', () => {
+  it('save offline, the latest wins, and they follow you', async () => {
+    const t = await setup();
+    await t.online();
+    t.engine.setNetworkUp(false);
+    await t.engine.setFilterFavourites(['aviator']);
+    await t.engine.setFilterFavourites(['top-hat', 'aviator']);
+    expect((await t.engine.getCallBackground()).filterFavourites).toEqual(['top-hat', 'aviator']);
+    await t.online();
+    expect(t.calls.filter((c) => c.startsWith('setFilterFavourites'))).toEqual([
+      'setFilterFavourites top-hat aviator',
+    ]);
+    // Changed on another device.
+    t.server.callbg.filterFavourites = [];
+    t.rt.events.emit('meetingsChanged', { area: 'call_background' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await t.engine.getCallBackground()).filterFavourites).toEqual([]);
   });
 });
 

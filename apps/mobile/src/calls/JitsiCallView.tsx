@@ -2,12 +2,21 @@ import { isJitsiLeftEvent, readJitsiMessage } from '@sampledge/contracts';
 import { createElement, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../components/Text';
+import type { JitsiCamera } from './jitsiBridge';
 
 /**
  * Web preview of the app: the Jitsi page in an iframe, answering its handshake and leaving
  * when Jitsi's hang-up is pressed (the phones use a WebView, JitsiCallView.native.tsx).
  */
-export function JitsiCallView({ url, onLeft }: { url: string; onLeft: () => void }) {
+export function JitsiCallView({
+  url,
+  onLeft,
+}: {
+  url: string;
+  onLeft: () => void;
+  /** Only on phones: the filters are tried in the web app itself. */
+  onCamera?: (camera: JitsiCamera) => void;
+}) {
   const frame = useRef<HTMLIFrameElement | null>(null);
   const [loading, setLoading] = useState(true);
   const leftRef = useRef(onLeft);

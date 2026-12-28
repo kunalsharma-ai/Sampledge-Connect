@@ -50,6 +50,29 @@ export function bridgeVoice(data: string): 'ready' | 'failed' | null {
   }
 }
 
-/** Script that hands a voice message to the page. */
-export const voiceMessageScript = (message: object): string =>
+export interface JitsiCamera {
+  /** False: this Jitsi server doesn't have SampConnect's camera script (yet). */
+  ready: boolean;
+  /** My camera is on in the call. */
+  on: boolean;
+  /** 'searching': no face in the picture; 'unavailable': this phone can't follow faces here. */
+  face: string;
+  failed: boolean;
+}
+export const NO_JITSI_CAMERA: JitsiCamera = { ready: false, on: false, face: 'off', failed: false };
+
+/** What the camera script in the page says (deploy/jitsi/sampconnect-camera.js), or null. */
+export function bridgeCamera(data: string): JitsiCamera | null {
+  try {
+    const m = JSON.parse(data) as Record<string, unknown>;
+    if (m.sampconnect === 'camera-ready') return { ...NO_JITSI_CAMERA, ready: true };
+    if (m.sampconnect !== 'camera-state') return null;
+    return { ready: true, on: m.on === true, face: String(m.face), failed: !!m.error };
+  } catch {
+    return null;
+  }
+}
+
+/** Script that hands a voice or camera message to the page. */
+export const pageMessageScript = (message: object): string =>
   `window.postMessage(${JSON.stringify(message)}, '*'); true;`;

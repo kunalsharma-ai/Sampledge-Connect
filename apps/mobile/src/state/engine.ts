@@ -116,6 +116,7 @@ import {
   type MessageEditingPolicy,
   type MessageEditingState,
   type CallAppearance,
+  type FaceFilterId,
   type CallBackgroundChoice,
   type CallBackgroundPolicyInput,
   type CallBackgroundState,
@@ -2659,6 +2660,9 @@ export class ConnectEngine {
         break;
       case 'callbg.appearance':
         await this.saveCallBackground(await this.api.setCallAppearance(i.appearance));
+        break;
+      case 'callbg.filters':
+        await this.saveCallBackground(await this.api.setFilterFavourites(i.favourites));
         break;
       case 'callsounds.set':
         await this.store.setSetting(
@@ -6090,11 +6094,16 @@ export class ConnectEngine {
   async getCallBackground(): Promise<CallBackgroundState> {
     const raw = await this.store.getSetting(CALL_BG_KEY);
     const saved = raw ? (JSON.parse(raw) as CallBackgroundState) : UNKNOWN_CALL_BACKGROUND;
-    return withPendingCallBackground(
-      saved,
-      await this.store.work.pendingCallBackground(),
-      await this.store.work.pendingCallAppearance(),
-    );
+    const favourites = await this.store.work.pendingFilterFavourites();
+    return {
+      ...withPendingCallBackground(
+        saved,
+        await this.store.work.pendingCallBackground(),
+        await this.store.work.pendingCallAppearance(),
+      ),
+      // A copy saved before the app had filters, or from an older server, has none.
+      filterFavourites: favourites ?? saved.filterFavourites ?? [],
+    };
   }
 
   /** Picks a background. Works offline and follows you to every device. */
@@ -6145,6 +6154,17 @@ export class ConnectEngine {
     if (this.session.state === 'demo')
       await this.saveCallBackground({ ...(await this.getCallBackground()), appearance });
     else await this.queue({ kind: 'callbg.appearance', appearance });
+    await this.emitCallBackground();
+  }
+
+  /** My favourite face filters. Works offline and follows you to every device. */
+  async setFilterFavourites(favourites: FaceFilterId[]): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.saveCallBackground({
+        ...(await this.getCallBackground()),
+        filterFavourites: favourites,
+      });
+    else await this.queue({ kind: 'callbg.filters', favourites });
     await this.emitCallBackground();
   }
 

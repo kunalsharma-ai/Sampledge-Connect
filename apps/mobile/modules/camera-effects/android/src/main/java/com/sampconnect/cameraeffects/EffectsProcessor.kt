@@ -11,6 +11,7 @@ import android.os.Handler
 import android.util.Log
 import io.livekit.reactnative.webrtc.videoEffects.ProcessorProvider
 import io.livekit.reactnative.webrtc.videoEffects.VideoFrameProcessor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import livekit.org.webrtc.GlTextureFrameBuffer
@@ -93,6 +94,42 @@ private val FLIP_VERTICAL =
     preTranslate(-0.5f, -0.5f)
   }
 
+/** Pictures for one texture, loaded off the camera thread; the newest finished one is used. */
+private class PictureTexture(private val loader: ExecutorService) {
+  private val tex = Texture2D()
+  @Volatile private var loaded: Pair<String, Bitmap>? = null
+  private var requested: String? = null
+  private var uploaded: String? = null
+  val id get() = tex.id
+
+  /** Starts loading for this key if needed; true once it is on the GPU. */
+  fun ready(key: String?, load: () -> Bitmap?): Boolean {
+    if (key == null) return false
+    if (key != requested) {
+      requested = key
+      loader.execute {
+        try {
+          load()?.let { loaded = Pair(key, it) }
+        } catch (t: Throwable) {
+          Log.w(Vision.TAG, "Could not load a face filter", t)
+        }
+      }
+    }
+    val l = loaded
+    if (l != null && l.first == key && uploaded != key) {
+      GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex.id)
+      GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, l.second, 0)
+      GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+      l.second.recycle()
+      uploaded = key
+      loaded = null
+    }
+    return uploaded == key
+  }
+
+  fun release() = tex.release()
+}
+
 /** Everything GL for one camera session. Created and used only on that session's GL thread. */
 private class GlState(context: Context, val egl: EGLContext, val handler: Handler) {
   private val frameDrawer = VideoFrameDrawer()
@@ -110,6 +147,8 @@ private class GlState(context: Context, val egl: EGLContext, val handler: Handle
 
   // Background pictures load off the camera thread; the newest finished one is uploaded here.
   private val loader = Executors.newSingleThreadExecutor { r -> Thread(r, "camera-effects-bg") }
+  private val art = PictureTexture(loader)
+  private val scene = PictureTexture(loader)
   @Volatile private var loaded: Pair<String, Bitmap>? = null
   private var requestedKey: String? = null
   private var uploadedKey: String? = null
@@ -135,7 +174,7 @@ private class GlState(context: Context, val egl: EGLContext, val handler: Handle
       if ((wantMask || wantFace) && vision.idle) {
         val buf = vision.inputBuffer(sw * sh * 4)
         GLES20.glReadPixels(0, 0, sw, sh, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
-        vision.submit(sw, sh, wantMask, wantFace, frame.timestampNs / 1_000_000)
+        vision.submit(sw, sh, wantMask, wantFace, frame.timestampNs / 1_000_000, faceEvery(o))
       }
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
     }
@@ -162,10 +201,16 @@ private class GlState(context: Context, val egl: EGLContext, val handler: Handle
       }
 
     val slot = acquire(w, h) ?: return null
-    val warps =
-      if (o.shaping) vision.face.current(android.os.SystemClock.elapsedRealtime())?.let {
-        faceWarps(it, w.toFloat(), h.toFloat(), o.slim, o.eyes, o.nose)
-      } else null
+    val now = android.os.SystemClock.elapsedRealtime()
+    val face = if (o.shaping) vision.face.current(now) else null
+    val warps = face?.let { faceWarps(it, w.toFloat(), h.toFloat(), o.slim, o.eyes, o.nose) }
+    val bulges = face?.let { faceBulges(it, w.toFloat(), h.toFloat(), o.bulges) } ?: FloatArray(0)
+    val map = if (o.wearing) face?.let { artMap(it, w.toFloat(), h.toFloat()) } else null
+    val artReady =
+      art.ready(o.art.takeIf { it.isNotEmpty() }?.joinToString("|")) {
+        Backgrounds.stack(appContext, o.art)
+      }
+    val sceneReady = scene.ready(o.scene) { o.scene?.let { Backgrounds.sheet(appContext, it) } }
     val look = o.look ?: Look()
     val bgRect = coverRect(bgW, bgH, w, h)
     mainDrawer.prepare = { p ->
@@ -181,6 +226,22 @@ private class GlState(context: Context, val egl: EGLContext, val handler: Handle
       GLES20.glUniform1f(p.u("u_low"), look.lowLight)
       GLES20.glUniform1f(p.u("u_sharp"), look.sharpness)
       GLES20.glUniform1f(p.u("u_smooth"), look.smoothing)
+      GLES20.glUniform1f(p.u("u_split"), look.split)
+      GLES20.glUniform1f(p.u("u_fade"), look.fade)
+      GLES20.glUniform1f(p.u("u_tint"), look.tint)
+      GLES20.glUniform1i(p.u("u_bulgeN"), bulges.size / 4)
+      if (bulges.isNotEmpty())
+        GLES20.glUniform4fv(p.u("u_bulge"), MAX_BULGES, pad(bulges, MAX_BULGES * 4), 0)
+      GLES20.glUniform1f(p.u("u_artOn"), if (map != null && artReady) 1f else 0f)
+      GLES20.glUniform1f(p.u("u_sceneOn"), if (map != null && sceneReady) 1f else 0f)
+      if (map != null) {
+        GLES20.glUniform3f(p.u("u_artU"), map[0], map[1], map[2])
+        GLES20.glUniform3f(p.u("u_artV"), map[3], map[4], map[5])
+        val cells = ART_CELLS * ART_CELLS
+        GLES20.glUniform1f(p.u("u_cell"), (now % ART_LOOP_MS * cells / ART_LOOP_MS).toFloat())
+      }
+      bind(6, art.id, p.u("u_art"))
+      bind(7, scene.id, p.u("u_scene"))
       val shiftN = warps?.shiftCount ?: 0
       val eyeN = warps?.eyeCount ?: 0
       GLES20.glUniform1i(p.u("u_shiftN"), shiftN)
@@ -204,7 +265,7 @@ private class GlState(context: Context, val egl: EGLContext, val handler: Handle
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, slot.fb.frameBufferId)
     frameDrawer.drawFrame(frame, mainDrawer, null, 0, 0, w, h)
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-    for (unit in 3..5) {
+    for (unit in 3..7) {
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
     }
@@ -287,6 +348,8 @@ private class GlState(context: Context, val egl: EGLContext, val handler: Handle
         small.release()
         maskTex.release()
         bgTex.release()
+        art.release()
+        scene.release()
         slots.forEach { it.fb.release() }
       } catch (_: Throwable) {
         // That camera's GL context is already gone, and its objects with it.
@@ -294,6 +357,13 @@ private class GlState(context: Context, val egl: EGLContext, val handler: Handle
     }
   }
 }
+
+/**
+ * How often to look for the face: filters have to follow it closely; for shaping alone every third
+ * look is enough, because the face moves less than the edges of a person.
+ */
+private fun faceEvery(o: EffectsOptions) =
+  if (o.wearing || o.bulges.isNotEmpty()) (if (o.saver) 2 else 1) else 3
 
 private fun pad(v: FloatArray, n: Int): FloatArray {
   val out = FloatArray(n)

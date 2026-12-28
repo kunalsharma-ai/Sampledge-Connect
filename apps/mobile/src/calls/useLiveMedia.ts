@@ -44,12 +44,19 @@ import {
   stopCallAudio,
   stopRemoteAudio,
 } from './mediaSetup';
+import { useLiveCameraEffects } from './useCameraEffects';
 
 /** What CallVideo draws. */
 export interface LivePicture {
   participant: Participant;
   publication: TrackPublication;
 }
+/** My own camera, also while it isn't sent to anyone. */
+export const localPicture = (track: LocalVideoTrack) =>
+  ({
+    participant: {},
+    publication: { track, source: Track.Source.Camera, trackSid: track.sid },
+  }) as unknown as LivePicture;
 /** What one person on screen sends. */
 export interface LivePerson {
   camera?: LivePicture;
@@ -261,6 +268,7 @@ export function useBroadcast(quality: LiveQuality, guest = false) {
   const [phase, setPhase] = useState<'setup' | 'connecting' | 'live' | 'ended'>('setup');
   const [liveId, setLiveId] = useState<string | null>(null);
   const [video, setVideo] = useState<LocalVideoTrack | null>(null);
+  useLiveCameraEffects(video);
   const [camOn, setCamOn] = useState(false);
   const [micOn, setMicOn] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -459,12 +467,7 @@ export function useBroadcast(quality: LiveQuality, guest = false) {
   return {
     phase,
     liveId,
-    picture: video
-      ? ({
-          participant: {},
-          publication: { track: video, source: Track.Source.Camera, trackSid: video.sid },
-        } as unknown as LivePicture)
-      : null,
+    picture: video ? localPicture(video) : null,
     camOn,
     micOn,
     mediaError,

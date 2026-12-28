@@ -8,6 +8,8 @@ import {
   CallBackgroundChoiceSchema,
   CallBackgroundPolicySchema,
   DEFAULT_CALL_APPEARANCE,
+  FilterFavouritesSchema,
+  SetFilterFavouritesSchema,
   tenantCan,
   type CallBackgroundChoice,
   type CallBackgroundPolicy,
@@ -131,7 +133,23 @@ export class CallBackgroundsService {
         secondary: brand.secondary,
       },
       appearance: look.success ? look.data : DEFAULT_CALL_APPEARANCE,
+      filterFavourites: FilterFavouritesSchema.catch([]).parse(pref?.filterFavourites ?? []),
     };
+  }
+
+  /** Saves my favourite face filters. What I wear is never saved. */
+  async setFilterFavourites(ctx: TenantContext, body: unknown): Promise<CallBackgroundState> {
+    const { favourites } = parse(SetFilterFavouritesSchema, body);
+    await this.db.for(ctx.tenantId).call_background_prefs.updateOne(
+      { userId: ctx.userId },
+      {
+        $set: { filterFavourites: favourites, updatedAt: new Date() },
+        $setOnInsert: { choice: null },
+      },
+      { upsert: true },
+    );
+    this.changed(ctx);
+    return this.state(ctx);
   }
 
   /** Saves how I look on camera (filter, light, colour, touch-up, face shaping). */
