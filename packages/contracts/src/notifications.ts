@@ -240,6 +240,8 @@ export const NOTIFICATION_KINDS = [
   // somebody suggests a channel; hub_report: for moderators;
   // hub_removed: a moderator took your post or comment away; hub_published, hub_failed: your
   // scheduled post went out, or couldn't; hub_remind: an announcement still waits for you.
+  // hub_social_review: a company post for social media waits for your approval;
+  // hub_social_update: yours was decided on, went out or failed (`hubPostId` is that company post).
   'hub_post',
   'hub_notice',
   'hub_mention',
@@ -254,6 +256,8 @@ export const NOTIFICATION_KINDS = [
   'hub_published',
   'hub_failed',
   'hub_remind',
+  'hub_social_review',
+  'hub_social_update',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

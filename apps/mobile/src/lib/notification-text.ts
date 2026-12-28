@@ -120,6 +120,8 @@ const VERB: Record<NotificationKind, string> = {
   hub_published: 'published your scheduled post',
   hub_failed: 'couldn’t publish your scheduled post',
   hub_remind: 'reminds you to read an announcement',
+  hub_social_review: 'wrote a company post for you to approve',
+  hub_social_update: 'has news about your company post',
   hub_mention: 'mentioned you in a channel',
   hub_comment: 'commented on your post',
   hub_reply: 'replied to your comment',

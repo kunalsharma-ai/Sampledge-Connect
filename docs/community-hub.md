@@ -3,14 +3,14 @@
 Channels with a page, a company feed and a chat, for people who work together. Web, desktop and
 phone, light and dark. Work accounts only: personal accounts keep the Feed and Communities.
 
-Built in five stages. This page describes what works today (stages 1 and 2).
+Built in five stages. This page describes what works today (stages 1 to 4).
 
 | Stage | What                                                                                 | State |
 | ----- | ------------------------------------------------------------------------------------ | ----- |
 | 1     | Channel pages, create, Discover, follow, company feed, reported posts, menu settings | Done  |
 | 2     | Announcement centre, scheduled posts, events with replies                            | Done  |
-| 3     | Company social accounts, publishing with approval, one social calendar, brand hub    | Next  |
-| 4     | Channel analytics with export, moderation queue, search, naming channels in posts    | Open  |
+| 3     | Company social accounts, publishing with approval, one social calendar, brand hub    | Done  |
+| 4     | Channel analytics with export, moderation queue, search, naming channels in posts    | Done  |
 | 5     | Leaderboard, campaigns, channel library, the check of every role                     | Open  |
 
 ## Three parts, one screen
@@ -21,8 +21,8 @@ Kunal's rule: these stay separate inside, whatever the screen shows.
   (`hub_channels`, same id). Name, icon, members and roles belong to the chat, so nothing is kept twice.
 - **Community feed**: posts of one company (`hub_posts`, `hub_comments` and what each person did).
   They never mix with the Connect feed (`posts`).
-- **Social media accounts**: the company's own accounts elsewhere. Stage 3, on top of
-  [Social publishing](social-publishing.md).
+- **Social media accounts**: the company's own accounts elsewhere, on top of
+  [Social publishing](social-publishing.md). See [Company social media](company-social.md).
 
 ## Channels
 
@@ -82,10 +82,41 @@ its present state, and someone outside the event's audience sees that it isn't s
 After an event starts, people who said "Going" can give it one to five stars. Who may publish to
 everyone at work is the calendar's own rule (at first admins).
 
-## Reported posts
+## Moderation
 
-Anyone can report a post or comment they can see. It goes to the people who run that channel, who keep
-or remove it. The author hears about a removal with the reason, and never who reported it.
+For people who run a channel, about their own channels; people with `community.manage` see every open one.
+
+- **Queue**: what people reported and what a rule found. Keep, hide for now, or remove. Anyone can report a
+  post or comment they can see, with a kind of problem or one of the company's rules. The author is told about
+  the decision with the reason, and never who reported it.
+- **Hide or remove**: hidden is out of sight until somebody decides, also when it was hidden by hand, so it
+  always waits in the queue. A removed post can be brought back; a removed comment's words are deleted.
+  Moderators can also turn a post's comments off, and then its author can't turn them on again.
+- **Limit a person**: no new posts, or suspended (no posts, comments, reactions, votes or chat in the
+  channel), for some days or until lifted, in one channel or in all (`community.manage`). They are told why.
+  Admins of the channel can't be limited.
+- **Rules**: up to 20, each only told, sent to the queue, or not published at all when its words are found
+  (whole words, any case). Reports can also hide something by themselves after a chosen number of people.
+  [Trust & Safety](safety.md) runs before all of this and can't be turned off here.
+- **History**: every decision with who, when, why and the first words (`hub_mod_log`); it is never edited.
+
+## Analytics
+
+`GET /v1/hub/insights`: any period, compared with the one before it, for one channel or all that the reader runs.
+Followers (new, lost, growth, kept, active), posts, views, reactions, comments, shares, engagement rate, channels,
+departments, top posts. Download as Excel or PDF (`/insights/file`).
+
+- Only recorded rows are counted. A person who follows five channels is one follower.
+- Follower history starts on the day of migration `167-community-insights`; for days before it, new and lost
+  followers show as unavailable, never as 0.
+- Social media numbers stay on the Social media page and are never added to these.
+- Feature `community.insights`.
+
+## Search
+
+`GET /v1/hub/search`: channels, posts, announcements, comments, people, events, files, social media posts and
+topics, narrowed by channel, category, author, dates and kind. It starts from what the reader can open, exactly as
+the feed does, so it never shows that something else exists. `@Channel name` in a post links to that channel.
 
 ## Who may do what
 
@@ -95,7 +126,7 @@ A channel you can't see answers "not found", also by its address.
 | Who                                              | Can                                                                        |
 | ------------------------------------------------ | -------------------------------------------------------------------------- |
 | Everyone at work                                 | See, follow and join open channels; post where the rules allow             |
-| Channel owner and admins                         | Change the page and rules, pin, remove, decide on reports                  |
+| Channel owner and admins                         | Change the page and rules, pin, moderate, see the channel's analytics      |
 | `community.manage` (Super Admin; Admins with it) | The same in every open channel, the hub's menu, guidelines, Discover picks |
 
 The menu is a setting: entries can be renamed, ordered, hidden or kept for admins, and it decides who can start
@@ -113,4 +144,5 @@ editing, deleting and channel settings need a connection.
 - Server `apps/api/src/community-hub`, routes `/v1/hub/*`.
 - Web `components/community`, data in `lib/community-hub.ts`.
 - Phone `app/channels`, `components/community`, data in `state/useCommunityHub.ts`.
-- Tests: `packages/contracts/src/community-hub.test.ts`, `apps/api/test/community-hub.test.ts`.
+- Tests: `packages/contracts/src/community-hub.test.ts`, `apps/api/test/community-hub.test.ts`,
+  `community-announcements.test.ts`, `company-social.test.ts`, `community-care.test.ts`.

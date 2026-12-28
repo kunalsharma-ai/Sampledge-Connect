@@ -5,6 +5,9 @@ social media accounts and send one post to many of them at once: text, links, ph
 carousels, Reels/Shorts, long videos, stories, live-stream announcements and community posts.
 It works in both work and personal accounts.
 
+The company's own accounts use the same engine from Teams & Channels: see
+[Company social media](company-social.md).
+
 ## No passwords, ever
 
 SampConnect never asks for or stores a social media password.

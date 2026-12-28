@@ -5,24 +5,38 @@ import {
   type CreateHubChannelRequest,
   type CreateHubCommentRequest,
   type CreateHubPostRequest,
+  type HubBrand,
   type HubChannelPage,
   type HubChannelPerson,
   type HubComment,
+  type HubCommentAction,
   type HubDecisionRequest,
   type HubFollowRequest,
+  type HubHistoryItem,
+  type HubInsightFile,
+  type HubInsights,
+  type HubLimitPerson,
+  type HubLimitedPerson,
   type HubListPage,
   type HubPost,
+  type HubPostAction,
   type HubPostMe,
   type HubReportItem,
   type HubReportRequest,
+  type HubSearchQuery,
+  type HubSearchResult,
   type HubSettings,
+  type UpdateHubBrandRequest,
   type UpdateHubChannelRequest,
   type UpdateHubPostRequest,
   type UploadTicket,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { useAuth } from './auth';
+import { toApiUrl } from './config';
 import { useEngine, useEngineChange } from './engine';
+import { insightsQuery, type InsightsSelection } from './insights';
+import { saveBlob } from './knowledge-export';
 import { useLiveList, useLiveRead } from './live-read';
 import { imageSize, putBytes } from './uploads';
 
@@ -42,6 +56,8 @@ export interface HubFocus {
   postId?: string | null;
   commentId?: string | null;
   tag?: string | null;
+  /** What is looked for, on the search page. */
+  q?: string | null;
 }
 
 /** Kept for this tab, so a refresh stays where you were. */
@@ -137,6 +153,89 @@ export const useHubReports = () =>
     (e) => e.type === 'hub' && e.area === 'reports',
   );
 
+export const useHubLimited = () =>
+  useHubRead<{ items: HubLimitedPerson[] }>('/moderation/people', ['limits', 'reports']);
+
+export const useHubHistory = (query: string) =>
+  useLiveList<HubHistoryItem, HubListPage<HubHistoryItem>>(
+    `${HUB}/moderation/history${query && `?${query}`}`,
+    (h) => h.id,
+    ['hub'],
+    (e) => e.type === 'hub' && ['reports', 'limits'].includes(e.area),
+  );
+
+export function useHubInsights(sel: InsightsSelection, channelId: string | null) {
+  const ready = sel.period !== 'custom' || (!!sel.from && !!sel.to);
+  return useHubRead<HubInsights>(
+    ready ? `/insights?${insightsQuery(sel, channelId ? { channelId } : {})}` : null,
+    ['list'],
+  );
+}
+
+/**
+ * What was found, newest question first: an older answer never replaces a newer one. `null`
+ * asks for nothing. `loadMore` adds the next page of the one kind that is open.
+ */
+export function useHubSearch(query: HubSearchQuery | null) {
+  const { getAccessToken } = useAuth();
+  const key = query && JSON.stringify(query);
+  const now = React.useRef(key);
+  now.current = key;
+  const [got, setGot] = React.useState<{ key: string; data: HubSearchResult } | null>(null);
+  const [failed, setFailed] = React.useState<{ key: string; error: Error } | null>(null);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const read = React.useCallback(
+    async (q: HubSearchQuery) => {
+      const p = new URLSearchParams();
+      for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v));
+      return apiRequest<HubSearchResult>('GET', `${HUB}/search?${p.toString()}`, {
+        token: await getAccessToken(),
+      });
+    },
+    [getAccessToken],
+  );
+  const search = React.useCallback(async () => {
+    if (!key) return;
+    setFailed(null);
+    try {
+      const data = await read(JSON.parse(key) as HubSearchQuery);
+      if (now.current === key) setGot({ key, data });
+    } catch (e) {
+      if (now.current === key) setFailed({ key, error: e as Error });
+    }
+  }, [key, read]);
+  React.useEffect(() => {
+    const t = setTimeout(() => void search(), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+  const data = got && got.key === key ? got.data : null;
+  const loadMore = async () => {
+    const type = query?.type;
+    const found = type && data?.[type];
+    if (!found || found.next === null || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const more = (await read({ ...query, offset: found.next }))[type];
+      if (now.current === key && more)
+        setGot({
+          key: key!,
+          data: { [type]: { items: [...found.items, ...more.items], next: more.next } },
+        });
+    } catch {
+      // The button stays; tapping it tries again.
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+  return {
+    data,
+    error: failed && failed.key === key ? failed.error : null,
+    again: search,
+    loadMore,
+    loadingMore,
+  };
+}
+
 export function useHubActions() {
   const { engine } = useEngine();
   const { getAccessToken } = useAuth();
@@ -222,6 +321,28 @@ export function useHubActions() {
       report: (b: HubReportRequest) => now<void>('POST', `${HUB}/reports`, b),
       decide: (targetId: string, b: HubDecisionRequest) =>
         now<void>('POST', `${HUB}/reports/${targetId}`, b),
+      moderatePost: (id: string, b: HubPostAction) =>
+        now<HubPost>('POST', `${HUB}/moderation${post(id)}`, b),
+      moderateComment: (id: string, b: HubCommentAction) =>
+        now<HubComment>('POST', `${HUB}/moderation/comments/${id}`, b),
+      limitPerson: (userId: string, b: HubLimitPerson) =>
+        now<void>('PUT', `${HUB}/moderation/people/${userId}`, b),
+      saveInsights: async (
+        sel: InsightsSelection,
+        channelId: string | null,
+        format: HubInsightFile,
+      ) => {
+        const q = insightsQuery(sel, { format, ...(channelId ? { channelId } : {}) });
+        const res = await fetch(toApiUrl(`${HUB}/insights/file?${q}`), {
+          headers: { authorization: `Bearer ${await getAccessToken()}` },
+        });
+        if (!res.ok) {
+          const e = (await res.json().catch(() => null)) as { error?: { message: string } } | null;
+          throw new Error(e?.error?.message ?? 'The download did not work');
+        }
+        saveBlob(await res.blob(), `channel-analytics.${format}`);
+      },
+      saveBrand: (b: UpdateHubBrandRequest) => now<HubBrand>('PUT', `${HUB}/brand`, b),
       saveSettings: (s: HubSettings) => now<HubSettings>('PUT', `${HUB}/settings`, s),
       upload: async (file: File, onProgress: (n: number) => void, signal: AbortSignal) => {
         const token = await getAccessToken();

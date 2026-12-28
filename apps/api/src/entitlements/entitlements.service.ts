@@ -687,6 +687,8 @@ const MODULE_ROUTES: Record<string, readonly string[]> = {
   'learning.hub': ['/v1/learning'],
   'voice.hub': ['/v1/voice'],
   'community.hub': ['/v1/hub'],
+  'community.social': ['/v1/hub/social'],
+  'community.insights': ['/v1/hub/insights'],
   'live.hub': ['/v1/network/live'],
   'voice.ideas': ['/v1/voice/ideas'],
   'calendar.personal': ['/v1/calendy'],

@@ -331,6 +331,8 @@ export interface ApiTransport {
   hub<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a file for a post or a channel's cover; answers its attachment id. */
   hubUpload(file: UploadFile): Promise<string>;
+  /** Where a report of Teams & Channels is downloaded from. */
+  hubSource(path: string): Promise<{ url: string; headers: Record<string, string> }>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** CareerSpace + SocialSphere calls (endorsements, uploads, AI writer, social side). */
@@ -401,6 +403,8 @@ export interface ApiTransport {
       durationMs?: number | null;
     },
     localUri: string,
+    /** Whose posts it is for: my own, or the company's (docs/company-social.md). */
+    base?: string,
   ): Promise<string>;
   workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Group chats: icon, permissions, admins, invite links, Message info (docs/groups.md). */
@@ -959,6 +963,13 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
+  async hubSource(path: string): Promise<{ url: string; headers: Record<string, string> }> {
+    return {
+      url: apiUrl(this.base, path),
+      headers: { authorization: `Bearer ${(await this.opts.getAccessToken()) ?? ''}` },
+    };
+  }
+
   hubUpload(file: UploadFile): Promise<string> {
     return this.uploadTo('/v1/hub/uploads', file);
   }
@@ -1229,7 +1240,7 @@ export class HttpTransport implements ApiTransport {
 
   /** Social publishing (docs/social-publishing.md). */
   social<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/social-publishing(\/[^?]*)?(\?.*)?$/.test(path))
+    if (!/^\/v1\/(social-publishing|hub\/social)(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not a social publishing path: ${path}`);
     return this.request<T>(method, path, body);
   }
@@ -1244,8 +1255,9 @@ export class HttpTransport implements ApiTransport {
       durationMs?: number | null;
     },
     localUri: string,
+    base = '/v1/social-publishing',
   ): Promise<string> {
-    const ticket = await this.request<UploadTicket>('POST', '/v1/social-publishing/uploads', meta);
+    const ticket = await this.request<UploadTicket>('POST', `${base}/uploads`, meta);
     await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
     const a = await this.request<{ attachmentId: string }>(
       'POST',
@@ -2990,6 +3002,7 @@ export class NoServerTransport implements ApiTransport {
   voiceUpload = async (): Promise<string> => this.fail();
   hub = async <T>(): Promise<T> => this.fail();
   hubUpload = async (): Promise<string> => this.fail();
+  hubSource = async (): Promise<{ url: string; headers: Record<string, string> }> => this.fail();
   scan = async <T>(): Promise<T> => this.fail();
   identity = async <T>(): Promise<T> => this.fail();
   identityPutFile = async (): Promise<string> => this.fail();

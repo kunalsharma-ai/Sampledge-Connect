@@ -815,6 +815,25 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: ['workspace'],
     dependsOn: ['community.hub'],
   }),
+  f({
+    key: 'community.insights',
+    label: 'Channel analytics',
+    category: 'workspace',
+    description:
+      'Follower growth, engagement and department participation, with Excel and PDF files',
+    audiences: ['workspace'],
+    dependsOn: ['community.hub'],
+  }),
+  f({
+    key: 'community.social',
+    label: 'Company social media',
+    category: 'workspace',
+    description:
+      'Connect the company’s Instagram, LinkedIn, X and other accounts, publish with approval and plan in one calendar',
+    audiences: ['workspace'],
+    units: USES,
+    dependsOn: ['community.hub'],
+  }),
 
   // Professional network
   f({

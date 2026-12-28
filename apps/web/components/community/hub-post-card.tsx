@@ -2,11 +2,13 @@
 import * as React from 'react';
 import {
   Award,
+  Ban,
   Bookmark,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   Eye,
+  EyeOff,
   FileText,
   Flag,
   HeartHandshake,
@@ -19,6 +21,7 @@ import {
   Pin,
   PinOff,
   Repeat2,
+  RotateCcw,
   ThumbsUp,
   Trash2,
   Vote,
@@ -26,6 +29,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import {
+  SOCIAL_PLATFORM_BY_ID,
   HUB_POST_KIND_INFO,
   HUB_REACTIONS,
   SAFETY_REPORT_REASONS,
@@ -36,6 +40,7 @@ import {
   notificationLink,
   type HubFile,
   type HubPost,
+  type HubPostAction,
   type HubPostKind,
   type HubReaction,
   type SafetyReportReason,
@@ -48,11 +53,13 @@ import { formatBytes } from '@/lib/uploads';
 import { ConfirmDialog } from '../games/confirm-dialog';
 import { Clamp, MenuItem, PopMenu } from '../posts/bits';
 import { MediaUnavailable } from '../posts/media';
+import { PlatformMark } from '../publishing/platform-ui';
 import { ImageLightbox } from '../profile/profile-cover';
 import { AnnouncementFoot, AnnouncementLine, ReadersDialog, dayTime } from './hub-announcements';
 import { HubComments } from './hub-comments';
 import { PostEvent } from './hub-events';
-import { CARD, ChannelIcon, HubText, PersonFace, count, useRun } from './hub-ui';
+import { LimitDialog, TakeAwayDialog } from './hub-moderate';
+import { CARD, ChannelIcon, HubInfo, HubText, PersonFace, count, useRun } from './hub-ui';
 
 export const KIND_ICON: Record<HubPostKind, LucideIcon> = {
   update: PencilLine,
@@ -460,7 +467,8 @@ export function QuotedPost({ post, go }: { post: HubPost; go: (f: HubFocus) => v
           <HubText
             text={post.text}
             mentions={post.mentions}
-            onTag={(tag) => go({ view: 'tag', tag })}
+            channels={post.channels}
+            go={go}
             className="text-label font-normal text-text"
           />
         </Clamp>
@@ -498,7 +506,9 @@ export function HubPostCard({
   const run = useRun();
   const { go, onChange, onSeen } = handlers;
   const [comments, setComments] = React.useState(!!openComments);
-  const [ask, setAsk] = React.useState<'delete' | 'report' | 'readers' | null>(null);
+  const [ask, setAsk] = React.useState<
+    'delete' | 'report' | 'readers' | 'hide' | 'remove' | 'limit' | null
+  >(null);
   const [draft, setDraft] = React.useState<{ reaction: HubReaction | null; saved: boolean } | null>(
     null,
   );
@@ -538,6 +548,13 @@ export function HubPostCard({
   const react = (r: HubReaction | null) =>
     void engage({ reaction: r }, { reaction: r }, 'Couldn’t react');
 
+  const moderate = (b: HubPostAction, ok: string) =>
+    run(
+      act.moderatePost(post.postId, b).then((p) => onChange(p.postId, p)),
+      'Couldn’t do that',
+      ok,
+    );
+
   const Kind = KIND_ICON[post.kind];
   const tone = post.announcement && hubAnnouncement(post.announcement.category).tone;
   const shift = Number(!!me.reaction) - Number(!!post.me.reaction);
@@ -562,7 +579,7 @@ export function HubPostCard({
         'sc-hub-in',
         tone === 'urgent' && 'border-danger ring-1 ring-danger',
         tone === 'strong' && 'border-warning',
-        post.status === 'removed' && 'opacity-80',
+        post.status === 'removed' && 'border-dashed',
       )}
     >
       {post.pinned ? (
@@ -584,7 +601,7 @@ export function HubPostCard({
                 <button
                   type="button"
                   onClick={() => go({ view: 'channel', channelId: post.channel.channelId })}
-                  className="inline-flex max-w-48 items-center gap-1 font-medium text-text-muted hover:underline"
+                  className="inline-flex min-h-6 max-w-48 items-center gap-1 font-medium text-text-muted hover:underline"
                 >
                   <ChannelIcon channel={post.channel} size={16} />
                   <span className="truncate">{post.channel.name}</span>
@@ -657,15 +674,20 @@ export function HubPostCard({
                       Edit
                     </MenuItem>
                   ) : null}
-                  {post.can.edit && post.status === 'published' ? (
+                  {(post.can.edit || post.can.moderate) && post.status === 'published' ? (
                     <MenuItem
                       icon={MessageCircle}
                       onClick={item(() =>
-                        change(
-                          { comments: !post.commentsOn },
-                          'Couldn’t change that',
-                          post.commentsOn ? 'Comments are off' : 'Comments are on',
-                        ),
+                        post.can.edit
+                          ? change(
+                              { comments: !post.commentsOn },
+                              'Couldn’t change that',
+                              post.commentsOn ? 'Comments are off' : 'Comments are on',
+                            )
+                          : void moderate(
+                              { action: post.commentsOn ? 'comments_off' : 'comments_on' },
+                              post.commentsOn ? 'Comments are off' : 'Comments are on',
+                            ),
                       )}
                     >
                       Turn comments {post.commentsOn ? 'off' : 'on'}
@@ -704,9 +726,40 @@ export function HubPostCard({
                       {post.me.reported ? 'Reported' : 'Report'}
                     </MenuItem>
                   ) : null}
-                  {post.can.delete ? (
+                  {post.can.moderate && post.removed ? (
+                    <MenuItem
+                      icon={RotateCcw}
+                      onClick={item(() => void moderate({ action: 'restore' }, 'It is back'))}
+                    >
+                      Bring it back
+                    </MenuItem>
+                  ) : null}
+                  {post.can.moderate && !post.me.mine ? (
+                    <>
+                      <hr className="my-1 border-border" />
+                      {post.author.userId ? (
+                        <MenuItem icon={Ban} onClick={item(() => setAsk('limit'))}>
+                          Limit {post.author.name}
+                        </MenuItem>
+                      ) : null}
+                      {post.status === 'published' ? (
+                        <MenuItem
+                          icon={EyeOff}
+                          hint="Out of sight until you decide"
+                          onClick={item(() => setAsk('hide'))}
+                        >
+                          Hide
+                        </MenuItem>
+                      ) : null}
+                      {post.status === 'published' || post.removed?.hidden ? (
+                        <MenuItem icon={Trash2} danger onClick={item(() => setAsk('remove'))}>
+                          Remove
+                        </MenuItem>
+                      ) : null}
+                    </>
+                  ) : post.can.delete ? (
                     <MenuItem icon={Trash2} danger onClick={item(() => setAsk('delete'))}>
-                      {post.me.mine ? 'Delete' : 'Remove'}
+                      Delete
                     </MenuItem>
                   ) : null}
                 </>
@@ -718,14 +771,16 @@ export function HubPostCard({
 
       <div className="space-y-3 px-4 pb-3 pt-3">
         {post.removed ? (
-          <p className="rounded-lg bg-danger/10 px-3 py-2 text-label font-normal text-danger">
-            Removed by {post.removed.byName}
+          <p className="rounded-lg bg-danger/10 px-3 py-2 text-label font-normal text-text">
+            {post.removed.hidden
+              ? `Hidden by ${post.removed.byName} until a moderator decides`
+              : `Removed by ${post.removed.byName}`}
             {post.removed.reason ? `: ${post.removed.reason}` : ''}. Only you and the people who run
             this channel can see it.
           </p>
         ) : null}
         {post.failed ? (
-          <p className="rounded-lg bg-danger/10 px-3 py-2 text-label font-normal text-danger">
+          <p className="rounded-lg bg-danger/10 px-3 py-2 text-label font-normal text-text">
             It didn’t go out: {post.failed}
           </p>
         ) : null}
@@ -736,7 +791,8 @@ export function HubPostCard({
             <HubText
               text={post.text}
               mentions={post.mentions}
-              onTag={(tag) => go({ view: 'tag', tag })}
+              channels={post.channels}
+              go={go}
               className="text-body text-text"
             />
           </Clamp>
@@ -766,6 +822,37 @@ export function HubPostCard({
               );
             }}
           />
+        ) : null}
+        {post.social?.length ? (
+          <p className="flex flex-wrap items-center gap-2 text-meta text-text-muted">
+            Also on
+            {post.social.map((l) => {
+              const mark = (
+                <>
+                  <PlatformMark platform={l.platform} size="sm" className="!size-4 !rounded" />
+                  {SOCIAL_PLATFORM_BY_ID[l.platform].name}
+                </>
+              );
+              const look =
+                'inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-text';
+              return l.url ? (
+                <a
+                  key={l.platform + l.account}
+                  href={l.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={l.account}
+                  className={cn(look, 'hover:bg-accent-soft')}
+                >
+                  {mark}
+                </a>
+              ) : (
+                <span key={l.platform + l.account} title={l.account} className={look}>
+                  {mark}
+                </span>
+              );
+            })}
+          </p>
         ) : null}
         {post.event ? <PostEvent event={post.event} /> : null}
         {post.eventGone ? (
@@ -874,27 +961,30 @@ export function HubPostCard({
       {ask === 'readers' ? <ReadersDialog post={post} onClose={() => setAsk(null)} /> : null}
       <ConfirmDialog
         open={ask === 'delete'}
-        title={post.me.mine ? 'Delete this post?' : 'Remove this post?'}
-        description={
-          post.me.mine
-            ? 'Its comments, reactions and files go with it. This can’t be undone.'
-            : 'It disappears for everyone. Its author is told and still sees it.'
-        }
-        confirm={post.me.mine ? 'Delete' : 'Remove'}
+        title="Delete this post?"
+        description="Its comments, reactions and files go with it. This can’t be undone."
+        confirm="Delete"
         tone="danger"
         onClose={() => setAsk(null)}
         onConfirm={async () => {
-          if (
-            await run(
-              act.deletePost(post.postId),
-              'Couldn’t delete it',
-              post.me.mine ? 'Deleted' : 'Removed',
-            )
-          )
+          if (await run(act.deletePost(post.postId), 'Couldn’t delete it', 'Deleted'))
             onChange(post.postId, null);
           setAsk(null);
         }}
       />
+      {ask === 'hide' || ask === 'remove' ? (
+        <TakeAwayDialog
+          what="post"
+          how={ask}
+          onConfirm={(reason) =>
+            moderate({ action: ask, reason }, ask === 'hide' ? 'Hidden' : 'Removed')
+          }
+          onClose={() => setAsk(null)}
+        />
+      ) : null}
+      {ask === 'limit' ? (
+        <LimitDialog person={post.author} channel={post.channel} onClose={() => setAsk(null)} />
+      ) : null}
       {ask === 'report' ? (
         <HubReportDialog postId={post.postId} commentId={null} onClose={() => setAsk(null)} />
       ) : null}
@@ -914,7 +1004,17 @@ export function HubReportDialog({
 }) {
   const act = useHubActions();
   const run = useRun();
-  const [reason, setReason] = React.useState<SafetyReportReason | null>(null);
+  const { rules } = React.useContext(HubInfo);
+  /** A kind of problem, or one of the community's own rules (`rule:<id>`). */
+  const [picked, setPicked] = React.useState<string | null>(null);
+  const choices = [
+    ...rules.map((r) => ({ id: `rule:${r.id}`, label: r.title, hint: r.about })),
+    ...SAFETY_REPORT_REASONS.map((r) => ({
+      id: r as string,
+      label: SAFETY_REPORT_REASON_LABELS[r],
+      hint: '',
+    })),
+  ];
   const [details, setDetails] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   return (
@@ -925,15 +1025,19 @@ export function HubReportDialog({
       >
         <fieldset className="grid gap-2">
           <legend className="sr-only">Reason</legend>
-          {SAFETY_REPORT_REASONS.map((r) => (
-            <label key={r} className="flex items-center gap-2.5 text-label font-normal text-text">
+          {choices.map((c) => (
+            <label key={c.id} className="flex items-start gap-2.5 text-label font-normal text-text">
               <input
                 type="radio"
                 name="hub-reason"
-                checked={reason === r}
-                onChange={() => setReason(r)}
+                className="mt-1"
+                checked={picked === c.id}
+                onChange={() => setPicked(c.id)}
               />
-              {SAFETY_REPORT_REASON_LABELS[r]}
+              <span>
+                {c.label}
+                {c.hint ? <span className="block text-meta text-text-subtle">{c.hint}</span> : null}
+              </span>
             </label>
           ))}
         </fieldset>
@@ -951,12 +1055,19 @@ export function HubReportDialog({
             Cancel
           </Button>
           <Button
-            disabled={!reason}
+            disabled={!picked}
             loading={busy}
             onClick={async () => {
               setBusy(true);
+              const rule = picked!.startsWith('rule:') ? picked!.slice(5) : null;
               const ok = await run(
-                act.report({ postId, commentId, reason: reason!, details }),
+                act.report({
+                  postId,
+                  commentId,
+                  reason: rule ? 'other' : (picked as SafetyReportReason),
+                  ruleId: rule,
+                  details,
+                }),
                 'Couldn’t send the report',
                 'Thanks. The people who run this channel will look at it.',
               );

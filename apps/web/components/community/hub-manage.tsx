@@ -1,69 +1,133 @@
 'use client';
 import * as React from 'react';
-import { ArrowDown, ArrowUp, ShieldCheck } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   COMMUNITY_SECTIONS,
+  HUB_HISTORY,
+  HUB_LIMIT_INFO,
+  HUB_RULES_MAX,
+  HUB_RULE_ACTIONS,
+  HUB_RULE_ACTION_INFO,
   SAFETY_REPORT_REASON_LABELS,
+  uuidv7,
   type HubReportItem,
+  type HubRuleAction,
   type HubSettings,
 } from '@sampledge/contracts';
 import { Button, Input, StateView, Switch, Textarea, cn } from '@sampledge/ui';
-import { useHubActions, useHubReports } from '@/lib/community-hub';
+import { useHubActions, useHubHistory, useHubLimited, useHubReports } from '@/lib/community-hub';
 import { shortAgo } from '@/lib/posts';
-import { ConfirmDialog } from '../games/confirm-dialog';
 import { selectClass } from '../workspace/work-ui';
 import type { HubFrame } from './hub-feed';
+import { LimitDialog, TakeAwayDialog, untilText } from './hub-moderate';
 import { HubPostCard } from './hub-post-card';
-import { CARD, HubEmpty, PersonFace, count, useRun } from './hub-ui';
+import { CARD, HubEmpty, HubInfo, PersonFace, count, useRun } from './hub-ui';
 
-/** What people reported in the channels you run, longest waiting first. */
-export function HubReports({ frame }: { frame: HubFrame }) {
+const TABS = [
+  ['queue', 'Queue'],
+  ['people', 'Limited people'],
+  ['history', 'History'],
+  ['rules', 'Rules'],
+] as const;
+
+/** Looking after the channels you run: what waits, who is limited, what was done, and the rules. */
+export function HubModeration({
+  frame,
+  title,
+  onSaved,
+}: {
+  frame: HubFrame;
+  title: string;
+  onSaved: () => void;
+}) {
+  const [tab, setTab] = React.useState<(typeof TABS)[number][0]>('queue');
+  return (
+    <section className="space-y-4" data-testid="hub-moderation">
+      <div>
+        <h2 className="text-h2 text-text">{title}</h2>
+        <p className="text-label font-normal text-text-muted">
+          For the channels you look after. Everything done here is kept in the history.
+        </p>
+      </div>
+      <div role="tablist" aria-label={title} className="scroll-fade-x flex gap-1.5 overflow-x-auto">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={cn(
+              'h-9 shrink-0 rounded-full border px-3.5 text-label',
+              tab === id
+                ? 'border-accent bg-accent text-accent-fg'
+                : 'border-border bg-surface text-text-muted hover:text-text',
+            )}
+          >
+            {label}
+            {id === 'queue' && frame.home.reported ? ` (${frame.home.reported})` : ''}
+          </button>
+        ))}
+      </div>
+      {tab === 'queue' ? (
+        <Queue frame={frame} />
+      ) : tab === 'people' ? (
+        <LimitedPeople />
+      ) : tab === 'history' ? (
+        <History frame={frame} />
+      ) : (
+        <Rules frame={frame} onSaved={onSaved} />
+      )}
+    </section>
+  );
+}
+
+/** What people reported and what a rule found, longest waiting first. */
+function Queue({ frame }: { frame: HubFrame }) {
   const act = useHubActions();
   const run = useRun();
   const list = useHubReports();
   const [remove, setRemove] = React.useState<HubReportItem | null>(null);
-  const [reason, setReason] = React.useState('');
-  const decide = async (r: HubReportItem, decision: 'keep' | 'remove') => {
-    const ok = await run(
-      act.decide(r.targetId, { decision, reason }),
-      'Couldn’t save that',
-      decision === 'keep' ? 'Kept' : 'Removed',
-    );
-    if (ok) list.put(r.targetId, null);
+  const [limit, setLimit] = React.useState<HubReportItem | null>(null);
+  const decide = async (
+    r: HubReportItem,
+    decision: 'keep' | 'hide' | 'remove',
+    ok: string,
+    reason = '',
+  ) => {
+    if (!(await run(act.decide(r.targetId, { decision, reason }), 'Couldn’t save that', ok)))
+      return;
+    if (decision === 'hide') void list.refresh();
+    else list.put(r.targetId, null);
   };
+  const author = (r: HubReportItem) => (r.comment ?? r.post).author;
   return (
-    <section className="space-y-4">
-      <div>
-        <h2 className="text-h2 text-text">Reported posts</h2>
-        <p className="text-label font-normal text-text-muted">
-          From the channels you look after. The author isn’t told who reported it.
-        </p>
-      </div>
+    <>
       {!list.items ? (
         <StateView state={list.error ? 'error' : 'loading'} description={list.error?.message} />
       ) : !list.items.length ? (
-        <HubEmpty
-          icon={ShieldCheck}
-          title="Nothing to look at"
-          text="No reported posts are waiting."
-        />
+        <HubEmpty icon={ShieldCheck} title="Nothing to look at" text="No reports are waiting." />
       ) : (
         list.items.map((r) => (
           <article key={r.targetId} className={cn(CARD, 'space-y-3 p-4')} data-testid="hub-report">
-            <h3 className="text-label font-semibold text-text">
-              {r.comment ? 'Comment' : 'Post'} reported by{' '}
-              {count(r.reports.length, 'person', 'people')}
+            <h3 className="flex flex-wrap items-center gap-2 text-label font-semibold text-text">
+              {r.comment ? 'Comment' : 'Post'} with {count(r.reports.length, 'report')}
+              {r.hidden ? (
+                <span className="rounded-full bg-warning/15 px-2 py-0.5 text-meta text-text">
+                  Hidden while it waits
+                </span>
+              ) : null}
             </h3>
             <ul className="space-y-1 text-label font-normal text-text-muted">
               {r.reports.map((x, i) => (
                 <li key={i}>
                   <span className="font-medium text-text">
-                    {SAFETY_REPORT_REASON_LABELS[x.reason]}
+                    {x.rule ?? SAFETY_REPORT_REASON_LABELS[x.reason]}
                   </span>
                   {x.details ? `: ${x.details}` : ''}
                   <span className="text-meta text-text-subtle">
                     {' '}
-                    · {x.byName}, {shortAgo(x.at)}
+                    · {x.byName ?? 'Found by a rule'}, {shortAgo(x.at)}
                   </span>
                 </li>
               ))}
@@ -89,17 +153,24 @@ export function HubReports({ frame }: { frame: HubFrame }) {
                 onRepost: () => undefined,
               }}
             />
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => void decide(r, 'keep')}>
-                Keep it
-              </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {author(r).userId && author(r).userId !== frame.home.me.userId ? (
+                <Button variant="ghost" onClick={() => setLimit(r)}>
+                  Limit {author(r).name}
+                </Button>
+              ) : null}
+              {r.hidden ? null : (
+                <Button variant="outline" onClick={() => void decide(r, 'hide', 'Hidden')}>
+                  Hide for now
+                </Button>
+              )}
               <Button
-                variant="danger"
-                onClick={() => {
-                  setReason('');
-                  setRemove(r);
-                }}
+                variant="outline"
+                onClick={() => void decide(r, 'keep', r.hidden ? 'It is back' : 'Kept')}
               >
+                {r.hidden ? 'Show it again' : 'Keep it'}
+              </Button>
+              <Button variant="danger" onClick={() => setRemove(r)}>
                 Remove
               </Button>
             </div>
@@ -111,29 +182,315 @@ export function HubReports({ frame }: { frame: HubFrame }) {
           Show more
         </Button>
       ) : null}
-      <ConfirmDialog
-        open={!!remove}
-        title={remove?.comment ? 'Remove this comment?' : 'Remove this post?'}
-        description="Its author is told, with your reason."
-        confirm="Remove"
-        tone="danger"
-        onClose={() => setRemove(null)}
-        onConfirm={async () => {
-          await decide(remove!, 'remove');
-          setRemove(null);
+      {remove ? (
+        <TakeAwayDialog
+          what={remove.comment ? 'comment' : 'post'}
+          how="remove"
+          onConfirm={(reason) => decide(remove, 'remove', 'Removed', reason)}
+          onClose={() => setRemove(null)}
+        />
+      ) : null}
+      {limit ? (
+        <LimitDialog
+          person={author(limit)}
+          channel={limit.post.channel}
+          onClose={() => setLimit(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function LimitedPeople() {
+  const act = useHubActions();
+  const run = useRun();
+  const { manager } = React.useContext(HubInfo);
+  const list = useHubLimited();
+  if (!list.data)
+    return <StateView state={list.error ? 'error' : 'loading'} description={list.error?.message} />;
+  if (!list.data.items.length)
+    return (
+      <HubEmpty
+        icon={ShieldCheck}
+        title="Nobody is limited"
+        text="You can limit someone from the menu of a post or comment."
+      />
+    );
+  return (
+    <ul className={cn(CARD, 'divide-y divide-border px-4')}>
+      {list.data.items.map((l) => (
+        <li key={l.id} className="flex flex-wrap items-center gap-3 py-3">
+          <PersonFace person={l.person} />
+          <span className="min-w-0 flex-1 basis-52">
+            <span className="block text-label text-text">{l.person.name}</span>
+            <span className="block text-meta text-text-muted">
+              {HUB_LIMIT_INFO[l.limit].label} in {l.channel?.name ?? 'every channel'}{' '}
+              {untilText(l.until)}
+            </span>
+            <span className="block text-meta text-text-subtle">
+              {l.reason ? `${l.reason} · ` : ''}by {l.byName}, {shortAgo(l.at)}
+            </span>
+          </span>
+          {l.channel || manager ? (
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label={`Lift the limit of ${l.person.name}`}
+              onClick={() =>
+                void run(
+                  act
+                    .limitPerson(l.person.userId, {
+                      channelId: l.channel?.channelId ?? null,
+                      limit: null,
+                    })
+                    .then(() => list.refresh()),
+                  'Couldn’t lift it',
+                  `${l.person.name} can take part again`,
+                )
+              }
+            >
+              Lift
+            </Button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function History({ frame }: { frame: HubFrame }) {
+  const [channelId, setChannelId] = React.useState('');
+  const list = useHubHistory(channelId && `channelId=${channelId}`);
+  const mine = frame.home.channels.filter((c) => c.can.manage);
+  return (
+    <>
+      <select
+        className={cn(selectClass, 'max-w-xs')}
+        aria-label="Channel"
+        value={channelId}
+        onChange={(e) => setChannelId(e.target.value)}
+      >
+        <option value="">Every channel you look after</option>
+        {mine.map((c) => (
+          <option key={c.channelId} value={c.channelId}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+      {!list.items ? (
+        <StateView state={list.error ? 'error' : 'loading'} description={list.error?.message} />
+      ) : !list.items.length ? (
+        <HubEmpty
+          icon={ShieldCheck}
+          title="No decisions yet"
+          text="What moderators do shows here, with who and when."
+        />
+      ) : (
+        <ul className={cn(CARD, 'divide-y divide-border px-4')}>
+          {list.items.map((h) => (
+            <li key={h.id} className="flex gap-3 py-3">
+              <PersonFace person={h.person} size="sm" />
+              <div className="min-w-0 flex-1 text-label font-normal text-text">
+                <p>
+                  <span className="font-medium">{h.byName ?? 'A community rule'}</span>{' '}
+                  {HUB_HISTORY[h.action]}{' '}
+                  <span className="font-medium">
+                    {h.target === 'person' ? h.person.name : `a ${h.target} by ${h.person.name}`}
+                  </span>
+                </p>
+                {h.excerpt ? <p className="truncate text-text-muted">“{h.excerpt}”</p> : null}
+                {h.reason ? <p className="text-text-muted">Reason: {h.reason}</p> : null}
+                <p className="text-meta text-text-subtle">
+                  {h.channel?.name ?? 'Every channel'} · {new Date(h.at).toLocaleString()}
+                  {h.postId ? (
+                    <>
+                      {' · '}
+                      <button
+                        type="button"
+                        className="font-medium text-accent hover:underline"
+                        onClick={() => frame.go({ view: 'post', postId: h.postId })}
+                      >
+                        Open the post
+                      </button>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {list.next ? (
+        <Button
+          variant="ghost"
+          className="w-full"
+          loading={list.loadingMore}
+          onClick={() => void list.loadMore()}
+        >
+          Show more
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+/** Prohibited content. People who manage the hub write it; channel admins read it. */
+function Rules({ frame, onSaved }: { frame: HubFrame; onSaved: () => void }) {
+  const act = useHubActions();
+  const run = useRun();
+  const now = frame.home.settings;
+  const manager = frame.home.manager;
+  const [rules, setRules] = React.useState(() =>
+    now.rules.map((r) => ({ ...r, typed: r.words.join(', ') })),
+  );
+  const [autoHide, setAutoHide] = React.useState(now.autoHide);
+  const [busy, setBusy] = React.useState(false);
+  const patch = (i: number, p: Partial<(typeof rules)[number]>) =>
+    setRules(rules.map((r, k) => (k === i ? { ...r, ...p } : r)));
+  if (!manager)
+    return now.rules.length ? (
+      <ul className={cn(CARD, 'divide-y divide-border px-4')}>
+        {now.rules.map((r) => (
+          <li key={r.id} className="py-3">
+            <p className="text-label text-text">{r.title}</p>
+            {r.about ? <p className="text-label font-normal text-text-muted">{r.about}</p> : null}
+            <p className="text-meta text-text-subtle">{HUB_RULE_ACTION_INFO[r.action].hint}</p>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <HubEmpty
+        icon={ShieldCheck}
+        title="No rules yet"
+        text="People who manage the hub can add them here."
+      />
+    );
+  return (
+    <>
+      <div className={cn(CARD, 'space-y-4 p-4 sm:p-6')}>
+        <div>
+          <h3 className="text-h3 text-text">What isn’t allowed</h3>
+          <p className="text-label font-normal text-text-muted">
+            People can choose a rule when they report something. A rule with words also looks for
+            them in new posts and comments. SampConnect’s own safety checks always run as well.
+          </p>
+        </div>
+        {rules.map((r, i) => (
+          <fieldset key={r.id} className="space-y-3 rounded-xl border border-border p-3">
+            <legend className="sr-only">Rule {i + 1}</legend>
+            <div className="flex gap-2">
+              <Input
+                value={r.title}
+                maxLength={80}
+                aria-label={`Name of rule ${i + 1}`}
+                placeholder="Name, for example: No selling"
+                onChange={(e) => patch(i, { title: e.target.value })}
+              />
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`Delete rule ${i + 1}`}
+                onClick={() => setRules(rules.filter((_, k) => k !== i))}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+            <Input
+              value={r.about}
+              maxLength={300}
+              aria-label={`Explanation of rule ${i + 1}`}
+              placeholder="What it means (optional)"
+              onChange={(e) => patch(i, { about: e.target.value })}
+            />
+            <label className="block text-label text-text">
+              What happens
+              <select
+                className={cn(selectClass, 'mt-1')}
+                value={r.action}
+                onChange={(e) => patch(i, { action: e.target.value as HubRuleAction })}
+              >
+                {HUB_RULE_ACTIONS.map((a) => (
+                  <option key={a} value={a}>
+                    {HUB_RULE_ACTION_INFO[a].label}: {HUB_RULE_ACTION_INFO[a].hint}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {r.action === 'tell' ? null : (
+              <label className="block text-label text-text">
+                Words and phrases, with commas between them
+                <Textarea
+                  className="mt-1"
+                  rows={2}
+                  value={r.typed}
+                  onChange={(e) => patch(i, { typed: e.target.value })}
+                  placeholder="for sale, discount code"
+                />
+              </label>
+            )}
+          </fieldset>
+        ))}
+        {rules.length < HUB_RULES_MAX ? (
+          <Button
+            variant="outline"
+            onClick={() =>
+              setRules([
+                ...rules,
+                { id: uuidv7(), title: '', about: '', words: [], action: 'tell', typed: '' },
+              ])
+            }
+          >
+            <Plus /> Add a rule
+          </Button>
+        ) : null}
+      </div>
+      <label className={cn(CARD, 'block p-4 text-label text-text sm:p-6')}>
+        Hide something by itself once this many people reported it
+        <select
+          className={cn(selectClass, 'mt-1 max-w-xs')}
+          value={autoHide}
+          onChange={(e) => setAutoHide(Number(e.target.value))}
+        >
+          <option value={0}>Never, a moderator decides</option>
+          {[...new Set([1, 2, 3, 5, 10, 20, autoHide])]
+            .filter(Boolean)
+            .sort((a, b) => a - b)
+            .map((n) => (
+              <option key={n} value={n}>
+                {count(n, 'person', 'people')}
+              </option>
+            ))}
+        </select>
+        <span className="mt-1 block text-meta font-normal text-text-subtle">
+          It stays out of sight until a moderator looks at it.
+        </span>
+      </label>
+      <Button
+        loading={busy}
+        onClick={async () => {
+          setBusy(true);
+          const next = rules.map(({ typed, ...r }) => ({
+            ...r,
+            words:
+              r.action === 'tell'
+                ? []
+                : typed
+                    .split(/[,\n]/)
+                    .map((w) => w.trim())
+                    .filter(Boolean),
+          }));
+          const ok = await run(
+            act.saveSettings({ ...now, rules: next, autoHide }),
+            'Couldn’t save the rules',
+            'Saved',
+          );
+          setBusy(false);
+          if (ok) onSaved();
         }}
       >
-        <Textarea
-          className="mt-3"
-          rows={3}
-          maxLength={300}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          aria-label="Reason"
-          placeholder="Reason (optional)"
-        />
-      </ConfirmDialog>
-    </section>
+        Save
+      </Button>
+    </>
   );
 }
 

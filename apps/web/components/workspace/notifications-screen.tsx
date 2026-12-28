@@ -145,6 +145,8 @@ export const NOTIFICATION_KIND: Record<
   hub_published: { icon: Newspaper, verb: 'published your scheduled post' },
   hub_failed: { icon: CircleAlert, verb: 'couldn’t publish your scheduled post' },
   hub_remind: { icon: CircleAlert, verb: 'reminds you to read an announcement' },
+  hub_social_review: { icon: Newspaper, verb: 'wrote a company post for you to approve' },
+  hub_social_update: { icon: Newspaper, verb: 'has news about your company post' },
   hub_mention: { icon: AtSign, verb: 'mentioned you in a channel' },
   hub_comment: { icon: MessageCircle, verb: 'commented on your post' },
   hub_reply: { icon: CornerUpLeft, verb: 'replied to your comment' },

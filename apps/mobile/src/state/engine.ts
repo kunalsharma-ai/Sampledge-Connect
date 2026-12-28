@@ -456,7 +456,7 @@ export class ConnectEngine {
     streaks: { scope: 'me' | 'friends' | null };
     /** Your avatar, looks or avatar privacy changed on some device. */
     avatar: { scope: 'me' };
-    social: { scope: 'accounts' | 'posts' | null; postId?: string };
+    social: { scope: 'accounts' | 'posts' | null; postId?: string; company?: boolean };
     compliance: { area: ComplianceChangedEvent['area'] | null };
     branding: BrandingView;
     /** An admin added or changed a member on this device (other devices see it on sync). */
@@ -3486,6 +3486,10 @@ export class ConnectEngine {
     return this.hubCached<T>(path);
   }
 
+  hubSource(path: string) {
+    return this.serverAction(() => this.api.hubSource(path));
+  }
+
   hubNow<T>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.hub<T>(method, path, body));
   }
@@ -5470,10 +5474,11 @@ export class ConnectEngine {
       durationMs?: number | null;
     },
     localUri: string,
+    base?: string,
   ): Promise<string> {
     const api = this.api;
     if (!api.uploadSocialMedia) return Promise.reject(new Error('Publishing is not available'));
-    return this.serverAction(() => api.uploadSocialMedia!(meta, localUri));
+    return this.serverAction(() => api.uploadSocialMedia!(meta, localUri, base));
   }
 
   /** The chat's games and leaderboard. */

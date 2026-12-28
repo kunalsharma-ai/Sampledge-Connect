@@ -26,6 +26,7 @@ import {
   socialFullText,
   socialLength,
   socialRatioLabel,
+  type CompanySocialInfo,
   type ConnectedSocialAccount,
   type SocialAccountOptions,
   type SocialFormat,
@@ -37,6 +38,7 @@ import {
 import { Badge, Button, Input, Textarea, cn, useToast } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { cropImage, useSocialApi } from '@/lib/social-publishing';
+import { selectClass } from '../workspace/work-ui';
 import { PlatformMark } from './platform-ui';
 
 interface MediaItem extends SocialMediaMeta {
@@ -60,6 +62,12 @@ const toLocalInput = (iso: string | null) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
+/** An existing post to change, or to start a new one from. */
+export interface ComposerStart {
+  post: SocialPostView;
+  copy?: boolean;
+}
+
 /**
  * Create once, publish everywhere (docs/social-publishing.md → Composer). The main version is
  * shared; each account can change the caption, hashtags, title, media crop and its platform's
@@ -67,37 +75,51 @@ const toLocalInput = (iso: string | null) => {
  */
 export function Composer({
   accounts,
-  editing,
+  start = null,
+  company,
+  scheduleFor,
   onDone,
   onConnectMore,
 }: {
   accounts: ConnectedSocialAccount[];
-  editing: SocialPostView | null;
+  start?: ComposerStart | null;
+  /** Writing for the company: its channels, its hashtags, and whether a manager reads it first. */
+  company?: CompanySocialInfo;
+  /** A new post for this moment (from the calendar). */
+  scheduleFor?: string | null;
   onDone: (post: SocialPostView) => void;
-  onConnectMore: () => void;
+  /** Null when this person can't connect accounts. */
+  onConnectMore: (() => void) | null;
 }) {
+  const from = start?.post ?? null;
+  const editing = start && !start.copy ? start.post : null;
   const api = useSocialApi();
   const { toast } = useToast();
-  const [format, setFormat] = React.useState<SocialFormat>(editing?.format ?? 'image');
-  const [caption, setCaption] = React.useState(editing?.caption ?? '');
-  const [hashtags, setHashtags] = React.useState<string[]>(editing?.hashtags ?? []);
+  const [format, setFormat] = React.useState<SocialFormat>(from?.format ?? 'image');
+  const [caption, setCaption] = React.useState(from?.caption ?? '');
+  const [hashtags, setHashtags] = React.useState<string[]>(from?.hashtags ?? []);
   const [tagDraft, setTagDraft] = React.useState('');
-  const [title, setTitle] = React.useState(editing?.title ?? '');
-  const [link, setLink] = React.useState(editing?.link ?? '');
+  const [title, setTitle] = React.useState(from?.title ?? '');
+  const [link, setLink] = React.useState(from?.link ?? '');
   const [media, setMedia] = React.useState<MediaItem[]>(
-    editing?.media.map((m) => ({ ...m, preview: m.url })) ?? [],
+    from?.media.map((m) => ({ ...m, preview: m.url })) ?? [],
   );
   const [uploading, setUploading] = React.useState<Uploading[]>([]);
   const [selected, setSelected] = React.useState<string[]>(
-    editing?.targets.map((t) => t.accountId) ?? [],
+    from?.targets.map((t) => t.accountId) ?? [],
   );
   const [variants, setVariants] = React.useState<Variants>(
-    Object.fromEntries(editing?.targets.map((t) => [t.accountId, t.variant ?? {}]) ?? []),
+    Object.fromEntries(from?.targets.map((t) => [t.accountId, t.variant ?? {}]) ?? []),
   );
   const [open, setOpen] = React.useState<string | null>(null);
   const [options, setOptions] = React.useState<Record<string, SocialAccountOptions>>({});
-  const [scheduleAt, setScheduleAt] = React.useState(toLocalInput(editing?.scheduledAt ?? null));
-  const [showSchedule, setShowSchedule] = React.useState(!!editing?.scheduledAt);
+  const [scheduleAt, setScheduleAt] = React.useState(
+    toLocalInput(editing?.scheduledAt ?? scheduleFor ?? null),
+  );
+  const [showSchedule, setShowSchedule] = React.useState(!!editing?.scheduledAt || !!scheduleFor);
+  const [channel, setChannel] = React.useState(
+    from ? (from.company?.hubChannelId ?? null) : (company?.channelId ?? null),
+  );
   const [busy, setBusy] = React.useState<null | 'draft' | 'publish'>(null);
   const [serverIssues, setServerIssues] = React.useState<Record<string, SocialIssue[]>>({});
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -232,6 +254,7 @@ export function Composer({
       }),
     scheduledAt: !draft && showSchedule && scheduleAt ? new Date(scheduleAt).toISOString() : null,
     draft,
+    hubChannelId: company ? channel : null,
   });
 
   const submit = async (draft: boolean) => {
@@ -242,9 +265,11 @@ export function Composer({
       toast({
         title: draft
           ? 'Draft saved'
-          : body.scheduledAt
-            ? `Scheduled for ${new Date(body.scheduledAt).toLocaleString()}`
-            : `Publishing to ${body.targets.length} account${body.targets.length === 1 ? '' : 's'}`,
+          : post.status === 'review'
+            ? 'Sent for approval'
+            : body.scheduledAt
+              ? `Scheduled for ${new Date(body.scheduledAt).toLocaleString()}`
+              : `Publishing to ${body.targets.length} account${body.targets.length === 1 ? '' : 's'}`,
         tone: 'success',
       });
       onDone(post);
@@ -262,6 +287,10 @@ export function Composer({
     }
   };
 
+  const typed = tagDraft.trim().replace(/^#+/, '').toLowerCase();
+  const suggested = (company?.hashtags ?? [])
+    .filter((t) => !hashtags.includes(t) && t.toLowerCase().includes(typed))
+    .slice(0, 8);
   const mediaKind = SOCIAL_FORMAT_INFO[format].media;
 
   return (
@@ -416,6 +445,24 @@ export function Composer({
                 className="min-w-32 flex-1 bg-transparent text-label text-text outline-none placeholder:text-text-subtle"
               />
             </div>
+            {suggested.length ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-meta text-text-subtle">Used before:</span>
+                {suggested.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    className="rounded-full bg-surface-raised px-2.5 py-1 text-meta text-text hover:bg-accent-soft"
+                    onClick={() => {
+                      setHashtags((h) => [...h, t]);
+                      setTagDraft('');
+                    }}
+                  >
+                    #{t}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {format === 'link' || format === 'live' || link ? (
               <div className="flex items-center gap-2">
                 <Link2 className="size-4 text-text-subtle" />
@@ -457,13 +504,17 @@ export function Composer({
           {!live.length ? (
             <div className="rounded-xl border border-dashed border-border p-5 text-center text-label text-text-muted">
               No accounts connected yet.{' '}
-              <button
-                type="button"
-                className="font-semibold text-accent hover:underline"
-                onClick={onConnectMore}
-              >
-                Connect your accounts
-              </button>
+              {onConnectMore ? (
+                <button
+                  type="button"
+                  className="font-semibold text-accent hover:underline"
+                  onClick={onConnectMore}
+                >
+                  {company ? 'Connect the company’s accounts' : 'Connect your accounts'}
+                </button>
+              ) : (
+                'Ask the people who run this hub to connect them.'
+              )}
             </div>
           ) : (
             <div className="flex flex-col gap-3">
@@ -735,13 +786,15 @@ export function Composer({
                     })}
                 </div>
               ))}
-              <button
-                type="button"
-                className="self-start text-meta font-semibold text-accent hover:underline"
-                onClick={onConnectMore}
-              >
-                + Connect more accounts
-              </button>
+              {onConnectMore ? (
+                <button
+                  type="button"
+                  className="self-start text-meta font-semibold text-accent hover:underline"
+                  onClick={onConnectMore}
+                >
+                  + Connect more accounts
+                </button>
+              ) : null}
             </div>
           )}
         </Section>
@@ -750,6 +803,26 @@ export function Composer({
       {/* Previews + actions */}
       <div className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
         <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+          {company?.channels.length ? (
+            <label className="mb-3 block">
+              <span className="mb-1 block text-label text-text">Also show it in a channel</span>
+              <select
+                className={cn(selectClass, 'w-full')}
+                value={channel ?? ''}
+                onChange={(e) => setChannel(e.target.value || null)}
+              >
+                <option value="">Don’t show it</option>
+                {company.channels.map((c) => (
+                  <option key={c.channelId} value={c.channelId}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-meta text-text-subtle">
+                Everyone who follows the channel sees it in SampConnect once it is published.
+              </span>
+            </label>
+          ) : null}
           <div className="flex items-center gap-2">
             <Button
               variant={showSchedule ? 'primary' : 'secondary'}
@@ -791,14 +864,20 @@ export function Composer({
               data-testid="social-publish"
             >
               <Send />{' '}
-              {showSchedule ? 'Schedule' : `Publish${chosen.length ? ` to ${chosen.length}` : ''}`}
+              {company?.approval
+                ? 'Send for approval'
+                : showSchedule
+                  ? 'Schedule'
+                  : `Publish${chosen.length ? ` to ${chosen.length}` : ''}`}
             </Button>
           </div>
           <p className="mt-2 text-meta text-text-subtle">
             {errorCount
               ? `Fix ${errorCount} problem${errorCount === 1 ? '' : 's'} above first.`
               : chosen.length
-                ? 'Each account is published separately; one failing never stops the others.'
+                ? company?.approval
+                  ? 'A manager reads it first. It goes out once it is approved.'
+                  : 'Each account is published separately; one failing never stops the others.'
                 : 'Choose where to publish.'}
           </p>
         </div>

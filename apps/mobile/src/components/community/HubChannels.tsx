@@ -33,7 +33,7 @@ const SORT: Record<HubChannelSort, string> = {
   name: 'Name',
 };
 
-function ChannelCard({ channel: ch }: { channel: HubChannel }) {
+export function ChannelCard({ channel: ch }: { channel: HubChannel }) {
   const c = useTheme().theme.colors;
   return (
     <HubCard style={{ padding: 0, overflow: 'hidden' }}>

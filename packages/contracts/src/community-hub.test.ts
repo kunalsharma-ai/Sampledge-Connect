@@ -13,6 +13,7 @@ import {
   hubTypeFits,
   type HubChannel,
 } from './community-hub.js';
+import { HubRuleSchema, hubRuleHit, type HubRule } from './community-moderation.js';
 
 describe('community hub rules', () => {
   it('a type can only have the access it allows', () => {
@@ -101,5 +102,47 @@ describe('words of a post', () => {
   it('knows when a name is being typed', () => {
     expect(hubMentionQuery('Hi @as', 6)).toEqual({ start: 3, query: 'as' });
     expect(hubMentionQuery('a@b', 3)).toBeNull();
+  });
+});
+
+describe('community rules', () => {
+  const rule = (o: Partial<HubRule>): HubRule => ({
+    id: 'r',
+    title: 'Rule',
+    about: '',
+    words: [],
+    action: 'flag',
+    ...o,
+  });
+  it('find whole words and phrases in any case, and the strictest rule wins', () => {
+    const sale = rule({ id: 'sale', words: ['for sale'], action: 'block' });
+    const ass = rule({ id: 'ass', words: ['ass'] });
+    expect(hubRuleHit(['Bike FOR\nsale!'], [ass, sale])?.id).toBe('sale');
+    expect(hubRuleHit(['A class on forsaleness'], [ass, sale])).toBeNull();
+    expect(hubRuleHit(['ass, for sale'], [ass, sale])?.id).toBe('sale');
+    expect(hubRuleHit(['ass'], [rule({ words: ['ass'], action: 'tell' })])).toBeNull();
+    expect(hubRuleHit(['これは禁止です'], [rule({ words: ['禁止'] })])?.id).toBe('r');
+    expect(hubRuleHit(['कृपया बेचना नहीं'], [rule({ words: ['बेचना'] })])?.id).toBe('r');
+  });
+  it('need words unless they only tell people', () => {
+    expect(HubRuleSchema.safeParse({ id: 'a', title: 'Be kind' }).success).toBe(true);
+    expect(HubRuleSchema.safeParse({ id: 'a', title: 'X', action: 'block' }).success).toBe(false);
+  });
+});
+
+describe('channels named in a post', () => {
+  it('become links, the longest name first', () => {
+    const parts = hubTextParts(
+      'See @News desk and @News',
+      [],
+      [
+        { channelId: '1', name: 'News' },
+        { channelId: '2', name: 'News desk' },
+      ],
+    );
+    expect(parts.filter((p) => p.t === 'channel')).toEqual([
+      { t: 'channel', text: '@News desk', channelId: '2' },
+      { t: 'channel', text: '@News', channelId: '1' },
+    ]);
   });
 });

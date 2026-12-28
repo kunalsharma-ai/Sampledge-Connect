@@ -9,7 +9,16 @@ import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { PersonLink } from '../PersonLink';
 import { Text } from '../Text';
-import { HubText, PersonFace, count, tryTo, useSheet } from './HubBits';
+import {
+  HubText,
+  PersonFace,
+  count,
+  limitPerson,
+  takeAway,
+  tryTo,
+  useSheet,
+  type IconName,
+} from './HubBits';
 import { useReport } from './HubPostCard';
 
 /** One comment with its replies under it. */
@@ -44,19 +53,46 @@ export function HubCommentRow({
       !c.me.mine && {
         label: 'Report',
         icon: 'flag-outline',
-        run: () => setTimeout(() => report(post.postId, c.commentId), 350),
+        run: () => setTimeout(() => void report(post.postId, c.commentId), 350),
       },
-      c.can.delete && {
-        label: c.me.mine ? 'Delete' : 'Remove',
-        icon: 'trash-outline',
-        run: () =>
-          confirmThen(
-            'Delete this comment?',
-            'This can’t be undone.',
-            'Delete',
-            () => void tryTo(act.deleteComment(c.commentId), 'Couldn’t delete it'),
-          ),
-      },
+      c.can.moderate &&
+        c.hidden && {
+          label: 'Bring it back',
+          icon: 'refresh-outline',
+          run: () =>
+            void tryTo(act.moderateComment(c.commentId, { action: 'restore' }), 'Couldn’t do that'),
+        },
+      ...(c.can.moderate && !c.me.mine
+        ? [
+            !!c.author.userId && {
+              label: `Limit ${c.author.name}`,
+              icon: 'ban-outline' as IconName,
+              run: () => limitPerson(c.author, post.channel),
+            },
+            !c.hidden && {
+              label: 'Hide until you decide',
+              icon: 'eye-off-outline' as IconName,
+              run: () => takeAway('hide', post.postId, c.commentId),
+            },
+            {
+              label: 'Remove',
+              icon: 'trash-outline' as IconName,
+              run: () => takeAway('remove', post.postId, c.commentId),
+            },
+          ]
+        : []),
+      c.can.delete &&
+        (c.me.mine || !c.can.moderate) && {
+          label: 'Delete',
+          icon: 'trash-outline',
+          run: () =>
+            confirmThen(
+              'Delete this comment?',
+              'This can’t be undone.',
+              'Delete',
+              () => void tryTo(act.deleteComment(c.commentId), 'Couldn’t delete it'),
+            ),
+        },
     ]);
   return (
     <View style={{ flexDirection: 'row', gap: space.sm }} testID="hub-comment">
@@ -97,7 +133,14 @@ export function HubCommentRow({
               This comment was deleted.
             </Text>
           ) : (
-            <HubText text={c.text} mentions={c.mentions} />
+            <>
+              {c.hidden ? (
+                <Text variant="meta" tone="danger">
+                  Hidden until a moderator decides. Only its author and they can see it.
+                </Text>
+              ) : null}
+              <HubText text={c.text} mentions={c.mentions} />
+            </>
           )}
         </View>
         <View style={styles.under}>

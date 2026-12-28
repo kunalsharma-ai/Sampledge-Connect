@@ -24,9 +24,10 @@ import {
   type HubChannel,
   type HubChannelType,
   type HubPerson,
+  type HubRule,
 } from '@sampledge/contracts';
 import { Avatar, Button, PersonLink, cn, useToast } from '@sampledge/ui';
-import { useHubActions } from '@/lib/community-hub';
+import { useHubActions, type HubFocus } from '@/lib/community-hub';
 import { toApiUrl } from '@/lib/config';
 import { useEngine } from '@/lib/engine';
 import { errorText } from '../network/ui';
@@ -42,6 +43,14 @@ export const TYPE_ICON: Record<HubChannelType, LucideIcon> = {
   community: Globe,
   private: Lock,
 };
+
+/** What every post and comment in the hub needs to know about the workspace. */
+export const HubInfo = React.createContext<{
+  rules: HubRule[];
+  /** Runs every channel, so a limit can count everywhere. */
+  manager: boolean;
+  channels: HubChannel[];
+}>({ rules: [], manager: false, channels: [] });
 
 export function useRun() {
   const { toast } = useToast();
@@ -249,19 +258,24 @@ export function FollowButton({
 }
 const NoIcon = ({ className }: { className?: string }) => <span className={className} />;
 
-/** Words with people, hashtags and links you can open. */
+/** Words with people, channels, hashtags and links you can open. */
 export function HubText({
   text,
   mentions,
-  onTag,
+  channels,
+  go,
   className,
 }: {
   text: string;
   mentions: HubPerson[];
-  onTag: (tag: string) => void;
+  channels?: Pick<HubChannel, 'channelId' | 'name'>[];
+  go: (f: HubFocus) => void;
   className?: string;
 }) {
-  const parts = React.useMemo(() => hubTextParts(text, mentions), [text, mentions]);
+  const parts = React.useMemo(
+    () => hubTextParts(text, mentions, channels),
+    [text, mentions, channels],
+  );
   const look = 'font-medium text-accent hover:underline';
   return (
     <span className={cn('whitespace-pre-wrap break-words', className)}>
@@ -272,12 +286,18 @@ export function HubText({
           <PersonLink key={i} userId={p.userId} name={p.text.slice(1)} className={look}>
             {p.text}
           </PersonLink>
-        ) : p.t === 'tag' ? (
+        ) : p.t === 'tag' || p.t === 'channel' ? (
           <button
             key={i}
             type="button"
             className={look}
-            onClick={() => onTag(p.text.slice(1).toLowerCase())}
+            onClick={() =>
+              go(
+                p.t === 'channel'
+                  ? { view: 'channel', channelId: p.channelId }
+                  : { view: 'tag', tag: p.text.slice(1).toLowerCase() },
+              )
+            }
           >
             {p.text}
           </button>
@@ -316,11 +336,12 @@ export function useNameable(channelId: string | null, open: boolean) {
   );
 }
 
-/** A growing text box that offers people after `@`. */
+/** A growing text box that offers people, and channels where they can be named, after `@`. */
 export function MentionBox({
   value,
   onChange,
   people,
+  channels,
   onSubmit,
   className,
   ...rest
@@ -333,6 +354,7 @@ export function MentionBox({
     title?: string | null;
     avatarUrl?: string | null;
   }[];
+  channels?: HubChannel[];
   /** Enter sends (Shift+Enter makes a line). Leave out for long texts. */
   onSubmit?: () => void;
 } & Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange' | 'onSubmit'>) {
@@ -340,16 +362,32 @@ export function MentionBox({
   const list = React.useId();
   const [query, setQuery] = React.useState<ReturnType<typeof hubMentionQuery>>(null);
   const [at, setAt] = React.useState(0);
+  const names = React.useRef<HTMLUListElement>(null);
   const caret = React.useRef<number | null>(null);
   const found = React.useMemo(() => {
     if (!query) return [];
     const q = query.query.toLowerCase();
     const starts = (n: string) => Number(!n.toLowerCase().startsWith(q));
-    return people
-      .filter((p) => p.displayName.toLowerCase().includes(q))
-      .sort((a, b) => starts(a.displayName) - starts(b.displayName))
-      .slice(0, 6);
-  }, [query, people]);
+    const first = <T,>(all: T[], name: (x: T) => string, most: number) =>
+      all
+        .filter((x) => name(x).toLowerCase().includes(q))
+        .sort((a, b) => starts(name(a)) - starts(name(b)))
+        .slice(0, most);
+    return [
+      ...first(people, (p) => p.displayName, 6).map((p) => ({
+        id: p.userId,
+        name: p.displayName,
+        face: (
+          <Avatar name={p.displayName} src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null} size="xs" />
+        ),
+      })),
+      ...first(channels ?? [], (c) => c.name, 3).map((c) => ({
+        id: c.channelId,
+        name: c.name,
+        face: <ChannelIcon channel={c} size={24} />,
+      })),
+    ];
+  }, [query, people, channels]);
   React.useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -360,6 +398,11 @@ export function MentionBox({
       caret.current = null;
     }
   }, [value]);
+  // In a dialog that scrolls, the names would open below its edge.
+  const shown = found.length > 0;
+  React.useEffect(() => {
+    if (shown) names.current?.scrollIntoView({ block: 'nearest' });
+  }, [shown]);
   const pick = (name: string) => {
     if (!query || !ref.current) return;
     const end = query.start + 1 + query.query.length;
@@ -394,7 +437,7 @@ export function MentionBox({
             }
             if (e.key === 'Enter' || e.key === 'Tab') {
               e.preventDefault();
-              return pick(found[at]!.displayName);
+              return pick(found[at]!.name);
             }
             if (e.key === 'Escape') {
               e.stopPropagation();
@@ -413,29 +456,26 @@ export function MentionBox({
       />
       {found.length ? (
         <ul
+          ref={names}
           id={list}
           role="listbox"
-          aria-label="People"
+          aria-label={channels ? 'People and channels' : 'People'}
           className="absolute left-0 top-full z-50 mt-1 w-72 max-w-full overflow-hidden rounded-lg border border-border bg-surface p-1 shadow-lg"
         >
           {found.map((p, i) => (
-            <li key={p.userId} role="option" aria-selected={i === at}>
+            <li key={p.id} role="option" aria-selected={i === at}>
               <button
                 type="button"
                 tabIndex={-1}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(p.displayName)}
+                onClick={() => pick(p.name)}
                 className={cn(
                   'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-label text-text',
                   i === at ? 'bg-accent-soft' : 'hover:bg-surface-raised',
                 )}
               >
-                <Avatar
-                  name={p.displayName}
-                  src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
-                  size="xs"
-                />
-                <span className="truncate">{p.displayName}</span>
+                {p.face}
+                <span className="truncate">{p.name}</span>
               </button>
             </li>
           ))}
@@ -450,6 +490,13 @@ export const namedIn = (text: string, people: { userId: string; displayName: str
   const all = people.map((p) => ({ userId: p.userId, name: p.displayName }));
   return [...new Set(hubTextParts(text, all).flatMap((p) => (p.t === 'person' ? [p.userId] : [])))];
 };
+
+/** The channels really named in a text. */
+export const channelsIn = (text: string, channels: HubChannel[]) => [
+  ...new Set(
+    hubTextParts(text, [], channels).flatMap((p) => (p.t === 'channel' ? [p.channelId] : [])),
+  ),
+];
 
 /** Friendly blank screens. */
 export function HubEmpty({
