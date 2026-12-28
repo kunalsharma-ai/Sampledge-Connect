@@ -325,10 +325,10 @@ function Studio({
     setup.last?.quality && setup.qualities.includes(setup.last.quality) ? setup.last.quality : best,
   );
   const [orientation, setOrientation] = React.useState<LiveOrientation>(
-    setup.last?.orientation ??
-      (typeof matchMedia !== 'undefined' && matchMedia('(max-width: 640px)').matches
-        ? 'portrait'
-        : 'landscape'),
+    // From this device, not from the last broadcast: that one may have come from a phone.
+    typeof matchMedia !== 'undefined' && matchMedia('(max-width: 640px)').matches
+      ? 'portrait'
+      : 'landscape',
   );
   const [allow, setAllow] = React.useState({
     comments: true,
