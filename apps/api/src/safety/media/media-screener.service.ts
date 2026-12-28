@@ -354,7 +354,7 @@ export class MediaScreener implements OnModuleInit, OnModuleDestroy {
       this.later(a);
     }
     const kept = await raw
-      .find({ 'screen.key': { $type: 'string' } } as never)
+      .find({ 'screen.key': { $gt: '' } } as never)
       .limit(100)
       .toArray();
     for (const a of kept) {
