@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import {
-  BUILT_CONNECT_SECTIONS,
+  CONNECT_SECTION_IDS,
   ERROR_CODES,
   PANEL_MAX_FILE_BYTES,
   TEEN_CONNECT_SECTIONS,
@@ -22,13 +22,15 @@ export interface PanelMember {
   state: PanelState;
   audience: 'adult' | 'teen';
   groups: string[];
+  /** Allowed by MADP to hold official live sessions. */
+  host: boolean;
 }
 
-/** The sections one person has: built, switched on by MADP, and within what a teen may have. */
+/** The sections one person has: switched on by MADP, and within what a teen may have. */
 export function sectionsFor(s: PanelNetworkSettings, m: PanelMember): ConnectSection[] {
   if (!s.enabled || (m.state !== 'listed' && m.state !== 'teen')) return [];
   const off = new Set([...s.sectionsOff, ...m.groups.flatMap((g) => s.sectionsOffFor[g] ?? [])]);
-  return BUILT_CONNECT_SECTIONS.filter(
+  return CONNECT_SECTION_IDS.filter(
     (x) =>
       !off.has(x) &&
       (m.state === 'listed' || (TEEN_CONNECT_SECTIONS.includes(x) && s.teenSections.includes(x))),
@@ -97,6 +99,7 @@ export class PanelAccess {
       ? {
           audience: p.panel.audience,
           groups: p.panel.groups,
+          host: !!p.panel.host,
           // Suspended by the safety rules of SampConnect itself, not by MADP.
           state: p.suspendedAt && !p.accountOff ? 'suspended' : p.panel.state,
         }
@@ -137,10 +140,11 @@ export class PanelAccess {
       );
     if (route.section && !sectionsFor(settings, member).includes(route.section))
       throw forbidden('This section is switched off');
+    if (route.host && !member.host) throw forbidden('Only the team can go live');
     if (path === '/v1/uploads' && !settings.attachments)
       throw forbidden('Sending files is switched off');
     if (route.connectedTo !== undefined) {
-      const other = path.split('/')[route.connectedTo + 1] ?? '';
+      const other = path.split('/')[route.connectedTo] ?? '';
       if (other !== ctx.userId && !(await this.connected(ctx.userId, other)))
         throw forbidden('Only for people you are connected with');
     }

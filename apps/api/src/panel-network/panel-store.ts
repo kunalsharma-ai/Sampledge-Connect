@@ -18,6 +18,7 @@ export interface PanelPersonDoc {
   optedOutAt: Date | null;
   guardianConsentAt: Date | null;
   groups: string[];
+  host?: boolean;
   /** Pressed Join or Leave inside Connect. */
   joinedAt: Date | null;
   leftAt: Date | null;

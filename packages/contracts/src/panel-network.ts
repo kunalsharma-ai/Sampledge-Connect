@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { DiscoverCard } from './discovery.js';
+import type { ModerationQueue, ModerationReport, PersonWithRelationship } from './network.js';
 
 /**
  * SampConnect as one centralized module of MADP (docs/panel-network.md): a separate installation
@@ -41,13 +43,80 @@ export const CONNECT_GROUPS = {
   platform: 'Platform Content',
 } as const;
 
+/** On top of these, for the few people MADP lets hold official live sessions. */
+export const PANEL_HOST_FEATURES: ReadonlySet<string> = new Set([
+  'live.broadcast',
+  'live.public',
+  'live.activities',
+  'live.screen',
+  'live.schedule',
+  'live.record',
+]);
+
 /**
- * Sections the API can serve today. The rest is refused whatever MADP switches on, so an
- * unfinished section can never look finished.
+ * The features of SampConnect members have. Everything else (calls, voice notes, groups, polls in
+ * chats, posting, going live, invitations, exports…) is off and hidden, also when it is added later.
  */
-export const BUILT_CONNECT_SECTIONS: readonly ConnectSection[] = CONNECT_SECTION_IDS.filter(
-  (s) => s !== 'vibe' && s !== 'publish',
-);
+export const PANEL_FEATURES: ReadonlySet<string> = new Set([
+  'messaging.chat',
+  'messaging.reactions',
+  'messaging.editing',
+  'messaging.pins_stars',
+  'messaging.archive',
+  'messaging.stickers',
+  'messaging.read_receipts',
+  'messaging.presence',
+  'messaging.search',
+  'games.hub',
+  'games.library',
+  'games.rooms',
+  'games.competitive',
+  'brain.arena',
+  'streaks.rewards',
+  'journey.hub',
+  'journey.habits',
+  'journey.goals',
+  'journey.planner',
+  'journey.focus',
+  'journey.growth',
+  'journey.journal',
+  'journey.vision',
+  'journey.challenges',
+  'journey.sharing',
+  'journey.analytics',
+  'journey.export',
+  'journey.themes',
+  'journey.plus',
+  'social.connections',
+  'social.follow',
+  'live.hub',
+  'live.comments',
+  'live.reactions',
+  'learning.hub',
+  'learning.globe',
+  'learning.quiz',
+  'calendar.personal',
+  'calendar.reminders',
+  'calendar.invites',
+  'calendar.special_days',
+  'calendar.world',
+  'workspace.celebrations',
+  'professional.profile',
+  'professional.discovery',
+  'professional.insights',
+  'avatar.studio',
+  'avatar.stickers',
+  'avatar.animated',
+  'personalisation.chat_themes',
+  'personalisation.chat_backgrounds',
+  'personalisation.app_themes',
+  'personalisation.occasion_themes',
+  'personalisation.greeting',
+  'personalisation.profile_banner',
+  'notifications.push',
+  'notifications.suggestions',
+  'storage.uploads',
+]);
 
 /** The most a teen can ever get, after a guardian's yes. MADP can only make it less. */
 export const TEEN_CONNECT_SECTIONS: readonly ConnectSection[] = ['games', 'publish'];
@@ -93,6 +162,8 @@ export const PanelPersonSchema = z.object({
   /** When a parent or guardian agreed (teens). Without it a teen can't open Connect. */
   guardianConsentAt: z.iso.datetime().nullable().default(null),
   groups: z.array(GroupCode).max(20).default([]),
+  /** MADP lets this person hold official live sessions. Nobody else can start one. */
+  host: z.boolean().default(false),
   /** Ids MADP merged into this person: their account is carried over, never doubled. */
   mergedFrom: z.array(ForeignId).max(20).default([]),
 });
@@ -233,8 +304,65 @@ export const SuspendPanelPersonSchema = z.object({
 export interface MyConnect {
   state: PanelState;
   audience: 'adult' | 'teen';
+  /** May hold official live sessions. */
+  host: boolean;
   sections: ConnectSection[];
   messaging: boolean;
   attachments: boolean;
   maxFileBytes: number;
+}
+
+/** The Network directory: everyone who is listed, page by page, or only who matches. */
+export const ConnectPeopleQuerySchema = z.object({
+  /** Words of the name, the Connect ID, or a detail the person shows to everyone. */
+  q: z.string().trim().max(80).default(''),
+  title: z.string().trim().max(60).default(''),
+  company: z.string().trim().max(60).default(''),
+  interest: z.string().trim().max(60).default(''),
+  city: z.string().trim().max(60).default(''),
+  sort: z.enum(['name', 'newest']).default('name'),
+  cursor: z.string().max(400).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(24),
+});
+export type ConnectPeopleQuery = z.input<typeof ConnectPeopleQuerySchema>;
+export interface ConnectPeoplePage {
+  items: (PersonWithRelationship & { card: DiscoverCard; mutual: number })[];
+  /** Exact, for the first page only. */
+  total: number | null;
+  next: string | null;
+}
+
+/** Reports in MADP: closed, or the content removed. Suspending is its own action on the person. */
+export const PanelReportActionSchema = z.object({
+  action: z.enum(['dismiss', 'remove_content', 'suspend_user']),
+  note: z.string().trim().min(3).max(500),
+});
+export interface PanelReport extends ModerationReport {
+  /** MADP's id of the person it is about, to open them there. */
+  subjectPersonId: string | null;
+}
+export interface PanelReportQueue {
+  reports: PanelReport[];
+  counts: ModerationQueue['counts'];
+}
+export interface PanelAuditEntry {
+  id: string;
+  at: string;
+  action: string;
+  by: string | null;
+  target: { type: string; id: string } | null;
+  detail: Record<string, unknown>;
+}
+/** Totals only, never about one person. */
+export interface PanelAnalytics {
+  days: { day: string; opened: number; connections: number; messages: number; reactions: number }[];
+  totals: {
+    listed: number;
+    connections: number;
+    pendingRequests: number;
+    messages: number;
+    posts: number;
+    communities: number;
+    openReports: number;
+  };
 }

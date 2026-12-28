@@ -171,6 +171,46 @@ export function buildDiscovery(
   };
 }
 
+/** "José Núñez" and "jose nunez" are the same to somebody who searches. */
+export const plainWords = (s: string): string[] =>
+  s
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/**
+ * What the panel directory finds somebody by: only words everyone may see, so a search can never
+ * give away what the profile hides. `t:`, `c:`, `i:` and `p:` are designation, company, interest
+ * and city, for the filters.
+ */
+export function directoryWords(
+  p: Pick<NetworkProfileDoc, 'displayName' | 'handle' | 'privacy'>,
+  x: DiscoveryDoc,
+): { sort: string; words: string[] } {
+  const words = new Set<string>();
+  if (p.privacy.discoverableByName !== false) {
+    for (const w of [...plainWords(p.displayName), ...plainWords(p.handle)]) words.add(w);
+    words.add(p.handle.toLowerCase());
+  }
+  const open =
+    p.privacy.discoverableInSearch !== false &&
+    !p.privacy.privateAccount &&
+    x.vis === 'everyone' &&
+    !x.hiddenFrom.length;
+  const add = (tag: string, texts: (string | null)[]) => {
+    for (const w of texts.flatMap((t) => plainWords(t ?? ''))) words.add(w).add(`${tag}:${w}`);
+  };
+  if (open && x.aud.work === 'everyone') {
+    add('t', [x.title]);
+    add('c', [x.company, x.department]);
+  }
+  if (open && x.aud.skills === 'everyone') add('i', x.skills);
+  if (open && x.aud.location === 'everyone') add('p', [x.city]);
+  return { sort: plainWords(p.displayName).join(' '), words: [...words].slice(0, 200) };
+}
+
 export interface ViewerRelation {
   self: boolean;
   connection: boolean;
@@ -262,7 +302,16 @@ export class DiscoveryIndexer {
             )
           : null;
       const discovery = buildDiscovery(user, profile, home);
-      await net.network_profiles.updateOne({ userId }, { $set: { discovery } as never });
+      await net.network_profiles.updateOne(
+        { userId },
+        {
+          $set: {
+            discovery,
+            // Only members of MADP's panels have a directory (docs/panel-network.md).
+            ...(profile.panel ? { directory: directoryWords(profile, discovery) } : {}),
+          } as never,
+        },
+      );
     } catch (e) {
       this.log.warn(`reindex ${userId}: ${String(e)}`);
     }

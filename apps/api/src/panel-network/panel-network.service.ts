@@ -42,6 +42,7 @@ import { NetworkService, colorFor } from '../network/network.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NetworkGate } from '../network/network-gate.js';
 import { DiscoveryIndexer } from '../network/discovery-index.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { PanelAccess, sectionsFor } from './panel-access.js';
@@ -108,6 +109,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     private readonly sessions: SessionService,
     private readonly realtime: RealtimePublisher,
     private readonly audit: AuditService,
+    private readonly entitlements: EntitlementsService,
     private readonly rateLimit: RateLimitService,
   ) {}
 
@@ -335,6 +337,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       optedOutAt: date(p.optedOutAt),
       guardianConsentAt: date(p.guardianConsentAt),
       groups: [...new Set(p.groups)].sort(),
+      host: p.host,
       mergedInto: null,
     };
     const state = stateOf(
@@ -360,6 +363,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       sameTime(found.optedOutAt, facts.optedOutAt) &&
       sameTime(found.guardianConsentAt, facts.guardianConsentAt) &&
       found.groups.join() === facts.groups.join() &&
+      !!found.host === facts.host &&
       mine.length === ids.length &&
       mine.every((a) => ids.includes(a._id)) &&
       merged.every((m) => m.mergedInto === p.personId);
@@ -505,7 +509,13 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       { userId: doc.userId },
       {
         $set: {
-          panel: { state, audience: doc.audience, groups: doc.groups },
+          panel: {
+            state,
+            audience: doc.audience,
+            groups: doc.groups,
+            host: !!doc.host,
+            listedAt: profile.panel?.listedAt ?? (listed ? new Date() : null),
+          },
           ...(bySafety
             ? {}
             : listed
@@ -520,6 +530,9 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
         { $set: { state, updatedAt: new Date() } },
       );
     this.gate.forget(doc.userId);
+    // What a host may do is kept for half a minute with everyone's features.
+    if (!!profile.panel?.host !== !!doc.host)
+      await this.entitlements.bump('override', await this.tenant.id());
     const was = profile.panel?.state;
     if (was === state) return state;
     // Closed, or moved to the teen side: every open screen starts again. Someone who only left the
@@ -664,6 +677,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     return {
       state: m.state,
       audience: m.audience,
+      host: m.host,
       sections,
       messaging,
       attachments: messaging && settings.attachments,

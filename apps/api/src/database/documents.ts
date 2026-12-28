@@ -4455,7 +4455,13 @@ export interface NetworkProfileDoc extends TenantOwned {
     state: import('@sampledge/contracts').PanelState;
     audience: 'adult' | 'teen';
     groups: string[];
+    /** MADP lets them hold official live sessions. */
+    host?: boolean;
+    /** When they were first listed ("Recently joined"). */
+    listedAt?: Date | null;
   };
+  /** Words the panel directory finds them by (panel-directory.service.ts). */
+  directory?: { sort: string; words: string[] };
 }
 
 export interface NetworkRequestDoc extends TenantOwned {

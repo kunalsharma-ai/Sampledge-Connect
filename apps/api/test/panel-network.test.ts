@@ -376,7 +376,7 @@ describe('teens', () => {
     const t = await open('t2o', 'demo-t2o-t1');
     const g = await open('t2o', 'demo-t2o-grown');
     const mine = (await as<MyConnect>(t, 'GET', '/v1/panel-network/me')).body;
-    expect(mine).toMatchObject({ state: 'teen', messaging: false, sections: ['games'] });
+    expect(mine).toMatchObject({ state: 'teen', messaging: false, sections: ['publish', 'games'] });
     expect((await as(t, 'GET', '/v1/games/solo')).status).toBe(200);
     for (const p of [
       '/v1/network/discover?q=Demo',

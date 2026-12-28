@@ -84,18 +84,22 @@ describe('the 16 sections', () => {
     ]);
   });
   it('gives nothing while Connect is off, or before joining', () => {
-    expect(sectionsFor(PanelNetworkSettingsSchema.parse({}), { ...m, groups: [] })).toEqual([]);
-    expect(sectionsFor(on, { ...m, state: 'waiting', groups: [] })).toEqual([]);
+    expect(
+      sectionsFor(PanelNetworkSettingsSchema.parse({}), { ...m, groups: [], host: false }),
+    ).toEqual([]);
+    expect(sectionsFor(on, { ...m, state: 'waiting', groups: [], host: false })).toEqual([]);
   });
   it('follows the switches for everyone and for a group', () => {
     const s = { ...on, sectionsOff: ['games' as const], sectionsOffFor: { g2: ['live' as const] } };
-    expect(sectionsFor(s, { ...m, groups: [] })).toContain('live');
-    expect(sectionsFor(s, { ...m, groups: ['g2'] })).not.toContain('live');
-    expect(sectionsFor(s, { ...m, groups: [] })).not.toContain('games');
+    expect(sectionsFor(s, { ...m, groups: [], host: false })).toContain('live');
+    expect(sectionsFor(s, { ...m, groups: ['g2'], host: false })).not.toContain('live');
+    expect(sectionsFor(s, { ...m, groups: [], host: false })).not.toContain('games');
   });
   it('never gives a teen Network or Messages, whatever MADP sets', () => {
     const s = { ...on, teenSections: ['games' as const, 'messages' as const, 'network' as const] };
-    expect(sectionsFor(s, { state: 'teen', audience: 'teen', groups: [] })).toEqual(['games']);
+    expect(sectionsFor(s, { state: 'teen', audience: 'teen', groups: [], host: false })).toEqual([
+      'games',
+    ]);
   });
 });
 
@@ -117,8 +121,6 @@ describe('routes', () => {
       ['POST', '/v1/network/posts'],
       ['POST', '/v1/network/statuses'],
       ['POST', '/v1/network/communities'],
-      ['POST', '/v1/network/live'],
-      ['GET', '/v1/network/live/setup'],
       ['POST', '/v1/games/rooms/r1/chat'],
       ['GET', '/v1/games/admin/overview'],
       ['GET', '/v1/platform/partners'],
@@ -128,6 +130,16 @@ describe('routes', () => {
       ['PUT', '/v1/me/email'],
     ] as const)
       expect(panelRouteExists(m, p), `${m} ${p}`).toBe(false);
+  });
+  it('keeps going live for the hosts MADP names', () => {
+    for (const [m, p] of [
+      ['POST', '/v1/network/live'],
+      ['POST', '/v1/network/live/l1/start'],
+      ['POST', '/v1/network/live/events'],
+      ['PUT', '/v1/network/live/l1/stage/request'],
+    ] as const)
+      expect(memberRoute(m, p)?.host, `${m} ${p}`).toBe(true);
+    expect(memberRoute('POST', '/v1/network/live/l1/join')?.host).toBeUndefined();
   });
   it('reads addresses the way the router does', () => {
     expect(routePath('/api/v1/conversations/?x=1')).toBe('/v1/conversations');

@@ -15,7 +15,9 @@ interface PanelRoute {
   section?: ConnectSection;
   /** `all`: also before joining. `teen`: also in the limited teen side. */
   open?: 'all' | 'teen';
-  /** The person named in the address must be an accepted connection. */
+  /** Only for people MADP lets hold official live sessions. */
+  host?: boolean;
+  /** The part of the address (1 = "v1") that names a person: must be an accepted connection. */
   connectedTo?: number;
 }
 
@@ -70,6 +72,7 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/network/reports' },
   { methods: READ, path: '/v1/network/blocks' },
   { methods: 'PUT DELETE', path: '/v1/network/blocks/:id' },
+  { methods: READ, path: '/v1/connect/people', section: 'network' },
   { methods: READ, path: '/v1/network/discover', section: 'network' },
   { methods: READ, path: '/v1/network/discover/typeahead', section: 'network' },
   { methods: READ, path: '/v1/network/search', section: 'network' },
@@ -142,7 +145,7 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/journey', section: 'my-journey' },
   { methods: ANY, path: '/v1/journey/**', section: 'my-journey' },
 
-  // Live: watching only. Starting a broadcast needs the right MADP gives (a later step).
+  // Live: everyone watches, only the hosts MADP names plan, start and run a broadcast.
   { methods: READ, path: '/v1/network/live', section: 'live' },
   { methods: READ, path: '/v1/network/live/**', section: 'live' },
   { methods: 'PUT', path: '/v1/network/live/prefs', section: 'live' },
@@ -155,6 +158,8 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/network/live/:id/polls/:poll/vote', section: 'live' },
   { methods: 'POST', path: '/v1/network/live/replays/:id/url', section: 'live' },
   { methods: READ, path: '/v1/live-replays/:tenant/:id', section: 'live' },
+  { methods: 'POST', path: '/v1/network/live', section: 'live', host: true },
+  { methods: ANY, path: '/v1/network/live/**', section: 'live', host: true },
 
   // Streaks & Rewards: no public posts or comments.
   { methods: READ, path: '/v1/streaks/**', section: 'streaks-rewards' },
@@ -198,12 +203,20 @@ const ROUTES: PanelRoute[] = [
   { methods: ANY, path: '/v1/network/insights/hub/goals', section: 'insights' },
   { methods: ANY, path: '/v1/network/insights/hub/goals/**', section: 'insights' },
 
-  // Communities: read, join and leave. Making and writing in them is not for members.
-  { methods: READ, path: '/v1/network/communities', section: 'communities' },
-  { methods: READ, path: '/v1/network/communities/discover', section: 'communities' },
-  { methods: READ, path: '/v1/network/communities/:id', section: 'communities' },
-  { methods: 'POST', path: '/v1/network/communities/:id/join', section: 'communities' },
-  { methods: 'POST', path: '/v1/network/communities/:id/leave', section: 'communities' },
+  // Official content (panel-content.service.ts): read, react, vote, save, join. Which section a
+  // post belongs to is checked there.
+  { methods: READ, path: '/v1/connect/publish', section: 'publish', open: 'teen' },
+  { methods: 'PUT DELETE', path: '/v1/connect/posts/:id/reaction', open: 'teen' },
+  { methods: 'PUT', path: '/v1/connect/posts/:id/vote', open: 'teen' },
+  { methods: 'PUT DELETE', path: '/v1/connect/posts/:id/save', open: 'teen' },
+  { methods: READ, path: '/v1/connect/communities', section: 'communities' },
+  { methods: READ, path: '/v1/connect/communities/:id/posts', section: 'communities' },
+  { methods: 'POST', path: '/v1/connect/communities/:id/join', section: 'communities' },
+  { methods: 'POST', path: '/v1/connect/communities/:id/leave', section: 'communities' },
+  { methods: READ, path: '/v1/connect/vibe', section: 'vibe' },
+  { methods: READ, path: '/v1/connect/vibe/questions', section: 'vibe' },
+  { methods: 'PUT DELETE', path: '/v1/connect/vibe/mood', section: 'vibe' },
+  { methods: 'PUT', path: '/v1/connect/vibe/people/:id/cheer', section: 'vibe', connectedTo: 5 },
 
   // Games against the computer, also for teens.
   { methods: 'GET POST', path: '/v1/games/solo', section: 'games', open: 'teen' },
@@ -246,6 +259,7 @@ const PUBLIC: PanelRoute[] = [
   { methods: READ, path: '/v1/public/embed-origins' },
   { methods: READ, path: '/v1/avatars/:tenant/:key' },
   { methods: READ, path: '/v1/files/:tenant/:id' },
+  { methods: READ, path: '/v1/connect/media/:key' },
   { methods: READ, path: '/v1/system/status' },
   { methods: READ, path: '/health/**' },
 ];
@@ -260,7 +274,6 @@ const SERVICES: PanelRoute[] = [
 const NEVER = [
   /^\/v1\/(calls|call-records|call-notes)(\/|$)/,
   /^\/v1\/games\/(admin|shares|teams)(\/|$)/,
-  /^\/v1\/network\/live\/(mine|setup|analytics)$/,
   // These two answer without a session elsewhere, so they must not slip in under a wider line.
   /^\/v1\/safety\/(portal|appeals\/public)(\/|$)/,
   /^\/v1\/calendy\/world\/public(\/|$)/,

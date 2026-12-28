@@ -28,7 +28,7 @@ export class MadpKeyGuard implements CanActivate {
 }
 
 /** The MADP admin who did it, for the audit log. MADP checks who they are and what they may do. */
-const actor = (h: string | undefined) => `madp:${(h ?? 'system').slice(0, 80)}`;
+export const actor = (h: string | undefined) => `madp:${(h ?? 'system').slice(0, 80)}`;
 
 /** Everything MADP runs Connect with (docs/panel-network.md). MADP's key only. */
 @Controller('v1/panel-network/admin')
