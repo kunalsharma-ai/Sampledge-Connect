@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { MessageContentSchema } from './messages.js';
+import { CreativeMessageSchema, type CreativeMessage } from './creative.js';
 
 /**
  * Messages written now and sent later by the server, as their author. Scheduling needs a
@@ -23,6 +24,8 @@ export const ScheduledMessageSchema = z.object({
   clientMessageId: ClientIdSchema,
   content: MessageContentSchema,
   replyToMessageId: ServerIdSchema.nullable(),
+  /** From the Creative Studio (docs/creative-studio.md). */
+  creative: z.custom<CreativeMessage>().optional(),
   sendAt: z.string().datetime(),
   status: ScheduledStatusSchema,
   /** Set once sent. */
@@ -39,6 +42,7 @@ export const CreateScheduledMessageRequestSchema = z.object({
   clientMessageId: ClientIdSchema,
   content: MessageContentSchema.refine((c) => c.text.trim().length > 0, 'message text is empty'),
   replyToMessageId: ServerIdSchema.nullable().default(null),
+  creative: CreativeMessageSchema.optional(),
   sendAt: z.string().datetime(),
 });
 export type CreateScheduledMessageRequest = z.input<typeof CreateScheduledMessageRequestSchema>;

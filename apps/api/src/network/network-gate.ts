@@ -76,6 +76,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/rewards' },
   // Avatar Studio: your own avatar, looks and privacy (docs/avatar-studio.md).
   { prefix: '/v1/avatar-studio' },
+  // Creative Studio: what you made, shared links, scheduled cards (docs/creative-studio.md).
+  { prefix: '/v1/creative' },
+  { prefix: '/v1/scheduled-messages' },
   // Text & Status Studio: your own drafts, templates and studio preferences (docs/text-studio.md).
   { prefix: '/v1/studio' },
   // Knowledge Hub: your own notebooks and notes (docs/knowledge-hub.md). Rules are refused in

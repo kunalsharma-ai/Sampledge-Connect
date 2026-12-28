@@ -540,6 +540,8 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.activity_exported': 'Exported activity',
   'platform.moderation_content_policy': 'Changed the Content Studio rules',
   'platform.moderation_occasion_themes': 'Changed the occasion theme rules',
+  'platform.creative_library_saved': 'Changed something in the Creative Studio library',
+  'platform.creative_library_removed': 'Removed something from the Creative Studio library',
   'platform.learning_policy': 'Changed how the Learning Hub looks and what it shows',
   'platform.learning_article': 'Changed a Learning Hub article',
   'platform.learning_report': 'Answered a correction for the Learning Hub',

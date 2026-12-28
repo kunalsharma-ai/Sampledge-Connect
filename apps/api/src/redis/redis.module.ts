@@ -53,6 +53,8 @@ const POLICIES = {
   calendar_sync_now: { points: 6, duration: 60 },
   /** Wrong meeting passcodes on a guest link, per IP and link. */
   guest_passcode: { points: 10, duration: 600 },
+  /** Greeting cards opened from a link, per IP. */
+  card_open: { points: 240, duration: 60 },
   /** Inbound provider webhooks, per connector. Providers burst; this stops floods, not traffic. */
   connector_webhook: { points: 1200, duration: 60 },
   inbox_reply: { points: 60, duration: 60 },

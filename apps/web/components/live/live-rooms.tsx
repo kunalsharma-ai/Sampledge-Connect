@@ -39,7 +39,7 @@ import {
   cn,
   useToast,
 } from '@sampledge/ui';
-import { liveError, useLiveApi, useLiveData } from '@/lib/live';
+import { liveError, useLiveApi, useLiveData, useLiveLater, useLiveQueued } from '@/lib/live';
 import { PersonLine } from '../network/ui';
 import { CARD, LANGUAGES, SELECT, useKnownPeople } from './go-live';
 import {
@@ -128,7 +128,7 @@ export function RoomsTab({ nav, setup }: { nav: LiveNav; setup: LiveSetup | null
           onClose={() => setMaking(null)}
           onSaved={(r) => {
             setMaking(null);
-            nav.room(r.roomId);
+            if (r) nav.room(r.roomId);
           }}
         />
       ) : null}
@@ -149,9 +149,10 @@ function RoomDialog({
   start?: { name: string; category: LiveCategory };
   setup: LiveSetup;
   onClose: () => void;
-  onSaved: (r: LiveCommunityRoom) => void;
+  /** Null: kept here until there is a connection. */
+  onSaved: (r: LiveCommunityRoom | null) => void;
 }) {
-  const api = useLiveApi();
+  const later = useLiveLater();
   const { toast } = useToast();
   const id = React.useId();
   const [v, setV] = React.useState({
@@ -186,13 +187,25 @@ function RoomDialog({
             const body = { ...v, times: weekly ? times : null };
             void (
               room
-                ? api.req<LiveCommunityRoom>('PATCH', `/rooms/${room.roomId}`, body)
-                : api.req<LiveCommunityRoom>('POST', '/rooms', {
+                ? later<LiveCommunityRoom>(
+                    'PATCH',
+                    `/rooms/${room.roomId}`,
+                    `Change the room “${v.name}”`,
+                    body,
+                  )
+                : later<LiveCommunityRoom>('POST', '/rooms', `New room “${v.name}”`, {
                     ...body,
                     clientRoomId: clientRoomId.current,
                   })
             )
-              .then(onSaved)
+              .then((saved) => {
+                if (!saved)
+                  toast({
+                    title: 'Kept on this device',
+                    description: 'It is sent when you are connected again.',
+                  });
+                onSaved(saved);
+              })
               .catch((err) => toast({ title: liveError(err), tone: 'danger' }))
               .finally(() => setBusy(false));
           }}
@@ -353,6 +366,8 @@ export function RoomPage({
   const api = useLiveApi();
   const { toast } = useToast();
   const { data, error, reload } = useLiveData<LiveCommunityRoom>(`/rooms/${id}`, 30_000);
+  const later = useLiveLater();
+  const queued = useLiveQueued();
   const past = useLiveData<{ items: LivePast[] }>(`/rooms/${id}/past`);
   const known = useKnownPeople();
   const [open, setOpen] = React.useState<'edit' | 'mods' | 'share' | 'delete' | null>(null);
@@ -371,7 +386,9 @@ export function RoomPage({
     ) : (
       <div className="h-64 animate-pulse rounded-2xl bg-surface-raised" role="status" />
     );
-  const r = data;
+  const follow = queued.findLast((a) => a.path.endsWith(`/rooms/${id}/follow`));
+  // A follow that waits for a connection shows here already.
+  const r = follow ? { ...data, following: follow.method === 'PUT' } : data;
   return (
     <div className="mx-auto max-w-5xl space-y-6" data-testid="live-room-page">
       <div
@@ -419,7 +436,13 @@ export function RoomPage({
             <Button
               className="bg-white/15 text-white hover:bg-white/25"
               onClick={() =>
-                void run(() => api.req(r.following ? 'DELETE' : 'PUT', `/rooms/${id}/follow`))
+                void run(() =>
+                  later(
+                    r.following ? 'DELETE' : 'PUT',
+                    `/rooms/${id}/follow`,
+                    `${r.following ? 'Unfollow' : 'Follow'} “${r.name}”`,
+                  ),
+                )
               }
               data-testid="live-room-follow"
             >
@@ -553,6 +576,10 @@ export function RoomPage({
 
 function Posts({ id }: { id: string }) {
   const api = useLiveApi();
+  const later = useLiveLater();
+  const waiting = useLiveQueued().filter(
+    (a) => a.method === 'POST' && a.path.endsWith(`/rooms/${id}/posts`),
+  );
   const { toast } = useToast();
   const { data, reload } = useLiveData<LiveRoomPostPage>(`/rooms/${id}/posts`, 15_000);
   const [older, setOlder] = React.useState<LiveRoomPostPage | null>(null);
@@ -573,8 +600,10 @@ function Posts({ id }: { id: string }) {
           e.preventDefault();
           if (!text.trim()) return;
           setBusy(true);
-          void api
-            .req('POST', `/rooms/${id}/posts`, { clientPostId: clientPostId.current, text })
+          void later('POST', `/rooms/${id}/posts`, `Post “${text.trim().slice(0, 40)}”`, {
+            clientPostId: clientPostId.current,
+            text,
+          })
             .then(() => {
               setText('');
               clientPostId.current = uuidv7();
@@ -599,6 +628,18 @@ function Posts({ id }: { id: string }) {
           </Button>
         </div>
       </form>
+      {waiting.map((a) => (
+        <div key={a.id} className={cn(CARD, 'opacity-80')} data-testid="live-room-waiting">
+          <p className="whitespace-pre-wrap break-words text-label font-normal text-text">
+            {(a.body as { text: string }).text}
+          </p>
+          <p className="mt-1 text-meta text-text-muted">
+            {a.state === 'failed'
+              ? `Not sent. ${a.lastError}`
+              : 'Sent when you are connected again'}
+          </p>
+        </div>
+      ))}
       {posts.length ? (
         <ul className="space-y-3">
           {posts.map((p) => (

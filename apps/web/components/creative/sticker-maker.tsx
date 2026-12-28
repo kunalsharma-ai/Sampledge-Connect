@@ -69,7 +69,8 @@ export function StickerMaker({
   offline: boolean;
   /** Back to the stickers; `saved` opens My stickers. */
   onDone: (saved: boolean) => void;
-  onSend: (ref: string | null, spec: StickerSpec) => Promise<void>;
+  /** Left out in the Console, where a sticker is only saved. */
+  onSend?: (ref: string | null, spec: StickerSpec) => Promise<void>;
 }) {
   const { toast } = useToast();
   const [spec, setSpec] = React.useState(start);
@@ -122,7 +123,7 @@ export function StickerMaker({
           editing?.id,
         );
         onDone(true);
-      } else await onSend(null, done);
+      } else await onSend!(null, done);
     } catch (e) {
       toast({
         title: what === 'save' ? 'Not saved' : 'Couldn’t send',
@@ -191,15 +192,17 @@ export function StickerMaker({
           >
             <Save /> Save
           </Button>
-          <Button
-            className="flex-1"
-            loading={busy === 'send'}
-            disabled={!!busy || (offline && needsNet)}
-            onClick={() => void finish('send')}
-            data-testid="maker-send"
-          >
-            <Send /> Send
-          </Button>
+          {onSend ? (
+            <Button
+              className="flex-1"
+              loading={busy === 'send'}
+              disabled={!!busy || (offline && needsNet)}
+              onClick={() => void finish('send')}
+              data-testid="maker-send"
+            >
+              <Send /> Send
+            </Button>
+          ) : null}
         </div>
         {offline ? <p className="text-meta text-text-muted">Saving needs a connection.</p> : null}
       </div>

@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, Radio } from 'lucide-react';
+import { ArrowLeft, Radio, WifiOff } from 'lucide-react';
 import {
   LIVE_CATEGORIES,
   LIVE_FILTERS,
@@ -12,10 +12,11 @@ import {
   type LivePage,
   type LiveSetup,
 } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent } from '@sampledge/ui';
+import { Button, Dialog, DialogContent, cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { liveHost, useLiveHost } from '@/lib/live-host';
-import { useLiveApi, useLiveData } from '@/lib/live';
+import { useLiveApi, useLiveData, useLiveWaiting } from '@/lib/live';
+import { useNetwork } from '@/lib/network';
 import { ScreenHeader, Tabs } from '../network/ui';
 import { GoLive } from './go-live';
 import { LiveCard, LiveSearch, liveChip, type LiveNav } from './live-cards';
@@ -130,6 +131,7 @@ export function LiveScreen({
           ]}
         />
       </ScreenHeader>
+      <LiveOffline />
       <div
         key={page ? page.id : tab}
         className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"
@@ -203,7 +205,7 @@ export function LiveScreen({
           event={over.event}
           setup={setup}
           onClose={close}
-          onSaved={(e) => nav.event(e.eventId)}
+          onSaved={(e) => (e ? nav.event(e.eventId) : close())}
         />
       ) : null}
       {host.phase === 'ended' && host.summary ? (
@@ -239,6 +241,57 @@ export function LiveScreen({
   );
 }
 
+/** What still works without a connection, and what was changed here and waits for one. */
+function LiveOffline() {
+  const net = useNetwork();
+  // With a connection, only what didn't get through the first time.
+  const waiting = useLiveWaiting().filter((a) => !net.online || a.lastError);
+  if (net.online && !waiting.length) return null;
+  return (
+    <section
+      aria-label="Connection"
+      className="border-b border-border bg-surface-raised px-4 py-3 sm:px-6"
+      data-testid="live-offline"
+    >
+      {net.online ? null : (
+        <p role="status" className="flex items-start gap-2 text-label font-normal text-text">
+          <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            <b>You’re offline.</b> Plans, rooms and your own numbers are as you last saw them. You
+            can plan, register and write; it is sent when you are connected again.
+          </span>
+        </p>
+      )}
+      {waiting.length ? (
+        <ul className={cn('space-y-1', !net.online && 'mt-2')}>
+          {waiting.map((a) => (
+            <li
+              key={a.id}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label font-normal text-text"
+              data-testid="live-later"
+            >
+              <span className="min-w-0 break-words">{a.label}</span>
+              {a.state === 'failed' ? (
+                <>
+                  <span className="text-danger">Not saved. {a.lastError}</span>
+                  <Button size="sm" variant="secondary" onClick={() => void net.retry(a.id)}>
+                    Try again
+                  </Button>
+                </>
+              ) : (
+                <span className="text-meta text-text-muted">Waiting for a connection</span>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => void net.discard(a.id)}>
+                Discard
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
 function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive: () => void }) {
   const [filter, setFilter] = React.useState<LiveFilter>('all');
   const [category, setCategory] = React.useState<LiveCategory | null>(null);
@@ -250,6 +303,7 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
   }, [text]);
   const path = `?${new URLSearchParams({ filter, q, ...(category ? { category } : {}) })}`;
   const { data, error, reload } = useLiveData<LivePage>(path, 20_000);
+  const offline = !useNetwork().online;
   const filtered = filter !== 'all' || !!category || !!q;
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -258,7 +312,7 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
           <LiveMark size={56} />
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-h2 text-white">
-              {data?.total
+              {data?.total && !offline
                 ? `${data.total} ${data.total === 1 ? 'broadcast' : 'broadcasts'} on air`
                 : 'Share what is happening, live'}
             </h2>
@@ -307,7 +361,13 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
         </div>
       </div>
 
-      {data?.items.length ? (
+      {offline ? (
+        <LiveState
+          kind="empty"
+          title="You’re offline"
+          description="Live video needs a connection. Broadcasts appear here by themselves when you are back."
+        />
+      ) : data?.items.length ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {data.items.map((l) => (
             <LiveCard

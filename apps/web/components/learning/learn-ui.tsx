@@ -25,6 +25,7 @@ import {
   Utensils,
   X,
   type LucideIcon,
+  Orbit,
 } from 'lucide-react';
 import {
   LEARN_FIELDS,
@@ -55,6 +56,7 @@ export const MODULE_ICON: Record<LearnModuleId, LucideIcon> = {
   people: UsersRound,
   money: Coins,
   science: Atom,
+  solar: Orbit,
   space: Telescope,
   nature: Leaf,
   inventions: Lightbulb,

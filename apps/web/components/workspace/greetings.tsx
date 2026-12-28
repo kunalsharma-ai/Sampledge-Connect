@@ -548,6 +548,27 @@ export function GreetingsAdmin() {
             })}
           </div>
         </fieldset>
+        <label className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <span className="min-w-0 flex-1">
+            <span className="block text-label text-text">Your organization on cards</span>
+            <span className="block text-meta text-text-subtle">
+              Who may add your organization’s name, logo and colour to the foot of a card.
+            </span>
+          </span>
+          <select
+            value={draft.branding}
+            disabled={!draft.enabled}
+            data-testid="greeting-branding"
+            onChange={(e) =>
+              setDraft((d) => ({ ...d, branding: e.target.value as GreetingPolicy['branding'] }))
+            }
+            className="h-10 rounded-lg border border-border bg-surface px-2.5 text-label text-text"
+          >
+            <option value="admins">Owner and admins</option>
+            <option value="everyone">Everyone</option>
+            <option value="off">Nobody</option>
+          </select>
+        </label>
         <div className="mt-5 flex items-center justify-end gap-3">
           {!online ? (
             <span className="text-meta text-warning">Saving needs a connection</span>

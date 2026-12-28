@@ -11,7 +11,8 @@ import {
 } from './card.js';
 import type { z } from 'zod';
 import { isDarkColor, mixColor } from './card-art.js';
-import { GREETING_OCCASIONS, greetingOccasion, type GreetingOccasion } from './greetings.js';
+import { onCreativeLibrary, type OccasionLook } from './creative-library.js';
+import { allOccasions, greetingOccasion, type GreetingOccasion } from './greetings.js';
 
 export * from './card-art.js';
 
@@ -24,16 +25,7 @@ export * from './card-art.js';
 
 type Input = z.input<typeof CardDesignSchema>;
 type LayerInput = Input['pages'][number]['layers'][number];
-interface Theme {
-  a: string;
-  b: string;
-  c: string;
-  art: string[];
-  ambient: Input['ambient'];
-  fall: string[];
-  obj: 'cake' | 'gift' | 'heart' | 'star' | 'coin' | 'cube' | 'orbit' | 'lantern' | 'tree';
-  tune: NonNullable<Input['tune']>;
-}
+type Theme = OccasionLook;
 
 // id | deep, bright, light | emoji (first is the main one) | ambient (or falling/rising emoji) | 3D object | tune
 const THEMES = `
@@ -162,7 +154,7 @@ for (const line of THEMES.trim().split('\n')) {
     b,
     c,
     art: art.split(' '),
-    ambient: ambient as Input['ambient'],
+    ambient: ambient as Theme['ambient'],
     fall,
     obj,
     tune,
@@ -502,19 +494,21 @@ const LOOKS: Record<CardStyleId, Build> = {
       : [mixColor(t.b, '#ffffff', 0.5), mixColor(t.c, '#ffffff', 0.2)];
     const ink = dark ? '#ffffff' : mixColor(t.a, '#000000', 0.35);
     const sides = t.art.slice(0, 5);
+    const title = fit(x.title, 0.62, 300, 2, 34, 18);
+    // Room for a headline of two lines under the object.
+    const two = [...x.title].length * title * 0.62 > 300;
     const obj: LayerInput = {
       k: 'obj',
       id: 'obj',
       o: t.obj,
       x: 180,
-      y: cake ? 214 : 142,
-      w: cake ? 270 : 204,
+      y: cake ? 214 : two ? 124 : 142,
+      w: cake ? 270 : two ? 170 : 204,
       a: t.obj === 'tree' ? '#1f8a4c' : t.b,
       b: t.obj === 'tree' ? '#ffd54f' : t.c,
       e: sides,
       enter: 'zoom',
     };
-    const title = fit(x.title, 0.62, 300, 2, 34, 18);
     return {
       opening: cake ? 'candles' : 'gift',
       ambient: t.ambient,
@@ -846,7 +840,7 @@ const LOVE = new Set([
   'best-wishes',
 ]);
 /** Which styles suit an occasion: no hearts on a project report, no confetti on a loss. */
-function stylesFor(o: GreetingOccasion): CardStyleId[] {
+export function stylesFor(o: GreetingOccasion): CardStyleId[] {
   if (o.quiet) return ['minimalist', 'nature'];
   return CARD_STYLES.map((s) => s.id).filter((s) => {
     if (s === 'romantic') return LOVE.has(o.id);
@@ -879,9 +873,11 @@ export interface CardTemplate {
   opening: CardOpening;
   /** Opens when tapped, or shows a real 3D object. */
   animated: boolean;
+  /** A finished design from the Console, instead of one laid out from the occasion. */
+  design?: CardDesign;
 }
 
-const number = new Map(GREETING_OCCASIONS.map((o, i) => [o.id as string, i]));
+const number = new Map<string, number>();
 const styleName = (s: CardStyleId) => CARD_STYLES.find((x) => x.id === s)!.name;
 const pickWords = (o: GreetingOccasion, s: CardStyleId): Words => {
   const tone = {
@@ -909,7 +905,16 @@ export function buildCard(
   words: Partial<Words> & { to?: string; from?: string } = {},
 ): CardDesign {
   const o = greetingOccasion(occasionId) ?? greetingOccasion('best-wishes')!;
-  const t = themes.get(o.id) ?? themes.get('best-wishes')!;
+  return drawCard(o, themes.get(o.id) ?? themes.get('best-wishes')!, style, words);
+}
+
+/** The same for an occasion that isn't in the library yet (the Console's preview). */
+export function drawCard(
+  o: GreetingOccasion,
+  t: Theme,
+  style: CardStyleId,
+  words: Partial<Words> & { to?: string; from?: string } = {},
+): CardDesign {
   const x = pickWords(o, style);
   const title = words.title?.trim() || x.title;
   // The number keeps neighbours in the library from sharing the same variant of a style.
@@ -940,9 +945,7 @@ export function buildCard(
   } as Input);
 }
 
-export const CARD_TEMPLATES: readonly CardTemplate[] = (
-  GREETING_OCCASIONS as readonly GreetingOccasion[]
-).flatMap((o) =>
+const templatesOf = (o: GreetingOccasion): CardTemplate[] =>
   stylesFor(o).map((style) => {
     const n = number.get(o.id)! + CARD_STYLES.findIndex((s) => s.id === style);
     const opening: CardOpening = o.quiet
@@ -966,9 +969,45 @@ export const CARD_TEMPLATES: readonly CardTemplate[] = (
       opening,
       animated: opening !== 'none',
     };
-  }),
-);
-const byId = new Map(CARD_TEMPLATES.map((t) => [t.id, t]));
+  });
+
+/** Every ready card; a new list whenever the Console's library changes. */
+export let CARD_TEMPLATES: readonly CardTemplate[] = [];
+let byId = new Map<string, CardTemplate>();
+onCreativeLibrary((l) => {
+  for (const o of l.occasions) themes.set(o.id, o.look);
+  const all = allOccasions();
+  all.forEach((o, i) => number.set(o.id, i));
+  CARD_TEMPLATES = [
+    ...l.designs.flatMap((d): CardTemplate[] =>
+      d.creative.kind === 'card'
+        ? [
+            {
+              id: `x.${d.id}`,
+              name: d.name,
+              occasion: greetingOccasion(d.occasionId) ?? greetingOccasion('best-wishes')!,
+              style: d.creative.card.style,
+              opening: d.creative.card.opening,
+              animated:
+                d.creative.card.opening !== 'none' ||
+                d.creative.card.pages.some((p) => p.layers.some((x) => x.k === 'obj')),
+              design: d.creative.card,
+            },
+          ]
+        : [],
+    ),
+    ...all.flatMap(templatesOf),
+  ];
+  byId = new Map(CARD_TEMPLATES.map((t) => [t.id, t]));
+});
+/** The card a template starts with. */
+export const templateCard = (
+  t: CardTemplate,
+  names: { to?: string; from?: string } = {},
+): CardDesign =>
+  t.design
+    ? { ...t.design, to: names.to ?? '', from: names.from ?? '' }
+    : buildCard(t.occasion.id, t.style, names);
 export const cardTemplate = (id: string): CardTemplate | null => byId.get(id) ?? null;
 
 export const CARD_LOOKS = CARD_STYLES;

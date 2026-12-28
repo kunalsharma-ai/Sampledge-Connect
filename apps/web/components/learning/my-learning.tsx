@@ -37,6 +37,7 @@ const WHAT: Record<LearnItem['kind'], string> = {
   topic: 'Science',
   fact: 'Facts',
   article: 'Articles',
+  space: 'Solar System',
 };
 
 export function ItemRow({

@@ -3,6 +3,7 @@ import * as React from 'react';
 import {
   uuidv7,
   type Conversation,
+  type CreativeMessage,
   type CreatePollRequest,
   type Message,
   type MyPollVote,
@@ -55,6 +56,7 @@ export const scheduledApi = {
     mentions: string[],
     sendAt: Date,
     replyToMessageId: string | null,
+    creative?: CreativeMessage,
   ) =>
     apiRequest<ScheduledMessage>('POST', `/v1/conversations/${conversationId}/scheduled-messages`, {
       token: await t(),
@@ -63,6 +65,7 @@ export const scheduledApi = {
         content: { text, mentions },
         sendAt: sendAt.toISOString(),
         replyToMessageId,
+        ...(creative ? { creative } : {}),
       },
     }),
   reschedule: async (t: Token, id: string, sendAt: Date) =>

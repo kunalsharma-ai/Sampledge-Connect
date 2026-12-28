@@ -2,7 +2,8 @@
 import * as React from 'react';
 import {
   ArrowRight, CalendarCheck, Check, Coins, Flag as FlagIcon, FlaskConical, Hourglass, Landmark,
-  Languages, Lightbulb, MapPinned, Shapes, Shuffle, Utensils, X, type LucideIcon,
+  Languages, Lightbulb, MapPinned, Moon, Orbit, Rocket, Ruler, Shapes, Shuffle, Utensils, X,
+  type LucideIcon,
 } from 'lucide-react'; // prettier-ignore
 import {
   LEARN_BADGES,
@@ -26,6 +27,7 @@ import { Shape } from './country-page';
 import { Cheer, LearnPage, Press, Reveal, Ring, Section, Tabs, Tint, useCategory } from './kit';
 import { Pic } from './library';
 import { useMine } from './me';
+import { Globe } from './solar/parts';
 
 /**
  * Daily Challenges (docs/learning-hub.md → Quizzes). Signed in, the server asks and marks; the
@@ -35,7 +37,7 @@ import { useMine } from './me';
 export const QUIZ_ICON: Record<LearnQuizId, LucideIcon> = {
   mixed: Shuffle, flags: FlagIcon, capitals: MapPinned, shapes: Shapes, money: Coins,
   languages: Languages, heritage: Landmark, food: Utensils, history: Hourglass, makers: Lightbulb,
-  science: FlaskConical,
+  science: FlaskConical, planets: Orbit, moons: Moon, distances: Ruler, cosmos: Rocket,
 }; // prettier-ignore
 
 export interface RoundAsk {
@@ -57,6 +59,12 @@ function Picture({ q }: { q: LearnQuestion }) {
       <Flag code={q.flag} alt="A flag" className="lh-flag mx-auto w-full max-w-64 shadow-xl" />
     );
   if (q.shape) return <Shape code={q.shape} className="lh-text mx-auto h-48 max-w-full" />;
+  if (q.body)
+    return (
+      <span className="flex h-44 items-center justify-center">
+        <Globe id={q.body} size={q.body === 'saturn' ? 88 : 150} turn />
+      </span>
+    );
   if (q.pic) return <QuizPic q={q.pic} />;
   return null;
 }

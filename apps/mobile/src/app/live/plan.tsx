@@ -26,7 +26,7 @@ import { Empty, Field } from '../../components/NetworkBits';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { deviceTimeZone } from '../../lib/time';
-import { useAttempt, useLiveData, useLiveSend } from '../../state/useLive';
+import { useAttempt, useLiveData, useLiveLater } from '../../state/useLive';
 import { space } from '../../theme/themes';
 import { withSection } from '../../ui/section';
 
@@ -70,7 +70,7 @@ function instant({ date, time }: { date: string; time: string }, tz: string): Da
 }
 
 function Form({ setup, event }: { setup: LiveSetup; event: LiveEvent | null }) {
-  const send = useLiveSend();
+  const later = useLiveLater();
   const { error, busy, run } = useAttempt();
   const [zone, setZone] = useState(event?.timeZone ?? deviceTimeZone);
   const [at, setAt] = useState(() =>
@@ -122,13 +122,20 @@ function Form({ setup, event }: { setup: LiveSetup; event: LiveEvent | null }) {
         timeZone: zone,
       };
       const saved = event
-        ? await send<LiveEvent>('PATCH', `/events/${event.eventId}`, body)
-        : await send<LiveEvent>('POST', '/events', {
+        ? await later<LiveEvent>(
+            'PATCH',
+            `/events/${event.eventId}`,
+            `Change the plan “${v.title}”`,
+            body,
+          )
+        : await later<LiveEvent>('POST', '/events', `Plan “${v.title}”`, {
             ...body,
             calendar,
             clientEventId: clientEventId.current,
           });
-      if (event && router.canGoBack()) router.back();
+      // Kept on this phone: the list says it waits for a connection.
+      if ((event || !saved) && router.canGoBack()) router.back();
+      else if (!saved) router.replace('/live');
       else router.replace(`/live/event/${saved.eventId}` as Href);
     });
   };

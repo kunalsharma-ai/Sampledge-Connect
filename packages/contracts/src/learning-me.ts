@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LEARN_MODULES } from './learning.js';
+import { SOLAR_QUIZZES, solarQuestion } from './learning-solar-quiz.js';
 
 /**
  * What the Learning Hub keeps for one person (docs/learning-hub.md → Yours): saved things, what
@@ -21,6 +22,7 @@ export const LEARN_QUIZZES = {
   history: { label: 'Which came first?', text: 'Put inventions and discoveries in time' },
   makers: { label: 'Inventors', text: 'Who is it credited to?' },
   science: { label: 'Elements and planets', text: 'Symbols, numbers and worlds' },
+  ...SOLAR_QUIZZES,
 } as const;
 export type LearnQuizId = keyof typeof LEARN_QUIZZES;
 export const LEARN_QUIZ_IDS = Object.keys(LEARN_QUIZZES) as LearnQuizId[];
@@ -41,6 +43,8 @@ export interface LearnQuestion {
   flag?: string;
   shape?: string;
   pic?: string;
+  /** A body of the solar system, by its id. */
+  body?: string;
 }
 /** With its answer: never sent to the browser before the person answered. */
 export interface LearnMarkedQuestion extends LearnQuestion {
@@ -117,7 +121,7 @@ export function learnRound(
     return out;
   };
   const mix = (
-    q: Omit<LearnMarkedQuestion, 'options' | 'right'>,
+    { ask, flag, shape, pic, body, why }: Omit<LearnMarkedQuestion, 'options' | 'right'>,
     right: string,
     wrong: string[],
   ): LearnMarkedQuestion | null => {
@@ -130,7 +134,14 @@ export function learnRound(
       const j = Math.floor(dice() * (i + 1));
       [options[i], options[j]] = [options[j]!, options[i]!];
     }
-    return { ...q, options, right: options.indexOf(big(right)) };
+    const shown = { flag, shape, pic, body };
+    return {
+      ask,
+      why,
+      ...Object.fromEntries(Object.entries(shown).filter(([, v]) => v)),
+      options,
+      right: options.indexOf(big(right)),
+    };
   };
   const names = (l: (typeof places)[number][]) => l.map((x) => x[1]);
   const ORIGIN = (list: LearnBank['heritage'], ask: (n: string) => string, why: (n: string, c: string) => string) => () => {
@@ -138,7 +149,7 @@ export function learnRound(
     const c = by.get(cc);
     return c ? mix({ ask: ask(name), pic: q, why: why(name, c[1]) }, c[1], names(others(c, () => false))) : null;
   }; // prettier-ignore
-  const make: Record<Exclude<LearnQuizId, 'mixed'>, () => LearnMarkedQuestion | null> = {
+  const make = {
     flags: () => {
       const c = any(pool(places.filter((x) => !SAME_FLAG.has(x[0]))));
       return mix({ ask: 'Whose flag is this?', flag: c[0], why: `This is the flag of ${c[1]}.` }, c[1], names(others(c, (x) => SAME_FLAG.has(x[0]) || (LIKE[c[0]] ?? '').includes(x[0])))); // prettier-ignore
@@ -189,13 +200,18 @@ export function learnRound(
         ? mix({ ask: `Which element has the symbol ${e[1]}?`, why: `${e[1]} is ${e[2]}, number ${e[0]}.` }, e[2], wrong.map((x) => x[2])) // prettier-ignore
         : mix({ ask: `How many protons does an atom of ${e[2].toLowerCase()} have?`, why: `${e[2]} is element number ${e[0]}, so ${e[0]}.` }, String(e[0]), wrong.map((x) => String(x[0]))); // prettier-ignore
     },
-  };
+  } as Record<Exclude<LearnQuizId, 'mixed'>, () => LearnMarkedQuestion | null>;
+  for (const id of Object.keys(SOLAR_QUIZZES) as (keyof typeof SOLAR_QUIZZES)[])
+    make[id] = () => {
+      const q = solarQuestion(id, step, dice);
+      return mix(q, q.right, q.wrong);
+    };
   const kinds = Object.keys(make) as (keyof typeof make)[];
   const out: LearnMarkedQuestion[] = [];
   const asked = new Set<string>();
   for (let i = 0; out.length < size && i < size * 30; i++) {
     const q = make[quiz === 'mixed' ? kinds[(out.length + i) % kinds.length]! : quiz]();
-    const key = q && `${q.ask}${q.flag ?? ''}${q.shape ?? ''}${q.options[q.right]}`;
+    const key = q && `${q.ask}${q.flag ?? ''}${q.shape ?? ''}${q.body ?? ''}${q.options[q.right]}`;
     if (!q || asked.has(key!)) continue;
     asked.add(key!);
     out.push(q);
@@ -206,11 +222,22 @@ export function learnRound(
 // ─── what is kept ───────────────────────────────────────────────────────────
 
 const Day = z.string().regex(/^\d{4}-\d\d-\d\d$/);
-export const LEARN_SAVE_KINDS = ['thing', 'country', 'city', 'topic', 'fact', 'article'] as const;
+export const LEARN_SAVE_KINDS = [
+  'thing',
+  'country',
+  'city',
+  'topic',
+  'fact',
+  'article',
+  'space',
+] as const;
 export const LearnItemSchema = z
   .object({
     kind: z.enum(LEARN_SAVE_KINDS),
-    /** Wikidata number, country code, "city|country", topic or article id. */
+    /**
+     * Wikidata number, country code, "city|country", topic or article id. `space`: a world, a place
+     * or, with `mission:` and `fact:` in front, one of those.
+     */
     id: z.string().min(1).max(120),
     name: z.string().trim().min(1).max(160),
     /** The shelf or category it is on. */
@@ -340,6 +367,10 @@ export interface LearnTally {
   paths: number;
   quizzes: number;
   expert: number;
+  /** Planets opened in the solar system. */
+  worlds: number;
+  /** Finished kinds of space quiz. */
+  space: number;
 }
 export const LEARN_BADGES: readonly {
   id: string;
@@ -358,6 +389,8 @@ export const LEARN_BADGES: readonly {
   { id: 'month', label: 'A month of learning', text: 'Learn 30 days in a row', of: 'best', need: 30 },
   { id: 'traveller', label: 'Traveller', text: 'Open 25 countries', of: 'countries', need: 25 },
   { id: 'explorer', label: 'World explorer', text: 'Open 100 countries', of: 'countries', need: 100 },
+  { id: 'grand-tour', label: 'Grand tour', text: 'Open all eight planets', of: 'worlds', need: 8 },
+  { id: 'astronomer', label: 'Astronomer', text: 'Finish every space quiz', of: 'space', need: Object.keys(SOLAR_QUIZZES).length },
   { id: 'collector', label: 'Collector', text: 'Save 20 things', of: 'saved', need: 20 },
   { id: 'daily', label: 'Daily regular', text: 'Finish 10 daily challenges', of: 'dailies', need: 10 },
   { id: 'allround', label: 'All-rounder', text: 'Finish every kind of quiz', of: 'quizzes', need: LEARN_QUIZ_IDS.length },

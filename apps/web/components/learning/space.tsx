@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { Orbit } from 'lucide-react';
 import {
   LEARN_KINDS,
   LEARN_PLANETS,
@@ -130,7 +131,7 @@ function PlanetCard({ p }: { p: LearnPlanet }) {
     ['From the Sun', `${one(p.far)} million km`, `Sunlight needs ${one(light)} minutes`],
     ['One year', p.year > 700 ? `${one(p.year / 365.25)} Earth years` : `${one(p.year)} Earth days`],
     ['Noon to noon', p.day > 48 ? `${one(p.day / 24)} Earth days` : `${one(p.day)} hours`],
-    ['Moons', <Count key="m" value={p.moons} show={learnNumber} />, 'Known in March 2026'],
+    ['Moons', <Count key="m" value={p.moons} show={learnNumber} />, 'Known in August 2026'],
     ['Average temperature', `${p.temp} °C`],
     ['Gravity', `${one(p.gravity * 100)}% of Earth’s`, `50 kg would feel like ${one(p.gravity * 50)} kg`],
   ]; // prettier-ignore
@@ -190,7 +191,7 @@ function Scale({ onPick }: { onPick: (id: string) => void }) {
 }
 
 const ORDER = ['probe', 'moon', 'telescope', 'station', 'galaxy', 'nebula', 'star', 'cluster', 'constellation', 'dwarf', 'comet', 'agency']; // prettier-ignore
-export function SpacePage({ onBack }: { onBack: () => void }) {
+export function SpacePage({ onBack, onSolar }: { onBack: () => void; onSolar: () => void }) {
   const [id, setId] = React.useState('earth');
   const [kind, setKind] = React.useState('');
   const [q, setQ] = React.useState('');
@@ -215,10 +216,15 @@ export function SpacePage({ onBack }: { onBack: () => void }) {
       onBack={onBack}
       art={<SolarSystem chosen={id} onPick={pick} />}
       tools={
-        <p className="text-label font-normal text-white/85">
-          Press a planet. Distances and sizes in this picture are not to scale; further down they
-          are.
-        </p>
+        <div className="space-y-3">
+          <Button onClick={onSolar} className="lh-fill hover:opacity-90" data-testid="open-solar">
+            <Orbit aria-hidden /> Fly through the Solar System in 3D
+          </Button>
+          <p className="text-label font-normal text-white/85">
+            Press a planet. Distances and sizes in this picture are not to scale; further down they
+            are.
+          </p>
+        </div>
       }
     >
       <Section title="The planets">

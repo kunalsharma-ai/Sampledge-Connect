@@ -11,7 +11,13 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../../components/Button';
-import { CATEGORY_LOOK, LiveBadge, LiveSheet, StagePill } from '../../../components/live/LiveBits';
+import {
+  CATEGORY_LOOK,
+  LiveBadge,
+  LiveSheet,
+  StagePill,
+  LiveOffline,
+} from '../../../components/live/LiveBits';
 import {
   EventCard,
   ListState,
@@ -27,7 +33,13 @@ import { ModeratorList } from '../../../components/live/LiveTogether';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
 import { confirmThen } from '../../../lib/confirm';
-import { useAttempt, useLiveData, useLiveSend } from '../../../state/useLive';
+import {
+  useAttempt,
+  useLiveData,
+  useLiveLater,
+  useLiveQueued,
+  useLiveSend,
+} from '../../../state/useLive';
 import { radius, space } from '../../../theme/themes';
 import { withSection } from '../../../ui/section';
 
@@ -38,10 +50,13 @@ function CommunityRoom() {
   const setup = useLiveData<LiveSetup>('/setup');
   const known = useKnownPeople();
   const send = useLiveSend();
+  const later = useLiveLater();
+  const queued = useLiveQueued().findLast((a) => a.path.endsWith(`/rooms/${id}/follow`));
   const share = useShareLive();
   const { error, run } = useAttempt();
   const [open, setOpen] = useState<'edit' | 'mods' | null>(null);
-  const r = got.data;
+  // A follow that waits for a connection shows here already.
+  const r = got.data && queued ? { ...got.data, following: queued.method === 'PUT' } : got.data;
   if (!r)
     return (
       <Screen edges={['bottom']}>
@@ -56,6 +71,7 @@ function CommunityRoom() {
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
+        <LiveOffline />
         <LinearGradient colors={CATEGORY_LOOK[r.category]} style={styles.hero}>
           <View style={styles.wrap}>
             <Text variant="title" style={{ color: '#fff', flex: 1 }}>
@@ -94,7 +110,13 @@ function CommunityRoom() {
               <StagePill
                 title={r.following ? 'Unfollow' : 'Follow'}
                 onPress={() =>
-                  void run(() => send(r.following ? 'DELETE' : 'PUT', `/rooms/${id}/follow`))
+                  void run(() =>
+                    later(
+                      r.following ? 'DELETE' : 'PUT',
+                      `/rooms/${id}/follow`,
+                      `${r.following ? 'Unfollow' : 'Follow'} “${r.name}”`,
+                    ),
+                  )
                 }
               />
             )}

@@ -259,6 +259,11 @@ recorded.
 5 years). An hourly job deletes older entries. The Console Admins' own audit log is always kept.
 Only Console Admins change it.
 
+## Creative library
+
+Platform configuration → **Creative library** adds occasions, card designs and stickers to the Creative Studio for everyone,
+without a new version (docs/creative-studio.md → Adding to the library).
+
 ## Occasion themes
 
 Platform configuration → **Occasion themes** turns festive looks on or off for everyone and sets how

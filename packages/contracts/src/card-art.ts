@@ -656,9 +656,14 @@ function pageHtml(c: CardDesign, n: number, ctx: Ctx, mode: string, hold: boolea
   const p = c.pages[n]!;
   const under = `<div class="amb">${c.ambient === 'rays' ? `<i class="a-rays" style="--c:${c.accent2}"></i>` : ambientHtml(c, ctx, mode === 'live' ? 1 : 0.6)}</div>`;
   const photo = p.img ? `<div class="photo">${img(ctx.media(p.img))}</div>` : '';
-  return `<div class="page p${n}${hold ? ' hold' : ''}">${photo}<div class="back">${cardBackSvg(p, !!p.img)}</div>${under}${p.layers
-    .map((l, i) => layerHtml(l, i, c, ctx, mode === 'edit'))
-    .join('')}</div>`;
+  const layers = p.layers.map((l, i) => layerHtml(l, i, c, ctx, mode === 'edit')).join('');
+  // The company strip sits on the last page; everything else on it moves up to make room.
+  const b = n === cardPagesFor(c.opening) - 1 || c.pages.length === 1 ? c.brand : undefined;
+  const strip =
+    b && (b.name || b.logo || b.sign)
+      ? `<div class="brand" style="border-color:${b.color}">${b.logo ? img(ctx.media(b.logo)) : ''}<div><b>${esc(b.name)}</b>${b.sign ? `<span>${esc(b.sign)}</span>` : ''}</div></div>`
+      : '';
+  return `<div class="page p${n}${hold ? ' hold' : ''}${strip ? ' br' : ''}">${photo}<div class="back">${cardBackSvg(p, !!p.img)}</div>${under}${strip ? `<div class="up">${layers}</div>${strip}` : layers}</div>`;
 }
 
 const burst = (c: CardDesign) => {
@@ -752,6 +757,9 @@ export const CARD_CSS = `
 .scene{position:absolute;inset:0;perspective:calc(var(--u)*1100)}
 .page,.back,.photo,.room{position:absolute;inset:0;overflow:hidden}
 .photo img,.pic img{object-fit:cover}
+.br>.back{transform:scaleY(.917);transform-origin:0 0}.up{position:absolute;inset:0;transform:scale(.917);transform-origin:50% 0}
+.brand{position:absolute;left:0;right:0;bottom:0;height:calc(var(--u)*40);box-sizing:border-box;display:flex;align-items:center;gap:calc(var(--u)*9);padding:0 calc(var(--u)*14);background:#fff;border-top:calc(var(--u)*3) solid;color:#1f2937;font:calc(var(--u)*10.5)/1.3 system-ui,sans-serif}
+.card .brand img{width:auto;max-width:calc(var(--u)*110);height:calc(var(--u)*25);flex:none}.brand div{min-width:0}.card .brand b,.card .brand span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .l{position:absolute}.in,.mv{height:100%}
 .t{overflow-wrap:break-word;white-space:normal}
 .pic{overflow:hidden}.s-free{overflow:visible}.s-free img{object-fit:contain}.s-rounded{border-radius:calc(var(--u)*14)}.s-circle{border-radius:50%}.s-arch{border-radius:50% 50% calc(var(--u)*10) calc(var(--u)*10)/38% 38% calc(var(--u)*10) calc(var(--u)*10)}

@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
 import {
+  AudioPresets,
+  ConnectionQuality,
   DisconnectReason,
   Room,
   RoomEvent,
@@ -28,8 +30,9 @@ import {
   type LiveView,
 } from '@sampledge/contracts';
 import { loadDevicePrefs, saveDevicePrefs } from './call-devices';
+import { ApiFailure } from './api';
 import type { LiveApi } from './live';
-import { followTracks, type LiveTracks } from './live-tracks';
+import { beforeRetry, followTracks, type LiveTracks } from './live-tracks';
 
 /**
  * This browser's own broadcast (docs/vibelive.md → Hosting), or its place on screen in somebody
@@ -55,6 +58,10 @@ export interface HostState {
   camError: string | null;
   micError: string | null;
   link: 'ok' | 'reconnecting' | 'elsewhere';
+  /** When the connection was lost; null while it is there. */
+  lostAt: number | null;
+  /** The connection is there but can't carry a good picture. */
+  weak: boolean;
   summary: LiveSummary | null;
   /** The stage is put away; a button brings it back. */
   small: boolean;
@@ -73,6 +80,8 @@ const OFF: HostState = {
   camError: null,
   micError: null,
   link: 'ok',
+  lostAt: null,
+  weak: false,
   summary: null,
   small: false,
 };
@@ -397,8 +406,12 @@ class LiveHost {
     room.on(RoomEvent.AudioPlaybackStatusChanged, () =>
       this.set({ soundBlocked: !room.canPlaybackAudio }),
     );
-    room.on(RoomEvent.Reconnecting, () => this.set({ link: 'reconnecting' }));
-    room.on(RoomEvent.Reconnected, () => this.set({ link: 'ok' }));
+    room.on(RoomEvent.Reconnecting, () => this.lost());
+    room.on(RoomEvent.Reconnected, () => this.set({ link: 'ok', lostAt: null }));
+    room.on(RoomEvent.ConnectionQualityChanged, (q, p) => {
+      if (p === room.localParticipant)
+        this.set({ weak: q === ConnectionQuality.Poor || q === ConnectionQuality.Lost });
+    });
     room.on(RoomEvent.Disconnected, (why) => {
       if (this.room !== room) return;
       this.room = null;
@@ -414,7 +427,10 @@ class LiveHost {
     this.set({ tracks: seen, soundBlocked: !room.canPlaybackAudio });
     window.addEventListener('pagehide', this.leave);
     await this.publish(room);
-    this.set({ link: 'ok' });
+    this.set({ link: 'ok', lostAt: null, weak: false });
+  }
+  private lost() {
+    this.set({ link: 'reconnecting', lostAt: this.state.lostAt ?? Date.now() });
   }
 
   /** Viewers are told at once, not after the connection times out. */
@@ -434,12 +450,18 @@ class LiveHost {
         degradationPreference: 'balanced',
       });
     if (audio && this.may.mic && !lp.getTrackPublication(Track.Source.Microphone))
-      await lp.publishTrack(audio, { source: Track.Source.Microphone, dtx: true, red: true });
+      await lp.publishTrack(audio, {
+        source: Track.Source.Microphone,
+        dtx: true,
+        red: true,
+        // On a weak connection the voice goes first and the picture gets what is left.
+        audioPreset: { ...AudioPresets.music, priority: 'high' },
+      });
   }
 
   /** The connection is gone for good, not only slow: join again until the server gives up. */
   private async comeBack(turn: number) {
-    this.set({ link: 'reconnecting' });
+    this.lost();
     for (let wait = 1_000; turn === this.turn; wait = Math.min(wait * 2, 10_000)) {
       try {
         const id = this.state.liveId!;
@@ -449,9 +471,10 @@ class LiveHost {
       } catch (e) {
         const { status } = e as { status?: number };
         // The place on screen is gone; the broadcast itself goes on.
-        if (this.state.phase === 'guest' && status && status < 500) return this.close();
-        if (status === 409) return this.over();
-        await new Promise((r) => setTimeout(r, wait));
+        if (this.state.phase === 'guest' && status && status < 500 && status !== 401)
+          return this.close();
+        if (status && status < 500 && ![401, 408, 429].includes(status)) return this.over();
+        await beforeRetry(wait);
       }
     }
   }
@@ -465,13 +488,22 @@ class LiveHost {
     if (micOn && audio) await (on ? audio.mute() : audio.unmute());
   }
 
-  async end(): Promise<void> {
+  /** False: the server wasn't reached. This device stopped; the broadcast ends by itself soon. */
+  async end(): Promise<boolean> {
     const { liveId } = this.state;
-    if (!liveId) return this.close();
+    if (!liveId) {
+      await this.close();
+      return true;
+    }
     this.ending = true;
     try {
       const r = await this.api!.req<{ summary: LiveSummary | null }>('POST', `/${liveId}/end`);
       await this.close(r.summary);
+      return true;
+    } catch (e) {
+      if (e instanceof ApiFailure && !e.transient) throw e;
+      await this.close();
+      return false;
     } finally {
       this.ending = false;
     }

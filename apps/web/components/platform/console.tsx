@@ -11,6 +11,7 @@ import { GameRewardsTab } from './game-rewards';
 import { EngagementTab } from './engagement';
 import { CalendarTab } from './calendar-tab';
 import { JourneyTab } from './journey-tab';
+import { CreativeLibraryTab } from './creative-library-tab';
 import { SeasonsTab } from './seasons-tab';
 import { LearningTab } from './learning-desk';
 import * as React from 'react';
@@ -121,6 +122,7 @@ type Tab =
   | 'content'
   | 'learning'
   | 'seasons'
+  | 'creative'
   | 'live'
   | 'calendar'
   | 'journey'
@@ -193,6 +195,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'live', label: 'VibeLive', needs: 'content.manage' },
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
+  { id: 'creative', label: 'Creative library', needs: 'content.manage' },
   { id: 'calendar', label: 'Global calendar', needs: 'content.manage' },
   { id: 'email', label: 'Email (SMTP)', needs: 'integrations.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
@@ -308,6 +311,7 @@ const GROUPS: {
       'social',
       'content',
       'seasons',
+      'creative',
       'calendar',
       'f-platform',
     ],
@@ -694,6 +698,8 @@ export function PlatformConsole({
               <PlatformLiveTab online={online} />
             ) : current === 'seasons' ? (
               <SeasonsTab online={online} />
+            ) : current === 'creative' ? (
+              <CreativeLibraryTab online={online} />
             ) : current === 'learning' ? (
               <LearningTab online={online} canEdit={platformCan(me.role, 'content.manage')} />
             ) : current === 'journey' ? (
