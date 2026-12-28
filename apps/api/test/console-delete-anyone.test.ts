@@ -7,6 +7,7 @@ import {
   type InvitedMember,
   type ManagedAccount,
   type ManagedAccounts,
+  type NetworkLinkStatus,
   type NetworkSuspensions,
   type PlatformAuditPage,
   type Session,
@@ -273,16 +274,26 @@ describe('organizations', () => {
     expect(refused.status).toBe(403);
     expect(refused.body.error?.message).toMatch(/console.*support to restore/);
     expect(refused.body.error?.message).not.toMatch(/suspended/);
+    // Insights and Feed show this reason instead of a Join button that can't work.
+    const status = () =>
+      api<NetworkLinkStatus>(h, 'GET', '/v1/network/link', { token: s.accessToken });
+    expect((await status()).body).toMatchObject({
+      allowed: false,
+      linked: true,
+      reason: refused.body.error?.message,
+    });
     const back = await as<ManagedAccount>(boss, 'POST', `${base(net, id)}/actions`, {
       action: 'reactivate',
     });
     expect(back.body.state).toBe('active');
+    expect((await status()).body).toMatchObject({ allowed: true, reason: null });
     expect((await link()).status).toBe(200);
 
     // Left marked off by a restore that was cut short: opening it repairs the mark.
     await db
       .collection('network_profiles')
       .updateOne({ userId: id }, { $set: { suspendedAt: new Date(), accountOff: true } });
+    expect((await status()).body.allowed).toBe(true);
     expect((await link()).status).toBe(200);
     // A moderator's suspension is never lifted that way.
     await db

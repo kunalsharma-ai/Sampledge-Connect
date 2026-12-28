@@ -290,24 +290,37 @@ export class NetworkService {
         linked: true,
         handle: (await this.profileOf(ctx.userId))?.handle ?? null,
       };
-    const p = await this.policy.get(ctx.tenantId);
     const net = await this.net();
     const linked = await net.network_profiles.findOne({
       homeTenantId: ctx.tenantId,
       homeUserId: ctx.userId,
     });
-    const allowed = p.enabled && ctx.role !== 'guest';
+    // Switched off in the console or suspended: say so instead of offering a Join that can't work.
+    const reason =
+      (await this.notForMembers(ctx)) ??
+      (linked && !(await this.wronglyOff(net, linked)) ? closedReason(linked) : null);
     return {
-      allowed,
-      reason: allowed
-        ? null
-        : ctx.role === 'guest'
-          ? 'Guests of an organization cannot use SampConnect Network'
-          : 'Your organization turned off external connections',
+      allowed: !reason,
+      reason,
       linked: !!linked,
       handle: linked?.handle ?? null,
       listing: await this.listing(ctx.tenantId, ctx.userId),
     };
+  }
+
+  /** Why the organization's own rules keep this person out, or null. */
+  private async notForMembers(ctx: TenantContext): Promise<string | null> {
+    if (ctx.role === 'guest') return 'Guests of an organization cannot use SampConnect Network';
+    return (await this.policy.get(ctx.tenantId)).enabled
+      ? null
+      : 'Your organization turned off external connections';
+  }
+
+  /** Still marked off although the account is active again (a restore that was cut short). */
+  private async wronglyOff(net: ScopedDb, p: NetworkProfileDoc): Promise<boolean> {
+    if (!p.accountOff) return false;
+    const u = await net.users.findOne({ _id: p.userId }, { projection: { status: 1 } });
+    return u?.status === 'active';
   }
 
   /**
@@ -318,8 +331,8 @@ export class NetworkService {
     if (await this.network.isNetwork(ctx.tenantId))
       throw forbidden('Already in SampConnect Network');
     const req = parse(LinkNetworkRequestSchema, input);
-    const status = await this.linkStatus(ctx);
-    if (!status.allowed) throw forbidden(status.reason ?? undefined);
+    const refused = await this.notForMembers(ctx);
+    if (refused) throw forbidden(refused);
     const profile = await this.ensureIdentity(ctx.tenantId, ctx.userId, req.handle);
     const { tenantId: netId, workspaceId } = await this.network.get();
     const net = await this.net();
@@ -339,13 +352,8 @@ export class NetworkService {
       );
       await this.indexer.reindex(profile.userId);
     }
-    // Still marked off although neither account is any more (a restore that was cut short): no
-    // console button could lift that, so opening it does.
-    if (
-      profile.accountOff &&
-      (await net.users.findOne({ _id: profile.userId }, { projection: { status: 1 } }))?.status ===
-        'active'
-    ) {
+    // No console button could lift that mark, so opening it does.
+    if (await this.wronglyOff(net, profile)) {
       await net.network_profiles.updateOne(
         { _id: profile._id, accountOff: true },
         { $set: { suspendedAt: null, suspendedReason: '', accountOff: false } },
@@ -402,8 +410,8 @@ export class NetworkService {
     const req = parse(ClaimPersonalNetworkSchema, input);
     await this.rateLimit.consume('login_ip', meta.ip ?? 'unknown');
     await this.rateLimit.assertNotBlocked('login_account', `network:${req.email}`);
-    const status = await this.linkStatus(ctx);
-    if (!status.allowed) throw forbidden(status.reason ?? undefined);
+    const refused = await this.notForMembers(ctx);
+    if (refused) throw forbidden(refused);
     const net = await this.net();
     const wrong = async () => {
       await this.rateLimit.penalize('login_account', `network:${req.email}`);
