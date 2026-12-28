@@ -228,15 +228,15 @@ export interface LearnPlanet {
 }
 /**
  * NASA's Planetary Fact Sheet, a work of the US government in the public domain. Counts of moons
- * are the Minor Planet Center's of March 2026 and grow as small ones are found.
+ * are NASA's of August 2026 (SOLAR_MOON_COUNTS) and grow as small ones are found.
  */
 export const LEARN_PLANETS: readonly LearnPlanet[] = [
   { id: 'mercury', name: 'Mercury', colour: '#a8a29e', size: 4879, far: 57.9, year: 88, day: 4222.6, moons: 0, temp: 167, gravity: 0.378, text: 'The smallest planet and the closest to the Sun. With almost no air to hold the heat, its nights are far below freezing.' },
   { id: 'venus', name: 'Venus', colour: '#e8c07a', size: 12104, far: 108.2, year: 224.7, day: 2802, moons: 0, temp: 464, gravity: 0.907, text: 'Almost the size of Earth, and the hottest planet: its thick air of carbon dioxide traps heat. It turns the other way from most planets.' },
   { id: 'earth', name: 'Earth', colour: '#3b82f6', size: 12756, far: 149.6, year: 365.2, day: 24, moons: 1, temp: 15, gravity: 1, text: 'Our home, and the only place where we know of life. Water covers about 71% of its surface.' },
   { id: 'mars', name: 'Mars', colour: '#dc6b3f', size: 6792, far: 228, year: 687, day: 24.7, moons: 2, temp: -65, gravity: 0.377, text: 'Its red comes from iron in the dust, which has rusted. A day there is only a little longer than ours.' },
-  { id: 'jupiter', name: 'Jupiter', colour: '#d9a066', size: 142984, far: 778.5, year: 4331, day: 9.9, moons: 101, temp: -110, gravity: 2.36, text: 'The largest planet, made mostly of hydrogen and helium. Its Great Red Spot is a storm wider than Earth.' },
-  { id: 'saturn', name: 'Saturn', colour: '#e6cf8f', size: 120536, far: 1432, year: 10747, day: 10.7, moons: 285, temp: -140, gravity: 0.916, rings: true, text: 'Known for its bright rings of ice and rock. It is less dense than water.' },
-  { id: 'uranus', name: 'Uranus', colour: '#8fd8dc', size: 51118, far: 2867, year: 30589, day: 17.2, moons: 28, temp: -195, gravity: 0.889, text: 'It lies on its side, so each pole has about 42 years of light and then 42 years of dark.' },
+  { id: 'jupiter', name: 'Jupiter', colour: '#d9a066', size: 142984, far: 778.5, year: 4331, day: 9.9, moons: 115, temp: -110, gravity: 2.36, text: 'The largest planet, made mostly of hydrogen and helium. Its Great Red Spot is a storm wider than Earth.' },
+  { id: 'saturn', name: 'Saturn', colour: '#e6cf8f', size: 120536, far: 1432, year: 10747, day: 10.7, moons: 293, temp: -140, gravity: 0.916, rings: true, text: 'Known for its bright rings of ice and rock. It is less dense than water.' },
+  { id: 'uranus', name: 'Uranus', colour: '#8fd8dc', size: 51118, far: 2867, year: 30589, day: 17.2, moons: 29, temp: -195, gravity: 0.889, text: 'It lies on its side, so each pole has about 42 years of light and then 42 years of dark.' },
   { id: 'neptune', name: 'Neptune', colour: '#4169e1', size: 49528, far: 4515, year: 59800, day: 16.1, moons: 16, temp: -200, gravity: 1.12, text: 'The farthest planet, with the fastest winds measured on any of them. It was found in 1846 with the help of mathematics.' },
 ]; // prettier-ignore

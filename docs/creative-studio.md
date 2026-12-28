@@ -4,13 +4,14 @@ One place in every chat for emoji art, stickers and cards: the emoji button → 
 web, **+ → Creative Studio** on the phone. It works the same for colleagues and for people outside your
 organization, and offline (messages wait in the queue like any other).
 
-| Stage | What                                                                                  | State   |
-| ----- | ------------------------------------------------------------------------------------- | ------- |
-| 1     | Emoji library: 2D, 3D and animated, search, skin tones, recents, favourites, own sets | Built   |
-| 2     | Animated 3D stickers, own uploads, sticker maker                                      | Built   |
-| 3     | Bigger greeting library, animated 3D cards, card creator, My templates                | Built   |
-| 4     | HTML greeting studio                                                                  | Built   |
-| 5     | Several people, scheduling, share links, GIF/video/email, branding, Console library   | Planned |
+| Stage | What                                                                                  | State |
+| ----- | ------------------------------------------------------------------------------------- | ----- |
+| 1     | Emoji library: 2D, 3D and animated, search, skin tones, recents, favourites, own sets | Built |
+| 2     | Animated 3D stickers, own uploads, sticker maker                                      | Built |
+| 3     | Bigger greeting library, animated 3D cards, card creator, My templates                | Built |
+| 4     | HTML greeting studio                                                                  | Built |
+| 5a    | Several people, scheduling, drafts, share links, GIF/video/email, branding            | Built |
+| 5b    | Console library: new occasions and designs without a rebuild                          | Built |
 
 ## Emoji library
 
@@ -97,6 +98,58 @@ PNG, JPEG, WebP and GIF only, checked by their first bytes on the server; SVG is
 storage. The picture is served at `/v1/creative/media/<signature>/<id>`: the signature is the permission, the link
 never changes, and the answer can't run as a page. A message may only point at such links, never at another
 website. Deleting a sticker or card frees its picture unless it was sent, so chats keep what they show.
+
+## Sending
+
+**More ways** next to Send opens every way a greeting or HTML card can go; an open card in a chat has **Use this card**
+(a copy to change) and **Send to others**.
+
+- **Chats**: up to 50 chats, groups and people at once, each with their own name on the card if you like. As the card that
+  opens, or as a picture, GIF or video file. Cards go through the ordinary queue, so they also wait offline.
+- **Later**: cards for chats are ordinary scheduled messages (`creative` on the request). They are checked again when they go.
+- **Email**: up to 50 addresses at once, 200 a day per person; people with Business CRM can pick clients. Every person gets
+  their own card and link, now or later. An HTML card is in the email itself; a designed card shows its front and a button.
+  Uses the mail server in Integrations. The app gives each send a `batchId`, so trying again never sends twice.
+- **Link**: `/card/<code>`, open to anyone without an account, for a week, a month, a year or until turned off. The code is
+  16 random characters; the page is not indexed and shows nothing about the sender but the card. Openings are counted.
+- **My templates** has shelves: Saved, Drafts (gone once sent), Sent (use again) and Shared (links and emails, with a switch
+  to turn each one off or cancel it).
+
+Links and emails are `creative_links` (migration 164). `CreativeLinksService` sends emails that are due with a sweep that
+several servers can run together, and tries a failed one again a few times.
+
+### Pictures and videos
+
+`apps/web/lib/card-export.ts` makes them in the browser, so the server does no drawing. The card is laid out in a hidden frame
+that can't run scripts, its clock is stepped, and each step is drawn onto a canvas: PNG, GIF (`@sampledge/text-studio`) or video
+with the card's music (MP4 where the browser can, else WebM). The phone asks our own page `/card/maker` for the same files in a
+hidden web view (`CardMaker.tsx`); that page has no account and answers only the app around it.
+
+### Company strip
+
+A strip with logo, name, colour and a signature at the foot of a card (`brand`). In an organization the server always fills in the
+real name, logo and colour, and only for the people its rule allows (Administration → Greeting cards: everyone, owner and admins, or
+nobody; owner and admins at first). So nobody can sign as another company. A personal account sets its own once.
+
+## Adding to the library
+
+Console → Platform configuration → **Creative library** (permission `content.manage`) adds to the studio for everyone, while
+everything runs. Drafts are seen only there; publishing reaches every open app at once, on the web and on phones.
+
+- **Occasions**: name, category, months, headlines, messages, five 3D emoji, three colours, movement, 3D object and music. All
+  greeting cards, 3D cards and HTML layouts are drawn from that, with a live preview. A built-in occasion can't be replaced.
+- **Designs**: a finished card. Make it in the studio of any chat, share it as a link and paste the link. Names and company strip are
+  removed, HTML is cleaned again, and pictures are copied so they stay when their maker leaves.
+- **Stickers**: the sticker maker, plus a name and a pack (one that exists, or a new name).
+
+Removing something takes it out of the library; cards already sent or saved stay and can still be sent. Organizations' hidden
+categories apply to added occasions too. Up to 600 additions, 3 MB published.
+
+Where it lives: `creative_library` in MongoDB (`_id` is `<kind>:<id>`, no migration needed); `GET /v1/creative/library` for the apps
+(unchanged answers are a 304), `/v1/platform/creative-library` for the Console. The event `creative:changed` with scope `library`
+makes open studios fetch it again; the last list is kept on the device for offline. Contracts `creative-library.ts` holds the
+current list, and `card-studio`, `html-templates` and `sticker-library` rebuild their lists from it. A new _kind_ of movement, 3D
+object, card style or HTML layout is drawing code and does need a new version.
 
 ## How it works
 

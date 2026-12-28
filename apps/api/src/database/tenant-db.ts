@@ -36,6 +36,7 @@ import type {
   LearnRoundDoc,
   LearnSeenDoc,
   OccasionThemesDoc,
+  CreativeLibraryDoc,
   OidcKeyDoc,
   PlatformAdminDoc,
   PlatformAuditDoc,
@@ -280,6 +281,11 @@ export class TenantDb {
       articles: this.db.collection<LearnArticleDoc>('learn_articles'),
       reports: this.db.collection<LearnReportDoc>('learn_reports'),
     };
+  }
+
+  /** Global: what the Console added to the Creative Studio library. */
+  get creativeLibrary(): Collection<CreativeLibraryDoc> {
+    return this.db.collection<CreativeLibraryDoc>('creative_library');
   }
 
   /** Global: the console's occasion theme rules. */
@@ -658,6 +664,7 @@ export class TenantDb {
       hub_reports: c('hub_reports'),
       hub_settings: c('hub_settings'),
       hub_brand: c('hub_brand'),
+      creative_links: c('creative_links'),
       gif_prefs: c('gif_prefs'),
       gif_library: c('gif_library'),
       gif_reports: c('gif_reports'),

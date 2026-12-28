@@ -1,4 +1,4 @@
-import type { LiveOpen, LiveView } from '@sampledge/contracts';
+import { LIVE_SAVING, type LiveOpen, type LiveView } from '@sampledge/contracts';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
@@ -7,7 +7,14 @@ import { CallVideo } from '../../calls/CallVideo';
 import { useBroadcast, useWatching } from '../../calls/useLiveMedia';
 import { Button } from '../../components/Button';
 import { DeviceButtons, useAway } from '../../components/live/DeviceButtons';
-import { LiveCover, StageButton, StageNote } from '../../components/live/LiveBits';
+import {
+  LiveCover,
+  LiveSheet,
+  StageButton,
+  StageHint,
+  StageNote,
+  WeakHost,
+} from '../../components/live/LiveBits';
 import { LiveGrid } from '../../components/live/LiveGrid';
 import {
   DetailsSheet,
@@ -88,9 +95,16 @@ function WatchLive({ id }: { id: string }) {
                 ? 'This broadcast can’t be opened'
                 : inCall
                   ? 'End your call first, then watch'
-                  : 'Opening the broadcast'
+                  : room.away
+                    ? 'No connection right now'
+                    : 'Opening the broadcast'
         }
       >
+        {room.away && !room.error ? (
+          <Text style={styles.white}>
+            The broadcast opens by itself when you are connected again.
+          </Text>
+        ) : null}
         {room.error ? (
           <Text style={styles.white}>
             It may have ended, or it is only for certain people. {room.error}
@@ -193,7 +207,7 @@ function Watching({
   const share = useShareLive();
   const { message } = useMessagePerson();
   const { error, run } = useAttempt();
-  const [open, setOpen] = useState<'viewers' | 'details' | null>(null);
+  const [open, setOpen] = useState<'viewers' | 'details' | 'saving' | null>(null);
   const { guest } = live.me;
   const seen = Object.values(tv.people).some((p) => p.camera || p.screen);
   return (
@@ -223,6 +237,14 @@ function Watching({
               </StageNote>
             ) : error ? (
               <StageNote icon="alert-circle-outline">{error}</StageNote>
+            ) : tv.guarded || tv.saving === 'sound' ? (
+              <StageHint
+                action={{ title: 'Show the picture', onPress: () => tv.setSaving('auto') }}
+              >
+                {tv.guarded
+                  ? 'Your connection is weak, so you only hear the sound. The picture comes back by itself.'
+                  : 'Sound only'}
+              </StageHint>
             ) : null))
           )
         }
@@ -255,6 +277,12 @@ function Watching({
               label={tv.silent ? 'Sound on' : 'Sound off'}
               off={tv.silent}
               onPress={() => tv.setSilent(!tv.silent)}
+            />
+            <StageButton
+              icon="speedometer-outline"
+              label="Picture and data"
+              off={tv.saving !== 'auto'}
+              onPress={() => setOpen('saving')}
             />
             <StageButton
               icon="share-social-outline"
@@ -290,6 +318,25 @@ function Watching({
           </>
         )}
       />
+      {open === 'saving' ? (
+        <LiveSheet title="Picture and data" onClose={() => setOpen(null)}>
+          {LIVE_SAVING.map((s) => (
+            <Button
+              key={s.id}
+              kind={tv.saving === s.id ? 'primary' : 'quiet'}
+              title={s.label}
+              onPress={() => {
+                tv.setSaving(s.id);
+                setOpen(null);
+              }}
+            />
+          ))}
+          <Text variant="meta" tone="muted">
+            Automatic takes the best picture your connection can carry. Data saver takes a small
+            one. Sound only is for very weak connections.
+          </Text>
+        </LiveSheet>
+      ) : null}
       {open === 'viewers' ? <ViewersSheet live={live} onClose={() => setOpen(null)} /> : null}
       {open === 'details' ? <DetailsSheet live={live} onClose={() => setOpen(null)} /> : null}
     </>
@@ -396,19 +443,20 @@ function OnScreen({ room, live, onDone }: { room: LiveRoom; live: LiveView; onDo
         />
       }
       note={
-        host.link !== 'on' ? (
+        host.link === 'elsewhere' ? (
           <StageNote icon="cloud-offline-outline">
-            <Text style={styles.white}>
-              {host.link === 'elsewhere'
-                ? 'You are on screen from another device now.'
-                : 'Your connection dropped. Reconnecting'}
-            </Text>
-            {host.link === 'elsewhere' ? <Button title="Just watch" onPress={onDone} /> : null}
+            <Text style={styles.white}>You are on screen from another device now.</Text>
+            <Button title="Just watch" onPress={onDone} />
           </StageNote>
+        ) : host.link !== 'on' ? (
+          <StageNote icon="cloud-offline-outline">Your connection dropped. Reconnecting</StageNote>
         ) : error ? (
           <StageNote icon="alert-circle-outline">{error}</StageNote>
         ) : (
-          hostNote(live)
+          (hostNote(live) ??
+          (host.weak ? (
+            <WeakHost camOn={host.camOn && cam} camOff={() => void host.setCam(false)} />
+          ) : null))
         )
       }
       end={<Corner room={room} live={live} />}

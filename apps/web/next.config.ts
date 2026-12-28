@@ -47,6 +47,11 @@ const config: NextConfig = {
         headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
       },
       {
+        // Greeting cards sent with a link: the same.
+        source: '/card/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
+      },
+      {
         source: '/oidc/launch',
         headers: [
           { key: 'Content-Security-Policy', value: launchCsp },

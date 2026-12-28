@@ -1,13 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
 import { HTML_CARD_WIDTH, htmlCardHeight, type HtmlCard } from '@sampledge/contracts';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Modal, Pressable, Text as Plain, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fonts } from '../../theme/themes';
+import { CardUses } from './CardUses';
 import { HtmlFrame } from './HtmlFrame';
 
 /** Full screen, over whatever is open. */
-export function HtmlViewer({ card, onClose }: { card: HtmlCard; onClose: () => void }) {
+export function HtmlViewer({
+  card,
+  onClose,
+  children,
+}: {
+  card: HtmlCard;
+  onClose: () => void;
+  /** Buttons under the card. */
+  children?: ReactNode;
+}) {
   const { width, height } = useWindowDimensions();
   const [turn, setTurn] = useState(0);
   const ratio = HTML_CARD_WIDTH / htmlCardHeight(card.shape);
@@ -31,7 +41,10 @@ export function HtmlViewer({ card, onClose }: { card: HtmlCard; onClose: () => v
         >
           <Ionicons name="close" size={30} color="#ffffff" />
         </Pressable>
-        <View testID="html-viewer" style={{ width: Math.min(width - 28, (height - 190) * ratio) }}>
+        <View
+          testID="html-viewer"
+          style={{ width: Math.min(width - 28, (height - (children ? 250 : 190)) * ratio) }}
+        >
           <HtmlFrame key={turn} card={card} />
         </View>
         <Pressable
@@ -50,13 +63,22 @@ export function HtmlViewer({ card, onClose }: { card: HtmlCard; onClose: () => v
           <Ionicons name="refresh" size={17} color="#1f2937" />
           <Plain style={{ color: '#1f2937', fontFamily: fonts.bold }}>Play again</Plain>
         </Pressable>
+        {children}
       </SafeAreaView>
     </Modal>
   );
 }
 
 /** An HTML card in the chat: a still picture of it that opens full screen. */
-export function HtmlCardBubble({ card, onLongPress }: { card: HtmlCard; onLongPress: () => void }) {
+export function HtmlCardBubble({
+  card,
+  conversationId,
+  onLongPress,
+}: {
+  card: HtmlCard;
+  conversationId: string;
+  onLongPress: () => void;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -85,7 +107,15 @@ export function HtmlCardBubble({ card, onLongPress }: { card: HtmlCard; onLongPr
           </Plain>
         </View>
       </Pressable>
-      {open ? <HtmlViewer card={card} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <HtmlViewer card={card} onClose={() => setOpen(false)}>
+          <CardUses
+            card={{ kind: 'html', card }}
+            conversationId={conversationId}
+            onClose={() => setOpen(false)}
+          />
+        </HtmlViewer>
+      ) : null}
     </>
   );
 }

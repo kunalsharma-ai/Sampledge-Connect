@@ -8,6 +8,7 @@ import {
   Laptop,
   Save,
   Send,
+  Share2,
   Smartphone,
   Star,
   Upload,
@@ -30,13 +31,15 @@ import {
 import type * as Html from '@sampledge/contracts/html-studio';
 import { Button, Input, Textarea, cn, useToast } from '@sampledge/ui';
 import { cardPicture } from '@/lib/cards';
-import { prepareStickerImage, type useCreativeItems } from '@/lib/creative';
+import { prepareStickerImage, useLibraryVersion, type useCreativeItems } from '@/lib/creative';
+import { useCardActions } from './card-actions';
+import { BrandField } from './brand-field';
 import { HtmlFrame, htmlSite } from './html-card';
 
 type HtmlLib = typeof Html;
 let loaded: HtmlLib | null = null;
 /** The templates and the HTML cleaner, fetched the first time the tab opens. */
-function useHtmlLib(): HtmlLib | null {
+export function useHtmlLib(): HtmlLib | null {
   const [lib, setLib] = React.useState(loaded);
   React.useEffect(() => {
     if (lib) return;
@@ -105,7 +108,7 @@ export function HtmlStudio({
             from: start.data.from || (names.from ?? ''),
           },
           mine: start,
-          ref: `c:${start.id}`,
+          ref: start.id ? `c:${start.id}` : null,
           removed: [],
         }
       : null,
@@ -122,9 +125,11 @@ export function HtmlStudio({
     scroller.current?.scrollTo({ top: 0 });
   }, [view, occasion, layout, query]);
 
+  const added = useLibraryVersion();
   const offered = React.useMemo(
     () => lib?.HTML_TEMPLATES.filter((t) => greetingAllowed(policy, t.occasion.id)) ?? [],
-    [lib, policy],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new list with every `added`
+    [lib, policy, added],
   );
   const occasions = React.useMemo(() => [...new Set(offered.map((t) => t.occasion))], [offered]);
   const soon = React.useMemo(() => upcomingOccasions(occasions).map((o) => o.id), [occasions]);
@@ -200,7 +205,10 @@ export function HtmlStudio({
         onSave={async (card) => {
           const { mine } = draft;
           try {
-            await items.save({ kind: 'html', name: card.title.slice(0, 60), data: card }, mine?.id);
+            await items.save(
+              { kind: 'html', name: card.title.slice(0, 60), data: card },
+              mine?.id || undefined,
+            );
             toast({ title: 'Saved in My templates', tone: 'success' });
             onSaved();
           } catch (e) {
@@ -350,7 +358,7 @@ export function HtmlStudio({
                     data-html-card={t.id}
                     onClick={() =>
                       setDraft({
-                        card: lib.buildHtmlCard(t.occasion.id, t.layout, names),
+                        card: lib.templateHtml(t, names),
                         mine: null,
                         ref: `h:${t.id}`,
                         removed: [],
@@ -358,14 +366,14 @@ export function HtmlStudio({
                     }
                     className="block w-full rounded-xl transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-accent"
                   >
-                    <TemplateArt lib={lib} occasion={t.occasion.id} layout={t.layout} />
+                    <TemplateArt lib={lib} template={t} />
                   </button>
                   <p className="mt-1.5 truncate text-label font-semibold text-text">
                     {t.occasion.name}
                   </p>
                   <p className="truncate text-meta text-text-muted">
-                    {lib.HTML_LAYOUTS.find((l) => l.id === t.layout)!.name}
-                    {t.email ? ' · good for email' : ' · moves'}
+                    {lib.HTML_LAYOUTS.find((l) => l.id === t.layout)?.name ?? t.name}
+                    {t.design ? '' : t.email ? ' · good for email' : ' · moves'}
                   </p>
                   <button
                     type="button"
@@ -409,16 +417,14 @@ export function HtmlStudio({
 
 const TemplateArt = React.memo(function TemplateArt({
   lib,
-  occasion,
-  layout,
+  template,
 }: {
   lib: HtmlLib;
-  occasion: string;
-  layout: Html.HtmlLayoutId;
+  template: Html.HtmlTemplate;
 }) {
   const card = React.useMemo(
-    () => lib.buildHtmlCard(occasion, layout, { to: 'Asha', from: 'Kabir' }),
-    [lib, occasion, layout],
+    () => lib.templateHtml(template, { to: 'Asha', from: 'Kabir' }),
+    [lib, template],
   );
   return <HtmlFrame card={card} still className="border border-border" />;
 });
@@ -452,6 +458,7 @@ function HtmlEditor({
 }) {
   const { card } = draft;
   const { toast } = useToast();
+  const actions = useCardActions();
   const [panel, setPanel] = React.useState<Panel>(card.html === lib.HTML_START ? 'code' : 'words');
   const [wide, setWide] = React.useState(false);
   const [busy, setBusy] = React.useState<'send' | 'save' | number | null>(null);
@@ -636,6 +643,12 @@ function HtmlEditor({
               <p className="text-meta text-text-subtle">
                 {'{name}'} becomes the person’s name, {'{from}'} yours.
               </p>
+              <BrandField
+                value={card.brand}
+                onChange={(brand) => set({ brand })}
+                upload={upload}
+                offline={offline}
+              />
             </>
           ) : panel === 'pictures' ? (
             <>
@@ -747,6 +760,16 @@ function HtmlEditor({
           <p className="min-w-0 flex-1 text-right text-meta text-danger" role="status">
             {checked.success ? '' : checked.error.issues[0]?.message}
           </p>
+          {actions ? (
+            <Button
+              variant="outline"
+              data-testid="html-more"
+              disabled={!checked.success || busy !== null}
+              onClick={() => checked.success && actions.share({ kind: 'html', card: checked.data })}
+            >
+              <Share2 className="size-4" /> More ways
+            </Button>
+          ) : null}
           <Button
             data-testid="html-send"
             loading={busy === 'send'}

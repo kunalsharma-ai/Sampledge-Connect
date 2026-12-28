@@ -11,15 +11,18 @@ import {
   type CardStyleId,
   type CardTextLayer,
 } from '@sampledge/contracts';
-import { buildCard, cardTemplate, withPages } from '@sampledge/contracts/card-studio';
+import { buildCard, cardTemplate, templateCard, withPages } from '@sampledge/contracts/card-studio';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
+import { BrandField } from '../../components/creative/BrandField';
+import { sendCard } from '../../components/creative/CardUses';
 import { CardStill, CardViewer } from '../../components/creative/CardStill';
 import { Choice, Field, firstName } from '../../components/creative/fields';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { cardToSend } from '../../lib/cardToSend';
 import { useWorkspace } from '../../state/AppProvider';
 import { conversationTitle, useConversation, usePeople } from '../../state/hooks';
 import { useAppearanceChoice } from '../../state/useAppearanceChoice';
@@ -35,6 +38,8 @@ export default function CardWriter() {
     replyTo?: string;
     template?: string;
     itemId?: string;
+    /** Start from the card handed over by lib/cardToSend. */
+    copy?: string;
   }>();
   const { engine, selfId } = useWorkspace();
   const nameOf = usePeople();
@@ -42,22 +47,28 @@ export default function CardWriter() {
   const c = useTheme().theme.colors;
   const { appearance, choose } = useAppearanceChoice();
   const from = p.template ? cardTemplate(p.template) : null;
-  const occasion = from?.occasion ?? null;
+  /** A finished design keeps its layout: its texts are changed one by one. */
+  const occasion = from && !from.design ? from.occasion : null;
   const myName = firstName(nameOf(selfId, { asWritten: true }));
   const [style, setStyle] = useState<CardStyleId>(from?.style ?? 'minimalist');
-  const [card, setCard] = useState<CardDesign | null>(() =>
-    from ? buildCard(from.occasion.id, from.style, { from: myName }) : null,
-  );
+  const [card, setCard] = useState<CardDesign | null>(() => {
+    const given = p.copy ? cardToSend() : null;
+    if (given?.kind === 'card') return { ...given.card, to: '', from: myName };
+    return from ? templateCard(from, { from: myName }) : null;
+  });
   const [headline, setHeadline] = useState(card?.title ?? '');
   const [viewing, setViewing] = useState(false);
-  const [busy, setBusy] = useState<'send' | 'save' | null>(null);
+  const [busy, setBusy] = useState<'send' | 'save' | 'draft' | null>(null);
+  const [isDraft, setIsDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!p.itemId) return;
     void engine.creativeItems().then((list) => {
       const mine = list.find((x) => x.id === p.itemId);
-      if (mine?.kind === 'card') setCard({ ...mine.data, from: mine.data.from || myName });
+      if (mine?.kind !== 'card') return;
+      setCard({ ...mine.data, from: mine.data.from || myName });
+      setIsDraft(!!mine.draft);
     });
   }, [engine, p.itemId, myName]);
   // Names arrive a moment after the screen: fill the ones still empty.
@@ -94,18 +105,24 @@ export default function CardWriter() {
         to: card.to,
         from: card.from,
       }),
+      ...(card.brand ? { brand: card.brand } : {}),
       ...(next === style ? { opening: card.opening, tune: card.tune } : {}),
     });
   };
-  const finish = async (what: 'send' | 'save') => {
+  const finish = async (what: 'send' | 'save' | 'draft') => {
     setError(null);
     const ok = CardDesignSchema.safeParse(card);
     if (!ok.success) return setError(ok.error.issues[0]?.message ?? 'Check the card');
     setBusy(what);
     try {
-      if (what === 'save') {
+      if (what !== 'send') {
         await engine.saveCreativeItem(
-          { kind: 'card', name: ok.data.title.slice(0, 60), data: ok.data },
+          {
+            kind: 'card',
+            name: ok.data.title.slice(0, 60),
+            data: ok.data,
+            ...(what === 'draft' ? { draft: true } : {}),
+          },
           p.itemId,
         );
         router.back();
@@ -120,7 +137,9 @@ export default function CardWriter() {
             p.itemId ? `c:${p.itemId}` : `t:${occasion?.id}.${style}`,
           ),
         });
-        router.dismiss(2);
+        // A draft has done its work once it is sent.
+        if (isDraft) void engine.deleteCreativeItem(p.itemId!).catch(() => undefined);
+        router.dismiss(p.copy ? 1 : 2);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -140,6 +159,13 @@ export default function CardWriter() {
             <CardStill card={card} width={150} page={card.pages.length - 1} />
             <View style={{ flex: 1, gap: 10 }}>
               <Button title="Preview" icon="play" onPress={() => setViewing(true)} />
+              <Button
+                title="Keep as a draft"
+                kind="quiet"
+                busy={busy === 'draft'}
+                disabled={!!busy}
+                onPress={() => void finish('draft')}
+              />
               <Button
                 title="Change design"
                 kind="quiet"
@@ -251,6 +277,7 @@ export default function CardWriter() {
             value={card.tune}
             onChange={(tune) => set({ tune })}
           />
+          <BrandField value={card.brand} onChange={(brand) => set({ brand })} />
         </ScrollView>
         {error ? (
           <Text variant="meta" style={{ color: c.danger, paddingHorizontal: space.lg }}>
@@ -268,7 +295,19 @@ export default function CardWriter() {
           />
           <Button
             style={{ flex: 1 }}
-            title="Send card"
+            title="More ways"
+            kind="quiet"
+            disabled={!!busy}
+            onPress={() => {
+              const ok = CardDesignSchema.safeParse(card);
+              if (ok.success) sendCard({ kind: 'card', card: ok.data }, p.conversationId);
+              else setError(ok.error.issues[0]?.message ?? 'Check the card');
+            }}
+          />
+          <Button
+            style={{ flex: 1 }}
+            title="Send"
+            accessibilityLabel="Send card"
             busy={busy === 'send'}
             disabled={!!busy}
             onPress={() => void finish('send')}

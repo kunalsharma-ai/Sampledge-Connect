@@ -9,6 +9,7 @@ import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { HeaderTitleWithHelp } from '../../components/FeatureHelp';
 import { Glass } from '../../components/Glass';
+import { Choice } from '../../components/creative/fields';
 import { GreetingCard } from '../../components/GreetingCard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -103,6 +104,16 @@ function GreetingsAdminScreen() {
             );
           })}
         </Glass>
+        <Choice
+          label="Who can put your organization’s name and logo on cards"
+          list={[
+            { id: 'everyone', name: 'Everyone' },
+            { id: 'admins', name: 'Owner and admins' },
+            { id: 'off', name: 'Nobody' },
+          ]}
+          value={draft.branding}
+          onChange={(branding) => setDraft((d) => ({ ...d, branding }))}
+        />
         {note || blocked ? (
           <Text variant="meta" style={{ color: note?.startsWith('Saved') ? c.success : c.warning }}>
             {note ?? `${blocked} Rules are kept on the server.`}

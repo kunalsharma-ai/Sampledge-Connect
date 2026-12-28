@@ -1,7 +1,8 @@
 import { isDarkColor, mixColor } from './card-art.js';
 import { occasionTheme } from './card-studio.js';
 import { emojiArtPath } from './creative-base.js';
-import { GREETING_OCCASIONS, greetingOccasion, type GreetingOccasion } from './greetings.js';
+import { onCreativeLibrary } from './creative-library.js';
+import { allOccasions, greetingOccasion, type GreetingOccasion } from './greetings.js';
 import type { HtmlCard } from './html-card.js';
 
 /**
@@ -221,22 +222,23 @@ export interface HtmlTemplate {
   id: string;
   name: string;
   occasion: GreetingOccasion;
-  layout: HtmlLayoutId;
+  /** Null for a finished design from the Console. */
+  layout: HtmlLayoutId | null;
   email: boolean;
+  design?: HtmlCard;
 }
 /** Nothing that opens like a present or hangs flags over a loss. */
 const QUIET: readonly HtmlLayoutId[] = ['letter', 'photo'];
-export const HTML_TEMPLATES: readonly HtmlTemplate[] = (
-  GREETING_OCCASIONS as readonly GreetingOccasion[]
-).flatMap((o) =>
+const templatesOf = (o: GreetingOccasion): HtmlTemplate[] =>
   HTML_LAYOUTS.filter((l) => !o.quiet || QUIET.includes(l.id)).map((l) => ({
     id: `${o.id}.${l.id}`,
     name: `${o.name}, ${l.name}`,
     occasion: o,
     layout: l.id,
     email: l.email,
-  })),
-);
+  }));
+/** Every ready HTML card; a new list whenever the Console's library changes. */
+export let HTML_TEMPLATES: readonly HtmlTemplate[] = [];
 
 const TONE: Partial<Record<HtmlLayoutId, string>> = {
   business: 'formal',
@@ -273,12 +275,41 @@ export function buildHtmlCard(
   };
 }
 
-const hay = new Map(
-  HTML_TEMPLATES.map((t) => [
-    t.id,
-    `${t.name} ${t.occasion.keywords?.join(' ') ?? ''} ${t.email ? 'email' : 'animated 3d interactive'}`.toLowerCase(),
-  ]),
-);
+/** The card a template starts with. */
+export const templateHtml = (
+  t: HtmlTemplate,
+  names: { to?: string; from?: string } = {},
+): HtmlCard =>
+  t.design
+    ? { ...t.design, to: names.to ?? '', from: names.from ?? '' }
+    : buildHtmlCard(t.occasion.id, t.layout!, names);
+
+let hay = new Map<string, string>();
+onCreativeLibrary((l) => {
+  HTML_TEMPLATES = [
+    ...l.designs.flatMap((d): HtmlTemplate[] =>
+      d.creative.kind === 'html'
+        ? [
+            {
+              id: `x.${d.id}`,
+              name: d.name,
+              occasion: greetingOccasion(d.occasionId) ?? greetingOccasion('best-wishes')!,
+              layout: null,
+              email: false,
+              design: d.creative.card,
+            },
+          ]
+        : [],
+    ),
+    ...allOccasions().flatMap(templatesOf),
+  ];
+  hay = new Map(
+    HTML_TEMPLATES.map((t) => [
+      t.id,
+      `${t.name} ${t.occasion.keywords?.join(' ') ?? ''} ${t.email ? 'email' : 'animated 3d interactive'}`.toLowerCase(),
+    ]),
+  );
+});
 export const searchHtmlTemplates = (
   list: readonly HtmlTemplate[],
   query: string,

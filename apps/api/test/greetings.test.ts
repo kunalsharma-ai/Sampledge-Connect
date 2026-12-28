@@ -61,7 +61,7 @@ describe('greeting cards', () => {
     const r = await api<GreetingPolicyState>(h, 'GET', '/v1/greetings/policy', {
       token: ravi.accessToken,
     });
-    expect(r.body.policy).toEqual({ enabled: true, hiddenCategories: [] });
+    expect(r.body.policy).toEqual({ branding: 'admins', enabled: true, hiddenCategories: [] });
   });
 
   it('sends a card live, idempotently, and previews it in notifications', async () => {
@@ -108,7 +108,11 @@ describe('greeting cards', () => {
     let live = nextEvent(sock, 'tenant:updated', (e) => e.area === 'greetings');
     const r = await setPolicy(owner, { enabled: true, hiddenCategories: ['india', 'india'] });
     expect(r.status).toBe(200);
-    expect(r.body.policy).toEqual({ enabled: true, hiddenCategories: ['india'] });
+    expect(r.body.policy).toEqual({
+      branding: 'admins',
+      enabled: true,
+      hiddenCategories: ['india'],
+    });
     await live;
     expect((await sendCard(owner)).status).toBe(400);
     expect(

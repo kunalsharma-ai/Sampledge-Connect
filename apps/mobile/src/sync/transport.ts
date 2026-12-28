@@ -1177,7 +1177,8 @@ export class HttpTransport implements ApiTransport {
   }
 
   creative<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^items(\/[a-f0-9]{24})?$/.test(path)) throw new Error(`Not a studio path: ${path}`);
+    if (!/^(items(\/[a-f0-9]{24})?|library|brand|sent|emails|links(\/[\w-]{16})?)$/.test(path))
+      throw new Error(`Not a studio path: ${path}`);
     return this.request<T>(method, `/v1/creative/${path}`, body);
   }
   async uploadCreative(

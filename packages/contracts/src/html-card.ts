@@ -1,6 +1,12 @@
 import { z } from 'zod';
-import { GreetingOccasionIdSchema } from './greetings.js';
-import { CREATIVE_MEDIA_PATTERN } from './creative-base.js';
+import { LibraryIdSchema } from './creative-library.js';
+import {
+  brandMedia,
+  CardBrandSchema,
+  CREATIVE_LOGO_PATTERN,
+  CREATIVE_MEDIA_PATTERN,
+  type CardBrand,
+} from './creative-base.js';
 import { STUDIO_FONTS, studioFontFile } from './text-studio.js';
 
 /**
@@ -26,12 +32,13 @@ export const htmlCardHeight = (shape: HtmlShape): number =>
 export const HtmlCardSchema = z
   .object({
     title: z.string().trim().min(1).max(80),
-    occasion: GreetingOccasionIdSchema.optional(),
+    occasion: LibraryIdSchema.optional(),
     html: z.string().trim().min(1, 'The card is empty').max(HTML_CARD_MAX, 'This HTML is too long'),
     shape: z.enum(HTML_SHAPES.map((s) => s.id) as [HtmlShape, ...HtmlShape[]]).default('card'),
     /** Fill `{name}` and `{from}` in the words. */
     to: z.string().trim().max(60).default(''),
     from: z.string().trim().max(80).default(''),
+    brand: CardBrandSchema.optional(),
   })
   .strict();
 export type HtmlCard = z.infer<typeof HtmlCardSchema>;
@@ -83,9 +90,21 @@ export function htmlCardText(c: Pick<HtmlCard, 'html' | 'to' | 'from' | 'title'>
 }
 
 /** The uploaded pictures it shows. */
-export const htmlCardMedia = (html: string): string[] => [
-  ...new Set(html.match(new RegExp(CREATIVE_MEDIA_PATTERN, 'g')) ?? []),
+export const htmlCardMedia = (c: Pick<HtmlCard, 'html' | 'brand'>): string[] => [
+  ...new Set([
+    ...brandMedia(c.brand),
+    ...(c.html.match(new RegExp(CREATIVE_MEDIA_PATTERN, 'g')) ?? []),
+  ]),
 ];
+
+/** The company strip, with inline styles only: the same in the frame and in mail apps. */
+export function brandStrip(b: CardBrand | undefined, media: (path: string) => string): string {
+  if (!b || !(b.name || b.logo || b.sign)) return '';
+  const logo = b.logo
+    ? `<td style="padding:8px 0 8px 14px;width:1%"><img src="${esc(media(b.logo))}" alt="${esc(b.name)}" height="28" style="display:block;height:28px;width:auto;max-width:120px"></td>`
+    : '';
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border-top:3px solid ${b.color};border-collapse:collapse"><tr>${logo}<td style="padding:8px 14px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:17px;color:#1f2937;text-align:left"><b>${esc(b.name)}</b>${b.sign ? `<br>${esc(b.sign)}` : ''}</td></tr></table>`;
+}
 
 export interface HtmlDraw {
   /** Full address of this SampConnect, for its art and fonts, such as `https://chat.example.com`. */
@@ -122,20 +141,29 @@ function faces(html: string, site: string): string {
  * The page inside the frame. The policy is the second lock: even if something slipped through
  * the cleaning, nothing may run, be sent, or load from anywhere but the studio's own folders.
  */
-export function htmlCardDocument(c: Pick<HtmlCard, 'html' | 'to' | 'from'>, d: HtmlDraw): string {
+export function htmlCardDocument(
+  c: Pick<HtmlCard, 'html' | 'to' | 'from' | 'brand'>,
+  d: HtmlDraw,
+): string {
   const where = new URL(d.media('/v1/creative/media/'), d.site).href;
-  const policy = `default-src 'none';img-src ${d.site}/creative/ ${where};style-src 'unsafe-inline';font-src ${d.site}/fonts/studio/;form-action 'none';base-uri 'none'`;
+  const logos = new URL(d.media('/v1/branding/logo/'), d.site).href;
+  const policy = `default-src 'none';img-src ${d.site}/creative/ ${where}${c.brand?.logo && new RegExp(`^${CREATIVE_LOGO_PATTERN}$`).test(c.brand.logo) ? ` ${logos}` : ''};style-src 'unsafe-inline';font-src ${d.site}/fonts/studio/;form-action 'none';base-uri 'none'`;
   const still = d.still
     ? '*,*::before,*::after{animation-delay:-3s!important;animation-play-state:paused!important;transition:none!important}'
     : '';
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${esc(policy)}"><meta name="viewport" content="width=${HTML_CARD_WIDTH}"><style>${faces(c.html, d.site)}html,body{margin:0;min-height:100%}body{font-family:Arial,Helvetica,sans-serif;overflow-x:hidden;overflow-wrap:anywhere}*{box-sizing:border-box}img{max-width:100%}@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important}}${still}</style></head><body>${htmlAddresses(fillHtml(c.html, c), d)}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${esc(policy)}"><meta name="viewport" content="width=${HTML_CARD_WIDTH}"><style>${faces(c.html, d.site)}html,body{margin:0;min-height:100%}body{font-family:Arial,Helvetica,sans-serif;overflow-x:hidden;overflow-wrap:anywhere}*{box-sizing:border-box}img{max-width:100%}@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important}}${still}</style></head><body>${htmlAddresses(fillHtml(c.html, c), d)}${brandStrip(c.brand, d.media)}</body></html>`;
 }
 
 /**
  * The same card as a page for email: full picture addresses, no policy tag, and the width mail
  * apps expect. Mail apps leave out movement and studio fonts, so the design must hold without.
  */
-export function htmlCardEmail(c: HtmlCard, d: Pick<HtmlDraw, 'site' | 'media'>): string {
+export function htmlCardEmail(
+  c: HtmlCard,
+  d: Pick<HtmlDraw, 'site' | 'media'>,
+  /** Put under the card, already safe: a link to open it, who sent it. */
+  after = '',
+): string {
   const [css, body] = split(htmlAddresses(fillHtml(c.html, c), d));
   return `<!DOCTYPE html>
 <html lang="en">
@@ -149,7 +177,7 @@ ${css}
 </head>
 <body>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center">
-<div style="max-width:600px;margin:0 auto;text-align:left">${body}</div>
+<div style="max-width:600px;margin:0 auto;text-align:left">${body}${brandStrip(c.brand, d.media)}${after}</div>
 </td></tr></table>
 </body>
 </html>

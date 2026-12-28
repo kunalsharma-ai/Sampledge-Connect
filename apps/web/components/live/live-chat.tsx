@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { MoreVertical, Pin, PinOff, Reply, Send, Smile, X } from 'lucide-react';
+import { Clock, MoreVertical, Pin, PinOff, Reply, Send, Smile, X } from 'lucide-react';
 import {
   LIVE_COMMENT_MAX,
   LIVE_REACTIONS,
@@ -120,7 +120,7 @@ export function LiveComments({
   const box = React.useRef<HTMLDivElement>(null);
   const atEnd = React.useRef(true);
   const [unseen, setUnseen] = React.useState(0);
-  const last = comments.at(-1)?.commentId;
+  const last = room.waiting.at(-1)?.clientCommentId ?? comments.at(-1)?.commentId;
   const count = React.useRef(0);
   React.useLayoutEffect(() => {
     const el = box.current;
@@ -222,6 +222,31 @@ export function LiveComments({
                 aria-label={`More about ${c.author.displayName}'s comment`}
               >
                 <MoreVertical className="size-4" aria-hidden />
+              </button>
+            </li>
+          ))}
+          {room.waiting.map((w) => (
+            <li
+              key={w.clientCommentId}
+              className="flex items-start gap-2 text-white"
+              data-testid="live-waiting"
+            >
+              <Clock className="mx-1 mt-0.5 size-4 shrink-0 text-white/75" aria-hidden />
+              <div className="min-w-0 flex-1 [text-shadow:0_1px_2px_rgb(0_0_0/0.7)]">
+                <p className="whitespace-pre-wrap break-words text-[14px] leading-snug text-white/75">
+                  {w.text}
+                </p>
+                <p className={cn('text-[12px]', w.refused ? 'text-[#FFC2CF]' : 'text-white/75')}>
+                  {w.refused ? `Not sent. ${w.refused}` : 'Sent when you are connected again'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => room.unwait(w.clientCommentId)}
+                className="grid size-8 shrink-0 place-items-center rounded-full text-white/70 hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+                aria-label="Don't send this comment"
+              >
+                <X className="size-4" aria-hidden />
               </button>
             </li>
           ))}

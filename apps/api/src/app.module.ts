@@ -342,6 +342,9 @@ import {
   HubBrandController,
 } from './community-hub/company-social.controller.js';
 import { CompanySocialService } from './community-hub/company-social.service.js';
+import { CreativeLibraryAdminController } from './creative/creative-library.controller.js';
+import { CreativeLibraryService } from './creative/creative-library.service.js';
+import { CreativeLinksService } from './creative/creative-links.service.js';
 import { GifsController } from './gifs/gifs.controller.js';
 import { GifsService } from './gifs/gifs.service.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
@@ -643,6 +646,7 @@ export class AppModule {
         JourneyAdminController,
         CalendyController,
         SeasonsAdminController,
+        CreativeLibraryAdminController,
         LearningController,
         LearningAdminController,
         PublicWorldEventController,
@@ -903,6 +907,8 @@ export class AppModule {
         HubCommentsService,
         HubReportsService,
         CompanySocialService,
+        CreativeLinksService,
+        CreativeLibraryService,
         GifsService,
         CelebrationsService,
         AchievementsService,

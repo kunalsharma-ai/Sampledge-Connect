@@ -49,6 +49,7 @@ import { CategoryCard } from '../learning/home';
 import { KitRoot, paletteVars } from '../learning/kit';
 import { errorText, usePlatformChange } from './api';
 import { ConfirmDialog } from './confirm-dialog';
+import { SpaceNumbers } from './learning-space';
 import { LearningCoverage } from './learning-tab';
 
 type Call = <T>(method: string, path: string, body?: unknown) => Promise<T>;
@@ -737,6 +738,13 @@ function Look({ call, online }: { call: Call; online: boolean }) {
           </div>
         </section>
       </div>
+
+      <SpaceNumbers
+        policy={draft}
+        onChange={(solar) => set({ solar })}
+        select={select}
+        card={card}
+      />
 
       <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-3 shadow-lg">
         <p className="flex-1 text-label font-normal text-text-muted" role="status">
