@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BILLING_INTERVALS } from './billing.js';
 import { ConnectClientAppSchema, type ClientAppView } from './client-apps.js';
+import { PartnerAppKeySchema } from './partner-apps.js';
 import type { PlatformOrg } from './platform.js';
 
 /**
@@ -70,6 +71,11 @@ export const CreateClientSchema = z.object({
   sendInvite: z.boolean().default(true),
   /** Where the client uses the chat besides SampConnect itself (docs/client-apps.md). */
   connect: ConnectClientAppSchema.nullish(),
+  /**
+   * The Samp apps the client uses (Kunal 2026-12-28: picked while creating the client, nothing to do elsewhere). Each
+   * joins this organization by itself when the app adds the client with the same Super Admin email.
+   */
+  apps: z.array(PartnerAppKeySchema).max(10).default([]),
 });
 export type CreateClientRequest = z.input<typeof CreateClientSchema>;
 
@@ -104,6 +110,8 @@ export interface CreatedClient {
   invite: OwnerInvite;
   /** The app connected in the last step, if any. */
   app: ClientAppView | null;
+  /** Every app connected while creating the client: the Samp apps picked, then their own app. */
+  apps: ClientAppView[];
 }
 
 /** Can companies create their own workspace at /register? */

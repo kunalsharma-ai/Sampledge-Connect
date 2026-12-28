@@ -67,8 +67,8 @@ still sign in with the button.
 
 The client waits in the Console until that app adds a client with **the same Super Admin email**. Then the two are one
 organization, with nothing to type. Only an exact match, for one waiting client, joins by itself. A similar name or the
-same mail domain is asked under Partner links → _Same company?_ ([company-chat.md](company-chat.md)). The app needs its
-own key once (Partner links).
+same mail domain is asked under Connected apps → _Same company?_ ([company-chat.md](company-chat.md)). The app needs its
+own key once (Connected apps).
 
 ## How it is kept safe
 

@@ -1,7 +1,17 @@
 'use client';
 import * as React from 'react';
-import { Building2, Copy, KeyRound, Link2, ShieldAlert, Users } from 'lucide-react';
 import {
+  Building2,
+  CheckCircle2,
+  ClipboardPaste,
+  Copy,
+  Link2,
+  Plug,
+  ShieldAlert,
+  Users,
+} from 'lucide-react';
+import {
+  makeConnectionCode,
   partnerAppName,
   setPartnerApps,
   type CompanyDoubleDecision,
@@ -17,8 +27,10 @@ import {
   type PartnerSafetyNoticeView,
   type PartnerView,
 } from '@sampledge/contracts';
-import { Button, Card, Field, Input, StateView, useToast } from '@sampledge/ui';
+import { Badge, Button, Card, Field, Input, StateView, useToast } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
+import { API_URL } from '@/lib/config';
+import { SampAppLogo } from '../samp-app-logo';
 import { useAuth } from '@/lib/auth';
 import { withLogoUrls } from '@/lib/partner-apps';
 import { errorText } from './api';
@@ -32,13 +44,21 @@ const parseOrigins = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-/** Where each product's admins paste the key (their own Console). */
+/** Where each app's Console Admin pastes the connection code. Every app has one such place. */
 const PASTE_AT: Record<string, string> = {
-  sampforce: 'SampForce: Console → Providers → SampConnect',
-  sampcrew: 'SampCrew: Console Admin → Integrations → SampConnect',
-  sampbidx: 'SampBidx: Console → Feature & Integration Permissions → SampConnect',
-  samptrek: 'SampTrek: Console → Integrations → SampConnect',
+  sampforce: 'SampForce Console → SampConnect',
+  sampcrew: 'SampCrew Console Admin → Integrations → SampConnect',
+  sampbidx: 'SampBidx Console → Feature & Integration Permissions → SampConnect',
+  samptrek: 'SampTrek Console → Integrations → SampConnect',
 };
+
+/** The code to paste in the app; made here from this page's own API address when the server has none set. */
+const codeOf = (r: PartnerCredentials) =>
+  r.connectionCode ??
+  makeConnectionCode(
+    /^https?:/i.test(API_URL) ? API_URL : `${window.location.origin}${API_URL}`,
+    r.partnerKey,
+  );
 
 /**
  * Partner links (docs/sampforce-partner.md, docs/sampcrew-partner.md, docs/sampbidx-partner.md,
@@ -81,7 +101,42 @@ export function PartnersTab({ online }: { online: boolean }) {
     return <StateView state="error" title="Could not load the partner links" description={error} />;
   if (!rows || !apps) return <p className="text-meta text-text-muted">Loading…</p>;
   return (
-    <div className="flex max-w-3xl flex-col gap-8">
+    <div className="flex max-w-4xl flex-col gap-8">
+      <section aria-labelledby="connected-apps" className="flex flex-col gap-4">
+        <div>
+          <h1 id="connected-apps" className="text-xl font-semibold">
+            Connected apps
+          </h1>
+          <p className="text-meta text-text-muted">
+            Every Samp app connects the same way, once. After that, every company and every person
+            the app creates gets a SampConnect account by itself. Someone who already has one with
+            the same email keeps it: no second account. Everyone shows in SampConnect Network.
+          </p>
+        </div>
+        <ol className="grid gap-2 sm:grid-cols-3" data-testid="connect-steps">
+          <ConnectStep n={1} icon={Plug}>
+            Press <strong>Connect</strong> on the app below.
+          </ConnectStep>
+          <ConnectStep n={2} icon={Copy}>
+            Copy the <strong>connection code</strong>.
+          </ConnectStep>
+          <ConnectStep n={3} icon={ClipboardPaste}>
+            Paste it in the app&apos;s Console and press <strong>Connect</strong>. Done.
+          </ConnectStep>
+        </ol>
+        <div className="grid gap-4 md:grid-cols-2">
+          {apps.map((a) => (
+            <AppCard
+              key={a.key}
+              app={a}
+              rows={rows.filter((p) => p.product === a.key)}
+              online={online}
+              req={req}
+              reload={load}
+            />
+          ))}
+        </div>
+      </section>
       <CompanyMatches online={online} req={req} onDecided={load} />
       <CompanyDoubles online={online} req={req} onDecided={load} />
       <SampApps
@@ -93,17 +148,182 @@ export function PartnersTab({ online }: { online: boolean }) {
           load();
         }}
       />
-      {apps.map(({ key: product }) => (
-        <PartnerSection
-          key={product}
-          product={product}
-          rows={rows.filter((p) => p.product === product)}
-          online={online}
-          req={req}
-          reload={load}
-        />
-      ))}
     </div>
+  );
+}
+
+function ConnectStep({
+  n,
+  icon: Icon,
+  children,
+}: {
+  n: number;
+  icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  children: React.ReactNode;
+}) {
+  return (
+    <li className="flex items-start gap-3 rounded-lg border border-border bg-surface p-3 text-sm">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-meta font-semibold text-accent">
+        {n}
+      </span>
+      <span className="flex-1">{children}</span>
+      <Icon className="mt-0.5 size-4 shrink-0 text-text-muted" aria-hidden />
+    </li>
+  );
+}
+
+/**
+ * One app (docs/connecting-apps.md): the same card, steps and code for every app. "More" keeps what only some need:
+ * the full SampConnect layout, the suspension notice and the companies list.
+ */
+function AppCard({
+  app,
+  rows,
+  online,
+  req,
+  reload,
+}: {
+  app: PartnerAppView;
+  rows: PartnerView[];
+  online: boolean;
+  req: Req;
+  reload: () => void;
+}) {
+  const { toast } = useToast();
+  const live = rows.find((p) => !p.revokedAt) ?? null;
+  const [code, setCode] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const used = !!live?.lastUsedAt;
+  const status = !live
+    ? { tone: 'neutral' as const, label: 'Not connected' }
+    : used
+      ? { tone: 'success' as const, label: 'Connected' }
+      : { tone: 'warning' as const, label: 'Waiting for the app' };
+  const make = async () => {
+    setBusy(true);
+    try {
+      const r = live
+        ? await req<PartnerCredentials>('POST', `/v1/platform/partners/${live.partnerId}/key`)
+        : await req<PartnerCredentials>('POST', '/v1/platform/partners', { product: app.key });
+      setCode(codeOf(r));
+      reload();
+    } catch (e) {
+      toast({ title: errorText(e), tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const off = async () => {
+    if (!live) return;
+    setBusy(true);
+    try {
+      await req('DELETE', `/v1/platform/partners/${live.partnerId}/key`);
+      setCode(null);
+      toast({ title: `${app.name} disconnected. Its people's accounts stay as they are.` });
+      reload();
+    } catch (e) {
+      toast({ title: errorText(e), tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card
+      className="flex flex-col gap-4 overflow-hidden p-0"
+      data-testid={`connected-app-${app.key}`}
+      data-state={!live ? 'none' : used ? 'connected' : 'waiting'}
+    >
+      <div
+        className="flex items-center gap-3 p-4 text-white"
+        style={{ background: `linear-gradient(135deg, ${app.colors[0]}, ${app.colors[1]})` }}
+      >
+        <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white/95">
+          <SampAppLogo app={app.key} size={36} decorative initial />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-lg font-semibold">{app.name}</h2>
+          <p className="text-meta text-white/85">
+            {live
+              ? `${live.orgCount} ${live.orgCount === 1 ? 'company' : 'companies'} · ${live.peopleCount} people`
+              : 'Not connected yet'}
+          </p>
+        </div>
+        {/* Dark text on a white chip: readable on every app's colours. */}
+        <Badge tone={status.tone} className="gap-1.5 border-transparent bg-white/95 text-[#111827]">
+          {status.tone === 'success' ? (
+            <CheckCircle2 className="size-3.5 text-[#047857]" aria-hidden />
+          ) : (
+            <span
+              className={`size-2 rounded-full ${status.tone === 'warning' ? 'bg-[#d97706]' : 'bg-[#6b7280]'}`}
+              aria-hidden
+            />
+          )}
+          {status.label}
+        </Badge>
+      </div>
+      <div className="flex flex-col gap-3 px-4">
+        {code ? (
+          <div
+            className="flex flex-col gap-2 rounded-lg border border-accent/40 bg-accent-soft/40 p-3"
+            role="status"
+          >
+            <p className="text-sm font-medium">Copy this code now. It is shown once.</p>
+            <code
+              className="max-h-24 overflow-auto break-all rounded bg-surface p-2 text-meta"
+              data-testid="connection-code"
+            >
+              {code}
+            </code>
+            <p className="text-meta text-text-muted">
+              Paste it in {PASTE_AT[app.key] ?? `${app.name}'s Console → SampConnect`}, then press
+              Connect there.
+            </p>
+            <div>
+              <Button
+                onClick={() =>
+                  void navigator.clipboard.writeText(code).then(() => toast({ title: 'Copied' }))
+                }
+              >
+                <Copy /> Copy code
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-text-muted">
+            {!live
+              ? `Connect ${app.name} once. Its companies and people come here by themselves.`
+              : used
+                ? `${app.name} is connected. Last heard from ${when(live.lastUsedAt)}.`
+                : `A code was made. Paste it in ${PASTE_AT[app.key] ?? `${app.name}'s Console`}.`}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={!online || busy}
+            onClick={() => void make()}
+            data-testid={`connect-${app.key}`}
+          >
+            <Plug /> {live ? 'New connection code' : 'Connect'}
+          </Button>
+          {live && (
+            <Button variant="secondary" disabled={!online || busy} onClick={() => void off()}>
+              Disconnect
+            </Button>
+          )}
+        </div>
+        {live && !code && (
+          <p className="text-meta text-text-subtle">
+            A new code replaces the old one at once: paste the new one in {app.name} too.
+          </p>
+        )}
+      </div>
+      <details className="border-t border-border px-4 py-3">
+        <summary className="cursor-pointer text-sm font-medium">More for {app.name}</summary>
+        <div className="pt-3">
+          <PartnerSection product={app.key} rows={rows} online={online} req={req} reload={reload} />
+        </div>
+      </details>
+    </Card>
   );
 }
 
@@ -435,7 +655,6 @@ function PartnerSection({
 }) {
   const { toast } = useToast();
   const name = partnerAppName(product);
-  const [shown, setShown] = React.useState<string | null>(null);
   const live = rows.find((p) => !p.revokedAt) ?? null;
   const [origins, setOrigins] = React.useState(live ? live.origins.join('\n') : '');
   const [busy, setBusy] = React.useState(false);
@@ -455,16 +674,7 @@ function PartnerSection({
   };
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby={`partner-${product}`}>
-      <h2 id={`partner-${product}`} className="text-lg font-semibold">
-        {name} link
-      </h2>
-      <p className="text-meta text-text-muted">
-        {name} creates a SampConnect organization for each of its clients and an account for each of
-        their people, so nobody registers twice. People open SampConnect from {name} already signed
-        in. The key below can only manage organizations {name} created or that you link to it here;
-        it never reads messages, files or calls.
-      </p>
+    <section className="flex flex-col gap-4" aria-label={`More for ${name}`}>
       <Card className="flex flex-wrap items-center gap-3 p-4">
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold">Full SampConnect</h3>
@@ -474,101 +684,14 @@ function PartnerSection({
         </div>
         <AppLayoutButton app={product} name={name} canEdit={online} />
       </Card>
-      {shown && (
-        <Card className="flex flex-col gap-2 p-4" role="status">
-          <p className="font-medium">Copy the key now: it is not shown again.</p>
-          <code className="break-all rounded bg-surface-2 p-2 text-sm">{shown}</code>
-          <p className="text-meta text-text-muted">
-            Paste it in {PASTE_AT[product] ?? `${name}’s SampConnect settings`}, with this
-            SampConnect address.
-          </p>
-          <div>
-            <Button
-              variant="secondary"
-              onClick={() =>
-                void navigator.clipboard.writeText(shown).then(() => toast({ title: 'Copied' }))
-              }
-            >
-              <Copy /> Copy key
-            </Button>
-          </div>
-        </Card>
-      )}
       <Card className="flex flex-col gap-3 p-4">
         <h2 className="flex items-center gap-2 font-semibold">
-          <KeyRound className="size-4" aria-hidden /> Partner key
-        </h2>
-        {live ? (
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-            <dt className="text-text-muted">Key</dt>
-            <dd>{live.keyPrefix}…</dd>
-            <dt className="text-text-muted">Last used</dt>
-            <dd>{when(live.lastUsedAt)}</dd>
-            <dt className="text-text-muted">Organizations made</dt>
-            <dd>{live.orgCount}</dd>
-            <dt className="text-text-muted">People linked</dt>
-            <dd>{live.peopleCount}</dd>
-          </dl>
-        ) : (
-          <p className="text-sm">No key yet. Make one, then paste it in {name}.</p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {live ? (
-            <>
-              <Button
-                variant="secondary"
-                disabled={!online || busy}
-                onClick={() =>
-                  void act(async () => {
-                    const r = await req<PartnerCredentials>(
-                      'POST',
-                      `/v1/platform/partners/${live.partnerId}/key`,
-                    );
-                    setShown(r.partnerKey);
-                  }, 'New key made. The old one stopped working.')
-                }
-              >
-                Make a new key
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={!online || busy}
-                onClick={() =>
-                  void act(
-                    () => req('DELETE', `/v1/platform/partners/${live.partnerId}/key`),
-                    `Key turned off. ${name} can no longer create accounts.`,
-                  )
-                }
-              >
-                Turn the key off
-              </Button>
-            </>
-          ) : (
-            <Button
-              disabled={!online || busy}
-              onClick={() =>
-                void act(async () => {
-                  const r = await req<PartnerCredentials>('POST', '/v1/platform/partners', {
-                    product,
-                    origins: parseOrigins(origins),
-                  });
-                  setShown(r.partnerKey);
-                }, 'Key made.')
-              }
-            >
-              Make the {name} key
-            </Button>
-          )}
-        </div>
-      </Card>
-      <Card className="flex flex-col gap-3 p-4">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <Link2 className="size-4" aria-hidden /> {name} addresses
+          <Link2 className="size-4" aria-hidden /> Where {name} shows SampConnect
         </h2>
         <Field
           label="Addresses allowed to show SampConnect inside their pages"
           htmlFor={`partner-origins-${product}`}
-          hint={`One per line, like https://${product}.yourcompany.com. Every other site is refused.`}
+          hint={`${name} adds its own address when it connects. Add one here only if it is missing.`}
         >
           <textarea
             id={`partner-origins-${product}`}
