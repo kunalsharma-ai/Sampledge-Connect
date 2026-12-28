@@ -113,6 +113,8 @@ function NewChannel() {
           <Pressable
             key={t}
             accessibilityRole="button"
+            accessibilityLabel={HUB_CHANNEL_TYPE_INFO[t].label}
+            accessibilityHint={HUB_CHANNEL_TYPE_INFO[t].hint}
             onPress={() => {
               set({ type: t, rules: hubDefaultRules(t) });
               setVisibility(HUB_TYPE_VISIBILITY[t][0]!);

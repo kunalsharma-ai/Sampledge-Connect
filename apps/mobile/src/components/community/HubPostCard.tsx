@@ -670,7 +670,8 @@ const styles = StyleSheet.create({
     marginBottom: -4,
   },
   action: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

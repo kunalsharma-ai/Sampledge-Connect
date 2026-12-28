@@ -25,6 +25,7 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type ScrollViewInstance,
   type StyleProp,
   type TextInputProps,
   type ViewStyle,
@@ -381,6 +382,7 @@ export function MentionInput({
         <Pressable
           key={p.userId}
           accessibilityRole="button"
+          accessibilityLabel={p.displayName}
           style={styles.person}
           onPress={() => {
             const end = q!.start + 1 + q!.query.length;
@@ -434,8 +436,17 @@ export function PillTabs<K extends string>({
   label: string;
 }) {
   const c = useTheme().theme.colors;
+  const scroll = useRef<ScrollViewInstance>(null);
+  const places = useRef(new Map<K, number>());
+  const show = useCallback(
+    (k: K) => scroll.current?.scrollTo({ x: Math.max(0, (places.current.get(k) ?? 0) - 60) }),
+    [],
+  );
+  // The chosen pill stays in sight, also when a link opened the screen on it.
+  useEffect(() => show(value), [show, value]);
   return (
     <ScrollView
+      ref={scroll}
       horizontal
       showsHorizontalScrollIndicator={false}
       style={{ flexGrow: 0 }}
@@ -448,6 +459,10 @@ export function PillTabs<K extends string>({
           <Pressable
             key={t.key}
             onPress={() => onChange(t.key)}
+            onLayout={(e) => {
+              places.current.set(t.key, e.nativeEvent.layout.x);
+              if (on) show(t.key);
+            }}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             aria-selected={on}
