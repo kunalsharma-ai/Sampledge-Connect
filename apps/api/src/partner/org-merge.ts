@@ -1,4 +1,5 @@
 import { MongoServerError, type Db, type Document } from 'mongodb';
+import { CREATIVE_MEDIA_PATTERN } from '@sampledge/contracts';
 import { accountId, type SafetyAccountDoc } from '../safety/store.js';
 
 /**
@@ -61,18 +62,42 @@ const MOVED = [
   'module_keys',
   'webhook_subscriptions',
   'integration_access',
+  // Teams & Channels (docs/community-hub.md). Its settings stay: an organization has one set.
+  'hub_channels',
+  'hub_follows',
+  'hub_posts',
+  'hub_comments',
+  'hub_reactions',
+  'hub_saves',
+  'hub_votes',
+  'hub_views',
+  'hub_acks',
+  'hub_reports',
+  'creative_items',
+  'creative_links',
+  'kh_items',
+  'kh_versions',
+  'kh_comments',
+  'kh_marks',
+  'kh_templates',
+  'kh_template_prefs',
+  'calendy_events',
+  'calendy_prefs',
   // Last: from here on the app's people are found in the other organization.
   'identity_links',
 ] as const;
 
 type Row = Document & { _id: string; tenantId: string };
 const ID = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[0-9a-f]{24}/g;
+/** A studio picture's address is signed as it is: with another id in it the picture is gone. */
+const SIGNED = new RegExp(`(${CREATIVE_MEDIA_PATTERN})|${ID.source}`, 'g');
 /** Where the bytes are; the file itself does not move. */
 const KEEP = new Set(['_id', 'storageKey']);
 
 /** The same document with every id in `map` replaced, also inside keys, addresses and joined ids. */
 export function replaceIds<T>(value: T, map: ReadonlyMap<string, string>): T {
-  if (typeof value === 'string') return value.replace(ID, (id) => map.get(id) ?? id) as T;
+  if (typeof value === 'string')
+    return value.replace(SIGNED, (id, signed?: string) => signed ?? map.get(id) ?? id) as T;
   if (Array.isArray(value)) {
     const out = value.map((v) => replaceIds(v, map) as unknown);
     // Two accounts of one person in a list become one.
@@ -200,6 +225,7 @@ export async function moveOrganization(
   const result: MoveResult = { joined: twins.size, moved: {}, left: {} };
   const count = (to: Record<string, number>, name: string) => (to[name] = (to[name] ?? 0) + 1);
   const chats = raw.collection<Row>('conversations');
+  const posts = raw.collection<Row>('hub_posts');
   const taken = async (filter: Document) =>
     !!(await chats.findOne({ tenantId: into.id, ...filter }));
 
@@ -224,7 +250,8 @@ export async function moveOrganization(
         name: c.name,
       });
       if (!clash) return c;
-      if (c.lastMessageAt) return { ...c, name: `${c.name} (${from.name})`.slice(0, 80) };
+      if (c.lastMessageAt || (await posts.findOne({ tenantId: from.id, channelId: old._id })))
+        return { ...c, name: `${c.name} (${from.name})`.slice(0, 80) };
     } else return c;
     if (!c.lastMessageAt) return null;
     // The other organization has this very chat: the old one stays readable as a group.
@@ -269,7 +296,9 @@ export async function moveOrganization(
           count(result.left, name);
           continue;
         }
-        if (staying.has(row.conversationId as string)) {
+        // A channel's page has the id of its chat.
+        const chat = name === 'hub_channels' ? row._id : (row.conversationId ?? row.channelId);
+        if (staying.has(chat as string)) {
           count(result.left, name);
           continue;
         }

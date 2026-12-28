@@ -60,7 +60,8 @@ second account. **Console → Partner links → Here twice** lists such companie
 
 `GET` and `POST /v1/platform/partners/company-doubles` (`integrations.manage`, both audit logs). Code:
 `partner/company-doubles.service.ts`, `partner/org-merge.ts`. A new collection that holds an organization's own rows
-belongs in the `MOVED` list there.
+belongs in the `MOVED` list there. Teams & Channels posts, Creative Studio items, Knowledge Hub notes and My Calendar
+come along; games, learning and other personal progress stay in the old organization.
 
 ## Notifications and names
 
