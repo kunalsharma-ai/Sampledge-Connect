@@ -307,7 +307,7 @@ export function HubScreen({
                   className={cn(
                     'flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-label font-normal',
                     view === 'channel' && focus.channelId === c.channelId
-                      ? 'bg-accent-soft text-accent'
+                      ? 'bg-accent-soft text-text [&_svg]:text-accent'
                       : 'text-text hover:bg-surface-raised',
                   )}
                 >
@@ -448,7 +448,7 @@ function NavItem({
       className={cn(
         'flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-label transition-colors',
         on
-          ? 'bg-accent-soft text-accent'
+          ? 'bg-accent-soft text-text [&_svg]:text-accent'
           : 'text-text-muted hover:bg-surface-raised hover:text-text',
       )}
     >
@@ -556,7 +556,7 @@ function SidePanel({ frame }: { frame: HubFrame }) {
                 key={h.tag}
                 type="button"
                 onClick={() => frame.go({ view: 'tag', tag: h.tag })}
-                className="rounded-full bg-accent-soft px-2.5 py-1 text-meta text-accent"
+                className="rounded-full bg-accent-soft px-2.5 py-1 text-meta text-text"
                 title={count(h.posts, 'post')}
               >
                 #{h.tag}

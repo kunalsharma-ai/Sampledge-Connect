@@ -469,7 +469,7 @@ export function HubComposer({
                         className={cn(
                           'h-8 rounded-full border px-3 text-meta font-medium',
                           notice.category === a.id
-                            ? 'border-accent bg-accent-soft text-accent'
+                            ? 'border-accent bg-accent-soft text-text'
                             : 'border-border text-text-muted hover:text-text',
                         )}
                       >
@@ -514,7 +514,7 @@ export function HubComposer({
                                 className={cn(
                                   'h-8 rounded-full border px-3 text-meta font-medium',
                                   on
-                                    ? 'border-accent bg-accent-soft text-accent'
+                                    ? 'border-accent bg-accent-soft text-text'
                                     : 'border-border text-text-muted hover:text-text',
                                 )}
                               >

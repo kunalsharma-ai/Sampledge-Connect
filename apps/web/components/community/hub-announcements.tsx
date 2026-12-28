@@ -95,7 +95,7 @@ export function AnnouncementsSection({ frame, title }: { frame: HubFrame; title:
             className={cn(
               'h-8 shrink-0 rounded-full px-3 text-meta font-medium',
               category === (c?.id ?? null)
-                ? 'bg-accent-soft text-accent'
+                ? 'bg-accent-soft text-text'
                 : 'text-text-muted hover:bg-surface hover:text-text',
             )}
           >
@@ -153,7 +153,7 @@ export function AnnouncementLine({ post }: { post: HubPost }) {
             ? 'bg-[#B91C1C] text-white'
             : c.tone === 'strong'
               ? 'bg-warning/15 text-warning'
-              : 'bg-accent-soft text-accent',
+              : 'bg-accent-soft text-text',
         )}
       >
         {c.emoji} {c.label}
