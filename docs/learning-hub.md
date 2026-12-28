@@ -79,6 +79,10 @@ globe paints a sharp patch for the part on screen once the view rests, and stops
 nothing moves. Without WebGL 2, or with the feature `learning.globe` off, people get the flat map.
 Keyboard: arrows, `+`, `-`, `0`, Enter. With reduced motion nothing flies or spins.
 
+### Solar System
+
+Planets, moons, the galaxy and beyond in 3D: [solar-system.md](solar-system.md).
+
 ### Regions
 
 Selecting a country loads its own file, `data/regions/<code>.json`: its states, provinces,
