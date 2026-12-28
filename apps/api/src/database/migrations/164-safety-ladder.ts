@@ -49,7 +49,7 @@ export const safetyLadderMigration: Migration = {
       {
         key: { 'screen.key': 1 },
         name: 'by_screen_evidence',
-        partialFilterExpression: { 'screen.key': { $type: 'string' } },
+        partialFilterExpression: { 'screen.key': { $gt: '' } },
       },
     ]);
   },
