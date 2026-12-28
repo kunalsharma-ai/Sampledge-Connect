@@ -111,10 +111,16 @@ export function groupNotifications<T>(
   const byKey = new Map<string, NotificationGroup<T>>();
   for (const item of items) {
     const n = of(item);
-    const about = n.postId || n.statusId || n.conversationId;
+    // News about one task folds together; two different things never do.
+    const about =
+      n.kind === 'work_update'
+        ? n.taskId || n.approvalId || n.projectId || n.boardId
+        : n.postId || n.statusId || n.conversationId;
     const fold =
       about &&
       n.kind !== 'group_added' &&
+      n.kind !== 'work_shared' &&
+      n.kind !== 'knowledge_shared' &&
       n.kind !== 'reminder' &&
       notificationLifecycle(n.kind) === 'info';
     // Read and unread never share a row, so opening one does not hide what is new.

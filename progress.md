@@ -1,3 +1,11 @@
+# Progress: notifications for every Work section (branch claude/project-thread-4m9uw1)
+
+Done: tasks, requests, projects, boards, Knowledge Hub, recordings, minutes and app access send a card in the chat with
+the person plus a named notification (pop-up, bell, push); news about them alerts only. Web and phone. No migration.
+Docs: notifications.md → Work sections. Tests: api/test/work-notifications.test.ts.
+Decisions: more than 25 people at once get the notification without a card; taking away a note is silent.
+Pending: a push on a real phone.
+
 # Progress: what the full SampConnect shows, per app (branch claude/project-thread-4yrtjs)
 
 Done: Features switches per connected app (all clients or one), live in open tabs; "Open full SampConnect" button in

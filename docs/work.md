@@ -31,6 +31,7 @@ Tasks, approvals and projects are Connect's own records, so they work with no mo
 
 ## Projects
 
+- **Notifications.** Adding someone, and news about a project, board, task or request: docs/notifications.md → Work sections.
 - **Samptrek projects** are created and kept current by `project.*` and `milestone.*` events. Each has its project channel.
 - **Connect projects** are made on the Projects screen. Creating one creates a private channel with the chosen members. Only its members see the project; people with `work.manage` (owners and admins) see every project and can join one as admin. Migration 061 made older public Connect project channels private.
 - **Roles:** Admin (channel owner: manages people and settings), Member (reads and posts), Guest (reads only; `readOnly` on the membership, posting answers 403). Each project has at least one admin.

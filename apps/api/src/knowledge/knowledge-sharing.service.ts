@@ -29,6 +29,7 @@ import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
+import { WorkCardsService } from '../work/work-cards.service.js';
 import { KnowledgeAccess } from './knowledge-access.js';
 import { KnowledgeService } from './knowledge.service.js';
 
@@ -38,6 +39,8 @@ const MAX_SHARES = 200;
 const MAX_NOTIFIED = 500;
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const KIND_NAME = { notebook: 'notebook', section: 'section', page: 'page', note: 'note' } as const;
+const youCan = (role: keyof typeof KH_ROLE_LABEL) =>
+  KH_ROLE_LABEL[role].can.toLowerCase().replace(/^can/, 'you can');
 interface Person {
   name: string;
   avatarUrl: string | null;
@@ -52,6 +55,7 @@ export class KnowledgeSharingService {
     private readonly access: KnowledgeAccess,
     private readonly entitlements: EntitlementsService,
     private readonly notifications: NotificationsService,
+    private readonly workCards: WorkCardsService,
     private readonly realtime: RealtimePublisher,
     private readonly audit: AuditService,
     @Inject(REDIS) private readonly redis: Redis,
@@ -362,6 +366,19 @@ export class KnowledgeSharingService {
     const added = set.filter((s) => !before.some((b) => key(b) === key(s)));
     if (added.length) void this.entitlements.record(ctx, 'knowledge.sharing');
     if (req.notify && added.length) await this.tell(ctx, d, added, req.message);
+    if (req.notify)
+      for (const s of set) {
+        const had = before.find((b) => key(b) === key(s));
+        if (s.type === 'user' && had && had.role !== s.role)
+          await this.notifications.notifyWork(ctx.tenantId, {
+            userIds: [s.id],
+            actorId: ctx.userId,
+            kind: 'work_update',
+            headline: `changed your access to a ${KIND_NAME[d.kind]}: ${youCan(s.role)}`,
+            preview: d.title,
+            knowledgeId: id,
+          });
+      }
     return this.shares(ctx, id);
   }
 
@@ -371,7 +388,6 @@ export class KnowledgeSharingService {
     added: { type: KhShareType; id: string; role: keyof typeof KH_ROLE_LABEL }[],
     message?: string,
   ) {
-    const me = (await this.people(ctx.tenantId, [ctx.userId])).get(ctx.userId)?.name ?? 'Someone';
     const told = new Set<string>([ctx.userId]);
     for (const s of added) {
       const ids =
@@ -386,15 +402,37 @@ export class KnowledgeSharingService {
           : await this.access.people(ctx.tenantId, [s]);
       const fresh = ids.filter((u) => !told.has(u)).slice(0, MAX_NOTIFIED);
       fresh.forEach((u) => told.add(u));
-      const can = KH_ROLE_LABEL[s.role].can.toLowerCase().replace(/^can/, 'you can');
-      await this.notifications.notifyKnowledge(ctx.tenantId, {
-        userIds: fresh,
-        actorId: ctx.userId,
-        kind: 'knowledge_shared',
-        itemId: d._id,
-        title: `${me} shared a ${KIND_NAME[d.kind]}`,
+      const word = KIND_NAME[d.kind];
+      const can = youCan(s.role);
+      const what = {
+        kind: 'knowledge_shared' as const,
+        headline: `shared a ${word} with you`,
         preview: message ? `${d.title}: ${message}` : `${d.title} (${can})`,
-      });
+      };
+      if (s.type === 'everyone')
+        await this.notifications.notifyWork(ctx.tenantId, {
+          ...what,
+          userIds: fresh,
+          actorId: ctx.userId,
+          knowledgeId: d._id,
+        });
+      else
+        await this.workCards.give(ctx, {
+          ...what,
+          userIds: fresh,
+          card: {
+            kind: 'knowledge',
+            id: d._id,
+            title: d.title,
+            status: d.kind,
+            summary: `${word[0]!.toUpperCase()}${word.slice(1)} · ${can}`,
+            action: `shared a ${word}`,
+            ...(message ? { note: message } : {}),
+          },
+          text: `${word[0]!.toUpperCase()}${word.slice(1)}: ${d.title}`,
+          refs: { knowledgeId: d._id },
+          ...(s.type === 'chat' ? { chats: [{ conversationId: s.id, memberIds: ids }] } : {}),
+        });
     }
   }
 
@@ -502,13 +540,12 @@ export class KnowledgeSharingService {
       : [];
     const audience = await this.access.audience(ctx.tenantId, [d]);
     const may = (u: string) => audience.everyone || audience.userIds.includes(u);
-    const me = (await this.people(ctx.tenantId, [ctx.userId])).get(ctx.userId)?.name ?? 'Someone';
-    await this.notifications.notifyKnowledge(ctx.tenantId, {
+    await this.notifications.notifyWork(ctx.tenantId, {
       userIds: [d.ownerId, ...thread.map((x) => x.userId)].filter(may),
       actorId: ctx.userId,
       kind: 'knowledge_comment',
-      itemId: id,
-      title: `${me} ${req.parentId ? 'replied' : 'commented'} on ${d.title}`,
+      knowledgeId: id,
+      headline: `${req.parentId ? 'replied' : 'commented'} on ${d.title}`,
       preview: req.text,
     });
     return (await this.commentViews(ctx, [c]))[0]!;

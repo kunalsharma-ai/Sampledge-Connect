@@ -441,6 +441,7 @@ import { ApprovalsService } from './work/approvals.service.js';
 import { ProjectsService } from './work/projects.service.js';
 import { WorkController } from './work/work.controller.js';
 import { BoardsService } from './work/boards.service.js';
+import { WorkCardsService } from './work/work-cards.service.js';
 import { WorkActivityService } from './work/work-activity.service.js';
 import { WorkReportService } from './work/work-report.service.js';
 import { WorkRemindersService } from './work/work-reminders.service.js';
@@ -924,6 +925,7 @@ export class AppModule {
         ProjectsService,
         BoardsService,
         WorkActivityService,
+        WorkCardsService,
         WorkReportService,
         WorkRemindersService,
         AiService,

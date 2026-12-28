@@ -612,6 +612,21 @@ export class MessagesService {
     return message;
   }
 
+  /** Keeps a work card current (its task or approval changed); who gave it and why stay. */
+  async patchWorkCard(
+    tenantId: string,
+    messageId: string,
+    text: string,
+    now: { title: string; status: string; summary: string },
+  ): Promise<Message | null> {
+    const m = await this.db.for(tenantId).messages.findOne({ _id: messageId });
+    const work = m?.metadata?.work;
+    if (!m || !work) return null;
+    const next = { ...m.metadata, work: { ...work, ...now } };
+    if (m.content.text === text && JSON.stringify(next) === JSON.stringify(m.metadata)) return null;
+    return this.updateSystem(tenantId, messageId, text, next);
+  }
+
   /** Replaces a system message's text and metadata (for example when a call ends). */
   async updateSystem(
     tenantId: string,

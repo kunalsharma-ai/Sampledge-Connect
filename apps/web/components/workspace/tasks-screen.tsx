@@ -209,6 +209,11 @@ export function TasksScreen({
   useWorkOpenRequests((o) => {
     if (o.taskId) setOpenTask({ id: o.taskId, initial: null });
     if (o.approvalId) setOpenApproval({ id: o.approvalId, initial: null });
+    // You may have just been added to it: fetch first, or it looks like a board that is gone.
+    if (o.boardId)
+      void boardsList
+        .refresh()
+        .finally(() => save({ section: 'board', boardId: o.boardId ?? null }));
   });
 
   // A board that is gone (deleted, or I was removed) falls back to the gallery.

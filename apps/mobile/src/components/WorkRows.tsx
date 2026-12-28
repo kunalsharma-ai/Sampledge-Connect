@@ -1,6 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
-import { taskProgress, type Approval, type Task } from '@sampledge/contracts';
-import type { LocalWork } from '../db/work';
+import {
+  WORK_CARD_LOOK,
+  taskProgress,
+  workCardSays,
+  type Approval,
+  type Task,
+  type WorkCardKind,
+} from '@sampledge/contracts';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useState } from 'react';
+import type { LocalApproval, LocalTask, LocalWork } from '../db/work';
+import { workHref } from '../lib/notification-routes';
+import { useWorkspace } from '../state/AppProvider';
+import { Button } from './Button';
 import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import {
@@ -252,60 +264,167 @@ export function ApprovalRow({
   );
 }
 
-/** The card a task or approval posts in its conversation. Tap to open it. */
-export function WorkCard({ work: w, time }: { work: WorkCardMeta; time: string }) {
+/** Icon of each Work section, on cards, pop-ups and Activity (colours: contracts). */
+export const WORK_KIND_ICON: Record<WorkCardKind, keyof typeof Ionicons.glyphMap> = {
+  task: 'checkbox',
+  approval: 'shield-checkmark',
+  project: 'briefcase',
+  board: 'albums',
+  knowledge: 'library',
+  recording: 'mic',
+  app: 'apps',
+};
+
+/** The live task or approval of a card, while there is still something to do with it. */
+function useCardItem(w: WorkCardMeta): { task?: LocalTask; approval?: LocalApproval } {
+  const { engine } = useWorkspace();
+  const [item, setItem] = useState<{ task?: LocalTask; approval?: LocalApproval }>({});
+  const live =
+    (w.kind === 'task' || w.kind === 'approval') &&
+    !['done', 'cancelled', 'approved', 'rejected'].includes(w.status);
+  useEffect(() => {
+    if (!live) return setItem({});
+    let on = true;
+    const run = (fresh: boolean) =>
+      void (
+        w.kind === 'task'
+          ? engine.getTask(w.id, { fresh }).then((task) => on && setItem({ task }))
+          : engine.getApproval(w.id, { fresh }).then((approval) => on && setItem({ approval }))
+      ).catch(() => undefined);
+    run(true);
+    const off = engine.store.work.events.on('changed', (e) => e.kind === w.kind && run(false));
+    return () => {
+      on = false;
+      off();
+    };
+  }, [engine, live, w.kind, w.id, w.status]);
+  return item;
+}
+
+/**
+ * A work card in a chat: a task or approval made there, or something from a Work section that
+ * someone gave you (docs/notifications.md → Work sections). Decide, finish or open it from here.
+ */
+export function WorkCard({
+  work: w,
+  time,
+  own,
+  senderName,
+}: {
+  work: WorkCardMeta;
+  time: string;
+  own: boolean;
+  senderName: string;
+}) {
   const { theme } = useTheme();
+  const { engine, selfId } = useWorkspace();
   const c = theme.colors;
   const color = useStatusColor();
-  const task = w.kind === 'task';
+  const { task, approval } = useCardItem(w);
+  const [error, setError] = useState<string | null>(null);
+  const look = WORK_CARD_LOOK[w.kind];
+  const shown = task?.status ?? approval?.status ?? w.status;
   const status =
-    (task
-      ? TASK_STATUS_LABEL[w.status as Task['status']]
-      : APPROVAL_STATUS_LABEL[w.status as Approval['status']]) ?? w.status;
+    w.kind === 'task'
+      ? TASK_STATUS_LABEL[shown as Task['status']]
+      : w.kind === 'approval'
+        ? APPROVAL_STATUS_LABEL[shown as Approval['status']]
+        : undefined;
+  const says = `${own ? 'You' : senderName} ${workCardSays(w, own)}`;
+  const run = (p: Promise<unknown>) => {
+    setError(null);
+    p.catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  const canFinish =
+    !!task &&
+    shown !== 'done' &&
+    shown !== 'cancelled' &&
+    (task.assigneeIds.includes(selfId) || task.createdBy === selfId);
   return (
-    <Pressable
-      onPress={() =>
-        router.push(
-          task
-            ? { pathname: '/task/[id]', params: { id: w.id } }
-            : { pathname: '/approval/[id]', params: { id: w.id } },
-        )
-      }
-      accessibilityRole="button"
-      accessibilityLabel={`${task ? 'Task' : 'Approval'}: ${w.title}. ${status}. ${w.summary}. Open ${task ? 'task' : 'approval'}`}
-      style={({ pressed }) => [
-        styles.card,
-        {
-          backgroundColor: pressed ? alpha(c.accent, 0.1) : c.surfaceRaised,
-          borderColor: c.border,
-        },
-      ]}
+    <View
+      style={[styles.card, { backgroundColor: c.surface, borderColor: alpha(look.from, 0.45) }]}
+      testID="work-card"
     >
-      <View style={[styles.cardIcon, { backgroundColor: alpha(c.accent, 0.14) }]}>
-        <Ionicons
-          name={task ? 'checkbox-outline' : 'shield-checkmark-outline'}
-          size={18}
-          color={c.accent}
-        />
-      </View>
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text variant="meta" tone="muted">
-          {task ? 'Task' : 'Approval'} · {time}
-        </Text>
-        <Text variant="bodyStrong" numberOfLines={2}>
-          {w.title}
-        </Text>
-        <View style={styles.pills}>
-          {status ? <Pill label={status} color={color(w.status)} /> : null}
-          {w.summary ? (
-            <Text variant="meta" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-              {w.summary}
-            </Text>
+      <Pressable
+        onPress={() => router.push(workHref(w.kind, w.id))}
+        accessibilityRole="button"
+        accessibilityLabel={`${says}: ${w.title}. ${status ? `${status}. ` : ''}${w.summary}. Open ${look.label.toLowerCase()}`}
+      >
+        <View style={[styles.cardHead, { backgroundColor: alpha(look.from, 0.14) }]}>
+          <LinearGradient
+            colors={[look.from, look.to]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.cardIcon}
+          >
+            <Ionicons name={WORK_KIND_ICON[w.kind]} size={17} color="#fff" />
+          </LinearGradient>
+          <Text style={{ flex: 1 }} numberOfLines={2}>
+            <Text variant="bodyStrong">{own ? 'You' : senderName}</Text> {workCardSays(w, own)}
+          </Text>
+          <Text variant="meta" tone="muted">
+            {time}
+          </Text>
+        </View>
+        <View style={styles.cardBody}>
+          <Text variant="heading" numberOfLines={3}>
+            {task?.title ?? approval?.title ?? w.title}
+          </Text>
+          <View style={styles.pills}>
+            {status ? <Pill label={status} color={color(shown)} /> : null}
+            {task?.dueAt && canFinish ? (
+              <Pill label={dueLabel(task.dueAt)} color={isOverdue(task) ? c.danger : c.textMuted} />
+            ) : null}
+            {w.summary ? (
+              <Text variant="meta" tone="muted" style={{ flexShrink: 1 }}>
+                {w.summary}
+              </Text>
+            ) : null}
+          </View>
+          {w.note ? (
+            <View style={[styles.cardNote, { borderColor: look.from }]}>
+              <Text>{w.note}</Text>
+            </View>
           ) : null}
         </View>
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
-    </Pressable>
+      </Pressable>
+      {approval && isMyTurn(approval, selfId) && !approval.pending ? (
+        <View style={styles.cardActions}>
+          <Button
+            title="Reject"
+            icon="close"
+            kind="quiet"
+            style={{ flex: 1 }}
+            onPress={() =>
+              run(engine.decideApproval(approval.approvalId, { decision: 'reject', comment: '' }))
+            }
+          />
+          <Button
+            title="Approve"
+            icon="checkmark"
+            style={{ flex: 1 }}
+            onPress={() =>
+              run(engine.decideApproval(approval.approvalId, { decision: 'approve', comment: '' }))
+            }
+          />
+        </View>
+      ) : canFinish ? (
+        <View style={styles.cardActions}>
+          <Button
+            title="Mark done"
+            icon="checkmark"
+            kind="quiet"
+            style={{ flex: 1 }}
+            onPress={() => run(engine.updateTask(task.taskId, { status: 'done' }))}
+          />
+        </View>
+      ) : null}
+      {error ? (
+        <Text variant="meta" style={{ color: c.danger, padding: space.md, paddingTop: 0 }}>
+          {error}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -330,19 +449,31 @@ export function labelHue(name: string): string {
 const styles = StyleSheet.create({
   track: { height: 4, borderRadius: 2, overflow: 'hidden', marginTop: 2 },
   card: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    width: '100%',
+    maxWidth: 420,
+    overflow: 'hidden',
+  },
+  cardHead: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    padding: space.md,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    width: '100%',
-    maxWidth: 420,
+    paddingHorizontal: space.md,
+    paddingVertical: 10,
+  },
+  cardBody: { padding: space.md, gap: 6 },
+  cardNote: { borderStartWidth: 3, paddingStart: 10, marginTop: 4 },
+  cardActions: {
+    flexDirection: 'row',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingBottom: space.md,
   },
   cardIcon: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },

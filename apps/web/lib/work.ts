@@ -411,10 +411,10 @@ export function dueLabel(iso: string | null): { text: string; overdue: boolean }
 }
 
 /**
- * "Open this task / approval" from anywhere (a notification, a push click, a chat card).
+ * "Open this task / approval / board" from anywhere (a notification, a push click, a chat card).
  * The hub picks it up when it mounts or, if already open, at once.
  */
-export type WorkOpenRequest = { taskId?: string; approvalId?: string };
+export type WorkOpenRequest = { taskId?: string; approvalId?: string; boardId?: string };
 let pendingWorkOpen: WorkOpenRequest | null = null;
 const workOpenListeners = new Set<(o: WorkOpenRequest) => void>();
 export function openWorkItem(o: WorkOpenRequest) {
@@ -435,4 +435,31 @@ export function useWorkOpenRequests(cb: (o: WorkOpenRequest) => void) {
       workOpenListeners.delete(run);
     };
   }, []);
+}
+
+/** A work card's "Open" (detail: a notification target); the workspace opens the exact item. */
+export const OPEN_TARGET_EVENT = 'sc:open-target';
+
+/**
+ * Brings one item of a list into view and lights it up for a moment: a project or app opened
+ * from a notification. Items carry `data-focus-id`.
+ */
+export function useFocusItem(id: string | null | undefined, ready: boolean, done?: () => void) {
+  const doneRef = React.useRef(done);
+  doneRef.current = done;
+  React.useEffect(() => {
+    if (!id || !ready) return;
+    const el = document.querySelector<HTMLElement>(`[data-focus-id="${CSS.escape(id)}"]`);
+    if (el) {
+      el.scrollIntoView({ block: 'center' });
+      el.animate(
+        [
+          { outline: '3px solid var(--color-accent)', outlineOffset: '2px' },
+          { outline: '3px solid transparent', outlineOffset: '2px' },
+        ],
+        { duration: 2600, easing: 'ease-in' },
+      );
+    }
+    doneRef.current?.();
+  }, [id, ready]);
 }

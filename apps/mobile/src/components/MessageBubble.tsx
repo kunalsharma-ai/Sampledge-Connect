@@ -158,7 +158,7 @@ function MessageBubbleImpl({
     return reminderCardOf(m) ? (
       <ReminderCardView message={m} />
     ) : (
-      <SystemEvent message={m} animate={animate} />
+      <SystemEvent message={m} animate={animate} own={own} senderName={senderName} />
     );
   // ``` snippets are drawn as code blocks; the text around them as usual.
   // While its translation shows, the bubble holds the translation; the message is unchanged.
@@ -632,7 +632,17 @@ const sameContent = (a: Props, b: Props) => {
 export const MessageBubble = memo(MessageBubbleImpl, sameContent);
 
 /** A server-written event in the timeline (e.g. a call), shown centred rather than as a bubble. */
-function SystemEvent({ message: m, animate }: { message: LocalMessage; animate: boolean }) {
+function SystemEvent({
+  message: m,
+  animate,
+  own,
+  senderName,
+}: {
+  message: LocalMessage;
+  animate: boolean;
+  own: boolean;
+  senderName: string;
+}) {
   const { theme, motion } = useTheme();
   const c = theme.colors;
   const work = workMeta(m.metadata);
@@ -710,7 +720,7 @@ function SystemEvent({ message: m, animate }: { message: LocalMessage; animate: 
         entering={animate && motion.base ? FadeInDown.duration(motion.base) : undefined}
         style={styles.systemRow}
       >
-        <WorkCard work={work} time={time(m.createdAt)} />
+        <WorkCard work={work} time={time(m.createdAt)} own={own} senderName={senderName} />
       </Animated.View>
     );
   return (

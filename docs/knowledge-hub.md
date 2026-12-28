@@ -47,7 +47,8 @@ Notes that seemed to vanish had these causes (2026-12-23). Keep them fixed:
 
 `shares[]` on an item: `user`, `group`, `chat` or `everyone` with `viewer`, `commenter` or
 `editor`; the creator is the owner. Sharing a notebook or page includes what is in it. People added
-get a notification (`knowledge_shared`); comments notify the owner and the thread
+get a card in their chat with the sharer and a notification (`knowledge_shared`, docs/notifications.md →
+Work sections); comments notify the owner and the thread
 (`knowledge_comment`). Only the owner shares, moves, locks, archives and deletes. Personal accounts
 share with connections and groups. Rules: `sharing`, `shareEveryone`.
 

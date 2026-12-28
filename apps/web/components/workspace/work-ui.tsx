@@ -1,17 +1,40 @@
 'use client';
 import { SampAppLogo } from '@/components/samp-app-logo';
 import * as React from 'react';
-import { Check, ExternalLink } from 'lucide-react';
+import {
+  AppWindow,
+  Check,
+  CheckSquare,
+  Columns3,
+  ExternalLink,
+  FolderKanban,
+  LibraryBig,
+  Mic,
+  Stamp,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   MODULE_CATALOG,
   type Approval,
   type Money,
   type Task,
+  type WorkCardKind,
   type WorkRecord,
 } from '@sampledge/contracts';
 import { AvatarStack, Avatar, Badge, Input, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, avatarUrl, nameOf } from './helpers';
+
+/** Icon of each Work section, on cards, pop-ups and the bell (colours: contracts WORK_CARD_LOOK). */
+export const WORK_KIND_ICON: Record<WorkCardKind, LucideIcon> = {
+  task: CheckSquare,
+  approval: Stamp,
+  project: FolderKanban,
+  board: Columns3,
+  knowledge: LibraryBig,
+  recording: Mic,
+  app: AppWindow,
+};
 
 export const TASK_STATUS_LABEL: Record<Task['status'], string> = {
   open: 'Open',

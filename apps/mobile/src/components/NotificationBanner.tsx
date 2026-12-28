@@ -23,6 +23,8 @@ import {
   NOTIFICATION_SPEED_FACTOR,
   notificationCategoryOf,
   planInAppNotification,
+  WORK_CARD_LOOK,
+  workKindOf,
   type NotificationCategory,
   type NotificationLook,
 } from '@sampledge/contracts';
@@ -31,11 +33,12 @@ import { studioEvents } from '../lib/notificationStudio';
 import { useWorkspace } from '../state/AppProvider';
 import { useNotificationPrefs } from '../state/useNotificationPrefs';
 import { notificationHref } from '../lib/notification-routes';
-import { notificationVerb } from '../lib/notification-text';
+import { notificationSays } from '../lib/notification-text';
 import { conversationTitle, useCalls, usePeople } from '../state/hooks';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
-import { PopupCard } from './notifications/PopupCard';
+import { PopupCard, type PopupCardData } from './notifications/PopupCard';
+import { WORK_KIND_ICON } from './WorkRows';
 
 interface Shown {
   id: string;
@@ -47,6 +50,7 @@ interface Shown {
   groupKey: string;
   count: number;
   durationMs: number | null;
+  tint?: PopupCardData['tint'];
 }
 
 /** Entry and exit animations for the look (reduced motion: none). */
@@ -185,14 +189,17 @@ export function NotificationBanner() {
                   : '';
             const self = n.actorId === selfId;
             const who = self ? 'You' : (n.actorName ?? nameOf(n.actorId));
-            const verb = notificationVerb(n.kind, self);
+            const verb = notificationSays(n, self);
+            const work = workKindOf(n);
             showRef.current({
               n,
               category,
               title: who,
-              body: `${verb}${where ? ` in ${where}` : ''}${n.preview ? `: ${n.preview}` : ''}`,
+              body: `${verb}${where && !n.headline ? ` in ${where}` : ''}${n.preview ? `: ${n.preview}` : ''}`,
               actorId: n.actorId,
-              groupKey: n.conversationId ?? n.actorId,
+              ...(work ? { tint: { ...WORK_CARD_LOOK[work], icon: WORK_KIND_ICON[work] } } : {}),
+              // Each thing given to you is its own pop-up; chat ones fold per chat.
+              groupKey: work ? n.notificationId : (n.conversationId ?? n.actorId),
             });
           });
         // It rang here: the "Missed call" notice with Call back follows a moment later instead.

@@ -1139,6 +1139,12 @@ export interface NotificationDoc extends TenantOwned {
   crmContactId?: string | null;
   /** Knowledge Hub: the note, page or notebook to open. */
   knowledgeId?: string | null;
+  /** Work sections: the project, task board or application to open. */
+  projectId?: string | null;
+  boardId?: string | null;
+  appId?: string | null;
+  /** What happened, after the person's name; wins over the kind's own words. */
+  headline?: string | null;
   /** Your Voice: the submission or public idea to open. */
   voiceId?: string | null;
   liveId?: string | null;

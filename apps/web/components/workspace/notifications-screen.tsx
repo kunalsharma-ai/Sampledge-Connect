@@ -53,16 +53,20 @@ import {
   PhoneMissed,
   Users,
   Radio,
+  Gift,
+  ClipboardList,
 } from 'lucide-react';
 import { DeleteConfirm, useSelection } from './delete-confirm';
 import {
   NOTIFICATION_RETENTION_DAYS,
   NOTIFICATION_TOPICS,
   OWN_MEETING_VERB,
+  WORK_CARD_LOOK,
   groupNotifications,
   isActiveNotification,
   notificationLifecycle,
   notificationTopicOf,
+  workKindOf,
   type NotificationTopic,
   type Conversation,
   type Notification,
@@ -74,6 +78,7 @@ import { useT } from '@sampledge/i18n/react';
 import { useNotificationView, type NotificationsApi } from '@/lib/notifications';
 import { toApiUrl } from '@/lib/config';
 import { avatarOf, conversationTitle, formatDay, nameOf, relativeShort } from './helpers';
+import { WORK_KIND_ICON } from './work-ui';
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
 
@@ -93,6 +98,9 @@ export const NOTIFICATION_KIND: Record<
   reply: { icon: CornerUpLeft, verb: 'replied to you in' },
   task: { icon: CheckSquare, verb: 'gave you a task in' },
   approval: { icon: Stamp, verb: 'needs your approval in' },
+  // Work sections (docs/notifications.md): the server says what happened (`headline`).
+  work_shared: { icon: Gift, verb: 'gave you something' },
+  work_update: { icon: ClipboardList, verb: 'has news for you' },
   alert: { icon: Bell, verb: 'posted an update in' },
   reminder: { icon: AlarmClock, verb: 'set a reminder in' },
   // SampConnect Network (issue #143). These three have no conversation.
@@ -219,14 +227,30 @@ export const NOTIFICATION_KIND: Record<
 
 /** The words after the name; your own birthday, milestones and meetings read "You …". */
 export function verbOf(
-  n: Pick<Notification, 'kind'> & Partial<Pick<Notification, 'conversationId'>>,
+  n: Pick<Notification, 'kind'> & Partial<Pick<Notification, 'conversationId' | 'headline'>>,
   self: boolean,
 ): string {
+  if (n.headline) return n.headline;
   if (self && n.kind === 'birthday_today') return 'have a birthday today 🎂';
   if (self && OWN_MEETING_VERB[n.kind]) return OWN_MEETING_VERB[n.kind]!;
   const { verb } = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
   // "gave you a task in <chat>": without a chat there is no "in".
   return n.conversationId ? verb : verb.replace(/ in$/, '');
+}
+
+/** Tasks, requests, projects, notes…: their section's icon and colours (contracts work.ts). */
+export function iconOf(n: Notification): typeof AtSign {
+  const work = workKindOf(n);
+  // Comments, mentions and reminders keep their own icon.
+  return work && /^(task|approval|work_|knowledge_shared)/.test(n.kind)
+    ? WORK_KIND_ICON[work]
+    : (NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert).icon;
+}
+export function workBadge(n: Notification): React.CSSProperties | undefined {
+  const work = workKindOf(n);
+  if (!work) return undefined;
+  const { from, to } = WORK_CARD_LOOK[work];
+  return { background: `linear-gradient(135deg, ${from}, ${to})`, color: '#fff' };
 }
 
 /** Who did it: the directory, else the name the server sent with a network event. */
@@ -365,7 +389,7 @@ export function NotificationsScreen({
     const self = n.actorId === (others ? other!.me : me);
     const actor = self ? t('You') : who.name;
     const people = new Set([n, ...rest].map((x) => x.actorId)).size - 1;
-    const Icon = (NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert).icon;
+    const Icon = iconOf(n);
     const all = [n, ...rest].map((x) => x.notificationId);
     const picked = sel.on && sel.has(n.notificationId);
     const tool =
@@ -413,7 +437,10 @@ export function NotificationsScreen({
           ) : null}
           <span className="relative shrink-0">
             <Avatar name={actor} src={who.avatar} size="md" userId={n.actorId} />
-            <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-fg">
+            <span
+              className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-fg"
+              style={workBadge(n)}
+            >
               <Icon className="size-3" />
             </span>
           </span>
@@ -429,7 +456,7 @@ export function NotificationsScreen({
                 <> {people === 1 ? t('and 1 other') : t('and {count} others', { count: people })}</>
               ) : null}{' '}
               {verbOf(n, self)}
-              {n.conversationId ? (
+              {n.conversationId && !n.headline ? (
                 <>
                   {' '}
                   <span className="font-semibold text-text">{where(n.conversationId)}</span>
