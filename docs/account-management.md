@@ -42,7 +42,8 @@ restores; `orgs.delete` also erases. Console Admins themselves are removed under
   Connect for that person and leaves their work account alone; the dialog says so first. They then see
   that it was switched off in the console and to ask SampConnect support, never "suspended".
 
-**Someone can't open Connect.** The message names the cause:
+**Someone can't open Connect.** The message names the cause, and Insights and Feed show it in place of
+the Join button (`GET /v1/network/link`: `allowed: false` with the `reason`):
 
 1. "deleted or switched off in the SampConnect console": Users & identity, state **Archived**, find
    their name, **Restore or delete**, then **Restore**.
