@@ -815,3 +815,18 @@ describe('communities', () => {
     expect(discover.body.map((x) => x.name)).toEqual(['Market Research Leaders']);
   });
 });
+
+describe('joining at the same moment', () => {
+  it('gives people with the same name their own ID when they join at the same moment', async () => {
+    const same = await Promise.all(
+      [1, 2, 3].map(async () => (await registerTenant(h, 'Same Name')).session),
+    );
+    const joined = await Promise.all(same.map((s) => link(s)));
+    const ids = await Promise.all(
+      joined.map((s) =>
+        api<{ handle: string }>(h, 'GET', '/v1/network/me', { token: s.accessToken }),
+      ),
+    );
+    expect(new Set(ids.map((r) => r.body.handle)).size).toBe(3);
+  });
+});
