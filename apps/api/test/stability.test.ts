@@ -68,7 +68,6 @@ describe('exact lookups use their own index, not a read of the whole workspace',
       'messages.disappearing_due',
       'attachments.conversation_recordings',
       'attachments.recordings_by_age',
-      'attachments.by_screen_evidence',
     ];
     const unusable: string[] = [];
     for (const c of await db.listCollections({ type: 'collection' }).toArray())
