@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Maximize2, Music, RotateCcw, VolumeX } from 'lucide-react';
+import { Maximize2, Music, Pencil, RotateCcw, Share2, VolumeX } from 'lucide-react';
 import type { CardDesign } from '@sampledge/contracts';
 import { Dialog, DialogContent, cn } from '@sampledge/ui';
 import {
@@ -10,6 +10,7 @@ import {
   useTune,
   type CardStudioModule,
 } from '@/lib/cards';
+import { useCardActions, type CardActions } from './card-actions';
 
 let sheet: CSSStyleSheet | null = null;
 function sheetFor(lib: CardStudioModule): CSSStyleSheet {
@@ -81,16 +82,19 @@ export function PlayableCard({
   card,
   className,
   onExpand,
+  actions,
 }: {
   card: CardDesign;
   className?: string;
   onExpand?: () => void;
+  /** Use and share buttons, in chats. */
+  actions?: CardActions | null;
 }) {
   const [turn, setTurn] = React.useState(0);
   const key = React.useId();
   const music = useTune(key, card.tune);
   const button =
-    'flex h-8 items-center gap-1.5 rounded-full px-2.5 text-meta font-semibold text-text-muted hover:bg-surface-raised hover:text-text';
+    'flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2 text-meta font-semibold text-text-muted hover:bg-surface-raised hover:text-text';
   return (
     <div className={cn('flex flex-col gap-1', className)}>
       <CardArt key={turn} card={card} onOpened={music.opened} className="shadow-md" />
@@ -110,10 +114,33 @@ export function PlayableCard({
             {music.on ? 'Stop' : 'Music'}
           </button>
         ) : null}
+        <span className="ml-auto" />
+        {actions ? (
+          <>
+            <button
+              type="button"
+              className={button}
+              aria-label="Use this card"
+              title="Use this card"
+              onClick={() => actions.edit({ kind: 'card', card })}
+            >
+              <Pencil className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              className={button}
+              aria-label="Send to others"
+              title="Send to others, share or save"
+              onClick={() => actions.share({ kind: 'card', card })}
+            >
+              <Share2 className="size-3.5" />
+            </button>
+          </>
+        ) : null}
         {onExpand ? (
           <button
             type="button"
-            className={cn(button, 'ml-auto')}
+            className={button}
             aria-label="Open full size"
             title="Open full size"
             onClick={onExpand}
@@ -137,12 +164,13 @@ export function CardMessage({
   className?: string;
 }) {
   const [big, setBig] = React.useState(false);
+  const actions = useCardActions();
   return (
     <div
       data-testid="studio-card"
       className={cn('w-[min(300px,100%)]', pending && 'opacity-80', className)}
     >
-      <PlayableCard card={card} onExpand={() => setBig(true)} />
+      <PlayableCard card={card} actions={actions} onExpand={() => setBig(true)} />
       <Dialog open={big} onOpenChange={setBig}>
         <DialogContent
           title={card.title}

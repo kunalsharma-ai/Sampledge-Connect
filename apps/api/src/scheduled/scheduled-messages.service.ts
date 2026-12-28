@@ -9,6 +9,7 @@ import type { Redis } from 'ioredis';
 import { MongoServerError, type Db } from 'mongodb';
 import {
   CreateScheduledMessageRequestSchema,
+  creativeText,
   ListScheduledMessagesQuerySchema,
   MAX_SCHEDULED_PER_USER,
   SCHEDULE_MAX_LEAD_MS,
@@ -27,6 +28,8 @@ import { MessagesService } from '../messages/messages.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { runJob } from '../health/jobs.js';
+import { CreativeService } from '../creative/creative.service.js';
+import { GreetingsService } from '../greetings/greetings.controller.js';
 import { SafetyService, chatSurface } from '../safety/safety.service.js';
 
 const SWEEP_MS = 10_000;
@@ -41,6 +44,7 @@ export function toScheduled(d: ScheduledMessageDoc): ScheduledMessage {
     clientMessageId: d.clientMessageId,
     content: d.content,
     replyToMessageId: d.replyToMessageId,
+    ...(d.creative ? { creative: d.creative } : {}),
     sendAt: d.sendAt.toISOString(),
     // The short "sending" claim is an implementation detail; clients see it as scheduled.
     status: d.status === 'sending' ? 'scheduled' : d.status,
@@ -70,6 +74,8 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
     private readonly messages: MessagesService,
     private readonly realtime: RealtimePublisher,
     private readonly safety: SafetyService,
+    private readonly creative: CreativeService,
+    private readonly greetings: GreetingsService,
   ) {}
 
   onModuleInit() {
@@ -123,6 +129,10 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
         'VALIDATION_FAILED',
         `You can have up to ${MAX_SCHEDULED_PER_USER} scheduled messages`,
       );
+    const creative = req.creative && (await this.creative.prepareSend(ctx, req.creative));
+    if (creative?.kind === 'card' || creative?.kind === 'html')
+      await this.greetings.assertAllowed(ctx.tenantId, creative.card.occasion);
+    const text = creative ? creativeText(creative, req.content.text) : req.content.text;
     // Checked now, so the author hears about it while they are here, and again when it is sent.
     const chat = await t.conversations.findOne(
       { _id: conversationId },
@@ -132,7 +142,7 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
     if (surface)
       await this.safety.check(ctx, {
         surface,
-        texts: [req.content.text],
+        texts: [text],
         mentions: (req.content.mentions ?? []).length > 0,
         submissionId: req.clientMessageId,
       });
@@ -142,8 +152,9 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
         conversationId,
         userId: ctx.userId,
         clientMessageId: req.clientMessageId,
-        content: { text: req.content.text, mentions: req.content.mentions ?? [] },
+        content: { text, mentions: req.content.mentions ?? [] },
         replyToMessageId: req.replyToMessageId ?? null,
+        ...(creative ? { creative } : {}),
         sendAt,
         status: 'scheduled',
         messageId: null,
@@ -194,7 +205,9 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
 
   async update(ctx: TenantContext, id: string, input: unknown): Promise<ScheduledMessage> {
     const req = parse(UpdateScheduledMessageRequestSchema, input);
-    await this.own(ctx, id);
+    const now = await this.own(ctx, id);
+    if (req.content && now.creative)
+      throw new AppError('VALIDATION_FAILED', 'Change a card in the Creative Studio');
     const $set: Partial<ScheduledMessageDoc> = { updatedAt: new Date() };
     if (req.sendAt) $set.sendAt = this.checkSendAt(req.sendAt);
     if (req.content)
@@ -272,6 +285,7 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
         clientMessageId: d.clientMessageId,
         content: d.content,
         replyToMessageId: d.replyToMessageId,
+        ...(d.creative ? { creative: d.creative } : {}),
       });
       const doc = await col.findOneAndUpdate(
         key,

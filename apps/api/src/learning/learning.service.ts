@@ -23,6 +23,9 @@ import {
   type LearnMarked,
   type LearnMe,
   type LearnRoundView,
+  SOLAR_PLANETS,
+  SOLAR_QUIZZES,
+  type LearnItem,
   type LearnTally,
   type LearnTrend,
 } from '@sampledge/contracts';
@@ -43,6 +46,9 @@ const LessonSchema = z.object({ path: z.string().max(40), lesson: z.string().max
 let bank: LearnBank | null = null;
 /** Read once, when the first round starts. */
 const theBank = () => (bank ??= JSON.parse(BANK_JSON) as LearnBank);
+
+const isPlanet = (i: Pick<LearnItem, 'kind' | 'id'>) =>
+  i.kind === 'space' && SOLAR_PLANETS.some((p) => p.id === i.id);
 
 /**
  * One person's Learning Hub (docs/learning-hub.md → Yours): saved things, rounds marked here and
@@ -175,10 +181,16 @@ export class LearningService {
         },
         ...(item.kind === 'country' && /^[A-Z]{2}$/.test(item.id)
           ? { $addToSet: { countries: item.id } }
-          : {}),
+          : isPlanet(item)
+            ? { $addToSet: { worlds: item.id } }
+            : {}),
       },
     );
-    if (item.kind === 'country' && !m.countries.includes(item.id)) await this.award(m._id);
+    if (
+      (item.kind === 'country' && !m.countries.includes(item.id)) ||
+      (isPlanet(item) && !m.worlds?.includes(item.id))
+    )
+      await this.award(m._id);
     return { ok: true };
   }
   async clearRecent(ctx: TenantContext) {
@@ -364,6 +376,8 @@ export class LearningService {
       countries: m.countries.length,
       paths: LEARN_PATHS.filter((p) => learnPathDone(p, m.paths[p.id])).length,
       quizzes: m.quizzes.length,
+      worlds: m.worlds?.length ?? 0,
+      space: m.quizzes.filter((q) => q in SOLAR_QUIZZES).length,
     };
     const have = new Set(m.badges.map((b) => b.id));
     const fresh = LEARN_BADGES.filter((b) => !have.has(b.id) && tally[b.of] >= b.need);

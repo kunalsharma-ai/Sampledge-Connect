@@ -10,13 +10,14 @@ import {
 import {
   HTML_LAYOUTS,
   HTML_TEMPLATES,
-  buildHtmlCard,
   searchHtmlTemplates,
+  templateHtml,
   type HtmlTemplate,
 } from '@sampledge/contracts/html-studio';
 import { router } from 'expo-router';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
+import { useLibraryVersion } from '../../lib/creativeLibrary';
 import { useWorkspace } from '../../state/AppProvider';
 import { space } from '../../theme/themes';
 import { Button } from '../Button';
@@ -46,6 +47,7 @@ export function HtmlPanel({
     void engine.getGreetingPolicy().then(setPolicy);
     return engine.events.on('greetingPolicy', setPolicy);
   }, [engine]);
+  const added = useLibraryVersion();
   const list = useMemo(() => {
     let l = HTML_TEMPLATES.filter((t) => greetingAllowed(policy, t.occasion.id));
     if (typed) l = searchHtmlTemplates(l, typed);
@@ -58,7 +60,8 @@ export function HtmlPanel({
     } else if (view !== 'all') l = l.filter((t) => t.occasion.category === view);
     if (layout) l = l.filter((t) => (layout === 'email' ? t.email : t.layout === layout));
     return l;
-  }, [policy, typed, view, layout, prefs.favourites]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- new cards with every `added`
+  }, [policy, typed, view, layout, prefs.favourites, added]);
   const cell = Math.floor((width - space.lg * 2 - 12) / 2);
   const go = (more: Record<string, string>) =>
     router.push({ pathname: '/creative/html', params: { ...params, ...more } });
@@ -147,10 +150,7 @@ const Tile = memo(
     onPress: () => void;
     onHold: () => void;
   }) {
-    const card = useMemo(
-      () => buildHtmlCard(t.occasion.id, t.layout, { to: 'Asha', from: 'Kabir' }),
-      [t],
-    );
+    const card = useMemo(() => templateHtml(t, { to: 'Asha', from: 'Kabir' }), [t]);
     return (
       <Pressable
         onPress={onPress}
@@ -167,7 +167,7 @@ const Tile = memo(
           {t.occasion.name}
         </Text>
         <Text variant="meta" tone="muted" numberOfLines={1}>
-          {HTML_LAYOUTS.find((l) => l.id === t.layout)!.name}
+          {HTML_LAYOUTS.find((l) => l.id === t.layout)?.name ?? t.name}
         </Text>
       </Pressable>
     );

@@ -11,6 +11,7 @@ import {
   RotateCw,
   Save,
   Send,
+  Share2,
   Trash2,
   Undo2,
 } from 'lucide-react';
@@ -43,6 +44,8 @@ import {
 import { Button, Input, Switch, Textarea, cn, useToast } from '@sampledge/ui';
 import type { CardStudioModule } from '@/lib/cards';
 import { prepareStickerImage, useEmojiLibrary } from '@/lib/creative';
+import { useCardActions } from './card-actions';
+import { BrandField } from './brand-field';
 import { CardArt, PlayableCard } from './card';
 import { Chip } from './card-gallery';
 import { EmojiArt } from './emoji-art';
@@ -144,6 +147,7 @@ export function CardEditor({
   const [panel, setPanel] = React.useState<Panel>('text');
   const [preview, setPreview] = React.useState(false);
   const [busy, setBusy] = React.useState<'save' | 'send' | 'photo' | null>(null);
+  const actions = useCardActions();
   const lastKind = React.useRef('');
   const n = Math.min(pageNo, card.pages.length - 1);
   const page = card.pages[n]!;
@@ -365,8 +369,19 @@ export function CardEditor({
             onClick={() => void finish('save')}
             data-testid="editor-save"
           >
-            <Save /> Save template
+            <Save /> Save
           </Button>
+          {actions ? (
+            <Button
+              variant="outline"
+              className="flex-1"
+              disabled={!!busy || !CardDesignSchema.safeParse(card).success}
+              onClick={() => actions.share({ kind: 'card', card: CardDesignSchema.parse(card) })}
+              data-testid="editor-more"
+            >
+              <Share2 /> More
+            </Button>
+          ) : null}
           <Button
             className="flex-1"
             loading={busy === 'send'}
@@ -572,14 +587,22 @@ export function CardEditor({
               }
             />
           ) : (
-            <EffectsForm
-              card={card}
-              set={(part, kind) => change((c) => ({ ...c, ...part }), kind)}
-              onOpening={(o) => {
-                change((c) => lib.withPages(c, o, cardPagesFor(o)));
-                setPage(0);
-              }}
-            />
+            <>
+              <EffectsForm
+                card={card}
+                set={(part, kind) => change((c) => ({ ...c, ...part }), kind)}
+                onOpening={(o) => {
+                  change((c) => lib.withPages(c, o, cardPagesFor(o)));
+                  setPage(0);
+                }}
+              />
+              <BrandField
+                value={card.brand}
+                onChange={(brand) => change((c) => ({ ...c, brand }), 'brand')}
+                upload={upload}
+                offline={offline}
+              />
+            </>
           )}
         </div>
       </div>

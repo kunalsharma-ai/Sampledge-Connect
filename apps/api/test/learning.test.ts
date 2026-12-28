@@ -2,7 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_LEARN_POLICY,
   LEARN_PATHS,
+  SOLAR_PLANETS,
+  SOLAR_QUIZZES,
   learnRound,
+  solarMoons,
   type LearnArticle,
   type LearnArticleRow,
   type LearnBank,
@@ -136,6 +139,23 @@ describe('saved and recent things are private', () => {
     expect((await me(mia)).recent).toEqual([]);
   });
 
+  it('space: worlds count once for their badge, facts can be kept, quizzes give the usual points', async () => {
+    const world = (id: string, name: string) => ({ kind: 'space', id, name, shelf: 'solar' });
+    for (const p of [...SOLAR_PLANETS, SOLAR_PLANETS[0]!]) expect((await call(ravi, 'POST', '/v1/learning/me/recent', world(p.id, p.name))).status).toBe(200); // prettier-ignore
+    await call(ravi, 'POST', '/v1/learning/me/recent', world('titan', 'Titan'));
+    const m = await me(ravi);
+    expect(m.recent[0]).toMatchObject({ kind: 'space', id: 'titan' });
+    expect(m.badges.map((b) => b.id)).toContain('grand-tour');
+    const fact = world('fact:sun-share', 'How much of the solar system is the Sun?');
+    expect((await call(ravi, 'POST', '/v1/learning/me/saved', fact)).status).toBe(200);
+    expect((await me(ravi)).saved.map((x) => x.id)).toContain('fact:sun-share');
+    const before = m.points;
+    for (const quiz of Object.keys(SOLAR_QUIZZES)) await play(ravi, { quiz }, 9);
+    const after = await me(ravi);
+    expect(after.points).toBe(before + 9 * Object.keys(SOLAR_QUIZZES).length);
+    expect(after.badges.map((b) => b.id)).toContain('astronomer');
+  });
+
   it('popularity counts a person once a day and needs enough people', async () => {
     for (let i = 0; i < 6; i++) await call(mia, 'POST', '/v1/learning/seen', { topic: 'country:JP' }); // prettier-ignore
     expect((await call(mia, 'POST', '/v1/learning/seen', { topic: 'my name' })).status).toBe(400);
@@ -162,6 +182,16 @@ describe('the console', () => {
     expect(got.own[0]!.label).toBe('Team picks');
     const twice = { ...policy, own: [{ ...policy.own[0]!, id: 'space' }] };
     expect((await call(staff, 'PUT', '/v1/platform/learning/policy', twice)).status).toBe(400);
+  });
+
+  it('keeps moon counts and missions up to date, only for worlds that exist', async () => {
+    const v = (await call<LearnPolicyView>(staff, 'GET', '/v1/learning/policy')).body.policy;
+    const url = 'https://science.nasa.gov/saturn/moons/';
+    const put = (solar: object) => call<LearnPolicyView>(staff, 'PUT', '/v1/platform/learning/policy', { ...v, solar }); // prettier-ignore
+    expect((await put({ moons: { saturn: { n: 301, asOf: '2027-03', url } }, missions: {} })).status).toBe(200); // prettier-ignore
+    const seen = (await call<LearnPolicyView>(mia, 'GET', '/v1/learning/policy')).body.policy;
+    expect(solarMoons(seen, 'saturn')).toMatchObject({ n: 301, asOf: '2027-03' });
+    expect((await put({ moons: { krypton: { n: 1, asOf: '2027-03', url } }, missions: {} })).status).toBe(400); // prettier-ignore
   });
 
   it('an article needs a source and an approval before people read it', async () => {

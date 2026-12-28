@@ -26,6 +26,8 @@ import { Text } from '../../components/Text';
 import { openInAccount } from '../../lib/accountSwitch';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useLiveData } from '../../state/useLive';
+import { LiveOffline } from '../../components/live/LiveBits';
+import { useOnline } from '../../state/useWorld';
 import { useInNetwork } from '../../state/useNetwork';
 import { radius, space } from '../../theme/themes';
 import { withSection } from '../../ui/section';
@@ -93,6 +95,7 @@ function Tabs() {
             </Text>
           </Pressable>
         </LinearGradient>
+        <LiveOffline />
         <ChipRow label="VibeLive" options={[...TABS]} selected={[tab]} onToggle={setTab} />
         {tab === 'live' ? (
           <LiveNow />
@@ -123,7 +126,9 @@ function LiveNow() {
     .concat(category ? `category=${category}` : [])
     .join('&');
   const got = useLiveData<LivePage>(`?${query}`, 20_000);
-  const { data } = got;
+  const online = useOnline();
+  // Who was on air before the connection went is not who is on air.
+  const data = online ? got.data : null;
   const filtered = (filter !== 'all' || !!category || !!q) && !!data?.total;
   return (
     <View style={{ gap: space.md }}>
@@ -138,10 +143,18 @@ function LiveNow() {
       {data?.items.map((l) => (
         <LiveCard key={l.liveId} live={l} />
       ))}
+      {online ? null : (
+        <Empty
+          icon="cloud-offline-outline"
+          title="You’re offline"
+          body="Live video needs a connection. Broadcasts appear here by themselves when you are back."
+        />
+      )}
       <ListState
-        of={got}
+        of={online ? got : { ...got, data: true }}
         what="broadcasts"
         empty={
+          online &&
           !data?.items.length && {
             title: filtered ? 'Nothing matches' : 'Nobody is live right now',
             body: filtered

@@ -19,14 +19,24 @@ export function forwardSource(c: Conversation, me: string, dir: Map<string, Dire
   return c.name ? `#${c.name}` : null;
 }
 
-/** Up to ten of your conversations you may write in, found by name. */
+/** People you have no chat with yet, in a picker: their id with this in front. */
+export const NEW_CHAT = 'u:';
+
+/** Your conversations you may write in, found by name (up to ten, or `max`). */
 export function ConversationPicker({
   conversations,
   me,
   directory,
   picked,
   onChange,
+  max = MAX_FORWARD_TARGETS,
+  people = [],
+  className,
 }: {
+  max?: number;
+  /** Offered after your chats; picked as `NEW_CHAT` + id. */
+  people?: DirectoryEntry[];
+  className?: string;
   conversations: Conversation[];
   me: string;
   directory: Map<string, DirectoryEntry>;
@@ -45,7 +55,21 @@ export function ConversationPicker({
     .sort((a, b) => (b.c.lastMessageAt ?? '').localeCompare(a.c.lastMessageAt ?? ''))
     // Your Personal Space first: saving something for yourself is the most common forward.
     .sort((a, b) => Number(b.c.kind === 'personal') - Number(a.c.kind === 'personal'));
-  const full = picked.length >= MAX_FORWARD_TARGETS;
+  const full = picked.length >= max;
+  const others = people
+    .filter((p) => p.displayName.toLowerCase().includes(q.trim().toLowerCase()))
+    .slice(0, 50);
+  const tick = (on: boolean) => (
+    <span
+      className={cn(
+        'flex size-5 items-center justify-center rounded border',
+        on ? 'border-accent bg-accent text-accent-fg' : 'border-border-strong',
+      )}
+      aria-hidden
+    >
+      {on ? <Check className="size-3.5" /> : null}
+    </span>
+  );
   const toggle = (id: string) =>
     onChange(
       picked.includes(id) ? picked.filter((x) => x !== id) : full ? picked : [...picked, id],
@@ -67,10 +91,10 @@ export function ConversationPicker({
         />
       </div>
       <ul
-        className="max-h-64 overflow-y-auto rounded-lg border border-border"
+        className={cn('max-h-64 overflow-y-auto rounded-lg border border-border', className)}
         aria-label="Conversations"
       >
-        {candidates.length === 0 ? (
+        {candidates.length === 0 && !others.length ? (
           <li className="px-3 py-6 text-center text-meta text-text-muted">
             No conversations match
           </li>
@@ -112,20 +136,43 @@ export function ConversationPicker({
                     </span>
                   )}
                   <span className="min-w-0 flex-1 truncate">{title}</span>
-                  <span
-                    className={cn(
-                      'flex size-5 items-center justify-center rounded border',
-                      on ? 'border-accent bg-accent text-accent-fg' : 'border-border-strong',
-                    )}
-                    aria-hidden
-                  >
-                    {on ? <Check className="size-3.5" /> : null}
-                  </span>
+                  {tick(on)}
                 </button>
               </li>
             );
           })
         )}
+        {others.length ? (
+          <li className="px-3 pb-1 pt-3 text-meta font-semibold text-text-muted">More people</li>
+        ) : null}
+        {others.map((p) => {
+          const id = NEW_CHAT + p.userId;
+          const on = picked.includes(id);
+          return (
+            <li key={id}>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={on}
+                disabled={!on && full}
+                onClick={() => toggle(id)}
+                className={cn(
+                  'flex w-full items-center gap-3 px-3 py-2 text-left text-body text-text hover:bg-surface-raised disabled:opacity-50',
+                  on && 'bg-accent-soft/50',
+                )}
+              >
+                <Avatar
+                  name={p.displayName}
+                  src={avatarOf(p.userId, directory)}
+                  size="sm"
+                  userId={p.userId}
+                />
+                <span className="min-w-0 flex-1 truncate">{p.displayName}</span>
+                {tick(on)}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </>
   );

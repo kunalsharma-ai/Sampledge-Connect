@@ -363,6 +363,7 @@ import type {
   Notification,
 } from '@sampledge/contracts';
 import { ForwardDialog, forwardPreview } from './forward';
+import { CardActionsProvider } from '../creative/send-card';
 import { usePresenceLine } from '@/lib/presence';
 import {
   CallButtons,
@@ -1762,7 +1763,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   useShortcut('app.search', () => selectModuleRef.current('search'), { enabled: view.visible });
 
   /** Your DM with someone, created if needed (the server keeps one DM per pair). */
-  const dmWith = async (userId: string): Promise<string | null> => {
+  const dmWith = async (userId: string, quiet = false): Promise<string | null> => {
     // One of their chats (docs/app-chats.md): the unread one, else where you left them.
     const existing = pickSideChat(
       (conversations ?? [])
@@ -1785,6 +1786,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       void engine.syncNow();
       return conv.conversationId;
     } catch (e) {
+      if (quiet) return null;
       // A colleague: your one chat with them is the work chat (docs/unified-app.md).
       const d = e instanceof ApiFailure ? (e.error.details as { workUserId?: string }) : null;
       if (d?.workUserId) {
@@ -2304,7 +2306,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Section name for the Select all pill ("All text in Calls selected"); translated there.
   const selectLabel =
     sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ?? mod?.label ?? 'MySpace';
-  return (
+  const withCardActions = (page: React.ReactNode) => (
+    <CardActionsProvider
+      conversations={conversations ?? []}
+      me={me}
+      directory={directory}
+      directChat={(id) => dmWith(id, true)}
+      onStudio={() => {
+        if (active && !readOnly) return true;
+        toast({ title: 'Open the chat to send it in first', tone: 'info' });
+        return false;
+      }}
+    >
+      {page}
+    </CardActionsProvider>
+  );
+  return withCardActions(
     <FeaturesProvider value={myEntitlements}>
       <AppSwitchedOff />
       <WorkspaceAccessProvider value={access}>
@@ -4400,7 +4417,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
           </AiContext.Provider>
         </ProfileViewerProvider>
       </WorkspaceAccessProvider>
-    </FeaturesProvider>
+    </FeaturesProvider>,
   );
 }
 

@@ -2,12 +2,14 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import {
+  AudioLines,
   Camera,
   CameraOff,
   CirclePause,
   Play,
   CircleDot,
   Flag,
+  Gauge,
   Hand,
   Info,
   Keyboard,
@@ -31,17 +33,22 @@ import {
   VolumeX,
   WifiOff,
   X,
+  type LucideIcon,
 } from 'lucide-react';
-import { DisconnectReason, Room, RoomEvent } from 'livekit-client';
+import { ConnectionQuality, DisconnectReason, Room, RoomEvent } from 'livekit-client';
 import {
   LIVE_END_REASONS,
+  LIVE_SAVING,
   LIVE_SLOW_MODES,
+  LivePictureGuard,
+  isLiveSaving,
   liveAudienceLabel,
   liveCategoryLabel,
   liveCount,
   liveDuration,
   type LiveComment,
   type LiveJoin,
+  type LiveSaving,
   type LiveStageQueue,
   type LiveView,
   type LiveViewer,
@@ -60,6 +67,7 @@ import {
   useToast,
 } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
+import { ApiFailure } from '@/lib/api';
 import { liveHost, useLiveHost } from '@/lib/live-host';
 import {
   liveError,
@@ -70,12 +78,18 @@ import {
   useSince,
   type LiveRoom,
 } from '@/lib/live';
-import { followTracks, muteLiveSound, type LiveTracks } from '@/lib/live-tracks';
+import {
+  beforeRetry,
+  followTracks,
+  muteLiveSound,
+  takePicture,
+  type LiveTracks,
+} from '@/lib/live-tracks';
 import { useNetwork } from '@/lib/network';
 import { ReportDialog } from '../network/people';
 import { BattleDialog, OnScreenCards, PollDialog, QuestionsPanel } from './live-activities';
 import { LiveComments, LiveComposer, type CommentActions } from './live-chat';
-import { LiveGrid } from './live-grid';
+import { LiveGrid, useLeft } from './live-grid';
 import { ShareLiveDialog } from './live-share';
 import { Card, GuestOffer, PeopleDialog } from './live-together';
 import { FloatingReactions, LiveBadge, StageButton, ViewerCount } from './live-ui';
@@ -489,6 +503,82 @@ function Center({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Said over the video without covering it. */
+function Pill({
+  icon: Icon,
+  children,
+  action,
+}: {
+  icon?: LucideIcon;
+  children: React.ReactNode;
+  action?: { label: string; onClick: () => void };
+}) {
+  return (
+    <div
+      role="status"
+      data-testid="live-pill"
+      className="absolute inset-x-3 top-24 z-[5] mx-auto flex w-fit max-w-md items-center gap-2 rounded-2xl bg-[#F9A825] px-4 py-2 text-[13px] font-semibold text-[#1b1200] shadow-lg sm:top-20"
+    >
+      {Icon ? <Icon className="size-4 shrink-0" aria-hidden /> : null}
+      <span className="min-w-0">{children}</span>
+      {action ? (
+        <button
+          type="button"
+          onClick={action.onClick}
+          className="shrink-0 rounded-full bg-[#1b1200] px-3 py-1.5 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b1200]"
+        >
+          {action.label}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function SavingDialog({
+  value,
+  onChange,
+  onClose,
+}: {
+  value: LiveSaving;
+  onChange: (v: LiveSaving) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        title="Picture and data"
+        description="Kept on this device for every broadcast."
+        className="w-[min(420px,calc(100vw-2rem))]"
+      >
+        <div className="flex flex-col gap-2" role="radiogroup" aria-label="Picture and data">
+          {LIVE_SAVING.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              role="radio"
+              aria-checked={value === s.id}
+              onClick={() => {
+                onChange(s.id);
+                onClose();
+              }}
+              className={cn(
+                'rounded-xl border px-4 py-3 text-start focus-visible:outline-2 focus-visible:outline-accent',
+                value === s.id
+                  ? 'border-accent bg-surface-raised'
+                  : 'border-border hover:bg-surface-raised',
+              )}
+              data-testid={`live-saving-${s.id}`}
+            >
+              <span className="block text-label text-text">{s.label}</span>
+              <span className="block text-meta text-text-muted">{s.hint}</span>
+            </button>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Details({ live, onClose }: { live: LiveView; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -622,6 +712,12 @@ function Viewers({
 
 // ─── watching ───────────────────────────────────────────────────────────────
 
+const SAVING_KEY = 'sc.live.saving';
+const readSaving = (): LiveSaving => {
+  const v = localStorage.getItem(SAVING_KEY);
+  return isLiveSaving(v) ? v : 'auto';
+};
+
 /** Connects to the video while the broadcast is on, and again when the connection is lost. */
 function useWatching(liveId: string, on: boolean) {
   const api = useLiveApi();
@@ -629,18 +725,45 @@ function useWatching(liveId: string, on: boolean) {
   const [tracks, setTracks] = React.useState<LiveTracks>({});
   const [blocked, setBlocked] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [again, setAgain] = React.useState(0);
+  const [asked, setAsked] = React.useState(0);
   const current = React.useRef<Room | null>(null);
+  const [saving, setSaving] = React.useState(readSaving);
+  const weak = React.useRef(false);
+  const guard = React.useRef(new LivePictureGuard());
+  /** "Automatic" has put the picture away for now. */
+  const [guarded, setGuarded] = React.useState(false);
+  const how = saving === 'auto' && guarded ? 'sound' : saving;
+  const howNow = React.useRef(how);
+  howNow.current = how;
+  React.useEffect(() => {
+    if (current.current) takePicture(current.current, how);
+  }, [how]);
+  React.useEffect(() => {
+    if (saving !== 'auto' || state !== 'on') return;
+    const t = setInterval(() => setGuarded(guard.current.step(weak.current, Date.now())), 1_000);
+    return () => clearInterval(t);
+  }, [saving, state]);
 
   React.useEffect(() => {
     if (!on) return;
     let stop = false;
-    let retry: ReturnType<typeof setTimeout> | null = null;
     let wait = 1_000;
-    const join = async () => {
+    const again = () => {
+      setState('lost');
+      void beforeRetry(wait).then(() => (stop ? undefined : join()));
+      wait = Math.min(wait * 2, 15_000);
+    };
+    const join = async (): Promise<void> => {
       const room = new Room({ adaptiveStream: { pixelDensity: 'screen' }, dynacast: true });
       followTracks(room, (t) => current.current === room && setTracks(t));
+      const picture = () => current.current === room && takePicture(room, howNow.current);
       room
+        .on(RoomEvent.TrackPublished, picture)
+        .on(RoomEvent.TrackSubscribed, picture)
+        .on(RoomEvent.ConnectionQualityChanged, (q, p) => {
+          if (p === room.localParticipant)
+            weak.current = q === ConnectionQuality.Poor || q === ConnectionQuality.Lost;
+        })
         .on(RoomEvent.AudioPlaybackStatusChanged, () => setBlocked(!room.canPlaybackAudio))
         .on(RoomEvent.Reconnecting, () => setState('lost'))
         .on(RoomEvent.Reconnected, () => setState('on'))
@@ -649,9 +772,7 @@ function useWatching(liveId: string, on: boolean) {
           // Put out by the host, or over: the comments' connection says which.
           if (why === DisconnectReason.PARTICIPANT_REMOVED || why === DisconnectReason.ROOM_DELETED)
             return;
-          setState('lost');
-          retry = setTimeout(() => void join(), wait);
-          wait = Math.min(wait * 2, 15_000);
+          again();
         });
       current.current = room;
       try {
@@ -662,15 +783,16 @@ function useWatching(liveId: string, on: boolean) {
         wait = 1_000;
         setError(null);
         setState('on');
+        weak.current = false;
         setBlocked(!room.canPlaybackAudio);
       } catch (e) {
         if (stop) return;
-        const status = (e as { status?: number }).status;
         // Full, not allowed, over: said once, tried again only when asked.
-        if (status && status < 500) return setError(liveError(e));
-        setState('lost');
-        retry = setTimeout(() => void join(), wait);
-        wait = Math.min(wait * 2, 15_000);
+        if (e instanceof ApiFailure && !e.transient) return setError(liveError(e));
+        // Reaching the server but not the video leaves the room half open.
+        current.current = null;
+        void room.disconnect();
+        again();
       }
     };
     setState('connecting');
@@ -678,21 +800,29 @@ function useWatching(liveId: string, on: boolean) {
     void join();
     return () => {
       stop = true;
-      if (retry) clearTimeout(retry);
       const room = current.current;
       current.current = null;
       void room?.disconnect();
       setTracks({});
     };
-  }, [api, liveId, on, again]);
+  }, [api, liveId, on, asked]);
 
   return {
     tracks,
     state,
     blocked,
     error,
-    retry: () => setAgain((n) => n + 1),
+    retry: () => setAsked((n) => n + 1),
     sound: () => void current.current?.startAudio(),
+    saving,
+    /** Also "show the picture again": Automatic starts over. */
+    setSaving: (v: LiveSaving) => {
+      localStorage.setItem(SAVING_KEY, v);
+      guard.current = new LivePictureGuard();
+      setGuarded(false);
+      setSaving(v);
+    },
+    guarded: saving === 'auto' && guarded,
   };
 }
 
@@ -724,7 +854,7 @@ export function WatchStage({
   const on = live?.state === 'live' && !own && !room.removed && !room.error;
   const register = live?.me.registerFor ?? null;
   const tv = useWatching(liveId, on && !guest && !register);
-  const [open, setOpen] = React.useState<'details' | 'viewers' | 'keys' | null>(null);
+  const [open, setOpen] = React.useState<'details' | 'viewers' | 'keys' | 'saving' | null>(null);
   const [silent, setSilent] = React.useState(false);
   React.useEffect(() => {
     muteLiveSound(silent);
@@ -805,8 +935,15 @@ export function WatchStage({
                   ? 'This broadcast has ended'
                   : room.error
                     ? 'This broadcast can’t be opened'
-                    : 'Opening the broadcast'}
+                    : room.away
+                      ? 'No connection right now'
+                      : 'Opening the broadcast'}
             </p>
+            {room.away && !live && !room.error ? (
+              <p className="text-[14px] text-white/75">
+                The broadcast opens by itself when you are connected again.
+              </p>
+            ) : null}
             {live?.state === 'ended' && !room.removed ? (
               <p className="text-[14px] text-white/75">
                 {live.host.displayName} was live for{' '}
@@ -822,7 +959,9 @@ export function WatchStage({
                 It may have ended, or it is only for certain people. {room.error}
               </p>
             ) : null}
-            {live || room.error ? <Button onClick={onClose}>Back to VibeLive</Button> : null}
+            {live || room.error || room.away ? (
+              <Button onClick={onClose}>Back to VibeLive</Button>
+            ) : null}
           </Center>
         }
       />
@@ -925,6 +1064,19 @@ export function WatchStage({
               <Volume2 /> Turn sound on
             </Button>
           </Center>
+        ) : guest ? (
+          host.weak ? (
+            <WeakHost camOn={host.camOn && !!place?.cam} />
+          ) : null
+        ) : tv.guarded || tv.saving === 'sound' ? (
+          <Pill
+            icon={AudioLines}
+            action={{ label: 'Show the picture', onClick: () => tv.setSaving('auto') }}
+          >
+            {tv.guarded
+              ? 'Your connection is weak, so you only hear the sound. The picture comes back by itself.'
+              : 'Sound only'}
+          </Pill>
         ) : null
       }
       cards={
@@ -1012,6 +1164,16 @@ export function WatchStage({
             >
               {silent ? <VolumeX /> : <Volume2 />}
             </StageButton>
+            {guest ? null : (
+              <StageButton
+                label="Picture and data"
+                on={tv.saving === 'auto'}
+                onClick={() => setOpen('saving')}
+                data-testid="live-saving"
+              >
+                <Gauge />
+              </StageButton>
+            )}
             <StageButton label="Share" onClick={stage.share}>
               <Share2 />
             </StageButton>
@@ -1079,6 +1241,9 @@ export function WatchStage({
                 ['Esc', 'Leave'],
               ]}
             />
+          ) : null}
+          {open === 'saving' ? (
+            <SavingDialog value={tv.saving} onChange={tv.setSaving} onClose={() => setOpen(null)} />
           ) : null}
           {open === 'details' ? <Details live={live} onClose={() => setOpen(null)} /> : null}
           {open === 'viewers' ? (
@@ -1220,6 +1385,37 @@ function ScreenButton({ run }: { run: (what: () => Promise<unknown>) => Promise<
   );
 }
 
+/** Told before viewers complain, with the one thing that helps. */
+function WeakHost({ camOn }: { camOn: boolean }) {
+  return (
+    <Pill
+      icon={Gauge}
+      action={
+        camOn ? { label: 'Send sound only', onClick: () => void liveHost.setCam(false) } : undefined
+      }
+    >
+      {camOn
+        ? 'Your connection is weak. Viewers get a smaller picture.'
+        : 'Your connection is weak. Only your sound is sent.'}
+    </Pill>
+  );
+}
+
+/** What a host needs to know while the connection is gone: how long the viewers wait. */
+function Dropped({ lostAt, graceSeconds }: { lostAt: number | null; graceSeconds: number }) {
+  const left = useLeft(lostAt ? new Date(lostAt + graceSeconds * 1000).toISOString() : null);
+  return (
+    <>
+      <p className="text-[15px] font-semibold">Your connection dropped. Reconnecting</p>
+      <p className="text-[14px] text-white/80">
+        {left
+          ? `Your viewers are waiting. The broadcast stays open for ${left} more seconds.`
+          : 'If the broadcast has ended by now, you see its numbers when you are back.'}
+      </p>
+    </>
+  );
+}
+
 export function HostStage({ liveId }: { liveId: string }) {
   const { session } = useAuth();
   const me = session!.user;
@@ -1227,6 +1423,7 @@ export function HostStage({ liveId }: { liveId: string }) {
   const room = useLiveRoom(liveId);
   const { live } = room;
   const stage = useStageActions(room, liveId);
+  const { toast } = useToast();
   const [open, setOpen] = React.useState<'viewers' | 'settings' | 'end' | 'keys' | null>(null);
   const [busy, setBusy] = React.useState(false);
   const left = live?.endsAt ? (Date.parse(live.endsAt) - Date.now()) / 60_000 : Infinity;
@@ -1291,11 +1488,11 @@ export function HostStage({ liveId }: { liveId: string }) {
         host.link !== 'ok' ? (
           <Center>
             <WifiOff aria-hidden />
-            <p className="text-[15px]">
-              {host.link === 'elsewhere'
-                ? 'Your broadcast moved to another device.'
-                : 'Your connection dropped. Reconnecting; your viewers are waiting.'}
-            </p>
+            {host.link === 'elsewhere' ? (
+              <p className="text-[15px]">Your broadcast moved to another device.</p>
+            ) : (
+              <Dropped lostAt={host.lostAt} graceSeconds={live.graceSeconds} />
+            )}
             {host.link === 'elsewhere' ? (
               <>
                 <Button onClick={() => void stage.run(() => liveHost.resume(stage.api, live))}>
@@ -1330,6 +1527,8 @@ export function HostStage({ liveId }: { liveId: string }) {
           >
             This broadcast ends in {Math.max(1, Math.ceil(left))} min
           </p>
+        ) : host.weak ? (
+          <WeakHost camOn={host.camOn} />
         ) : null
       }
       cards={
@@ -1449,7 +1648,16 @@ export function HostStage({ liveId }: { liveId: string }) {
                     data-testid="live-end-confirm"
                     onClick={() => {
                       setBusy(true);
-                      void stage.run(() => liveHost.end()).finally(() => setBusy(false));
+                      void stage
+                        .run(async () => {
+                          if (!(await liveHost.end()))
+                            toast({
+                              title: 'Your camera and microphone are off',
+                              description:
+                                'There is no connection, so the broadcast ends by itself in a moment.',
+                            });
+                        })
+                        .finally(() => setBusy(false));
                     }}
                   >
                     End broadcast

@@ -1,10 +1,12 @@
 import {
   RoomEvent,
   Track,
+  VideoQuality,
   type RemoteTrack,
   type RemoteTrackPublication,
   type Room,
 } from 'livekit-client';
+import type { LiveSaving } from '@sampledge/contracts';
 
 /** What each person on screen sends, by user id (docs/vibelive.md → On screen together). */
 export interface LivePersonTracks {
@@ -52,7 +54,8 @@ export function followTracks(room: Room, onChange: (tracks: LiveTracks) => void)
     })
     .on(RoomEvent.TrackUnsubscribed, (t: RemoteTrack) => {
       quiet(t);
-      tell();
+      // The publication lets go of its track just after this.
+      setTimeout(tell);
     })
     .on(RoomEvent.TrackMuted, tell)
     .on(RoomEvent.TrackUnmuted, tell)
@@ -63,6 +66,31 @@ export function followTracks(room: Room, onChange: (tracks: LiveTracks) => void)
       onChange({});
     });
 }
+
+/**
+ * Asks the media server for the full picture, a small one, or none at all: without a picture the
+ * whole connection is left for the sound. Pictures that start later follow it too.
+ */
+export function takePicture(room: Room, how: LiveSaving) {
+  for (const p of room.remoteParticipants.values())
+    for (const pub of p.videoTrackPublications.values() as Iterable<RemoteTrackPublication>) {
+      pub.setSubscribed(how !== 'sound');
+      if (how !== 'sound')
+        pub.setVideoQuality(how === 'saver' ? VideoQuality.LOW : VideoQuality.HIGH);
+    }
+}
+
+/** Waits before trying a lost connection again, but not longer than the network is away. */
+export const beforeRetry = (ms: number) =>
+  new Promise<void>((done) => {
+    const go = () => {
+      clearTimeout(t);
+      window.removeEventListener('online', go);
+      done();
+    };
+    const t = setTimeout(go, ms);
+    window.addEventListener('online', go);
+  });
 
 /** Turns the sound of the broadcast off and on for this screen. */
 export function muteLiveSound(off: boolean) {

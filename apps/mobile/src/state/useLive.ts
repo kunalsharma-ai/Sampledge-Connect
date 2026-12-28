@@ -1,17 +1,22 @@
 import {
+  LIVE_KEPT,
   LIVE_REACT_BURST,
+  LiveCommentOutbox,
+  isRetryable,
   mergeLiveComments,
-  uuidv7,
   type LiveComment,
   type LiveCommentPage,
   type LiveReaction,
   type LiveReactionCounts,
   type LiveView,
+  type WaitingComment,
 } from '@sampledge/contracts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { netErrorText } from '../components/NetworkBits';
+import { TransportError } from '../sync/transport';
 import { useWorkspace } from './AppProvider';
+import { useNetPending } from './useNetwork';
 
 /** VibeLive on the phone (docs/vibelive.md): the same routes and live updates as the web. */
 
@@ -34,6 +39,28 @@ export function useLiveSend(): LiveSend {
     [engine],
   );
 }
+/** The server wasn't reached, or was too busy: worth trying again, unlike its no. */
+export const liveOutOfReach = (e: unknown): boolean =>
+  !(e instanceof TransportError) || e.kind === 'network' || !e.code || isRetryable(e.code);
+
+/** A change that can wait for a connection. Null: kept on this phone, sent when there is one. */
+export function useLiveLater() {
+  const { engine } = useWorkspace();
+  return useCallback(
+    async <T>(...a: Parameters<typeof engine.liveLater>): Promise<T | null> => {
+      const got = await engine.liveLater<T>(...a);
+      for (const again of readers) again();
+      return got;
+    },
+    [engine],
+  );
+}
+/** VibeLive changes made on this phone that wait for a connection. */
+export function useLiveQueued() {
+  const all = useNetPending();
+  return useMemo(() => all.filter((a) => a.path.startsWith('/v1/network/live')), [all]);
+}
+
 /** Runs something and keeps what went wrong, in words. */
 export function useAttempt() {
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +83,8 @@ export function useAttempt() {
 
 /**
  * Something the server has; read again when who is live changes and every `every` ms. `list`: a
- * list of one broadcast, read again when it changes, at most every two seconds.
+ * list of one broadcast, read again when it changes, at most every two seconds. Plans, rooms and
+ * your own numbers are kept on this phone, so they open without a connection too.
  */
 export function useLiveData<T>(
   path: string | null,
@@ -73,13 +101,26 @@ export function useLiveData<T>(
     if (path === null) return;
     try {
       const data = await engine.live<T>('GET', path);
+      void engine.keepLive(path, data);
       if (now.current !== path) return;
       setGot({ path, data });
       setError(null);
     } catch (e) {
+      if (LIVE_KEPT.test(path) && !liveOutOfReach(e)) void engine.forgetLive(path);
       if (now.current === path) setError(netErrorText(e));
     }
   }, [engine, path]);
+  useEffect(() => {
+    if (!path || !LIVE_KEPT.test(path)) return;
+    void engine.liveCached<T>(path).then((data) => {
+      if (data !== undefined && now.current === path)
+        setGot((have) => (have?.path === path ? have : { path, data }));
+    });
+    // What was changed here has reached the server, or was refused.
+    return engine.events.on('network', (e) => {
+      if (!e?.scope) void reload();
+    });
+  }, [engine, path, reload]);
   useEffect(() => {
     void reload();
     // The first change shows at once; a rush of votes doesn't become a rush of requests.
@@ -173,9 +214,14 @@ export interface LiveRoom {
   more: boolean;
   loadMore(): Promise<void>;
   error: string | null;
+  /** Not opened yet because there is no connection; it opens by itself. */
+  away: boolean;
   removed: boolean;
   setLive(v: LiveView): void;
   say(text: string, replyTo: LiveComment | null): Promise<void>;
+  /** Written here, not on the server yet. */
+  waiting: readonly WaitingComment[];
+  unwait(clientCommentId: string): void;
   unsay(commentId: string): Promise<void>;
   hide(userId: string): void;
   react(kind: LiveReaction): void;
@@ -189,7 +235,10 @@ export function useLiveRoom(liveId: string | null): LiveRoom {
   const [comments, setComments] = useState<LiveComment[]>([]);
   const [older, setOlder] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [away, setAway] = useState(false);
   const [removed, setRemoved] = useState(false);
+  const [unsent, setUnsent] = useState<readonly WaitingComment[]>([]);
+  const outbox = useRef<LiveCommentOutbox | null>(null);
   const hidden = useRef(new Set<string>());
   const reactors = useRef(new Set<(c: LiveReactionCounts) => void>());
   /** Own taps float at once; the server's total comes a moment later without them. */
@@ -215,8 +264,26 @@ export function useLiveRoom(liveId: string | null): LiveRoom {
     setOlder(null);
     setRemoved(false);
     setError(null);
+    setAway(false);
+    setUnsent([]);
     if (!liveId) return;
     let on = true;
+    let soon: ReturnType<typeof setTimeout> | null = null;
+    const box = new LiveCommentOutbox({
+      send: (c) =>
+        engine.live<LiveComment>('POST', `/${liveId}/comments`, {
+          clientCommentId: c.clientCommentId,
+          text: c.text,
+          replyTo: c.replyTo?.commentId ?? null,
+        }),
+      sent: (c) => add([c]),
+      changed: setUnsent,
+      refusal: (e, asked) =>
+        liveOutOfReach(e) && !(asked && e instanceof TransportError && e.code === 'RATE_LIMITED')
+          ? null
+          : netErrorText(e),
+    });
+    outbox.current = box;
     const enter = async () => {
       try {
         const v =
@@ -226,17 +293,26 @@ export function useLiveRoom(liveId: string | null): LiveRoom {
         hidden.current = new Set([...hidden.current, ...v.hiddenUserIds]);
         setLive(v);
         setError(null);
+        setAway(false);
         const page = await engine.live<LiveCommentPage>('GET', `/${liveId}/comments`);
         if (!on) return;
         add(page.comments);
         setOlder((o) => o ?? page.next);
       } catch (e) {
-        if (on) setError(netErrorText(e));
+        if (!on) return;
+        if (!liveOutOfReach(e)) return setError(netErrorText(e));
+        // Out of reach is not "can't be opened": what is on screen stays, and it is tried again.
+        setAway(true);
+        if (soon) clearTimeout(soon);
+        soon = setTimeout(() => void enter(), 4_000);
       }
     };
     void enter();
     const off = engine.events.on('live', (e) => {
-      if (!e) return void enter();
+      if (!e) {
+        void box.flush();
+        return void enter();
+      }
       if (e.liveId !== liveId) return;
       switch (e.what) {
         case 'status':
@@ -266,6 +342,8 @@ export function useLiveRoom(liveId: string | null): LiveRoom {
     return () => {
       on = false;
       off();
+      box.close();
+      if (soon) clearTimeout(soon);
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
       engine.leaveLive(liveId);
@@ -283,16 +361,12 @@ export function useLiveRoom(liveId: string | null): LiveRoom {
       setOlder(page.next);
     },
     error,
+    away,
     removed,
     setLive,
-    say: async (text, replyTo) => {
-      const c = await engine.live<LiveComment>('POST', `/${liveId}/comments`, {
-        clientCommentId: uuidv7(),
-        text,
-        replyTo: replyTo?.commentId ?? null,
-      });
-      add([c]);
-    },
+    say: async (text, replyTo) => outbox.current?.say(text, replyTo),
+    waiting: unsent,
+    unwait: (id) => outbox.current?.drop(id),
     unsay: async (commentId) => {
       await engine.live('DELETE', `/${liveId}/comments/${commentId}`);
       setComments((have) => have.filter((c) => c.commentId !== commentId));
