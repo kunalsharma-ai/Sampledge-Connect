@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AVATAR_STICKER_IDS, avatarSticker } from './avatar-library.js';
+import { Avatar3dSpecSchema } from './avatar3d.js';
 import { ServerIdSchema } from './ids.js';
 import type { AvatarStatusChoice, AvatarStatusId } from './avatar-status.js';
 
@@ -448,6 +449,8 @@ export const AvatarSpecSchema = z.object({
     .pipe(z.string().max(AVATAR_NAMEPLATE_MAX))
     .nullable()
     .default(null),
+  /** The realistic 3D person (avatar3d.ts). The fields above stay as the flat version of it. */
+  body3d: Avatar3dSpecSchema.nullable().default(null),
 });
 export type AvatarSpec = z.infer<typeof AvatarSpecSchema>;
 
@@ -576,6 +579,7 @@ const base: Omit<AvatarSpec, 'skin' | 'hair' | 'hairColor' | 'top' | 'topColor'>
   expression: 'happy',
   pose: 'portrait',
   nameplate: null,
+  body3d: null,
 };
 
 /** Ready-made starting points for "Create my avatar"; everything stays editable. */
@@ -814,6 +818,7 @@ export function expressionForMood(mood: { emoji: string; text: string | null } |
 // ---------------------------------------------------------------------------- stickers
 
 export * from './avatar-library.js';
+export * from './avatar3d.js';
 export * from './avatar-status.js';
 
 /**
