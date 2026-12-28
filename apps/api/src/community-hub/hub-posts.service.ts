@@ -1248,6 +1248,8 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     if (b.action === 'restore') await this.bringBack(ctx, post, x, b.reason);
     else if (b.action === 'hide' || b.action === 'remove')
       await this.takeDown(ctx, post, x, { reason: b.reason, hidden: b.action === 'hide' });
+    if (b.action === 'hide' || b.action === 'remove' || b.action === 'restore')
+      await this.guard.acted(ctx, x, post, null, b.action, b.reason);
     else {
       const on = b.action === 'comments_on';
       if (post.status !== 'published') throw notFound('Post');

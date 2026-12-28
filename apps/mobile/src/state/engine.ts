@@ -3479,6 +3479,10 @@ export class ConnectEngine {
     return this.hubCached<T>(path);
   }
 
+  hubSource(path: string) {
+    return this.serverAction(() => this.api.hubSource(path));
+  }
+
   hubNow<T>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.hub<T>(method, path, body));
   }

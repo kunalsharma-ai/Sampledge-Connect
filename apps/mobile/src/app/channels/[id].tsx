@@ -36,6 +36,7 @@ import {
 import { HubFeed } from '../../components/community/HubFeed';
 import { PeoplePicker } from '../../components/PeoplePicker';
 import { PersonLink } from '../../components/PersonLink';
+import { LimitNotice } from '../../components/community/HubManage';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { confirmThen } from '../../lib/confirm';
@@ -178,6 +179,11 @@ function ChannelScreen() {
           </ScrollView>
         </View>
       </View>
+      {tab === 'posts' && ch.me.limited ? (
+        <View style={{ paddingHorizontal: space.lg }}>
+          <LimitNotice limited={ch.me.limited} where="in this channel" />
+        </View>
+      ) : null}
       {tab === 'posts' && ch.can.post ? (
         <View style={{ paddingHorizontal: space.lg }}>
           <Button

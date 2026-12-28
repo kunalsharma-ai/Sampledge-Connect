@@ -9,9 +9,11 @@ import {
   hubAnnouncement,
   hubReaction,
   type HubFile,
+  type HubHome,
   type HubPost,
   type HubPostKind,
   type HubReaction,
+  type SafetyReportReason,
 } from '@sampledge/contracts';
 import { router } from 'expo-router';
 import { memo, useEffect, useState } from 'react';
@@ -19,6 +21,7 @@ import { Image, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-n
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { confirmThen } from '../../lib/confirm';
 import { shortAgo } from '../../lib/posts';
+import { useWorkspace } from '../../state/AppProvider';
 import { useHubActions } from '../../state/useCommunityHub';
 import { alpha, fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -37,8 +40,10 @@ import {
   PersonFace,
   PillButton,
   count,
+  limitPerson,
   openChannel,
   openPost,
+  takeAway,
   tryTo,
   useSheet,
   type IconName,
@@ -282,19 +287,30 @@ export function QuotedPost({ post, still }: { post: HubPost; still?: boolean }) 
 /** Reports a post or comment to the people who run the channel. */
 export function useReport() {
   const act = useHubActions();
+  const { engine } = useWorkspace();
   const { show, sheet } = useSheet();
-  const report = (postId: string, commentId: string | null, done?: () => void) =>
-    show(
-      'Why are you reporting this?',
-      SAFETY_REPORT_REASONS.map((reason) => ({
-        label: SAFETY_REPORT_REASON_LABELS[reason],
-        icon: 'flag-outline' as IconName,
-        run: () =>
-          void tryTo(act.report({ postId, commentId, reason }), 'Couldn’t send the report').then(
-            (ok) => ok && done?.(),
-          ),
+  const report = async (postId: string, commentId: string | null, done?: () => void) => {
+    const send = (reason: SafetyReportReason, ruleId: string | null) =>
+      void tryTo(
+        act.report({ postId, commentId, reason, ruleId }),
+        'Couldn’t send the report',
+      ).then((ok) => ok && done?.());
+    const icon: IconName = 'flag-outline';
+    // The company's own rules come first; the hub's first page is always kept on the phone.
+    const home = await engine.hubCached<HubHome>('/v1/hub').catch(() => undefined);
+    show('Why are you reporting this?', [
+      ...(home?.settings.rules ?? []).map((r) => ({
+        label: r.title,
+        icon,
+        run: () => send('other', r.id),
       })),
-    );
+      ...SAFETY_REPORT_REASONS.map((reason) => ({
+        label: SAFETY_REPORT_REASON_LABELS[reason],
+        icon,
+        run: () => send(reason, null),
+      })),
+    ]);
+  };
   return { report, sheet };
 }
 
@@ -341,6 +357,11 @@ export const HubPostCard = memo(function HubPostCard({
       act.updatePost(post.postId, b).then((p) => onChange(p.postId, p)),
       'Couldn’t change it',
     );
+  const moderate = (action: 'restore' | 'comments_off' | 'comments_on') =>
+    void tryTo(
+      act.moderatePost(post.postId, { action }).then((p) => onChange(p.postId, p)),
+      'Couldn’t do that',
+    );
   const more = () =>
     show(post.channel.name, [
       post.can.edit && {
@@ -348,11 +369,14 @@ export const HubPostCard = memo(function HubPostCard({
         icon: 'create-outline',
         run: () => router.push({ pathname: '/channels/write', params: { edit: post.postId } }),
       },
-      post.can.edit &&
+      (post.can.edit || post.can.moderate) &&
         live && {
           label: post.commentsOn ? 'Turn comments off' : 'Turn comments on',
           icon: 'chatbubble-outline',
-          run: () => change({ comments: !post.commentsOn }),
+          run: () =>
+            post.can.edit
+              ? change({ comments: !post.commentsOn })
+              : moderate(post.commentsOn ? 'comments_off' : 'comments_on'),
         },
       !!post.poll &&
         !post.poll.closed &&
@@ -372,29 +396,54 @@ export const HubPostCard = memo(function HubPostCard({
           label: 'Report',
           icon: 'flag-outline',
           // The first sheet has to be gone before the second one opens.
-          run: () => setTimeout(() => report(post.postId, null), 350),
+          run: () => setTimeout(() => void report(post.postId, null), 350),
         },
-      post.can.delete && {
-        label: post.me.mine ? 'Delete' : 'Remove',
-        icon: 'trash-outline',
-        run: () =>
-          confirmThen(
-            post.me.mine ? 'Delete this post?' : 'Remove this post?',
-            post.me.mine
-              ? 'Its comments, reactions and files go with it. This can’t be undone.'
-              : 'It disappears for everyone. Its author is told.',
-            post.me.mine ? 'Delete' : 'Remove',
-            () =>
-              void tryTo(act.deletePost(post.postId), 'Couldn’t delete it').then(
-                (ok) => ok && onChange(post.postId, null),
-              ),
-          ),
-      },
+      post.can.moderate &&
+        !!post.removed && {
+          label: 'Bring it back',
+          icon: 'refresh-outline',
+          run: () => moderate('restore'),
+        },
+      ...(post.can.moderate && !post.me.mine
+        ? [
+            !!post.author.userId && {
+              label: `Limit ${post.author.name}`,
+              icon: 'ban-outline' as IconName,
+              run: () => limitPerson(post.author, post.channel),
+            },
+            live && {
+              label: 'Hide until you decide',
+              icon: 'eye-off-outline' as IconName,
+              run: () => takeAway('hide', post.postId, null),
+            },
+            (live || !!post.removed?.hidden) && {
+              label: 'Remove',
+              icon: 'trash-outline' as IconName,
+              run: () => takeAway('remove', post.postId, null),
+            },
+          ]
+        : []),
+      post.can.delete &&
+        (post.me.mine || !post.can.moderate) && {
+          label: 'Delete',
+          icon: 'trash-outline',
+          run: () =>
+            confirmThen(
+              'Delete this post?',
+              'Its comments, reactions and files go with it. This can’t be undone.',
+              'Delete',
+              () =>
+                void tryTo(act.deletePost(post.postId), 'Couldn’t delete it').then(
+                  (ok) => ok && onChange(post.postId, null),
+                ),
+            ),
+        },
     ]);
   const hasMore =
     post.can.edit ||
     post.can.pin ||
     post.can.delete ||
+    post.can.moderate ||
     (live && !post.me.mine && !post.me.reported);
 
   const action = (
@@ -501,7 +550,9 @@ export const HubPostCard = memo(function HubPostCard({
         </View>
         {post.removed ? (
           <Text variant="label" tone="danger">
-            Removed by {post.removed.byName}
+            {post.removed.hidden
+              ? `Hidden by ${post.removed.byName} until a moderator decides`
+              : `Removed by ${post.removed.byName}`}
             {post.removed.reason ? `: ${post.removed.reason}` : ''}
           </Text>
         ) : null}
@@ -513,7 +564,12 @@ export const HubPostCard = memo(function HubPostCard({
         <AnnouncementLine post={post} />
         {post.title ? <Text variant="heading">{post.title}</Text> : null}
         {post.text ? (
-          <HubText text={post.text} mentions={post.mentions} fold={full ? 1000 : 8} />
+          <HubText
+            text={post.text}
+            mentions={post.mentions}
+            channels={post.channels}
+            fold={full ? 1000 : 8}
+          />
         ) : null}
         {post.people.length ? (
           <View style={[styles.people, { backgroundColor: alpha(c.accent, 0.12) }]}>

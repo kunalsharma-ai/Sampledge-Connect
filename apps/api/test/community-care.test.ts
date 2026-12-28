@@ -98,7 +98,17 @@ describe('moderation', () => {
     expect(hidden.body).toMatchObject({ status: 'removed', removed: { hidden: true } });
     expect(await see(zoe, p.postId)).toBe(404);
     expect(await see(mia, p.postId)).toBe(200);
+    // What was hidden by hand waits in the queue, so somebody decides about it.
+    const waits = async () =>
+      (await call<HubListPage<HubReportItem>>(ravi, 'GET', '/v1/hub/reports')).body.items.find(
+        (r) => r.targetId === p.postId,
+      );
+    expect(await waits()).toMatchObject({
+      hidden: true,
+      reports: [{ details: 'Checking first', byName: 'Ravi Kumar' }],
+    });
     expect((await act(ravi, 'restore')).body.status).toBe('published');
+    expect(await waits()).toBeUndefined();
     expect(await see(zoe, p.postId)).toBe(200);
     expect((await act(ravi, 'remove', 'An advert')).body.removed).toMatchObject({
       hidden: false,

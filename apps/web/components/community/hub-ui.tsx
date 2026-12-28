@@ -362,6 +362,7 @@ export function MentionBox({
   const list = React.useId();
   const [query, setQuery] = React.useState<ReturnType<typeof hubMentionQuery>>(null);
   const [at, setAt] = React.useState(0);
+  const names = React.useRef<HTMLUListElement>(null);
   const caret = React.useRef<number | null>(null);
   const found = React.useMemo(() => {
     if (!query) return [];
@@ -397,6 +398,11 @@ export function MentionBox({
       caret.current = null;
     }
   }, [value]);
+  // In a dialog that scrolls, the names would open below its edge.
+  const shown = found.length > 0;
+  React.useEffect(() => {
+    if (shown) names.current?.scrollIntoView({ block: 'nearest' });
+  }, [shown]);
   const pick = (name: string) => {
     if (!query || !ref.current) return;
     const end = query.start + 1 + query.query.length;
@@ -450,6 +456,7 @@ export function MentionBox({
       />
       {found.length ? (
         <ul
+          ref={names}
           id={list}
           role="listbox"
           aria-label={channels ? 'People and channels' : 'People'}

@@ -29,7 +29,13 @@ import { EventCard, whenText } from '../../components/calendar/EventBits';
 import { ChoiceButton } from '../../components/calendar/Fields';
 import { newEvent, openEvent } from '../../components/community/HubEvents';
 import { Chips } from '../../components/Chips';
-import { MentionInput, PillButton, namedIn, useNameable } from '../../components/community/HubBits';
+import {
+  MentionInput,
+  PillButton,
+  channelsIn,
+  namedIn,
+  useNameable,
+} from '../../components/community/HubBits';
 import { QuotedPost } from '../../components/community/HubPostCard';
 import { Moment, Row } from '../../components/community/Moment';
 import { Screen } from '../../components/Screen';
@@ -260,11 +266,13 @@ function Form({
       if (late) return setError(late);
     }
     const mentionIds = namedIn(words.text, people);
+    const channelIds = channelsIn(words.text, home.channels);
     const body = {
       channelId,
       kind,
       ...words,
       mentionIds,
+      channelIds,
       comments,
       peopleIds: kind === 'appreciation' ? peopleIds : [],
       media: files.ids.map((attachmentId) => ({ attachmentId, alt: alts.get(attachmentId) ?? '' })),
@@ -289,6 +297,7 @@ function Form({
         await act.updatePost(old!.postId, {
           ...words,
           mentionIds,
+          channelIds,
           comments,
           ...(kind === 'notice' ? { expiresAt: until } : {}),
         });
@@ -358,12 +367,13 @@ function Form({
             value={text}
             onChange={setText}
             people={people}
+            channels={home.channels.filter((x) => !x.archived)}
             label="Your post"
             maxLength={HUB_TEXT_MAX}
             placeholder={
               repost
                 ? 'Add your own words (optional)'
-                : `${HUB_POST_KIND_INFO[kind].placeholder.replace(/(\w)$/, '$1.')} Use @ for people and # for topics.`
+                : `${HUB_POST_KIND_INFO[kind].placeholder.replace(/(\w)$/, '$1.')} Use @ for people and channels, # for topics.`
             }
             style={{ minHeight: 120 }}
           />

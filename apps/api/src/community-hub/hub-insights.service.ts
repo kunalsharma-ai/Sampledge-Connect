@@ -16,6 +16,7 @@ import {
   type HubPostKind,
   type ResolvedPeriod,
 } from '@sampledge/contracts';
+import type { Filter } from 'mongodb';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -488,7 +489,9 @@ export class HubInsightsService implements OnModuleInit, OnModuleDestroy {
           channelId: { $in: [...by.keys()] },
           status: 'published',
           publishedAt: { $gte: from, $lt: to },
-        },
+          // A post nobody took part in isn't a top post.
+          $or: ['reactions', 'comments', 'reposts'].map((k) => ({ [`counts.${k}`]: { $gt: 0 } })),
+        } as Filter<HubPostDoc>,
         { sort: { score: -1, 'counts.views': -1, publishedAt: -1 }, limit: TOP_POSTS },
       )
       .toArray();

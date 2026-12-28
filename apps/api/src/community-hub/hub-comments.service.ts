@@ -295,6 +295,7 @@ export class HubCommentsService {
     if (!x.admin) throw forbidden('Only the people who run this channel can do that');
     if (b.action === 'restore') await this.bringBack(ctx, c, post, x, b.reason);
     else await this.takeAway(ctx, c, post, x, { reason: b.reason, hidden: b.action === 'hide' });
+    await this.guard.acted(ctx, x, post, c, b.action, b.reason);
     return this.view(ctx, id, x);
   }
 

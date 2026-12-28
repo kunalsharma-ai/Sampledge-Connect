@@ -16,7 +16,9 @@ Stage 2, web and phone: announcement centre (10 kinds, chosen teams and people, 
 posts, events from the shared calendar with ratings. Migration 165. Tests: api community-announcements.test.ts.
 Stage 3, web and phone: company social accounts on the Publishing engine (`company: true`), approval, calendar, company page,
 posts shown in a channel. Migration 166. Docs: company-social.md. Tests: api company-social.test.ts.
-Pending: real platform keys to try a real connection; 4 analytics, moderation, search;
+Stage 4, web and phone: moderation (queue, hide, remove, limits, rules, history), channel analytics with Excel and PDF, search,
+channels named in posts. Migration 167. Tests: api community-care.test.ts.
+Pending: real platform keys to try a real connection;
 5 leaderboard, campaigns, library, full role check. A check on real phones.
 
 # Progress: notifications for every Work section (branch claude/project-thread-4m9uw1)

@@ -84,6 +84,52 @@ export class HubGuardService {
     await this.queued(ctx, x, post, comment, `Found by the rule “${rule.title}”`);
   }
 
+  /** A moderator acted on it directly: hidden waits in the queue, anything else is the decision. */
+  async acted(
+    ctx: TenantContext,
+    x: Chan,
+    post: HubPostDoc,
+    comment: HubCommentDoc | null,
+    action: 'hide' | 'remove' | 'restore',
+    reason: string,
+  ): Promise<void> {
+    const t = this.db.for(ctx.tenantId);
+    const targetId = comment?._id ?? post._id;
+    const open = {
+      status: 'open' as const,
+      createdAt: new Date(),
+      decidedBy: null,
+      decidedAt: null,
+    };
+    if (action === 'hide')
+      await t.hub_reports.updateOne(
+        { targetId, reporterId: ctx.userId },
+        {
+          $set: { ...open, reason: 'other', ruleId: null, details: reason },
+          $setOnInsert: {
+            targetId,
+            reporterId: ctx.userId,
+            postId: post._id,
+            commentId: comment?._id ?? null,
+            channelId: post.channelId,
+          } as never,
+        },
+        { upsert: true },
+      );
+    else
+      await t.hub_reports.updateMany(
+        { targetId, status: 'open' },
+        {
+          $set: {
+            status: action === 'restore' ? 'kept' : 'removed',
+            decidedBy: ctx.userId,
+            decidedAt: new Date(),
+          },
+        },
+      );
+    this.queueChanged(ctx, [ctx.userId, ...(await this.moderators(ctx, x))], post._id);
+  }
+
   /** Something new waits: the moderators' queues, and their bells. */
   async queued(
     ctx: TenantContext,
