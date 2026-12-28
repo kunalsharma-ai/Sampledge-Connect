@@ -271,6 +271,22 @@ describe('avatar stickers in chat', () => {
     expect(avatarStickerOf(r.body.message)?.sticker).toBe('hi');
     expect(avatarStickerOf(await live)?.look.hair).toBe(look.hair);
     sock.disconnect();
+    // Own words are the text of the message too, whatever the app says the text is.
+    const own = await api<SendMessageAck>(
+      h,
+      'POST',
+      `/v1/conversations/${dm.conversationId}/messages`,
+      {
+        token: owner.accessToken,
+        body: {
+          clientMessageId: uuidv7(),
+          content: { text: 'something else', mentions: [] },
+          avatarSticker: { sticker: 'hi', look, words: 'Welcome, Ravi!' },
+        },
+      },
+    );
+    expect(own.body.message.content.text).toBe('👋 Welcome, Ravi!');
+    expect(avatarStickerOf(own.body.message)?.words).toBe('Welcome, Ravi!');
     const bad = await api(h, 'POST', `/v1/conversations/${dm.conversationId}/messages`, {
       token: owner.accessToken,
       body: {

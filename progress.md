@@ -1,3 +1,12 @@
+# Progress: 3D Avatar Studio (branch claude/project-thread-vuojxa)
+
+Done: realistic full-body 3D avatars (people, face, hair, beards, clothes, extras, prints, poses, expressions, places),
+live studio, greetings with own words, pictures in chats, comments, lists and status, camera-off avatar in calls and
+VibeLive; web and phone. No migration. Docs: avatar-studio.md → 3D avatars, avatar-3d-assets.md (all CC0).
+Tests: contracts avatar3d.test.ts, api/test/avatar-studio.test.ts.
+Decisions: a drawn avatar changes only when its owner saves the 3D one; pictures are drawn on the viewer's device.
+Pending: real phones and graphics cards, avatar as a moving camera picture (after the camera filters PR), translations.
+
 # Progress: threat protection for files and links (branch claude/project-thread-oft7mi)
 
 Done: one server-side gate for every file and link (type, macros, archives, PDF, QR, links, ClamAV), quarantine,

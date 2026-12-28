@@ -299,7 +299,7 @@ export const AvatarArt = memo(
     const shot = useMemo(
       () => avatarShot(spec, o),
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [spec, o.expression, o.pose, o.sticker?.id],
+      [spec, o.expression, o.pose, o.sticker?.id, o.cutout],
     );
     const figure = useAvatarPicture(shot);
     const xml = useMemo(

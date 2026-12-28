@@ -877,6 +877,7 @@ export function avatarShot(
     pose?: AvatarPose;
     expression?: AvatarExpression;
     animate?: AvatarAnimation;
+    cutout?: boolean;
   },
 ): AvatarShot | null {
   if (!spec.body3d) return null;
@@ -887,7 +888,7 @@ export function avatarShot(
     expression: o.sticker?.expression ?? o.expression ?? spec.expression,
     // Breathing is too small to see in a picture; it only moves in the studio.
     motion: !o.animate || o.animate === 'idle' ? 'none' : o.animate,
-    view: o.sticker ? 'sticker' : 'portrait',
+    view: o.sticker || o.cutout ? 'sticker' : 'portrait',
     hat: hat === 'party-hat' || hat === 'santa-hat' ? hat : null,
   };
 }

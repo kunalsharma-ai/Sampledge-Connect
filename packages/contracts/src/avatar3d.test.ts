@@ -10,8 +10,11 @@ import {
   AVATAR_TOPS,
   AvatarSpecSchema,
   DEFAULT_AVATAR,
+  avatarShot,
+  avatarStickerText,
   describeAvatar,
   renderAvatarSvg,
+  sentSticker,
   withBody3d,
 } from './index.js';
 import {
@@ -121,5 +124,15 @@ describe('3D avatars', () => {
     expect(with3d).toContain(href);
     expect(renderAvatarSvg(s)).not.toContain('<image');
     expect(describeAvatar(s)).toMatch(/^3D avatar/);
+  });
+
+  it('asks for the right picture and keeps own words on a sticker', () => {
+    const me = withBody3d(DEFAULT_AVATAR, PEOPLE_3D[0]!.spec);
+    expect(avatarShot(DEFAULT_AVATAR, {})).toBeNull();
+    expect(avatarShot(me, { animate: 'idle' })).toMatchObject({ motion: 'none', view: 'portrait' });
+    const hi = sentSticker({ sticker: 'hi', words: 'Welcome!' })!;
+    expect(avatarShot(me, { sticker: hi })).toMatchObject({ pose: hi.pose, view: 'sticker' });
+    expect(hi.caption).toBe('Welcome!');
+    expect(avatarStickerText('hi', 'Welcome!')).toBe('👋 Welcome!');
   });
 });

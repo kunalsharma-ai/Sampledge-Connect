@@ -1,6 +1,6 @@
-# Avatar Studio
+# 3D Avatar Studio
 
-"Your Identity. Your Avatar. Your World." Avatar Studio lives on the **Social** side
+"Your Identity. Your Avatar. Your World." 3D Avatar Studio (Avatar Studio until 2026-12-28) lives on the **Social** side
 (web Social menu entry `avatar`, phone Me tile and More row). It works in both the
 work and the personal/network account.
 
@@ -15,11 +15,45 @@ work and the personal/network account.
   headphones, hands for poses, frame, lighting, nameplate). All art is original.
   Element ids are prefixed per avatar so many avatars can share one page.
 - Web shows the SVG as an `<img>` data URL (`apps/web/lib/avatar.tsx`); the phone uses
-  `SvgXml` (`apps/mobile/src/lib/avatar.tsx`). The 2D SVG is the only renderer, so there is
-  nothing to fall back from; reduced motion turns off the studio's transitions.
+  `SvgXml` (`apps/mobile/src/lib/avatar.tsx`). A 3D avatar (next section) puts its
+  picture in the same SVG; reduced motion turns off the studio's transitions.
 - The server stores JSON only: one `avatar_studios` document per person (migration
   `104-avatar-studio`, unique tenantId+userId). Saved looks max 20, versions max 30, so the
   data is a few KB per person and is not counted in storage quotas.
+
+## 3D avatars (2026-12-28)
+
+A realistic, full-body person: body, face, 28 hairstyles, 10 beards, 165 clothes, shoes and
+accessories, 20 prints, 29 poses, 24 expressions, 22 places. The assets are CC0; where each one
+comes from is in [avatar-3d-assets.md](avatar-3d-assets.md).
+
+- **Data.** `AvatarSpec.body3d` (`packages/contracts/src/avatar3d.ts`), ids, colours and numbers
+  only. No migration: without `body3d` the avatar is a drawn one. `withBody3d(spec, b)` also
+  updates the drawn fields, so older apps, games and devices without 3D show someone alike.
+  Clothes are always complete (`dressed()`), ages are 18 to 80.
+- **Nobody loses an avatar.** A drawn avatar opens as an unsaved 3D version
+  (`avatar3dFrom2d`) with "Keep the drawn one". Saving goes through the same endpoint and version
+  history. An older app that saves without `body3d` keeps the stored one (`keep3d` in the API);
+  `body3d: null` takes it off.
+- **Engine** (`apps/web/lib/avatar3d/`, three.js). `figure.ts` builds the person from
+  `public/avatar3d` (only the pieces worn are loaded), `poses.ts` poses and faces, `live.ts` the
+  live stage, `snapshot.ts` pictures for lists, chats and stickers, `stage.ts` places. Pictures
+  are drawn on the viewer's device and kept there (Cache Storage `avatar3d-<version>`, emptied at
+  sign-out). `AVATAR_3D_VERSION` goes up whenever a file or the drawing changes.
+- **Slow devices.** The stage lowers its own resolution, draws only while it is on the screen and
+  stands still with reduced motion. Without WebGL 2 people see the drawn version.
+- **Greetings.** Studio → Greetings, or the avatar button in a chat. `avatarSticker.words` (28
+  characters) replaces the caption; the server makes it the text of the message as well, so the
+  safety check, search and notifications read it. The stage also saves a photo or a 5 second clip.
+- **Calls and VibeLive.** With the camera off, people who have a 3D avatar and show it in lists
+  appear as their avatar (`components/avatar/camera-off.tsx`, phone `CameraOffAvatar`). Each viewer
+  draws it, so it costs no video. Not in Jitsi calls.
+- **The phone** has no 3D engine of its own. The page `/avatar-view` does it in a WebView: out of
+  sight for pictures (`AvatarPainter`, `lib/avatarPictures.ts`), in full for the studio
+  (`app/avatar/studio.tsx`). The page has no account; the app saves. Offline, or when the page
+  can't be reached, the drawn version shows. Stickers there move as a whole, not limb by limb.
+- **Making the files:** `scripts/avatar3d/build.py` (shapes, clothes, textures) and
+  `scripts/avatar3d/pictures/run.cjs` (thumbnails, places).
 
 ## Nameplate and poses
 
@@ -248,9 +282,10 @@ person chooses, offer deletion, and refuse impersonation.
    Avatar button and picker, trending, search. Then avatar reactions on messages (above).
    Then admin controls and delete-from-sent-stickers, then status avatars and avatars in lists
    (above). Plan: /mnt/project-files/avatar-system/progress.md.
+   **3D avatars (2026-12-28):** see above.
 4. Photo-to-avatar and AI styles via an Integrations provider (consent, deletion).
 5. Avatar Connect + Duos (approval), group pictures, challenges with moderated voting.
 6. Fashion store (basics always free), achievements, timeline, memory cards.
 7. Creator marketplace, personality themes, Living Avatar (cosmetic, can be switched off).
 
-Tests: `packages/contracts/src/avatar.test.ts`, `avatar-status.test.ts`, `apps/api/test/avatar-studio.test.ts`.
+Tests: `packages/contracts/src/avatar.test.ts`, `avatar3d.test.ts`, `avatar-status.test.ts`, `apps/api/test/avatar-studio.test.ts`.

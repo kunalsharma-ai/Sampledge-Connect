@@ -53,6 +53,7 @@ import { playOnce, startLoop, stopLoop } from '../../lib/ringtone';
 import { useCallSounds } from '../../state/useCallSounds';
 import { useLiveCaptions } from '../../calls/useLiveCaptions';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
+import { CameraOffAvatar } from '../../components/avatar/CameraOffAvatar';
 import { Text } from '../../components/Text';
 import type { LocalConversation } from '../../db/store';
 import { outputIcon, outputLabel } from '../../lib/audioRoute';
@@ -618,13 +619,20 @@ export default function CallScreen() {
               {t.video ? (
                 <CallVideo video={t.video} mirror={t.isLocal && media.facing === 'user'} />
               ) : (
-                <View style={styles.center}>
-                  <PersonAvatar
-                    userId={t.isLocal ? selfId : t.userId}
-                    name={t.isLocal ? nameOf(selfId, { asWritten: true }) : who(t.userId)}
-                    size={cols === 1 ? 96 : 64}
-                  />
-                </View>
+                <CameraOffAvatar
+                  userId={t.isLocal ? selfId : t.userId}
+                  name={t.isLocal ? 'You' : who(t.userId)}
+                  size={Math.min(tileW, 300) * 0.95}
+                  speaking={t.speaking}
+                >
+                  <View style={styles.center}>
+                    <PersonAvatar
+                      userId={t.isLocal ? selfId : t.userId}
+                      name={t.isLocal ? nameOf(selfId, { asWritten: true }) : who(t.userId)}
+                      size={cols === 1 ? 96 : 64}
+                    />
+                  </View>
+                </CameraOffAvatar>
               )}
               <View style={styles.nameTag}>
                 {!t.micOn && !t.ringing ? (

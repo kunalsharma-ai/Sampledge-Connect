@@ -236,6 +236,7 @@ function cachedDataUrl(spec: AvatarSpec, o: RenderAvatarOptions) {
     o.sticker?.caption,
     o.caption,
     o.nameplate,
+    o.cutout,
     o.animate,
     o.idPrefix,
     o.figure ? o.figure.href.length + o.figure.href.slice(-24) : 0,
