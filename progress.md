@@ -17,7 +17,7 @@ Decisions (Kunal 2026-12-28): 2 and 7 day suspensions open by themselves; the pe
 Done, part 2 of 3: "Your Safety Matters" notice (Block, Report, Block & Report, Dismiss), My Safety & Privacy, who can
 reach me, new Console numbers and filters. Migration 165. Tests: api/test/safety-protection.
 Done, part 3 of 3: "Suspended by SampConnect": five statuses on photos, names, profiles and chats, notices to the people
-who wrote with the person, approved reason, announcement by a Console Admin. No migration. Tests: api/test/account-status.
+who wrote with the person, approved reason, announcement by a Console Admin; Activate / Deactivate for any account at any time. No migration. Tests: api/test/account-status.
 Pending: real phones, real mail, native-speaker review of the lists.
 
 # Progress: VibeLive on weak and missing networks (branch claude/project-thread-g76luh)

@@ -122,6 +122,15 @@ Limits: in groups you share, messages from someone you blocked are folded away, 
 meetings at work are not affected by a block. Groups over 200 people get no notice one by one. A post to
 everyone has no particular recipient, so nobody is notified.
 
+## Activate or deactivate
+
+A Console Admin can end any suspension at any moment, whatever its length, and also give back a
+permanently disabled account. Any account can be closed for 1 day to a year, or until it is
+activated, without a report about it. Both ask once, need a reason, are in the audit log and work
+at once on every device and in connected apps. Security reviewers can deactivate, but not activate.
+The same panel (`components/platform/safety-switch.tsx`) is on the safety dashboard, in Users and
+suspensions, and on a person under Users & access.
+
 ## Suspended by SampConnect
 
 What other people see when SampConnect restricts an account. It is something else than a personal

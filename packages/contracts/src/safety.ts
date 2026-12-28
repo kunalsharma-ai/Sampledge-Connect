@@ -1231,7 +1231,10 @@ export const SafetyActionSchema = z.object({
   violationId: z.string().max(64).optional(),
   /** With suspend: until further notice, so only the Console ends it. */
   noEnd: z.boolean().default(false),
-  /** With disclose: the general reason other people may read, or null for none. */
+  /**
+   * With suspend or review: why, as the person reads it. With disclose: the general reason other
+   * people may read, or null for none.
+   */
   category: z.enum(SAFETY_CATEGORIES).nullable().optional(),
   /** Tell the people who recently wrote with this person. Unset: the setting decides. */
   notify: z.boolean().optional(),

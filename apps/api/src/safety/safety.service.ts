@@ -155,6 +155,17 @@ export function lockWording(
 ): { title: string; text: string } {
   const w = s.wording;
   const n = recentSuspensions(a, s.enforcement);
+  // Decided by a person: nothing is claimed about earlier violations.
+  if (a.lock?.kind === 'review')
+    return {
+      title: 'Account under security review',
+      text: 'Your account is closed while SampConnect checks it. Nothing is decided yet. Your chats and files are kept.',
+    };
+  if (a.lock?.kind === 'manual')
+    return {
+      title: w.suspendedTitle,
+      text: 'A SampConnect administrator has closed your account for now. It is closed on every device. Your chats and files are kept.',
+    };
   if (a.lock?.kind === 'suspension' && !a.lock.until)
     return { title: w.disabledTitle, text: w.disabledText };
   return n > 1 && a.lock?.kind === 'suspension'
@@ -1653,6 +1664,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           const lock: SafetyLockDoc = {
             ...was,
             kind,
+            ...(opts.category ? { category: opts.category } : {}),
             until: end,
             dueToldAt: null,
             ...(end ? {} : { restore: 'console' as const }),
@@ -1684,7 +1696,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
             text: null,
             files: [],
             target: { type: 'submission', id: null },
-            category: 'harassment',
+            category: opts.category ?? 'harassment',
             severity: 3,
             details: opts.note,
           }));
