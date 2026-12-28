@@ -359,6 +359,7 @@ describe('MADP', () => {
     const n = (await admin<PanelAnalytics>('GET', 'analytics')).body;
     expect(n.days).toHaveLength(30);
     expect(n.days.at(-1)).toMatchObject({ connections: 1 });
+    expect(n.days.at(-1)!.opened).toBeGreaterThan(1);
     expect(n.totals).toMatchObject({ connections: 1, openReports: 0 });
   });
 });

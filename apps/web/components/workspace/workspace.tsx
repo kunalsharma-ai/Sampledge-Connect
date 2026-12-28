@@ -3229,7 +3229,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             <main
                               {...(active ? chatDrop.dropProps : {})}
                               className={cn(
-                                'relative min-w-0 flex-1 flex-col pb-16 md:pb-0 lg:flex',
+                                'relative min-w-0 flex-1 flex-col md:pb-0 lg:flex',
+                                // Connect hides its bottom bar while a chat is open
+                                connect && active ? 'pb-0' : 'pb-16',
                                 active ? 'flex' : 'hidden',
                                 (dock || insideApp) && 'sc-side',
                               )}

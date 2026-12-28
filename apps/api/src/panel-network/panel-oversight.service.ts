@@ -114,7 +114,8 @@ export class PanelOversightService {
     const perDoc = { id: '$_id' };
     const count = (c: string, f: object) => this.db.collection(c).countDocuments(f);
     const [opened, connections, messages, reactions, ...totals] = await Promise.all([
-      byDay('sessions', 'createdAt', { tenantId }, { user: '$userId' }),
+      // Every launch signs in a device of its own.
+      byDay('devices', 'createdAt', { tenantId }, { user: '$userId' }),
       // One row per direction.
       byDay('network_connections', 'connectedAt', { tenantId }, perDoc),
       byDay('messages', 'createdAt', { tenantId }, perDoc),
