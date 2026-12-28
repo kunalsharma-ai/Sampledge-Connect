@@ -699,7 +699,11 @@ export function PlatformConsole({
             ) : current === 'threats-policy' ? (
               <PlatformSecurityPolicyView />
             ) : current === 'safety-overview' ? (
-              <SafetyDashboardTab onOpen={(t, f) => (setSafetyFilter(f), setTab(t as Tab))} />
+              <SafetyDashboardTab
+                me={me}
+                online={online}
+                onOpen={(t, f) => (setSafetyFilter(f), setTab(t as Tab))}
+              />
             ) : current === 'safety-cases' ? (
               <SafetyCasesTab me={me} online={online} />
             ) : current === 'safety-suspended' || current === 'safety-banned' ? (

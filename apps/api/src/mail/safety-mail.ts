@@ -69,6 +69,8 @@ export function safetySuspendedMail(p: {
   hours: number | null;
   needsApproval: boolean;
   caseNo: string | null;
+  /** Closed only while the Console checks it: nothing is decided. */
+  review?: boolean;
   /** It ran already and now lasts longer. */
   extended?: boolean;
   link: string;
@@ -79,13 +81,23 @@ export function safetySuspendedMail(p: {
   return renderMail(p.to, subject, p.brand, {
     art: 'safety-locked',
     tone: 'danger',
-    eyebrow: p.extended ? 'Restriction extended' : 'Account suspended',
+    eyebrow: p.extended
+      ? 'Restriction extended'
+      : p.review
+        ? 'Security review'
+        : 'Account suspended',
     preview: 'Your account is blocked on every device. Here is how to appeal.',
-    title: p.extended ? 'Your account restriction is extended' : 'Your account is suspended',
+    title: p.extended
+      ? 'Your account restriction is extended'
+      : p.review
+        ? 'Your account is under review'
+        : 'Your account is suspended',
     paragraphs: [
       p.extended
         ? 'Your account restriction has been extended following an administrative review. Your chats and files are kept.'
-        : `Your ${p.brand.appName} account broke the rules, so it is blocked on every device${p.hours ? ` for ${p.hours} hours` : ' while a Console Admin reviews it'}. Your chats and files are kept.`,
+        : p.review
+          ? `Your ${p.brand.appName} account is closed on every device while a Console Admin checks it. Nothing is decided yet. Your chats and files are kept.`
+          : `Your ${p.brand.appName} account broke the rules, so it is blocked on every device${p.hours ? ` for ${p.hours} hours` : ' while a Console Admin reviews it'}. Your chats and files are kept.`,
       p.needsApproval || !p.until
         ? 'Only a Console Admin can give the account back. It stays blocked until they approve it.'
         : 'The account opens again by itself when the time is over.',
@@ -93,7 +105,7 @@ export function safetySuspendedMail(p: {
     ],
     facts: facts([
       ['Account', p.to.email],
-      ['Reason', p.category],
+      ['Reason', p.review ? null : p.category],
       ['Suspended', mailDate(p.at)],
       [p.needsApproval ? 'Earliest return' : 'Ends', p.until && mailDate(p.until)],
       ['Case number', p.caseNo],

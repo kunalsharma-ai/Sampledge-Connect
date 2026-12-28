@@ -234,4 +234,42 @@ describe('an account restricted by SampConnect', () => {
     expect((await say(ravi, 'I am back')).status).toBe(200);
     expect((await say(lena, 'Welcome back')).status).toBe(200);
   });
+
+  it('a Console Admin closes any account for a month and opens it again on the first day', async () => {
+    const mia = await inviteAndLogin(h, owner, slug, 'Mia Torres');
+    const at = `/v1/platform/safety/accounts/${owner.tenant.tenantId}/${mia.user.userId}`;
+    const act = (by: Session, body: SafetyActionRequest) =>
+      as<SafetyAccountDetail & Failure>(by, 'POST', `${at}/action`, body);
+    // Found by name although nothing was ever reported about this person.
+    const found = await as<{ items: { person: { userId: string } }[] }>(
+      admin,
+      'GET',
+      '/v1/platform/safety/accounts?status=all&q=Mia%20Torres',
+    );
+    expect(found.body.items.map((x) => x.person.userId)).toContain(mia.user.userId);
+
+    const month = {
+      action: 'suspend',
+      note: 'Asked for by the workspace',
+      hours: 720,
+      category: 'spam',
+    } as const;
+    expect((await act(owner, month)).status).toBe(403); // a workspace owner is no Console Admin
+    const off = await act(admin, month);
+    expect(off.body.lock!.category).toBe('spam');
+    expect(Date.parse(off.body.lock!.until!) - Date.now()).toBeGreaterThan(29 * 86_400_000);
+    expect((await as(mia, 'GET', '/v1/me')).status).toBe(401);
+    expect((await login('Mia Torres')).status).toBe(403);
+
+    const back = { action: 'lift', note: 'Sorted out with the workspace' } as const;
+    expect((await act(owner, back)).status).toBe(403);
+    expect((await act(reviewer, back)).status).toBe(403);
+    expect((await act(admin, { ...back, note: '' })).status).toBe(400);
+    expect((await act(admin, back)).body.lock).toBeNull();
+    expect((await login('Mia Torres')).status).toBe(200);
+    const d = await as<SafetyAccountDetail>(admin, 'GET', at);
+    expect(d.body.history.map((x) => x.action)).toEqual(
+      expect.arrayContaining(['safety.suspend', 'safety.lift']),
+    );
+  });
 });

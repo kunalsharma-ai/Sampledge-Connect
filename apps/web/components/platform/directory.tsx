@@ -53,6 +53,7 @@ import { AccountFeatures } from '../plans/account-features';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { day, when } from './console';
 import { DeleteAccountDialog } from './delete-account';
+import { AccountSwitchFor } from './safety-switch';
 
 /** Brand colours for social providers; unknown providers use the accent colour. */
 const PROVIDER_COLORS: Record<string, string> = {
@@ -571,6 +572,8 @@ export function UsersTab({
           >
             <PersonDetail
               person={open}
+              me={me}
+              online={online}
               canEditPlan={platformCan(me.role, 'billing.manage') && online}
               onDelete={canDelete ? () => (setOpen(null), setRemoving(open)) : undefined}
             />
@@ -645,10 +648,14 @@ type DetailView = 'identity' | 'sessions' | 'activity' | 'features';
 
 function PersonDetail({
   person,
+  me,
+  online,
   canEditPlan,
   onDelete,
 }: {
   person: DirectoryPerson;
+  me: PlatformMe;
+  online: boolean;
   canEditPlan: boolean;
   /** Missing when you may not delete accounts. */
   onDelete?: () => void;
@@ -708,6 +715,9 @@ function PersonDetail({
         ) : null}
         {onDelete ? <DeleteButton person={p} onClick={onDelete} /> : null}
       </div>
+      {platformCan(me.role, 'safety.review') ? (
+        <AccountSwitchFor tenantId={p.tenantId} userId={p.userId} me={me} online={online} />
+      ) : null}
 
       <Segmented
         label="Person details"

@@ -143,6 +143,7 @@ export class SafetyNotices {
           needsApproval: lock.restore === 'console',
           caseNo: lock.caseNo,
           extended: o.extended,
+          review: lock.kind === 'review',
           link: await this.portal(who),
         }),
       );

@@ -70,7 +70,8 @@ import {
   when,
   type Tone,
 } from './safety';
-import { AccountDialog, UnblockUser, isBlocked } from './safety-account';
+import { AccountDialog } from './safety-account';
+import { DeactivateUser, QuickSwitch, UnblockUser, isBlocked } from './safety-switch';
 
 /**
  * Console → Safety & Misconduct Control Center (docs/safety.md): the dashboard, histories, locked accounts,
@@ -281,7 +282,16 @@ function Bars({
 
 // ─── dashboard ──────────────────────────────────────────────────────────────
 
-export function SafetyDashboardTab({ onOpen }: { onOpen: (tab: string, filter?: string) => void }) {
+export function SafetyDashboardTab({
+  me,
+  online,
+  onOpen,
+}: {
+  me: PlatformMe;
+  online: boolean;
+  onOpen: (tab: string, filter?: string) => void;
+}) {
+  const [person, setPerson] = React.useState<{ tenantId: string; userId: string } | null>(null);
   const api = useSafetyApi();
   const [f, setF] = useFilters();
   const o = useLoad<SafetyOverview>(() => api.overview(), [api]);
@@ -347,6 +357,10 @@ export function SafetyDashboardTab({ onOpen }: { onOpen: (tab: string, filter?: 
           ) : null}
         </div>
       </section>
+      <QuickSwitch me={me} online={online} onOpen={setPerson} onDone={o.reload} />
+      {person ? (
+        <AccountDialog who={person} me={me} online={online} onClose={() => setPerson(null)} />
+      ) : null}
       <section className="grid gap-3">
         <h3 className="text-label text-text">Right now</h3>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
@@ -927,7 +941,11 @@ export function SafetyLockedTab({
                     {l.text}
                   </Badge>
                   <span className="relative z-10">
-                    {canBan && isBlocked(a) ? <UnblockUser a={a} onDone={reload} /> : null}
+                    {!isBlocked(a) ? (
+                      <DeactivateUser a={a} online={online} onDone={reload} />
+                    ) : canBan ? (
+                      <UnblockUser a={a} online={online} onDone={reload} />
+                    ) : null}
                   </span>
                 </div>
               );

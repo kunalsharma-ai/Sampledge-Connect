@@ -30,6 +30,7 @@ import {
 } from '@sampledge/ui';
 import { useSafetyApi } from '@/lib/safety';
 import { errorText } from './api';
+import { AccountSwitch } from './safety-switch';
 import { Loading, PersonLine, STATUS_TONE, cat, selectCls, useLoad, when } from './safety';
 
 /**
@@ -47,8 +48,11 @@ export function ConfirmAction({
   button,
   danger,
   needReason = true,
+  ready = true,
   placeholder = 'Reason (kept in the history)',
   children,
+  reason: given,
+  onReason,
   run,
   onClose,
 }: {
@@ -57,13 +61,20 @@ export function ConfirmAction({
   button: string;
   danger?: boolean;
   needReason?: boolean;
+  /** false: something else still has to be picked. */
+  ready?: boolean;
   placeholder?: string;
   children?: React.ReactNode;
+  /** Held by the caller, when something else can fill it in. */
+  reason?: string;
+  onReason?: (reason: string) => void;
   run: (reason: string) => Promise<unknown>;
   onClose: () => void;
 }) {
   const { toast } = useToast();
-  const [reason, setReason] = React.useState('');
+  const [own, setOwn] = React.useState('');
+  const reason = given ?? own;
+  const setReason = onReason ?? setOwn;
   const [busy, setBusy] = React.useState(false);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -99,7 +110,7 @@ export function ConfirmAction({
             <Button
               type="submit"
               variant={danger ? 'danger' : undefined}
-              disabled={busy || (needReason && reason.trim().length < 3)}
+              disabled={busy || !ready || (needReason && reason.trim().length < 3)}
             >
               {button}
             </Button>
@@ -110,76 +121,15 @@ export function ConfirmAction({
   );
 }
 
-export const isBlocked = (a: SafetyAccountRow) =>
-  !!a.bannedAt || !!a.lock || a.restrictions.length > 0;
-
-/** The one-click way back in: one question, one reason, done on every device. */
-export function UnblockUser({
-  a,
-  big,
-  onDone,
-}: {
-  a: SafetyAccountRow;
-  big?: boolean;
-  onDone?: () => void;
-}) {
-  const api = useSafetyApi();
-  const [ask, setAsk] = React.useState(false);
-  const [mistake, setMistake] = React.useState(false);
-  return (
-    <>
-      <Button
-        size={big ? undefined : 'sm'}
-        className={big ? 'w-full justify-center sm:w-auto' : undefined}
-        data-testid="unblock-user"
-        onClick={() => setAsk(true)}
-      >
-        <LockOpen className="size-4" /> {big ? 'UNBLOCK USER' : 'Unblock user'}
-      </Button>
-      {ask ? (
-        <ConfirmAction
-          title={`Unblock ${a.person.name}`}
-          text="Are you sure you want to restore this user’s account access?"
-          button="Yes, restore access"
-          onClose={() => setAsk(false)}
-          run={(note) =>
-            api
-              .actOnAccount(a.person.tenantId, a.person.userId, {
-                action: a.bannedAt ? 'reactivate' : 'lift',
-                note,
-                clearRecord: mistake,
-              })
-              .then(onDone)
-          }
-        >
-          <label className="flex items-start gap-2 text-meta text-text">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={mistake}
-              onChange={(e) => setMistake(e.target.checked)}
-            />
-            It was a mistake: the violations behind it no longer count
-          </label>
-          <p className="text-meta text-text-muted">
-            They can sign in again at once and are told by email and in the app. Warnings,
-            violations and suspensions stay in the history.
-          </p>
-        </ConfirmAction>
-      ) : null}
-    </>
-  );
-}
-
 const DURATIONS = [
   [24, '1 day'],
   [48, '2 days'],
-  [168, '7 days'],
-  [336, '14 days'],
-  [720, '30 days'],
+  [168, '1 week'],
+  [336, '2 weeks'],
+  [720, '1 month'],
 ] as const;
 
-type Ask = 'warn' | 'review' | 'suspend' | 'publishing' | 'messaging' | 'ban' | 'reset' | 'note';
+type Ask = 'warn' | 'review' | 'publishing' | 'messaging' | 'ban' | 'reset' | 'note';
 
 const ASKS: Record<
   Ask,
@@ -206,15 +156,6 @@ const ASKS: Record<
     text: 'Locked on every device while you look into it, without an end date. Others see “Under Security Review”, which says that nothing is decided yet.',
     button: 'Start the review',
     danger: true,
-    shown: true,
-  },
-  suspend: {
-    action: 'suspend',
-    title: 'Suspend this account',
-    text: 'They are signed out on every device and can’t get in until the time is up. They are told by email.',
-    button: 'Suspend',
-    danger: true,
-    hours: true,
     shown: true,
   },
   publishing: {
@@ -278,7 +219,6 @@ export function AccountDialog({
   );
   const [ask, setAsk] = React.useState<Ask | null>(null);
   const [hours, setHours] = React.useState(48);
-  const [noEnd, setNoEnd] = React.useState(false);
   const [notify, setNotify] = React.useState(true);
   const [announcing, setAnnouncing] = React.useState(false);
   const [reason, setReason] = React.useState<SafetyCategory | '' | null>(null);
@@ -287,9 +227,6 @@ export function AccountDialog({
   const canBan = platformCan(me.role, 'safety.ban');
   const act = (body: SafetyActionRequest) =>
     api.actOnAccount(who.tenantId, who.userId, body).then(reload);
-  const locked = !!a?.lock;
-  /** Already suspended: the same button moves the end. */
-  const moving = locked && a?.lock?.kind !== 'review';
   // The lock and the ban have their own lines above.
   const limits = (a?.restrictions ?? []).filter(
     (r) => r.kind === 'messaging' || r.kind === 'publishing',
@@ -343,47 +280,7 @@ export function AccountDialog({
               User ID <span className="select-all font-mono">{a.person.userId}</span>
             </p>
 
-            {isBlocked(a) ? (
-              <div className="grid gap-3 rounded-lg border border-danger/40 bg-danger/10 p-4 text-meta text-text sm:grid-cols-[1fr_auto] sm:items-center">
-                <div className="grid gap-1">
-                  {a.bannedAt ? (
-                    <p className="text-label">
-                      Permanently disabled since {when(a.bannedAt)}
-                      {a.bannedBy ? ` by ${a.bannedBy}` : ''}
-                    </p>
-                  ) : null}
-                  {a.lock ? (
-                    <>
-                      <p className="text-label">
-                        Locked since {when(a.lock.at)} for {cat(a.lock.category)}
-                        {a.lock.caseNo ? ` · ${a.lock.caseNo}` : ''}
-                      </p>
-                      <p className="text-text-muted">
-                        {!a.lock.until
-                          ? 'No end date: a Console Admin decides.'
-                          : Date.parse(a.lock.until) <= Date.now()
-                            ? `The time ended ${when(a.lock.until)}. It stays locked until you give it back.`
-                            : a.lock.needsApproval
-                              ? `Until ${when(a.lock.until)}, then it waits for your approval.`
-                              : `Opens by itself ${when(a.lock.until)}.`}{' '}
-                        By {a.lock.by}.
-                      </p>
-                    </>
-                  ) : null}
-                  {limits.map((r, i) => (
-                    <p key={i}>
-                      Limited: {r.kind}
-                      {r.until ? ` until ${when(r.until)}` : ''}
-                    </p>
-                  ))}
-                </div>
-                {canBan ? (
-                  <UnblockUser a={a} big onDone={reload} />
-                ) : (
-                  <p className="text-text-muted">Only a Console Admin can unblock.</p>
-                )}
-              </div>
-            ) : null}
+            <AccountSwitch a={a} me={me} online={online} onDone={reload} />
 
             {a.shown ? (
               <div
@@ -431,7 +328,6 @@ export function AccountDialog({
                 <>
                   {button('warn', 'Issue warning')}
                   {a.lock?.kind === 'review' ? null : button('review', 'Security review')}
-                  {button('suspend', moving ? 'Extend or shorten' : 'Suspend')}
                   {button('publishing', 'Stop publishing')}
                   {button('messaging', 'Stop messaging')}
                 </>
@@ -517,26 +413,21 @@ export function AccountDialog({
         )}
         {q && ask ? (
           <ConfirmAction
-            title={ask === 'suspend' && moving ? 'Change when the suspension ends' : q.title}
-            text={
-              ask === 'suspend' && moving
-                ? 'The time runs from now. The person is told about the new end.'
-                : q.text
-            }
-            button={ask === 'suspend' && moving ? 'Change the end' : q.button}
+            title={q.title}
+            text={q.text}
+            button={q.button}
             danger={q.danger}
             onClose={() => setAsk(null)}
             run={(note) =>
               act({
                 action: q.action,
                 note,
-                hours: q.hours && !(ask === 'suspend' && noEnd) ? hours : undefined,
-                noEnd: ask === 'suspend' && noEnd,
+                hours: q.hours ? hours : undefined,
                 notify: q.shown ? notify : undefined,
               })
             }
           >
-            {q.hours && !(ask === 'suspend' && noEnd) ? (
+            {q.hours ? (
               <div className="flex flex-wrap items-center gap-2 text-meta text-text-muted">
                 <select
                   className={selectCls}
@@ -565,17 +456,6 @@ export function AccountDialog({
                 />
                 hours from now
               </div>
-            ) : null}
-            {ask === 'suspend' ? (
-              <label className="flex items-start gap-2 text-meta text-text">
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={noEnd}
-                  onChange={(e) => setNoEnd(e.target.checked)}
-                />
-                Until further notice: no end date, a Console Admin decides
-              </label>
             ) : null}
             {q.shown ? (
               <label className="flex items-start gap-2 text-meta text-text">
