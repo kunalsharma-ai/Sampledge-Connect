@@ -1,9 +1,12 @@
 'use client';
 import * as React from 'react';
-import { Building2, Copy, KeyRound, Link2, Users } from 'lucide-react';
+import { Building2, Copy, KeyRound, Link2, Merge, Users } from 'lucide-react';
 import {
   partnerAppName,
   setPartnerApps,
+  type CompanyDoubleDecision,
+  type CompanyDoubleOrg,
+  type CompanyDoubleView,
   type CompanyMatchDecision,
   type CompanyMatchView,
   type PartnerAppView,
@@ -78,6 +81,7 @@ export function PartnersTab({ online }: { online: boolean }) {
   return (
     <div className="flex max-w-3xl flex-col gap-8">
       <CompanyMatches online={online} req={req} onDecided={load} />
+      <CompanyDoubles online={online} req={req} onDecided={load} />
       <SampApps
         apps={apps}
         online={online}
@@ -175,6 +179,7 @@ function CompanyMatches({
               <span className="text-text-muted"> (owner {r.ownerEmail})</span>
             </p>
             {r.candidates.map((c) => {
+              // Nothing named = the company uses SampConnect by itself so far.
               const also = c.products.map(partnerAppName).join(' and ');
               const asking = joining?.requestId === r.requestId && joining.tenantId === c.tenantId;
               return (
@@ -183,7 +188,8 @@ function CompanyMatches({
                   className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm"
                 >
                   <p>
-                    <span className="font-medium">{c.name}</span>, already here from {also}
+                    <span className="font-medium">{c.name}</span>,{' '}
+                    {also ? `already here from ${also}` : 'already uses SampConnect'}
                     <span className="text-text-muted">
                       {' '}
                       ({c.people} {c.people === 1 ? 'person' : 'people'}
@@ -194,7 +200,8 @@ function CompanyMatches({
                     <div className="flex flex-col gap-2" role="group" aria-label="Confirm">
                       <p>
                         Everyone from {r.name} in {app} joins {c.name} and can see and message its
-                        people. This cannot be undone here.
+                        people. Anyone who already has an account here keeps it. This cannot be
+                        undone here.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <Button
@@ -203,7 +210,7 @@ function CompanyMatches({
                             void decide(
                               r.requestId,
                               { decision: 'join', tenantId: c.tenantId },
-                              `${r.name} now shares one chat in ${also} and ${app}.`,
+                              `${r.name} now shares one chat in ${also || 'SampConnect'} and ${app}.`,
                             )
                           }
                         >
@@ -246,6 +253,163 @@ function CompanyMatches({
                 {r.candidates.length > 1 ? 'None of these' : 'A different company'}
               </Button>
             </div>
+          </Card>
+        );
+      })}
+    </section>
+  );
+}
+
+const fromApps = (o: CompanyDoubleOrg) =>
+  o.products.length
+    ? `made by ${o.products.map(partnerAppName).join(', ')}`
+    : 'made in SampConnect';
+const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+
+/**
+ * "Here twice" (docs/company-chat.md): a company whose Samp app made a second organization, with second accounts. Put
+ * together once, everyone has one account and every chat of both is kept.
+ */
+function CompanyDoubles({
+  online,
+  req,
+  onDecided,
+}: {
+  online: boolean;
+  req: Req;
+  onDecided: () => void;
+}) {
+  const { toast } = useToast();
+  const [rows, setRows] = React.useState<CompanyDoubleView[]>([]);
+  const [error, setError] = React.useState<string | null>(null);
+  const [asking, setAsking] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    req<CompanyDoubleView[]>('GET', '/v1/platform/partners/company-doubles').then(setRows, (e) =>
+      setError(errorText(e)),
+    );
+  }, [req]);
+  const decide = async (key: string, body: CompanyDoubleDecision, done: string) => {
+    setBusy(key);
+    try {
+      setRows(
+        await req<CompanyDoubleView[]>('POST', '/v1/platform/partners/company-doubles', body),
+      );
+      setAsking(null);
+      toast({ title: done });
+      onDecided();
+    } catch (e) {
+      toast({ title: errorText(e), tone: 'danger' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  if (error)
+    return (
+      <p role="alert" className="text-sm text-danger">
+        Could not load the companies that are here twice: {error}
+      </p>
+    );
+  if (!rows.length) return null;
+  return (
+    <section className="flex flex-col gap-4" aria-labelledby="company-doubles">
+      <div>
+        <h2 id="company-doubles" className="flex items-center gap-2 text-lg font-semibold">
+          <Merge className="size-5" aria-hidden /> Here twice
+        </h2>
+        <p className="text-meta text-text-muted">
+          These companies have two organizations, so the same person has two accounts. Put them
+          together and everyone has one account in every app. All chats, calls and files are kept.
+        </p>
+      </div>
+      {rows.map(({ into, from, samePeople, blocked, unfinished }) => {
+        const key = `${into.tenantId}:${from.tenantId}`;
+        const go = () =>
+          void decide(
+            key,
+            {
+              decision: 'together',
+              intoTenantId: into.tenantId,
+              fromTenantId: from.tenantId,
+            },
+            `${into.name} is one organization now. Everyone has one account.`,
+          );
+        return (
+          <Card key={key} className="flex flex-col gap-3 p-4 text-sm" data-testid="company-double">
+            <ul className="flex flex-col gap-1">
+              {[into, from].map((o) => (
+                <li key={o.tenantId}>
+                  <span className="font-semibold">{o.name}</span>, {fromApps(o)}
+                  <span className="text-text-muted">
+                    {' '}
+                    ({people(o.people)}
+                    {o.ownerEmail ? `, owner ${o.ownerEmail}` : ''})
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p>
+              {samePeople
+                ? `${people(samePeople)} ${samePeople === 1 ? 'has' : 'have'} an account in both.`
+                : 'Nobody has an account in both.'}
+            </p>
+            {blocked ? (
+              <p role="status" className="text-text-muted">
+                {blocked}
+              </p>
+            ) : unfinished ? (
+              <div className="flex flex-col gap-2">
+                <p role="status">
+                  {busy === key
+                    ? 'Moving chats and files. You can leave this page open.'
+                    : 'This stopped half way. Nothing is lost. Finish it here.'}
+                </p>
+                <div>
+                  <Button disabled={!online || !!busy} onClick={go}>
+                    Finish
+                  </Button>
+                </div>
+              </div>
+            ) : asking === key ? (
+              <div className="flex flex-col gap-2" role="group" aria-label="Confirm">
+                <p>
+                  Everyone moves into the one {fromApps(into)}, with their chats and files, and
+                  signs in there from now on. Who is in both keeps that account and its password.
+                  People of the other one are signed out once. This cannot be undone here.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button disabled={!online || !!busy} onClick={go}>
+                    {busy === key ? 'Putting them together…' : 'Yes, put them together'}
+                  </Button>
+                  <Button variant="secondary" disabled={!!busy} onClick={() => setAsking(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={!online || !!busy} onClick={() => setAsking(key)}>
+                  Same company
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={!online || !!busy}
+                  onClick={() =>
+                    void decide(
+                      key,
+                      {
+                        decision: 'separate',
+                        intoTenantId: into.tenantId,
+                        fromTenantId: from.tenantId,
+                      },
+                      'They stay two organizations.',
+                    )
+                  }
+                >
+                  Different companies
+                </Button>
+              </div>
+            )}
           </Card>
         );
       })}

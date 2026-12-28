@@ -13,7 +13,7 @@ import Storage from 'expo-sqlite/kv-store';
 
 /**
  * A separate chat for each Samp app (docs/app-chats.md): the same person can have one in SampConnect only and one in
- * each app you both use. The list folds them into one row; the switch in the chat moves between them.
+ * each app that person uses. The list folds them into one row; the switch in the chat moves between them.
  */
 export interface AppChat {
   conversationId: string;
@@ -60,10 +60,10 @@ export interface SideTab {
   conversationId: string | null;
   unread: number;
 }
-/** The tabs of the switch with one person (without Social); empty when you share no app. */
+/** The tabs of the switch with one person (without Social); empty when they use none. */
 export function sideTabs(chats: readonly AppChat[], peer: string): SideTab[] {
   const mine = between(chats, peer);
-  const shared = mine.find((c) => c.sharedApps?.length)?.sharedApps ?? [];
+  const shared = [...new Set(mine.flatMap((c) => c.sharedApps ?? []))];
   const sides = appChatSides(
     shared,
     mine.map((c) => c.app),

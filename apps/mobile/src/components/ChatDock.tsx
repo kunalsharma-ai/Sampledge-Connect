@@ -164,7 +164,7 @@ function Tab({
 }
 
 /**
- * The app switch of a direct chat (docs/app-chats.md), as on the web: SampConnect, the Samp apps you both use, then
+ * The app switch of a direct chat (docs/app-chats.md), as on the web: SampConnect, the Samp apps that person uses, then
  * the Social side. The chosen tab opens to its logo and name on the app's colour.
  */
 export function ChatDock({
@@ -223,10 +223,19 @@ export function ChatDock({
       style={{ flexGrow: 0 }}
       contentContainerStyle={styles.row}
     >
+      <Text
+        variant="meta"
+        tone="muted"
+        accessible={false}
+        importantForAccessibility="no"
+        style={{ alignSelf: 'center', marginRight: space.sm }}
+      >
+        {t('Send to')}
+      </Text>
       <View
         testID="chat-dock"
         accessibilityRole="radiogroup"
-        accessibilityLabel={t('Which app this chat is in')}
+        accessibilityLabel={t('Send to')}
         style={[
           styles.dock,
           { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },

@@ -19,8 +19,8 @@ import { usePartnerApps } from './partner-apps';
 import type { ChatSides } from './social-side';
 
 /**
- * The app switch of a direct chat (docs/app-chats.md): one person, a separate chat in SampConnect, in each Samp app you
- * both use, and on the Social side.
+ * The app switch of a direct chat (docs/app-chats.md): one person, a separate chat in SampConnect, in each Samp app that
+ * person uses, and on the Social side.
  */
 export interface DockTab {
   id: ChatSide;
@@ -33,7 +33,7 @@ export interface AppDock {
   personKey: string;
   current: ChatSide;
   tabs: DockTab[];
-  /** The apps you both use now. */
+  /** The apps you can write to them in now. */
   shared: readonly PartnerProduct[];
   /** The colleague's work user id. */
   peer: string;
@@ -74,7 +74,7 @@ export function useAppDock(
       (c) => c.kind === 'dm' && c.memberIds.includes(peer) && !c.archivedAt,
     );
     const counts = space === 'work' ? unread : (work?.unread ?? new Map<string, number>());
-    const shared = chats.find((c) => c.sharedApps?.length)?.sharedApps ?? [];
+    const shared = [...new Set(chats.flatMap((c) => c.sharedApps ?? []))];
     const apps = appChatSides(
       shared,
       chats.map((c) => c.app),

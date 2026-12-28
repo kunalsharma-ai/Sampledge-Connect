@@ -640,7 +640,7 @@ export class PartnerService {
   }
 
   /**
-   * Another Samp app may already have this company here (docs/company-chat.md). Then nothing is made until a Console
+   * This company may already be here, from another Samp app or by itself (docs/company-chat.md). Then nothing is made until a Console
    * Admin says once whether it is the same company; the partner tries again by itself and gets the answer.
    */
   private async assertNotSameCompany(
@@ -670,7 +670,7 @@ export class PartnerService {
     );
     throw new AppError(
       'CONFLICT',
-      'This company may already use SampConnect through another Samp app. A Console Admin confirms it once in the SampConnect Console, under Partner links.',
+      'This company may already use SampConnect. A Console Admin confirms it once in the SampConnect Console, under Partner links.',
       { reason: COMPANY_MATCH_REASON },
     );
   }
@@ -958,7 +958,7 @@ export class PartnerService {
         // organization" can hold accounts people made themselves). Link only an address proved to
         // belong to that account; otherwise the person proves it once with Forgot password (which
         // verifies the address) and the next sync links them.
-        if (!(await this.emailProved(user)) && !(await this.adoptedOwner(tenantId, user._id)))
+        if (!(await this.emailProved(user)) && !(await this.vouchedFor(tenantId, user._id)))
           throw new AppError(
             'CONFLICT',
             'A SampConnect account with this email exists but the email is not verified yet. Ask the person to verify it in SampConnect (Forgot password), then sync again.',
@@ -1027,13 +1027,14 @@ export class PartnerService {
   }
 
   /**
-   * The owner of an organization a SampConnect Console Admin joined to the partner by hand ("Link existing
-   * organization"): that admin chose this organization for the partner, which vouches for its owner.
+   * A member of an organization a SampConnect Console Admin joined to the app ("Same company", "Link existing
+   * organization"). That admin vouches for the organization. Its members were added by its own admins, by address, and
+   * nobody knows the password of one who has not opened the invitation yet. A guest is not of the company.
    */
-  private async adoptedOwner(tenantId: string, userId: string): Promise<boolean> {
-    const link = await this.orgs.findOne({ tenantId, origin: 'adopted' });
-    if (!link) return false;
-    return (await this.db.for(tenantId).memberships.findOne({ userId }))?.role === 'owner';
+  private async vouchedFor(tenantId: string, userId: string): Promise<boolean> {
+    if (!(await this.orgs.findOne({ tenantId, origin: 'adopted' }))) return false;
+    const m = await this.db.for(tenantId).memberships.findOne({ userId });
+    return !!m && m.role !== 'guest';
   }
 
   /**
