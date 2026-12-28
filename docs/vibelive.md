@@ -57,6 +57,36 @@ A creator page shows what that person published to you: live now, planned, repla
 earned by rules everyone can read (`live-badges.ts`), or "Featured Creator", chosen by the SampConnect
 team. They can't be bought and don't say that somebody's identity was checked.
 
+## Weak networks, no internet, no network
+
+**A company network without internet.** Watching and going live need only this server: pages, comments and
+video (LiveKit with its own TURN) all come from it, and nothing outside is asked. For that:
+
+- `node_ip` in `environment/livekit.env` is the server's address inside that network (docs/calls.md).
+- Browsers and phones give the camera to HTTPS sites only, so the internal name needs a certificate the devices trust.
+- The phone app counts as connected when _this server_ answers (`/health/live`), not when the internet does.
+- Pushes to a closed app go through Apple, Google or the browser maker and don't arrive there. Inside the open app
+  notifications work.
+
+**A weak connection.** The media server sends each viewer the size their connection carries. Under **Picture and
+data** a viewer chooses Automatic, Data saver (the small picture) or Sound only, kept on the device. On Automatic a
+connection that stays weak for 8 seconds keeps the sound and drops the picture; it is tried again after 20 seconds,
+then less often (`LivePictureGuard`). A host is told their connection is weak and can send sound only; the voice has
+priority over the picture.
+
+**A lost connection.** Both sides rejoin by themselves, at once when the device is back online. The host sees how long
+the viewers still wait (Console: how long a lost host is waited for). Ending without a connection stops the camera and
+microphone here; the server ends the broadcast when that time is over.
+
+**No connection.** Comments written in an open broadcast wait on the screen and are sent in order, each once
+(`LiveCommentOutbox`); closing the broadcast drops them. Planning, changing a plan, registering, reminders, new and
+changed rooms, following a room and posts in a room go through the app's durable queue and survive a restart. Plans,
+rooms, replay lists and your own numbers stay readable as last seen (`LIVE_KEPT`), per account, erased at sign-out.
+
+**What can't work without any network:** live video and sound, seeing who is on air, playing a replay, reactions,
+polls, questions and battles, uploading a cover, deleting and cancelling. A broadcast is not recorded on the device
+to be sent later.
+
 ## Rules the server keeps
 
 - **Who may watch** is checked on every request: list, view, join, comments, pictures. A broadcast you

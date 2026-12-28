@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../../components/Button';
 import { Chips } from '../../../components/Chips';
-import { LiveBadge, LiveCover } from '../../../components/live/LiveBits';
+import { LiveBadge, LiveCover, LiveOffline } from '../../../components/live/LiveBits';
 import { ListState, liveTo, liveWhen } from '../../../components/live/LiveCards';
 import { SwitchRow } from '../../../components/live/LiveFields';
 import { PersonLine } from '../../../components/live/LivePeoplePick';
@@ -19,7 +19,13 @@ import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
 import { confirmThen } from '../../../lib/confirm';
 import { deviceTimeZone } from '../../../lib/time';
-import { useAttempt, useLiveData, useLiveSend } from '../../../state/useLive';
+import {
+  useAttempt,
+  useLiveData,
+  useLiveLater,
+  useLiveQueued,
+  useLiveSend,
+} from '../../../state/useLive';
 import { radius, space } from '../../../theme/themes';
 import { withSection } from '../../../ui/section';
 
@@ -37,11 +43,18 @@ function PlannedLive() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const got = useLiveData<LiveEvent>(`/events/${id}`, 30_000);
   const send = useLiveSend();
+  const later = useLiveLater();
+  // An answer that waits for a connection shows here already.
+  const queued = useLiveQueued().findLast((a) => a.path.endsWith(`/events/${id}/me`));
   const share = useShareLive();
   const { error, busy, run } = useAttempt();
   const [mine, setMine] = useState<LiveEvent | null>(null);
   useEffect(() => setMine(null), [got.data]);
-  const e = mine ?? got.data;
+  const e =
+    mine ??
+    (got.data && queued
+      ? { ...got.data, me: { ...got.data.me, ...(queued.body as LiveEvent['me']) } }
+      : got.data);
   if (!e)
     return (
       <Screen edges={['bottom']}>
@@ -49,13 +62,17 @@ function PlannedLive() {
       </Screen>
     );
   const answer = (p: Partial<LiveEventMe>) =>
-    void run(async () =>
-      setMine(await send<LiveEvent>('POST', `/events/${id}/me`, { ...e.me, ...p })),
-    );
+    void run(async () => {
+      const me = { ...e.me, ...p };
+      const label = me.going ? `Register for “${e.title}”` : `Your answer to “${e.title}”`;
+      const saved = await later<LiveEvent>('POST', `/events/${id}/me`, label, me);
+      if (saved) setMine(saved);
+    });
   const open = e.state === 'scheduled' || e.state === 'live';
   return (
     <Screen edges={['bottom']}>
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: 60 }}>
+        <LiveOffline />
         <View style={styles.cover}>
           <LiveCover live={{ path: `/events/${id}`, hasCover: e.hasCover, category: e.category }} />
           <View style={{ padding: 10, flexDirection: 'row' }}>

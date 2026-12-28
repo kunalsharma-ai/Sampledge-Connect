@@ -374,6 +374,8 @@ export interface LiveStatus {
 }
 
 export interface LiveView extends LiveStatus {
+  /** How long viewers wait for a host whose connection is gone. */
+  graceSeconds: number;
   host: NetworkPerson;
   category: LiveCategory;
   language: string;
