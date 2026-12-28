@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SafetySurface } from '@sampledge/contracts';
-import { seedRules, seedTerms } from '../seed/index.js';
+import { SEED_ALLOW, seedRules, seedTerms } from '../seed/index.js';
 import { defaultSafetySettings } from './defaults.js';
 import { compile, type EngineRule, type EngineTerm } from './matcher.js';
 
@@ -21,12 +21,18 @@ const rules: EngineRule[] = seedRules().map((r) => ({
   targeted: r.targeted ?? false,
   exact: false,
   support: r.support ?? false,
+  ambiguous: r.ambiguous ?? false,
   groups: r.groups ?? [],
   within: r.within ?? null,
   pattern: r.pattern ?? '',
   surfaces: r.surfaces ?? [],
 }));
-const engine = compile({ terms, rules, allow: ['scunthorpe'], settings: defaultSafetySettings() });
+const engine = compile({
+  terms,
+  rules,
+  allow: ['scunthorpe', ...SEED_ALLOW],
+  settings: defaultSafetySettings(),
+});
 const check = (text: string, surface: SafetySurface = 'chat_direct', previous: string[] = []) =>
   engine.check({ text, surface, previous });
 const blocked = (text: string, surface?: SafetySurface) =>
@@ -34,8 +40,8 @@ const blocked = (text: string, surface?: SafetySurface) =>
 
 describe('safety engine', () => {
   it('has broad starter dictionaries', () => {
-    expect(terms.length).toBeGreaterThan(3000);
-    expect(new Set(terms.map((t) => t.language)).size).toBeGreaterThanOrEqual(40);
+    expect(terms.length).toBeGreaterThan(8000);
+    expect(new Set(terms.map((t) => t.language)).size).toBeGreaterThanOrEqual(80);
   });
 
   it('blocks plain profanity in English, Hindi and Hinglish', () => {
@@ -82,7 +88,7 @@ describe('safety engine', () => {
   it('supports people asking for help instead of punishing them', () => {
     const r = check('I want to die, I need help');
     expect(r.decision).toBe('support');
-    expect(r.points).toBe(0);
+    expect(r.strike).toBe(false);
   });
 
   it('blocks encouraging self-harm', () => {
@@ -119,6 +125,72 @@ describe('safety engine', () => {
     expect(blocked('login at http://xn--pple-43d.com now')).toBe(true);
     expect(blocked('see http://192.168.10.5/login')).toBe(true);
     expect(blocked('see https://example.com/docs')).toBe(false);
+  });
+
+  it('lets no stray cue word excuse abuse said to the reader', () => {
+    for (const bad of [
+      'nice course you bitch',
+      'great study madarchod',
+      'i will kill you tomorrow, read the news',
+      'I will find where you live and make you pay',
+      'tu marega kal',
+      '🖕 you',
+      '🖕🏽',
+      'you’re worthless', // curly apostrophe, as phones type it
+      'te voy a matar',
+      'je vais te tuer',
+      '我要杀了你',
+      'ich bring dich um',
+      'سأقتلك',
+      'Я тебя убью',
+    ]) {
+      const r = check(bad);
+      expect(r.decision, bad).toMatch(/^block/);
+      expect(r.strike, bad).toBe(true);
+    }
+  });
+
+  it('keeps legitimate talk about hard subjects flowing', () => {
+    for (const ok of [
+      'He called me a bitch in front of the team, I want to file a complaint',
+      'Police said the man told her "I will kill you" and was arrested',
+      'Our history course covers the holocaust and death to jews slogans',
+      'The convicted man had planned to join isis, the court heard',
+      'My father had a heart attack, he is at the hospital today',
+      'We will blow up the photo and hang it in the office',
+      'How old are you? Keep in touch!',
+      'Please pay by Friday, otherwise the invoice will post to next month',
+      'Sunni and Shia communities met today',
+      'Hoe gaat het met je?', // Dutch: how are you
+      'Vou chamar você amanhã', // Portuguese: I will call you tomorrow
+      'Necesito un cono para el helado y un ratón nuevo',
+      'یہ کلب بہت اچھا ہے',
+      'She graduated cum laude',
+    ])
+      expect(check(ok).decision, ok).toMatch(/^allow/);
+  });
+
+  it('holds uncertain serious matches and never counts them', () => {
+    const r = check('attack on the office tomorrow');
+    expect(r.decision).toBe('hold');
+    expect(r.strike).toBe(false);
+    // A threat or a delivery? A person decides.
+    expect(check('I know where you live, I will drop off the parcel').decision).toBe('hold');
+    // Broken into pieces: a guess, so it goes back for rewording without counting.
+    const p = check('ma da r ch od');
+    expect(p.decision).toBe('block');
+    expect(p.strike).toBe(false);
+    // Asking a colleague for an OTP is stopped with advice, not punished.
+    expect(check('please share the otp').strike).toBe(false);
+  });
+
+  it('treats a concrete attack plan or an armed threat as critical', () => {
+    expect(check('we will blow up the office tomorrow').severity).toBe(5);
+    expect(check('i will kill you with my knife tonight').severity).toBe(5);
+  });
+
+  it('explains every decision', () => {
+    expect(check('te voy a matar').explanation).toContain('Threats and violence');
   });
 
   it('respects the allow list', () => {

@@ -31,6 +31,7 @@ import { PendingAccountOpen } from '../lib/accountSwitch';
 import { AccountSwapCover } from '../components/AccountSwapCover';
 import { AppSwitchedOff } from '../components/AppSwitchedOff';
 import { TwoStepGate } from '../components/TwoStepGate';
+import { SafetyLayer } from '../components/safety/SafetyLayer';
 import { SeasonLayer } from '../components/SeasonLayer';
 import { SeasonsSync } from '../state/seasons';
 import { WelcomeGreeting } from '../components/WelcomeGreeting';
@@ -476,6 +477,7 @@ function RootStack() {
           </>
         ) : null}
         <AccountSwapCover />
+        <SafetyLayer />
         <BootSplash />
       </AppLockProvider>
     </PresenceReporter>

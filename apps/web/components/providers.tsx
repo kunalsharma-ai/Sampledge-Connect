@@ -8,6 +8,7 @@ import { AutoTooltips } from './auto-tooltips';
 import { BrokenImages } from './broken-images';
 import { ClientErrorReporter } from './error-boundary';
 import { Preferences } from './preferences';
+import { SafetyLayer } from './safety/safety-layer';
 import { SelectAllManager } from './select-all';
 import { WebI18nProvider } from '@/lib/i18n';
 
@@ -28,6 +29,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
                 {children}
                 <ClientErrorReporter />
                 <AppUpdate />
+                <SafetyLayer />
               </AuthProvider>
               <AutoTooltips />
               <SelectAllManager />

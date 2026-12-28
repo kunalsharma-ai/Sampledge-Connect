@@ -1,4 +1,5 @@
 import { MongoServerError, type Db, type Document } from 'mongodb';
+import { accountId, type SafetyAccountDoc } from '../safety/store.js';
 
 /**
  * Moves one organization's people, chats, files, calls, calendar and work into another of the same company
@@ -92,6 +93,63 @@ export function replaceIds<T>(value: T, map: ReadonlyMap<string, string>): T {
   ) as T;
 }
 
+/**
+ * Platform safety follows the person (docs/safety.md): joining two organizations must not let a
+ * suspended or banned account back in. When both of a person's accounts have a record, a lock on
+ * either one counts. The safety audit log stays as it was written.
+ */
+async function moveSafety(raw: Db, from: string, into: string, map: ReadonlyMap<string, string>) {
+  const accounts = raw.collection<SafetyAccountDoc>('safety_accounts');
+  for (const old of await accounts.find({ tenantId: from }).toArray()) {
+    const next = replaceIds(old, map);
+    next._id = accountId(into, next.userId);
+    const theirs = await accounts.findOne({ _id: next._id });
+    if (!theirs) await accounts.insertOne(next);
+    else
+      await accounts.updateOne(
+        { _id: next._id },
+        {
+          $set: {
+            banned: theirs.banned ?? next.banned,
+            lock: theirs.lock ?? next.lock ?? null,
+            underReview: theirs.underReview || next.underReview,
+            appealPending: theirs.appealPending || next.appealPending,
+            points: Math.max(theirs.points, next.points),
+            violations: Math.max(theirs.violations, next.violations),
+          },
+          $max: {
+            'restrictions.publishUntil': next.restrictions.publishUntil,
+            'restrictions.messageUntil': next.restrictions.messageUntil,
+            'restrictions.suspendedUntil': next.restrictions.suspendedUntil,
+          },
+          $addToSet: { suspendedAt: { $each: next.suspendedAt ?? [] } },
+        },
+      );
+    await accounts.deleteOne({ _id: old._id });
+  }
+  for (const name of [
+    'safety_violations',
+    'safety_appeals',
+    'safety_appeal_files',
+    'safety_tokens',
+  ]) {
+    const col = raw.collection<Row>(name);
+    for (const userId of (await col.distinct('userId', { tenantId: from })) as string[])
+      await col.updateMany(
+        { tenantId: from, userId },
+        { $set: { tenantId: into, userId: map.get(userId) ?? userId } },
+      );
+  }
+  const cases = raw.collection<Row>('safety_cases');
+  for (const userId of (await cases.distinct('subject.userId', {
+    'subject.tenantId': from,
+  })) as string[])
+    await cases.updateMany(
+      { 'subject.tenantId': from, 'subject.userId': userId },
+      { $set: { subject: { tenantId: into, userId: map.get(userId) ?? userId } } },
+    );
+}
+
 export interface MovePlan {
   from: { id: string; name: string };
   into: { id: string };
@@ -135,6 +193,9 @@ export async function moveOrganization(
   if (!home) throw new Error('Workspace missing');
   const map = new Map([...twins, [from.id, into.id]]);
   for (const w of await spaces.find({ tenantId: from.id }).toArray()) map.set(w._id, home._id);
+
+  // Before the people: nobody may have a moment without the lock on their account.
+  await moveSafety(raw, from.id, into.id, map);
 
   const result: MoveResult = { joined: twins.size, moved: {}, left: {} };
   const count = (to: Record<string, number>, name: string) => (to[name] = (to[name] ?? 0) + 1);

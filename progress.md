@@ -442,3 +442,11 @@ Done: icon registry (contracts iconverse*.ts), library + drawing styles (design-
 src/icons + migration 156, web components/iconverse, phone settings/icons + IconView + Symbols shim, docs/iconverse.md.
 Decisions: choice lives in appearance.icons (one sync); packs reach section icons only; uploads keep shapes, never the file.
 Pending: check on real devices; uploading from the phone (uploaded icons already work there).
+
+# Progress: Trust & Safety (branch claude/project-thread-m8xfzy)
+
+Done: contracts safety.ts; API src/safety (three stages, lock, appeals, notices), migration 163-trust-safety,
+partner/partner-safety.service.ts (signed notices to Samp apps), org-merge carries locks; web components/safety,
+/appeal, Console platform/safety*.tsx; phone components/safety; docs/safety.md.
+Decisions: a 48-hour suspension stays locked until a Console Admin approves (Kunal); ambiguous words are held, not punished.
+Pending: SampForce and the other apps build their receiving side; native-speaker review of the lists; real phones.

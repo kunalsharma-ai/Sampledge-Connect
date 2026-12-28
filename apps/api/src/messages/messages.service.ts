@@ -261,6 +261,7 @@ export class MessagesService {
         texts: [
           req.content.text,
           ...(loop ? loopTexts(loop) : []),
+          req.creative && creativeText(req.creative, req.content.text),
           forward?.snapshot.text as string | undefined,
           gif?.metadata.title,
           ...ordered.map((f) => f.fileName),
@@ -268,6 +269,7 @@ export class MessagesService {
         conversationId: req.conversationId,
         mentions: (req.content.mentions ?? []).length > 0,
         files: ordered.map((f) => ({ name: f.fileName, type: f.mimeType, size: f.sizeBytes })),
+        submissionId: req.clientMessageId,
       });
 
     let doc: MessageDoc;

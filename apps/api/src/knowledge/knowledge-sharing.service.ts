@@ -32,6 +32,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { WorkCardsService } from '../work/work-cards.service.js';
 import { KnowledgeAccess } from './knowledge-access.js';
 import { KnowledgeService } from './knowledge.service.js';
+import { SafetyService } from '../safety/safety.service.js';
 
 const ID = /^[0-9a-f]{24}$/;
 const MAX_SHARES = 200;
@@ -59,6 +60,7 @@ export class KnowledgeSharingService {
     private readonly realtime: RealtimePublisher,
     private readonly audit: AuditService,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly safety: SafetyService,
   ) {}
 
   private async people(tenantId: string, ids: string[]): Promise<Map<string, Person>> {
@@ -517,6 +519,7 @@ export class KnowledgeSharingService {
       const parent = await t.kh_comments.findOne({ _id: req.parentId, itemId: id });
       if (!parent || parent.parentId) throw notFound('Comment');
     }
+    await this.safety.check(ctx, { surface: 'comment', texts: [req.text] });
     const c = await t.kh_comments.insertOne({
       itemId: id,
       parentId: req.parentId ?? null,
@@ -564,6 +567,8 @@ export class KnowledgeSharingService {
     if (!c) throw notFound('Comment');
     if (req.text !== undefined && c.userId !== ctx.userId)
       throw forbidden('You can edit only your own comments');
+    if (req.text !== undefined && req.text !== c.text)
+      await this.safety.check(ctx, { surface: 'comment', texts: [req.text] });
     const set = {
       ...(req.text !== undefined ? { text: req.text, editedAt: new Date() } : {}),
       ...(req.resolved !== undefined

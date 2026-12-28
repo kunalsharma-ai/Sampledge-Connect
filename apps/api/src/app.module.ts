@@ -434,6 +434,7 @@ import {
   AppLayoutsConsoleController,
   MyAppLayoutController,
 } from './partner/app-layouts.controller.js';
+import { PartnerSafetyService } from './partner/partner-safety.service.js';
 import { PartnerService } from './partner/partner.service.js';
 import { CompanyDoublesService } from './partner/company-doubles.service.js';
 import { WorkplaceService } from './partner/workplace.service.js';
@@ -485,10 +486,17 @@ import { MySpaceController, MySpaceService } from './insights/myspace.controller
 import { PostsService } from './posts/posts.service.js';
 import { PostsController } from './posts/posts.controller.js';
 import { ContentPolicyController } from './posts/content-policy.controller.js';
-import { SafetyController, SafetyConsoleController } from './safety/safety.controller.js';
+import {
+  SafetyConsoleController,
+  SafetyController,
+  SafetyPortalController,
+} from './safety/safety.controller.js';
 import { SafetyService } from './safety/safety.service.js';
 import { SafetyAdminService } from './safety/safety-admin.service.js';
 import { SafetyGate } from './safety/gate.js';
+import { SafetyAppeals } from './safety/safety-appeals.service.js';
+import { SafetyNotices } from './safety/safety-notices.service.js';
+import { SafetyReports } from './safety/safety-reports.service.js';
 import { ContentPolicyService } from './posts/content-policy.service.js';
 import { ModerationService } from './network/moderation.service.js';
 import { DiscoveryIndexer } from './network/discovery-index.js';
@@ -684,6 +692,7 @@ export class AppModule {
         PostsController,
         ContentPolicyController,
         SafetyController,
+        SafetyPortalController,
         SafetyConsoleController,
         MinutesController,
         ConsoleControlController,
@@ -919,6 +928,7 @@ export class AppModule {
         ModuleKeysService,
         ModuleKeyGuard,
         PartnerService,
+        PartnerSafetyService,
         CompanyDoublesService,
         SampAppsService,
         AppLayoutsService,
@@ -960,6 +970,9 @@ export class AppModule {
         SafetyGate,
         SafetyService,
         SafetyAdminService,
+        SafetyNotices,
+        SafetyAppeals,
+        SafetyReports,
         StatusService,
         CommunitiesService,
         SocialAccounts,

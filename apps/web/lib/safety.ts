@@ -5,6 +5,7 @@ import type {
   SafetyAccountDetail,
   SafetyAccountPage,
   SafetyAllowEntry,
+  SafetyAppealDecision,
   SafetyAppealRow,
   SafetyAppealView,
   SafetyAuditPage,
@@ -12,8 +13,10 @@ import type {
   SafetyCasePage,
   SafetyCheckResult,
   SafetyImportResult,
+  SafetyNotificationRow,
   SafetyOverview,
   SafetyPolicyVersion,
+  SafetyReport,
   SafetyReportRequest,
   SafetyRule,
   SafetyRuleInput,
@@ -23,6 +26,7 @@ import type {
   SafetyTerm,
   SafetyTermInput,
   SafetyTermPage,
+  SafetyViolationPage,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { API_URL } from './config';
@@ -47,6 +51,13 @@ export function useSafetyApi() {
     const req = async <T>(method: string, path: string, body?: unknown) =>
       apiRequest<T>(method, path, { token: await getAccessToken(), body });
     const P = '/v1/platform/safety';
+    const blob = async (path: string) => {
+      const res = await fetch(API_URL + path, {
+        headers: { authorization: `Bearer ${await getAccessToken()}` },
+      });
+      if (!res.ok) throw new Error('The download failed. Please try again.');
+      return res.blob();
+    };
     return {
       // ── the person themselves
       me: () => req<SafetyStanding>('GET', '/v1/safety/me'),
@@ -66,13 +77,7 @@ export function useSafetyApi() {
       deleteTerm: (id: string) => req<void>('DELETE', `${P}/terms/${enc(id)}`),
       importTerms: (format: 'csv' | 'json', data: string, mode: 'merge' | 'skip_existing') =>
         req<SafetyImportResult>('POST', `${P}/terms/import`, { format, data, mode }),
-      exportTerms: async (format: 'csv' | 'json') => {
-        const res = await fetch(`${API_URL}${P}/terms/export?format=${format}`, {
-          headers: { authorization: `Bearer ${await getAccessToken()}` },
-        });
-        if (!res.ok) throw new Error('Export failed');
-        return res.blob();
-      },
+      exportTerms: (format: 'csv' | 'json') => blob(`${P}/terms/export?format=${format}`),
       rules: () => req<SafetyRule[]>('GET', `${P}/rules`),
       addRule: (r: SafetyRuleInput) => req<SafetyRule>('POST', `${P}/rules`, r),
       editRule: (id: string, r: Partial<SafetyRuleInput>) =>
@@ -100,15 +105,27 @@ export function useSafetyApi() {
         action: string,
         note: string,
         hours?: number,
+        clearRecord = false,
       ) =>
         req<SafetyAccountDetail>('POST', `${P}/accounts/${enc(tenantId)}/${enc(userId)}/action`, {
           action,
           note,
           hours,
+          clearRecord,
         }),
       appeals: (status: string) => req<SafetyAppealRow[]>('GET', `${P}/appeals?${qs({ status })}`),
-      decide: (id: string, decision: 'accept' | 'reject', note: string) =>
-        req<SafetyAppealRow>('POST', `${P}/appeals/${enc(id)}/decision`, { decision, note }),
+      decide: (id: string, d: SafetyAppealDecision) =>
+        req<SafetyAppealRow>('POST', `${P}/appeals/${enc(id)}/decision`, d),
+      appealFile: (id: string) => blob(`${P}/appeals/files/${enc(id)}`),
+      violations: (q: Record<string, unknown>) =>
+        req<SafetyViolationPage>('GET', `${P}/violations?${qs(q)}`),
+      violationText: (id: string) =>
+        req<{ text: string }>('POST', `${P}/violations/${enc(id)}/evidence`),
+      periodReport: (q: Record<string, unknown>) =>
+        req<SafetyReport>('GET', `${P}/report?${qs(q)}`),
+      exportReport: (kind: 'violations' | 'summary', q: Record<string, unknown>) =>
+        blob(`${P}/report/export?${qs({ ...q, kind })}`),
+      notifications: () => req<SafetyNotificationRow[]>('GET', `${P}/notifications`),
       audit: (q: Record<string, unknown>) => req<SafetyAuditPage>('GET', `${P}/audit?${qs(q)}`),
     };
   }, [getAccessToken]);

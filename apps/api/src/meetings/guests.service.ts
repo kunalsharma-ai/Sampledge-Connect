@@ -42,6 +42,7 @@ import { BrandingService } from '../branding/branding.service.js';
 import { linkSettings } from './guest-access.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { loadWorkingHours } from './working-hours.js';
+import { SafetyService } from '../safety/safety.service.js';
 
 /** What a meeting:upsert broadcast needs (MeetingsService owns the mapping). */
 type ToMeeting = (m: MeetingDoc) => Meeting;
@@ -76,6 +77,7 @@ export class GuestsService {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly captions: CaptionsService,
     private readonly notifications: NotificationsService,
+    private readonly safety: SafetyService,
   ) {
     // Same secret as signed file links (required in production). Dev without it: links
     // work until the API restarts.
@@ -883,6 +885,7 @@ export class GuestsService {
     const { text } = parse(GuestChatSendSchema, input);
     const { meeting: m, guest: g, name } = await this.admittedCall(token);
     await this.rateLimit.consume('message_send', `${m.tenantId}:guest:${g.guestId}`);
+    await this.safety.checkGuest(m.tenantId, 'meeting_chat', text);
     await this.messages.postGuest(m.tenantId, m.conversationId, { guestId: g.guestId, name }, text);
     return this.chat(token);
   }

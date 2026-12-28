@@ -4,10 +4,11 @@ import {
   AlertTriangle,
   Ban,
   BookOpen,
+  Check,
   Download,
   Eye,
   FlaskConical,
-  Gavel,
+  Pencil,
   Languages,
   Plus,
   RotateCcw,
@@ -24,8 +25,6 @@ import {
   SAFETY_CONTEXT_LABELS,
   SAFETY_LANGUAGES,
   SAFETY_LANGUAGE_LABELS,
-  SAFETY_LEVEL_ACTIONS,
-  SAFETY_LEVEL_ACTION_LABELS,
   SAFETY_SEVERITY_LABELS,
   SAFETY_SURFACES,
   SAFETY_SURFACE_LABELS,
@@ -65,24 +64,25 @@ import {
 } from '@sampledge/ui';
 import { useSafetyApi } from '@/lib/safety';
 import { errorText, usePlatformChange } from './api';
+import { EnforcementSections } from './safety-enforcement';
 
 /**
- * Console → Platform safety (docs/safety.md). A native, rule-based engine: dictionaries,
+ * Console → Trust & Safety Management (docs/safety.md). A native, rule-based engine: dictionaries,
  * combination rules and context rules kept in the database and edited here. No AI and no
  * outside moderation service; every check runs on SampConnect's own server.
  */
 
-type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
-const when = (iso: string | null | undefined) =>
+export type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
+export const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
-const SEV_TONE: Record<number, Tone> = {
+export const SEV_TONE: Record<number, Tone> = {
   1: 'neutral',
   2: 'accent',
   3: 'warning',
   4: 'danger',
   5: 'danger',
 };
-const STATUS_TONE: Record<SafetyAccountStatus, Tone> = {
+export const STATUS_TONE: Record<SafetyAccountStatus, Tone> = {
   active: 'success',
   warned: 'warning',
   restricted: 'warning',
@@ -98,11 +98,12 @@ const PRIORITY_TONE: Record<string, Tone> = {
   high: 'warning',
   urgent: 'danger',
 };
-const cat = (c: SafetyCategory | null | undefined) => (c ? SAFETY_CATEGORY_INFO[c].label : '—');
-const selectCls =
+export const cat = (c: SafetyCategory | null | undefined) =>
+  c ? SAFETY_CATEGORY_INFO[c].label : '—';
+export const selectCls =
   'h-9 rounded-md border border-border bg-surface px-2 text-label text-text focus:outline-none focus:ring-2 focus:ring-accent/40';
 
-function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = React.useState<T | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const load = React.useCallback(() => {
@@ -117,7 +118,7 @@ function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   return { data, error, reload: load };
 }
 
-function Loading({ error }: { error: string | null }) {
+export function Loading({ error }: { error: string | null }) {
   return error ? (
     <StateView state="error" description={error} />
   ) : (
@@ -125,7 +126,7 @@ function Loading({ error }: { error: string | null }) {
   );
 }
 
-function Stat({
+export function Stat({
   label,
   value,
   tone,
@@ -154,7 +155,7 @@ function Stat({
   );
 }
 
-function PersonLine({ p }: { p: SafetyPerson | null }) {
+export function PersonLine({ p }: { p: SafetyPerson | null }) {
   if (!p) return <span className="text-text-subtle">—</span>;
   return (
     <span className="min-w-0">
@@ -163,133 +164,6 @@ function PersonLine({ p }: { p: SafetyPerson | null }) {
         {p.email} · {p.workspace}
       </span>
     </span>
-  );
-}
-
-// ─── Overview ───────────────────────────────────────────────────────────────
-
-export function SafetyOverviewTab({ onOpen }: { onOpen: (tab: string) => void }) {
-  const api = useSafetyApi();
-  const { data: o, error } = useLoad<SafetyOverview>(() => api.overview(), [api]);
-  if (!o) return <Loading error={error} />;
-  const max = Math.max(1, ...o.daily.map((d) => d.blocked));
-  return (
-    <div className="grid gap-6" data-testid="safety-overview">
-      <div className="flex flex-wrap items-start gap-3 rounded-xl border border-success/30 bg-success/10 p-4">
-        <ShieldCheck className="mt-0.5 size-5 text-success" />
-        <div className="min-w-0 flex-1 text-meta text-text-muted">
-          <p className="text-label text-text">
-            Native rule engine · policy version {o.engine.policyVersion}
-          </p>
-          Every message, status, post, comment, profile and group name is checked on SampConnect’s
-          own server against the dictionaries and rules below. No AI, no outside moderation service,
-          and nothing people write is sent anywhere else. Pictures and videos are not scanned:
-          people report them and a reviewer decides.
-        </div>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat
-          label="Blocked today"
-          value={o.blocked.today}
-          hint={`${o.blocked.last7Days} this week · ${o.blocked.last30Days} in 30 days`}
-        />
-        <Stat
-          label="Open cases"
-          value={o.openCases.total}
-          tone={o.openCases.urgent ? 'danger' : undefined}
-          hint={`${o.openCases.urgent} urgent · ${o.openCases.childSafety} child safety`}
-        />
-        <Stat
-          label="Appeals waiting"
-          value={o.pendingAppeals}
-          tone={o.pendingAppeals ? 'warning' : undefined}
-        />
-        <Stat
-          label="Dictionary"
-          value={o.dictionary.terms.toLocaleString()}
-          hint={`${o.dictionary.languages} languages · ${o.dictionary.rules} rules · ${o.dictionary.allowList} always-allowed`}
-        />
-        <Stat
-          label="Excused by context (30 days)"
-          value={o.excusedByContext30Days}
-          hint="News, medical, academic, reporting, quoting"
-        />
-        <Stat
-          label="Asked for help (30 days)"
-          value={o.supportCases30Days}
-          hint="Shown support, never punished"
-          tone="success"
-        />
-        <Stat
-          label="Suspended"
-          value={o.accounts.suspended}
-          tone={o.accounts.suspended ? 'danger' : undefined}
-        />
-        <Stat
-          label="Permanently banned"
-          value={o.accounts.banned}
-          tone={o.accounts.banned ? 'danger' : undefined}
-        />
-      </div>
-      <div className="rounded-xl border border-border bg-surface p-4">
-        <p className="mb-3 text-label text-text">Blocked per day, last 30 days</p>
-        <div className="flex h-28 items-end gap-1" role="img" aria-label="Blocked per day">
-          {o.daily.map((d) => (
-            <div
-              key={d.day}
-              title={`${d.day}: ${d.blocked}`}
-              className="flex-1 rounded-t bg-accent/70"
-              style={{ height: `${Math.max(2, (d.blocked / max) * 100)}%` }}
-            />
-          ))}
-        </div>
-      </div>
-      <div className="grid gap-3 lg:grid-cols-2">
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="mb-2 text-label text-text">By category (30 days)</p>
-          {o.byCategory30Days.length ? (
-            o.byCategory30Days.map((c) => (
-              <div
-                key={c.category}
-                className="flex justify-between border-b border-border py-1.5 text-meta last:border-0"
-              >
-                <span className="text-text">{cat(c.category)}</span>
-                <span className="text-text-muted">{c.count}</span>
-              </div>
-            ))
-          ) : (
-            <p className="text-meta text-text-muted">Nothing blocked yet.</p>
-          )}
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="mb-2 text-label text-text">Where (30 days)</p>
-          {o.bySurface30Days.length ? (
-            o.bySurface30Days.map((c) => (
-              <div
-                key={c.surface}
-                className="flex justify-between border-b border-border py-1.5 text-meta last:border-0"
-              >
-                <span className="text-text">{SAFETY_SURFACE_LABELS[c.surface]}</span>
-                <span className="text-text-muted">{c.count}</span>
-              </div>
-            ))
-          ) : (
-            <p className="text-meta text-text-muted">Nothing blocked yet.</p>
-          )}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" onClick={() => onOpen('safety-cases')}>
-              Review cases
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => onOpen('safety-appeals')}>
-              Appeals
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => onOpen('safety-dictionary')}>
-              Dictionaries
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -446,8 +320,7 @@ function CaseDialog({
                 <PersonLine p={c.subject} />
                 {c.subjectStanding ? (
                   <Badge className="ml-2" tone={STATUS_TONE[c.subjectStanding.status]}>
-                    {SAFETY_ACCOUNT_STATUS_LABELS[c.subjectStanding.status]} ·{' '}
-                    {c.subjectStanding.points} pts
+                    {SAFETY_ACCOUNT_STATUS_LABELS[c.subjectStanding.status]}
                   </Badge>
                 ) : null}
               </p>
@@ -528,13 +401,22 @@ function CaseDialog({
                     onChange={(e) => setHours(Number(e.target.value) || 24)}
                   />
                 </label>
+                {c.source === 'held' && ['open', 'in_review', 'escalated'].includes(c.status) ? (
+                  <Button
+                    size="sm"
+                    disabled={!online || busy}
+                    onClick={() => act('approve_content')}
+                  >
+                    <Check className="size-4" /> Allow it
+                  </Button>
+                ) : null}
                 <Button
                   size="sm"
                   variant="secondary"
                   disabled={!online || busy}
                   onClick={() => act('dismiss')}
                 >
-                  Dismiss
+                  {c.source === 'held' ? 'Keep it blocked' : 'Dismiss'}
                 </Button>
                 <Button
                   size="sm"
@@ -619,106 +501,7 @@ function CaseDialog({
 
 // ─── Accounts ───────────────────────────────────────────────────────────────
 
-export function SafetyAccountsTab({ me, online }: { me: PlatformMe; online: boolean }) {
-  const api = useSafetyApi();
-  const [status, setStatus] = React.useState('all');
-  const [q, setQ] = React.useState('');
-  const [open, setOpen] = React.useState<{ tenantId: string; userId: string } | null>(null);
-  const [email, setEmail] = React.useState('');
-  const [found, setFound] = React.useState<SafetyPerson[] | null>(null);
-  const { data, error } = useLoad<SafetyAccountPage>(
-    () => api.accounts({ status, q: q || undefined }),
-    [api, status, q],
-  );
-  return (
-    <div className="grid gap-4" data-testid="safety-accounts">
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          className={selectCls}
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          aria-label="Status"
-        >
-          <option value="all">Everyone with a record</option>
-          {(Object.keys(SAFETY_ACCOUNT_STATUS_LABELS) as SafetyAccountStatus[]).map((s) => (
-            <option key={s} value={s}>
-              {SAFETY_ACCOUNT_STATUS_LABELS[s]}
-            </option>
-          ))}
-        </select>
-        <Input
-          className="h-9 w-56"
-          placeholder="Search name or email"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <div className="ml-auto flex items-center gap-2">
-          <Input
-            className="h-9 w-64"
-            placeholder="Find anyone by email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={!email.includes('@')}
-            onClick={() => api.find(email).then(setFound, () => setFound([]))}
-          >
-            Find
-          </Button>
-        </div>
-      </div>
-      {found ? (
-        <div className="rounded-xl border border-border bg-surface p-3">
-          {found.length ? (
-            found.map((p) => (
-              <button
-                key={`${p.tenantId}:${p.userId}`}
-                className="flex w-full items-center gap-2 py-1 text-left hover:underline"
-                onClick={() => setOpen(p)}
-              >
-                <PersonLine p={p} />
-                <Badge tone={STATUS_TONE[p.status]}>{SAFETY_ACCOUNT_STATUS_LABELS[p.status]}</Badge>
-              </button>
-            ))
-          ) : (
-            <p className="text-meta text-text-muted">No account with that email.</p>
-          )}
-        </div>
-      ) : null}
-      {!data ? (
-        <Loading error={error} />
-      ) : !data.items.length ? (
-        <StateView state="empty" title="No one here" />
-      ) : (
-        <div className="overflow-hidden rounded-xl border border-border">
-          {data.items.map((a) => (
-            <button
-              key={`${a.person.tenantId}:${a.person.userId}`}
-              onClick={() => setOpen(a.person)}
-              className="flex w-full flex-wrap items-center gap-3 border-b border-border bg-surface p-3 text-left last:border-0 hover:bg-surface-raised"
-            >
-              <PersonLine p={a.person} />
-              <Badge tone={STATUS_TONE[a.person.status]}>
-                {SAFETY_ACCOUNT_STATUS_LABELS[a.person.status]}
-              </Badge>
-              <span className="ml-auto text-meta text-text-muted">
-                {a.points} pts · {a.violations} blocked · {a.openCases} open cases
-              </span>
-              <span className="text-meta text-text-subtle">{when(a.lastViolationAt)}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {open ? (
-        <AccountDialog who={open} me={me} online={online} onClose={() => setOpen(null)} />
-      ) : null}
-    </div>
-  );
-}
-
-function AccountDialog({
+export function AccountDialog({
   who,
   me,
   online,
@@ -740,7 +523,8 @@ function AccountDialog({
     [api, who.tenantId, who.userId],
   );
   const [note, setNote] = React.useState('');
-  const [hours, setHours] = React.useState(72);
+  const [hours, setHours] = React.useState(48);
+  const [clear, setClear] = React.useState(false);
   const canBan = platformCan(me.role, 'safety.ban');
   const act = (action: string) =>
     api
@@ -752,6 +536,7 @@ function AccountDialog({
         ['restrict_publishing', 'restrict_messaging', 'suspend'].includes(action)
           ? hours
           : undefined,
+        clear,
       )
       .then(() => (toast({ title: 'Done', tone: 'success' }), setNote(''), reload()))
       .catch((e) => toast({ title: errorText(e), tone: 'danger' }));
@@ -770,8 +555,26 @@ function AccountDialog({
               <Badge tone={STATUS_TONE[a.person.status]}>
                 {SAFETY_ACCOUNT_STATUS_LABELS[a.person.status]}
               </Badge>
-              <Badge>{a.points} points</Badge>
+              <Badge>
+                {a.points} counted · {a.suspensions} suspension{a.suspensions === 1 ? '' : 's'}
+              </Badge>
             </div>
+            {a.lock ? (
+              <div className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-meta text-text">
+                <p className="text-label">
+                  Locked since {when(a.lock.at)} for {cat(a.lock.category)}
+                  {a.lock.caseNo ? ` · ${a.lock.caseNo}` : ''}
+                </p>
+                <p className="text-text-muted">
+                  {a.lock.until
+                    ? Date.parse(a.lock.until) <= Date.now()
+                      ? `The time ended ${when(a.lock.until)}. It stays locked until you give it back.`
+                      : `Until ${when(a.lock.until)}${a.lock.needsApproval ? ', then it waits for your approval' : ''}.`
+                    : 'No end date: a Console Admin decides.'}{' '}
+                  By {a.lock.by}.
+                </p>
+              </div>
+            ) : null}
             {a.restrictions.length ? (
               <p className="text-meta text-warning">
                 {a.restrictions
@@ -781,7 +584,7 @@ function AccountDialog({
             ) : null}
             <div className="grid gap-2">
               <Textarea
-                placeholder="Review note (required for a ban or reactivation)"
+                placeholder="Review note (needed to suspend, ban or give the account back)"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 rows={2}
@@ -795,7 +598,7 @@ function AccountDialog({
                     max={8760}
                     className="inline-block h-8 w-20"
                     value={hours}
-                    onChange={(e) => setHours(Number(e.target.value) || 72)}
+                    onChange={(e) => setHours(Number(e.target.value) || 48)}
                   />
                 </label>
                 <Button
@@ -825,19 +628,20 @@ function AccountDialog({
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={!online}
+                  disabled={!online || note.trim().length < 3}
                   onClick={() => act('suspend')}
                 >
-                  Suspend
+                  {a.lock ? 'Extend by these hours' : 'Suspend'}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!online}
-                  onClick={() => act('lift')}
-                >
-                  <RotateCcw className="size-4" /> Lift restrictions
-                </Button>
+                {canBan && a.person.status !== 'banned' ? (
+                  <Button
+                    size="sm"
+                    disabled={!online || note.trim().length < 3}
+                    onClick={() => act('lift')}
+                  >
+                    <RotateCcw className="size-4" /> {a.lock ? 'Reinstate account' : 'Lift limits'}
+                  </Button>
+                ) : null}
                 {canBan && a.person.status !== 'banned' ? (
                   <Button
                     size="sm"
@@ -858,6 +662,16 @@ function AccountDialog({
                   </Button>
                 ) : null}
               </div>
+              {canBan ? (
+                <label className="flex items-center gap-2 text-meta text-text">
+                  <Switch size="sm" checked={clear} onChange={setClear} label="It was a mistake" />
+                  When giving it back: it was a mistake, so clear the violations too
+                </label>
+              ) : (
+                <p className="text-meta text-text-subtle">
+                  Only a Console Admin with the ban permission can reinstate an account.
+                </p>
+              )}
             </div>
             <div>
               <p className="mb-1 text-label text-text">Enforcement history</p>
@@ -883,103 +697,6 @@ function AccountDialog({
   );
 }
 
-// ─── Appeals ────────────────────────────────────────────────────────────────
-
-export function SafetyAppealsTab({ online }: { online: boolean }) {
-  const api = useSafetyApi();
-  const { toast } = useToast();
-  const [status, setStatus] = React.useState('pending');
-  const [notes, setNotes] = React.useState<Record<string, string>>({});
-  const { data, error, reload } = useLoad<SafetyAppealRow[]>(
-    () => api.appeals(status),
-    [api, status],
-  );
-  const decide = (a: SafetyAppealRow, d: 'accept' | 'reject') =>
-    api
-      .decide(a.appealId, d, notes[a.appealId] ?? '')
-      .then(
-        () => (
-          toast({ title: d === 'accept' ? 'Appeal accepted' : 'Appeal rejected', tone: 'success' }),
-          reload()
-        ),
-      )
-      .catch((e) => toast({ title: errorText(e), tone: 'danger' }));
-  return (
-    <div className="grid gap-4" data-testid="safety-appeals">
-      <select
-        className={cn(selectCls, 'w-48')}
-        value={status}
-        onChange={(e) => setStatus(e.target.value)}
-        aria-label="Status"
-      >
-        <option value="pending">Waiting</option>
-        <option value="accepted">Accepted</option>
-        <option value="rejected">Rejected</option>
-        <option value="all">All</option>
-      </select>
-      {!data ? (
-        <Loading error={error} />
-      ) : !data.length ? (
-        <StateView
-          state="empty"
-          title="No appeals"
-          description="People who were restricted, suspended or banned can appeal; banned people can do it signed out with their case number."
-        />
-      ) : (
-        data.map((a) => (
-          <div
-            key={a.appealId}
-            className="rounded-xl border border-border bg-surface p-4"
-            data-testid="safety-appeal"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <Gavel className="size-4 text-accent" />
-              <span className="font-mono text-meta text-text">{a.appealNo}</span>
-              <PersonLine p={a.person} />
-              <Badge tone={STATUS_TONE[a.enforcement]}>
-                {SAFETY_ACCOUNT_STATUS_LABELS[a.enforcement]}
-              </Badge>
-              {a.caseNo ? <span className="text-meta text-text-muted">Case {a.caseNo}</span> : null}
-              <span className="ml-auto text-meta text-text-subtle">{when(a.createdAt)}</span>
-            </div>
-            <p className="mt-2 whitespace-pre-wrap text-body text-text">{a.message}</p>
-            {a.status === 'pending' ? (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Input
-                  className="h-9 flex-1"
-                  placeholder="Decision note (the person sees it)"
-                  value={notes[a.appealId] ?? ''}
-                  onChange={(e) => setNotes({ ...notes, [a.appealId]: e.target.value })}
-                />
-                <Button
-                  size="sm"
-                  disabled={!online || (notes[a.appealId] ?? '').trim().length < 3}
-                  onClick={() => decide(a, 'accept')}
-                >
-                  Accept and reactivate
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!online || (notes[a.appealId] ?? '').trim().length < 3}
-                  onClick={() => decide(a, 'reject')}
-                >
-                  Reject
-                </Button>
-              </div>
-            ) : (
-              <p className="mt-2 text-meta text-text-muted">
-                {a.status === 'accepted' ? 'Accepted' : 'Rejected'} {when(a.decidedAt)} ·{' '}
-                {a.decisionNote}
-              </p>
-            )}
-          </div>
-        ))
-      )}
-    </div>
-  );
-}
-
 // ─── Dictionaries ───────────────────────────────────────────────────────────
 
 const EMPTY_TERM = {
@@ -991,6 +708,7 @@ const EMPTY_TERM = {
   targeted: false,
   exact: false,
   support: false,
+  ambiguous: false,
   variants: [] as string[],
   enabled: true,
   note: '',
@@ -1004,18 +722,20 @@ export function SafetyDictionaryTab({ me, online }: { me: PlatformMe; online: bo
   const [category, setCategory] = React.useState('');
   const [q, setQ] = React.useState('');
   const [page, setPage] = React.useState(1);
-  const [adding, setAdding] = React.useState<typeof EMPTY_TERM | null>(null);
+  const [adding, setAdding] = React.useState<(typeof EMPTY_TERM & { id?: string }) | null>(null);
+  const [severity, setSeverity] = React.useState('');
   const [importing, setImporting] = React.useState(false);
   const { data, error, reload } = useLoad<SafetyTermPage>(
     () =>
       api.terms({
         language: language || undefined,
         category: category || undefined,
+        severity: severity || undefined,
         q: q || undefined,
         page,
         pageSize: 50,
       }),
-    [api, language, category, q, page],
+    [api, language, category, severity, q, page],
   );
   const download = async (format: 'csv' | 'json') => {
     try {
@@ -1032,9 +752,10 @@ export function SafetyDictionaryTab({ me, online }: { me: PlatformMe; online: bo
   const save = async () => {
     if (!adding) return;
     try {
-      await api.addTerm(adding);
+      const { id, ...term } = adding;
+      await (id ? api.editTerm(id, term) : api.addTerm(term));
       toast({
-        title: `Added “${adding.term}”`,
+        title: `${id ? 'Saved' : 'Added'} “${adding.term}”`,
         description: 'Live everywhere within seconds.',
         tone: 'success',
       });
@@ -1127,13 +848,26 @@ export function SafetyDictionaryTab({ me, online }: { me: PlatformMe; online: bo
           value={q}
           onChange={(e) => (setQ(e.target.value), setPage(1))}
         />
+        <select
+          className={selectCls}
+          value={severity}
+          onChange={(e) => (setSeverity(e.target.value), setPage(1))}
+          aria-label="Severity"
+        >
+          <option value="">All severities</option>
+          {[1, 2, 3, 4, 5].map((v) => (
+            <option key={v} value={v}>
+              {SAFETY_SEVERITY_LABELS[v as SafetySeverity]}
+            </option>
+          ))}
+        </select>
       </div>
       {!data ? (
         <Loading error={error} />
       ) : (
         <>
-          <div className="overflow-hidden rounded-xl border border-border">
-            <div className="grid grid-cols-[1.4fr_0.8fr_1.4fr_0.8fr_1fr_auto] gap-2 border-b border-border bg-surface-raised px-3 py-2 text-meta text-text-muted">
+          <div className="overflow-x-auto rounded-xl border border-border [&>div]:min-w-[720px]">
+            <div className="grid grid-cols-[1.4fr_0.8fr_1.4fr_0.8fr_1fr_112px] gap-2 border-b border-border bg-surface-raised px-3 py-2 text-meta text-text-muted">
               <span>Word or phrase</span>
               <span>Language</span>
               <span>Category</span>
@@ -1145,7 +879,7 @@ export function SafetyDictionaryTab({ me, online }: { me: PlatformMe; online: bo
               <div
                 key={t.id}
                 className={cn(
-                  'grid grid-cols-[1.4fr_0.8fr_1.4fr_0.8fr_1fr_auto] items-center gap-2 border-b border-border bg-surface px-3 py-2 text-meta last:border-0',
+                  'grid grid-cols-[1.4fr_0.8fr_1.4fr_0.8fr_1fr_112px] items-center gap-2 border-b border-border bg-surface px-3 py-2 text-meta last:border-0',
                   !t.enabled && 'opacity-50',
                 )}
               >
@@ -1166,6 +900,7 @@ export function SafetyDictionaryTab({ me, online }: { me: PlatformMe; online: bo
                     t.contextSensitive && 'context',
                     t.targeted && 'aimed at someone',
                     t.support && 'help',
+                    t.ambiguous && 'double meaning',
                     t.source !== 'seed' && t.source,
                   ]
                     .filter(Boolean)
@@ -1180,6 +915,30 @@ export function SafetyDictionaryTab({ me, online }: { me: PlatformMe; online: bo
                         label={`Use “${t.term}”`}
                         size="sm"
                       />
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="Edit"
+                        onClick={() =>
+                          setAdding({
+                            id: t.id,
+                            term: t.term,
+                            language: t.language,
+                            category: t.category,
+                            severity: t.severity,
+                            contextSensitive: t.contextSensitive,
+                            targeted: t.targeted,
+                            exact: t.exact,
+                            support: t.support,
+                            ambiguous: t.ambiguous,
+                            variants: t.variants,
+                            enabled: t.enabled,
+                            note: t.note,
+                          })
+                        }
+                      >
+                        <Pencil className="size-4" />
+                      </Button>
                       <Button
                         size="icon-sm"
                         variant="ghost"
@@ -1222,7 +981,7 @@ export function SafetyDictionaryTab({ me, online }: { me: PlatformMe; online: bo
       )}
       {adding ? (
         <Dialog open onOpenChange={(o) => !o && setAdding(null)}>
-          <DialogContent title="Add a word or phrase">
+          <DialogContent title={adding.id ? 'Edit word or phrase' : 'Add a word or phrase'}>
             <div className="grid gap-3">
               <Input
                 autoFocus
@@ -1279,6 +1038,7 @@ export function SafetyDictionaryTab({ me, online }: { me: PlatformMe; online: bo
                   ['exact', 'Whole word only (not inside longer words)'],
                   ['contextSensitive', 'Allowed in news, medical, academic or reporting context'],
                   ['targeted', 'Only when aimed at someone (“you …”, @mention)'],
+                  ['ambiguous', 'Also an everyday word: hold for a person when it isn’t clear'],
                   ['support', 'Someone asking for help: show support, never punish'],
                 ] as const
               ).map(([k, label]) => (
@@ -1306,7 +1066,7 @@ export function SafetyDictionaryTab({ me, online }: { me: PlatformMe; online: bo
                 }
               />
               <Button disabled={!adding.term.trim()} onClick={save}>
-                Add to dictionary
+                {adding.id ? 'Save' : 'Add to library'}
               </Button>
             </div>
           </DialogContent>
@@ -1393,7 +1153,6 @@ export function SafetyRulesTab({ me, online }: { me: PlatformMe; online: boolean
   const fail = (e: unknown) => toast({ title: errorText(e), tone: 'danger' });
   return (
     <div className="grid gap-6" data-testid="safety-rules">
-      <SafetyTester />
       <section className="grid gap-2">
         <p className="text-label text-text">Combination rules</p>
         <p className="text-meta text-text-muted">
@@ -1486,7 +1245,7 @@ export function SafetyRulesTab({ me, online }: { me: PlatformMe; online: boolean
   );
 }
 
-function SafetyTester() {
+export function SafetyTester() {
   const api = useSafetyApi();
   const [text, setText] = React.useState('');
   const [surface, setSurface] = React.useState('chat_direct');
@@ -1495,6 +1254,7 @@ function SafetyTester() {
     allow: 'success',
     allow_flag: 'warning',
     support: 'accent',
+    hold: 'warning',
     block: 'danger',
     block_review: 'danger',
   };
@@ -1502,6 +1262,7 @@ function SafetyTester() {
     allow: 'Allowed',
     allow_flag: 'Allowed, sent for review',
     support: 'Allowed, support shown',
+    hold: 'Held: not delivered until a person allows it',
     block: 'Blocked',
     block_review: 'Blocked and sent for review',
   };
@@ -1545,7 +1306,7 @@ function SafetyTester() {
           <p>
             <Badge tone={tone[r.decision]}>{label[r.decision]}</Badge>{' '}
             {r.category
-              ? `${cat(r.category)} · ${SAFETY_SEVERITY_LABELS[r.severity!]} · ${r.points} point${r.points === 1 ? '' : 's'}`
+              ? `${cat(r.category)} · ${SAFETY_SEVERITY_LABELS[r.severity!]} · ${r.strike ? 'counts as a violation' : 'not counted'}`
               : ''}
             {r.contexts.length
               ? ` · context: ${r.contexts.map((c) => SAFETY_CONTEXT_LABELS[c]).join(', ')}`
@@ -1562,6 +1323,7 @@ function SafetyTester() {
                 {m.excused ? ` · excused (${SAFETY_CONTEXT_LABELS[m.excused]})` : ''}
               </p>
             ))}
+          {r.explanation ? <p className="text-text">{r.explanation}</p> : null}
           {r.normalized ? <p className="text-text-subtle">Read as: {r.normalized}</p> : null}
         </div>
       ) : null}
@@ -1663,180 +1425,12 @@ export function SafetySettingsTab({ me, online }: { me: PlatformMe; online: bool
                 <option value="block">Block</option>
                 <option value="block_review">Block and send for review</option>
               </select>
-              <label className="text-meta text-text-muted">
-                Points{' '}
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  disabled={!canEdit}
-                  className="inline-block h-8 w-20"
-                  value={s.severity[k].points}
-                  onChange={(e) =>
-                    setS({
-                      ...s,
-                      severity: {
-                        ...s.severity,
-                        [k]: { ...s.severity[k], points: num(e.target.value, 0) },
-                      },
-                    })
-                  }
-                />
-              </label>
             </div>
           ))}
         </div>
       </section>
 
-      <section className="grid gap-2">
-        <p className="text-label text-text">Enforcement ladder</p>
-        <p className="text-meta text-text-muted">
-          Points add up over {s.pointsWindowDays} days. A permanent ban is never automatic: the top
-          step sends the person to the Console for review.
-        </p>
-        <div className="overflow-hidden rounded-xl border border-border">
-          {s.ladder.map((l, i) => (
-            <div
-              key={i}
-              className="flex flex-wrap items-center gap-3 border-b border-border bg-surface p-3 last:border-0"
-            >
-              <span className="w-16 text-label text-text">Level {i + 1}</span>
-              <label className="text-meta text-text-muted">
-                From{' '}
-                <Input
-                  type="number"
-                  min={1}
-                  disabled={!canEdit}
-                  className="inline-block h-8 w-20"
-                  value={l.minPoints}
-                  onChange={(e) =>
-                    setS({
-                      ...s,
-                      ladder: s.ladder.map((x, j) =>
-                        j === i ? { ...x, minPoints: num(e.target.value, 1) } : x,
-                      ),
-                    })
-                  }
-                />{' '}
-                points
-              </label>
-              <select
-                className={selectCls}
-                disabled={!canEdit}
-                value={l.action}
-                onChange={(e) =>
-                  setS({
-                    ...s,
-                    ladder: s.ladder.map((x, j) =>
-                      j === i ? { ...x, action: e.target.value as typeof l.action } : x,
-                    ),
-                  })
-                }
-                aria-label={`Level ${i + 1} action`}
-              >
-                {SAFETY_LEVEL_ACTIONS.map((a) => (
-                  <option key={a} value={a}>
-                    {SAFETY_LEVEL_ACTION_LABELS[a]}
-                  </option>
-                ))}
-              </select>
-              {l.action !== 'warning' && l.action !== 'ban_review' ? (
-                <label className="text-meta text-text-muted">
-                  for{' '}
-                  <Input
-                    type="number"
-                    min={1}
-                    disabled={!canEdit}
-                    className="inline-block h-8 w-20"
-                    value={l.hours}
-                    onChange={(e) =>
-                      setS({
-                        ...s,
-                        ladder: s.ladder.map((x, j) =>
-                          j === i ? { ...x, hours: num(e.target.value, 1) } : x,
-                        ),
-                      })
-                    }
-                  />{' '}
-                  hours
-                </label>
-              ) : null}
-            </div>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-4 text-meta text-text-muted">
-          <label>
-            Points window{' '}
-            <Input
-              type="number"
-              disabled={!canEdit}
-              className="inline-block h-8 w-20"
-              value={s.pointsWindowDays}
-              onChange={(e) => setS({ ...s, pointsWindowDays: num(e.target.value, 1) })}
-            />{' '}
-            days
-          </label>
-          <label>
-            Child-safety match restricts at once for{' '}
-            <Input
-              type="number"
-              disabled={!canEdit}
-              className="inline-block h-8 w-20"
-              value={s.criticalRestrictHours}
-              onChange={(e) => setS({ ...s, criticalRestrictHours: num(e.target.value, 0) })}
-            />{' '}
-            hours
-          </label>
-        </div>
-      </section>
-
-      <section className="grid gap-2">
-        <p className="text-label text-text">Categories</p>
-        <div className="grid gap-2 lg:grid-cols-2">
-          {SAFETY_CATEGORIES.map((c) => {
-            const v = s.categories[c] ?? { enabled: true, alwaysReview: false };
-            return (
-              <div
-                key={c}
-                className="flex items-center gap-3 rounded-lg border border-border bg-surface p-2"
-              >
-                <Switch
-                  size="sm"
-                  disabled={!canEdit || c === 'child_safety'}
-                  checked={v.enabled}
-                  onChange={(on) =>
-                    setS({ ...s, categories: { ...s.categories, [c]: { ...v, enabled: on } } })
-                  }
-                  label={cat(c)}
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-meta text-text">{cat(c)}</p>
-                  <p className="truncate text-meta text-text-subtle">
-                    {SAFETY_CATEGORY_INFO[c].description}
-                  </p>
-                </div>
-                <label className="flex items-center gap-1 text-meta text-text-muted">
-                  <input
-                    type="checkbox"
-                    disabled={!canEdit}
-                    checked={v.alwaysReview}
-                    onChange={(e) =>
-                      setS({
-                        ...s,
-                        categories: {
-                          ...s.categories,
-                          [c]: { ...v, alwaysReview: e.target.checked },
-                        },
-                      })
-                    }
-                  />
-                  Always review
-                </label>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      <EnforcementSections s={s} set={setS} canEdit={canEdit} />
 
       <section className="grid gap-3 lg:grid-cols-2">
         <div className="grid gap-2 rounded-xl border border-border bg-surface p-4">
