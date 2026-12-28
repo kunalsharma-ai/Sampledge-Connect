@@ -122,6 +122,7 @@ export function Composer({
   onCreatePoll: onCreatePollProp,
   onGames: onGamesProp,
   onGreeting: onGreetingProp,
+  cardNames,
   onAvatarSticker,
   onCreative,
   onAvatar,
@@ -170,6 +171,8 @@ export function Composer({
   onGames?: () => void;
   /** Offers the greeting card button (works offline: cards queue like messages). */
   onGreeting?: () => void;
+  /** Names to start a greeting card with. */
+  cardNames?: { to?: string; from?: string };
   /** Offers avatar stickers (docs/avatar-studio.md); they queue offline like messages. */
   onAvatarSticker?: () => void;
   /** Sends from the Creative Studio (docs/creative-studio.md); queues offline like messages. */
@@ -778,6 +781,8 @@ export function Composer({
             onInsert={insertAtCaret}
             onSend={onCreative!}
             stickers={stickersOn}
+            greetings={featureShown(features, 'messaging.greetings')}
+            names={cardNames}
             offline={!!offline}
           />
         ) : null}
@@ -1212,7 +1217,14 @@ export function Composer({
                       ]
                     : []),
                   ...(onGreeting
-                    ? [{ id: 'greeting', label: 'Greeting card', icon: Gift, run: onGreeting }]
+                    ? [
+                        {
+                          id: 'greeting',
+                          label: 'Greeting card',
+                          icon: Gift,
+                          run: studioOn ? () => setStudio('cards') : onGreeting,
+                        },
+                      ]
                     : []),
                 ]}
               />

@@ -902,7 +902,19 @@ export function Composer({
                 <Pressable
                   onPress={() => {
                     setAttachOpen(false);
-                    router.push({ pathname: '/greeting/new', params: { conversationId } });
+                    // The studio holds the cards; the older screen is for plans without it.
+                    if (featureShown(rights, 'messaging.creative'))
+                      router.push({
+                        pathname: '/creative',
+                        params: {
+                          conversationId,
+                          tab: 'cards',
+                          ...(mode?.kind === 'reply' && mode.message.messageId
+                            ? { replyTo: mode.message.messageId }
+                            : {}),
+                        },
+                      });
+                    else router.push({ pathname: '/greeting/new', params: { conversationId } });
                   }}
                   accessibilityRole="button"
                   testID="greeting-button"

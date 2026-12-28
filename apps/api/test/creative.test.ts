@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  cardText,
   creativeOf,
   uuidv7,
   type AppearanceState,
@@ -7,6 +8,7 @@ import {
   type SendMessageAck,
   type Session,
 } from '@sampledge/contracts';
+import { buildCard } from '@sampledge/contracts/card-studio';
 import {
   api,
   connect,
@@ -110,6 +112,31 @@ describe('creative studio', () => {
   });
 });
 
+// A 1 × 1 PNG.
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+const upload = async (bytes: Buffer, mimeType = 'image/png') => {
+  const t = await api<{ uploadId: string; uploadUrl: string }>(h, 'POST', '/v1/creative/uploads', {
+    token: owner.accessToken,
+    body: { fileName: 'me.png', mimeType, sizeBytes: bytes.length },
+  });
+  expect(t.status).toBe(200);
+  await fetch(h.url + t.body.uploadUrl, {
+    method: 'PUT',
+    headers: {
+      authorization: `Bearer ${owner.accessToken}`,
+      'content-type': 'application/octet-stream',
+    },
+    body: new Uint8Array(bytes),
+  });
+  return api<{ url: string }>(h, 'POST', `/v1/creative/uploads/${t.body.uploadId}/done`, {
+    token: owner.accessToken,
+    body: {},
+  });
+};
+
 describe('studio stickers', () => {
   const spec = {
     art: { e: '🥳', s: 'anim' },
@@ -119,35 +146,6 @@ describe('studio stickers', () => {
     color: 'grape',
     back: 'burst',
     motion: 'dance',
-  };
-  // A 1 × 1 PNG.
-  const png = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-    'base64',
-  );
-  const upload = async (bytes: Buffer, mimeType = 'image/png') => {
-    const t = await api<{ uploadId: string; uploadUrl: string }>(
-      h,
-      'POST',
-      '/v1/creative/uploads',
-      {
-        token: owner.accessToken,
-        body: { fileName: 'me.png', mimeType, sizeBytes: bytes.length },
-      },
-    );
-    expect(t.status).toBe(200);
-    await fetch(h.url + t.body.uploadUrl, {
-      method: 'PUT',
-      headers: {
-        authorization: `Bearer ${owner.accessToken}`,
-        'content-type': 'application/octet-stream',
-      },
-      body: new Uint8Array(bytes),
-    });
-    return api<{ url: string }>(h, 'POST', `/v1/creative/uploads/${t.body.uploadId}/done`, {
-      token: owner.accessToken,
-      body: {},
-    });
   };
 
   it('sends a sticker with its whole recipe', async () => {
@@ -193,5 +191,62 @@ describe('studio stickers', () => {
     });
     expect(r.status).toBe(400);
     expect((await fetch(h.url + made)).status).toBe(404);
+  });
+});
+
+describe('greeting cards', () => {
+  const card = buildCard('birthday', 'modern3d', { to: 'Ravi', from: 'Asha' });
+  const items = (s: Session) =>
+    api<{ items: { id: string; name: string }[] }>(h, 'GET', '/v1/creative/items', {
+      token: s.accessToken,
+    });
+
+  it('sends a card with its whole design and a plain text version', async () => {
+    const r = await send(owner, { creative: { kind: 'card', card } });
+    expect(r.status).toBe(200);
+    expect(creativeOf(r.body.message)).toEqual({ kind: 'card', card });
+    expect(r.body.message.content.text).toBe(cardText(card));
+    expect(r.body.message.content.text).toContain('Dear Ravi');
+  });
+
+  it('keeps, changes and deletes my templates, for me alone', async () => {
+    const save = (method: string, path: string, name: string, s = owner) =>
+      api<{ id: string }>(h, method, path, {
+        token: s.accessToken,
+        body: { kind: 'card', name, data: card },
+      });
+    const made = await save('POST', '/v1/creative/items', 'Team birthday');
+    expect(made.status).toBe(200);
+    const path = `/v1/creative/items/${made.body.id}`;
+    expect((await save('PUT', path, 'Stolen', ravi)).status).toBe(404);
+    expect((await save('PUT', path, 'Office birthday')).status).toBe(200);
+    expect((await items(owner)).body.items.map((x) => x.name)).toEqual(['Office birthday']);
+    expect((await items(ravi)).body.items).toEqual([]);
+    await api(h, 'DELETE', path, { token: owner.accessToken });
+    expect((await items(owner)).body.items).toEqual([]);
+  });
+
+  it('refuses pictures from elsewhere and occasions the organization hid', async () => {
+    const pic = (img: string) => ({
+      ...card,
+      opening: 'none',
+      pages: [{ ...card.pages[0]!, layers: [{ k: 'pic', id: 'p', x: 180, y: 200, w: 120, img }] }],
+    });
+    const made = `/v1/creative/media/${'a'.repeat(32)}/${'b'.repeat(24)}.${'c'.repeat(24)}`;
+    for (const img of ['https://evil.example/x.png', made])
+      expect((await send(owner, { creative: { kind: 'card', card: pic(img) } })).status).toBe(400);
+    const up = await upload(png);
+    expect((await send(owner, { creative: { kind: 'card', card: pic(up.body.url) } })).status).toBe(
+      200,
+    );
+
+    const policy = (hiddenCategories: string[]) =>
+      api(h, 'PUT', '/v1/admin/greetings', {
+        token: owner.accessToken,
+        body: { enabled: true, hiddenCategories },
+      });
+    expect((await policy(['life'])).status).toBe(200);
+    expect((await send(owner, { creative: { kind: 'card', card } })).status).toBe(400);
+    await policy([]);
   });
 });

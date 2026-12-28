@@ -14,7 +14,9 @@ offline engine.test.ts.
 Decisions: MIT artwork only (Microsoft Fluent Emoji); every studio message is `metadata.creative` with a plain text
 version written by the server; preferences live in the synced appearance.
 Stage 2, stickers: 354 animated stickers in 20 packs, sticker maker, My stickers. Migration 163.
-Pending: stages 3 greeting library and creator, 4 HTML studio, 5 sending options and Console library.
+Stage 3, cards: 106 occasions, about 790 designs in 9 styles, 3D openings, music, writer, creator, My templates. No migration.
+Decisions: a card is checked data drawn by script-free CSS (contracts card-art.ts), the same on web and phone.
+Pending: stages 4 HTML studio, 5 sending options and Console library.
 
 # Progress: one account and "Send to" any app (branch claude/project-thread-os4e4x)
 

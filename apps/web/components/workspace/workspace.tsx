@@ -3622,6 +3622,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                           : () => setGamesOpen(true)
                                       }
                                       onGreeting={() => setGreetingOpen(true)}
+                                      cardNames={{
+                                        from: nameOf(me, directory).split(' ')[0],
+                                        ...(active.kind === 'dm'
+                                          ? {
+                                              to: conversationTitle(active, me, directory).split(
+                                                ' ',
+                                              )[0],
+                                            }
+                                          : {}),
+                                      }}
                                       onAvatarSticker={() => setStickerOpen('library')}
                                       onCreative={async (text, creative) => {
                                         const reply = replyTo?.messageId ?? null;
