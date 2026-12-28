@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Building2, Copy, KeyRound, Link2, Merge, Users } from 'lucide-react';
+import { Building2, Copy, KeyRound, Link2, Users } from 'lucide-react';
 import {
   partnerAppName,
   setPartnerApps,
@@ -315,7 +315,7 @@ function CompanyDoubles({
     <section className="flex flex-col gap-4" aria-labelledby="company-doubles">
       <div>
         <h2 id="company-doubles" className="flex items-center gap-2 text-lg font-semibold">
-          <Merge className="size-5" aria-hidden /> Here twice
+          <Users className="size-5" aria-hidden /> Here twice
         </h2>
         <p className="text-meta text-text-muted">
           These companies have two organizations, so the same person has two accounts. Put them
