@@ -106,6 +106,8 @@ export class Figure {
   readonly group = new THREE.Group();
   private faces: THREE.SkinnedMesh[] = [];
   private eyes: THREE.Object3D[] = [];
+  /** Top of the hair or hat, standing straight (metres). */
+  crown = 0;
   private constructor(
     readonly rig: Rig,
     readonly spec: Avatar3dSpec,
@@ -369,6 +371,9 @@ export class Figure {
         o.castShadow = !o.userData.soft;
         o.receiveShadow = true;
         o.frustumCulled = false;
+        o.geometry.computeBoundingBox();
+        if (o instanceof THREE.SkinnedMesh)
+          fig.crown = Math.max(fig.crown, o.geometry.boundingBox!.max.y);
       }
     });
     return fig;
@@ -425,6 +430,10 @@ export class Figure {
     }
   }
 
+  /** Where the eyes are, seen from the head bone. */
+  eyeSpots() {
+    return this.eyes.map((e) => e.position);
+  }
   setFace(w: FaceWeights) {
     for (const m of this.faces) {
       const inf = m.morphTargetInfluences;

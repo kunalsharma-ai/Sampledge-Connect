@@ -1429,6 +1429,29 @@ function motion(kind: AvatarAnimation, p: string) {
 
 // ------------------------------------------------------------------------------ public
 
+export interface AvatarFigure {
+  href: string;
+  /** Where the face is in the 512 px square, and its size next to the drawn one (1 = the same). */
+  face: { x: number; y: number; k: number };
+  /** An animated person: this many frames side by side, played in this many seconds. */
+  frames?: number;
+  seconds?: number;
+}
+
+/** The 3D person as SVG. Frames sit next to each other and step past a window of 512 px. */
+function figureArt(f: AvatarFigure, p: string, animate: boolean) {
+  const frames = Math.max(1, f.frames ?? 1);
+  const href = esc(f.href);
+  const image = `<image href="${href}" width="${512 * frames}" height="512" preserveAspectRatio="none"/>`;
+  if (frames === 1) return image;
+  const style = animate
+    ? `<style>@keyframes ${p}play{to{transform:translateX(-${512 * frames}px)}}.${p}reel{animation:${p}play ${f.seconds ?? 2}s steps(${frames}) infinite}@media (prefers-reduced-motion: reduce){.${p}reel{animation:none!important}}</style>`
+    : '';
+  return `${style}<svg width="512" height="512" viewBox="0 0 512 512" overflow="hidden"><g class="${p}reel">${image}</g></svg>`;
+}
+/** Effects drawn on the face itself, so they follow it. */
+const FACE_EFFECTS = new Set<AvatarStickerEffect>(['tears', 'steam', 'sweat', 'dizzy']);
+
 export interface RenderAvatarOptions {
   /** Override the saved expression (mood avatar, stickers, previews). */
   expression?: AvatarExpression;
@@ -1443,6 +1466,11 @@ export interface RenderAvatarOptions {
   caption?: boolean;
   /** Only the person, with nothing behind or around them (a figure in a 3D scene). */
   cutout?: boolean;
+  /**
+   * The 3D person, already drawn (a see-through picture as a data: URL). It takes the place of
+   * the drawn one; the background, effects, decorations, caption and frame stay the same.
+   */
+  figure?: AvatarFigure | null;
   /** Show the nameplate (avatar cards); profile pictures leave it out. */
   nameplate?: boolean;
   /** Prefix for <defs> ids so several avatars can share one document. */
@@ -1453,36 +1481,12 @@ export interface RenderAvatarOptions {
   animate?: AvatarAnimation;
 }
 
-/** The avatar as a complete 512×512 SVG document. */
-export function renderAvatarSvg(saved: AvatarSpec, o: RenderAvatarOptions = {}): string {
-  const p = (o.idPrefix ?? 'av').replace(/[^a-zA-Z0-9_-]/g, '') + '-';
-  // A sticker may dress you up for the moment (party hat, festival); the saved avatar is unchanged.
-  const spec: AvatarSpec =
-    o.sticker && (o.sticker.hat || o.sticker.festival)
-      ? {
-          ...saved,
-          ...(o.sticker.hat
-            ? {
-                headwear: o.sticker.hat,
-                ...(o.sticker.hat === 'santa-hat' ? { headwearColor: '#D62828' } : null),
-              }
-            : null),
-          ...(o.sticker.festival ? { festival: o.sticker.festival } : null),
-        }
-      : saved;
-  const expr = o.sticker?.expression ?? o.expression ?? spec.expression;
-  const ps = o.sticker?.pose ?? o.pose ?? spec.pose;
+/** The person as drawn art, back to front. Opens a group that the caller closes. */
+function drawnPerson(spec: AvatarSpec, expr: AvatarExpression, ps: AvatarPose, p: string) {
   const g = FACE[spec.face];
   const hijab = spec.headwear === 'hijab';
   const fp = facePath(g);
-  const parts = [
-    o.sticker || o.cutout ? '' : background(spec, p),
-    o.sticker || o.cutout ? '' : festivalBack(spec, p),
-    // Stickers draw the person a little smaller, fading out at the waist, so props held in
-    // front (laptop, cake, popcorn) and the caption underneath both have room.
-    o.sticker
-      ? `<defs><linearGradient id="${p}fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.78" stop-color="#FFFFFF"/><stop offset="0.97" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient><mask id="${p}fm" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="url(#${p}fade)"/></mask></defs><g mask="url(#${p}fm)"><g transform="translate(36 6) scale(0.86)${o.sticker.tilt ? ` rotate(${o.sticker.tilt} 256 300)` : ''}">`
-      : '',
+  return [
     `<g class="${p}fig">`,
     `<defs><clipPath id="${p}face"><path d="${fp}"/></clipPath><pattern id="${p}hairTex" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="6" fill="#000000" opacity="0.12"/></pattern></defs>`,
     hijab ? '' : fit(g, hairBack(spec, p)),
@@ -1509,6 +1513,44 @@ export function renderAvatarSvg(saved: AvatarSpec, o: RenderAvatarOptions = {}):
     headphones(spec, g, 'band'),
     glasses(spec),
     `<g class="${p}pose">${pose(spec, ps)}</g>`,
+  ];
+}
+function placedEffect(kind: AvatarStickerEffect, f: AvatarFigure | null) {
+  if (!f || !FACE_EFFECTS.has(kind)) return effect(kind);
+  const { x, y, k } = f.face;
+  return `<g transform="translate(${n(x)} ${n(y)}) scale(${n(k * 100) / 100}) translate(${-CX} ${-CY})">${effect(kind)}</g>`;
+}
+
+/** The avatar as a complete 512×512 SVG document. */
+export function renderAvatarSvg(saved: AvatarSpec, o: RenderAvatarOptions = {}): string {
+  const p = (o.idPrefix ?? 'av').replace(/[^a-zA-Z0-9_-]/g, '') + '-';
+  // A sticker may dress you up for the moment (party hat, festival); the saved avatar is unchanged.
+  const spec: AvatarSpec =
+    o.sticker && (o.sticker.hat || o.sticker.festival)
+      ? {
+          ...saved,
+          ...(o.sticker.hat
+            ? {
+                headwear: o.sticker.hat,
+                ...(o.sticker.hat === 'santa-hat' ? { headwearColor: '#D62828' } : null),
+              }
+            : null),
+          ...(o.sticker.festival ? { festival: o.sticker.festival } : null),
+        }
+      : saved;
+  const expr = o.sticker?.expression ?? o.expression ?? spec.expression;
+  const ps = o.sticker?.pose ?? o.pose ?? spec.pose;
+  const parts = [
+    o.sticker || o.cutout ? '' : background(spec, p),
+    o.sticker || o.cutout ? '' : festivalBack(spec, p),
+    // Stickers draw the person a little smaller, fading out at the waist, so props held in
+    // front (laptop, cake, popcorn) and the caption underneath both have room.
+    o.sticker
+      ? `<defs><linearGradient id="${p}fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.78" stop-color="#FFFFFF"/><stop offset="0.97" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient><mask id="${p}fm" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="url(#${p}fade)"/></mask></defs><g mask="url(#${p}fm)"><g transform="translate(36 6) scale(0.86)${o.sticker.tilt ? ` rotate(${o.sticker.tilt} 256 300)` : ''}">`
+      : '',
+    ...(o.figure
+      ? [`<g>`, figureArt(o.figure, p, !!o.animate && o.animate !== 'none')]
+      : drawnPerson(spec, expr, ps, p)),
     '</g>',
     o.sticker ? '</g></g>' : '',
     o.sticker
@@ -1517,7 +1559,7 @@ export function renderAvatarSvg(saved: AvatarSpec, o: RenderAvatarOptions = {}):
         : ''
       : festivalFront(spec),
     o.sticker || o.cutout ? '' : lighting(spec, p),
-    o.sticker ? effect(o.sticker.effect) : '',
+    o.sticker ? placedEffect(o.sticker.effect, o.figure ?? null) : '',
     o.sticker || o.cutout ? '' : frame(spec, p),
   ];
   if (o.nameplate && spec.nameplate && !o.sticker) {
@@ -1538,7 +1580,8 @@ export function renderAvatarSvg(saved: AvatarSpec, o: RenderAvatarOptions = {}):
     );
   }
   const title = o.title ? `<title>${esc(o.title)}</title>` : '';
-  const style = o.animate ? motion(o.animate, p) : '';
+  // A 3D person moves by itself, frame by frame.
+  const style = o.animate && !o.figure ? motion(o.animate, p) : '';
   // Without a caption the bottom of a sticker is empty: frame the person and the effect.
   const box = o.sticker && !captioned ? '56 20 400 400' : '0 0 512 512';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" width="512" height="512">${title}${style}<defs><clipPath id="${p}all"><rect width="512" height="512"/></clipPath></defs><g clip-path="url(#${p}all)">${parts.join('')}</g></svg>`;

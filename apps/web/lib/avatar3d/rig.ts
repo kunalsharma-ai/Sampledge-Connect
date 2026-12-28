@@ -249,7 +249,7 @@ export class Rig {
     const across = this.p(`finger2-1.${s}`)
       .clone()
       .sub(this.p(`finger5-1.${s}`));
-    const restPalm = across.clone().cross(fing).multiplyScalar(m).normalize();
+    const restPalm = across.clone().cross(fing).multiplyScalar(-m).normalize();
     const hand = frameTo(
       fing, restPalm, v(a.fingers).applyQuaternion(chest), v(a.palm).applyQuaternion(chest),
     ); // prettier-ignore
@@ -273,7 +273,7 @@ export class Rig {
       const c = h.curl[f - 1]!;
       let q = hand.clone();
       // Fingers are relaxed at rest: straight is a little back from there.
-      const bend = f === 1 ? [18 * c, 38 * c, 55 * c] : [78 * c - 10, 95 * c - 10, 62 * c - 6];
+      const bend = f === 1 ? [18 * c, 38 * c, 55 * c] : [90 * c - 8, 106 * c - 8, 70 * c - 5];
       const fan = f === 1 ? 0 : (h.spread ?? 0) * (3.4 - f) * 7 * (s === 'L' ? 1 : -1);
       const axis =
         f === 1

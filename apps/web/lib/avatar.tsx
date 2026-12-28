@@ -10,12 +10,15 @@ import {
   type AvatarStudioState,
   type PublicAvatar,
   type RenderAvatarOptions,
+  type AvatarFigure,
   featureUsable,
 } from '@sampledge/contracts';
+import { cn } from '@sampledge/ui';
 import { useMyEntitlements } from '@/components/plans/usage';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
 import { useEngineChange } from './engine';
+import type { Shot } from './avatar3d/snapshot';
 
 /** Avatar Studio client (docs/avatar-studio.md). */
 export function useAvatarApi() {
@@ -234,6 +237,7 @@ function cachedDataUrl(spec: AvatarSpec, o: RenderAvatarOptions) {
     o.nameplate,
     o.animate,
     o.idPrefix,
+    o.figure ? o.figure.href.length + o.figure.href.slice(-24) : 0,
   ]);
   let url = drawn.get(key);
   if (!url) {
@@ -243,6 +247,31 @@ function cachedDataUrl(spec: AvatarSpec, o: RenderAvatarOptions) {
   }
   return url;
 }
+
+/** The picture of a 3D avatar these options ask for; null for a drawn one. */
+function shotFor(spec: AvatarSpec, o: RenderAvatarOptions): Shot | null {
+  if (!spec.body3d) return null;
+  const hat = o.sticker?.hat;
+  return {
+    spec: spec.body3d,
+    pose: o.sticker?.pose ?? o.pose ?? spec.pose,
+    expression: o.sticker?.expression ?? o.expression ?? spec.expression,
+    // Breathing is too small to see in a picture; it only moves in the studio.
+    motion: !o.animate || o.animate === 'idle' ? 'none' : o.animate,
+    view: o.sticker ? 'sticker' : 'portrait',
+    hat: hat === 'party-hat' || hat === 'santa-hat' ? hat : null,
+  };
+}
+// The 3D engine loads only when somebody on the page has a 3D avatar.
+const engine3d = () => import('./avatar3d/snapshot');
+async function figureFor(spec: AvatarSpec, o: RenderAvatarOptions) {
+  const shot = shotFor(spec, o);
+  if (!shot) return null;
+  const { can3d, shoot } = await engine3d();
+  return can3d() ? shoot(shot) : null;
+}
+
+const EMPTY = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
 export function AvatarImage({
   spec,
@@ -259,21 +288,56 @@ export function AvatarImage({
   /** Load when scrolled into view (long picker grids). */
   lazy?: boolean;
 } & RenderAvatarOptions) {
-  const src = React.useMemo(
-    () => cachedDataUrl(spec, o),
+  const ref = React.useRef<HTMLImageElement>(null);
+  const shot = shotFor(spec, o);
+  const id = shot ? JSON.stringify(shot) : null;
+  // `false`: this device cannot draw 3D, so it shows the drawn avatar.
+  const [figure, setFigure] = React.useState<{ id: string; f: AvatarFigure | false } | null>(null);
+  React.useEffect(() => {
+    if (!id) return;
+    let on = true;
+    const start = () =>
+      void figureFor(spec, o)
+        .catch(() => null)
+        .then((f) => on && setFigure({ id, f: f ?? false }));
+    let seen: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined' && ref.current) {
+      // Only what is on the screen, or nearly, is drawn.
+      seen = new IntersectionObserver(
+        (e) => {
+          if (!e.some((x) => x.isIntersecting)) return;
+          seen?.disconnect();
+          start();
+        },
+        { rootMargin: '200px' },
+      );
+      seen.observe(ref.current);
+    } else start();
+    return () => {
+      on = false;
+      seen?.disconnect();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [spec, o.expression, o.pose, o.sticker?.id, o.caption, o.nameplate, o.animate, o.idPrefix],
+  }, [id]);
+  // While a changed avatar is drawn, the last picture stays instead of blinking.
+  const f = id ? figure?.f : undefined;
+  const waiting = !!id && !figure;
+  const src = React.useMemo(
+    () => (waiting ? EMPTY : cachedDataUrl(spec, { ...o, figure: f || null })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [spec, waiting, f, o.expression, o.pose, o.sticker?.id, o.caption, o.nameplate, o.animate, o.idPrefix], // prettier-ignore
   );
   // eslint-disable-next-line @next/next/no-img-element
   return (
     <img
+      ref={ref}
       src={src}
       width={size}
       height={size}
       alt={alt}
-      className={className}
+      className={cn(className, waiting && 'animate-pulse rounded-lg bg-surface-raised')}
       draggable={false}
-      loading={lazy ? 'lazy' : undefined}
+      loading={lazy && !id ? 'lazy' : undefined}
       decoding="async"
     />
   );
@@ -285,7 +349,8 @@ export async function avatarPng(
   size = 512,
   o: RenderAvatarOptions = {},
 ): Promise<string> {
-  const svg = renderAvatarSvg(spec, o);
+  const figure = await figureFor(spec, o).catch(() => null);
+  const svg = renderAvatarSvg(spec, { ...o, figure });
   const img = new Image();
   img.decoding = 'async';
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));

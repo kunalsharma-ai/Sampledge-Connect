@@ -8,6 +8,9 @@ import { z } from 'zod';
  * versions, stickers and sync carry it without a second copy anywhere.
  */
 
+/** Raise when the 3D art changes, so pictures kept on devices are drawn again. */
+export const AVATAR_3D_VERSION = 1;
+
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #1F8A70');
 const unit = z.number().min(0).max(1);
 const slide = z.number().min(-1).max(1);
