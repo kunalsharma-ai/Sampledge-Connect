@@ -1,3 +1,12 @@
+# Progress: Safety & Misconduct Control Center (branch claude/project-thread-m8xfzy)
+
+Done, part 1 of 3: 3 warnings (amber, orange, red, acknowledged), then 2 days, 7 days, then a Console Admin; every
+section checked; pictures, videos and documents checked on our server; Unblock user and Reset strikes. Migration 164.
+Docs: safety.md. Tests: api/test/trust-safety, safety-media; engine/disguise.test.ts.
+Decisions (Kunal 2026-12-28): 2 and 7 day suspensions open by themselves; the permanent step waits for a Console Admin.
+Next: part 2, what the recipient sees (Block, Report, My Safety & Privacy); part 3, the visible suspended status.
+Pending: real phones, real mail, native-speaker review of the lists.
+
 # Progress: VibeLive on weak and missing networks (branch claude/project-thread-g76luh)
 
 Done: works on a company network without internet (the phone app asked an outside address before); Data saver, Sound

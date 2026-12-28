@@ -79,10 +79,10 @@ export default function AccountStanding() {
               </Text>
               <Text variant="meta" tone="muted">
                 {good
-                  ? 'Nothing against your account. SampConnect blocks abusive, sexual, hateful, violent and scam content everywhere. After one warning, the next violation suspends the account.'
+                  ? 'Nothing against your account. SampConnect blocks abusive, sexual, hateful, violent and scam content everywhere. After the official warnings, the next violation suspends the account.'
                   : s.warningsLeft > 0
                     ? `Warnings left before a suspension: ${s.warningsLeft}. Older violations stop counting after a while.`
-                    : 'You have used your warning. The next violation suspends your account on every device.'}
+                    : 'You have used your warnings. The next violation suspends your account on every device.'}
               </Text>
               {s.restrictions.map((r, i) => (
                 <Text key={i} variant="meta" style={{ color: c.warning }}>
@@ -100,6 +100,25 @@ export default function AccountStanding() {
                     {when(v.at)} · {SAFETY_CATEGORY_INFO[v.category].label} ·{' '}
                     {SAFETY_SURFACE_LABELS[v.surface]}
                     {v.caseNo ? ` · ${v.caseNo}` : ''}
+                    {v.warning ? ` · Warning ${v.warning}` : ''}
+                    {v.dismissed ? ' · Taken back, it doesn’t count' : ''}
+                    {v.warning && !v.dismissed && v.acknowledgedAt
+                      ? ` · Acknowledged ${when(v.acknowledgedAt)}`
+                      : ''}
+                    {v.warning && !v.dismissed && !v.acknowledgedAt ? (
+                      <Text
+                        variant="meta"
+                        accessibilityRole="button"
+                        style={{ color: c.accent, textDecorationLine: 'underline' }}
+                        onPress={() =>
+                          void engine
+                            .safety('POST', `/v1/safety/warnings/${v.id}/acknowledge`)
+                            .then(load, () => undefined)
+                        }
+                      >
+                        {'  Acknowledge'}
+                      </Text>
+                    ) : null}
                   </Text>
                 ))}
               </Glass>

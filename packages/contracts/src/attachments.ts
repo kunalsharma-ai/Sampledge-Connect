@@ -96,6 +96,8 @@ export const AttachmentSchema = z.object({
   durationMs: z.number().int().nonnegative().nullable().optional(),
   /** Set once the file was deleted (by a person or by the retention policy). Bytes are gone. */
   deletedAt: z.string().datetime().nullable().optional(),
+  /** Being checked, held for a person, or blocked (docs/safety.md → Pictures and videos). */
+  screen: z.enum(['checking', 'held', 'blocked']).nullable().optional(),
 });
 export type Attachment = z.infer<typeof AttachmentSchema>;
 

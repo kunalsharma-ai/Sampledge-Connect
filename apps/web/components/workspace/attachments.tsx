@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { AlertCircle, Check, Download, ImageIcon, Loader2, X } from 'lucide-react';
+import { AlertCircle, Check, Download, ImageIcon, Loader2, ShieldAlert, X } from 'lucide-react';
 import {
   isAudioAttachment,
   isImageAttachment,
@@ -175,15 +175,53 @@ function DownloadAllButton({ items }: { items: Attachment[] }) {
   );
 }
 
+const SCREEN_TEXT = {
+  checking: 'Being checked for safety. It’s delivered as soon as the check ends.',
+  held: 'Waiting for a safety review. Nobody else can see it yet.',
+  blocked: 'Blocked for safety. It wasn’t delivered.',
+};
+const SCREEN_TEXT_OTHERS = {
+  checking: 'A file is being checked for safety.',
+  held: 'A file is waiting for a safety review.',
+  blocked: 'A file was blocked for your safety.',
+};
+/** A file the safety check has not let through (docs/safety.md → Pictures, videos and files). */
+function ScreenedFile({ a, own }: { a: Attachment; own: boolean }) {
+  return (
+    <div
+      className="flex max-w-full items-start gap-2.5 rounded-lg border border-border bg-surface-raised px-3 py-2 text-left"
+      data-testid={`file-${a.screen}`}
+    >
+      {a.screen === 'checking' ? (
+        <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-text-muted" aria-hidden />
+      ) : (
+        <ShieldAlert
+          className={cn(
+            'mt-0.5 size-4 shrink-0',
+            a.screen === 'blocked' ? 'text-danger' : 'text-warning',
+          )}
+          aria-hidden
+        />
+      )}
+      <span className="min-w-0">
+        <span className="block text-meta text-text-muted">
+          {(own ? SCREEN_TEXT : SCREEN_TEXT_OTHERS)[a.screen!]}
+        </span>
+      </span>
+    </div>
+  );
+}
+
 /** Attachments on a sent message: image thumbnails first, then file cards. */
 export function MessageAttachments({
-  attachments,
+  attachments: all,
   own,
 }: {
   attachments: Attachment[];
   own: boolean;
 }) {
-  if (attachments.length === 0) return null;
+  if (all.length === 0) return null;
+  const attachments = all.filter((a) => !a.screen);
   const isMedia = (a: Attachment) => !!a.recording || isAudioAttachment(a) || isVideoAttachment(a);
   const images = attachments.filter((a) => isImageAttachment(a) && !a.deletedAt);
   const media = attachments.filter(isMedia);
@@ -207,6 +245,7 @@ export function MessageAttachments({
       {media.map((a) => (
         <RecordingAttachment key={a.attachmentId} a={a} own={own} />
       ))}
+      {all.map((a) => (a.screen ? <ScreenedFile key={a.attachmentId} a={a} own={own} /> : null))}
       {files.map((a) =>
         a.deletedAt ? (
           <span key={a.attachmentId} className="text-meta text-text-subtle">

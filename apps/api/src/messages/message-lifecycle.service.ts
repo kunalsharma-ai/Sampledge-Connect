@@ -36,7 +36,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { MessagesService } from './messages.service.js';
 import { MessageEditingService } from './message-editing.service.js';
-import { toMessage } from './message.mapper.js';
+import { shownFileName, toMessage } from './message.mapper.js';
 import { toHiddenMessage } from './visibility.js';
 import { ChatSettingsService } from './chat-settings.service.js';
 import { TemporaryMessagesService } from './temporary-messages.service.js';
@@ -630,6 +630,10 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
 }
 
 function previewOf(m: Pick<MessageDoc, 'content' | 'attachments' | 'poll'>): string {
-  const text = m.poll?.question || m.content?.text || m.attachments?.[0]?.fileName || '';
+  const text =
+    m.poll?.question ||
+    m.content?.text ||
+    (m.attachments?.[0] && shownFileName(m.attachments[0])) ||
+    '';
   return text.length > 200 ? `${text.slice(0, 199)}…` : text;
 }

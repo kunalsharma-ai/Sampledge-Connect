@@ -432,7 +432,7 @@ export function LabelsDialog({
 // ---------- My Personal Space panel ----------
 
 function kindIcon(m: Message) {
-  const a = m.attachments.find((x) => !x.deletedAt);
+  const a = m.attachments.find((x) => !x.deletedAt && !x.screen);
   if (!a) return /https?:\/\//.test(m.content.text) ? Link2 : FileText;
   return FileText;
 }
@@ -604,7 +604,7 @@ function ReminderRow({
 }
 
 function SavedItem({ m, onJump }: { m: Message; onJump: () => void }) {
-  const files = m.attachments.filter((a) => !a.deletedAt);
+  const files = m.attachments.filter((a) => !a.deletedAt && !a.screen);
   const image = files.find((a) => a.mimeType.startsWith('image/'));
   const fwd = m.metadata?.forwarded as { text?: string } | undefined;
   const reminder = reminderCardOf(m);

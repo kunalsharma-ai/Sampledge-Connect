@@ -500,6 +500,8 @@ import {
   SafetyPortalController,
 } from './safety/safety.controller.js';
 import { SafetyService } from './safety/safety.service.js';
+import { MediaScreener } from './safety/media/media-screener.service.js';
+import { SafetyInterceptor } from './safety/safety.interceptor.js';
 import { SafetyAdminService } from './safety/safety-admin.service.js';
 import { SafetyGate } from './safety/gate.js';
 import { SafetyAppeals } from './safety/safety-appeals.service.js';
@@ -739,6 +741,7 @@ export class AppModule {
       providers: [
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
         { provide: APP_INTERCEPTOR, useClass: EntitlementsInterceptor },
+        { provide: APP_INTERCEPTOR, useClass: SafetyInterceptor },
         EntitlementsService,
         EntitlementsAdminService,
         FeatureControlService,
@@ -985,6 +988,7 @@ export class AppModule {
         ContentPolicyService,
         SafetyGate,
         SafetyService,
+        MediaScreener,
         SafetyAdminService,
         SafetyNotices,
         SafetyAppeals,

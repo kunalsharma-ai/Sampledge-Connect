@@ -1,17 +1,22 @@
 'use client';
 import * as React from 'react';
-import { type SafetyBlockDetails, type SafetySettings } from '@sampledge/contracts';
+import {
+  type SafetyBlockDetails,
+  type SafetyOverview,
+  type SafetySettings,
+} from '@sampledge/contracts';
+import { useSafetyApi } from '@/lib/safety';
 import { Button, Input, Switch, Textarea } from '@sampledge/ui';
 import { BlockWarning } from '../safety/safety-layer';
-import { selectCls } from './safety';
+import { selectCls, useLoad } from './safety';
 
 type Props = { s: SafetySettings; set: (s: SafetySettings) => void; canEdit: boolean };
 type Enforcement = SafetySettings['enforcement'];
 
-/** The three stages, who hears about them and the words people see (docs/safety.md → Enforcement). */
+/** Warnings, suspensions, who hears about them and the words people see (docs/safety.md → Enforcement). */
 export function EnforcementSections({ s, set, canEdit }: Props) {
   const e = s.enforcement;
-  const [preview, setPreview] = React.useState(false);
+  const [preview, setPreview] = React.useState(0);
   const put = (p: Partial<Enforcement>) => set({ ...s, enforcement: { ...e, ...p } });
   const notices = (p: Partial<SafetySettings['notices']>) =>
     set({ ...s, notices: { ...s.notices, ...p } });
@@ -45,6 +50,30 @@ export function EnforcementSections({ s, set, canEdit }: Props) {
       {children}
     </div>
   );
+  const toggle = (
+    k: 'automatic' | 'criticalLock' | 'acknowledge' | 'appeals',
+    text: string,
+    short: string,
+  ) => (
+    <label className="flex items-center gap-2 text-meta text-text">
+      <Switch
+        size="sm"
+        disabled={!canEdit}
+        checked={e[k]}
+        onChange={(v) => put({ [k]: v })}
+        label={short}
+      />
+      {text}
+    </label>
+  );
+  const stages = s.wording.stages;
+  const stageAt = (i: number) => stages[Math.min(i, stages.length - 1)]!;
+  const setStage = (i: number, p: Partial<(typeof stages)[number]>) =>
+    words({
+      stages: Array.from({ length: Math.max(stages.length, i + 1) }, (_, k) =>
+        k === i ? { ...stageAt(k), ...p } : stageAt(k),
+      ),
+    });
   const sample: SafetyBlockDetails['safety'] = {
     kind: 'strike',
     category: 'harassment',
@@ -53,30 +82,53 @@ export function EnforcementSections({ s, set, canEdit }: Props) {
     caseNo: null,
     standing: 'warned',
     restriction: null,
-    strikes: 1,
-    warningsLeft: Math.max(0, e.warnings - 1),
+    strikes: preview,
+    warningsLeft: Math.max(0, e.warnings - preview),
+    style: e.warningStyle,
     nextSuspendHours: e.suspendHours,
-    title: s.wording.warningTitle,
-    text: s.wording.warningText,
+    title: stageAt(preview - 1 < 0 ? 0 : preview - 1).title,
+    text: stageAt(preview - 1 < 0 ? 0 : preview - 1).text,
     supportEmail: s.notices.supportEmail,
   };
   return (
     <>
       <section className="grid gap-3" data-testid="safety-stages">
         <div>
-          <p className="text-label text-text">Three stages</p>
+          <p className="text-label text-text">Warnings, suspensions and the final step</p>
           <p className="text-meta text-text-muted">
             Only confirmed violations count. News, education, reporting and uncertain matches never
-            do. A permanent ban is never automatic.
+            do. The final step locks the account until a Console Admin confirms it or gives it back.
           </p>
         </div>
         <div className="grid gap-3 lg:grid-cols-3">
-          {stage(1, 'Warning', num('warnings', 'Violations that only warn', '', 0, 10))}
+          {stage(
+            1,
+            'Warnings',
+            <>
+              {num('warnings', 'Official warnings first', '', 0, 10)}
+              <label className="grid gap-1 text-meta text-text-muted">
+                How a warning looks
+                <select
+                  className={selectCls}
+                  disabled={!canEdit}
+                  value={e.warningStyle}
+                  onChange={(ev) =>
+                    put({ warningStyle: ev.target.value as Enforcement['warningStyle'] })
+                  }
+                >
+                  <option value="strong">Danger animation</option>
+                  <option value="calm">Calm, without hazard tape and beacon</option>
+                </select>
+              </label>
+              {toggle('acknowledge', 'People must press Acknowledge', 'Must acknowledge')}
+            </>,
+          )}
           {stage(
             2,
-            'Suspension',
+            'Suspensions',
             <>
               {num('suspendHours', 'First suspension', 'hours', 1, 8760)}
+              {num('repeatSuspendHours', 'Every one after it', 'hours', 1, 8760)}
               <label className="grid gap-1 text-meta text-text-muted">
                 When the time is up
                 <select
@@ -93,10 +145,13 @@ export function EnforcementSections({ s, set, canEdit }: Props) {
           )}
           {stage(
             3,
-            'Repeat violations',
+            'Permanently disabled',
             <>
-              {num('repeatSuspendHours', 'Longer suspension', 'hours', 1, 8760)}
-              {num('reviewAfterSuspensions', 'No end date from suspension number', '', 2, 20)}
+              {num('reviewAfterSuspensions', 'From suspension number', '', 2, 20)}
+              <p className="text-meta text-text-muted">
+                No end date: the account stays closed until a Console Admin confirms it or gives it
+                back. Nothing is deleted.
+              </p>
             </>,
           )}
         </div>
@@ -106,16 +161,17 @@ export function EnforcementSections({ s, set, canEdit }: Props) {
             {num('mildLimit', 'Mild swear words count once there are', '', 0, 50)}
             {num('mildWindowHours', 'within', 'hours', 1, 720)}
           </div>
-          <label className="flex items-center gap-2 text-meta text-text">
-            <Switch
-              size="sm"
-              disabled={!canEdit}
-              checked={e.criticalLock}
-              onChange={(v) => put({ criticalLock: v })}
-              label="Lock at once"
-            />
-            Child safety and credible threats lock the account at once, for review by a person
-          </label>
+          {toggle(
+            'automatic',
+            'Suspend by itself. Off: warnings still go out, and a person decides about every suspension',
+            'Automatic suspensions',
+          )}
+          {toggle(
+            'criticalLock',
+            'Child safety and credible threats lock the account at once, for review by a person',
+            'Lock at once',
+          )}
+          {toggle('appeals', 'People can appeal a warning or a suspension', 'Appeals')}
         </div>
       </section>
 
@@ -168,16 +224,43 @@ export function EnforcementSections({ s, set, canEdit }: Props) {
         <div className="grid content-start gap-3 rounded-xl border border-border bg-surface p-4">
           <div className="flex items-center gap-2">
             <p className="flex-1 text-label text-text">What people read</p>
-            <Button size="sm" variant="secondary" onClick={() => setPreview(true)}>
-              Preview the warning
-            </Button>
           </div>
+          {Array.from({ length: Math.min(e.warnings, 10) }, (_, i) => (
+            <fieldset key={i} className="grid gap-1 rounded-lg border border-border p-3">
+              <legend className="px-1 text-meta font-semibold text-text">Warning {i + 1}</legend>
+              <Input
+                aria-label={`Warning ${i + 1} heading`}
+                maxLength={80}
+                disabled={!canEdit}
+                value={stageAt(i).title}
+                onChange={(ev) => setStage(i, { title: ev.target.value })}
+              />
+              <Textarea
+                aria-label={`Warning ${i + 1} text`}
+                rows={3}
+                maxLength={700}
+                disabled={!canEdit}
+                value={stageAt(i).text}
+                onChange={(ev) => setStage(i, { text: ev.target.value })}
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                className="w-fit"
+                onClick={() => setPreview(i + 1)}
+              >
+                Preview warning {i + 1}
+              </Button>
+            </fieldset>
+          ))}
           {(
             [
-              ['warningTitle', 'Warning heading', false],
-              ['warningText', 'Warning text', true],
               ['suspendedTitle', 'Suspension heading', false],
               ['suspendedText', 'Suspension text', true],
+              ['repeatTitle', 'Second suspension heading', false],
+              ['repeatText', 'Second suspension text', true],
+              ['disabledTitle', 'Disabled account heading', false],
+              ['disabledText', 'Disabled account text', true],
               ['appealHelp', 'How to appeal', true],
             ] as const
           ).map(([k, label, long]) => (
@@ -203,7 +286,112 @@ export function EnforcementSections({ s, set, canEdit }: Props) {
           ))}
         </div>
       </section>
-      {preview ? <BlockWarning block={sample} onClose={() => setPreview(false)} /> : null}
+      {preview ? (
+        <BlockWarning
+          block={{
+            ...sample,
+            warning: { id: '', number: preview, of: e.warnings, mustAcknowledge: false },
+          }}
+          onClose={() => setPreview(0)}
+        />
+      ) : null}
     </>
+  );
+}
+
+const LANGS = [
+  ['eng', 'English'],
+  ['hin', 'Hindi'],
+  ['ara', 'Arabic'],
+] as const;
+
+/** Pictures, videos, voice messages and documents (docs/safety.md → Pictures, videos and files). */
+export function MediaSection({ s, set, canEdit }: Props) {
+  const api = useSafetyApi();
+  const { data } = useLoad<SafetyOverview>(() => api.overview(), [api]);
+  const m = s.media;
+  const put = (p: Partial<SafetySettings['media']>) => set({ ...s, media: { ...m, ...p } });
+  const have = data?.media;
+  const on = (
+    k: 'enabled' | 'readText' | 'documents' | 'speech' | 'skinHold' | 'holdUnchecked',
+    text: string,
+  ) => (
+    <label className="flex items-start gap-2 text-meta text-text">
+      <Switch
+        size="sm"
+        disabled={!canEdit || (k !== 'enabled' && !m.enabled)}
+        checked={m[k]}
+        onChange={(v) => put({ [k]: v })}
+        label={text}
+      />
+      {text}
+    </label>
+  );
+  const num = (k: 'frameSeconds' | 'maxFrames' | 'skinPercent', min: number, max: number) => (
+    <Input
+      type="number"
+      min={min}
+      max={max}
+      aria-label={k}
+      disabled={!canEdit || !m.enabled}
+      className="h-9 w-20"
+      value={m[k]}
+      onChange={(ev) =>
+        put({ [k]: Math.min(max, Math.max(min, Math.round(Number(ev.target.value)) || min)) })
+      }
+    />
+  );
+  return (
+    <section
+      className="grid gap-3 rounded-xl border border-border bg-surface p-4"
+      data-testid="safety-media"
+    >
+      <div>
+        <p className="text-label text-text">Pictures, videos, voice and documents</p>
+        <p className="text-meta text-text-muted">
+          Checked on your own server before anyone else can open them. The check reads words. It
+          can’t understand what a picture shows, so unclear files wait in the review queue, and
+          files you block there are recognised when someone sends them again.
+        </p>
+      </div>
+      {have ? (
+        <p className="text-meta text-text-muted">
+          On this server: reading pictures{' '}
+          {have.languages.length ? `(${have.languages.join(', ')})` : 'is not installed'} · videos{' '}
+          {have.video ? 'ready' : 'not installed'} · PDF {have.pdf ? 'ready' : 'not installed'}
+        </p>
+      ) : null}
+      <div className="grid gap-2 lg:grid-cols-2">
+        {on('enabled', 'Check files before they are delivered')}
+        {on('readText', 'Read the words inside pictures and video frames')}
+        {on('documents', 'Read PDF, Word, Excel, PowerPoint and text files')}
+        {on('speech', 'Listen to voice and video when a speech-to-text server is connected')}
+        {on('skinHold', 'Hold pictures that are mostly skin-coloured for a person (a rough guess)')}
+        {on('holdUnchecked', 'Hold files that could not be checked, instead of delivering them')}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-meta text-text-muted">
+        One video frame every {num('frameSeconds', 1, 120)} seconds, at most{' '}
+        {num('maxFrames', 1, 200)} frames. Hold from {num('skinPercent', 30, 95)} % skin colour.
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-meta text-text">
+        Read pictures in
+        {LANGS.map(([k, l]) => (
+          <label key={k} className="flex items-center gap-1.5">
+            <input
+              type="checkbox"
+              disabled={!canEdit || !m.enabled}
+              checked={m.languages.includes(k)}
+              onChange={(ev) => {
+                const next = ev.target.checked
+                  ? [...m.languages, k]
+                  : m.languages.filter((x) => x !== k);
+                if (next.length) put({ languages: next });
+              }}
+            />
+            {l}
+          </label>
+        ))}
+      </div>
+    </section>
   );
 }

@@ -1,4 +1,5 @@
 import { hiddenFor, isDue } from '../messages/visibility.js';
+import { shownFileName } from '../messages/message.mapper.js';
 import { Injectable } from '@nestjs/common';
 import type { Filter, FindOptions } from 'mongodb';
 import {
@@ -247,7 +248,7 @@ export class SearchService {
           createdAt: m.createdAt.toISOString(),
           serverSequence: m.serverSequence,
           replyToMessageId: m.replyToMessageId ?? null,
-          fileNames: (m.attachments ?? []).filter((a) => !a.deletedAt).map((a) => a.fileName),
+          fileNames: (m.attachments ?? []).filter((a) => !a.deletedAt).map(shownFileName),
         };
       }),
     };
@@ -332,6 +333,7 @@ export class SearchService {
       messageId: { $ne: null },
       deletedAt: null,
       temporary: { $ne: true },
+      screen: null,
       ...allTerms<AttachmentDoc>(terms, ['fileName'], q.fileType ? [ofFileType(q.fileType)] : []),
       ...(q.from ? { uploaderId: q.from } : {}),
       ...(dated ? { createdAt: dated } : {}),

@@ -90,7 +90,15 @@ export class SafetyNotices {
   warned(
     who: Identity,
     s: SafetySettings,
-    v: { category: SafetyCategory; surface: SafetySurface; left: number; nextHours: number | null },
+    v: {
+      number: number;
+      title: string;
+      category: SafetyCategory;
+      surface: SafetySurface;
+      left: number;
+      nextHours: number | null;
+      manual?: boolean;
+    },
   ) {
     if (!s.notices.warningEmail) return;
     this.run('Warning email', async () => {
@@ -102,11 +110,14 @@ export class SafetyNotices {
         safetyWarningMail({
           to,
           brand: await this.brand(s),
+          number: v.number,
+          heading: v.title,
           category: SAFETY_CATEGORY_INFO[v.category].label,
           place: SAFETY_SURFACE_LABELS[v.surface],
           at: new Date(),
           left: v.left,
           nextHours: v.nextHours,
+          manual: v.manual,
           link: `${this.account.webBase}/app`,
         }),
       );

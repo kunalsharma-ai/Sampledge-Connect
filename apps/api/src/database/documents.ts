@@ -893,6 +893,7 @@ export interface AttachmentSnapshot {
   recording?: RecordingKind | null;
   durationMs?: number | null;
   deletedAt?: Date | null;
+  screen?: import('@sampledge/contracts').SafetyScreen | null;
 }
 
 export interface MessageDoc extends TenantOwned {
@@ -1114,6 +1115,18 @@ export interface AttachmentDoc extends TenantOwned {
    * links from an open viewing session work.
    */
   temporary?: boolean;
+  /**
+   * Check of pictures, videos and documents (docs/safety.md): only its sender can open the file
+   * while this is set. Null once it is fine.
+   */
+  screen?: {
+    status: import('@sampledge/contracts').SafetyScreen;
+    at: Date;
+    caseNo?: string | null;
+    tries?: number;
+    /** Kept for the reviewer after the file was deleted. */
+    key?: string | null;
+  } | null;
   /** A Creative Studio picture that is in a chat, so it outlives its sticker. */
   creativeSent?: boolean;
   /** Where the bytes live. Absent on older rows (GridFS). */

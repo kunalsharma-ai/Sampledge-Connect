@@ -8,6 +8,10 @@ import {
 } from '@sampledge/contracts';
 import type { MessageDoc, PollDoc, ReceiptDoc } from '../database/documents.js';
 
+/** A file that did not pass the safety check keeps its name to itself (docs/safety.md). */
+export const shownFileName = (a: { fileName: string; screen?: string | null }) =>
+  a.screen ? 'File' : a.fileName;
+
 export function toMessage(m: MessageDoc): Message {
   // Temporary messages are sealed everywhere they are listed (docs/temporary-messages.md): the
   // content comes only from POST /v1/messages/:id/view, which enforces the limits.
@@ -22,10 +26,11 @@ export function toMessage(m: MessageDoc): Message {
     content: m.content,
     attachmentIds: m.attachmentIds,
     attachments: (m.attachments ?? []).map((a) => ({
+      screen: a.screen ?? null,
       attachmentId: a.attachmentId,
       conversationId: m.conversationId,
       uploaderId: m.senderId,
-      fileName: a.fileName,
+      fileName: shownFileName(a),
       mimeType: a.mimeType,
       sizeBytes: a.sizeBytes,
       width: a.width,

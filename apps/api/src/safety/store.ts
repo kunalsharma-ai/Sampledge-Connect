@@ -139,6 +139,11 @@ export interface SafetyViolationDoc {
   evidence?: string | null;
   caseNo: string | null;
   action: string;
+  /** Which warning this violation brought, and when the person acknowledged it. */
+  warning?: number | null;
+  acknowledgedAt?: Date | null;
+  /** Taken back by a reviewer: kept, but it no longer counts. */
+  dismissed?: { at: Date; by: string; note: string } | null;
 }
 
 export interface SafetyCaseDoc {
@@ -169,6 +174,8 @@ export interface SafetyCaseDoc {
   networkReportId: string | null;
   /** Held text: what to allow when the case is approved. */
   releaseId?: string | null;
+  /** The file this case is about. */
+  media?: { tenantId: string; attachmentId: string; why: string } | null;
   history: { at: Date; by: string; action: string; note: string }[];
   createdAt: Date;
   updatedAt: Date;
@@ -218,6 +225,16 @@ export interface SafetyTokenDoc {
 export interface SafetyReleaseDoc {
   _id: string;
   expiresAt: Date;
+}
+
+/** A file a reviewer blocked; `_id` is its SHA-256. Nothing of the file itself is kept here. */
+export interface SafetyMediaDoc {
+  _id: string;
+  prints: string[];
+  category: SafetyCategory;
+  severity: SafetySeverity;
+  caseNo: string | null;
+  at: Date;
 }
 
 export interface SafetyAuditDoc {
@@ -270,6 +287,7 @@ export function safetyCollections(db: TenantDb) {
     ) as Collection<SafetyAppealFileDoc>,
     tokens: raw.collection<SafetyTokenDoc>('safety_tokens') as Collection<SafetyTokenDoc>,
     releases: raw.collection<SafetyReleaseDoc>('safety_releases') as Collection<SafetyReleaseDoc>,
+    media: raw.collection<SafetyMediaDoc>('safety_media') as Collection<SafetyMediaDoc>,
     audit: raw.collection<SafetyAuditDoc>('safety_audit') as Collection<SafetyAuditDoc>,
     versions: raw.collection<SafetyVersionDoc>(
       'safety_policy_versions',

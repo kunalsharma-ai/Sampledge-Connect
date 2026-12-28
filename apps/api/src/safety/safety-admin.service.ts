@@ -57,11 +57,14 @@ import {
 } from './safety.service.js';
 import { lockDue, lockView } from './enforcement.js';
 import { SafetyNotices } from './safety-notices.service.js';
+import { MediaScreener } from './media/media-screener.service.js';
+import { mediaTools } from './media/tools.js';
 import {
   accountId,
   type SafetyAccountDoc,
   type SafetyAppealDoc,
   type SafetyCaseDoc,
+  type SafetyLockDoc,
   type SafetyRuleDoc,
   type SafetyTermDoc,
 } from './store.js';
@@ -84,6 +87,7 @@ export class SafetyAdminService {
     private readonly platformAudit: PlatformAudit,
     private readonly realtime: RealtimePublisher,
     private readonly notices: SafetyNotices,
+    private readonly screener: MediaScreener,
   ) {}
 
   private get col() {
@@ -156,6 +160,9 @@ export class SafetyAdminService {
       byCat,
       bySurface,
       daily,
+      people,
+      strikes7,
+      reports,
     ] = await Promise.all([
       this.safety.settings(),
       this.col.terms.countDocuments({ tenantId: null }),
@@ -201,6 +208,9 @@ export class SafetyAdminService {
           },
         ])
         .toArray(),
+      this.db.raw.collection('users').countDocuments({ status: 'active' }),
+      this.col.violations.countDocuments({ strike: true, at: { $gte: since(7) } }),
+      this.col.cases.countDocuments({ source: 'report', status: { $in: OPEN_CASE } }),
     ]);
     const counts = Object.fromEntries(SAFETY_ACCOUNT_STATUSES.map((s) => [s, 0])) as Record<
       SafetyAccountStatus,
@@ -226,10 +236,19 @@ export class SafetyAdminService {
         active: locked.length,
         first: locked.filter((a) => (a.suspendedAt?.length ?? 0) <= 1).length,
         extended: locked.filter((a) => (a.suspendedAt?.length ?? 0) > 1).length,
-        due: locked.filter((a) => lockDue(a.lock)).length,
+        due: locked.filter((a) => lockDue(a.lock) || (!!a.lock && !a.lock.until)).length,
         permanent: counts.banned,
       },
       held,
+      people: {
+        total: people,
+        warned: accounts.filter((a) => a.points > 0).length,
+        repeat: accounts.filter((a) => (a.suspendedAt?.length ?? 0) > 1).length,
+        endingSoon: locked.filter((a) => endsSoon(a.lock, now)).length,
+        violations7Days: strikes7,
+        reports,
+      },
+      media: await mediaTools(),
       byCategory30Days: byCat.map((c) => ({ category: c._id as never, count: c.n })),
       bySurface30Days: bySurface.map((c) => ({ surface: c._id as never, count: c.n })),
       daily: days,
@@ -715,6 +734,7 @@ export class SafetyAdminService {
       evidenceHash: c.evidenceHash,
       evidenceKept: !!c.evidence,
       files: c.files,
+      media: await this.caseMedia(c),
       history: c.history.map((h) => ({
         at: h.at.toISOString(),
         by: h.by,
@@ -726,6 +746,36 @@ export class SafetyAdminService {
         : null,
       legalHold: c.legalHold,
     };
+  }
+
+  private async caseMedia(c: SafetyCaseDoc): Promise<SafetyCaseDetail['media']> {
+    if (!c.media) return null;
+    const a = await this.db
+      .for(c.media.tenantId)
+      .attachments.findOne({ _id: c.media.attachmentId });
+    return {
+      type: c.files[0]?.type ?? '',
+      name: c.files[0]?.name ?? '',
+      why: c.media.why,
+      state: a?.screen?.status ?? null,
+      kept: !!(a?.storageKey ?? a?.screen?.key),
+    };
+  }
+
+  /** The file behind a case. Every look is audited, like the text. */
+  async openCaseMedia(ctx: TenantContext, id: string) {
+    const actor = await this.actor(ctx, 'safety.review');
+    const c = await this.col.cases.findOne({ _id: id });
+    if (!c?.media) throw notFound('File');
+    const out = await this.screener.open(c);
+    await this.safety.audit({
+      action: 'safety.file_viewed',
+      actor,
+      subject: c.subject,
+      caseNo: c.caseNo,
+      category: c.category,
+    });
+    return out;
   }
 
   /** Shows the preserved text. Every look is audited. */
@@ -775,8 +825,11 @@ export class SafetyAdminService {
     let legalHold = c.legalHold;
     if (req.action === 'dismiss') status = 'dismissed';
     else if (req.action === 'approve_content') {
-      await this.safety.allowHeld(c);
+      if (c.media) await this.safety.decideMedia(c, true);
+      else await this.safety.allowHeld(c);
       status = 'dismissed';
+    } else if (req.action === 'block_file') {
+      await this.safety.decideMedia(c, false);
     } else if (req.action === 'escalate') status = 'escalated';
     else if (req.action === 'legal_hold') {
       legalHold = !c.legalHold;
@@ -797,12 +850,14 @@ export class SafetyAdminService {
       });
     } else {
       if (!c.subject) throw new AppError('VALIDATION_FAILED', 'This case has no person to act on');
+      if (req.action === 'suspend') await this.mayShorten(ctx, c.subject, req.hours);
       await this.safety.enforce(c.subject, req.action, {
         hours: req.hours,
         note: req.note,
         actor,
         caseNo: c.caseNo,
         clearRecord: req.clearRecord,
+        violationId: req.violationId,
       });
       if (req.action === 'lift' || req.action === 'reactivate')
         await this.closeAppeals(c.subject, actor.name);
@@ -842,7 +897,11 @@ export class SafetyAdminService {
   // ─── accounts ─────────────────────────────────────────────────────────────
 
   private async row(a: SafetyAccountDoc): Promise<SafetyAccountRow> {
+    const u = await this.db
+      .for(a.tenantId)
+      .users.findOne({ _id: a.userId }, { projection: { department: 1 } });
     return {
+      department: u?.department ?? null,
       person: await this.personRow({ tenantId: a.tenantId, userId: a.userId }, a),
       points: a.points,
       restrictions: restrictionsOf(a),
@@ -864,14 +923,26 @@ export class SafetyAdminService {
     await this.admins.assert(ctx, 'safety.review');
     const q = parse(SafetyAccountQuerySchema, query);
     const f: Filter<SafetyAccountDoc> = {};
-    if (q.q) {
-      const re = { $regex: escapeRe(q.q), $options: 'i' };
-      f.$or = [{ name: re }, { email: re }];
-    }
+    if (q.q) f._id = { $in: await this.search(q.q) };
     let rows = await this.col.accounts.find(f).sort({ updatedAt: -1 }).limit(2000).toArray();
+    // People without a record yet: found by a search, so they can be acted on too.
+    if (q.q && (q.status === 'all' || q.status === 'active')) {
+      const have = new Set(rows.map((a) => a._id));
+      for (const id of (f._id as { $in: string[] }).$in) {
+        if (have.has(id) || rows.length >= 200) continue;
+        const [tenantId, userId] = id.split(':') as [string, string];
+        rows.push(await this.safety.accountPreview({ tenantId, userId }));
+      }
+    }
     if (q.status === 'locked') rows = rows.filter((a) => statusOf(a) === 'suspended');
     else if (q.status === 'due')
-      rows = rows.filter((a) => statusOf(a) === 'suspended' && lockDue(a.lock));
+      rows = rows.filter(
+        (a) => statusOf(a) === 'suspended' && (lockDue(a.lock) || (!!a.lock && !a.lock.until)),
+      );
+    else if (q.status === 'ending')
+      rows = rows.filter((a) => statusOf(a) === 'suspended' && endsSoon(a.lock));
+    else if (q.status === 'repeat') rows = rows.filter((a) => (a.suspendedAt?.length ?? 0) > 1);
+    else if (q.status === 'strikes') rows = rows.filter((a) => a.points > 0);
     else if (q.status === 'extended')
       rows = rows.filter((a) => statusOf(a) === 'suspended' && (a.suspendedAt?.length ?? 0) > 1);
     else if (q.status !== 'all') rows = rows.filter((a) => statusOf(a) === q.status);
@@ -882,6 +953,32 @@ export class SafetyAdminService {
       page: q.page,
       pageSize: PAGE,
     };
+  }
+
+  /** Account ids matching a name, email, user ID, workspace or department. */
+  private async search(text: string): Promise<string[]> {
+    const re = { $regex: escapeRe(text), $options: 'i' };
+    const tenants = await this.db.tenants
+      .find({ $or: [{ name: re }, { _id: text }] }, { projection: { _id: 1 } })
+      .limit(20)
+      .toArray();
+    const users = await this.db.raw
+      .collection<{ _id: string; tenantId: string }>('users')
+      .find(
+        {
+          $or: [
+            { _id: text },
+            { email: re },
+            { displayName: re },
+            { department: re },
+            { tenantId: { $in: tenants.map((t) => t._id) } },
+          ],
+        },
+        { projection: { _id: 1, tenantId: 1 } },
+      )
+      .limit(500)
+      .toArray();
+    return users.map((u) => accountId(u.tenantId, u._id));
   }
 
   /** Find someone by email across every workspace (to act before anything was reported). */
@@ -936,6 +1033,15 @@ export class SafetyAdminService {
     };
   }
 
+  /** Ending a suspension sooner gives access back, so it needs the same right as unblocking. */
+  private async mayShorten(ctx: TenantContext, who: Identity, hours?: number) {
+    const a = await this.col.accounts.findOne({ _id: accountId(who.tenantId, who.userId) });
+    if (!a?.lock || statusOf(a) !== 'suspended') return;
+    const { lock } = a;
+    const end = Date.now() + (hours ?? 0) * 3_600_000;
+    if (!lock.until || end < lock.until.getTime()) await this.admins.assert(ctx, 'safety.ban');
+  }
+
   async actOnAccount(
     ctx: TenantContext,
     tenantId: string,
@@ -945,9 +1051,14 @@ export class SafetyAdminService {
     await this.actor(ctx, 'safety.review');
     const req = parse(SafetyActionSchema, body);
     if (
-      ['dismiss', 'approve_content', 'escalate', 'legal_hold', 'remove_content'].includes(
-        req.action,
-      )
+      [
+        'dismiss',
+        'approve_content',
+        'escalate',
+        'legal_hold',
+        'remove_content',
+        'block_file',
+      ].includes(req.action)
     )
       throw new AppError('VALIDATION_FAILED', 'That action is for cases');
     const actor = await this.actor(ctx, permissionFor(req.action));
@@ -957,11 +1068,13 @@ export class SafetyAdminService {
     if (!user) throw notFound('Person');
     if (tenantId === ctx.tenantId && userId === ctx.userId)
       throw forbidden('You can’t act on your own account');
+    if (req.action === 'suspend') await this.mayShorten(ctx, { tenantId, userId }, req.hours);
     await this.safety.enforce({ tenantId, userId }, req.action, {
       hours: req.hours,
       note: req.note,
       actor,
       clearRecord: req.clearRecord,
+      violationId: req.violationId,
     });
     if (req.action === 'lift' || req.action === 'reactivate')
       await this.closeAppeals({ tenantId, userId }, actor.name);
@@ -1223,5 +1336,12 @@ function parseCsvLine(line: string): string[] {
 export const SAFETY_CATEGORY_IDS = SAFETY_CATEGORIES;
 
 /** Taking access away for good, and giving it back, is for Console Admins. */
+/** What gives an account back or changes its record is for Console Admins. */
 const permissionFor = (action: string): PlatformPermission =>
-  action === 'ban' || action === 'reactivate' || action === 'lift' ? 'safety.ban' : 'safety.review';
+  ['ban', 'reactivate', 'lift', 'reset_strikes', 'dismiss_violation'].includes(action)
+    ? 'safety.ban'
+    : 'safety.review';
+
+/** Opens by itself within a day. */
+const endsSoon = (l: SafetyLockDoc | null | undefined, now = Date.now()) =>
+  !!l?.until && l.until.getTime() > now && l.until.getTime() - now < DAY;
