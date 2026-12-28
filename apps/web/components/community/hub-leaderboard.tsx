@@ -475,7 +475,8 @@ function Week({ frame }: { frame: HubFrame }) {
                   {c.channel.name}
                 </button>
                 <span className="ml-auto shrink-0 text-meta text-text-subtle">
-                  {count(c.posts, 'post')} · {count(c.engagement, 'comment or reaction', 'comments and reactions')}
+                  {count(c.posts, 'post')} ·{' '}
+                  {count(c.engagement, 'comment or reaction', 'comments and reactions')}
                 </span>
               </li>
             ))}
