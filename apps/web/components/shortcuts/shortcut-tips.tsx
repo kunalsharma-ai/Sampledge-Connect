@@ -3,6 +3,7 @@ import * as React from 'react';
 import { useCallScreenOpen } from '@/lib/call-screen';
 import { pinnedSection } from '@/lib/section-url';
 import { clientFrame } from '@/lib/workplace';
+import { embedded } from '@/lib/embed';
 import { motion, useReducedMotion } from 'motion/react';
 import { Check, Keyboard, Lightbulb, X } from 'lucide-react';
 import { shortcutAction, type ShortcutActionId } from '@sampledge/contracts';
@@ -243,8 +244,9 @@ export function ShortcutTips({
   const [tip, setTip] = React.useState<{ id: string; keys: ShortcutActionId[] } | null>(null);
   React.useEffect(() => {
     setTip(null);
-    // Not over one section shown inside SampForce's page (docs/sampforce-partner.md → One section inside SampForce).
-    if (!prefs.tips || !prefs.enabled || !hasKeyboard() || pinnedSection() || clientFrame()) return;
+    // Not over one section shown inside SampForce's page (docs/sampforce-partner.md → One section inside SampForce),
+    // and not in SampForce's chat panel at all: the panel is narrow and the card would sit on the message box.
+    if (!prefs.tips || !prefs.enabled || !hasKeyboard() || pinnedSection() || clientFrame() || embedded()) return;
     const seen = seenTips();
     // The very first visit gets the general tip; each section its own after that.
     const id = !seen.has('start') ? 'start' : TIPS[section] ? section : null;
@@ -276,7 +278,8 @@ export function ShortcutTips({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}
           transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-          className="fixed bottom-6 end-6 z-[75] w-[min(340px,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-4 text-text shadow-xl"
+          // Above the message box and its Send button (Kunal, 2026-12-28: nothing may cover the place you type).
+          className="fixed bottom-36 end-6 z-[75] w-[min(340px,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-4 text-text shadow-xl"
         >
           <div className="flex items-start gap-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#F5B83D]/15 text-[#C98A0B]">

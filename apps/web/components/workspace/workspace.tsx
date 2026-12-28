@@ -111,6 +111,7 @@ import {
 import { channelToShow, defaultChatOf, homeHandover, preOpenOf } from '@/lib/chat-switch';
 import { useTypingPeople } from '@/lib/typing';
 import { lastSideOf, sideName, sideVars, useAppDock } from '@/lib/app-chats';
+import { useViaApp } from '@/lib/company-apps';
 import { useChatTheme } from '@/lib/chat-theme';
 import {
   ChatDock,
@@ -298,7 +299,7 @@ import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
 import { useUnreadDivider } from '@/lib/unread';
 import { CompanyAppBadges } from '@/components/company-app-badges';
 import { partnerAppsChanged } from '@/lib/partner-apps';
-import { embedCounts, embedded, useEmbedCircle, useEmbedUnread } from '@/lib/embed';
+import { embedCounts, embedded, useEmbedCircle, useEmbedConversation, useEmbedUnread } from '@/lib/embed';
 import {
   COMMUNICATION_MODULES,
   isCommunicationOnly,
@@ -772,6 +773,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const t = useT();
   // The app switch of a direct chat: a separate chat in each Samp app you both use (docs/app-chats.md).
   const dock = useAppDock(active, sides, here, me, conversations, unread);
+  // Opened inside a Samp app (SampForce's panel), every chat is that app's: it takes the app's colours, the same as its
+  // side of the switch in the full SampConnect (docs/app-chats.md), so the two look like one chat.
+  const insideApp = useViaApp();
   const dockSwitch = useDockSwitch(
     dock,
     sides,
@@ -1015,6 +1019,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }, 0);
   }, [circleIds, me, conversations, unread, unreadTotal, gameRoomChats]);
   useEmbedUnread(embedUnread);
+  useEmbedConversation(activeId);
   const notifications = useNotifications();
   const unreadNotifIn = React.useMemo(
     () =>
@@ -2996,9 +3001,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               className={cn(
                                 'relative min-w-0 flex-1 flex-col pb-16 md:pb-0 lg:flex',
                                 active ? 'flex' : 'hidden',
-                                dock && 'sc-side',
+                                (dock || insideApp) && 'sc-side',
                               )}
-                              style={dock ? sideVars(dockSwitch.shown) : undefined}
+                              style={dock ? sideVars(dockSwitch.shown) : insideApp ? sideVars(insideApp) : undefined}
                               data-side={dock ? dock.current : undefined}
                               data-switch={dock ? dockSwitch.phase : undefined}
                               data-late={dockSwitch.wave?.late ? '' : undefined}

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   embedAllows,
+  embedConversation,
   embedCounts,
   embedHidden,
   embedNotify,
@@ -92,6 +93,20 @@ describe('SampConnect inside SampForce', () => {
     expect(embedAllows('u_friend')).toBe(true);
     expect(embedCounts(['me', 'u_friend'], 'me')).toBe(true);
     expect(embedHidden()).toBe(false);
+  });
+
+  it('tells SampForce which chat is open, so Open full SampConnect opens the same one', () => {
+    embedded(SAMPFORCE);
+    embedConversation('dm_abc');
+    expect(parent.postMessage).toHaveBeenCalledWith({ type: 'sampconnect:conversation', id: 'dm_abc' }, SAMPFORCE);
+    embedConversation(null);
+    expect(parent.postMessage).toHaveBeenLastCalledWith({ type: 'sampconnect:conversation', id: null }, SAMPFORCE);
+  });
+
+  it('opened on its own, SampConnect tells nobody which chat is open', () => {
+    embedded(null);
+    embedConversation('dm_abc');
+    expect(parent.postMessage).not.toHaveBeenCalled();
   });
 
   it('a frame pinned to one section (SampForce’s Meetings) sends no count and no cards', () => {
