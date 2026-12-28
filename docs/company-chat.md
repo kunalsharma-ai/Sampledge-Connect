@@ -12,7 +12,7 @@ When an app creates a client (`PUT /v1/partner/orgs/{id}`) that may be a company
 or in SampConnect by itself (Kunal, 2026-12-28: never a second account), nothing is made. The app gets `409 CONFLICT` with `details.reason: "company_confirmation"` and tries again by itself, as it does
 after any error. It is never told which company was found.
 
-A Console operator answers once, in **Console → Partner links → Same company?**
+A Console operator answers once, in **Console → Connected apps → Same company?**
 
 - **Same company:** the app is linked to the existing organization. Its next try gets that organization and its own
   module key. Joining cannot be undone from the Console.
@@ -42,7 +42,7 @@ People are matched by email inside the organization, so somebody who uses two ap
 ## Here twice
 
 Before 2026-12-28 an app made a second organization for a company that used SampConnect by itself, so its people got a
-second account. **Console → Partner links → Here twice** lists such companies. **Same company** puts them together:
+second account. **Console → Connected apps → Here twice** lists such companies. **Same company** puts them together:
 
 - The organization people made in SampConnect stays (of two that apps made, the older one).
 - Whoever has the same email in both keeps one account, the one in the organization that stays, with its password.
@@ -77,3 +77,9 @@ shows small app logos next to the names, and a notification from someone in anot
   other apps notify through SampConnect's panel, not in that feed.
 
 Tested in `apps/api/test/company-chat.test.ts` and `company-doubles.test.ts`.
+
+**Put together by itself (2026-12-28).** When an app that already made its own organization for a company later proves the
+owner's email (`emailProved`), and that email is the owner (or a company-domain admin) of exactly one other open
+organization and is verified there, SampConnect moves the made organization into that one by itself, the same move as
+**Same company**. The app's key keeps working. If anything doesn't match (not proved, two candidates, told apart, a move
+already running), nothing moves and the Console asks as before. Audit: `platform.company_joined`, by `same proved owner`.
