@@ -383,7 +383,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   }),
   f({
     key: 'social.publishing',
-    label: 'Social publishing',
+    label: 'Social Studio: publishing',
     category: 'social',
     description: 'Publish one post to Instagram, YouTube, X, LinkedIn, TikTok and more at once',
     audiences: BOTH,
@@ -785,7 +785,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   // Community Hub, the community hub (docs/community-hub.md)
   f({
     key: 'community.hub',
-    label: 'Community hub',
+    label: 'Community Hub',
     category: 'workspace',
     description: 'Channel pages, followers, discovery and the company feed in Community Hub',
     audiences: ['workspace'],
@@ -990,7 +990,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   }),
   f({
     key: 'learning.globe',
-    label: '3D globe',
+    label: 'World Explorer in 3D',
     category: 'social',
     description: 'The 3D globe in My Learning Hub; without it people see the flat map',
     audiences: BOTH,
