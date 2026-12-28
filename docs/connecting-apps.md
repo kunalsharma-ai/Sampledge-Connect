@@ -7,7 +7,7 @@ There are two separate connections. Most companies want both.
 | Connection                                         | What people get                                                                          | Where it is set up                                           | Works with                  |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------ | --------------------------- |
 | **A. My Applications** (SampConnect opens the app) | An app card with **Open**. SampConnect tells the app who the person is.                  | SampConnect → Settings → My Applications, by the Super Admin | Every app                   |
-| **B. Partner link** (the app opens SampConnect)    | A SampConnect button inside the app, already signed in. Accounts are made automatically. | SampConnect Console → Partner links, by the Console Admin    | SampForce and SampCrew only |
+| **B. Connected apps** (the app opens SampConnect)  | A SampConnect button inside the app, already signed in. Accounts are made automatically. | SampConnect Console → Connected apps, by the Console Admin   | Every Samp app (same steps) |
 
 You don't connect SampForce to SampCrew, or SampCrew to Talk2Tax. Every app trusts SampConnect, so signing in to SampConnect is enough for all of them.
 
@@ -125,29 +125,40 @@ Choose **Another application**, then one of these:
 
 SampConnect never stores another app's password, so an app in the last row always asks for its own.
 
-## Connection B: SampConnect inside SampForce and SampCrew
+## Connection B: Connected apps (one code per app)
 
-A Console Admin does this once for SampForce and once for SampCrew. It covers all client companies.
+A Console Admin does this **once per app**. It covers every client company of that app. The steps are the same for SampForce, SampBidx, SampCrew and any app added later.
 
-1. Open the **SampConnect Console** (`https://connect.yourcompany.com/console`) → **Partner links**, and find SampForce or SampCrew.
-2. Under _addresses_, type the app's web address, for example `https://sampforce.yourcompany.com`. Only these addresses may show SampConnect inside their pages.
-3. Press **Make the SampForce key** (or SampCrew). Copy the key, which is shown once.
-4. In the app's own Console, paste the SampConnect address and the key:
-   - **SampForce Console** → Providers → SampConnect.
-   - **SampCrew Console Admin** → Integrations → SampConnect.
-5. Press **Test connection** there. In SampCrew, also switch it on.
+1. Open the **SampConnect Console** → **Connected apps**. Each app has a card.
+2. On the app's card, press **Connect**. SampConnect shows one **connection code** (`scc1_…`). It holds this SampConnect's address and the app's key. It is shown once: copy it.
+3. In the app's own Console, paste the code into the single **Connection code** box and press **Connect**:
+   - **SampForce Console** → Connections → SampConnect.
+   - Other apps: their Console's SampConnect box (each app team adds the paste box once).
+4. Done. The app tells SampConnect its own web address by itself, so nobody types addresses. The card turns **Connected**.
+
+Lost the code or think it leaked? Press **New connection code** on the card and paste the new one. The old code stops working.
 
 From then on the app creates each client's SampConnect organization and accounts by itself. Nobody registers.
 
-**Company already uses SampConnect?** Before the app creates it, use **Link existing organization** on the same Console page. Type the company's SampConnect address name and its ID in the app. Everyone keeps their account and chats.
+**No duplicate accounts.** One email is one SampConnect account:
+
+- If the company already uses SampConnect and the app proves the owner's email, and that email is the owner (or a company-domain admin, verified) of exactly one SampConnect organization, the app joins that organization. Everyone keeps their account and chats.
+- A company that was already made twice by an older version is put together by itself the next time the app syncs, under the same proof. Otherwise the Console asks once under **Connected apps → Here twice** or **Same company?** ([company-chat.md](company-chat.md)).
+- New people in the app (for example a new SampForce member) get a SampConnect account with the same email within a minute.
+
+**Network.** Every person of a company that an app links is listed in **Network**, unless the company has chosen its own Network setting.
+
+**Giving apps while creating a client.** In **New client**, the first step asks for the Super Admin _and_ which Samp apps the company gets. Tick them there. Each ticked app waits until that app adds the company with the same Super Admin email, then it links by itself. There is no second place to visit.
+
+**Older keys.** A key made before connection codes still works. Pasting a code is the new way; the old address + key fields stay under **Advanced** in SampForce.
 
 **A client's own app or website (not a Samp app):** connect it while creating the client, under **New client → Connect app**, or later on the client's page. You send the client one line ([client-apps.md](client-apps.md)).
 
 **What the full SampConnect shows when an app opens it:** choose it per app with **Features** ([app-layout.md](app-layout.md)).
 
-**An app that is not in the list yet:** add it under **Partner links → Samp apps → Add an app**, with its name, logo, colour and sound ([app-chats.md](app-chats.md) → Adding an app).
+**An app that is not in the list yet:** add it under **Connected apps → Samp apps → Add an app**, with its name, logo, colour and sound ([app-chats.md](app-chats.md) → Adding an app).
 
-**One company in several Samp apps:** it shares one SampConnect organization, so its people can chat with each other. When the second app creates the company, the SampConnect Console asks once under **Partner links → Same company?** ([company-chat.md](company-chat.md)). A company that already has two separate organizations stays as it is.
+**One company in several Samp apps:** it shares one SampConnect organization, so its people can chat with each other. When the second app creates the company, the SampConnect Console asks once under **Connected apps → Same company?** ([company-chat.md](company-chat.md)). A company that already has two separate organizations stays as it is.
 
 **People created this way have no SampConnect password.** They enter through SampForce or SampCrew. To use the phone app or another browser, they press **Forgot password** once on the SampConnect sign-in page and choose one. This needs email sending to be set up.
 
@@ -196,20 +207,20 @@ Do this for each app, first as yourself and then as an ordinary member.
 
 ## If something goes wrong
 
-| What you see                                         | What to do                                                                             |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| My Applications is not in the menu                   | Switch to the Work side. If it is still missing, the Console Admin adds it to the plan |
-| "This SampConnect only answers on this computer"     | `PUBLIC_WEB_URL` is missing or is localhost. Set the public https address and restart  |
-| The app can't reach SampConnect                      | Open the discovery page from outside. Check DNS, the certificate and the firewall      |
-| Callback or redirect address is wrong                | The app's address in SampConnect must match exactly: https, no extra `www`, same port  |
-| "The app sent a different Client ID"                 | Copy the Client ID from SampConnect into the app again                                 |
-| It worked before, now the client is not valid        | The secret was replaced. Make a new one in SampConnect and paste it into the app       |
-| SampForce doesn't know this sign-in name             | Use the same sign-in name on both sides, and save with single sign-on turned on        |
-| The app says you have no account or were not invited | Add the person in the app with the same email as in SampConnect                        |
-| "Belongs to the … workspace"                         | Sign in to that company in SampConnect, then open the app again                        |
-| "This link has expired"                              | Go back to My Applications and press Open again                                        |
-| Card stays on Pending verification                   | Nobody has finished a real sign-in yet. Press Open and complete it                     |
-| SampConnect stays blank inside SampForce or SampCrew | Add the app's exact address in Console → Partner links and wait one minute             |
+| What you see                                         | What to do                                                                                                            |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| My Applications is not in the menu                   | Switch to the Work side. If it is still missing, the Console Admin adds it to the plan                                |
+| "This SampConnect only answers on this computer"     | `PUBLIC_WEB_URL` is missing or is localhost. Set the public https address and restart                                 |
+| The app can't reach SampConnect                      | Open the discovery page from outside. Check DNS, the certificate and the firewall                                     |
+| Callback or redirect address is wrong                | The app's address in SampConnect must match exactly: https, no extra `www`, same port                                 |
+| "The app sent a different Client ID"                 | Copy the Client ID from SampConnect into the app again                                                                |
+| It worked before, now the client is not valid        | The secret was replaced. Make a new one in SampConnect and paste it into the app                                      |
+| SampForce doesn't know this sign-in name             | Use the same sign-in name on both sides, and save with single sign-on turned on                                       |
+| The app says you have no account or were not invited | Add the person in the app with the same email as in SampConnect                                                       |
+| "Belongs to the … workspace"                         | Sign in to that company in SampConnect, then open the app again                                                       |
+| "This link has expired"                              | Go back to My Applications and press Open again                                                                       |
+| Card stays on Pending verification                   | Nobody has finished a real sign-in yet. Press Open and complete it                                                    |
+| SampConnect stays blank inside SampForce or SampCrew | Press Test connection in the app's Console (it re-sends its address), or add it under Connected apps → the app → More |
 
 ## What to ask the app teams for
 
@@ -237,4 +248,4 @@ SampConnect adds `iss`, `client_id` and `target_link_uri` to that address. The a
 4. **Test connection** dabaiye, phir **Open** se ek baar khud sign in kijiye. Card **Connected** ho jayega.
 5. **Access** mein chuniye kaun app khol sakta hai.
 6. SampForce aur SampBidx abhi one click mein khulte hain. SampCrew, Talk2Tax aur SampCode mein sirf work email likhna hoga, password nahi. SampTrek ka apna sign-in page khulega.
-7. SampForce ya SampCrew ke andar SampConnect dikhana ho, to Console → **Partner links** se key banakar us app ke Console mein paste kijiye.
+7. SampForce ya SampCrew ke andar SampConnect dikhana ho, to Console → **Connected apps** mein app ke card par **Connect** dabaiye, connection code copy karke us app ke Console mein paste kijiye.
