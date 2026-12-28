@@ -2677,6 +2677,9 @@ const TARGET_KEYS = [
   'calendarDate',
   'knowledgeId',
   'voiceId',
+  'hubPostId',
+  'hubCommentId',
+  'hubChannelId',
   'doneLabel',
 ] as const;
 const targetOf = (n: ServerNotification): string | null => {

@@ -48,6 +48,7 @@ import {
   View,
 } from 'react-native';
 import { Button } from '../../components/Button';
+import { HtmlPanel } from '../../components/creative/HtmlPanel';
 import { CardsPanel } from '../../components/creative/CardsPanel';
 import { EmojiArt, Moving } from '../../components/creative/EmojiArt';
 import { StudioSticker } from '../../components/creative/StudioSticker';
@@ -61,8 +62,8 @@ import { alpha, fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
 type CardTab = 'cards' | 'cards3d' | 'mine';
-type Tab = 'emoji' | '3d' | 'anim' | 'stickers' | CardTab | 'favourites';
-const CARD_TABS: readonly Tab[] = ['cards', 'cards3d', 'mine'];
+type Tab = 'emoji' | '3d' | 'anim' | 'stickers' | CardTab | 'html' | 'favourites';
+const CARD_TABS: readonly Tab[] = ['cards', 'cards3d', 'mine', 'html'];
 type Tile = { ref: string; name: string; spec: StickerSpec; mine?: string };
 type Pick = { e: string; s: EmojiArtStyle | null };
 const TABS: { id: Tab; name: string }[] = [
@@ -73,6 +74,7 @@ const TABS: { id: Tab; name: string }[] = [
   { id: 'cards', name: 'Greeting cards' },
   { id: 'cards3d', name: '3D cards' },
   { id: 'mine', name: 'My templates' },
+  { id: 'html', name: 'HTML studio' },
   { id: 'favourites', name: 'Favourites' },
 ];
 const TONES = ['#ffcc33', '#f7dece', '#f3d2a2', '#d5ab88', '#af7e57', '#7c533e'];
@@ -408,7 +410,15 @@ export default function CreativeStudio() {
             </View>
           ) : null}
         </View>
-        {onCards && cardsOn ? (
+        {tab === 'html' && cardsOn ? (
+          <HtmlPanel
+            typed={typed}
+            width={width}
+            prefs={prefs}
+            update={update}
+            params={{ conversationId, ...(replyTo ? { replyTo } : {}) }}
+          />
+        ) : onCards && cardsOn ? (
           <CardsPanel
             tab={tab as CardTab}
             typed={typed}

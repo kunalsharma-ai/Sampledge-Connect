@@ -284,11 +284,13 @@ const WORKSPACE_ADMIN_PATH =
   /^\/v1\/(workspace\/access|admin\/super-admins|admin\/people|admin\/role-permissions|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations|apps)(\/|$|\?)/;
 
 /** A picked file for Your Voice, still on this phone. */
-export interface VoiceUploadFile {
+export interface UploadFile {
   uri: string;
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+}
+export interface VoiceUploadFile extends UploadFile {
   route: 'org' | 'platform';
 }
 
@@ -324,6 +326,10 @@ export interface ApiTransport {
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a file for a submission or reply; answers its attachment id. */
   voiceUpload(base: '/v1/voice' | '/v1/voice-desk', file: VoiceUploadFile): Promise<string>;
+  /** Teams & Channels (`/v1/hub...`, docs/community-hub.md); file links made absolute. */
+  hub<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Uploads a file for a post or a channel's cover; answers its attachment id. */
+  hubUpload(file: UploadFile): Promise<string>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** CareerSpace + SocialSphere calls (endorsements, uploads, AI writer, social side). */
@@ -940,11 +946,22 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body);
   }
 
-  async voiceUpload(
-    base: '/v1/voice' | '/v1/voice-desk',
-    { uri, ...meta }: VoiceUploadFile,
-  ): Promise<string> {
-    const ticket = await this.request<UploadTicket>('POST', `${base}/uploads`, meta);
+  async voiceUpload(base: '/v1/voice' | '/v1/voice-desk', file: VoiceUploadFile): Promise<string> {
+    return this.uploadTo(`${base}/uploads`, file);
+  }
+
+  hub<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/hub(?=[/?]|$)/.test(path)) throw new Error(`Not a Teams & Channels path: ${path}`);
+    return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  hubUpload(file: UploadFile): Promise<string> {
+    return this.uploadTo('/v1/hub/uploads', file);
+  }
+
+  /** Asks for a place, sends the bytes and says it is complete. */
+  private async uploadTo(path: string, { uri, ...meta }: UploadFile): Promise<string> {
+    const ticket = await this.request<UploadTicket>('POST', path, meta);
     await this.putRaw(ticket.uploadUrl, uri, 'application/octet-stream');
     await this.request(
       'POST',
@@ -2907,6 +2924,8 @@ export class NoServerTransport implements ApiTransport {
   mfa = async <T>(): Promise<T> => this.fail();
   support = async <T>(): Promise<T> => this.fail();
   voiceUpload = async (): Promise<string> => this.fail();
+  hub = async <T>(): Promise<T> => this.fail();
+  hubUpload = async (): Promise<string> => this.fail();
   scan = async <T>(): Promise<T> => this.fail();
   identity = async <T>(): Promise<T> => this.fail();
   identityPutFile = async (): Promise<string> => this.fail();

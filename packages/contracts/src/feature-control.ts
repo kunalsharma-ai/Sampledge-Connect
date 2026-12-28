@@ -22,6 +22,7 @@ import {
 /** The part of the app a feature belongs to, in menu order. */
 export const FEATURE_MODULES = [
   { id: 'messages', label: 'Messages' },
+  { id: 'community', label: 'Teams & Channels' },
   { id: 'calls', label: 'Voice & video calls' },
   { id: 'meetings', label: 'Calendar & Meetings' },
   { id: 'calendar', label: 'My Calendar' },
@@ -51,6 +52,7 @@ export type FeatureModule = (typeof FEATURE_MODULES)[number]['id'];
 
 const BY_PREFIX: Record<string, FeatureModule> = {
   messaging: 'messages',
+  community: 'community',
   calls: 'calls',
   meetings: 'meetings',
   calendar: 'calendar',

@@ -5,10 +5,13 @@ import {
   CreativeItemInputSchema,
   CreativeUploadRequestSchema,
   creativeMedia,
+  HtmlCardSchema,
   itemMessage,
+  type HtmlCard,
   type CreativeItem,
   type CreativeMessage,
 } from '@sampledge/contracts';
+import { cleanHtml } from '@sampledge/contracts/html-studio';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -119,11 +122,21 @@ export class CreativeService {
 
   // ─── sending ────────────────────────────────────────────────────────────────────────────
 
-  /** Plan checks, and that every picture in it is one the studio stored. */
-  async prepareSend(ctx: TenantContext, c: CreativeMessage): Promise<void> {
+  /**
+   * HTML from outside is never trusted, also not when an app says it cleaned it: it is parsed and
+   * written out again from the short list of safe tags, attributes and styles.
+   */
+  private safe(card: HtmlCard): HtmlCard {
+    return parse(HtmlCardSchema, { ...card, html: cleanHtml(card.html).html });
+  }
+
+  /** Plan checks, and that every picture in it is one the studio stored. Returns what to store. */
+  async prepareSend(ctx: TenantContext, asked: CreativeMessage): Promise<CreativeMessage> {
+    const c = asked.kind === 'html' ? { ...asked, card: this.safe(asked.card) } : asked;
     await this.entitlements.check(ctx, 'messaging.creative');
     if (c.kind === 'sticker') await this.entitlements.check(ctx, 'messaging.stickers');
-    if (c.kind === 'card') await this.entitlements.check(ctx, 'messaging.greetings');
+    if (c.kind === 'card' || c.kind === 'html')
+      await this.entitlements.check(ctx, 'messaging.greetings');
     for (const path of creativeMedia(c)) {
       const t = this.target(path);
       const file =
@@ -138,6 +151,7 @@ export class CreativeService {
           reason: 'creative-media',
         });
     }
+    return c;
   }
 
   // ─── what you saved ─────────────────────────────────────────────────────────────────────
@@ -163,7 +177,8 @@ export class CreativeService {
   }
 
   private input(body: unknown) {
-    const req = parse(CreativeItemInputSchema, body);
+    const asked = parse(CreativeItemInputSchema, body);
+    const req = asked.kind === 'html' ? { ...asked, data: this.safe(asked.data) } : asked;
     if (!creativeMedia(itemMessage(req)).every((path) => this.target(path)))
       throw new AppError('VALIDATION_FAILED', 'Upload the picture to the studio first');
     return req;

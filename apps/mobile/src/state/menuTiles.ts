@@ -232,7 +232,7 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       account: 'work',
     },
     ...workTool([
-      ['channels', 'Channels', 'grid', 'messages', '/messages?filter=channels'],
+      ['channels', 'Teams & Channels', 'grid', 'messages', '/channels'],
       ['meetings', 'Calendar', 'videocam', 'meetings', '/calendar'],
       ['tasks', 'Tasks', 'checkbox', 'tasks', '/tasks'],
       ['projects', 'Projects', 'folder-open', 'tasks', '/projects'],

@@ -102,7 +102,7 @@ export const HELP_FAQS: readonly HelpFaq[] = [
     category: 'messaging',
     question: 'What is the difference between a channel and a group?',
     answer:
-      'A group is a private chat with chosen people. A channel is a topic room the team can find and join; private channels are invite-only, and announcement channels let only chosen people post.',
+      'A group is a private chat with chosen people. A channel has a page with posts, and a chat. Colleagues can find, follow and join it; private channels are invite-only, and in company-wide channels only chosen people post.',
     featureId: 'channels',
   },
   {
