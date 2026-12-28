@@ -13,6 +13,29 @@ import { isPartnerAppKey, type PartnerProduct } from '@sampledge/contracts';
 const KEY = 'sampconnect.workplace';
 const COMM_KEY = 'sampconnect.communication';
 
+/** The frame inside a client's own app, and the window it signs people in with (docs/client-apps.md). */
+export const CLIENT_FRAME = '/embed/';
+export const CLIENT_SIGN_IN = '/connect-app/';
+const CLIENT_KEY = 'sampconnect.client-frame';
+const inClientFrame = (path: string) => path.startsWith(CLIENT_FRAME);
+
+/** The frame this tab started from, to go back to when the person is signed out: sign-in pages are never framed. */
+export function rememberClientFrame(path: string) {
+  try {
+    sessionStorage.setItem(CLIENT_KEY, path);
+  } catch {
+    /* storage blocked */
+  }
+}
+export function clientFrame(): string | null {
+  try {
+    const v = sessionStorage.getItem(CLIENT_KEY);
+    return v && window.parent !== window && /^\/embed\/[\w-]{1,40}(\?auto=1)?$/.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 let cached: boolean | null = null;
 
 export function isWorkplace(): boolean {
@@ -25,6 +48,14 @@ export function isWorkplace(): boolean {
       else if (mode === 'full') sessionStorage.removeItem(KEY);
       if (mode === 'communication') sessionStorage.setItem(COMM_KEY, '1');
       else if (mode) sessionStorage.removeItem(COMM_KEY);
+    } else if (inClientFrame(window.location.pathname)) {
+      sessionStorage.setItem(KEY, '1');
+      sessionStorage.setItem(COMM_KEY, '1');
+    } else if (window.location.pathname.startsWith(CLIENT_SIGN_IN)) {
+      // A window opened from the frame can start with a copy of its storage: this one is the person's own SampConnect.
+      sessionStorage.removeItem(KEY);
+      sessionStorage.removeItem(COMM_KEY);
+      sessionStorage.removeItem(CLIENT_KEY);
     }
     cached = sessionStorage.getItem(KEY) === '1';
   } catch {

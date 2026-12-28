@@ -36,6 +36,8 @@ needs a server setting or a restart.
    the console when email isn't set up; "Send the Console Admin a new invitation" on the workspace page).
 2. **Client workspace:** the owner signs in, runs billing, branding, integrations and
    administration (owner-only), and adds members.
+   The last step, **Connect app**, is optional: the client also uses the chat inside its own app or
+   website, or inside a Samp app ([client-apps.md](client-apps.md)).
 3. Members get their own sign-in and the features their role and the plan allow. Members never
    create workspaces.
 

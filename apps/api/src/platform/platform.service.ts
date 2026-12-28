@@ -43,6 +43,7 @@ import type {
 import { TenantDb } from '../database/tenant-db.js';
 import { MIGRATIONS } from '../database/migrations/runner.js';
 import { REDIS } from '../redis/redis.module.js';
+import { ClientAppsService } from '../client-apps/client-apps.service.js';
 import { CallsService } from '../calls/calls.service.js';
 import { AdminService } from '../admin/admin.service.js';
 import { AuthService } from '../auth/auth.service.js';
@@ -138,6 +139,7 @@ export class PlatformService {
     private readonly limits: WorkspaceLimitsService,
     private readonly rateLimit: RateLimitService,
     private readonly calls: CallsService,
+    private readonly clientApps: ClientAppsService,
   ) {}
 
   // ─── new clients ──────────────────────────────────────────────────────────
@@ -245,10 +247,12 @@ export class PlatformService {
       },
       ip,
     });
+    const app = req.connect ? await this.clientApps.add(ctx, p.tenant, req.connect, ip) : null;
     this.changed(tenantId);
     return {
       org: (await this.rows([await this.tenant(tenantId)]))[0]!,
       invite: ownerInvite(invite),
+      app,
     };
   }
 

@@ -11,6 +11,7 @@ import { TwoStepGate } from '@/components/workspace/two-step-gate';
 import { PlanExpiryGate } from '@/components/workspace/plan-expiry-gate';
 import { useAuth } from '@/lib/auth';
 import { browserSessionEnded } from '@/lib/remember-me';
+import { clientFrame } from '@/lib/workplace';
 import { clearReturnTo, rememberReturnTo } from '@/lib/section-url';
 
 export default function AppPage() {
@@ -24,6 +25,8 @@ export default function AppPage() {
   React.useEffect(() => {
     // Signed out on /app?s=calls or a notification's /app?c=…: come back to it after signing in.
     if (auth.status === 'signed-out') {
+      const frame = clientFrame();
+      if (frame) return router.replace(frame);
       rememberReturnTo();
       router.replace('/login');
     }
@@ -43,7 +46,11 @@ export default function AppPage() {
         <div className="fixed inset-x-0 top-0 z-[70] flex items-center justify-center gap-3 border-b border-warning/30 bg-surface px-4 py-2 text-label font-normal text-warning shadow-md">
           Your session needs to be renewed. Please sign in again. Messages you write are still saved
           on this device.
-          <Button size="sm" variant="secondary" onClick={() => router.push('/login')}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => router.push(clientFrame() ?? '/login')}
+          >
             Sign in again
           </Button>
         </div>

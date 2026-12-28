@@ -68,6 +68,11 @@ import {
   type PlatformHealthHistory,
   type CreateClientRequest,
   type CreatedClient,
+  type ClientAppKey,
+  type ClientAppView,
+  type ConnectClientAppRequest,
+  type PartnerAppView,
+  type UpdateClientAppRequest,
   type CreateConsoleAdminRequest,
   type CreatedConsoleAdmin,
   type OwnerInvite,
@@ -288,6 +293,20 @@ export function usePlatformApi() {
         req<CreatedConsoleAdmin>('POST', '/v1/platform/admins/console', a),
       createClient: (body: CreateClientRequest) =>
         req<CreatedClient>('POST', '/v1/platform/clients', body),
+      /** The apps this client uses the chat in (docs/client-apps.md). */
+      clientApps: (id: string) => req<ClientAppView[]>('GET', `${o(id)}/apps`),
+      connectApp: (id: string, body: ConnectClientAppRequest) =>
+        req<ClientAppView>('POST', `${o(id)}/apps`, body),
+      changeApp: (id: string, app: string, body: UpdateClientAppRequest) =>
+        req<ClientAppView>('PATCH', `${o(id)}/apps/${app}`, body),
+      removeApp: (id: string, app: string) => req<void>('DELETE', `${o(id)}/apps/${app}`),
+      makeAppKey: (id: string, app: string) =>
+        req<ClientAppKey>('POST', `${o(id)}/apps/${app}/key`),
+      removeAppKey: (id: string, app: string) =>
+        req<ClientAppView>('DELETE', `${o(id)}/apps/${app}/key`),
+      emailApp: (id: string, app: string, to: string) =>
+        req<void>('POST', `${o(id)}/apps/${app}/email`, { to }),
+      sampApps: () => req<PartnerAppView[]>('GET', '/v1/platform/samp-apps'),
       ownerInvite: (id: string) => req<OwnerInvite>('POST', `${o(id)}/owner-invite`),
       signupPolicy: () => req<SignupPolicy>('GET', '/v1/platform/signup-policy'),
       setSignupPolicy: (workspaceSignup: boolean) =>

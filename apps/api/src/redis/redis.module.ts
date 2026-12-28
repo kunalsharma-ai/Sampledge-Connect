@@ -61,6 +61,8 @@ const POLICIES = {
   caption_clip: { points: 40, duration: 60 },
   /** A Sampledge module's server calling the integration API (per tenant and module). */
   module_api: { points: 600, duration: 60 },
+  /** The chat frame of a client's own app greeting somebody, per IP (offices share one). */
+  client_app_open: { points: 300, duration: 60 },
   /** SampForce calling the calendar API (per API key). */
   calendar_api: { points: 600, duration: 60 },
   /** Minutes and chat documents (each builds a PDF or Word file in memory). */

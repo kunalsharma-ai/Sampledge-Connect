@@ -11,6 +11,7 @@ import {
   accountReactivatedMail,
   accountSuspendedMail,
   activationReminderMail,
+  clientAppMail,
   connectInviteMail,
   invitationExpiredMail,
   invitationMail,
@@ -368,6 +369,21 @@ const TEMPLATES: Template[] = [
         from: 'Asha Mehta',
         who: `Asha Mehta (${ORG})`,
         link: `${s.base}/invite/example`,
+      }),
+  },
+  {
+    id: 'client_app',
+    group: 'people',
+    label: 'App connection for a client',
+    when: 'The Console emails a client the line that puts the chat inside its own app',
+    make: (s) =>
+      clientAppMail({
+        to: s.to,
+        brand: s.own,
+        client: ORG,
+        app: 'Sunrise Portal',
+        address: 'https://portal.sunrise.example',
+        line: `<script src="${s.base}/chat.js" data-client="example" defer></script>`,
       }),
   },
   {

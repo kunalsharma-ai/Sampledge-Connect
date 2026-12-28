@@ -326,3 +326,32 @@ export function connectInviteMail(p: {
   );
   return { ...mail, to: p.to };
 }
+
+/** Whoever looks after a client's app gets the one line that puts the chat in it (docs/client-apps.md). */
+export function clientAppMail(p: {
+  to: To;
+  brand: MailBrand;
+  client: string;
+  app: string;
+  address: string;
+  line: string;
+}): OutgoingMail {
+  const mail = renderMail(
+    { ...p.to, name: p.to.name || 'there' },
+    `Add the SampConnect chat to ${p.app}`,
+    p.brand,
+    {
+      art: 'connect',
+      eyebrow: 'App connection',
+      preview: `One line puts the ${p.client} chat inside ${p.app}.`,
+      title: `Put the chat inside ${p.app}`,
+      paragraphs: [
+        `The people of ${p.client} can chat inside ${p.app}. It takes one step: paste the line below just before </body> on every page of ${p.address}.`,
+        'Please paste it exactly as it is. If you don’t look after this app, forward this email to the person who does.',
+      ],
+      quote: { label: 'Paste this line', text: p.line },
+      note: 'The chat button appears at the bottom right as soon as the line is in place. If your site has a Content-Security-Policy, allow the SampConnect address in script-src and frame-src.',
+    },
+  );
+  return { ...mail, to: p.to };
+}
