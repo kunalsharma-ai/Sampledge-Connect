@@ -682,6 +682,8 @@ export interface HubPost {
     delete: boolean;
     pin: boolean;
     repost: boolean;
+    /** Put its files in the channel's library. */
+    keep: boolean;
     /** See who read it, and remind the others. */
     readers: boolean;
     /** Hide, remove or bring back, and turn its comments on or off. */

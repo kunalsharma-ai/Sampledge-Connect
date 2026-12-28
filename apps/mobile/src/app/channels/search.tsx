@@ -30,6 +30,7 @@ import {
   openTag,
   tryTo,
 } from '../../components/community/HubBits';
+import { LibraryRow } from '../../components/community/HubLibrary';
 import { HubPostCard } from '../../components/community/HubPostCard';
 import { PersonLink } from '../../components/PersonLink';
 import { Screen } from '../../components/Screen';
@@ -297,6 +298,14 @@ function Results({ kind, d }: { kind: HubSearchType; d: HubSearchResult }) {
     return d.events!.items.map((e) => (
       <EventCard key={e.eventId} e={e} onOpen={() => openEvent(e.eventId)} />
     ));
+  if (kind === 'library')
+    return (
+      <HubCard style={{ padding: 0, overflow: 'hidden' }}>
+        {d.library!.items.map((x) => (
+          <LibraryRow key={x.itemId} item={x} placed />
+        ))}
+      </HubCard>
+    );
   if (kind === 'topics')
     return (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>

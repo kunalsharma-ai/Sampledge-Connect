@@ -511,13 +511,7 @@ export function HubPostCard({
   const run = useRun();
   const { go, onChange, onSeen } = handlers;
   const [comments, setComments] = React.useState(!!openComments);
-  const { channels, library } = React.useContext(HubInfo);
-  const canKeep =
-    library &&
-    post.status === 'published' &&
-    post.media.length > 0 &&
-    !post.announcement?.target &&
-    channels.some((c) => c.channelId === post.channel.channelId && c.can.post);
+  const canKeep = React.useContext(HubInfo).library && post.can.keep;
   const [ask, setAsk] = React.useState<
     'delete' | 'report' | 'readers' | 'hide' | 'remove' | 'limit' | 'keep' | null
   >(null);

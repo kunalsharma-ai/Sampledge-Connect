@@ -1754,6 +1754,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
           delete: own || (x.admin && p.status === 'published'),
           pin: live && x.admin,
           repost: live && x.c.kind === 'channel_public' && !p.target,
+          keep: live && can.post && !p.target && p.media.length > 0,
           readers: live && p.kind === 'notice' && (own || x.admin),
           moderate: x.admin && !x.c.archivedAt && (live || p.status === 'removed'),
         },

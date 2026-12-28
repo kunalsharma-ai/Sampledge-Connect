@@ -229,6 +229,11 @@ function RootStack() {
               <Stack.Screen name="channels/social" options={{ title: 'Social media' }} />
               <Stack.Screen name="channels/social-write" options={{ title: 'Company post' }} />
               <Stack.Screen name="channels/brand-edit" options={{ title: 'Edit company page' }} />
+              <Stack.Screen name="channels/campaign/[id]" options={{ title: 'Campaign' }} />
+              <Stack.Screen name="channels/campaign-edit" options={{ title: 'New campaign' }} />
+              <Stack.Screen name="channels/idea" options={{ title: 'Share an idea' }} />
+              <Stack.Screen name="channels/badge" options={{ title: 'Give a badge' }} />
+              <Stack.Screen name="channels/library-add" options={{ title: 'Add to the library' }} />
               <Stack.Screen name="channels/new" options={{ title: 'Create a channel' }} />
               <Stack.Screen
                 name="channels/write"

@@ -15,11 +15,12 @@ import {
   type HubReaction,
   type SafetyReportReason,
 } from '@sampledge/contracts';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { memo, useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { confirmThen } from '../../lib/confirm';
+import { useFeatureShown } from '../../lib/features';
 import { shortAgo } from '../../lib/posts';
 import { useWorkspace } from '../../state/AppProvider';
 import { useHubActions } from '../../state/useCommunityHub';
@@ -32,6 +33,7 @@ import { ImageViewer } from '../profile/ProfileCover';
 import { PlatformMark } from '../SocialMark';
 import { Text } from '../Text';
 import { AnnouncementFoot, AnnouncementLine, dayTime } from './HubAnnouncements';
+import { IdeaBlock } from './HubIdea';
 import { PostEvent } from './HubEvents';
 import {
   ChannelIcon,
@@ -58,6 +60,7 @@ export const KIND_ICON: Record<HubPostKind, IconName> = {
   appreciation: 'heart-outline',
   event: 'calendar-outline',
   notice: 'megaphone-outline',
+  idea: 'bulb-outline',
 };
 
 /** Photos and videos (swiped sideways when there are several), other files as rows. */
@@ -331,6 +334,7 @@ export const HubPostCard = memo(function HubPostCard({
 }) {
   const c = useTheme().theme.colors;
   const act = useHubActions();
+  const canKeep = useFeatureShown('community.library') && post.can.keep;
   const { show, sheet } = useSheet();
   const { report, sheet: reasons } = useReport();
   const [picker, setPicker] = useState(false);
@@ -385,6 +389,15 @@ export const HubPostCard = memo(function HubPostCard({
           icon: 'stats-chart-outline',
           run: () => change({ closePoll: true }),
         },
+      canKeep && {
+        label: 'Keep in the library',
+        icon: 'library-outline',
+        run: () =>
+          router.push({
+            pathname: '/channels/library-add',
+            params: { post: post.postId },
+          } as Href),
+      },
       post.can.pin && {
         label: post.pinned ? 'Unpin' : 'Pin to the channel',
         icon: 'pin-outline',
@@ -440,6 +453,7 @@ export const HubPostCard = memo(function HubPostCard({
         },
     ]);
   const hasMore =
+    canKeep ||
     post.can.edit ||
     post.can.pin ||
     post.can.delete ||
@@ -583,6 +597,7 @@ export const HubPostCard = memo(function HubPostCard({
           </View>
         ) : null}
         <HubMedia files={post.media} />
+        {post.idea ? <IdeaBlock post={post} onChange={onChange} /> : null}
         {post.poll ? (
           <Poll
             post={post}

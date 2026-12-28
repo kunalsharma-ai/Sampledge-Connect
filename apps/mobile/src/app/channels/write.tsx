@@ -4,7 +4,7 @@ import {
   HUB_ANNOUNCEMENTS,
   HUB_FILES_MAX,
   HUB_POLL_OPTIONS,
-  HUB_POST_KINDS,
+  HUB_WRITE_KINDS,
   HUB_POST_KIND_INFO,
   HUB_TEXT_MAX,
   HUB_TITLE_MAX,
@@ -51,7 +51,15 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
 
-type Params = { channel?: string; kind?: string; edit?: string; repost?: string; event?: string };
+type Params = {
+  channel?: string;
+  kind?: string;
+  edit?: string;
+  repost?: string;
+  event?: string;
+  /** A campaign's hashtag to start with. */
+  tag?: string;
+};
 
 /** Write, edit or share a post. A post that is out only lets its words change. */
 function Write() {
@@ -135,10 +143,10 @@ function Form({
       (writable.length === 1 ? writable[0]!.channelId : ''),
   );
   const [kind, setKind] = useState<HubPostKind>(
-    old?.kind ?? HUB_POST_KINDS.find((k) => k === params.kind) ?? 'update',
+    old?.kind ?? HUB_WRITE_KINDS.find((k) => k === params.kind) ?? 'update',
   );
   const [title, setTitle] = useState(old?.title ?? '');
-  const [text, setText] = useState(old?.text ?? '');
+  const [text, setText] = useState(old?.text ?? (params.tag ? `\n\n#${params.tag}` : ''));
   const [comments, setComments] = useState(old?.commentsOn ?? true);
   const [peopleIds, setPeople] = useState(old?.people.map((p) => p.userId) ?? []);
   const [options, setOptions] = useState(old?.poll?.options.map((o) => o.text) ?? ['', '']);
@@ -184,7 +192,7 @@ function Form({
   const alts = new Map(old?.media.map((m) => [m.attachmentId, m.alt]));
   const channel = home.channels.find((x) => x.channelId === channelId) ?? null;
   const people = useNameable(channelId, channel?.visibility !== 'invite');
-  const kinds = HUB_POST_KINDS.filter((k) => !HUB_ADMIN_KINDS.includes(k) || channel?.can.manage);
+  const kinds = HUB_WRITE_KINDS.filter((k) => !HUB_ADMIN_KINDS.includes(k) || channel?.can.manage);
 
   const add = async (list: { uri: string; name: string; type: string; size: number }[]) => {
     const room = HUB_FILES_MAX - files.items.length;

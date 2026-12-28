@@ -55,6 +55,8 @@ export const openChannel = (id: string) =>
   router.push({ pathname: '/channels/[id]', params: { id } });
 export const openPost = (id: string, comment?: string) =>
   router.push({ pathname: '/channels/post/[id]', params: { id, ...(comment ? { comment } : {}) } });
+export const openCampaign = (id: string) =>
+  router.push({ pathname: '/channels/campaign/[id]', params: { id } } as Href);
 export const openTag = (tag: string) =>
   router.push({ pathname: '/channels/tag', params: { tag } } as Href);
 
