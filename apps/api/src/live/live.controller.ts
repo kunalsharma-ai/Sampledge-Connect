@@ -60,6 +60,10 @@ export class LiveAroundController {
   explore(@Ctx() ctx: TenantContext) {
     return this.insights.explore(ctx);
   }
+  @Get('prefs')
+  myPrefs(@Ctx() ctx: TenantContext) {
+    return this.insights.myPrefs(ctx);
+  }
   @Put('prefs')
   prefs(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.insights.setPrefs(ctx, body);

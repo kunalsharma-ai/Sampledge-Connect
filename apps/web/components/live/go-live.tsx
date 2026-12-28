@@ -46,6 +46,7 @@ import { useCalls } from '@/lib/calls';
 import { liveHost, useLiveHost } from '@/lib/live-host';
 import { liveError, useLiveApi, useLiveData } from '@/lib/live';
 import { useNet } from '@/lib/network';
+import { LiveEffectsButton } from './live-effects';
 import { SelfView } from './live-self';
 import { AUDIENCE_ICON, LiveMark, LiveState, StageButton } from './live-ui';
 
@@ -335,20 +336,24 @@ function Studio({
     audienceList: false,
     questions: true,
     guestRequests: true,
+    media: true,
+    /** Only counts for followers and connections, where the switch is shown. */
+    watchRequests: true,
     ...LIVE_MODES[category]?.allow,
   });
   const [slow, setSlow] = React.useState(LIVE_MODES[category]?.slowModeSeconds ?? 0);
   /** Each kind of broadcast starts with what fits it. */
   const setCategory = (c: LiveCategory) => {
     setCategoryOnly(c);
-    setAllow({
+    setAllow((a) => ({
+      ...a,
       comments: true,
       reactions: true,
       audienceList: false,
       questions: true,
       guestRequests: true,
       ...LIVE_MODES[c]?.allow,
-    });
+    }));
     setSlow(LIVE_MODES[c]?.slowModeSeconds ?? 0);
   };
   const [cover, setCover] = React.useState<{ blob: Blob; url: string } | null>(null);
@@ -645,6 +650,7 @@ function Studio({
               </div>
             </fieldset>
           </div>
+          <LiveEffectsButton where="setup" />
           <div className="flex items-center gap-3">
             <span className="flex-1 text-label text-text">Blur my background</span>
             <Switch
@@ -839,10 +845,20 @@ function Studio({
           {(
             [
               ['comments', 'Comments', 'Viewers can write comments'],
+              ['media', 'Stickers, GIFs and pictures', 'In comments'],
               ['reactions', 'Reactions', 'Viewers can send floating reactions'],
               ['questions', 'Questions', 'Viewers can ask and vote for questions'],
               ['guestRequests', 'Requests to join', 'Viewers can ask to come on screen'],
               ['audienceList', 'Show who is watching', 'Viewers can open the audience list'],
+              ...(audience === 'followers' || audience === 'connections'
+                ? [
+                    [
+                      'watchRequests',
+                      'Others may ask to watch',
+                      'People it isn’t for see the title in VibeLive. You decide who comes in.',
+                    ] as const,
+                  ]
+                : []),
             ] as const
           ).map(([k, label, hint]) => (
             <div key={k} className="flex items-center gap-3">

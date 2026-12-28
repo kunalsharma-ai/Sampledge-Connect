@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, Radio, WifiOff } from 'lucide-react';
+import { ArrowLeft, Bell, Radio, Share2, WifiOff } from 'lucide-react';
 import {
   LIVE_CATEGORIES,
   LIVE_FILTERS,
@@ -11,6 +11,7 @@ import {
   type LiveOpen,
   type LivePage,
   type LiveSetup,
+  type LiveView,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
@@ -19,7 +20,18 @@ import { useLiveApi, useLiveData, useLiveWaiting } from '@/lib/live';
 import { useNetwork } from '@/lib/network';
 import { ScreenHeader, Tabs } from '../network/ui';
 import { GoLive } from './go-live';
-import { LiveCard, LiveSearch, liveChip, type LiveNav } from './live-cards';
+import { AchievementDialog, type LiveAchievement } from './live-achievement';
+import { AlertsDialog } from './live-alerts';
+import {
+  DoorCard,
+  LiveCard,
+  LiveFace,
+  LiveHero,
+  LiveSearch,
+  Section,
+  liveChip,
+  type LiveNav,
+} from './live-cards';
 import { CreatorPage, ExploreTab } from './live-explore';
 import { MyLive, Summary, type MineTab } from './live-mine';
 import { EventDialog, PlanDialog, UpcomingTab } from './live-plans';
@@ -106,6 +118,7 @@ export function LiveScreen({
               : nav.room(o.id),
       );
   }, [openId, onOpened, api, nav]);
+  const [share, setShare] = React.useState<LiveAchievement | null>(null);
   const mineOpen = host.phase === 'live' && !!host.liveId;
   const page = pages.at(-1);
 
@@ -159,7 +172,7 @@ export function LiveScreen({
             )}
           </>
         ) : tab === 'live' ? (
-          <LiveNow onOpen={nav.watch} onGoLive={() => nav.go()} />
+          <LiveNow onOpen={nav.watch} onGoLive={() => nav.go()} onNotifications={onNotifications} />
         ) : tab === 'explore' ? (
           <ExploreTab nav={nav} />
         ) : tab === 'go' ? (
@@ -223,6 +236,16 @@ export function LiveScreen({
             ) : null}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <Button
+                className="me-auto bg-[#D81B4A] text-white hover:bg-[#B9123C]"
+                onClick={() => {
+                  const s = host.summary!;
+                  setShare({ title: s.title, startedAt: s.startedAt, numbers: s });
+                }}
+                data-testid="live-share-achievement"
+              >
+                <Share2 /> Share your achievement
+              </Button>
+              <Button
                 variant="secondary"
                 onClick={() => {
                   setMine(host.summary?.replayId ? 'recordings' : 'sessions');
@@ -237,6 +260,7 @@ export function LiveScreen({
           </DialogContent>
         </Dialog>
       ) : null}
+      {share ? <AchievementDialog of={share} onClose={() => setShare(null)} /> : null}
     </div>
   );
 }
@@ -292,7 +316,16 @@ function LiveOffline() {
   );
 }
 
-function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive: () => void }) {
+function LiveNow({
+  onOpen,
+  onGoLive,
+  onNotifications,
+}: {
+  onOpen: (id: string) => void;
+  onGoLive: () => void;
+  onNotifications: () => void;
+}) {
+  const [alerts, setAlerts] = React.useState(false);
   const [filter, setFilter] = React.useState<LiveFilter>('all');
   const [category, setCategory] = React.useState<LiveCategory | null>(null);
   const [text, setText] = React.useState('');
@@ -305,30 +338,52 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
   const { data, error, reload } = useLiveData<LivePage>(path, 20_000);
   const offline = !useNetwork().online;
   const filtered = filter !== 'all' || !!category || !!q;
+  const items = data?.items ?? [];
+  /** Shown large, unless somebody is looking for something. */
+  const hero = filtered ? undefined : [...items].sort((a, b) => b.viewers - a.viewers)[0];
+  const rest = items.filter((l) => l !== hero);
+  const open = (l: LiveView) => (l.isHost ? onGoLive() : onOpen(l.liveId));
+  const doors = offline ? [] : (data?.doors ?? []);
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#4A148C] via-[#C2185B] to-[#FF7A59] p-5 text-white shadow-md sm:p-7">
-        <div className="flex flex-wrap items-center gap-4">
-          <LiveMark size={56} />
-          <div className="min-w-0 flex-1">
-            <h2 className="font-display text-h2 text-white">
-              {data?.total && !offline
-                ? `${data.total} ${data.total === 1 ? 'broadcast' : 'broadcasts'} on air`
-                : 'Share what is happening, live'}
-            </h2>
-            <p className="text-label font-normal text-white/90">
-              Watch people you know, or start your own in a minute.
-            </p>
-          </div>
-          <Button
-            onClick={onGoLive}
-            className="bg-white text-[#7A1FA2] hover:bg-white/90"
-            data-testid="start-live"
-          >
-            <Radio /> Go live
-          </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <LiveMark size={48} />
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-h2 text-text">
+            {data?.total && !offline
+              ? `${data.total} ${data.total === 1 ? 'broadcast' : 'broadcasts'} on air`
+              : 'Share what is happening, live'}
+          </h2>
+          <p className="text-label font-normal text-text-muted">
+            Watch people you know, or start your own in a minute.
+          </p>
         </div>
+        <Button variant="secondary" onClick={() => setAlerts(true)} data-testid="live-alerts">
+          <Bell /> Alerts
+        </Button>
+        <Button
+          onClick={onGoLive}
+          className="bg-[#D81B4A] text-white hover:bg-[#B9123C]"
+          data-testid="start-live"
+        >
+          <Radio /> Go live
+        </Button>
       </div>
+      {alerts ? (
+        <AlertsDialog onClose={() => setAlerts(false)} onNotifications={onNotifications} />
+      ) : null}
+      {items.length > 1 && !offline ? (
+        <div
+          className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 pt-1"
+          role="group"
+          aria-label="Who is live"
+        >
+          {items.map((l) => (
+            <LiveFace key={l.liveId} live={l} onOpen={() => open(l)} />
+          ))}
+        </div>
+      ) : null}
+      {hero && !offline ? <LiveHero live={hero} onOpen={() => open(hero)} /> : null}
 
       <div className="space-y-3">
         <LiveSearch value={text} onChange={setText} label="Search by title or person" />
@@ -367,16 +422,14 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
           title="You’re offline"
           description="Live video needs a connection. Broadcasts appear here by themselves when you are back."
         />
-      ) : data?.items.length ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {data.items.map((l) => (
-            <LiveCard
-              key={l.liveId}
-              live={l}
-              onOpen={() => (l.isHost ? onGoLive() : onOpen(l.liveId))}
-            />
-          ))}
-        </div>
+      ) : items.length ? (
+        rest.length ? (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {rest.map((l) => (
+              <LiveCard key={l.liveId} live={l} onOpen={() => open(l)} />
+            ))}
+          </div>
+        ) : null
       ) : error && !data ? (
         <LiveState
           kind="error"
@@ -384,14 +437,14 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
           description={error}
           action={{ label: 'Try again', onClick: () => void reload() }}
         />
-      ) : data ? (
+      ) : data && doors.length ? null : data ? (
         <LiveState
           kind="empty"
           title={filtered && data.total ? 'Nothing matches' : 'Nobody is live right now'}
           description={
             filtered && data.total
               ? 'Try another filter or search.'
-              : 'You get a notification when someone you follow goes live.'
+              : 'You get a notification when someone you know goes live.'
           }
           action={
             filtered && data.total
@@ -417,6 +470,15 @@ function LiveNow({ onOpen, onGoLive }: { onOpen: (id: string) => void; onGoLive:
           ))}
         </div>
       )}
+      {doors.length ? (
+        <Section title="Ask to watch" hint="These are for other people, but the host lets you ask">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {doors.map((d) => (
+              <DoorCard key={d.liveId} door={d} onOpen={() => onOpen(d.liveId)} />
+            ))}
+          </div>
+        </Section>
+      ) : null}
     </div>
   );
 }

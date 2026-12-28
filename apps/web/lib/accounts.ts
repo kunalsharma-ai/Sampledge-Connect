@@ -156,6 +156,8 @@ export function takePendingOpen(space: Space): Record<string, unknown> | null {
   clearPendingOpen();
   return p.target;
 }
+/** Something is queued for this account and it has not opened it yet. */
+export const hasPendingOpen = (space: Space) => readPendingOpen()?.space === space;
 /** A newer choice in the account on screen: nothing queued earlier may open after it. */
 export function clearPendingOpen() {
   try {

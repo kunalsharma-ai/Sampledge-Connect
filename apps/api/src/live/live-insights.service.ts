@@ -301,6 +301,10 @@ export class LiveInsightsService {
     const row = await net.live_creators.findOne({ userId });
     return { ...DEFAULT_PREFS, ...row?.prefs };
   }
+  async myPrefs(ctx: TenantContext): Promise<LivePrefs> {
+    const { net } = await this.live.enterSection(ctx);
+    return this.prefsOf(net, ctx.userId);
+  }
   async setPrefs(ctx: TenantContext, body: unknown): Promise<LivePrefs> {
     const { net } = await this.live.enterSection(ctx);
     // An app that doesn't know a choice yet doesn't reset it.

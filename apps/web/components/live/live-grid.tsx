@@ -44,7 +44,11 @@ function Face({
   small?: boolean;
 }) {
   const { person, media, self } = tile;
-  const fit = alone || big ? 'object-contain' : 'object-cover';
+  // On a phone the comments lie over the lower half: a wide picture sits above them.
+  const fit = cn(
+    alone || big ? 'object-contain' : 'object-cover',
+    alone && 'max-lg:portrait:object-[50%_22%]',
+  );
   return (
     <div
       className={cn(

@@ -80,6 +80,7 @@ import type { DirectoryEntry } from '@/lib/engine';
 import { useT } from '@sampledge/i18n/react';
 import { useNotificationView, type NotificationsApi } from '@/lib/notifications';
 import { toApiUrl } from '@/lib/config';
+import { LIVE_JOIN_KINDS } from '../notifications/live-alert';
 import { avatarOf, conversationTitle, formatDay, nameOf, relativeShort } from './helpers';
 import { WORK_KIND_ICON } from './work-ui';
 import { FeatureHelp } from '../feature-help';
@@ -505,6 +506,13 @@ export function NotificationsScreen({
             {n.doneAt ? (
               <span className="inline-flex items-center gap-0.5 rounded-full bg-success/12 px-1.5 text-meta text-success">
                 <DoneIcon className="size-3" /> {n.doneLabel ?? 'Done'}
+              </span>
+            ) : LIVE_JOIN_KINDS.has(n.kind) ? (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#D81B4A] px-3 py-1 text-meta font-semibold text-white"
+                data-testid="notif-live-join"
+              >
+                <span className="sc-live-pulse size-1.5 rounded-full bg-white" aria-hidden /> Join
               </span>
             ) : !n.readAt ? (
               <span aria-label="Unread" className="size-2 rounded-full bg-accent" />
