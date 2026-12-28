@@ -23,6 +23,10 @@ No environment variables are involved; the secret is encrypted with the settings
 
 **Made by SampForce:** for organizations SampForce created (docs/sampforce-partner.md), SampForce does all of this
 itself through the partner API (`calendar` on `PUT /v1/partner/orgs/{id}`), so nobody pastes keys on either side.
+Each such call also gives the organization the SampForce calendar (if it was missing, as on organizations made before
+the grant existed) and opens it to everyone in the organization for calendar and meetings, with no plan gate: SampForce
+decides who is in the organization. Only people an admin took out by name stay out. SampForce asks again with a fresh
+key whenever SampConnect refuses its calendar key (401/403), so a refused key heals itself.
 
 ## SampForce → SampConnect (`Authorization: Bearer sck_…`, 600 requests/minute per key)
 
