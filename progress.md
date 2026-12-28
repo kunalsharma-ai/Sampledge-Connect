@@ -1,3 +1,11 @@
+# Progress: Face filters for live and video calls (branch claude/project-thread-1zpnpb)
+
+Done: 71 face filters, 9 new looks, one Filters panel on web and phone, both call engines, guest page, ringing screen,
+VibeLive (`LiveEffectsButton`), favourites on the account, private preview, battery saver. No migration, no switch.
+Docs: camera-filters.md. Tests: contracts/camera-filters, web/camera-look, filters/quality, api/call-backgrounds, e2e/camera-filters.
+Decisions: what is worn is never saved; the phone uses pictures of the web's models; a live background is for that broadcast only.
+Pending: VibeLive's stage and setup screens mount the button in their own redesign; build jitsi-web again; try on real phones (iPhone code not compiled yet).
+
 # Progress: Connected apps, one code per app (branch claude/project-thread-uvbtuk)
 
 Done: Console tab "Connected apps" (was Partner links): a card per app, Connect gives one connection code `scc1_`
