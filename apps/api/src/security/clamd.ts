@@ -32,7 +32,15 @@ export function clamScan(
       () => done({ ok: false, error: 'ClamAV did not answer in time' }),
       timeoutMs,
     );
-    sock.on('error', (e) => done({ ok: false, error: `Can’t reach ClamAV: ${e.message}` }));
+    // A scanner that refuses a file early answers and hangs up while we still send: its reason counts.
+    sock.on('error', (e) =>
+      done({
+        ok: false,
+        error: /ERROR\0?\s*$/.test(reply)
+          ? `ClamAV: ${reply.replace(/\0/g, '').trim()}`
+          : `Can’t reach ClamAV: ${e.message}`,
+      }),
+    );
     sock.on('data', (d) => (reply += d.toString('utf8')));
     sock.on('close', () => {
       const r = reply.replace(/\0/g, '').trim();

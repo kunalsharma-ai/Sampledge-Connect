@@ -99,7 +99,7 @@ export class SecurityJobs implements OnModuleInit, OnModuleDestroy {
     const policy = await this.settings.platform();
     const rows = await this.col.files
       .find({ at: { $gte: new Date(Date.now() - AGAIN_DAYS * DAY) }, engine: { $ne: engine } })
-      .sort({ at: 1 })
+      .sort({ triedAt: 1, at: 1 })
       .limit(PER_RUN)
       .toArray();
     let found = 0;
@@ -114,7 +114,12 @@ export class SecurityJobs implements OnModuleInit, OnModuleDestroy {
       const level = await this.gate.rescan(null, this.facts(a), {
         open: (r) => this.attachments.openStored(a, r),
       });
-      if (level === 'pending') return found; // the scanner is away: next time
+      if (level === 'pending') {
+        if (!(await this.antivirus.check()).online) return found; // the scanner is away: next time
+        // Only this file fails: it tries again after the others.
+        await this.col.files.updateOne({ _id: v._id }, { $set: { triedAt: new Date() } });
+        continue;
+      }
       if (level !== 'critical') continue;
       found++;
       const now = await this.col.files.findOne({ _id: v._id });

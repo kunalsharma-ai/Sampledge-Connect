@@ -54,6 +54,8 @@ export interface FileVerdictDoc {
   rules: number;
   engine: string | null;
   at: Date;
+  /** The last check with new signatures that failed: such a file goes to the back of the queue. */
+  triedAt?: Date;
 }
 export interface LinkVerdictDoc {
   _id: string;

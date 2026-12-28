@@ -70,6 +70,17 @@ const visited: string[] = [];
 let signatures = 100;
 let hang = false;
 let extra = '';
+let broken = '';
+/** Every piece has arrived, up to the zero length (four zeros inside a file are not the end). */
+const whole = (b: Buffer) => {
+  let at = 'zINSTREAM\0'.length;
+  while (at + 4 <= b.length) {
+    const n = b.readUInt32BE(at);
+    if (!n) return true;
+    at += 4 + n;
+  }
+  return false;
+};
 const clamd = (): Server =>
   createServer((sock: Socket) => {
     let buf = Buffer.alloc(0);
@@ -79,7 +90,8 @@ const clamd = (): Server =>
       const s = buf.toString('latin1');
       if (s.startsWith('zVERSION'))
         return sock.end(`ClamAV 1.5.5/${signatures}/Sun Dec 13 06:26:32 2026\0`);
-      if (hang || !buf.subarray(-4).equals(Buffer.alloc(4))) return;
+      if (hang || !whole(buf)) return;
+      if (broken && s.includes(broken)) return sock.destroy();
       const bad = s.includes('EICAR-STANDARD') || (extra && s.includes(extra));
       sock.end(bad ? 'stream: Eicar-Signature FOUND\0' : 'stream: OK\0');
     });
@@ -459,6 +471,11 @@ describe('ClamAV', () => {
   });
 
   it('takes a delivered file back when new signatures know it', async () => {
+    // An older file whose scan keeps failing must not stop the ones after it.
+    expect((await send(ravi, 'odd.txt', Buffer.from('breaks the scan'), 'text/plain')).status).toBe(
+      200,
+    );
+    broken = 'breaks the scan';
     const a = await send(ravi, 'later.txt', Buffer.from('zero-day-sample'), 'text/plain');
     const m = await say(ravi, 'here', [a.body.attachmentId]);
     expect(m.status).toBe(200);
@@ -466,6 +483,7 @@ describe('ClamAV', () => {
     extra = 'zero-day-sample';
     await av.check();
     expect(await h.app.get(SecurityJobs).scanDelivered()).toBe(1);
+    broken = '';
     const get = await api(h, 'GET', `/v1/attachments/${a.body.attachmentId}/url`, {
       token: owner.accessToken,
     });
