@@ -985,6 +985,16 @@ export interface ConnectedSocialAccount {
   lastPublishedAt: string | null;
   /** Mastodon / Bluesky server. */
   server: string | null;
+  /** Company accounts (docs/company-social.md). */
+  company?: {
+    /** Who connected it. */
+    owner: string | null;
+    /** As the platform reports it; null = it doesn't say. */
+    followers: number | null;
+    /** When the platform last answered. */
+    syncedAt: string | null;
+    activity: import('./company-social.js').SocialAccountActivity;
+  };
 }
 
 export interface SocialPlatformStatus {
@@ -1012,6 +1022,8 @@ export interface SocialOverview {
     needsAction: number;
   };
   canManageApps: boolean;
+  /** Only for the company's accounts (docs/company-social.md). */
+  company?: import('./company-social.js').CompanySocialInfo;
 }
 
 export const StartConnectSchema = z.object({
@@ -1119,6 +1131,8 @@ export const ComposeSocialPostSchema = z.object({
   acceptWarnings: z.boolean().default(true),
   /** A SampConnect post this was made from (Content Studio → Publish elsewhere). */
   fromPostId: z.string().max(64).nullable().default(null),
+  /** Company posts: also show it in this channel once it is published. */
+  hubChannelId: z.string().max(64).nullable().default(null),
 });
 export type ComposeSocialPostRequest = z.input<typeof ComposeSocialPostSchema>;
 export type ComposeSocialPost = z.infer<typeof ComposeSocialPostSchema>;
@@ -1152,6 +1166,8 @@ export const SOCIAL_DELIVERY_LABELS: Record<SocialDeliveryStatus, string> = {
 
 export const SOCIAL_POST_STATUSES = [
   'draft',
+  /** Company posts: waits for a manager's approval. */
+  'review',
   'scheduled',
   'publishing',
   'published',
@@ -1211,6 +1227,21 @@ export interface SocialPostView {
   publishedAt: string | null;
   fromPostId: string | null;
   totals: SocialMetrics;
+  /** Company posts only (docs/company-social.md). */
+  company?: {
+    author: { userId: string; name: string; avatarUrl: string | null };
+    /** The last decision about it; `waiting` while a manager hasn't answered. */
+    review: {
+      state: 'waiting' | 'approved' | 'changes';
+      note: string;
+      byName: string | null;
+      at: string;
+    } | null;
+    hubChannelId: string | null;
+    /** The post in that channel, once it is there. */
+    hubPostId: string | null;
+    can: { edit: boolean; review: boolean };
+  };
 }
 
 export interface SocialPostPage {
@@ -1220,6 +1251,8 @@ export interface SocialPostPage {
 
 export const SOCIAL_LIST_TABS = [
   'all',
+  /** Company posts only. */
+  'review',
   'scheduled',
   'published',
   'failed',
@@ -1250,6 +1283,8 @@ export interface SocialAnalytics {
 export interface SocialChangedEvent {
   scope: 'accounts' | 'posts';
   postId?: string;
+  /** The company's accounts and posts, not the person's own. */
+  company?: boolean;
 }
 
 // ─── compatibility check (runs on web, phone and server) ────────────────────

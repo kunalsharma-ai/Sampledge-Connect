@@ -138,6 +138,11 @@ export const ROUTE_RULES: RouteRule[] = [
   P('POST', '/v1/hub/posts/:id/comments', 'community.comments'),
   Q('PUT', '/v1/hub/posts/:id/me', (req) => (req.body?.reaction ? 'community.comments' : null)),
   Q('PUT', '/v1/hub/comments/:id/me', 'community.comments'),
+  P('POST', '/v1/hub/social/posts', (req) =>
+    req.body?.draft === true ? null : 'community.social',
+  ),
+  Q('POST', '/v1/hub/social/connect', 'community.social'),
+  Q('POST', '/v1/hub/social/connect-direct', 'community.social'),
   // VibeLive (docs/vibelive.md); reactions come over the socket and are checked there.
   P('POST', '/v1/network/live', 'live.broadcast'),
   P('POST', '/v1/network/live/:id/comments', 'live.comments'),

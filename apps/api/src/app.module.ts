@@ -337,6 +337,11 @@ import { HubCommentsService } from './community-hub/hub-comments.service.js';
 import { HubPostsService } from './community-hub/hub-posts.service.js';
 import { HubReportsService } from './community-hub/hub-reports.service.js';
 import { HubController } from './community-hub/hub.controller.js';
+import {
+  CompanySocialController,
+  HubBrandController,
+} from './community-hub/company-social.controller.js';
+import { CompanySocialService } from './community-hub/company-social.service.js';
 import { GifsController } from './gifs/gifs.controller.js';
 import { GifsService } from './gifs/gifs.service.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
@@ -600,6 +605,8 @@ export class AppModule {
         ZoneThemesController,
         GreetingsController,
         CreativeController,
+        CompanySocialController,
+        HubBrandController,
         HubController,
         GifsController,
         GamesController,
@@ -895,6 +902,7 @@ export class AppModule {
         HubPostsService,
         HubCommentsService,
         HubReportsService,
+        CompanySocialService,
         GifsService,
         CelebrationsService,
         AchievementsService,

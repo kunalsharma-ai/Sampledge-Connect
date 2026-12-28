@@ -662,6 +662,8 @@ const KIND_CATEGORY: Partial<
   hub_published: 'work',
   hub_failed: 'work',
   hub_remind: 'announcements',
+  hub_social_review: 'publishing',
+  hub_social_update: 'publishing',
   alert: 'work',
   task: 'work',
   approval: 'work',

@@ -2934,10 +2934,35 @@ export interface SocialAccountDoc extends TenantOwned {
   connectedAt: Date;
   updatedAt: Date;
   lastPublishedAt: Date | null;
+  /** Belongs to the workspace, not to `userId` (who connected it). */
+  company?: boolean;
+  /** Company accounts: followers as the platform last reported them (null = it doesn't say). */
+  followers?: number | null;
+  syncedAt?: Date | null;
+}
+
+/** A company account's followers on one day, for growth. Only what the platform reported. */
+export interface SocialStatDoc extends TenantOwned {
+  accountId: string;
+  platform: import('@sampledge/contracts').SocialPlatformId;
+  /** YYYY-MM-DD (UTC). */
+  day: string;
+  followers: number;
 }
 
 export interface SocialPostDoc extends TenantOwned {
   userId: string;
+  /** Written for the workspace's accounts by `userId`. */
+  company?: boolean;
+  review?: {
+    state: 'waiting' | 'approved' | 'changes';
+    note: string;
+    byId: string | null;
+    at: Date;
+  } | null;
+  /** The hub channel it also shows in, and the post there once it is out. */
+  hubChannelId?: string | null;
+  hubPostId?: string | null;
   clientId: string;
   status: import('@sampledge/contracts').SocialPostStatus;
   format: import('@sampledge/contracts').SocialFormat;
@@ -2959,6 +2984,8 @@ export interface SocialPostDoc extends TenantOwned {
 
 export interface SocialDeliveryDoc extends TenantOwned {
   userId: string;
+  /** For one of the workspace's accounts. */
+  company?: boolean;
   postId: string;
   accountId: string;
   platform: import('@sampledge/contracts').SocialPlatformId;
@@ -4120,6 +4147,7 @@ export interface TenantCollections {
   social_accounts: SocialAccountDoc;
   social_posts: SocialPostDoc;
   social_deliveries: SocialDeliveryDoc;
+  social_stats: SocialStatDoc;
   streaks: StreakDoc;
   streak_marks: StreakMarkDoc;
   reward_profiles: RewardProfileDoc;
@@ -4167,6 +4195,7 @@ export interface TenantCollections {
   hub_acks: HubViewDoc;
   hub_reports: HubReportDoc;
   hub_settings: HubSettingsDoc;
+  hub_brand: HubBrandDoc;
   gif_prefs: GifPrefsDoc;
   gif_library: GifLibraryDoc;
   gif_reports: GifReportDoc;
@@ -5546,6 +5575,8 @@ export interface HubPostDoc extends TenantOwned {
   target?: { groupIds: string[]; userIds: string[] } | null;
   /** A shared event of the calendar. */
   eventId?: string | null;
+  /** A published company post (social_posts) this shows; its files belong to that one. */
+  socialPostId?: string | null;
   title: string;
   text: string;
   media: {
@@ -5635,6 +5666,21 @@ export interface HubReportDoc extends TenantOwned {
   decidedBy: string | null;
   decidedAt: Date | null;
 }
+/** The company's page in the hub, one per workspace. Name and logo stay with Branding. */
+export interface HubBrandDoc extends TenantOwned {
+  tagline: string;
+  about: string;
+  website: string;
+  cover: import('@sampledge/contracts').HubCoverId;
+  coverImageId: string | null;
+  channelId: string | null;
+  handles: { platform: import('@sampledge/contracts').SocialPlatformId; handle: string }[];
+  /** Who may publish on the company's social media. */
+  social?: import('@sampledge/contracts').CompanySocialSettings;
+  updatedBy: string;
+  updatedAt: Date;
+}
+
 export interface HubSettingsDoc extends TenantOwned {
   value: import('@sampledge/contracts').HubSettings;
   updatedBy: string;

@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { CompanySocialService } from './company-social.service.js';
 import { HubChannelsService } from './hub-channels.service.js';
 import { HubCommentsService } from './hub-comments.service.js';
 import { HubPostsService } from './hub-posts.service.js';
@@ -32,11 +33,12 @@ export class HubController {
     private readonly posts: HubPostsService,
     private readonly comments: HubCommentsService,
     private readonly reports: HubReportsService,
+    private readonly company: CompanySocialService,
   ) {}
 
   @Get()
-  home(@Ctx() ctx: TenantContext) {
-    return this.channels.home(ctx);
+  async home(@Ctx() ctx: TenantContext) {
+    return this.channels.home(ctx, await this.company.forMenu(ctx));
   }
   @Get('side')
   side(@Ctx() ctx: TenantContext) {

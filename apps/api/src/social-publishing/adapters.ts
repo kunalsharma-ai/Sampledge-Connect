@@ -104,6 +104,8 @@ export interface Adapter {
     resume: Record<string, unknown> | null,
   ): Promise<PublishOutcome>;
   metrics?(env: AdapterEnv, acc: AccountRef, remoteId: string): Promise<Partial<SocialMetrics>>;
+  /** Followers or subscribers as the platform reports them; null when it doesn't say. */
+  followers?(env: AdapterEnv, acc: AccountRef): Promise<number | null>;
   /** Settings → Integrations → Test connection. */
   testApp?(env: AdapterEnv): Promise<{ ok: boolean; message: string }>;
 }
@@ -315,6 +317,14 @@ const x: Adapter = {
       remoteUrl: `https://x.com/${(acc.handle ?? 'i').replace(/^@/, '')}/status/${r.data.id}`,
     };
   },
+  async followers(env, acc) {
+    const r = await call<{ data?: { public_metrics?: { followers_count?: number } } }>(
+      env.fetch,
+      `${X_API}/users/me?user.fields=public_metrics`,
+      { platform: 'X', bearer: acc.tokens.accessToken },
+    );
+    return n(r.data?.public_metrics?.followers_count);
+  },
   async metrics(env, acc, id) {
     const r = await call<{ data?: { public_metrics?: Record<string, number> } }>(
       env.fetch,
@@ -453,6 +463,16 @@ const linkedin: Adapter = {
       refreshToken: s(t.refresh_token) || acc.tokens.refreshToken,
       expiresAt: expiry(t.expires_in),
     };
+  },
+  async followers(env, acc) {
+    // Only Company Pages: LinkedIn has no follower count for a person's profile.
+    if (!acc.remoteId.startsWith('urn:li:organization:')) return null;
+    const r = await call<{ firstDegreeSize?: number }>(
+      env.fetch,
+      `${LI}/networkSizes/${encodeURIComponent(acc.remoteId)}?edgeType=COMPANY_FOLLOWED_BY_MEMBER`,
+      { platform: 'LinkedIn', bearer: acc.tokens.accessToken, headers: liHeaders(env) },
+    );
+    return n(r.firstDegreeSize);
   },
   async publish(env, acc, c) {
     const tok = acc.tokens.accessToken;
@@ -730,6 +750,14 @@ const facebook: Adapter = {
     });
     return { state: 'published', remoteId: r.id, remoteUrl: `https://www.facebook.com/${r.id}` };
   },
+  async followers(env, acc) {
+    const r = await call<{ followers_count?: number }>(
+      env.fetch,
+      `https://graph.facebook.com/${fbVersion(env)}/${acc.remoteId}?fields=followers_count`,
+      { platform: 'Facebook', bearer: acc.tokens.accessToken },
+    );
+    return n(r.followers_count);
+  },
   async metrics(env, acc, id) {
     const r = await call<{
       reactions?: { summary?: { total_count?: number } };
@@ -880,6 +908,14 @@ const instagram: Adapter = {
         form: { message: first },
       }).catch(() => null);
     return { state: 'published', remoteId: pub.id, remoteUrl: link.permalink ?? null };
+  },
+  async followers(env, acc) {
+    const r = await call<{ followers_count?: number }>(
+      env.fetch,
+      `${igV(env)}/me?fields=followers_count`,
+      { platform: 'Instagram', bearer: acc.tokens.accessToken },
+    );
+    return n(r.followers_count);
   },
   async metrics(env, acc, id) {
     const r = await call<{ like_count?: number; comments_count?: number }>(
@@ -1033,6 +1069,14 @@ const threads: Adapter = {
       bearer: tok,
     }).catch(() => ({}) as { permalink?: string });
     return { state: 'published', remoteId: pub.id, remoteUrl: link.permalink ?? null };
+  },
+  async followers(env, acc) {
+    const r = await call<{ data?: { name: string; total_value?: { value?: number } }[] }>(
+      env.fetch,
+      `${TH}/v1.0/me/threads_insights?metric=followers_count`,
+      { platform: 'Threads', bearer: acc.tokens.accessToken },
+    );
+    return n(r.data?.find((d) => d.name === 'followers_count')?.total_value?.value);
   },
   async metrics(_env, acc, id) {
     const r = await call<{ data?: { name: string; values?: { value: number }[] }[] }>(
@@ -1198,6 +1242,17 @@ const youtube: Adapter = {
         ? `https://www.youtube.com/shorts/${r.id}`
         : `https://www.youtube.com/watch?v=${r.id}`,
     };
+  },
+  async followers(env, acc) {
+    const r = await call<{
+      items?: { statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean } }[];
+    }>(
+      env.fetch,
+      `https://www.googleapis.com/youtube/v3/channels?part=statistics&id=${encodeURIComponent(acc.remoteId)}`,
+      { platform: 'YouTube', bearer: acc.tokens.accessToken },
+    );
+    const st = r.items?.[0]?.statistics;
+    return st?.subscriberCount && !st.hiddenSubscriberCount ? Number(st.subscriberCount) : null;
   },
   async metrics(env, acc, id) {
     const r = await call<{ items?: { statistics?: Record<string, string> }[] }>(
@@ -1628,6 +1683,13 @@ const pinterest: Adapter = {
       remoteUrl: `https://www.pinterest.com/pin/${pin.id}`,
     };
   },
+  async followers(env, acc) {
+    const r = await call<{ follower_count?: number }>(env.fetch, `${PIN}/user_account`, {
+      platform: 'Pinterest',
+      bearer: acc.tokens.accessToken,
+    });
+    return n(r.follower_count);
+  },
   async metrics(env, acc, id) {
     const end = new Date().toISOString().slice(0, 10);
     const start = new Date(Date.now() - 89 * 86400_000).toISOString().slice(0, 10);
@@ -1832,6 +1894,10 @@ const telegram: Adapter = {
       },
     ];
   },
+  followers: (env, acc) =>
+    tgCall<number>(env, acc.tokens.accessToken, 'getChatMemberCount', {
+      json: { chat_id: acc.remoteId },
+    }).then(n),
   async publish(env, acc, c) {
     const token = acc.tokens.accessToken;
     const chat = acc.remoteId;
@@ -2185,6 +2251,18 @@ const twitch: Adapter = {
       form: { client_id: k.id, token: acc.tokens.accessToken },
     });
   },
+  async followers(env, acc) {
+    const r = await call<{ total?: number }>(
+      env.fetch,
+      `https://api.twitch.tv/helix/channels/followers?broadcaster_id=${encodeURIComponent(acc.remoteId)}&first=1`,
+      {
+        platform: 'Twitch',
+        bearer: acc.tokens.accessToken,
+        headers: { 'client-id': need(env, 'Twitch').id },
+      },
+    );
+    return n(r.total);
+  },
   async publish(env, acc, c) {
     const k = need(env, 'Twitch');
     const H = { 'client-id': k.id };
@@ -2354,6 +2432,14 @@ const mastodon: Adapter & {
     });
     return { state: 'published', remoteId: r.id, remoteUrl: r.url ?? null };
   },
+  async followers(env, acc) {
+    const r = await call<{ followers_count?: number }>(
+      env.fetch,
+      `${serverBase(s(acc.server))}/api/v1/accounts/verify_credentials`,
+      { platform: 'Mastodon', bearer: acc.tokens.accessToken },
+    );
+    return n(r.followers_count);
+  },
   async metrics(env, acc, id) {
     const r = await call<Record<string, number>>(
       env.fetch,
@@ -2521,6 +2607,14 @@ const bluesky: Adapter = {
       remoteId: r.uri,
       remoteUrl: `https://bsky.app/profile/${(acc.handle ?? acc.remoteId).replace(/^@/, '')}/post/${rkey}`,
     };
+  },
+  async followers(env, acc) {
+    const r = await call<{ followersCount?: number }>(
+      env.fetch,
+      `${serverBase(s(acc.server))}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(acc.remoteId)}`,
+      { platform: 'Bluesky', bearer: acc.tokens.accessToken },
+    );
+    return n(r.followersCount);
   },
   async metrics(env, acc, id) {
     const r = await call<{ posts?: Record<string, number>[] }>(

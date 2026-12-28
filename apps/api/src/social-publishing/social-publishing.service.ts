@@ -7,12 +7,14 @@ import {
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import type { Redis } from 'ioredis';
+import type { Filter } from 'mongodb';
 import {
   API_PREFIX,
   ComposeSocialPostSchema,
   ConnectDirectSchema,
   SOCIAL_PLATFORMS,
   SOCIAL_PLATFORM_BY_ID,
+  SocialReviewSchema,
   StartConnectSchema,
   UpdateAccountSchema,
   checkSocialTarget,
@@ -23,12 +25,14 @@ import {
   tenantCan,
   type ComposeSocialPost,
   type ConnectedSocialAccount,
+  type HubPerson,
   type IntegrationProviderDef,
   type SocialAccountOptions,
   type SocialAnalytics,
   type SocialCheckInput,
   type SocialDeliveryStatus,
   type SocialDeliveryView,
+  type SocialHistoryAction,
   type SocialIssue,
   type SocialListTab,
   type SocialMediaMeta,
@@ -84,8 +88,32 @@ const MEDIA_LINK_TTL_S = 24 * 3600;
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024;
 const MANUAL: SocialPlatformId[] = ['whatsapp_channel', 'snapchat'];
 
+/**
+ * Whose accounts and posts a request is about. The company's belong to the workspace
+ * (docs/company-social.md); who may use them is decided by CompanySocialService, which makes
+ * the space. Everything else is a person's own.
+ */
+export interface SocialSpace {
+  /** Connects accounts, approves, and changes any company post. */
+  manager: boolean;
+  /** This person's posts wait for a manager. */
+  approval: boolean;
+}
+type Space = SocialSpace | null;
+
+/** What the hub does when something happens to a company account or post. */
+export interface CompanySocialHooks {
+  people(tenantId: string, ids: string[]): Promise<(id: string) => HubPerson>;
+  changed(tenantId: string, e: { scope: 'accounts' | 'posts'; postId?: string }): void;
+  /** Every account has answered (or needs a person). */
+  settled(post: SocialPostDoc, text: { title: string; body: string }): Promise<void>;
+  /** It is out on at least one account. */
+  published(post: SocialPostDoc): Promise<void>;
+}
+
 interface PendingConnect {
   tenantId: string;
+  company?: boolean;
   userId: string;
   platform: SocialPlatformId;
   verifier: string;
@@ -102,6 +130,16 @@ const emptyMetrics = (): SocialMetrics => ({
   shares: null,
   saves: null,
 });
+
+function sumMetrics(list: (SocialMetrics | null)[]): SocialMetrics {
+  const sum = emptyMetrics();
+  for (const m of list)
+    for (const k of Object.keys(sum) as (keyof SocialMetrics)[]) {
+      const v = m?.[k];
+      if (typeof v === 'number') sum[k] = (sum[k] ?? 0) + v;
+    }
+  return sum;
+}
 
 /** App-key provider for an OAuth platform (Settings → Integrations → Social publishing). */
 function providerDef(p: (typeof SOCIAL_PLATFORMS)[number]): IntegrationProviderDef {
@@ -173,6 +211,8 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
   private active = 0;
   /** Swapped in tests to talk to fake platforms. */
   fetch: FetchLike = (...a) => fetch(...a);
+  /** Set by CompanySocialService. */
+  hooks: CompanySocialHooks | null = null;
 
   constructor(
     private readonly db: TenantDb,
@@ -214,6 +254,46 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
   onApplicationShutdown() {
     if (this.timer) clearInterval(this.timer);
     if (this.metricsTimer) clearInterval(this.metricsTimer);
+  }
+
+  // ───────────────────────────────────────────────────────────── whose it is
+
+  private of(ctx: TenantContext, sp: Space) {
+    return sp
+      ? { company: true as const }
+      : { userId: ctx.userId, company: { $ne: true as const } };
+  }
+
+  /** Company drafts are their author's until they are sent on; the rest is the team's. */
+  private postsOf(ctx: TenantContext, sp: Space): Filter<SocialPostDoc> {
+    return sp
+      ? { company: true, $or: [{ status: { $ne: 'draft' } }, { userId: ctx.userId }] }
+      : this.of(ctx, null);
+  }
+
+  private async post(ctx: TenantContext, id: string, sp: Space): Promise<SocialPostDoc> {
+    const post = await this.db
+      .for(ctx.tenantId)
+      .social_posts.findOne({ $and: [{ _id: id }, this.postsOf(ctx, sp)] });
+    if (!post) throw notFound('Post');
+    return post;
+  }
+
+  /** A post the caller may change: their own, and for managers every company post. */
+  private async editable(ctx: TenantContext, id: string, sp: Space): Promise<SocialPostDoc> {
+    const post = await this.post(ctx, id, sp);
+    if (sp && !sp.manager && post.userId !== ctx.userId)
+      throw forbidden('Only its author and the people who manage the hub can change this post');
+    return post;
+  }
+
+  /** Live: a person's own things on their devices, the company's for everyone who works on them. */
+  private tell(
+    d: { tenantId: string; userId: string; company?: boolean },
+    e: { scope: 'accounts' | 'posts'; postId?: string },
+  ) {
+    if (d.company) this.hooks?.changed(d.tenantId, e);
+    else this.realtime.toUser(d.tenantId, d.userId, 'social:changed', e);
   }
 
   // ───────────────────────────────────────────────────────────── addresses
@@ -294,16 +374,18 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     };
   }
 
-  async overview(ctx: TenantContext): Promise<SocialOverview> {
+  async overview(ctx: TenantContext, sp: Space = null): Promise<SocialOverview> {
     const t = this.db.for(ctx.tenantId);
     const [platforms, accounts, counts] = await Promise.all([
       Promise.all(SOCIAL_PLATFORMS.map((p) => this.platformStatus(ctx, p.id))),
-      t.social_accounts.find({ userId: ctx.userId }, { sort: { connectedAt: 1 } }).toArray(),
-      this.counts(ctx),
+      t.social_accounts.find(this.of(ctx, sp), { sort: { connectedAt: 1 } }).toArray(),
+      this.counts(ctx, sp),
     ]);
     return {
       platforms,
-      accounts: accounts.map(accountView),
+      accounts: sp
+        ? await this.companyAccounts(ctx.tenantId, accounts)
+        : accounts.map((a) => accountView(a)),
       redirectUri: this.redirectUri(),
       publicMediaOk: this.publicMediaOk(),
       counts,
@@ -311,11 +393,70 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     };
   }
 
-  private async counts(ctx: TenantContext) {
+  /** The company's accounts with who connected them, their followers and last 30 days. */
+  private async companyAccounts(tenantId: string, accounts: SocialAccountDoc[]) {
+    const t = this.db.for(tenantId);
+    const [ds, person] = await Promise.all([
+      t.social_deliveries
+        .find(
+          {
+            accountId: { $in: accounts.map((a) => a._id) },
+            status: 'published',
+            publishedAt: { $gte: new Date(Date.now() - 30 * 86400_000) },
+          },
+          { sort: { publishedAt: -1 } },
+        )
+        .toArray(),
+      this.people(
+        tenantId,
+        accounts.map((a) => a.userId),
+      ),
+    ]);
+    const words = new Map(
+      (
+        await t.social_posts
+          .find(
+            { _id: { $in: [...new Set(ds.map((d) => d.postId))] } },
+            { projection: { caption: 1, title: 1 } },
+          )
+          .toArray()
+      ).map((p) => [p._id, (p.title || p.caption).slice(0, 140)]),
+    );
+    return accounts.map((a): ConnectedSocialAccount => {
+      const mine = ds.filter((d) => d.accountId === a._id);
+      const last = mine[0];
+      return {
+        ...accountView(a),
+        company: {
+          owner: person(a.userId)?.name ?? null,
+          followers: a.followers ?? null,
+          syncedAt: toIso(a.syncedAt),
+          activity: {
+            posts: mine.length,
+            totals: sumMetrics(mine.map((d) => d.metrics)),
+            latest: last
+              ? {
+                  postId: last.postId,
+                  text: words.get(last.postId) ?? '',
+                  url: last.remoteUrl,
+                  at: last.publishedAt!.toISOString(),
+                }
+              : null,
+          },
+        },
+      };
+    });
+  }
+
+  private async people(tenantId: string, ids: string[]): Promise<(id: string) => HubPerson | null> {
+    return this.hooks ? this.hooks.people(tenantId, ids) : () => null;
+  }
+
+  private async counts(ctx: TenantContext, sp: Space) {
     const t = this.db.for(ctx.tenantId);
     const rows = await t.social_posts
       .aggregate<{ _id: string; n: number }>([
-        { $match: { userId: ctx.userId } },
+        { $match: this.postsOf(ctx, sp) },
         { $group: { _id: '$status', n: { $sum: 1 } } },
       ])
       .toArray();
@@ -331,7 +472,17 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
 
   // ───────────────────────────────────────────────────────────── connecting
 
-  async startConnect(ctx: TenantContext, body: unknown): Promise<{ authorizeUrl: string }> {
+  private assertConnects(sp: Space) {
+    if (sp && !sp.manager)
+      throw forbidden('Only the people who manage the hub can connect or change company accounts');
+  }
+
+  async startConnect(
+    ctx: TenantContext,
+    body: unknown,
+    sp: Space = null,
+  ): Promise<{ authorizeUrl: string }> {
+    this.assertConnects(sp);
     const req = parse(StartConnectSchema, body);
     await this.rateLimit.consume('social_connect', `${ctx.tenantId}:${ctx.userId}`);
     const def = SOCIAL_PLATFORM_BY_ID[req.platform];
@@ -352,6 +503,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     const pending: PendingConnect = {
       tenantId: ctx.tenantId,
       userId: ctx.userId,
+      ...(sp ? { company: true } : {}),
       platform: req.platform,
       verifier,
       returnTo: this.safeReturn(req.returnTo),
@@ -415,7 +567,14 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
         verifier: p.verifier,
         server: p.server,
       });
-      const saved = await this.saveProfiles(p.tenantId, p.userId, p.platform, profiles, p.brand);
+      const saved = await this.saveProfiles(
+        p.tenantId,
+        p.userId,
+        p.platform,
+        profiles,
+        p.brand,
+        p.company,
+      );
       return back({ social_connected: p.platform, social_count: String(saved.length) });
     } catch (err) {
       const message =
@@ -427,7 +586,8 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     }
   }
 
-  async connectDirect(ctx: TenantContext, body: unknown) {
+  async connectDirect(ctx: TenantContext, body: unknown, sp: Space = null) {
+    this.assertConnects(sp);
     const req = parse(ConnectDirectSchema, body);
     await this.rateLimit.consume('social_connect', `${ctx.tenantId}:${ctx.userId}`);
     const def = SOCIAL_PLATFORM_BY_ID[req.platform];
@@ -451,8 +611,9 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
         req.platform,
         profiles,
         req.brand ?? null,
+        !!sp,
       );
-      return { accounts: saved.map(accountView) };
+      return { accounts: saved.map((a) => accountView(a)) };
     }
     const adapter = ADAPTERS[req.platform];
     if (!adapter?.connectDirect)
@@ -469,9 +630,10 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
         req.platform,
         profiles,
         req.brand ?? null,
+        !!sp,
       );
       return {
-        accounts: saved.map(accountView),
+        accounts: saved.map((a) => accountView(a)),
         // Webhook: the signing secret, shown once so the receiver can check signatures.
         ...(req.platform === 'webhook' ? { signingSecret: profiles[0]!.tokens.accessToken } : {}),
       };
@@ -487,7 +649,17 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     platform: SocialPlatformId,
     profiles: ConnectedProfile[],
     brand: string | null,
+    company = false,
   ): Promise<SocialAccountDoc[]> {
+    // LinkedIn also hands over the person who signed in; a company never posts as them.
+    if (company && platform === 'linkedin') {
+      profiles = profiles.filter((p) => p.kind !== 'profile');
+      if (!profiles.length)
+        throw new PublishError(
+          'no_pages',
+          'LinkedIn shared no Company Page. Sign in as an admin of the page; the LinkedIn app also needs the Community Management API, switched on in Settings → Integrations.',
+        );
+    }
     const t = this.db.for(tenantId);
     const now = new Date();
     const out: SocialAccountDoc[] = [];
@@ -506,17 +678,22 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
         statusReason: null,
         updatedAt: now,
       };
-      const existing = await t.social_accounts.findOne({ userId, platform, remoteId: pr.remoteId });
+      const existing = await t.social_accounts.findOne({
+        platform,
+        remoteId: pr.remoteId,
+        ...(company ? { company: true } : { userId, company: { $ne: true } }),
+      });
       if (existing) {
         await t.social_accounts.updateOne(
           { _id: existing._id },
-          { $set: { ...set, ...(brand ? { brand } : {}) } },
+          { $set: { ...set, ...(brand ? { brand } : {}), ...(company ? { userId } : {}) } },
         );
         out.push({ ...existing, ...set, brand: brand ?? existing.brand });
       } else {
         const doc = await t.social_accounts.insertOne({
           _id: newId(),
           userId,
+          ...(company ? { company: true, followers: null, syncedAt: null } : {}),
           platform,
           remoteId: pr.remoteId,
           brand,
@@ -526,40 +703,62 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
         });
         out.push(doc);
       }
+      if (company)
+        await this.record(
+          out.at(-1)!,
+          existing ? 'company_social.reconnected' : 'company_social.connected',
+          userId,
+        );
     }
-    await this.audit.record({
-      tenantId,
-      actorId: userId,
-      action: 'social.account_connected',
-      target: { type: 'social_platform', id: platform },
-      metadata: { count: out.length },
-    });
-    this.realtime.toUser(tenantId, userId, 'social:changed', { scope: 'accounts' });
+    if (company) {
+      if (this.cfg.NODE_ENV !== 'test') for (const a of out) void this.syncFollowers(a);
+    } else
+      await this.audit.record({
+        tenantId,
+        actorId: userId,
+        action: 'social.account_connected',
+        target: { type: 'social_platform', id: platform },
+        metadata: { count: out.length },
+      });
+    this.tell({ tenantId, userId, company }, { scope: 'accounts' });
     return out;
   }
 
-  private async ownAccount(ctx: TenantContext, id: string) {
+  /** The history of the company's connections, in the audit log. */
+  private record(a: SocialAccountDoc, action: SocialHistoryAction, actorId: string | null) {
+    return this.audit.record({
+      tenantId: a.tenantId,
+      actorId,
+      action,
+      target: { type: 'company_social_account', id: a._id },
+      metadata: { platform: a.platform, account: a.handle ?? a.name },
+    });
+  }
+
+  private async ownAccount(ctx: TenantContext, id: string, sp: Space) {
     const a = await this.db
       .for(ctx.tenantId)
-      .social_accounts.findOne({ _id: id, userId: ctx.userId });
+      .social_accounts.findOne({ _id: id, ...this.of(ctx, sp) });
     if (!a) throw notFound('Account');
     return a;
   }
 
-  async updateAccount(ctx: TenantContext, id: string, body: unknown) {
+  async updateAccount(ctx: TenantContext, id: string, body: unknown, sp: Space = null) {
+    this.assertConnects(sp);
     const req = parse(UpdateAccountSchema, body);
-    const a = await this.ownAccount(ctx, id);
+    const a = await this.ownAccount(ctx, id, sp);
     const set: Partial<SocialAccountDoc> = { updatedAt: new Date() };
     if (req.brand !== undefined) set.brand = req.brand?.trim() || null;
     if (req.name) set.name = req.name.trim();
     await this.db.for(ctx.tenantId).social_accounts.updateOne({ _id: a._id }, { $set: set });
-    this.realtime.toUser(ctx.tenantId, ctx.userId, 'social:changed', { scope: 'accounts' });
+    this.tell(a, { scope: 'accounts' });
     return accountView({ ...a, ...set });
   }
 
   /** Disconnect: revoke on the platform where it allows (best effort), then forget the tokens. */
-  async disconnect(ctx: TenantContext, id: string) {
-    const a = await this.ownAccount(ctx, id);
+  async disconnect(ctx: TenantContext, id: string, sp: Space = null) {
+    this.assertConnects(sp);
+    const a = await this.ownAccount(ctx, id, sp);
     const t = this.db.for(ctx.tenantId);
     const adapter = ADAPTERS[a.platform];
     if (adapter?.revoke && a.status === 'connected') {
@@ -594,18 +793,24 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     await t.social_accounts.deleteMany({ _id: a._id });
     for (const postId of new Set(pending.map((d) => d.postId)))
       await this.recompute(ctx.tenantId, postId);
-    await this.audit.record({
-      tenantId: ctx.tenantId,
-      actorId: ctx.userId,
-      action: 'social.account_disconnected',
-      target: { type: 'social_platform', id: a.platform },
-    });
-    this.realtime.toUser(ctx.tenantId, ctx.userId, 'social:changed', { scope: 'accounts' });
+    if (a.company) await this.record(a, 'company_social.disconnected', ctx.userId);
+    else
+      await this.audit.record({
+        tenantId: ctx.tenantId,
+        actorId: ctx.userId,
+        action: 'social.account_disconnected',
+        target: { type: 'social_platform', id: a.platform },
+      });
+    this.tell(a, { scope: 'accounts' });
     return { ok: true as const };
   }
 
-  async accountOptions(ctx: TenantContext, id: string): Promise<SocialAccountOptions> {
-    const a = await this.ownAccount(ctx, id);
+  async accountOptions(
+    ctx: TenantContext,
+    id: string,
+    sp: Space = null,
+  ): Promise<SocialAccountOptions> {
+    const a = await this.ownAccount(ctx, id, sp);
     const adapter = ADAPTERS[a.platform];
     if (!adapter?.options) return { fields: {} };
     try {
@@ -671,7 +876,44 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
         { _id: a._id },
         { $set: { status: 'needs_reconnect', statusReason: reason, updatedAt: new Date() } },
       );
-    this.realtime.toUser(a.tenantId, a.userId, 'social:changed', { scope: 'accounts' });
+    if (a.company && a.status === 'connected') await this.record(a, 'company_social.expired', null);
+    this.tell(a, { scope: 'accounts' });
+  }
+
+  /** Asks the platform for the followers; one row a day keeps the growth. */
+  private async syncFollowers(a: SocialAccountDoc): Promise<void> {
+    const adapter = ADAPTERS[a.platform];
+    const t = this.db.for(a.tenantId);
+    let followers: number | null = null;
+    try {
+      const ref = await this.freshRef(a);
+      const app = a.platform === 'mastodon' ? null : await this.appValues(a.tenantId, a.platform);
+      if (adapter?.followers) followers = await adapter.followers(this.env(app), ref);
+    } catch (err) {
+      if (!(err instanceof PublishError))
+        return this.log.warn(`followers ${a._id}: ${String(err)}`);
+      if (err.reconnect) return this.markReconnect(a, err.message);
+      // The platform is busy: keep the number we have and ask again later.
+      if (err.retryable) return;
+      // Refused: the access doesn't include this number, so it is unavailable.
+    }
+    const now = new Date();
+    await t.social_accounts.updateOne({ _id: a._id }, { $set: { followers, syncedAt: now } });
+    if (followers !== null)
+      await t.social_stats.updateOne(
+        { accountId: a._id, day: now.toISOString().slice(0, 10) },
+        { $set: { followers, platform: a.platform } },
+        { upsert: true },
+      );
+    this.tell(a, { scope: 'accounts' });
+  }
+
+  /** "Update now" on a company account. */
+  async syncAccount(ctx: TenantContext, id: string, sp: SocialSpace) {
+    const a = await this.ownAccount(ctx, id, sp);
+    await this.rateLimit.consume('social_connect', `${ctx.tenantId}:${ctx.userId}`);
+    await this.syncFollowers(a);
+    return { ok: true as const };
   }
 
   // ───────────────────────────────────────────────────────────── uploads
@@ -701,13 +943,19 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
   // ───────────────────────────────────────────────────────────── composing
 
   /** Checks every target; used by the composer's "Check" and before saving. */
-  async check(ctx: TenantContext, body: unknown) {
+  async check(ctx: TenantContext, body: unknown, sp: Space = null) {
     const req = parse(ComposeSocialPostSchema, body);
-    const accounts = await this.targetAccounts(ctx, req);
+    const accounts = await this.targetAccounts(ctx, req, sp);
     return { targets: this.issues(req, accounts) };
   }
 
-  private issues(req: ComposeSocialPost, accounts: Map<string, SocialAccountDoc>) {
+  private issues(
+    req: Pick<
+      ComposeSocialPost,
+      'format' | 'caption' | 'hashtags' | 'title' | 'link' | 'media' | 'targets'
+    >,
+    accounts: Map<string, SocialAccountDoc>,
+  ) {
     const base: SocialCheckInput = {
       format: req.format,
       caption: req.caption,
@@ -732,17 +980,19 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     });
   }
 
-  private async targetAccounts(ctx: TenantContext, req: ComposeSocialPost) {
+  private async targetAccounts(ctx: TenantContext, req: ComposeSocialPost, sp: Space) {
     const ids = [...new Set(req.targets.map((t) => t.accountId))];
     if (ids.length !== req.targets.length)
       throw new AppError('VALIDATION_FAILED', 'An account is listed twice');
     const rows = ids.length
       ? await this.db
           .for(ctx.tenantId)
-          .social_accounts.find({ _id: { $in: ids }, userId: ctx.userId })
+          .social_accounts.find({ _id: { $in: ids }, ...this.of(ctx, sp) })
           .toArray()
       : [];
     if (rows.length !== ids.length) throw notFound('Account');
+    // Company accounts: the hub's own list says who may publish.
+    if (sp) return new Map(rows.map((r) => [r._id, r]));
     for (const a of rows) {
       const def = SOCIAL_PLATFORM_BY_ID[a.platform];
       if (
@@ -755,7 +1005,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
   }
 
   /** Media must be the person's own finished uploads (publishing or Content Studio files). */
-  private async checkMedia(ctx: TenantContext, req: ComposeSocialPost) {
+  private async checkMedia(ctx: TenantContext, req: ComposeSocialPost, sp: Space) {
     const all = [...req.media, ...req.targets.flatMap((t) => t.variant?.media ?? [])];
     const ids = [
       ...new Set([
@@ -780,6 +1030,32 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
         )
         .map((a) => a._id),
     );
+    // A copied or corrected company post keeps the files it had.
+    const rest = sp ? ids.filter((id) => !ok.has(id)) : [];
+    if (rest.length) {
+      const used = await this.db
+        .for(ctx.tenantId)
+        .social_posts.find({
+          $and: [
+            this.postsOf(ctx, sp),
+            {
+              $or: [
+                { 'media.attachmentId': { $in: rest } },
+                { 'targets.variant.media.attachmentId': { $in: rest } },
+              ],
+            } as Filter<SocialPostDoc>,
+          ],
+        })
+        .toArray();
+      const usable = new Set(
+        rows.filter((a) => a.status === 'ready' && !a.deletedAt).map((a) => a._id),
+      );
+      for (const m of used.flatMap((p) => [
+        ...p.media,
+        ...p.targets.flatMap((x) => x.variant?.media ?? []),
+      ]))
+        if (usable.has(m.attachmentId)) ok.add(m.attachmentId);
+    }
     // Content Studio files live in the network tenant for work sessions; those come through
     // "Publish elsewhere", which copies nothing and simply refers to the file it was given.
     for (const id of ids)
@@ -790,34 +1066,28 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
         );
   }
 
-  async compose(ctx: TenantContext, body: unknown): Promise<SocialPostView> {
+  async compose(ctx: TenantContext, body: unknown, sp: Space = null): Promise<SocialPostView> {
     const req = parse(ComposeSocialPostSchema, body);
     const t = this.db.for(ctx.tenantId);
     const prior = await t.social_posts.findOne({ userId: ctx.userId, clientId: req.clientId });
-    if (prior) return this.view(ctx.tenantId, prior);
+    if (prior) return this.view(ctx, prior, sp);
     await this.rateLimit.consume('social_publish', `${ctx.tenantId}:${ctx.userId}`);
     if (!req.draft && !req.targets.length)
       throw new AppError('VALIDATION_FAILED', 'Choose at least one account');
-    const accounts = await this.targetAccounts(ctx, req);
-    await this.checkMedia(ctx, req);
+    const accounts = await this.targetAccounts(ctx, req, sp);
+    await this.checkMedia(ctx, req, sp);
     const at = req.scheduledAt ? new Date(req.scheduledAt) : null;
     if (at && at.getTime() < Date.now() - 60_000)
       throw new AppError('VALIDATION_FAILED', 'The scheduled time is in the past');
     if (at && at.getTime() > Date.now() + 366 * 86400_000)
       throw new AppError('VALIDATION_FAILED', 'Schedule within a year');
-    if (!req.draft) {
-      const bad = this.issues(req, accounts).filter((x) =>
-        x.issues.some((i) => i.level === 'error'),
-      );
-      if (bad.length)
-        throw new AppError('VALIDATION_FAILED', 'Some accounts can’t take this post yet', {
-          targets: bad,
-        } as never);
-    }
+    if (!req.draft) this.assertFits(req, accounts);
     const now = new Date();
+    const review = this.reviewFor(sp, req.draft);
     const post = await t.social_posts.insertOne({
       _id: newId(),
       userId: ctx.userId,
+      ...(sp ? { company: true, review, hubChannelId: req.hubChannelId, hubPostId: null } : {}),
       clientId: req.clientId,
       status: 'draft',
       format: req.format,
@@ -835,10 +1105,92 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       publishedAt: null,
       notifiedStatus: null,
     });
-    await this.createDeliveries(ctx.tenantId, post, accounts, req.draft);
+    await this.createDeliveries(ctx.tenantId, post, accounts, req.draft || !!review);
     await this.recompute(ctx.tenantId, post._id);
-    if (!req.draft) this.kick();
-    return this.view(ctx.tenantId, (await t.social_posts.findOne({ _id: post._id }))!);
+    if (!req.draft && !review) this.kick();
+    return this.view(ctx, (await t.social_posts.findOne({ _id: post._id }))!, sp);
+  }
+
+  /** What someone without the last word sends on waits for a manager. */
+  private reviewFor(sp: Space, draft: boolean): SocialPostDoc['review'] {
+    return sp?.approval && !draft
+      ? { state: 'waiting', note: '', byId: null, at: new Date() }
+      : null;
+  }
+
+  /** A manager's answer to a waiting company post. */
+  async review(ctx: TenantContext, id: string, body: unknown, sp: SocialSpace) {
+    if (!sp.manager) throw forbidden('Only the people who manage the hub can approve posts');
+    const req = parse(SocialReviewSchema, body);
+    const approve = req.decision === 'approve';
+    const t = this.db.for(ctx.tenantId);
+    const post = await this.post(ctx, id, sp);
+    if (post.status !== 'review')
+      throw new AppError('CONFLICT', 'This post isn’t waiting any more');
+    if (approve) {
+      const accounts = new Map(
+        (
+          await t.social_accounts
+            .find({ _id: { $in: post.targets.map((x) => x.accountId) }, company: true })
+            .toArray()
+        ).map((a) => [a._id, a]),
+      );
+      if (accounts.size !== post.targets.length)
+        throw new AppError(
+          'CONFLICT',
+          'One of its accounts was disconnected. Edit the post first.',
+        );
+      this.assertFits(post, accounts);
+    }
+    const now = new Date();
+    // Decided once, and only on the words the manager saw.
+    const done = await t.social_posts.findOneAndUpdate(
+      { _id: id, status: 'review', updatedAt: new Date(req.seen) },
+      {
+        $set: {
+          review: {
+            state: approve ? 'approved' : 'changes',
+            note: req.note,
+            byId: ctx.userId,
+            at: now,
+          },
+          updatedAt: now,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!done)
+      throw new AppError('CONFLICT', 'The post was changed meanwhile. Read it again first.');
+    if (approve) {
+      const due = done.scheduledAt && done.scheduledAt > now ? done.scheduledAt : now;
+      await t.social_deliveries.updateMany(
+        { postId: id, status: 'draft' },
+        { $set: { status: 'queued', dueAt: due, updatedAt: now } },
+      );
+    }
+    await this.recompute(ctx.tenantId, id);
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: approve ? 'company_social.approved' : 'company_social.sent_back',
+      target: { type: 'social_post', id },
+    });
+    if (approve) this.kick();
+    return done;
+  }
+
+  private assertFits(
+    p: Pick<
+      ComposeSocialPost,
+      'format' | 'caption' | 'hashtags' | 'title' | 'link' | 'media' | 'targets'
+    >,
+    accounts: Map<string, SocialAccountDoc>,
+  ) {
+    const bad = this.issues(p, accounts).filter((x) => x.issues.some((i) => i.level === 'error'));
+    if (bad.length)
+      throw new AppError('VALIDATION_FAILED', 'Some accounts can’t take this post yet', {
+        targets: bad,
+      } as never);
   }
 
   private async createDeliveries(
@@ -856,6 +1208,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       await t.social_deliveries.insertOne({
         _id: newId(),
         userId: post.userId,
+        ...(post.company ? { company: true } : {}),
         postId: post._id,
         accountId: a._id,
         platform: a.platform,
@@ -878,25 +1231,23 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
   }
 
   /** Edits a draft or a scheduled post (before anything was published). */
-  async update(ctx: TenantContext, id: string, body: unknown): Promise<SocialPostView> {
+  async update(
+    ctx: TenantContext,
+    id: string,
+    body: unknown,
+    sp: Space = null,
+  ): Promise<SocialPostView> {
     const t = this.db.for(ctx.tenantId);
-    const post = await t.social_posts.findOne({ _id: id, userId: ctx.userId });
-    if (!post) throw notFound('Post');
-    if (!['draft', 'scheduled'].includes(post.status))
+    const post = await this.editable(ctx, id, sp);
+    if (!['draft', 'scheduled', 'review'].includes(post.status))
       throw new AppError('CONFLICT', 'Only drafts and scheduled posts can be edited');
     const req = parse(ComposeSocialPostSchema, { ...(body as object), clientId: post.clientId });
-    const accounts = await this.targetAccounts(ctx, req);
-    await this.checkMedia(ctx, req);
+    const accounts = await this.targetAccounts(ctx, req, sp);
+    await this.checkMedia(ctx, req, sp);
     if (!req.draft) {
       if (!req.targets.length)
         throw new AppError('VALIDATION_FAILED', 'Choose at least one account');
-      const bad = this.issues(req, accounts).filter((x) =>
-        x.issues.some((i) => i.level === 'error'),
-      );
-      if (bad.length)
-        throw new AppError('VALIDATION_FAILED', 'Some accounts can’t take this post yet', {
-          targets: bad,
-        } as never);
+      this.assertFits(req, accounts);
     }
     const at = req.scheduledAt ? new Date(req.scheduledAt) : null;
     // Claim it back from the queue: only deliveries nobody picked up are replaced.
@@ -905,6 +1256,16 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       status: { $in: ['publishing', 'published'] },
     });
     if (busy) throw new AppError('CONFLICT', 'It started publishing already');
+    if (sp) {
+      // Nobody else changed it or decided on it since this was read.
+      const mine = await t.social_posts.updateOne(
+        { _id: id, updatedAt: post.updatedAt },
+        { $set: { updatedAt: new Date() } },
+      );
+      if (!mine.matchedCount)
+        throw new AppError('CONFLICT', 'The post was changed meanwhile. Open it again.');
+    }
+    const review = this.reviewFor(sp, req.draft);
     await t.social_deliveries.deleteMany({ postId: id });
     const next: Partial<SocialPostDoc> = {
       format: req.format,
@@ -918,43 +1279,70 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       scheduledAt: at,
       updatedAt: new Date(),
       notifiedStatus: null,
+      ...(sp
+        ? {
+            // A draft keeps what a manager asked for until it is sent again.
+            review: req.draft && post.review?.state === 'changes' ? post.review : review,
+            hubChannelId: req.hubChannelId,
+          }
+        : {}),
     };
     await t.social_posts.updateOne({ _id: id }, { $set: next });
     await this.createDeliveries(
       ctx.tenantId,
       { ...post, ...next } as SocialPostDoc,
       accounts,
-      req.draft,
+      req.draft || !!review,
     );
     await this.recompute(ctx.tenantId, id);
-    if (!req.draft) this.kick();
-    return this.get(ctx, id);
+    if (!req.draft && !review) this.kick();
+    return this.get(ctx, id, sp);
   }
 
-  async get(ctx: TenantContext, id: string): Promise<SocialPostView> {
-    const post = await this.db
+  async get(ctx: TenantContext, id: string, sp: Space = null): Promise<SocialPostView> {
+    return this.view(ctx, await this.post(ctx, id, sp), sp);
+  }
+
+  /** Company posts with a moment in this time, oldest first. */
+  async calendar(ctx: TenantContext, from: Date, to: Date, sp: SocialSpace) {
+    const range = { $gte: from, $lt: to };
+    const rows = await this.db
       .for(ctx.tenantId)
-      .social_posts.findOne({ _id: id, userId: ctx.userId });
-    if (!post) throw notFound('Post');
-    return this.view(ctx.tenantId, post);
+      .social_posts.find(
+        {
+          $and: [
+            this.postsOf(ctx, sp),
+            { $or: [{ publishedAt: range }, { publishedAt: null, scheduledAt: range }] },
+            { status: { $ne: 'canceled' } },
+          ],
+        },
+        { sort: { scheduledAt: 1, publishedAt: 1 }, limit: 500 },
+      )
+      .toArray();
+    return this.views(ctx, rows, sp);
   }
 
-  async list(ctx: TenantContext, q: Record<string, string | undefined>): Promise<SocialPostPage> {
+  async list(
+    ctx: TenantContext,
+    q: Record<string, string | undefined>,
+    sp: Space = null,
+  ): Promise<SocialPostPage> {
     const tab = (q.tab ?? 'all') as SocialListTab;
     const byTab: Record<SocialListTab, SocialPostStatus[] | null> = {
       all: null,
+      review: ['review'],
       scheduled: ['scheduled'],
       published: ['published', 'partial'],
       failed: ['failed', 'partial'],
       drafts: ['draft'],
       needs_action: ['needs_action'],
     };
-    const filter: Record<string, unknown> = { userId: ctx.userId };
+    const filter: Record<string, unknown> = { ...this.postsOf(ctx, sp) };
     const statuses = byTab[tab] ?? null;
     if (statuses) filter.status = { $in: statuses };
     if (q.platform) {
       const ids = await this.db.for(ctx.tenantId).social_deliveries.distinct('postId', {
-        userId: ctx.userId,
+        ...this.of(ctx, sp),
         platform: q.platform as SocialPlatformId,
       });
       filter._id = { $in: ids };
@@ -969,7 +1357,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       })
       .toArray();
     const page = rows.slice(0, limit);
-    const views = await this.views(ctx.tenantId, page);
+    const views = await this.views(ctx, page, sp);
     return {
       items: views,
       nextCursor:
@@ -979,10 +1367,9 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     };
   }
 
-  async cancel(ctx: TenantContext, id: string) {
+  async cancel(ctx: TenantContext, id: string, sp: Space = null) {
     const t = this.db.for(ctx.tenantId);
-    const post = await t.social_posts.findOne({ _id: id, userId: ctx.userId });
-    if (!post) throw notFound('Post');
+    await this.editable(ctx, id, sp);
     await t.social_deliveries.updateMany(
       {
         postId: id,
@@ -993,30 +1380,25 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     );
     await this.recompute(ctx.tenantId, id);
     await this.notifications.markSocialDone(ctx.tenantId, ctx.userId, id, 'Cancelled');
-    return this.get(ctx, id);
+    return this.get(ctx, id, sp);
   }
 
-  async remove(ctx: TenantContext, id: string) {
+  async remove(ctx: TenantContext, id: string, sp: Space = null) {
     const t = this.db.for(ctx.tenantId);
-    const post = await t.social_posts.findOne({ _id: id, userId: ctx.userId });
-    if (!post) throw notFound('Post');
+    const post = await this.editable(ctx, id, sp);
     if (await t.social_deliveries.countDocuments({ postId: id, status: 'publishing' }))
       throw new AppError('CONFLICT', 'It is publishing right now; wait a moment');
     await t.social_deliveries.deleteMany({ postId: id });
     await t.social_posts.deleteMany({ _id: id });
     await this.notifications.markSocialDone(ctx.tenantId, ctx.userId, id, 'Removed');
-    this.realtime.toUser(ctx.tenantId, ctx.userId, 'social:changed', {
-      scope: 'posts',
-      postId: id,
-    });
+    this.tell(post, { scope: 'posts', postId: id });
     return { ok: true as const };
   }
 
   /** Retry failed targets (all, or one). Published ones are never sent twice. */
-  async retry(ctx: TenantContext, id: string, deliveryId?: string) {
+  async retry(ctx: TenantContext, id: string, deliveryId?: string, sp: Space = null) {
     const t = this.db.for(ctx.tenantId);
-    const post = await t.social_posts.findOne({ _id: id, userId: ctx.userId });
-    if (!post) throw notFound('Post');
+    await this.editable(ctx, id, sp);
     const r = await t.social_deliveries.updateMany(
       { postId: id, status: 'failed', ...(deliveryId ? { _id: deliveryId } : {}) },
       {
@@ -1036,18 +1418,21 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     await t.social_posts.updateOne({ _id: id }, { $set: { notifiedStatus: null } });
     await this.recompute(ctx.tenantId, id);
     this.kick();
-    return this.get(ctx, id);
+    return this.get(ctx, id, sp);
   }
 
   /** "Finish in app" targets: the person posted it themselves. */
-  async markPosted(ctx: TenantContext, id: string, deliveryId: string, body: unknown) {
+  async markPosted(
+    ctx: TenantContext,
+    id: string,
+    deliveryId: string,
+    body: unknown,
+    sp: Space = null,
+  ) {
     const url = String((body as { url?: unknown } | null)?.url ?? '').trim();
     const t = this.db.for(ctx.tenantId);
-    const d = await t.social_deliveries.findOne({
-      _id: deliveryId,
-      postId: id,
-      userId: ctx.userId,
-    });
+    await this.editable(ctx, id, sp);
+    const d = await t.social_deliveries.findOne({ _id: deliveryId, postId: id });
     if (!d) throw notFound('Delivery');
     if (d.status !== 'needs_action') throw new AppError('CONFLICT', 'This one doesn’t need you');
     const now = new Date();
@@ -1064,13 +1449,18 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       },
     );
     await this.recompute(ctx.tenantId, id);
-    return this.get(ctx, id);
+    return this.get(ctx, id, sp);
   }
 
   // ───────────────────────────────────────────────────────────── views
 
-  private async views(tenantId: string, posts: SocialPostDoc[]): Promise<SocialPostView[]> {
+  private async views(
+    ctx: TenantContext,
+    posts: SocialPostDoc[],
+    sp: Space,
+  ): Promise<SocialPostView[]> {
     if (!posts.length) return [];
+    const { tenantId } = ctx;
     const t = this.db.for(tenantId);
     const ids = posts.map((p) => p._id);
     const [deliveries, links] = await Promise.all([
@@ -1088,15 +1478,38 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
           .toArray()
       ).map((a) => [a._id, a]),
     );
-    return posts.map((p) => {
+    const person = sp
+      ? await this.people(
+          tenantId,
+          posts.flatMap((p) => [p.userId, ...(p.review?.byId ? [p.review.byId] : [])]),
+        )
+      : () => null;
+    return posts.map((p): SocialPostView => {
       const ds = deliveries.filter((d) => d.postId === p._id);
-      const totals = emptyMetrics();
-      for (const d of ds)
-        for (const k of Object.keys(totals) as (keyof SocialMetrics)[]) {
-          const v = d.metrics?.[k];
-          if (typeof v === 'number') totals[k] = (totals[k] ?? 0) + v;
-        }
+      const author = person(p.userId);
       return {
+        ...(sp
+          ? {
+              company: {
+                author: {
+                  userId: p.userId,
+                  name: author?.name ?? 'Someone',
+                  avatarUrl: author?.avatarUrl ?? null,
+                },
+                review: p.review
+                  ? {
+                      state: p.review.state,
+                      note: p.review.note,
+                      byName: (p.review.byId && person(p.review.byId)?.name) || null,
+                      at: p.review.at.toISOString(),
+                    }
+                  : null,
+                hubChannelId: p.hubChannelId ?? null,
+                hubPostId: p.hubPostId ?? null,
+                can: { edit: sp.manager || p.userId === ctx.userId, review: sp.manager },
+              },
+            }
+          : {}),
         id: p._id,
         status: p.status,
         format: p.format,
@@ -1113,13 +1526,13 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
         updatedAt: p.updatedAt.toISOString(),
         publishedAt: toIso(p.publishedAt),
         fromPostId: p.fromPostId,
-        totals,
+        totals: sumMetrics(ds.map((d) => d.metrics)),
       };
     });
   }
 
-  private async view(tenantId: string, p: SocialPostDoc) {
-    return (await this.views(tenantId, [p]))[0]!;
+  private async view(ctx: TenantContext, p: SocialPostDoc, sp: Space) {
+    return (await this.views(ctx, [p], sp))[0]!;
   }
 
   private deliveryView(
@@ -1191,7 +1604,8 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       .toArray();
     const has = (s: SocialDeliveryDoc['status']) => ds.some((d) => d.status === s);
     let status: SocialPostStatus;
-    if (!ds.length || ds.every((d) => d.status === 'draft')) status = 'draft';
+    if (!ds.length || ds.every((d) => d.status === 'draft'))
+      status = post.review?.state === 'waiting' ? 'review' : 'draft';
     else if (has('queued') || has('publishing')) {
       const waiting = ds.filter((d) => d.status === 'queued' || d.status === 'publishing');
       status = waiting.every(
@@ -1217,7 +1631,9 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       { _id: postId },
       { $set: { status, publishedAt, updatedAt: new Date() } },
     );
-    this.realtime.toUser(tenantId, post.userId, 'social:changed', { scope: 'posts', postId });
+    this.tell(post, { scope: 'posts', postId });
+    if (post.company && publishedAt && post.hubChannelId && !post.hubPostId)
+      await this.hooks?.published(post);
     if (
       ['published', 'partial', 'failed', 'needs_action'].includes(status) &&
       post.notifiedStatus !== status
@@ -1229,7 +1645,23 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       const bad = ds.filter((d) => d.status === 'failed').map((d) => d.platform);
       const manual = ds.filter((d) => d.status === 'needs_action').map((d) => d.platform);
       const what = (post.title || post.caption).replace(/\s+/g, ' ').slice(0, 60) || 'Your post';
-      if (status === 'published')
+      if (post.company) {
+        const live = ok.length ? ` It is live on ${names(ok)}.` : '';
+        await this.hooks?.settled(
+          post,
+          status === 'published'
+            ? { title: 'Company post published', body: `“${what}” is live on ${names(ok)}` }
+            : status === 'needs_action'
+              ? {
+                  title: 'Finish a company post',
+                  body: `Post “${what}” on ${names(manual)} from the app.${live}`,
+                }
+              : {
+                  title: 'A company post failed',
+                  body: `“${what}” failed on ${names(bad)}.${live}`,
+                },
+        );
+      } else if (status === 'published')
         await this.notifications.notifySocial(tenantId, post.userId, {
           kind: 'social_published',
           postId,
@@ -1342,6 +1774,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
           `${SOCIAL_PLATFORM_BY_ID[d.platform].name} isn’t set up any more (Settings → Integrations)`,
         );
       if (
+        !account.company &&
         SOCIAL_PLATFORM_BY_ID[d.platform].needsApp &&
         !(await this.access.canUse(d.tenantId, d.userId, socialProviderId(d.platform)))
       )
@@ -1467,13 +1900,12 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
 
   // ───────────────────────────────────────────────────────────── analytics
 
-  async refreshMetrics(ctx: TenantContext, postId: string) {
+  async refreshMetrics(ctx: TenantContext, postId: string, sp: Space = null) {
     const t = this.db.for(ctx.tenantId);
-    const post = await t.social_posts.findOne({ _id: postId, userId: ctx.userId });
-    if (!post) throw notFound('Post');
+    await this.post(ctx, postId, sp);
     const ds = await t.social_deliveries.find({ postId, status: 'published' }).toArray();
     for (const d of ds) await this.fetchMetrics(d);
-    return this.get(ctx, postId);
+    return this.get(ctx, postId, sp);
   }
 
   private async fetchMetrics(d: SocialDeliveryDoc) {
@@ -1516,28 +1948,44 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       )
       .toArray();
     for (const d of rows) await this.fetchMetrics(d);
+    await this.syncDue(stale);
+  }
+
+  /** Company accounts whose followers are older than this, a small batch at a time. */
+  async syncDue(before: Date): Promise<number> {
+    const rows = await this.db.raw
+      .collection<SocialAccountDoc>('social_accounts')
+      .find({
+        company: true,
+        status: 'connected',
+        $or: [{ syncedAt: null }, { syncedAt: { $lt: before } }],
+      })
+      .sort({ syncedAt: 1 })
+      .limit(40)
+      .toArray();
+    for (const a of rows) await this.syncFollowers(a);
+    return rows.length;
   }
 
   async analytics(
     ctx: TenantContext,
     q: Record<string, string | undefined>,
+    sp: Space = null,
   ): Promise<SocialAnalytics> {
     const days = Math.min(365, Math.max(1, Number(q.days ?? 30) || 30));
     const since = new Date(Date.now() - days * 86400_000);
     const t = this.db.for(ctx.tenantId);
     const ds = await t.social_deliveries
       .find({
-        userId: ctx.userId,
+        ...this.of(ctx, sp),
         createdAt: { $gte: since },
         status: { $in: ['published', 'failed'] },
       })
       .toArray();
     const accounts = new Map(
-      (
-        await t.social_accounts
-          .find({ userId: ctx.userId }, { projection: { tokens: 0 } })
-          .toArray()
-      ).map((a) => [a._id, a]),
+      (await t.social_accounts.find(this.of(ctx, sp), { projection: { tokens: 0 } }).toArray()).map(
+        (a) => [a._id, a],
+      ),
     );
     const add = (into: SocialMetrics, m: SocialMetrics | null) => {
       if (!m) return;

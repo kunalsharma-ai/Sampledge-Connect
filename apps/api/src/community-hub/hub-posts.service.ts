@@ -9,9 +9,12 @@ import { MongoServerError, type Filter } from 'mongodb';
 import {
   CreateHubPostSchema,
   HUB_ADMIN_KINDS,
+  HUB_FILES_MAX,
   HUB_POST_KIND_INFO,
   HUB_REMIND_EVERY_MS,
   HUB_SCHEDULED_MAX,
+  HUB_TEXT_MAX,
+  HUB_TITLE_MAX,
   HubFeedQuerySchema,
   HubPostMeSchema,
   HubReadersQuerySchema,
@@ -30,6 +33,7 @@ import {
   type HubPost,
   type HubReaction,
   type HubReaders,
+  type HubSocialLink,
   type WorldEvent,
   type UploadTicket,
 } from '@sampledge/contracts';
@@ -41,7 +45,7 @@ import { WorldEventsService } from '../calendy/world-events.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import { runJob } from '../health/jobs.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { HubPostDoc } from '../database/documents.js';
+import type { HubPostDoc, SocialPostDoc } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { ContentPolicyService } from '../posts/content-policy.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
@@ -757,6 +761,135 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
     return this.get(ctx, id);
   }
 
+  /**
+   * A company post that is out on social media, shown to the people who follow the channel
+   * (docs/company-social.md). It is posted once, as its author, with the rights they have now.
+   */
+  async fromSocial(p: SocialPostDoc): Promise<void> {
+    const t = this.db.for(p.tenantId);
+    const ctx = await this.asAuthor({ tenantId: p.tenantId, authorId: p.userId });
+    if (!ctx || !p.hubChannelId) return;
+    const x = await this.channels.one(ctx, p.hubChannelId);
+    const id = newId();
+    const now = new Date();
+    const tags = p.hashtags.map((h) => `#${h.replace(/^#/, '')}`).join(' ');
+    const text = [p.caption, p.link && !p.caption.includes(p.link) ? p.link : '', tags]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, HUB_TEXT_MAX);
+    const files = await t.attachments
+      .find({ _id: { $in: p.media.map((m) => m.attachmentId) }, status: 'ready', deletedAt: null })
+      .toArray();
+    const content: Content = {
+      kind: 'update',
+      title: p.title.slice(0, HUB_TITLE_MAX),
+      text,
+      media: p.media.slice(0, HUB_FILES_MAX).flatMap((m) => {
+        const a = files.find((f) => f._id === m.attachmentId);
+        return a
+          ? {
+              attachmentId: a._id,
+              alt: '',
+              fileName: a.fileName,
+              mimeType: a.mimeType,
+              sizeBytes: a.sizeBytes,
+              width: a.width ?? m.width,
+              height: a.height ?? m.height,
+            }
+          : [];
+      }),
+      poll: null,
+      peopleIds: [],
+      mentionIds: [],
+      repostOf: null,
+      announcement: null,
+      target: null,
+      eventId: null,
+    };
+    await this.assertReady(ctx, id, x, content);
+    let post: HubPostDoc;
+    try {
+      post = await t.hub_posts.insertOne({
+        _id: id,
+        clientId: `social:${p._id}`,
+        channelId: x.c._id,
+        authorId: ctx.userId,
+        ...content,
+        socialPostId: p._id,
+        status: 'published',
+        publishAt: null,
+        failed: null,
+        hashtags: hashtagsOf(`${content.title}\n${text}`),
+        commentsOn: true,
+        pinnedAt: null,
+        counts: { ...NO_COUNTS },
+        score: 0,
+        hot: hubHotness(NO_COUNTS, now),
+        createdAt: now,
+        updatedAt: now,
+        publishedAt: now,
+        editedAt: null,
+        removed: null,
+      });
+    } catch (e) {
+      if (isDuplicate(e)) return;
+      throw e;
+    }
+    await t.social_posts.updateOne({ _id: p._id }, { $set: { hubPostId: id } });
+    await this.wentOut(ctx, post, x);
+  }
+
+  /** Where these posts are on social media. */
+  private async socialLinks(ctx: TenantContext, posts: HubPostDoc[]) {
+    const ids = posts.flatMap((p) => p.socialPostId ?? []);
+    const out = new Map<string, HubSocialLink[]>();
+    if (!ids.length) return out;
+    const t = this.db.for(ctx.tenantId);
+    const rows = await t.social_deliveries
+      .find({ postId: { $in: ids }, status: 'published' }, { sort: { publishedAt: 1 } })
+      .toArray();
+    const accounts = new Map(
+      (
+        await t.social_accounts
+          .find({ _id: { $in: rows.map((d) => d.accountId) } }, { projection: { name: 1 } })
+          .toArray()
+      ).map((a) => [a._id, a.name]),
+    );
+    for (const d of rows)
+      out.set(d.postId, [
+        ...(out.get(d.postId) ?? []),
+        { platform: d.platform, account: accounts.get(d.accountId) ?? '', url: d.remoteUrl },
+      ]);
+    return out;
+  }
+
+  /** For the company page: what matters now in channels everyone can open. */
+  async featured(ctx: TenantContext, scope: Map<string, Chan>): Promise<HubPost[]> {
+    const open = [...scope.values()].filter(
+      (x) => x.c.kind === 'channel_public' && !x.c.archivedAt,
+    );
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .hub_posts.find(
+        {
+          $and: [
+            { kind: 'notice', status: 'published', channelId: { $in: open.map((x) => x.c._id) } },
+            {
+              $or: [
+                { pinnedAt: { $ne: null } },
+                { 'announcement.category': { $in: ['important', 'emergency'] } },
+              ],
+            },
+            await this.channels.forMe(ctx, scope),
+            current(),
+          ],
+        } as Filter<HubPostDoc>,
+        { sort: { publishedAt: -1, _id: -1 }, limit: 3 },
+      )
+      .toArray();
+    return this.views(ctx, rows, scope);
+  }
+
   /** The clock: scheduled posts whose moment has come (every 20 s; tests call it directly). */
   async publishDue(now = new Date()): Promise<number> {
     const posts = this.db.raw.collection<HubPostDoc>('hub_posts');
@@ -813,7 +946,9 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** The author as they are today: with the role they have now, or not at all when they left. */
-  private async asAuthor(p: HubPostDoc): Promise<TenantContext | null> {
+  private async asAuthor(
+    p: Pick<HubPostDoc, 'tenantId' | 'authorId'>,
+  ): Promise<TenantContext | null> {
     const t = this.db.for(p.tenantId);
     const [m, u] = await Promise.all([
       t.memberships.findOne({ userId: p.authorId }),
@@ -952,7 +1087,8 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       t.hub_reports,
     ] as { deleteMany(f: { postId: string }): Promise<unknown> }[])
       await c.deleteMany({ postId });
-    for (const m of post.media) await this.dropFile(ctx, m.attachmentId);
+    // The files of a social media post stay with that post.
+    if (!post.socialPostId) for (const m of post.media) await this.dropFile(ctx, m.attachmentId);
     if (post.repostOf) await this.recount(ctx, post.repostOf);
     if (unpublished(post))
       return this.channels.changedForMe(ctx, { area: 'post', postId, list: true });
@@ -1191,6 +1327,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
       acks,
       asked,
       targets,
+      socials,
     ] = await Promise.all([
       this.channels.people(
         ctx,
@@ -1213,6 +1350,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
         : [],
       mustAck.length ? this.channels.waiting(ctx, await this.channels.scope(ctx)) : [],
       this.targetNames(ctx, posts),
+      this.socialLinks(ctx, posts),
     ]);
     const acked = new Set(acks.map((a) => a.postId));
     const waits = new Set(asked);
@@ -1271,6 +1409,7 @@ export class HubPostsService implements OnModuleInit, OnModuleDestroy {
         hashtags: p.hashtags,
         repost: (p.repostOf && quote.get(p.repostOf)) || null,
         repostGone: !nested && !!p.repostOf && !quote.has(p.repostOf),
+        social: p.socialPostId ? (socials.get(p.socialPostId) ?? []) : null,
         pinned: !!p.pinnedAt,
         createdAt: p.createdAt.toISOString(),
         publishedAt: p.publishedAt?.toISOString() ?? null,

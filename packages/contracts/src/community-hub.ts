@@ -4,6 +4,7 @@ import { ServerIdSchema } from './ids.js';
 import type { ConversationKind, NotifyLevel } from './conversations.js';
 import type { ConversationRole } from './permissions.js';
 import { SAFETY_REPORT_REASONS, type SafetyReportReason } from './safety.js';
+import type { HubSocialLink } from './company-social.js';
 import type { WorldEvent } from './world-events.js';
 
 /**
@@ -634,6 +635,8 @@ export interface HubPost {
   /** The shared post; `repostGone` when the reader can't see it or it was deleted. */
   repost: HubPost | null;
   repostGone: boolean;
+  /** Published on the company's social media too: where. */
+  social: HubSocialLink[] | null;
   pinned: boolean;
   createdAt: string;
   publishedAt: string | null;
@@ -826,6 +829,8 @@ export const COMMUNITY_SECTIONS = [
   { id: 'company', label: 'Company', group: 'channels', required: false },
   { id: 'department', label: 'Departments', group: 'channels', required: false },
   { id: 'project', label: 'Projects', group: 'channels', required: false },
+  { id: 'brand', label: 'Company page', group: 'community', required: false },
+  { id: 'social', label: 'Social media', group: 'community', required: false },
   { id: 'saved', label: 'Saved posts', group: 'mine', required: false },
   { id: 'mine', label: 'My posts', group: 'mine', required: false },
   { id: 'scheduled', label: 'Scheduled posts', group: 'mine', required: false },
@@ -875,13 +880,15 @@ export interface HubMenuEntry {
 /** The menu one person sees. `manage` entries only for people who can use them. */
 export function hubMenu(
   s: Pick<HubSettings, 'sections'>,
-  me: { manager: boolean; moderator: boolean },
+  me: { manager: boolean; moderator: boolean; publisher?: boolean },
 ): HubMenuEntry[] {
   const set = new Map(s.sections.map((x, i) => [x.id, { ...x, order: i }]));
   return COMMUNITY_SECTIONS.map((d, i) => ({ d, c: set.get(d.id), i }))
     .filter(({ d, c }) => {
       if (d.id === 'settings') return me.manager;
       if (d.id === 'moderation') return me.moderator;
+      // Only people who may publish for the company have something to do there.
+      if (d.id === 'social' && !me.publisher) return false;
       if (d.required) return true;
       return !c?.hidden && (c?.who !== 'admins' || me.moderator);
     })
@@ -906,6 +913,8 @@ export interface HubHome {
   waiting: number;
   /** Reported posts waiting (moderators). */
   reported: number;
+  /** Company posts for social media that wait for approval (managers). */
+  toApprove: number;
 }
 
 /** GET /v1/hub/side: the right-hand panel. */
@@ -919,7 +928,7 @@ export interface CommunitySide {
 
 /** Live: something in a channel you can read changed. Ids only, never words. */
 export interface HubChangedEvent {
-  area: 'post' | 'comments' | 'channel' | 'settings' | 'reports';
+  area: 'post' | 'comments' | 'channel' | 'settings' | 'reports' | 'brand';
   channelId?: string;
   postId?: string;
   /** A post was added or taken away, so lists change too. */

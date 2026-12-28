@@ -519,7 +519,10 @@ export class HubChannelsService {
     return rows.map((g) => ({ departmentId: g._id, name: g.name }));
   }
 
-  async home(ctx: TenantContext): Promise<HubHome> {
+  async home(
+    ctx: TenantContext,
+    social: { publisher: boolean; toApprove: number },
+  ): Promise<HubHome> {
     const t = this.db.for(ctx.tenantId);
     const scope = await this.scope(ctx);
     const chans = [...scope.values()];
@@ -545,7 +548,7 @@ export class HubChannelsService {
       me: person(ctx.userId),
       company: { name: tenant?.name ?? '' },
       channels,
-      menu: hubMenu(settings, { manager, moderator }),
+      menu: hubMenu(settings, { manager, moderator, publisher: social.publisher }),
       settings,
       manager,
       moderator,
@@ -560,6 +563,7 @@ export class HubChannelsService {
       departments,
       waiting: waiting.length,
       reported: reported.length,
+      toApprove: social.toApprove,
     };
   }
 
@@ -751,17 +755,7 @@ export class HubChannelsService {
     const team = b.departmentId ? await t.member_groups.findOne({ _id: b.departmentId }) : null;
     if (b.departmentId && !team)
       throw new AppError('VALIDATION_FAILED', 'That team no longer exists');
-    if (b.coverImageId) {
-      const a = await t.attachments.findOne({
-        _id: b.coverImageId,
-        uploaderId: ctx.userId,
-        conversationId: `hub:${ctx.userId}`,
-        status: 'ready',
-        deletedAt: null,
-      });
-      if (!a || !/^image\//i.test(a.mimeType))
-        throw new AppError('VALIDATION_FAILED', 'Upload the cover picture again');
-    }
+    if (b.coverImageId) await this.coverFile(ctx, b.coverImageId);
     if (b.tags?.length) await this.safety.check(ctx, { surface: 'group_info', texts: b.tags });
     return { coverImageId: b.coverImageId ?? null, team };
   }
@@ -829,7 +823,20 @@ export class HubChannelsService {
     return this.page(ctx, id);
   }
 
-  private async dropCover(ctx: TenantContext, attachmentId: string | null) {
+  /** A cover is a picture the caller has just uploaded. */
+  async coverFile(ctx: TenantContext, id: string) {
+    const a = await this.db.for(ctx.tenantId).attachments.findOne({
+      _id: id,
+      uploaderId: ctx.userId,
+      conversationId: `hub:${ctx.userId}`,
+      status: 'ready',
+      deletedAt: null,
+    });
+    if (!a || !/^image\//i.test(a.mimeType))
+      throw new AppError('VALIDATION_FAILED', 'Upload the cover picture again');
+  }
+
+  async dropCover(ctx: TenantContext, attachmentId: string | null) {
     if (!attachmentId) return;
     const a = await this.db.for(ctx.tenantId).attachments.findOne({ _id: attachmentId });
     if (a && !a.deletedAt) await this.attachments.erase(ctx.tenantId, a, ctx.userId);

@@ -240,7 +240,7 @@ export type ChangeEvent =
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */
   | { type: 'notificationDone'; messageId: string; doneLabel: string }
   /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
-  | { type: 'social'; scope: 'accounts' | 'posts'; postId?: string }
+  | { type: 'social'; scope: 'accounts' | 'posts'; postId?: string; company?: boolean }
   /** VibeLive (docs/vibelive.md): the broadcast this device has open, or who is live. */
   | ({ type: 'live' } & LiveChange)
   | { type: 'reconnected' }
