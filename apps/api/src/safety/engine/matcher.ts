@@ -213,6 +213,23 @@ export interface CheckInput {
   extra?: CompiledEngine | null;
 }
 
+/**
+ * True when the word is only written as part of a person's name: a capital, beside another word
+ * with a capital that isn't "you". Used for words that are uncertain anyway, never for clear ones.
+ */
+function partOfName(text: string, word: string, you: ReadonlySet<string>): boolean {
+  const parts = text.match(/[\p{L}\p{M}'’-]+|[^\p{L}\p{M}'’\s-]+/gu) ?? [];
+  const named = (w: string | undefined) =>
+    !!w && /^\p{Lu}[\p{L}\p{M}'’-]*\p{Ll}$/u.test(w) && !you.has(basic(w));
+  let found = false;
+  for (const [i, w] of parts.entries()) {
+    if (basic(w) !== word) continue;
+    if (!named(w) || !(named(parts[i - 1]) || named(parts[i + 1]))) return false;
+    found = true;
+  }
+  return found;
+}
+
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']+/giu;
 const IP_HOST = /^\d{1,3}(?:\.\d{1,3}){3}$|^\[[0-9a-f:]+\]$/i;
 
@@ -445,6 +462,14 @@ export class CompiledEngine {
         let inAllowed = true;
         for (let i = m.start; i <= m.end; i++) if (!allowed.has(toks[i]!.index)) inAllowed = false;
         if (extraVia === null && inAllowed) continue;
+        // "Max Lund": people have names that are rude words in another language.
+        if (
+          m.start === m.end &&
+          m.entry.ambiguous &&
+          m.entry.severity <= 2 &&
+          partOfName(text, tokens[m.start]?.raw ?? '', this.secondPerson)
+        )
+          continue;
         push(
           m.entry,
           extraVia ? [...m.via, extraVia] : m.via,

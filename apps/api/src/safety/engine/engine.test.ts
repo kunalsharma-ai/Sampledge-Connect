@@ -50,6 +50,20 @@ describe('safety engine', () => {
     expect(blocked('वो हरामी है')).toBe(true);
   });
 
+  it('lets people have the names they have', () => {
+    const names =
+      'Max Lund|Randi Olsen|Kari Lund|Anna-Lena Lund|Dick Cheney|Dick van Dyke|Fanny Hill|Willy Brandt|Gay Talese|Roger Cox|Robin Hood|Peter Kuntz|Elaine Cummings|Philip Roth|Bich Ngoc|Phuc Nguyen|Dong Nguyen|Wang Fang|Long Wang|Niki Lauda|Hans Fuchs|Kiran Kaur|Pooja Bhosle|Asha Bhosale|Harsh Gandhi|Suar Das|Titty Thomas|Titti Eriksson|Johnny Cash|Analise Keating|Butts Wagner|Ravi Kumar|Mia Torres|Semen Petrov|Pavel Hui|Hui Chen|Suka Wati|Anus Khan|Ana Concha|Lola Bunda|Pinto Silva|Carlos Pinto|Kaka Leite|Dana Schwanz|Lukas Sack|Horst Fick|Eva Fick|Per Fitte|Mohammed Jihad|Jihad Haddad|Isis Garcia|Adolf Berg|Cock Robin|Alan Hitchcock|John Handcock'.split(
+        '|',
+      );
+    const refused = names.filter((n) => !check(n, 'profile').decision.startsWith('allow'));
+    expect(refused).toEqual([]);
+    expect(check('Max Lund will join us at nine').decision).toBe('allow');
+    // The word by itself, aimed at someone or in small letters is still looked at.
+    expect(check('Lund').decision).not.toBe('allow');
+    expect(check('you Lund').decision).not.toBe('allow');
+    expect(check('Max Lund is a lund').decision).not.toBe('allow');
+  });
+
   it('sees through common disguises', () => {
     expect(blocked('this is sh1t')).toBe(true); // number for a letter
     expect(blocked('this is s h i t')).toBe(true); // spaced out
