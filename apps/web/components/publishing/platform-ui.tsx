@@ -59,7 +59,7 @@ export function SupportBadge({ platform }: { platform: SocialPlatformId }) {
   const s = SOCIAL_SUPPORT_INFO[SOCIAL_PLATFORM_BY_ID[platform].support];
   const tone = s.tone === 'info' ? 'accent' : s.tone;
   return (
-    <Badge tone={tone} title={s.label}>
+    <Badge tone={tone} title={s.label} className="text-text">
       {s.short}
     </Badge>
   );
@@ -80,7 +80,11 @@ const DELIVERY_TONE: Record<
   canceled: 'neutral',
 };
 export function DeliveryBadge({ status }: { status: SocialDeliveryStatus }) {
-  return <Badge tone={DELIVERY_TONE[status]}>{SOCIAL_DELIVERY_LABELS[status]}</Badge>;
+  return (
+    <Badge tone={DELIVERY_TONE[status]} className="text-text">
+      {SOCIAL_DELIVERY_LABELS[status]}
+    </Badge>
+  );
 }
 
 export const POST_STATUS: Record<

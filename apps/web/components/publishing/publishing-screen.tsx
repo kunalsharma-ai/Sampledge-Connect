@@ -381,7 +381,9 @@ export function AccountsTab({
                             Reconnect
                           </Button>
                         ) : (
-                          <Badge tone="warning">Needs reconnecting</Badge>
+                          <Badge tone="warning" className="text-text">
+                            Needs reconnecting
+                          </Badge>
                         )}
                         {manage ? (
                           <Button
@@ -827,7 +829,9 @@ export function PostCard({
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={st.tone}>{st.label}</Badge>
+            <Badge tone={st.tone} className="text-text">
+              {st.label}
+            </Badge>
             <span className="text-meta text-text-subtle">
               {SOCIAL_FORMAT_INFO[post.format].label}
             </span>
