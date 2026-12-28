@@ -17,6 +17,17 @@ import {
   toggleCreativeFavourite,
   toggleInCollection,
 } from './creative.js';
+import { cardMarkup } from './card-art.js';
+import { CardDesignSchema, cardText, type CardDesign } from './card.js';
+import {
+  CARD_TEMPLATES,
+  blankCard,
+  buildCard,
+  freeSpot,
+  searchCardTemplates,
+  withPages,
+} from './card-studio.js';
+import { GREETING_OCCASIONS } from './greetings.js';
 import { stickerCaptionSvg } from './sticker-art.js';
 import { STUDIO_STICKERS, STUDIO_STICKER_PACKS, searchStudioStickers } from './sticker-library.js';
 import {
@@ -140,5 +151,64 @@ describe('studio stickers', () => {
     expect(drawn).not.toContain('<script');
     expect(drawn).toContain('‹script›&#38;”');
     expect(creativeText({ kind: 'sticker', spec: STUDIO_STICKERS[0]!.spec }, 'x')).toBe('🤣 ROFL');
+  });
+});
+
+describe('greeting cards', () => {
+  it('has designs for every occasion, all valid, drawn and with their art', () => {
+    expect(CARD_TEMPLATES.length).toBeGreaterThan(700);
+    expect(CARD_TEMPLATES.filter((t) => t.animated).length).toBeGreaterThan(200);
+    expect(new Set(CARD_TEMPLATES.map((t) => t.id)).size).toBe(CARD_TEMPLATES.length);
+    for (const o of GREETING_OCCASIONS)
+      expect(CARD_TEMPLATES.filter((t) => t.occasion.id === o.id).length, o.id).toBeGreaterThan(
+        o.quiet ? 1 : 2,
+      );
+    for (const t of CARD_TEMPLATES) {
+      const card = buildCard(t.occasion.id, t.style, { to: 'Asha', from: 'Kunal' });
+      expect(CardDesignSchema.safeParse(card).error?.issues, t.id).toBeUndefined();
+      expect(cardMarkup(card), t.id).not.toMatch(/NaN|undefined|<script/);
+      for (const l of card.pages.flatMap((p) => p.layers))
+        if (l.k === 'art') expect(libraryEmoji(l.e)?.has3d, `${t.id} ${l.e}`).toBe(true);
+    }
+  });
+
+  it('finds cards by festival, style and everyday words', () => {
+    expect(searchCardTemplates(CARD_TEMPLATES, 'diwali luxury')[0]?.id).toBe('diwali.luxury');
+    expect(searchCardTemplates(CARD_TEMPLATES, 'rakhi').length).toBeGreaterThan(0);
+    expect(searchCardTemplates(CARD_TEMPLATES, 'zzzz')).toEqual([]);
+  });
+
+  it('never lets words, names or pictures become markup or load from elsewhere', () => {
+    const evil = '<img src=x onerror=alert(1)>"\'&';
+    for (const style of ['minimalist', 'modern3d', 'luxury'] as const) {
+      const html = cardMarkup(
+        buildCard('birthday', style, { to: evil, from: evil, title: evil, msg: evil }),
+      );
+      expect(html).not.toMatch(/<img src=x/);
+      expect(html).toContain('&lt;img');
+    }
+    const page = blankCard().pages[0]!;
+    const withPic = (img: string) => ({
+      ...blankCard(),
+      pages: [{ ...page, layers: [{ k: 'pic', id: 'a', x: 1, y: 1, w: 90, img }] }],
+    });
+    expect(CardDesignSchema.safeParse(withPic('https://evil.example/x.png')).success).toBe(false);
+    expect(CardDesignSchema.safeParse(withPic('javascript:alert(1)')).success).toBe(false);
+    const color = { ...blankCard(), accent: 'red;background:url(//evil.example)' };
+    expect(CardDesignSchema.safeParse(color).success).toBe(false);
+  });
+
+  it('writes the plain text from the pages that show, leaving out empty names', () => {
+    const card = buildCard('diwali', 'luxury', { title: 'Shubh Diwali', msg: 'Light and joy.' });
+    expect(cardText(card)).toContain('Shubh Diwali');
+    expect(cardText(card)).not.toMatch(/Dear|[{}]/);
+    expect(cardText({ ...card, to: 'Asha' })).toContain('Dear Asha');
+  });
+
+  it('gives an opening the second page it needs, and new pieces a free place', () => {
+    const gift: CardDesign = withPages(blankCard(), 'book', 2);
+    expect(CardDesignSchema.safeParse(gift).success).toBe(true);
+    const { y } = freeSpot(blankCard().pages[0]!);
+    for (const l of blankCard().pages[0]!.layers) expect(Math.abs(l.y - y)).toBeGreaterThan(30);
   });
 });

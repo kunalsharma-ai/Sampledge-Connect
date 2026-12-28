@@ -4,8 +4,8 @@ import {
   CREATIVE_ITEMS_MAX,
   CreativeItemInputSchema,
   CreativeUploadRequestSchema,
-  StickerSpecSchema,
   creativeMedia,
+  itemMessage,
   type CreativeItem,
   type CreativeMessage,
 } from '@sampledge/contracts';
@@ -123,6 +123,7 @@ export class CreativeService {
   async prepareSend(ctx: TenantContext, c: CreativeMessage): Promise<void> {
     await this.entitlements.check(ctx, 'messaging.creative');
     if (c.kind === 'sticker') await this.entitlements.check(ctx, 'messaging.stickers');
+    if (c.kind === 'card') await this.entitlements.check(ctx, 'messaging.greetings');
     for (const path of creativeMedia(c)) {
       const t = this.target(path);
       const file =
@@ -142,15 +143,9 @@ export class CreativeService {
   // ─── what you saved ─────────────────────────────────────────────────────────────────────
 
   private view(d: CreativeItemDoc): CreativeItem | null {
-    const data = StickerSpecSchema.safeParse(d.data);
-    return data.success
-      ? {
-          id: d._id,
-          kind: d.kind,
-          name: d.name,
-          data: data.data,
-          updatedAt: d.updatedAt.toISOString(),
-        }
+    const own = CreativeItemInputSchema.safeParse({ kind: d.kind, name: d.name, data: d.data });
+    return own.success
+      ? ({ id: d._id, ...own.data, updatedAt: d.updatedAt.toISOString() } as CreativeItem)
       : null;
   }
   private changed(ctx: TenantContext) {
@@ -169,7 +164,7 @@ export class CreativeService {
 
   private input(body: unknown) {
     const req = parse(CreativeItemInputSchema, body);
-    if ('img' in req.data.art && !this.target(req.data.art.img))
+    if (!creativeMedia(itemMessage(req)).every((path) => this.target(path)))
       throw new AppError('VALIDATION_FAILED', 'Upload the picture to the studio first');
     return req;
   }
@@ -201,11 +196,11 @@ export class CreativeService {
     const doc = await this.db
       .for(ctx.tenantId)
       .creative_items.findOneAndUpdate(
-        { _id: id, userId: ctx.userId },
+        { _id: id, userId: ctx.userId, kind: req.kind },
         { $set: { name: req.name, data: req.data, updatedAt: new Date() } },
         { returnDocument: 'before' },
       );
-    if (!doc) throw notFound('Sticker');
+    if (!doc) throw notFound('Item');
     await this.dropMedia(ctx, doc);
     this.changed(ctx);
     return this.view({ ...doc, name: req.name, data: req.data, updatedAt: new Date() })!;
@@ -222,21 +217,24 @@ export class CreativeService {
     return { ok: true };
   }
 
-  /** Frees a picture nothing uses: never sent, and in none of your other stickers. */
+  /** Frees pictures nothing uses: never sent, and in nothing else you kept. */
   private async dropMedia(ctx: TenantContext, was: CreativeItemDoc) {
-    const spec = StickerSpecSchema.safeParse(was.data);
-    if (!spec.success || !('img' in spec.data.art)) return;
-    const t = this.target(spec.data.art.img);
-    if (!t || t.tenantId !== ctx.tenantId) return;
-    const db = this.db.for(ctx.tenantId);
-    const still = await db.creative_items.countDocuments({
-      userId: ctx.userId,
-      'data.art.img': spec.data.art.img,
-    } as never);
-    const file = still ? null : await db.attachments.findOne({ _id: t.id, uploaderId: ctx.userId });
-    if (file && !file.creativeSent)
-      await this.attachments
-        .erase(ctx.tenantId, file, ctx.userId)
-        .catch((e) => this.log.warn(`could not free ${file._id}: ${String(e)}`));
+    const old = this.view(was);
+    const gone = old ? creativeMedia(itemMessage(old)) : [];
+    if (!gone.length) return;
+    const kept = new Set(
+      (await this.list(ctx)).items.flatMap((x) => creativeMedia(itemMessage(x))),
+    );
+    for (const path of gone) {
+      const t = this.target(path);
+      if (kept.has(path) || !t || t.tenantId !== ctx.tenantId) continue;
+      const file = await this.db
+        .for(ctx.tenantId)
+        .attachments.findOne({ _id: t.id, uploaderId: ctx.userId });
+      if (file && !file.creativeSent)
+        await this.attachments
+          .erase(ctx.tenantId, file, ctx.userId)
+          .catch((e) => this.log.warn(`could not free ${file._id}: ${String(e)}`));
+    }
   }
 }

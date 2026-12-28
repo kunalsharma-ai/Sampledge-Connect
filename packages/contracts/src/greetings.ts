@@ -17,6 +17,7 @@ export const GREETING_CATEGORIES = [
   { id: 'life', name: 'Life moments' },
   { id: 'work', name: 'At work' },
   { id: 'care', name: 'Care and support' },
+  { id: 'seasons', name: 'Seasons' },
 ] as const;
 export type GreetingCategory = (typeof GREETING_CATEGORIES)[number]['id'];
 const CATEGORY_IDS = GREETING_CATEGORIES.map((c) => c.id) as [
@@ -2343,6 +2344,483 @@ export const GREETING_OCCASIONS = [
       {
         tone: 'poetic',
         text: 'Even on the cloudiest days the sun is still there, waiting. So am I.',
+      },
+    ],
+  }),
+  // ---------------- More for people, work and the seasons ----------------
+  o({
+    id: 'friendship',
+    name: 'Friendship',
+    category: 'life',
+    emoji: '👯',
+    months: [],
+    keywords: ['best friend', 'bff', 'dosti', 'yaar'],
+    titles: ['To my favourite person', 'Friends like you are rare', 'Dosti forever'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Thank you for the late-night calls, the terrible jokes and for always showing up. My life is better because you’re in it.',
+      },
+      {
+        tone: 'playful',
+        text: 'You know far too much about me, so I’m afraid we have to stay friends forever. Those are the rules.',
+      },
+      {
+        tone: 'poetic',
+        text: 'Some people arrive and quietly make the whole world feel like home. You are that person for me.',
+      },
+    ],
+  }),
+  o({
+    id: 'best-wishes',
+    name: 'Best wishes',
+    category: 'life',
+    emoji: '🌟',
+    months: [],
+    keywords: ['all the best', 'shubhkamnayein', 'good wishes'],
+    titles: ['Best wishes', 'All the best', 'Shubhkamnayein'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Wishing you happiness in everything you do and people around you who make every day a little brighter.',
+      },
+      {
+        tone: 'formal',
+        text: 'Please accept my best wishes for the days ahead. May everything you have worked for turn out well.',
+      },
+      {
+        tone: 'poetic',
+        text: 'May the road be kind, the company good and the view worth every step.',
+      },
+    ],
+  }),
+  o({
+    id: 'good-morning',
+    name: 'Good morning',
+    category: 'life',
+    emoji: '☀️',
+    months: [],
+    keywords: ['suprabhat', 'morning', 'shubh prabhat'],
+    titles: ['Good morning', 'Suprabhat', 'Rise and shine'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Good morning! I hope today brings you good news, good chai and at least one reason to laugh out loud.',
+      },
+      { tone: 'formal', text: 'Good morning. Wishing you a calm and productive day ahead.' },
+      {
+        tone: 'playful',
+        text: 'Good morning! The bed misses you already, but the day has better plans for you.',
+      },
+      { tone: 'poetic', text: 'A new morning is a clean page. Write something kind on it.' },
+    ],
+  }),
+  o({
+    id: 'good-night',
+    name: 'Good night',
+    category: 'life',
+    emoji: '🌙',
+    months: [],
+    keywords: ['shubh ratri', 'sweet dreams', 'night'],
+    titles: ['Good night', 'Shubh Ratri', 'Sweet dreams'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Good night! Put the day down gently, you did enough. Sleep well and wake up smiling.',
+      },
+      { tone: 'playful', text: 'Phone down, blanket up, dreams on. Good night!' },
+      { tone: 'poetic', text: 'The moon is keeping watch tonight, so you can rest. Sweet dreams.' },
+    ],
+  }),
+  o({
+    id: 'appreciation',
+    name: 'Appreciation',
+    category: 'life',
+    emoji: '💛',
+    months: [],
+    keywords: ['appreciate', 'grateful', 'you are amazing'],
+    titles: ['I appreciate you', 'You make a difference', 'Grateful for you'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'I don’t say it often enough: I notice everything you do, and I’m grateful for all of it.',
+      },
+      {
+        tone: 'formal',
+        text: 'I would like to express my sincere appreciation for your time, effort and care. It has made a real difference.',
+      },
+      { tone: 'poetic', text: 'Quiet kindness leaves the loudest echo. Thank you for yours.' },
+    ],
+  }),
+  o({
+    id: 'business-congratulations',
+    name: 'Business congratulations',
+    category: 'work',
+    emoji: '🏆',
+    months: [],
+    keywords: ['award', 'success', 'win', 'achievement'],
+    titles: [
+      'Congratulations on your success',
+      'A well-deserved win',
+      'Here’s to your achievement',
+    ],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Congratulations to you and your whole team! It is wonderful to see your hard work recognised.',
+      },
+      {
+        tone: 'formal',
+        text: 'Heartiest congratulations on this achievement. It reflects your vision and the dedication of your team. We wish you continued success.',
+      },
+      {
+        tone: 'poetic',
+        text: 'Success looks sudden only to those who never saw the work. Congratulations on every step that led here.',
+      },
+    ],
+  }),
+  o({
+    id: 'client-appreciation',
+    name: 'Client appreciation',
+    category: 'work',
+    emoji: '🤝',
+    months: [],
+    keywords: ['customer', 'thank you client', 'loyalty'],
+    titles: ['Thank you for your trust', 'We value your partnership', 'Grateful to work with you'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Thank you for choosing to work with us. Your trust means a great deal to everyone on our team.',
+      },
+      {
+        tone: 'formal',
+        text: 'We sincerely appreciate your business and the confidence you place in us. We look forward to serving you for many years to come.',
+      },
+      {
+        tone: 'poetic',
+        text: 'Good business is built on trust, and you have given us yours. Thank you.',
+      },
+    ],
+  }),
+  o({
+    id: 'business-anniversary',
+    name: 'Business anniversary',
+    category: 'work',
+    emoji: '🏢',
+    months: [],
+    keywords: ['years in business', 'company anniversary'],
+    titles: [
+      'Happy business anniversary',
+      'Celebrating your milestone',
+      'Another year of excellence',
+    ],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Happy anniversary to your business! It has been a joy to watch it grow, and we can’t wait to see what comes next.',
+      },
+      {
+        tone: 'formal',
+        text: 'Congratulations on this important milestone. We wish your organisation continued growth and success in the years ahead.',
+      },
+      {
+        tone: 'poetic',
+        text: 'Every great company began as one brave idea. Here’s to yours, and to all the years ahead.',
+      },
+    ],
+  }),
+  o({
+    id: 'foundation-day',
+    name: 'Company foundation day',
+    category: 'work',
+    emoji: '🏛️',
+    months: [],
+    keywords: ['founders day', 'sthapna diwas', 'raising day'],
+    titles: ['Happy Foundation Day', 'Celebrating where we began', 'Proud of our journey'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Today we celebrate the day it all began, and every person who has helped us get here. Happy Foundation Day!',
+      },
+      {
+        tone: 'formal',
+        text: 'On our Foundation Day, we thank our employees, clients and partners for their trust and commitment. We look ahead with confidence.',
+      },
+      {
+        tone: 'poetic',
+        text: 'From one small beginning to all of this. The story is ours, and the best chapters are still being written.',
+      },
+    ],
+  }),
+  o({
+    id: 'employee-appreciation',
+    name: 'Employee appreciation',
+    category: 'work',
+    emoji: '🌟',
+    months: [3],
+    keywords: ['staff', 'team', 'recognition', 'employee of the month'],
+    titles: ['You make us better', 'Thank you for all you do', 'Star of the team'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Your effort, your ideas and your kindness make this a better place to work. Thank you for everything you do.',
+      },
+      {
+        tone: 'formal',
+        text: 'We would like to recognise your outstanding contribution. Your commitment sets an example for all of us.',
+      },
+      {
+        tone: 'playful',
+        text: 'Official notice: you have been found guilty of being excellent at your job. The sentence is applause.',
+      },
+    ],
+  }),
+  o({
+    id: 'employee-birthday',
+    name: 'Employee birthday',
+    category: 'work',
+    emoji: '🎂',
+    months: [],
+    keywords: ['colleague birthday', 'office birthday', 'team birthday'],
+    titles: ['Happy birthday from all of us', 'Wishing you a wonderful birthday', 'It’s your day'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Happy birthday from the whole team! We are lucky to have you with us. Enjoy your day.',
+      },
+      {
+        tone: 'formal',
+        text: 'On behalf of the entire organisation, we wish you a very happy birthday and a year full of health and success.',
+      },
+      {
+        tone: 'playful',
+        text: 'Happy birthday! Today your only deliverable is eating cake. No extensions will be granted.',
+      },
+    ],
+  }),
+  o({
+    id: 'project-completion',
+    name: 'Project completion',
+    category: 'work',
+    emoji: '✅',
+    months: [],
+    keywords: ['project done', 'delivered', 'go live', 'milestone'],
+    titles: ['We did it', 'Project complete', 'Delivered, together'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'We made it! Thank you for the long days, the clever fixes and the good humour. This one belongs to all of us.',
+      },
+      {
+        tone: 'formal',
+        text: 'We are pleased to mark the successful completion of the project. Thank you for your professionalism and dedication throughout.',
+      },
+      { tone: 'playful', text: 'The project is done! Please close all 47 tabs and breathe.' },
+    ],
+  }),
+  o({
+    id: 'partnership',
+    name: 'New partnership',
+    category: 'work',
+    emoji: '🤝',
+    months: [],
+    keywords: ['collaboration', 'joint venture', 'alliance', 'agreement'],
+    titles: ['Here’s to our partnership', 'Stronger together', 'Welcome, partner'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'We are so happy to be working together. Here’s to shared ideas, honest conversations and great results.',
+      },
+      {
+        tone: 'formal',
+        text: 'We are delighted to begin this partnership and look forward to a long and mutually rewarding association.',
+      },
+      {
+        tone: 'poetic',
+        text: 'Two paths meet, and the road becomes wider. Here’s to everything we will build together.',
+      },
+    ],
+  }),
+  o({
+    id: 'corporate-festive',
+    name: 'Festive wishes from the company',
+    category: 'work',
+    emoji: '🎊',
+    months: [10, 11, 12],
+    keywords: ['season greetings', 'corporate festival', 'holiday greetings'],
+    titles: ['Season’s greetings', 'Warm festive wishes', 'Happy holidays'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'As the celebrations begin, our whole team wishes you and your family joy, rest and time with the people you love.',
+      },
+      {
+        tone: 'formal',
+        text: 'We extend our warmest festive greetings to you and your organisation. Thank you for your continued association with us.',
+      },
+      {
+        tone: 'poetic',
+        text: 'May the lights of this season stay with you long after the celebrations end.',
+      },
+    ],
+  }),
+  o({
+    id: 'professional-thanks',
+    name: 'Professional thank-you',
+    category: 'work',
+    emoji: '💼',
+    months: [],
+    keywords: ['thanks for your time', 'meeting', 'interview', 'support'],
+    titles: ['Thank you', 'With sincere thanks', 'Much appreciated'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Thank you for your time and your help. It made a real difference, and I’m grateful.',
+      },
+      {
+        tone: 'formal',
+        text: 'Thank you for your valuable time and support. I sincerely appreciate it and look forward to our continued association.',
+      },
+      { tone: 'poetic', text: 'A little help at the right time is never little. Thank you.' },
+    ],
+  }),
+  o({
+    id: 'spring',
+    name: 'Spring',
+    category: 'seasons',
+    emoji: '🌷',
+    months: [2, 3, 4],
+    keywords: ['vasant', 'basant', 'blossom'],
+    titles: ['Hello, spring', 'Happy Basant', 'Time to bloom'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'New leaves, longer days and flowers in unexpected places. I hope this spring brings you something new to love.',
+      },
+      { tone: 'formal', text: 'Wishing you a fresh and rewarding spring season.' },
+      {
+        tone: 'poetic',
+        text: 'Nothing blooms all year, and everything blooms in its own time. Happy spring.',
+      },
+    ],
+  }),
+  o({
+    id: 'summer',
+    name: 'Summer',
+    category: 'seasons',
+    emoji: '🌞',
+    months: [4, 5, 6],
+    keywords: ['garmi', 'holidays', 'mango', 'vacation'],
+    titles: ['Hello, sunshine', 'Happy summer', 'Mango season is here'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Wishing you slow afternoons, cold drinks and all the mangoes you can eat. Have a beautiful summer!',
+      },
+      { tone: 'formal', text: 'Wishing you and your family a pleasant and restful summer.' },
+      { tone: 'playful', text: 'Forecast: 100% chance of ice cream. Happy summer!' },
+    ],
+  }),
+  o({
+    id: 'monsoon',
+    name: 'Monsoon',
+    category: 'seasons',
+    emoji: '🌧️',
+    months: [6, 7, 8, 9],
+    keywords: ['rain', 'baarish', 'sawan', 'pakora'],
+    titles: ['Happy monsoon', 'Baarish aur chai', 'Let it rain'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'The first rain, the smell of wet earth and something hot to eat. I hope this monsoon washes every worry away.',
+      },
+      { tone: 'playful', text: 'Weather update: heavy rain, heavier pakoras. Come over!' },
+      {
+        tone: 'poetic',
+        text: 'Let the rain write its songs on your window, and take the day a little slower.',
+      },
+    ],
+  }),
+  o({
+    id: 'autumn',
+    name: 'Autumn',
+    category: 'seasons',
+    emoji: '🍁',
+    months: [9, 10, 11],
+    keywords: ['fall', 'sharad', 'harvest'],
+    titles: ['Hello, autumn', 'Golden days', 'Happy autumn'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Golden light, cool evenings and warm cups. I hope autumn is gentle with you.',
+      },
+      { tone: 'formal', text: 'Wishing you a pleasant and prosperous autumn season.' },
+      {
+        tone: 'poetic',
+        text: 'The trees are about to show us how lovely it can be to let things go.',
+      },
+    ],
+  }),
+  o({
+    id: 'winter',
+    name: 'Winter',
+    category: 'seasons',
+    emoji: '❄️',
+    months: [12, 1, 2],
+    keywords: ['sardi', 'snow', 'cosy'],
+    titles: ['Warm winter wishes', 'Stay cosy', 'Hello, winter'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Sending you warmth for the cold days: soft blankets, hot chai and good company.',
+      },
+      { tone: 'formal', text: 'Wishing you good health and warmth this winter season.' },
+      {
+        tone: 'playful',
+        text: 'Winter rule: whoever leaves the blanket makes the chai. Stay cosy!',
+      },
+    ],
+  }),
+  o({
+    id: 'christmas-season',
+    name: 'Christmas season',
+    category: 'seasons',
+    emoji: '🎅',
+    months: [12],
+    keywords: ['santa', 'festive season', 'advent'],
+    titles: ['’Tis the season', 'Merry and bright', 'Season of joy'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Wishing you twinkling lights, full plates and people you love all through the Christmas season.',
+      },
+      { tone: 'formal', text: 'Warm wishes to you and your family this Christmas season.' },
+      {
+        tone: 'playful',
+        text: 'Santa checked the list twice. You’re on the good one. Just barely.',
+      },
+    ],
+  }),
+  o({
+    id: 'new-year-season',
+    name: 'New Year season',
+    category: 'seasons',
+    emoji: '🥂',
+    months: [12, 1],
+    keywords: ['year end', 'naya saal', 'new beginnings'],
+    titles: ['Cheers to what’s next', 'A fresh start', 'Here’s to the year ahead'],
+    messages: [
+      {
+        tone: 'warm',
+        text: 'Thank you for being part of my year. I hope the next one is kinder, brighter and full of good surprises.',
+      },
+      {
+        tone: 'formal',
+        text: 'As the year draws to a close, we thank you for your association and wish you success in the year ahead.',
+      },
+      {
+        tone: 'poetic',
+        text: 'Leave the heavy things in the old year. Carry only what makes you light.',
       },
     ],
   }),

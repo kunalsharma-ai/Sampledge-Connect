@@ -48,6 +48,7 @@ import {
   View,
 } from 'react-native';
 import { Button } from '../../components/Button';
+import { CardsPanel } from '../../components/creative/CardsPanel';
 import { EmojiArt, Moving } from '../../components/creative/EmojiArt';
 import { StudioSticker } from '../../components/creative/StudioSticker';
 import { HeaderTitleWithHelp } from '../../components/FeatureHelp';
@@ -59,7 +60,9 @@ import { useAppearanceChoice } from '../../state/useAppearanceChoice';
 import { alpha, fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
-type Tab = 'emoji' | '3d' | 'anim' | 'stickers' | 'favourites';
+type CardTab = 'cards' | 'cards3d' | 'mine';
+type Tab = 'emoji' | '3d' | 'anim' | 'stickers' | CardTab | 'favourites';
+const CARD_TABS: readonly Tab[] = ['cards', 'cards3d', 'mine'];
 type Tile = { ref: string; name: string; spec: StickerSpec; mine?: string };
 type Pick = { e: string; s: EmojiArtStyle | null };
 const TABS: { id: Tab; name: string }[] = [
@@ -67,6 +70,9 @@ const TABS: { id: Tab; name: string }[] = [
   { id: 'anim', name: 'Animated' },
   { id: 'emoji', name: 'Emojis' },
   { id: 'stickers', name: 'Stickers' },
+  { id: 'cards', name: 'Greeting cards' },
+  { id: 'cards3d', name: '3D cards' },
+  { id: 'mine', name: 'My templates' },
   { id: 'favourites', name: 'Favourites' },
 ];
 const TONES = ['#ffcc33', '#f7dece', '#f3d2a2', '#d5ab88', '#af7e57', '#7c533e'];
@@ -116,6 +122,8 @@ export default function CreativeStudio() {
   // Stickers: a pack, your own, recents or favourites; tapping one sends it.
   const rights = useAvatarRights();
   const stickersOn = featureShown(rights, 'messaging.stickers');
+  const cardsOn = featureShown(rights, 'messaging.greetings');
+  const onCards = CARD_TABS.includes(tab);
   const [pack, setPack] = useState('funny');
   const [own, setOwn] = useState<CreativeItem[]>([]);
   const [held, setHeld] = useState<Tile | null>(null);
@@ -125,12 +133,18 @@ export default function CreativeStudio() {
     return engine.events.on('creative', load);
   }, [engine]);
   const tiles = useMemo((): Tile[] => {
-    const mine = own.map((x): Tile => ({
-      ref: `m:${x.id}`,
-      name: x.name,
-      spec: x.data,
-      mine: x.id,
-    }));
+    const mine = own.flatMap((x): Tile[] =>
+      x.kind !== 'sticker'
+        ? []
+        : [
+            {
+              ref: `m:${x.id}`,
+              name: x.name,
+              spec: x.data,
+              mine: x.id,
+            },
+          ],
+    );
     const built = (x: (typeof STUDIO_STICKERS)[number]): Tile => ({
       ref: `s:${x.id}`,
       name: x.spec.caption,
@@ -270,7 +284,9 @@ export default function CreativeStudio() {
             ) : null}
           </View>
           <Chips>
-            {TABS.filter((t) => stickersOn || t.id !== 'stickers').map((t) => (
+            {TABS.filter(
+              (t) => (stickersOn || t.id !== 'stickers') && (cardsOn || !CARD_TABS.includes(t.id)),
+            ).map((t) => (
               <Pressable
                 key={t.id}
                 accessibilityRole="tab"
@@ -285,7 +301,7 @@ export default function CreativeStudio() {
               </Pressable>
             ))}
           </Chips>
-          {typed ? null : tab === 'stickers' ? (
+          {typed || onCards ? null : tab === 'stickers' ? (
             <Chips>
               <Pressable
                 onPress={() => make(null)}
@@ -392,7 +408,17 @@ export default function CreativeStudio() {
             </View>
           ) : null}
         </View>
-        {tab === 'stickers' ? (
+        {onCards && cardsOn ? (
+          <CardsPanel
+            tab={tab as CardTab}
+            typed={typed}
+            width={width}
+            own={own}
+            prefs={prefs}
+            update={update}
+            params={{ conversationId, ...(replyTo ? { replyTo } : {}) }}
+          />
+        ) : tab === 'stickers' ? (
           <FlatList
             key={`stickers${stickerCols}`}
             data={tiles}
@@ -476,7 +502,7 @@ export default function CreativeStudio() {
             {error}
           </Text>
         ) : null}
-        {tray.length && tab !== 'stickers' ? (
+        {tray.length && tab !== 'stickers' && !onCards ? (
           <View
             testID="studio-tray"
             style={[styles.tray, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}

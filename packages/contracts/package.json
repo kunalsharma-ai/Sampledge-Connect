@@ -18,6 +18,10 @@
     "./sticker-library": {
       "types": "./dist/sticker-library.d.ts",
       "default": "./dist/sticker-library.js"
+    },
+    "./card-studio": {
+      "types": "./dist/card-studio.d.ts",
+      "default": "./dist/card-studio.js"
     }
   },
   "files": [

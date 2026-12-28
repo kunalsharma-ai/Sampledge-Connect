@@ -364,6 +364,14 @@ function RootStack() {
                 options={{ title: 'Creative Studio', presentation: 'modal' }}
               />
               <Stack.Screen
+                name="creative/card"
+                options={{ title: 'Your card', presentation: 'modal' }}
+              />
+              <Stack.Screen
+                name="creative/design"
+                options={{ title: 'Create a card', presentation: 'modal' }}
+              />
+              <Stack.Screen
                 name="creative/sticker"
                 options={{ title: 'Make a sticker', presentation: 'modal' }}
               />

@@ -1,4 +1,12 @@
 import { z } from 'zod';
+import { CardDesignSchema, cardMedia, cardText, type CardDesign } from './card.js';
+import {
+  CreativeMediaPathSchema,
+  EMOJI_ART_STYLES,
+  EMOJI_EFFECT_IDS,
+  EmojiCharSchema,
+  type EmojiArtStyle,
+} from './creative-base.js';
 
 /**
  * Creative Studio (docs/creative-studio.md): emoji art, stickers and cards sent in chats.
@@ -6,51 +14,8 @@ import { z } from 'zod';
  * a plain version, so search, notifications, the archive and older apps keep working.
  */
 
-/** Where the emoji pictures are served from, on the web address of this SampConnect. */
-export const EMOJI_ART_BASE = '/creative/emoji';
-export const EMOJI_ART_STYLES = ['3d', 'anim'] as const;
-/** `3d` = a 3D picture; `anim` = a 3D picture that really moves (never a still one). */
-export type EmojiArtStyle = (typeof EMOJI_ART_STYLES)[number];
-
-/** File name of an emoji's pictures: its code points without the text/picture mark (FE0F). */
-export function emojiKey(emoji: string): string {
-  return [...emoji]
-    .map((c) => c.codePointAt(0)!.toString(16).padStart(4, '0'))
-    .filter((h) => h !== 'fe0f')
-    .join('-');
-}
-export const emojiArtPath = (emoji: string, style: EmojiArtStyle): string =>
-  `${EMOJI_ART_BASE}/${style}/${emojiKey(emoji)}.webp`;
-
-/** How an emoji moves in the chat, on top of its own animation. */
-export const EMOJI_EFFECTS = [
-  { id: 'none', name: 'Still' },
-  { id: 'bounce', name: 'Bounce' },
-  { id: 'float', name: 'Float' },
-  { id: 'spin', name: 'Spin' },
-  { id: 'pulse', name: 'Pulse' },
-  { id: 'wiggle', name: 'Wiggle' },
-  { id: 'jump', name: 'Jump' },
-  { id: 'dance', name: 'Dance' },
-  { id: 'swing', name: 'Swing' },
-  { id: 'sway', name: '3D sway' },
-  { id: 'shake', name: 'Shake' },
-  { id: 'tada', name: 'Ta-da' },
-  { id: 'zoom', name: 'Zoom' },
-] as const;
-export type EmojiEffect = (typeof EMOJI_EFFECTS)[number]['id'];
-const EFFECT_IDS = EMOJI_EFFECTS.map((x) => x.id) as [EmojiEffect, ...EmojiEffect[]];
-
-/** One emoji: letters and markup are refused, so it can never be used to slip in a path. */
-export const EmojiCharSchema = z
-  .string()
-  .min(1)
-  .max(40)
-  .refine(
-    (s) => /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]\uFE0F?\u20E3)/u.test(s),
-    'Not an emoji',
-  )
-  .refine((s) => !/[\p{L}\s<>"'/\\.]/u.test(s.replace('\u2139', '')), 'Not an emoji');
+export * from './creative-base.js';
+export * from './card.js';
 
 export const MAX_EMOJI_ART = 12;
 export const EmojiArtItemSchema = z
@@ -62,22 +27,9 @@ export const EmojiArtMessageSchema = z
   .object({
     kind: z.literal('emoji'),
     items: z.array(EmojiArtItemSchema).min(1).max(MAX_EMOJI_ART),
-    effect: z.enum(EFFECT_IDS).default('none'),
+    effect: z.enum(EMOJI_EFFECT_IDS).default('none'),
   })
   .strict();
-
-/**
- * A picture somebody uploaded to the studio. The link is signed by the server, can't be
- * guessed and never changes, so it opens in every chat, also across organizations. Links to
- * anywhere else are refused.
- */
-export const CreativeMediaPathSchema = z
-  .string()
-  .max(200)
-  .regex(
-    /^\/v1\/creative\/media\/[A-Za-z0-9_-]{32}\/[a-f0-9]{24}\.[a-f0-9]{24}$/,
-    'Not a studio picture',
-  );
 
 export const STICKER_TEXT_STYLES = ['pop', 'plate', 'bubble', 'neon', 'ribbon'] as const;
 export const STICKER_COLORS = [
@@ -116,7 +68,7 @@ export const StickerSpecSchema = z
     style: z.enum(STICKER_TEXT_STYLES).default('pop'),
     color: z.enum(STICKER_COLORS).default('sky'),
     back: z.enum(STICKER_BACKS).default('none'),
-    motion: z.enum(EFFECT_IDS).default('none'),
+    motion: z.enum(EMOJI_EFFECT_IDS).default('none'),
   })
   .strict();
 export type StickerSpec = z.infer<typeof StickerSpecSchema>;
@@ -126,9 +78,15 @@ export const StickerArtMessageSchema = z
   .strict();
 export type StickerArtMessage = z.infer<typeof StickerArtMessageSchema>;
 
+export const CardMessageSchema = z
+  .object({ kind: z.literal('card'), card: CardDesignSchema })
+  .strict();
+export type CardMessage = z.infer<typeof CardMessageSchema>;
+
 export const CreativeMessageSchema = z.discriminatedUnion('kind', [
   EmojiArtMessageSchema,
   StickerArtMessageSchema,
+  CardMessageSchema,
 ]);
 export type CreativeMessage = z.infer<typeof CreativeMessageSchema>;
 export type CreativeMessageInput = z.input<typeof CreativeMessageSchema>;
@@ -160,31 +118,38 @@ export const stickerArtText = (spec: Pick<StickerSpec, 'art' | 'caption'>): stri
  * and older apps show always matches what the message draws.
  */
 export function creativeText(c: CreativeMessage, text: string): string {
+  if (c.kind === 'card') return cardText(c.card);
   return c.kind === 'sticker' ? stickerArtText(c.spec) : emojiArtText(c.items, emojiArtWords(text));
 }
 
 /** The uploaded pictures a studio message shows; the server checks each link before sending. */
 export function creativeMedia(c: CreativeMessage): string[] {
+  if (c.kind === 'card') return cardMedia(c.card);
   return c.kind === 'sticker' && 'img' in c.spec.art ? [c.spec.art.img] : [];
 }
 
-/** Something you made and kept in the studio ("My stickers"; cards join later). */
+/** Something you made and kept in the studio: "My stickers" and "My templates". */
 export const CREATIVE_ITEMS_MAX = 200;
-export const CreativeItemInputSchema = z
-  .object({
-    kind: z.literal('sticker'),
-    name: z.string().trim().min(1).max(60),
-    data: StickerSpecSchema,
-  })
-  .strict();
+const itemName = z.string().trim().min(1).max(60);
+export const CreativeItemInputSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('sticker'), name: itemName, data: StickerSpecSchema }).strict(),
+  z.object({ kind: z.literal('card'), name: itemName, data: CardDesignSchema }).strict(),
+]);
 export type CreativeItemInput = z.input<typeof CreativeItemInputSchema>;
-export interface CreativeItem {
+interface CreativeItemBase {
   id: string;
-  kind: 'sticker';
   name: string;
-  data: StickerSpec;
   updatedAt: string;
 }
+export type CreativeStickerItem = CreativeItemBase & { kind: 'sticker'; data: StickerSpec };
+export type CreativeCardItem = CreativeItemBase & { kind: 'card'; data: CardDesign };
+export type CreativeItem = CreativeStickerItem | CreativeCardItem;
+
+/** The message something you kept would send. */
+export const itemMessage = (x: Pick<CreativeItem, 'kind' | 'data'>): CreativeMessage =>
+  x.kind === 'card'
+    ? { kind: 'card', card: x.data as CardDesign }
+    : { kind: 'sticker', spec: x.data as StickerSpec };
 
 /** Pictures for the studio: checked by their first bytes on the server, never SVG. */
 export const CREATIVE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
@@ -200,7 +165,7 @@ export const CreativeUploadRequestSchema = z
 /**
  * Your recents, favourites and collections. A reference is a letter and what it points at:
  * `e:😀` a plain emoji, `3:😀` its 3D picture, `a:😀` its animated picture, `s:<id>` a library
- * sticker, `m:<id>` a sticker you made. They are part of
+ * sticker, `m:<id>` a sticker you made, `t:<id>` a card template, `c:<id>` a card you made. They are part of
  * your appearance, so they follow you to every device and queue offline.
  */
 export const CREATIVE_RECENT_MAX = 32;

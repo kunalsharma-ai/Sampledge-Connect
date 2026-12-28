@@ -1,7 +1,12 @@
 'use client';
 import * as React from 'react';
 import { Clock, Pencil, Plus, Star, Trash2, UserRound } from 'lucide-react';
-import type { CreativeItem, CreativePrefs, StickerSpec } from '@sampledge/contracts';
+import type {
+  CreativeItem,
+  CreativeStickerItem,
+  CreativePrefs,
+  StickerSpec,
+} from '@sampledge/contracts';
 import { toggleCreativeFavourite } from '@sampledge/contracts';
 import { Button, cn, useToast } from '@sampledge/ui';
 import type { StickerLibraryModule, useCreativeItems } from '@/lib/creative';
@@ -12,7 +17,7 @@ interface Tile {
   ref: string;
   name: string;
   spec: StickerSpec;
-  mine?: CreativeItem;
+  mine?: CreativeStickerItem;
 }
 
 /** Your recents, favourites and own stickers, or a pack, or what a search finds. */
@@ -23,12 +28,14 @@ export function stickerTiles(
   prefs: CreativePrefs,
   items: CreativeItem[] | null,
 ): Tile[] {
-  const own = (items ?? []).map((x): Tile => ({
-    ref: `m:${x.id}`,
-    name: x.name,
-    spec: x.data,
-    mine: x,
-  }));
+  const own = (items ?? [])
+    .filter((x): x is CreativeStickerItem => x.kind === 'sticker')
+    .map((x): Tile => ({
+      ref: `m:${x.id}`,
+      name: x.name,
+      spec: x.data,
+      mine: x,
+    }));
   const built = (x: ReturnType<typeof lib.studioSticker>): Tile | null =>
     x && { ref: `s:${x.id}`, name: x.spec.caption || x.id, spec: x.spec };
   if (typed) {
@@ -109,7 +116,7 @@ export function StickerGrid({
   empty: string;
   onSend: (ref: string, spec: StickerSpec) => void;
   /** Opens the maker with this sticker: to change your own, or as a start for a new one. */
-  onEdit: (spec: StickerSpec, mine: CreativeItem | null) => void;
+  onEdit: (spec: StickerSpec, mine: CreativeStickerItem | null) => void;
   remove: ReturnType<typeof useCreativeItems>['remove'];
 }) {
   const { toast } = useToast();
