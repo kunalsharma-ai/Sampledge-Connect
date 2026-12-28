@@ -135,7 +135,8 @@ export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
   {
     id: 'community',
     label: 'Teams & Channels',
-    description: 'Make company-wide channels, set the community hub up and decide on reported posts.',
+    description:
+      'Make company-wide channels, set the community hub up and decide on reported posts.',
     permissions: ['community.manage'],
   },
   {
