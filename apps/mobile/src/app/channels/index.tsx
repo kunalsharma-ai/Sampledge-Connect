@@ -12,6 +12,8 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { HubAnnouncements, WaitingBanner } from '../../components/community/HubAnnouncements';
+import { CompanySocial } from '../../components/community/CompanySocial';
+import { HubBrandPage } from '../../components/community/HubBrand';
 import { HubEvents } from '../../components/community/HubEvents';
 import { BrowseChannels } from '../../components/community/BrowseChannels';
 import { HubCard, PillTabs, type IconName } from '../../components/community/HubBits';
@@ -22,6 +24,7 @@ import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { useFeatureShown } from '../../lib/features';
+import { useWorkspace } from '../../state/AppProvider';
 import { useHubRead } from '../../state/useCommunityHub';
 import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -43,6 +46,8 @@ const ICONS: Record<CommunitySectionId, IconName> = {
   drafts: 'document-text-outline',
   moderation: 'flag-outline',
   settings: 'settings-outline',
+  brand: 'ribbon-outline',
+  social: 'share-social-outline',
 };
 const TEXT: Partial<Record<CommunitySectionId, string>> = {
   channels: 'The channels you are in or follow.',
@@ -67,6 +72,15 @@ function Hub() {
   const { data: home, missing, reload } = useHubRead<HubHome>('');
   const [chosen, setView] = useState<string>(params.view ?? 'home');
   const canPublish = useFeatureShown('calendar.publish');
+  const { engine } = useWorkspace();
+  // A company post was sent for approval, or a manager answered one.
+  useEffect(
+    () =>
+      engine.events.on('social', (e) => {
+        if (e.company && e.scope === 'posts') void reload();
+      }),
+    [engine, reload],
+  );
   const [sort, setSort] = useState<HubFeedView>('foryou');
   useEffect(() => {
     if (params.view) setView(params.view);
@@ -126,7 +140,9 @@ function Hub() {
                 ? home.reported
                 : m.id === 'announcements'
                   ? home.waiting
-                  : undefined,
+                  : m.id === 'social'
+                    ? home.toApprove
+                    : undefined,
           }))}
         />
       </View>
@@ -214,6 +230,10 @@ function Hub() {
           />
         ) : view === 'announcements' ? (
           <HubAnnouncements home={home} />
+        ) : view === 'brand' ? (
+          <HubBrandPage home={home} />
+        ) : view === 'social' ? (
+          <CompanySocial departments={home.departments} />
         ) : view === 'events' ? (
           <HubEvents canCreate={canPublish} />
         ) : view === 'saved' || view === 'mine' || view === 'drafts' || view === 'scheduled' ? (

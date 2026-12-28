@@ -3,6 +3,7 @@ import {
   type CreateHubChannelRequest,
   type CreateHubCommentRequest,
   type CreateHubPostRequest,
+  type HubBrand,
   type HubChangedEvent,
   type HubChannelPage,
   type HubChannelPerson,
@@ -18,6 +19,7 @@ import {
   type HubReportItem,
   type HubReportRequest,
   type HubSettings,
+  type UpdateHubBrandRequest,
   type UpdateHubChannelRequest,
   type UpdateHubPostRequest,
 } from '@sampledge/contracts';
@@ -191,6 +193,7 @@ export function useHubActions() {
         now<{ sent: number }>('POST', `/channels/${id}/recommend`, { userIds, note: '' }),
       report: (b: HubReportRequest) => now<void>('POST', '/reports', b),
       decide: (id: string, b: HubDecisionRequest) => now<void>('POST', `/reports/${id}`, b),
+      saveBrand: (b: UpdateHubBrandRequest) => now<HubBrand>('PUT', '/brand', b),
       saveSettings: (s: HubSettings) => now<HubSettings>('PUT', '/settings', s),
     };
   }, [engine]);

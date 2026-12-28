@@ -52,18 +52,11 @@ export const tagsOf = (s: string) =>
 
 type Props = { d: ChannelDraft; set: (p: Partial<ChannelDraft>) => void };
 
-export function LookFields({
-  d,
-  set,
-  icon,
-  onIcon,
-}: Props & {
-  icon: Parameters<typeof ChannelIcon>[0]['channel']['icon'];
-  onIcon?: (i: GroupIconDraft) => void;
-}) {
+type CoverDraft = Pick<ChannelDraft, 'cover' | 'coverUrl' | 'coverImageId'>;
+/** A gradient, or an own picture. */
+export function CoverFields({ d, set }: { d: CoverDraft; set: (p: Partial<CoverDraft>) => void }) {
   const c = useTheme().theme.colors;
   const { engine } = useWorkspace();
-  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const picture = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({
@@ -93,31 +86,6 @@ export function LookFields({
   };
   return (
     <View style={{ gap: space.md }}>
-      <View style={[styles.preview, { borderColor: c.border, backgroundColor: c.surface }]}>
-        <Cover channel={d} height={90} />
-        <View style={{ paddingHorizontal: space.md, paddingBottom: space.md }}>
-          <Pressable
-            disabled={!onIcon}
-            onPress={() => setPicking(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Choose an icon"
-            style={{ marginTop: -30, alignSelf: 'flex-start' }}
-          >
-            <ChannelIcon
-              channel={{ ...d, name: d.name || 'New', icon }}
-              size={58}
-              ring={c.surface}
-            />
-          </Pressable>
-          <Text variant="heading" numberOfLines={1} style={{ marginVertical: 6 }}>
-            {d.name || 'Channel name'}
-          </Text>
-          <TypeBadge type={d.type} />
-        </View>
-      </View>
-      {onIcon ? (
-        <PillButton icon="happy-outline" title="Choose an icon" onPress={() => setPicking(true)} />
-      ) : null}
       <View style={styles.covers}>
         {HUB_COVERS.map((x) => {
           const on = d.cover === x.id && !d.coverUrl;
@@ -143,6 +111,49 @@ export function LookFields({
         disabled={busy}
         onPress={() => void picture()}
       />
+    </View>
+  );
+}
+
+export function LookFields({
+  d,
+  set,
+  icon,
+  onIcon,
+}: Props & {
+  icon: Parameters<typeof ChannelIcon>[0]['channel']['icon'];
+  onIcon?: (i: GroupIconDraft) => void;
+}) {
+  const c = useTheme().theme.colors;
+  const [picking, setPicking] = useState(false);
+  return (
+    <View style={{ gap: space.md }}>
+      <View style={[styles.preview, { borderColor: c.border, backgroundColor: c.surface }]}>
+        <Cover channel={d} height={90} />
+        <View style={{ paddingHorizontal: space.md, paddingBottom: space.md }}>
+          <Pressable
+            disabled={!onIcon}
+            onPress={() => setPicking(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Choose an icon"
+            style={{ marginTop: -30, alignSelf: 'flex-start' }}
+          >
+            <ChannelIcon
+              channel={{ ...d, name: d.name || 'New', icon }}
+              size={58}
+              ring={c.surface}
+            />
+          </Pressable>
+          <Text variant="heading" numberOfLines={1} style={{ marginVertical: 6 }}>
+            {d.name || 'Channel name'}
+          </Text>
+          <TypeBadge type={d.type} />
+        </View>
+      </View>
+      {onIcon ? (
+        <PillButton icon="happy-outline" title="Choose an icon" onPress={() => setPicking(true)} />
+      ) : null}
+      <CoverFields d={d} set={set} />
       {onIcon ? (
         <GroupIconSheet
           visible={picking}

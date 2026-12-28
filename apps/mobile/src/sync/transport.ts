@@ -400,6 +400,8 @@ export interface ApiTransport {
       durationMs?: number | null;
     },
     localUri: string,
+    /** Whose posts it is for: my own, or the company's (docs/company-social.md). */
+    base?: string,
   ): Promise<string>;
   workspaceAdmin<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Group chats: icon, permissions, admins, invite links, Message info (docs/groups.md). */
@@ -1224,7 +1226,7 @@ export class HttpTransport implements ApiTransport {
 
   /** Social publishing (docs/social-publishing.md). */
   social<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/social-publishing(\/[^?]*)?(\?.*)?$/.test(path))
+    if (!/^\/v1\/(social-publishing|hub\/social)(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not a social publishing path: ${path}`);
     return this.request<T>(method, path, body);
   }
@@ -1239,8 +1241,9 @@ export class HttpTransport implements ApiTransport {
       durationMs?: number | null;
     },
     localUri: string,
+    base = '/v1/social-publishing',
   ): Promise<string> {
-    const ticket = await this.request<UploadTicket>('POST', '/v1/social-publishing/uploads', meta);
+    const ticket = await this.request<UploadTicket>('POST', `${base}/uploads`, meta);
     await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
     const a = await this.request<{ attachmentId: string }>(
       'POST',

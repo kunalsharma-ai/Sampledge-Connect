@@ -200,7 +200,7 @@ type RealtimeEvents = {
   knowledge: import('@sampledge/contracts').KhChangedEvent;
   vault: import('@sampledge/contracts').VaultChangedEvent;
   /** Social publishing: your accounts or posts changed (docs/social-publishing.md). */
-  social: { scope: 'accounts' | 'posts'; postId?: string };
+  social: { scope: 'accounts' | 'posts'; postId?: string; company?: boolean };
 };
 
 /**

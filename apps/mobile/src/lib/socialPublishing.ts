@@ -1,32 +1,57 @@
 import {
   uuidv7,
+  type CompanySocialSettings,
   type ComposeSocialPostRequest,
   type ConnectDirectRequest,
   type ConnectedSocialAccount,
   type ConnectStartResponse,
   type SocialAccountOptions,
   type SocialAnalytics,
+  type SocialCalendar,
+  type SocialHistoryItem,
   type SocialListTab,
   type SocialMediaMeta,
   type SocialOverview,
   type SocialPostPage,
   type SocialPostView,
+  type SocialReviewRequest,
   type StartConnectRequest,
 } from '@sampledge/contracts';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useWorkspace } from '../state/AppProvider';
+
+/**
+ * Whose accounts the publishing screens work with: my own (Publishing), or the company's (Teams &
+ * Channels → Social media, docs/company-social.md). The screens and requests are the same.
+ */
+const SPACES = {
+  me: { base: '/v1/social-publishing', home: '/publishing', compose: '/publishing/compose' },
+  company: { base: '/v1/hub/social', home: '/channels/social', compose: '/channels/social-write' },
+} as const;
+const Space = createContext<keyof typeof SPACES>('me');
+export const SocialSpaceProvider = Space.Provider;
+export const useSocialSpace = () => SPACES[useContext(Space)];
 
 /** Social publishing calls on the phone (docs/social-publishing.md). Online only. */
 export function useSocialApi() {
   const { engine } = useWorkspace();
+  const { base } = useSocialSpace();
   return useMemo(() => {
     const call = <T>(
       method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
       path: string,
       body?: unknown,
-    ) => engine.social<T>(method, `/v1/social-publishing${path}`, body);
+    ) => engine.social<T>(method, `${base}${path}`, body);
     return {
       overview: () => call<SocialOverview>('GET', ''),
       connect: (r: Omit<StartConnectRequest, 'returnTo'>) =>
@@ -55,15 +80,24 @@ export function useSocialApi() {
         call<SocialPostView>('POST', `/posts/${id}/deliveries/${deliveryId}/posted`, { url }),
       metrics: (id: string) => call<SocialPostView>('POST', `/posts/${id}/metrics`),
       analytics: (days: number) => call<SocialAnalytics>('GET', `/analytics?days=${days}`),
+      // Company accounts only (docs/company-social.md).
+      sync: (id: string) => call<ConnectedSocialAccount>('POST', `/accounts/${id}/sync`),
+      review: (id: string, b: SocialReviewRequest) =>
+        call<SocialPostView>('POST', `/posts/${id}/review`, b),
+      calendar: (from: Date, to: Date) =>
+        call<SocialCalendar>('GET', `/calendar?from=${from.toISOString()}&to=${to.toISOString()}`),
+      history: () => call<{ items: SocialHistoryItem[] }>('GET', '/history'),
+      saveSettings: (b: CompanySocialSettings) =>
+        call<CompanySocialSettings>('PUT', '/settings', b),
       upload: async (
         meta: Omit<SocialMediaMeta, 'attachmentId'> & { fileName: string },
         localUri: string,
       ): Promise<SocialMediaMeta> => ({
         ...meta,
-        attachmentId: await engine.uploadSocialMedia(meta, localUri),
+        attachmentId: await engine.uploadSocialMedia(meta, localUri, base),
       }),
     };
-  }, [engine]);
+  }, [engine, base]);
 }
 
 /** sampledge://publishing in a build, exp://…/--/publishing in Expo Go. */
@@ -88,8 +122,9 @@ export async function runPublishingConnect(
 }
 
 /** Re-reads on every change from another device, and after a reconnect. */
-function useLive<T>(load: () => Promise<T>, scopes: ('accounts' | 'posts')[]) {
+export function useSocialLive<T>(load: () => Promise<T>, scopes: ('accounts' | 'posts')[]) {
   const { engine } = useWorkspace();
+  const company = useSocialSpace() === SPACES.company;
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const run = useCallback(async () => {
@@ -104,7 +139,7 @@ function useLive<T>(load: () => Promise<T>, scopes: ('accounts' | 'posts')[]) {
   useEffect(() => {
     void run();
     const off = engine.events.on('social', (e) => {
-      if (e.scope && !scopes.includes(e.scope)) return;
+      if (e.scope && (!scopes.includes(e.scope) || !!e.company !== company)) return;
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => void run(), 300);
     });
@@ -113,20 +148,20 @@ function useLive<T>(load: () => Promise<T>, scopes: ('accounts' | 'posts')[]) {
       if (timer.current) clearTimeout(timer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, run]);
+  }, [engine, run, company]);
   return { data, error, reload: run };
 }
 
 export function useSocialOverview() {
   const api = useSocialApi();
   const load = useCallback(() => api.overview(), [api]);
-  return useLive(load, ['accounts', 'posts']);
+  return useSocialLive(load, ['accounts', 'posts']);
 }
 
 export function useSocialPosts(tab: SocialListTab) {
   const api = useSocialApi();
   const load = useCallback(() => api.list(tab), [api, tab]);
-  return useLive(load, ['posts']);
+  return useSocialLive(load, ['posts']);
 }
 
 export const compact = (n: number | null | undefined) =>

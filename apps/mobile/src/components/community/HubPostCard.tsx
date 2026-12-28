@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  SOCIAL_PLATFORM_BY_ID,
   HUB_POST_KIND_INFO,
   HUB_REACTIONS,
   SAFETY_REPORT_REASONS,
@@ -25,6 +26,7 @@ import { formatBytes, iconFor } from '../Attachments';
 import { ClipPlayerModal } from '../MediaClips';
 import { PersonLink } from '../PersonLink';
 import { ImageViewer } from '../profile/ProfileCover';
+import { PlatformMark } from '../SocialMark';
 import { Text } from '../Text';
 import { AnnouncementFoot, AnnouncementLine, dayTime } from './HubAnnouncements';
 import { PostEvent } from './HubEvents';
@@ -535,6 +537,25 @@ export const HubPostCard = memo(function HubPostCard({
               );
             }}
           />
+        ) : null}
+        {post.social?.length ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <Text variant="meta" tone="muted">
+              Also on
+            </Text>
+            {post.social.map((l) => (
+              <Pressable
+                key={l.platform + l.account}
+                disabled={!l.url}
+                onPress={() => void Linking.openURL(l.url!)}
+                accessibilityRole={l.url ? 'link' : undefined}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 28 }}
+              >
+                <PlatformMark id={l.platform} size={20} />
+                <Text variant="meta">{SOCIAL_PLATFORM_BY_ID[l.platform].name}</Text>
+              </Pressable>
+            ))}
+          </View>
         ) : null}
         {post.event ? <PostEvent event={post.event} /> : null}
         {post.eventGone ? (

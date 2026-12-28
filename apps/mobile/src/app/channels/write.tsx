@@ -8,9 +8,6 @@ import {
   HUB_POST_KIND_INFO,
   HUB_TEXT_MAX,
   HUB_TITLE_MAX,
-  addDaysYmd,
-  calendyDate,
-  calendyInstant,
   hubPostProblem,
   hubScheduleProblem,
   type HubAnnouncementCategory,
@@ -24,32 +21,23 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { formatBytes, iconFor } from '../../components/Attachments';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/ChannelBits';
-import { DatePick, TimePick } from '../../components/Calendy';
 import { EventCard, whenText } from '../../components/calendar/EventBits';
 import { ChoiceButton } from '../../components/calendar/Fields';
 import { newEvent, openEvent } from '../../components/community/HubEvents';
 import { Chips } from '../../components/Chips';
 import { MentionInput, PillButton, namedIn, useNameable } from '../../components/community/HubBits';
 import { QuotedPost } from '../../components/community/HubPostCard';
+import { Moment, Row } from '../../components/community/Moment';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { Choice } from '../../components/voice/VoiceBits';
 import { keepPickedFile } from '../../lib/localFiles';
 import { useFeatureShown } from '../../lib/features';
 import type { DirectoryEntry } from '../../state/hooks';
-import { calendarFormat, todayYmd, useCalendy } from '../../state/useCalendy';
 import { useWorldEvent, useWorldList } from '../../state/useWorld';
 import { useHubActions, useHubFiles, useHubPost, useHubRead } from '../../state/useCommunityHub';
 import { radius, space } from '../../theme/themes';
@@ -640,76 +628,6 @@ function PeopleChips({
         }
       />
     </>
-  );
-}
-
-/** A switch that opens a day and a time, in the calendar's own time zone. */
-function Moment({
-  label,
-  day,
-  value,
-  days,
-  onChange,
-}: {
-  label: string;
-  day: string;
-  value: string | null;
-  /** How far ahead it starts. */
-  days: number;
-  onChange: (iso: string | null) => void;
-}) {
-  const { prefs } = useCalendy();
-  const zone = calendarFormat.zone;
-  const today = todayYmd(new Date());
-  const at = value ? new Date(value) : null;
-  const date = at ? calendyDate(at, zone) : addDaysYmd(today, days);
-  const time = at
-    ? at.toLocaleTimeString('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
-    : '09:00';
-  const set = (d: string, t: string) => onChange(calendyInstant(d, t, zone).toISOString());
-  return (
-    <View style={{ gap: space.sm }}>
-      <Row
-        label={label}
-        value={!!value}
-        onChange={(on) => (on ? set(date, time) : onChange(null))}
-      />
-      {value ? (
-        <>
-          <DatePick
-            label={day}
-            value={date}
-            min={today}
-            onChange={(d) => set(d, time)}
-            prefs={prefs}
-          />
-          <TimePick label="Time" value={time} onChange={(t) => set(date, t)} />
-        </>
-      ) : null}
-    </View>
-  );
-}
-
-function Row({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  const c = useTheme().theme.colors;
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <Text style={{ flex: 1 }}>{label}</Text>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ true: c.accent }}
-        accessibilityLabel={label}
-      />
-    </View>
   );
 }
 

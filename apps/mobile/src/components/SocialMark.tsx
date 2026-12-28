@@ -1,10 +1,18 @@
-import { SOCIAL_PLATFORM_BY_ID, type SocialPlatformId } from '@sampledge/contracts';
+import {
+  BRAND_ICONS,
+  SOCIAL_PLATFORM_BY_ID,
+  type SocialNetwork,
+  type SocialPlatformId,
+} from '@sampledge/contracts';
 import { View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { Text } from './Text';
 
-/** A social platform's round mark (its colour and short letters; no trademarked logos). */
+/** A platform's own glyph on its colour; the few without one keep their letters. */
 export function PlatformMark({ id, size = 32 }: { id: SocialPlatformId; size?: number }) {
   const p = SOCIAL_PLATFORM_BY_ID[id];
+  const glyph = BRAND_ICONS[(id === 'whatsapp_channel' ? 'whatsapp' : id) as SocialNetwork];
+  const ink = p.color === '#FFFC00' ? '#111' : '#fff';
   return (
     <View
       style={{
@@ -16,7 +24,13 @@ export function PlatformMark({ id, size = 32 }: { id: SocialPlatformId; size?: n
         justifyContent: 'center',
       }}
     >
-      <Text style={{ color: '#fff', fontWeight: '800', fontSize: size * 0.34 }}>{p.mark}</Text>
+      {glyph ? (
+        <Svg width={size * 0.56} height={size * 0.56} viewBox="0 0 24 24">
+          <Path d={glyph.path} fill={ink} />
+        </Svg>
+      ) : (
+        <Text style={{ color: ink, fontWeight: '800', fontSize: size * 0.34 }}>{p.mark}</Text>
+      )}
     </View>
   );
 }
