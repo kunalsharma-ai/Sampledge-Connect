@@ -100,6 +100,7 @@ import { appLayoutsMigration } from './162-app-layouts.js';
 import { trustSafetyMigration } from './163-trust-safety.js';
 import { creativeStudioMigration } from './163-creative-studio.js';
 import { communityHubMigration } from './164-community-hub.js';
+import { creativeSharingMigration } from './164-creative-sharing.js';
 import { appChatsMigration } from './159-app-chats.js';
 import { sampAppsMigration } from './160-samp-apps.js';
 import { companyChatMigration } from './155-company-chat.js';
@@ -270,6 +271,7 @@ export const MIGRATIONS: Migration[] = [
   trustSafetyMigration,
   creativeStudioMigration,
   communityHubMigration,
+  creativeSharingMigration,
   companyChatMigration,
   vibeLiveMigration,
   appChatsMigration,

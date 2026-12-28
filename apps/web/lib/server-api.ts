@@ -1,8 +1,10 @@
 // Server only: imported by route metadata and the link-preview image.
 import { headers } from 'next/headers';
 import {
+  CARD_CODE,
   GAME_SHARE_CODE,
   type GameShareCard,
+  type OpenCard,
   type PublicCard,
   type PublicWorldEvent,
 } from '@sampledge/contracts';
@@ -38,6 +40,11 @@ export async function fetchPublicCard(code: string): Promise<PublicCard | null> 
 /** A shared score or achievement (docs/game-sharing.md). */
 export async function fetchGameShare(code: string): Promise<GameShareCard | null> {
   return GAME_SHARE_CODE.test(code) ? get<GameShareCard>(`/v1/game-share/${code}`) : null;
+}
+
+/** A shared greeting card (docs/creative-studio.md); looking for a preview isn't counted. */
+export async function fetchCard(code: string): Promise<OpenCard | null> {
+  return CARD_CODE.test(code) ? get<OpenCard>(`/v1/creative/open/${code}?peek=1`) : null;
 }
 
 /** A public event (docs/global-calendar.md); null for every other link. */

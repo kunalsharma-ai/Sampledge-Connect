@@ -23,6 +23,7 @@ import type { EmojiCategoryId, EmojiKind } from '@sampledge/contracts/emoji-libr
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import {
   canDraw,
+  useAddedLibrary,
   useCreativeItems,
   useCreativePrefs,
   useEmojiLibrary,
@@ -31,6 +32,7 @@ import {
 import { FeatureHelp } from '../feature-help';
 import { useGreetingPolicy } from '@/lib/greetings';
 import { CARD_TABS, CardStudio, type CardTab } from './card-gallery';
+import { useCardActions } from './card-actions';
 import { HtmlStudio } from './html-studio';
 import { EmojiArt, effectClass } from './emoji-art';
 import { EmojiGrid, emojiPicks, type EmojiPick } from './emoji-grid';
@@ -106,6 +108,8 @@ export function CreativeStudio({
   const cards = greetings && policy.enabled;
   const onCards = CARD_TABS.includes(tab) || tab === 'html';
   const [ownHtml, setOwnHtml] = React.useState<CreativeHtmlItem | null>(null);
+  const [copy, setCopy] = React.useState<{ card: CardDesign; key: number } | null>(null);
+  useAddedLibrary(open);
   const own = useCreativeItems(onStickers || (open && cards && onCards));
   const scroller = React.useRef<HTMLDivElement>(null);
 
@@ -116,6 +120,27 @@ export function CreativeStudio({
     setAdded('');
     setMaking(null);
   }, [open, openTab]);
+  // A sent card to use again (from a chat, or My templates › Sent).
+  const actions = useCardActions();
+  const again = actions?.editing;
+  React.useEffect(() => {
+    if (!open || !again) return;
+    setQuery('');
+    if (again.kind === 'card') {
+      setCopy((c) => ({ card: { ...again.card, to: '' }, key: (c?.key ?? 0) + 1 }));
+      setTab('create');
+    } else {
+      setOwnHtml({
+        id: '',
+        kind: 'html',
+        name: again.card.title,
+        data: { ...again.card, to: '' },
+        updatedAt: new Date().toISOString(),
+      });
+      setTab('html');
+    }
+    actions.edited();
+  }, [open, again, actions]);
   const tabs = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     tabs.current
@@ -273,6 +298,7 @@ export function CreativeStudio({
                   setTab(t.id);
                   setMaking(null);
                   setOwnHtml(null);
+                  setCopy(null);
                   if (category === 'recent') setCategory('smileys');
                 }}
                 className={cn(
@@ -332,7 +358,7 @@ export function CreativeStudio({
         ) : null}
         {tab === 'html' && cards ? (
           <HtmlStudio
-            key={ownHtml?.id ?? 'new'}
+            key={ownHtml ? ownHtml.id + ownHtml.updatedAt : 'new'}
             query={typed}
             policy={policy}
             names={names}
@@ -351,6 +377,7 @@ export function CreativeStudio({
         {onCards && tab !== 'html' && cards ? (
           <CardStudio
             tab={tab as CardTab}
+            copy={copy}
             query={typed}
             policy={policy}
             names={names}

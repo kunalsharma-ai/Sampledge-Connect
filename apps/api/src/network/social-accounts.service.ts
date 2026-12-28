@@ -88,6 +88,7 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'vault_prefs',
       'avatar_studios',
       'creative_items',
+      'creative_links',
       'gif_prefs',
       'insight_days',
       'insight_goals',

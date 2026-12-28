@@ -1,24 +1,89 @@
+import type { Request, Response } from 'express';
 import {
   Body,
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   Post,
   Put,
+  Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Response } from 'express';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { RateLimitService } from '../redis/redis.module.js';
+import { CreativeLibraryService } from './creative-library.service.js';
+import { CreativeLinksService } from './creative-links.service.js';
 import { CreativeService } from './creative.service.js';
 
 /** Creative Studio (docs/creative-studio.md). */
 @Controller('v1/creative')
 export class CreativeController {
-  constructor(private readonly creative: CreativeService) {}
+  constructor(
+    private readonly creative: CreativeService,
+    private readonly links: CreativeLinksService,
+    private readonly library: CreativeLibraryService,
+    private readonly rateLimit: RateLimitService,
+  ) {}
+
+  /** What the Console added for everyone; unchanged answers cost nothing (ETag). */
+  @Get('library')
+  @UseGuards(AuthGuard)
+  @Header('Cache-Control', 'private, no-cache')
+  added() {
+    return this.library.current();
+  }
+
+  @Get('brand')
+  @UseGuards(AuthGuard)
+  brand(@Ctx() ctx: TenantContext) {
+    return this.creative.brandState(ctx);
+  }
+
+  @Get('sent')
+  @UseGuards(AuthGuard)
+  sent(@Ctx() ctx: TenantContext) {
+    return this.creative.sent(ctx);
+  }
+
+  @Get('links')
+  @UseGuards(AuthGuard)
+  shared(@Ctx() ctx: TenantContext) {
+    return this.links.list(ctx);
+  }
+
+  @Post('links')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  share(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.links.create(ctx, body);
+  }
+
+  @Post('emails')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  email(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.links.email(ctx, body);
+  }
+
+  /** Turns a link off, and cancels its email when that hasn't gone yet. */
+  @Delete('links/:code')
+  @UseGuards(AuthGuard)
+  close(@Ctx() ctx: TenantContext, @Param('code') code: string) {
+    return this.links.close(ctx, code);
+  }
+
+  /** The card behind a link. Public, read only. */
+  @Get('open/:code')
+  async open(@Param('code') code: string, @Req() req: Request, @Query('peek') peek?: string) {
+    await this.rateLimit.consume('card_open', req.ip ?? 'unknown');
+    return this.links.open(code, !peek);
+  }
 
   @Get('items')
   @UseGuards(AuthGuard)

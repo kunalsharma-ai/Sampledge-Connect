@@ -1,3 +1,4 @@
+import { onCreativeLibrary } from './creative-library.js';
 import type { StickerSpec } from './creative.js';
 import { libraryEmoji } from './emoji-library.js';
 import { STICKERS } from './stickers.js';
@@ -497,7 +498,7 @@ weekend|🏝️|Weekend mode|🍹|sway|holiday`,
 /** The word stickers from before the studio, drawn the studio's way (`words.<old id>`). */
 const WORDS: StudioStickerPack = { id: 'words', name: 'Word stickers', icon: '💬' };
 
-export const STUDIO_STICKER_PACKS: readonly StudioStickerPack[] = [
+const BUILT_PACKS: readonly StudioStickerPack[] = [
   ...PACKS.map(({ id, name, icon }) => ({ id, name, icon })),
   WORDS,
 ];
@@ -552,10 +553,32 @@ const FROM_WORDS: StudioSticker[] = STICKERS.map((x) => ({
   },
 }));
 
-export const STUDIO_STICKERS: readonly StudioSticker[] = [...FROM_PACKS, ...FROM_WORDS];
-
-const BY_ID = new Map(STUDIO_STICKERS.map((x) => [x.id, x]));
-export const studioSticker = (id: string): StudioSticker | null => BY_ID.get(id) ?? null;
+/** Every sticker and pack; new lists whenever the Console's library changes. */
+export let STUDIO_STICKERS: readonly StudioSticker[] = [];
+export let STUDIO_STICKER_PACKS: readonly StudioStickerPack[] = [];
+let byId = new Map<string, StudioSticker>();
+onCreativeLibrary((l) => {
+  const packs = [...BUILT_PACKS];
+  const added = l.stickers.map((x): StudioSticker => {
+    const same = (p: StudioStickerPack) =>
+      p.id === x.pack || p.name.toLowerCase() === x.pack.toLowerCase();
+    let pack = packs.find(same);
+    if (!pack) {
+      const icon = 'e' in x.spec.art ? x.spec.art.e : '✨';
+      packs.unshift((pack = { id: `x.${x.pack.toLowerCase()}`, name: x.pack, icon }));
+    }
+    return {
+      id: `x.${x.id}`,
+      pack: pack.id,
+      words: `${x.name} ${x.spec.caption} ${pack.name}`.toLowerCase(),
+      spec: x.spec,
+    };
+  });
+  STUDIO_STICKER_PACKS = packs;
+  STUDIO_STICKERS = [...added, ...FROM_PACKS, ...FROM_WORDS];
+  byId = new Map(STUDIO_STICKERS.map((x) => [x.id, x]));
+});
+export const studioSticker = (id: string): StudioSticker | null => byId.get(id) ?? null;
 
 /** Search by words, pack and mood; every typed word must start a word of the sticker. */
 export function searchStudioStickers(query: string): StudioSticker[] {

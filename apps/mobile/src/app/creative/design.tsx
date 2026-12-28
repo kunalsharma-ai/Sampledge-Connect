@@ -48,6 +48,8 @@ import { EmojiArt } from '../../components/creative/EmojiArt';
 import { Choice, Colors, Field, Step, firstName } from '../../components/creative/fields';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { BrandField } from '../../components/creative/BrandField';
+import { sendCard } from '../../components/creative/CardUses';
 import { uploadCardPhoto } from '../../lib/creativePhoto';
 import { useWorkspace } from '../../state/AppProvider';
 import { usePeople } from '../../state/hooks';
@@ -535,6 +537,7 @@ export default function CardDesigner() {
                 value={card.accent}
                 onChange={(accent) => change({ ...card, accent })}
               />
+              <BrandField value={card.brand} onChange={(brand) => change({ ...card, brand })} />
             </>
           )}
         </ScrollView>
@@ -546,11 +549,22 @@ export default function CardDesigner() {
         <View style={[styles.foot, { borderColor: c.border }]}>
           <Button
             style={{ flex: 1 }}
-            title="Save template"
+            title="Save"
             kind="quiet"
             busy={busy === 'save'}
             disabled={!!busy}
             onPress={() => void finish('save')}
+          />
+          <Button
+            style={{ flex: 1 }}
+            title="More ways"
+            kind="quiet"
+            disabled={!!busy}
+            onPress={() => {
+              const ok = CardDesignSchema.safeParse(card);
+              if (ok.success) sendCard({ kind: 'card', card: ok.data }, p.conversationId);
+              else setError(ok.error.issues[0]?.message ?? 'Check the card');
+            }}
           />
           <Button
             style={{ flex: 1 }}

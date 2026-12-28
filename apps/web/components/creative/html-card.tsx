@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Maximize2, RotateCcw } from 'lucide-react';
+import { Maximize2, Pencil, RotateCcw, Share2 } from 'lucide-react';
 import {
   HTML_CARD_WIDTH,
   htmlCardDocument,
@@ -9,6 +9,7 @@ import {
 } from '@sampledge/contracts';
 import { Dialog, DialogContent, cn } from '@sampledge/ui';
 import { cardPicture } from '@/lib/cards';
+import { useCardActions } from './card-actions';
 
 /** Where the frame may load the studio's art, fonts and uploaded pictures from. */
 export const htmlSite = () => ({
@@ -94,8 +95,9 @@ export function HtmlCardMessage({
 }) {
   const [big, setBig] = React.useState(false);
   const [turn, setTurn] = React.useState(0);
+  const actions = useCardActions();
   const button =
-    'flex h-8 items-center gap-1.5 rounded-full px-2.5 text-meta font-semibold text-text-muted hover:bg-surface-raised hover:text-text';
+    'flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2 text-meta font-semibold text-text-muted hover:bg-surface-raised hover:text-text';
   return (
     <div
       data-testid="html-card"
@@ -106,9 +108,32 @@ export function HtmlCardMessage({
         <button type="button" className={button} onClick={() => setTurn((t) => t + 1)}>
           <RotateCcw className="size-3.5" /> Play again
         </button>
+        <span className="ml-auto" />
+        {actions ? (
+          <>
+            <button
+              type="button"
+              className={button}
+              aria-label="Use this card"
+              title="Use this card"
+              onClick={() => actions.edit({ kind: 'html', card })}
+            >
+              <Pencil className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              className={button}
+              aria-label="Send to others"
+              title="Send to others, share or save"
+              onClick={() => actions.share({ kind: 'html', card })}
+            >
+              <Share2 className="size-3.5" />
+            </button>
+          </>
+        ) : null}
         <button
           type="button"
-          className={cn(button, 'ml-auto')}
+          className={button}
           aria-label="Open full size"
           title="Open full size"
           onClick={() => setBig(true)}

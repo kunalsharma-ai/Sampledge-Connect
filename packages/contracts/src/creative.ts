@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { CardDesignSchema, cardMedia, cardText, type CardDesign } from './card.js';
 import { HtmlCardSchema, htmlCardMedia, htmlCardText, type HtmlCard } from './html-card.js';
 import {
+  brandText,
+  CardBrandSchema,
   CreativeMediaPathSchema,
   EMOJI_ART_STYLES,
   EMOJI_EFFECT_IDS,
@@ -134,22 +136,25 @@ export function creativeText(c: CreativeMessage, text: string): string {
 /** The uploaded pictures a studio message shows; the server checks each link before sending. */
 export function creativeMedia(c: CreativeMessage): string[] {
   if (c.kind === 'card') return cardMedia(c.card);
-  if (c.kind === 'html') return htmlCardMedia(c.card.html);
+  if (c.kind === 'html') return htmlCardMedia(c.card);
   return c.kind === 'sticker' && 'img' in c.spec.art ? [c.spec.art.img] : [];
 }
 
 /** Something you made and kept in the studio: "My stickers" and "My templates". */
 export const CREATIVE_ITEMS_MAX = 200;
 const itemName = z.string().trim().min(1).max(60);
+const draft = z.boolean().optional();
 export const CreativeItemInputSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('sticker'), name: itemName, data: StickerSpecSchema }).strict(),
-  z.object({ kind: z.literal('card'), name: itemName, data: CardDesignSchema }).strict(),
-  z.object({ kind: z.literal('html'), name: itemName, data: HtmlCardSchema }).strict(),
+  z.object({ kind: z.literal('sticker'), name: itemName, data: StickerSpecSchema, draft }).strict(),
+  z.object({ kind: z.literal('card'), name: itemName, data: CardDesignSchema, draft }).strict(),
+  z.object({ kind: z.literal('html'), name: itemName, data: HtmlCardSchema, draft }).strict(),
 ]);
 export type CreativeItemInput = z.input<typeof CreativeItemInputSchema>;
 interface CreativeItemBase {
   id: string;
   name: string;
+  /** Not finished yet; it goes away once it is sent. */
+  draft?: boolean;
   updatedAt: string;
 }
 export type CreativeStickerItem = CreativeItemBase & { kind: 'sticker'; data: StickerSpec };
@@ -204,6 +209,8 @@ export const CreativePrefsSchema = z
     recent: z.array(CreativeRefSchema).max(CREATIVE_RECENT_MAX).default([]),
     favourites: z.array(CreativeRefSchema).max(CREATIVE_FAVOURITES_MAX).default([]),
     collections: z.array(CreativeCollectionSchema).max(CREATIVE_COLLECTIONS_MAX).default([]),
+    /** Your own name, logo and signature for the strip on cards. */
+    brand: CardBrandSchema.optional(),
     /** Skin tone for people and hands: 0 = the usual yellow, 1 (light) to 5 (dark). */
     tone: z.number().int().min(0).max(5).default(0),
   })

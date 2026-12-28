@@ -28,7 +28,12 @@ Decisions: a card is checked data drawn by script-free CSS (contracts card-art.t
 Stage 4, HTML cards: ten layouts for every occasion, upload (HTML, CSS, pictures, ZIP), editing without code, code editor,
 email download. New in contracts: parse5, fflate (already used by the API). No migration.
 Decisions: HTML is cleaned by allow-list on the server, shown only in a sandboxed frame without scripts; links are left out.
-Pending: stage 5 sending options and Console library.
+Stage 5a, sending: many chats at once, scheduled cards, email, public links (/card/<code>), picture/GIF/video, drafts, sent and
+shared shelves, company strip with an admin rule. Migration 164. Web and phone; the phone makes files with the page /card/maker.
+Fixed: personal accounts were refused `/v1/creative` (saving own stickers and cards).
+Stage 5b, Console library: occasions, designs and stickers added while everything runs, live on web and phone. No migration.
+Decisions: one small list every app fetches when the studio opens; an occasion is words plus a look, its cards draw themselves.
+Pending: picture, GIF and video on a real iPhone and Android phone.
 
 # Progress: one account and "Send to" any app (branch claude/project-thread-os4e4x)
 

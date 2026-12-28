@@ -39,6 +39,9 @@ import {
   type GifMessageInput,
   type CreativeItem,
   type CreativeItemInput,
+  type CreativeLibrary,
+  creativeLibrary,
+  setCreativeLibrary,
   type GifPrefs,
   type GifPrefsChange,
   newKhId,
@@ -356,6 +359,7 @@ export interface PersonalItemsPage {
 /** Settings key for the organization's message editing rules (docs/editing.md). */
 const EDITING_KEY = 'messageEditing';
 const CREATIVE_ITEMS_KEY = 'creative.items';
+const CREATIVE_LIBRARY_KEY = 'creative.library';
 const GREETING_KEY = 'greetingPolicy';
 const FILE_SHARING_KEY = 'fileSharingPolicy';
 const RECENT_KEY = 'search.recent';
@@ -473,7 +477,7 @@ export class ConnectEngine {
     searchSaving: boolean;
     /** GIF favourites/recents/searches changed here or on another device (docs/gifs.md). */
     gifPrefs: GifPrefs;
-    creative: Record<string, never>;
+    creative: { scope?: 'library' };
     /** Your working hours changed here or on another device. */
     workingHours: MyWorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
@@ -1519,7 +1523,7 @@ export class ConnectEngine {
     conversationId: string,
     text: string,
     sendAt: Date,
-    opts: { mentions?: string[]; replyTo?: string | null } = {},
+    opts: { mentions?: string[]; replyTo?: string | null; creative?: CreativeMessage } = {},
   ): Promise<LocalScheduled> {
     const clientMessageId = uuidv7();
     const localId = `${LOCAL_PREFIX}${clientMessageId}`;
@@ -1532,6 +1536,7 @@ export class ConnectEngine {
         content: { text, mentions: opts.mentions ?? [] },
         replyToMessageId: opts.replyTo ?? null,
         sendAt: sendAt.toISOString(),
+        ...(opts.creative ? { creative: opts.creative } : {}),
       },
     });
     this.events.emit('scheduled', null);
@@ -2471,6 +2476,7 @@ export class ConnectEngine {
               text: i.request.content.text,
               mentions: i.request.content.mentions ?? [],
               replyTo: i.request.replyToMessageId ?? null,
+              creative: i.request.creative as CreativeMessage | undefined,
             });
           } else throw err;
         }
@@ -5279,6 +5285,21 @@ export class ConnectEngine {
       return kept ? (JSON.parse(kept) as CreativeItem[]) : [];
     }
   }
+  /** What the Console added to the studio's library; the last list stays for offline. */
+  async loadCreativeLibrary(): Promise<void> {
+    const kept = creativeLibrary().version
+      ? null
+      : await this.store.getSetting(CREATIVE_LIBRARY_KEY);
+    if (kept) setCreativeLibrary(JSON.parse(kept) as CreativeLibrary);
+    try {
+      const now = await this.api.creative!<CreativeLibrary>('GET', 'library');
+      if (now.version === creativeLibrary().version) return;
+      setCreativeLibrary(now);
+      await this.store.setSetting(CREATIVE_LIBRARY_KEY, JSON.stringify(now));
+    } catch {
+      // Offline: what was there last time stays.
+    }
+  }
   async saveCreativeItem(item: CreativeItemInput, id?: string): Promise<void> {
     await this.serverAction(() =>
       this.api.creative!(id ? 'PUT' : 'POST', id ? `items/${id}` : 'items', item),
@@ -5288,6 +5309,17 @@ export class ConnectEngine {
   async deleteCreativeItem(id: string): Promise<void> {
     await this.serverAction(() => this.api.creative!('DELETE', `items/${id}`));
     this.events.emit('creative', {});
+  }
+  /** Links, emails, sent cards and the company strip of the Creative Studio; online only. */
+  async creativeCall<T>(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    if (!this.api.creative) throw new Error('This needs a connection');
+    const r = await this.serverAction(() => this.api.creative!<T>(method, path, body));
+    if (method !== 'GET') this.events.emit('creative', {});
+    return r;
   }
   uploadCreative(
     meta: { fileName: string; mimeType: string; sizeBytes: number },

@@ -55,6 +55,7 @@ import { StudioSticker } from '../../components/creative/StudioSticker';
 import { HeaderTitleWithHelp } from '../../components/FeatureHelp';
 import { Screen } from '../../components/Screen';
 import { useAvatarRights } from '../../lib/avatar';
+import { useAddedLibrary } from '../../lib/creativeLibrary';
 import { Text } from '../../components/Text';
 import { useWorkspace } from '../../state/AppProvider';
 import { useAppearanceChoice } from '../../state/useAppearanceChoice';
@@ -129,10 +130,11 @@ export default function CreativeStudio() {
   const [pack, setPack] = useState('funny');
   const [own, setOwn] = useState<CreativeItem[]>([]);
   const [held, setHeld] = useState<Tile | null>(null);
+  const added = useAddedLibrary();
   useEffect(() => {
     const load = () => void engine.creativeItems().then(setOwn);
     load();
-    return engine.events.on('creative', load);
+    return engine.events.on('creative', (e) => (e.scope ? undefined : load()));
   }, [engine]);
   const tiles = useMemo((): Tile[] => {
     const mine = own.flatMap((x): Tile[] =>
@@ -164,7 +166,8 @@ export default function CreativeStudio() {
         return x ? [built(x)] : mine.filter((t) => t.ref === r);
       });
     return STUDIO_STICKERS.filter((x) => x.pack === pack).map(built);
-  }, [own, typed, pack, prefs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- new stickers with every `added`
+  }, [own, typed, pack, prefs, added]);
   const sendSticker = async (t: Tile) => {
     update((x) => pushCreativeRecent(x, t.ref));
     try {

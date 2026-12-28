@@ -1,3 +1,4 @@
+import type { CreativeMessage } from '@sampledge/contracts';
 import type { AvatarStickerMessage } from '@sampledge/contracts';
 import type { RecordingEndReason, RecordingRequestStatus } from '@sampledge/contracts';
 import type { StreakState } from '@sampledge/contracts';
@@ -2572,6 +2573,7 @@ export interface ScheduledMessageDoc extends TenantOwned {
   clientMessageId: string;
   content: { text: string; mentions: string[] };
   replyToMessageId: string | null;
+  creative?: CreativeMessage;
   sendAt: Date;
   /** 'sending' is a short-lived claim held by the sweeper. */
   status: 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
@@ -3376,6 +3378,17 @@ export interface CalendarPolicyDoc {
   updatedAt: Date;
   updatedBy: string;
 }
+/** Global: an occasion, design or sticker the Console added (docs/creative-studio.md). */
+export interface CreativeLibraryDoc {
+  /** `<kind>:<id>` */
+  _id: string;
+  kind: import('@sampledge/contracts').LibraryKind;
+  live: boolean;
+  data: import('@sampledge/contracts').LibraryEntry['data'];
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: string;
+}
 /** Global: the console's occasion theme rules (docs/occasion-themes.md); one document. */
 export interface OccasionThemesDoc {
   _id: 'policy';
@@ -3658,6 +3671,34 @@ export interface CreativeItemDoc extends TenantOwned {
   name: string;
   /** The recipe; checked against its schema again whenever it is read. */
   data: unknown;
+  /** Not finished yet: shown under Drafts, and gone once it is sent. */
+  draft?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A card shared with a link or by email (docs/creative-studio.md → Sending). */
+export interface CreativeLinkDoc extends TenantOwned {
+  userId: string;
+  code: string;
+  creative: CreativeMessage;
+  picture: string | null;
+  /** Turned off by its sender. */
+  closedAt: Date | null;
+  expiresAt: Date | null;
+  views: number;
+  email: {
+    name: string;
+    to: string;
+    subject: string;
+    note: string;
+    status: 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
+    sendAt: Date;
+    attempts: number;
+    error: string | null;
+  } | null;
+  /** One send of the app: trying again never sends twice. */
+  batchKey?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -4160,6 +4201,7 @@ export interface TenantCollections {
   hub_views: HubViewDoc;
   hub_reports: HubReportDoc;
   hub_settings: HubSettingsDoc;
+  creative_links: CreativeLinkDoc;
   gif_prefs: GifPrefsDoc;
   gif_library: GifLibraryDoc;
   gif_reports: GifReportDoc;
