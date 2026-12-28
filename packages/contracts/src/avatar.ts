@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AVATAR_STICKER_IDS, avatarSticker } from './avatar-library.js';
-import { Avatar3dSpecSchema } from './avatar3d.js';
+import { Avatar3dSpecSchema, describeAvatar3d, flatFrom3d, type Avatar3dSpec } from './avatar3d.js';
 import { ServerIdSchema } from './ids.js';
 import type { AvatarStatusChoice, AvatarStatusId } from './avatar-status.js';
 
@@ -725,6 +725,12 @@ export const AVATAR_STARTERS: { id: string; name: string; spec: AvatarSpec }[] =
 ];
 
 export const DEFAULT_AVATAR: AvatarSpec = AVATAR_STARTERS[0]!.spec;
+/** Puts the 3D person on an avatar and keeps its drawn version close to it. */
+export const withBody3d = (spec: AvatarSpec, body3d: Avatar3dSpec): AvatarSpec => ({
+  ...spec,
+  ...(flatFrom3d(body3d) as Partial<AvatarSpec>),
+  body3d,
+});
 
 /** Every option list the editor offers for a field, for "Surprise me" and validation. */
 const pick = <T>(list: readonly T[], r: () => number): T => list[Math.floor(r() * list.length)]!;
@@ -766,6 +772,7 @@ export function randomAvatar(random: () => number = Math.random): AvatarSpec {
 
 /** Short description for screen readers and image alt text. */
 export function describeAvatar(spec: AvatarSpec): string {
+  if (spec.body3d) return describeAvatar3d(spec.body3d);
   const name = <T extends string>(list: readonly Opt<T>[], id: T) =>
     list.find((o) => o.id === id)?.name.toLowerCase() ?? id;
   const parts = [

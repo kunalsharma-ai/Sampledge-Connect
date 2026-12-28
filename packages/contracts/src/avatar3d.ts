@@ -348,12 +348,20 @@ export const STAGES_3D = named([
   ['studio', 'Studio'],
   ['sunset', 'Sunset'],
   ['sky', 'Blue sky'],
+  ['beach', 'Seaside'],
+  ['mountains', 'Mountains'],
+  ['garden', 'Meadow'],
+  ['park', 'Park'],
+  ['forest', 'Forest'],
+  ['town', 'Old town'],
+  ['street', 'Downtown'],
+  ['home', 'Home'],
+  ['office', 'Office'],
+  ['arcade', 'Arcade'],
+  ['hall', 'Ballroom'],
+  ['loft', 'Loft'],
   ['night', 'Starry night'],
   ['city', 'City lights'],
-  ['beach', 'Beach'],
-  ['mountains', 'Mountains'],
-  ['garden', 'Garden'],
-  ['office', 'Office'],
   ['spotlight', 'Stage lights'],
   ['confetti', 'Party'],
   ['festival', 'Festival lamps'],
@@ -713,6 +721,87 @@ export function avatar3dFrom2d(s: Flat): Avatar3dSpec {
     stage: STAGE_2D[s.background] ?? 'studio',
     light: s.lighting,
   });
+}
+
+const HAIR_FLAT: Record<string, string> = {
+  none: 'bald', buzz: 'buzz', 'crew-cut': 'buzz', 'short-neat': 'short', 'short-textured': 'short',
+  'textured-crop': 'spiky', 'spiky-crop': 'spiky', 'swept-back': 'quiff', 'side-part': 'side-part',
+  coils: 'curly-short', 'high-top': 'curly-short', afro: 'afro', locs: 'locs', 'long-straight': 'long-straight',
+  ponytail: 'ponytail', 'high-bun': 'bun', 'low-braid': 'braids', 'french-braid': 'braids',
+  'double-braid': 'braids', 'braided-bun': 'bun', 'inverted-bob': 'shoulder', 'inverted-bob-fringe': 'shoulder',
+}; // prettier-ignore
+const BEARD_FLAT: Record<string, string> = {
+  none: 'none', short: 'short-beard', full: 'full-beard', long: 'full-beard', jawline: 'short-beard',
+  moustache: 'moustache', 'thick-moustache': 'handlebar',
+}; // prettier-ignore
+const TOP_FLAT: [RegExp, string][] = [
+  [/saree|lehenga|choli/, 'saree'],
+  [/sherwani/, 'sherwani'],
+  [/kurta|kurti|anarkali|thobe/, 'kurta'],
+  [/^dress/, 'dress'],
+  [/puffer|long-coat/, 'winter-coat'],
+  [/^outer/, 'jacket'],
+  [/suit|tuxedo|dinner|double-breasted$/, 'suit'],
+  [/blazer/, 'blazer'],
+  [/jersey/, 'jersey'],
+  [/hoodie/, 'hoodie'],
+  [/sweater/, 'sweater'],
+  [/turtleneck/, 'turtleneck'],
+  [/polo/, 'polo'],
+  [/shirt|blouse/, 'shirt'],
+  [/tank|crop|halter/, 'tank'],
+  [/v-neck|scoop/, 'vneck'],
+  [/field-jacket/, 'jacket'],
+];
+const HEAD_FLAT: [RegExp, string][] = [
+  [/cap-back|^head-cap$/, 'cap'],
+  [/beanie|bobble/, 'beanie'],
+  [/fedora|bowler|top-hat|cowboy/, 'fedora'],
+  [/sun-hat|bucket/, 'sun-hat'],
+  [/turban/, 'turban'],
+  [/graduation/, 'graduation'],
+];
+/**
+ * The drawn avatar closest to a 3D one, kept beside it for devices that cannot draw 3D and for
+ * older versions of the app.
+ */
+export function flatFrom3d(b: Avatar3dSpec): Partial<Flat> {
+  const o = b.outfit;
+  const bare = (w: Worn | null) => w?.id.slice(w.id.indexOf('-') + 1) ?? 'none';
+  const main = o.outer ?? o.dress ?? o.top!;
+  const find = (list: [RegExp, string][], id: string) => list.find(([r]) => r.test(id))?.[1];
+  const head = bare(o.head);
+  const same = ['headband', 'flower-crown', 'hijab', 'crown', 'party-hat', 'santa-hat'];
+  const glasses = bare(o.eyes);
+  const neck = bare(o.neck);
+  return {
+    skin: b.skin.tone,
+    freckles: b.skin.freckles > 0.3,
+    blush: b.skin.blush > 0.2,
+    mark: b.skin.bindi ? 'bindi' : 'none',
+    eyeColor: b.face.eyes,
+    lashes: b.body.frame > 0.5,
+    lipColor: b.skin.lips ?? '#B5655B',
+    hair: HAIR_FLAT[b.hair.id] ?? 'bob',
+    hairColor: b.hair.color,
+    highlight: b.hair.tips,
+    facialHair:
+      b.face.beard === 'none' && b.skin.stubble > 0.3
+        ? 'stubble'
+        : (BEARD_FLAT[b.face.beard] ?? 'goatee'),
+    top: find(TOP_FLAT, main.id) ?? 'tshirt',
+    topColor: main.color ?? '#3D4657',
+    topAccent: main.color2 ?? (o.outer ? o.top?.color : null) ?? '#F4F1EA',
+    glasses: glasses === 'oversized' ? 'sunglasses' : glasses,
+    headwear: same.includes(head) ? head : (find(HEAD_FLAT, o.head?.id ?? '') ?? 'none'),
+    ...(o.head?.color ? { headwearColor: o.head.color } : {}),
+    headphones: head === 'headphones' ? 'over-ear' : 'none',
+    earrings: bare(o.ears),
+    neckwear: neck === 'bow-tie' ? 'bowtie' : ['chain', 'pearls', 'pendant', 'mala', 'tie', 'scarf', 'lanyard'].includes(neck) ? neck : 'none', // prettier-ignore
+    watch: /watch/.test(bare(o.wrist)),
+    bag: !!o.back,
+    lighting: b.light,
+  };
 }
 
 // ------------------------------------------------------------------------- surprise, words

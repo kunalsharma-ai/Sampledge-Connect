@@ -9,6 +9,9 @@ import { paintSkin, type SkinInfo } from './skin';
 import { eyeTexture } from './eye';
 import { FACE_UNITS, type FaceWeights } from './face';
 
+/** Where the shapes, clothes, textures and places are served from. */
+export const ASSET_BASE = '/avatar3d';
+
 export interface CatalogPiece extends PieceLook {
   file: string;
   /** Lower edge on the base body (decimetres): what it covers below the waist. */
@@ -372,8 +375,7 @@ export class Figure {
         o.receiveShadow = true;
         o.frustumCulled = false;
         o.geometry.computeBoundingBox();
-        if (o instanceof THREE.SkinnedMesh)
-          fig.crown = Math.max(fig.crown, o.geometry.boundingBox!.max.y);
+        if (o instanceof THREE.SkinnedMesh) fig.crown = Math.max(fig.crown, highest(o.geometry));
       }
     });
     return fig;
@@ -456,6 +458,14 @@ export class Figure {
     this.rig.skeleton.dispose();
     this.group.removeFromParent();
   }
+}
+
+/** Bounding boxes count the furthest every expression could move, so this looks for itself. */
+function highest(g: THREE.BufferGeometry) {
+  const p = g.getAttribute('position');
+  let y = 0;
+  for (let i = 0; i < p.count; i++) y = Math.max(y, p.getY(i));
+  return y;
 }
 
 /** Where cloth hangs straight over the body instead of following it, 0 to 1. */

@@ -9,10 +9,11 @@ import {
   type AvatarFigure,
   type AvatarPose,
 } from '@sampledge/contracts';
-import { Assets, Figure } from './figure';
+import { ASSET_BASE, Assets, Figure } from './figure';
 import { addLights, studioEnvironment } from './light';
 import { EXPRESSIONS, LOOP_S, POSE_PROPS, poseAt } from './poses';
 import { heartEyes, holdProp } from './props';
+import { drawPlace } from './stage';
 
 /**
  * Pictures of 3D avatars for lists, chats, stickers and profile photos. One hidden renderer
@@ -34,7 +35,6 @@ const FRAME = 256;
 const FRAMES = 12;
 const KEEP = 800;
 const STORE = `avatar3d-${AVATAR_3D_VERSION}`;
-export const ASSET_BASE = '/avatar3d';
 
 let assets: Assets | null = null;
 /** Shapes, clothes and textures, shared by the pictures and the studio. */
@@ -162,6 +162,9 @@ async function draw(job: Job): Promise<AvatarFigure> {
   out.width = size * count;
   out.height = size;
   const g = out.getContext('2d')!;
+  // Portraits show the chosen place; the plain studio leaves room for the picture backgrounds.
+  if (shot.view === 'portrait' && shot.spec.stage !== 'studio' && !moving)
+    await drawPlace(g, shot.spec.stage, size);
   for (let i = 0; i < count; i++) {
     set(i);
     r.render(scene, cam);

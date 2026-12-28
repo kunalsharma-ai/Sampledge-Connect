@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /** Lighting looks. Colours: key, rim, ceiling, ground. */
 const LOOKS = {
-  soft: ['#fff3e6', '#dbe6ff', '#ffffff', '#b9aea6', 2.5, 1.5, 0.5],
+  soft: ['#fff3e6', '#dbe6ff', '#ffffff', '#b9aea6', 2.3, 1.5, 0.43],
   studio: ['#ffffff', '#ffffff', '#eef2ff', '#6f7480', 3.1, 2.6, 0.36],
   warm: ['#ffd7a3', '#ffb27a', '#ffe9cf', '#a8735a', 2.9, 2.4, 0.42],
   cool: ['#e6f0ff', '#8fb6ff', '#dfeaff', '#5a6f96', 2.6, 2.6, 0.42],
