@@ -433,6 +433,7 @@ import {
   MyAppLayoutController,
 } from './partner/app-layouts.controller.js';
 import { PartnerService } from './partner/partner.service.js';
+import { CompanyDoublesService } from './partner/company-doubles.service.js';
 import { WorkplaceService } from './partner/workplace.service.js';
 import { PartnerSupportService } from './partner/partner-support.service.js';
 import { IntegrationsController } from './integrations/integrations.controller.js';
@@ -914,6 +915,7 @@ export class AppModule {
         ModuleKeysService,
         ModuleKeyGuard,
         PartnerService,
+        CompanyDoublesService,
         SampAppsService,
         AppLayoutsService,
         ClientAppsService,

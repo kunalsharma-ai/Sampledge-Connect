@@ -785,7 +785,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // The Work and Social side of the open chat (docs/messaging.md → Work and Social mode).
   const sides = useChatSides(active, here, me, view.dual);
   const t = useT();
-  // The app switch of a direct chat: a separate chat in each Samp app you both use (docs/app-chats.md).
+  // The app switch of a direct chat: a separate chat in each Samp app the other person uses (docs/app-chats.md).
   const dock = useAppDock(active, sides, here, me, conversations, unread);
   // Opened inside a Samp app (SampForce's panel), every chat is that app's: it takes the app's colours, the same as its
   // side of the switch in the full SampConnect (docs/app-chats.md), so the two look like one chat.
@@ -2058,7 +2058,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const blockedIds = useMyBlockedIds();
   const dmOther = active?.kind === 'dm' ? (active.memberIds.find((id) => id !== me) ?? null) : null;
   const blockedDm = !!dmOther && blockedIds.has(dmOther);
-  // An app chat stays to read once one of you left that app (the server refuses new messages too).
+  // An app chat stays to read once the other person left that app (the server refuses new messages too).
   const leftApp =
     active?.app && active.sharedApps && !active.sharedApps.includes(active.app) ? active.app : null;
   const readOnly = active
@@ -3601,7 +3601,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                             ? 'This conversation is archived.'
                                             : leftApp
                                               ? t(
-                                                  '{name} and you are no longer both in {app}. You can read this chat, and write in SampConnect.',
+                                                  '{name} is not in {app} any more, so a message can’t reach them there. You can read this chat, and write in SampConnect.',
                                                   {
                                                     name: personName.split(' ')[0] ?? '',
                                                     app: sideName(leftApp),
@@ -4605,7 +4605,7 @@ function DmSubtitle({
 }: {
   userId: string | undefined;
   directory: Map<string, DirectoryEntry>;
-  /** The Samp apps you both use (docs/app-chats.md). */
+  /** The Samp apps you can write to them in (docs/app-chats.md). */
   apps?: readonly PartnerProduct[];
 }) {
   const t = useT();
@@ -4614,9 +4614,7 @@ function DmSubtitle({
   const custom = u?.userStatus?.text
     ? `${u.userStatus.emoji ?? ''} ${u.userStatus.text}`.trim()
     : null;
-  const works = apps?.length
-    ? t('with you in {apps}', { apps: apps.map(sideName).join(', ') })
-    : null;
+  const works = apps?.length ? t('uses {apps}', { apps: apps.map(sideName).join(', ') }) : null;
   const text =
     [custom, line || (works ? u?.title : null), works].filter(Boolean).join(' · ') ||
     u?.title ||

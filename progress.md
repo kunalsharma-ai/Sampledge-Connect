@@ -5,6 +5,14 @@ the person plus a named notification (pop-up, bell, push); news about them alert
 Docs: notifications.md → Work sections. Tests: api/test/work-notifications.test.ts.
 Decisions: more than 25 people at once get the notification without a card; taking away a note is silent.
 Pending: a push on a real phone.
+# Progress: one account and "Send to" any app (branch claude/project-thread-os4e4x)
+
+Done: a company already in SampConnect is recognised when its Samp app joins (one Console confirmation, no second
+accounts); "Here twice" puts existing doubles together; the chat switch offers every app the other person uses.
+Docs: company-chat.md, app-chats.md. Tests: api/test/company-doubles.test.ts, app-chats.test.ts.
+Decisions: the organization made in SampConnect stays; names and mail never join anything by themselves.
+Checked by reading: SampForce and SampBidx (main, 2026-12-28) need no change.
+Pending: deploy, then press Same company in the Console for the live company.
 
 # Progress: what the full SampConnect shows, per app (branch claude/project-thread-4yrtjs)
 

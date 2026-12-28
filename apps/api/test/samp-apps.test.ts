@@ -252,7 +252,7 @@ describe('Samp apps in the Console', () => {
       body: { kind: 'dm', memberIds: [id.lena], app: 'sampdesk' },
     });
     expect(r.status).toBe(403);
-    expect(r.body.error.message).toContain("isn't in SampDesk with you");
+    expect(r.body.error.message).toContain("isn't in SampDesk, so a message can't reach them");
   });
 
   it('restyles any app, and goes back to the official logo', async () => {
