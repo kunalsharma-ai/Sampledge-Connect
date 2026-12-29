@@ -97,6 +97,17 @@ export class PanelLaunchController {
   }
 }
 
+/** A panel asks what waits for its signed-in member, for the bell of its dashboard: numbers only. */
+@Controller('v1/panel-network/news')
+export class PanelNewsController {
+  constructor(private readonly svc: PanelNetworkService) {}
+  @Post()
+  @HttpCode(200)
+  async news(@Headers('authorization') key: string | undefined, @Body() body: unknown) {
+    return this.svc.news(await this.svc.panelOf(key), body);
+  }
+}
+
 /** The member's own side: what is open for them, joining and leaving. */
 @Controller('v1/panel-network/me')
 @UseGuards(AuthGuard)

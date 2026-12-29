@@ -328,6 +328,8 @@ import { ConnectHome } from '../connect/home';
 import { ConnectNetworkScreen } from '../connect/network';
 import { ConnectCommunitiesScreen, PublishScreen, VibeScreen } from '../connect/screens';
 import { ConnectSettings } from '../connect/settings';
+import { GuideBar, Tour } from '../connect/guide';
+import { SupportChatView, SupportRows, useSupportChats } from '../connect/support';
 import { connectModules } from '../connect/menu';
 import { tellDashboard, useConnect } from '@/lib/connect';
 import { NavRail } from './nav-rail';
@@ -816,11 +818,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
     [conversations, aiTasksCreated, isAiDismissed, setAiDismissed],
   );
   const openConversation = React.useCallback((id: string) => {
+    setSupportPanel(null);
     setModule('messages');
     setActiveId(id);
   }, []);
 
-  const active = conversations?.find((c) => c.conversationId === activeId) ?? null;
+  // The chat with the panel's team (docs/panel-network.md → Support chat), and the tour.
+  const support = useSupportChats(!!connect);
+  const [supportPanel, setSupportPanel] = React.useState<string | null>(null);
+  const [touring, setTouring] = React.useState(false);
+  const supportChat =
+    module === 'messages' || module === 'network-home'
+      ? support.chats.find((c) => c.panel === supportPanel)
+      : undefined;
+  const active = supportChat
+    ? null
+    : (conversations?.find((c) => c.conversationId === activeId) ?? null);
   // Somebody you connected with a moment ago: their name and picture, once per person.
   const stranger =
     network && active?.kind === 'dm' && directory.size
@@ -1613,6 +1626,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   /** A chat picked in this account's list: the newest pick wins over anything still queued. */
   const selectChat = React.useCallback((id: string) => {
     clearPendingOpen();
+    setSupportPanel(null);
     setActiveId(id);
   }, []);
   // Opening a conversation clears its notifications. The last chat stays chosen behind other
@@ -1924,6 +1938,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
     // The menu entry always opens the hub, also from one of its chats.
     if (m === 'channels') setHubChat(false);
+    setSupportPanel(null);
     setModule(m);
   };
   const selectModuleRef = React.useRef(selectModule);
@@ -2121,13 +2136,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
     modules: networkModules,
     active: navEntryOf(module, networkModules),
     onSelect: selectModule,
-    badges: { messages: unreadTotal, people: requestCount },
+    badges: { messages: unreadTotal + support.unread, people: requestCount },
     userName: directory.get(me)?.displayName ?? session!.user.displayName,
     userAvatar: avatarOf(me, directory),
   };
   React.useEffect(() => {
-    if (connect) tellDashboard({ type: 'connect:unread', count: unreadTotal });
-  }, [connect, unreadTotal]);
+    if (connect) tellDashboard({ type: 'connect:ready' });
+  }, [connect]);
+  React.useEffect(() => {
+    if (connect) tellDashboard({ type: 'connect:unread', count: unreadTotal + support.unread });
+  }, [connect, unreadTotal, support.unread]);
   const mySpaceProps: Omit<MySpaceProps, 'network'> = {
     me,
     conversations: conversations ?? [],
@@ -2545,6 +2563,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   {sectionTabs.length && !inSettings ? (
                     <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
                   ) : null}
+                  {connect && !chromeOff && !active && !supportChat && !touring && mod ? (
+                    <GuideBar module={mod} onTour={() => setTouring(true)} />
+                  ) : null}
                   {/* Ctrl+A outside a text field selects this pane only (docs/select-all.md). */}
                   <div
                     ref={sectionBodyRef}
@@ -2574,8 +2595,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               }
                             />
                           </main>
+                        ) : connect && supportChat && module === 'network-home' ? (
+                          <SupportChatView
+                            key={supportChat.panel}
+                            chat={supportChat}
+                            onBack={() => setSupportPanel(null)}
+                            onChanged={support.reload}
+                          />
                         ) : connect && module === 'network-home' ? (
                           <ConnectHome
+                            me={me}
+                            support={support.chats}
+                            onSupport={(panel) => {
+                              if (connect.has('messages')) setModule('messages');
+                              setSupportPanel(panel);
+                            }}
+                            onTour={() => setTouring(true)}
                             name={connectNav.userName}
                             avatar={connectNav.userAvatar}
                             modules={networkModules}
@@ -3187,7 +3222,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             <div
                               className={cn(
                                 'relative h-full min-w-0 pb-16 md:pb-0 lg:block lg:w-[var(--sc-list-w)] lg:shrink-0',
-                                active ? 'hidden' : 'block w-full',
+                                active || supportChat ? 'hidden' : 'block w-full',
                                 active && (listHidden || focusOn) && 'lg:hidden',
                               )}
                               style={{ ['--sc-list-w' as string]: `${listW}px` }}
@@ -3214,8 +3249,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 <div className="min-h-0 flex-1">
                                   <ConversationList
                                     conversations={conversations}
-                                    activeId={activeId}
+                                    activeId={supportChat ? null : activeId}
                                     onSelect={selectChat}
+                                    top={
+                                      connect && module === 'messages' ? (
+                                        <SupportRows
+                                          chats={support.chats}
+                                          active={supportChat?.panel ?? null}
+                                          onOpen={setSupportPanel}
+                                        />
+                                      ) : null
+                                    }
                                     onDropFiles={dropOnChat}
                                     me={me}
                                     directory={directory}
@@ -3237,8 +3281,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               className={cn(
                                 'relative min-w-0 flex-1 flex-col md:pb-0 lg:flex',
                                 // Connect hides its bottom bar while a chat is open
-                                connect && active ? 'pb-0' : 'pb-16',
-                                active ? 'flex' : 'hidden',
+                                connect && (active || supportChat) ? 'pb-0' : 'pb-16',
+                                active || supportChat ? 'flex' : 'hidden',
                                 (dock || insideApp) && 'sc-side',
                               )}
                               style={
@@ -3258,7 +3302,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   : undefined
                               }
                             >
-                              {active ? (
+                              {supportChat ? (
+                                <SupportChatView
+                                  key={supportChat.panel}
+                                  chat={supportChat}
+                                  onBack={() => setSupportPanel(null)}
+                                  onChanged={support.reload}
+                                />
+                              ) : active ? (
                                 <>
                                   {dock ? (
                                     <>
@@ -4180,6 +4231,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       </SettingsFrame>
                     </SectionErrorBoundary>
                   </div>
+                  {connect && touring ? (
+                    <Tour
+                      me={me}
+                      modules={networkModules.filter((m) => !m.hidden)}
+                      team={support.chats.length === 1 ? support.chats[0]!.name : 'Support Team'}
+                      onGo={selectModule}
+                      onClose={() => setTouring(false)}
+                    />
+                  ) : null}
                 </SectionFrame>
 
                 <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
@@ -4280,7 +4340,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   />
                 ) : null}
                 {connect ? (
-                  <ConnectMobileNav {...connectNav} hidden={module === 'messages' && !!active} />
+                  <ConnectMobileNav
+                    {...connectNav}
+                    hidden={!!supportChat || (module === 'messages' && !!active)}
+                  />
                 ) : (
                   <MobileNav
                     onArrange={canArrangeMenu ? () => setArranging(true) : undefined}

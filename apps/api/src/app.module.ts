@@ -454,6 +454,7 @@ import {
   MadpKeyGuard,
   MyConnectController,
   PanelLaunchController,
+  PanelNewsController,
   PanelNetworkAdminController,
 } from './panel-network/panel-network.controller.js';
 import { PanelNetworkService } from './panel-network/panel-network.service.js';
@@ -464,6 +465,11 @@ import {
   PanelOversightController,
 } from './panel-network/panel-oversight.controller.js';
 import { PanelContentService } from './panel-network/panel-content.service.js';
+import {
+  ConnectSupportController,
+  PanelSupportAdminController,
+} from './panel-network/panel-support.controller.js';
+import { PanelSupportService } from './panel-network/panel-support.service.js';
 import {
   ConnectContentController,
   ConnectMediaController,
@@ -736,12 +742,15 @@ export class AppModule {
         ClientAppsConsoleController,
         PanelNetworkAdminController,
         PanelLaunchController,
+        PanelNewsController,
         MyConnectController,
         ConnectPeopleController,
         PanelOversightController,
         ConnectContentController,
         ConnectMediaController,
         PanelContentAdminController,
+        ConnectSupportController,
+        PanelSupportAdminController,
         AppLayoutsConsoleController,
         MyAppLayoutController,
         ClientAppFrameController,
@@ -1027,6 +1036,7 @@ export class AppModule {
         PanelAccess,
         PanelNetworkService,
         PanelContentService,
+        PanelSupportService,
         PeopleDirectoryService,
         PanelOversightService,
         MadpKeyGuard,

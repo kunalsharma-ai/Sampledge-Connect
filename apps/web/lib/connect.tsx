@@ -33,7 +33,11 @@ export function rememberDashboard() {
 
 /** A number or a word for the dashboard around this frame; never a name or a message. */
 export function tellDashboard(
-  message: { type: 'connect:unread'; count: number } | { type: 'connect:expired' },
+  message:
+    | { type: 'connect:unread'; count: number }
+    | { type: 'connect:expired' }
+    /** Something is on the screen, so the dashboard's opening animation can end. */
+    | { type: 'connect:ready' },
 ): boolean {
   if (window.parent === window) return false;
   try {

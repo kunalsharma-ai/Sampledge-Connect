@@ -64,6 +64,11 @@ const POLICIES = {
   booking_file: { points: 20, duration: 3600 },
   /** Live caption clips: one every ~4 s while speaking, with headroom. */
   caption_clip: { points: 40, duration: 60 },
+  /** Bells of a panel's dashboards asking what waits, per panel (each member at most once a minute). */
+  panel_news: { points: 3000, duration: 60 },
+  /** A member writing to the support team, and the files they add. */
+  support_message: { points: 20, duration: 60 },
+  support_file: { points: 20, duration: 3600 },
   /** A Sampledge module's server calling the integration API (per tenant and module). */
   module_api: { points: 600, duration: 60 },
   /** The chat frame of a client's own app greeting somebody, per IP (offices share one). */

@@ -36,6 +36,18 @@ export const panelNetworkMigration: Migration = {
         partialFilterExpression: { suspendedAt: null },
       },
     ]);
+    // The chats with the panels' teams: one per account, what waits first, each message once.
+    await db.collection('panel_support_chats').createIndexes([
+      { key: { state: 1, waiting: 1, 'last.at': 1 }, name: 'queue' },
+      { key: { 'last.at': -1 }, name: 'recent' },
+    ]);
+    await db.collection('panel_support_messages').createIndexes([
+      { key: { chatId: 1, _id: -1 }, name: 'thread' },
+      { key: { chatId: 1, from: 1, clientId: 1 }, name: 'once', unique: true },
+    ]);
+    await db
+      .collection('panel_support_files')
+      .createIndexes([{ key: { chatId: 1, sentAt: 1 }, name: 'by_chat' }]);
     // Official content: the newest first per place, and what is counted per person.
     await db.collection('connect_posts').createIndexes([
       {

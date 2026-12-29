@@ -4,19 +4,20 @@ import { motion, useReducedMotion } from 'motion/react';
 import { ChevronRight, MessageSquare, UserRoundPlus } from 'lucide-react';
 import {
   VIBE_MOODS,
-  type ConnectPeoplePage,
   type ConnectPost,
   type ConnectPostPage,
   type ConnectVibe,
+  type SupportChat,
 } from '@sampledge/contracts';
 import { Avatar, Button, cn, useToast } from '@sampledge/ui';
 import { AnimatedLogo } from '@/components/brand';
 import { useConnect, useConnectApi, useConnectData } from '@/lib/connect';
-import { toApiUrl } from '@/lib/config';
+import { PeopleYouMayKnow } from '../network/suggestions';
 import { SectionIcon } from '../section/section-identity';
-import { useProfileViewer } from '../profile/profile-viewer';
 import type { ModuleDef, ModuleId } from '../workspace/modules';
+import { TourInvite } from './guide';
 import { PostCard } from './posts';
+import { SupportRows } from './support';
 
 const card = 'rounded-3xl border border-border bg-surface p-4 sm:p-5';
 
@@ -103,42 +104,6 @@ function Latest({ onMore }: { onMore: () => void }) {
   );
 }
 
-function NewPeople({ onMore }: { onMore: () => void }) {
-  const { data } = useConnectData<ConnectPeoplePage>('people?sort=newest&limit=12');
-  const { openProfile } = useProfileViewer();
-  const people = data?.items.filter((p) => p.relationship.connection !== 'connected').slice(0, 6);
-  if (!people?.length) return null;
-  return (
-    <section aria-label="New here" className={card}>
-      <h2 className="text-label font-semibold text-text">New here</h2>
-      <ul className="mt-2 flex flex-col">
-        {people.map(({ person }) => (
-          <li key={person.userId}>
-            <button
-              type="button"
-              onClick={() => openProfile(person.userId)}
-              className="flex w-full min-w-0 items-center gap-3 rounded-xl px-1 py-2 text-start hover:bg-surface-raised"
-            >
-              <Avatar
-                name={person.displayName}
-                src={person.avatarUrl ? toApiUrl(person.avatarUrl) : null}
-                size="sm"
-              />
-              <span className="min-w-0">
-                <span className="block truncate text-label text-text">{person.displayName}</span>
-                <span className="block truncate text-meta text-text-subtle">@{person.handle}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <Button variant="secondary" size="sm" className="mt-2 w-full" onClick={onMore}>
-        Find people
-      </Button>
-    </section>
-  );
-}
-
 /** My Space: who you are here, what waits for you, and every open section one tap away. */
 export function ConnectHome({
   name,
@@ -147,7 +112,15 @@ export function ConnectHome({
   unread,
   requests,
   onOpen,
+  me,
+  support,
+  onSupport,
+  onTour,
 }: {
+  me: string;
+  support: SupportChat[];
+  onSupport: (panel: string) => void;
+  onTour: () => void;
   name: string;
   avatar?: string | null;
   modules: ModuleDef[];
@@ -182,10 +155,10 @@ export function ConnectHome({
       className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-24 pt-4 sm:px-6 sm:pt-6 md:pb-8"
     >
       <h1 className="sr-only">My Space</h1>
-      <div className="mx-auto grid max-w-6xl gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="mx-auto grid max-w-6xl gap-4">
         <section
           aria-label="You"
-          className="relative overflow-hidden rounded-3xl bg-[linear-gradient(120deg,#0B4F3B,#0F6B4F_45%,#0F766E)] p-5 text-white sm:p-7 xl:col-span-2"
+          className="relative overflow-hidden rounded-3xl bg-[linear-gradient(120deg,#0B4F3B,#0F6B4F_45%,#0F766E)] p-5 text-white sm:p-7"
         >
           {[
             ['-top-16 end-10 size-52', 8],
@@ -222,6 +195,7 @@ export function ConnectHome({
           </div>
         </section>
         <div className="flex min-w-0 flex-col gap-4">
+          <TourInvite me={me} onStart={onTour} />
           {waits.length ? (
             <div className="grid gap-3 sm:grid-cols-2">
               {waits.map((w) => (
@@ -253,6 +227,9 @@ export function ConnectHome({
               ))}
             </div>
           ) : null}
+          {connect.has('network') ? (
+            <PeopleYouMayKnow onMessage={null} onMore={() => onOpen('people')} />
+          ) : null}
           {connect.has('vibe') ? <Mood onMore={() => onOpen('vibe')} /> : null}
           <section aria-label="Explore" className={card}>
             <h2 className="text-label font-semibold text-text">Explore</h2>
@@ -277,10 +254,8 @@ export function ConnectHome({
               ))}
             </ul>
           </section>
+          <SupportRows chats={support} active={null} onOpen={onSupport} />
           {connect.has('publish') ? <Latest onMore={() => onOpen('publish')} /> : null}
-        </div>
-        <div className="flex min-w-0 flex-col gap-4">
-          {connect.has('network') ? <NewPeople onMore={() => onOpen('people')} /> : null}
         </div>
       </div>
     </main>

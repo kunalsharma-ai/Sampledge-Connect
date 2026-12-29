@@ -11,11 +11,13 @@ import {
   type MyConnect,
   type MyEntitlements,
   type PanelLaunchTicket,
+  type PanelNews,
   type PanelNetworkCounts,
   type PanelPersonInput,
   type ProvisionResult,
   type RichProfile,
   type Session,
+  type SuggestedPerson,
 } from '@sampledge/contracts';
 import { api, connect, device, startHarness, type Harness } from './harness.js';
 import { PanelNetworkService } from '../src/panel-network/panel-network.service.js';
@@ -617,5 +619,96 @@ describe('the profile of the panel', () => {
     const later = await open('photos', 'demo-pf4');
     expect((await as(later, 'POST', '/v1/panel-network/me/join')).status).toBe(200);
     expect(await copy()).toBe(1);
+  });
+});
+
+describe('the bell of the dashboard', () => {
+  const news = async (id: string, panel = 't2o') => {
+    const r = await api<PanelNews>(h, 'POST', '/v1/panel-network/news', {
+      token: keys[panel],
+      body: { externalUserId: id },
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return Object.fromEntries(r.body.items.map((i) => [i.kind, i.count]));
+  };
+  it('says how much waits, and never who or what', async () => {
+    await provision(person('nw1', { displayName: 'Nadia Bell' }), person('nw2'));
+    const [a, b] = [await open('t2o', 'demo-t2o-nw1'), await open('t2o', 'demo-t2o-nw2')];
+    expect(await news('demo-t2o-nw2')).toEqual({});
+    const r = (await ask(a, b)).body;
+    expect(await news('demo-t2o-nw2')).toEqual({ requests: 1 });
+    expect(await news('demo-t2o-nw1')).toEqual({});
+    await as(b, 'POST', `/v1/network/requests/${r.requestId}/respond`, {
+      accept: true,
+      circle: 'friends',
+      clientActionId: randomUUID(),
+    });
+    expect(await news('demo-t2o-nw2')).toEqual({});
+    await expect.poll(() => news('demo-t2o-nw1')).toEqual({ connected: 1 });
+    const c = (await dm(a, b)).body.conversationId;
+    for (const x of ['one', 'two']) expect((await say(a, c, `secret ${x}`)).status).toBe(200);
+    expect(await news('demo-t2o-nw2')).toEqual({ messages: 2 });
+    expect(await news('demo-t2o-nw1')).toEqual({ connected: 1 });
+    const raw = await api(h, 'POST', '/v1/panel-network/news', {
+      token: keys.t2o,
+      body: { externalUserId: 'demo-t2o-nw2' },
+    });
+    expect(JSON.stringify(raw.body)).not.toMatch(/secret|Nadia|userId|conversation/);
+    const read = await as(b, 'POST', '/v1/messages/receipts', {
+      conversationId: c,
+      kind: 'read',
+      upToSequence: 2,
+    });
+    expect(read.status, JSON.stringify(read.body)).toBe(200);
+    expect(await news('demo-t2o-nw2')).toEqual({});
+  });
+  it('answers a panel only for its own members, and nobody without its key', async () => {
+    expect(await news('demo-t2o-nw2', 'mfr')).toEqual({});
+    for (const token of [undefined, MADP]) {
+      const r = await api(h, 'POST', '/v1/panel-network/news', {
+        ...(token ? { token } : {}),
+        body: { externalUserId: 'demo-t2o-nw2' },
+      });
+      expect(r.status).toBe(401);
+    }
+  });
+});
+
+describe('people you may know', () => {
+  const list = async (s: Session) => {
+    const r = await as<SuggestedPerson[]>(s, 'GET', '/v1/network/suggestions');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return r.body;
+  };
+  it('suggests by city, country and who one knows, and forgets who was put away', async () => {
+    const at = (city: string, country = 'PT') => ({ place: { city, country } });
+    await provision(
+      person('sg1', at('Porto')),
+      person('sg2', at('Porto')),
+      person('sg3', at('Braga')),
+      person('sg4', { accounts: [{ panel: 'mho', externalUserId: 'demo-sg4' }], ...at('Porto') }),
+      person('sg5', {
+        audience: 'teen',
+        guardianConsentAt: new Date().toISOString(),
+        ...at('Porto'),
+      }),
+    );
+    const [me, two] = [await open('t2o', 'demo-t2o-sg1'), await open('t2o', 'demo-t2o-sg2')];
+    const seen = await list(me);
+    const names = seen.map((s) => s.person.displayName);
+    expect(seen[0]).toMatchObject({ person: { displayName: 'Demo sg2' }, reason: 'Also in Porto' });
+    expect(seen.find((s) => s.person.displayName === 'Demo sg3')?.reason).toBe('Also in Portugal');
+    expect(names.length).toBeGreaterThan(3);
+    expect(new Set(names).size).toBe(names.length);
+    // Not herself, not who has not joined, not a teen.
+    for (const no of ['sg1', 'sg4', 'sg5']) expect(names, no).not.toContain(`Demo ${no}`);
+    expect(JSON.stringify(seen)).not.toMatch(/t2o|mfr|mho|@example/);
+    expect((await list(me)).map((s) => s.person.userId)).toEqual(seen.map((s) => s.person.userId));
+
+    const put = await as(me, 'DELETE', `/v1/network/suggestions/${two.user.userId}`);
+    expect(put.status).toBeLessThan(300);
+    expect((await list(me)).map((s) => s.person.displayName)).not.toContain('Demo sg2');
+    const teen = await open('t2o', 'demo-t2o-sg5');
+    expect((await as(teen, 'GET', '/v1/network/suggestions')).status).toBeGreaterThanOrEqual(400);
   });
 });

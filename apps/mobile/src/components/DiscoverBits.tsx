@@ -385,6 +385,9 @@ const REASON_ICON: Record<SuggestionReason, keyof typeof Ionicons.glyphMap> = {
   title: 'briefcase-outline',
   city: 'location-outline',
   skills: 'sparkles-outline',
+  country: 'location-outline',
+  new: 'sparkles-outline',
+  explore: 'sparkles-outline',
 };
 
 /** People you may know, each with why. */

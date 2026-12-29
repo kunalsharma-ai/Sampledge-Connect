@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   CONNECT_SECTION_IDS,
   PANEL_MAX_FILE_BYTES,
+  notificationTopicOf,
   type NotificationKind,
   TEEN_CONNECT_SECTIONS,
   type ConnectSection,
@@ -24,6 +25,10 @@ export interface PanelMember {
   /** Allowed by MADP to hold official live sessions. */
   host: boolean;
 }
+
+/** The kinds behind "updates" in the bell of a panel's dashboard. Messages and people have their own counts. */
+export const UPDATE_KINDS = (): NotificationKind[] =>
+  [...NOTICES].filter((k) => !['messages', 'mentions', 'people'].includes(notificationTopicOf(k)));
 
 /** The sections one person has: switched on by MADP, and within what a teen may have. */
 export function sectionsFor(s: PanelNetworkSettings, m: PanelMember): ConnectSection[] {

@@ -243,6 +243,67 @@ test('people connect first and write then; no calls; 1 MB', async ({ browser }) 
   await expect(bo.getByText('demo-40.txt').first()).toBeVisible({ timeout: 20_000 });
 });
 
+test('who is new gets an "i" for every section and a tour through all of them', async ({
+  browser,
+}) => {
+  const page = await enter(browser, 'Ana');
+  await page.getByTestId('about-section').click();
+  await expect(page.getByRole('dialog')).toContainText('Your start page');
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Start the tour' }).click();
+  const tour = page.getByTestId('tour');
+  await tour.getByRole('button', { name: 'Let’s go' }).click();
+  await expect(tour).toContainText('1 / 17');
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour.getByRole('heading', { name: 'My Calendar' })).toBeVisible();
+  await expect(page).toHaveURL(/s=my-calendy/);
+  await tour.getByRole('button', { name: 'End the tour' }).click();
+  await expect(tour).toHaveCount(0);
+  // Offered once, and always there beside the "i".
+  await go(page, 'network-home');
+  await expect(page.getByTestId('connect-home')).toBeVisible();
+  await expect(page.getByTestId('tour-invite')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Take a tour' })).toBeVisible();
+});
+
+test('the support team is asked without a connection and answers from MADP', async ({
+  browser,
+}) => {
+  const team = `${LISTS.toUpperCase()} Support Team`;
+  const page = await enter(browser, 'Bo', LISTS, 'messages');
+  await page.getByTestId('support-row').click();
+  await page.getByRole('textbox', { name: `Message to ${team}` }).fill(`Question ${RUN}`);
+  const file = page.getByTestId('support-file');
+  await file.setInputFiles({
+    name: 'big.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.alloc(1_100_000, 1),
+  });
+  await expect(page.getByText(/Files can be up to 1 MB\./)).toBeVisible();
+  await file.setInputFiles({
+    name: 'demo-note.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('demo'),
+  });
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Save demo-note.txt' })).toBeVisible();
+  const chat = encodeURIComponent(`${LISTS}:${id('Bo')}`);
+  await call('POST', `admin/support/${chat}/messages`, MADP, {
+    clientId: randomUUID(),
+    text: `Answer ${RUN}`,
+  });
+  await expect(page.getByTestId('support-chat').getByText(`Answer ${RUN}`)).toBeVisible({
+    timeout: 20_000,
+  });
+  // A teen and somebody who has not joined can ask too.
+  const teen = await enter(browser, 'Tim');
+  await teen.getByRole('button', { name: 'Support' }).click();
+  await expect(teen.getByTestId('support-chat')).toBeVisible();
+  const mira = await enter(browser, 'Mira', ASKS);
+  await mira.getByRole('button', { name: /Ask the support team/ }).click();
+  await expect(mira.getByTestId('support-chat')).toBeVisible();
+});
+
 /** Somebody of SampConnect itself, with a personal account. */
 async function outsider(who: string) {
   const email = `demo-${who.toLowerCase()}-${RUN}-${randomUUID().slice(0, 4)}@example.invalid`;

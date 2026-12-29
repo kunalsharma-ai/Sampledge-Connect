@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   Inject,
   Injectable,
@@ -26,6 +27,7 @@ import { notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { NetworkProfileDoc } from '../database/documents.js';
 import { RateLimitService } from '../redis/redis.module.js';
+import { PanelAccess } from '../panel-network/panel-access.js';
 import { InsightsService } from '../insights/insights.service.js';
 import * as insight from '../insights/insight-events.js';
 import { NetworkService, toPerson } from './network.service.js';
@@ -36,6 +38,13 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Matches a word that starts with the text ("prod" finds "Senior Product Manager"). */
 const wordStart = (s: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(s.trim())}`, 'iu');
 const CANDIDATES = 600;
+/** So many suggestions a member of MADP's panels always has, if there are so many people. */
+const MEMBER_SUGGESTIONS = 24;
+const COUNT_TTL_MS = 10 * 60_000;
+const NEW_MS = 14 * 86_400_000;
+
+/** The same number all day for the same text, spread evenly. */
+const turn = (s: string) => createHash('sha1').update(s).digest().readUInt32BE(0);
 
 /** Details the search bar's words are matched against (index field), strongest first. */
 const TEXT_FIELDS: [Exclude<PeopleMatch, 'handle' | 'name'>, string][] = [
@@ -132,6 +141,9 @@ const REASON_WEIGHT: Record<SuggestionReason, number> = {
   title: 2,
   city: 2,
   skills: 1,
+  country: 1,
+  new: 1,
+  explore: 0,
 };
 
 const sameText = (a: string | null | undefined, b: string | null | undefined) =>
@@ -154,6 +166,7 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
     private readonly indexer: DiscoveryIndexer,
     private readonly rateLimit: RateLimitService,
     private readonly insights: InsightsService,
+    private readonly panels: PanelAccess,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -443,13 +456,25 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
           mutual.set(r.otherUserId, (mutual.get(r.otherUserId) ?? 0) + 1);
     }
     const like: object[] = [];
-    const x = me.discovery;
+    // Members of MADP's panels are matched on what they have in common openly, their city, and on
+    // who they know. Never on work, school or anything else from a profile.
+    const member = await this.panels.isMember(ctx.userId);
+    const x = member
+      ? me.discovery && {
+          ...me.discovery,
+          company: null,
+          industry: null,
+          title: null,
+          schools: [],
+          skills: [],
+        }
+      : me.discovery;
     if (x?.company) like.push({ 'discovery.company': x.company });
     if (x?.industry) like.push({ 'discovery.industry': x.industry });
     if (x?.title) like.push({ 'discovery.title': x.title });
     if (x?.city) like.push({ 'discovery.city': x.city });
     if (x?.schools.length) like.push({ 'discovery.schools': { $in: x.schools } });
-    if (me.homeTenantId) like.push({ homeTenantId: me.homeTenantId });
+    if (me.homeTenantId && !member) like.push({ homeTenantId: me.homeTenantId });
     const fromInvites = new Set(myInvites.flatMap((i) => i.acceptedBy));
     const ids = new Set<string>([
       ...[...mutual.entries()]
@@ -489,12 +514,13 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
       const m = mutual.get(p.userId) ?? 0;
       if (fromInvites.has(p.userId)) reasons.push('invite');
       if (m) reasons.push('mutual');
-      if (me.homeTenantId && p.homeTenantId === me.homeTenantId) reasons.push('organization');
-      else if (sameText(card.company, myCard.company)) reasons.push('company');
+      if (!member && me.homeTenantId && p.homeTenantId === me.homeTenantId)
+        reasons.push('organization');
+      else if (!member && sameText(card.company, myCard.company)) reasons.push('company');
       if (card.school && x?.schools.includes(card.school.toLowerCase())) reasons.push('school');
       if (followerSet.has(p.userId)) reasons.push('follows_you');
-      if (sameText(card.industry, myCard.industry)) reasons.push('industry');
-      if (sameText(card.title, myCard.title)) reasons.push('title');
+      if (!member && sameText(card.industry, myCard.industry)) reasons.push('industry');
+      if (!member && sameText(card.title, myCard.title)) reasons.push('title');
       if (sameText(card.city, myCard.city)) reasons.push('city');
       const shared = card.skills.filter((s) => x?.skills.includes(s.toLowerCase())).length;
       if (shared >= 2) reasons.push('skills');
@@ -508,8 +534,26 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
       reasons.sort((a, b) => weight(b) - weight(a));
       scored.push({ p, card, reasons, score });
     }
-    scored.sort((a, b) => b.score - a.score || a.p.displayName.localeCompare(b.p.displayName));
+    // Equal scores turn every day and differ for each person, so nobody is suggested to everybody.
+    const day = new Date().toISOString().slice(0, 10);
+    const place = new Map(scored.map((s) => [s, turn(`${ctx.userId}:${s.p.userId}:${day}`)]));
+    scored.sort((a, b) => b.score - a.score || place.get(a)! - place.get(b)!);
     const top = scored.slice(0, 30);
+    if (member && top.length < MEMBER_SUGGESTIONS) {
+      for (const s of top) skip.add(s.p.userId);
+      const more = await this.others(me, skip, MEMBER_SUGGESTIONS - top.length, day);
+      for (const p of more) {
+        if (!(await this.orgAllows(p, orgCache)) || (await this.policy.pairBlockedReason(me, p)))
+          continue;
+        const card = visibleCard(p, ctx.userId, this.rel(v, p.userId));
+        const reason: SuggestionReason = sameText(card.country, myCard.country)
+          ? 'country'
+          : Date.now() - (p.directory?.since?.getTime() ?? 0) < NEW_MS
+            ? 'new'
+            : 'explore';
+        top.push({ p, card, reasons: [reason], score: 0 });
+      }
+    }
     const withRel = await this.network.withRelationships(
       ctx.userId,
       top.map((s) => s.p),
@@ -522,6 +566,52 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
         reason: reasonText(s.reasons[0]!, s.card, me, mutual.get(s.p.userId) ?? 0),
       }))
       .filter((s) => s.relationship.connection === 'none');
+  }
+
+  private readonly counts = new Map<string, { at: number; n: number }>();
+  /**
+   * People from the open list (people-directory.service.ts), of the same country first. Where in the
+   * list it starts turns every day and is different for each person.
+   */
+  private async others(
+    me: NetworkProfileDoc,
+    skip: Set<string>,
+    want: number,
+    day: string,
+  ): Promise<NetworkProfileDoc[]> {
+    const net = await this.network.net();
+    const found: NetworkProfileDoc[] = [];
+    const country = me.discovery?.country ?? null;
+    for (const where of country ? [{ 'discovery.country': country }, {}] : [{}]) {
+      const listed = {
+        suspendedAt: null,
+        colleaguesOnly: { $ne: true },
+        'privacy.discoverableInSearch': { $ne: false },
+        'privacy.discoverableByName': { $ne: false },
+        'privacy.showInSuggestions': { $ne: false },
+        ...where,
+      };
+      const key = 'discovery.country' in where ? country! : '';
+      let c = this.counts.get(key);
+      if (!c || Date.now() - c.at > COUNT_TTL_MS) {
+        c = { at: Date.now(), n: await net.network_profiles.countDocuments(listed as never) };
+        this.counts.set(key, c);
+      }
+      const start = c.n ? turn(`${me.userId}:${day}`) % c.n : 0;
+      // From there to the end, then from the beginning.
+      for (const from of start ? [start, 0] : [0]) {
+        const left = want - found.length;
+        if (left <= 0) return found;
+        const rows = await net.network_profiles
+          .find(
+            { ...listed, userId: { $nin: [...skip, ...found.map((p) => p.userId)] } } as never,
+            { sort: { 'directory.since': -1, userId: 1 }, skip: from, limit: left },
+          )
+          .toArray();
+        found.push(...rows);
+      }
+    }
+    return found;
   }
 
   /** "Not interested": never suggest this person again. */
@@ -583,5 +673,11 @@ function reasonText(
       return `Also in ${card.city}`;
     case 'skills':
       return 'Shares your skills';
+    case 'country':
+      return `Also in ${countryByCode(card.country ?? '')?.name ?? 'your country'}`;
+    case 'new':
+      return 'New on SampConnect';
+    case 'explore':
+      return 'Say hello';
   }
 }

@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, Gamepad2, LogOut, Megaphone, ShieldCheck, Users } from 'lucide-react';
+import { ArrowLeft, Gamepad2, Headset, LogOut, Megaphone, ShieldCheck, Users } from 'lucide-react';
 import { DEFAULT_APPEARANCE, HUB_GAMES, listedHubGames, type HubGame } from '@sampledge/contracts';
 import {
   Button,
@@ -19,7 +19,10 @@ import { GameArt } from '../games/game-art';
 import { SoloRunner } from '../games/play';
 import { Account } from '../workspace/account';
 import { ConnectBrand } from './nav';
+import { AboutSection } from './guide';
+import { connectModules } from './menu';
 import { PublishScreen } from './screens';
+import { SupportScreen, useSupportChats } from './support';
 
 /**
  * SampConnect inside a member's dashboard (docs/panel-network.md → The screen): who may see what
@@ -55,6 +58,11 @@ export function ConnectApp() {
 
 function SignedIn() {
   const { value, error, reload } = useMyConnect();
+  // The full app says so itself, once it is drawn (workspace.tsx).
+  const ready = !!error || (!!value && value.state !== 'listed');
+  React.useEffect(() => {
+    if (ready) tellDashboard({ type: 'connect:ready' });
+  }, [ready]);
   if (error === 'expired' || error === 'closed') return <Closed reason={error} />;
   if (!value)
     return error ? (
@@ -116,6 +124,8 @@ function Closed({ reason }: { reason: 'expired' | 'closed' }) {
 function Join({ left }: { left: boolean }) {
   const connect = useConnect()!;
   const { toast } = useToast();
+  const support = useSupportChats(true);
+  const [asking, setAsking] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const facts = [
     [
@@ -128,6 +138,16 @@ function Join({ left }: { left: boolean }) {
     ],
     [LogOut, 'You can leave at any time in Settings. You then disappear from the Network at once.'],
   ] as const;
+  if (asking)
+    return (
+      <div className="flex h-dvh">
+        <SupportScreen
+          chats={support.chats}
+          reload={support.reload}
+          onBack={() => setAsking(false)}
+        />
+      </div>
+    );
   return (
     <Page>
       <section
@@ -170,6 +190,16 @@ function Join({ left }: { left: boolean }) {
         <p className="mt-3 text-center text-meta text-text-subtle">
           Not now? Just go back to your dashboard. Nothing changes there.
         </p>
+        {support.chats.length ? (
+          <Button variant="secondary" className="mt-4 w-full" onClick={() => setAsking(true)}>
+            <Headset /> A question first? Ask the support team
+            {support.unread ? (
+              <span className="rounded-full bg-badge px-2 text-meta text-badge-fg">
+                {support.unread} new
+              </span>
+            ) : null}
+          </Button>
+        ) : null}
       </section>
     </Page>
   );
@@ -179,16 +209,20 @@ const TEEN_GAMES = listedHubGames(HUB_GAMES).filter(
   (g) => g.modes.includes('solo') || g.modes.includes('computer'),
 );
 
-/** Teens: games against the computer and official updates. No people, no chat, no search. */
+/** Teens: games against the computer, official updates and the support team. No other people. */
 function TeenConnect() {
   const connect = useConnect()!;
-  const [tab, setTab] = React.useState<'games' | 'publish' | null>(null);
+  const [tab, setTab] = React.useState<'games' | 'publish' | 'support' | null>(null);
   const [game, setGame] = React.useState<HubGame | null>(null);
   const tabs = [
     { id: 'games' as const, label: 'Games', icon: Gamepad2 },
     { id: 'publish' as const, label: 'Publish', icon: Megaphone },
   ].filter((t) => connect.has(t.id));
-  const open = tabs.find((t) => t.id === tab)?.id ?? tabs[0]?.id ?? null;
+  const support = useSupportChats(true);
+  const all = [...tabs, { id: 'support' as const, label: 'Support', icon: Headset }];
+  const about = connectModules(connect.sections);
+  const open = all.find((t) => t.id === tab)?.id ?? all[0]!.id;
+  const section = about.find((m) => m.id === open);
   return (
     <AccountScope slot="current">
       <QuietEngineProvider>
@@ -196,8 +230,8 @@ function TeenConnect() {
           <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-border bg-surface px-3 py-2 sm:px-6">
             <LogoMark className="size-11 drop-shadow-md" />
             <ConnectBrand className="flex-1" />
-            <nav aria-label="Sections" className="flex gap-1">
-              {tabs.map((t) => (
+            <nav aria-label="Sections" className="flex max-w-full gap-1 overflow-x-auto">
+              {all.map((t) => (
                 <button
                   key={t.id}
                   type="button"
@@ -214,18 +248,24 @@ function TeenConnect() {
                   )}
                 >
                   <t.icon className="size-4" aria-hidden /> {t.label}
+                  {t.id === 'support' && support.unread ? (
+                    <span className="rounded-full bg-badge px-1.5 text-[11px] text-badge-fg">
+                      {support.unread}
+                      <span className="sr-only"> new</span>
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </nav>
           </header>
+          {section ? (
+            <div className="border-b border-border bg-surface px-3 py-0.5 sm:px-6">
+              <AboutSection module={section} words />
+            </div>
+          ) : null}
           <div className="flex min-h-0 flex-1">
-            {!open ? (
-              <StateView
-                className="flex-1"
-                state="empty"
-                title="Nothing is open right now"
-                description="Look again later."
-              />
+            {open === 'support' ? (
+              <SupportScreen chats={support.chats} reload={support.reload} />
             ) : open === 'publish' ? (
               <PublishScreen />
             ) : game ? (

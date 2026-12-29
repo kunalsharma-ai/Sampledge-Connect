@@ -237,6 +237,11 @@ export const SUGGESTION_REASONS = [
   'city',
   'skills',
   'organization',
+  // For members of MADP's panels, when there are few reasons: somebody of the same country, somebody
+  // new, or just somebody else. The choice turns every day and is different for each person.
+  'country',
+  'new',
+  'explore',
 ] as const;
 export type SuggestionReason = (typeof SUGGESTION_REASONS)[number];
 

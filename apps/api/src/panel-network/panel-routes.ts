@@ -35,6 +35,11 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET POST', path: '/v1/panel-network/me/**', open: 'all' },
   { methods: 'GET', path: '/v1/panel-network/me', open: 'all' },
   { methods: 'POST', path: '/v1/client-errors', open: 'all' },
+  // The chat with the panel's own team is always there, also for teens and before joining.
+  { methods: READ, path: '/v1/connect/support', open: 'all' },
+  { methods: 'GET POST', path: '/v1/connect/support/:panel', open: 'all' },
+  { methods: 'POST', path: '/v1/connect/support/:panel/files', open: 'all' },
+  { methods: READ, path: '/v1/connect/support/:panel/files/:id', open: 'all' },
   { methods: READ, path: '/v1/safety/me', open: 'all' },
 
   // The account, notifications and safety.
@@ -278,6 +283,7 @@ const PUBLIC: PanelRoute[] = [
 /** MADP and the panels, each with its own key (checked in the controller). */
 const SERVICES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/panel-network/launch' },
+  { methods: 'POST', path: '/v1/panel-network/news' },
   { methods: ANY, path: '/v1/panel-network/admin/**' },
 ];
 

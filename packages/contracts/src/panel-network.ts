@@ -319,6 +319,18 @@ export interface PanelLaunchTicket {
   expiresAt: string;
 }
 
+/** What waits for one member, for the bell of the panel's dashboard: numbers and times, never a name or a text. */
+export const PanelNewsSchema = z.object({ externalUserId: ForeignId });
+export interface PanelNewsItem {
+  kind: 'messages' | 'requests' | 'connected' | 'updates' | 'support';
+  count: number;
+  /** When the newest one came. */
+  at: string;
+}
+export interface PanelNews {
+  items: PanelNewsItem[];
+}
+
 export const SuspendPanelPersonSchema = z.object({
   reason: z.string().trim().min(3).max(500),
 });

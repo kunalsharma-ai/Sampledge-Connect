@@ -118,6 +118,25 @@ SampConnect has no admin of its own here. MADP reads `reports` and acts on them,
   SampConnect's, without what does not exist here (calls, groups, public posts, comments, going live, sharing outside).
 - Insights counts only what exists here (`components/insights/here.ts`): no calls, own posts or statuses.
 - `lib/connect-mode.ts` says whether a page is Connect.
+- The page says `connect:ready` once it is drawn; until then the dashboard shows its opening animation.
+- `guide.tsx`: what each section is for (the **i** at its top) and a tour that opens one section after the other. My Space
+  offers the tour once per browser; "Take a tour" is always beside the **i**. A new section needs a text in `ABOUT`.
+- `components/network/suggestions.tsx`: People you may know, on My Space and Network (docs/discovery.md).
+
+## The dashboard's bell
+
+`POST /v1/panel-network/news`, with the panel's key, tells what waits for a member who is not in SampConnect: numbers of
+requests, accepted requests, unread chats, answers from the support team, and official posts. Never a name or a
+text. The panel's server keeps the answer for a minute.
+
+## Support chat
+
+Everybody a panel sent has one chat per panel with "T2O / MFR / MHO Support Team" in Messages
+(`panel-support.service.ts`, web `connect/support.tsx`). It needs no connection, works before joining and for teens, and is no
+conversation of the Network: only the member and the team can read it, and the member sees the team's name, never who
+answered. Files are at most 1 MB, checked by the server and scanned like every other file. The team answers in **MADP**
+(Support, SampConnect support); there is no other place. A closed chat opens again with the next message. Staff who came
+from MADP have none.
 
 ## API
 
@@ -135,6 +154,10 @@ made by MADP and shown once.
 | `GET /v1/panel-network/admin/reports`, `POST …/:id/action`   | MADP   | Reports from members and what was decided         |
 | `GET /v1/panel-network/admin/audit`, `GET …/analytics`       | MADP   | Who changed what; numbers                         |
 | `/v1/panel-network/admin/posts`, `media`, `communities`      | MADP   | Official content                                  |
+| `GET /v1/panel-network/admin/support`, `GET …/:id`           | MADP   | Support chats, one chat                           |
+| `POST …/support/:id/messages`, `PATCH …/:id`, `GET …/files`  | MADP   | Answer, close or open, a file                     |
+| `POST /v1/panel-network/news`                                | Panel  | Numbers for the bell of its dashboard             |
+| `GET, POST /v1/connect/support/:panel`, `…/files`            | Member | The member's chat with the panel's team           |
 | `POST /v1/panel-network/launch`                              | Panel  | A one-use address for its signed-in member (60 s) |
 | `GET /v1/panel-network/me`, `POST …/join`, `…/leave`         | Member | State and sections, joining, leaving              |
 
@@ -146,5 +169,5 @@ made by MADP and shown once.
    but Connect's leads to Connect. SampConnect's own web container stays as it is, without the variable.
 3. In MADP: the address, the key, then the three panels. The main switch starts **off**.
 
-Tests: `apps/api/test/panel-network.test.ts`, `panel-content.test.ts`, in a browser `apps/web/e2e/connect.spec.ts`, `apps/api/src/panel-network/panel-network.test.ts`. Migration
+Tests: `apps/api/test/panel-network.test.ts`, `panel-content.test.ts`, `panel-support.test.ts`, in a browser `apps/web/e2e/connect.spec.ts`, `apps/api/src/panel-network/panel-network.test.ts`. Migration
 `171-panel-network`.

@@ -22,14 +22,14 @@ import type {
   DiscoverCard,
   NetworkPerson,
   Relationship,
-  SuggestedPerson,
 } from '@sampledge/contracts';
 import { Avatar, Button, Input, StateView, cn, useToast } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { useConnectPages } from '@/lib/connect';
-import { newActionId, useNet, useNetwork } from '@/lib/network';
+import { newActionId, useNetwork } from '@/lib/network';
 import { errorText } from './ui';
 import { ReportDialog } from './people';
+import { PeopleYouMayKnow } from './suggestions';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { ConfirmDialog } from '../games/confirm-dialog';
 import { LoadMore } from '../connect/posts';
@@ -71,7 +71,7 @@ export function useAct() {
 }
 
 /** Connect, Requested, Accept or Message: always the one step that fits. */
-function MainAction({
+export function MainAction({
   person,
   relation,
   onMessage,
@@ -524,14 +524,9 @@ export function Everyone({
   >(
     `people?limit=48&sort=${sort}${letter ? `&letter=${encodeURIComponent(letter)}` : ''}${query ? `&${query}` : ''}`,
   );
-  const suggestions = useNet<SuggestedPerson[]>('/v1/network/suggestions', [
-    'connections',
-    'profile',
-  ]);
   const used = FILTERS.filter(([k]) => filters[k]?.trim()).length;
-  const changed = () => {
-    void suggestions.reload();
-  };
+  // What changed comes back by itself (the subscription below).
+  const changed = () => undefined;
   // Somebody accepted, removed or blocked: the page shows it without a new search.
   const net = useNetwork();
   React.useEffect(
@@ -600,25 +595,7 @@ export function Everyone({
           ) : null}
         </div>
       ) : null}
-      {search && !query && !letter && suggestions.data?.length ? (
-        <section aria-label="People you may know">
-          <h2 className="mb-2 px-1 text-label font-semibold text-text">People you may know</h2>
-          <ul className="flex snap-x gap-3 overflow-x-auto pb-2">
-            {suggestions.data.slice(0, 12).map((s) => (
-              <li key={s.person.userId} className="w-44 shrink-0 snap-start">
-                <PersonCard
-                  person={s.person}
-                  relation={s.relationship}
-                  card={s.card}
-                  note={s.reason}
-                  onMessage={onMessage}
-                  onChanged={changed}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      {search && !query && !letter ? <PeopleYouMayKnow onMessage={onMessage} /> : null}
       <section aria-label="People">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
           <h2 aria-live="polite" className="text-label font-semibold text-text">
