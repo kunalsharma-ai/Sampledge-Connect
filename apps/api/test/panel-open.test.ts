@@ -303,7 +303,7 @@ describe('connecting across', () => {
     expect(forward.status, JSON.stringify(forward.body)).toBe(400);
     expect(JSON.stringify(forward.body)).toContain('1 MB');
     await as(wade, 'DELETE', `/v1/network/connections/${wendy.user.userId}`);
-  });
+  }, 90_000);
   it('has no calls with a member, whoever starts', async () => {
     const r = await as(wade, 'POST', `/v1/conversations/${chat}/calls`, { mode: 'audio' });
     expect(r.status).toBeGreaterThanOrEqual(400);

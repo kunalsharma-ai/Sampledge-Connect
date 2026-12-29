@@ -6,6 +6,7 @@ import { JourneyFiles } from '../journey/journey-files.service.js';
 import { JourneySocial } from '../journey/journey-social.service.js';
 import { PostsService } from '../posts/posts.service.js';
 import { CommunitiesService } from './communities.service.js';
+import { erasedHandle } from './discovery-index.js';
 import { NetworkGate } from './network-gate.js';
 import { NetworkService } from './network.service.js';
 import { StatusService } from './status.service.js';
@@ -295,7 +296,7 @@ export class SocialAccounts {
     // Kept as an empty, hidden shell so old messages and reports still resolve.
     await net.network_profiles.updateOne({ userId: id }, {
       $set: {
-        handle: `del.${id}`,
+        handle: erasedHandle(id),
         displayName: 'Deleted user',
         headline: '',
         bio: '',
@@ -311,7 +312,7 @@ export class SocialAccounts {
         accountOff: true,
         updatedAt: new Date(),
       },
-      $unset: { discovery: '', statusAlerts: '', claimedAt: '' },
+      $unset: { discovery: '', directory: '', statusAlerts: '', claimedAt: '' },
     } as never);
     this.gate.forget(id);
     await this.network.changed(circle, { scope: 'connections' });

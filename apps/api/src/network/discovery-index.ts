@@ -268,6 +268,9 @@ export function visibleCard(
   return card;
 }
 
+/** The handle an erased account is left with (SocialAccountsService.erase). */
+export const erasedHandle = (userId: string) => `del.${userId}`;
+
 /** Keeps `network_profiles.discovery` in step with profiles (docs/discovery.md). */
 @Injectable()
 export class DiscoveryIndexer {
@@ -286,7 +289,8 @@ export class DiscoveryIndexer {
         net.users.findOne({ _id: userId }),
         net.network_profiles.findOne({ userId }),
       ]);
-      if (!user || !profile) return;
+      // An erased person stays as an empty "Deleted user", in no search and no list.
+      if (!user || !profile || profile.handle === erasedHandle(userId)) return;
       const home =
         profile.homeTenantId && profile.homeUserId
           ? await this.db.for(profile.homeTenantId).users.findOne(
@@ -303,7 +307,8 @@ export class DiscoveryIndexer {
           : null;
       const discovery = buildDiscovery(user, profile, home);
       await net.network_profiles.updateOne(
-        { userId },
+        // Not if they were erased while this was being built.
+        { userId, handle: { $ne: erasedHandle(userId) } },
         {
           $set: {
             discovery,
@@ -334,7 +339,13 @@ export class DiscoveryIndexer {
   async backfill(limit = 2000): Promise<number> {
     const net = await this.network.scoped();
     const rows = await net.network_profiles
-      .find({ directory: { $exists: false } } as never, { projection: { userId: 1 }, limit })
+      .find(
+        {
+          directory: { $exists: false },
+          $expr: { $ne: ['$handle', { $concat: ['del.', '$userId'] }] },
+        } as never,
+        { projection: { userId: 1 }, limit },
+      )
       .toArray();
     for (const r of rows) await this.reindex(r.userId);
     return rows.length;

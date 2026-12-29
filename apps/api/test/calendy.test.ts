@@ -184,7 +184,10 @@ describe('events', () => {
     expect(r.body.skipped).toEqual([day]);
     const next = new Date(start.getTime() + 24 * 60 * MIN);
     expect(await remind()).toEqual(next);
-    expect(await svc.sweep(next)).toEqual({ sent: 1 });
+    // Counted by this kind only, as above: two days ahead may be a holiday (29 December).
+    const reminded = (await notes(ravi, 'calendar_reminder')).length;
+    await svc.sweep(next);
+    expect(await notes(ravi, 'calendar_reminder')).toHaveLength(reminded + 1);
     expect(await remind()).toEqual(new Date(next.getTime() + 24 * 60 * MIN));
     const before = await as(ravi, 'POST', `/v1/calendy/events/${daily.eventId}/skip`, {
       date: calendyDate(new Date(start.getTime() - 48 * 60 * MIN), TZ),
