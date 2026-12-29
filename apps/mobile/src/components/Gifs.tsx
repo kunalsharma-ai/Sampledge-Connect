@@ -44,6 +44,7 @@ import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { useSignedUrl } from './Attachments';
 import { Text } from './Text';
+import { EmptyIcon } from './AnimatedLogo';
 
 /**
  * GIFs on the phone (docs/gifs.md): the same API, lists and rules as the web. Search goes
@@ -571,10 +572,9 @@ function Empty({
   text: string;
   children?: React.ReactNode;
 }) {
-  const { theme } = useTheme();
   return (
     <View style={styles.empty}>
-      <Ionicons name={icon} size={30} color={theme.colors.textSubtle} />
+      <EmptyIcon icon={icon} size={30} />
       <Text variant="body" tone="muted" style={{ textAlign: 'center' }}>
         {text}
       </Text>

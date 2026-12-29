@@ -7,7 +7,7 @@ import {
 } from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { HubAnnouncements, WaitingBanner } from '../../components/community/HubAnnouncements';
@@ -33,6 +33,7 @@ import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const ICONS: Record<CommunitySectionId, IconName> = {
   home: 'home-outline',
@@ -105,7 +106,7 @@ function Hub() {
             <Button title="Try again" onPress={() => void reload()} />
           </EmptyState>
         ) : (
-          <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />
+          <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
         )}
       </Screen>
     );

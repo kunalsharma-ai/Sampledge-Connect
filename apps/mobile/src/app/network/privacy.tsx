@@ -13,15 +13,7 @@ import {
   type UpdateRichProfile,
 } from '@sampledge/contracts';
 import { useEffect, useState, type ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  View,
-} from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
@@ -37,6 +29,7 @@ import { usePresenceSettings, useRichProfile } from '../../state/hooks';
 import { useNet, useNetPending } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 /**
  * Profile privacy & visibility on the phone (docs/network.md → Privacy), the same rows as on the
@@ -57,7 +50,7 @@ export default function ProfilePrivacyScreen() {
     return (
       <Screen edges={['bottom']}>
         {loading || (me && !p) ? (
-          <ActivityIndicator style={{ marginTop: space.xl }} />
+          <LogoLoader style={{ marginTop: space.xl }} />
         ) : (
           <NotLoaded offlineBody="Open this once you’re online." onRetry={() => void reload()} />
         )}
@@ -321,7 +314,7 @@ function Preview({ onClose }: { onClose: () => void }) {
           ) : data ? (
             <RichProfileView p={{ ...data, isSelf: false }} />
           ) : (
-            <ActivityIndicator style={{ marginTop: space.xl }} />
+            <LogoLoader style={{ marginTop: space.xl }} />
           )}
         </ScrollView>
       </View>

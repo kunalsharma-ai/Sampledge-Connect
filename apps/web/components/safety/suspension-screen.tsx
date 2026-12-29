@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedLogo } from '../brand';
 import * as React from 'react';
 import { FileText, ImagePlus, Loader2, Mail, X } from 'lucide-react';
 import {
@@ -84,7 +85,7 @@ export function SuspensionScreen({ token, onSignIn }: { token: string; onSignIn:
                 </button>
               </div>
             ) : (
-              <Loader2 className="size-8 animate-spin" aria-label={t('Loading')} />
+              <AnimatedLogo className="size-14" />
             )}
           </main>
         ) : active ? (

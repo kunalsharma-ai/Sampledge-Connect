@@ -24,16 +24,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  BackHandler,
-  Image,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  View,
-} from 'react-native';
+import { BackHandler, Image, Modal, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { CallVideo } from '../../calls/CallVideo';
 import { useBroadcast } from '../../calls/useLiveMedia';
 import { Button } from '../../components/Button';
@@ -74,6 +65,7 @@ import { useWorkspace } from '../../state/AppProvider';
 import { useLiveData, useLiveRoom, useLiveSend } from '../../state/useLive';
 import { radius, space } from '../../theme/themes';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const leave = () => router.replace('/live' as Href);
 
@@ -92,7 +84,7 @@ function GoLive() {
         {failed ? (
           <Empty icon="cloud-offline-outline" title="Couldn’t open Go live" body={failed} />
         ) : (
-          <ActivityIndicator style={{ marginTop: space.xl }} />
+          <LogoLoader style={{ marginTop: space.xl }} />
         )}
       </Screen>
     );

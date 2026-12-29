@@ -9,7 +9,7 @@ import {
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { PersonAvatar } from '../../../components/Avatar';
 import { FlairChip, FrameRing } from '../../../components/streaks/Locker';
 import { usePublicStreaks } from '../../../lib/streaks';
@@ -32,6 +32,7 @@ import { RichProfileView } from '../../../components/RichProfileView';
 import { ProfilePosts } from '../../../components/posts/ProfilePosts';
 import { space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
+import { LogoLoader } from '../../../components/AnimatedLogo';
 
 const REASON_LABEL: Record<(typeof REPORT_REASONS)[number], string> = {
   spam: 'Spam',
@@ -74,7 +75,7 @@ export default function NetworkPerson() {
       <Screen edges={['bottom']}>
         <Stack.Screen options={{ title: '' }} />
         {loading ? (
-          <ActivityIndicator style={{ marginTop: space.xl }} />
+          <LogoLoader style={{ marginTop: space.xl }} />
         ) : (
           <Empty
             icon="person-outline"

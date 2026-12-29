@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedLogo } from '../brand';
 import * as React from 'react';
 import { Check, FileText, ImagePlus, LoaderCircle, Paperclip, Search, X } from 'lucide-react';
 import {
@@ -188,7 +189,10 @@ export function Empty({
 }) {
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-      <Tile icon={icon} color="var(--jy-p)" size={64} className="mb-1" />
+      <span className="relative mb-1">
+        <Tile icon={icon} color="var(--jy-p)" size={64} />
+        <AnimatedLogo mode="intro" className="sc-sign absolute -bottom-2 -end-3 size-9" />
+      </span>
       <h3 className="text-h3 text-text">{title}</h3>
       <p className="max-w-sm text-label font-normal text-text-muted">{text}</p>
       {action ? <div className="mt-2">{action}</div> : null}

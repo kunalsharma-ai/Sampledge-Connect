@@ -1,6 +1,7 @@
 'use client';
+import { AnimatedLogo } from '../brand';
 import * as React from 'react';
-import { ArrowLeft, RotateCcw, Trophy, Medal, Loader2 } from 'lucide-react';
+import { ArrowLeft, RotateCcw, Trophy, Medal } from 'lucide-react';
 import {
   BRAIN_CATEGORY_BY_ID,
   DIFFICULTY_COLORS,
@@ -131,7 +132,7 @@ export function RunFrame<S>({
           />
         ) : run.phase === 'finishing' ? (
           <div className="flex flex-col items-center gap-3 py-24 text-text-muted" role="status">
-            <Loader2 className="size-8 animate-spin" />
+            <AnimatedLogo className="size-14" />
             The server is checking your round…
           </div>
         ) : run.phase === 'done' ? (

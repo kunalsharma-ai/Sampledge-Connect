@@ -8,14 +8,7 @@ import {
 } from '@sampledge/contracts';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Switch,
-  View,
-} from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Switch, View } from 'react-native';
 import {
   SocialSpaceProvider,
   useSocialApi,
@@ -36,6 +29,7 @@ import { Accounts, Analytics, Posts } from '../publishing/SocialTabs';
 import { PlatformMark } from '../SocialMark';
 import { Text } from '../Text';
 import { HubCard, PillTabs, openPost, tryTo } from './HubBits';
+import { LogoLoader } from '../AnimatedLogo';
 
 type Tab = 'posts' | 'calendar' | 'library' | 'accounts' | 'analytics' | 'people';
 
@@ -71,7 +65,7 @@ function Body({ departments }: { departments: HubHome['departments'] }) {
         <Button title="Try again" onPress={() => void reload()} />
       </EmptyState>
     ) : (
-      <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />
+      <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
     );
   const need = data.counts.failed + data.counts.needsAction + (co.manager ? co.waiting : 0);
   return (

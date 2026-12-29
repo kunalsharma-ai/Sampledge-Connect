@@ -13,6 +13,7 @@ import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const LABEL: Record<HubReaderList, string> = {
   waiting: 'Not confirmed',
@@ -44,7 +45,7 @@ function Readers() {
         {missing || got.missing ? (
           <EmptyState icon="people" title="Couldn’t load this" body="It needs a connection." />
         ) : (
-          <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />
+          <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
         )}
       </Screen>
     );

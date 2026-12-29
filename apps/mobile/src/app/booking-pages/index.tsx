@@ -1,15 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Switch,
-  View,
-} from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Switch, View } from 'react-native';
 import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { Glass } from '../../components/Glass';
 import { PersonalBookingLink } from '../../components/PersonalBookingLink';
@@ -23,6 +15,7 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useBookingPages, usePeople } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { LogoLoader, EmptyIcon } from '../../components/AnimatedLogo';
 
 /**
  * Booking pages you host: public links where people outside the organization pick a free time
@@ -179,13 +172,13 @@ export default function BookingPages() {
         ListEmptyComponent={
           items ? (
             <View style={styles.empty}>
-              <Ionicons name="link-outline" size={36} color={c.textSubtle} />
+              <EmptyIcon icon="link-outline" />
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 No booking pages yet. Tap + to make one, for example a 30 minute intro call.
               </Text>
             </View>
           ) : !blocked ? (
-            <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+            <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
           ) : undefined
         }
       />

@@ -41,24 +41,24 @@ export function greetingFor(name: string, timeZone?: string | null, at = new Dat
 
 export const WELCOME_LINES: Record<ReturnType<typeof partOfDay>, string[]> = {
   morning: [
-    'A fresh start. Here’s what’s waiting for you.',
+    'New day, new connections. Say hello to someone.',
     'Let’s make today a great one.',
-    'Coffee’s on. Your conversations are ready.',
+    'Small hellos turn into big things.',
   ],
   afternoon: [
-    'Hope the day’s going well. Here’s what’s new.',
-    'Keep the momentum going.',
-    'Everything you need, right where you left it.',
+    'Your people are here. Let’s make today shine.',
+    'Keep going, great things are happening.',
+    'Small hellos turn into big things.',
   ],
   evening: [
-    'Wrapping up? Here’s what you missed.',
+    'Time to relax and catch up with your people.',
     'Great work today. Catch up in a minute.',
-    'Here’s the latest from your people.',
+    'Together again. Pick up right where you left off.',
   ],
   night: [
+    'Quiet night, close friends. Everything is ready.',
     'Burning the midnight oil? We’ve got you.',
-    'Quiet hours are a good time to catch up.',
-    'Everything’s synced and ready.',
+    'Your connections are always within reach.',
   ],
 };
 
@@ -157,31 +157,30 @@ export interface WelcomeWords {
 
 /** Rotated so the same greeting doesn't come twice in a row. Also translation keys. */
 const ANY_TIME: WelcomeWords[] = [
-  { hello: 'Welcome back, {name}!', line: 'Your world of connections starts here.' },
   {
-    hello: 'Great to have you back, {name}!',
-    line: 'Your connections. Your conversations. Your community.',
+    hello: 'So glad you’re here, {name}!',
+    line: 'Together again. Pick up right where you left off.',
   },
+  { hello: 'Great to have you back, {name}!', line: 'Small hellos turn into big things.' },
   { hello: 'Welcome back, {name}!', line: 'Every connection brings a new opportunity.' },
 ];
 export const WELCOME_WORDS: Record<PartOfDay, WelcomeWords[]> = {
   morning: [
-    {
-      hello: 'Good morning, {name}!',
-      line: 'Great to see you again! Let’s make today meaningful.',
-    },
-    { hello: 'Rise and shine, {name}!', line: 'A new day of possibilities awaits.' },
-    { hello: 'Good morning, {name}!', line: 'Ready to connect, collaborate and achieve more?' },
+    { hello: 'Good morning, {name}!', line: 'New day, new connections. Say hello to someone.' },
+    { hello: 'Rise and shine, {name}!', line: 'Your people are here. Let’s make today shine.' },
+    { hello: 'Good morning, {name}!', line: 'A new day of possibilities awaits.' },
   ],
   afternoon: [
-    { hello: 'Good afternoon, {name}!', line: 'Let’s make something amazing happen.' },
-    { hello: 'Good afternoon, {name}!', line: 'Ready to connect, collaborate and achieve more?' },
+    { hello: 'Good afternoon, {name}!', line: 'Keep going, great things are happening.' },
+    { hello: 'Good afternoon, {name}!', line: 'Your people are here. Let’s make today shine.' },
   ],
   evening: [
-    { hello: 'Good evening, {name}!', line: 'Your connections are always within reach.' },
+    { hello: 'Good evening, {name}!', line: 'Time to relax and catch up with your people.' },
     { hello: 'Good evening, {name}!', line: 'Here’s the latest from your people.' },
   ],
-  night: [{ hello: 'Welcome back, {name}!', line: 'Your connections are always within reach.' }],
+  night: [
+    { hello: 'Welcome back, {name}!', line: 'Quiet night, close friends. Everything is ready.' },
+  ],
 };
 
 /** What is known about the person when the greeting appears. */
@@ -259,7 +258,7 @@ export function welcomePlan(f: WelcomeFacts, at = new Date()): WelcomePlan {
   return {
     ...base,
     variant: 'returning',
-    hello: back ? 'Great to have you back, {name}!' : words.hello,
+    hello: back ? 'We missed you, {name}!' : words.hello,
     line: back ?? words.line,
     chip: near,
   };

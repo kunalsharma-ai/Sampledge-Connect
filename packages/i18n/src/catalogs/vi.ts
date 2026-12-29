@@ -480,6 +480,19 @@ const catalog: Catalog = {
   'Planned maintenance': 'Bảo trì theo kế hoạch',
   'SampConnect will be updated from {start} to {end}.':
     'SampConnect sẽ được cập nhật từ {start} đến {end}.',
+  'New day, new connections. Say hello to someone.': 'Ngày mới, kết nối mới. Hãy chào ai đó nhé.',
+  'Small hellos turn into big things.': 'Lời chào nhỏ làm nên điều lớn.',
+  'Your people are here. Let’s make today shine.':
+    'Mọi người của bạn đều ở đây. Hãy làm hôm nay thật rạng rỡ.',
+  'Keep going, great things are happening.': 'Tiếp tục nhé, nhiều điều tuyệt vời đang diễn ra.',
+  'Time to relax and catch up with your people.': 'Đến lúc thư giãn và trò chuyện cùng mọi người.',
+  'Quiet night, close friends. Everything is ready.':
+    'Đêm yên tĩnh, bạn bè gần bên. Mọi thứ đã sẵn sàng.',
+  'Together again. Pick up right where you left off.':
+    'Lại bên nhau. Tiếp tục từ chỗ bạn dừng lại.',
+  'We missed you, {name}!': 'Chúng tôi nhớ bạn, {name}!',
+  'So glad you’re here, {name}!': 'Rất vui vì có bạn ở đây, {name}!',
+  'Together, we connect.': 'Cùng nhau, ta kết nối.',
 };
 
 export default catalog;

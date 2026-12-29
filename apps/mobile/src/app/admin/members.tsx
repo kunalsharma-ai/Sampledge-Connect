@@ -19,7 +19,6 @@ import {
 import { router, Stack, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   Modal,
@@ -46,6 +45,7 @@ import { useTenantRole } from '../../state/hooks';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const person = (id: string) => `/v1/admin/people/${encodeURIComponent(id)}`;
@@ -238,7 +238,7 @@ function UsersScreen() {
               {q ? 'Nobody matches that.' : 'Nobody here.'}
             </Text>
           ) : !error ? (
-            <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+            <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
           ) : undefined
         }
       />

@@ -30,6 +30,7 @@ import { Choice } from '../voice/VoiceBits';
 import { ChannelIcon, HubCard, PersonFace, PillTabs, count, openChannel, tryTo } from './HubBits';
 import { HubPostCard } from './HubPostCard';
 import { Row } from './Moment';
+import { LogoLoader } from '../AnimatedLogo';
 
 const PAD = { padding: space.lg, gap: space.md, paddingBottom: 110 };
 const TABS = [
@@ -255,7 +256,7 @@ function Week() {
     return missing ? (
       <EmptyState icon="cloud-offline" title="Couldn’t load the week" />
     ) : (
-      <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+      <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
     );
   if (!h.people)
     return (

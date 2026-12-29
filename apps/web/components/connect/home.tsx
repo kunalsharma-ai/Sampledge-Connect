@@ -179,10 +179,13 @@ export function ConnectHome({
             </span>
             <div className="min-w-0 flex-1 basis-48">
               <p className="break-words font-display text-h2 font-bold">
-                {greeting()}, {name.split(' ')[0]}!
+                {greeting()},{' '}
+                <span className="bg-gradient-to-r from-[#FFE9A8] via-[#FFC94D] to-[#FFE9A8] bg-clip-text text-transparent">
+                  {name.split(' ')[0]}!
+                </span>
               </p>
               <p className="text-label font-normal text-white/90">
-                Welcome to SampConnect, your digital engagement space
+                Your people are here. Let’s make today shine.
               </p>
             </div>
             <button

@@ -23,7 +23,6 @@ import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   RefreshControl,
@@ -67,6 +66,7 @@ import { useInNetwork, useNet } from '../state/useNetwork';
 import { alpha, radius, space } from '../theme/themes';
 import { ThemeOverride, useTheme } from '../theme/ThemeProvider';
 import { useSectionLook, withSection } from '../ui/section';
+import { LogoLoader } from '../components/AnimatedLogo';
 
 /** Personal and social figures only; work figures are in Work Analytics (docs/analytics.md). */
 const SIDE: HubSide = 'social';
@@ -300,7 +300,7 @@ function Insights() {
                 <MetricSheet open={metric} onClose={() => setMetric(null)} />
               </HubContext.Provider>
             ) : loading || data ? (
-              <ActivityIndicator style={{ marginTop: space.xxl }} color={c.accent} />
+              <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
             ) : (
               <Text tone="muted">This section needs a connection the first time.</Text>
             )}

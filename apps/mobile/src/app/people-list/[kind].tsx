@@ -8,7 +8,7 @@ import { AvatarNameBadge } from '../../components/AvatarStatus';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Chips } from '../../components/Chips';
 import { Empty, PersonRow, SmallButton, Tag, useMessagePerson } from '../../components/NetworkBits';
@@ -20,6 +20,7 @@ import { useInNetwork } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const LABEL: Record<ProfilePeopleKind, string> = {
   followers: 'Followers',
@@ -244,7 +245,7 @@ function PeopleListScreen() {
         )}
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator style={{ marginTop: space.xl }} />
+            <LogoLoader style={{ marginTop: space.xl }} />
           ) : (
             <Empty
               icon={kind === 'connections' ? 'people-outline' : 'heart-outline'}

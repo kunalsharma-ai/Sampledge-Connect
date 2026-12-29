@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { AnimatedLogo } from '@/components/brand';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, CloudOff, Moon, Palette, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import {
@@ -220,6 +221,10 @@ export function MoodHero({
           ) : null}
         </div>
         <LiveClock look={look} />
+        <AnimatedLogo
+          mode="celebrate"
+          className="sc-sign hidden size-14 shrink-0 sm:inline-block"
+        />
       </div>
       {actions ? (
         <div className="relative flex gap-2 overflow-x-auto border-t border-white/10 bg-black/10 px-4 py-2 scrollbar-none sm:px-5 scroll-fade-x">

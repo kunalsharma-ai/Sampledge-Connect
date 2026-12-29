@@ -32,6 +32,7 @@ import { usePresenceMap, useTeamStatus } from '../state/useTeamStatus';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { useCallChoices } from '../lib/features';
+import { EmptyIcon } from '../components/AnimatedLogo';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -254,7 +255,7 @@ export default function TeamStatus() {
 
         {team.data && shown.length === 0 ? (
           <View style={{ alignItems: 'center', padding: space.xl, gap: space.xs }}>
-            <Ionicons name="people-outline" size={36} color={c.textSubtle} />
+            <EmptyIcon icon="people-outline" />
             <Text variant="heading">
               {members.length === 0
                 ? network

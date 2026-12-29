@@ -26,7 +26,7 @@ export function CallVideoPlayer() {
     >
       <header className="flex flex-wrap items-center gap-3 px-5 py-4">
         <span className="[&_*]:!text-white">
-          <Wordmark />
+          <Wordmark animated />
         </span>
         <span className="text-meta text-white/60">Video player for calls</span>
         <span className="flex-1" />

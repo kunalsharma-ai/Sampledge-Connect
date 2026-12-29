@@ -12,6 +12,7 @@ import { useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { EmptyIcon } from '../../components/AnimatedLogo';
 
 /**
  * Admin → Members → a person → Delete chats (docs/account-management.md → Delete chats).
@@ -124,7 +125,7 @@ function MemberChatsScreen() {
         ListEmptyComponent={
           data ? (
             <View style={{ alignItems: 'center', gap: space.sm, paddingTop: space.xl }}>
-              <Ionicons name="chatbubbles-outline" size={30} color={c.textSubtle} />
+              <EmptyIcon icon="chatbubbles-outline" size={30} />
               <Text variant="heading">No one-to-one chats</Text>
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 Groups and channels are deleted from their own info.

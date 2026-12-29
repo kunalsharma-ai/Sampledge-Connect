@@ -24,6 +24,7 @@ import { useHubActions, useHubFiles, useHubPost, useHubRead } from '../../state/
 import { space } from '../../theme/themes';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 type Params = { channel?: string; post?: string; item?: string };
 
@@ -39,7 +40,7 @@ function LibraryAdd() {
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: old ? 'Edit' : 'Add to the library' }} />
       {!home ? (
-        <ActivityIndicator style={{ marginTop: space.xxl }} />
+        <LogoLoader style={{ marginTop: space.xxl }} />
       ) : p.post ? (
         <FromPost id={p.post} home={home} />
       ) : (
@@ -57,7 +58,7 @@ function FromPost({ id, home }: { id: string; home: HubHome }) {
   ) : missing || data ? (
     <EmptyState icon="document-text" title="This post isn’t available" />
   ) : (
-    <ActivityIndicator style={{ marginTop: space.xxl }} />
+    <LogoLoader style={{ marginTop: space.xxl }} />
   );
 }
 

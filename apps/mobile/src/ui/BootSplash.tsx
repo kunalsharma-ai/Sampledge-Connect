@@ -12,7 +12,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
-import { AnimatedLogo } from '../components/AnimatedLogo';
+import { Wordmark } from '../components/AnimatedLogo';
 import { useWelcome } from '../lib/welcome';
 import { Text } from '../components/Text';
 import { fonts, space } from '../theme/themes';
@@ -22,9 +22,9 @@ import { useTheme } from '../theme/ThemeProvider';
 let shownThisLaunch = false;
 
 /**
- * Animated launch screen that takes over from the native splash: the SampConnect mark pops
- * in on royal blue, the name rises under it, then the whole layer lifts away to reveal the
- * app (under a second). Skipped with reduced motion, and when the welcome animation plays: it
+ * Animated launch screen that takes over from the native splash: the two people of the
+ * logo link arms on royal blue, the letters of the name jump in, then the whole layer lifts away to
+ * reveal the app (about 1.3 seconds). Skipped with reduced motion, and when the welcome animation plays: it
  * starts with the logo itself (docs/occasion-themes.md → Welcome animation).
  */
 export function BootSplash() {
@@ -41,7 +41,7 @@ export function BootSplash() {
     if (done) return;
     shownThisLaunch = true;
     out.value = withDelay(
-      650,
+      1100,
       withTiming(1, { duration: 250, easing: Easing.in(Easing.cubic) }, (fin) => {
         if (fin) runOnJS(setDone)(true);
       }),
@@ -64,12 +64,8 @@ export function BootSplash() {
           <Circle cx="85%" cy="12%" r="120" fill="rgba(255,255,255,0.07)" />
           <Circle cx="8%" cy="88%" r="150" fill="rgba(255,255,255,0.05)" />
         </Svg>
-        <AnimatedLogo size={96} mode="intro" />
-        <Animated.View
-          entering={FadeInDown.delay(250).springify().damping(16)}
-          style={{ alignItems: 'center' }}
-        >
-          <Text style={styles.word}>SampConnect</Text>
+        <Wordmark size={40} animated onColor />
+        <Animated.View entering={FadeInDown.delay(500).springify().damping(16)}>
           <Text style={styles.tag}>Connect. Share. Work together.</Text>
         </Animated.View>
       </LinearGradient>
@@ -79,7 +75,6 @@ export function BootSplash() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg },
-  word: { fontFamily: fonts.bold, fontSize: 34, lineHeight: 40, color: '#fff', letterSpacing: -1 },
   tag: {
     fontFamily: fonts.medium,
     fontSize: 14,

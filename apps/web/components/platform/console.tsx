@@ -50,7 +50,7 @@ import {
   type PlatformPermission,
 } from '@sampledge/contracts';
 import { Avatar, Badge, Button, StateView, cn } from '@sampledge/ui';
-import { LogoMark } from '../brand';
+import { AnimatedLogo, Wordmark } from '../brand';
 import { toApiUrl } from '@/lib/config';
 import { CatalogTab, PaymentsTab } from '../workspace/billing-screen';
 import { IntegrationsScreen } from '../workspace/integrations-screen';
@@ -105,7 +105,7 @@ export function ConsoleMoved() {
   return (
     <main className="grid flex-1 place-items-center p-6 text-center">
       <div className="flex flex-col items-center gap-3">
-        <LogoMark className="size-12" />
+        <AnimatedLogo mode="intro" className="size-16" />
         <p className="text-label text-text">The SampConnect Console has its own address now.</p>
         <a href="/console" className="text-label text-accent underline">
           Open the console
@@ -469,9 +469,8 @@ export function PlatformConsole({
         )}
       >
         <div className="flex items-center gap-3 px-5 pb-4 pt-5">
-          <LogoMark className="size-10 drop-shadow-sm" />
           <div className="min-w-0">
-            <p className="font-display text-h3 leading-tight text-text">SampConnect</p>
+            <Wordmark animated />
             <p className="flex items-center gap-1 text-meta font-medium uppercase tracking-[0.14em] text-accent">
               <Crown className="size-3.5" aria-hidden /> Console
             </p>
@@ -550,7 +549,7 @@ export function PlatformConsole({
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="relative z-20 flex min-h-[64px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+        <header className="sc-screen-header relative z-20 flex min-h-[64px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
           <button
             className="grid size-9 place-items-center rounded-md border border-border text-text-muted lg:hidden"
             aria-label="Open menu"

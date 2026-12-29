@@ -15,6 +15,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { PersonAvatar } from './Avatar';
 import { Glass } from './Glass';
 import { Text } from './Text';
+import { EmptyIcon } from './AnimatedLogo';
 
 export function netErrorText(e: unknown): string {
   if (e instanceof TransportError) {
@@ -227,10 +228,9 @@ export function Empty({
   title: string;
   body?: string;
 }) {
-  const { theme } = useTheme();
   return (
     <View style={styles.empty}>
-      <Ionicons name={icon} size={28} color={theme.colors.textSubtle} />
+      <EmptyIcon icon={icon} />
       <Text variant="bodyStrong" style={{ textAlign: 'center' }}>
         {title}
       </Text>

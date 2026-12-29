@@ -23,6 +23,7 @@ import { usePost, usePostActions } from '../../state/usePosts';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { LogoLoader, EmptyIcon } from '../../components/AnimatedLogo';
 
 /** One post with its comments, replies and a comment box. */
 function PostScreen() {
@@ -49,10 +50,10 @@ function PostScreen() {
       <Screen edges={['bottom']}>
         <Stack.Screen options={{ title: 'Post' }} />
         {loading ? (
-          <ActivityIndicator style={{ marginTop: space.xl }} />
+          <LogoLoader style={{ marginTop: space.xl }} />
         ) : (
           <View style={{ alignItems: 'center', marginTop: space.xl, gap: space.sm }}>
-            <Ionicons name="eye-off-outline" size={36} color={c.textSubtle} />
+            <EmptyIcon icon="eye-off-outline" />
             <Text variant="heading">This post isn’t available</Text>
             <Text tone="muted">It was deleted, or you can no longer see it.</Text>
           </View>

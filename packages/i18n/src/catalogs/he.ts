@@ -464,6 +464,16 @@ const catalog: Catalog = {
   'Expected back: {time}.': 'חזרה צפויה: {time}.',
   'Planned maintenance': 'תחזוקה מתוכננת',
   'SampConnect will be updated from {start} to {end}.': 'SampConnect יעודכן מ-{start} עד {end}.',
+  'New day, new connections. Say hello to someone.': 'יום חדש, קשרים חדשים. אמרו שלום למישהו.',
+  'Small hellos turn into big things.': 'שלום קטן הופך לדברים גדולים.',
+  'Your people are here. Let’s make today shine.': 'האנשים שלך כאן. בואו נאיר את היום.',
+  'Keep going, great things are happening.': 'להמשיך כך, דברים נהדרים קורים.',
+  'Time to relax and catch up with your people.': 'זמן להירגע ולהתעדכן עם האנשים שלך.',
+  'Quiet night, close friends. Everything is ready.': 'לילה שקט, חברים קרובים. הכול מוכן.',
+  'Together again. Pick up right where you left off.': 'שוב ביחד. ממשיכים בדיוק מאיפה שעצרת.',
+  'We missed you, {name}!': 'התגעגענו אליך, {name}!',
+  'So glad you’re here, {name}!': 'איזה כיף שבאת, {name}!',
+  'Together, we connect.': 'ביחד, מתחברים.',
 };
 
 export default catalog;

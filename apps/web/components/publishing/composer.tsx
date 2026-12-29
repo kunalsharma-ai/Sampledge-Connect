@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedLogo } from '../brand';
 import * as React from 'react';
 import {
   AlertTriangle,
@@ -11,7 +12,6 @@ import {
   Images,
   Info,
   Link2,
-  Loader2,
   Quote,
   Save,
   Send,
@@ -658,7 +658,7 @@ export function Composer({
                       key={u.id}
                       className="flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface-raised text-meta text-text-muted"
                     >
-                      <Loader2 className="size-5 animate-spin" />
+                      <AnimatedLogo className="size-10" />
                       {Math.round(u.progress * 100)}%
                     </div>
                   ))}

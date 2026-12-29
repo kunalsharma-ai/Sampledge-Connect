@@ -45,7 +45,7 @@ import {
 } from 'lucide-react';
 import { Button, cn } from '@sampledge/ui';
 import { CountUp } from '@/components/home/dashboard';
-import { AnimatedLogo, LogoMark } from '@/components/brand';
+import { AnimatedLogo } from '@/components/brand';
 import { SignInThemePicker } from '@/components/workspace/appearance/sign-in-theme-picker';
 import { Face, Reveal, SpotCard, useLoopStep } from './motion-bits';
 import { ModeToggle } from './mode-toggle';
@@ -376,7 +376,7 @@ function BrandArt() {
   const sw = ['#2563EB', '#7C3AED', '#0F6B4F', '#E11D48', '#EA580C', '#0891B2'];
   return (
     <div className="mt-6 flex items-center gap-4">
-      <LogoMark className="size-14 drop-shadow-lg" />
+      <AnimatedLogo mode="intro" className="size-16" />
       <div className="flex -space-x-2 rtl:space-x-reverse">
         {sw.map((c, i) => (
           <motion.span

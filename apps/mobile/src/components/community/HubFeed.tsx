@@ -10,6 +10,7 @@ import { Button } from '../Button';
 import { Text } from '../Text';
 import { HubPostCard } from './HubPostCard';
 import type { IconName } from './HubBits';
+import { LogoLoader } from '../AnimatedLogo';
 
 /** Posts one under the other, read again when you come back from writing. */
 export function HubFeed({
@@ -82,7 +83,7 @@ export function HubFeed({
             <Button title="Try again" onPress={() => void reload()} />
           </EmptyState>
         ) : (
-          <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />
+          <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
         )
       }
       ListFooterComponent={

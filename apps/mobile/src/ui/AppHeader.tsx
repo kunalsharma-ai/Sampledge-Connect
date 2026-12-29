@@ -3,7 +3,7 @@ import { useT } from '@sampledge/i18n/react';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { LogoMark } from '../components/AnimatedLogo';
+import { Wordmark } from '../components/AnimatedLogo';
 import { Text } from '../components/Text';
 import { alpha, fonts, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -32,10 +32,7 @@ export function AppHeader({
       {left}
       {brand ? (
         <View style={styles.brand} accessibilityRole="header" accessibilityLabel="SampConnect">
-          <LogoMark size={30} />
-          <Text style={[styles.word, { color: theme.colors.text }]}>
-            Samp<Text style={[styles.word, { color: theme.colors.accent }]}>Connect</Text>
-          </Text>
+          <Wordmark size={24} animated />
         </View>
       ) : (
         <Text variant="title" accessibilityRole="header" style={{ flex: 1 }} numberOfLines={1}>
@@ -132,7 +129,6 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   brand: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  word: { fontFamily: fonts.bold, fontSize: 21, lineHeight: 26, letterSpacing: -0.6 },
   right: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   btn: {
     width: 38,

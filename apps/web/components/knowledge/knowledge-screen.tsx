@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedLogo } from '@/components/brand';
 import * as React from 'react';
 import { toApiUrl } from '@/lib/config';
 import {
@@ -909,7 +910,11 @@ function OverviewView({
               </p>
               <h2 className="font-display text-h2 font-bold text-text">
                 {greet}
-                {first ? `, ${first}` : ''}
+                {first ? (
+                  <>
+                    , <span className="sc-gradient-text">{first}!</span>
+                  </>
+                ) : null}
               </h2>
               <p className="text-label text-text-muted">
                 Write, organise and find everything you know, alone or together.
@@ -925,6 +930,7 @@ function OverviewView({
                   : ''}
               </div>
             </div>
+            <AnimatedLogo mode="celebrate" className="sc-sign size-14 shrink-0 max-sm:hidden" />
           </div>
           <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
             {[

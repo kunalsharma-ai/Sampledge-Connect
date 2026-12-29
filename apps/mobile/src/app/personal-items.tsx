@@ -12,7 +12,6 @@ import {
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -29,6 +28,7 @@ import type { PersonalItemsPage } from '../state/engine';
 import { formatRemindAt, useReminders } from '../state/useChatSpaces';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { LogoLoader } from '../components/AnimatedLogo';
 
 const ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   image: 'image-outline',
@@ -331,7 +331,7 @@ export default function PersonalItems() {
         }}
         ListEmptyComponent={
           loading && !page ? (
-            <ActivityIndicator color={c.accent} style={{ padding: space.xl }} />
+            <LogoLoader color={c.accent} style={{ padding: space.xl }} />
           ) : (
             <Text tone="muted" style={{ textAlign: 'center', padding: space.xl }}>
               {error ??

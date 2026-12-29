@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedLogo } from '../brand';
 import * as React from 'react';
 import {
   ArrowDownRight,
@@ -129,8 +130,9 @@ export function Empty({
 }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-6 py-8 text-center">
-      <span className="sc-ins-vivid flex size-12 items-center justify-center rounded-2xl shadow-lg">
+      <span className="sc-ins-vivid relative flex size-12 items-center justify-center rounded-2xl shadow-lg">
         <Icon className="size-5" />
+        <AnimatedLogo mode="intro" className="sc-sign absolute -bottom-2 -end-3 size-7" />
       </span>
       <p className="text-label text-text">{title}</p>
       <p className="max-w-md text-meta text-text-muted">{text}</p>

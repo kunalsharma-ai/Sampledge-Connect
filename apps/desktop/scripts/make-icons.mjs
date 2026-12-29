@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Draws every desktop icon from the official logo in @sampledge/design-tokens (brand.ts:
- * green speech bubble, white S, gold dot), so there is one source of truth.
+ * Together, two people linking arms), so there is one source of truth.
  *
  *   pnpm --filter @sampledge/design-tokens build
  *   pnpm --filter @sampledge/desktop icons
@@ -17,7 +17,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
-import { BRAND, LOGO_GEOMETRY, logoSvg } from '@sampledge/design-tokens';
+import { logoPeople, logoSvg } from '@sampledge/design-tokens';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = (rel, svg, size) => {
@@ -28,29 +28,21 @@ const out = (rel, svg, size) => {
   console.log(`${rel} (${size}px)`);
 };
 
-const g = LOGO_GEOMETRY;
-
-/** The bubble alone, filling the square (tray icons are tiny, so no tile). */
-const bubble = ({ dot = BRAND.gold, unread = false } = {}) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-<path d="${g.bubble}" fill="${BRAND.green}"/>
-<path d="${g.s}" fill="none" stroke="#FFFFFF" stroke-width="${g.sWidth}" stroke-linecap="round"/>
-${
-  unread
-    ? `<circle cx="96" cy="24" r="22" fill="#E5484D" stroke="#FFFFFF" stroke-width="5"/>`
-    : `<circle cx="${g.dot.cx}" cy="${g.dot.cy}" r="${g.dot.r + 2}" fill="${dot}" stroke="#FFFFFF" stroke-width="${g.dot.ring}"/>`
-}
+/** The unread dot, cut clear of the people. */
+const DOT = { cx: 90, cy: 28 };
+const cut = `<defs><mask id="m" maskUnits="userSpaceOnUse" width="120" height="120"><rect width="120" height="120" fill="#fff"/>
+<circle cx="${DOT.cx}" cy="${DOT.cy}" r="29" fill="#000"/></mask></defs>`;
+const tray = (left, right, dot, unread) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 4 104 104">
+${unread ? cut : ''}<g${unread ? ' mask="url(#m)"' : ''}>${logoPeople(left, right, { gap: left === right })}</g>
+${unread ? `<circle cx="${DOT.cx}" cy="${DOT.cy}" r="21" fill="${dot}"/>` : ''}
 </svg>`;
 
-/** macOS menu bar: black shapes with the S cut out; macOS tints it for light/dark bars. */
-const template = (unread = false) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-<defs><mask id="m"><rect width="120" height="120" fill="#fff"/>
-<path d="${g.s}" fill="none" stroke="#000" stroke-width="${g.sWidth}" stroke-linecap="round"/>
-<circle cx="${g.dot.cx}" cy="${g.dot.cy}" r="${(unread ? 22 : g.dot.r) + 6}" fill="#000"/></mask></defs>
-<path d="${g.bubble}" fill="#000" mask="url(#m)"/>
-<circle cx="${unread ? 96 : g.dot.cx}" cy="24" r="${unread ? 20 : g.dot.r}" fill="#000"/>
-</svg>`;
+/** The people alone, filling the square (tray icons are tiny, so no tile). */
+const mark = ({ unread = false } = {}) => tray('#14A877', '#F58A2E', '#E5484D', unread);
+
+/** macOS menu bar: black shapes; macOS tints them for light and dark bars. */
+const template = (unread = false) => tray('#000', '#000', '#000', unread);
 
 /** Taskbar overlay: a red circle with the count. */
 const badge = (label) =>
@@ -77,13 +69,13 @@ for (const [suffix, scale] of [
   ['', 1],
   ['@2x', 2],
 ]) {
-  out(`resources/tray/tray${suffix}.png`, bubble(), 16 * scale);
-  out(`resources/tray/tray-unread${suffix}.png`, bubble({ unread: true }), 16 * scale);
+  out(`resources/tray/tray${suffix}.png`, mark(), 16 * scale);
+  out(`resources/tray/tray-unread${suffix}.png`, mark({ unread: true }), 16 * scale);
   out(`resources/tray/trayTemplate${suffix}.png`, template(), 16 * scale);
   out(`resources/tray/trayUnreadTemplate${suffix}.png`, template(true), 16 * scale);
 }
 // Linux panels draw tray icons at 22-48 px; give them a larger picture.
-out('resources/tray/tray-linux.png', bubble(), 64);
-out('resources/tray/tray-linux-unread.png', bubble({ unread: true }), 64);
+out('resources/tray/tray-linux.png', mark(), 64);
+out('resources/tray/tray-linux-unread.png', mark({ unread: true }), 64);
 for (let n = 1; n <= 9; n++) out(`resources/badge/${n}.png`, badge(String(n)), 32);
 out('resources/badge/9plus.png', badge('9+'), 32);

@@ -30,6 +30,7 @@ import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { BackToConnect } from '../../ui/AppHeader';
 import { withSection } from '../../ui/section';
+import { EmptyIcon } from '../../components/AnimatedLogo';
 
 type Tab = 'pipeline' | 'contacts' | 'follow_ups';
 
@@ -38,8 +39,6 @@ type Tab = 'pipeline' | 'contacts' | 'follow_ups';
  * and follow-ups due. Live from every device; read-only copies stay on the phone offline.
  */
 function BusinessHome() {
-  const { theme } = useTheme();
-  const c = theme.colors;
   const me = useBusinessMe();
   const crm = me.modules.includes('crm');
   const [tab, setTab] = useState<Tab>('pipeline');
@@ -97,7 +96,7 @@ function BusinessHome() {
       <ConnectivityBanner />
       {!me.loaded ? null : !crm ? (
         <View style={bs.empty}>
-          <Ionicons name="briefcase-outline" size={36} color={c.textSubtle} />
+          <EmptyIcon icon="briefcase-outline" />
           <Text tone="muted" style={{ textAlign: 'center' }}>
             Your workspace owner hasn’t given you the CRM. Business Inbox and the business profile
             are in the bar below.
@@ -176,7 +175,7 @@ function Pipeline() {
         <Text tone="muted">Loading pipeline…</Text>
       ) : deals.length === 0 ? (
         <View style={bs.empty}>
-          <Ionicons name="albums-outline" size={32} color={c.textSubtle} />
+          <EmptyIcon icon="albums-outline" size={32} />
           <Text tone="muted" style={{ textAlign: 'center' }}>
             No deals in {current?.name ?? 'this stage'}. Tap + to add one.
           </Text>
@@ -310,7 +309,7 @@ function Contacts() {
         <Text tone="muted">Loading contacts…</Text>
       ) : !list.data?.items.length ? (
         <View style={bs.empty}>
-          <Ionicons name="people-outline" size={32} color={c.textSubtle} />
+          <EmptyIcon icon="people-outline" size={32} />
           <Text tone="muted" style={{ textAlign: 'center' }}>
             {query ? 'Nobody matches.' : 'No contacts here yet. Tap + to add a lead.'}
           </Text>
@@ -429,7 +428,7 @@ function FollowUps() {
         <Text tone="muted">Loading follow-ups…</Text>
       ) : !total ? (
         <View style={bs.empty}>
-          <Ionicons name="checkmark-done-outline" size={32} color={c.textSubtle} />
+          <EmptyIcon icon="checkmark-done-outline" size={32} />
           <Text tone="muted" style={{ textAlign: 'center' }}>
             No follow-ups due. Add one from a contact or a deal.
           </Text>

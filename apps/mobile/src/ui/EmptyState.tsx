@@ -21,6 +21,7 @@ import Svg, {
 import { Text } from '../components/Text';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { AnimatedLogo, useOwnBrand } from '../components/AnimatedLogo';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -40,6 +41,7 @@ export function EmptyState({
   children?: ReactNode;
 }) {
   const { theme, reducedMotion } = useTheme();
+  const ownBrand = useOwnBrand();
   const f = useSharedValue(0);
   useEffect(() => {
     if (reducedMotion) return;
@@ -106,6 +108,7 @@ export function EmptyState({
           </Svg>
           <Ionicons name={icon} size={30} color="#fff" />
         </Animated.View>
+        {ownBrand ? null : <AnimatedLogo size={36} mode="intro" style={styles.logo} />}
       </View>
       <Text variant="heading" style={{ textAlign: 'center' }}>
         {title}
@@ -146,6 +149,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 8,
   },
+  logo: { position: 'absolute', left: 98, top: 72 },
   actions: {
     flexDirection: 'row',
     gap: space.sm,

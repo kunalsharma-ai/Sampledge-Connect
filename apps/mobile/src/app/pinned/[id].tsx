@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, View } from 'react-native';
@@ -10,6 +9,7 @@ import { useWorkspace } from '../../state/AppProvider';
 import { useConversation, usePeople, usePinned } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { EmptyIcon } from '../../components/AnimatedLogo';
 
 /** Every pinned message of one conversation. Read from the device, so it works offline. */
 export default function Pinned() {
@@ -92,7 +92,7 @@ export default function Pinned() {
         }}
         ListEmptyComponent={
           <View style={{ alignItems: 'center', gap: space.md, paddingTop: space.xxxl }}>
-            <Ionicons name="pin-outline" size={36} color={c.textSubtle} />
+            <EmptyIcon icon="pin-outline" />
             <Text tone="muted" style={{ textAlign: 'center' }}>
               Nothing pinned. Long-press a message and choose Pin to conversation to keep it at the
               top for everyone.

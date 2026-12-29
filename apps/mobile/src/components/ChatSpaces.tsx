@@ -28,6 +28,7 @@ import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PersonAvatar } from './Avatar';
 import { Text } from './Text';
+import { AnimatedLogo, useOwnBrand } from './AnimatedLogo';
 
 /** Your own photo with a bookmark badge: My Personal Space in lists and the header. */
 export function PersonalSpaceAvatar({ size = 44 }: { size?: number }) {
@@ -148,6 +149,7 @@ function Sheet({
   children: React.ReactNode;
 }) {
   const { theme, motion } = useTheme();
+  const ownBrand = useOwnBrand();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
   if (!visible) return null;
@@ -167,9 +169,12 @@ function Sheet({
             accessibilityViewIsModal
           >
             <View style={{ paddingHorizontal: space.xs, gap: 2 }}>
-              <Text variant="heading" accessibilityRole="header">
-                {title}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                {ownBrand ? null : <AnimatedLogo size={28} mode="intro" tile={false} />}
+                <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
+                  {title}
+                </Text>
+              </View>
               {subtitle ? (
                 <Text variant="meta" tone="muted">
                   {subtitle}

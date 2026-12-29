@@ -77,10 +77,10 @@ function useScreen() {
   return size;
 }
 
-/** The official logo (LOGO_GEOMETRY), drawn by the gold light that becomes its dot. */
+/** The official logo (LOGO_GEOMETRY), drawn as the gold light flies in; it lands where the arms meet. */
 function LightLogo({ size, land }: { size: number; land: number }) {
   const G = LOGO_GEOMETRY;
-  const v = logoVariant('classic');
+  const v = logoVariant('midnight');
   const id = React.useId().replace(/:/g, '');
   return (
     <div className="wg-logo" style={css({ width: size, height: size, '--land': ms(land) })}>
@@ -98,32 +98,59 @@ function LightLogo({ size, land }: { size: number; land: number }) {
             className="wg-logo-side"
             style={{ transform: `translateZ(${-z * 2.4}px)` }}
           >
-            <path d={G.bubble} fill={z === 5 ? '#04241a' : '#0a4a37'} />
+            {[G.left, G.right].map((f) => (
+              <g key={f.body} stroke={z === 5 ? '#04241a' : '#0a4a37'} fill="none">
+                <path d={f.body} strokeWidth={G.width} strokeLinecap="round" />
+                <circle
+                  {...f.head}
+                  className="wg-head"
+                  fill={z === 5 ? '#04241a' : '#0a4a37'}
+                  stroke="none"
+                />
+              </g>
+            ))}
           </svg>
         ))}
         <svg viewBox={G.viewBox} className="wg-logo-face">
           <defs>
-            <clipPath id={`c${id}`}>
-              <path d={G.bubble} />
-            </clipPath>
+            <mask id={`c${id}`} maskUnits="userSpaceOnUse" width="120" height="120">
+              {[G.left, G.right].map((f) => (
+                <g key={f.body} stroke="#fff" fill="none">
+                  <path d={f.body} strokeWidth={G.width} strokeLinecap="round" />
+                  <circle {...f.head} fill="#fff" stroke="none" />
+                </g>
+              ))}
+            </mask>
+            <linearGradient id={`l${id}`} gradientUnits="userSpaceOnUse" {...G.leftGradient}>
+              <stop offset="0" stopColor={v.left[0]} />
+              <stop offset="1" stopColor={v.left[1]} />
+            </linearGradient>
+            <linearGradient id={`r${id}`} gradientUnits="userSpaceOnUse" {...G.rightGradient}>
+              <stop offset="0" stopColor={v.right[0]} />
+              <stop offset="1" stopColor={v.right[1]} />
+            </linearGradient>
             <linearGradient id={`s${id}`}>
               <stop offset="0" stopColor="#fff" stopOpacity="0" />
               <stop offset=".5" stopColor="#fff" stopOpacity=".6" />
               <stop offset="1" stopColor="#fff" stopOpacity="0" />
             </linearGradient>
           </defs>
-          <path className="wg-fill" d={G.bubble} fill={v.bubble[0]} />
-          <path className="wg-trace" d={G.bubble} pathLength={100} />
-          <path
-            className="wg-s"
-            d={G.s}
-            pathLength={100}
-            stroke={v.s}
-            strokeWidth={G.sWidth}
-            strokeLinecap="round"
-            fill="none"
-          />
-          <g clipPath={`url(#c${id})`}>
+          {(['right', 'left'] as const).map((side) => (
+            <g key={side}>
+              <path
+                className="wg-c"
+                d={G[side].body}
+                pathLength={100}
+                stroke={`url(#${side[0]}${id})`}
+                strokeWidth={G.width}
+                strokeLinecap="round"
+                fill="none"
+              />
+              <path className="wg-trace" d={G[side].body} pathLength={100} />
+              <circle className="wg-head" {...G[side].head} fill={`url(#${side[0]}${id})`} />
+            </g>
+          ))}
+          <g mask={`url(#c${id})`}>
             <rect
               className="wg-sheen"
               x="-60"
@@ -134,15 +161,6 @@ function LightLogo({ size, land }: { size: number; land: number }) {
               transform="skewX(-14)"
             />
           </g>
-          <circle
-            className="wg-dot"
-            cx={G.dot.cx}
-            cy={G.dot.cy}
-            r={G.dot.r}
-            fill={v.dot}
-            stroke={v.dotRing}
-            strokeWidth={G.dot.ring}
-          />
         </svg>
       </div>
       <div className="wg-comet-at">
@@ -493,7 +511,7 @@ export function WelcomeShow(props: WelcomeShowProps) {
               </p>
               <Words
                 className="wg-sub"
-                text={t('Connect. Communicate. Collaborate. Celebrate.')}
+                text={t('Together, we connect.')}
                 delay={early.brand + 750}
                 step={190}
               />

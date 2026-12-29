@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import type { RemovedContact } from '@sampledge/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
@@ -9,6 +8,7 @@ import { Text } from '../components/Text';
 import { useWorkspace } from '../state/AppProvider';
 import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { EmptyIcon } from '../components/AnimatedLogo';
 
 /**
  * Removed contacts (docs/delete-controls.md): the people you took out of your Contacts. Restore
@@ -82,7 +82,7 @@ export default function RemovedContactsScreen() {
         ListEmptyComponent={
           people ? (
             <View style={{ alignItems: 'center', gap: space.sm, paddingTop: space.xl }}>
-              <Ionicons name="person-remove-outline" size={30} color={c.textSubtle} />
+              <EmptyIcon icon="person-remove-outline" size={30} />
               <Text variant="heading">No one removed</Text>
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 People you remove from Contacts wait here so you can put them back.

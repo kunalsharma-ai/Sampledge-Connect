@@ -50,6 +50,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { EmptyState } from '../ui/EmptyState';
 import { PressableScale } from '../ui/PressableScale';
 import { useCallChoices } from '../lib/features';
+import { LogoLoader } from '../components/AnimatedLogo';
 
 /**
  * Contacts (docs/contacts.md): everyone you know on SampConnect with their number when they
@@ -519,9 +520,7 @@ function ContactsScreen() {
       {book.contacts === null ? (
         <View style={{ flex: 1 }}>
           {header}
-          {book.loading ? (
-            <ActivityIndicator style={{ marginTop: space.xl }} color={c.accent} />
-          ) : null}
+          {book.loading ? <LogoLoader color={c.accent} style={{ marginTop: space.xl }} /> : null}
         </View>
       ) : (
         <SectionList

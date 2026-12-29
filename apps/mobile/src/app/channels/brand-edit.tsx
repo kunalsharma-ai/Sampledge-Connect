@@ -10,7 +10,7 @@ import {
 } from '@sampledge/contracts';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/ChannelBits';
 import { CoverFields } from '../../components/community/ChannelForm';
@@ -22,6 +22,7 @@ import { useHubActions, useHubRead } from '../../state/useCommunityHub';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const PLATFORMS = SOCIAL_PLATFORMS.filter((p) => isHandlePlatform(p.id)).map((p) => ({
   id: p.id,
@@ -41,7 +42,7 @@ function EditBrand() {
       {brand && home ? (
         <Form brand={brand} home={home} />
       ) : (
-        <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />
+        <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
       )}
     </Screen>
   );

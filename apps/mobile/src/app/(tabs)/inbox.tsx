@@ -25,6 +25,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { FeatureHelp } from '../../components/FeatureHelp';
 import { BackToConnect } from '../../ui/AppHeader';
 import { withSection } from '../../ui/section';
+import { EmptyIcon } from '../../components/AnimatedLogo';
 
 /**
  * The Client Inbox: every client conversation from every connected channel (Telegram, Teams,
@@ -58,7 +59,7 @@ function Inbox() {
           <Text variant="title">Business Inbox</Text>
         </View>
         <View style={styles.empty}>
-          <Ionicons name="lock-closed-outline" size={36} color={c.textSubtle} />
+          <EmptyIcon icon="lock-closed-outline" />
           <Text variant="heading">No access to the Business Inbox</Text>
           <Text tone="muted" style={{ textAlign: 'center' }}>
             Business Inbox is for people your workspace owner gave it to.
@@ -261,7 +262,7 @@ function Inbox() {
           }
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Ionicons name="mail-open-outline" size={36} color={c.textSubtle} />
+              <EmptyIcon icon="mail-open-outline" />
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 {sessionState === 'demo'
                   ? 'The demo workspace has no server. Sign in to see your clients here.'

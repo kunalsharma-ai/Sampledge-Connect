@@ -12,7 +12,6 @@ import {
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -29,6 +28,7 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 import { statusColor } from '../../lib/callRecords';
+import { LogoLoader, EmptyIcon } from '../../components/AnimatedLogo';
 
 const TABS: { key: CallRecordTab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'all', label: 'All recordings', icon: 'albums-outline' },
@@ -346,7 +346,7 @@ function CallRecordsList() {
                 }
               />
             ) : !blocked ? (
-              <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+              <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
             ) : undefined
           }
         />
@@ -369,10 +369,9 @@ function Tag({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: strin
 }
 
 function Empty({ text }: { text: string }) {
-  const { theme } = useTheme();
   return (
     <View style={styles.empty}>
-      <Ionicons name="recording-outline" size={36} color={theme.colors.textSubtle} />
+      <EmptyIcon icon="recording-outline" />
       <Text tone="muted" style={{ textAlign: 'center' }}>
         {text}
       </Text>

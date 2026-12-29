@@ -3,7 +3,6 @@ import { HUB_COMMENT_FILES_MAX, HUB_COMMENT_MAX, type HubComment } from '@sample
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -27,6 +26,7 @@ import { space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { EmptyState } from '../../../ui/EmptyState';
 import { withSection } from '../../../ui/section';
+import { LogoLoader } from '../../../components/AnimatedLogo';
 
 /** One post with its comments; a notification about a comment marks that one. */
 function PostScreen() {
@@ -52,7 +52,7 @@ function PostScreen() {
             body="It was deleted, it is in a channel you can’t see, or you’re offline."
           />
         ) : (
-          <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />
+          <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
         )}
       </Screen>
     );
