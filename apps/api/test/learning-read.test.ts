@@ -82,7 +82,7 @@ beforeAll(async () => {
   await news.refresh();
 
   const imp = h.app.get(LearnBookImport);
-  const book = (no: number, title: string, genre: string) => ({ id: `pg-${no}`, book: { title, authors: ['Jane Doe'], text: 'About: Boats.', genres: [genre], lang: 'en', publisher: '', year: null, licence: 'pd', source: { name: 'Project Gutenberg', url: `https://www.gutenberg.org/ebooks/${no}` }, age: 'general', level: null } }); // prettier-ignore
+  const book = (no: number, title: string, genre: string) => ({ id: `pg-${no}`, book: { title, authors: ['Jane Doe'], text: genre === 'mystery' ? 'About: A detective.' : 'About: Boats.', genres: [genre], lang: 'en', publisher: '', year: null, licence: 'pd', source: { name: 'Project Gutenberg', url: `https://www.gutenberg.org/ebooks/${no}` }, age: 'general', level: null } }); // prettier-ignore
   const line = '<p>The little boat went over the quiet water in the morning light.</p>'.repeat(90);
   imp.fetchBytes = async () => Buffer.from(`<!DOCTYPE html><html><body>${[1, 2, 3].map((n) => `<h2>Chapter ${n}</h2>${line}`).join('')}</body></html>`); // prettier-ignore
   imp.fetchStatus = async () => 200;
