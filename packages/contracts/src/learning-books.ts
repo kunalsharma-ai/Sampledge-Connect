@@ -258,7 +258,7 @@ export type LearnBookInput = z.infer<typeof LearnBookInputSchema>;
 export type LearnForm = 'text' | 'pages' | 'link';
 export const LEARN_FORMS: Record<LearnForm, string> = {
   text: 'E-book',
-  pages: 'Comic or picture book',
+  pages: 'Comic, picture book or PDF',
   link: 'On its own site',
 };
 /** What everybody may see of a book. The rights holder's letter stays with the admins. */

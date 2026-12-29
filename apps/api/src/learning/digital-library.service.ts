@@ -68,12 +68,15 @@ const list = (a: readonly string[]) => a.join(', ');
 
 const pieceSet = (v: unknown) => `file:${parse(z.string().regex(/^[\w-]{6,60}$/), v)}`;
 
+const PageWords = z.array(z.string().max(20_000)).max(LIBRARY_PAGES_MOST);
 const PagesDoneSchema = z
   .object({
     set: Id,
     count: z.number().int().min(1).max(LIBRARY_PAGES_MOST),
     /** The words on every page, for search and for people who listen. */
-    texts: z.array(z.string().max(20_000)).max(LIBRARY_PAGES_MOST).default([]),
+    texts: PageWords.default([]),
+    /** Or: in how many pieces they were sent before, as the set `<set>-words`. A long book has many words. */
+    pieces: z.number().int().min(0).max(PIECES_MOST).default(0),
   })
   .strict();
 const LogQuery = z
@@ -83,6 +86,16 @@ const LogQuery = z
     page: z.coerce.number().int().min(0).max(1000).default(0),
   })
   .strict();
+
+function pageWords(b: Buffer): string[] {
+  let v: unknown;
+  try {
+    v = JSON.parse(b.toString('utf8'));
+  } catch {
+    throw wrong('The words of the pages did not arrive whole. Please upload them again.');
+  }
+  return parse(PageWords, v);
+}
 
 /**
  * Digital Library Management (docs/learning-hub.md → Digital library): MADP's admins add, publish and
@@ -431,7 +444,7 @@ export class DigitalLibraryService {
       },
     );
     await this.c.bookPics.deleteMany({ book: id, set: { $ne: 'cover' } });
-    await this.note(by, d.parts.length ? 'file replaced' : 'file added', d, `${kind.toUpperCase()}, ${f.parts.length} chapters, ${f.words} words${moved ? `; ${moved} notes and places kept` : ''}`); // prettier-ignore
+    await this.note(by, d.parts.length ? 'file replaced' : 'file added', d, `${kind.toUpperCase()}, ${f.parts.length} ${f.parts.length === 1 ? "chapter" : "chapters"}, ${f.words} words${moved ? `; ${moved} notes and places kept` : ''}`); // prettier-ignore
     this.changed();
     return { book: await this.one(id), about: f.about, pictures: f.pictures };
   }
@@ -480,9 +493,10 @@ export class DigitalLibraryService {
     return p;
   }
   async pagesDone(id: string, body: unknown, by: string): Promise<LibraryBookPage> {
-    const { set, count: many, texts } = parse(PagesDoneSchema, body);
+    const { set, count: many, pieces, ...sent } = parse(PagesDoneSchema, body);
     const d = await this.doc(id);
     this.mayHold(d);
+    const texts = pieces ? pageWords(await this.pieces(id, `${set}-words`, pieces)) : sent.texts;
     const pics = await this.c.bookPics.find({ book: id, set }, { sort: { n: 1 }, projection: { data: 0 } }).toArray(); // prettier-ignore
     if (pics.length !== many || pics.some((p, i) => p.n !== i))
       throw wrong(`Only ${pics.length} of ${many} pages have arrived. Please upload them again.`);

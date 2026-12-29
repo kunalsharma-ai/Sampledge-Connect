@@ -267,10 +267,13 @@ describe('MADP’s admins', () => {
   it('upload a comic page by page, schedule it, and it appears at its time', async () => {
     const c = await admin<LibraryBookPage>('POST', '/books', { book: book({ title: 'चित्रकथा', genres: ['comics'], licence: 'owner', holder: 'Our studio', permission: 'Letter of 2 December', age: 'kids-bedtime' }) }); // prettier-ignore
     const cid = c.body.id;
-    for (const n of [0, 1, 2]) expect((await send(`/books/${cid}/pages/${n}?set=one`, PNG)).status).toBe(200); // prettier-ignore
-    expect((await send(`/books/${cid}/pages/3?set=one`, Buffer.from('<svg onload=alert(1)>'))).status).toBe(400); // prettier-ignore
-    expect((await admin('POST', `/books/${cid}/pages`, { set: 'one', count: 4 })).status).toBe(400);
-    const done = await admin<LibraryBookPage>('POST', `/books/${cid}/pages`, { set: 'one', count: 3, texts: ['एक था राजा'] }); // prettier-ignore
+    for (const n of [0, 1, 2]) expect((await send(`/books/${cid}/pages/${n}?set=one-set`, PNG)).status).toBe(200); // prettier-ignore
+    expect((await send(`/books/${cid}/pages/3?set=one-set`, Buffer.from('<svg onload=alert(1)>'))).status).toBe(400); // prettier-ignore
+    expect((await admin('POST', `/books/${cid}/pages`, { set: 'one-set', count: 4 })).status).toBe(
+      400,
+    );
+    expect((await send(`/books/${cid}/pieces/0?set=one-set-words`, Buffer.from(JSON.stringify(['एक था राजा'])))).status).toBe(200); // prettier-ignore
+    const done = await admin<LibraryBookPage>('POST', `/books/${cid}/pages`, { set: 'one-set', count: 3, pieces: 1 }); // prettier-ignore
     expect(done.body).toMatchObject({ form: 'pages', missing: [], parts: 3 });
     expect((await admin('POST', '/move', { ids: [cid], to: 'scheduled', at: '2020-01-01T00:00:00Z' })).status).toBe(400); // prettier-ignore
     const at = new Date(Date.now() + 3_600_000).toISOString();
