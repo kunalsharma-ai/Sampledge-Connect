@@ -447,10 +447,11 @@ function Hello({ item, onMessage, tone }: CellProps & { tone: string }) {
         <button
           type="button"
           onClick={() => openProfile(item.person.userId)}
-          aria-label={`Open the profile of ${item.person.displayName}`}
           className="block rounded-full p-[3px] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:hover:scale-100"
           style={{ background: tint(tone, 35) }}
         >
+          {/* The photo says the name itself; a label over it would hide the initials from it. */}
+          <span className="sr-only">Open the profile of </span>
           <Photo
             item={item}
             className="[&>span:first-child]:size-16 [&>span:first-child]:text-h3"
