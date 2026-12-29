@@ -38,7 +38,16 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, Ellipse, G, Path, RadialGradient, Stop } from 'react-native-svg';
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  G,
+  LinearGradient as SvgGradient,
+  Path,
+  RadialGradient,
+  Stop,
+} from 'react-native-svg';
 import { fonts } from '../theme/themes';
 import { Avatar } from './Avatar';
 import { SeasonScene } from './SeasonLayer';
@@ -238,9 +247,8 @@ function Trail({
 // ── logo ──
 
 const GEO = LOGO_GEOMETRY;
-/** Lengths of the two strokes on the 120 grid (a little more than real, so ends close). */
-const BUBBLE_LEN = 310;
-const S_LEN = 104;
+/** Length of the C on the 120 grid (a little more than real, so its end closes). */
+const C_LEN = GEO.cLength + 2;
 
 function Comet({ t, i, land, w, h }: { t: Clock; i: number; land: number; w: number; h: number }) {
   const style = useAnimatedStyle(() => {
@@ -334,7 +342,7 @@ function Gyro({
   );
 }
 
-/** The official logo, drawn by the gold light that becomes its dot. */
+/** The official logo, drawn by the gold light that becomes its spark. */
 function LightLogo({
   t,
   size,
@@ -350,7 +358,7 @@ function LightLogo({
   h: number;
   still: boolean;
 }) {
-  const v = logoVariant('classic');
+  const v = logoVariant('midnight');
   const turn = useAnimatedStyle(() => {
     const p = part(t.value, 0, land + 350);
     const sway = p < 1 || still ? 0 : Math.sin((t.value - land) / 640) * 8;
@@ -363,13 +371,12 @@ function LightLogo({
     };
   });
   const trace = useAnimatedProps(() => ({
-    strokeDashoffset: BUBBLE_LEN * (1 - smooth(part(t.value, 0, land * 0.8))),
+    strokeDashoffset: C_LEN * (1 - smooth(part(t.value, 0, land * 0.8))),
     opacity: 1 - part(t.value, land * 0.8, land * 0.35),
   }));
-  const fill = useAnimatedProps(() => ({ opacity: part(t.value, land * 0.5, land * 0.35) }));
   const s = useAnimatedProps(() => ({
-    strokeDashoffset: S_LEN * (1 - smooth(part(t.value, land * 0.6, land * 0.45))),
-    opacity: t.value > land * 0.61 ? 1 : 0,
+    strokeDashoffset: C_LEN * (1 - smooth(part(t.value, land * 0.35, land * 0.6))),
+    opacity: t.value > land * 0.36 ? 1 : 0,
   }));
   const glow = useAnimatedStyle(() => {
     const p = out(part(t.value, land, 600));
@@ -378,7 +385,7 @@ function LightLogo({
       transform: [{ scale: 0.3 + 0.7 * p }],
     };
   });
-  const dotSize = ((GEO.dot.r * 2 + GEO.dot.ring) * size) / 120;
+  const dotSize = (GEO.dot.r * 2 * size) / 120;
   const dot = useAnimatedStyle(() => {
     const p = part(t.value, land, 450);
     return {
@@ -407,23 +414,28 @@ function LightLogo({
       )}
       <Animated.View style={[StyleSheet.absoluteFill, turn]}>
         <Svg width={size} height={size} viewBox={GEO.viewBox}>
-          <AnimatedPath d={GEO.bubble} fill={v.bubble[0]} animatedProps={fill} />
+          <Defs>
+            <SvgGradient id="wc" x1="0.2" y1="0" x2="0.6" y2="1">
+              <Stop offset="0" stopColor={v.mark[0]} />
+              <Stop offset="1" stopColor={v.mark[1]} />
+            </SvgGradient>
+          </Defs>
           <AnimatedPath
-            d={GEO.bubble}
+            d={GEO.c}
+            fill="none"
+            stroke="url(#wc)"
+            strokeWidth={GEO.cWidth}
+            strokeLinecap="round"
+            strokeDasharray={[C_LEN, C_LEN]}
+            animatedProps={s}
+          />
+          <AnimatedPath
+            d={GEO.c}
             fill="none"
             stroke="#FFE3A1"
             strokeWidth={2.5}
-            strokeDasharray={[BUBBLE_LEN, BUBBLE_LEN]}
+            strokeDasharray={[C_LEN, C_LEN]}
             animatedProps={trace}
-          />
-          <AnimatedPath
-            d={GEO.s}
-            fill="none"
-            stroke={v.s}
-            strokeWidth={GEO.sWidth}
-            strokeLinecap="round"
-            strokeDasharray={[S_LEN, S_LEN]}
-            animatedProps={s}
           />
         </Svg>
         <Animated.View
@@ -436,8 +448,6 @@ function LightLogo({
               height: dotSize,
               borderRadius: dotSize,
               backgroundColor: v.dot,
-              borderWidth: (GEO.dot.ring * size) / 120,
-              borderColor: v.dotRing,
             },
             dot,
           ]}

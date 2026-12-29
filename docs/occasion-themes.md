@@ -47,7 +47,7 @@ Features the console can turn off: `personalisation.occasion_themes`, `personali
 The same story on web, desktop and phone. Timing (`WELCOME_TIMELINES`), wording (`welcomePlan`) and
 layout (`welcomeStage`) are in `packages/contracts/src/welcome.ts`, so the platforms can't drift.
 
-1. A point of light draws the official logo, lands as its gold dot and sends out a ring of light.
+1. A point of light draws the official logo, lands as its gold spark and sends out a ring of light.
 2. First time only: "Welcome to SampConnect" and "Connect. Communicate. Collaborate. Celebrate."
 3. The greeting with the person's name and photo.
 4. Nine parts of SampConnect fly out of the logo and connect to it: messages, calls, posts, people,

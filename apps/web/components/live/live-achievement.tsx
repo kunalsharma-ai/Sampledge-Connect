@@ -22,6 +22,7 @@ import { downloadBlob } from '@/lib/scan-profile';
 import { uploadFile } from '@/lib/uploads';
 import { PostStudio } from '../posts/composer';
 import { ConversationPicker } from '../workspace/forward';
+import { BRAND, LOGO_GEOMETRY } from '@sampledge/design-tokens';
 import { liveChip } from './live-cards';
 
 /** What a broadcast reached, as a picture to share. Only numbers the server counted. */
@@ -38,13 +39,6 @@ export interface LiveAchievement {
 const W = 1080;
 const H = 1350;
 const FONT = '"Inter", "Segoe UI", system-ui, sans-serif';
-
-/** The bubble of /icon.svg. */
-const LOGO = {
-  bubble:
-    'M60 12 C 90 12, 108 30, 108 54 C 108 78, 90 94, 62 94 C 56 94, 50 93, 45 91 L 22 104 L 29 85 C 18 77, 12 66, 12 54 C 12 30, 30 12, 60 12 Z',
-  letter: 'M73 38 C 69 31, 49 30, 47 40 C 45 50, 75 49, 73 61 C 71 72, 51 72, 46 65',
-};
 
 const loadPicture = async (url: string): Promise<ImageBitmap | null> => {
   try {
@@ -139,18 +133,17 @@ async function drawCard(
   c.font = `800 38px ${FONT}`;
   c.textAlign = 'start';
   c.fillText(inConnect('SampConnect'), 140, 84);
-  // The logo: the speech bubble with its dot.
+  // The logo: the C with its spark.
   c.save();
-  c.translate(66, 52);
+  c.translate(62, 50);
   c.scale(0.56, 0.56);
-  c.fill(new Path2D(LOGO.bubble));
-  c.strokeStyle = look.via;
-  c.lineWidth = 11;
+  c.strokeStyle = look.ink;
+  c.lineWidth = LOGO_GEOMETRY.cWidth;
   c.lineCap = 'round';
-  c.stroke(new Path2D(LOGO.letter));
-  c.fillStyle = '#F5B83D';
+  c.stroke(new Path2D(LOGO_GEOMETRY.c));
+  c.fillStyle = BRAND.gold;
   c.beginPath();
-  c.arc(92, 24, 11, 0, Math.PI * 2);
+  c.arc(LOGO_GEOMETRY.dot.cx, LOGO_GEOMETRY.dot.cy, LOGO_GEOMETRY.dot.r, 0, Math.PI * 2);
   c.fill();
   c.restore();
   c.textAlign = 'end';

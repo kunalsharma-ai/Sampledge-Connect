@@ -228,7 +228,6 @@ function TeenConnect() {
       <QuietEngineProvider>
         <div className="flex h-dvh flex-col" data-testid="connect-teen">
           <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-border bg-surface px-3 py-2 sm:px-6">
-            <LogoMark className="size-11 drop-shadow-md" />
             <ConnectBrand className="flex-1" />
             <nav aria-label="Sections" className="flex max-w-full gap-1 overflow-x-auto">
               {all.map((t) => (

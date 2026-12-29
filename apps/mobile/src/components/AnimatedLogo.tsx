@@ -1,6 +1,6 @@
 import { BRAND, LOGO_GEOMETRY, logoVariant } from '@sampledge/design-tokens';
 import { useEffect, useId } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -14,15 +14,16 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { fonts } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { Text } from './Text';
 
 /**
- * The official SampConnect logo (green speech bubble, white S, gold dot), drawn from the
- * shared shapes in @sampledge/design-tokens so the phone, web and app icons match.
+ * The official SampConnect logo, the Connect C (an open C with a gold spark in its gap), drawn
+ * from the shared shapes in @sampledge/design-tokens so the phone, web and app icons match.
  */
 const GEO = LOGO_GEOMETRY;
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-// The S stroke is about 100 units long on the 120 grid, so dash values read as percentages.
 
 /** Where a point on the 120 grid lands inside the tile (the mark sits at 75% scale). */
 const inTile = (v: number) => (15 + v * 0.75) / 120;
@@ -49,7 +50,17 @@ function Tile({ size, variant, id }: { size: number; variant: string; id: string
   );
 }
 
-/** Static logo; `tile` false draws the bubble alone. */
+/** The C's gradient, inside <Defs>. */
+function MarkGradient({ id, mark }: { id: string; mark: readonly [string, string] }) {
+  return (
+    <LinearGradient id={id} x1="0.2" y1="0" x2="0.6" y2="1">
+      <Stop offset="0" stopColor={mark[0]} />
+      <Stop offset="1" stopColor={mark[1]} />
+    </LinearGradient>
+  );
+}
+
+/** Static logo; `tile` false draws the C alone. */
 export function LogoMark({
   size = 40,
   variant = 'classic',
@@ -68,10 +79,7 @@ export function LogoMark({
           <Stop offset="0" stopColor={v.tile[0]} />
           <Stop offset="1" stopColor={v.tile[1]} />
         </LinearGradient>
-        <LinearGradient id={`b${id}`} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={v.bubble[0]} />
-          <Stop offset="1" stopColor={v.bubble[1]} />
-        </LinearGradient>
+        <MarkGradient id={`m${id}`} mark={v.mark} />
       </Defs>
       {tile ? (
         <Rect
@@ -84,16 +92,14 @@ export function LogoMark({
         />
       ) : null}
       <G transform={tile ? 'translate(15 15) scale(0.75)' : undefined}>
-        <Path d={GEO.bubble} fill={`url(#b${id})`} />
-        <Path d={GEO.s} fill="none" stroke={v.s} strokeWidth={GEO.sWidth} strokeLinecap="round" />
-        <Circle
-          cx={GEO.dot.cx}
-          cy={GEO.dot.cy}
-          r={GEO.dot.r}
-          fill={v.dot}
-          stroke={v.dotRing}
-          strokeWidth={GEO.dot.ring}
+        <Path
+          d={GEO.c}
+          fill="none"
+          stroke={`url(#m${id})`}
+          strokeWidth={GEO.cWidth}
+          strokeLinecap="round"
         />
+        <Circle cx={GEO.dot.cx} cy={GEO.dot.cy} r={GEO.dot.r} fill={v.dot} />
       </G>
     </Svg>
   );
@@ -101,21 +107,24 @@ export function LogoMark({
 
 /**
  * Animated logo, same choreography as the web:
- * - intro: the tile pops in, the bubble grows from its tail, the S writes itself and the gold
- *   dot drops in with a bounce, then ripples.
- * - loading: a light runs along the S, the bubble breathes, the dot ripples.
+ * - intro: the tile pops in, the spark flies round and draws the C behind it, clicks into the
+ *   gap and sends out a ring; now and then it takes another turn.
+ * - loading: the spark keeps travelling round the C and clicking in.
  * - celebrate: intro, then a gentle hop (welcome greeting).
+ * `tile` false draws the C alone (the wordmark uses it as its letter).
  * UI-thread animations only; holds still when reduced motion is on.
  */
 export function AnimatedLogo({
   size = 64,
   mode = 'loading',
   variant = 'classic',
+  tile: withTile = true,
   style,
 }: {
   size?: number;
   mode?: 'intro' | 'loading' | 'celebrate';
   variant?: string;
+  tile?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { reducedMotion } = useTheme();
@@ -123,25 +132,38 @@ export function AnimatedLogo({
   const v = logoVariant(variant);
   const entering = mode !== 'loading' && !reducedMotion;
   const tile = useSharedValue(entering ? 0 : 1);
-  const bubble = useSharedValue(entering ? 0 : 1);
   const draw = useSharedValue(entering ? 0 : 1);
-  const dot = useSharedValue(entering ? 0 : 1);
-  const breathe = useSharedValue(0);
-  const run = useSharedValue(0);
-  const ripple = useSharedValue(0);
+  /** Turns of the spark round the C; whole numbers are its place in the gap. */
+  const turn = useSharedValue(entering ? 0 : 1);
+  const ripple = useSharedValue(1);
   const halo = useSharedValue(0);
   const hop = useSharedValue(0);
 
   useEffect(() => {
     if (reducedMotion) return;
+    const lap = Easing.bezier(0.6, 0, 0.3, 1);
+    const ring = () =>
+      withSequence(
+        withTiming(0, { duration: 0 }),
+        withTiming(1, { duration: 1000, easing: Easing.out(Easing.quad) }),
+      );
     if (mode !== 'loading') {
       tile.value = withSpring(1, { damping: 10, stiffness: 170 });
-      bubble.value = withDelay(150, withSpring(1, { damping: 10, stiffness: 160 }));
       draw.value = withDelay(
-        450,
-        withTiming(1, { duration: 700, easing: Easing.inOut(Easing.cubic) }),
+        120,
+        withTiming(1, { duration: 720, easing: Easing.bezier(0.5, 0, 0.3, 1) }),
       );
-      dot.value = withDelay(950, withSpring(1, { damping: 8, stiffness: 180 }));
+      turn.value = withSequence(
+        withDelay(80, withTiming(1, { duration: 840, easing: Easing.bezier(0.5, 0, 0.25, 1) })),
+        withRepeat(
+          withSequence(
+            withDelay(1700, withTiming(2, { duration: 1300, easing: lap })),
+            withDelay(2000, withTiming(1, { duration: 0 })),
+          ),
+          -1,
+        ),
+      );
+      ripple.value = withDelay(900, ring());
       if (mode === 'celebrate')
         hop.value = withDelay(
           1600,
@@ -154,50 +176,44 @@ export function AnimatedLogo({
           ),
         );
     } else {
-      breathe.value = withRepeat(
-        withTiming(1, { duration: 1200, easing: Easing.inOut(Easing.quad) }),
+      turn.value = withRepeat(
+        withSequence(
+          withTiming(2, { duration: 1320, easing: lap }),
+          withDelay(180, withTiming(1, { duration: 0 })),
+        ),
         -1,
-        true,
       );
-      run.value = withRepeat(withTiming(1, { duration: 1300, easing: Easing.linear }), -1);
+      ripple.value = withDelay(1300, withRepeat(ring(), -1));
     }
-    ripple.value = withDelay(
-      mode === 'loading' ? 0 : 1400,
-      withRepeat(withTiming(1, { duration: 1800, easing: Easing.out(Easing.quad) }), -1),
-    );
     halo.value = withRepeat(withTiming(1, { duration: 2400 }), -1, true);
     return () => {
-      for (const s of [tile, bubble, draw, dot, breathe, run, ripple, halo, hop])
-        cancelAnimation(s);
+      for (const s of [tile, draw, turn, ripple, halo, hop]) cancelAnimation(s);
     };
-  }, [mode, reducedMotion, tile, bubble, draw, dot, breathe, run, ripple, halo, hop]);
+  }, [mode, reducedMotion, tile, draw, turn, ripple, halo, hop]);
 
-  const tileStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, tile.value * 1.5),
-    transform: [
-      { translateY: -hop.value * size * 0.06 },
-      { scale: 0.6 + tile.value * 0.4 },
-      { rotate: `${(1 - tile.value) * -10 - hop.value * 3}deg` },
-    ],
-  }));
-  const bubbleStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, bubble.value * 1.4),
-    transform: [{ scale: (0.2 + bubble.value * 0.8) * (1 - breathe.value * 0.06) }],
-  }));
-  const sProps = useAnimatedProps(() =>
-    mode === 'loading' && !reducedMotion
-      ? { strokeDasharray: [34, 66], strokeDashoffset: -run.value * 100 }
-      : { strokeDasharray: [100, 100], strokeDashoffset: 100 - draw.value * 100 },
+  const tileStyle = useAnimatedStyle(() =>
+    withTile
+      ? {
+          opacity: Math.min(1, tile.value * 1.5),
+          transform: [
+            { translateY: -hop.value * size * 0.06 },
+            { scale: 0.6 + tile.value * 0.4 },
+            { rotate: `${(1 - tile.value) * -10 - hop.value * 3}deg` },
+          ],
+        }
+      : {},
   );
-  const dotStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, dot.value * 2),
-    transform: [
-      { translateY: (1 - dot.value) * -size * 0.33 },
-      { scale: 0.4 + dot.value * 0.6 + Math.sin(halo.value * Math.PI) * 0.12 },
-    ],
+  const cProps = useAnimatedProps(() => ({
+    strokeDashoffset: GEO.cLength * (1 - draw.value),
+    // A round cap would show as a dot before the line starts.
+    opacity: draw.value > 0.01 ? 1 : 0,
+  }));
+  const sparkStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, turn.value * 10),
+    transform: [{ rotate: `${-360 * turn.value}deg` }],
   }));
   const rippleStyle = useAnimatedStyle(() => ({
-    opacity: 0.8 * (1 - ripple.value),
+    opacity: 0.85 * (1 - ripple.value),
     transform: [{ scale: 1 + ripple.value * 1.8 }],
   }));
   const haloStyle = useAnimatedStyle(() => ({
@@ -205,83 +221,154 @@ export function AnimatedLogo({
     transform: [{ scale: 1.2 + halo.value * 0.1 }],
   }));
 
-  const dotSize = ((GEO.dot.r * 2 + GEO.dot.ring) * 0.75 * size) / 120;
-  const dotLeft = inTile(GEO.dot.cx) * size - dotSize / 2;
-  const dotTop = inTile(GEO.dot.cy) * size - dotSize / 2;
+  const at = (n: number) => (withTile ? inTile(n) : n / 120) * size;
+  const dotSize = (GEO.dot.r * 2 * (withTile ? 0.75 : 1) * size) / 120;
+  const dotBox = {
+    position: 'absolute',
+    left: at(GEO.dot.cx) - dotSize / 2,
+    top: at(GEO.dot.cy) - dotSize / 2,
+    width: dotSize,
+    height: dotSize,
+    borderRadius: dotSize,
+  } as const;
   return (
     <View
       style={[{ width: size, height: size }, style]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Animated.View
-        style={[
-          StyleSheet.absoluteFill,
-          { borderRadius: size / 2, backgroundColor: BRAND.mint },
-          haloStyle,
-        ]}
-      />
-      <Animated.View style={[StyleSheet.absoluteFill, tileStyle]}>
-        <Tile size={size} variant={variant} id={id} />
+      {withTile ? (
         <Animated.View
           style={[
             StyleSheet.absoluteFill,
-            { transformOrigin: `${inTile(18) * 100}% ${inTile(100) * 100}%` },
-            bubbleStyle,
+            { borderRadius: size / 2, backgroundColor: BRAND.mint },
+            haloStyle,
+          ]}
+        />
+      ) : null}
+      <Animated.View style={[StyleSheet.absoluteFill, tileStyle]}>
+        {withTile ? <Tile size={size} variant={variant} id={id} /> : null}
+        <Svg width={size} height={size} viewBox={GEO.viewBox} style={StyleSheet.absoluteFill}>
+          <Defs>
+            <MarkGradient id={`m${id}`} mark={v.mark} />
+          </Defs>
+          <G transform={withTile ? 'translate(15 15) scale(0.75)' : undefined}>
+            <AnimatedPath
+              d={GEO.c}
+              fill="none"
+              stroke={`url(#m${id})`}
+              strokeWidth={GEO.cWidth}
+              strokeLinecap="round"
+              strokeDasharray={[GEO.cLength, GEO.cLength * 2]}
+              animatedProps={reducedMotion ? undefined : cProps}
+            />
+          </G>
+        </Svg>
+        {reducedMotion ? null : (
+          <Animated.View
+            style={[
+              dotBox,
+              { borderWidth: Math.max(1, size / 40), borderColor: v.dot },
+              rippleStyle,
+            ]}
+          />
+        )}
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              transformOrigin: `${(at(GEO.center.cx) / size) * 100}% ${(at(GEO.center.cy) / size) * 100}%`,
+            },
+            sparkStyle,
           ]}
         >
-          <Svg width={size} height={size} viewBox={GEO.viewBox}>
-            <Defs>
-              <LinearGradient id={`b${id}`} x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0" stopColor={v.bubble[0]} />
-                <Stop offset="1" stopColor={v.bubble[1]} />
-              </LinearGradient>
-            </Defs>
-            <G transform="translate(15 15) scale(0.75)">
-              <Path d={GEO.bubble} fill={`url(#b${id})`} />
-              <AnimatedPath
-                d={GEO.s}
-                fill="none"
-                stroke={v.s}
-                strokeWidth={GEO.sWidth}
-                strokeLinecap="round"
-                animatedProps={reducedMotion ? undefined : sProps}
-              />
-            </G>
-          </Svg>
+          <View style={[dotBox, { backgroundColor: v.dot }]} />
         </Animated.View>
-        <Animated.View
-          style={[
-            {
-              position: 'absolute',
-              left: dotLeft,
-              top: dotTop,
-              width: dotSize,
-              height: dotSize,
-              borderRadius: dotSize,
-              borderWidth: 2,
-              borderColor: v.dot,
-            },
-            rippleStyle,
-          ]}
-        />
-        <Animated.View
-          style={[
-            {
-              position: 'absolute',
-              left: dotLeft,
-              top: dotTop,
-              width: dotSize,
-              height: dotSize,
-              borderRadius: dotSize,
-              backgroundColor: v.dot,
-              borderWidth: (GEO.dot.ring * 0.75 * size) / 120,
-              borderColor: v.dotRing,
-            },
-            dotStyle,
-          ]}
-        />
       </Animated.View>
+    </View>
+  );
+}
+
+function Letter({
+  children,
+  i,
+  style,
+  animated,
+}: {
+  children: string;
+  i: number;
+  style: StyleProp<TextStyle>;
+  animated: boolean;
+}) {
+  const p = useSharedValue(animated ? 0 : 1);
+  useEffect(() => {
+    if (animated) p.value = withDelay(760 + i * 45, withSpring(1, { damping: 9, stiffness: 220 }));
+  }, [animated, i, p]);
+  const move = useAnimatedStyle(() => ({
+    opacity: Math.min(1, p.value * 1.5),
+    transform: [{ translateX: (1 - p.value) * -8 }, { scale: 0.5 + p.value * 0.5 }],
+  }));
+  return (
+    <Animated.View style={move}>
+      <Text style={style}>{children}</Text>
+    </Animated.View>
+  );
+}
+
+/**
+ * The name with the logo as the C of Connect: "Samp" stays quiet, "Connect" is bold and green.
+ * `animated`: the spark draws the C and the other letters jump out of it one by one.
+ * `onColor`: white letters for coloured backgrounds (launch screen).
+ */
+export function Wordmark({
+  size = 22,
+  animated = false,
+  onColor = false,
+}: {
+  size?: number;
+  animated?: boolean;
+  onColor?: boolean;
+}) {
+  const { reducedMotion, theme } = useTheme();
+  const move = animated && !reducedMotion;
+  const line = { fontSize: size, lineHeight: size * 1.25, letterSpacing: -size * 0.035 };
+  const connect = onColor ? '#FFFFFF' : theme.dark ? '#2AD398' : '#0C8F67';
+  const variant = onColor ? 'emerald' : theme.dark ? 'midnight' : 'classic';
+  const mark = { marginLeft: size * 0.05, marginRight: size * 0.01 };
+  return (
+    <View
+      style={{ flexDirection: 'row', alignItems: 'center', direction: 'ltr' }}
+      accessible
+      accessibilityLabel="SampConnect"
+    >
+      <Text
+        style={[
+          line,
+          {
+            fontFamily: fonts.medium,
+            color: onColor ? 'rgba(255,255,255,0.85)' : theme.colors.textMuted,
+          },
+        ]}
+      >
+        Samp
+      </Text>
+      {move ? (
+        <AnimatedLogo size={size * 1.02} mode="intro" tile={false} variant={variant} style={mark} />
+      ) : (
+        <View style={mark}>
+          <LogoMark size={size * 1.02} tile={false} variant={variant} />
+        </View>
+      )}
+      {[...'onnect'].map((l, i) => (
+        <Letter
+          key={i}
+          i={i}
+          animated={move}
+          style={[line, { fontFamily: fonts.bold, color: connect }]}
+        >
+          {l}
+        </Letter>
+      ))}
     </View>
   );
 }

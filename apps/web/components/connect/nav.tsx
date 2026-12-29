@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Settings } from 'lucide-react';
 import { Avatar, Dialog, DialogContent, Tooltip, cn } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
-import { LogoMark } from '../brand';
+import { LogoMark, Wordmark } from '../brand';
 import { SectionIcon, useSectionStyles } from '../section/section-identity';
 import type { ModuleDef, ModuleId } from '../workspace/modules';
 import { SECTION_HINT, connectGroups } from './menu';
@@ -13,9 +13,7 @@ import { SECTION_HINT, connectGroups } from './menu';
 export function ConnectBrand({ className }: { className?: string }) {
   return (
     <span className={cn('block min-w-0 whitespace-nowrap', className)}>
-      <span className="block font-display text-[17px] font-extrabold tracking-tight text-text">
-        Samp<span className="sc-brand-text">Connect</span>
-      </span>
+      <Wordmark animated className="flex text-[23px]" />
       <span className="block text-[11.5px] text-text-muted">Your digital engagement space</span>
     </span>
   );
@@ -95,8 +93,11 @@ export function ConnectNav({ modules, active, onSelect, badges, userName, userAv
       className="relative z-20 hidden h-full shrink-0 flex-col overflow-hidden border-e border-border bg-surface md:flex"
     >
       <div className="flex h-[72px] shrink-0 items-center gap-3 px-4">
-        <LogoMark className="size-11 shrink-0 drop-shadow-md" />
-        {open ? <ConnectBrand /> : null}
+        {open ? (
+          <ConnectBrand className="px-1" />
+        ) : (
+          <LogoMark className="size-11 shrink-0 drop-shadow-md" />
+        )}
       </div>
       <div
         className={cn(

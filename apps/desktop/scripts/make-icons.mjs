@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Draws every desktop icon from the official logo in @sampledge/design-tokens (brand.ts:
- * green speech bubble, white S, gold dot), so there is one source of truth.
+ * the Connect C, an open C with a gold spark), so there is one source of truth.
  *
  *   pnpm --filter @sampledge/design-tokens build
  *   pnpm --filter @sampledge/desktop icons
@@ -30,26 +30,26 @@ const out = (rel, svg, size) => {
 
 const g = LOGO_GEOMETRY;
 
-/** The bubble alone, filling the square (tray icons are tiny, so no tile). */
-const bubble = ({ dot = BRAND.gold, unread = false } = {}) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-<path d="${g.bubble}" fill="${BRAND.green}"/>
-<path d="${g.s}" fill="none" stroke="#FFFFFF" stroke-width="${g.sWidth}" stroke-linecap="round"/>
-${
-  unread
-    ? `<circle cx="96" cy="24" r="22" fill="#E5484D" stroke="#FFFFFF" stroke-width="5"/>`
-    : `<circle cx="${g.dot.cx}" cy="${g.dot.cy}" r="${g.dot.r + 2}" fill="${dot}" stroke="#FFFFFF" stroke-width="${g.dot.ring}"/>`
-}
+const c = (stroke, extra = '') =>
+  `<path d="${g.c}" fill="none" stroke="${stroke}" stroke-width="${g.cWidth}" stroke-linecap="round"${extra}/>`;
+/** The spark, or the bigger unread dot in its place (cut clear of the C). */
+const dot = (fill, unread) =>
+  `<circle cx="${unread ? 90 : g.dot.cx}" cy="${g.dot.cy}" r="${unread ? 23 : g.dot.r + 1.5}" fill="${fill}"/>`;
+const cut = `<defs><mask id="m" maskUnits="userSpaceOnUse" width="120" height="120"><rect width="120" height="120" fill="#fff"/>
+<circle cx="90" cy="${g.dot.cy}" r="29" fill="#000"/></mask></defs>`;
+
+/** The C alone, filling the square (tray icons are tiny, so no tile). */
+const mark = ({ unread = false } = {}) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 7 106 106">
+${unread ? cut : ''}${c('#14A877', unread ? ' mask="url(#m)"' : '')}
+${dot(unread ? '#E5484D' : BRAND.gold, unread)}
 </svg>`;
 
-/** macOS menu bar: black shapes with the S cut out; macOS tints it for light/dark bars. */
+/** macOS menu bar: black shapes; macOS tints them for light and dark bars. */
 const template = (unread = false) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-<defs><mask id="m"><rect width="120" height="120" fill="#fff"/>
-<path d="${g.s}" fill="none" stroke="#000" stroke-width="${g.sWidth}" stroke-linecap="round"/>
-<circle cx="${g.dot.cx}" cy="${g.dot.cy}" r="${(unread ? 22 : g.dot.r) + 6}" fill="#000"/></mask></defs>
-<path d="${g.bubble}" fill="#000" mask="url(#m)"/>
-<circle cx="${unread ? 96 : g.dot.cx}" cy="24" r="${unread ? 20 : g.dot.r}" fill="#000"/>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 7 106 106">
+${unread ? cut : ''}${c('#000', unread ? ' mask="url(#m)"' : '')}
+${dot('#000', unread)}
 </svg>`;
 
 /** Taskbar overlay: a red circle with the count. */
@@ -77,13 +77,13 @@ for (const [suffix, scale] of [
   ['', 1],
   ['@2x', 2],
 ]) {
-  out(`resources/tray/tray${suffix}.png`, bubble(), 16 * scale);
-  out(`resources/tray/tray-unread${suffix}.png`, bubble({ unread: true }), 16 * scale);
+  out(`resources/tray/tray${suffix}.png`, mark(), 16 * scale);
+  out(`resources/tray/tray-unread${suffix}.png`, mark({ unread: true }), 16 * scale);
   out(`resources/tray/trayTemplate${suffix}.png`, template(), 16 * scale);
   out(`resources/tray/trayUnreadTemplate${suffix}.png`, template(true), 16 * scale);
 }
 // Linux panels draw tray icons at 22-48 px; give them a larger picture.
-out('resources/tray/tray-linux.png', bubble(), 64);
-out('resources/tray/tray-linux-unread.png', bubble({ unread: true }), 64);
+out('resources/tray/tray-linux.png', mark(), 64);
+out('resources/tray/tray-linux-unread.png', mark({ unread: true }), 64);
 for (let n = 1; n <= 9; n++) out(`resources/badge/${n}.png`, badge(String(n)), 32);
 out('resources/badge/9plus.png', badge('9+'), 32);

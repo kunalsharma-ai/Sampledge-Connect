@@ -101,13 +101,14 @@ const person = (x, y, s, color, ring = '#FFFFFF') =>
     s,
     `<g ${SH}>${dot(0, 0, 44, ring)}</g><clipPath id="p${x}${y}"><circle r="38"/></clipPath><g clip-path="url(#p${x}${y})">${dot(0, 0, 38, `url(#${color})`)}${dot(0, -8, 14, '#FFF')}<ellipse cx="0" cy="34" rx="26" ry="22" fill="#FFF"/></g>`,
   );
-/** The official SampConnect speech bubble. */
-const bubble = (x, y, s) =>
+/** The official SampConnect logo (LOGO_GEOMETRY in design-tokens) on its white tile. */
+const LOGO_C = `<linearGradient id="sc-c" x1="0.2" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#27D19A"/><stop offset="1" stop-color="#0A6B50"/></linearGradient><path d="M85.5 35.24 A37 37 0 1 0 85.5 84.76" fill="none" stroke="url(#sc-c)" stroke-width="20" stroke-linecap="round"/><circle cx="98.5" cy="60" r="11.5" fill="#FFB52E"/>`;
+const logoTile = (x, y, s) =>
   g(
     x,
     y,
     s,
-    `<g transform="translate(-60 -56)"><path ${SH} d="M60 12 C 90 12, 108 30, 108 54 C 108 78, 90 94, 62 94 C 56 94, 50 93, 45 91 L 22 104 L 29 85 C 18 77, 12 66, 12 54 C 12 30, 30 12, 60 12 Z" fill="#0F6B4F" stroke="#FFFFFF" stroke-width="7" paint-order="stroke"/><path d="M73 38 C 69 31, 49 30, 47 40 C 45 50, 75 49, 73 61 C 71 72, 51 72, 46 65" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round"/><circle cx="92" cy="24" r="11" fill="#F5B83D" stroke="#FFFFFF" stroke-width="4"/></g>`,
+    `<g transform="translate(-52 -52) scale(0.867)"><rect ${SH} width="120" height="120" rx="34" fill="#FFFFFF"/><g transform="translate(15 15) scale(0.75)">${LOGO_C}</g></g>`,
   );
 /** A speech bubble without a logo, for organizations that hide the SampConnect name. */
 const plainBubble = (x, y, s) =>
@@ -230,7 +231,7 @@ const art = {
     key(296, 222, 0.72, -20),
   team:
     scene(1) +
-    bubble(240, 150, 1.62) +
+    logoTile(240, 150, 1.62) +
     person(130, 104, 0.76, 'blue') +
     person(352, 128, 0.8, 'violet') +
     person(142, 212, 0.62, 'gold'),
@@ -247,7 +248,7 @@ const art = {
       `${box(130, 76, 54, 132, 10, '#DCE5EE')}${[92, 114, 136, 158].map((y, i) => box(140, y, 34, 10, 5, i === 1 ? 'url(#green)' : '#AEBECE')).join('')}${[104, 138, 172].map((y, i) => line(`M202 ${y} H332`, '#CBD7E3', 8) + `<g ${S1}>${dot([300, 236, 276][i], y, 12, ['url(#green)', 'url(#gold)', 'url(#blue)'][i])}</g>`).join('')}`,
     ),
   'invitation-new':
-    scene() + envelope(`${bubble(240, 104, 0.52)}`) + badge(328, 84, 'green', 'redo', 1.05),
+    scene() + envelope(`${logoTile(240, 104, 0.52)}`) + badge(328, 84, 'green', 'redo', 1.05),
   'invitation-new-plain':
     scene() + envelope(letterLines(82)) + badge(328, 84, 'green', 'redo', 1.05),
   'invitation-ended':
@@ -300,7 +301,7 @@ const art = {
     badge(326, 204, 'green', 'check', 1.1),
   connect:
     scene(1) +
-    `${line('M160 150 H320', '#FFFFFF', 7, 'stroke-dasharray="1 16"')}${person(140, 150, 1.28, 'blue')}${person(340, 150, 1.28, 'violet')}${bubble(240, 144, 0.92)}`,
+    `${line('M160 150 H320', '#FFFFFF', 7, 'stroke-dasharray="1 16"')}${person(140, 150, 1.28, 'blue')}${person(340, 150, 1.28, 'violet')}${logoTile(240, 148, 0.78)}`,
   problem:
     scene() +
     screen(pulse('#E5484D', 'M154 150 H196 L210 114 L228 182 L244 104 L260 164 L270 150 H326')) +
@@ -333,7 +334,7 @@ const art = {
 };
 
 /** The official logo on white, for the top of the email. */
-const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 6 106 102" width="132" height="127"><path d="M60 12 C 90 12, 108 30, 108 54 C 108 78, 90 94, 62 94 C 56 94, 50 93, 45 91 L 22 104 L 29 85 C 18 77, 12 66, 12 54 C 12 30, 30 12, 60 12 Z" fill="#0F6B4F"/><path d="M73 38 C 69 31, 49 30, 47 40 C 45 50, 75 49, 73 61 C 71 72, 51 72, 46 65" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round"/><circle cx="92" cy="24" r="10" fill="#F5B83D" stroke="#FFFFFF" stroke-width="3"/></svg>`;
+const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 6 112 108" width="132" height="127">${LOGO_C}</svg>`;
 
 const only = process.argv.slice(2);
 const browser = await chromium.launch();

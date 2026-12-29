@@ -355,9 +355,6 @@
 .wg-logo-side {
   animation: wg-fade calc(var(--land) * 0.3) calc(var(--land) * 0.55) ease-out backwards;
 }
-.wg-fill {
-  animation: wg-fade calc(var(--land) * 0.35) calc(var(--land) * 0.5) ease-out backwards;
-}
 .wg-trace {
   fill: none;
   stroke: #ffe3a1;
@@ -367,9 +364,9 @@
   opacity: 0;
   animation: wg-trace calc(var(--land) + 150ms) ease-in-out backwards;
 }
-.wg-s {
-  stroke-dasharray: 100;
-  animation: wg-draw calc(var(--land) * 0.45) calc(var(--land) * 0.6) cubic-bezier(0.6, 0, 0.3, 1)
+.wg-c {
+  stroke-dasharray: 100 200;
+  animation: wg-draw calc(var(--land) * 0.6) calc(var(--land) * 0.35) cubic-bezier(0.6, 0, 0.3, 1)
     both;
 }
 .wg-dot {
@@ -385,8 +382,9 @@
 /* The light: sideways and up at different paces, so it flies in on a curve. */
 .wg-comet-at {
   position: absolute;
-  left: 76.67%;
-  top: 20%;
+  /* the spark's place on the logo (LOGO_GEOMETRY.dot) */
+  left: 82.08%;
+  top: 50%;
 }
 .wg-comet-x {
   position: absolute;

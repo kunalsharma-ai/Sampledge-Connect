@@ -5,45 +5,45 @@ import { cn } from '@sampledge/ui';
 import { BRAND, LOGO_GEOMETRY, logoVariant, type LogoVariant } from '@sampledge/design-tokens';
 
 /**
- * The official SampConnect logo: green speech bubble, white "S", gold dot (shapes and
- * colours from @sampledge/design-tokens BRAND / LOGO_GEOMETRY / LOGO_VARIANTS). Every logo
- * in the web app comes from this file.
+ * The official SampConnect logo, the Connect C: an open C with a gold spark in its gap
+ * (shapes and colours from @sampledge/design-tokens BRAND / LOGO_GEOMETRY / LOGO_VARIANTS).
+ * Every logo in the web app comes from this file.
  */
 const G = LOGO_GEOMETRY;
 
-function MarkShapes({ v, gid, sClass }: { v: LogoVariant; gid: string; sClass?: string }) {
-  return (
-    <>
-      <path className="sc-logo__bubble" d={G.bubble} fill={`url(#b${gid})`} />
-      <path
-        className={sClass}
-        d={G.s}
-        fill="none"
-        stroke={v.s}
-        strokeWidth={G.sWidth}
-        strokeLinecap="round"
-        pathLength={100}
-      />
-    </>
-  );
-}
+/** The official C without its tile sits on the page itself, so it brightens in dark themes. */
+const ON_PAGE = ['light-dark(#27D19A, #45E8B2)', 'light-dark(#0A6B50, #12A878)'] as const;
 
-function Gradients({ v, gid }: { v: LogoVariant; gid: string }) {
+function Gradients({ v, gid, tile }: { v: LogoVariant; gid: string; tile: boolean }) {
+  const page = !tile && v.id === 'classic' ? ON_PAGE : null;
   return (
     <>
       <linearGradient id={`t${gid}`} x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stopColor={v.tile[0]} />
         <stop offset="1" stopColor={v.tile[1]} />
       </linearGradient>
-      <linearGradient id={`b${gid}`} x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor={v.bubble[0]} />
-        <stop offset="1" stopColor={v.bubble[1]} />
+      <linearGradient id={`m${gid}`} x1="0.2" y1="0" x2="0.6" y2="1">
+        <stop offset="0" stopColor={v.mark[0]} style={page ? { stopColor: page[0] } : undefined} />
+        <stop offset="1" stopColor={v.mark[1]} style={page ? { stopColor: page[1] } : undefined} />
       </linearGradient>
     </>
   );
 }
 
-/** Static logo. `tile` draws the rounded app-icon tile behind the bubble. */
+function TileRect({ gid }: { gid: string }) {
+  return (
+    <rect
+      width="120"
+      height="120"
+      rx="34"
+      fill={`url(#t${gid})`}
+      stroke="rgba(6,40,29,0.12)"
+      strokeWidth="1.5"
+    />
+  );
+}
+
+/** Static logo. `tile` draws the rounded app-icon tile behind the C. */
 export function LogoMark({
   className,
   variant = 'classic',
@@ -58,28 +58,18 @@ export function LogoMark({
   return (
     <svg viewBox={G.viewBox} className={cn('size-8', className)} aria-hidden>
       <defs>
-        <Gradients v={v} gid={gid} />
+        <Gradients v={v} gid={gid} tile={tile} />
       </defs>
-      {tile ? (
-        <rect
-          width="120"
-          height="120"
-          rx="34"
-          fill={`url(#t${gid})`}
-          stroke="rgba(6,40,29,0.12)"
-          strokeWidth="1.5"
-        />
-      ) : null}
+      {tile ? <TileRect gid={gid} /> : null}
       <g transform={tile ? 'translate(15 15) scale(0.75)' : undefined}>
-        <MarkShapes v={v} gid={gid} />
-        <circle
-          cx={G.dot.cx}
-          cy={G.dot.cy}
-          r={G.dot.r}
-          fill={v.dot}
-          stroke={v.dotRing}
-          strokeWidth={G.dot.ring}
+        <path
+          d={G.c}
+          fill="none"
+          stroke={`url(#m${gid})`}
+          strokeWidth={G.cWidth}
+          strokeLinecap="round"
         />
+        <circle cx={G.dot.cx} cy={G.dot.cy} r={G.dot.r} fill={v.dot} />
       </g>
     </svg>
   );
@@ -87,11 +77,12 @@ export function LogoMark({
 
 /**
  * Animated logo for loading states, sign-in and the welcome greeting.
- * - `intro`: the tile pops in, the bubble grows from its tail, the S writes itself and the
- *   gold dot drops in with a bounce; then a soft shine passes now and then.
- * - `loading`: a light runs along the S, the bubble breathes and the dot sends out ripples,
- *   for as long as the work takes (no minimum time).
- * - `celebrate`: intro, then the bubble keeps a gentle bounce (welcome greeting).
+ * - `intro`: the tile pops in, the gold spark flies round and draws the C behind it, then
+ *   clicks into the gap and sends out a ring; now and then it takes another turn.
+ * - `loading`: the spark keeps travelling round the C and clicking in, for as long as the
+ *   work takes (no minimum time).
+ * - `celebrate`: intro, then the logo keeps a gentle bounce (welcome greeting).
+ * `tile` false draws the C alone (the wordmark uses it as its letter).
  * SVG + CSS transforms/opacity only; everything holds still under prefers-reduced-motion.
  */
 export function AnimatedLogo({
@@ -99,63 +90,60 @@ export function AnimatedLogo({
   mode = 'loading',
   label,
   variant = 'classic',
+  tile = true,
 }: {
   className?: string;
   mode?: 'intro' | 'loading' | 'celebrate';
   /** Accessible name; omit when a visible label sits next to it. */
   label?: string;
   variant?: string;
+  tile?: boolean;
 }) {
   const gid = React.useId().replace(/:/g, '');
   const v = logoVariant(variant);
   return (
     <svg
-      viewBox="-14 -14 148 148"
+      viewBox={tile ? '-14 -14 148 148' : G.viewBox}
       className={cn('sc-logo size-14 overflow-visible', `sc-logo--${mode}`, className)}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
       <defs>
-        <Gradients v={v} gid={gid} />
-        <linearGradient id={`s${gid}`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#fff" stopOpacity="0" />
-          <stop offset="0.5" stopColor="#fff" stopOpacity="0.55" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
-        <radialGradient id={`h${gid}`}>
-          <stop offset="0" stopColor={BRAND.greenBright} stopOpacity="0.9" />
-          <stop offset="0.6" stopColor={BRAND.mint} stopOpacity="0.35" />
-          <stop offset="1" stopColor={BRAND.gold} stopOpacity="0" />
-        </radialGradient>
-        <clipPath id={`c${gid}`}>
-          <rect width="120" height="120" rx="34" />
-        </clipPath>
+        <Gradients v={v} gid={gid} tile={tile} />
+        {tile ? (
+          <>
+            <linearGradient id={`s${gid}`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#fff" stopOpacity="0" />
+              <stop offset="0.5" stopColor="#fff" stopOpacity="0.55" />
+              <stop offset="1" stopColor="#fff" stopOpacity="0" />
+            </linearGradient>
+            <radialGradient id={`h${gid}`}>
+              <stop offset="0" stopColor={BRAND.greenBright} stopOpacity="0.9" />
+              <stop offset="0.6" stopColor={BRAND.mint} stopOpacity="0.35" />
+              <stop offset="1" stopColor={BRAND.gold} stopOpacity="0" />
+            </radialGradient>
+            <clipPath id={`c${gid}`}>
+              <rect width="120" height="120" rx="34" />
+            </clipPath>
+          </>
+        ) : null}
       </defs>
-      <circle className="sc-logo__halo" cx="60" cy="60" r="70" fill={`url(#h${gid})`} />
-      <g className="sc-logo__tile">
-        <rect
-          width="120"
-          height="120"
-          rx="34"
-          fill={`url(#t${gid})`}
-          stroke="rgba(6,40,29,0.12)"
-          strokeWidth="1.5"
-        />
-        <g clipPath={`url(#c${gid})`}>
-          <rect
-            className="sc-logo__sheen"
-            x="-70"
-            y="-10"
-            width="46"
-            height="140"
-            fill={`url(#s${gid})`}
+      {tile ? (
+        <circle className="sc-logo__halo" cx="60" cy="60" r="70" fill={`url(#h${gid})`} />
+      ) : null}
+      <g className={tile ? 'sc-logo__tile' : undefined}>
+        {tile ? <TileRect gid={gid} /> : null}
+        <g transform={tile ? 'translate(15 15) scale(0.75)' : undefined}>
+          <path
+            className="sc-logo__c"
+            d={G.c}
+            fill="none"
+            stroke={`url(#m${gid})`}
+            strokeWidth={G.cWidth}
+            strokeLinecap="round"
+            pathLength={100}
           />
-        </g>
-        <g transform="translate(15 15) scale(0.75)">
-          <g className="sc-logo__bubble-wrap">
-            <MarkShapes v={v} gid={gid} sClass="sc-logo__s" />
-          </g>
           <circle
             className="sc-logo__ripple"
             cx={G.dot.cx}
@@ -165,27 +153,58 @@ export function AnimatedLogo({
             stroke={v.dot}
             strokeWidth="3"
           />
-          <circle
-            className="sc-logo__dot"
-            cx={G.dot.cx}
-            cy={G.dot.cy}
-            r={G.dot.r}
-            fill={v.dot}
-            stroke={v.dotRing}
-            strokeWidth={G.dot.ring}
-          />
+          <g
+            className="sc-logo__spark"
+            style={{ transformOrigin: `${G.center.cx}px ${G.center.cy}px` }}
+          >
+            <circle cx={G.dot.cx} cy={G.dot.cy} r={G.dot.r} fill={v.dot} />
+          </g>
         </g>
+        {tile ? (
+          <g clipPath={`url(#c${gid})`}>
+            <rect
+              className="sc-logo__sheen"
+              x="-70"
+              y="-10"
+              width="46"
+              height="140"
+              fill={`url(#s${gid})`}
+            />
+          </g>
+        ) : null}
       </g>
     </svg>
   );
 }
 
+/**
+ * The name with the logo as the C of Connect: "Samp" stays quiet, "Connect" is bold and
+ * green. `animated`: the spark draws the C, the other letters jump out of it one by one, and
+ * a gold light runs along them now and then. Sized by the font size (22px unless set).
+ */
 export function Wordmark({ className, animated }: { className?: string; animated?: boolean }) {
   return (
-    <span className={cn('inline-flex items-center gap-2.5', className)}>
-      {animated ? <AnimatedLogo mode="intro" className="size-9" /> : <LogoMark />}
-      <span className="font-display text-[17px] font-bold tracking-tight text-text">
-        Samp<span className="sc-brand-text font-semibold">Connect</span>
+    <span
+      dir="ltr"
+      className={cn(
+        'sc-wordmark inline-flex items-center whitespace-nowrap font-display text-[22px] leading-tight text-text',
+        animated && 'sc-wordmark--in',
+        className,
+      )}
+    >
+      <span className="sr-only">SampConnect</span>
+      <span aria-hidden className="inline-flex items-center">
+        <span className="sc-wordmark__samp">Samp</span>
+        {animated ? (
+          <AnimatedLogo mode="intro" tile={false} className="sc-wordmark__c" />
+        ) : (
+          <LogoMark tile={false} className="sc-wordmark__c" />
+        )}
+        {[...'onnect'].map((l, i) => (
+          <span key={i} className="sc-wordmark__l" style={{ '--i': i } as React.CSSProperties}>
+            {l}
+          </span>
+        ))}
       </span>
     </span>
   );

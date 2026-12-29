@@ -1,7 +1,6 @@
 /**
- * SampConnect app icon variations, all drawn from the official logo: the green speech bubble
- * with a white "S" and a gold dot (the mark on Kunal's SampConnect website). Only colours and
- * finishes change, so every variation stays recognisably SampConnect.
+ * SampConnect app icon variations, all drawn from the official logo, the Connect C: an
+ * open C with a gold spark in its gap (brand.ts). Only colours and finishes change, so every variation stays recognisably SampConnect.
  *
  * `appIconSvg(id)` returns a 1024×1024 SVG. `rounded: false` gives a full-bleed square for
  * iOS (the system rounds it) and Android adaptive icon foregrounds. `animate: true` adds the
@@ -11,15 +10,12 @@
 
 import { BRAND, LOGO_GEOMETRY } from './brand.js';
 
-/**
- * The mark as one colour with the S cut out (Android themed icons, monochrome uses). For the
- * logo in its colourways use `logoSvg` from brand.ts.
- */
-export function logoKnockoutSvg(opts: { size?: number; color?: string } = {}): string {
+/** The mark in one colour (Android themed icons, macOS menu bar, monochrome uses). */
+export function logoMonoSvg(opts: { size?: number; color?: string } = {}): string {
   const m = LOGO_GEOMETRY;
   const c = opts.color ?? '#FFFFFF';
   const size = opts.size ?? 120;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${m.viewBox}"><defs><mask id="sck"><rect width="120" height="120" fill="#FFFFFF"/><path d="${m.s}" fill="none" stroke="#000000" stroke-width="${m.sWidth}" stroke-linecap="round"/></mask></defs><path d="${m.bubble}" fill="${c}" mask="url(#sck)"/><circle cx="${m.dot.cx}" cy="${m.dot.cy}" r="${m.dot.r}" fill="${c}"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${m.viewBox}"><path d="${m.c}" fill="none" stroke="${c}" stroke-width="${m.cWidth}" stroke-linecap="round"/><circle cx="${m.dot.cx}" cy="${m.dot.cy}" r="${m.dot.r}" fill="${c}"/></svg>`;
 }
 
 type Finish = 'gloss' | 'depth' | 'neon' | 'glass' | 'carbon' | 'metal' | 'sticker';
@@ -27,20 +23,17 @@ type Finish = 'gloss' | 'depth' | 'neon' | 'glass' | 'carbon' | 'metal' | 'stick
 interface IconColours {
   /** Tile fill: one colour or gradient stops (top-left to bottom-right). */
   bg: string[];
-  /** Bubble fill: one colour or gradient stops (top to bottom). */
-  bubble: string[];
-  /** The S stroke. */
-  s: string;
+  /** The C: one colour or gradient stops (top to bottom). */
+  mark: string[];
+  /** The spark in its gap. */
   dot: string;
-  /** Ring round the dot (defaults to white). */
-  ring?: string;
 }
 
 interface IconDesign extends IconColours {
   finish?: Finish;
-  /** Hide the dot (minimalist). */
+  /** Hide the spark (minimalist). */
   noDot?: boolean;
-  /** Line art: the bubble is drawn as an outline. */
+  /** Line art: the C is drawn as an outline. */
   outline?: boolean;
   /** Colour animation ("Living colours"): later frames the icon cycles through in the app. */
   frames?: Partial<IconColours>[];
@@ -54,139 +47,116 @@ const MINT = BRAND.mint;
 
 export const APP_ICON_DESIGNS: Record<string, IconDesign> = {
   // Classic
-  original: { bg: [W, '#F2F8F5'], bubble: [G], s: W, dot: GOLD },
-  brand: { bg: [GB, G], bubble: [W], s: G, dot: GOLD, finish: 'gloss' },
-  dark: { bg: ['#0A2A1F', '#04140E'], bubble: ['#1FA374', G], s: W, dot: GOLD, ring: '#04140E' },
-  light: { bg: ['#F3FCF7', '#CFF3E0'], bubble: [GB, G], s: W, dot: GOLD },
-  black: { bg: ['#141414', '#000000'], bubble: [W], s: '#000000', dot: GOLD, ring: '#000000' },
-  minimal: { bg: [GB], bubble: [W], s: GB, dot: W, noDot: true },
-  mono: { bg: [W], bubble: ['#1F2937', '#111111'], s: W, dot: '#9CA3AF' },
-  // Colour variations: white bubble on a coloured tile, S in the tile's deep tone
-  green: { bg: ['#34D399', GB], bubble: [W], s: G, dot: GOLD },
-  mint: { bg: [MINT, '#5FCB98'], bubble: [G], s: W, dot: GOLD },
+  original: { bg: [W, '#F2F8F5'], mark: ['#27D19A', '#0A6B50'], dot: GOLD },
+  brand: { bg: [GB, G], mark: [W], dot: GOLD, finish: 'gloss' },
+  dark: { bg: ['#0A2A1F', '#04140E'], mark: ['#45E8B2', '#12A878'], dot: GOLD },
+  light: { bg: ['#F3FCF7', '#CFF3E0'], mark: [GB, G], dot: GOLD },
+  black: { bg: ['#141414', '#000000'], mark: [W], dot: GOLD },
+  minimal: { bg: [GB], mark: [W], dot: W, noDot: true },
+  mono: { bg: [W], mark: ['#1F2937', '#111111'], dot: '#9CA3AF' },
+  // Colour variations: mostly a white C on a coloured tile
+  green: { bg: ['#1FB47E', GB], mark: [W], dot: GOLD },
+  mint: { bg: [MINT, '#5FCB98'], mark: [G], dot: W },
   forest: {
     bg: ['#14532D', '#052E16'],
-    bubble: ['#A7F3D0', '#4ADE80'],
-    s: '#052E16',
+    mark: ['#A7F3D0', '#4ADE80'],
     dot: GOLD,
-    ring: '#052E16',
   },
-  blue: { bg: ['#3B82F6', '#1D4ED8'], bubble: [W], s: '#1D4ED8', dot: GOLD },
-  sky: { bg: ['#E0F2FE', '#7DD3FC'], bubble: ['#0284C7', '#0369A1'], s: W, dot: GOLD },
-  purple: { bg: ['#8B5CF6', '#6D28D9'], bubble: [W], s: '#6D28D9', dot: GOLD },
-  lavender: { bg: ['#F5F3FF', '#DDD6FE'], bubble: ['#7C3AED', '#6D28D9'], s: W, dot: GOLD },
-  teal: { bg: ['#2DD4BF', '#0F766E'], bubble: [W], s: '#0F766E', dot: GOLD },
-  red: { bg: ['#F87171', '#B91C1C'], bubble: [W], s: '#B91C1C', dot: '#FDE047' },
-  pink: { bg: ['#F472B6', '#BE185D'], bubble: [W], s: '#BE185D', dot: '#FDE047' },
-  orange: { bg: ['#FDBA74', '#EA580C'], bubble: [W], s: '#EA580C', dot: G },
-  lemon: { bg: ['#FDE68A', GOLD], bubble: [G], s: W, dot: W, ring: G },
-  sunset: { bg: ['#F472B6', '#FB7185', '#F59E0B'], bubble: [W], s: '#E11D48', dot: '#7C3AED' },
-  ocean: { bg: ['#22D3EE', '#2563EB', '#1E3A8A'], bubble: [W], s: '#1E40AF', dot: GOLD },
-  aurora: { bg: [MINT, '#06B6D4', '#8B5CF6'], bubble: [W], s: G, dot: GOLD },
+  blue: { bg: ['#3B82F6', '#1D4ED8'], mark: [W], dot: GOLD },
+  sky: { bg: ['#E0F2FE', '#7DD3FC'], mark: ['#0284C7', '#0369A1'], dot: GOLD },
+  purple: { bg: ['#8B5CF6', '#6D28D9'], mark: [W], dot: GOLD },
+  lavender: { bg: ['#F5F3FF', '#DDD6FE'], mark: ['#7C3AED', '#6D28D9'], dot: GOLD },
+  teal: { bg: ['#2DD4BF', '#0F766E'], mark: [W], dot: GOLD },
+  red: { bg: ['#F87171', '#B91C1C'], mark: [W], dot: '#FDE047' },
+  pink: { bg: ['#F472B6', '#BE185D'], mark: [W], dot: '#FDE047' },
+  orange: { bg: ['#FB923C', '#DC4A04'], mark: [W], dot: G },
+  lemon: { bg: ['#FDE68A', GOLD], mark: [G], dot: '#E4572E' },
+  sunset: { bg: ['#F472B6', '#FB7185', '#F59E0B'], mark: [W], dot: '#7C3AED' },
+  ocean: { bg: ['#22D3EE', '#2563EB', '#1E3A8A'], mark: [W], dot: GOLD },
+  aurora: { bg: ['#10B981', '#0891B2', '#8B5CF6'], mark: [W], dot: GOLD },
   pastel: {
     bg: ['#FCE7F3', '#E9D5FF', '#CFFAFE'],
-    bubble: ['#A78BFA', '#8B5CF6'],
-    s: W,
+    mark: ['#A78BFA', '#8B5CF6'],
     dot: GOLD,
   },
   // Premium designs
   gold: {
     bg: ['#141414', '#000000'],
-    bubble: ['#FDE9A8', '#D4AF37', '#9C7A2B'],
-    s: '#141414',
+    mark: ['#FDE9A8', '#D4AF37', '#9C7A2B'],
     dot: '#F5D77A',
-    ring: '#000000',
     finish: 'gloss',
   },
   'emerald-gold': {
     bg: [G, '#06392A'],
-    bubble: ['#FDE9A8', GOLD, '#B7862A'],
-    s: '#06392A',
+    mark: ['#FDE9A8', GOLD, '#B7862A'],
     dot: W,
-    ring: GOLD,
     finish: 'gloss',
   },
   silver: {
     bg: ['#F3F4F6', '#9CA3AF', '#D1D5DB'],
-    bubble: [W, '#E5E7EB'],
-    s: '#4B5563',
+    mark: ['#4B5563', '#1F2937'],
     dot: GOLD,
     finish: 'metal',
   },
   'rose-gold': {
     bg: ['#F7D9D3', '#E8B4A6', '#B76E5D'],
-    bubble: [W],
-    s: '#B76E5D',
-    dot: '#7C2D12',
+    mark: ['#9A4A3A', '#5E2317'],
+    dot: W,
     finish: 'metal',
   },
-  depth: { bg: [GB, '#0A4F3A'], bubble: [W, '#DDEFE6'], s: G, dot: GOLD, finish: 'depth' },
+  depth: { bg: [GB, '#0A4F3A'], mark: [W, '#DDEFE6'], dot: GOLD, finish: 'depth' },
   neon: {
     bg: ['#06231A', '#020B08'],
-    bubble: ['#34F5B0'],
-    s: '#34F5B0',
+    mark: ['#34F5B0'],
     dot: GOLD,
-    ring: '#020B08',
     finish: 'neon',
     outline: true,
   },
-  glass: { bg: ['#34D399', '#06B6D4', '#8B5CF6'], bubble: [W], s: G, dot: GOLD, finish: 'glass' },
-  outline: { bg: [W, '#F2F8F5'], bubble: [G], s: G, dot: GOLD, outline: true },
-  sticker: { bg: ['#FDE68A', GOLD], bubble: [G], s: W, dot: '#E11D48', finish: 'sticker' },
+  glass: { bg: ['#34D399', '#06B6D4', '#8B5CF6'], mark: [W], dot: GOLD, finish: 'glass' },
+  outline: { bg: [W, '#F2F8F5'], mark: [G], dot: GOLD, outline: true },
+  sticker: { bg: ['#FDE68A', GOLD], mark: [G], dot: '#E11D48', finish: 'sticker' },
   corporate: {
     bg: ['#1E2A4A', '#0F1A33'],
-    bubble: ['#E5E7EB', '#A3AEC2'],
-    s: '#1E2A4A',
+    mark: ['#E5E7EB', '#A3AEC2'],
     dot: GOLD,
-    ring: '#0F1A33',
   },
   carbon: {
     bg: ['#1F2125', '#0E0F11'],
-    bubble: [GB, G],
-    s: W,
+    mark: ['#45E8B2', '#12A878'],
     dot: GOLD,
-    ring: '#0E0F11',
     finish: 'carbon',
   },
   // Living colours: animated in the app, the first colours on the home screen
   rainbow: {
     bg: [W, '#F5F5F5'],
-    bubble: [GB, G],
-    s: W,
+    mark: [GB, G],
     dot: GOLD,
     frames: [
-      { bubble: ['#3B82F6', '#6D28D9'], dot: '#F472B6' },
-      { bubble: ['#EC4899', '#E11D48'], dot: '#FDE047' },
-      { bubble: ['#F59E0B', '#EA580C'], dot: '#22C55E' },
+      { mark: ['#3B82F6', '#6D28D9'], dot: '#F472B6' },
+      { mark: ['#EC4899', '#E11D48'], dot: '#FDE047' },
+      { mark: ['#F59E0B', '#EA580C'], dot: '#22C55E' },
     ],
   },
   heartbeat: {
     bg: [GB, G],
-    bubble: [W],
-    s: G,
+    mark: [W],
     dot: GOLD,
     frames: [{ bg: ['#34D399', GB], dot: '#FDE047' }],
   },
   'northern-lights': {
     bg: ['#0B1D3A', '#064E3B'],
-    bubble: [MINT, '#34D399'],
-    s: '#0B1D3A',
+    mark: [MINT, '#34D399'],
     dot: GOLD,
-    ring: '#0B1D3A',
     frames: [
-      { bg: ['#1E1B4B', '#0E7490'], bubble: ['#A5F3FC', '#22D3EE'] },
-      { bg: ['#3B0764', '#0B1D3A'], bubble: ['#F0ABFC', '#C084FC'] },
+      { bg: ['#1E1B4B', '#0E7490'], mark: ['#A5F3FC', '#22D3EE'] },
+      { bg: ['#3B0764', '#0B1D3A'], mark: ['#F0ABFC', '#C084FC'] },
     ],
   },
   sunrise: {
     bg: ['#1E1B4B', '#7C3AED'],
-    bubble: [W],
-    s: '#7C3AED',
+    mark: [W],
     dot: GOLD,
-    frames: [
-      { bg: ['#F472B6', '#FB7185'], s: '#E11D48' },
-      { bg: ['#FDE68A', GOLD], s: G, dot: '#E11D48' },
-    ],
+    frames: [{ bg: ['#F472B6', '#FB7185'] }, { bg: ['#FDE68A', GOLD], mark: [G], dot: '#E11D48' }],
   },
 };
 
@@ -202,10 +172,8 @@ function frameColours(d: IconDesign, frame: number): IconColours {
   const f = frame > 0 ? d.frames?.[(frame - 1) % d.frames.length] : undefined;
   return {
     bg: f?.bg ?? d.bg,
-    bubble: f?.bubble ?? d.bubble,
-    s: f?.s ?? d.s,
+    mark: f?.mark ?? d.mark,
     dot: f?.dot ?? d.dot,
-    ring: f?.ring ?? d.ring,
   };
 }
 
@@ -270,9 +238,9 @@ export function appIconSvg(
       animate,
     ),
     gradient(
-      `${p}bu`,
-      all.map((f) => f.bubble),
-      'x1="0" y1="0" x2="0" y2="1"',
+      `${p}ma`,
+      all.map((f) => f.mark),
+      'x1="0.2" y1="0" x2="0.6" y2="1"',
       animate,
     ),
   ];
@@ -321,30 +289,31 @@ export function appIconSvg(
         : d.finish === 'sticker'
           ? ` filter="url(#${p}st)"`
           : '';
-  const sAnim = animate
-    ? anim(
-        'stroke',
-        all.map((f) => f.s),
-      )
-    : '';
   const dotAnim = animate
     ? anim(
         'fill',
         all.map((f) => f.dot),
       )
     : '';
-  const bubble = d.outline
-    ? `<path d="${m.bubble}" fill="none" stroke="url(#${p}bu)" stroke-width="7" stroke-linejoin="round"/>`
+  const stroke = (color: string, width: number) =>
+    `<path d="${m.c}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
+  const spark = (r: number, attrs: string) =>
+    `<circle cx="${m.dot.cx}" cy="${m.dot.cy}" r="${r}" ${attrs}`;
+  const fill = `url(#${p}ma)`;
+  if (d.outline)
+    // The outline of a stroke: the stroke with a thinner one cut out of it.
+    defs.push(
+      `<mask id="${p}ol" maskUnits="userSpaceOnUse" x="-10" y="-10" width="140" height="140"><rect x="-10" y="-10" width="140" height="140" fill="#FFFFFF"/>${stroke('#000000', m.cWidth - 11)}</mask>`,
+    );
+  const mark = d.outline
+    ? `<g mask="url(#${p}ol)">${stroke(fill, m.cWidth)}</g>`
     : d.finish === 'sticker'
-      ? `<path d="${m.bubble}" fill="url(#${p}bu)" stroke="#FFFFFF" stroke-width="9" stroke-linejoin="round" paint-order="stroke"/>`
-      : `<path d="${m.bubble}" fill="url(#${p}bu)"/>`;
-  const s = `<path d="${m.s}" fill="none" stroke="${c.s}" stroke-width="${d.outline ? 9 : m.sWidth}" stroke-linecap="round">${sAnim}</path>`;
-  const dot = d.noDot
-    ? ''
-    : `<circle cx="${m.dot.cx}" cy="${m.dot.cy}" r="${m.dot.r}" fill="${c.dot}" stroke="${c.ring ?? '#FFFFFF'}" stroke-width="${m.dot.ring}">${dotAnim}</circle>`;
+      ? `${stroke('#FFFFFF', m.cWidth + 11)}${d.noDot ? '' : `${spark(m.dot.r + 5.5, 'fill="#FFFFFF"')}/>`}${stroke(fill, m.cWidth)}`
+      : stroke(fill, m.cWidth);
+  const dot = d.noDot ? '' : `${spark(m.dot.r, `fill="${c.dot}"`)}>${dotAnim}</circle>`;
   // The mark is ~70% of the tile; Android adaptive icons keep only the middle 66%: shrink to fit.
   const scale = opts.safe ? 0.27 : 0.4;
-  const placed = `<g transform="translate(32 32) scale(${scale}) translate(-60 -58)"${filter}>${bubble}${s}${dot}</g>`;
+  const placed = `<g transform="translate(32 32) scale(${scale}) translate(-60.5 -60)"${filter}>${mark}${dot}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64"><defs>${defs.join('')}</defs>${tile}${under}${placed}${over}</svg>`;
 }
 

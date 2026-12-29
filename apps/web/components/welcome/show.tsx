@@ -77,10 +77,10 @@ function useScreen() {
   return size;
 }
 
-/** The official logo (LOGO_GEOMETRY), drawn by the gold light that becomes its dot. */
+/** The official logo (LOGO_GEOMETRY), drawn by the gold light that becomes its spark. */
 function LightLogo({ size, land }: { size: number; land: number }) {
   const G = LOGO_GEOMETRY;
-  const v = logoVariant('classic');
+  const v = logoVariant('midnight');
   const id = React.useId().replace(/:/g, '');
   return (
     <div className="wg-logo" style={css({ width: size, height: size, '--land': ms(land) })}>
@@ -98,32 +98,47 @@ function LightLogo({ size, land }: { size: number; land: number }) {
             className="wg-logo-side"
             style={{ transform: `translateZ(${-z * 2.4}px)` }}
           >
-            <path d={G.bubble} fill={z === 5 ? '#04241a' : '#0a4a37'} />
+            <path
+              d={G.c}
+              fill="none"
+              stroke={z === 5 ? '#04241a' : '#0a4a37'}
+              strokeWidth={G.cWidth}
+              strokeLinecap="round"
+            />
           </svg>
         ))}
         <svg viewBox={G.viewBox} className="wg-logo-face">
           <defs>
-            <clipPath id={`c${id}`}>
-              <path d={G.bubble} />
-            </clipPath>
+            <mask id={`c${id}`} maskUnits="userSpaceOnUse" width="120" height="120">
+              <path
+                d={G.c}
+                fill="none"
+                stroke="#fff"
+                strokeWidth={G.cWidth}
+                strokeLinecap="round"
+              />
+            </mask>
+            <linearGradient id={`m${id}`} x1="0.2" y1="0" x2="0.6" y2="1">
+              <stop offset="0" stopColor={v.mark[0]} />
+              <stop offset="1" stopColor={v.mark[1]} />
+            </linearGradient>
             <linearGradient id={`s${id}`}>
               <stop offset="0" stopColor="#fff" stopOpacity="0" />
               <stop offset=".5" stopColor="#fff" stopOpacity=".6" />
               <stop offset="1" stopColor="#fff" stopOpacity="0" />
             </linearGradient>
           </defs>
-          <path className="wg-fill" d={G.bubble} fill={v.bubble[0]} />
-          <path className="wg-trace" d={G.bubble} pathLength={100} />
           <path
-            className="wg-s"
-            d={G.s}
+            className="wg-c"
+            d={G.c}
             pathLength={100}
-            stroke={v.s}
-            strokeWidth={G.sWidth}
+            stroke={`url(#m${id})`}
+            strokeWidth={G.cWidth}
             strokeLinecap="round"
             fill="none"
           />
-          <g clipPath={`url(#c${id})`}>
+          <path className="wg-trace" d={G.c} pathLength={100} />
+          <g mask={`url(#c${id})`}>
             <rect
               className="wg-sheen"
               x="-60"
@@ -134,15 +149,7 @@ function LightLogo({ size, land }: { size: number; land: number }) {
               transform="skewX(-14)"
             />
           </g>
-          <circle
-            className="wg-dot"
-            cx={G.dot.cx}
-            cy={G.dot.cy}
-            r={G.dot.r}
-            fill={v.dot}
-            stroke={v.dotRing}
-            strokeWidth={G.dot.ring}
-          />
+          <circle className="wg-dot" cx={G.dot.cx} cy={G.dot.cy} r={G.dot.r} fill={v.dot} />
         </svg>
       </div>
       <div className="wg-comet-at">

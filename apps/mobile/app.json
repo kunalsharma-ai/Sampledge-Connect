@@ -185,7 +185,7 @@
             "ios": "./assets/app-icons/green.png",
             "android": {
               "foregroundImage": "./assets/app-icons/green-foreground.png",
-              "backgroundColor": "#34D399"
+              "backgroundColor": "#1FB47E"
             }
           },
           {
@@ -265,7 +265,7 @@
             "ios": "./assets/app-icons/orange.png",
             "android": {
               "foregroundImage": "./assets/app-icons/orange-foreground.png",
-              "backgroundColor": "#FDBA74"
+              "backgroundColor": "#FB923C"
             }
           },
           {
@@ -297,7 +297,7 @@
             "ios": "./assets/app-icons/aurora.png",
             "android": {
               "foregroundImage": "./assets/app-icons/aurora-foreground.png",
-              "backgroundColor": "#06B6D4"
+              "backgroundColor": "#0891B2"
             }
           },
           {
