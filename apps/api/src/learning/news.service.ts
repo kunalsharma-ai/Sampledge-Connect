@@ -68,7 +68,7 @@ const LINKS_A_ROUND = 40;
 const TOP_DAYS = 7;
 const FEED_TYPES = 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8'; // prettier-ignore
 const POOL = 400;
-const PICTURE_MOST = 3_000_000;
+const PICTURE_MOST = 1_000_000; // a page of them must stay light on a phone
 const PICTURE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
 const MINE_MOST = 400;
 /** What a publisher files everything under says nothing about an article. */

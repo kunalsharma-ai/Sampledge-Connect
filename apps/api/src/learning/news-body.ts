@@ -98,7 +98,8 @@ function pictureOf(img: El, credit: string, from: string | null): FeedPicture | 
   if (url.hostname.endsWith('nasa.gov')) {
     // Their server makes any size.
     const scale = w > 1200 ? 1200 / w : 1;
-    if (url.searchParams.has('w') || !w) url.search = 'w=1200';
+    // Without it the original comes, often several megabytes.
+    url.search = 'w=1200';
     w = Math.round(w * scale);
     h = Math.round(h * scale);
   }
