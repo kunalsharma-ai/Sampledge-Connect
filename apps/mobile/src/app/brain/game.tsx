@@ -10,6 +10,7 @@ import {
   TYPING_MIN_SECS,
   TYPING_MODES,
   TYPING_TARGETS,
+  anyGameById,
   arenaPackChoices,
   parseTypingVariant,
   typingVariantId,
@@ -17,6 +18,7 @@ import {
   type BrainGame,
   type Difficulty,
 } from '@sampledge/contracts';
+import { WaysToPlay } from '../../components/games/match/Hero';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -153,6 +155,24 @@ function BrainGamePage() {
               router.push({
                 pathname: '/brain/play',
                 params: { id: g.id, level, ...(v ? { variant: v } : {}) },
+              })
+            }
+          />
+        )}
+        {off || packs ? null : (
+          <WaysToPlay
+            game={anyGameById(g.id)!}
+            difficulty={level}
+            onFriends={() =>
+              router.push({
+                pathname: '/brain/battle',
+                params: { game: g.id, level, ...(v ? { variant: v } : {}) },
+              })
+            }
+            onComputer={() =>
+              router.push({
+                pathname: '/brain/play',
+                params: { id: g.id, level, computer: '1', ...(v ? { variant: v } : {}) },
               })
             }
           />

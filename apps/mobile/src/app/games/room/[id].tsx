@@ -1,5 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  MatchAfter,
+  MatchChat,
+  MatchCountdown,
+  MatchPlayers,
+  RoomCode,
+  isRaceRoom,
+  useMatchHere,
+  useMatchStart,
+} from '../../../components/games/match/MatchRoom';
+import { PlayerFace } from '../../../components/games/match/PlayerFace';
+import { confirmThen } from '../../../lib/confirm';
+import {
   anyGameById,
   guestGameOk,
   roomComputersOk,
@@ -63,8 +75,22 @@ function RoomScreen() {
   const now = useCallback(() => Date.now() + offset.current, []);
   useEffect(() => setLocal({}), [room?.version]);
 
+  useMatchHere(room, setRoom, selfId);
+  const starting = useMatchStart(room, now);
+  const [scrollOn, setScrollOn] = useState(true);
+  // Both pressed Play again: on to the next match.
+  const next = room?.match?.nextRoomId;
+  useEffect(() => {
+    if (next) router.replace({ pathname: '/games/room/[id]', params: { id: next } });
+  }, [next]);
+
+  // The same function for as long as the room is open: a run that is being played must not
+  // start over because the room was refreshed.
+  const roomNow = useRef(room);
+  roomNow.current = room;
   const act = useCallback(
     async (body: RoomActionRequest, quiet = false) => {
+      const room = roomNow.current;
       if (!room) return null;
       setBusy(true);
       try {
@@ -78,7 +104,7 @@ function RoomScreen() {
         setBusy(false);
       }
     },
-    [api, room, setRoom],
+    [api, setRoom],
   );
   useEffect(() => {
     if (!msg) return;
@@ -107,6 +133,10 @@ function RoomScreen() {
       </Text>
     );
   const g = anyGameById(room.game)!;
+  // Players who may not know each other: their own chat, clock and result (docs/multiplayer.md).
+  const match = room.match ?? null;
+  const strangers = !!match && match.source !== 'invite';
+  const exit = () => (router.canGoBack() ? router.back() : router.replace('/games'));
   const host = room.hostId === selfId;
   const withGuests = !!room.guestLink || room.members.some((m) => m.kind === 'guest');
   const mine = room.members.find((m) => m.userId === selfId);
@@ -125,16 +155,31 @@ function RoomScreen() {
       room.max - room.members.filter((m) => m.status === 'joined' || m.status === 'invited').length;
     body = (
       <View style={[styles.card, { backgroundColor: c.surfaceRaised }]}>
+        <RoomCode room={room} game={g} />
         <Text variant="title">Waiting room</Text>
         <Text variant="meta" tone="muted">
           {joined.length} of {room.max} joined · needs {room.min} ·{' '}
-          {room.visibility === 'public' ? 'open to the workspace' : 'invite only'}
+          {strangers
+            ? match.listed
+              ? 'open for everyone'
+              : 'private room'
+            : room.visibility === 'public'
+              ? 'open to the workspace'
+              : 'invite only'}
         </Text>
         {room.members
           .filter((m) => m.status !== 'removed')
           .map((m) => (
             <View key={m.userId} style={styles.member} testID="lobby-member">
-              <PersonAvatar userId={m.userId} name={nameOf(m.userId)} size={34} />
+              {match?.players[m.userId] ? (
+                <PlayerFace
+                  avatar={match.players[m.userId]!.avatar}
+                  name={match.players[m.userId]!.name}
+                  size={34}
+                />
+              ) : (
+                <PersonAvatar userId={m.userId} name={nameOf(m.userId)} size={34} />
+              )}
               <View style={{ flex: 1 }}>
                 <Text variant="bodyStrong">
                   {m.userId === selfId ? 'You' : nameOf(m.userId)}
@@ -193,7 +238,11 @@ function RoomScreen() {
         ) : !mine && room.visibility === 'public' ? (
           <Button title="Join this game" onPress={() => void act({ action: 'join' })} />
         ) : null}
-        {host ? (
+        {strangers && room.mode === 'two' ? (
+          <Text tone="muted">
+            The game starts by itself as soon as somebody joins. Keep this page open.
+          </Text>
+        ) : host ? (
           <Button
             title={`Start ${g.title}`}
             icon="trophy"
@@ -215,14 +264,16 @@ function RoomScreen() {
                 onPress={() => void act({ action: 'computer' })}
               />
             ) : null}
-            {guestGameOk(HUB_GAME_BY_ID[room.game]) ? <GuestLinkPanel room={room} /> : null}
+            {!strangers && guestGameOk(HUB_GAME_BY_ID[room.game]) ? (
+              <GuestLinkPanel room={room} />
+            ) : null}
           </>
         ) : null}
       </View>
     );
   } else if (room.status === 'active' || room.status === 'finished') {
     const live = room.status === 'active';
-    const canPlay = live && !busy && room.mySeat !== null;
+    const canPlay = live && !busy && room.mySeat !== null && !starting;
     let board: React.ReactNode = null;
     if (room.kind === 'chess')
       board = (
@@ -298,31 +349,35 @@ function RoomScreen() {
     const scores = (room.board as { scores?: number[] } | null)?.scores;
     body = (
       <View style={{ gap: space.md }}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 6 }}
-        >
-          {room.seats.map((u, i) => (
-            <View
-              key={u}
-              style={[
-                styles.seat,
-                {
-                  borderColor: room.toMove.includes(u) && live ? c.accent : c.border,
-                  backgroundColor: c.surfaceRaised,
-                },
-              ]}
-            >
-              <PersonAvatar userId={u} name={nameOf(u)} size={22} />
-              <Text variant="label">{first(u)}</Text>
-              {Array.isArray(scores) && scores[i] !== undefined ? (
-                <Text variant="label">{scores[i]}</Text>
-              ) : null}
-              {room.result?.winners.includes(u) ? <Text>👑</Text> : null}
-            </View>
-          ))}
-        </ScrollView>
+        {match ? (
+          <MatchPlayers room={room} me={selfId} now={now} />
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 6 }}
+          >
+            {room.seats.map((u, i) => (
+              <View
+                key={u}
+                style={[
+                  styles.seat,
+                  {
+                    borderColor: room.toMove.includes(u) && live ? c.accent : c.border,
+                    backgroundColor: c.surfaceRaised,
+                  },
+                ]}
+              >
+                <PersonAvatar userId={u} name={nameOf(u)} size={22} />
+                <Text variant="label">{first(u)}</Text>
+                {Array.isArray(scores) && scores[i] !== undefined ? (
+                  <Text variant="label">{scores[i]}</Text>
+                ) : null}
+                {room.result?.winners.includes(u) ? <Text>👑</Text> : null}
+              </View>
+            ))}
+          </ScrollView>
+        )}
         {room.competition ? (
           <RoomCompetitionPanel
             roomId={room.roomId}
@@ -347,31 +402,51 @@ function RoomScreen() {
                   : `${room.result.winners.map(first).join(' & ')} won`}
             </Text>
             <Text tone="muted">{room.result.reason}</Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {room.seats.includes(selfId) ? (
-                <Button
-                  title="Rematch"
-                  icon="refresh"
-                  onPress={() =>
-                    void act({ action: 'rematch' }).then(
-                      (r) =>
-                        r &&
-                        r.roomId !== room.roomId &&
-                        router.replace({ pathname: '/games/room/[id]', params: { id: r.roomId } }),
-                    )
-                  }
-                />
-              ) : null}
-              {room.seats.includes(selfId) && mine?.status === 'joined' ? (
-                <ShareResult kind="result" refId={room.roomId} label="Share" />
-              ) : null}
-              <Button title="Back to games" kind="quiet" onPress={() => router.back()} />
-            </View>
+            {strangers ? (
+              <MatchAfter room={room} me={selfId} setRoom={setRoom} onExit={exit} />
+            ) : (
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {room.seats.includes(selfId) ? (
+                  <Button
+                    title="Rematch"
+                    icon="refresh"
+                    onPress={() =>
+                      void act({ action: 'rematch' }).then(
+                        (r) =>
+                          r &&
+                          r.roomId !== room.roomId &&
+                          router.replace({
+                            pathname: '/games/room/[id]',
+                            params: { id: r.roomId },
+                          }),
+                      )
+                    }
+                  />
+                ) : null}
+                {room.seats.includes(selfId) && mine?.status === 'joined' ? (
+                  <ShareResult kind="result" refId={room.roomId} label="Share" />
+                ) : null}
+                <Button title="Back to games" kind="quiet" onPress={exit} />
+              </View>
+            )}
           </View>
         ) : null}
-        {room.kind === 'brainbattle' && live ? <BrainBattlePanel room={room} act={act} /> : null}
-        {room.kind === 'arena' && live ? <ArenaRunPanel room={room} act={act} /> : null}
-        <View style={{ alignItems: 'center' }}>{board}</View>
+        {room.kind === 'brainbattle' && live ? (
+          <BrainBattlePanel room={room} act={act} auto={strangers} />
+        ) : null}
+        <View>
+          {(room.kind === 'arena' || room.kind === 'race') && live ? (
+            <ArenaRunPanel
+              room={room}
+              act={act}
+              auto={strangers ? !starting : undefined}
+              onDragging={(on) => setScrollOn(!on)}
+            />
+          ) : null}
+          <View style={{ alignItems: 'center' }}>{board}</View>
+          {/* A brain battle counts down on its own board. */}
+          {strangers && room.kind !== 'brainbattle' ? <MatchCountdown left={starting} /> : null}
+        </View>
       </View>
     );
   } else {
@@ -390,6 +465,7 @@ function RoomScreen() {
       <Stack.Screen options={{ title: g.title }} />
       <ScrollView
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
+        scrollEnabled={scrollOn}
         testID="game-room"
       >
         <LinearGradient
@@ -407,7 +483,7 @@ function RoomScreen() {
               {room.status === 'lobby'
                 ? 'Waiting room'
                 : room.status === 'active'
-                  ? myTurn
+                  ? myTurn && !isRaceRoom(room)
                     ? 'Your turn'
                     : 'Playing'
                   : 'Game over'}
@@ -415,11 +491,22 @@ function RoomScreen() {
           </View>
           {room.status === 'lobby' || room.status === 'active' ? (
             <Pressable
-              onPress={() =>
-                void act({ action: host && room.status === 'lobby' ? 'cancel' : 'leave' }).then(
-                  (r) => r && router.back(),
-                )
-              }
+              onPress={() => {
+                const go = () =>
+                  void act({
+                    action: host && room.status === 'lobby' ? 'cancel' : 'leave',
+                    version: undefined,
+                  }).then((r) => r && exit());
+                if (strangers && room.status === 'active')
+                  confirmThen(
+                    'Leave this match?',
+                    'Once the game has begun, the other player wins if you leave.',
+                    'Leave',
+                    go,
+                  );
+                else go();
+              }}
+              accessibilityRole="button"
               hitSlop={8}
             >
               <Text variant="label" style={{ color: '#fff' }}>
@@ -434,10 +521,16 @@ function RoomScreen() {
           </View>
         ) : null}
         {body}
-        {withGuests ? <GuestChat room={room} onRoom={setRoom} /> : null}
+        {withGuests && !match ? <GuestChat room={room} onRoom={setRoom} /> : null}
       </ScrollView>
       {/* Guests can't see the members' chat: a room with guests has one chat for everyone. */}
-      {withGuests ? null : <RoomChatButton room={room} />}
+      {match ? (
+        room.status === 'lobby' || room.status === 'active' || room.status === 'finished' ? (
+          <MatchChat room={room} me={selfId} setRoom={setRoom} onBlocked={exit} />
+        ) : null
+      ) : withGuests ? null : (
+        <RoomChatButton room={room} />
+      )}
     </Screen>
   );
 }

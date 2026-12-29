@@ -86,6 +86,8 @@ export interface BattleSource {
   ) => Promise<{ score: number; won: boolean; summary: string }>;
   forfeit: () => Promise<void>;
 }
+/** Play against the computer's score on the same round (docs/multiplayer.md → The computer). */
+export const ComputerContext = createContext(false);
 export const BattleSourceContext = createContext<BattleSource | null>(null);
 
 /** Loads the content-pack version a rules id or variant names before its board starts. */
@@ -147,6 +149,7 @@ export function useBrainRun<S>(opts: {
 }): BrainRun<S> {
   const api = useGamesApi();
   const battle = useContext(BattleSourceContext);
+  const computer = useContext(ComputerContext);
   const [round, setRound] = useState(0);
   const [phase, setPhase] = useState<RunPhase>('starting');
   const [session, setSession] = useState<SoloSession | null>(null);
@@ -189,7 +192,7 @@ export function useBrainRun<S>(opts: {
         })
       : api.startSolo({
           game: opts.game,
-          mode: 'solo',
+          mode: computer ? 'computer' : 'solo',
           difficulty: opts.difficulty,
           daily: false,
           ...(opts.variant ? { variant: opts.variant } : {}),
@@ -213,7 +216,7 @@ export function useBrainRun<S>(opts: {
     return () => {
       live = false;
     };
-  }, [api, battle, opts.game, opts.difficulty, opts.variant, round]);
+  }, [api, battle, computer, opts.game, opts.difficulty, opts.variant, round]);
 
   const now = useCallback(
     () => (t0.current === null ? 0 : Math.max(0, Math.round(Date.now() - t0.current))),

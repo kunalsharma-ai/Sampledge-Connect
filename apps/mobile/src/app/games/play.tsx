@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useSoloPresence } from '../../lib/matchFinder';
 import {
   GAME_KINDS,
   GameMoveError,
@@ -8,6 +9,7 @@ import {
   CHESS_CLOCKS,
   botMove,
   botSeat,
+  computerScore,
   levelName,
   seededRandom,
   soloProgress,
@@ -115,6 +117,13 @@ function Play() {
   // "thinking" timer each time the clock ticks, so it could wait forever to move.
   const rulesId = sess?.rules ?? null;
   const rules = useMemo(() => (rulesId ? soloRules(rulesId) : null), [rulesId]);
+  // A computer that moves (Chess, Ludo…). In the other games it is a score to beat on the same
+  // puzzle (docs/multiplayer.md → The computer), so the game itself is played as always.
+  const versus = !!rulesId?.startsWith('vs:');
+  const mark =
+    mode === 'computer' && !versus && rulesId ? computerScore(rulesId, difficulty) : null;
+  // Somebody waiting for this game can be offered while you play it alone.
+  useSoloPresence(sess && !result ? game.id : null);
 
   useEffect(() => {
     let live = true;
@@ -236,7 +245,7 @@ function Play() {
   // The computer moves on this phone: after a short "thinking" pause it works out its move
   // from the latest position (never a stale one), so turns are never skipped or doubled.
   useEffect(() => {
-    if (!sess || mode !== 'computer' || paused || counting || done || state === null) return;
+    if (!sess || !versus || paused || counting || done || state === null) return;
     if (botSeat(state as VersusState) === null) return;
     const id = setTimeout(() => {
       const vs = stateRef.current as VersusState | null;
@@ -257,7 +266,7 @@ function Play() {
       if (m) applyRef.current({ seat: m.seat, move: m.move });
     }, 500);
     return () => clearTimeout(id);
-  }, [state, sess, mode, paused, counting, done]);
+  }, [state, sess, versus, paused, counting, done]);
 
   // The board has no answer for a while (it is still loading, or was closed): think here instead.
   useEffect(() => {
@@ -286,7 +295,7 @@ function Play() {
   };
   // A game with a clock of its own (chess): someone runs out of time.
   const flagAt =
-    mode === 'computer' && state !== null && !done
+    versus && state !== null && !done
       ? (ROOM_RULES[(state as VersusState).kind]!.deadline?.((state as VersusState).g as never) ??
         null)
       : null;
@@ -300,9 +309,9 @@ function Play() {
   }, [flagAt, paused, counting, elapsed]);
 
   const scene: Scene | null = useMemo(
-    () => (rules && state !== null && mode === 'solo' ? rules.scene(state, elapsed()) : null),
+    () => (rules && state !== null && !versus ? rules.scene(state, elapsed()) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rules, state, mode, paused],
+    [rules, state, versus, paused],
   );
   useEffect(() => {
     if (!scene || paused || counting || done) return;
@@ -424,7 +433,7 @@ function Play() {
   };
 
   let board: React.ReactNode = null;
-  if (mode === 'computer' && state !== null) {
+  if (versus && state !== null) {
     const vs = state as VersusState;
     const r = ROOM_RULES[vs.kind]!;
     const view = r.view(vs.g as never, 0);
@@ -520,6 +529,7 @@ function Play() {
             <Text variant="meta" style={{ color: '#fff', opacity: 0.9 }}>
               {mode === 'computer' ? 'Vs computer' : daily ? 'Daily challenge' : 'Solo'}
               {game.difficulty && !daily ? ` · ${levelName(game.id, difficulty)}` : ''}
+              {mark !== null ? ` · Beat ${mark.toLocaleString('en-US')}` : ''}
               {!result ? ` · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : ''}
             </Text>
           </View>
@@ -563,7 +573,11 @@ function Play() {
                 ? 'Game ended'
                 : result.result.won
                   ? 'You did it!'
-                  : 'Good try'}
+                  : versus && result.result.score > 0
+                    ? 'A draw'
+                    : mode === 'computer'
+                      ? 'The computer wins this one'
+                      : 'Good try'}
             </Text>
             <Text tone="muted">{result.result.summary}</Text>
             <Text variant="title">
