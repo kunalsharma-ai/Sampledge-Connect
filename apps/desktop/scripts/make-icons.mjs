@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Draws every desktop icon from the official logo in @sampledge/design-tokens (brand.ts:
- * the Connect C, an open C with a gold spark), so there is one source of truth.
+ * Together, two people linking arms), so there is one source of truth.
  *
  *   pnpm --filter @sampledge/design-tokens build
  *   pnpm --filter @sampledge/desktop icons
@@ -17,7 +17,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
-import { BRAND, LOGO_GEOMETRY, logoSvg } from '@sampledge/design-tokens';
+import { logoPeople, logoSvg } from '@sampledge/design-tokens';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = (rel, svg, size) => {
@@ -28,29 +28,21 @@ const out = (rel, svg, size) => {
   console.log(`${rel} (${size}px)`);
 };
 
-const g = LOGO_GEOMETRY;
-
-const c = (stroke, extra = '') =>
-  `<path d="${g.c}" fill="none" stroke="${stroke}" stroke-width="${g.cWidth}" stroke-linecap="round"${extra}/>`;
-/** The spark, or the bigger unread dot in its place (cut clear of the C). */
-const dot = (fill, unread) =>
-  `<circle cx="${unread ? 90 : g.dot.cx}" cy="${g.dot.cy}" r="${unread ? 23 : g.dot.r + 1.5}" fill="${fill}"/>`;
+/** The unread dot, cut clear of the people. */
+const DOT = { cx: 90, cy: 28 };
 const cut = `<defs><mask id="m" maskUnits="userSpaceOnUse" width="120" height="120"><rect width="120" height="120" fill="#fff"/>
-<circle cx="90" cy="${g.dot.cy}" r="29" fill="#000"/></mask></defs>`;
-
-/** The C alone, filling the square (tray icons are tiny, so no tile). */
-const mark = ({ unread = false } = {}) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 7 106 106">
-${unread ? cut : ''}${c('#14A877', unread ? ' mask="url(#m)"' : '')}
-${dot(unread ? '#E5484D' : BRAND.gold, unread)}
+<circle cx="${DOT.cx}" cy="${DOT.cy}" r="29" fill="#000"/></mask></defs>`;
+const tray = (left, right, dot, unread) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 4 104 104">
+${unread ? cut : ''}<g${unread ? ' mask="url(#m)"' : ''}>${logoPeople(left, right, { gap: left === right })}</g>
+${unread ? `<circle cx="${DOT.cx}" cy="${DOT.cy}" r="21" fill="${dot}"/>` : ''}
 </svg>`;
+
+/** The people alone, filling the square (tray icons are tiny, so no tile). */
+const mark = ({ unread = false } = {}) => tray('#14A877', '#F58A2E', '#E5484D', unread);
 
 /** macOS menu bar: black shapes; macOS tints them for light and dark bars. */
-const template = (unread = false) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 7 106 106">
-${unread ? cut : ''}${c('#000', unread ? ' mask="url(#m)"' : '')}
-${dot('#000', unread)}
-</svg>`;
+const template = (unread = false) => tray('#000', '#000', '#000', unread);
 
 /** Taskbar overlay: a red circle with the count. */
 const badge = (label) =>

@@ -236,13 +236,13 @@ svg {
   }
 }
 .sc-logo__tile,
-.sc-logo__ripple,
 .sc-logo__halo {
   transform-box: fill-box;
   transform-origin: center;
 }
-/* The spark turns round the middle of the C (transform-origin is set in brand.tsx). */
-.sc-logo__spark {
+/* Lengths below are on the logo's own 120 grid. */
+.sc-logo__person,
+.sc-logo__head {
   transform-box: view-box;
 }
 .sc-logo__halo {
@@ -253,64 +253,57 @@ svg {
 .sc-logo__tile rect:first-child {
   filter: drop-shadow(0 6px 14px rgb(6 40 29 / 0.25));
 }
-.sc-logo__sheen {
-  animation: sc-logo-sheen 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+/* They nod to each other, one after the other. */
+.sc-logo__head {
+  animation: sc-logo-nod 2s 1.4s ease-in-out infinite;
 }
-.sc-logo__ripple {
-  opacity: 0;
+.sc-logo__person--right .sc-logo__head {
+  animation-delay: 1.65s;
 }
-/* loading: the spark keeps going round the C and clicks in, sending out a ring */
-.sc-logo--loading .sc-logo__spark {
-  animation: sc-logo-lap 1.5s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+/* loading: quicker nods, without a pause at the start */
+.sc-logo--loading .sc-logo__head {
+  animation-duration: 1.1s;
+  animation-delay: 0s;
 }
-.sc-logo--loading .sc-logo__ripple {
-  animation: sc-logo-ripple 1.5s 1.3s ease-out infinite;
+.sc-logo--loading .sc-logo__person--right .sc-logo__head {
+  animation-delay: 0.28s;
 }
-/* intro and celebrate: pop, the spark draws the C and clicks in, then a lap now and then */
+/* intro and celebrate: pop, come in from both sides, link arms */
 .sc-logo--intro .sc-logo__tile,
 .sc-logo--celebrate .sc-logo__tile {
   animation: sc-logo-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
-.sc-logo--intro .sc-logo__c,
-.sc-logo--celebrate .sc-logo__c {
-  stroke-dasharray: 100 200;
-  animation: sc-logo-draw 0.85s 0.15s cubic-bezier(0.5, 0, 0.3, 1) both;
+.sc-logo:is(.sc-logo--intro, .sc-logo--celebrate) .sc-logo__person {
+  animation: sc-logo-in-left 0.8s 0.2s cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
-.sc-logo--intro .sc-logo__spark,
-.sc-logo--celebrate .sc-logo__spark {
+.sc-logo:is(.sc-logo--intro, .sc-logo--celebrate) .sc-logo__person--right {
+  animation-name: sc-logo-in-right;
+}
+/* The hand that goes over the other arm moves with its person, and shows once they meet. */
+.sc-logo:is(.sc-logo--intro, .sc-logo--celebrate) .sc-logo__link {
   animation:
-    sc-logo-fly 1s 0.1s cubic-bezier(0.5, 0, 0.25, 1) both,
-    sc-logo-turn 5s 2.6s cubic-bezier(0.6, 0, 0.3, 1) infinite;
-}
-.sc-logo--intro .sc-logo__ripple,
-.sc-logo--celebrate .sc-logo__ripple {
-  animation:
-    sc-logo-ripple 1.1s 1.02s ease-out,
-    sc-logo-ripple-turn 5s 2.6s ease-out infinite;
-}
-.sc-logo--intro .sc-logo__sheen {
-  animation-delay: 1.3s;
-  animation-duration: 5s;
+    sc-logo-in-left 0.8s 0.2s cubic-bezier(0.3, 1.5, 0.5, 1) both,
+    sc-logo-link 0.55s step-end;
 }
 .sc-logo--celebrate .sc-logo__tile {
   animation:
     sc-logo-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both,
     sc-logo-hop 1.6s 1.6s ease-in-out infinite;
 }
-/* The name: "Samp" quiet, "Connect" bold and green with the logo as its C. */
+/* The name: "Samp" quiet, "Connect" bold and green, the logo in front. */
 .sc-wordmark {
   /* follows the app theme (each theme sets color-scheme) */
-  --sc-l: light-dark(#0c8f67, #2ad398);
+  --sc-l: light-dark(#0f9a6e, #27ce95);
   letter-spacing: -0.035em;
+}
+.sc-wordmark__mark {
+  width: 1.3em;
+  height: 1.3em;
+  margin-inline: -0.08em 0.16em;
 }
 .sc-wordmark__samp {
   font-weight: 500;
   opacity: 0.8;
-}
-.sc-wordmark__c {
-  width: 1.06em;
-  height: 1.06em;
-  margin-inline: 0.04em -0.02em;
 }
 .sc-wordmark__l {
   display: inline-block;
@@ -322,8 +315,8 @@ svg {
 }
 .sc-wordmark--in .sc-wordmark__l {
   animation:
-    sc-word-letter 0.5s calc(0.95s + var(--i) * 0.06s) cubic-bezier(0.3, 1.7, 0.5, 1) both,
-    sc-word-shine 5s calc(3.1s + var(--i) * 0.08s) ease-in-out infinite;
+    sc-word-letter 0.5s calc(0.7s + var(--i) * 0.06s) cubic-bezier(0.3, 1.7, 0.5, 1) both,
+    sc-word-shine 5s calc(2.4s + var(--i) * 0.08s) ease-in-out infinite;
 }
 @keyframes sc-word-samp {
   from {
@@ -349,74 +342,49 @@ svg {
     transform: translateY(-0.07em);
   }
 }
-@keyframes sc-logo-lap {
-  0% {
-    transform: rotate(0);
-  }
-  88%,
-  100% {
-    transform: rotate(-360deg);
-  }
-}
-@keyframes sc-logo-fly {
+@keyframes sc-logo-in-left {
   from {
     opacity: 0;
-    transform: rotate(-20deg);
-  }
-  10% {
-    opacity: 1;
-  }
-  to {
-    transform: rotate(-360deg);
+    transform: translateX(-46px) rotate(-14deg);
   }
 }
-@keyframes sc-logo-turn {
-  0% {
-    transform: rotate(0);
-  }
-  26%,
-  100% {
-    transform: rotate(-360deg);
+@keyframes sc-logo-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(46px) rotate(14deg);
   }
 }
-@keyframes sc-logo-ripple-turn {
+@keyframes sc-logo-link {
+  from {
+    visibility: hidden;
+  }
+}
+@keyframes sc-logo-nod {
   0%,
-  24% {
-    opacity: 0;
-    transform: scale(1);
-  }
-  25% {
-    opacity: 0.8;
-  }
-  46%,
+  60%,
   100% {
-    opacity: 0;
-    transform: scale(2.8);
+    transform: none;
+  }
+  30% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes sc-logo-hop {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  30% {
+    transform: translateY(-6%) rotate(-3deg);
+  }
+  60% {
+    transform: translateY(0) rotate(2deg);
   }
 }
 @keyframes sc-logo-halo {
   50% {
     opacity: 0.45;
     transform: scale(1.1);
-  }
-}
-@keyframes sc-logo-sheen {
-  0% {
-    transform: translateX(0);
-  }
-  60%,
-  100% {
-    transform: translateX(220px);
-  }
-}
-@keyframes sc-logo-ripple {
-  0% {
-    opacity: 0.8;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(2.8);
   }
 }
 @keyframes sc-logo-draw {
@@ -432,18 +400,6 @@ svg {
   to {
     opacity: 1;
     transform: scale(1) rotate(0);
-  }
-}
-@keyframes sc-logo-hop {
-  0%,
-  100% {
-    transform: translateY(0) rotate(0);
-  }
-  30% {
-    transform: translateY(-6%) rotate(-3deg);
-  }
-  60% {
-    transform: translateY(0) rotate(2deg);
   }
 }
 .sc-icon-anim {
@@ -707,9 +663,6 @@ main[data-identity='organization'] .sc-submit:not(:disabled) {
   .sc-personal-border {
     animation: none !important;
     stroke-dashoffset: 0 !important;
-  }
-  .sc-logo__c {
-    stroke-dasharray: none !important;
   }
   .sc-logo__ripple {
     opacity: 0;

@@ -79,7 +79,7 @@ await render(
   path.join(assets, 'android-icon-background.png'),
 );
 await render(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g transform="translate(32 32) scale(0.27) translate(-60.5 -60)">${tokens.logoMonoSvg().replace(/<\/?svg[^>]*>/g, '')}</g></svg>`,
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g transform="translate(32 32) scale(0.29) translate(-60 -57)">${tokens.logoMonoSvg().replace(/<\/?svg[^>]*>/g, '')}</g></svg>`,
   1024,
   path.join(assets, 'android-icon-monochrome.png'),
 );

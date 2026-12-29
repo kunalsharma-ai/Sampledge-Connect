@@ -13,7 +13,7 @@ import {
   type WelcomePlan,
   type WelcomePoint,
 } from '@sampledge/contracts';
-import { LOGO_GEOMETRY, logoVariant } from '@sampledge/design-tokens';
+import { LOGO_GEOMETRY, logoVariant, type LogoVariant } from '@sampledge/design-tokens';
 import { useI18n, useT } from '@sampledge/i18n/react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -247,8 +247,8 @@ function Trail({
 // ── logo ──
 
 const GEO = LOGO_GEOMETRY;
-/** Length of the C on the 120 grid (a little more than real, so its end closes). */
-const C_LEN = GEO.cLength + 2;
+/** Length of the arms on the 120 grid (a little more than real, so their ends close). */
+const ARMS = GEO.length + 2;
 
 function Comet({ t, i, land, w, h }: { t: Clock; i: number; land: number; w: number; h: number }) {
   const style = useAnimatedStyle(() => {
@@ -342,7 +342,26 @@ function Gyro({
   );
 }
 
-/** The official logo, drawn by the gold light that becomes its spark. */
+/** The colours of the two people. */
+function PeopleColours({ v, id }: { v: LogoVariant; id: string }) {
+  return (
+    <Defs>
+      {(['left', 'right'] as const).map((side) => (
+        <SvgGradient
+          key={side}
+          id={`${id}-${side}`}
+          gradientUnits="userSpaceOnUse"
+          {...GEO[`${side}Gradient`]}
+        >
+          <Stop offset="0" stopColor={v[side][0]} />
+          <Stop offset="1" stopColor={v[side][1]} />
+        </SvgGradient>
+      ))}
+    </Defs>
+  );
+}
+
+/** The official logo, drawn as the gold light flies in; it lands where the arms meet. */
 function LightLogo({
   t,
   size,
@@ -371,11 +390,11 @@ function LightLogo({
     };
   });
   const trace = useAnimatedProps(() => ({
-    strokeDashoffset: C_LEN * (1 - smooth(part(t.value, 0, land * 0.8))),
+    strokeDashoffset: ARMS * (1 - smooth(part(t.value, 0, land * 0.8))),
     opacity: 1 - part(t.value, land * 0.8, land * 0.35),
   }));
   const s = useAnimatedProps(() => ({
-    strokeDashoffset: C_LEN * (1 - smooth(part(t.value, land * 0.35, land * 0.6))),
+    strokeDashoffset: ARMS * (1 - smooth(part(t.value, land * 0.35, land * 0.6))),
     opacity: t.value > land * 0.36 ? 1 : 0,
   }));
   const glow = useAnimatedStyle(() => {
@@ -385,18 +404,13 @@ function LightLogo({
       transform: [{ scale: 0.3 + 0.7 * p }],
     };
   });
-  const dotSize = (GEO.dot.r * 2 * size) / 120;
-  const dot = useAnimatedStyle(() => {
+  /** The heads pop up as the light lands and the arms link. */
+  const heads = useAnimatedStyle(() => {
     const p = part(t.value, land, 450);
-    return {
-      opacity: Math.min(1, p * 3),
-      transform: [
-        { scale: p < 1 ? 0.2 + 0.8 * spring(p) : 1 + Math.sin((t.value - land) / 290) * 0.08 },
-      ],
-    };
+    return { opacity: Math.min(1, p * 3), transform: [{ scale: 0.6 + 0.4 * spring(p) }] };
   });
-  const x = (GEO.dot.cx / 120) * size;
-  const y = (GEO.dot.cy / 120) * size;
+  const x = (GEO.hands.cx / 120) * size;
+  const y = (GEO.hands.cy / 120) * size;
   return (
     <View style={{ width: size, height: size }}>
       <Animated.View
@@ -414,44 +428,38 @@ function LightLogo({
       )}
       <Animated.View style={[StyleSheet.absoluteFill, turn]}>
         <Svg width={size} height={size} viewBox={GEO.viewBox}>
-          <Defs>
-            <SvgGradient id="wc" x1="0.2" y1="0" x2="0.6" y2="1">
-              <Stop offset="0" stopColor={v.mark[0]} />
-              <Stop offset="1" stopColor={v.mark[1]} />
-            </SvgGradient>
-          </Defs>
-          <AnimatedPath
-            d={GEO.c}
-            fill="none"
-            stroke="url(#wc)"
-            strokeWidth={GEO.cWidth}
-            strokeLinecap="round"
-            strokeDasharray={[C_LEN, C_LEN]}
-            animatedProps={s}
-          />
-          <AnimatedPath
-            d={GEO.c}
-            fill="none"
-            stroke="#FFE3A1"
-            strokeWidth={2.5}
-            strokeDasharray={[C_LEN, C_LEN]}
-            animatedProps={trace}
-          />
+          <PeopleColours v={v} id="wa" />
+          {(['left', 'right'] as const).map((side) => (
+            <G key={side}>
+              <AnimatedPath
+                d={GEO[side].body}
+                fill="none"
+                stroke={`url(#wa-${side})`}
+                strokeWidth={GEO.width}
+                strokeLinecap="round"
+                strokeDasharray={[ARMS, ARMS]}
+                animatedProps={s}
+              />
+              <AnimatedPath
+                d={GEO[side].body}
+                fill="none"
+                stroke="#FFE3A1"
+                strokeWidth={2.5}
+                strokeDasharray={[ARMS, ARMS]}
+                animatedProps={trace}
+              />
+            </G>
+          ))}
         </Svg>
-        <Animated.View
-          style={[
-            {
-              position: 'absolute',
-              left: x - dotSize / 2,
-              top: y - dotSize / 2,
-              width: dotSize,
-              height: dotSize,
-              borderRadius: dotSize,
-              backgroundColor: v.dot,
-            },
-            dot,
-          ]}
-        />
+        <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: '50% 60%' }, heads]}>
+          <Svg width={size} height={size} viewBox={GEO.viewBox}>
+            <PeopleColours v={v} id="wh" />
+            <Circle {...GEO.left.head} fill="url(#wh-left)" />
+            <Circle {...GEO.right.head} fill="url(#wh-right)" />
+            <Path d={GEO.link.body} fill="none" stroke="url(#wh-left)" strokeWidth={GEO.width} />
+            <Circle {...GEO.link.hand} fill="url(#wh-left)" />
+          </Svg>
+        </Animated.View>
       </Animated.View>
       {still ? null : (
         <View style={{ position: 'absolute', left: x, top: y }}>

@@ -133,18 +133,23 @@ async function drawCard(
   c.font = `800 38px ${FONT}`;
   c.textAlign = 'start';
   c.fillText(inConnect('SampConnect'), 140, 84);
-  // The logo: the C with its spark.
+  // The logo: the two people linking arms.
   c.save();
   c.translate(62, 50);
   c.scale(0.56, 0.56);
-  c.strokeStyle = look.ink;
-  c.lineWidth = LOGO_GEOMETRY.cWidth;
+  c.lineWidth = LOGO_GEOMETRY.width;
   c.lineCap = 'round';
-  c.stroke(new Path2D(LOGO_GEOMETRY.c));
-  c.fillStyle = BRAND.gold;
-  c.beginPath();
-  c.arc(LOGO_GEOMETRY.dot.cx, LOGO_GEOMETRY.dot.cy, LOGO_GEOMETRY.dot.r, 0, Math.PI * 2);
-  c.fill();
+  for (const [f, colour] of [
+    [LOGO_GEOMETRY.left, look.ink],
+    [LOGO_GEOMETRY.right, BRAND.gold],
+  ] as const) {
+    c.strokeStyle = colour;
+    c.fillStyle = colour;
+    c.stroke(new Path2D(f.body));
+    c.beginPath();
+    c.arc(f.head.cx, f.head.cy, f.head.r, 0, Math.PI * 2);
+    c.fill();
+  }
   c.restore();
   c.textAlign = 'end';
   c.font = `700 32px ${FONT}`;

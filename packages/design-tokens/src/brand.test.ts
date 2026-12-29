@@ -5,14 +5,15 @@ import { BRAND, LOGO_VARIANTS, logoSvg, logoVariant } from './brand.js';
 describe('SampConnect logo', () => {
   it('uses the official colours for the classic variant', () => {
     const c = logoVariant('classic');
-    expect(c.mark).toEqual(['#27D19A', '#0A6B50']);
+    expect(c.left).toEqual(['#2BDCA6', '#0A8060']);
+    expect(c.right).toEqual(['#FFCB52', '#FF8A2E']);
     expect(logoVariant('emerald').tile[1]).toBe(BRAND.green);
     expect(logoVariant('nope').id).toBe('classic');
   });
-  it('keeps the C visible on the tile in every variant', () => {
+  it('keeps the people visible on the tile in every variant', () => {
     for (const v of LOGO_VARIANTS)
       expect(
-        Math.max(contrastRatio(v.mark[0], v.tile[0]), contrastRatio(v.mark[1], v.tile[1])),
+        Math.max(contrastRatio(v.left[0], v.tile[0]), contrastRatio(v.left[1], v.tile[1])),
         v.id,
       ).toBeGreaterThanOrEqual(3);
   });
@@ -23,7 +24,7 @@ describe('SampConnect logo', () => {
   it('draws a standalone SVG', () => {
     const svg = logoSvg('midnight', { size: 64 });
     expect(svg).toContain('width="64"');
-    expect(svg).toContain('#FFB52E');
+    expect(svg).toContain('#FFCB52');
     expect(logoSvg('classic', { tile: false })).not.toContain('<rect');
   });
   it('has unique ids', () => {

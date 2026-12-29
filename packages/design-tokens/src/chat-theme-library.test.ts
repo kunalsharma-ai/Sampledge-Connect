@@ -86,7 +86,8 @@ describe('app icons', () => {
   it('draws every icon from the official logo shapes', () => {
     for (const id of Object.keys(APP_ICON_DESIGNS)) {
       const svg = appIconSvg(id);
-      expect(svg).toContain(LOGO_GEOMETRY.c);
+      expect(svg).toContain(LOGO_GEOMETRY.left.body);
+      expect(svg).toContain(LOGO_GEOMETRY.right.body);
     }
   });
 

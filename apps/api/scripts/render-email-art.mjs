@@ -102,13 +102,13 @@ const person = (x, y, s, color, ring = '#FFFFFF') =>
     `<g ${SH}>${dot(0, 0, 44, ring)}</g><clipPath id="p${x}${y}"><circle r="38"/></clipPath><g clip-path="url(#p${x}${y})">${dot(0, 0, 38, `url(#${color})`)}${dot(0, -8, 14, '#FFF')}<ellipse cx="0" cy="34" rx="26" ry="22" fill="#FFF"/></g>`,
   );
 /** The official SampConnect logo (LOGO_GEOMETRY in design-tokens) on its white tile. */
-const LOGO_C = `<linearGradient id="sc-c" x1="0.2" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#27D19A"/><stop offset="1" stop-color="#0A6B50"/></linearGradient><path d="M85.5 35.24 A37 37 0 1 0 85.5 84.76" fill="none" stroke="url(#sc-c)" stroke-width="20" stroke-linecap="round"/><circle cx="98.5" cy="60" r="11.5" fill="#FFB52E"/>`;
+const LOGO_PEOPLE = `<linearGradient id="sc-l" gradientUnits="userSpaceOnUse" x1="24" y1="16" x2="62" y2="96"><stop offset="0" stop-color="#2BDCA6"/><stop offset="1" stop-color="#0A8060"/></linearGradient><linearGradient id="sc-r" gradientUnits="userSpaceOnUse" x1="52" y1="16" x2="98" y2="92"><stop offset="0" stop-color="#FFCB52"/><stop offset="1" stop-color="#FF8A2E"/></linearGradient><path d="M20 60 A25 25 0 0 0 70 60" fill="none" stroke="url(#sc-l)" stroke-width="16" stroke-linecap="round"/><circle cx="42" cy="32" r="13" fill="url(#sc-l)"/><path d="M50 60 A25 25 0 0 0 100 60" fill="none" stroke="url(#sc-r)" stroke-width="16" stroke-linecap="round"/><circle cx="78" cy="32" r="13" fill="url(#sc-r)"/><path d="M57 81.5 A25 25 0 0 0 70 60" fill="none" stroke="url(#sc-l)" stroke-width="16"/><circle cx="70" cy="60" r="8" fill="url(#sc-l)"/>`;
 const logoTile = (x, y, s) =>
   g(
     x,
     y,
     s,
-    `<g transform="translate(-52 -52) scale(0.867)"><rect ${SH} width="120" height="120" rx="34" fill="#FFFFFF"/><g transform="translate(15 15) scale(0.75)">${LOGO_C}</g></g>`,
+    `<g transform="translate(-52 -52) scale(0.867)"><rect ${SH} width="120" height="120" rx="34" fill="#FFFFFF"/><g transform="translate(12 15.2) scale(0.8)">${LOGO_PEOPLE}</g></g>`,
   );
 /** A speech bubble without a logo, for organizations that hide the SampConnect name. */
 const plainBubble = (x, y, s) =>
@@ -334,7 +334,7 @@ const art = {
 };
 
 /** The official logo on white, for the top of the email. */
-const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 6 112 108" width="132" height="127">${LOGO_C}</svg>`;
+const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 6 104 100" width="132" height="127">${LOGO_PEOPLE}</svg>`;
 
 const only = process.argv.slice(2);
 const browser = await chromium.launch();

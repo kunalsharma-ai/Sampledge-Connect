@@ -81,7 +81,7 @@ Every icon inside the app can be changed in **Iconverse Studio**, saved in `appe
 
 ## App icon
 
-38 variations of the official logo, the Connect C: an open C with a gold spark in its gap (`BRAND` and `LOGO_GEOMETRY` in design-tokens `brand.ts`, shared with the in-app logo). `APP_ICONS` in contracts, artwork `appIconSvg` in design-tokens. Groups: Classic (Original, Brand green, Dark mode, Mint white, Black, Minimalist, Monochrome), Colour variations (16), Premium designs (Gold, Emerald & gold, Silver, Rose gold, 3D, Neon, Glass, Line art, Sticker, Corporate, Carbon) and Living colours (Rainbow, Heartbeat, Northern lights, Sunrise). The choice is saved as `appearance.appIcon`.
+38 variations of the official logo, Together: two people linking arms, one green, one gold to orange (`BRAND` and `LOGO_GEOMETRY` in design-tokens `brand.ts`, shared with the in-app logo). `APP_ICONS` in contracts, artwork `appIconSvg` in design-tokens. Groups: Classic (Original, Brand green, Dark mode, Mint white, Black, Minimalist, Monochrome), Colour variations (16), Premium designs (Gold, Emerald & gold, Silver, Rose gold, 3D, Neon, Glass, Line art, Sticker, Corporate, Carbon) and Living colours (Rainbow, Heartbeat, Northern lights, Sunrise). The choice is saved as `appearance.appIcon`.
 
 - **Living colours** animate their colours inside the app (web: SMIL in the SVG, `appIconSvg(id, { animate: true })`; phone: `AppIconImage` cross-fades `frame` renders), and stay still with reduced motion. Home-screen icons can't animate on iOS, Android or browsers, so there they show their first colours.
 

@@ -369,12 +369,11 @@
   animation: wg-draw calc(var(--land) * 0.6) calc(var(--land) * 0.35) cubic-bezier(0.6, 0, 0.3, 1)
     both;
 }
-.wg-dot {
+/* The heads pop up as the light lands and the arms link. */
+.wg-head {
   transform-box: fill-box;
-  transform-origin: center;
-  animation:
-    wg-land 0.45s var(--land) cubic-bezier(0.3, 1.8, 0.5, 1) backwards,
-    wg-dot 1.8s calc(var(--land) + 0.6s) ease-in-out infinite;
+  transform-origin: 50% 160%;
+  animation: wg-land 0.45s var(--land) cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
 }
 .wg-sheen {
   animation: wg-sheen 0.9s calc(var(--land) + 180ms) ease-in-out backwards;
@@ -382,9 +381,9 @@
 /* The light: sideways and up at different paces, so it flies in on a curve. */
 .wg-comet-at {
   position: absolute;
-  /* the spark's place on the logo (LOGO_GEOMETRY.dot) */
-  left: 82.08%;
-  top: 50%;
+  /* where the arms link (LOGO_GEOMETRY.hands) */
+  left: 50%;
+  top: 60%;
 }
 .wg-comet-x {
   position: absolute;
@@ -865,11 +864,6 @@
   }
   30% {
     opacity: 1;
-  }
-}
-@keyframes wg-dot {
-  50% {
-    transform: scale(1.18);
   }
 }
 @keyframes wg-sheen {

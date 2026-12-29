@@ -22,8 +22,8 @@ import { useTheme } from '../theme/ThemeProvider';
 let shownThisLaunch = false;
 
 /**
- * Animated launch screen that takes over from the native splash: the gold spark draws the
- * C of Connect on royal blue, the letters jump out of it, then the whole layer lifts away to
+ * Animated launch screen that takes over from the native splash: the two people of the
+ * logo link arms on royal blue, the letters of the name jump in, then the whole layer lifts away to
  * reveal the app (about 1.3 seconds). Skipped with reduced motion, and when the welcome animation plays: it
  * starts with the logo itself (docs/occasion-themes.md → Welcome animation).
  */
@@ -64,7 +64,7 @@ export function BootSplash() {
           <Circle cx="85%" cy="12%" r="120" fill="rgba(255,255,255,0.07)" />
           <Circle cx="8%" cy="88%" r="150" fill="rgba(255,255,255,0.05)" />
         </Svg>
-        <Wordmark size={44} animated onColor />
+        <Wordmark size={40} animated onColor />
         <Animated.View entering={FadeInDown.delay(500).springify().damping(16)}>
           <Text style={styles.tag}>Connect. Share. Work together.</Text>
         </Animated.View>
