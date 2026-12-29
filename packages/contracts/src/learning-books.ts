@@ -343,6 +343,8 @@ export interface LearnBookStart {
     n: number;
   }[];
   ages: { id: string; name: string; n: number }[];
+  /** Themes of the children's books. */
+  kids: { id: string; n: number }[];
   featured: LearnBook[];
   fresh: LearnBook[];
   /** Opened by at least LEARN_TREND_LEAST different people; empty until then. */

@@ -63,7 +63,7 @@ const BOX = {
   plate: { w: 68, h: 38, most: 15 },
 } as const;
 
-function Letters({ book: b, look: c }: { book: Pick<LearnBook, 'title' | 'authors' | 'lang'>; look: LearnCover }) {
+function Letters({ book: b, look: c }: { book: Covered; look: LearnCover }) {
   const box = BOX[c.layout];
   const t = React.useMemo(() => {
     const plain = coverTitle(b.title);
@@ -72,7 +72,7 @@ function Letters({ book: b, look: c }: { book: Pick<LearnBook, 'title' | 'author
     return { title: fit(c.face, title, box.w, box.h, box.most), by: fit(c.face, byline(b.authors), box.w, 12, 6.6, 4.6) };
   }, [b.title, b.authors, b.lang, c.face, box]);
   return (
-    <span className="cv-words" lang={b.lang} dir={learnRtl(b.lang) ? 'rtl' : 'ltr'}>
+    <span className="cv-words" lang={b.lang} dir={(b.rtl ?? learnRtl(b.lang)) ? 'rtl' : 'ltr'}>
       <span className="cv-title" style={{ fontSize: `${t.title.size}cqw`, lineHeight: `${t.title.step}cqw` }}>
         {t.title.lines.map((l, i) => <span key={i} className="cv-line">{l}</span>)}
       </span>
@@ -84,7 +84,9 @@ function Letters({ book: b, look: c }: { book: Pick<LearnBook, 'title' | 'author
   );
 } // prettier-ignore
 
-export type Covered = Pick<LearnBook, 'id' | 'title' | 'text' | 'genres' | 'authors' | 'lang'>;
+export type Covered = Pick<LearnBook, 'id' | 'title' | 'text' | 'genres' | 'authors' | 'lang'> &
+  Partial<Pick<LearnBook, 'cover' | 'look' | 'rtl'>>;
+export const bookPicture = (id: string) => `/api/v1/learning/books/pictures/${id}`;
 /** `sizes`: how wide it is drawn, for the right file. `live`: big, on its own, in slow movement. */
 export const Cover = React.memo(function Cover({
   book: b,
@@ -100,6 +102,17 @@ export const Cover = React.memo(function Cover({
   eager?: boolean;
 }) {
   const c = React.useMemo(() => learnCover(b), [b]);
+  // Its own cover, or the first page of a comic; if it can't be had, the one the app draws.
+  const [broken, setBroken] = React.useState('');
+  if (b.cover && broken !== b.cover)
+    return (
+      <span aria-hidden data-testid="cover" data-own="yes" style={toneVars(c.tone, c.scene)} className={cn('cv', className)}>
+        <span className="cv-board">
+          <img src={bookPicture(b.cover)} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} onError={() => setBroken(b.cover!)} className="cv-own" />
+          <span className="cv-gloss" />
+        </span>
+      </span>
+    ); // prettier-ignore
   return (
     <span
       aria-hidden

@@ -2,7 +2,6 @@
 import * as React from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import {
-  LEARN_GENRE_IDS,
   LEARN_LANGS,
   type LearnFollow,
   type LearnLang,
@@ -52,7 +51,7 @@ export function Personalise({
   onDone: (saved: boolean) => void;
 }) {
   const { call } = useMine();
-  const { cat, genre, library } = useReading();
+  const { cat, library } = useReading();
   const [langs, setLangs] = React.useState<LearnLang[]>(s.chosen?.langs.length ? s.chosen.langs : s.suggested.slice(0, 2)); // prettier-ignore
   const [english, setEnglish] = React.useState(s.chosen?.english ?? false);
   const [touched, setTouched] = React.useState(false);
@@ -149,8 +148,13 @@ export function Personalise({
           })}
           {Part({
             title: 'Kinds of books you like',
-            children: LEARN_GENRE_IDS.filter((g) => !library.data || library.data.genres.some((x) => x.id === g)).map((g) => <Pill key={g} on={f.genres.includes(g)} onClick={() => flip('genres', g)}>{genre(g)}</Pill>),
+            children: (library.data?.genres ?? []).filter((g) => !g.parent).map((g) => <Pill key={g.id} on={f.genres.includes(g.id)} onClick={() => flip('genres', g.id)}>{g.name}</Pill>),
           })}
+          {library.data?.langs.length ? Part({
+            title: 'Languages you read books in',
+            text: 'Their shelves come first in the E-Book Library.',
+            children: library.data.langs.map((l) => <Pill key={l.id} on={f.langs.includes(l.id)} onClick={() => flip('langs', l.id)}><span lang={l.id}>{l.own}</span><span className="text-meta font-normal">{l.id === 'en' ? l.n : `${l.name}, ${l.n}`}</span></Pill>),
+          }) : null}
         </div>
         {oops ? <p role="alert" className="mt-3 text-label text-danger">{oops}</p> : null}
         <div className="mt-4 flex flex-wrap justify-end gap-2">

@@ -63,6 +63,17 @@ const FORMS: Record<'text' | 'pages' | 'link', Filter<LearnBookDoc>> = {
 };
 type ShelfWish = Pick<LearnCollection, 'books' | 'genre' | 'words'> &
   Partial<Pick<LearnCollection, 'genres' | 'langs' | 'region' | 'ages' | 'form'>>;
+/** A collection as a search of the library, so that all of it can be paged through and filtered. */
+function asFind(x: LearnCollection): LearnHomeRow['find'] {
+  const genres = [...(x.genre ? [x.genre] : []), ...x.genres];
+  if (x.books.length || x.words || [genres, x.langs, x.ages].some((l) => l.length > 1)) return null;
+  return {
+    ...(genres[0] ? { genre: genres[0] } : {}),
+    ...(x.langs[0] ? { lang: x.langs[0] } : x.region ? { region: x.region } : {}),
+    ...(x.ages[0] ? { age: x.ages[0] } : {}),
+    ...(x.form ? { form: x.form } : {}),
+  };
+}
 const PartNo = z.coerce.number().int().min(0).max(5000);
 
 export const bookFind = (
@@ -179,7 +190,7 @@ export class LearnBooksService {
   async start(ip: string | null = null): Promise<LearnBookStart> {
     const v = await this.offer();
     return (await this.away(ip))
-      ? { on: false, total: 0, here: 0, genres: [], langs: [], ages: [], featured: [], fresh: [], mostRead: [] }
+      ? { on: false, total: 0, here: 0, genres: [], langs: [], ages: [], kids: [], featured: [], fresh: [], mostRead: [] }
       : v;
   } // prettier-ignore
   private async offer(): Promise<LearnBookStart> {
@@ -188,7 +199,7 @@ export class LearnBooksService {
     const match = this.visible(policy);
     const some = async (f: Filter<LearnBookDoc>, sort: Record<string, 1 | -1>) =>
       (await this.c.books.find({ $and: [match, f] }, { sort, limit: SHELF }).toArray()).map(bookView); // prettier-ignore
-    const [total, here, genres, langs, ages, featured, fresh, mostRead] = await Promise.all([
+    const [total, here, genres, langs, ages, kids, featured, fresh, mostRead] = await Promise.all([
       this.c.books.countDocuments(match),
       this.c.books.countDocuments({ ...match, 'parts.0': { $exists: true } }),
       this.c.books
@@ -210,6 +221,14 @@ export class LearnBooksService {
         .aggregate<{ _id: string; n: number }>([
           { $match: match },
           { $group: { _id: '$age', n: { $sum: 1 } } },
+        ])
+        .toArray(),
+      this.c.books
+        .aggregate<{ _id: string; n: number }>([
+          { $match: { $and: [match, { age: agesIn(['kids']) }] } },
+          { $unwind: '$genres' },
+          { $group: { _id: '$genres', n: { $sum: 1 } } },
+          { $sort: { n: -1, _id: 1 } },
         ])
         .toArray(),
       some({ featured: true }, { rank: 1, _id: 1 }),
@@ -247,6 +266,9 @@ export class LearnBooksService {
         // `kids` holds everything inside it too.
         .map((a) => ({ id: a.id, name: a.name, n: ages.filter((x) => x._id === a.id || x._id.startsWith(`${a.id}-`)).reduce((n, x) => n + x.n, 0) }))
         .filter((a) => a.n), // prettier-ignore
+      kids: kids
+        .filter((k) => k._id !== 'children' && !policy.hiddenGenres.includes(k._id))
+        .map((k) => ({ id: k._id, n: k.n })),
       featured,
       fresh,
       mostRead,
@@ -282,7 +304,14 @@ export class LearnBooksService {
   }
   /** A row of the home page: its first books, or a few of every language it holds. */
   async homeRow(x: LearnCollection, first: readonly string[], most: number): Promise<LearnHomeRow> {
-    const base = { id: x.id, name: x.name, text: x.text, art: x.art, look: x.look };
+    const base = {
+      id: x.id,
+      name: x.name,
+      text: x.text,
+      art: x.art,
+      look: x.look,
+      find: asFind(x),
+    };
     if (x.look !== 'langs') {
       const { n, books } = await this.shelf(x, most);
       return { ...base, n, books, langs: [] };
@@ -424,6 +453,8 @@ export class LearnBooksService {
       const p = pictureOf(data);
       if (!p) throw new Error('Not a picture');
       await this.c.bookPics.updateOne({ _id: id }, { $set: { ...p, data: new Binary(data), triedAt: new Date() } }); // prettier-ignore
+      // The next reader knows how much room it takes before it is there.
+      await this.c.books.updateOne({ 'pages.id': id }, { $set: { 'pages.$.w': p.w, 'pages.$.h': p.h } });
       return { type: p.type, data };
     } catch {
       await this.c.bookPics.updateOne({ _id: id }, { $set: { triedAt: new Date() }, $inc: { tries: 1 } }); // prettier-ignore

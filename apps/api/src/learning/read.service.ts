@@ -414,6 +414,7 @@ export class LearnReadService {
       banners: p.banners.filter((b) => learnHubBannerShown(b, today)),
       collections: await this.collections(p),
       home: await this.home(p, me.follow?.langs ?? []),
+      langs: me.follow?.langs ?? [],
       forYou: list,
       why,
     };

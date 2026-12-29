@@ -556,7 +556,7 @@ svg.lh-pattern {
   -webkit-touch-callout: none;
 }
 @media print {
-  .lh-reader * {
+  .lh-reader:not([data-copy='yes']) * {
     display: none !important;
   }
 }

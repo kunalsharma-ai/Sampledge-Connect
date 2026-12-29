@@ -113,10 +113,18 @@ export const libraryMust = (t: LibraryTemplate): LibraryField[] =>
   LIBRARY_FIELD_IDS.filter((f) => LIBRARY_ALWAYS.includes(f) || (t.must.includes(f) && !t.off.includes(f))); // prettier-ignore
 
 /** What admins added or changed; the rest comes with the app. Names and switches of genres are in the policy. */
+/** Themes of the children's shelf that the library starts with; admins rename, add and remove them like any other. */
+export const LIBRARY_KIDS_GENRES: { id: string; name: string; parent: string; look: LearnBaseGenre }[] = [
+  { id: 'bedtime-stories', name: 'Bedtime Stories', parent: 'children', look: 'children' },
+  { id: 'moral-stories', name: 'Moral Stories', parent: 'children', look: 'folktales' },
+  { id: 'animal-stories', name: 'Animal Stories', parent: 'children', look: 'children' },
+  { id: 'fairy-tales', name: 'Fairy Tales', parent: 'children', look: 'fantasy' },
+  { id: 'science-nature', name: 'Science & Nature', parent: 'children', look: 'environment' },
+]; // prettier-ignore
 export const LibraryShelvesSchema = z
   .object({
     langs: z.array(LibraryLangSchema).max(200).default([]),
-    genres: z.array(LibraryGenreSchema.omit({ on: true })).max(300).default([]), // prettier-ignore
+    genres: z.array(LibraryGenreSchema.omit({ on: true })).max(300).default(() => LIBRARY_KIDS_GENRES.map((g) => ({ ...g }))), // prettier-ignore
     ages: z.array(LibraryAgeSchema).max(60).default([]),
     template: LibraryTemplateSchema.default(LibraryTemplateSchema.parse({})),
   })
@@ -349,6 +357,8 @@ export function libraryMissing(
     state: true,
   };
   for (const f of libraryMust(o.template)) if (!given[f]) out.push(LIBRARY_FIELDS[f]);
+  if (b.age?.startsWith('kids') && (b.rating === '12' || b.rating === '16'))
+    out.push('A content rating that suits children, or another reading age');
   if (licence === 'owner' && !(b.holder && b.permission))
     out.push('Rights holder and their permission');
   if (licence && !learnMayKeep(licence) && o.has)

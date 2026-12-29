@@ -177,7 +177,7 @@ describe('MADP’s admins', () => {
     expect((await admin('PUT', '/shelves/langs/bho', { own: 'भोजपुरी', name: 'Bhojpuri', region: 'india' })).status).toBe(200); // prettier-ignore
     expect((await admin('PUT', '/shelves/genres/indian-folk-tales', { name: 'Indian Folk Tales', look: 'folktales' })).status).toBe(200); // prettier-ignore
     const r = await admin<LibraryDesk>('PUT', '/shelves/genres/moral-stories', { name: 'Moral Stories', parent: 'indian-folk-tales', look: 'children' }); // prettier-ignore
-    expect(r.body.genres.find((g) => g.id === 'moral-stories')).toMatchObject({ parent: 'indian-folk-tales', on: true, n: 0 }); // prettier-ignore
+    expect(r.body.genres.find((g) => g.id === 'moral-stories')).toMatchObject({ parent: 'indian-folk-tales', on: true }); // prettier-ignore
     expect((await admin('PUT', '/shelves/genres/again', { name: 'Moral stories' })).status).toBe(
       409,
     );

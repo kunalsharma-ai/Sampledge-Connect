@@ -56,14 +56,19 @@ const LINE: Record<LearnFace, number> = { classic: 1.12, elegant: 1, roman: 1.14
 /** Looks as big as the others at the same size. */
 const LOUD: Record<LearnFace, number> = { classic: 1, elegant: 1.16, roman: 0.94, bold: 1.08, modern: 1, playful: 1.02 }; // prettier-ignore
 
+/** Signs that stand above or below their letter, in every script, and joiners. */
+const MARK = /[\p{Mn}\p{Cf}]/u;
 function widthOf(face: LearnFace, text: string): number {
   let n = 0;
-  for (const c of text.normalize('NFD')) {
+  for (const x of text.normalize('NFC')) {
+    // An accent takes no room of its own.
+    const c = x < '\u2000' ? x.normalize('NFD')[0]! : x;
     const code = c.codePointAt(0)!;
     if (code >= 32 && code < 127) n += WIDTHS[face][code - 32]!;
     // Accents stand on their letter; signs of other scripts come from the device's own fonts.
-    else if (code >= 0x300 && code < 0x370) continue;
+    else if (MARK.test(c)) continue;
     else if (code >= 0x2e80) n += 1050;
+    else if (code >= 0x590 && code < 0x700) n += 560;
     else n += 760;
   }
   return n / 1000;
@@ -73,13 +78,14 @@ function breakLines(
   words: string[],
   size: number,
   width: number,
+  gap: string,
 ): string[] | null {
   // prettier-ignore
   const out: string[] = [];
   let line = '';
   for (const w of words) {
     if (widthOf(face, w) * size > width) return null;
-    const next = line ? `${line} ${w}` : w;
+    const next = line ? `${line}${gap}${w}` : w;
     if (widthOf(face, next) * size <= width) line = next;
     else {
       out.push(line);
@@ -89,7 +95,17 @@ function breakLines(
   if (line) out.push(line);
   return out;
 }
-const cjk = /[\u2e80-\u9fff\uac00-\ud7af]/;
+const cjk = /[\u2e80-\u9fff]/;
+const tight = /[\u0e00-\u0eff\u2e80-\u9fff]/;
+/** Scripts written without spaces: Chinese and Japanese break anywhere, Thai between its words. */
+function wordsOf(text: string): string[] {
+  if (cjk.test(text)) return [...text.replace(/\s+/g, ' ')];
+  if (/[\u0e00-\u0eff]/.test(text) && 'Segmenter' in Intl)
+    return [...new Intl.Segmenter('th', { granularity: 'word' }).segment(text)].map(
+      (x) => x.segment,
+    );
+  return text.split(/\s+/).filter(Boolean);
+}
 
 export interface Fitted {
   lines: string[];
@@ -107,15 +123,16 @@ export function fit(
   least = 5.6,
 ): Fitted {
   // prettier-ignore
-  const words = cjk.test(text) ? [...text.replace(/\s+/g, ' ')] : text.split(/\s+/).filter(Boolean);
+  const words = wordsOf(text);
+  const gap = tight.test(text) ? '' : ' ';
   for (let size = most * LOUD[face]; size >= least; size -= 0.4) {
     const step = size * LINE[face];
-    const lines = breakLines(face, words, size, width);
+    const lines = breakLines(face, words, size, width, gap);
     if (!lines || lines.length * step > height) continue;
     // A narrower box gives lines of nearly the same length, which looks set by hand.
     let best = lines;
     for (let w = width * 0.95; w > width * 0.5; w -= width * 0.05) {
-      const l = breakLines(face, words, size, w);
+      const l = breakLines(face, words, size, w, gap);
       if (!l || l.length > lines.length) break;
       best = l;
     }
@@ -123,9 +140,9 @@ export function fit(
   }
   // Too long for this box: it ends at a word. The full title stands under every cover.
   const step = least * LINE[face];
-  const all = breakLines(face, words.map((w) => (widthOf(face, w) * least > width ? `${w.slice(0, Math.floor(width / least))}…` : w)), least, width) ?? []; // prettier-ignore
+  const all = breakLines(face, words.map((w) => (widthOf(face, w) * least > width ? `${w.slice(0, Math.floor(width / least))}…` : w)), least, width, gap) ?? []; // prettier-ignore
   const lines = all.slice(0, Math.max(1, Math.floor(height / step)));
-  if (lines.length < all.length) lines[lines.length - 1] = `${lines.at(-1)!.split(' ').slice(0, -1).join(' ')} …`; // prettier-ignore
+  if (lines.length < all.length) lines[lines.length - 1] = `${gap ? lines.at(-1)!.split(' ').slice(0, -1).join(' ') : lines.at(-1)!.slice(0, -1)} …`; // prettier-ignore
   return { lines, size: least, step };
 }
 /** What stands on the cover: the title without its subtitle. */

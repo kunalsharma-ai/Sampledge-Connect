@@ -351,6 +351,14 @@
 }
 
 /* The fold by the spine, and light over the varnish. */
+.cv-own {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+}
 .cv-gloss {
   position: absolute;
   inset: 0;
@@ -586,4 +594,34 @@
   background: linear-gradient(90deg, #cbbd9f, #efe6d2 12%);
   transform: rotateY(180deg);
   backface-visibility: hidden;
+}
+
+/* ── the looks of the home rows (docs/learning-hub.md → Digital library) ── */
+/* Our pictures stand on a floor that ends at their edge; on a light band it fades instead. */
+.lk-art {
+  mask-image: linear-gradient(90deg, transparent 2%, #000 22%, #000 78%, transparent 98%);
+}
+.lk-comics {
+  background:
+    radial-gradient(circle, rgb(0 0 0 / 0.16) 1.3px, transparent 1.6px) 0 0 / 9px 9px,
+    linear-gradient(100deg, #ffd23f, #ffb01f);
+  color: #1a1204;
+}
+.lk-kids {
+  background:
+    radial-gradient(circle at 92% 20%, #fff3b0 0 2.4rem, transparent 2.5rem),
+    radial-gradient(60% 90% at 12% 130%, #b9f0c2 0 60%, transparent 61%),
+    radial-gradient(70% 90% at 70% 140%, #9fe3b0 0 60%, transparent 61%),
+    linear-gradient(#bfe6ff, #e8f7ff);
+  color: #10233f;
+}
+.lk-heritage {
+  background:
+    repeating-radial-gradient(
+      circle at 100% 0,
+      rgb(255 214 130 / 0.13) 0 2px,
+      transparent 2px 18px
+    ),
+    linear-gradient(100deg, #3d0c14, #5f1a10);
+  color: #ffe3ab;
 }

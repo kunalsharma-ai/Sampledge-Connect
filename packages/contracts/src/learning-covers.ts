@@ -84,6 +84,8 @@ export interface LearnCover {
 /** Words that name a thing. Stronger ones first: the first line that fits leads. */
 const W = (s: string) => new RegExp(`\\b(?:${s})\\b`);
 const WORDS: readonly (readonly [RegExp, readonly LearnArt[]])[] = [
+  // Scriptures and epics of India: quiet things, whatever language their title is in.
+  [W('ramayan(a|am)?|ramayan of valmiki|mahabharat(a|am)?|maha bharata|bhagavad gita|gita|upanishads?|vedas?|puranas?'), ['lotus', 'candle']],
   [W('treasure|pirates?|buccaneers?'), ['chest', 'ship', 'island']],
   [W('whal(e|es|ing)|moby'), ['whale', 'ship']],
   [W('submarines?|underwater|leagues under'), ['submarine', 'whale']],

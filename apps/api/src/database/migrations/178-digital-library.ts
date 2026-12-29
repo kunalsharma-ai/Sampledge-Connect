@@ -1,3 +1,4 @@
+import { LEARN_COLLECTIONS } from '@sampledge/contracts';
 import type { Migration } from './runner.js';
 
 /** Digital library: pages and covers, the admins' log, languages and forms (docs/learning-hub.md). */
@@ -18,5 +19,10 @@ export const digitalLibraryMigration: Migration = {
       { key: { at: -1 }, name: 'at' },
       { key: { book: 1, at: -1 }, name: 'book' },
     ]);
+    // Collections an admin saved before stay as they are; the rows of the new home page join them.
+    await db.collection<{ _id: string }>('learn_settings').updateOne(
+      { _id: 'knowledge', 'policy.collections': { $type: 'array' }, 'policy.collections.home': { $ne: true } },
+      { $push: { 'policy.collections': { $each: LEARN_COLLECTIONS.filter((c) => c.home), $position: 0 } } } as never,
+    ); // prettier-ignore
   },
 };

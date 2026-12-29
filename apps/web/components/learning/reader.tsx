@@ -17,9 +17,9 @@ import {
 } from 'lucide-react';
 import {
   LEARN_INKS,
+  LEARN_LICENCES,
   learnBlockText,
   learnLetters,
-  learnRtl,
   type LearnBookPage as BookFull,
   type LearnBookPart,
   type LearnFound,
@@ -43,6 +43,7 @@ import {
 } from './marking';
 import { useMine } from './me';
 import { useKit } from './kit';
+import { PageReader } from './page-reader';
 
 /**
  * The reader (docs/learning-hub.md → Books → Reader). A place in a book is a chapter and how far
@@ -105,7 +106,8 @@ export function Reader({ id, start, onBack }: { id: string; start?: Place; onBac
   if (!book.data || !mine.data) return <StateView state="loading" title="Opening the book…" />;
   const row = mine.data.row;
   const last = row?.openedAt && !row.done ? { part: row.part, at: row.at } : { part: 0, at: 0 };
-  return <Open book={book.data} start={start ?? last} marks={row?.marks ?? []} onBack={onBack} />;
+  const Page = book.data.form === 'pages' ? PageReader : Open;
+  return <Page book={book.data} start={start ?? last} marks={row?.marks ?? []} onBack={onBack} />;
 }
 
 function Open({
@@ -363,8 +365,9 @@ function Open({
     drop();
     setDraft({ new: { part: scope === 'all' ? 0 : place.part, scope, ...spot }, quote });
   };
-  const no = (e: React.SyntheticEvent) => e.preventDefault();
-  const rtl = learnRtl(b.lang);
+  // Creative Commons forbids locks: only books we may guard are guarded.
+  const no = b.rules.copy ? undefined : (e: React.SyntheticEvent) => e.preventDefault();
+  const rtl = b.rtl;
   const before = b.contents.slice(0, place.part).reduce((n, c) => n + c.words, 0);
   const percent = Math.round((100 * (before + now * (b.contents[place.part]?.words ?? 0))) / Math.max(1, b.words)); // prettier-ignore
   const tool = 'flex size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--rd-edge)] aria-expanded:bg-[var(--rd-edge)] focus-visible:outline-2 focus-visible:outline-current disabled:opacity-35 [&_svg]:size-5'; // prettier-ignore
@@ -379,6 +382,7 @@ function Open({
       ref={root}
       data-testid="reader"
       data-look={set.look}
+      data-copy={b.rules.copy ? 'yes' : 'no'}
       className="lh-reader relative flex min-h-0 flex-1 flex-col"
       style={{ '--rd-paper': paper, '--rd-ink': ink, '--rd-soft': soft, '--rd-edge': edge, background: paper, color: ink } as React.CSSProperties} // prettier-ignore
     >
@@ -387,7 +391,7 @@ function Open({
           <ArrowLeft aria-hidden />
         </button>
         <div className="min-w-0 flex-1 px-1">
-          <h1 className="truncate text-label">{b.title}</h1>
+          <h1 lang={b.lang} dir="auto" className="truncate text-label">{b.title}</h1>
           <p className="truncate text-meta font-normal text-[var(--rd-soft)]">{b.contents[place.part]?.title ?? byline(b)}</p>
         </div>
         {Tool('contents', 'Contents', <List aria-hidden />)}
@@ -455,7 +459,7 @@ function Open({
               </div>
               {place.part + 1 === b.parts ? (
                 <p className="mt-[3em] border-t border-[var(--rd-edge)] pt-[1em] text-center text-[0.8em] text-[var(--rd-soft)]">
-                  The end. Public domain text; our own edition for reading here.
+                  The end. {b.rules.copy ? `${LEARN_LICENCES[b.licence].name}. ${b.credit}` : 'Public domain text; our own edition for reading here.'}
                 </p>
               ) : null}
             </article>
@@ -526,7 +530,7 @@ function Open({
                     <button key={l} type="button" aria-pressed={set.serif === v} onClick={() => change({ serif: v })} className={cn('h-12 flex-1 rounded-xl border-2', f, set.serif === v ? 'border-current' : 'border-[var(--rd-edge)]')}>{l}</button>
                   ))}
                 </Choice>
-                <p className="text-meta font-normal text-[var(--rd-soft)]">Now: {name}. Arrow keys turn the page. Copying, printing and downloading are switched off here.</p>
+                <p className="text-meta font-normal text-[var(--rd-soft)]">Now: {name}. Arrow keys turn the page.{b.rules.copy ? '' : ' Copying, printing and downloading are switched off here.'}</p>
               </div>
             )}
           </Side>
@@ -559,7 +563,7 @@ function Open({
 }
 
 /** Beside the text on a wide screen, over it on a small one. */
-function Side({
+export function Side({
   title,
   onClose,
   children,
@@ -580,7 +584,7 @@ function Side({
     </aside>
   ); // prettier-ignore
 }
-const Line = ({ on, onClick, children }: { on?: boolean; onClick: () => void; children: React.ReactNode }) => (
+export const Line = ({ on, onClick, children }: { on?: boolean; onClick: () => void; children: React.ReactNode }) => (
   <button type="button" onClick={onClick} aria-current={on ? 'true' : undefined} className={cn('min-h-11 w-full min-w-0 flex-1 break-words rounded-lg px-2 py-2 text-left text-label font-normal hover:bg-[var(--rd-edge)]', on && 'bg-[var(--rd-edge)] font-semibold')}>{children}</button>
 ); // prettier-ignore
 const Choice = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -597,7 +601,7 @@ const Step = ({ label, value, down, up }: { label: string; value: string; down: 
   </Choice>
 ); // prettier-ignore
 
-function Find({ id, onOpen }: { id: string; onOpen: (f: LearnFound) => void }) {
+export function Find({ id, onOpen }: { id: string; onOpen: (f: LearnFound) => void }) {
   const { call } = useMine();
   const [q, setQ] = React.useState('');
   const [list, setList] = React.useState<LearnFound[] | null>(null);

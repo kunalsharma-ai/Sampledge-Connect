@@ -7,6 +7,7 @@ import {
   LearnGenreSchema,
   type LearnBlock,
   type LearnBook,
+  type LearnBookQuery,
   type LearnReadingRow,
 } from './learning-books.js';
 import {
@@ -348,7 +349,7 @@ export const LEARN_COLLECTIONS: readonly LearnCollection[] = [
   col('international', 'International Books', 'Literature of the world in its own words', 'globe', null, '', { region: 'world', look: 'langs', home: true }),
   col('comics', 'Comics & Graphic Stories', 'Turn the page, panel by panel', 'bubbles', null, '', { form: 'pages', genres: ['comics'], look: 'comics', home: true }),
   col('kids', 'Kids’ Story World', 'Bedtime, moral, animal and fairy tales to read together', 'teddy', null, '', { ages: ['kids'], look: 'kids', home: true }),
-  col('heritage', 'Mythology & Indian Heritage', 'Ramayana, Mahabharata, Gita, Panchatantra and the tales behind them', 'lamp', null, '', { genres: ['mythology'], look: 'heritage', home: true }),
+  col('heritage', 'Mythology & Indian Heritage', 'Ramayana, Mahabharata, Gita, Panchatantra and the tales behind them', 'lotus', null, '', { genres: ['mythology'], look: 'heritage', home: true }),
   col('great-novels', 'Great novels of the world', 'Stories that never went out of print', 'rose', 'classics'),
   col('detectives', 'Detectives and secrets', 'Clues, foggy streets and clever minds', 'magnifier', null, 'detective'),
   col('voyages', 'Voyages and adventures', 'Across seas, deserts and ice', 'ship', 'adventure'),
@@ -389,6 +390,8 @@ export interface LearnShelves {
   })[];
   /** Rows of the home page with their first books; `langs` for one with a shelf for each. */
   home: LearnHomeRow[];
+  /** The languages this person reads books in, first one first. */
+  langs: string[];
   forYou: LearnBook[];
   why: 'follow' | 'read' | null;
 }
@@ -398,6 +401,8 @@ export interface LearnHomeRow {
   text: string;
   art: string;
   look: LearnShelfLook;
+  /** The same books as a search of the library; null for a list picked by hand. */
+  find: Partial<Pick<LearnBookQuery, 'genre' | 'lang' | 'region' | 'age' | 'form'>> | null;
   n: number;
   books: LearnBook[];
   langs: { id: string; n: number; books: LearnBook[] }[];

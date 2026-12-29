@@ -1,9 +1,12 @@
 'use client';
 import * as React from 'react';
 import {
-  LEARN_GENRES,
   LEARN_NEWS_CATS,
+  learnAgeName,
+  learnBookLangName,
+  learnGenreName,
   type LearnBookStart,
+  type LearnBookQuery,
   type LearnGenre,
   type LearnNewsCat,
   type LearnNewsStart,
@@ -19,7 +22,7 @@ export interface ReadingWays {
   book: (id: string) => void;
   read: (id: string, part?: number, at?: number, letter?: number) => void;
   news: (find?: { cat?: LearnNewsCat; q?: string; topic?: string; country?: string }) => void;
-  books: (find?: { genre?: LearnGenre; q?: string; author?: string }) => void;
+  books: (find?: Partial<Pick<LearnBookQuery, 'genre' | 'q' | 'author' | 'lang' | 'region' | 'age' | 'form'>>) => void; // prettier-ignore
   collection: (id: string) => void;
   mine: (tab?: string) => void;
 }
@@ -28,6 +31,9 @@ interface Reading extends ReadingWays {
   library: ReturnType<typeof useAsk<LearnBookStart>>;
   cat: (id: LearnNewsCat) => string;
   genre: (id: LearnGenre) => string;
+  /** A language in its own letters and in English. */
+  lang: (id: string) => readonly [own: string, english: string];
+  age: (id: string) => string;
 }
 const ReadingContext = React.createContext<Reading | null>(null);
 export function useReading(): Reading {
@@ -43,7 +49,12 @@ export function ReadingRoot({ ways, children }: { ways: ReadingWays; children: R
     start,
     library,
     cat: (id) => start.data?.cats.find((c) => c.id === id)?.name ?? LEARN_NEWS_CATS[id],
-    genre: (id) => library.data?.genres.find((g) => g.id === id)?.name ?? LEARN_GENRES[id],
+    genre: (id) => library.data?.genres.find((g) => g.id === id)?.name ?? learnGenreName(id),
+    lang: (id) => {
+      const l = library.data?.langs.find((x) => x.id === id);
+      return l ? [l.own, l.name] : learnBookLangName(id);
+    },
+    age: (id) => library.data?.ages.find((a) => a.id === id)?.name ?? learnAgeName(id),
   };
   return <ReadingContext.Provider value={value}>{children}</ReadingContext.Provider>;
 }
