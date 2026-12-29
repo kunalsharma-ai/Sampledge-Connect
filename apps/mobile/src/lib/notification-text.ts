@@ -14,6 +14,8 @@ const VERB: Record<NotificationKind, string> = {
   // SampConnect Network (issue #143)
   request: 'wants to connect with you',
   connected: 'accepted your connection request',
+  request_cancelled: 'withdrew their connection request',
+  connection_removed: 'removed you as a connection',
   follow: 'started following you',
   follow_request: 'asked to follow you',
   follow_accepted: 'accepted your follow request',

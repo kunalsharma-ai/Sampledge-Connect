@@ -56,6 +56,8 @@ const NOTICES: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   'reply',
   'request',
   'connected',
+  'request_cancelled',
+  'connection_removed',
   'follow',
   'follow_request',
   'follow_accepted',

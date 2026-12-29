@@ -18,6 +18,8 @@ import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import {
   PROFILE_PEOPLE_KINDS,
+  audienceSees,
+  shortName,
   type ProfilePeopleKind,
   type ProfilePeopleList,
   COVER_UPLOAD_MAX_BYTES,
@@ -64,8 +66,9 @@ import { TenantDb } from '../database/tenant-db.js';
 import type { NetworkProfileDoc, UserAvatarDoc, UserDoc } from '../database/documents.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { NetworkSettingsService } from '../network/network-settings.service.js';
 import { NetworkService } from '../network/network.service.js';
-import { DiscoveryIndexer } from '../network/discovery-index.js';
+import { DiscoveryIndexer, photoAudience, toPerson } from '../network/discovery-index.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
@@ -114,12 +117,9 @@ function modeParam(mode: string): ProfileMode {
 /** Whether a viewer in the given relation may see a part with this audience. */
 export function audienceAllows(
   audience: ProfileAudience,
-  rel: { self: boolean; connection: boolean },
+  rel: { self: boolean; connection: boolean; signedIn?: boolean },
 ): boolean {
-  if (rel.self) return true;
-  if (audience === 'everyone') return true;
-  if (audience === 'connections') return rel.connection;
-  return false;
+  return audienceSees(audience, rel);
 }
 
 /**
@@ -159,6 +159,7 @@ export class RichProfileController {
     private readonly network: NetworkService,
     private readonly indexer: DiscoveryIndexer,
     private readonly attachments: AttachmentsService,
+    private readonly console: NetworkSettingsService,
   ) {}
 
   private async inNetwork(ctx: TenantContext) {
@@ -214,9 +215,11 @@ export class RichProfileController {
       blockedByMe?: boolean;
       /** A private account the viewer doesn't follow and isn't connected to. */
       privateLocked?: boolean;
+      /** false: how somebody without an account sees it. */
+      signedIn?: boolean;
     },
   ): Promise<RichProfile> {
-    const privacy = profilePrivacyOf(user.profilePrivacy);
+    const privacy = await this.privacyOf(user, net);
     const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
     const limited = profileLimited(vis, ctx.userId, rel);
     // Nobody sees contact details of members of MADP's panels (docs/panel-network.md).
@@ -238,10 +241,13 @@ export class RichProfileController {
     const phone = net ? net.phone : (user.phone ?? null);
     const email = net ? net.email : user.email;
     const b = user.birthday ?? null;
-    const showOrg = net ? net.privacy.showOrganization : true;
+    const showOrg = net ? net.privacy.showOrganization && can('work') : true;
     return {
       userId: user._id,
-      displayName: net?.displayName ?? user.displayName,
+      displayName:
+        net && !audienceSees(net.privacy.fullName ?? 'everyone', rel)
+          ? shortName(net.displayName)
+          : (net?.displayName ?? user.displayName),
       handle: net?.handle ?? null,
       avatarUrl: canPhoto ? avatarUrl : null,
       bannerUrl:
@@ -262,8 +268,7 @@ export class RichProfileController {
             (a) =>
               rel.self ||
               !a.audience ||
-              a.audience === 'everyone' ||
-              (a.audience === 'connections' && rel.connection),
+              (a.audience !== 'only_me' && audienceSees(a.audience, rel)),
           )
         : [],
       sections: this.sections(user, can),
@@ -296,6 +301,19 @@ export class RichProfileController {
       endorsements: can('skills') && !limited ? await this.endorsements(ctx, user, !!net) : [],
       media: limited ? {} : await this.mediaLinks(user, can),
     };
+  }
+
+  /**
+   * The privacy that applies: in the Network a photo that comes from work keeps the audience it
+   * has there until the person chooses one here.
+   */
+  private async privacyOf(user: UserDoc, net: NetworkProfileDoc | null) {
+    const own = profilePrivacyOf(user.profilePrivacy);
+    if (!net?.homeTenantId || !net.homeUserId || user.profilePrivacy?.photo) return own;
+    const home = await this.db
+      .for(net.homeTenantId)
+      .users.findOne({ _id: net.homeUserId }, { projection: { profilePrivacy: 1 } });
+    return { ...own, photo: photoAudience(user, home) };
   }
 
   /** Each mode's own photo, when it has one and the photo's audience allows it. */
@@ -387,15 +405,15 @@ export class RichProfileController {
     if (!ids.length) return out;
     const t = this.db.for(tenantId);
     if (network) {
-      const rows = await t.network_profiles
-        .find({ userId: { $in: ids } }, { projection: { userId: 1, displayName: 1, avatarUrl: 1 } })
-        .toArray();
-      for (const r of rows)
+      const rows = await t.network_profiles.find({ userId: { $in: ids } }).toArray();
+      for (const r of rows) {
+        const p = toPerson(r);
         out.set(r.userId, {
-          userId: r.userId,
-          displayName: r.displayName,
-          avatarUrl: (r as { avatarUrl?: string | null }).avatarUrl ?? null,
+          userId: p.userId,
+          displayName: p.displayName,
+          avatarUrl: p.avatarUrl ?? null,
         });
+      }
       return out;
     }
     const rows = await t.users
@@ -470,7 +488,11 @@ export class RichProfileController {
       }));
     const profile = await this.build(ctx, user, net, { ...rel, privateLocked });
     if (!network) return profile;
-    const stats = profile.limited && !profile.privateAccount ? null : await this.stats(ctx, id);
+    const all = profile.limited && !profile.privateAccount ? null : await this.stats(ctx, id);
+    const stats =
+      all && net && !this.network.showsConnections(net, { ...rel, following: false })
+        ? { ...all, connections: null }
+        : all;
     if (rel.self) return { ...profile, stats };
     const d = (await this.network.degrees(ctx.userId, [id])).get(id);
     return { ...profile, stats, degree: d?.degree ?? null, mutualConnections: d?.mutual ?? 0 };
@@ -492,7 +514,8 @@ export class RichProfileController {
     const ownerId = id === 'me' ? ctx.userId : id;
     if (ownerId !== ctx.userId) {
       const p = await this.get(ctx, ownerId);
-      if (p.limited) throw forbidden('This list is private');
+      if (p.limited || (k === 'connections' && p.stats?.connections === null))
+        throw forbidden('This list is private');
     }
     return this.network.peopleOf(ctx, ownerId, k, String(q).slice(0, 80));
   }
@@ -508,10 +531,38 @@ export class RichProfileController {
     return {
       ...profile,
       stats: net ? await this.stats(ctx, ctx.userId) : null,
-      privacy: profilePrivacyOf(user.profilePrivacy),
+      privacy: await this.privacyOf(user, net),
       visibility: { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) },
       modes: modesOf(user),
     };
+  }
+
+  /**
+   * Your own profile the way somebody else gets it, built by the same code: as anyone without an
+   * account (`public`), a SampConnect user (`member`) or a connection.
+   */
+  @Get('me/profile/preview')
+  async preview(@Ctx() ctx: TenantContext, @Query('as') as = 'member'): Promise<RichProfile> {
+    if (!['public', 'member', 'connection'].includes(as))
+      throw new AppError('VALIDATION_FAILED', 'as must be public, member or connection');
+    const { user, net } = await this.load(ctx, ctx.userId);
+    const connection = as === 'connection';
+    const profile = await this.build(ctx, user, net, {
+      self: false,
+      connection,
+      blocked: false,
+      signedIn: as !== 'public',
+      privateLocked: !!net?.privacy.privateAccount && !connection,
+    });
+    if (!net) return profile;
+    const all = profile.limited && !profile.privateAccount ? null : await this.stats(ctx, user._id);
+    const open = this.network.showsConnections(net, {
+      self: false,
+      connection,
+      following: false,
+      signedIn: as !== 'public',
+    });
+    return { ...profile, stats: all && !open ? { ...all, connections: null } : all };
   }
 
   @Patch('me/profile/full')
@@ -597,8 +648,11 @@ export class RichProfileController {
         throw new AppError('VALIDATION_FAILED', 'Add a cover photo before framing it');
       $set.bannerFraming = req.bannerFraming;
     }
-    if (req.privacy)
-      $set.profilePrivacy = { ...profilePrivacyOf(user.profilePrivacy), ...req.privacy };
+    if (req.privacy) {
+      const before = await this.privacyOf(user, net);
+      if (net) await this.console.assertAudiences(before, req.privacy);
+      $set.profilePrivacy = { ...before, ...req.privacy };
+    }
     if (req.visibility) {
       const v = {
         ...DEFAULT_PROFILE_VISIBILITY,

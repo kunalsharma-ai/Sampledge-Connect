@@ -31,6 +31,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
+import { nameOf, photoOf } from '../common/shown-user.js';
 
 const DAY_MS = 86_400_000;
 /** Boards are cached briefly; a finished game bumps the workspace's version so they refresh. */
@@ -200,6 +201,7 @@ export class GameRanksService {
               department: 1,
               avatarKey: 1,
               linkedAvatarUrl: 1,
+              shown: 1,
             },
           },
         )
@@ -253,10 +255,8 @@ export class GameRanksService {
         return {
           rank: 0,
           userId: a._id,
-          name: u.displayName,
-          avatarUrl: u.avatarKey
-            ? `/v1/avatars/${tenantId}/${u.avatarKey}`
-            : (u.linkedAvatarUrl ?? null),
+          name: nameOf(u),
+          avatarUrl: photoOf(u, tenantId),
           department: u.department ?? null,
           title: u.title ?? null,
           points: a.points,
@@ -411,17 +411,15 @@ export class GameRanksService {
     const t = this.db.for(ctx.tenantId);
     const u = await t.users.findOne(
       { _id: userId },
-      { projection: { displayName: 1, title: 1, avatarKey: 1, linkedAvatarUrl: 1 } },
+      { projection: { displayName: 1, title: 1, avatarKey: 1, linkedAvatarUrl: 1, shown: 1 } },
     );
     if (!u) throw notFound('Player');
     const prefs = await t.game_prefs.findOne({ userId });
     const hidden = userId !== ctx.userId && prefs?.prefs?.leaderboards === false;
     const base: GamePlayerProfile = {
       userId,
-      name: u.displayName,
-      avatarUrl: u.avatarKey
-        ? `/v1/avatars/${ctx.tenantId}/${u.avatarKey}`
-        : (u.linkedAvatarUrl ?? null),
+      name: nameOf(u),
+      avatarUrl: photoOf(u, ctx.tenantId),
       title: u.title ?? null,
       ranks: [],
       totals: null,

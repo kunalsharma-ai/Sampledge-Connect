@@ -64,6 +64,8 @@ import { CalendarFilesService } from './calendar-files.service.js';
 import { CalendarPolicyService } from './calendar-policy.service.js';
 import { CalendyService } from './calendy.service.js';
 import { WorldNotices } from './world-notices.service.js';
+import { toPerson } from '../network/discovery-index.js';
+import { photoOf } from '../common/shown-user.js';
 
 const DAY = 86_400_000;
 /** One screen of a calendar never needs more; the most popular public ones come first. */
@@ -331,14 +333,25 @@ export class WorldEventsService {
         .collection<UserDoc>('users')
         .find(
           { _id: { $in: unique }, status: 'active' },
-          { projection: { displayName: 1, avatarKey: 1, tenantId: 1, linkedAvatarUrl: 1 } },
+          {
+            projection: { displayName: 1, avatarKey: 1, tenantId: 1, linkedAvatarUrl: 1, shown: 1 },
+          },
         )
         .toArray(),
       this.db.raw
         .collection<NetworkProfileDoc>('network_profiles')
         .find(
           { userId: { $in: unique } },
-          { projection: { userId: 1, displayName: 1, avatarUrl: 1, suspendedAt: 1 } },
+          {
+            projection: {
+              userId: 1,
+              displayName: 1,
+              avatarUrl: 1,
+              suspendedAt: 1,
+              privacy: 1,
+              discovery: 1,
+            },
+          },
         )
         .toArray(),
     ]);
@@ -359,10 +372,8 @@ export class WorldEventsService {
       if (n && (n as { suspendedAt?: Date | null }).suspendedAt) continue;
       out.set(u._id, {
         userId: u._id,
-        name: n?.displayName ?? u.displayName,
-        avatarUrl: u.avatarKey
-          ? `/v1/avatars/${u.tenantId}/${u.avatarKey}`
-          : (u.linkedAvatarUrl ?? n?.avatarUrl ?? null),
+        name: n ? toPerson(n).displayName : u.displayName,
+        avatarUrl: photoOf(u) ?? (n ? (toPerson(n).avatarUrl ?? null) : null),
         organization: orgs.get(u.tenantId) ?? null,
       });
     }

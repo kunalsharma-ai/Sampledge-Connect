@@ -35,6 +35,8 @@ import { SetNetworkListingSchema } from '@sampledge/contracts';
 import { parse } from '../common/errors.js';
 import { DiscoveryService } from './discovery.service.js';
 import { ProspectsService } from './prospects.service.js';
+import { NetworkSettingsService } from './network-settings.service.js';
+import { PeopleDirectoryService } from './people-directory.service.js';
 import { RecentSearchesService } from './recent-searches.service.js';
 
 const kind = (k: string) => {
@@ -56,6 +58,8 @@ export class NetworkController {
     private readonly prospects: ProspectsService,
     private readonly recent: RecentSearchesService,
     private readonly socialSide: SocialSideService,
+    private readonly console: NetworkSettingsService,
+    private readonly directory: PeopleDirectoryService,
   ) {}
 
   // Work session → network session
@@ -78,6 +82,18 @@ export class NetworkController {
   @HttpCode(200)
   claimPersonal(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
     return this.network.claimPersonal(ctx, body, meta(req));
+  }
+
+  /** What this section is called, which parts you have and your weekly requests. */
+  @Get('config')
+  async config(@Ctx() ctx: TenantContext) {
+    await this.network.assertNetwork(ctx);
+    return this.console.config(ctx.userId);
+  }
+  /** People who were here lately and show it (docs/presence.md). */
+  @Get('active')
+  active(@Ctx() ctx: TenantContext) {
+    return this.directory.active(ctx);
   }
 
   // Profile and people
@@ -128,7 +144,17 @@ export class NetworkController {
     return this.network.person(ctx, id);
   }
 
+  /** Connections you share (docs/network.md → Mutual connections). */
+  @Get('people/:id/mutual')
+  mutual(@Ctx() ctx: TenantContext, @Param('id') id: string, @Query('cursor') cursor = '') {
+    return this.network.mutual(ctx, id, String(cursor));
+  }
+
   // Connection requests
+  @Get('requests/history')
+  requestHistory(@Ctx() ctx: TenantContext) {
+    return this.network.requestHistory(ctx);
+  }
   @Get('requests')
   requests(@Ctx() ctx: TenantContext) {
     return this.network.listRequests(ctx);
@@ -656,7 +682,37 @@ export class NetworkAdminController {
 @Controller('v1/platform/network')
 @UseGuards(AuthGuard)
 export class NetworkModerationController {
-  constructor(private readonly moderation: ModerationService) {}
+  constructor(
+    private readonly moderation: ModerationService,
+    private readonly console: NetworkSettingsService,
+    private readonly prospects: ProspectsService,
+  ) {}
+
+  /** Console → Network (docs/network.md → Console settings). */
+  @Get('settings')
+  settings(@Ctx() ctx: TenantContext) {
+    return this.console.view(ctx);
+  }
+  @Put('settings')
+  async setSettings(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    const r = await this.console.set(ctx, body, req.ip ?? null);
+    // "List everybody" was switched on: start now, not at the next hourly round.
+    if (r.settings.listEveryone) void this.prospects.listAllMembers().catch(() => undefined);
+    return r;
+  }
+  @Get('alerts')
+  alerts(@Ctx() ctx: TenantContext) {
+    return this.console.alerts(ctx);
+  }
+  @Put('people/:id/pause')
+  pause(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.console.pause(ctx, id, body, req.ip ?? null);
+  }
 
   @Get('reports')
   reports(@Ctx() ctx: TenantContext, @Query() q: unknown) {

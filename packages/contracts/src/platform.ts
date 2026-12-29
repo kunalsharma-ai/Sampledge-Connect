@@ -34,6 +34,8 @@ export const PLATFORM_PERMISSIONS = [
   'games.manage',
   /** Streaks & rewards: rules, ranks, challenges, protected days, corrections (docs/streaks.md). */
   'engagement.manage',
+  /** The Network section: name, parts, limits and protection (docs/network.md → Console settings). */
+  'network.manage',
   /** Platform safety: review cases, warn, restrict and suspend (docs/safety.md). */
   'safety.review',
   /** Platform safety: dictionaries, rules and enforcement settings. */
@@ -553,6 +555,8 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.moderation_calendar_event': 'Reviewed a public calendar event',
   'platform.game_rewards_changed': 'Changed the game reward rules',
   'platform.journey_changed': 'Changed the My Journey limits',
+  'platform.network_changed': 'Changed the Network settings',
+  'platform.network_paused': 'Paused or resumed someone’s connection requests',
   'platform.engagement_changed': 'Changed the streak and reward rules',
   'platform.engagement_protected': 'Changed the protected days for streaks',
   'platform.engagement_corrected': 'Corrected someone’s streak or points',
@@ -631,6 +635,7 @@ export interface PlatformChangedEvent {
     | 'storage'
     | 'games'
     | 'engagement'
+    | 'network'
     | 'safety'
     | 'system';
   tenantId?: string;

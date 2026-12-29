@@ -24,6 +24,7 @@ import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 import { BrainPacksService } from './brain-packs.service.js';
+import { nameOf, photoOf } from '../common/shown-user.js';
 
 const DAY_MS = 86_400_000;
 /** Rows read for one person's overview: enough for a long history, bounded for memory. */
@@ -351,7 +352,7 @@ export class BrainArenaService {
       t.users
         .find(
           { _id: { $in: ids } },
-          { projection: { displayName: 1, avatarKey: 1, linkedAvatarUrl: 1 } },
+          { projection: { displayName: 1, avatarKey: 1, linkedAvatarUrl: 1, shown: 1 } },
         )
         .toArray(),
       t.game_prefs
@@ -363,10 +364,8 @@ export class BrainArenaService {
     const row = (b: (typeof best)[number], i: number): BrainBoardRow => ({
       rank: i + 1,
       userId: b._id,
-      name: gn.get(b._id) || u.get(b._id)?.displayName || 'Someone',
-      avatarUrl: u.get(b._id)?.avatarKey
-        ? `/v1/avatars/${ctx.tenantId}/${u.get(b._id)!.avatarKey}`
-        : (u.get(b._id)?.linkedAvatarUrl ?? null),
+      name: gn.get(b._id) || nameOf(u.get(b._id) ?? { displayName: 'Someone' }),
+      avatarUrl: photoOf(u.get(b._id) ?? {}, ctx.tenantId),
       score: b.score,
       summary: b.summary,
       difficulty: b.difficulty,

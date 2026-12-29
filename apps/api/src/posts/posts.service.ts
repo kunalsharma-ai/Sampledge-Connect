@@ -80,6 +80,7 @@ import { TenantDb, newId, type ScopedDb } from '../database/tenant-db.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { InsightsService } from '../insights/insights.service.js';
 import { NetworkService, toPerson } from '../network/network.service.js';
+import { seenBy } from '../network/discovery-index.js';
 import { closedReason } from '../network/network-gate.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { StatusService } from '../network/status.service.js';
@@ -557,7 +558,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
       out.push({
         postId: p._id,
         clientPostId: p.clientPostId,
-        author: toPerson(author),
+        author: seenBy(v, author),
         format: p.format,
         status: p.status,
         title: p.title,
@@ -570,7 +571,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         hashtags: p.hashtags,
         mentions: p.mentionIds.flatMap((id) => {
           const m = people.get(id);
-          return m && !v.hidden.has(id) ? [toPerson(m)] : [];
+          return m && !v.hidden.has(id) ? [seenBy(v, m)] : [];
         }),
         poll,
         event: p.event
@@ -1549,7 +1550,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
         {
           key: r.repost ? `r:${r.repost._id}` : post.postId,
           post,
-          repostedBy: by ? toPerson(by) : null,
+          repostedBy: by ? seenBy(v, by) : null,
           repostedAt: r.repost?.createdAt.toISOString() ?? null,
         },
       ];
@@ -2024,7 +2025,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     const people = await this.profiles(rows.map((r) => r.userId));
     return rows.flatMap((r) => {
       const p = people.get(r.userId);
-      return p && !p.suspendedAt && !v.hidden.has(r.userId) ? [toPerson(p)] : [];
+      return p && !p.suspendedAt && !v.hidden.has(r.userId) ? [seenBy(v, p)] : [];
     });
   }
 
@@ -2251,12 +2252,12 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
           clientCommentId: c.clientCommentId,
           postId: c.postId,
           parentId: c.parentId,
-          author: toPerson(a),
+          author: seenBy(v, a),
           text: c.text,
           avatarSticker: c.avatarSticker ?? null,
           mentions: c.mentionIds.flatMap((id) => {
             const m = people.get(id);
-            return m && !v.hidden.has(id) ? [toPerson(m)] : [];
+            return m && !v.hidden.has(id) ? [seenBy(v, m)] : [];
           }),
           createdAt: c.createdAt.toISOString(),
           editedAt: c.editedAt?.toISOString() ?? null,
@@ -2620,7 +2621,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     return [...new Set(ids)]
       .flatMap((id) => {
         const p = people.get(id);
-        return p && !p.suspendedAt ? [{ ...toPerson(p), connected: connected.has(id) }] : [];
+        return p && !p.suspendedAt ? [{ ...seenBy(v, p), connected: connected.has(id) }] : [];
       })
       .sort(
         (a, b) =>

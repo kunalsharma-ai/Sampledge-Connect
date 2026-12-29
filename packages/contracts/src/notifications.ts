@@ -72,6 +72,9 @@ export const NOTIFICATION_KINDS = [
   // (`actorId` is you, `messageId` the list entry).
   'invite_joined',
   'prospect_reminder',
+  // Connections (docs/network.md): someone withdrew their request, or removed the connection.
+  'request_cancelled',
+  'connection_removed',
   // Games hub (docs/games-hub.md). No conversation: `messageId` is the game room (or the
   // achievement / daily challenge). game_invite: you were invited; game_joined / game_declined:
   // someone answered your invite; game_start: the game began; game_turn: your move in a game

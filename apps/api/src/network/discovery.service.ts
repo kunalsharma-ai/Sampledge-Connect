@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import {
   DISCOVER_FILTERS,
+  audienceSees,
+  shortName,
   DiscoverQuerySchema,
   type DiscoverCard,
   type DiscoverFacet,
@@ -32,7 +34,13 @@ import { InsightsService } from '../insights/insights.service.js';
 import * as insight from '../insights/insight-events.js';
 import { NetworkService, toPerson } from './network.service.js';
 import { NetworkPolicyService } from './network-policy.service.js';
-import { DiscoveryIndexer, visibleCard, type ViewerRelation } from './discovery-index.js';
+import { NetworkSettingsService } from './network-settings.service.js';
+import {
+  DiscoveryIndexer,
+  visibleCard,
+  type DiscoveryDoc,
+  type ViewerRelation,
+} from './discovery-index.js';
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Matches a word that starts with the text ("prod" finds "Senior Product Manager"). */
@@ -52,6 +60,7 @@ const TEXT_FIELDS: [Exclude<PeopleMatch, 'handle' | 'name'>, string][] = [
   ['company', 'discovery.company'],
   ['industry', 'discovery.industry'],
   ['skill', 'discovery.skills'],
+  ['interest', 'discovery.interests'],
   ['school', 'discovery.schools'],
   ['city', 'discovery.city'],
 ];
@@ -60,6 +69,7 @@ const CARD_TEXT: Record<Exclude<PeopleMatch, 'handle' | 'name'>, (c: DiscoverCar
   company: (c) => (c.company ? [c.company] : []),
   industry: (c) => (c.industry ? [c.industry] : []),
   skill: (c) => c.skills,
+  interest: (c) => c.interests ?? [],
   school: (c) => (c.school ? [c.school] : []),
   city: (c) => [c.city, c.region].filter((x): x is string => !!x),
 };
@@ -70,8 +80,9 @@ const MATCH_RANK: Record<PeopleMatch, number> = {
   company: 3,
   industry: 4,
   skill: 5,
-  school: 6,
-  city: 7,
+  interest: 6,
+  school: 7,
+  city: 8,
 };
 
 /**
@@ -90,11 +101,15 @@ function textMatch(
   if (whole && p.handle === whole) return 'handle';
   const byName = colleague || p.privacy?.discoverableByName !== false;
   const bySearch = colleague || connected || p.privacy?.discoverableInSearch !== false;
+  // Only the part of the name this viewer sees finds somebody.
+  const shownName = audienceSees(p.privacy?.fullName ?? 'everyone', { connection: connected })
+    ? p.displayName
+    : shortName(p.displayName);
   let best: PeopleMatch | null = null;
   for (const w of words) {
     const re = wordStart(w);
     let hit: PeopleMatch | null = null;
-    if (byName && re.test(p.displayName)) hit = 'name';
+    if (byName && re.test(shownName)) hit = 'name';
     else if (byName && p.handle.startsWith(w)) hit = 'handle';
     else if (bySearch)
       hit = TEXT_FIELDS.find(([k]) => CARD_TEXT[k](card).some((x) => re.test(x)))?.[0] ?? null;
@@ -141,6 +156,7 @@ const REASON_WEIGHT: Record<SuggestionReason, number> = {
   title: 2,
   city: 2,
   skills: 1,
+  interests: 2,
   country: 1,
   new: 1,
   explore: 0,
@@ -167,6 +183,7 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
     private readonly rateLimit: RateLimitService,
     private readonly insights: InsightsService,
     private readonly panels: PanelAccess,
+    private readonly console: NetworkSettingsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -225,6 +242,7 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
   async discover(ctx: TenantContext, query: unknown): Promise<DiscoverPage> {
     await this.network.assertNetwork(ctx);
     const q = parse(DiscoverQuerySchema, query);
+    await this.console.assertPart(ctx.userId, 'discovery');
     await this.rateLimit.consume('network_search', `${ctx.userId}`);
     return this.search(ctx, q, false);
   }
@@ -237,6 +255,7 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
   async typeahead(ctx: TenantContext, query: unknown): Promise<PeopleTypeahead> {
     await this.network.assertNetwork(ctx);
     const t = parse(PeopleTypeaheadQuerySchema, query);
+    await this.console.assertPart(ctx.userId, 'discovery');
     if (searchWords(t.q).length === 0) return { q: t.q, items: [], total: 0 };
     await this.rateLimit.consume('network_typeahead', `${ctx.userId}`);
     const q = parse(DiscoverQuerySchema, { q: t.q, limit: t.limit });
@@ -418,6 +437,7 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
 
   async suggestions(ctx: TenantContext): Promise<SuggestedPerson[]> {
     const net = await this.network.assertNetwork(ctx);
+    await this.console.assertPart(ctx.userId, 'suggestions');
     const me = await this.network.requireProfile(ctx.userId);
     const v = await this.viewer(ctx.userId);
     const myCard = visibleCard(me, ctx.userId, { self: true, connection: true, following: true });
@@ -451,9 +471,10 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
       const rows = await net.network_connections
         .find({ userId: { $in: [...v.conns] } }, { projection: { otherUserId: 1 }, limit: 20000 })
         .toArray();
-      for (const r of rows)
-        if (!skip.has(r.otherUserId))
-          mutual.set(r.otherUserId, (mutual.get(r.otherUserId) ?? 0) + 1);
+      const near = [...new Set(rows.map((r) => r.otherUserId))].filter((id) => !skip.has(id));
+      // The same rule as on profiles: nobody comes up through a connection somebody hides.
+      for (const [id, d] of await this.network.degrees(ctx.userId, near.slice(0, 5000)))
+        if (d.mutual) mutual.set(id, d.mutual);
     }
     const like: object[] = [];
     // Members of MADP's panels are matched on what they have in common openly, their city, and on
@@ -467,14 +488,16 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
           title: null,
           schools: [],
           skills: [],
+          interests: [],
         }
-      : me.discovery;
+      : withoutHidden(me.discovery);
     if (x?.company) like.push({ 'discovery.company': x.company });
     if (x?.industry) like.push({ 'discovery.industry': x.industry });
     if (x?.title) like.push({ 'discovery.title': x.title });
     if (x?.city) like.push({ 'discovery.city': x.city });
     if (x?.schools.length) like.push({ 'discovery.schools': { $in: x.schools } });
-    if (me.homeTenantId && !member) like.push({ homeTenantId: me.homeTenantId });
+    if (x?.interests?.length) like.push({ 'discovery.interests': { $in: x.interests } });
+    if (x?.skills.length) like.push({ 'discovery.skills': { $in: x.skills } });
     const fromInvites = new Set(myInvites.flatMap((i) => i.acceptedBy));
     const ids = new Set<string>([
       ...[...mutual.entries()]
@@ -514,21 +537,25 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
       const m = mutual.get(p.userId) ?? 0;
       if (fromInvites.has(p.userId)) reasons.push('invite');
       if (m) reasons.push('mutual');
-      if (!member && me.homeTenantId && p.homeTenantId === me.homeTenantId)
-        reasons.push('organization');
-      else if (!member && sameText(card.company, myCard.company)) reasons.push('company');
+      // Where somebody has their account is never a reason: only what both put in their profile.
+      if (!member && sameText(card.company, x?.company)) reasons.push('company');
       if (card.school && x?.schools.includes(card.school.toLowerCase())) reasons.push('school');
       if (followerSet.has(p.userId)) reasons.push('follows_you');
-      if (!member && sameText(card.industry, myCard.industry)) reasons.push('industry');
-      if (!member && sameText(card.title, myCard.title)) reasons.push('title');
-      if (sameText(card.city, myCard.city)) reasons.push('city');
+      if (!member && sameText(card.industry, x?.industry)) reasons.push('industry');
+      if (!member && sameText(card.title, x?.title)) reasons.push('title');
+      if (sameText(card.city, x?.city)) reasons.push('city');
       const shared = card.skills.filter((s) => x?.skills.includes(s.toLowerCase())).length;
       if (shared >= 2) reasons.push('skills');
+      const fun = (card.interests ?? []).filter((s) =>
+        x?.interests?.includes(s.toLowerCase()),
+      ).length;
+      if (fun) reasons.push('interests');
       if (!reasons.length) continue;
       const score =
         reasons.reduce((n, r) => n + REASON_WEIGHT[r], 0) +
         Math.min(m, 10) * 1.5 +
-        Math.min(shared, 3);
+        Math.min(shared, 3) +
+        Math.min(fun, 3);
       // Strongest first; three or more mutual connections beats everything but an invite.
       const weight = (r: SuggestionReason) => (r === 'mutual' && m >= 3 ? 7 : REASON_WEIGHT[r]);
       reasons.sort((a, b) => weight(b) - weight(a));
@@ -563,7 +590,7 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
         ...withRel[i]!,
         card: s.card,
         reasons: s.reasons,
-        reason: reasonText(s.reasons[0]!, s.card, me, mutual.get(s.p.userId) ?? 0),
+        reason: reasonText(s.reasons[0]!, s.card, x?.interests ?? [], mutual.get(s.p.userId) ?? 0),
       }))
       .filter((s) => s.relationship.connection === 'none');
   }
@@ -632,6 +659,20 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
   }
 }
 
+/** Parts of your own profile set to Hidden aren't used to find people like you. */
+function withoutHidden(x: DiscoveryDoc | undefined): DiscoveryDoc | undefined {
+  if (!x) return x;
+  const off = (a: string | undefined) => a === 'hidden';
+  return {
+    ...x,
+    ...(off(x.aud.work) ? { company: null, industry: null, title: null } : {}),
+    ...(off(x.aud.location) ? { city: null } : {}),
+    ...(off(x.aud.education) ? { schools: [] } : {}),
+    ...(off(x.aud.skills) ? { skills: [] } : {}),
+    ...(off(x.aud.interests) ? { interests: [] } : {}),
+  };
+}
+
 function facet(values: (string | null)[], key: (v: string) => string = (v) => v): DiscoverFacet[] {
   const counts = new Map<string, { value: string; count: number }>();
   for (const v of values) {
@@ -649,7 +690,7 @@ function facet(values: (string | null)[], key: (v: string) => string = (v) => v)
 function reasonText(
   r: SuggestionReason,
   card: DiscoverCard,
-  me: NetworkProfileDoc,
+  interests: string[],
   mutual: number,
 ): string {
   switch (r) {
@@ -659,8 +700,10 @@ function reasonText(
       return 'Joined from your invite';
     case 'follows_you':
       return 'Follows you';
+    case 'interests':
+      return `Also likes ${(card.interests ?? []).find((s) => interests.includes(s.toLowerCase())) ?? 'what you like'}`;
     case 'organization':
-      return `Also works at ${me.organizationName ?? 'your organization'}`;
+      return 'Say hello';
     case 'company':
       return `Also works at ${card.company}`;
     case 'school':

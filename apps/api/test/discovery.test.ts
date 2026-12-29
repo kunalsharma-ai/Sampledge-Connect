@@ -177,7 +177,7 @@ describe('people search', () => {
     expect((await discover(ava, '')).body.items).toEqual([]);
   });
 
-  it('finds a work account by its organization profile when its Network profile is empty', async () => {
+  it('takes nothing from the organization profile: only what somebody writes here is found', async () => {
     const t = await registerTenant(h, 'Hotel Co');
     const work = await inviteAndLogin(h, t.session, t.slug, 'Gina Bose');
     const r = await api(h, 'PATCH', '/v1/me/profile/full', {
@@ -190,11 +190,11 @@ describe('people search', () => {
     });
     expect(r.status).toBe(200);
     await link(work);
-    const found = (await discover(ava, 'title=revenue')).body;
+    expect((await discover(ava, 'title=revenue')).body.items).toEqual([]);
+    const found = (await discover(ava, 'q=gina')).body;
     expect(names(found)).toEqual(['Gina Bose']);
-    // Work is shared with everyone; location only with connections, so it stays hidden.
-    expect(found.items[0]!.card).toMatchObject({ title: 'Revenue Manager', department: 'Sales' });
-    expect(found.items[0]!.card.city).toBeNull();
+    expect(found.items[0]!.card).toMatchObject({ title: null, company: null, department: null });
+    expect(found.items[0]!.person.organizationName).toBeNull();
     expect((await discover(ava, 'city=dubai')).body.items).toEqual([]);
   });
 });
@@ -476,7 +476,7 @@ describe('organizations listing their members', () => {
       token: ivy.accessToken,
     });
     expect(st.body.listing).toMatchObject({ orgListsMembers: true, listed: true, optedOut: false });
-    expect(names((await discover(ava, 'company=wayne')).body)).toEqual(
+    expect(names((await discover(ava, 'q=wayne')).body)).toEqual(
       expect.arrayContaining(['Ivy Wayne', 'Jon Wayne']),
     );
     const out = await api<{ listed: boolean; optedOut: boolean }>(
@@ -486,7 +486,7 @@ describe('organizations listing their members', () => {
       { token: jon.accessToken, body: { listed: false } },
     );
     expect(out.body).toMatchObject({ listed: false, optedOut: true });
-    const after = names((await discover(ava, 'company=wayne')).body);
+    const after = names((await discover(ava, 'q=wayne')).body);
     expect(after).toContain('Ivy Wayne');
     expect(after).not.toContain('Jon Wayne');
   });

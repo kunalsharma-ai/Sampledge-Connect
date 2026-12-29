@@ -1,12 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  DEFAULT_COVER_FRAMING,
   DEFAULT_PROFILE_PRIVACY,
   DEFAULT_PROFILE_VISIBILITY,
+  LEGACY_COVER_SIZE,
+  audienceSees,
   formatPlace,
+  shortName,
   sortExperience,
   type DiscoverCard,
   type Education,
   type Experience,
+  type NetworkPerson,
   type OpenToWork,
   type Place,
   type ProfileAudience,
@@ -24,7 +29,7 @@ import { NetworkTenant } from './network-tenant.js';
  * see: per-field privacy, the profile audience, people it's hidden from, private accounts.
  */
 export interface DiscoveryDoc {
-  v: 1;
+  v: 2;
   updatedAt: Date;
   name: string;
   title: string | null;
@@ -35,6 +40,7 @@ export interface DiscoveryDoc {
   region: string | null;
   city: string | null;
   skills: string[];
+  interests: string[];
   schools: string[];
   openToWork: boolean;
   d: Omit<DiscoverCard, 'location'>;
@@ -43,6 +49,11 @@ export interface DiscoveryDoc {
     work: ProfileAudience;
     education: ProfileAudience;
     skills: ProfileAudience;
+    interests: ProfileAudience;
+    /** Headline and bio. */
+    about: ProfileAudience;
+    banner: ProfileAudience;
+    photo: ProfileAudience;
   };
   vis: ProfileVisibility['audience'];
   selected: string[];
@@ -59,82 +70,52 @@ function currentJob(list: Experience[] | undefined): Experience | null {
 }
 
 /**
- * Builds the index from a network user (rich profile) and its network profile. Work identities
- * fall back to their organization's title and department, and to the organization name when
- * they show it, so members listed by their organization are findable without filling anything.
+ * Builds the index from a network user (rich profile) and its network profile. Only what the
+ * person put in this profile counts: nothing comes from their organization (its name, their job
+ * title there, their work profile), so being listed never tells anybody where somebody works.
+ * The one thing they share is the photo, with the privacy it has at work until they choose here.
  */
 export function buildDiscovery(
-  user: Pick<UserDoc, 'displayName' | 'title'> & {
+  user: Pick<UserDoc, 'displayName'> & {
     profileSections?: Record<string, unknown>;
     profilePrivacy?: Partial<ProfilePrivacy> | null;
     profileVisibility?: Partial<ProfileVisibility> | null;
+    tenantId?: string;
+    bannerKey?: string | null;
+    bannerFraming?: UserDoc['bannerFraming'];
+    bannerSize?: UserDoc['bannerSize'];
   },
   net: Pick<
     NetworkProfileDoc,
     'displayName' | 'headline' | 'organizationName' | 'privacy' | 'kind'
   >,
-  home: {
-    title?: string | null;
-    department?: string | null;
-    profileSections?: Record<string, unknown>;
-    profilePrivacy?: Partial<ProfilePrivacy> | null;
-  } | null = null,
+  home: { profilePrivacy?: Partial<ProfilePrivacy> | null } | null = null,
 ): DiscoveryDoc {
-  type Sections = {
+  const s = (user.profileSections ?? {}) as {
     experience?: Experience[];
     education?: Education[];
     skills?: string[];
+    interests?: string[];
     openToWork?: OpenToWork | null;
     place?: Place | null;
     industry?: string | null;
   };
-  const own = (user.profileSections ?? {}) as Sections;
-  const org = (home?.profileSections ?? {}) as Sections;
-  const ownPrivacy = { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) };
-  const orgPrivacy = { ...DEFAULT_PROFILE_PRIVACY, ...(home?.profilePrivacy ?? {}) };
-  // A work identity that hasn't filled its Network profile is found by what its organization
-  // profile shares, with that profile's privacy: each part comes whole from one side.
-  const has = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v != null && v !== '');
-  const pick = <K extends keyof Sections>(k: K, field: keyof ProfilePrivacy) =>
-    has(own[k]) || !has(org[k])
-      ? { v: own[k], aud: ownPrivacy[field] }
-      : { v: org[k], aud: orgPrivacy[field] };
-  const exp = pick('experience', 'work');
-  const ind = pick('industry', 'work');
-  const otw = pick('openToWork', 'work');
-  const edu = pick('education', 'education');
-  const skl = pick('skills', 'skills');
-  const plc = pick('place', 'location');
-  const s: Sections = {
-    experience: exp.v as Experience[] | undefined,
-    industry: ind.v as string | null | undefined,
-    openToWork: otw.v as OpenToWork | null | undefined,
-    education: edu.v as Education[] | undefined,
-    skills: skl.v as string[] | undefined,
-    place: plc.v as Place | null | undefined,
-  };
-  const strictest = (...a: ProfileAudience[]): ProfileAudience =>
-    a.includes('nobody') ? 'nobody' : a.includes('connections') ? 'connections' : 'everyone';
-  const privacy = {
-    work: strictest(exp.aud, ind.aud, otw.aud),
-    education: edu.aud,
-    skills: skl.aud,
-    location: plc.aud,
-  };
+  const privacy = { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) };
   const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
   const job = currentJob(s.experience);
-  const showOrg = net.privacy.showOrganization !== false;
-  const title = job?.title ?? home?.title ?? user.title ?? null;
-  const company = job?.company ?? (showOrg && net.kind === 'work' ? net.organizationName : null);
+  const title = job?.title ?? null;
+  // The organization's name only when the person switched it on in their privacy settings.
+  const company =
+    job?.company ??
+    (net.privacy.showOrganization && net.kind === 'work' ? net.organizationName : null);
   const department =
-    (job as (Experience & { department?: string | null }) | null)?.department ??
-    home?.department ??
-    null;
+    (job as (Experience & { department?: string | null }) | null)?.department ?? null;
   const schools = (s.education ?? []).map((e) => e.school).filter(Boolean);
   const skills = (s.skills ?? []).slice(0, 50);
+  const interests = (s.interests ?? []).slice(0, 40);
   const place = s.place ?? null;
   return {
-    v: 1,
+    v: 2,
     updatedAt: new Date(),
     name: net.displayName.toLowerCase(),
     title: low(title),
@@ -145,6 +126,7 @@ export function buildDiscovery(
     region: low(place?.region),
     city: low(place?.city),
     skills: skills.map((x) => x.toLowerCase()),
+    interests: interests.map((x) => x.toLowerCase()),
     schools: schools.map((x) => x.toLowerCase()),
     openToWork: !!s.openToWork?.enabled,
     d: {
@@ -156,20 +138,40 @@ export function buildDiscovery(
       region: place?.region?.trim() || null,
       city: place?.city?.trim() || null,
       skills: skills.slice(0, 5),
+      interests: interests.slice(0, 5),
       school: schools[0] ?? null,
       openToWork: !!s.openToWork?.enabled,
+      coverUrl:
+        user.bannerKey && user.tenantId ? `/v1/avatars/${user.tenantId}/${user.bannerKey}` : null,
+      coverFraming: user.bannerKey
+        ? {
+            ...DEFAULT_COVER_FRAMING,
+            ...(user.bannerFraming ?? {}),
+            ...(user.bannerSize ?? LEGACY_COVER_SIZE),
+          }
+        : null,
     },
     aud: {
       location: privacy.location,
       work: privacy.work,
       education: privacy.education,
       skills: privacy.skills,
+      interests: privacy.interests,
+      about: privacy.about,
+      banner: privacy.banner,
+      photo: photoAudience(user, home),
     },
     vis: vis.audience,
     selected: vis.selectedUserIds,
     hiddenFrom: vis.hiddenFromUserIds,
   };
 }
+
+/** Who sees the photo: the choice made here, else the one that goes with the work photo. */
+export const photoAudience = (
+  user: { profilePrivacy?: Partial<ProfilePrivacy> | null },
+  home: { profilePrivacy?: Partial<ProfilePrivacy> | null } | null,
+): ProfileAudience => user.profilePrivacy?.photo ?? home?.profilePrivacy?.photo ?? 'everyone';
 
 /** "José Núñez" and "jose nunez" are the same to somebody who searches. */
 export const plainWords = (s: string): string[] =>
@@ -179,6 +181,9 @@ export const plainWords = (s: string): string[] =>
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
+
+const signedIn = (a: ProfileAudience | undefined) =>
+  audienceSees(a ?? 'everyone', { signedIn: true });
 
 /**
  * What the directory of everyone finds somebody by: only words everyone may see, so a search can never
@@ -190,8 +195,12 @@ export function directoryWords(
   x: DiscoveryDoc,
 ): { sort: string; words: string[] } {
   const words = new Set<string>();
+  // A surname only some people see can't be searched or given away by the order of the list.
+  const name = signedIn(p.privacy.fullName ?? 'everyone')
+    ? p.displayName
+    : shortName(p.displayName);
   if (p.privacy.discoverableByName !== false) {
-    for (const w of [...plainWords(p.displayName), ...plainWords(p.handle)]) words.add(w);
+    for (const w of [...plainWords(name), ...plainWords(p.handle)]) words.add(w);
     words.add(p.handle.toLowerCase());
   }
   const open =
@@ -202,23 +211,89 @@ export function directoryWords(
   const add = (tag: string, texts: (string | null)[]) => {
     for (const w of texts.flatMap((t) => plainWords(t ?? ''))) words.add(w).add(`${tag}:${w}`);
   };
-  if (open && x.aud.work === 'everyone') {
+  if (open && signedIn(x.aud.work)) {
     add('t', [x.title]);
     add('c', [x.company, x.department]);
   }
-  if (open && x.aud.skills === 'everyone') add('i', x.skills);
-  if (open && x.aud.location === 'everyone') add('p', [x.city]);
-  return { sort: plainWords(p.displayName).join(' '), words: [...words].slice(0, 200) };
+  if (open && signedIn(x.aud.skills)) add('i', x.skills);
+  if (open && signedIn(x.aud.interests)) add('i', x.interests);
+  if (open && signedIn(x.aud.location)) add('p', [x.city]);
+  return { sort: plainWords(name).join(' '), words: [...words].slice(0, 200) };
 }
 
 export interface ViewerRelation {
   self: boolean;
   connection: boolean;
   following: boolean;
+  /** false: no account, on a public page. */
+  signedIn?: boolean;
 }
 
-const allows = (a: ProfileAudience, r: ViewerRelation) =>
-  r.self || a === 'everyone' || (a === 'connections' && r.connection);
+/** Somebody signed in who isn't connected: what anyone in the Network may see. */
+export const STRANGER: ViewerRelation = { self: false, connection: false, following: false };
+/** Somebody without an account, on a public page. */
+export const OUTSIDER: ViewerRelation = { ...STRANGER, signedIn: false };
+const allows = (a: ProfileAudience | undefined, r: ViewerRelation) =>
+  audienceSees(a ?? 'everyone', r);
+
+/** The viewer gets only the name (and the photo, when that is open to them). */
+function limitedFor(
+  p: Pick<NetworkProfileDoc, 'privacy'> & { discovery?: DiscoveryDoc | null },
+  r: ViewerRelation,
+  viewerId: string | null,
+): boolean {
+  if (r.self) return false;
+  if (p.privacy.privateAccount && !r.connection && !r.following) return true;
+  const x = p.discovery;
+  if (!x) return false;
+  // Without knowing who is looking, somebody who hides from a few people is limited for all.
+  if (viewerId ? x.hiddenFrom.includes(viewerId) : x.hiddenFrom.length > 0) return true;
+  if (x.vis === 'connections') return !r.connection;
+  return x.vis === 'selected' && !(viewerId && x.selected.includes(viewerId));
+}
+
+/**
+ * Somebody's name, photo and headline as this viewer may see them. Every list, card, post,
+ * notification and preview gets its people from here, so what a person hides is hidden
+ * everywhere. Without a relation it answers for somebody who isn't connected.
+ */
+export function toPerson(
+  p: NetworkProfileDoc,
+  r: ViewerRelation = STRANGER,
+  viewerId: string | null = null,
+): NetworkPerson {
+  const x = p.discovery;
+  const limited = limitedFor(p, r, viewerId);
+  return {
+    userId: p.userId,
+    handle: p.handle,
+    displayName: allows(p.privacy.fullName, r) ? p.displayName : shortName(p.displayName),
+    headline: !limited && allows(x?.aud.about, r) ? p.headline : '',
+    // Which kind of account somebody has is nobody else's business.
+    kind: r.self ? p.kind : 'personal',
+    organizationName:
+      p.privacy.showOrganization && !limited && allows(x?.aud.work, r) ? p.organizationName : null,
+    avatarColor: p.avatarColor,
+    avatarUrl: allows(x?.aud.photo, r) ? (p.avatarUrl ?? null) : null,
+  };
+}
+
+/** {@link toPerson} for a list that already knows who its viewer is connected with and follows. */
+export function seenBy(
+  v: { userId: string | null; connected: Set<string>; following: Set<string> },
+  p: NetworkProfileDoc,
+): NetworkPerson {
+  return toPerson(
+    p,
+    {
+      self: p.userId === v.userId,
+      connection: v.connected.has(p.userId),
+      following: v.following.has(p.userId),
+      signedIn: !!v.userId,
+    },
+    v.userId,
+  );
+}
 
 /** The card a viewer may see: hidden parts are null. Mirrors RichProfileController.build. */
 export function visibleCard(
@@ -237,18 +312,14 @@ export function visibleCard(
     country: null,
     location: null,
     skills: [],
+    interests: [],
     school: null,
     openToWork: false,
+    coverUrl: null,
+    coverFraming: null,
   };
   if (!x) return empty;
-  let limited = false;
-  if (!r.self) {
-    if (x.hiddenFrom.includes(viewerId)) limited = true;
-    else if (p.privacy.privateAccount && !r.connection && !r.following) limited = true;
-    else if (x.vis === 'connections') limited = !r.connection;
-    else if (x.vis === 'selected') limited = !x.selected.includes(viewerId);
-  }
-  if (limited) return empty;
+  if (limitedFor(p, r, viewerId)) return empty;
   const work = allows(x.aud.work, r);
   const loc = allows(x.aud.location, r);
   const card: DiscoverCard = {
@@ -263,6 +334,9 @@ export function visibleCard(
     skills: allows(x.aud.skills, r) ? x.d.skills : [],
     school: allows(x.aud.education, r) ? x.d.school : null,
     openToWork: work ? x.d.openToWork : false,
+    interests: allows(x.aud.interests, r) ? (x.d.interests ?? []) : [],
+    coverUrl: allows(x.aud.banner, r) ? (x.d.coverUrl ?? null) : null,
+    coverFraming: allows(x.aud.banner, r) ? (x.d.coverFraming ?? null) : null,
   };
   card.location = formatPlace(card);
   return card;
@@ -296,12 +370,7 @@ export class DiscoveryIndexer {
           ? await this.db.for(profile.homeTenantId).users.findOne(
               { _id: profile.homeUserId },
               {
-                projection: {
-                  title: 1,
-                  department: 1,
-                  profileSections: 1,
-                  profilePrivacy: 1,
-                },
+                projection: { profilePrivacy: 1 },
               },
             )
           : null;
@@ -319,6 +388,14 @@ export class DiscoveryIndexer {
             },
           } as never,
         },
+      );
+      const shown = {
+        ...(signedIn(discovery.aud.photo) ? {} : { photo: discovery.aud.photo }),
+        ...(signedIn(profile.privacy.fullName) ? {} : { fullName: profile.privacy.fullName }),
+      };
+      await net.users.updateOne(
+        { _id: userId },
+        Object.keys(shown).length ? { $set: { shown } } : { $unset: { shown: '' } },
       );
     } catch (e) {
       this.log.warn(`reindex ${userId}: ${String(e)}`);
@@ -341,7 +418,7 @@ export class DiscoveryIndexer {
     const rows = await net.network_profiles
       .find(
         {
-          directory: { $exists: false },
+          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 2 } }],
           $expr: { $ne: ['$handle', { $concat: ['del.', '$userId'] }] },
         } as never,
         { projection: { userId: 1 }, limit },

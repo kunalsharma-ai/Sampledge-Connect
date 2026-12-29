@@ -189,6 +189,8 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   group_added: 'people',
   request: 'person-add',
   connected: 'people',
+  request_cancelled: 'person-remove',
+  connection_removed: 'person-remove',
   follow: 'heart',
   follow_request: 'lock-closed',
   follow_accepted: 'heart',

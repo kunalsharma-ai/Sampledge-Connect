@@ -1,3 +1,5 @@
+import { photoOf } from '../common/shown-user.js';
+import { toPerson } from '../network/discovery-index.js';
 import {
   Inject,
   Injectable,
@@ -44,6 +46,7 @@ import {
   type NotificationKind,
   type UpcomingBirthdays,
   type WishReport,
+  audienceSees,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -253,16 +256,13 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
     for (const u of users) {
       const n = netBy.get(u._id);
       if (network && (!n || n.suspendedAt)) continue;
-      const avatarUrl = u.avatarKey
-        ? `/v1/avatars/${u.tenantId}/${u.avatarKey}`
-        : (u.linkedAvatarUrl ??
-          (n as { avatarUrl?: string | null } | undefined)?.avatarUrl ??
-          null);
+      const seen = n ? toPerson(n) : null;
+      const avatarUrl = photoOf(u) ?? seen?.avatarUrl ?? null;
       out.set(u._id, {
         user: u,
-        displayName: n?.displayName ?? u.displayName,
+        displayName: seen?.displayName ?? u.displayName,
         avatarUrl,
-        headline: (n ? n.headline || null : (u.headline ?? u.title)) ?? null,
+        headline: (seen ? seen.headline || null : (u.headline ?? u.title)) ?? null,
       });
     }
     return out;
@@ -312,9 +312,7 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
     if (!policy.birthdaysEnabled || !prefsOf(owner).celebrateMine) return false;
     if (this.limitedFor(owner, viewerId, rel)) return false;
     const audience = { ...DEFAULT_PROFILE_PRIVACY, ...(owner.profilePrivacy ?? {}) }.birthday;
-    if (audience === 'everyone') return true;
-    if (audience === 'connections') return rel.connection;
-    return false;
+    return audienceSees(audience, rel);
   }
 
   /**
@@ -323,7 +321,7 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
    */
   async recipients(tenantId: string, owner: UserDoc, policy: CelebrationPolicy): Promise<string[]> {
     const audience = { ...DEFAULT_PROFILE_PRIVACY, ...(owner.profilePrivacy ?? {}) }.birthday;
-    if (audience === 'nobody') return [];
+    if (audience === 'nobody' || audience === 'hidden') return [];
     const t = this.db.for(tenantId);
     const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(owner.profileVisibility ?? {}) };
     let ids: string[];
@@ -333,7 +331,7 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
         .toArray();
       const set = new Set(conns.map((c) => c.otherUserId));
       const connected = new Set(set);
-      if (audience === 'everyone') {
+      if (audience === 'everyone' || audience === 'members') {
         const fol = await t.network_follows
           .find(
             { targetType: 'user', targetId: owner._id },

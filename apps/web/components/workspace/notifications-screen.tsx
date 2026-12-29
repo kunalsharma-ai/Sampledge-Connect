@@ -30,6 +30,7 @@ import {
   Repeat2,
   Stamp,
   UserCheck,
+  UserMinus,
   UserPlus,
   UserRoundPlus,
   Gamepad2,
@@ -110,6 +111,8 @@ export const NOTIFICATION_KIND: Record<
   // SampConnect Network (issue #143). These three have no conversation.
   request: { icon: UserRoundPlus, verb: 'wants to connect with you' },
   connected: { icon: UserCheck, verb: 'accepted your connection request' },
+  request_cancelled: { icon: UserMinus, verb: 'withdrew their connection request' },
+  connection_removed: { icon: UserMinus, verb: 'removed you as a connection' },
   follow: { icon: UserPlus, verb: 'started following you' },
   follow_request: { icon: UserRoundPlus, verb: 'asked to follow you' },
   follow_accepted: { icon: UserCheck, verb: 'accepted your follow request' },
