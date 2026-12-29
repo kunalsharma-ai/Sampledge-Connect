@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedLogo } from '../brand';
 import * as React from 'react';
 import {
   AlertTriangle,
@@ -815,7 +816,7 @@ function RecordDetail({
           ) : (
             <div className="flex items-center gap-3 rounded-2xl border border-dashed border-border p-5 text-meta text-text-muted">
               {r.status === 'recording' || r.status === 'processing' ? (
-                <Loader2 className="size-5 animate-spin" />
+                <AnimatedLogo className="size-10" />
               ) : (
                 <AudioLines className="size-5" />
               )}
@@ -1092,7 +1093,7 @@ function Player({
   if (!src)
     return (
       <div className="flex h-40 items-center justify-center text-white/60">
-        <Loader2 className="size-5 animate-spin" />
+        <AnimatedLogo className="size-10" />
       </div>
     );
   const el = () => media.current;
@@ -1672,7 +1673,7 @@ function TranscriptState({
       data-testid="transcript-state"
     >
       {busy ? (
-        <Loader2 className="size-5 animate-spin text-accent" />
+        <AnimatedLogo className="size-10" />
       ) : status === 'failed' || status === 'not_configured' ? (
         <AlertTriangle className="size-5 text-warning" />
       ) : (

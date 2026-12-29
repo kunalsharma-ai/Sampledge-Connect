@@ -7,7 +7,7 @@ import {
 } from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, Switch, View } from 'react-native';
+import { ScrollView, Switch, View } from 'react-native';
 import { Button } from '../../../components/Button';
 import {
   DetailFields,
@@ -25,6 +25,7 @@ import { space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { EmptyState } from '../../../ui/EmptyState';
 import { withSection } from '../../../ui/section';
+import { LogoLoader } from '../../../components/AnimatedLogo';
 
 /** What a channel's page shows and allows. Name, icon and people belong to its chat. */
 function EditChannel() {
@@ -39,7 +40,7 @@ function EditChannel() {
       ) : channel.data || channel.missing ? (
         <EmptyState icon="lock-closed" title="Only channel admins can change this" />
       ) : (
-        <ActivityIndicator style={{ marginTop: space.xxl }} />
+        <LogoLoader style={{ marginTop: space.xxl }} />
       )}
     </Screen>
   );

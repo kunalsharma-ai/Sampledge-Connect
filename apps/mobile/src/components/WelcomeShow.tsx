@@ -1141,7 +1141,7 @@ export const WelcomeShow = memo(function WelcomeShow(props: WelcomeShowProps) {
             />
             <Sentence
               t={t}
-              text={tr('Connect. Communicate. Collaborate. Celebrate.')}
+              text={tr('Together, we connect.')}
               start={early.brand + 750}
               step={190}
               size={small}

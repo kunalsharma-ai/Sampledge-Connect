@@ -1179,7 +1179,7 @@ function Shell({ children, color }: { children: React.ReactNode; color?: string 
       <div className="pointer-events-none absolute -bottom-48 right-[-120px] size-[480px] rounded-full bg-accent-2/15 blur-[120px]" />
       <div className="relative mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10">
         <header className="flex items-center justify-between">
-          <Wordmark />
+          <Wordmark animated />
           <span className="flex items-center gap-1.5 text-meta text-text-subtle">
             <ShieldCheck className="size-3.5" /> No account needed
           </span>

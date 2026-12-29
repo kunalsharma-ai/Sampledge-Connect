@@ -150,7 +150,7 @@ export function logoPeople(
 ): string {
   const one = (side: 'left' | 'right', paint: string) => {
     const f = LOGO_GEOMETRY[side];
-    return `<g${classes ? ` class="${side}"` : ''}><path d="${f.body}" fill="none" stroke="${paint}" stroke-width="${width + grow}" stroke-linecap="round"/><circle${classes ? ' class="head"' : ''} cx="${f.head.cx}" cy="${f.head.cy}" r="${f.head.r + grow / 2}" fill="${paint}"/></g>`;
+    return `<g${classes ? ` class="${side}"` : ''}><path${classes ? ' class="arms"' : ''} d="${f.body}" fill="none" stroke="${paint}" stroke-width="${width + grow}" stroke-linecap="round"/>${classes ? '<g class="ball">' : ''}<circle${classes ? ' class="head"' : ''} cx="${f.head.cx}" cy="${f.head.cy}" r="${f.head.r + grow / 2}" fill="${paint}"/>${classes ? '</g>' : ''}</g>`;
   };
   if (gap) {
     // The right arm passes behind the left one with a little space around it.
@@ -172,7 +172,7 @@ export function logoGradientLine(side: 'left' | 'right'): string {
 /**
  * A standalone SVG string of the logo, e.g. for app icons, favicons and e-mails.
  * `tile` false draws the people alone on a transparent background. `animated` adds the motion
- * (they come in from both sides, link arms, then nod to each other) for <img> use.
+ * (two balls bounce in, arms grow from them and link, then they nod to each other) for <img> use.
  */
 export function logoSvg(
   variantId = 'classic',
@@ -181,16 +181,19 @@ export function logoSvg(
   const v = logoVariant(variantId);
   const people = logoPeople(`url(#l-${v.id})`, `url(#r-${v.id})`, { classes: animated });
   const placed = tile ? `<g transform="${LOGO_ON_TILE}">${people}</g>` : people;
+  const L = LOGO_GEOMETRY.length;
   const motion = `<style>
-.left,.right,circle{transform-box:view-box}
-.left{animation:in-l .8s .1s cubic-bezier(.3,1.5,.5,1) both}
-.right{animation:in-r .8s .1s cubic-bezier(.3,1.5,.5,1) both}
-.left>.head{animation:nod 2s 1.3s ease-in-out infinite}
-.right>.head{animation:nod 2s 1.55s ease-in-out infinite}
-@keyframes in-l{from{transform:translateX(-46px) rotate(-14deg);opacity:0}}
-@keyframes in-r{from{transform:translateX(46px) rotate(14deg);opacity:0}}
+.arms{stroke-dasharray:${L} 300;animation:reach .6s .6s cubic-bezier(.5,0,.2,1) both}
+.right>.arms{animation-name:reach-back}
+.ball{animation:ball .95s .1s linear both}
+.right>.ball{animation-delay:.24s}
+.head{animation:nod 2.6s 1.9s ease-in-out infinite}
+.right .head{animation-delay:2.2s}
+@keyframes ball{0%{transform:translateY(-70px);opacity:0;animation-timing-function:ease-in}20%{opacity:1}42%{transform:none;animation-timing-function:ease-out}62%{transform:translateY(-22px);animation-timing-function:ease-in}80%{transform:none;animation-timing-function:ease-out}90%{transform:translateY(-6px);animation-timing-function:ease-in}}
+@keyframes reach{0%{stroke-dashoffset:${L};stroke-opacity:0}4%{stroke-opacity:1}}
+@keyframes reach-back{0%{stroke-dashoffset:-${L};stroke-opacity:0}4%{stroke-opacity:1}}
 @keyframes nod{0%,60%,100%{transform:none}30%{transform:translateY(-7px)}}
-@media (prefers-reduced-motion:reduce){.left,.right,.head{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.arms,.ball,.head{animation:none!important}}
 </style>
 `;
   const stops = (c: [string, string]) =>

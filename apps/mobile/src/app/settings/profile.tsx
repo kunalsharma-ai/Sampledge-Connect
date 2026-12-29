@@ -27,6 +27,7 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useProfile } from '../../state/hooks';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const EMPTY: ProfileForm = {
   displayName: '',
@@ -163,7 +164,7 @@ export default function ProfileScreen() {
     return (
       <Screen edges={['bottom']}>
         <Stack.Screen options={{ title: 'Profile' }} />
-        <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+        <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
       </Screen>
     );
 

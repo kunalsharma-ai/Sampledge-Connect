@@ -479,6 +479,18 @@ const catalog: Catalog = {
   'Planned maintenance': 'Penyelenggaraan berjadual',
   'SampConnect will be updated from {start} to {end}.':
     'SampConnect akan dikemas kini dari {start} hingga {end}.',
+  'New day, new connections. Say hello to someone.':
+    'Hari baharu, hubungan baharu. Sapa seseorang.',
+  'Small hellos turn into big things.': 'Sapaan kecil menjadi perkara besar.',
+  'Your people are here. Let’s make today shine.': 'Orang anda ada di sini. Mari serikan hari ini.',
+  'Keep going, great things are happening.': 'Teruskan, perkara hebat sedang berlaku.',
+  'Time to relax and catch up with your people.': 'Masa untuk berehat dan bertanya khabar.',
+  'Quiet night, close friends. Everything is ready.': 'Malam tenang, kawan rapat. Semuanya sedia.',
+  'Together again. Pick up right where you left off.':
+    'Bersama lagi. Sambung dari tempat anda berhenti.',
+  'We missed you, {name}!': 'Kami rindukan anda, {name}!',
+  'So glad you’re here, {name}!': 'Gembira anda di sini, {name}!',
+  'Together, we connect.': 'Bersama, kita berhubung.',
 };
 
 export default catalog;

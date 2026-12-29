@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import {
   BRAND,
   LOGO_GEOMETRY,
@@ -5,11 +6,20 @@ import {
   logoVariant,
   type LogoVariant,
 } from '@sampledge/design-tokens';
+import { useT } from '@sampledge/i18n/react';
 import { useEffect, useId, type ReactNode } from 'react';
-import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import Animated, {
   Easing,
   cancelAnimation,
+  useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -18,6 +28,7 @@ import Animated, {
   withSpring,
   withTiming,
   type AnimatedStyle,
+  type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { fonts } from '../theme/themes';
@@ -29,6 +40,7 @@ import { Text } from './Text';
  * shapes in @sampledge/design-tokens so the phone, web and app icons match.
  */
 const GEO = LOGO_GEOMETRY;
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 function Tile({ size, variant, id }: { size: number; variant: string; id: string }) {
   const v = logoVariant(variant);
@@ -78,6 +90,77 @@ function Arms({ side, id }: { side: Side; id: string }) {
       stroke={`url(#${side[0]}${id})`}
       strokeWidth={GEO.width}
       strokeLinecap="round"
+    />
+  );
+}
+
+/** One person's arms, drawn from the outside in as `reach` goes from 0 to 1. */
+function ReachingArms({ side, id, reach }: { side: Side; id: string; reach: SharedValue<number> }) {
+  const props = useAnimatedProps(() => ({
+    strokeDashoffset: (side === 'left' ? 1 : -1) * GEO.length * (1 - reach.value),
+    // A round cap would leave a dot before the arms start.
+    strokeOpacity: reach.value > 0.02 ? 1 : 0,
+  }));
+  return (
+    <AnimatedPath
+      d={GEO[side].body}
+      fill="none"
+      stroke={`url(#${side[0]}${id})`}
+      strokeWidth={GEO.width}
+      strokeLinecap="round"
+      strokeDasharray={[GEO.length, GEO.length * 2]}
+      animatedProps={props}
+    />
+  );
+}
+
+/** A small burst of light from the linked hands. */
+const SPARKS = [...Array(10).keys()].map((i) => {
+  const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+  return {
+    x: Math.cos(a),
+    y: Math.sin(a),
+    color: ['#22C795', '#FFB845', '#14A07A', '#FF8A3D', '#FFD479'][i % 5]!,
+  };
+});
+function SparkDot({
+  i,
+  unit,
+  size,
+  burst,
+  tile,
+}: {
+  i: number;
+  unit: number;
+  size: number;
+  burst: SharedValue<number>;
+  tile: boolean;
+}) {
+  const { x, y, color } = SPARKS[i]!;
+  const d = Math.max(2, 7 * unit);
+  const cx = tile ? size / 2 : GEO.hands.cx * unit;
+  const cy = tile ? (15.2 + GEO.hands.cy * 0.8) * (size / 120) : GEO.hands.cy * unit;
+  const style = useAnimatedStyle(() => {
+    const far = 62 * unit * burst.value;
+    return {
+      opacity: burst.value <= 0 || burst.value >= 1 ? 0 : 1 - burst.value * burst.value,
+      transform: [{ translateX: x * far }, { translateY: y * far }, { scale: 1.2 - burst.value }],
+    };
+  });
+  return (
+    <Animated.View
+      style={[
+        {
+          position: 'absolute',
+          left: cx - d / 2,
+          top: cy - d / 2,
+          width: d,
+          height: d,
+          borderRadius: d / 2,
+          backgroundColor: color,
+        },
+        style,
+      ]}
     />
   );
 }
@@ -153,9 +236,9 @@ function Layer({
 
 /**
  * Animated logo, same choreography as the web:
- * - intro: the tile pops in, the people come in from both sides and link arms, then they nod
- *   to each other.
- * - loading: they keep nodding in turn.
+ * - intro: two balls bounce in, arms grow from them and link with a small burst of light, then
+ *   the two people nod to each other.
+ * - loading: they keep bouncing in turn.
  * - celebrate: intro, then a gentle hop (welcome greeting).
  * `tile` false draws the people alone (as in the wordmark).
  * UI-thread animations only; holds still when reduced motion is on.
@@ -178,7 +261,10 @@ export function AnimatedLogo({
   const v = logoVariant(variant);
   const entering = mode !== 'loading' && !reducedMotion;
   const tile = useSharedValue(entering ? 0 : 1);
-  const meet = useSharedValue(entering ? 0 : 1);
+  const dropLeft = useSharedValue(entering ? 0 : 1);
+  const dropRight = useSharedValue(entering ? 0 : 1);
+  const reach = useSharedValue(entering ? 0 : 1);
+  const burst = useSharedValue(0);
   const nodLeft = useSharedValue(0);
   const nodRight = useSharedValue(0);
   const halo = useSharedValue(0);
@@ -202,13 +288,23 @@ export function AnimatedLogo({
       );
     if (!loading) {
       tile.value = withSpring(1, { damping: 10, stiffness: 170 });
-      meet.value = withDelay(150, withSpring(1, { damping: 11, stiffness: 130 }));
+      const fall = { duration: 850, easing: Easing.bounce };
+      dropLeft.value = withDelay(100, withTiming(1, fall));
+      dropRight.value = withDelay(240, withTiming(1, fall));
+      reach.value = withDelay(
+        620,
+        withTiming(1, { duration: 600, easing: Easing.bezier(0.5, 0, 0.2, 1) }),
+      );
+      burst.value = withDelay(
+        1180,
+        withTiming(1, { duration: 750, easing: Easing.out(Easing.cubic) }),
+      );
     }
-    nodLeft.value = nod(loading ? 0 : 1300);
-    nodRight.value = nod(loading ? 280 : 1550);
+    nodLeft.value = nod(loading ? 0 : 2100);
+    nodRight.value = nod(loading ? 280 : 2350);
     if (mode === 'celebrate')
       hop.value = withDelay(
-        1600,
+        2100,
         withRepeat(
           withSequence(
             withTiming(1, { duration: 480, easing: Easing.out(Easing.quad) }),
@@ -219,9 +315,10 @@ export function AnimatedLogo({
       );
     halo.value = withRepeat(withTiming(1, { duration: 2400 }), -1, true);
     return () => {
-      for (const s of [tile, meet, nodLeft, nodRight, halo, hop]) cancelAnimation(s);
+      for (const s of [tile, dropLeft, dropRight, reach, burst, nodLeft, nodRight, halo, hop])
+        cancelAnimation(s);
     };
-  }, [mode, reducedMotion, tile, meet, nodLeft, nodRight, halo, hop]);
+  }, [mode, reducedMotion, tile, dropLeft, dropRight, reach, burst, nodLeft, nodRight, halo, hop]);
 
   const unit = (size / 120) * (withTile ? 0.8 : 1);
   const tileStyle = useAnimatedStyle(() =>
@@ -236,25 +333,14 @@ export function AnimatedLogo({
         }
       : {},
   );
-  const leftStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, meet.value * 2),
-    transform: [
-      { translateX: (1 - meet.value) * -46 * unit },
-      { rotate: `${(1 - meet.value) * -14}deg` },
-    ],
-  }));
-  const rightStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, meet.value * 2),
-    transform: [
-      { translateX: (1 - meet.value) * 46 * unit },
-      { rotate: `${(1 - meet.value) * 14}deg` },
-    ],
-  }));
+  const lift = (mode === 'loading' ? 12 : 7) * unit;
   const leftHead = useAnimatedStyle(() => ({
-    transform: [{ translateY: -7 * unit * nodLeft.value }],
+    opacity: Math.min(1, dropLeft.value * 6),
+    transform: [{ translateY: -70 * unit * (1 - dropLeft.value) - lift * nodLeft.value }],
   }));
   const rightHead = useAnimatedStyle(() => ({
-    transform: [{ translateY: -7 * unit * nodRight.value }],
+    opacity: Math.min(1, dropRight.value * 6),
+    transform: [{ translateY: -70 * unit * (1 - dropRight.value) - lift * nodRight.value }],
   }));
   const haloStyle = useAnimatedStyle(() => ({
     opacity: 0.18 + halo.value * 0.2,
@@ -279,22 +365,23 @@ export function AnimatedLogo({
       ) : null}
       <Animated.View style={[StyleSheet.absoluteFill, tileStyle]}>
         {withTile ? <Tile size={size} variant={variant} id={id} /> : null}
-        <Animated.View style={[StyleSheet.absoluteFill, rightStyle]}>
-          <Layer {...layer} id={`${id}c`} style={{}}>
-            <Arms side="right" id={`${id}c`} />
-          </Layer>
-          <Layer {...layer} id={`${id}d`} style={rightHead}>
-            <Circle {...GEO.right.head} fill={`url(#r${id}d)`} />
-          </Layer>
-        </Animated.View>
-        <Animated.View style={[StyleSheet.absoluteFill, leftStyle]}>
-          <Layer {...layer} id={`${id}a`} style={{}}>
-            <Arms side="left" id={`${id}a`} />
-          </Layer>
-          <Layer {...layer} id={`${id}b`} style={leftHead}>
-            <Circle {...GEO.left.head} fill={`url(#l${id}b)`} />
-          </Layer>
-        </Animated.View>
+        <Layer {...layer} id={`${id}c`} style={{}}>
+          <ReachingArms side="right" id={`${id}c`} reach={reach} />
+        </Layer>
+        <Layer {...layer} id={`${id}d`} style={rightHead}>
+          <Circle {...GEO.right.head} fill={`url(#r${id}d)`} />
+        </Layer>
+        <Layer {...layer} id={`${id}a`} style={{}}>
+          <ReachingArms side="left" id={`${id}a`} reach={reach} />
+        </Layer>
+        <Layer {...layer} id={`${id}b`} style={leftHead}>
+          <Circle {...GEO.left.head} fill={`url(#l${id}b)`} />
+        </Layer>
+        {entering
+          ? SPARKS.map((_, i) => (
+              <SparkDot key={i} i={i} unit={unit} size={size} burst={burst} tile={withTile} />
+            ))
+          : null}
       </Animated.View>
     </View>
   );
@@ -380,6 +467,74 @@ export function Wordmark({
           {l}
         </Letter>
       ))}
+    </View>
+  );
+}
+
+/** True for an organization with its own app name or without "with SampConnect". */
+export function useOwnBrand() {
+  return !!useTheme().org?.ownBrand;
+}
+
+/** Page loader: the logo, or the plain spinner for an organization with its own brand. */
+export function LogoLoader({
+  size = 56,
+  color,
+  style,
+}: {
+  size?: number;
+  /** Colour of the plain spinner. */
+  color?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const t = useT();
+  const own = useOwnBrand();
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={t('Loading')}
+      style={[{ alignItems: 'center' }, style]}
+    >
+      {own ? <ActivityIndicator color={color} /> : <AnimatedLogo size={size} />}
+    </View>
+  );
+}
+
+/** Small sign-off with the animated wordmark, at the end of a menu or settings page. */
+export function BrandFoot() {
+  return useOwnBrand() ? null : (
+    <View style={{ alignItems: 'center', paddingVertical: 12, opacity: 0.9 }}>
+      <Wordmark size={17} animated />
+    </View>
+  );
+}
+
+/** Icons that tell of a problem or a closed door keep to themselves. */
+const SERIOUS = /offline|refresh|alert|warning|lock|eye-off|ban/;
+
+/** The icon of an empty list, with the logo saying hello beside it. */
+export function EmptyIcon({
+  icon,
+  size = 36,
+  color,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  size?: number;
+  color?: string;
+}) {
+  const { theme } = useTheme();
+  const own = useOwnBrand();
+  return (
+    <View>
+      <Ionicons name={icon} size={size} color={color ?? theme.colors.textSubtle} />
+      {own || SERIOUS.test(icon) ? null : (
+        <AnimatedLogo
+          size={size * 0.75}
+          mode="intro"
+          style={{ position: 'absolute', right: -size * 0.45, bottom: -size * 0.18 }}
+        />
+      )}
     </View>
   );
 }

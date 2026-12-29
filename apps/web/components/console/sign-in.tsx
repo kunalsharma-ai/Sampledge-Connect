@@ -31,7 +31,7 @@ import {
   isEmail,
   passwordOk,
 } from '@/components/auth/fields';
-import { LogoMark } from '@/components/brand';
+import { AnimatedLogo } from '@/components/brand';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { signInErrorText } from '@/lib/login-errors';
@@ -151,7 +151,7 @@ function OrbitLogo() {
         }}
       />
       <div className="absolute inset-10 rounded-full bg-emerald-400/20 blur-2xl" />
-      <LogoMark className="relative size-16 drop-shadow-[0_12px_30px_rgba(16,185,129,0.55)]" />
+      <AnimatedLogo mode="celebrate" className="relative size-20" />
     </div>
   );
 }
@@ -470,7 +470,7 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
           className="sc-console-glass w-full rounded-[28px] p-7 text-text sm:p-9"
         >
           <div className="mb-6 flex items-center gap-3 lg:hidden">
-            <LogoMark className="size-10" />
+            <AnimatedLogo mode="intro" className="size-12" />
             <div>
               <p className="font-display text-h3 text-text">SampConnect</p>
               <p className="text-meta font-semibold uppercase tracking-[0.2em] text-accent">

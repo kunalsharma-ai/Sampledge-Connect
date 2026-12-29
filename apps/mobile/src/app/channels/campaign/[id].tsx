@@ -35,6 +35,7 @@ import { space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { EmptyState } from '../../../ui/EmptyState';
 import { withSection } from '../../../ui/section';
+import { LogoLoader } from '../../../components/AnimatedLogo';
 
 type Tab = 'ideas' | 'posts' | 'about' | 'results';
 const nothing = () => undefined;
@@ -59,7 +60,7 @@ function CampaignScreen() {
             body="It was deleted, it is in channels you can’t see, or you’re offline."
           />
         ) : (
-          <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />
+          <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
         )}
       </Screen>
     );

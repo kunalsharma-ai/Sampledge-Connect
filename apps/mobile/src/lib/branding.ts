@@ -5,6 +5,8 @@ export interface OrgBranding {
   displayName: string;
   organizationName: string;
   logo: string | null;
+  /** Its own app name, or no "with SampConnect": our logo stays off its empty pages and menus. */
+  ownBrand?: boolean;
   primary: string;
   secondary: string;
   dark: boolean;
@@ -19,6 +21,7 @@ export function orgBrandingFrom(v: BrandingView | PublicBranding): OrgBranding {
     displayName: v.displayName,
     organizationName: v.organizationName,
     logo: v.logo,
+    ownBrand: v.displayName !== 'SampConnect' || ('hidePoweredBy' in v && v.hidePoweredBy),
     primary: v.primary,
     secondary: v.secondary,
     dark: v.mode === 'dark',

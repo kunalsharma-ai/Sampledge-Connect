@@ -17,7 +17,6 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AudioClip } from '../../components/MediaClips';
 import {
-  ActivityIndicator,
   FlatList,
   Modal,
   Pressable,
@@ -43,6 +42,7 @@ import { HeaderMenu } from '../../ui/HeaderMenu';
 import { withSection } from '../../ui/section';
 import { useCallChoices, useFeatures } from '../../lib/features';
 import { featureUsable } from '@sampledge/contracts';
+import { LogoLoader, EmptyIcon } from '../../components/AnimatedLogo';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -301,7 +301,7 @@ function Calls() {
       ) : null}
 
       {log.items === null ? (
-        <ActivityIndicator style={{ marginTop: space.xl }} color={c.accent} />
+        <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
       ) : (
         <FlatList
           data={log.items}
@@ -479,7 +479,7 @@ function Calls() {
           ListEmptyComponent={
             <View style={styles.empty}>
               <View style={[styles.emptyIcon, { backgroundColor: alpha(c.success, 0.14) }]}>
-                <Ionicons name="call-outline" size={26} color={c.success} />
+                <EmptyIcon icon="call-outline" size={28} color={c.success} />
               </View>
               <Text variant="heading">
                 {historyOff

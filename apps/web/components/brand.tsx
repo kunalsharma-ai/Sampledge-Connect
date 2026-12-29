@@ -1,171 +1,9 @@
 'use client';
 import * as React from 'react';
 import { useReducedMotion } from 'motion/react';
-import { cn } from '@sampledge/ui';
-import {
-  BRAND,
-  LOGO_GEOMETRY,
-  LOGO_ON_TILE,
-  logoVariant,
-  type LogoVariant,
-} from '@sampledge/design-tokens';
+import { AnimatedLogo, cn, LogoMark } from '@sampledge/ui';
 
-/**
- * The official SampConnect logo, Together: two people linking arms (shapes and colours from
- * @sampledge/design-tokens BRAND / LOGO_GEOMETRY / LOGO_VARIANTS). Every logo in the web app
- * comes from this file.
- */
-const G = LOGO_GEOMETRY;
-
-/** The official green without its tile sits on the page itself, so it brightens in dark themes. */
-const ON_PAGE = ['light-dark(#2BDCA6, #45E8B2)', 'light-dark(#0A8060, #14B083)'] as const;
-
-function Gradients({ v, gid, tile }: { v: LogoVariant; gid: string; tile: boolean }) {
-  const page = !tile && v.id === 'classic' ? ON_PAGE : null;
-  return (
-    <>
-      <linearGradient id={`t${gid}`} x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor={v.tile[0]} />
-        <stop offset="1" stopColor={v.tile[1]} />
-      </linearGradient>
-      <linearGradient id={`l${gid}`} gradientUnits="userSpaceOnUse" {...G.leftGradient}>
-        <stop offset="0" stopColor={v.left[0]} style={page ? { stopColor: page[0] } : undefined} />
-        <stop offset="1" stopColor={v.left[1]} style={page ? { stopColor: page[1] } : undefined} />
-      </linearGradient>
-      <linearGradient id={`r${gid}`} gradientUnits="userSpaceOnUse" {...G.rightGradient}>
-        <stop offset="0" stopColor={v.right[0]} />
-        <stop offset="1" stopColor={v.right[1]} />
-      </linearGradient>
-    </>
-  );
-}
-
-function TileRect({ gid }: { gid: string }) {
-  return (
-    <rect
-      width="120"
-      height="120"
-      rx="34"
-      fill={`url(#t${gid})`}
-      stroke="rgba(6,40,29,0.12)"
-      strokeWidth="1.5"
-    />
-  );
-}
-
-/** The two people and their linked arms; the classes carry the motion (globals.css). */
-function People({ gid, animated }: { gid: string; animated?: boolean }) {
-  const cls = (name: string) => (animated ? name : undefined);
-  return (
-    <>
-      {(['right', 'left'] as const).map((side) => (
-        <g key={side} className={cls(`sc-logo__person sc-logo__person--${side}`)}>
-          <path
-            d={G[side].body}
-            fill="none"
-            stroke={`url(#${side[0]}${gid})`}
-            strokeWidth={G.width}
-            strokeLinecap="round"
-          />
-          <circle
-            className={cls('sc-logo__head')}
-            {...G[side].head}
-            fill={`url(#${side[0]}${gid})`}
-          />
-        </g>
-      ))}
-    </>
-  );
-}
-
-/** Static logo. `tile` draws the rounded app-icon tile behind the people. */
-export function LogoMark({
-  className,
-  variant = 'classic',
-  tile = true,
-}: {
-  className?: string;
-  variant?: string;
-  tile?: boolean;
-}) {
-  const gid = React.useId().replace(/:/g, '');
-  const v = logoVariant(variant);
-  return (
-    <svg viewBox={G.viewBox} className={cn('size-8', className)} aria-hidden>
-      <defs>
-        <Gradients v={v} gid={gid} tile={tile} />
-      </defs>
-      {tile ? <TileRect gid={gid} /> : null}
-      <g transform={tile ? LOGO_ON_TILE : undefined}>
-        <People gid={gid} />
-      </g>
-    </svg>
-  );
-}
-
-/**
- * Animated logo for loading states, sign-in and the welcome greeting.
- * - `intro`: the tile pops in, the people come in from both sides and link arms, then they nod
- *   to each other.
- * - `loading`: they keep nodding in turn for as long as the work takes (no
- *   minimum time).
- * - `celebrate`: intro, then the whole logo keeps a gentle hop (welcome greeting).
- * `tile` false draws the people alone (as in the wordmark).
- * SVG + CSS transforms/opacity only; everything holds still under prefers-reduced-motion.
- */
-export function AnimatedLogo({
-  className,
-  mode = 'loading',
-  label,
-  variant = 'classic',
-  tile = true,
-}: {
-  className?: string;
-  mode?: 'intro' | 'loading' | 'celebrate';
-  /** Accessible name; omit when a visible label sits next to it. */
-  label?: string;
-  variant?: string;
-  tile?: boolean;
-}) {
-  const gid = React.useId().replace(/:/g, '');
-  const v = logoVariant(variant);
-  return (
-    <svg
-      viewBox={tile ? '-14 -14 148 148' : G.viewBox}
-      className={cn('sc-logo size-14 overflow-visible', `sc-logo--${mode}`, className)}
-      role={label ? 'img' : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-    >
-      <defs>
-        <Gradients v={v} gid={gid} tile={tile} />
-        {tile ? (
-          <>
-            <radialGradient id={`h${gid}`}>
-              <stop offset="0" stopColor={BRAND.greenBright} stopOpacity="0.9" />
-              <stop offset="0.6" stopColor={BRAND.mint} stopOpacity="0.35" />
-              <stop offset="1" stopColor={BRAND.gold} stopOpacity="0" />
-            </radialGradient>
-            <clipPath id={`c${gid}`}>
-              <rect width="120" height="120" rx="34" />
-            </clipPath>
-          </>
-        ) : null}
-      </defs>
-      {tile ? (
-        <circle className="sc-logo__halo" cx="60" cy="60" r="70" fill={`url(#h${gid})`} />
-      ) : null}
-      <g className={tile ? 'sc-logo__tile' : undefined}>
-        {tile ? <TileRect gid={gid} /> : null}
-        <g clipPath={tile ? `url(#c${gid})` : undefined}>
-          <g transform={tile ? LOGO_ON_TILE : undefined}>
-            <People gid={gid} animated />
-          </g>
-        </g>
-      </g>
-    </svg>
-  );
-}
+export { AnimatedLogo, LogoMark };
 
 /**
  * The logo with the name: "Samp" stays quiet, "Connect" is bold and green. `animated`: the
@@ -197,6 +35,18 @@ export function Wordmark({ className, animated }: { className?: string; animated
         ))}
       </span>
     </span>
+  );
+}
+
+/**
+ * The name at the foot of a menu or panel, so SampConnect signs every part of the app.
+ * Hidden for an organization that uses its own brand (`data-own-brand`, lib/org-branding.tsx).
+ */
+export function BrandFoot({ className }: { className?: string }) {
+  return (
+    <div className={cn('sc-sign flex shrink-0 items-center justify-center py-2.5', className)}>
+      <Wordmark animated className="text-[14px]" />
+    </div>
   );
 }
 

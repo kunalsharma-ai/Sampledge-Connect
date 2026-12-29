@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedLogo } from '../brand';
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { AppWindow, CircleAlert, Loader2 } from 'lucide-react';
@@ -165,7 +166,7 @@ export function OidcHandoff() {
         </>
       ) : (
         <>
-          <Loader2 className="mx-auto size-10 animate-spin text-accent" aria-hidden />
+          <AnimatedLogo className="mx-auto size-16" />
           <p className="mt-4 text-label text-text">Opening your app…</p>
         </>
       )}
@@ -207,7 +208,7 @@ export function OidcLaunch() {
         </>
       ) : (
         <>
-          <Loader2 className="mx-auto size-10 animate-spin text-accent" aria-hidden />
+          <AnimatedLogo className="mx-auto size-16" />
           <p className="mt-4 text-label text-text">Opening your app…</p>
         </>
       )}

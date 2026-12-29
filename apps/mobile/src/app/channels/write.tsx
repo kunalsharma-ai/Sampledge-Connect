@@ -20,7 +20,7 @@ import {
 } from '@sampledge/contracts';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/ChannelBits';
 import { EventCard, whenText } from '../../components/calendar/EventBits';
@@ -48,6 +48,7 @@ import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 type Params = {
   channel?: string;
@@ -77,7 +78,7 @@ function Write() {
             body="Check your connection."
           />
         ) : (
-          <ActivityIndicator style={{ marginTop: space.xxl }} />
+          <LogoLoader style={{ marginTop: space.xxl }} />
         )
       ) : about ? (
         <WithPost id={about} home={home} params={params} />
@@ -106,7 +107,7 @@ function WithPost({ id, home, params }: { id: string; home: HubHome; params: Par
   return missing ? (
     <EmptyState icon="document-text" title="This post isn’t available" />
   ) : (
-    <ActivityIndicator style={{ marginTop: space.xxl }} />
+    <LogoLoader style={{ marginTop: space.xxl }} />
   );
 }
 

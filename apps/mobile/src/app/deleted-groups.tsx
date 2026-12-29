@@ -12,6 +12,7 @@ import { canAdmin, useWorkspaceAccess } from '../state/useWorkspaceAccess';
 import { router } from 'expo-router';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { EmptyIcon } from '../components/AnimatedLogo';
 
 const daysLeft = (iso: string) =>
   Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000));
@@ -140,7 +141,7 @@ export default function DeletedGroupsScreen() {
         ListEmptyComponent={
           items ? (
             <View style={{ alignItems: 'center', gap: space.sm, paddingTop: space.xl }}>
-              <Ionicons name="trash-bin-outline" size={30} color={c.textSubtle} />
+              <EmptyIcon icon="trash-bin-outline" size={30} />
               <Text variant="heading">Nothing deleted</Text>
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 Groups, channels and one-to-one chats deleted for everyone wait here so you can

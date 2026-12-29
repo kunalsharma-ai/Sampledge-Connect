@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusAvatarCard } from '../../components/AvatarStatus';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AccountStatusCard } from '../../components/safety/AccountStatus';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
@@ -22,6 +22,7 @@ import { useInNetwork, useStatusFeed } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { openAddress } from '../../lib/openAddress';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 /** Someone's profile card: photo, role, contact details, local time and a direct message. */
 export default function Person() {
@@ -45,7 +46,7 @@ export default function Person() {
     return (
       <Screen edges={['bottom']}>
         <Stack.Screen options={{ title: '' }} />
-        <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+        <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
       </Screen>
     );
 

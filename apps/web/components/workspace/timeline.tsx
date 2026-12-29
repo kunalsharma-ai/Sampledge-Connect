@@ -366,7 +366,7 @@ export function Timeline({
       <div className="flex flex-1 items-center justify-center">
         <StateView
           state="empty"
-          title="Start the conversation"
+          title="Say the first hello"
           description="Messages you send are saved on this device first, so they’re safe even if your connection drops."
         />
       </div>

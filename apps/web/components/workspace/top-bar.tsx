@@ -36,7 +36,7 @@ import { useAccountView, useAuth } from '@/lib/auth';
 import { useAppearance } from '@/lib/appearance';
 import { useLanguageSync } from '@/lib/language-sync';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
-import { LogoMark } from '../brand';
+import { AnimatedLogo, BrandFoot, Wordmark } from '../brand';
 import { openAppearanceStudio } from './appearance-studio';
 import { conversationTitle, relativeShort } from './helpers';
 import { actorOf, iconOf, verbOf, workBadge } from './notifications-screen';
@@ -106,6 +106,7 @@ function Popover({
           )}
         >
           {children}
+          <BrandFoot className="border-t border-border" />
         </motion.div>
       ) : null}
     </AnimatePresence>
@@ -861,11 +862,11 @@ export function TopBar({
       {sectionId ? <SectionAmbientArt section={sectionKeyFor(sectionId)} inBar /> : null}
       <span className="flex items-center gap-2 md:hidden">
         {connect ? (
-          <LogoMark className="size-8 shrink-0" />
+          <AnimatedLogo mode="intro" className="size-9 shrink-0" />
         ) : (
           <OrgLogo
             className="size-7 shrink-0 rounded-md object-contain"
-            fallback={<LogoMark className="size-7 shrink-0" />}
+            fallback={<AnimatedLogo mode="intro" className="size-8 shrink-0" />}
           />
         )}
       </span>
@@ -880,7 +881,7 @@ export function TopBar({
       <p className="min-w-[4.5rem] max-w-[45%] truncate text-label text-text">
         <span className="hidden xl:inline">
           <span className="font-display font-semibold">
-            {connect ? 'SampConnect' : displayName}
+            {connect ? <Wordmark animated className="align-middle text-[16px]" /> : displayName}
           </span>
           <span className="mx-1.5 text-text-subtle" aria-hidden>
             /

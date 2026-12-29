@@ -511,7 +511,7 @@ export function WelcomeShow(props: WelcomeShowProps) {
               </p>
               <Words
                 className="wg-sub"
-                text={t('Connect. Communicate. Collaborate. Celebrate.')}
+                text={t('Together, we connect.')}
                 delay={early.brand + 750}
                 step={190}
               />

@@ -481,6 +481,19 @@ const catalog: Catalog = {
   'Planned maintenance': 'Manutenzione programmata',
   'SampConnect will be updated from {start} to {end}.':
     'SampConnect verrà aggiornato da {start} a {end}.',
+  'New day, new connections. Say hello to someone.': 'Nuovo giorno, nuovi legami. Saluta qualcuno.',
+  'Small hellos turn into big things.': 'Da un piccolo ciao nascono grandi cose.',
+  'Your people are here. Let’s make today shine.':
+    'Le tue persone sono qui. Facciamo brillare questa giornata.',
+  'Keep going, great things are happening.': 'Continua così, stanno succedendo cose belle.',
+  'Time to relax and catch up with your people.': 'È ora di rilassarti e sentire le tue persone.',
+  'Quiet night, close friends. Everything is ready.':
+    'Notte tranquilla, amici vicini. È tutto pronto.',
+  'Together again. Pick up right where you left off.':
+    'Di nuovo insieme. Riprendi da dove eri rimasto.',
+  'We missed you, {name}!': 'Ci sei mancato, {name}!',
+  'So glad you’re here, {name}!': 'Che bello averti qui, {name}!',
+  'Together, we connect.': 'Insieme, ci connettiamo.',
 };
 
 export default catalog;

@@ -52,6 +52,7 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useDirectory, useRichProfile } from '../../state/hooks';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 type Tab =
   | 'basics'
@@ -109,7 +110,7 @@ export default function EditProfile() {
     return (
       <Screen edges={['bottom']}>
         <Stack.Screen options={{ title: 'Edit profile' }} />
-        <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+        <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
       </Screen>
     );
 

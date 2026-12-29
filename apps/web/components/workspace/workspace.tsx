@@ -4026,8 +4026,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     state="empty"
                                     title={
                                       conversations?.length === 0
-                                        ? 'Your workspace is ready'
-                                        : 'Pick a conversation'
+                                        ? 'Your workspace is ready. Say the first hello!'
+                                        : 'Who will you connect with today?'
                                     }
                                     description={
                                       conversations?.length === 0

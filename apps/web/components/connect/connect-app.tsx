@@ -11,7 +11,7 @@ import {
   useTheme,
   useToast,
 } from '@sampledge/ui';
-import { AnimatedLogo, BrandLoader, LogoMark } from '@/components/brand';
+import { AnimatedLogo, BrandLoader } from '@/components/brand';
 import { AccountScope, useAuth } from '@/lib/auth';
 import { QuietEngineProvider } from '@/lib/engine';
 import { ConnectContext, tellDashboard, useConnect, useMyConnect } from '@/lib/connect';

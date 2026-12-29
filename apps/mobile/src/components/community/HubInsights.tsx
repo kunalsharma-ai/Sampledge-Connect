@@ -12,7 +12,7 @@ import {
   type HubInsights,
 } from '@sampledge/contracts';
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { insightsQuery } from '../../lib/insights';
 import { todayYmd, useCalendy } from '../../state/useCalendy';
 import { useHubActions, useHubRead } from '../../state/useCommunityHub';
@@ -25,6 +25,7 @@ import { dateLabel, ready, type Selection } from '../insights/parts';
 import { Text } from '../Text';
 import { Choice } from '../voice/VoiceBits';
 import { ChannelIcon, HubCard, PillButton, count, openPost, tryTo } from './HubBits';
+import { LogoLoader } from '../AnimatedLogo';
 
 const GROUPS = [
   ['audience', 'Followers'],
@@ -118,7 +119,7 @@ export function HubInsightsPage({ home }: { home: HubHome }) {
           body="Check your connection."
         />
       ) : (
-        <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+        <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
       )}
     </ScrollView>
   );

@@ -54,6 +54,7 @@ import { Text } from './Text';
 import { ProfileOpenerContext } from './PersonLink';
 import { useCallChoices } from '../lib/features';
 import { openAddress } from '../lib/openAddress';
+import { LogoLoader } from './AnimatedLogo';
 
 const Ctx = createContext<{ preview: (userId: string) => void }>({ preview: () => undefined });
 
@@ -158,7 +159,7 @@ function Sheet({ userId, onClose }: { userId: string; onClose: () => void }) {
             </Text>
           </View>
         ) : !p ? (
-          <ActivityIndicator color={c.accent} style={{ margin: space.xl }} />
+          <LogoLoader color={c.accent} style={{ margin: space.xl }} />
         ) : inNetwork && p.handle ? (
           <NetworkCard p={p} onClose={onClose} />
         ) : (

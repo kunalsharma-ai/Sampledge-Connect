@@ -24,6 +24,7 @@ import type { Recording } from '../sync/transport';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { withSection } from '../ui/section';
+import { LogoLoader, EmptyIcon } from '../components/AnimatedLogo';
 
 const KIND_ICON: Record<RecordingKind, keyof typeof Ionicons.glyphMap> = {
   voice: 'mic-outline',
@@ -262,7 +263,7 @@ function Recordings() {
         ListEmptyComponent={
           items && !loading ? (
             <View style={styles.empty}>
-              <Ionicons name="recording-outline" size={36} color={c.textSubtle} />
+              <EmptyIcon icon="recording-outline" />
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 {kind === 'all'
                   ? 'No recordings yet. Tap the mic in a conversation to send a voice message, or record a call from the call screen.'
@@ -270,7 +271,7 @@ function Recordings() {
               </Text>
             </View>
           ) : !blocked ? (
-            <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+            <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
           ) : undefined
         }
         ListFooterComponent={next && loading ? <ActivityIndicator color={c.accent} /> : undefined}

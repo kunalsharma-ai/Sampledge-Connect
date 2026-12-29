@@ -21,6 +21,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { TwoStepRuleCard } from '../../components/TwoStepRuleCard';
 import { OwnerOnly } from '../../components/OwnerOnly';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   ios: 'phone-portrait-outline',
@@ -136,7 +137,7 @@ function OrgDevicesScreen() {
         )}
         ListEmptyComponent={
           rows ? undefined : !blocked ? (
-            <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+            <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
           ) : undefined
         }
       />

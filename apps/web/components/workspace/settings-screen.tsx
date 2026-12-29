@@ -1,4 +1,5 @@
 'use client';
+import { BrandFoot } from '../brand';
 import * as React from 'react';
 import { ListOrdered, Search } from 'lucide-react';
 import { Button, Card, cn, ZonePanel } from '@sampledge/ui';
@@ -149,6 +150,7 @@ export function SettingsFrame({
         {!shown.length ? (
           <p className="px-2 text-meta text-text-subtle">{t('No setting matches that.')}</p>
         ) : null}
+        <BrandFoot className="mt-auto" />
       </ZonePanel>
       {/* Narrow screens: one scrolling row of chips */}
       <ZonePanel

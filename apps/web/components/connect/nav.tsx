@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Settings } from 'lucide-react';
 import { Avatar, Dialog, DialogContent, Tooltip, cn } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
-import { LogoMark, Wordmark } from '../brand';
+import { Wordmark, AnimatedLogo } from '../brand';
 import { SectionIcon, useSectionStyles } from '../section/section-identity';
 import type { ModuleDef, ModuleId } from '../workspace/modules';
 import { SECTION_HINT, connectGroups } from './menu';
@@ -96,7 +96,7 @@ export function ConnectNav({ modules, active, onSelect, badges, userName, userAv
         {open ? (
           <ConnectBrand className="px-1" />
         ) : (
-          <LogoMark className="size-11 shrink-0 drop-shadow-md" />
+          <AnimatedLogo mode="intro" className="size-12 shrink-0" />
         )}
       </div>
       <div

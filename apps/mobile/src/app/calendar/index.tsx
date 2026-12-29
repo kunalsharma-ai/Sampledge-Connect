@@ -32,6 +32,7 @@ import { useNow } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { EmptyIcon } from '../../components/AnimatedLogo';
 
 type View_ = 'agenda' | 'month' | 'upcoming';
 
@@ -333,7 +334,7 @@ function Calendar() {
         <View style={{ paddingHorizontal: space.lg, gap: space.sm }}>
           {listed.length === 0 && feed ? (
             <View style={styles.empty}>
-              <Ionicons name="calendar-clear-outline" size={36} color={c.textSubtle} />
+              <EmptyIcon icon="calendar-clear-outline" />
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 {q || status ? 'No meetings match.' : 'Nothing scheduled here.'}
               </Text>

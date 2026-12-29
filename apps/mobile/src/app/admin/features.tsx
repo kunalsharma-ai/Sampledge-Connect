@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { FeatureAccess, FeatureRules, WorkspaceEntitlementsView } from '@sampledge/contracts';
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
 import { OwnerOnly } from '../../components/OwnerOnly';
@@ -13,6 +13,7 @@ import type { DirectoryUser } from '../../sync/transport';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -89,7 +90,7 @@ function FeatureSharingScreen() {
             {error}
           </Text>
         ) : (
-          <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+          <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
         )}
       </Screen>
     );

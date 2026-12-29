@@ -51,7 +51,7 @@ async function reopen(page: Page) {
 test('introduces SampConnect once, then greets by name', async ({ page }) => {
   await signIn(page);
   await expect(show(page)).toHaveAttribute('data-variant', 'first');
-  await expect(show(page)).toContainText('Connect. Communicate. Collaborate. Celebrate.');
+  await expect(show(page)).toContainText('Together, we connect.');
   await expect(show(page)).toContainText('Asha');
   // It opens the app by itself.
   await expect(show(page)).toBeHidden({ timeout: 12_000 });

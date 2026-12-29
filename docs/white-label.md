@@ -74,3 +74,12 @@ which are rewritten (and re-indexed) on every rename.
 - Custom domains per organization (sign in at `chat.northwind.com`) with their own app icon
   and PWA name.
 - Branded email templates beyond guest meeting invites.
+
+## Where the SampConnect logo appears
+
+The animated logo (`AnimatedLogo`, `LogoMark` in `packages/ui/src/components/logo.tsx`; the phone's
+`components/AnimatedLogo.tsx`) is on loaders, empty screens, pop-up titles, screen headers, greetings
+and at the foot of menus. For an organization with its own app name, or with "with SampConnect"
+hidden, those places stay plain: on the web `html[data-own-brand]` hides everything with the class
+`sc-sign` (and shows `sc-unsign`), on the phone `useOwnBrand()` does the same. Use them for any new
+decorative logo. Screens that tell of an error or a missing permission keep their own icon.

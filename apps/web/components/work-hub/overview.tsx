@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedLogo } from '@/components/brand';
 import * as React from 'react';
 import {
   AlarmClock,
@@ -234,12 +235,13 @@ export function Overview({
               })}
             </p>
             <h2 className="font-display text-h2 text-text">
-              {greeting(now)}, {nameOf(me, directory).split(' ')[0]}
+              {greeting(now)},{' '}
+              <span className="sc-gradient-text">{nameOf(me, directory).split(' ')[0]}!</span>
             </h2>
             <p className="mt-0.5 text-label text-text-muted">
               {summary.length
                 ? `You have ${summary.join(', ')}.`
-                : 'You’re all caught up. Nice work.'}
+                : 'You’re all caught up. Great things happen together.'}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -250,6 +252,7 @@ export function Overview({
               <Stamp /> Request approval
             </Button>
           </div>
+          <AnimatedLogo mode="celebrate" className="sc-sign size-14 shrink-0 max-sm:hidden" />
         </div>
       </div>
 

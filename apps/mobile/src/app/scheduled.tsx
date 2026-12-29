@@ -21,6 +21,7 @@ import { useApp, useWorkspace } from '../state/AppProvider';
 import { chatLabel, useConversations, usePeople, useScheduled } from '../state/hooks';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { LogoLoader, EmptyIcon } from '../components/AnimatedLogo';
 
 /**
  * Messages you scheduled, soonest first: send now, change the time or delete. Only you see
@@ -193,14 +194,14 @@ export default function Scheduled() {
         ListEmptyComponent={
           items ? (
             <View style={styles.empty}>
-              <Ionicons name="time-outline" size={36} color={c.textSubtle} />
+              <EmptyIcon icon="time-outline" />
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 Nothing scheduled. Write a message, then tap + and Send later (or hold the send
                 button).
               </Text>
             </View>
           ) : !blocked ? (
-            <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+            <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
           ) : undefined
         }
       />

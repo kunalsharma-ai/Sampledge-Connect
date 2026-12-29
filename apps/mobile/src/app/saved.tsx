@@ -1,8 +1,7 @@
-import { Ionicons } from '@expo/vector-icons';
 import type { LocalBookmark } from '../db/work';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
+import { FlatList, RefreshControl, View } from 'react-native';
 import { Screen } from '../components/Screen';
 import { SavedMessageCard, shortDate } from '../components/SavedMessageCard';
 import { Text } from '../components/Text';
@@ -12,6 +11,7 @@ import { chatLabel, useConversations, usePeople } from '../state/hooks';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { withSection } from '../ui/section';
+import { LogoLoader, EmptyIcon } from '../components/AnimatedLogo';
 
 /** Messages you saved for later, across conversations. Kept on the server, so online only. */
 function Saved() {
@@ -131,13 +131,13 @@ function Saved() {
         ListEmptyComponent={
           items && !loading ? (
             <View style={{ alignItems: 'center', gap: space.md, paddingTop: space.xxxl }}>
-              <Ionicons name="bookmark-outline" size={36} color={c.textSubtle} />
+              <EmptyIcon icon="bookmark-outline" />
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 Nothing saved yet. Long-press a message and choose Save for later to find it here.
               </Text>
             </View>
           ) : !blocked ? (
-            <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+            <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
           ) : undefined
         }
       />

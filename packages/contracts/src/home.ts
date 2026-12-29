@@ -116,7 +116,7 @@ export const DASHBOARD_MOODS: DashboardMood[] = [
     emoji: '🌙',
     look: 'Dark animated theme',
     mode: 'Night Owl Mode',
-    lines: ['Night Owl Mode Activated!', 'A quiet night, a world of connections.'],
+    lines: ['Night Owl Mode Activated!', 'Quiet night, close friends. Everything is ready.'],
   },
   {
     id: 'romantic',
@@ -250,27 +250,27 @@ const PART: Record<HomeDayPart, { hello: string; emoji: string; lines: string[] 
     hello: 'Good Morning',
     emoji: '🌅',
     lines: [
-      'A fresh morning, a fresh opportunity!',
-      'Start your day with a new connection.',
-      'Rise and shine. Your network is awake.',
+      'New day, new connections. Say hello to someone.',
+      'Your people are here. Let’s make today shine.',
+      'Small hellos turn into big things.',
     ],
   },
   afternoon: {
     hello: 'Good Afternoon',
     emoji: '☀️',
     lines: [
-      'Keep your momentum going!',
-      'Your network is growing. Stay connected.',
-      'Halfway there. Keep shining.',
+      'Keep going, great things are happening.',
+      'Your people are here. Let’s make today shine.',
+      'Small hellos turn into big things.',
     ],
   },
   evening: {
     hello: 'Good Evening',
     emoji: '🌇',
     lines: [
-      'Catch up with your network.',
-      'Your social world is waiting for you.',
-      'Wind down and see what you missed.',
+      'Time to relax and catch up with your people.',
+      'Together again. Pick up right where you left off.',
+      'Every connection brings a new opportunity.',
     ],
   },
   night: {

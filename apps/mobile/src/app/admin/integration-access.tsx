@@ -15,16 +15,7 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  TextInput,
-  View,
-} from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
@@ -36,6 +27,7 @@ import type { DirectoryUser } from '../../sync/transport';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -146,7 +138,7 @@ function IntegrationAccessScreen() {
             {error}
           </Text>
         ) : (
-          <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+          <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
         )}
       </Screen>
     );

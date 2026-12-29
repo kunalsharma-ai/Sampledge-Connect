@@ -1,4 +1,5 @@
 'use client';
+import { BrandFoot } from '../brand';
 import { AvatarNameBadge } from '@/components/avatar/status';
 import { CompanyAppBadges } from '@/components/company-app-badges';
 import type * as React from 'react';
@@ -313,6 +314,7 @@ export function ContextPanel({
           <WorkContextSection conversation={conversation} me={me} directory={directory} />
         )}
       </div>
+      <BrandFoot className="border-t border-border" />
     </motion.aside>
   );
 }

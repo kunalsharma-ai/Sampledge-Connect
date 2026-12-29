@@ -19,6 +19,7 @@ import { SmallButton, netErrorText } from '../NetworkBits';
 import { ProfileCover } from '../profile/ProfileCover';
 import { Text } from '../Text';
 import { BottomSheet, MainAction } from './Connect';
+import { LogoLoader } from '../AnimatedLogo';
 
 const openPerson = (id: string) =>
   router.push({ pathname: '/network/person/[id]', params: { id } });
@@ -227,7 +228,7 @@ function MutualSheet({ person, onClose }: { person: NetworkPerson; onClose: () =
       onClose={onClose}
     >
       {first.loading ? (
-        <ActivityIndicator style={{ margin: space.xl }} />
+        <LogoLoader style={{ margin: space.xl }} />
       ) : (
         <FlatList
           data={items}

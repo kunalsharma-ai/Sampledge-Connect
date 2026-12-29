@@ -32,7 +32,7 @@ export function AppHeader({
       {left}
       {brand ? (
         <View style={styles.brand} accessibilityRole="header" accessibilityLabel="SampConnect">
-          <Wordmark size={24} />
+          <Wordmark size={24} animated />
         </View>
       ) : (
         <Text variant="title" accessibilityRole="header" style={{ flex: 1 }} numberOfLines={1}>

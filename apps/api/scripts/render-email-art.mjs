@@ -1,14 +1,16 @@
 /**
- * Draws the pictures used in emails (apps/api/assets/email/*.png) from the shapes below.
+ * Draws the pictures used in emails (apps/api/assets/email/*.png, logo.gif) from the shapes below.
  * They are transparent and sit on the coloured top of the email, so they suit any brand colour.
  *
- *   node apps/api/scripts/render-email-art.mjs [name …]     needs Playwright with Chromium
+ *   node apps/api/scripts/render-email-art.mjs [name …]     needs Playwright with Chromium, and ffmpeg
  *
  * Run it only after changing a drawing; the PNGs are committed.
  */
-import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -333,7 +335,10 @@ const art = {
     `${line('M96 236 C140 262 176 226 204 196', '#FFFFFF', 5, 'stroke-dasharray="1 13"')}${plane(256, 138, 1.12)}`,
 };
 
-/** The official logo on white, for the top of the email. */
+/**
+ * The official logo on white, for the top of the email: whole for a while, then it takes a bow
+ * (two balls bounce in, the arms link) and stays. It starts whole for apps that show one frame.
+ */
 const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 6 104 100" width="132" height="127">${LOGO_PEOPLE}</svg>`;
 
 const only = process.argv.slice(2);
@@ -352,5 +357,57 @@ for (const [name, body] of Object.entries(art))
     W,
     H,
   );
-await shoot('logo', logo, 132, 127);
+if (!only.length || only.includes('logo')) {
+  const dir = mkdtempSync(join(tmpdir(), 'logo-'));
+  await page.setViewportSize({ width: 132, height: 127 });
+  await page.setContent(`<style>*{margin:0}body{background:#fff}svg{display:block}</style>${logo}`);
+  const L = 95.1;
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const fall = (t) => {
+    // drop, one bounce, rest
+    if (t < 0.5) return -75 * (1 - (t / 0.5) ** 2);
+    const u = (t - 0.5) / 0.5;
+    return -24 * 4 * u * (1 - u);
+  };
+  const FRAMES = 34; // 20 a second: 1.7 s of motion
+  for (let f = 0; f < FRAMES; f++) {
+    const s = f / 20;
+    await page.evaluate(
+      ({ heads, reach, L, nod }) => {
+        // Drawn right person first, then left.
+        document.querySelectorAll('svg circle').forEach((c, i) => {
+          c.setAttribute('transform', `translate(0 ${heads[i] + nod[i]})`);
+        });
+        document.querySelectorAll('svg path').forEach((p, i) => {
+          p.setAttribute('stroke-dasharray', `${L} 300`);
+          p.setAttribute('stroke-dashoffset', String((i ? 1 : -1) * L * (1 - reach)));
+          p.setAttribute('stroke-opacity', reach > 0.02 ? '1' : '0');
+        });
+      },
+      {
+        heads: [fall(clamp((s - 0.12) / 0.6)), fall(clamp(s / 0.6))],
+        nod: [1.3, 1.1].map((at) => -7 * Math.sin(Math.PI * clamp((s - at) / 0.32))),
+        reach: 1 - (1 - clamp((s - 0.6) / 0.4)) ** 2,
+        L,
+      },
+    );
+    await page.screenshot({ path: join(dir, `${String(f).padStart(3, '0')}.png`) });
+  }
+  const list = [FRAMES - 1, ...Array(FRAMES).keys(), FRAMES - 1]
+    .map((f, i, a) => {
+      const hold = i === 0 ? 1.2 : i === a.length - 1 ? 5 : 0.05;
+      return `file '${String(f).padStart(3, '0')}.png'\nduration ${hold}`;
+    })
+    .join('\n');
+  writeFileSync(
+    join(dir, 'list.txt'),
+    `${list}\nfile '${String(FRAMES - 1).padStart(3, '0')}.png'\n`,
+  );
+  execFileSync('ffmpeg', [
+    ...['-y', '-loglevel', 'error', '-f', 'concat', '-i', join(dir, 'list.txt')],
+    ...['-vf', 'split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none'],
+    ...['-fps_mode', 'passthrough', '-loop', '2', join(out, 'logo.gif')],
+  ]);
+  rmSync(dir, { recursive: true });
+}
 await browser.close();

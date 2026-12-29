@@ -29,6 +29,7 @@ import { PressableScale } from '../../ui/PressableScale';
 import { Avatar, PersonAvatar } from '../Avatar';
 import { Text } from '../Text';
 import { CountUp } from './Dashboard';
+import { AnimatedLogo, useOwnBrand } from '../AnimatedLogo';
 
 /**
  * The phone's Home dashboard blocks: the mood hero (live clock with seconds, greeting for the
@@ -99,6 +100,7 @@ export function MoodHero({
   chips: { label: string; href: Href }[];
 }) {
   const { reducedMotion } = useTheme();
+  const ownBrand = useOwnBrand();
   const { selfId } = useWorkspace();
   const now = useNow(1000);
   const g = homeGreeting(name, look.mood, now);
@@ -168,6 +170,7 @@ export function MoodHero({
             </Animated.View>
           </View>
         </View>
+        {ownBrand ? null : <AnimatedLogo size={46} mode="celebrate" />}
       </View>
 
       <View style={styles.heroBottom}>

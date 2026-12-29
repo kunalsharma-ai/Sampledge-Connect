@@ -22,6 +22,7 @@ import { usePostFeed, usePostingMe } from '../../state/usePosts';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { LogoLoader, EmptyIcon } from '../../components/AnimatedLogo';
 
 /** The feed: Following and Discover, a format filter, and a hashtag's posts (?tag=). */
 function Feed() {
@@ -205,10 +206,10 @@ function Feed() {
         }
         ListEmptyComponent={
           feed.loading ? (
-            <ActivityIndicator style={{ marginTop: space.xl }} />
+            <LogoLoader style={{ marginTop: space.xl }} />
           ) : (
             <View style={{ alignItems: 'center', gap: space.md, marginTop: space.xl }}>
-              <Ionicons name="newspaper-outline" size={40} color={c.textSubtle} />
+              <EmptyIcon icon="newspaper-outline" size={40} />
               <Text variant="heading">
                 {tag ? `No posts with #${tag} yet` : 'Nothing here yet'}
               </Text>

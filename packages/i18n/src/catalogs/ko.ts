@@ -469,6 +469,19 @@ const catalog: Catalog = {
   'Planned maintenance': '예정된 점검',
   'SampConnect will be updated from {start} to {end}.':
     'SampConnect가 {start}부터 {end}까지 업데이트됩니다.',
+  'New day, new connections. Say hello to someone.':
+    '새로운 하루, 새로운 인연. 누군가에게 인사해 보세요.',
+  'Small hellos turn into big things.': '작은 인사가 큰 일로 이어집니다.',
+  'Your people are here. Let’s make today shine.':
+    '소중한 사람들이 여기 있어요. 오늘을 빛나게 만들어요.',
+  'Keep going, great things are happening.': '계속 가세요, 멋진 일이 일어나고 있어요.',
+  'Time to relax and catch up with your people.':
+    '이제 쉬면서 소중한 사람들과 이야기할 시간이에요.',
+  'Quiet night, close friends. Everything is ready.': '고요한 밤, 가까운 친구들. 모두 준비됐어요.',
+  'Together again. Pick up right where you left off.': '다시 함께예요. 멈춘 곳부터 이어 가세요.',
+  'We missed you, {name}!': '보고 싶었어요, {name}님!',
+  'So glad you’re here, {name}!': '와 주셔서 정말 기뻐요, {name}님!',
+  'Together, we connect.': '함께, 우리는 연결됩니다.',
 };
 
 export default catalog;

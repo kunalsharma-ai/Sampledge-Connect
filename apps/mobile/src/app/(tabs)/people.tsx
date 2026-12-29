@@ -59,6 +59,7 @@ import { alpha, fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { AppHeader, BackToConnect, HeaderButton } from '../../ui/AppHeader';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 /** `find` is the older name of Discover: links and notifications still use it. */
 type Tab = 'find' | 'requests' | 'connections' | 'followers' | 'following';
@@ -385,7 +386,7 @@ function DiscoverPage({ tabs }: { tabs: ReactElement }) {
       )}
       ListEmptyComponent={
         busy || (!items && !error) ? (
-          <ActivityIndicator style={{ margin: space.xl }} />
+          <LogoLoader style={{ margin: space.xl }} />
         ) : error ? (
           <NotLoaded offlineBody={error} onRetry={() => void load(null)} />
         ) : (
