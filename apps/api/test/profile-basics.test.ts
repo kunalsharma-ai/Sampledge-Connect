@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  PROJECT_KINDS,
   SAM_TERMS_VERSION,
   type BasicChange,
   type ConnectPeoplePage,
@@ -394,6 +395,58 @@ describe('status badge', () => {
   });
 });
 
+describe('more sections in a panel', () => {
+  it('takes projects, publications and featured items without links or files', async () => {
+    const project = {
+      id: 'p1',
+      title: 'Shop survey',
+      kind: 'project',
+      status: 'ongoing',
+      start: null,
+      end: null,
+      description: null,
+      role: null,
+      outcomes: null,
+      skills: [],
+      links: [],
+      media: [],
+      featured: false,
+      experienceId: null,
+    };
+    const publication = {
+      id: 'u1',
+      title: 'Selling with a story',
+      publisher: null,
+      date: null,
+      authors: null,
+      description: null,
+      url: null,
+    };
+    const kind = (PROJECT_KINDS as readonly string[])[0];
+    const ok = await as<RichProfile>(asha, 'PATCH', '/v1/me/profile/full', {
+      projects: [{ ...project, kind }],
+      publications: [publication],
+      featured: [
+        {
+          id: 'f1',
+          title: 'Shop survey',
+          url: null,
+          description: null,
+          ref: { type: 'project', id: 'p1' },
+        },
+      ],
+    });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    const url = 'https://demo.example.invalid';
+    for (const body of [
+      { projects: [{ ...project, kind, links: [{ url, label: null, type: 'link' }] }] },
+      { publications: [{ ...publication, url }] },
+      { featured: [{ id: 'f2', title: 'Site', url, description: null }] },
+    ])
+      expect((await as(asha, 'PATCH', '/v1/me/profile/full', body)).status).toBe(403);
+  });
+});
+
 describe('without a panel', () => {
   it('is the same page, filled in by the person', async () => {
     const s = (await registerTenant(h, 'Basics Demo Co')).session;
@@ -401,11 +454,14 @@ describe('without a panel', () => {
     expect(mine.body.fromPanel).toBe(false);
     expect(line(mine.body, 'email')).toMatchObject({ fixed: true });
     const now = await as<MyBasics>(s, 'PATCH', '/v1/me/basics', {
-      values: { firstName: 'Demo', mobile: '+91 90000 00002' },
+      values: { firstName: 'Demo', mobile: '+91 90000 00002', country: 'IN', city: 'Pune' },
       audiences: { firstName: 'connections' },
     });
     expect(line(now.body, 'mobile')).toMatchObject({ value: '+919000000002', source: 'you' });
     expect(line(now.body, 'firstName')).toMatchObject({ value: 'Demo', audience: 'connections' });
+    // The place of the profile is the same line.
+    const full = await as<RichProfile>(s, 'GET', '/v1/me/profile/full');
+    expect(full.body.sections.place).toMatchObject({ country: 'IN', city: 'Pune' });
     const badge = await as<MyProfileIdentity>(s, 'PUT', '/v1/me/profile/badge', {
       kind: 'open-to-networking',
       style: 'ring',

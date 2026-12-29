@@ -367,6 +367,7 @@ export class ProfileIdentityService {
       city: null,
       ...(sectionsOf(user).place ?? {}),
     };
+    const placeBefore = JSON.stringify(place);
     const touched = new Set<BasicFieldId>();
 
     const values = new Map<BasicFieldId, string | null>();
@@ -459,7 +460,7 @@ export class ProfileIdentityService {
         if (!sealed.own[id] && !sealed.panel[id] && d.value) sealed.own[id] = { v: d.value, at };
         $set[`profileSections.${key}`] = null;
       }
-    if (JSON.stringify(place) !== JSON.stringify({ ...place, ...(sectionsOf(user).place ?? {}) }))
+    if (JSON.stringify(place) !== placeBefore)
       $set['profileSections.place'] = place.country || place.region || place.city ? place : null;
     if (Object.keys(privacy).length)
       $set.profilePrivacy = { ...profilePrivacyOf(user.profilePrivacy), ...privacy };
