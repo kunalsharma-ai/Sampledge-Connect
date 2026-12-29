@@ -38,6 +38,7 @@ import { BioText, StatsRow } from '../profile/profile-header';
 import type { NetworkInfo } from '../profile/profile-network';
 import type { EditProfile } from '../profile/profile-viewer';
 import { ShareProfileDialog } from '../profile/share-profile';
+import { AttributeTags, StatusBadge, badgeRing } from '../profile/status-badge';
 
 const PEOPLE: readonly ProfilePeopleKind[] = PROFILE_PEOPLE_KINDS;
 
@@ -96,6 +97,7 @@ export function ConnectProfile({
   const face = {
     name: p.displayName,
     src: photo,
+    frame: badgeRing(p.badge),
     onOpen: photo ? () => setViewing('photo') : undefined,
     openLabel: 'View profile photo',
   };
@@ -157,6 +159,8 @@ export function ConnectProfile({
               ) : null}
             </>
           }
+          badge={p.badge ? <StatusBadge badge={p.badge} /> : null}
+          tags={p.attributes?.length ? <AttributeTags items={p.attributes} /> : null}
           headline={
             line ? (
               <p

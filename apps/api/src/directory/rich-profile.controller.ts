@@ -642,8 +642,13 @@ export class RichProfileController {
       (req.phone ||
         req.socials?.length ||
         req.websites?.length ||
-        req.featured?.length ||
-        req.projects?.length ||
+        [
+          ...(req.featured ?? []),
+          ...(req.publications ?? []),
+          ...(req.awards ?? []),
+          ...(req.certifications ?? []),
+        ].some((x) => x.url) ||
+        req.projects?.some((x) => x.links.length || x.media.length) ||
         Object.values(req.modes?.link ?? {}).some(Boolean))
     )
       throw forbidden('Contact details can’t be added to a profile here');

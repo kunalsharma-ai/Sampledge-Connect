@@ -5,7 +5,9 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
+  BadgeCheck,
   BriefcaseBusiness,
+  CalendarCheck,
   Camera,
   Check,
   Eye,
@@ -47,6 +49,9 @@ import { useEngine } from '@/lib/engine';
 import { useMyProfile } from '@/lib/profile';
 import { AUDIENCE_ICON, AboutCards, SIMPLE_AUDIENCES } from './about-cards';
 import { AudienceSelect } from './audience-select';
+import { AttributesEditor } from './attributes-editor';
+import { BadgeEditor } from './badge-editor';
+import { BasicsEditor } from './basics-editor';
 import {
   AboutWriter,
   AwardsEditor,
@@ -58,7 +63,13 @@ import { useCompletion } from './completion';
 import { DeviceSwitch } from './device-switch';
 import { IdentityCard, Portrait, ProfileLayout } from './identity-card';
 import {
-  BirthdayFields,
+  AvailabilityEditor,
+  ExpertiseEditor,
+  FeaturedPick,
+  PublicationsEditor,
+  VolunteerEditor,
+} from './more-editor';
+import {
   EmailField,
   MoodFields,
   PhotosTab,
@@ -72,13 +83,13 @@ import {
   FieldOfWork,
   LanguagesEditor,
   PersonalFields,
-  PlaceFields,
   TagInput,
   WebsitesEditor,
   WorkTab,
 } from './profile-sections-editor';
 import { PercentRing } from './percent-ring';
 import { SocialLinksEditor } from './social-links-editor';
+import { AttributeTags, StatusBadge, badgeRing } from './status-badge';
 import { useProfileDraft } from './use-draft';
 
 type Draft = ProfileDraftValues & { privacy: Partial<ProfilePrivacy> };
@@ -112,10 +123,17 @@ const STEPS: Record<
     icon: Camera,
     tone: '#db2777',
   },
+  identity: {
+    title: 'Who you are',
+    short: 'Attributes and badge',
+    text: 'A few words that describe you, and a badge below your photo if you like.',
+    icon: BadgeCheck,
+    tone: '#0891b2',
+  },
   basic: {
-    title: 'The basics',
+    title: 'Basic information',
     short: 'Basics',
-    text: 'Where you live and what you speak. All of it is optional, and you choose who sees it.',
+    text: 'All of it is optional, and you choose who sees each line.',
     icon: MapPin,
     tone: '#2563eb',
   },
@@ -132,6 +150,13 @@ const STEPS: Record<
     text: 'Jobs and schools, newest first. One is enough to start with.',
     icon: GraduationCap,
     tone: '#4f46e5',
+  },
+  availability: {
+    title: 'What you are looking for',
+    short: 'Availability',
+    text: 'A job, freelance work or new contacts. Leave it empty if nothing fits.',
+    icon: CalendarCheck,
+    tone: '#15803d',
   },
   interests: {
     title: 'What you enjoy',
@@ -193,7 +218,12 @@ const FIELD_STEP: Record<string, ProfileStep> = {
   education: 'experience',
   certifications: 'experience',
   featured: 'experience',
-  openToWork: 'experience',
+  openToWork: 'availability',
+  availability: 'availability',
+  publications: 'experience',
+  volunteer: 'experience',
+  industryExperience: 'skills',
+  specialisations: 'skills',
   interests: 'interests',
   socials: 'links',
   websites: 'links',
@@ -251,6 +281,7 @@ function previewOf(me: MyRichProfile, d: Draft, eyes: Eyes): RichProfile {
     ]),
   ) as unknown as ProfileSections;
   shown.skillCategories ??= {};
+  shown.availability ??= null;
   if (!can('company')) shown.experience = shown.experience.map((e) => ({ ...e, company: '' }));
   const text = (k: 'headline' | 'bio' | 'location' | 'pronouns' | 'phone', f: ProfileField) =>
     can(f) ? d[k].trim() || null : null;
@@ -283,6 +314,9 @@ function previewOf(me: MyRichProfile, d: Draft, eyes: Eyes): RichProfile {
       languages: shown.languages.filter((l) => l.name.trim()),
       websites: shown.websites.filter((w) => w.url.trim()),
     },
+    attributes: can('attributes') ? me.attributes : [],
+    // Every basic line has its own audience; the server knows it.
+    basics: [],
     hidden: [],
   };
 }
@@ -487,6 +521,8 @@ function Studio({
       !!(draft?.sections.place?.country || draft?.location.trim()) &&
       !!draft?.sections.languages.length,
     skills: (draft?.sections.skills.length ?? 0) >= COMPLETE_SKILLS,
+    identity: !!p?.attributes?.length,
+    availability: !!draft?.sections.availability,
     experience: !!(draft?.sections.experience.length || draft?.sections.education.length),
     interests: (draft?.sections.interests.length ?? 0) >= COMPLETE_INTERESTS,
     links: !!(draft?.socials.length || draft?.sections.websites.length),
@@ -860,6 +896,31 @@ function StepForm({
     >,
   };
   const edit = { value: draft.sections, onChange: sections };
+  // Saved on the spot (basic information, attributes): the draft takes over what followed from it.
+  const taken = (next: MyRichProfile) =>
+    setDraft((d) => {
+      if (!d) return d;
+      const now = toDraft(next);
+      const before = toDraft(p);
+      const { privacy, sections: own, ...rest } = d;
+      const { location: _l, birthday: _b, phone: _p, contact: _c, ...others } = privacy;
+      return {
+        ...rest,
+        phone: now.phone,
+        bDay: now.bDay,
+        bMonth: now.bMonth,
+        bYear: now.bYear,
+        showYear: now.showYear,
+        headline: d.headline === before.headline ? now.headline : d.headline,
+        sections: {
+          ...own,
+          place: now.sections.place,
+          gender: now.sections.gender,
+          relationship: now.sections.relationship,
+        },
+        privacy: others,
+      };
+    });
   const who = (f: ProfileField) => (
     <AudienceSelect
       label={PROFILE_FIELD_LABELS[f].label}
@@ -959,37 +1020,33 @@ function StepForm({
           )}
         </>
       );
+    case 'identity':
+      return (
+        <>
+          <AttributesEditor online={online} onSaved={taken} />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 flex-1 text-label font-normal text-text">
+              Who sees your attributes
+            </span>
+            {who('attributes')}
+          </div>
+          <Group title="Status badge" hint="A label below your photo. It never covers your face.">
+            <BadgeEditor
+              name={draft.displayName || p.displayName}
+              photo={avatarUrl(p.avatarUrl)}
+              online={online}
+              onSaved={taken}
+            />
+          </Group>
+        </>
+      );
     case 'basic':
       return (
         <>
-          <PlaceFields value={draft.sections.place} onChange={(place) => sections({ place })} />
+          <BasicsEditor online={online} onSaved={taken} />
           <Group title="Languages you speak">
             <LanguagesEditor {...edit} />
           </Group>
-          <Group title="Date of birth" hint="The year only shows if you say so.">
-            <BirthdayFields {...fields} />
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="min-w-0 flex-1 text-meta text-text-muted">Who sees it</span>
-              {who('birthday')}
-            </div>
-          </Group>
-          {isConnect() ? null : (
-            <Group title="Contact" hint="Connections only, unless you choose something else.">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <EmailField me={me} online={online} />
-                <Field label="Phone" htmlFor="st-phone">
-                  <Input
-                    id="st-phone"
-                    type="tel"
-                    value={draft.phone}
-                    maxLength={32}
-                    placeholder="+91 98765 43210"
-                    onChange={(e) => set('phone', e.target.value)}
-                  />
-                </Field>
-              </div>
-            </Group>
-          )}
           <Extra label="More about you">
             <Field
               label="Place in your own words"
@@ -1005,6 +1062,7 @@ function StepForm({
               />
             </Field>
             <PersonalFields {...edit} />
+            {isConnect() ? null : <EmailField me={me} online={online} />}
           </Extra>
         </>
       );
@@ -1014,14 +1072,22 @@ function StepForm({
           <FieldOfWork {...edit} />
           <SkillsEditor {...edit} />
           <AboutWriter {...edit} me={p} />
+          <Extra
+            label="Specialisations and industries"
+            open={
+              !!(
+                draft.sections.specialisations?.length || draft.sections.industryExperience?.length
+              )
+            }
+          >
+            <ExpertiseEditor {...edit} />
+          </Extra>
           <Extra label="Awards and recognition" open={!!draft.sections.awards.length}>
             <AwardsEditor {...edit} />
           </Extra>
-          {isConnect() ? null : (
-            <Extra label="Projects and portfolio" open={!!draft.sections.projects.length}>
-              <ProjectsEditor {...edit} known={p.media ?? {}} />
-            </Extra>
-          )}
+          <Extra label="Projects and portfolio" open={!!draft.sections.projects.length}>
+            <ProjectsEditor {...edit} known={p.media ?? {}} />
+          </Extra>
         </>
       );
     case 'experience':
@@ -1031,6 +1097,25 @@ function StepForm({
           <Group title="Education">
             <EducationTab {...edit} />
           </Group>
+          <Extra label="Volunteer work" open={!!draft.sections.volunteer?.length}>
+            <VolunteerEditor {...edit} />
+          </Extra>
+          <Extra label="Publications" open={!!draft.sections.publications?.length}>
+            <PublicationsEditor {...edit} />
+          </Extra>
+          <Extra label="What stands on top" open={draft.sections.featured.some((f) => f.ref)}>
+            <FeaturedPick {...edit} />
+          </Extra>
+        </>
+      );
+    case 'availability':
+      return (
+        <>
+          <AvailabilityEditor {...edit} />
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-5">
+            <span className="min-w-0 flex-1 text-label font-normal text-text">Who sees this</span>
+            {who('availability')}
+          </div>
         </>
       );
     case 'interests':
@@ -1076,15 +1161,15 @@ function StepForm({
   }
 }
 
-const OUTSIDE: readonly ProfileField[] = ['contact', 'phone', 'websites', 'socials', 'projects'];
+const OUTSIDE: readonly ProfileField[] = ['contact', 'phone', 'websites', 'socials'];
 const PRIVACY_ROWS: [ProfileField, string, string][] = [
   ['photo', 'Profile photo', 'Hidden: people see your initials'],
   ['banner', 'Cover', 'The strip behind your photo'],
   ['about', 'Introduction', 'Your line and what you wrote about you'],
   ['location', 'Location', 'City and country'],
-  ['birthday', 'Date of birth', 'The year only if you chose to show it'],
+  ['attributes', 'Attributes', 'The words that describe you'],
   ['languages', 'Languages', 'What you speak'],
-  ['personal', 'Personal details', 'Hometown, gender, relationship'],
+  ['personal', 'Personal details', 'Hometown and pronouns'],
   ['work', 'Professional information', 'Jobs, industry, certificates'],
   ['company', 'Company', 'Where you work'],
   ['skills', 'Skills', 'What you are good at'],
@@ -1092,6 +1177,9 @@ const PRIVACY_ROWS: [ProfileField, string, string][] = [
   ['awards', 'Awards', 'Recognition you received'],
   ['interests', 'Interests', 'Hobbies and what you enjoy'],
   ['projects', 'Projects', 'Your portfolio'],
+  ['publications', 'Publications', 'What you wrote'],
+  ['volunteer', 'Volunteer work', 'What you do for others'],
+  ['availability', 'Availability', 'Which work and contacts you look for'],
   ['socials', 'Social links', 'Your accounts elsewhere'],
   ['websites', 'Websites', 'Your own pages'],
   ['contact', 'E-mail', 'Your e-mail address'],
@@ -1247,7 +1335,11 @@ function PreviewCard({ p }: { p: RichProfile }) {
         framing: p.bannerFraming,
         seed: p.displayName + p.userId,
       }}
-      portrait={<Portrait name={p.displayName} src={avatarUrl(p.avatarUrl)} />}
+      portrait={
+        <Portrait name={p.displayName} src={avatarUrl(p.avatarUrl)} frame={badgeRing(p.badge)} />
+      }
+      badge={p.badge ? <StatusBadge badge={p.badge} /> : null}
+      tags={p.attributes?.length ? <AttributeTags items={p.attributes} /> : null}
       name={p.displayName}
       under={
         <>

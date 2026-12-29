@@ -22,14 +22,12 @@ import {
 import {
   EMPLOYMENT_LABELS,
   EMPLOYMENT_TYPES,
-  GENDER_OPTIONS,
   INDUSTRIES,
   listCountries,
   LANGUAGE_PROFICIENCIES,
   PROFICIENCY_LABELS,
   type PROFILE_CATEGORIES,
-  RELATIONSHIP_LABELS,
-  RELATIONSHIP_STATUSES,
+  WORKPLACE_LABELS,
   WORKPLACE_TYPES,
   type Certification,
   type Education,
@@ -38,7 +36,6 @@ import {
   type LanguageProficiency,
   type MonthYear,
   type ProfileSections,
-  type RelationshipStatus,
 } from '@sampledge/contracts';
 import { Button, Field, Input, Textarea, cn } from '@sampledge/ui';
 import { useProfileUpload } from '@/lib/identity';
@@ -50,15 +47,10 @@ const select =
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Date(Date.UTC(2000, i, 1)).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' }),
 );
-const WORKPLACE_LABELS: Record<(typeof WORKPLACE_TYPES)[number], string> = {
-  on_site: 'On-site',
-  hybrid: 'Hybrid',
-  remote: 'Remote',
-};
 const newId = () => Math.random().toString(36).slice(2, 10);
 const thisYear = new Date().getFullYear();
 
-function MonthYearPick({
+export function MonthYearPick({
   id,
   label,
   value,
@@ -312,7 +304,6 @@ export function WorkTab({
   const exp = value.experience;
   const certs = value.certifications;
   const feat = value.featured;
-  const otw = value.openToWork ?? { enabled: false, roles: [], workplaces: [] };
   const setExp = (id: string, p: Partial<Experience>) =>
     onChange({ experience: update(exp, id, p) });
   const setCert = (id: string, p: Partial<Certification>) =>
@@ -320,76 +311,6 @@ export function WorkTab({
   const setFeat = (id: string, p: Partial<Featured>) => onChange({ featured: update(feat, id, p) });
   return (
     <div className="flex flex-col gap-3" data-testid="profile-work-tab">
-      <label className="flex items-start gap-3 rounded-xl border border-success/40 bg-success/10 p-3">
-        <input
-          type="checkbox"
-          className="mt-1 size-4 accent-[var(--sc-color-success)]"
-          checked={otw.enabled}
-          onChange={(e) => onChange({ openToWork: { ...otw, enabled: e.target.checked } })}
-        />
-        <span className="flex-1">
-          <span className="block text-label font-semibold text-text">Open to work</span>
-          <span className="block text-meta text-text-muted">
-            Shows a green #OpenToWork badge on your profile.
-          </span>
-          {otw.enabled ? (
-            <span className="mt-2 grid gap-2 sm:grid-cols-2">
-              <Input
-                aria-label="Roles you are open to"
-                placeholder="Roles, separated by commas"
-                value={otw.roles.join(', ')}
-                onChange={(e) =>
-                  onChange({
-                    openToWork: {
-                      ...otw,
-                      roles: e.target.value
-                        .split(',')
-                        .map((r) => r.trimStart())
-                        .slice(0, 5),
-                    },
-                  })
-                }
-                onBlur={() =>
-                  onChange({
-                    openToWork: { ...otw, roles: otw.roles.map((r) => r.trim()).filter(Boolean) },
-                  })
-                }
-              />
-              <span className="flex flex-wrap gap-1.5">
-                {WORKPLACE_TYPES.map((w) => {
-                  const on = otw.workplaces.includes(w);
-                  return (
-                    <button
-                      key={w}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() =>
-                        onChange({
-                          openToWork: {
-                            ...otw,
-                            workplaces: on
-                              ? otw.workplaces.filter((x) => x !== w)
-                              : [...otw.workplaces, w],
-                          },
-                        })
-                      }
-                      className={cn(
-                        'rounded-full border px-3 py-1 text-meta',
-                        on
-                          ? 'border-success bg-success/15 text-text'
-                          : 'border-border text-text-muted',
-                      )}
-                    >
-                      {WORKPLACE_LABELS[w]}
-                    </button>
-                  );
-                })}
-              </span>
-            </span>
-          ) : null}
-        </span>
-      </label>
-
       <SectionTitle
         icon={<Briefcase className="size-4" />}
         title="Experience"
@@ -618,15 +539,17 @@ export function WorkTab({
               value={c.issued}
               onChange={(v) => setCert(c.id, { issued: v })}
             />
-            <Field label="Credential link" htmlFor={`c-${c.id}-u`} hint="Optional">
-              <Input
-                id={`c-${c.id}-u`}
-                value={c.url ?? ''}
-                maxLength={300}
-                placeholder="coursera.org/verify/…"
-                onChange={(v) => setCert(c.id, { url: v.target.value || null })}
-              />
-            </Field>
+            {links ? (
+              <Field label="Credential link" htmlFor={`c-${c.id}-u`} hint="Optional">
+                <Input
+                  id={`c-${c.id}-u`}
+                  value={c.url ?? ''}
+                  maxLength={300}
+                  placeholder="coursera.org/verify/…"
+                  onChange={(v) => setCert(c.id, { url: v.target.value || null })}
+                />
+              </Field>
+            ) : null}
           </div>
         </Card>
       ))}
@@ -661,33 +584,35 @@ export function WorkTab({
             title="Featured"
             hint="Up to six links you are proud of: work, articles, case studies."
           />
-          {feat.map((f) => (
-            <Card
-              key={f.id}
-              onRemove={() => onChange({ featured: feat.filter((x) => x.id !== f.id) })}
-              removeLabel={`Remove ${f.title || 'link'}`}
-            >
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Field label="Title" htmlFor={`f-${f.id}-t`}>
-                  <Input
-                    id={`f-${f.id}-t`}
-                    value={f.title}
-                    maxLength={100}
-                    onChange={(v) => setFeat(f.id, { title: v.target.value })}
-                  />
-                </Field>
-                <Field label="Link" htmlFor={`f-${f.id}-u`}>
-                  <Input
-                    id={`f-${f.id}-u`}
-                    value={f.url}
-                    maxLength={300}
-                    placeholder="your-site.com/project"
-                    onChange={(v) => setFeat(f.id, { url: v.target.value })}
-                  />
-                </Field>
-              </div>
-            </Card>
-          ))}
+          {feat.map((f) =>
+            f.ref ? null : (
+              <Card
+                key={f.id}
+                onRemove={() => onChange({ featured: feat.filter((x) => x.id !== f.id) })}
+                removeLabel={`Remove ${f.title || 'link'}`}
+              >
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Field label="Title" htmlFor={`f-${f.id}-t`}>
+                    <Input
+                      id={`f-${f.id}-t`}
+                      value={f.title}
+                      maxLength={100}
+                      onChange={(v) => setFeat(f.id, { title: v.target.value })}
+                    />
+                  </Field>
+                  <Field label="Link" htmlFor={`f-${f.id}-u`}>
+                    <Input
+                      id={`f-${f.id}-u`}
+                      value={f.url ?? ''}
+                      maxLength={300}
+                      placeholder="your-site.com/project"
+                      onChange={(v) => setFeat(f.id, { url: v.target.value })}
+                    />
+                  </Field>
+                </div>
+              </Card>
+            ),
+          )}
           <Button
             variant="secondary"
             size="sm"
@@ -902,51 +827,18 @@ export function FieldOfWork({ value, onChange }: { value: ProfileSections; onCha
   );
 }
 
-/** Hometown, gender and relationship: all of it optional. */
+/** Hometown. Gender and marital status are lines of the basic information. */
 export function PersonalFields({ value, onChange }: { value: ProfileSections; onChange: Patch }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
-      <Field label="Hometown" htmlFor="pm-home">
-        <Input
-          id="pm-home"
-          value={value.hometown ?? ''}
-          maxLength={100}
-          placeholder="Where you’re from"
-          onChange={(e) => onChange({ hometown: e.target.value })}
-        />
-      </Field>
-      <Field label="Gender" htmlFor="pm-gender" hint="Optional">
-        <Input
-          id="pm-gender"
-          list="pm-gender-list"
-          value={value.gender ?? ''}
-          maxLength={40}
-          onChange={(e) => onChange({ gender: e.target.value })}
-        />
-        <datalist id="pm-gender-list">
-          {GENDER_OPTIONS.map((g) => (
-            <option key={g} value={g} />
-          ))}
-        </datalist>
-      </Field>
-      <Field label="Relationship" htmlFor="pm-rel" hint="Optional">
-        <select
-          id="pm-rel"
-          className={select}
-          value={value.relationship ?? ''}
-          onChange={(e) =>
-            onChange({ relationship: (e.target.value || null) as RelationshipStatus | null })
-          }
-        >
-          <option value="">Don’t show</option>
-          {RELATIONSHIP_STATUSES.map((r) => (
-            <option key={r} value={r}>
-              {RELATIONSHIP_LABELS[r]}
-            </option>
-          ))}
-        </select>
-      </Field>
-    </div>
+    <Field label="Hometown" htmlFor="pm-home">
+      <Input
+        id="pm-home"
+        value={value.hometown ?? ''}
+        maxLength={100}
+        placeholder="Where you’re from"
+        onChange={(e) => onChange({ hometown: e.target.value })}
+      />
+    </Field>
   );
 }
 
@@ -1065,53 +957,3 @@ export function LanguagesEditor({ value, onChange }: { value: ProfileSections; o
 }
 
 export { sectionsPatch } from '@sampledge/contracts';
-
-/** Country, state and city: people search filters by them (docs/discovery.md). */
-export function PlaceFields({
-  value,
-  onChange,
-}: {
-  value: ProfileSections['place'];
-  onChange: (p: ProfileSections['place']) => void;
-}) {
-  const v = value ?? { country: null, region: null, city: null };
-  const countries = React.useMemo(() => listCountries(), []);
-  const set = (p: Partial<NonNullable<ProfileSections['place']>>) => onChange({ ...v, ...p });
-  return (
-    <div className="grid gap-2 sm:grid-cols-3" data-testid="place-fields">
-      <Field label="Country" htmlFor="pl-country">
-        <select
-          id="pl-country"
-          className={select}
-          value={v.country ?? ''}
-          onChange={(e) => set({ country: e.target.value || null })}
-        >
-          <option value="">Choose…</option>
-          {countries.map((c) => (
-            <option key={c.code} value={c.code}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="State or region" htmlFor="pl-region">
-        <Input
-          id="pl-region"
-          value={v.region ?? ''}
-          maxLength={80}
-          placeholder="Maharashtra"
-          onChange={(e) => set({ region: e.target.value || null })}
-        />
-      </Field>
-      <Field label="City" htmlFor="pl-city">
-        <Input
-          id="pl-city"
-          value={v.city ?? ''}
-          maxLength={80}
-          placeholder="Pune"
-          onChange={(e) => set({ city: e.target.value || null })}
-        />
-      </Field>
-    </div>
-  );
-}
