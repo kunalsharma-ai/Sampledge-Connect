@@ -15,7 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { LIBRARY_FILE_BYTES, LIBRARY_PIC_BYTES } from '@sampledge/contracts';
+import { LIBRARY_FILE_BYTES, LIBRARY_PIC_BYTES, LIBRARY_PIECE_BYTES } from '@sampledge/contracts';
 import { notFound } from '../common/errors.js';
 import { readRawBody } from '../common/raw-body.js';
 import { MadpKeyGuard, actor } from '../panel-network/panel-network.controller.js';
@@ -82,15 +82,30 @@ export class DigitalLibraryController {
   part(@Param('id') id: string, @Param('n') n: string) {
     return this.lib.part(id, n);
   }
-  /** The bytes themselves; they pass the security check (docs/security.md). */
+  /** A piece of a book's file: servers in between may refuse one large upload. */
+  @Post('books/:id/pieces/:n')
+  @HttpCode(200)
+  async piece(
+    @Param('id') id: string,
+    @Param('n') n: string,
+    @Query('set') set: unknown,
+    @Req() req: Request,
+  ) {
+    // Nobody ever gets a piece; the whole file is checked when it is put together.
+    return this.lib.piece(id, n, set, await readRawBody(req, LIBRARY_PIECE_BYTES, { scan: false }));
+  }
+  /** The file itself, or the pieces of it that arrived before; it passes the security check (docs/security.md). */
   @Post('books/:id/file')
   @HttpCode(200)
   async file(
     @Param('id') id: string,
     @Query('format') format: unknown,
+    @Query('set') set: unknown,
+    @Query('of') of: unknown,
     @Req() req: Request,
     @Headers('x-madp-actor') by?: string,
   ) {
+    if (set !== undefined) req.body = await this.lib.pieces(id, set, of);
     return this.lib.file(id, format, await readRawBody(req, LIBRARY_FILE_BYTES), actor(by));
   }
   @Post('books/:id/pages/:n')

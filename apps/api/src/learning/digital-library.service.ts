@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { Binary, type Filter } from 'mongodb';
 import {
   LEARN_BOOK_STATES,
+  LIBRARY_FILE_BYTES,
   LIBRARY_FROM,
   LIBRARY_MOVES,
   LIBRARY_PAGES_MOST,
@@ -51,18 +52,21 @@ import type { LearnBookDoc, LearnLibraryLogDoc } from '../database/documents.js'
 import { TenantDb } from '../database/tenant-db.js';
 import { LearnBookImport } from './book-import.service.js';
 import { BookTextError } from './book-text.js';
-import { bookFind, bookForm, bookView, LearnBooksService } from './books.service.js';
+import { bookFind, bookForm, bookView, LearnBooksService, PIECE } from './books.service.js';
 import { LIBRARY_FORMATS, pictureOf, readEpub, readHtml } from './library-file.js';
 import { LearnReadService } from './read.service.js';
 
 const DAY = 86_400_000;
 const LOG_PAGE = 50;
+const PIECES_MOST = 200;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const wrong = (m: string) => new AppError('VALIDATION_FAILED', m);
 const Id = z.string().min(1).max(80);
 const textOf = (blocks: readonly LearnBlock[]) => blocks.map((b) => b.s.join('')).join('\n');
 const count = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const list = (a: readonly string[]) => a.join(', ');
+
+const pieceSet = (v: unknown) => `file:${parse(z.string().regex(/^[\w-]{6,60}$/), v)}`;
 
 const PagesDoneSchema = z
   .object({
@@ -432,6 +436,28 @@ export class DigitalLibraryService {
     return { book: await this.one(id), about: f.about, pictures: f.pictures };
   }
   /** One page of a comic or a PDF, as a picture. Nobody sees it before `pagesDone`. */
+  async piece(id: string, n: unknown, set: unknown, bytes: Buffer) {
+    this.mayHold(await this.doc(id));
+    const no = parse(z.coerce.number().int().min(0).max(PIECES_MOST - 1), n); // prettier-ignore
+    const s = pieceSet(set);
+    if (!bytes.length) throw wrong('This piece is empty');
+    // Whatever an upload before this one left behind goes first.
+    await this.c.bookPics.deleteMany({ book: id, $or: [{ set: s, n: no }, { set: { $regex: '^file:', $ne: s } }] }); // prettier-ignore
+    await this.c.bookPics.insertOne({ _id: uuidv7(), book: id, set: s, n: no, type: PIECE, w: 0, h: 0, data: new Binary(bytes), url: null, tries: 0, triedAt: null, createdAt: new Date() }); // prettier-ignore
+    return { n: no, size: bytes.length };
+  }
+  /** Puts the pieces together and forgets them. */
+  async pieces(id: string, set: unknown, of: unknown): Promise<Buffer> {
+    const many = parse(z.coerce.number().int().min(1).max(PIECES_MOST), of);
+    const q = { book: id, set: pieceSet(set) };
+    const got = await this.c.bookPics.find(q, { sort: { n: 1 } }).toArray();
+    if (got.length !== many || got.some((p, i) => p.n !== i))
+      throw wrong(`Only ${got.length} of ${many} parts of the file have arrived. Please upload it again.`); // prettier-ignore
+    await this.c.bookPics.deleteMany(q);
+    const whole = Buffer.concat(got.map((p) => Buffer.from(p.data!.buffer)));
+    if (whole.length > LIBRARY_FILE_BYTES) throw wrong('This file is larger than 40 MB');
+    return whole;
+  }
   async page(id: string, n: unknown, set: unknown, bytes: Buffer) {
     const d = await this.doc(id);
     this.mayHold(d);

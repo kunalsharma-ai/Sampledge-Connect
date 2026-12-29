@@ -173,6 +173,8 @@ export function libraryLook(genres: readonly string[], own: readonly { id: strin
 // ─── books ──────────────────────────────────────────────────────────────────
 
 export const LIBRARY_FILE_BYTES = 40_000_000;
+/** One piece of a file that is sent in several requests. */
+export const LIBRARY_PIECE_BYTES = 1_000_000;
 export const LIBRARY_PIC_BYTES = 6_000_000;
 export const LIBRARY_PAGES_MOST = 600;
 export const LIBRARY_BULK_MOST = 200;

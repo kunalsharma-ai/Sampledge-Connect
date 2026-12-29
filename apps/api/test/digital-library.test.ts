@@ -250,6 +250,20 @@ describe('MADP’s admins', () => {
     expect(own.body.missing).toContain('Rights holder and their permission');
   });
 
+  it('replace a file in pieces, because servers in between refuse large uploads', async () => {
+    const f = epub([page('भाग १', FILL.repeat(4), 'खाला ने कहा, मेरी जायदाद लौटा दो।'), page('भाग २', FILL.repeat(3), 'पंच में परमेश्वर वास करते हैं।'), page('भाग ३', FILL.repeat(3), 'समाप्त')]); // prettier-ignore
+    const half = Math.ceil(f.length / 2);
+    const part = (n: number, set = 'upload-1') =>
+      send(`/books/${id}/pieces/${n}?set=${set}`, f.subarray(n * half, (n + 1) * half));
+    expect((await part(1)).status).toBe(200);
+    expect((await send(`/books/${id}/file?format=epub&set=upload-1&of=2`, new Uint8Array())).status).toBe(400); // prettier-ignore
+    expect((await part(0)).status).toBe(200);
+    const r = await send<{ book: LibraryBookPage }>(`/books/${id}/file?format=epub&set=upload-1&of=2`, new Uint8Array()); // prettier-ignore
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.book.parts).toBe(3);
+    expect(await h.app.get(TenantDb).learning.bookPics.countDocuments({ book: id, set: /^file:/ })).toBe(0); // prettier-ignore
+  });
+
   it('upload a comic page by page, schedule it, and it appears at its time', async () => {
     const c = await admin<LibraryBookPage>('POST', '/books', { book: book({ title: 'चित्रकथा', genres: ['comics'], licence: 'owner', holder: 'Our studio', permission: 'Letter of 2 December', age: 'kids-bedtime' }) }); // prettier-ignore
     const cid = c.body.id;

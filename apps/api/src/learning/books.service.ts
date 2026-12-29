@@ -117,6 +117,9 @@ export const bookView = (d: LearnBookDoc): LearnBook => ({
   rtl: d.rtl ?? learnRtl(d.lang),
 });
 
+/** A piece of a book's file that is still arriving; no picture of anything. */
+export const PIECE = 'application/octet-stream';
+
 /**
  * Free E-Book Library for its readers (docs/learning-hub.md → Books). A book's text leaves this
  * place one chapter at a time, to a signed-in person, as paragraphs and never as a file.
@@ -437,7 +440,7 @@ export class LearnBooksService {
   /** A page of a free comic is taken from its source when somebody first turns to it, and kept. */
   async picture(id: string): Promise<{ type: string; data: Buffer } | null> {
     const d = await this.c.bookPics.findOne({ _id: id });
-    if (!d) return null;
+    if (!d || d.type === PIECE) return null;
     if (d.data) return { type: d.type, data: Buffer.from(d.data.buffer) };
     if (!d.url || (d.tries >= 3 && d.triedAt && Date.now() - d.triedAt.getTime() < 3_600_000)) return null; // prettier-ignore
     let got = this.fetching.get(id);
@@ -454,7 +457,10 @@ export class LearnBooksService {
       if (!p) throw new Error('Not a picture');
       await this.c.bookPics.updateOne({ _id: id }, { $set: { ...p, data: new Binary(data), triedAt: new Date() } }); // prettier-ignore
       // The next reader knows how much room it takes before it is there.
-      await this.c.books.updateOne({ 'pages.id': id }, { $set: { 'pages.$.w': p.w, 'pages.$.h': p.h } });
+      await this.c.books.updateOne(
+        { 'pages.id': id },
+        { $set: { 'pages.$.w': p.w, 'pages.$.h': p.h } },
+      );
       return { type: p.type, data };
     } catch {
       await this.c.bookPics.updateOne({ _id: id }, { $set: { triedAt: new Date() }, $inc: { tries: 1 } }); // prettier-ignore
