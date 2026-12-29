@@ -188,6 +188,8 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.conversationId) return chat(n.conversationId, n.messageId);
   // Taken off a project or a board: nothing left to open, the news itself is in Activity.
   if (n.kind === 'work_update' || n.kind === 'work_shared') return '/(tabs)/activity';
+  // Jobs have no screen in the phone app yet (docs/jobs.md): the news itself is in Activity.
+  if (n.kind.startsWith('job_')) return '/(tabs)/activity';
   // Network requests, accepts and follows have no conversation: open People instead.
   return {
     pathname: '/(tabs)/people',

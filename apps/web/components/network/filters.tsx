@@ -243,6 +243,8 @@ export function PeopleToolbar({
   onNearby,
   search,
   end,
+  tabs,
+  other,
   children,
 }: {
   value: PeopleQuery;
@@ -253,6 +255,10 @@ export function PeopleToolbar({
   search?: React.ReactNode;
   /** Behind the filters button. */
   end?: React.ReactNode;
+  /** While somebody searches: what kind of result to show, in place of the tabs of people. */
+  tabs?: React.ReactNode;
+  /** Another filters button and chips (jobs) in place of the ones about people. */
+  other?: { filters: React.ReactNode; chips: React.ReactNode };
   /** More at the foot of the filters panel. */
   children?: (close: () => void) => React.ReactNode;
 }) {
@@ -332,130 +338,146 @@ export function PeopleToolbar({
         <div className="min-w-0 flex-1">
           {search ?? <SearchBox value={q.text} onChange={(text) => onChange({ ...q, text })} />}
         </div>
-        <Button
-          variant="secondary"
-          aria-haspopup="dialog"
-          aria-label={n ? `Filters, ${n} in use` : 'Filters'}
-          onClick={() => setOpen(true)}
-          data-testid="more-filters"
-          className="h-11 shrink-0 rounded-full px-3.5"
-        >
-          <SlidersHorizontal /> <span className="hidden sm:inline">Filters</span>
-          {n ? (
-            <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-fg">
-              {n}
-            </span>
-          ) : null}
-        </Button>
+        {other ? (
+          other.filters
+        ) : (
+          <Button
+            variant="secondary"
+            aria-haspopup="dialog"
+            aria-label={n ? `Filters, ${n} in use` : 'Filters'}
+            onClick={() => setOpen(true)}
+            data-testid="more-filters"
+            className="h-11 shrink-0 rounded-full px-3.5"
+          >
+            <SlidersHorizontal /> <span className="hidden sm:inline">Filters</span>
+            {n ? (
+              <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-fg">
+                {n}
+              </span>
+            ) : null}
+          </Button>
+        )}
         {end}
       </div>
-      {setup?.segments.length ? (
-        <div
-          role="tablist"
-          aria-label="People"
-          className="scroll-fade-x -mx-1 flex gap-1 overflow-x-auto border-b border-border px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {[null, ...setup.segments].map((g) => (
+      {tabs ??
+        (setup?.segments.length ? (
+          <div
+            role="tablist"
+            aria-label="People"
+            className="scroll-fade-x -mx-1 flex gap-1 overflow-x-auto border-b border-border px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {[null, ...setup.segments].map((g) => (
+              <button
+                key={g ?? 'everyone'}
+                type="button"
+                role="tab"
+                aria-selected={q.segment === g}
+                // An attribute belongs to one tab.
+                onClick={() =>
+                  onChange({ ...q, segment: g, picks: { ...q.picks, attributes: [] } })
+                }
+                data-testid={`segment-${g ?? 'everyone'}`}
+                className={cn(
+                  'relative h-10 shrink-0 px-2.5 text-label transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t-full',
+                  q.segment === g
+                    ? 'font-semibold text-text after:bg-accent'
+                    : 'font-normal text-text-muted hover:text-text',
+                )}
+              >
+                {g ? PEOPLE_SEGMENT_LABELS[g] : 'Everyone'}
+              </button>
+            ))}
+          </div>
+        ) : null)}
+      {other ? (
+        other.chips
+      ) : (
+        <>
+          <div
+            role="group"
+            aria-label="Quick filters"
+            className="scroll-fade-x -mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
             <button
-              key={g ?? 'everyone'}
               type="button"
-              role="tab"
-              aria-selected={q.segment === g}
-              // An attribute belongs to one tab.
-              onClick={() => onChange({ ...q, segment: g, picks: { ...q.picks, attributes: [] } })}
-              data-testid={`segment-${g ?? 'everyone'}`}
-              className={cn(
-                'relative h-10 shrink-0 px-2.5 text-label transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t-full',
-                q.segment === g
-                  ? 'font-semibold text-text after:bg-accent'
-                  : 'font-normal text-text-muted hover:text-text',
-              )}
+              aria-pressed={!q.groups.length && !n}
+              onClick={clear}
+              className={cn(pill, 'snap-start', !q.groups.length && !n ? on : off)}
+              data-testid="chip-all"
             >
-              {g ? PEOPLE_SEGMENT_LABELS[g] : 'Everyone'}
+              <UsersRound className="size-3.5" aria-hidden /> All
             </button>
-          ))}
-        </div>
-      ) : null}
-      <div
-        role="group"
-        aria-label="Quick filters"
-        className="scroll-fade-x -mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        <button
-          type="button"
-          aria-pressed={!q.groups.length && !n}
-          onClick={clear}
-          className={cn(pill, 'snap-start', !q.groups.length && !n ? on : off)}
-          data-testid="chip-all"
-        >
-          <UsersRound className="size-3.5" aria-hidden /> All
-        </button>
-        {setup?.filters.includes('status')
-          ? STATUS_CHIPS.map((c) => (
+            {/* The tabs above the results already say Hiring and Freelancers. */}
+            {!tabs && setup?.filters.includes('status')
+              ? STATUS_CHIPS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-pressed={status.includes(c.id)}
+                    onClick={() =>
+                      set(
+                        'status',
+                        status.includes(c.id)
+                          ? status.filter((x) => x !== c.id)
+                          : [...status, c.id],
+                      )
+                    }
+                    className={cn(pill, 'snap-start', status.includes(c.id) ? on : off)}
+                    data-testid={`chip-${c.id}`}
+                  >
+                    <c.icon className="size-3.5" aria-hidden /> {STATUS_FILTER_LABELS[c.id]}
+                  </button>
+                ))
+              : null}
+            {CHIPS.map((c) => (
               <button
                 key={c.id}
                 type="button"
-                aria-pressed={status.includes(c.id)}
-                onClick={() =>
-                  set(
-                    'status',
-                    status.includes(c.id) ? status.filter((x) => x !== c.id) : [...status, c.id],
-                  )
-                }
-                className={cn(pill, 'snap-start', status.includes(c.id) ? on : off)}
+                aria-pressed={q.groups.includes(c.id)}
+                onClick={() => flip(c.id)}
+                className={cn(pill, 'snap-start', q.groups.includes(c.id) ? on : off)}
                 data-testid={`chip-${c.id}`}
               >
-                <c.icon className="size-3.5" aria-hidden /> {STATUS_FILTER_LABELS[c.id]}
+                <c.icon className="size-3.5" aria-hidden /> {c.label}
               </button>
-            ))
-          : null}
-        {CHIPS.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            aria-pressed={q.groups.includes(c.id)}
-            onClick={() => flip(c.id)}
-            className={cn(pill, 'snap-start', q.groups.includes(c.id) ? on : off)}
-            data-testid={`chip-${c.id}`}
-          >
-            <c.icon className="size-3.5" aria-hidden /> {c.label}
-          </button>
-        ))}
-      </div>
-      {isAsked(q) && (inUse.length || q.text.trim() || q.groups.length || status.length) ? (
-        <div
-          role="group"
-          className="flex flex-wrap items-center gap-1.5"
-          aria-label="Filters in use"
-        >
-          {inUse.map((x) => (
-            <button
-              key={x.key}
-              type="button"
-              onClick={x.remove}
-              aria-label={`Remove filter ${x.label}`}
-              className="flex h-7 max-w-full items-center gap-1 rounded-full bg-accent-soft pe-2 ps-3 text-meta text-text"
+            ))}
+          </div>
+          {isAsked(q) && (inUse.length || q.text.trim() || q.groups.length || status.length) ? (
+            <div
+              role="group"
+              className="flex flex-wrap items-center gap-1.5"
+              aria-label="Filters in use"
             >
-              <span className="truncate">{x.label}</span>
-              <X className="size-3.5 shrink-0" aria-hidden />
-            </button>
-          ))}
-          <Button
-            size="sm"
-            variant="ghost"
-            className="rounded-full"
-            onClick={save}
-            data-testid="save-search"
-          >
-            <Bookmark /> Save search
-          </Button>
-          {inUse.length || q.groups.length || status.length ? (
-            <Button size="sm" variant="ghost" className="rounded-full" onClick={clear}>
-              Clear all
-            </Button>
+              {inUse.map((x) => (
+                <button
+                  key={x.key}
+                  type="button"
+                  onClick={x.remove}
+                  aria-label={`Remove filter ${x.label}`}
+                  className="flex h-7 max-w-full items-center gap-1 rounded-full bg-accent-soft pe-2 ps-3 text-meta text-text"
+                >
+                  <span className="truncate">{x.label}</span>
+                  <X className="size-3.5 shrink-0" aria-hidden />
+                </button>
+              ))}
+              <Button
+                size="sm"
+                variant="ghost"
+                className="rounded-full"
+                onClick={save}
+                data-testid="save-search"
+              >
+                <Bookmark /> Save search
+              </Button>
+              {inUse.length || q.groups.length || status.length ? (
+                <Button size="sm" variant="ghost" className="rounded-full" onClick={clear}>
+                  Clear all
+                </Button>
+              ) : null}
+            </div>
           ) : null}
-        </div>
-      ) : null}
+        </>
+      )}
       {open ? (
         <FiltersPanel value={q} setup={setup} onChange={onChange} onClose={() => setOpen(false)}>
           {children?.(() => setOpen(false))}

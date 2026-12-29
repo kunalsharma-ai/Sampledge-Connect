@@ -101,6 +101,8 @@ export interface DiscoverCard {
   /** Main attribute first (docs/profiles.md → Attributes). */
   attributes?: ShownAttribute[];
   badge?: ShownBadge | null;
+  /** Jobs of theirs that are open right now; a "Hiring" status alone says nothing about that. */
+  openJobs?: number;
 }
 
 export interface DiscoverPerson extends PersonWithRelationship {

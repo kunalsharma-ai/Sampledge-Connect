@@ -30,7 +30,6 @@ export function FilterPick({
   onChange: (values: string[]) => void;
 }) {
   const [open, setOpen] = React.useState(false);
-  const [find, setFind] = React.useState('');
   const chosen = query.picks[id] ?? [];
   const countries = query.picks.countries ?? [];
   const regions = query.picks.regions ?? [];
@@ -52,23 +51,65 @@ export function FilterPick({
     ['config'],
   );
   const known = fixed ?? asked.data;
+  return (
+    <PickRow
+      id={id}
+      label={PEOPLE_FILTER_LABELS[id]}
+      chosen={chosen}
+      known={known}
+      needs={needs}
+      open={open}
+      onOpen={setOpen}
+      onChange={onChange}
+      nameOf={(v) => labelOf(id, v, setup)}
+      flags={id === 'countries'}
+    />
+  );
+}
+
+/** The row itself, for every list of filters (people and jobs). */
+export function PickRow({
+  id,
+  label,
+  chosen,
+  known,
+  needs = false,
+  open,
+  onOpen,
+  onChange,
+  nameOf,
+  flags = false,
+}: {
+  id: string;
+  label: string;
+  chosen: string[];
+  /** The values to choose from; undefined while they load. */
+  known: PeopleOption[] | null | undefined;
+  /** A country has to be chosen first. */
+  needs?: boolean;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  onChange: (values: string[]) => void;
+  nameOf: (value: string) => string;
+  flags?: boolean;
+}) {
+  const [find, setFind] = React.useState('');
   const options = [
     // What was chosen stays there to be taken away.
     ...chosen
       .filter((v) => known && !known.some((o) => o.value === v))
-      .map((v) => ({ value: v, label: labelOf(id, v, setup), count: 0 })),
+      .map((v) => ({ value: v, label: nameOf(v), count: 0 })),
     ...(known ?? []),
   ].filter((o) => o.label.toLowerCase().includes(find.trim().toLowerCase()));
   const flip = (v: string) =>
     onChange(chosen.includes(v) ? chosen.filter((x) => x !== v) : [...chosen, v]);
-  const label = PEOPLE_FILTER_LABELS[id];
   return (
     <div className="border-b border-border last:border-0">
       <button
         type="button"
         aria-expanded={open}
         disabled={needs}
-        onClick={() => setOpen(!open)}
+        onClick={() => onOpen(!open)}
         data-testid={`filter-${id}`}
         className="flex min-h-12 w-full items-center gap-2 rounded-lg px-1 text-start disabled:opacity-60"
       >
@@ -82,7 +123,7 @@ export function FilterPick({
           {needs
             ? 'Choose a country first'
             : chosen.length
-              ? chosen.map((v) => labelOf(id, v, setup)).join(', ')
+              ? chosen.map((v) => nameOf(v)).join(', ')
               : 'Any'}
         </span>
         <ChevronDown
@@ -134,7 +175,7 @@ export function FilterPick({
                   >
                     {on ? <Check className="size-3" /> : null}
                   </span>
-                  {id === 'countries' ? <Flag code={o.value} className="h-3 w-[18px]" /> : null}
+                  {flags ? <Flag code={o.value} className="h-3 w-[18px]" /> : null}
                   <span className="min-w-0 flex-1 truncate">{o.label}</span>
                   {o.count ? (
                     <span className="shrink-0 tabular-nums text-text-subtle">{o.count}</span>

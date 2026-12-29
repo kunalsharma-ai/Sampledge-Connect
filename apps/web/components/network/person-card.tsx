@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import {
+  BriefcaseBusiness,
   Ban,
   Bell,
   BellOff,
@@ -33,6 +34,8 @@ import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
 import { useNetworkConfig } from '@/lib/network';
+import { useConnect } from '@/lib/connect';
+import { openJobs } from '@/lib/jobs';
 import { ConfirmDialog } from '../games/confirm-dialog';
 import { ShareProfileDialog } from '../profile/share-profile';
 import { bannerGradient } from '../profile/profile-cover';
@@ -51,6 +54,24 @@ type OnMessage = ((id: string) => void) | null;
 /** Their headline, or what they put as their work. Never what somebody is inside a workspace. */
 export const headlineOf = (p: NetworkPerson, card?: DiscoverCard) =>
   p.headline || [card?.title, card?.company].filter(Boolean).join(' at ');
+
+/** Jobs somebody has open: a status that says "Hiring" is no vacancy, this is. */
+export function JobsLink({ person, card }: { person: NetworkPerson; card?: DiscoverCard }) {
+  const connect = useConnect();
+  const n = card?.openJobs ?? 0;
+  if (!n || (connect && !connect.has('jobs'))) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => openJobs({ by: { userId: person.userId, name: person.displayName } })}
+      data-testid="view-jobs"
+      className="inline-flex h-6 max-w-full shrink-0 items-center gap-1 rounded-full border border-accent/50 px-2 text-[11.5px] font-semibold text-accent transition-colors hover:bg-accent-soft"
+    >
+      <BriefcaseBusiness className="size-3 shrink-0" aria-hidden />
+      <span className="truncate">{n === 1 ? 'View job' : `View ${n} jobs`}</span>
+    </button>
+  );
+}
 
 /** The flag with the name of the country, and the city or state where they show it. */
 export function Place({ card, className }: { card?: DiscoverCard; className?: string }) {
@@ -457,6 +478,11 @@ export function PersonTile({
         )}
       </button>
       <Place card={card} className="mt-1 max-w-full" />
+      {card?.openJobs ? (
+        <span className="mt-1.5 max-w-full">
+          <JobsLink person={person} card={card} />
+        </span>
+      ) : null}
       <Common
         person={person}
         relation={relation}
@@ -546,6 +572,11 @@ export function PersonCard({
       {card?.badge ? (
         <div>
           <StatusBadge badge={card.badge} small />
+        </div>
+      ) : null}
+      {card?.openJobs ? (
+        <div>
+          <JobsLink person={person} card={card} />
         </div>
       ) : null}
       {card?.attributes?.length ? <AttributeTags items={card.attributes} max={3} /> : null}
@@ -640,6 +671,7 @@ export function PersonItem({
           <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             {card.badge ? <StatusBadge badge={card.badge} small /> : null}
             <Place card={card} />
+            <JobsLink person={person} card={card} />
           </span>
         ) : null}
         {relation?.mutualConnections ? (

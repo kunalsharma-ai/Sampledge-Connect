@@ -31,6 +31,7 @@ import { NetworkSettingsService } from './network-settings.service.js';
 import { PresenceService } from '../presence/presence.service.js';
 import { PanelAccess } from '../panel-network/panel-access.js';
 import { ProfileIdentityService } from '../directory/profile-identity.service.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { NetworkService } from './network.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 
@@ -138,6 +139,7 @@ export class PeopleDirectoryService {
     private readonly presence: PresenceService,
     private readonly panels: PanelAccess,
     private readonly identity: ProfileIdentityService,
+    private readonly jobs: JobsService,
   ) {}
   private off: { at: number; ids: string[] } | null = null;
 
@@ -420,16 +422,22 @@ export class PeopleDirectoryService {
     meId: string,
     page: NetworkProfileDoc[],
   ): Promise<ConnectPeoplePage['items']> {
-    const rel = await this.network.withRelationships(meId, page);
+    const [rel, jobs] = await Promise.all([
+      this.network.withRelationships(meId, page),
+      this.jobs.openOf(page.map((p) => p.userId)),
+    ]);
     return page.map((p, i) => {
       const r = rel[i]!.relationship;
       return {
         ...rel[i]!,
-        card: visibleCard(p, meId, {
-          self: false,
-          connection: r.connection === 'connected',
-          following: r.following,
-        }),
+        card: {
+          ...visibleCard(p, meId, {
+            self: false,
+            connection: r.connection === 'connected',
+            following: r.following,
+          }),
+          ...(jobs.has(p.userId) ? { openJobs: jobs.get(p.userId)! } : {}),
+        },
         mutual: r.mutualConnections ?? 0,
       };
     });

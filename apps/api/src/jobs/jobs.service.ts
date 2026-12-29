@@ -180,8 +180,7 @@ export class JobsService {
       ...(q.days ? [{ createdAt: { $gt: new Date(Date.now() - q.days * DAY) } }] : []),
       ...(q.paid ? [{ salary: { $ne: null } }] : []),
     ];
-    const sort: Sort =
-      q.sort === 'deadline' ? { closesAt: 1, _id: 1 } : { createdAt: -1, _id: -1 };
+    const sort: Sort = q.sort === 'deadline' ? { closesAt: 1, _id: 1 } : { createdAt: -1, _id: -1 };
     const at = q.cursor ? Number(/^(\d{1,5})$/.exec(q.cursor)?.[1] ?? NaN) : 0;
     if (Number.isNaN(at))
       throw new AppError('VALIDATION_FAILED', 'Start again from the first page');
@@ -256,6 +255,19 @@ export class JobsService {
         label: q.field === 'countries' ? (countryByCode(r._id)?.name ?? r._id) : r.label,
         count: r.n,
       }));
+  }
+
+  /** How many jobs these people have open right now ("View jobs" on their card). */
+  async openOf(userIds: string[]): Promise<Map<string, number>> {
+    if (!userIds.length || !(await this.settings()).enabled) return new Map();
+    const net = await this.network.net();
+    const rows = await net.jobs
+      .aggregate<{ _id: string; n: number }>([
+        { $match: { creatorId: { $in: userIds }, ...OPEN() } },
+        { $group: { _id: '$creatorId', n: { $sum: 1 } } },
+      ])
+      .toArray();
+    return new Map(rows.map((r) => [r._id, r.n]));
   }
 
   /** The job as this person may see it: open, or their own, or one they applied to. */

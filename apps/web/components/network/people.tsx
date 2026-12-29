@@ -12,12 +12,28 @@ import {
   UsersRound,
   type LucideIcon,
 } from 'lucide-react';
-import { type NetworkProfile, type PeopleGroup } from '@sampledge/contracts';
+import {
+  readSearch,
+  type JobPage,
+  type NetworkProfile,
+  type PeopleGroup,
+} from '@sampledge/contracts';
 import { Avatar, Badge, Button, StateView, cn } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { isConnect } from '@/lib/connect-mode';
 import { useNet, useNetworkConfig } from '@/lib/network';
 import { useNetworkSection } from '@/lib/network-section';
+import { useConnect } from '@/lib/connect';
+import {
+  NO_JOB_SEARCH,
+  jobAsked,
+  openJobs,
+  useJobSetup,
+  useJobsData,
+  type JobSearch,
+} from '@/lib/jobs';
+import { JobCard } from '../jobs/job-card';
+import { JobChips, JobFilterButton, JobResults } from '../jobs/job-list';
 import { Statuses } from '../connect/home';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { AllowanceMeter } from './connect';
@@ -262,6 +278,86 @@ function Waiting({ requests, onOpen }: { requests: Requests | undefined; onOpen:
   );
 }
 
+/** What a search shows. The words stay when the tab changes. */
+type Results = 'all' | 'people' | 'jobs' | 'hiring' | 'freelance';
+const RESULT_TABS: { id: Results; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'people', label: 'People' },
+  { id: 'jobs', label: 'Jobs' },
+  { id: 'hiring', label: 'Hiring' },
+  { id: 'freelance', label: 'Services & Freelancers' },
+];
+function ResultTabs({
+  value,
+  onChange,
+  jobs,
+}: {
+  value: Results;
+  onChange: (v: Results) => void;
+  jobs: boolean;
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Results"
+      className="scroll-fade-x -mx-1 flex gap-1 overflow-x-auto border-b border-border px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {RESULT_TABS.filter((t) => jobs || t.id !== 'jobs').map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="tab"
+          aria-selected={value === t.id}
+          onClick={() => onChange(t.id)}
+          data-testid={`results-${t.id}`}
+          className={cn(
+            'relative h-10 shrink-0 px-2.5 text-label transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t-full',
+            value === t.id
+              ? 'font-semibold text-text after:bg-accent'
+              : 'font-normal text-text-muted hover:text-text',
+          )}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The first jobs for the words, above the people. */
+function JobsForWords({ text, onAll }: { text: string; onAll: () => void }) {
+  const [words, setWords] = React.useState(text);
+  React.useEffect(() => {
+    const id = setTimeout(() => setWords(text), 300);
+    return () => clearTimeout(id);
+  }, [text]);
+  const { data } = useJobsData<JobPage>(`?limit=3&q=${encodeURIComponent(words)}`);
+  if (!data?.items.length) return null;
+  const n = data.total ?? data.items.length;
+  return (
+    <section aria-label="Jobs" data-testid="jobs-for-words">
+      <div className="mb-2 flex items-center justify-between gap-2 px-1">
+        <h2 className="min-w-0 truncate text-label font-semibold text-text">
+          {words} –{' '}
+          <span className="font-normal text-text-subtle">
+            {n.toLocaleString()} {n === 1 ? 'job' : 'jobs'} found
+          </span>
+        </h2>
+        <Button size="sm" variant="ghost" className="rounded-full" onClick={onAll}>
+          See all
+        </Button>
+      </div>
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(19rem,100%),1fr))] gap-3">
+        {data.items.map((j) => (
+          <li key={j.jobId} className="min-w-0">
+            <JobCard job={j} onOpen={() => openJobs({ jobId: j.jobId })} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Discover({
   onMessage,
   panel,
@@ -282,6 +378,24 @@ function Discover({
   const [settings, setSettings] = React.useState(false);
   /** The search with degrees, open to work and saved leads (SampConnect's own app). */
   const [full, setFull] = React.useState(false);
+  const group = (g: PeopleGroup) => setQuery({ ...NO_QUERY, sort: query.sort, groups: [g] });
+  const text = (v: string) => setQuery({ ...query, text: v });
+  const connect = useConnect();
+  const jobSetup = useJobSetup(!connect || connect.has('jobs'));
+  const jobs = !!jobSetup?.enabled;
+  const [chosen, setChosen] = React.useState<Results | null>(null);
+  const [jobQuery, setJobQuery] = React.useState<JobSearch>(NO_JOB_SEARCH);
+  const words = query.text.trim();
+  React.useEffect(() => {
+    if (!words) setChosen(null);
+  }, [words]);
+  // "sales jobs in india" already says which tab.
+  const results: Results = chosen ?? (jobs && words && readSearch(words).jobs ? 'jobs' : 'all');
+  const showJobs = !!words && jobs && results === 'jobs';
+  const status = results === 'hiring' ? 'hiring' : results === 'freelance' ? 'freelance' : null;
+  const asked: PeopleQuery =
+    words && status ? { ...query, picks: { ...query.picks, status: [status] } } : query;
+  const look: JobSearch = { ...jobQuery, text: query.text };
   if (parts && !parts.discovery)
     return parts.suggestions ? (
       <PeopleYouMayKnow onMessage={onMessage} />
@@ -292,8 +406,6 @@ function Discover({
         description="Your connections and requests are still here."
       />
     );
-  const group = (g: PeopleGroup) => setQuery({ ...NO_QUERY, sort: query.sort, groups: [g] });
-  const text = (v: string) => setQuery({ ...query, text: v });
   return (
     <>
       <PeopleToolbar
@@ -305,6 +417,15 @@ function Discover({
         onNearby={me && !me.privacy.nearby ? () => setSettings(true) : undefined}
         search={
           panel ? undefined : <PeopleSearchBar value={query.text} onChange={text} onSubmit={text} />
+        }
+        tabs={words ? <ResultTabs value={results} onChange={setChosen} jobs={jobs} /> : undefined}
+        other={
+          showJobs
+            ? {
+                filters: <JobFilterButton value={look} onChange={setJobQuery} />,
+                chips: <JobChips value={look} onChange={setJobQuery} />,
+              }
+            : undefined
         }
         end={
           <Button
@@ -336,7 +457,17 @@ function Discover({
               </Button>
             )}
       </PeopleToolbar>
-      {full ? (
+      {showJobs ? (
+        <JobResults
+          query={look}
+          onQuery={(q) => {
+            setJobQuery(q);
+            if (!jobAsked(q)) text('');
+          }}
+          onOpen={(jobId) => openJobs({ jobId })}
+          onPost={null}
+        />
+      ) : full ? (
         <DiscoverPeople
           onMessage={onMessage ?? (() => undefined)}
           q={query.text}
@@ -361,9 +492,12 @@ function Discover({
               />
             </>
           )}
+          {words && jobs && results === 'all' ? (
+            <JobsForWords text={words} onAll={() => setChosen('jobs')} />
+          ) : null}
           <Everyone
             onMessage={onMessage}
-            query={query}
+            query={asked}
             onQuery={setQuery}
             view={view}
             onView={setView}

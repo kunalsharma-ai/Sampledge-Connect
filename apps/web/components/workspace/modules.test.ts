@@ -54,6 +54,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'brain',
       'learning',
       'people',
+      'jobs',
       'voice',
     ]);
   });
