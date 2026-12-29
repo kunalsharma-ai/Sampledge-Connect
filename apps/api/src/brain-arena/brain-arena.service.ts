@@ -1,4 +1,13 @@
-import { Controller, Get, HttpCode, Injectable, Post, Query, UseGuards, UseInterceptors } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Injectable,
+  Post,
+  Query,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import {
   BRAIN_GAMES,
   DAILY_BONUS,
