@@ -319,7 +319,9 @@ describe('messages', () => {
       [a, b],
       [b, a],
     ] as const)
-      expect((await as(from, 'PUT', `/v1/network/follows/user/${to.user.userId}`)).status).toBe(404);
+      expect((await as(from, 'PUT', `/v1/network/follows/user/${to.user.userId}`)).status).toBe(
+        404,
+      );
     expect((await dm(a, b)).status).toBe(403);
     const r = await ask(a, b, 'please read this note');
     expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);
