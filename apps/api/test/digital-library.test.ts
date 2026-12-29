@@ -300,6 +300,7 @@ describe('MADP’s admins', () => {
     const dry = await admin<{ rows: LibraryBulkRow[]; added: number }>('POST', '/bulk', { books });
     expect(dry.body.added).toBe(0);
     expect(dry.body.rows.map((r) => r.errors.length)).toEqual([0, 1, 1, 1, 1]);
+    expect(dry.body.rows[2]!.errors).toEqual(['Language is missing']);
     expect(dry.body.rows[3]!.twin?.id).toBe(id);
     const wet = await admin<{ rows: LibraryBulkRow[]; added: number }>('POST', '/bulk', { books, dry: false }); // prettier-ignore
     expect(wet.body.added).toBe(1);

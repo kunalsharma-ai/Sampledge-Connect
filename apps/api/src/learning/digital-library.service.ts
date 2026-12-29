@@ -97,6 +97,31 @@ function pageWords(b: Buffer): string[] {
   return parse(PageWords, v);
 }
 
+const CELLS: Record<string, string> = {
+  title: 'Book title', authors: 'Author', text: 'Description', genres: 'Genre', lang: 'Language', publisher: 'Publisher',
+  year: 'Publication date', licence: 'Licence', source: 'Source', age: 'Reading age', level: 'Reading level', subtitle: 'Subtitle',
+  country: 'Country', edition: 'Edition', isbn: 'ISBN', rating: 'Content rating', credit: 'Credit line', holder: 'Rights holder',
+  permission: 'Publication permission', featured: 'Featured book',
+}; // prettier-ignore
+/** What is wrong with a cell of a spreadsheet, for the person who filled it in. */
+function inWords(
+  i: { code?: string; path: PropertyKey[]; message: string },
+  raw: Record<string, unknown>,
+) {
+  const field = String(i.path[0] ?? '');
+  const name =
+    i.path.join('.') === 'source.url' ? 'Source address' : (CELLS[field] ?? (field || 'Row'));
+  const v = i.path.reduce<unknown>(
+    (o, k) => (o as Record<PropertyKey, unknown> | undefined)?.[k],
+    raw,
+  );
+  if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return `${name} is missing`; // prettier-ignore
+  if (i.code === 'too_big') return `${name} is too long`;
+  if (i.code === 'custom') return i.message;
+  if (typeof v === 'object') return `${name} is not filled in correctly`;
+  return `${name}: “${String(v).slice(0, 60)}” is not known`;
+}
+
 /**
  * Digital Library Management (docs/learning-hub.md → Digital library): MADP's admins add, publish and
  * look after books. MADP has already checked who they are and what they may do; `by` is their name,
@@ -350,7 +375,7 @@ export class DigitalLibraryService {
       rows.push(out);
       const r = LibraryBookSchema.safeParse(raw);
       if (!r.success) {
-        out.errors = r.error.issues.map((i) => `${i.path.join('.') || 'row'}: ${i.message}`).slice(0, 12); // prettier-ignore
+        out.errors = [...new Set(r.error.issues.map((i) => inWords(i, raw)))].slice(0, 12);
         continue;
       }
       let b = r.data;
