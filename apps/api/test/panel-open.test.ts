@@ -128,9 +128,11 @@ beforeAll(async () => {
   await provision(
     person('mia', 'Mia Member'),
     person('max', 'Max Member'),
-    person('tess', 'Tess Teen', { audience: 'teen', guardianConsentAt: new Date().toISOString() }),
+    person('tess', 'Tess Teen'),
     person('wait', 'Wanda Waiting', { noticeAt: null }),
   );
+  // An account from before teens were shut out.
+  await provision(person('tess', 'Tess Teen', { audience: 'teen' }));
   const [one, two] = [await registerTenant(h, 'Globex'), await registerTenant(h, 'Initech')];
   globex = one.session;
   wadeWork = await inviteAndLogin(h, one.session, one.slug, 'Wade Work');

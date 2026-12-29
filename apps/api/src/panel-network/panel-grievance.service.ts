@@ -84,13 +84,20 @@ export class PanelGrievanceService {
 
   async send(ctx: TenantContext, body: unknown): Promise<Grievance> {
     const req = parse(SendGrievanceSchema, body);
-    const account = (await this.support.mine(ctx))[0];
+    const mine = await this.support.mine(ctx);
+    // Somebody on several panels writes from the one they came in through last.
+    const account = [...mine].sort(
+      (a, b) => (b.openedAt?.getTime() ?? 0) - (a.openedAt?.getTime() ?? 0),
+    )[0];
     if (!account)
       throw new AppError('CONFLICT', 'Write to the Grievance Officer by e-mail', {
         reason: 'no_panel',
       });
     const once = { accountId: account._id, clientId: req.clientId };
-    const again = await this.rows.findOne(once);
+    const again = await this.rows.findOne({
+      accountId: { $in: mine.map((a) => a._id) },
+      clientId: req.clientId,
+    });
     if (again) return this.view(again);
     await this.rateLimit.consume('grievance', ctx.userId);
     const now = new Date();
@@ -169,10 +176,12 @@ export class PanelGrievanceService {
 
   async adminList(query: unknown): Promise<AdminGrievancePage> {
     const q = parse(GrievanceListSchema, query);
-    const base: Filter<GrievanceDoc> =
-      q.panels !== undefined
+    const base: Filter<GrievanceDoc> = {
+      accountId: { $nin: await this.store.closedTeens() },
+      ...(q.panels !== undefined
         ? { panel: { $in: q.panels.split(',').filter((p) => /^[a-z0-9-]{2,40}$/.test(p)) } }
-        : {};
+        : {}),
+    };
     if (q.q) {
       const re = { $regex: escapeRe(q.q), $options: 'i' };
       const people = await this.store.people
@@ -243,7 +252,6 @@ export class PanelGrievanceService {
         externalUserId: d.accountId.slice(d.panel.length + 1),
         personId: a?.personId ?? '',
         displayName: p?.displayName ?? 'Member',
-        audience: p?.audience ?? 'adult',
         overdue:
           d.state !== 'resolved' && (d.dueAt < now || (d.state === 'new' && d.ackDueAt < now)),
         replies: d.replies.map((r) => ({ text: r.text, at: r.at.toISOString(), by: r.by })),

@@ -17,6 +17,7 @@ import {
   type PanelLaunchTicket,
   type PanelNews,
   type PanelPushState,
+  type PanelCountryChecks,
   type PanelNetworkCounts,
   type PanelPersonInput,
   type ProvisionResult,
@@ -29,11 +30,13 @@ import { PanelNetworkService } from '../src/panel-network/panel-network.service.
 import { TenantDb } from '../src/database/tenant-db.js';
 import { PushProviders } from '../src/push/push-provider.js';
 import { NetworkTenant } from '../src/network/network-tenant.js';
+import { countryOfIp } from '../src/panel-network/ip-country.js';
+import { PanelStore } from '../src/panel-network/panel-store.js';
 
 /**
  * Connect for the members of MADP's panels (docs/panel-network.md): one account per person, opened
  * from a panel without signing up, messages only between connected people, 1 MB files, no calls, and
- * a teen side without other people.
+ * nothing for teens until MADP switches them on, and then a small side without other people.
  */
 const AGREED = { version: SAM_TERMS_VERSION, acceptedAt: '2026-12-29T00:00:00.000Z' };
 const MADP = 'demo-madp-key-for-tests-only-0123456789';
@@ -588,27 +591,100 @@ describe('complaints', () => {
     expect((await as<MyConnect>(uma, 'GET', '/v1/panel-network/me')).body.complaintNews).toBe(0);
     expect((await as(uma, 'GET', '/v1/panel-network/admin/grievances')).status).toBe(401);
   });
+  it('belong to the panel the member came in through last', async () => {
+    await provision(
+      person('wes', {
+        accounts: [
+          { panel: 'mfr', externalUserId: 'demo-mfr-wes' },
+          { panel: 't2o', externalUserId: 'demo-t2o-wes' },
+        ],
+      }),
+    );
+    const from = async (panel: string, clientId = randomUUID()) => {
+      const s = await open(panel, `demo-${panel}-wes`);
+      const body = { clientId, kind: 'other', text: `Written on ${panel}, please look.` };
+      const { ticket } = (await as<Grievance>(s, 'POST', '/v1/connect/grievances', body)).body;
+      return (await admin<AdminGrievance>('GET', `grievances/${ticket}`)).body;
+    };
+    const again = randomUUID();
+    const first = await from('t2o', again);
+    expect(first.panel).toBe('t2o');
+    expect((await from('mfr')).panel).toBe('mfr');
+    // The same press again, seen on the other panel, stays one complaint.
+    expect((await from('mfr', again)).ticket).toBe(first.ticket);
+  });
 });
 
 describe('teens', () => {
   const teen = (id: string, over: Partial<PanelPersonInput> = {}) =>
-    person(id, { audience: 'teen', displayName: 'Teen Demo', ...over });
-  it('get nothing without a guardian, and only games against the computer with one', async () => {
-    await provision(teen('t1'), person('grown'));
-    expect((await launch('t2o', 'demo-t2o-t1')).status).toBe(403);
-    // MADP hears of it, so a parent's yes counts within seconds
+    person(id, {
+      audience: 'teen',
+      displayName: 'Teen Demo',
+      guardianConsentAt: new Date().toISOString(),
+      ...over,
+    });
+  const inside = async (id: string) => {
+    const net = await h.app.get(NetworkTenant).scoped();
+    const p = await h.app.get(PanelStore).people.findOne({ _id: id });
+    return { person: p, user: p && (await net.users.findOne({ _id: p.userId })) };
+  };
+  it('get no account while MADP has them off, also with a yes of a parent', async () => {
+    const [r] = await provision(teen('t1'));
+    expect(r).toMatchObject({ result: 'unchanged', state: null, error: null });
+    expect((await inside('demo-t1')).person).toBeNull();
+    expect((await launch('t2o', 'demo-t2o-t1')).status).toBeGreaterThanOrEqual(403);
+  });
+  it('with an account from before are shut out at once, seen by nobody, and nothing is deleted', async () => {
+    await provision(person('old'), person('grown'));
+    const [t, g] = [await open('t2o', 'demo-t2o-old'), await open('t2o', 'demo-t2o-grown')];
+    expect((await ask(t, g)).status).toBeLessThan(300);
+    // As the old build left them: a teen with a yes, the teen side open.
+    const store = h.app.get(PanelStore);
+    await store.people.updateOne(
+      { _id: 'demo-old' },
+      { $set: { audience: 'teen', state: 'teen' as never } },
+    );
+    await provision(teen('old'));
+    const before = await inside('demo-old');
+    expect(before.person).toMatchObject({ state: 'off', userId: t.user.userId });
+    expect(before.user).toBeTruthy();
+    for (const p of ['/v1/panel-network/me', '/v1/games/solo', '/v1/connect/support', '/v1/users'])
+      expect((await as(t, 'GET', p)).status, p).toBeGreaterThanOrEqual(401);
+    await expect(connect(h, t.accessToken)).rejects.toBeTruthy();
+    expect((await launch('t2o', 'demo-t2o-old')).status).toBe(403);
+    // MADP hears nothing of it, and an adult can't find, ask or write to a teen.
+    const door = await admin<{ knocks: { externalUserId: string }[] }>('GET', 'knocks');
+    expect(door.body.knocks.map((k) => k.externalUserId)).not.toContain('demo-t2o-old');
+    const d = await as<DiscoverPage>(g, 'GET', '/v1/network/discover?q=Teen');
+    expect(d.body.items).toEqual([]);
+    expect((await as(g, 'GET', `/v1/network/people/${t.user.userId}`)).status).toBe(404);
+    expect((await dm(g, t)).status).toBe(403);
+    // 18 now: the same account under the rules for adults, and the terms are asked again.
+    await provision(person('old', { noticeAt: null }));
+    const back = await inside('demo-old');
+    expect(back.person).toMatchObject({ state: 'waiting', terms: null, userId: t.user.userId });
+  });
+  it('switched on in MADP wait for a parent, get games and the support team only, and are gone again when it is off', async () => {
+    const on = (over: Partial<PanelPersonInput> = {}) =>
+      teen('t2', { teenAccess: true, photo: { panel: 't2o', path: '/storage/x.png' }, ...over });
+    const [r] = await provision(on({ guardianConsentAt: null }), person('adult'));
+    expect(r).toMatchObject({ result: 'created', state: 'guardian' });
+    expect((await launch('t2o', 'demo-t2o-t2')).status).toBe(403);
     const door = await admin<{ knocks: object[] }>('GET', 'knocks');
     expect(door.body.knocks).toContainEqual(
-      expect.objectContaining({ externalUserId: 'demo-t2o-t1', state: 'guardian' }),
+      expect.objectContaining({ externalUserId: 'demo-t2o-t2', state: 'guardian' }),
     );
-    await provision(teen('t1', { guardianConsentAt: new Date().toISOString() }));
-    const t = await open('t2o', 'demo-t2o-t1');
-    const g = await open('t2o', 'demo-t2o-grown');
+    await provision(on());
+    const t = await open('t2o', 'demo-t2o-t2');
+    const g = await open('t2o', 'demo-t2o-adult');
     const mine = (await as<MyConnect>(t, 'GET', '/v1/panel-network/me')).body;
     expect(mine).toMatchObject({ state: 'teen', messaging: false, sections: ['games'] });
-    expect((await as(t, 'GET', '/v1/games/solo')).status).toBe(200);
+    expect((await inside('demo-t2')).person).toMatchObject({ photo: null, place: null });
+    for (const p of ['/v1/games/solo', '/v1/connect/support'])
+      expect((await as(t, 'GET', p)).status, p).toBe(200);
     for (const p of [
       '/v1/network/discover?q=Demo',
+      '/v1/network/statuses',
       '/v1/conversations',
       '/v1/games/leaderboard',
       `/v1/users/${g.user.userId}`,
@@ -617,12 +693,54 @@ describe('teens', () => {
       expect((await as(t, 'GET', p)).status, p).toBe(403);
     expect((await as(t, 'POST', '/v1/panel-network/me/join')).status).toBe(403);
     await expect(connect(h, t.accessToken)).rejects.toBeTruthy();
-    // Nor can an adult find, ask or write to a teen.
-    const d = await as<DiscoverPage>(g, 'GET', '/v1/network/discover?q=Teen');
-    expect(d.body.items).toEqual([]);
     expect((await as(g, 'GET', `/v1/network/people/${t.user.userId}`)).status).toBe(404);
     expect((await ask(g, t)).status).toBe(404);
     expect((await dm(g, t)).status).toBe(403);
+    const counts = await admin<PanelNetworkCounts>('GET', 'counts');
+    expect(counts.body.byState.teen).toBe(1);
+    // Off again: closed at once, kept, and in no count.
+    await provision(teen('t2'));
+    expect((await as(t, 'GET', '/v1/games/solo')).status).toBeGreaterThanOrEqual(401);
+    expect((await launch('t2o', 'demo-t2o-t2')).status).toBe(403);
+    expect((await inside('demo-t2')).person).toMatchObject({ state: 'off' });
+    expect((await admin<PanelNetworkCounts>('GET', 'counts')).body.byState.teen).toBe(0);
+    await provision(on());
+    expect((await inside('demo-t2')).person).toMatchObject({
+      state: 'teen',
+      userId: t.user.userId,
+    });
+  });
+});
+
+describe('where somebody comes in from', () => {
+  it('is kept as two letters, told to MADP when it is not the country of the profile, and closes nothing', async () => {
+    await provision(
+      person('trip', { place: { country: 'IN', city: null } }),
+      person('home', { place: { country: 'IN', city: null } }),
+      person('blank'),
+    );
+    const from = async (id: string, ip: string) => {
+      const s = await open('t2o', `demo-t2o-${id}`);
+      const svc = h.app.get(PanelNetworkService);
+      await svc.cameFrom(s.user.userId, ip);
+      return s;
+    };
+    const trip = await from('trip', '8.8.8.8');
+    await from('home', '::ffff:49.36.0.1');
+    await from('blank', '49.36.0.1');
+    const r = await admin<PanelCountryChecks>('GET', 'country-checks');
+    expect(r.status).toBe(200);
+    const mine = r.body.items.filter((x) => /demo-(trip|home|blank)$/.test(x.personId));
+    expect(mine.map((x) => [x.personId, x.profile, x.seen]).sort()).toEqual([
+      ['demo-blank', null, 'IN'],
+      ['demo-trip', 'IN', 'US'],
+    ]);
+    expect((await as<MyConnect>(trip, 'GET', '/v1/panel-network/me')).body.state).toBe('listed');
+    const kept = await h.app.get(PanelStore).people.findOne({ _id: 'demo-trip' });
+    expect(JSON.stringify(kept)).not.toContain('8.8.8.8');
+    // A local address says nothing.
+    expect(await countryOfIp('10.0.0.5')).toBeNull();
+    expect(await countryOfIp('not an address')).toBeNull();
   });
 });
 
@@ -814,22 +932,9 @@ describe('the profile of the panel', () => {
       ).toBe('failed');
   });
 
-  it('waits until the person is listed, and keeps a teen to a first name', async () => {
-    await provision(
-      who('pf4', { photo: photo('one'), noticeAt: null }),
-      who('pf5', {
-        audience: 'teen',
-        guardianConsentAt: new Date().toISOString(),
-        photo: photo('one'),
-        place,
-      }),
-    );
+  it('waits until the person is listed', async () => {
+    await provision(who('pf4', { photo: photo('one'), noticeAt: null }));
     expect(await copy()).toBe(0);
-    const teen = await open('photos', 'demo-pf5');
-    const net = await h.app.get(NetworkTenant).scoped();
-    const row = await net.users.findOne({ _id: teen.user.userId });
-    expect(row?.avatarKey ?? null).toBeNull();
-    expect((row?.profileSections as { place?: unknown } | undefined)?.place ?? null).toBeNull();
     const later = await open('photos', 'demo-pf4');
     expect((await as(later, 'POST', '/v1/panel-network/me/join')).status).toBe(200);
     expect(await copy()).toBe(1);
@@ -913,11 +1018,11 @@ describe('notifications while the dashboard is closed', () => {
   const to = (n: string) => sent.filter((x) => x.endpoint.endsWith(`/${n}`)).map((x) => x.payload);
   beforeAll(() => {
     h.app.get(PushProviders).webSender = async (s, payload) => {
-      sent.push({ endpoint: s.endpoint, payload: JSON.parse(payload) });
+      sent.push({ endpoint: s.endpoint, payload: JSON.parse(String(payload)) });
     };
   });
   it('reach a browser that was turned on, once, without what was written, until it stops', async () => {
-    await provision(person('pu1', { displayName: 'Nadia Bell' }), person('pu2'), person('pu3'));
+    await provision(person('pu1', { displayName: 'Petra Bell' }), person('pu2'), person('pu3'));
     const [a, b] = [await open('t2o', 'demo-t2o-pu1'), await open('t2o', 'demo-t2o-pu2')];
     const me = 'demo-t2o-pu2';
     expect((await push(me, { action: 'key' })).key).toMatch(/^[\w-]{80,}$/);
@@ -938,7 +1043,7 @@ describe('notifications while the dashboard is closed', () => {
     expect((await say(a, c, 'private words')).status).toBe(200);
     await expect.poll(() => to('b1').filter((x) => x.url.includes(c)).length).toBe(1);
     const got = to('b1').find((x) => x.url.includes(c))!;
-    expect(got.title).toContain('Nadia Bell');
+    expect(got.title).toContain('Petra Bell');
     expect(got.url).toMatch(/^\/app\?/);
     expect(Date.parse(got.at)).toBeGreaterThan(Date.now() - 60_000);
     // Somebody else signs in to the dashboard in the same browser: it isn't theirs.
@@ -993,7 +1098,7 @@ describe('people you may know', () => {
     expect(seen[0]).toMatchObject({ person: { displayName: 'Demo sg2' }, reason: 'Also in Porto' });
     expect(seen.find((s) => s.person.displayName === 'Demo sg3')?.reason).toBe('Also in Portugal');
     expect(names.length).toBeGreaterThan(3);
-    expect(new Set(names).size).toBe(names.length);
+    expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
     // Not herself, not who has not joined, not a teen.
     for (const no of ['sg1', 'sg4', 'sg5']) expect(names, no).not.toContain(`Demo ${no}`);
     expect(JSON.stringify(seen)).not.toMatch(/t2o|mfr|mho|@example/);
@@ -1002,7 +1107,5 @@ describe('people you may know', () => {
     const put = await as(me, 'DELETE', `/v1/network/suggestions/${two.user.userId}`);
     expect(put.status).toBeLessThan(300);
     expect((await list(me)).map((s) => s.person.displayName)).not.toContain('Demo sg2');
-    const teen = await open('t2o', 'demo-t2o-sg5');
-    expect((await as(teen, 'GET', '/v1/network/suggestions')).status).toBeGreaterThanOrEqual(400);
   });
 });

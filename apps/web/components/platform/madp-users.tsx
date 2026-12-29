@@ -12,7 +12,7 @@ const STATE = {
   listed: { tone: 'success', label: 'Joined' },
   waiting: { tone: 'warning', label: 'Not joined yet' },
   teen: { tone: 'success', label: 'Teen' },
-  guardian: { tone: 'warning', label: 'Waiting for a parent' },
+  guardian: { tone: 'warning', label: 'Teen, waiting for a parent' },
   left: { tone: 'neutral', label: 'Deactivated' },
   suspended: { tone: 'danger', label: 'Suspended' },
   off: { tone: 'neutral', label: 'Closed by MADP' },
@@ -26,7 +26,7 @@ const ACTIVE = {
   never: 'Never opened',
 } as const;
 
-const NONE = { q: '', panel: '', audience: '', state: '', active: '' };
+const NONE = { q: '', panel: '', state: '', active: '' };
 type Filters = typeof NONE;
 
 /**
@@ -156,7 +156,7 @@ export function MadpUsers({ req }: { req: Req }) {
         </ul>
       ) : null}
       <Card className="flex flex-col gap-3 p-3 sm:p-4">
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))]">
           <span className="relative">
             <Search
               className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle"
@@ -175,12 +175,6 @@ export function MadpUsers({ req }: { req: Req }) {
           <Choice label="All panels" value={filters.panel} onChange={pick('panel')}>
             {[...names].map(([id, name]) => [id, name])}
           </Choice>
-          <Choice label="Adults and teens" value={filters.audience} onChange={pick('audience')}>
-            {[
-              ['adult', 'Adults'],
-              ['teen', 'Teens'],
-            ]}
-          </Choice>
           <Choice label="Every status" value={filters.state} onChange={pick('state')}>
             {Object.entries(STATE).map(([id, x]) => [id, x.label])}
           </Choice>
@@ -195,7 +189,7 @@ export function MadpUsers({ req }: { req: Req }) {
             <table className="w-full min-w-[640px] text-start text-sm">
               <thead className="text-meta text-text-muted">
                 <tr>
-                  {['Name', 'Panel', 'Member', 'Status', 'Created', 'Last active'].map((h) => (
+                  {['Name', 'Panel', 'Status', 'Created', 'Last active'].map((h) => (
                     <th key={h} scope="col" className="px-2 py-2 text-start font-medium">
                       {h}
                     </th>
@@ -209,7 +203,6 @@ export function MadpUsers({ req }: { req: Req }) {
                     <td className="px-2 py-2.5">
                       {m.panels.map((p) => names.get(p) ?? p.toUpperCase()).join(', ') || '–'}
                     </td>
-                    <td className="px-2 py-2.5">{m.audience === 'teen' ? 'Teen' : 'Adult'}</td>
                     <td className="px-2 py-2.5">
                       <Badge tone={STATE[m.state].tone}>{STATE[m.state].label}</Badge>
                     </td>

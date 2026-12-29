@@ -9,6 +9,8 @@ import {
   Patch,
   Post,
   Put,
+  Query,
+  Req,
   UseGuards,
   type CanActivate,
   type ExecutionContext,
@@ -80,6 +82,10 @@ export class PanelNetworkAdminController {
   answerKnocks(@Body() body: unknown) {
     return this.svc.answerKnocks(body);
   }
+  @Get('country-checks')
+  countryChecks(@Query() query: unknown) {
+    return this.svc.countryChecks(query);
+  }
   @Post('people/:personId/suspend')
   @HttpCode(200)
   suspend(
@@ -132,7 +138,8 @@ export class PanelNewsController {
 export class MyConnectController {
   constructor(private readonly svc: PanelNetworkService) {}
   @Get()
-  me(@Ctx() ctx: TenantContext) {
+  me(@Ctx() ctx: TenantContext, @Req() req: Request) {
+    void this.svc.cameFrom(ctx.userId, req.ip).catch(() => undefined);
     return this.svc.me(ctx);
   }
   @Post('join')

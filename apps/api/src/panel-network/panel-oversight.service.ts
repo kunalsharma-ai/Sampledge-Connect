@@ -19,7 +19,7 @@ import { AUTO_REPORTER, StatusService } from '../network/status.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { PanelNetworkService } from './panel-network.service.js';
 import { PANEL_PUSH } from './panel-alerts.service.js';
-import { PanelStore } from './panel-store.js';
+import { NO_CLOSED_TEENS, PanelStore } from './panel-store.js';
 
 const DAY_MS = 86_400_000;
 const DAYS = 30;
@@ -165,17 +165,19 @@ export class PanelOversightService {
     return new Map(rows.map((r) => [r._id, r.at.getTime()]));
   }
 
-  /** Everybody who came from MADP and was not merged into somebody else, with their panels. */
+  /**
+   * Everybody who came from MADP and was not merged into somebody else, with their panels. No teen
+   * while SampConnect is off for them.
+   */
   private async everyone() {
     const [people, accounts, panels, seen] = await Promise.all([
       this.store.people
         .find(
-          { mergedInto: null },
+          { mergedInto: null, ...NO_CLOSED_TEENS },
           {
             projection: {
               userId: 1,
               displayName: 1,
-              audience: 1,
               state: 1,
               deletedAt: 1,
               createdAt: 1,
@@ -216,10 +218,6 @@ export class PanelOversightService {
         name: p.name,
         ...tally(here.filter((r) => r.panels.includes(p._id))),
       })),
-      audiences: {
-        adult: tally(here.filter((r) => r.audience === 'adult')),
-        teen: tally(here.filter((r) => r.audience === 'teen')),
-      },
       never: here.filter((r) => !r.seen).length,
       states: Object.fromEntries(
         PANEL_STATES.map((s) => [s, here.filter((r) => r.state === s).length]),
@@ -238,7 +236,6 @@ export class PanelOversightService {
         (r) =>
           (!words || r.displayName.toLowerCase().includes(words)) &&
           (!q.panel || r.panels.includes(q.panel)) &&
-          (!q.audience || r.audience === q.audience) &&
           (!q.state || r.state === q.state) &&
           (!q.active ||
             (q.active === 'never' ? !r.seen : !!r.seen && r.seen > now - limit[q.active] * DAY_MS)),
@@ -250,7 +247,6 @@ export class PanelOversightService {
       items: rows.slice((q.page - 1) * MEMBERS_PAGE, q.page * MEMBERS_PAGE).map((r) => ({
         userId: r.userId,
         name: r.state === 'deleted' ? 'Deleted account' : r.displayName,
-        audience: r.audience,
         panels: r.panels,
         state: r.state,
         createdAt: r.createdAt.toISOString(),

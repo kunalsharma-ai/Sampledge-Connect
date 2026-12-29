@@ -38,7 +38,7 @@ export const SAM_TERMS: readonly TextSection[] = [
     points: [
       'You open SampConnect from your dashboard with the account you already have. There is no second password.',
       'You see suggested people, search the network, send connection requests and write to people who accepted.',
-      'Members under 18 get a limited version, only after a parent or guardian agreed. They are not in the network and cannot write to other members.',
+      'SampConnect is for adults. Where it is opened for members under 18, they get a small version only after a parent or guardian agreed. They are not in the network and cannot write to other members.',
     ],
   },
   {
@@ -253,7 +253,6 @@ export interface AdminGrievance extends Omit<Grievance, 'replies'> {
   externalUserId: string;
   personId: string;
   displayName: string;
-  audience: 'adult' | 'teen';
   overdue: boolean;
   replies: (GrievanceReply & { by: string })[];
 }

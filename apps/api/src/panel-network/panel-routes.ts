@@ -13,7 +13,7 @@ interface PanelRoute {
   methods: string;
   path: string;
   section?: ConnectSection;
-  /** `all`: also before joining. `teen`: also in the limited teen side. */
+  /** `all`: also before joining. `teen`: also in the small teen side. */
   open?: 'all' | 'teen';
   /** The part of the address (1 = "v1") that names a person: must be an accepted connection. */
   connectedTo?: number;
@@ -35,7 +35,7 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET POST', path: '/v1/panel-network/me/**', open: 'all' },
   { methods: 'GET', path: '/v1/panel-network/me', open: 'all' },
   { methods: 'POST', path: '/v1/client-errors', open: 'all' },
-  // The chat with the panel's own team is always there, also for teens and before joining.
+  // The chat with the panel's own team is always there, also before joining.
   { methods: READ, path: '/v1/connect/support', open: 'all' },
   { methods: 'GET POST', path: '/v1/connect/support/:panel', open: 'all' },
   { methods: 'POST', path: '/v1/connect/support/:panel/files', open: 'all' },

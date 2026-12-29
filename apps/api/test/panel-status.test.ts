@@ -116,7 +116,7 @@ const decide = (reportId: string, action: string) =>
 
 beforeAll(async () => {
   h = await startHarness({ PANEL_NETWORK: 'true', PANEL_NETWORK_KEY: MADP });
-  await admin('PATCH', 'settings', { enabled: true, teenSections: ['games'] });
+  await admin('PATCH', 'settings', { enabled: true });
   await admin('PUT', 'panels/t2o', {
     name: 'T2O',
     origins: ['https://t2o.example.invalid'],
@@ -133,11 +133,10 @@ beforeAll(async () => {
     ...over,
   });
   const r = await admin<ProvisionResult>('POST', 'people', {
-    people: [
-      ...['ann', 'bob', 'cat', 'dan', 'eve'].map((x) => person(x)),
-      person('tia', { audience: 'teen', guardianConsentAt: new Date().toISOString() }),
-    ],
+    people: [...['ann', 'bob', 'cat', 'dan', 'eve'].map((x) => person(x)), person('tia')],
   });
+  // An account from before teens were shut out.
+  await admin('POST', 'people', { people: [person('tia', { audience: 'teen' })] });
   expect(r.body.outcomes.map((o) => o.error)).toEqual([null, null, null, null, null, null]);
   [ann, bob, cat, dan] = [
     await open('ann'),
@@ -217,10 +216,11 @@ describe('a 24-hour status', () => {
     await as(ann, 'DELETE', `/v1/network/statuses/${s.body.statusId}`);
   });
   it('is not there for teens', async () => {
-    const tia = await open('tia');
-    expect((await as(tia, 'GET', '/v1/network/statuses')).status).toBe(403);
-    expect((await post(tia)).status).toBe(403);
-    expect((await ticket(tia, 100)).status).toBe(403);
+    const r = await api(h, 'POST', '/v1/panel-network/launch', {
+      token: key,
+      body: { externalUserId: 'demo-tia' },
+    });
+    expect(r.status).toBe(403);
   });
 });
 
@@ -302,7 +302,7 @@ describe('checking a status', () => {
 });
 
 describe('accounts in use', () => {
-  it('counts each account once, by panel and by age, and never names anybody', async () => {
+  it('counts each account once and by panel, without teens, and never names anybody', async () => {
     const net = await h.app.get(NetworkTenant).scoped();
     const age = (s: Session, days: number) =>
       net.devices.updateMany(
@@ -313,12 +313,11 @@ describe('accounts in use', () => {
     await age(dan, 20);
     const { activity } = (await admin<PanelAnalytics>('GET', 'analytics')).body;
     const a: PanelActivity = activity;
-    // ann, bob and the teen today; cat this week; dan this month; eve never.
-    expect(a.all).toEqual({ accounts: 6, day: 3, week: 4, month: 5 });
+    // ann and bob today; cat this week; dan this month; eve never.
+    expect(a.all).toEqual({ accounts: 5, day: 2, week: 3, month: 4 });
     expect(a.panels).toEqual([
-      { panel: 't2o', name: 'T2O', accounts: 6, day: 3, week: 4, month: 5 },
+      { panel: 't2o', name: 'T2O', accounts: 5, day: 2, week: 3, month: 4 },
     ]);
-    expect(a.audiences.teen).toEqual({ accounts: 1, day: 1, week: 1, month: 1 });
     expect(a).toMatchObject({ never: 1, deleted: 0 });
     expect(JSON.stringify(a)).not.toMatch(/Demo |userId/);
   });
