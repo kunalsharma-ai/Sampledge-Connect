@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nameWithoutInternalRole, withoutInternalRole } from './internal-roles.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { DeviceInfoSchema } from './auth.js';
 import { CountryCodeSchema, PhoneE164Schema } from './phone.js';
@@ -186,8 +187,8 @@ export interface MyNetworkProfile extends NetworkProfile {
 
 export const UpdateNetworkProfileSchema = z.object({
   handle: ConnectHandleSchema.optional(),
-  displayName: z.string().trim().min(1).max(80).optional(),
-  headline: z.string().trim().max(120).optional(),
+  displayName: z.string().trim().min(1).max(80).transform(nameWithoutInternalRole).optional(),
+  headline: z.string().trim().max(120).transform(withoutInternalRole).optional(),
   bio: z.string().trim().max(600).optional(),
   phone: PhoneSchema.nullable().optional(),
   privacy: NetworkPrivacySchema.partial().optional(),
@@ -227,7 +228,7 @@ export type ClaimPersonalNetworkInput = z.input<typeof ClaimPersonalNetworkSchem
 
 /** Free personal account (people who are not in any organization). */
 export const NetworkSignupRequestSchema = z.object({
-  displayName: z.string().trim().min(1).max(80),
+  displayName: z.string().trim().min(1).max(80).transform(nameWithoutInternalRole),
   email: Email,
   password: z.string().min(12, 'at least 12 characters').max(256),
   handle: ConnectHandleSchema.optional(),

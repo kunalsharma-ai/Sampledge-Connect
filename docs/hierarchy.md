@@ -28,6 +28,7 @@ power over people. A person they add joins one of their teams.
 **Outside guest** is not a role: it marks an outside account (such as a partner app's support
 contact) that only sees chats it was added to. New ones can't be made in the Users screen. Job
 titles sent by partner applications (HR, Manager, Executive) are labels, never powers.
+Other people never see a role ([role-privacy.md](role-privacy.md)).
 
 ## How it is stored
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nameWithoutInternalRole } from './internal-roles.js';
 import { DeviceInfoSchema, type MfaChallenge, type Session } from './auth.js';
 import type { LoginWorkspaceChoice } from './login.js';
 
@@ -119,7 +120,7 @@ export const SocialEmailCodeRequestSchema = z.object({
 
 export const SocialRegisterRequestSchema = z.object({
   ticket: Ticket,
-  displayName: z.string().trim().min(1).max(80),
+  displayName: z.string().trim().min(1).max(80).transform(nameWithoutInternalRole),
   /** Only when the provider gave no verified email (then `emailCode` is required too). */
   email: z.string().trim().toLowerCase().email().max(254).optional(),
   emailCode: z

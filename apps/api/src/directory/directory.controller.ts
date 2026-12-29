@@ -45,6 +45,8 @@ import { AccountManagementService } from '../workspace-admins/account-management
 import {
   WorkspaceAdminsService,
   mayManagePeople,
+  seesRoles,
+  shownRole,
 } from '../workspace-admins/workspace-admins.service.js';
 import { WorkspaceLimitsService } from '../workspace-admins/workspace-limits.service.js';
 
@@ -167,11 +169,11 @@ export class DirectoryController {
     return users.map((u) => {
       const presence = views.get(u._id) ?? null;
       return {
-        ...toUserSummary(u, roles.get(u._id) ?? 'member', {
+        ...toUserSummary(u, shownRole(ctx, u._id, roles.get(u._id) ?? 'member'), {
           self: u._id === ctx.userId,
           showAvailability: !!presence?.status,
         }),
-        ...(superAdmins.has(u._id) ? { superAdmin: true } : {}),
+        ...(seesRoles(ctx) && superAdmins.has(u._id) ? { superAdmin: true } : {}),
         presence,
       };
     });

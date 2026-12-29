@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nameWithoutInternalRole } from './internal-roles.js';
 import type { DiscoverCard } from './discovery.js';
 import type { ModerationQueue, ModerationReport, PersonWithRelationship } from './network.js';
 
@@ -147,7 +148,7 @@ export const PanelPersonSchema = z.object({
   /** MADP's id of the person: the identity everything here hangs on. */
   personId: ForeignId,
   /** The name on the panel. A new one there is taken over, unless the person chose their own here. */
-  displayName: z.string().trim().min(1).max(80),
+  displayName: z.string().trim().min(1).max(80).transform(nameWithoutInternalRole),
   audience: z.enum(['adult', 'teen']),
   /** False: closed or blocked in MADP. */
   active: z.boolean().default(true),
