@@ -21,6 +21,7 @@ import {
   HUB_GAME_BY_ID,
   ROOM_RULES,
   botSeat,
+  computerScore,
   levelName,
   guestGameOk,
   roomComputersOk,
@@ -60,6 +61,18 @@ import { useGameKeys } from './game-keys';
 import { JigdiBoard, forgetJigdiPhoto, keepJigdiPhoto, readJigdiPhoto } from './jigdi-board';
 import { Confetti, CountUp, Countdown } from './celebrate';
 import { ArenaRunPanel } from './arena-run';
+import { useSoloPresence } from './match/finder';
+import { PlayerFace } from './match/player-face';
+import {
+  isRaceRoom,
+  MatchAfter,
+  MatchChat,
+  MatchCountdown,
+  MatchPlayers,
+  RoomCode,
+  useMatchHere,
+  useMatchStart,
+} from './match/room';
 import { BrainBattlePanel } from '../brain/battle-panel';
 
 /** The 3D games' board: its own chunk, downloaded only when a 3D game opens (docs/games-3d.md). */
@@ -190,6 +203,13 @@ export function SoloRunner({
   // "thinking" timer each time the clock ticks, so it could wait forever to move.
   const rulesId = sess?.rules ?? null;
   const rules = React.useMemo(() => (rulesId ? soloRules(rulesId) : null), [rulesId]);
+  // A computer that moves (Chess, Ludo…). In the other games it is a score to beat on the same
+  // puzzle (docs/multiplayer.md → The computer), so the game itself is played as always.
+  const versus = !!rulesId?.startsWith('vs:');
+  const mark =
+    mode === 'computer' && !versus && rulesId ? computerScore(rulesId, difficulty) : null;
+  // Somebody waiting for this game can be offered while you play it alone.
+  useSoloPresence(sess && !result ? game.id : null);
 
   // Start (or resume) a session.
   React.useEffect(() => {
@@ -321,7 +341,7 @@ export function SoloRunner({
   // moment ("thinking"), then works out its move from the latest position, so a move made in
   // the meantime is never answered twice and the board stays responsive while it waits.
   React.useEffect(() => {
-    if (!sess || mode !== 'computer' || paused || counting || done || state === null) return;
+    if (!sess || !versus || paused || counting || done || state === null) return;
     if (botSeat(state as VersusState) === null) return;
     const delay = 450 + (((sess.seed >>> 0) + (state as VersusState).moves * 97) % 400);
     let stale = false;
@@ -339,11 +359,11 @@ export function SoloRunner({
       stale = true;
       clearTimeout(id);
     };
-  }, [state, sess, mode, paused, counting, done]);
+  }, [state, sess, versus, paused, counting, done]);
 
   // A game with a clock of its own (chess): someone runs out of time.
   const flagAt =
-    mode === 'computer' && state !== null && !done
+    versus && state !== null && !done
       ? (ROOM_RULES[(state as VersusState).kind]!.deadline?.((state as VersusState).g as never) ??
         null)
       : null;
@@ -358,7 +378,7 @@ export function SoloRunner({
 
   // Chess hints: worked out on this device; the game only remembers that you asked.
   const [hint, setHint] = React.useState<{ from: number; to: number } | null>(null);
-  const plays = mode === 'computer' && state !== null ? (state as VersusState).moves : 0;
+  const plays = versus && state !== null ? (state as VersusState).moves : 0;
   const hintFor = React.useRef(-1);
   React.useEffect(() => {
     if (plays !== hintFor.current) setHint(null);
@@ -375,10 +395,10 @@ export function SoloRunner({
 
   const scene: Scene | null = React.useMemo(() => {
     if (!rules || state === null) return null;
-    if (mode === 'computer') return null;
+    if (versus) return null;
     return rules.scene(state, elapsed());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rules, state, mode, elapsed, paused]);
+  }, [rules, state, versus, elapsed, paused]);
 
   // Timers inside the game (falling blocks, rounds) and running clocks.
   React.useEffect(() => {
@@ -510,6 +530,7 @@ export function SoloRunner({
   const sub = [
     mode === 'computer' ? 'Vs computer' : daily ? 'Daily challenge' : 'Solo',
     game.difficulty && !daily ? levelName(game.id, difficulty) : null,
+    mark !== null ? `Beat ${mark.toLocaleString()}` : null,
     !result && sess ? fmtTime(elapsed()) : null,
   ]
     .filter(Boolean)
@@ -517,7 +538,7 @@ export function SoloRunner({
 
   // Versus: the board from in-chat games, or the room scene for party games.
   let board: React.ReactNode = null;
-  if (mode === 'computer' && state !== null && sess) {
+  if (versus && state !== null && sess) {
     const vs = state as VersusState;
     const r = ROOM_RULES[vs.kind]!;
     const view = r.view(vs.g as never, 0);
@@ -630,9 +651,11 @@ export function SoloRunner({
               ? 'Game ended'
               : result.result.won
                 ? 'You did it!'
-                : mode === 'computer' && result.result.score > 0
+                : versus && result.result.score > 0
                   ? 'A draw'
-                  : 'Good try'
+                  : mode === 'computer'
+                    ? 'The computer wins this one'
+                    : 'Good try'
           }
           summary={result.result.summary}
           score={result.result.score}
@@ -915,6 +938,7 @@ function ResultCard({
   onExit,
   extra,
   shareRef,
+  after,
 }: {
   game: HubGame;
   won: boolean;
@@ -928,6 +952,8 @@ function ResultCard({
   extra?: React.ReactNode;
   /** The finished game (session or room id), when it can be shared. */
   shareRef?: string;
+  /** What comes next in a match, in place of the buttons. */
+  after?: React.ReactNode;
 }) {
   return (
     <div
@@ -946,17 +972,19 @@ function ResultCard({
         {rank ? <Stat label="Today’s rank" value={`#${rank}`} /> : null}
       </div>
       {extra}
-      <div className="flex flex-wrap justify-center gap-2">
-        {onAgain ? (
-          <Button onClick={onAgain}>
-            <RotateCcw /> Play again
+      {after ?? (
+        <div className="flex flex-wrap justify-center gap-2">
+          {onAgain ? (
+            <Button onClick={onAgain}>
+              <RotateCcw /> Play again
+            </Button>
+          ) : null}
+          {shareRef ? <ShareButton kind="result" refId={shareRef} label="Share" /> : null}
+          <Button variant="secondary" onClick={onExit}>
+            Back to games
           </Button>
-        ) : null}
-        {shareRef ? <ShareButton kind="result" refId={shareRef} label="Share" /> : null}
-        <Button variant="secondary" onClick={onExit}>
-          Back to games
-        </Button>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -995,12 +1023,27 @@ export function RoomScreen({
   const directory = React.useMemo(() => roomDirectory(people, room), [people, room]);
   useRoomNews(room, me);
   const now = useServerNow(room?.serverNow);
+  useMatchHere(room, setRoom, me);
+  const starting = useMatchStart(room, now);
+  const [confirmLeave, setConfirmLeave] = React.useState(false);
+  // Both pressed Play again: on to the next match.
+  const next = room?.match?.nextRoomId;
+  const openRoom = React.useRef(onOpenRoom);
+  openRoom.current = onOpenRoom;
+  React.useEffect(() => {
+    if (next) openRoom.current(next);
+  }, [next]);
   const [busy, setBusy] = React.useState(false);
   const [local, setLocal] = React.useState<Record<string, unknown>>({});
   const [chatOpen, setChatOpen] = React.useState(false);
 
+  // The same function for as long as the room is open: a run that is being played must not
+  // start over because the room was refreshed.
+  const roomNow = React.useRef(room);
+  roomNow.current = room;
   const act = React.useCallback(
     async (body: Parameters<typeof api.act>[1], quietError = false) => {
+      const room = roomNow.current;
       if (!room) return null;
       setBusy(true);
       try {
@@ -1014,7 +1057,7 @@ export function RoomScreen({
         setBusy(false);
       }
     },
-    [api, room, setRoom, toast],
+    [api, setRoom, toast],
   );
 
   // Timers: when the room's deadline passes, ask the server to move on (it checks the time).
@@ -1039,6 +1082,9 @@ export function RoomScreen({
     );
   if (!room) return <div className="p-10 text-center text-text-muted">Opening the room…</div>;
   const game = anyGameById(room.game)!;
+  // Players who may not know each other: their own chat, clock and result (docs/multiplayer.md).
+  const match = room.match ?? null;
+  const strangers = !!match && match.source !== 'invite';
   const host = room.hostId === me;
   const mine = room.members.find((m) => m.userId === me);
   // Guests can't see the members' chat, so a room with guests has one chat everyone can use.
@@ -1051,7 +1097,7 @@ export function RoomScreen({
     room.status === 'lobby'
       ? 'Waiting room'
       : room.status === 'active'
-        ? myTurn
+        ? myTurn && !isRaceRoom(room)
           ? 'Your turn'
           : 'Playing'
         : 'Game over'
@@ -1067,6 +1113,7 @@ export function RoomScreen({
   if (room.status === 'lobby') {
     body = (
       <Lobby
+        code={<RoomCode room={room} game={game} />}
         room={room}
         me={me}
         dir={directory}
@@ -1078,7 +1125,7 @@ export function RoomScreen({
     );
   } else if (room.status === 'active' || room.status === 'finished') {
     const live = room.status === 'active';
-    const canPlay = live && !busy && room.mySeat !== null;
+    const canPlay = live && !busy && room.mySeat !== null && !starting;
     const sc = isClassic(room.kind) ? null : roomScene(room, { now: now(), names, local, me });
     let board: React.ReactNode = (
       <GameTable
@@ -1105,11 +1152,16 @@ export function RoomScreen({
         }
       />
     );
-    // Arena (3D games): your own run plays here; the standings show below it.
-    if (room.kind === 'arena' && live)
+    // Arena (3D games) and races: your own run plays here; the standings show below it.
+    if ((room.kind === 'arena' || room.kind === 'race') && live)
       board = (
         <>
-          <ArenaRunPanel room={room} act={act} accent={game.colors[0]} />
+          <ArenaRunPanel
+            room={room}
+            act={act}
+            accent={game.colors[0]}
+            auto={strangers ? !starting : undefined}
+          />
           {board}
         </>
       );
@@ -1117,13 +1169,17 @@ export function RoomScreen({
     if (room.kind === 'brainbattle' && live)
       board = (
         <>
-          <BrainBattlePanel room={room} act={act} />
+          <BrainBattlePanel room={room} act={act} auto={strangers} />
           {board}
         </>
       );
     body = (
       <div className="flex flex-col gap-4">
-        <Scoreboard room={room} me={me} dir={directory} />
+        {match ? (
+          <MatchPlayers room={room} me={me} now={now} />
+        ) : (
+          <Scoreboard room={room} me={me} dir={directory} />
+        )}
         {room.competition ? (
           <RoomCompetitionPanel
             roomId={room.roomId}
@@ -1147,7 +1203,14 @@ export function RoomScreen({
             }
             summary={room.result.reason}
             shareRef={
-              mine?.status === 'joined' && room.seats.includes(me) ? room.roomId : undefined
+              !strangers && mine?.status === 'joined' && room.seats.includes(me)
+                ? room.roomId
+                : undefined
+            }
+            after={
+              strangers ? (
+                <MatchAfter room={room} me={me} setRoom={setRoom} onExit={onExit} />
+              ) : undefined
             }
             onAgain={
               mine?.status === 'joined' || room.seats.includes(me)
@@ -1160,8 +1223,10 @@ export function RoomScreen({
             onExit={onExit}
           />
         ) : null}
-        <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-4">
+        <div className="relative flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-2 sm:p-4">
           {board}
+          {/* A brain battle counts down on its own board. */}
+          {strangers && room.kind !== 'brainbattle' ? <MatchCountdown left={starting} /> : null}
         </div>
         {room.lastMove?.text && room.kind !== 'ludo' ? (
           <div className="text-center text-meta text-text-muted">{room.lastMove.text}</div>
@@ -1206,18 +1271,29 @@ export function RoomScreen({
                 size="sm"
                 variant="ghost"
                 className="text-white hover:bg-white/20 hover:text-white"
+                aria-label={
+                  host && room.status === 'lobby'
+                    ? 'Cancel game'
+                    : room.status === 'active'
+                      ? 'Leave game'
+                      : 'Leave'
+                }
                 onClick={() =>
-                  void act({ action: host && room.status === 'lobby' ? 'cancel' : 'leave' }).then(
-                    (r) => r && onExit(),
-                  )
+                  strangers && room.status === 'active'
+                    ? setConfirmLeave(true)
+                    : void act({
+                        action: host && room.status === 'lobby' ? 'cancel' : 'leave',
+                      }).then((r) => r && onExit())
                 }
               >
                 {room.status === 'active' ? <Flag /> : <DoorOpen />}
-                {host && room.status === 'lobby'
-                  ? 'Cancel game'
-                  : room.status === 'active'
-                    ? 'Leave game'
-                    : 'Leave'}
+                <span className="hidden sm:inline">
+                  {host && room.status === 'lobby'
+                    ? 'Cancel game'
+                    : room.status === 'active'
+                      ? 'Leave game'
+                      : 'Leave'}
+                </span>
               </Button>
             </div>
           ) : (
@@ -1226,12 +1302,35 @@ export function RoomScreen({
         }
       />
       {body}
-      {withGuests ? null : room.status === 'lobby' ||
+      {match &&
+      (room.status === 'lobby' || room.status === 'active' || room.status === 'finished') ? (
+        <MatchChat
+          room={room}
+          me={me}
+          setRoom={setRoom}
+          onOpenChange={setChatOpen}
+          onBlocked={onExit}
+        />
+      ) : withGuests ? null : room.status === 'lobby' ||
         room.status === 'active' ||
         room.status === 'finished' ? (
         <RoomChatDock room={room} onOpenChange={setChatOpen} />
       ) : null}
-      {withGuests ? (
+      <ConfirmDialog
+        open={confirmLeave}
+        title="Leave this match?"
+        description="Once the game has begun, the other player wins if you leave."
+        confirm="Leave"
+        cancel="Keep playing"
+        tone="danger"
+        onClose={() => setConfirmLeave(false)}
+        onConfirm={async () => {
+          const r = await act({ action: 'leave', version: undefined });
+          setConfirmLeave(false);
+          if (r) onExit();
+        }}
+      />
+      {withGuests && !match ? (
         <GuestChat
           messages={room.guestChat ?? []}
           me={me}
@@ -1240,7 +1339,7 @@ export function RoomScreen({
         />
       ) : null}
       <HowTo game={game} detailsRef={keys.howToRef} />
-      {room.status !== 'lobby' ? (
+      {room.status !== 'lobby' && !strangers ? (
         <button
           type="button"
           className="self-center text-meta text-text-subtle underline-offset-2 hover:underline"
@@ -1329,7 +1428,10 @@ function Lobby({
   act,
   onInvite,
   game,
+  code,
 }: {
+  /** The room's code, when it has one. */
+  code?: React.ReactNode;
   room: RoomView;
   me: string;
   dir: Dir;
@@ -1354,15 +1456,24 @@ function Lobby({
     left: 'Left',
     removed: 'Removed',
   };
+  const match = room.match ?? null;
+  const strangers = !!match && match.source !== 'invite';
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5">
+      {code}
       <div className="flex flex-wrap items-center gap-3">
         <div className="text-title font-semibold">Waiting room</div>
         <span className="rounded-full bg-surface-raised px-3 py-1 text-meta text-text-muted">
           {joined.length} of {room.max} joined · needs {room.min}
         </span>
         <span className="rounded-full bg-surface-raised px-3 py-1 text-meta text-text-muted">
-          {room.visibility === 'public' ? 'Open to the workspace' : 'Invite only'}
+          {strangers
+            ? match.listed
+              ? 'Open for everyone'
+              : 'Private room'
+            : room.visibility === 'public'
+              ? 'Open to the workspace'
+              : 'Invite only'}
         </span>
         {room.deadlineAt ? (
           <span className="text-meta text-text-subtle">
@@ -1384,12 +1495,20 @@ function Lobby({
               className="flex items-center gap-3 rounded-xl border border-border bg-surface-raised px-3 py-2"
               data-testid="lobby-member"
             >
-              <Avatar
-                size="sm"
-                name={pn(m.userId, nameOf(m.userId, dir))}
-                src={avatarOf(m.userId, dir)}
-                userId={m.userId}
-              />
+              {match?.players[m.userId] ? (
+                <PlayerFace
+                  avatar={match.players[m.userId]!.avatar}
+                  name={match.players[m.userId]!.name}
+                  size={36}
+                />
+              ) : (
+                <Avatar
+                  size="sm"
+                  name={pn(m.userId, nameOf(m.userId, dir))}
+                  src={avatarOf(m.userId, dir)}
+                  userId={m.userId}
+                />
+              )}
               <div className="min-w-0 flex-1">
                 <div className="truncate text-label font-medium">
                   {m.userId === me ? (
@@ -1480,7 +1599,11 @@ function Lobby({
             </Button>
           ) : null
         ) : null}
-        {host ? (
+        {strangers && room.mode === 'two' ? (
+          <div className="self-center text-body text-text-muted">
+            The game starts by itself as soon as somebody joins. Keep this page open.
+          </div>
+        ) : host ? (
           <>
             <Button
               disabled={busy || joined.length < room.min}
@@ -1489,9 +1612,11 @@ function Lobby({
             >
               <Trophy /> Start {game.title}
             </Button>
-            <Button variant="secondary" disabled={busy || open <= 0} onClick={onInvite}>
-              <UserPlus /> Invite more
-            </Button>
+            {strangers ? null : (
+              <Button variant="secondary" disabled={busy || open <= 0} onClick={onInvite}>
+                <UserPlus /> Invite more
+              </Button>
+            )}
             {roomComputersOk(game) && room.mode !== 'teams' && !room.competition ? (
               <Button
                 variant="secondary"
@@ -1509,7 +1634,9 @@ function Lobby({
           </div>
         ) : null}
       </div>
-      {host && guestGameOk(game) && !room.competition ? <GuestLinkPanel room={room} /> : null}
+      {host && !strangers && guestGameOk(game) && !room.competition ? (
+        <GuestLinkPanel room={room} />
+      ) : null}
     </div>
   );
 }

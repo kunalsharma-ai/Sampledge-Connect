@@ -79,6 +79,9 @@ export interface BattleSource {
 }
 export const BattleSourceContext = React.createContext<BattleSource | null>(null);
 
+/** Play against the computer's score on the same round (docs/multiplayer.md → The computer). */
+export const ComputerContext = React.createContext(false);
+
 export type RunPhase =
   'starting' | 'ready' | 'countdown' | 'playing' | 'finishing' | 'done' | 'error';
 
@@ -116,6 +119,7 @@ export function useBrainRun<S>(opts: {
 }): BrainRun<S> {
   const api = useGamesApi();
   const battle = React.useContext(BattleSourceContext);
+  const computer = React.useContext(ComputerContext);
   const [round, setRound] = React.useState(0);
   const [phase, setPhase] = React.useState<RunPhase>('starting');
   const [session, setSession] = React.useState<SoloSession | null>(null);
@@ -158,7 +162,7 @@ export function useBrainRun<S>(opts: {
         })
       : api.startSolo({
           game: opts.game,
-          mode: 'solo',
+          mode: computer ? 'computer' : 'solo',
           difficulty: opts.difficulty,
           daily: false,
           ...(opts.variant ? { variant: opts.variant } : {}),
@@ -182,7 +186,7 @@ export function useBrainRun<S>(opts: {
     return () => {
       live = false;
     };
-  }, [api, battle, opts.game, opts.difficulty, opts.variant, round]);
+  }, [api, battle, computer, opts.game, opts.difficulty, opts.variant, round]);
 
   const now = React.useCallback(
     () => (t0.current === null ? 0 : Math.max(0, Math.round(performance.now() - t0.current))),

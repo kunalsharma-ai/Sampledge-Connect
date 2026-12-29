@@ -52,6 +52,7 @@ import type {
   LiveReaction,
   LiveView,
   ComplianceChangedEvent,
+  MatchFinder,
   RoomView,
   Stroke,
 } from '@sampledge/contracts';
@@ -211,6 +212,10 @@ export type ChangeEvent =
   | { type: 'celebration'; scope: CelebrationChangedEvent['scope']; userId?: string }
   /** A game room you're in changed (docs/games-hub.md). */
   | { type: 'gameRoom'; room: RoomView }
+  /** Finding an opponent moved on (docs/multiplayer.md). */
+  | { type: 'gameMatch'; finder: MatchFinder }
+  /** Somebody waits for an opponent in the game you are playing alone. */
+  | { type: 'gameWaiting'; game: string }
   /** Sketch and guess: new strokes for a room you're in. */
   | { type: 'gameDraw'; roomId: string; round: number; strokes: Stroke[]; clear?: boolean }
   /** Your games (scores, saved puzzles, prefs) or the workspace's game settings changed. */
@@ -602,6 +607,10 @@ export class HttpSocketTransport implements Transport {
     s.on('safety:changed', (e) => this.handlers?.onChange?.({ type: 'safety', ...e }));
     s.on('security:changed', (event) => this.handlers?.onChange?.({ type: 'security', event }));
     s.on('game-room:updated', (room) => this.handlers?.onChange?.({ type: 'gameRoom', room }));
+    s.on('game-match:updated', (finder) =>
+      this.handlers?.onChange?.({ type: 'gameMatch', finder }),
+    );
+    s.on('game-match:waiting', (e) => this.handlers?.onChange?.({ type: 'gameWaiting', ...e }));
     s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));
     s.on('games:changed', (e) => this.handlers?.onChange?.({ type: 'games', scope: e.scope }));
     s.on('games:ranks', () => this.handlers?.onChange?.({ type: 'gameRanks' }));
