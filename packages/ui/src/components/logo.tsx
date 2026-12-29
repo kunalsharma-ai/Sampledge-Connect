@@ -4,6 +4,8 @@ import {
   BRAND,
   LOGO_GEOMETRY,
   LOGO_ON_TILE,
+  appIconLogo,
+  logoOnPage,
   logoVariant,
   type LogoVariant,
 } from '@sampledge/design-tokens';
@@ -16,11 +18,40 @@ import { cn } from '../cn.js';
  */
 const G = LOGO_GEOMETRY;
 
-/** The official green without its tile sits on the page itself, so it brightens in dark themes. */
-const ON_PAGE = ['light-dark(#2BDCA6, #45E8B2)', 'light-dark(#0A8060, #14B083)'] as const;
+/**
+ * The person's own logo colours (Appearance → App icon, and Look in the panels): the same logo in other
+ * colours, everywhere in the app at once. A logo that names its `variant` keeps it.
+ */
+let chosen: LogoVariant = logoVariant('classic');
+const listeners = new Set<() => void>();
+export function setLogoLook(appIcon: string | null | undefined) {
+  const next = appIconLogo(appIcon);
+  if (next.id === chosen.id) return;
+  chosen = next;
+  listeners.forEach((l) => l());
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
+const official = logoVariant('classic');
+export const useLogoLook = (variant?: string): LogoVariant => {
+  const own = React.useSyncExternalStore(
+    subscribe,
+    () => chosen,
+    () => official,
+  );
+  return variant ? logoVariant(variant) : own;
+};
+/** Both page colours in one, for text and shapes that stand on the page itself. */
+export function logoPagePaint(v: LogoVariant, side: 'left' | 'right', i: 0 | 1) {
+  return `light-dark(${logoOnPage(v, 'light')[side][i]}, ${logoOnPage(v, 'dark')[side][i]})`;
+}
 
 function Gradients({ v, gid, tile }: { v: LogoVariant; gid: string; tile: boolean }) {
-  const page = !tile && v.id === 'classic' ? ON_PAGE : null;
+  // Without its tile it stands on the page itself, light or dark.
+  const paint = (side: 'left' | 'right', i: 0 | 1) =>
+    tile ? undefined : { stopColor: logoPagePaint(v, side, i) };
   return (
     <>
       <linearGradient id={`t${gid}`} x1="0" y1="0" x2="1" y2="1">
@@ -28,12 +59,12 @@ function Gradients({ v, gid, tile }: { v: LogoVariant; gid: string; tile: boolea
         <stop offset="1" stopColor={v.tile[1]} />
       </linearGradient>
       <linearGradient id={`l${gid}`} gradientUnits="userSpaceOnUse" {...G.leftGradient}>
-        <stop offset="0" stopColor={v.left[0]} style={page ? { stopColor: page[0] } : undefined} />
-        <stop offset="1" stopColor={v.left[1]} style={page ? { stopColor: page[1] } : undefined} />
+        <stop offset="0" stopColor={v.left[0]} style={paint('left', 0)} />
+        <stop offset="1" stopColor={v.left[1]} style={paint('left', 1)} />
       </linearGradient>
       <linearGradient id={`r${gid}`} gradientUnits="userSpaceOnUse" {...G.rightGradient}>
-        <stop offset="0" stopColor={v.right[0]} />
-        <stop offset="1" stopColor={v.right[1]} />
+        <stop offset="0" stopColor={v.right[0]} style={paint('right', 0)} />
+        <stop offset="1" stopColor={v.right[1]} style={paint('right', 1)} />
       </linearGradient>
     </>
   );
@@ -112,15 +143,19 @@ function Spark() {
  */
 export function LogoMark({
   className,
-  variant = 'classic',
+  variant,
+  look,
   tile = true,
 }: {
   className?: string;
   variant?: string;
+  /** Exactly these colours (choosing a logo). */
+  look?: LogoVariant;
   tile?: boolean;
 }) {
   const gid = React.useId().replace(/:/g, '');
-  const v = logoVariant(variant);
+  const own = useLogoLook(variant);
+  const v = look ?? own;
   return (
     <svg viewBox={G.viewBox} className={cn('sc-logo sc-logo--idle size-8', className)} aria-hidden>
       <defs>
@@ -148,7 +183,7 @@ export function AnimatedLogo({
   className,
   mode = 'loading',
   label,
-  variant = 'classic',
+  variant,
   tile = true,
 }: {
   className?: string;
@@ -159,7 +194,7 @@ export function AnimatedLogo({
   tile?: boolean;
 }) {
   const gid = React.useId().replace(/:/g, '');
-  const v = logoVariant(variant);
+  const v = useLogoLook(variant);
   return (
     <svg
       viewBox={tile ? '-14 -14 148 148' : G.viewBox}

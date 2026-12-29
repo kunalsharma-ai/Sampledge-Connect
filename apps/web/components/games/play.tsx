@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { NonRedeemable } from '../rewards/policy';
 import {
   ArrowLeft,
   Bot,
@@ -945,6 +946,7 @@ function ResultCard({
         ) : null}
         {rank ? <Stat label="Today’s rank" value={`#${rank}`} /> : null}
       </div>
+      {points !== undefined ? <NonRedeemable /> : null}
       {extra}
       <div className="flex flex-wrap justify-center gap-2">
         {onAgain ? (

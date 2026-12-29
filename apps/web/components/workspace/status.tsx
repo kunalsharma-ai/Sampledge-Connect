@@ -705,7 +705,7 @@ export function QuietHoursCard() {
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <h3 className="text-label text-text">Quiet hours</h3>
-            <FeatureHelp id="presence" size="sm" inDialog />
+            {isConnect() ? null : <FeatureHelp id="presence" size="sm" inDialog />}
           </div>
           <p className="mt-0.5 text-meta text-text-subtle">
             Do not disturb on a schedule. No push notifications during these hours; messages,
@@ -817,7 +817,7 @@ export function StatusCard() {
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <h3 className="text-label text-text">Status</h3>
-          <FeatureHelp id="presence" size="sm" inDialog />
+          {isConnect() ? null : <FeatureHelp id="presence" size="sm" inDialog />}
         </div>
         <p className="truncate text-meta text-text-subtle">
           {custom ? status.text : 'No status message'} ·{' '}
@@ -884,11 +884,12 @@ export function PresencePrivacyCard() {
       <div className="flex min-w-0 items-center gap-2">
         <ShieldCheck className="size-4 text-accent" aria-hidden />
         <h3 className="text-label text-text">Privacy & presence</h3>
-        <FeatureHelp id="presence" size="sm" inDialog />
+        {isConnect() ? null : <FeatureHelp id="presence" size="sm" inDialog />}
       </div>
       <p className="mt-1 text-meta text-text-subtle">
-        Connections are your colleagues here (guests aren’t) or your SampConnect Network
-        connections; contacts are people you have a direct chat with. You always see your own.
+        {isConnect()
+          ? 'Contacts are people you have a chat with. You always see your own.'
+          : 'Connections are your colleagues here (guests aren’t) or your SampConnect Network connections; contacts are people you have a direct chat with. You always see your own.'}
       </p>
       <div className="mt-4 space-y-4">
         {AUDIENCE_ROWS.map((r) => (

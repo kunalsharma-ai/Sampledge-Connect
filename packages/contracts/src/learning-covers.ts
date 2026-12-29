@@ -116,9 +116,9 @@ const WORDS: readonly (readonly [RegExp, readonly LearnArt[]])[] = [
   [W('england|english|london|britain|british|scotland|ireland|irish'), ['bigben', 'teacup', 'umbrella']],
   [W('egypt|egyptian|pharaohs?|sahara'), ['pyramid', 'scroll']],
   [W('greece|greek|athens|rome|roman|romans|homer|iliad|odyssey'), ['temple', 'amphora', 'column']],
-  [W('india|indian|hindu|hinduism|mughal|delhi|bengal|gandhi|sanskrit'), ['tajdome', 'lotus', 'elephant']],
+  [W('india|indian|hindu|hinduism|mughal|delhi|bengal|gandhi|sanskrit'), ['tajdome', 'lotus', 'scroll']],
   [W('china|chinese|japan|japanese|korea|korean|asia|asian|tokyo'), ['pagoda', 'lotus', 'umbrella']],
-  [W('africa|african|nigeria|kenya|ghana'), ['elephant', 'drum', 'sunrise']],
+  [W('africa|african|nigeria|kenya|ghana'), ['sunrise', 'flagglobe', 'globe']],
   [W('buddh(a|ism|ist)|zen|meditation|mindfulness|yoga'), ['zen', 'lotus']],
   [W('spain|spanish|quixote|netherlands|dutch|holland'), ['windmill', 'ship']],
   [W('arctic|antarctic|polar|north pole|snow|winter|christmas|ice'), ['snowflake', 'cabin', 'bear']],
@@ -197,7 +197,7 @@ const WORDS: readonly (readonly [RegExp, readonly LearnArt[]])[] = [
   [W('plants?|agricultur(e|al)|farming|crops?|soils?|grain|food security'), ['wheat', 'leaf', 'windmill']],
   [W('cook(ing|ery|book)?|recipes?|food|nutrition|baking|kitchen|dinner'), ['chefpot', 'cake', 'wheat']],
   [W('tea|coffee|etiquette|manners'), ['teacup']],
-  [W('music|musical|songs?|opera|composers?|violin|beethoven|mozart|bach'), ['violin', 'note', 'piano']],
+  [W('music|musical|songs?|opera|composers?|violin|beethoven|mozart|bach'), ['violin', 'note', 'piano', 'drum']],
   [W('theat(re|er)|drama|plays?|tragedy|comed(y|ies)|shakespeare|actors?'), ['mask', 'crown']],
   [W('films?|cinema|movies?|television|video'), ['filmreel', 'camera']],
   [W('photograph(y|s|ic)?|visual'), ['camera', 'frame']],
@@ -242,7 +242,7 @@ const LOOKS: Record<LearnGenre, Look> = {
   biography: [['quill', 'watch', 'frame', 'crown', 'openbook', 'horse', 'column', 'envelope', 'stairs'], ['hall', 'window', 'arch', 'podium', 'rays', 'steps'], ['cocoa', 'steel', 'gold', 'sand', 'sapphire', 'pine'], ['classic', 'modern', 'roman']],
   history: [['scroll', 'hourglass', 'column', 'castle', 'cannon', 'shield', 'amphora', 'crown', 'helmet', 'pyramid'], ['ruins', 'arch', 'dunes', 'hall', 'paper', 'village'], ['rust', 'gold', 'cocoa', 'sand', 'crimson', 'moss', 'cream'], ['roman', 'classic', 'bold']],
   geography: [['globe', 'compass', 'pin', 'mountain', 'suitcase', 'ship', 'balloon', 'train', 'flagglobe'], ['hills', 'peaks', 'ocean', 'dunes', 'clouds', 'village'], ['lagoon', 'pine', 'sky', 'ember', 'sand', 'teal'], ['modern', 'bold', 'classic']],
-  culture: [['mask', 'drum', 'people', 'pagoda', 'tajdome', 'lotus', 'amphora', 'elephant', 'flagglobe'], ['tiles', 'arch', 'village', 'ribbons', 'confetti', 'ruins'], ['ember', 'orchid', 'teal', 'rust', 'peach', 'gold'], ['modern', 'elegant', 'classic']],
+  culture: [['mask', 'people', 'puzzle', 'letters', 'globe', 'amphora', 'openbook', 'flagglobe', 'violin'], ['tiles', 'arch', 'village', 'ribbons', 'confetti', 'ruins'], ['ember', 'orchid', 'teal', 'rust', 'peach', 'gold'], ['modern', 'elegant', 'classic']],
   philosophy: [['column', 'temple', 'scroll', 'bulb', 'hourglass', 'zen', 'scales', 'openbook', 'sunrise', 'lotus'], ['arch', 'steps', 'podium', 'clouds', 'ruins', 'rays'], ['steel', 'sand', 'plum', 'cream', 'midnight', 'jade'], ['roman', 'elegant', 'classic']],
   psychology: [['brain', 'headgears', 'puzzle', 'heartbeat', 'people', 'bubbles', 'prism'], ['spheres', 'ribbons', 'clouds', 'podium', 'steps', 'window'], ['plum', 'lilac', 'teal', 'sunset', 'sapphire', 'peach'], ['modern', 'elegant']],
   growth: [['stairs', 'mountain', 'target', 'sunrise', 'bulb', 'dumbbell', 'key', 'rocket', 'watch'], ['steps', 'peaks', 'rays', 'hills', 'podium', 'clouds'], ['sunset', 'butter', 'ember', 'teal', 'sky', 'gold'], ['bold', 'modern']],
@@ -339,6 +339,14 @@ const words = (s: string) => learnNorm(s).replace(/[^a-z0-9]+/g, ' ');
 /** Up to three groups of things the words name, the strongest first. */
 const named = (s: string) => WORDS.filter(([re]) => re.test(s)).slice(0, 3).map(([, a]) => a); // prettier-ignore
 
+/**
+ * A people, a faith or a grave matter. A toy, a weapon, an animal or money beside such words would be
+ * a cliché or an insult, so only quiet things stand there.
+ */
+const GRAVE =
+  /\b(african americans?|black (people|women|men|history|lives|life)|blacks|negro(es)?|colou?red|slaves?|slavery|enslaved|racial|racis[mt]s?|races?|ethnic(ity)?|ethnolog(y|ical)|indigenous|aborigin(es|als?)|native americans?|indians of|tribes?|tribal|jew(s|ish|ry)?|judaism|antisemitism|islam(ic)?|muslims?|mosques?|hajj|quran|qur an|roma|gyps(y|ies)|immigrants?|migrants?|refugees?|asylum|minorit(y|ies)|coloni(al|alism|zation)|genocides?|holocaust|massacres?|rape|sexual|violence|violent|abuse|suicides?|murders?|killed|killings?|deaths?|dead|terror(ism|ist)?|victims?|torture|famine|earthquakes?|gays?|lesbians?|transgender|queer|disabilit(y|ies)|disabled)\b/;
+const QUIET: readonly LearnArt[] = ['openbook', 'books', 'scroll', 'quill', 'candle', 'dove', 'column', 'lamp', 'sunrise', 'lantern', 'scales', 'gate', 'envelope', 'tree']; // prettier-ignore
+
 function compose(
   id: string,
   about: readonly string[],
@@ -347,10 +355,12 @@ function compose(
 ): LearnCover {
   const roll = dice(id);
   const one = <T>(list: readonly T[]): T => list[Math.floor(roll() * list.length)]!;
-  const [arts, scenes, tones, faces] = look;
+  const [arts_, scenes, tones, faces] = look;
+  const grave = GRAVE.test(words(about.join(' ')));
+  const arts = grave ? QUIET : arts_;
   const groups = about
     .flatMap((a) => named(words(a)))
-    .map((g) => g.filter((a) => !never?.has(a)))
+    .map((g) => g.filter((a) => !never?.has(a) && (!grave || QUIET.includes(a))))
     .filter((g) => g.length);
   const hero = one(groups[0] ?? arts);
   // Around it: something else the words name, then what suits the genre.

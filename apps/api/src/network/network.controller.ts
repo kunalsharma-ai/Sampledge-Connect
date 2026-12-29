@@ -349,6 +349,10 @@ export class NetworkController {
   feed(@Ctx() ctx: TenantContext) {
     return this.statuses.feed(ctx);
   }
+  @Get('statuses/discover')
+  discoverStatuses(@Ctx() ctx: TenantContext, @Query('before') before?: string) {
+    return this.statuses.discover(ctx, before);
+  }
   @Post('status-media')
   media(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.statuses.mediaUpload(ctx, body);

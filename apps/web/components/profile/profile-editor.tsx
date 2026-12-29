@@ -4,38 +4,16 @@ import { isConnect } from '@/lib/connect-mode';
 import { Camera, ImagePlus, Move, Trash2, Users, Globe, UserCheck } from 'lucide-react';
 import {
   MOOD_SUGGESTIONS,
-  PROFILE_AUDIENCES,
-  PROFILE_FIELDS,
-  PROFILE_FIELD_LABELS,
   type MyRichProfile,
-  type ProfileEditTab,
-  type ProfileField,
   type SocialAccount,
   type UpdateRichProfile,
   EMPTY_PROFILE_SECTIONS,
   socialSide,
   type ProfileSections,
 } from '@sampledge/contracts';
-import {
-  EducationTab,
-  MoreTab,
-  PlaceFields,
-  WorkTab,
-  sectionsPatch,
-} from './profile-sections-editor';
-import { AudienceSelect } from './audience-select';
+import { sectionsPatch } from '@sampledge/contracts';
 import { NetworkListingCard, PersonalNetworkLinkCard } from '../network/discover';
-import {
-  Avatar,
-  Button,
-  Dialog,
-  DialogContent,
-  Field,
-  Input,
-  Textarea,
-  cn,
-  useToast,
-} from '@sampledge/ui';
+import { Avatar, Button, Field, Input, cn, useToast } from '@sampledge/ui';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { CropDialog } from '@/components/workspace/profile-card';
 import { useEngine } from '@/lib/engine';
@@ -43,28 +21,12 @@ import { useMyProfile } from '@/lib/profile';
 import { PeoplePick } from './people-pick';
 import { ProfileCover } from './profile-cover';
 import { useCoverFlow } from './cover-editor';
-import { SocialLinksEditor } from './social-links-editor';
-import { CareerTabEditor, ModesTab } from './career-editor';
-
-type Tab = ProfileEditTab;
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'basics', label: 'Basics' },
-  { id: 'photos', label: 'Photos' },
-  { id: 'modes', label: 'CareerSpace & SocialSphere' },
-  { id: 'contact', label: 'Contact & details' },
-  { id: 'social', label: 'External accounts' },
-  { id: 'work', label: 'Work' },
-  { id: 'career', label: 'Portfolio & skills' },
-  { id: 'education', label: 'Education' },
-  { id: 'more', label: 'More about you' },
-  { id: 'privacy', label: 'Privacy' },
-];
 
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Date(Date.UTC(2000, i, 1)).toLocaleDateString(undefined, { month: 'long', timeZone: 'UTC' }),
 );
 
-interface Draft {
+export interface ProfileDraftValues {
   displayName: string;
   headline: string;
   pronouns: string;
@@ -81,7 +43,7 @@ interface Draft {
   sections: ProfileSections;
 }
 
-function toDraft(p: MyRichProfile): Draft {
+export function toDraft(p: MyRichProfile): ProfileDraftValues {
   const socials = p.socials.map((s) => ({ ...s }));
   return {
     displayName: p.displayName,
@@ -102,7 +64,7 @@ function toDraft(p: MyRichProfile): Draft {
 }
 
 /** What changed between the saved profile and the draft, as a PATCH body. */
-function diff(p: MyRichProfile, d: Draft): UpdateRichProfile {
+export function draftPatch(p: MyRichProfile, d: ProfileDraftValues): UpdateRichProfile {
   const s = toDraft(p);
   const body: UpdateRichProfile = {};
   for (const k of ['displayName', 'headline', 'pronouns', 'bio', 'phone', 'location'] as const)
@@ -141,393 +103,9 @@ function diff(p: MyRichProfile, d: Draft): UpdateRichProfile {
   return body;
 }
 
-const select =
-  'h-10 rounded-md border border-border bg-surface px-3 text-label text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
-
-/** Edit everything on your profile. Saves to the server; every device and viewer updates live. */
-export function ProfileEditor({
-  open,
-  onOpenChange,
-  initialTab = 'basics',
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  initialTab?: Tab;
-}) {
-  const me = useMyProfile();
-  const { state } = useEngine();
-  const online = state.connectivity !== 'offline';
-  const { toast } = useToast();
-  const [tab, setTab] = React.useState<Tab>(initialTab);
-  const [draft, setDraft] = React.useState<Draft | null>(null);
-  const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  React.useEffect(() => {
-    if (open) {
-      setTab(initialTab);
-      setError(null);
-      if (me.data) setDraft(toDraft(me.data));
-    } else setDraft(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialTab]);
-  React.useEffect(() => {
-    if (open && !draft && me.data) setDraft(toDraft(me.data));
-  }, [open, draft, me.data]);
-
-  const body = me.data && draft ? diff(me.data, draft) : {};
-  const dirty = Object.keys(body).length > 0;
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) =>
-    setDraft((d) => (d ? { ...d, [k]: v } : d));
-
-  const save = async () => {
-    if (!dirty) return onOpenChange(false);
-    setSaving(true);
-    setError(null);
-    try {
-      const v = await me.update(body);
-      setDraft(toDraft(v));
-      toast({ title: 'Profile saved', description: 'Everyone sees it now.', tone: 'success' });
-      onOpenChange(false);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        title="Edit profile"
-        description="Show people who you are. Choose who sees each part under Privacy."
-        className="w-[min(860px,calc(100vw-2rem))]"
-      >
-        {!me.data || !draft ? (
-          <p className="text-label text-text-muted">Loading your profile…</p>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <div role="tablist" className="flex flex-wrap gap-1 rounded-xl bg-surface-sunken p-1">
-              {TABS.filter((t) => !isConnect() || (t.id !== 'social' && t.id !== 'modes')).map(
-                (t) => (
-                  <button
-                    key={t.id}
-                    role="tab"
-                    aria-selected={tab === t.id}
-                    onClick={() => setTab(t.id)}
-                    className={cn(
-                      'rounded-lg px-3 py-1.5 text-label transition',
-                      tab === t.id
-                        ? 'bg-surface text-text shadow-sm'
-                        : 'text-text-muted hover:text-text',
-                    )}
-                  >
-                    {t.label}
-                  </button>
-                ),
-              )}
-            </div>
-
-            {tab === 'basics' ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Name" htmlFor="pe-name">
-                  <Input
-                    id="pe-name"
-                    value={draft.displayName}
-                    maxLength={80}
-                    onChange={(e) => set('displayName', e.target.value)}
-                  />
-                </Field>
-                <Field label="Pronouns" htmlFor="pe-pronouns" hint="Optional">
-                  <Input
-                    id="pe-pronouns"
-                    value={draft.pronouns}
-                    maxLength={30}
-                    placeholder="she/her, he/him, they/them"
-                    onChange={(e) => set('pronouns', e.target.value)}
-                  />
-                </Field>
-                <div className="sm:col-span-2">
-                  <Field
-                    label="Headline"
-                    htmlFor="pe-headline"
-                    hint={`${draft.headline.length}/160`}
-                  >
-                    <Input
-                      id="pe-headline"
-                      value={draft.headline}
-                      maxLength={160}
-                      placeholder="Insights Director · Qual and quant in 12 markets"
-                      onChange={(e) => set('headline', e.target.value)}
-                    />
-                  </Field>
-                </div>
-                <div className="sm:col-span-2">
-                  <Field label="Bio" htmlFor="pe-bio" hint={`${draft.bio.length}/1000`}>
-                    <Textarea
-                      id="pe-bio"
-                      rows={4}
-                      value={draft.bio}
-                      maxLength={1000}
-                      placeholder="What you do, what you love, what people can talk to you about…"
-                      onChange={(e) => set('bio', e.target.value)}
-                    />
-                  </Field>
-                </div>
-                <div className="sm:col-span-2">
-                  <p className="text-label text-text">Mood</p>
-                  <p className="text-meta text-text-muted">
-                    Shows beside your name everywhere in SampConnect.
-                  </p>
-                  <div
-                    className="mt-2 grid grid-cols-5 gap-1.5 sm:grid-cols-10"
-                    role="radiogroup"
-                    aria-label="Mood"
-                  >
-                    {MOOD_SUGGESTIONS.map((m) => {
-                      const on = draft.moodEmoji === m.emoji;
-                      return (
-                        <button
-                          key={m.emoji}
-                          type="button"
-                          role="radio"
-                          aria-checked={on}
-                          title={m.text}
-                          onClick={() =>
-                            setDraft((d) =>
-                              d
-                                ? on
-                                  ? { ...d, moodEmoji: '', moodText: '' }
-                                  : { ...d, moodEmoji: m.emoji, moodText: m.text }
-                                : d,
-                            )
-                          }
-                          className={cn(
-                            'flex aspect-square items-center justify-center rounded-xl border text-[22px] transition hover:scale-110',
-                            on
-                              ? 'border-accent bg-accent-soft shadow-md'
-                              : 'border-border bg-surface-raised',
-                          )}
-                        >
-                          {m.emoji}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-[120px_1fr_auto]">
-                    <Input
-                      aria-label="Mood emoji"
-                      value={draft.moodEmoji}
-                      maxLength={16}
-                      placeholder="Any emoji"
-                      onChange={(e) => set('moodEmoji', e.target.value.trim())}
-                    />
-                    <Input
-                      aria-label="Mood text"
-                      value={draft.moodText}
-                      maxLength={40}
-                      placeholder="How you feel, e.g. Productive"
-                      onChange={(e) => set('moodText', e.target.value)}
-                    />
-                    {draft.moodEmoji ? (
-                      <Button
-                        variant="ghost"
-                        onClick={() =>
-                          setDraft((d) => (d ? { ...d, moodEmoji: '', moodText: '' } : d))
-                        }
-                      >
-                        Clear mood
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            {tab === 'photos' ? <PhotosTab me={me} online={online} /> : null}
-
-            {tab === 'contact' ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {/* Profiles in a panel carry no way to reach someone outside it. */}
-                {isConnect() ? null : (
-                  <>
-                    <EmailField me={me} online={online} />
-                    <Field label="Phone" htmlFor="pe-phone">
-                      <Input
-                        id="pe-phone"
-                        type="tel"
-                        value={draft.phone}
-                        maxLength={32}
-                        placeholder="+91 98765 43210"
-                        onChange={(e) => set('phone', e.target.value)}
-                      />
-                    </Field>
-                  </>
-                )}
-                <Field label="Location" htmlFor="pe-location">
-                  <Input
-                    id="pe-location"
-                    value={draft.location}
-                    maxLength={100}
-                    placeholder="Mumbai, India"
-                    onChange={(e) => set('location', e.target.value)}
-                  />
-                </Field>
-                <div className="sm:col-span-2">
-                  <PlaceFields
-                    value={draft.sections.place}
-                    onChange={(place) =>
-                      setDraft((d) => (d ? { ...d, sections: { ...d.sections, place } } : d))
-                    }
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <p className="text-label text-text">Birthday</p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <select
-                      aria-label="Birthday day"
-                      className={select}
-                      value={draft.bDay}
-                      onChange={(e) => set('bDay', e.target.value)}
-                    >
-                      <option value="">Day</option>
-                      {Array.from({ length: 31 }, (_, i) => (
-                        <option key={i + 1} value={i + 1}>
-                          {i + 1}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label="Birthday month"
-                      className={select}
-                      value={draft.bMonth}
-                      onChange={(e) => set('bMonth', e.target.value)}
-                    >
-                      <option value="">Month</option>
-                      {MONTHS.map((m, i) => (
-                        <option key={m} value={i + 1}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                    <Input
-                      aria-label="Birth year (optional)"
-                      className="w-28"
-                      inputMode="numeric"
-                      value={draft.bYear}
-                      maxLength={4}
-                      placeholder="Year"
-                      onChange={(e) => set('bYear', e.target.value.replace(/\D/g, ''))}
-                    />
-                    <label className="flex items-center gap-2 text-label font-normal text-text-muted">
-                      <input
-                        type="checkbox"
-                        checked={draft.showYear}
-                        disabled={!draft.bYear}
-                        onChange={(e) => set('showYear', e.target.checked)}
-                      />
-                      Show the year
-                    </label>
-                    {draft.bDay || draft.bMonth ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          setDraft((d) =>
-                            d ? { ...d, bDay: '', bMonth: '', bYear: '', showYear: false } : d,
-                          )
-                        }
-                      >
-                        Remove
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            {tab === 'social' ? (
-              <div className="space-y-6">
-                {(['career', 'social'] as const).map((side) => (
-                  <SocialLinksEditor
-                    key={side}
-                    side={side}
-                    value={draft.socials}
-                    onChange={(socials) => setDraft((d) => (d ? { ...d, socials } : d))}
-                  />
-                ))}
-              </div>
-            ) : null}
-
-            {tab === 'work' || tab === 'education' || tab === 'more'
-              ? (() => {
-                  const Section =
-                    tab === 'work' ? WorkTab : tab === 'education' ? EducationTab : MoreTab;
-                  return (
-                    <div className="max-h-[52dvh] overflow-y-auto pr-1">
-                      <Section
-                        value={draft.sections}
-                        onChange={(patch) =>
-                          setDraft((d) => (d ? { ...d, sections: { ...d.sections, ...patch } } : d))
-                        }
-                      />
-                    </div>
-                  );
-                })()
-              : null}
-
-            {tab === 'career' ? (
-              <div className="max-h-[52dvh] overflow-y-auto pr-1">
-                <CareerTabEditor
-                  me={me.data}
-                  value={draft.sections}
-                  onChange={(patch) =>
-                    setDraft((d) => (d ? { ...d, sections: { ...d.sections, ...patch } } : d))
-                  }
-                />
-              </div>
-            ) : null}
-
-            {tab === 'modes' ? (
-              <ModesTab me={me.data} online={online} onSaved={(v) => me.put(v)} />
-            ) : null}
-
-            {tab === 'privacy' ? <PrivacyTab me={me} online={online} /> : null}
-
-            {error ? (
-              <p role="alert" className="text-label text-danger">
-                {error}
-              </p>
-            ) : null}
-            <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
-              {!online ? (
-                <span className="mr-auto text-meta text-warning">
-                  You’re offline. Saving needs a connection.
-                </span>
-              ) : null}
-              <Button variant="ghost" onClick={() => onOpenChange(false)}>
-                {dirty ? 'Cancel' : 'Close'}
-              </Button>
-              {tab !== 'photos' && tab !== 'privacy' && tab !== 'modes' ? (
-                <Button
-                  onClick={() => void save()}
-                  loading={saving}
-                  disabled={!dirty || !online || !draft.displayName.trim()}
-                  data-testid="profile-save"
-                >
-                  Save profile
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 type Me = ReturnType<typeof useMyProfile>;
 
-function PhotosTab({ me, online }: { me: Me; online: boolean }) {
+export function PhotosTab({ me, online }: { me: Me; online: boolean }) {
   const { toast } = useToast();
   const p = me.data!;
   const [crop, setCrop] = React.useState<{ src: string; kind: 'photo' | 'banner' } | null>(null);
@@ -565,7 +143,7 @@ function PhotosTab({ me, online }: { me: Me; online: boolean }) {
           url={banner}
           framing={p.bannerFraming}
           seed={p.displayName + p.userId}
-          className="mt-2 rounded-2xl border border-border"
+          className="mt-2 max-h-[150px] rounded-2xl border border-border"
           rounded={false}
           testId="editor-cover"
         >
@@ -667,7 +245,7 @@ function PhotosTab({ me, online }: { me: Me; online: boolean }) {
   );
 }
 
-function EmailField({ me, online }: { me: Me; online: boolean }) {
+export function EmailField({ me, online }: { me: Me; online: boolean }) {
   const { toast } = useToast();
   const [editing, setEditing] = React.useState(false);
   const [email, setEmail] = React.useState('');
@@ -751,8 +329,8 @@ function EmailField({ me, online }: { me: Me; online: boolean }) {
   );
 }
 
-/** Privacy saves at once on every change (like a settings screen). */
-function PrivacyTab({ me, online }: { me: Me; online: boolean }) {
+/** Who may open the profile at all. Saves at once on every change (like a settings screen). */
+export function WholeProfilePrivacy({ me, online }: { me: Me; online: boolean }) {
   const { toast } = useToast();
   const { directory } = useEngine();
   const p = me.data!;
@@ -774,8 +352,12 @@ function PrivacyTab({ me, online }: { me: Me; online: boolean }) {
   const vis = p.visibility;
   return (
     <div className="flex flex-col gap-4" aria-busy={busy}>
-      <NetworkListingCard />
-      <PersonalNetworkLinkCard />
+      {isConnect() ? null : (
+        <>
+          <NetworkListingCard />
+          <PersonalNetworkLinkCard />
+        </>
+      )}
       <section className="rounded-2xl border border-border bg-surface-raised p-4">
         <p className="text-label text-text">Who can see your full profile</p>
         <p className="text-meta text-text-muted">
@@ -828,26 +410,150 @@ function PrivacyTab({ me, online }: { me: Me; online: boolean }) {
           onChange={(ids) => void save({ visibility: { hiddenFromUserIds: ids } })}
         />
       </section>
-      <section className="rounded-2xl border border-border bg-surface-raised p-4">
-        <p className="text-label text-text">Who can see each part</p>
-        <ul className="mt-2 divide-y divide-border">
-          {PROFILE_FIELDS.map((f: ProfileField) => (
-            <li key={f} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <div>
-                <p className="text-label text-text">{PROFILE_FIELD_LABELS[f].label}</p>
-                <p className="text-meta text-text-muted">{PROFILE_FIELD_LABELS[f].hint}</p>
-              </div>
-              <AudienceSelect
-                label={PROFILE_FIELD_LABELS[f].label}
-                value={p.privacy[f]}
-                options={PROFILE_AUDIENCES}
-                disabled={!online || busy}
-                onChange={(a) => void save({ privacy: { [f]: a } })}
-              />
-            </li>
+    </div>
+  );
+}
+
+const select =
+  'h-10 rounded-md border border-border bg-surface px-3 text-label text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+
+type Draft = ProfileDraftValues;
+interface FormProps {
+  draft: Draft;
+  setDraft: React.Dispatch<React.SetStateAction<Draft | null>>;
+}
+
+export function BirthdayFields({ draft, setDraft }: FormProps) {
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) =>
+    setDraft((d) => (d ? { ...d, [k]: v } : d));
+  return (
+    <div>
+      <p className="text-label text-text">Birthday</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+        <select
+          aria-label="Birthday day"
+          className={select}
+          value={draft.bDay}
+          onChange={(e) => set('bDay', e.target.value)}
+        >
+          <option value="">Day</option>
+          {Array.from({ length: 31 }, (_, i) => (
+            <option key={i + 1} value={i + 1}>
+              {i + 1}
+            </option>
           ))}
-        </ul>
-      </section>
+        </select>
+        <select
+          aria-label="Birthday month"
+          className={select}
+          value={draft.bMonth}
+          onChange={(e) => set('bMonth', e.target.value)}
+        >
+          <option value="">Month</option>
+          {MONTHS.map((m, i) => (
+            <option key={m} value={i + 1}>
+              {m}
+            </option>
+          ))}
+        </select>
+        <Input
+          aria-label="Birth year (optional)"
+          className="w-28"
+          inputMode="numeric"
+          value={draft.bYear}
+          maxLength={4}
+          placeholder="Year"
+          onChange={(e) => set('bYear', e.target.value.replace(/\D/g, ''))}
+        />
+        <label className="flex items-center gap-2 text-label font-normal text-text-muted">
+          <input
+            type="checkbox"
+            checked={draft.showYear}
+            disabled={!draft.bYear}
+            onChange={(e) => set('showYear', e.target.checked)}
+          />
+          Show the year
+        </label>
+        {draft.bDay || draft.bMonth ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              setDraft((d) => (d ? { ...d, bDay: '', bMonth: '', bYear: '', showYear: false } : d))
+            }
+          >
+            Remove
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function MoodFields({ draft, setDraft }: FormProps) {
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) =>
+    setDraft((d) => (d ? { ...d, [k]: v } : d));
+  return (
+    <div>
+      <p className="text-label text-text">Mood</p>
+      <p className="text-meta text-text-muted">Shows beside your name everywhere in SampConnect.</p>
+      <div
+        className="mt-2 grid grid-cols-5 gap-1.5 sm:grid-cols-10"
+        role="radiogroup"
+        aria-label="Mood"
+      >
+        {MOOD_SUGGESTIONS.map((m) => {
+          const on = draft.moodEmoji === m.emoji;
+          return (
+            <button
+              key={m.emoji}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              title={m.text}
+              onClick={() =>
+                setDraft((d) =>
+                  d
+                    ? on
+                      ? { ...d, moodEmoji: '', moodText: '' }
+                      : { ...d, moodEmoji: m.emoji, moodText: m.text }
+                    : d,
+                )
+              }
+              className={cn(
+                'flex aspect-square items-center justify-center rounded-full border text-[20px] transition hover:-translate-y-0.5',
+                on ? 'border-accent bg-accent-soft shadow-md' : 'border-border bg-surface-raised',
+              )}
+            >
+              {m.emoji}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-2 grid gap-2 sm:grid-cols-[120px_1fr_auto]">
+        <Input
+          aria-label="Mood emoji"
+          value={draft.moodEmoji}
+          maxLength={16}
+          placeholder="Any emoji"
+          onChange={(e) => set('moodEmoji', e.target.value.trim())}
+        />
+        <Input
+          aria-label="Mood text"
+          value={draft.moodText}
+          maxLength={40}
+          placeholder="How you feel, e.g. Productive"
+          onChange={(e) => set('moodText', e.target.value)}
+        />
+        {draft.moodEmoji ? (
+          <Button
+            variant="ghost"
+            onClick={() => setDraft((d) => (d ? { ...d, moodEmoji: '', moodText: '' } : d))}
+          >
+            Clear mood
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

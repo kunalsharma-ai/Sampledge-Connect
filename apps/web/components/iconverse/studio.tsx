@@ -47,12 +47,15 @@ import { CollectionsTab } from './collections';
 import { EntryIcon } from './entry-icon';
 import { IconEditor } from './icon-editor';
 import { LibraryBrowser, type Choice } from './library-browser';
+import { IconLooks } from './icon-looks';
 import { LivePreview } from './live-preview';
+import { useStudioIcons } from './member-icons';
 import { PacksTab } from './packs';
 import { UploadIconDialog } from './upload-dialog';
 import { WorkspaceRules } from './workspace-rules';
 
 type Tab =
+  | 'all'
   | 'main'
   | 'work'
   | 'connect'
@@ -107,7 +110,8 @@ export function IconStudio() {
   const saved = React.useMemo(() => appearance.icons ?? {}, [appearance.icons]);
   // Coming back from "Preview in the app", the design being tried is still here.
   const [prefs, setPrefs] = React.useState<IconPrefs>(draft ?? saved);
-  const [tab, setTab] = React.useState<Tab>('main');
+  const icons = useStudioIcons();
+  const [tab, setTab] = React.useState<Tab>('all');
   const [q, setQ] = React.useState('');
   const [many, setMany] = React.useState(false);
   const [picked, setPicked] = React.useState<string[]>([]);
@@ -136,7 +140,9 @@ export function IconStudio() {
     void ensureGlyphs(ICON_REGISTRY.map((e) => `lib:${e.glyph}`));
   }, []);
 
-  const can = state?.can ?? { customize: true, upload: false, manage: false };
+  const may = state?.can ?? { customize: true, upload: false, manage: false };
+  // A member of a panel makes icons of their own; files and other people's icons are not for them.
+  const can = icons.member ? { ...may, upload: false, manage: false } : may;
   const dirty = !same(prefs, saved);
   const favourites = saved.favourites ?? prefs.favourites ?? [];
   const sources = React.useMemo(() => ({ ...live, mine: prefs }), [live, prefs]);
@@ -224,19 +230,24 @@ export function IconStudio() {
   const matched = !!prefs.match && prefs.match !== 'off';
 
   const tabs: [Tab, string][] = [
-    ['main', 'Main navigation'],
-    ['work', 'Work'],
-    ['connect', 'Connect'],
-    ['business', 'Business'],
-    ['modules', 'Modules and submodules'],
+    ['all', 'All icons at once'],
+    ['main', icons.member ? 'My menu' : 'Main navigation'],
+    ...(icons.member
+      ? []
+      : ([
+          ['work', 'Work'],
+          ['connect', 'Connect'],
+          ['business', 'Business'],
+        ] as [Tab, string][])),
+    ...(icons.member ? [] : ([['modules', 'Modules and submodules']] as [Tab, string][])),
     ['actions', 'Actions and functions'],
     ['status', 'Notifications and status'],
     ['animated', 'Animated icons'],
     ['collections', 'My saved collections'],
     ['packs', 'Theme packs'],
-    ...(can.manage ? ([['rules', 'Workspace rules']] as [Tab, string][]) : []),
+    ...(can.manage && !icons.member ? ([['rules', 'Workspace rules']] as [Tab, string][]) : []),
   ];
-  const list = LISTS[tab];
+  const list = tab === 'main' && icons.member ? icons.menu : LISTS[tab]?.filter(icons.fits);
   const needle = q.trim().toLowerCase();
   const shown = list?.filter(
     (e) => !needle || `${t(e.label)} ${e.label} ${e.glyph}`.toLowerCase().includes(needle),
@@ -381,7 +392,14 @@ export function IconStudio() {
               ))}
             </div>
             <div className="mt-2" role="tabpanel">
-              {shown ? (
+              {tab === 'all' ? (
+                <IconLooks
+                  sections={icons.own.map((e) => e.id.slice(4))}
+                  prefs={prefs}
+                  onChange={setPrefs}
+                  onEdit={(e) => setEditing([e])}
+                />
+              ) : shown ? (
                 <>
                   <div className="mb-3 flex flex-wrap items-center gap-2">
                     <div className="relative min-w-0 flex-1 basis-48">
@@ -740,8 +758,10 @@ function AssignDialog({
   onDone: (ids: string[]) => void;
 }) {
   const t = useT();
+  const { menu } = useStudioIcons();
   const [ids, setIds] = React.useState<string[]>(() =>
-    ICON_REGISTRY.filter((e) => isMenuIcon(e) && `art:${e.art}` === choice.ref)
+    menu
+      .filter((e) => `art:${e.art}` === choice.ref)
       .slice(0, 1)
       .map((e) => e.id),
   );
@@ -753,7 +773,7 @@ function AssignDialog({
         className="w-[min(640px,calc(100vw-2rem))]"
       >
         <div className="flex max-h-[50dvh] flex-wrap gap-1.5 overflow-y-auto">
-          {ICON_REGISTRY.filter(isMenuIcon).map((e) => {
+          {menu.map((e) => {
             const on = ids.includes(e.id);
             return (
               <button

@@ -29,7 +29,7 @@ import { NetworkTenant } from './network-tenant.js';
  * see: per-field privacy, the profile audience, people it's hidden from, private accounts.
  */
 export interface DiscoveryDoc {
-  v: 2;
+  v: 3;
   updatedAt: Date;
   name: string;
   title: string | null;
@@ -116,7 +116,7 @@ export function buildDiscovery(
   const interests = (s.interests ?? []).slice(0, 40);
   const place = s.place ?? null;
   return {
-    v: 2,
+    v: 3,
     updatedAt: new Date(),
     name: net.displayName.toLowerCase(),
     title: low(title),
@@ -193,7 +193,7 @@ const signedIn = (a: ProfileAudience | undefined) =>
  * and city, for the filters.
  */
 export function directoryWords(
-  p: Pick<NetworkProfileDoc, 'displayName' | 'handle' | 'privacy'>,
+  p: Pick<NetworkProfileDoc, 'displayName' | 'handle' | 'privacy' | 'headline'>,
   x: DiscoveryDoc,
 ): { sort: string; words: string[] } {
   const words = new Set<string>();
@@ -217,6 +217,8 @@ export function directoryWords(
     add('t', [x.title]);
     add('c', [signedIn(x.aud.company) ? x.company : null, x.department]);
   }
+  // The headline is on every card, so what it says finds the card too.
+  if (open && signedIn(x.aud.about)) for (const w of plainWords(p.headline)) words.add(w);
   if (open && signedIn(x.aud.skills)) add('i', x.skills);
   if (open && signedIn(x.aud.interests)) add('i', x.interests);
   if (open && signedIn(x.aud.location)) add('p', [x.city]);
@@ -436,7 +438,7 @@ export class DiscoveryIndexer {
     const rows = await net.network_profiles
       .find(
         {
-          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 2 } }],
+          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 3 } }],
           $expr: { $ne: ['$handle', { $concat: ['del.', '$userId'] }] },
         } as never,
         { projection: { userId: 1 }, limit },

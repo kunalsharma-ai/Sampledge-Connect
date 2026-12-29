@@ -1,3 +1,4 @@
+import { REWARDS_POLICY_TEXT } from './rewards-policy.js';
 import type { FeatureHelpCategory } from './feature-help.js';
 
 /**
@@ -16,6 +17,15 @@ export interface HelpFaq {
 }
 
 export const HELP_FAQS: readonly HelpFaq[] = [
+  {
+    id: 'points-redeem',
+    category: 'basics',
+    question: 'Can I redeem the points I earn in games and streaks?',
+    answer:
+      'No. ' +
+      REWARDS_POLICY_TEXT +
+      ' You can use points inside SampConnect, for a new look or a streak freeze.',
+  },
   // Getting around
   {
     id: 'what-is',

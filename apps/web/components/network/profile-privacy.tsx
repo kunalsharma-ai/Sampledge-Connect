@@ -34,6 +34,7 @@ import { useNet, useNetwork, useNetworkConfig } from '@/lib/network';
 import { usePresenceSettings } from '@/lib/presence';
 import { useMyProfile } from '@/lib/profile';
 import { AudienceSelect } from '../profile/audience-select';
+import { DeviceSwitch } from '../profile/device-switch';
 import { PeoplePick } from '../profile/people-pick';
 import { ProfilePage } from '../profile/profile-page';
 import { errorText } from './ui';
@@ -243,35 +244,38 @@ export function ProfilePrivacy() {
         </Box>
       ))}
 
-      <Box title="When you are here">
-        {(
-          [
-            ['showOnline', 'Online status', 'The green dot on your photo'],
-            ['showLastSeen', 'Last seen', '“Last seen today at 10:45” while you are away'],
-            ['showActive', 'Last active', 'Also decides whether you come up in Recently active'],
-          ] as const
-        ).map(([key, label, hint]) => (
-          <Line key={key} label={label} hint={hint}>
-            <select
-              aria-label={`Who can see: ${label}`}
-              className={SELECT}
-              value={presence.settings[key]}
-              onChange={(e) =>
-                presence.setSettings({
-                  ...presence.settings,
-                  [key]: e.target.value as (typeof PRESENCE_AUDIENCES)[number],
-                })
-              }
-            >
-              {PRESENCE_AUDIENCES.map((a) => (
-                <option key={a} value={a}>
-                  {PRESENCE_AUDIENCE_LABEL[a]}
-                </option>
-              ))}
-            </select>
-          </Line>
-        ))}
-      </Box>
+      {/* In a panel it is a page of its own: Status & presence. */}
+      {isConnect() ? null : (
+        <Box title="When you are here">
+          {(
+            [
+              ['showOnline', 'Online status', 'The green dot on your photo'],
+              ['showLastSeen', 'Last seen', '“Last seen today at 10:45” while you are away'],
+              ['showActive', 'Last active', 'Also decides whether you come up in Recently active'],
+            ] as const
+          ).map(([key, label, hint]) => (
+            <Line key={key} label={label} hint={hint}>
+              <select
+                aria-label={`Who can see: ${label}`}
+                className={SELECT}
+                value={presence.settings[key]}
+                onChange={(e) =>
+                  presence.setSettings({
+                    ...presence.settings,
+                    [key]: e.target.value as (typeof PRESENCE_AUDIENCES)[number],
+                  })
+                }
+              >
+                {PRESENCE_AUDIENCES.map((a) => (
+                  <option key={a} value={a}>
+                    {PRESENCE_AUDIENCE_LABEL[a]}
+                  </option>
+                ))}
+              </select>
+            </Line>
+          ))}
+        </Box>
+      )}
 
       <Box title="How people find you">
         <HandleLine me={mine} onSave={(handle) => setNet('handle', { handle })} />
@@ -428,6 +432,7 @@ export function PreviewDialog({ onClose }: { onClose: () => void }) {
   const { getAccessToken } = useAuth();
   const me = useMyProfile();
   const [as, setAs] = React.useState<View>('member');
+  const [wide, setWide] = React.useState(() => window.innerWidth >= 1024);
   const [data, setData] = React.useState<RichProfile | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   React.useEffect(() => {
@@ -449,15 +454,15 @@ export function PreviewDialog({ onClose }: { onClose: () => void }) {
     };
   }, [as, getAccessToken]);
   // Members of a panel are never open to people without an account.
-  const views = VIEWS.filter((v) => v.id !== 'public' || !isConnect()).map((v) =>
-    v.id === 'member' && !isConnect() ? { ...v, label: 'SampConnect users' } : v,
+  const views = VIEWS.filter((v) => !isConnect() || !['public', 'follower'].includes(v.id)).map(
+    (v) => (v.id === 'member' && !isConnect() ? { ...v, label: 'SampConnect users' } : v),
   );
   const hidden = as === 'private' ? [] : (data?.hidden ?? []);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title="Your profile as others see it"
-        className="flex max-h-[90dvh] w-[min(960px,calc(100vw-1.5rem))] max-w-none flex-col"
+        className="flex max-h-[90dvh] w-[min(1120px,calc(100vw-1.5rem))] max-w-none flex-col"
       >
         <div
           role="radiogroup"
@@ -482,8 +487,14 @@ export function PreviewDialog({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
+        <div className="mt-2 hidden shrink-0 md:flex">
+          <DeviceSwitch wide={wide} onChange={setWide} />
+        </div>
         <p className="mt-2 shrink-0 text-meta text-text-muted">
-          {views.find((v) => v.id === as)?.hint}.
+          {isConnect() && as === 'member'
+            ? 'Everybody on SampConnect you are not connected with'
+            : views.find((v) => v.id === as)?.hint}
+          .
           {hidden.length
             ? ` Hidden from them: ${hidden
                 .filter((f) => !isConnect() || !CONTACT.includes(f))
@@ -495,7 +506,9 @@ export function PreviewDialog({ onClose }: { onClose: () => void }) {
           {error && as !== 'private' ? (
             <p className="p-8 text-center text-label font-normal text-text-muted">{error}</p>
           ) : (
-            <ProfilePage profile={as === 'private' ? me.data : data} compact preview />
+            <div className={cn('mx-auto', !wide && 'max-w-[390px]')}>
+              <ProfilePage profile={as === 'private' ? me.data : data} compact preview />
+            </div>
           )}
         </div>
       </DialogContent>

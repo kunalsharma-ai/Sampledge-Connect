@@ -8,7 +8,15 @@
  * them by cross-fading `frame` renders. Home-screen icons are always still pictures.
  */
 
-import { BRAND, LOGO_GEOMETRY, logoPeople, logoGradientLine } from './brand.js';
+import {
+  BRAND,
+  LOGO_GEOMETRY,
+  logoPeople,
+  logoGradientLine,
+  logoVariant,
+  type LogoVariant,
+} from './brand.js';
+import { contrastRatio } from './color.js';
 
 /** The mark in one colour (Android themed icons, macOS menu bar, monochrome uses). */
 export function logoMonoSvg(opts: { size?: number; color?: string } = {}): string {
@@ -318,4 +326,31 @@ export function appIconSvg(
 export function appIconBackground(id: string): string {
   const d = APP_ICON_DESIGNS[id] ?? APP_ICON_DESIGNS.original!;
   return d.bg[Math.floor((d.bg.length - 1) / 2)]!;
+}
+
+const ends = (c: string[]): [string, string] => [c[0]!, c[c.length - 1]!];
+/** The colours of an app icon as a logo inside the app, so one choice changes both. */
+export function appIconLogo(id: string | null | undefined): LogoVariant {
+  const d = id && id !== 'original' ? APP_ICON_DESIGNS[id] : undefined;
+  if (!d) return logoVariant('classic');
+  return { id: id!, name: id!, tile: ends(d.bg), left: ends(d.left), right: ends(d.right) };
+}
+
+const PAGE = { light: '#FFFFFF', dark: '#0B1220' } as const;
+/**
+ * The two people without their tile, standing on a light or dark page. A colour made for its tile
+ * can vanish there (white on white), so the tile's own colour steps in for it.
+ */
+export function logoOnPage(
+  v: LogoVariant,
+  mode: 'light' | 'dark',
+): Pick<LogoVariant, 'left' | 'right'> {
+  if (v.id === 'classic')
+    return mode === 'dark' ? { left: ['#45E8B2', '#14B083'], right: v.right } : v;
+  const seen = (c: [string, string]) => Math.min(...c.map((x) => contrastRatio(x, PAGE[mode])));
+  const need = 1.6;
+  const left = [v.left, v.tile, v.right].find((c) => seen(c) >= need) ?? logoVariant(null).left;
+  const right =
+    [v.right, v.tile, v.left].find((c) => seen(c) >= need && c !== left) ?? logoVariant(null).right;
+  return { left, right };
 }

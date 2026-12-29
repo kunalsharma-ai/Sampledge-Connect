@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ClientIdSchema } from './ids.js';
+import type { EngagementLedger } from './rewards-policy.js';
 import { addDays, dayDiff } from './insights.js';
 import {
   LOCKER_ITEMS,
@@ -30,8 +31,9 @@ import {
  *   which follows lifetime points.
  * - Points never expire. What can lapse is shown as expired: points over the daily cap that
  *   were not credited, and streak restore chances that ran out.
- * - Redemption is cosmetic only (Kunal, 2026-12-17): profile frames, name flairs, celebration
- *   effects and streak freezes. No money, no prizes.
+ * - Points are never redeemable (rewards-policy.ts; Kunal, 2026-12-29). They only unlock things in
+ *   the app: profile frames, name flairs, celebration effects and streak freezes. In code this is
+ *   still called redeem, on screen it is Unlock.
  */
 
 // ─── categories ──────────────────────────────────────────────────────────────
@@ -131,7 +133,7 @@ export type RewardTxnStatus = 'completed' | 'pending' | 'failed';
 
 export const REWARD_TXN_LABELS: Record<RewardTxnType, string> = {
   earned: 'Earned',
-  redeemed: 'Redeemed',
+  redeemed: 'Unlocked',
   refunded: 'Refund',
   over_cap: 'Not credited (expired)',
   match_win: 'Match won',
@@ -176,7 +178,7 @@ export interface RewardRef {
   id: string;
 }
 
-export interface RewardTxn {
+export interface RewardTxn extends EngagementLedger {
   id: string;
   type: RewardTxnType;
   /** Competitive rows: +1 adds to the balance, −1 takes from it (amount is always positive). */
@@ -298,7 +300,7 @@ export interface ExpiredReward {
   ref: RewardRef | null;
 }
 
-export interface RewardsSummary {
+export interface RewardsSummary extends EngagementLedger {
   /** Points you can spend now. */
   available: number;
   /** All points ever credited: XP (your level follows it) + competitive wins. */

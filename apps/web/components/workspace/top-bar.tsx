@@ -35,6 +35,7 @@ import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { useAccountView } from '@/lib/auth';
 import { useAppearance } from '@/lib/appearance';
 import { useLanguageSync } from '@/lib/language-sync';
+import { FullScreenButton } from '../connect/full-screen';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { AnimatedLogo, BrandFoot, Wordmark } from '../brand';
 import { isConnect } from '@/lib/connect-mode';
@@ -863,7 +864,10 @@ export function TopBar({
       <div className="relative z-30 flex h-6 w-full shrink-0 items-start">
         <ShowHeaderTab count={count} onShow={() => setShown(true)} />
         {/* Its own place at the end of the strip, so it covers nothing. */}
-        <div className="absolute end-2 top-0 z-40">{shortcut?.(true)}</div>
+        <div className="absolute end-2 top-0 z-40 flex items-center gap-2">
+          {connect ? <FullScreenButton slim /> : null}
+          {shortcut?.(true)}
+        </div>
       </div>
     );
   return (
@@ -942,6 +946,7 @@ export function TopBar({
           onOpenOther={onOpenOtherNotification}
           onSeeAll={onSeeAllNotifications}
         />
+        {connect ? <FullScreenButton /> : null}
         <Tooltip content={t('Hide header')} side="bottom">
           <button
             type="button"

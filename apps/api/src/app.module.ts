@@ -280,6 +280,7 @@ import {
 } from './streaks/engagement-admin.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
+import { ProfileCompletionService } from './directory/profile-completion.service.js';
 import { IconsController } from './icons/icons.controller.js';
 import { IconsService } from './icons/icons.service.js';
 import { TextStudioController } from './text-studio/text-studio.controller.js';
@@ -950,6 +951,7 @@ export class AppModule {
         AutomationService,
         CampaignsService,
         AvatarStudioService,
+        ProfileCompletionService,
         IconsService,
         TextStudioService,
         KnowledgeService,

@@ -11,6 +11,20 @@ const { books } = JSON.parse(gunzipSync(readFileSync(file)).toString()) as {
 const cover = (id: string, title: string, text = '', genres: LearnBookInput['genres'] = ['fiction']) => learnCover({ id, title, text, genres }); // prettier-ignore
 
 describe('book covers', () => {
+  it('puts only quiet things beside a people, a faith or a grave matter', () => {
+    const quiet = ['openbook', 'books', 'scroll', 'quill', 'candle', 'dove', 'column', 'lamp', 'sunrise', 'lantern', 'scales', 'gate', 'envelope', 'tree']; // prettier-ignore
+    for (let i = 0; i < 40; i++)
+      for (const [title, text] of [
+        ['A Life', 'African Americans, Biography'],
+        ['Jewish History', ''],
+        ['Elephants and Slavery', 'Indigenous peoples'],
+      ] as const) {
+        const c = cover(`x${i}`, title, text, ['culture']);
+        expect([c.hero, ...c.side].filter((a) => !quiet.includes(a))).toEqual([]);
+      }
+    const n = learnNewsArt({ id: 'n1', title: 'Rape survivors ask for justice', cats: ['world'] });
+    expect([n.hero, ...n.side].filter((a) => !quiet.includes(a))).toEqual([]);
+  });
   it('gives every book of the first library a cover of its own', () => {
     const seen = new Map<string, string>();
     const twice: string[] = [];

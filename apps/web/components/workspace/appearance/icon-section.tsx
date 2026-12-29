@@ -13,7 +13,7 @@ import {
   type AppIconId,
 } from '@sampledge/contracts';
 import { appIconSvg } from '@sampledge/design-tokens';
-import { Button, cn, useToast } from '@sampledge/ui';
+import { Button, cn, setLogoLook, useToast } from '@sampledge/ui';
 import { useAppearance } from '@/lib/appearance';
 import { rememberAppIcon } from '@/lib/app-icon';
 import { DesktopAppPanel, DesktopPreview } from './desktop-app';
@@ -59,7 +59,12 @@ export function AppIcon({
 export function useAppIconFavicon() {
   const { appearance } = useAppearance();
   const id = isAppIconId(appearance.appIcon) ? appearance.appIcon : DEFAULT_APP_ICON;
-  React.useEffect(() => applyWebIcon(id), [id]);
+  React.useEffect(() => {
+    applyWebIcon(id);
+    // The logo inside the app wears the same colours.
+    setLogoLook(id);
+    return () => setLogoLook(null);
+  }, [id]);
 }
 
 export function applyWebIcon(id: AppIconId) {
@@ -171,11 +176,11 @@ export function AppIconSection() {
             <span>
               Your choice is saved to your account and follows you live to every computer you’re
               signed in on, in your work and personal accounts. <strong>On computers</strong> it
-              changes the browser tab, notifications and the installed SampConnect desktop app’s
-              icon (taskbar, dock, Start menu, desktop shortcut); see Desktop app below.{' '}
-              <strong>On iPhone and Android</strong>, choose it in the SampConnect app: the
-              home-screen icon changes on that phone (iPhone shows a short confirmation; some
-              Android launchers take a moment).
+              changes the SampConnect logo inside the app, the browser tab, notifications and the
+              installed SampConnect desktop app’s icon (taskbar, dock, Start menu, desktop
+              shortcut); see Desktop app below. <strong>On iPhone and Android</strong>, choose it in
+              the SampConnect app: the home-screen icon changes on that phone (iPhone shows a short
+              confirmation; some Android launchers take a moment).
             </span>
           </p>
         </div>

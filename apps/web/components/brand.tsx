@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { useReducedMotion } from 'motion/react';
-import { AnimatedLogo, cn, LogoMark } from '@sampledge/ui';
+import { AnimatedLogo, cn, LogoMark, logoPagePaint, useLogoLook } from '@sampledge/ui';
 
 export { AnimatedLogo, LogoMark };
 
@@ -11,9 +11,16 @@ export { AnimatedLogo, LogoMark };
  * now and then. Sized by the font size (22px unless set).
  */
 export function Wordmark({ className, animated }: { className?: string; animated?: boolean }) {
+  const look = useLogoLook();
   return (
     <span
       dir="ltr"
+      // The name takes the colour of the logo's first person; the official green is in globals.css.
+      style={
+        look.id === 'classic'
+          ? undefined
+          : ({ '--sc-l': logoPagePaint(look, 'left', 1) } as React.CSSProperties)
+      }
       className={cn(
         'sc-wordmark inline-flex items-center whitespace-nowrap font-display text-[22px] leading-tight text-text',
         animated && 'sc-wordmark--in',

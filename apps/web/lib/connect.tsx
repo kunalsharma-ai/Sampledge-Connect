@@ -38,7 +38,9 @@ export function tellDashboard(
     /** Something is on the screen, so the dashboard's opening animation can end. */
     | { type: 'connect:ready' }
     /** This browser's notifications belong to the dashboard's address: it is asked, and answers with the state. */
-    | { type: 'connect:notify'; ask: 'state' | 'on' | 'off' },
+    | { type: 'connect:notify'; ask: 'state' | 'on' | 'off' }
+    /** The button for full screen is in this app's header; the dashboard does it and says how it stands. */
+    | { type: 'connect:size'; ask: 'state' | 'toggle' | 'gone' },
 ): boolean {
   if (window.parent === window) return false;
   try {
@@ -86,6 +88,23 @@ export function useDashboardAlerts() {
     tellDashboard({ type: 'connect:notify', ask: on ? 'on' : 'off' });
   };
   return { state, ask };
+}
+
+/** Whether the dashboard shows SampConnect in full screen; null where there is no dashboard that can. */
+export function useDashboardSize() {
+  const [wide, setWide] = React.useState<boolean | null>(null);
+  React.useEffect(() => {
+    const stop = hearDashboard((m) => {
+      if (m.type === 'connect:size') setWide(typeof m.wide === 'boolean' ? m.wide : null);
+    });
+    tellDashboard({ type: 'connect:size', ask: 'state' });
+    return () => {
+      stop();
+      // A screen without this header (the terms, a closed account): the dashboard shows its own button.
+      tellDashboard({ type: 'connect:size', ask: 'gone' });
+    };
+  }, []);
+  return { wide, toggle: () => tellDashboard({ type: 'connect:size', ask: 'toggle' }) };
 }
 
 /** The way a notification leads to its chat or request (PanelNewsAlert.open). */

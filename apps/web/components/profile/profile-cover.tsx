@@ -108,8 +108,23 @@ export function ProfileCover({
   const reduce = useReducedMotion();
   const f = framing ?? { ...DEFAULT_COVER_FRAMING, ...LEGACY_COVER_SIZE };
   const Tag = onOpen && url ? 'button' : 'div';
+  // Wide screens show a flatter strip (max height): the picture is framed for the shape it really has.
+  const box = React.useRef<HTMLDivElement>(null);
+  const [aspect, setAspect] = React.useState(COVER_ASPECT);
+  React.useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientHeight) setAspect(el.clientWidth / el.clientHeight);
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   return (
     <div
+      ref={box}
       className={cn(
         'relative aspect-[3/1] w-full overflow-hidden',
         rounded && 'rounded-3xl',
@@ -132,7 +147,7 @@ export function ProfileCover({
             animate={{ scale: 1, opacity: 1 }}
             transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
           >
-            <FramedImage src={url} framing={f} size={f} />
+            <FramedImage src={url} framing={f} size={f} aspect={aspect} />
           </motion.div>
         ) : (
           <>
