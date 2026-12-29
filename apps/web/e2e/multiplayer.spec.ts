@@ -38,9 +38,17 @@ async function person(browser: Browser, name: string, isMobile: boolean): Promis
   const page = await context.newPage();
   // The rewards policy, once per person on their first visit to games.
   const policy = page.getByTestId('rewards-policy-ok');
-  await page.addLocatorHandler(policy, () => policy.click());
-  const tips = page.getByRole('button', { name: /^(Skip|No more tips)$/ }).first();
-  await page.addLocatorHandler(tips, () => tips.click());
+  await page.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
+  // The welcome and the shortcut tips can follow each other, so each has its own handler. They also
+  // leave by themselves, even while being pressed, which is as good as a press.
+  for (const name of ['Skip', 'No more tips']) {
+    const button = page.getByRole('button', { name, exact: true }).first();
+    await page.addLocatorHandler(
+      button,
+      () => button.click({ timeout: 3000 }).catch(() => undefined),
+      { noWaitAfter: true },
+    );
+  }
   await page.goto('/login');
   await page.getByRole('tab', { name: 'Personal' }).click();
   await page.getByLabel(/email/i).first().fill(email);
