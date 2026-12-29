@@ -49,7 +49,7 @@ export const panelNetworkMigration: Migration = {
       .createIndexes([{ key: { userId: 1, saved: 1, savedAt: -1 }, name: 'saved' }]);
     await db
       .collection('connect_media')
-      .createIndexes([{ key: { key: 1 }, name: 'by_key', unique: true }]);
+      .createIndexes([{ key: { key: 1 }, name: 'key_eq', unique: true }]);
     await db.collection('connect_community_members').createIndexes([
       { key: { communityId: 1 }, name: 'by_community' },
       { key: { userId: 1 }, name: 'by_user' },
@@ -62,9 +62,9 @@ export const panelNetworkMigration: Migration = {
     await db.collection('panel_panels').createIndexes([
       {
         key: { keyHash: 1 },
-        name: 'by_key',
+        name: 'key_eq',
         unique: true,
-        partialFilterExpression: { keyHash: { $type: 'string' } },
+        partialFilterExpression: { keyHash: { $gt: '' } },
       },
     ]);
   },
