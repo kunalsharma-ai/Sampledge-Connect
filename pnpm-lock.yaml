@@ -478,6 +478,9 @@ importers:
       expo-sharing:
         specifier: ~58.0.24
         version: 58.0.24(expo@58.1.1)(react-native@0.89.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)(supports-color@8.1.1)(typescript@7.1.2)
+      expo-speech-recognition:
+        specifier: ~58.2.0
+        version: 58.2.0(expo@58.1.1)(react-native@0.89.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)
       expo-splash-screen:
         specifier: ~58.0.15
         version: 58.0.15(expo@58.1.1)(supports-color@8.1.1)(typescript@7.1.2)
@@ -5076,6 +5079,13 @@ packages:
 
   expo-sharing@58.0.24:
     resolution: {integrity: sha512-Wn4zdt+2l2uoKI7k/BZc3INnWdXjOg2ig4W2Sh6dd7PFpVI/e7dADjX/XpyjcDMqFyfPZKOObpEPsvqvV+41fQ==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
+      react-native: '*'
+
+  expo-speech-recognition@58.2.0:
+    resolution: {integrity: sha512-Ti/kJPB1LDCvvoa1uBcQRCl3q1mKki0fHWsf/KPeS7WD8ecTNHCDtb2L54EnlxbSff3DtOV9trxqdJ9N3xX7wA==}
     peerDependencies:
       expo: '*'
       react: '*'
@@ -12378,6 +12388,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
       - typescript
+
+  expo-speech-recognition@58.2.0(expo@58.1.1)(react-native@0.89.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1):
+    dependencies:
+      expo: 58.1.1(1a7d3e616ba1c0b8530a73bb05187715)
+      react: 19.3.1
+      react-native: 0.89.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1)
 
   expo-splash-screen@58.0.15(expo@58.1.1)(supports-color@8.1.1)(typescript@7.1.2):
     dependencies:

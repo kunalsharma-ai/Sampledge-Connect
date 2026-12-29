@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   Library,
+  Mic,
   NotebookPen,
   Paperclip,
   Pin,
@@ -67,6 +68,7 @@ import { createFromTemplate, createKh, type PickedTemplate } from './kh-items';
 import { ItemRow, ItemsView, KindIcon, type OpenItem } from './kh-list';
 import { KnowledgePolicyPanel } from './kh-policy';
 import { useFeatureShown } from '@/lib/features';
+import { VoiceDialog } from './kh-voice';
 import { TemplateDialog, TemplateGallery } from './kh-templates';
 import './knowledge.css';
 
@@ -155,6 +157,7 @@ export function KnowledgeScreen({
   const online = useEngine().state.online;
   const [starting, setStarting] = React.useState<string | null>(null);
   const [over, setOver] = React.useState<string | null>(null);
+  const [voice, setVoice] = React.useState(false);
   const policy = overview.data?.policy;
   const on = policy?.enabled !== false;
   const go = (view: KhView) =>
@@ -243,6 +246,14 @@ export function KnowledgeScreen({
           <LayoutTemplate /> Templates
         </Button>
       ) : null}
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => setVoice(true)}
+        data-testid="kh-new-voice"
+      >
+        <Mic /> Voice note
+      </Button>
       <Button
         size="sm"
         onClick={() => void newNote()}
@@ -334,14 +345,26 @@ export function KnowledgeScreen({
           aria-label="Knowledge Hub sections"
         >
           {on ? (
-            <Button
-              className="mb-2 w-full"
-              onClick={() => void newNote()}
-              loading={starting === 'new'}
-              data-testid="kh-side-new"
-            >
-              <Plus /> New note
-            </Button>
+            <div className="mb-2 flex gap-1.5">
+              <Button
+                className="min-w-0 flex-1"
+                onClick={() => void newNote()}
+                loading={starting === 'new'}
+                data-testid="kh-side-new"
+              >
+                <Plus /> New note
+              </Button>
+              <Button
+                variant="secondary"
+                className="px-3"
+                onClick={() => setVoice(true)}
+                aria-label="Voice note"
+                title="Voice note: speak and it is written down"
+                data-testid="kh-side-voice"
+              >
+                <Mic />
+              </Button>
+            </div>
           ) : null}
           {views.map((v) => {
             const active = nav.view === v.id;
@@ -461,6 +484,7 @@ export function KnowledgeScreen({
               onOpen={openItem}
               setNav={setNav}
               onNew={newNote}
+              onVoice={() => setVoice(true)}
             />
           ) : nav.view === 'notebooks' ? (
             <NotebooksView
@@ -548,6 +572,7 @@ export function KnowledgeScreen({
           )}
         </main>
       </div>
+      <VoiceDialog open={voice} onOpenChange={setVoice} onSaved={openItem} />
     </div>
   );
 }
@@ -723,7 +748,9 @@ function OverviewView({
   onOpen,
   setNav,
   onNew,
+  onVoice,
 }: {
+  onVoice: () => void;
   onNew: (t?: PickedTemplate) => Promise<void>;
   data: KhOverview | undefined;
   tree: KhTree | undefined;
@@ -813,6 +840,13 @@ function OverviewView({
       icon: NotebookPen,
       run: () => void onNew(),
       testId: 'kh-quick-note',
+    },
+    {
+      label: 'Voice note',
+      hint: 'Speak and it is written down',
+      icon: Mic,
+      run: onVoice,
+      testId: 'kh-quick-voice',
     },
     {
       label: 'Digital notebook',
@@ -992,7 +1026,7 @@ function OverviewView({
         {canWrite ? (
           <section aria-label="Create">
             <h3 className="mb-2.5 text-label font-bold text-text">Create</h3>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
               {quick.map((q) => (
                 <button
                   key={q.label}

@@ -284,6 +284,7 @@ import { IconsController } from './icons/icons.controller.js';
 import { IconsService } from './icons/icons.service.js';
 import { TextStudioController } from './text-studio/text-studio.controller.js';
 import { TextStudioService } from './text-studio/text-studio.service.js';
+import { KnowledgeVoiceService } from './knowledge/knowledge-voice.service.js';
 import { KnowledgeController } from './knowledge/knowledge.controller.js';
 import { KnowledgeService } from './knowledge/knowledge.service.js';
 import { KnowledgeJobs } from './knowledge/knowledge.jobs.js';
@@ -938,6 +939,7 @@ export class AppModule {
         IconsService,
         TextStudioService,
         KnowledgeService,
+        KnowledgeVoiceService,
         KnowledgeJobs,
         KnowledgeAccess,
         KnowledgeSharingService,

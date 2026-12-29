@@ -445,6 +445,10 @@ function RootStack() {
                   name="knowledge/new"
                   options={{ title: 'New note', presentation: 'modal' }}
                 />
+                <Stack.Screen
+                  name="knowledge/voice"
+                  options={{ title: 'Voice note', presentation: 'modal' }}
+                />
                 <Stack.Screen name="inbox/[id]" options={{ title: '' }} />
                 <Stack.Screen name="inbox/details/[id]" options={{ title: 'Details' }} />
                 <Stack.Screen

@@ -175,6 +175,25 @@ export class TranslationService implements OnModuleInit {
       : { available: false, engine: null, reason: s.reason };
   }
 
+  /**
+   * Translates text the person wrote or dictated themselves (Knowledge Hub voice notes). Goes to
+   * the organization's own engine only; nothing is cached or stored.
+   */
+  async translateOwnText(ctx: TenantContext, text: string, target: string): Promise<string> {
+    const setup = await this.setup(ctx.tenantId);
+    if (!setup.ok) throw new AppError('UNAVAILABLE', setup.reason, { reason: 'not_configured' });
+    const segments = splitForTranslation(text);
+    const { texts } = await setup.engine
+      .translate(piecesToTranslate(segments), target)
+      .catch((e: unknown) => {
+        this.log.warn(`voice note translation failed: ${(e as Error).message}`);
+        throw new AppError('UNAVAILABLE', 'Translation isn’t available right now.', {
+          reason: e instanceof TranslationUnsupportedError ? 'language' : 'engine',
+        });
+      });
+    return joinTranslation(segments, texts);
+  }
+
   async translateMessage(
     ctx: TenantContext,
     messageId: string,

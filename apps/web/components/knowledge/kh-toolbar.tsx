@@ -21,6 +21,7 @@ import {
   IndentDecrease,
   IndentIncrease,
   Italic,
+  Mic,
   Link2,
   List,
   ListOrdered,
@@ -256,12 +257,14 @@ export function KhToolbar({
   onPickImage,
   onPickFile,
   onFind,
+  onVoice,
   canAttach,
 }: {
   editor: Editor;
   onPickImage: () => void;
   onPickFile: () => void;
   onFind: () => void;
+  onVoice: () => void;
   canAttach: boolean;
 }) {
   const [linkOpen, setLinkOpen] = React.useState(false);
@@ -325,6 +328,10 @@ export function KhToolbar({
       </Tb>
       <Tb label="Redo (Ctrl+Y)" disabled={!s.canRedo} onClick={() => c().redo().run()}>
         <Redo2 className="size-4" />
+      </Tb>
+      <Sep />
+      <Tb label="Speak instead of typing" onClick={onVoice} testId="kh-voice-tool">
+        <Mic className="size-4" />
       </Tb>
       <Sep />
       <select

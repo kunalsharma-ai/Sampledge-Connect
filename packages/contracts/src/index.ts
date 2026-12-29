@@ -216,6 +216,7 @@ export * from './knowledge.js';
 export * from './knowledge-merge.js';
 export * from './knowledge-templates.js';
 export * from './knowledge-export.js';
+export * from './knowledge-voice.js';
 export * from './special-days.js';
 export * from './seasons.js';
 export * from './calendy.js';

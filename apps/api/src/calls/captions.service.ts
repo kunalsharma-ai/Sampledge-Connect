@@ -11,7 +11,7 @@ import { DEFAULT_MINUTES_SETTINGS } from '@sampledge/contracts';
 import { CallRecordsService } from '../call-records/call-records.service.js';
 
 /** Audio formats browsers record (MediaRecorder): WebM/Opus, Ogg/Opus, MP4/AAC (Safari), WAV. */
-const AUDIO = /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|aac)(;|$)/i;
+export const CLIP_AUDIO = /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|aac)(;|$)/i;
 export const CAPTION_CLIP_MAX_BYTES = 512 * 1024;
 
 /**
@@ -170,7 +170,7 @@ export class CaptionsService {
     mimeType: string | undefined,
   ): Promise<CallCaptionResponse> {
     const type = (mimeType ?? '').toLowerCase();
-    if (!AUDIO.test(type) || !Buffer.isBuffer(audio) || audio.length === 0)
+    if (!CLIP_AUDIO.test(type) || !Buffer.isBuffer(audio) || audio.length === 0)
       throw new AppError('VALIDATION_FAILED', 'Send a short audio clip (audio/webm, ogg or mp4)');
     if (audio.length > CAPTION_CLIP_MAX_BYTES)
       throw new AppError('VALIDATION_FAILED', 'Audio clip is too long');
@@ -180,19 +180,10 @@ export class CaptionsService {
         'UNAVAILABLE',
         'Captions need a speech-to-text server. An administrator can add one in Integrations.',
       );
-    const ext = type.includes('ogg')
-      ? 'ogg'
-      : type.includes('mp4') || type.includes('aac')
-        ? 'm4a'
-        : type.includes('wav')
-          ? 'wav'
-          : type.includes('mpeg')
-            ? 'mp3'
-            : 'webm';
     try {
       const r = await new SttClient(s, this.transcripts.fetchImpl).transcribe(
         audio,
-        `clip.${ext}`,
+        clipFileName(type),
         type.split(';')[0]!,
       );
       return { text: cleanCaption(r.text) };
@@ -204,6 +195,20 @@ export class CaptionsService {
       throw e;
     }
   }
+}
+
+/** Speech servers go by the file name's ending. */
+export function clipFileName(type: string): string {
+  const ext = type.includes('ogg')
+    ? 'ogg'
+    : type.includes('mp4') || type.includes('aac')
+      ? 'm4a'
+      : type.includes('wav')
+        ? 'wav'
+        : type.includes('mpeg')
+          ? 'mp3'
+          : 'webm';
+  return `clip.${ext}`;
 }
 
 /** Whisper-style models invent these on silence or noise; never show them as speech. */
@@ -220,7 +225,7 @@ const NOISE = new Set([
   '[blank_audio]',
 ]);
 
-export function cleanCaption(text: string): string {
+export function cleanCaption(text: string, max = 500): string {
   const t = text.replace(/\s+/g, ' ').trim();
-  return NOISE.has(t.toLowerCase()) || !/[\p{L}\p{N}]/u.test(t) ? '' : t.slice(0, 500);
+  return NOISE.has(t.toLowerCase()) || !/[\p{L}\p{N}]/u.test(t) ? '' : t.slice(0, max);
 }

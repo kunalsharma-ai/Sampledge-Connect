@@ -93,6 +93,13 @@
       ],
       "expo-video",
       [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "SampConnect uses your microphone for calls, voice messages and voice notes.",
+          "speechRecognitionPermission": "SampConnect turns what you say into text when you make a voice note."
+        }
+      ],
+      [
         "@livekit/react-native-expo-plugin",
         {
           "android": {
