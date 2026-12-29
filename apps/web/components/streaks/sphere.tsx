@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { isConnect } from '@/lib/connect';
+import { inConnect, isConnect } from '@/lib/connect-mode';
 import { Flag, Forward, MessageCircle, SmilePlus, Sparkles, Trash2, X } from 'lucide-react';
 import {
   ACHIEVEMENT_COMMENT_MAX,
@@ -190,8 +190,8 @@ function VisibilityNote({
       data-testid="visibility-note"
     >
       <p className="min-w-0 flex-1 basis-64 text-label text-text">
-        Your streaks, badges and level are visible to <b>{who.inline}</b>. What you did stays
-        private: only the counts are shown.
+        Your streaks, badges and level are visible to <b>{inConnect(who.inline)}</b>. What you did
+        stays private: only the counts are shown.
       </p>
       <div className="flex gap-2">
         <Button size="sm" onClick={onVisible}>

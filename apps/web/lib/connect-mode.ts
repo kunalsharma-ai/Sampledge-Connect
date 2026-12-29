@@ -32,3 +32,7 @@ const ABSENT =
   /^\/v1\/(calls|gifs|me\/(gifs|zone-themes|voice-effects|call-sounds|call-background)|translation|greetings|network\/(statuses|status-lists|communities|posts))([/?]|$)/;
 export const absentInConnect = (method: string, path: string) =>
   method === 'GET' && ABSENT.test(path) && isConnect();
+
+/** Shared texts name the product; members of the panels know it as SAM Connect. */
+export const inConnect = (text: string) =>
+  isConnect() ? text.replaceAll('SampConnect', 'SAM Connect') : text;

@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { isConnect } from '@/lib/connect';
+import { inConnect, isConnect } from '@/lib/connect-mode';
 import {
   Award,
   BarChart3,
@@ -1359,7 +1359,7 @@ function SettingsTab({
         <div className="divide-y divide-border">
           <Row
             title="Who sees my achievements"
-            body={`${AUDIENCE_INFO[p.visibility].hint}. Blocked people never see them.`}
+            body={`${inConnect(AUDIENCE_INFO[p.visibility].hint)}. Blocked people never see them.`}
           >
             <select
               aria-label="Who sees my achievements"

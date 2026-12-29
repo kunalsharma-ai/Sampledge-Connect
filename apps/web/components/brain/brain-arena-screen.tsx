@@ -264,7 +264,8 @@ function Landing({
           </h1>
           <p className="max-w-2xl text-body text-slate-200">
             Typing, maths, geography, memory, logic and more. Practise a little every day, beat your
-            personal bests and challenge your team. Every score is checked by the server.
+            personal bests and challenge {isConnect() ? 'your connections' : 'your team'}. Every
+            score is checked by the server.
           </p>
         </div>
         <div className="relative mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">

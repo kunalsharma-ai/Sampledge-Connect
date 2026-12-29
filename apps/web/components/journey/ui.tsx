@@ -1041,7 +1041,7 @@ export function PeoplePick({
   if (!people.length)
     return (
       <p className="rounded-lg bg-surface-sunken p-3 text-meta text-text-muted">
-        Nobody to choose yet. Connect with people on SampConnect and they appear here.
+        Nobody to choose yet. Connect with people and they appear here.
       </p>
     );
   return (
