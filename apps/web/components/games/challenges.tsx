@@ -870,7 +870,7 @@ function RulesCard({ config }: { config: CompetitiveConfig }) {
           Leaving a game early{' '}
           {config.leave === 'loss' ? 'counts as a loss' : 'gives nobody points'}.
         </li>
-        <li>Deductions never lower your XP, level, badges or rewards you already redeemed.</li>
+        <li>Deductions never lower your XP, level, badges or anything you already unlocked.</li>
         <li>{ZERO_BALANCE_LABELS[config.zeroBalance]}.</li>
         <li>
           After {config.pairDailyLimit} counted matches with the same person in a day, more matches

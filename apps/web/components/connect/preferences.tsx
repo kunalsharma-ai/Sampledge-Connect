@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Check, Monitor, Moon, Pause, Play, RotateCcw, Sun } from 'lucide-react';
+import { Check, Monitor, Moon, Pause, Play, RotateCcw, Sparkles, Sun } from 'lucide-react';
 import {
   APPEARANCE_DEFAULTS,
   APPEARANCE_FONT_SIZES,
@@ -21,6 +21,8 @@ import { usePreview } from '@/lib/call-sounds';
 import { useConnect, useDashboardAlerts } from '@/lib/connect';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { useMyStatus } from '@/lib/status';
+import { LanguagePicker } from '../language-picker';
+import { LogoColours } from './look-logo';
 import { AppMock } from '../workspace/appearance/app-section';
 import { Segmented } from '../workspace/appearance/controls';
 
@@ -345,20 +347,12 @@ const MODES = [
   { id: 'dark', label: 'Dark', icon: <Moon className="size-4" aria-hidden /> },
   { id: 'system', label: 'As my device', icon: <Monitor className="size-4" aria-hidden /> },
 ] as const;
-const COLOURS: PaletteId[] = [
-  'sapphire',
-  'emerald',
-  'ocean',
-  'violet',
-  'rose',
-  'sunset',
-  'gold',
-  'mono',
-];
+/** Every colour theme of SampConnect; the first ones are the calmest. */
+const COLOURS = Object.keys(PALETTES) as PaletteId[];
 const SIZES = { small: 'Small', medium: 'Normal', large: 'Large', xlarge: 'Very large' };
 
-/** Colours, light or dark, and the size of the text. */
-export function LookPage() {
+/** Colours, light or dark, the logo, the icons and the size of the text. `menu`: the sections of this person; teens have none. */
+export function LookPage({ menu, onIcons }: { menu?: string[]; onIcons?: () => void }) {
   const { appearance: a, choose } = useAppearance();
   const { toast } = useToast();
   const dark = a.mode === 'dark';
@@ -378,7 +372,7 @@ export function LookPage() {
         <div
           role="radiogroup"
           aria-label="Colours"
-          className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+          className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8"
         >
           {COLOURS.map((id) => {
             const on = a.palette === id;
@@ -404,6 +398,24 @@ export function LookPage() {
           })}
         </div>
       </section>
+      {menu ? (
+        <>
+          <LogoColours />
+          {onIcons ? (
+            <section className={cn(box, 'flex flex-wrap items-center gap-4')} aria-label="Icons">
+              <span className="min-w-0 flex-1 basis-60">
+                <span className="block text-label font-semibold text-text">Icons</span>
+                <span className="block text-meta text-text-muted">
+                  Themes, shapes, colours and movement of every icon, in the Iconverse Studio.
+                </span>
+              </span>
+              <Button variant="secondary" onClick={onIcons} data-testid="open-studio">
+                <Sparkles /> Open Iconverse Studio
+              </Button>
+            </section>
+          ) : null}
+        </>
+      ) : null}
       <section className={box} aria-label="Text size">
         <h3 className="mb-3 text-label font-semibold text-text">Text size</h3>
         <Segmented
@@ -424,6 +436,8 @@ export function LookPage() {
             schedule: null,
             presetId: null,
             fontSize: null,
+            appIcon: null,
+            icons: null,
           });
           toast({ title: 'The look is back to how it was at the start', tone: 'success' });
         }}

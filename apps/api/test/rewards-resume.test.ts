@@ -162,7 +162,7 @@ describe('rewards wallet', () => {
   });
 
   it('redeem: refuses without enough points (nothing charged), then buys an item once', async () => {
-    const fail = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/redeem', {
+    const fail = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/unlock', {
       clientId: uuidv7(),
       item: 'frame-galaxy',
     });
@@ -176,20 +176,20 @@ describe('rewards wallet', () => {
       .updateOne({ userId: ravi.user.userId }, { $inc: { xp: 2000 } });
     const before = (await call<RewardsSummary>(ravi, 'GET', '/v1/rewards/summary')).body;
     const clientId = uuidv7();
-    const ok = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/redeem', {
+    const ok = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/unlock', {
       clientId,
       item: 'flair-star',
     });
     expect(ok.body.status).toBe('completed');
     expect(ok.body.available).toBe(before.available - 250);
     // Same clientId: no second charge.
-    const dup = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/redeem', {
+    const dup = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/unlock', {
       clientId,
       item: 'flair-star',
     });
     expect(dup.body.available).toBe(ok.body.available);
     // Owned now: a second purchase fails without charging; level unchanged by spending.
-    const again = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/redeem', {
+    const again = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/unlock', {
       clientId: uuidv7(),
       item: 'flair-star',
     });
@@ -208,14 +208,14 @@ describe('rewards wallet', () => {
   });
 
   it('a freeze needs a running streak with room; it is added and charged once', async () => {
-    const noStreak = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/redeem', {
+    const noStreak = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/unlock', {
       clientId: uuidv7(),
       item: 'freeze',
       kind: 'status',
     });
     expect(noStreak.body.status).toBe('failed');
     // The games streak is running (a game was finished today).
-    const ok = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/redeem', {
+    const ok = await call<RedeemResult>(ravi, 'POST', '/v1/rewards/unlock', {
       clientId: uuidv7(),
       item: 'freeze',
       kind: 'games',

@@ -2,7 +2,7 @@ import type { Migration } from './runner.js';
 
 /** Find an Opponent, rooms by code and match history (docs/multiplayer.md). */
 export const gameMatchingMigration: Migration = {
-  id: '190-game-matching',
+  id: '191-game-matching',
   async up(db) {
     await db.collection('game_seekers').createIndexes([
       { key: { tenantId: 1, userId: 1 }, name: 'mine', unique: true },

@@ -24,6 +24,7 @@ import {
 import { GameArt } from '../games/game-art';
 import { SoloRunner } from '../games/play';
 import { Account } from '../workspace/account';
+import { FullScreenButton } from './full-screen';
 import { ConnectBrand } from './nav';
 import { ConnectSettings } from './settings';
 import { SupportScreen, useSupportChats } from './support';
@@ -293,6 +294,7 @@ function TeenConnect() {
                 </button>
               ))}
             </nav>
+            <FullScreenButton />
           </header>
           <div className="flex min-h-0 flex-1">
             {open === 'support' ? (

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { REWARDS_POLICY_TEXT } from './rewards-policy.js';
 
 /**
  * The SAM Network Terms, the questions and answers, and the Grievance Officer (docs/panel-network.md
@@ -48,16 +49,27 @@ export const SAM_TERMS: readonly TextSection[] = [
       'Your profile starts with your name, photo, city and country from your panel account. Everything else, such as a headline, skills or interests, is there only if you add it.',
       'Everyone on SampConnect can find your name and what you choose to show. You decide who sees each part.',
       'Your interests, skills, industry and place are used to suggest people to you, and you to them.',
+      'A blue tick means that a member’s Work, Social and Spare time profile is complete. It is not a check of who somebody is.',
       'Your email address, phone number, survey answers, rewards and anything about your health are never shown to other members and never used for suggestions. Which panel you belong to is not shown either.',
     ],
   },
   {
     id: 'messages',
-    title: 'Connection requests and messages',
+    title: 'Connection requests, messages and status',
     points: [
       'Someone can write to you only after one of you sent a connection request and the other accepted it.',
       'Messages between members are text only. Photos, documents, voice notes and other files cannot be sent. You can send files only to your panel’s Support Team.',
+      'You can post a status for 24 hours: words, a photo or a short video. A private status is shown to your accepted connections only, a public one to everyone who uses SampConnect. Private is chosen unless you change it. Photos and videos are checked automatically, and a status that is reported can be hidden or removed.',
       'You can decline a request, remove a connection, block a person or report them at any time.',
+    ],
+  },
+  {
+    id: 'rewards',
+    title: 'Points and rewards in SampConnect',
+    points: [
+      REWARDS_POLICY_TEXT,
+      'This applies to everything in SampConnect that gives points, now and later: games, streaks, challenges, badges, learning, events and invitations.',
+      'Rewards for completed surveys are separate. They stay on your panel and follow the panel’s own reward rules.',
     ],
   },
   {
@@ -138,6 +150,26 @@ export const SAM_FAQ: readonly Faq[] = [
     question: 'Why are attachments restricted in member-to-member chats?',
     answer:
       'To keep everyone safe. Files can carry viruses, unwanted pictures or private documents. That is why members write to each other in text only. You can still send a file to your Support Team.',
+  },
+  {
+    id: 'status',
+    question: 'Who can see my status?',
+    answer:
+      'You decide each time you post one. Private: only your accepted connections. Public: everyone on SampConnect, also people you are not connected with. Private is chosen for you unless you change it. A status disappears after 24 hours, and you can delete it before that. You see who looked at it; in Settings, Privacy you can hide that you looked at the status of others.',
+  },
+  {
+    id: 'tick',
+    question: 'What is the blue tick next to a name?',
+    answer:
+      'It means that this member has completed all three parts of the profile: Work, Social and Spare time. My Space shows what is still missing in yours. It appears by itself when everything is there. It is not an identity check, so stay as careful as with anybody else.',
+  },
+  {
+    id: 'points',
+    question: 'Can I redeem the points I earn in games and streaks?',
+    answer:
+      'No. ' +
+      REWARDS_POLICY_TEXT +
+      ' You can use points inside SampConnect, for a new look or a streak freeze. Rewards for completed surveys are separate and stay on your panel.',
   },
   {
     id: 'support',

@@ -909,6 +909,8 @@ export const StreakPrefsSchema = z.object({
   interactions: z.enum(['everyone', 'connections', 'nobody']).default('everyone'),
   /** News about people I am connected to or track: as it happens, in one summary, or never. */
   friendNews: z.enum(['instant', 'daily', 'weekly', 'off']).default('instant'),
+  /** The version of the rewards policy I was shown (rewards-policy.ts). */
+  rewardsPolicy: z.string().max(20).default(''),
   /** Badges shown first on my achievement profile. */
   showcase: z.array(z.string().max(60)).max(6).default([]),
 });

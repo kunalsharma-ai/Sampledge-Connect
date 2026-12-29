@@ -1377,7 +1377,7 @@ export class NetworkService {
           fromUserId: ctx.userId,
           toUserId: other.userId,
           pairKey: key,
-          circle: req.circle,
+          circle: me.panel ? 'friends' : req.circle,
           message: req.message,
           status: 'pending',
           createdAt: new Date(),
@@ -1551,10 +1551,21 @@ export class NetworkService {
     at: Date,
   ) {
     const net = await this.net();
-    for (const [userId, otherUserId, circle] of [
+    // A member of a panel has one personal account: nobody is a business contact there.
+    const members = new Set(
+      (
+        await net.network_profiles
+          .find({ userId: { $in: [a, b] }, panel: { $exists: true, $ne: null } } as never, {
+            projection: { userId: 1 },
+          })
+          .toArray()
+      ).map((p) => p.userId),
+    );
+    for (const [userId, otherUserId, wanted] of [
       [a, b, aCircle],
       [b, a, bCircle],
     ] as const) {
+      const circle = members.has(userId) ? 'friends' : wanted;
       const res = await net.network_connections.updateOne(
         { userId, otherUserId },
         { $setOnInsert: { userId, otherUserId, circle, connectedAt: at } as never },

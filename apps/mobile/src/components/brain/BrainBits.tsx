@@ -1,3 +1,4 @@
+import { NonRedeemable } from '../rewards/Policy';
 import { Ionicons } from '@expo/vector-icons';
 import {
   BRAIN_CATEGORY_BY_ID,
@@ -359,6 +360,7 @@ function ResultPanel<S>({
             </Text>
           </View>
         ) : null}
+        {r.points > 0 ? <NonRedeemable style={{ alignSelf: 'center' }} /> : null}
         {r.reward?.lines.map((l) => (
           <Text key={l} variant="meta" tone="muted">
             {l}

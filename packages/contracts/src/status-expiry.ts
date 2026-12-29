@@ -65,6 +65,11 @@ export const StatusAlertsSchema = z.object({
   expired: z.boolean().default(false),
   /** When someone else (a moderator) changed how long your status lasts. */
   durationUpdated: z.boolean().default(true),
+  /**
+   * People see that you looked at their status. Off: the view counts, without your name. A like or
+   * a reaction is always yours.
+   */
+  showViews: z.boolean().default(true),
 });
 export type StatusAlerts = z.infer<typeof StatusAlertsSchema>;
 export const DEFAULT_STATUS_ALERTS: StatusAlerts = StatusAlertsSchema.parse({});

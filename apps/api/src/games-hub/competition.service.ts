@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MongoServerError } from 'mongodb';
 import {
+  ENGAGEMENT_LEDGER,
   COMPETITION_TYPE_LABELS,
   CompetitiveConfigSchema,
   DEFAULT_COMPETITIVE_CONFIG,
@@ -226,6 +227,7 @@ export class CompetitionService {
     let row: RewardLedgerDoc | null = null;
     try {
       row = await t.reward_ledger.insertOne({
+        ...ENGAGEMENT_LEDGER,
         userId: o.userId,
         key,
         type: kind,

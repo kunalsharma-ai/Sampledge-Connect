@@ -175,7 +175,7 @@ export class StreaksController {
   }
 }
 
-/** Rewards wallet (docs/streaks.md → Rewards wallet): balances, history, redemption. */
+/** Rewards wallet (docs/streaks.md → Rewards wallet): balances, history, unlocking. */
 @Controller('v1/rewards')
 @UseGuards(AuthGuard)
 export class RewardsController {
@@ -196,7 +196,7 @@ export class RewardsController {
     return this.rewards.transaction(ctx, id);
   }
 
-  @Post('redeem')
+  @Post('unlock')
   @HttpCode(200)
   redeem(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.rewards.redeem(ctx, body);

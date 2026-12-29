@@ -61,6 +61,7 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'messaging.read_receipts',
   'messaging.presence',
   'messaging.search',
+  'personalisation.icon_studio',
   'games.hub',
   'games.library',
   'games.rooms',

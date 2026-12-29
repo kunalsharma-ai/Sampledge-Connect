@@ -28,6 +28,7 @@ import {
   type StatusFeed,
 } from '@sampledge/contracts';
 import { Avatar, Button, Skeleton, cn, useToast, useZoneSurface } from '@sampledge/ui';
+import { BlueTick } from './blue-tick';
 import { useRichProfile } from '@/lib/profile';
 import { useNet, useNetworkOptional, useStatusFeed } from '@/lib/network';
 import { usePresenceLine } from '@/lib/presence';
@@ -426,6 +427,7 @@ function Card({
         <motion.div {...fade(0)} className="mt-3">
           <h2 className="flex flex-wrap items-center gap-x-2 text-[19px] font-semibold leading-tight text-text">
             {p.displayName}
+            <BlueTick userId={p.userId} />
             {relationship?.degree ? (
               <span className="rounded-full bg-accent-soft px-2 py-0.5 text-meta font-semibold text-accent">
                 {relationship.degree === 1 ? '1st' : relationship.degree === 2 ? '2nd' : '3rd'}

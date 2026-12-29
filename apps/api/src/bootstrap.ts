@@ -8,6 +8,7 @@ import { AppModule } from './app.module.js';
 import type { AppConfig } from './config/config.js';
 import { RedisIoAdapter } from './realtime/redis-io.adapter.js';
 import { ModuleSettingsService } from './integrations/module-settings.service.js';
+import { rewardsPolicyMiddleware } from './streaks/rewards-policy.middleware.js';
 import { MaintenanceService } from './system/maintenance.service.js';
 import { surfaceOf } from './safety/safety.interceptor.js';
 import type { RawBodyGate } from './common/raw-body.js';
@@ -43,6 +44,7 @@ export async function createApp(cfg: AppConfig): Promise<NestExpressApplication>
   );
   app.use(app.get(MaintenanceService).middleware);
   app.use(app.get(Metrics).middleware);
+  app.use(rewardsPolicyMiddleware);
   // Notes have no character limit, so saving one may send far more than other requests
   // (docs/knowledge-hub.md → Saving). A body parsed here is skipped by the parser below.
   app.useBodyParser('json', {

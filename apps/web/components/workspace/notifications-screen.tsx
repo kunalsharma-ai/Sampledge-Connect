@@ -199,7 +199,7 @@ export const NOTIFICATION_KIND: Record<
   streak_recovered: { icon: Flame, verb: '· your streak is restored' },
   reward_unlocked: { icon: Trophy, verb: '· you unlocked a new badge' },
   level_up: { icon: Trophy, verb: '· you reached a new level' },
-  reward_redeemed: { icon: Trophy, verb: '· you redeemed a reward' },
+  reward_redeemed: { icon: Trophy, verb: '· you unlocked something with your points' },
   reward_expiring: { icon: Flame, verb: '· last day to restore a streak' },
   business_alert: { icon: Zap, verb: '· from a Business workflow' },
   social_published: { icon: SendIcon, verb: '· your post is live everywhere' },

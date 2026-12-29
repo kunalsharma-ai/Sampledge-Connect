@@ -1,4 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import {
+  NonRedeemable,
+  RewardsPolicyCard,
+  RewardsPolicyFirst,
+} from '../../components/rewards/Policy';
 import { FindOpponentHero, FloatingFind } from '../../components/games/match/Hero';
 import {
   CATEGORY_LOOKS,
@@ -111,6 +116,7 @@ function GamesHome() {
               <HeroStat label="Wins" value={String(me.wins)} />
             </View>
           ) : null}
+          <NonRedeemable onColour />
           <View style={styles.tabs}>
             {(
               [
@@ -167,7 +173,10 @@ function GamesHome() {
           <Text tone="muted">Your workspace owner has turned games off.</Text>
         ) : null}
         {hub && hub.settings.enabled && tab === 'play' ? (
-          <PlayTab hubGames={hub.games} hub={hub} />
+          <>
+            <RewardsPolicyCard about="games" />
+            <PlayTab hubGames={hub.games} hub={hub} />
+          </>
         ) : null}
         {hub && tab === 'rooms' ? <Rooms rooms={[...hub.rooms, ...hub.openRooms]} /> : null}
         {hub && tab === 'board' ? <Board /> : null}
@@ -180,6 +189,7 @@ function GamesHome() {
           </>
         ) : null}
       </ScrollView>
+      <RewardsPolicyFirst about="games" />
       <FloatingFind section="games" show={tab === 'play' && away && !!hub?.settings.enabled} />
     </Screen>
   );

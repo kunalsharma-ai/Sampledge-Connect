@@ -1,4 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import {
+  NonRedeemable,
+  RewardsPolicyCard,
+  RewardsPolicyFirst,
+} from '../../components/rewards/Policy';
 import { FindOpponentHero, FloatingFind } from '../../components/games/match/Hero';
 import {
   BRAIN_CATEGORIES,
@@ -103,6 +108,7 @@ function BrainArena() {
           <>
             <FindOpponentHero section="brain" />
             <Landing data={data} />
+            <RewardsPolicyFirst about="games" />
           </>
         )}
       </ScrollView>
@@ -139,6 +145,7 @@ function Landing({ data }: { data: BrainOverview | null }) {
           <HeroStat label="Days" value={data?.totals.days ?? '–'} />
           <HeroStat label="Streak" value={data ? `${data.totals.streak}🔥` : '–'} />
         </View>
+        <NonRedeemable onColour style={{ marginTop: space.sm }} />
         <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
           <Pressable
             onPress={() => router.push({ pathname: '/brain', params: { category: 'battles' } })}
@@ -164,6 +171,7 @@ function Landing({ data }: { data: BrainOverview | null }) {
           ) : null}
         </View>
       </LinearGradient>
+      <RewardsPolicyCard about="games" />
 
       <DailyCard />
 

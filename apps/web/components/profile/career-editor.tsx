@@ -68,7 +68,7 @@ const thisYear = new Date().getFullYear();
 function Title({ icon, title, hint }: { icon: React.ReactNode; title: string; hint: string }) {
   return (
     <div className="flex items-center gap-2 pt-2">
-      <span className="flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-900 to-sky-700 text-amber-300 [&>svg]:size-4">
+      <span className="flex size-7 items-center justify-center rounded-full bg-accent-soft text-accent [&>svg]:size-4">
         {icon}
       </span>
       <div>
@@ -186,27 +186,7 @@ function Chips({
   );
 }
 
-/** CareerSpace tab of Edit profile: About, top skills, skill groups, portfolio and awards. */
-export function CareerTabEditor({
-  value,
-  onChange,
-  me,
-}: {
-  value: ProfileSections;
-  onChange: Patch;
-  me: MyRichProfile;
-}) {
-  return (
-    <div className="flex flex-col gap-3" data-testid="profile-career-tab">
-      <AboutWriter value={value} onChange={onChange} me={me} />
-      <SkillsEditor value={value} onChange={onChange} />
-      <ProjectsEditor value={value} onChange={onChange} known={me.media ?? {}} />
-      <AwardsEditor value={value} onChange={onChange} />
-    </div>
-  );
-}
-
-function AboutWriter({
+export function AboutWriter({
   value,
   onChange,
   me,
@@ -267,8 +247,8 @@ function AboutWriter({
     <>
       <Title
         icon={<Sparkles />}
-        title="About (CareerSpace)"
-        hint="Your professional summary. Shown at the top of CareerSpace."
+        title="About your work"
+        hint="Optional: a few lines on what you do."
       />
       <Textarea
         aria-label="Professional summary"
@@ -332,7 +312,7 @@ function AboutWriter({
   );
 }
 
-function SkillsEditor({ value, onChange }: { value: ProfileSections; onChange: Patch }) {
+export function SkillsEditor({ value, onChange }: { value: ProfileSections; onChange: Patch }) {
   const top = value.topSkills ?? [];
   const cats = value.skillCategories ?? {};
   const pin = (k: string) => {
@@ -348,7 +328,7 @@ function SkillsEditor({ value, onChange }: { value: ProfileSections; onChange: P
       <Title
         icon={<Pin />}
         title="Skills"
-        hint="Pin up to 5 top skills and put each skill in a group. Connections can endorse them."
+        hint="Three are enough to start. Pin up to five that matter most."
       />
       <Chips
         label="Add skills"
@@ -414,7 +394,7 @@ function SkillsEditor({ value, onChange }: { value: ProfileSections; onChange: P
   );
 }
 
-function ProjectsEditor({
+export function ProjectsEditor({
   value,
   onChange,
   known,
@@ -729,7 +709,7 @@ function ProjectsEditor({
   );
 }
 
-function AwardsEditor({ value, onChange }: { value: ProfileSections; onChange: Patch }) {
+export function AwardsEditor({ value, onChange }: { value: ProfileSections; onChange: Patch }) {
   const list = value.awards ?? [];
   const set = (id: string, p: Partial<AwardItem>) =>
     onChange({ awards: list.map((x) => (x.id === id ? { ...x, ...p } : x)) });

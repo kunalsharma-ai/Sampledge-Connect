@@ -36,6 +36,9 @@ async function person(browser: Browser, name: string, isMobile: boolean): Promis
     localStorage.setItem('sc.games.look', JSON.stringify({ view: '2d' })),
   );
   const page = await context.newPage();
+  // The rewards policy, once per person on their first visit to games.
+  const policy = page.getByTestId('rewards-policy-ok');
+  await page.addLocatorHandler(policy, () => policy.click());
   await page.goto('/login');
   await page.getByRole('tab', { name: 'Personal' }).click();
   await page.getByLabel(/email/i).first().fill(email);
@@ -89,6 +92,7 @@ test('Games: strangers meet, play to the result and play again', async ({ browse
   await press(y, 4);
   await press(x, 2);
   await Promise.all([a, b].map((p) => p.getByTestId('match-after').waitFor()));
+  await expect(x.getByTestId('match-after').getByTestId('non-redeemable')).toBeVisible();
   await expect(x.getByText('You won!')).toBeVisible();
 
   await x.getByTestId('match-again').click();

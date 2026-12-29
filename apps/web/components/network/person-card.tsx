@@ -26,6 +26,7 @@ import type {
   Relationship,
 } from '@sampledge/contracts';
 import { Avatar, Button, Dialog, DialogContent, Skeleton, cn } from '@sampledge/ui';
+import { BlueTick } from '../profile/blue-tick';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
@@ -163,7 +164,14 @@ export function MoreActions({
     const r = e.currentTarget.getBoundingClientRect();
     const height = items.length * 40 + 24;
     setAt({
-      insetInlineEnd: Math.max(8, document.documentElement.clientWidth - r.right),
+      insetInlineEnd: Math.max(
+        8,
+        // On a phone's narrow card it moves in, so its left side stays on the screen.
+        Math.min(
+          document.documentElement.clientWidth - r.right,
+          document.documentElement.clientWidth - 248,
+        ),
+      ),
       ...(r.bottom + height > window.innerHeight && r.top > height
         ? { bottom: window.innerHeight - r.top + 4 }
         : { top: r.bottom + 4 }),
@@ -400,6 +408,7 @@ export function PersonTile({
         </span>
         <span className="mt-1.5 line-clamp-1 max-w-full break-all text-label font-semibold text-text">
           {person.displayName}
+          <BlueTick userId={person.userId} />
         </span>
         <span className="mt-0.5 line-clamp-2 min-h-8 max-w-full break-words text-[12.5px] leading-4 text-text-muted">
           {line || `@${person.handle}`}
@@ -494,6 +503,7 @@ export function PersonItem({
           className="block max-w-full truncate text-start text-label font-semibold text-text hover:underline"
         >
           {person.displayName}
+          <BlueTick userId={person.userId} />
         </button>
         <p className="truncate text-meta text-text-muted">
           {headlineOf(person, card) || `@${person.handle}`}

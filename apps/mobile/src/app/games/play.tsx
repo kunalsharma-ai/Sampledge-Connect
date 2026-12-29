@@ -1,3 +1,4 @@
+import { NonRedeemable } from '../../components/rewards/Policy';
 import { Ionicons } from '@expo/vector-icons';
 import { useSoloPresence } from '../../lib/matchFinder';
 import {
@@ -584,6 +585,7 @@ function Play() {
               Score {result.result.score} · +{result.result.points} pts
               {result.result.rank ? ` · #${result.result.rank} today` : ''}
             </Text>
+            <NonRedeemable style={{ alignSelf: 'center' }} />
             {result.result.reward && result.result.points > 0 ? (
               <RewardBreakdownView reward={result.result.reward} />
             ) : result.result.reward ? (

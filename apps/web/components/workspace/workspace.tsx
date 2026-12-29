@@ -137,6 +137,7 @@ import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
 import { NetworkProvider, useNet } from '@/lib/network';
 import { setNetworkSection, useNetworkSection } from '@/lib/network-section';
 import { useMyBlockedIds } from '@/lib/my-safety';
+import { BlueTick } from '../profile/blue-tick';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
 import { ChatPersonAvatar } from './chat-person-avatar';
 import { ChatSearchBar } from './chat-search';
@@ -2466,6 +2467,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
           onShareProfile={() => setModule('scan-profile')}
           selfId={me}
           onOpenMine={() => setModule('profile')}
+          onOpenAvatar={() => setModule('avatar')}
+          onOpenSettings={() => setModule('settings')}
         >
           <AiContext.Provider value={ai}>
             <AiTaskContext.Provider value={aiTasks}>
@@ -2632,6 +2635,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           />
                         ) : connect && CONNECT_SETTINGS[module] !== undefined ? (
                           <ConnectSettings
+                            menu={navModules.map((m) => m.id)}
                             key={module}
                             initial={CONNECT_SETTINGS[module] ?? undefined}
                             onSupport={
@@ -3385,6 +3389,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       <div className="flex min-w-0 items-center gap-1.5">
                                         <h1 className="truncate font-display text-h3 text-text">
                                           {conversationTitle(active, me, directory)}
+                                          {dmOther ? <BlueTick userId={dmOther} /> : null}
                                         </h1>
                                         {dock ? (
                                           <SharedAppMarks apps={dock.shared} />

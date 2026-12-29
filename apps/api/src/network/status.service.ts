@@ -12,6 +12,7 @@ import {
   PANEL_STATUS_MAX_MS,
   type SafetyScreen,
   EditStatusSchema,
+  STATUS_DISCOVERY_PAGE,
   STATUS_EXPIRING_SOON_MIN_LIFE_MS,
   STATUS_EXPIRING_SOON_MS,
   SetStatusExpirySchema,
@@ -38,6 +39,7 @@ import {
   type SendMessageAck,
   type ShareStatusResult,
   type StatusComment,
+  type StatusDiscovery,
   type StatusFeed,
   type StatusFeedPerson,
   type StatusKind,
@@ -91,7 +93,7 @@ interface Viewer {
   hidden: Set<string>;
   /** Authors with a private account: their public statuses reach only approved followers and connections. */
   privateAuthors?: Set<string>;
-  /** A member of MADP's panels: statuses only of accepted connections, whatever their audience. */
+  /** A member of MADP's panels: public statuses, and of the others only those of connections. */
   connectedOnly?: boolean;
 }
 
@@ -426,7 +428,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     if (s.authorId === v.userId) return true;
     if (v.hidden.has(s.authorId) || s.held) return false;
     if (v.userId && s.hiddenFrom?.includes(v.userId)) return false;
-    if (v.connectedOnly && !v.connected.has(s.authorId)) return false;
+    if (v.connectedOnly && s.audience !== 'public' && !v.connected.has(s.authorId)) return false;
     switch (s.audience) {
       case 'public':
         // A private account's "public" means its approved followers (and connections).
@@ -630,7 +632,12 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
             exceptCount: s.audience === 'except' ? (s.exceptUserIds ?? []).length : 0,
           }
         : null,
-      allowReplies: s.allowReplies,
+      // A reply is a message, and members of the panels write only to people they are connected with.
+      allowReplies:
+        s.allowReplies &&
+        (own ||
+          !(x.viewer?.connectedOnly || author.panel) ||
+          !!x.viewer?.connected.has(s.authorId)),
       // Members of the panels neither comment nor share, whoever posted it.
       allowComments: !x.viewer?.connectedOnly && (s.allowComments ?? true),
       allowSharing: !x.viewer?.connectedOnly && (s.allowSharing ?? true),
@@ -679,12 +686,14 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * Members of MADP's panels (docs/panel-network.md → Status): text, a photo or a short video,
-   * for 24 hours and for accepted connections only. Nobody can comment or pass it on.
+   * for 24 hours. Private (the usual choice) is for accepted connections, public for everybody who
+   * is signed in to SampConnect. Nobody can comment or pass it on.
    */
   private static asPanelMember(req: z.infer<typeof CreateStatusSchema>) {
     const no = (why: string) => new AppError('VALIDATION_FAILED', why);
     if (req.kind === 'audio' || req.design) throw no('A status is text, a photo or a video');
-    if (req.audience !== 'connections') throw no('Only your connections can see your status');
+    if (req.audience !== 'connections' && req.audience !== 'public')
+      throw no('A status is private (your connections) or public');
     if (req.expiresInHours !== DEFAULT_STATUS_HOURS || req.expiresAt)
       throw no('A status stays for 24 hours');
     if (req.kind === 'video' && !(req.durationMs && req.durationMs <= PANEL_STATUS_MAX_MS))
@@ -1007,13 +1016,87 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     };
   }
 
+  /**
+   * Public statuses of people you have nothing to do with yet (docs/network.md → Public statuses),
+   * newest person first. People you follow or are connected with are in your feed.
+   */
+  async discover(ctx: TenantContext, before?: string): Promise<StatusDiscovery> {
+    const net = await this.network.assertNetwork(ctx);
+    const v = await this.viewer(ctx.userId);
+    const now = new Date();
+    const at = before ? new Date(before) : null;
+    if (at && Number.isNaN(at.getTime()))
+      throw new AppError('VALIDATION_FAILED', 'before is a time');
+    const open = { audience: 'public' as const, held: null, expiresAt: { $gt: now } };
+    const known = [ctx.userId, ...v.connected, ...v.following, ...v.hidden];
+    const people: StatusFeedPerson[] = [];
+    let from = at;
+    // People who left, are private or were suspended drop out below, so a page may need a refill.
+    for (let round = 0; round < 5 && people.length < STATUS_DISCOVERY_PAGE; round++) {
+      const authors = await net.network_statuses
+        .aggregate<{ _id: string; at: Date }>([
+          { $match: { ...open, authorId: { $nin: known }, hiddenFrom: { $ne: ctx.userId } } },
+          { $group: { _id: '$authorId', at: { $max: '$createdAt' } } },
+          ...(from ? [{ $match: { at: { $lt: from } } }] : []),
+          { $sort: { at: -1, _id: 1 } },
+          { $limit: STATUS_DISCOVERY_PAGE },
+        ])
+        .toArray();
+      if (!authors.length) return { people, next: null };
+      const last = authors.length === STATUS_DISCOVERY_PAGE ? authors.at(-1)!.at : null;
+      const ids = authors.map((a) => a._id);
+      const profiles = await net.network_profiles
+        .find({
+          userId: { $in: ids },
+          suspendedAt: null,
+          accountOff: { $ne: true },
+          colleaguesOnly: { $ne: true },
+          'privacy.privateAccount': { $ne: true },
+        } as never)
+        .toArray();
+      const rows = (
+        await net.network_statuses
+          .find({ ...open, authorId: { $in: profiles.map((p) => p.userId) } } as never, {
+            sort: { createdAt: 1 },
+            limit: 1000,
+          })
+          .toArray()
+      ).filter((s) => StatusService.canView(s, v));
+      const x = await this.extras(rows, ctx.userId, v);
+      const byId = new Map(profiles.map((p) => [p.userId, p]));
+      for (const id of ids) {
+        const p = byId.get(id);
+        const list = rows.filter((s) => s.authorId === id);
+        if (!p || !list.length) continue;
+        const statuses = await Promise.all(
+          list.map((s) => this.toDto(s, p, ctx.userId, x.mine.has(s._id), x)),
+        );
+        people.push({
+          person: seenBy(v, p),
+          statuses,
+          unseen: statuses.filter((s) => !s.viewedByMe).length,
+          latestAt: statuses.at(-1)!.createdAt,
+          ring: statusRingKind(statuses)!,
+        });
+      }
+      if (!last) return { people, next: null };
+      from = last;
+    }
+    return { people, next: from?.toISOString() ?? null };
+  }
+
   /** Public statuses of a person, for their public page (no account needed). */
   async publicOf(profile: NetworkProfileDoc): Promise<NetworkStatus[]> {
     if (profile.privacy?.privateAccount) return [];
     const net = await this.network.net();
     const rows = await net.network_statuses
       .find(
-        { authorId: profile.userId, audience: 'public', expiresAt: { $gt: new Date() } },
+        {
+          authorId: profile.userId,
+          audience: 'public',
+          held: null,
+          expiresAt: { $gt: new Date() },
+        },
         { sort: { createdAt: -1 }, limit: 20 },
       )
       .toArray();
@@ -1081,25 +1164,32 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     return res.upsertedCount > 0;
   }
 
-  /** Who viewed your status, newest first, with each person's like and reaction. */
+  /**
+   * Who viewed your status, newest first, with each person's like and reaction. People who keep
+   * their views to themselves count in the number and are not named, unless they liked it.
+   */
   async viewers(ctx: TenantContext, statusId: string): Promise<StatusViewerEntry[]> {
     const net = await this.network.assertNetwork(ctx);
     const s = await net.network_statuses.findOne({ _id: statusId, authorId: ctx.userId });
     if (!s) throw notFound('Status');
-    const [views, hidden] = await Promise.all([
+    const [views, v] = await Promise.all([
       net.network_status_views
         .find({ statusId }, { sort: { viewedAt: -1 }, limit: 1000 })
         .toArray(),
-      this.network.hiddenFor(ctx.userId),
+      this.viewer(ctx.userId),
     ]);
     const ps = await net.network_profiles
       .find({ userId: { $in: views.map((x) => x.viewerId) } })
       .toArray();
     const byId = new Map(ps.map((p) => [p.userId, p]));
     return views
-      .filter((x) => byId.has(x.viewerId) && !hidden.has(x.viewerId))
+      .filter((x) => {
+        const p = byId.get(x.viewerId);
+        if (!p || v.hidden.has(x.viewerId)) return false;
+        return p.statusAlerts?.showViews !== false || !!x.liked || !!x.reaction;
+      })
       .map((x) => ({
-        person: toPerson(byId.get(x.viewerId)!),
+        person: seenBy(v, byId.get(x.viewerId)!),
         viewedAt: x.viewedAt.toISOString(),
         liked: !!x.liked,
         reaction: x.reaction ?? null,

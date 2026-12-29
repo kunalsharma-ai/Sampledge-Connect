@@ -148,7 +148,7 @@ export function LockerTab() {
     <View style={{ gap: space.lg }} testID="streaks-locker">
       <Text variant="meta" tone="muted">
         {data.unlockedCount} of {data.items.length} rewards unlocked. Unlock them with levels and
-        badges, or redeem points for some. You keep them even if a streak ends.
+        badges, or unlock some with points. You keep them even if a streak ends.
       </Text>
       {LOCKER_KINDS.map((kind) => (
         <View key={kind} style={{ gap: space.sm }}>
@@ -209,7 +209,7 @@ export function LockerTab() {
                         style={[styles.btn, { backgroundColor: c.surface }]}
                       >
                         <Text variant="label" tone="accent">
-                          Redeem · {it.cost} pts
+                          Unlock · {it.cost} pts
                         </Text>
                       </Pressable>
                     ) : (

@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { NonRedeemable } from '../rewards/policy';
 import {
   ArrowLeft,
   Bot,
@@ -971,6 +972,7 @@ function ResultCard({
         ) : null}
         {rank ? <Stat label="Today’s rank" value={`#${rank}`} /> : null}
       </div>
+      {points !== undefined ? <NonRedeemable /> : null}
       {extra}
       {after ?? (
         <div className="flex flex-wrap justify-center gap-2">
@@ -1337,6 +1339,9 @@ export function RoomScreen({
           hint
           onSend={async (text) => setRoom(await api.guestChat(room.roomId, text))}
         />
+      ) : null}
+      {room.status === 'active' || (room.status === 'finished' && !strangers) ? (
+        <NonRedeemable className="self-center" />
       ) : null}
       <HowTo game={game} detailsRef={keys.howToRef} />
       {room.status !== 'lobby' && !strangers ? (

@@ -4,21 +4,25 @@ import {
   Ban,
   Compass,
   Inbox,
+  Orbit,
   Send,
   Settings2,
   Sparkles,
-  UserRoundPlus,
   UserRoundSearch,
   UsersRound,
   type LucideIcon,
 } from 'lucide-react';
-import { NETWORK_TOPICS, profileStrength, type NetworkProfile } from '@sampledge/contracts';
-import { Avatar, Badge, Button, StateView, cn } from '@sampledge/ui';
+import { NETWORK_TOPICS, completionPercent, type NetworkProfile } from '@sampledge/contracts';
+import { Avatar, Badge, StateView, cn } from '@sampledge/ui';
+import { BlueTick } from '../profile/blue-tick';
 import { toApiUrl } from '@/lib/config';
 import { isConnect } from '@/lib/connect-mode';
 import { useNet, useNetworkConfig } from '@/lib/network';
 import { useNetworkSection } from '@/lib/network-section';
 import { useMyProfile } from '@/lib/profile';
+import { Statuses } from '../connect/home';
+import { useCompletion } from '../profile/completion';
+import { SideSwitch, type Side } from '../profile/identity-toggle';
 import { FramedImage, bannerGradient } from '../profile/profile-cover';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { AllowanceMeter } from './connect';
@@ -70,6 +74,31 @@ const PAGE_OF: Record<PeopleTab, Page> = {
   profile: 'privacy',
   blocked: 'blocked',
 };
+
+type NetworkSide = 'space' | 'sphere';
+const SPHERE: readonly Page[] = ['discover', 'suggested', 'invite'];
+const sideOf = (p: Page): NetworkSide => (SPHERE.includes(p) ? 'sphere' : 'space');
+/** Your own people on one side, everybody else on the other. */
+const SIDES: Side<NetworkSide>[] = [
+  {
+    id: 'space',
+    title: 'Social Space',
+    text: 'Your people, their news and requests',
+    icon: UsersRound,
+    background: 'linear-gradient(120deg, #be185d, #db2777 55%, #c2410c)',
+    ink: '#ffffff',
+    testId: 'side-space',
+  },
+  {
+    id: 'sphere',
+    title: 'Social Sphere',
+    text: 'Discover new people by interest',
+    icon: Orbit,
+    background: 'linear-gradient(120deg, #3730a3, #1d4ed8 55%, #0e7490)',
+    ink: '#ffffff',
+    testId: 'side-sphere',
+  },
+];
 
 /**
  * The Network section (docs/network.md): discover people, look after who you know, and decide
@@ -128,6 +157,16 @@ export function PeopleScreen({
             { id: 'privacy' as const, label: 'Privacy & visibility', icon: Settings2 },
           ]),
     ];
+  const side = sideOf(page);
+  const pages = nav.filter((n) => sideOf(n.id) === side);
+  // Each side opens where it was left.
+  const last = React.useRef<Record<NetworkSide, Page>>({
+    space: 'connections',
+    sphere: 'discover',
+  });
+  React.useEffect(() => {
+    last.current[side] = page;
+  }, [side, page]);
   if (config && !config.enabled)
     return (
       <main className="flex min-w-0 flex-1 items-center justify-center p-6">
@@ -140,28 +179,27 @@ export function PeopleScreen({
     );
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="network-screen">
-      <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5 sm:px-6">
-        <span className="grid size-8 place-items-center rounded-xl bg-accent-soft text-accent">
-          <UserRoundPlus className="size-4" aria-hidden />
-        </span>
-        <h1 className="min-w-0 flex-1 truncate text-body font-semibold text-text">{name}</h1>
-        {waiting && page !== 'requests' ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            className="rounded-full"
-            onClick={() => open('requests')}
-          >
-            {waiting} request{waiting === 1 ? '' : 's'}
-          </Button>
-        ) : null}
+      <header className="@container shrink-0 border-b border-border px-3 py-2.5 sm:px-5">
+        <h1 className="sr-only">{name}</h1>
+        <SideSwitch
+          id="network"
+          label={name}
+          testId="network-sides"
+          value={side}
+          onChange={(to) =>
+            // Somebody asks to connect: that comes first.
+            open(to === 'space' && waiting ? 'requests' : last.current[to])
+          }
+          className="mx-auto max-w-[860px]"
+          sides={SIDES.map((x) => ({ ...x, badge: x.id === 'space' ? waiting : 0 }))}
+        />
       </header>
       <div
         role="tablist"
         aria-label={name}
         className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-3 py-2 lg:hidden"
       >
-        {nav.map((n) => (
+        {pages.map((n) => (
           <button
             key={n.id}
             type="button"
@@ -181,14 +219,14 @@ export function PeopleScreen({
         ))}
       </div>
       <div ref={top} className="min-h-0 flex-1 overflow-y-auto bg-surface-sunken/40">
-        <div className="mx-auto flex max-w-6xl items-start gap-6 px-3 py-4 sm:px-6 sm:py-5">
+        <div className="flex items-start gap-5 px-3 py-4 sm:p-5">
           <aside className="sticky top-5 hidden w-60 shrink-0 flex-col gap-3 lg:flex">
             <MeCard me={me.data} />
             <nav
               aria-label={name}
               className="rounded-2xl border border-border bg-surface p-1.5 shadow-sm"
             >
-              {nav.map((n) => (
+              {pages.map((n) => (
                 <button
                   key={n.id}
                   type="button"
@@ -234,7 +272,10 @@ export function PeopleScreen({
                 <RequestsView data={requests.data} follows={!panel} />
               </>
             ) : page === 'connections' ? (
-              <ConnectionsView onMessage={onMessage} onDiscover={() => open('discover')} />
+              <>
+                <Statuses onMessage={onMessage} />
+                <ConnectionsView onMessage={onMessage} onDiscover={() => open('discover')} />
+              </>
             ) : page === 'follows' ? (
               <FollowsView
                 onMessage={onMessage}
@@ -329,14 +370,18 @@ function Discover({
   );
 }
 
+/** What to browse by. For members of a panel it is one list: their account has no work side. */
 function Topics({ value, onChange }: { value: string; onChange: (t: string) => void }) {
+  const groups: [string, readonly string[]][] = isConnect()
+    ? [['Interests', [...NETWORK_TOPICS.Social, ...NETWORK_TOPICS.Professional]]]
+    : Object.entries(NETWORK_TOPICS);
   return (
     <div role="group" aria-label="Browse by topic" className="flex flex-col gap-2">
-      {(Object.keys(NETWORK_TOPICS) as (keyof typeof NETWORK_TOPICS)[]).map((group) => (
+      {groups.map(([group, topics]) => (
         <div key={group} className="flex items-center gap-2">
           <span className="w-[5.25rem] shrink-0 text-meta text-text-subtle">{group}</span>
           <div className="flex min-w-0 gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {NETWORK_TOPICS[group].map((t) => (
+            {topics.map((t) => (
               <button
                 key={t}
                 type="button"
@@ -362,11 +407,13 @@ function Topics({ value, onChange }: { value: string; onChange: (t: string) => v
 /** You, small: how others see you first, and how complete your profile is (only you see that). */
 function MeCard({ me }: { me: NetworkProfile | undefined }) {
   const mine = useMyProfile();
-  const { openProfile, editProfile } = useProfileViewer();
+  const { openProfile, completeProfile } = useProfileViewer();
+  const { data: completion } = useCompletion();
   if (!me) return null;
   const p = mine.data;
   const cover = p?.bannerUrl ? toApiUrl(p.bannerUrl) : null;
-  const strength = p ? profileStrength(p) : null;
+  const percent = completion?.parts.length ? completionPercent(completion.parts) : 100;
+  const open = completion?.parts.flatMap((x) => x.missing)[0];
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
       <div
@@ -393,31 +440,30 @@ function MeCard({ me }: { me: NetworkProfile | undefined }) {
         </span>
         <span className="mt-1 max-w-full truncate text-label font-semibold text-text">
           {me.displayName}
+          <BlueTick userId={me.userId} />
         </span>
         <span className="line-clamp-2 text-[12.5px] leading-4 text-text-muted">
           {me.headline || `@${me.handle}`}
         </span>
       </button>
-      {strength && strength.score < 100 ? (
+      {percent < 100 ? (
         <button
           type="button"
-          onClick={() => editProfile(strength.missing[0]?.tab ?? 'basics')}
+          onClick={() => completeProfile()}
           className="w-full border-t border-border px-3.5 py-2.5 text-start hover:bg-surface-raised"
           data-testid="network-completion"
         >
           <span className="flex justify-between text-[12px] text-text-muted">
-            <span>Profile {strength.score}% complete</span>
+            <span>Profile {percent}% complete</span>
           </span>
           <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-surface-sunken">
             <span
               className="block h-full rounded-full bg-accent"
-              style={{ width: `${strength.score}%` }}
+              style={{ width: `${percent}%` }}
             />
           </span>
-          {strength.missing[0] ? (
-            <span className="mt-1.5 block truncate text-[12px] text-accent">
-              {strength.missing[0].label}
-            </span>
+          {open ? (
+            <span className="mt-1.5 block truncate text-[12px] text-accent">{open.label}</span>
           ) : null}
         </button>
       ) : null}

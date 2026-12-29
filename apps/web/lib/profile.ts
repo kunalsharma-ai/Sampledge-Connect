@@ -32,6 +32,12 @@ function readCache<T>(key: string): T | null {
   }
 }
 
+/** Your own profile was loaded or saved here: what is worked out from it looks again. */
+export const MY_PROFILE_EVENT = 'sc:my-profile';
+const tellMine = (self: boolean) => {
+  if (self) window.dispatchEvent(new Event(MY_PROFILE_EVENT));
+};
+
 export function useRichProfile<T extends RichProfile = RichProfile>(userId: string | null) {
   const { session, getAccessToken } = useAuth();
   const { engine } = useEngine();
@@ -57,6 +63,7 @@ export function useRichProfile<T extends RichProfile = RichProfile>(userId: stri
       }
       setData(v);
       setError(null);
+      tellMine(self);
     } catch (e) {
       // Gone (left, suspended, or they blocked you): forget the cached copy too.
       if (e instanceof ApiFailure && e.status === 404) {
@@ -72,7 +79,7 @@ export function useRichProfile<T extends RichProfile = RichProfile>(userId: stri
       }
       setError((e as Error).message);
     }
-  }, [path, key, getAccessToken]);
+  }, [path, key, self, getAccessToken]);
 
   React.useEffect(() => {
     setData(key ? ((memory.get(key) as T | undefined) ?? readCache<T>(key)) : null);
@@ -99,8 +106,9 @@ export function useRichProfile<T extends RichProfile = RichProfile>(userId: stri
         /* ignore */
       }
       setData(v);
+      tellMine(self);
     },
-    [key],
+    [key, self],
   );
 
   return { data, error, reload: load, put };

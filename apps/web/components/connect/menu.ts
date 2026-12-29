@@ -28,6 +28,10 @@ export const CONNECT_SETTINGS: Partial<Record<ModuleId, ConnectSettingsPage | nu
   settings: null,
   'settings-notifications': 'notifications',
   'settings-appearance': 'look',
+  'settings-icons': 'icons',
+  'settings-privacy': 'privacy',
+  'settings-safety': 'safety',
+  'settings-shortcuts': 'shortcuts',
 };
 
 /** Reached from the profile and the bell, not listed in the menu. */
@@ -37,7 +41,10 @@ const HIDDEN: ModuleId[] = [
   'settings',
   'settings-appearance',
   'settings-notifications',
+  'settings-icons',
+  'settings-privacy',
   'settings-safety',
+  'settings-shortcuts',
 ];
 
 /** The menu of this person: only the sections MADP left on, under the names that were asked for. */

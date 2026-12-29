@@ -17,6 +17,7 @@ import {
   statusTimerTone,
   toLocalInputValue,
   type NetworkStatus,
+  DEFAULT_STATUS_ALERTS,
   type StatusAlerts,
 } from '@sampledge/contracts';
 import { statusBackgroundCss } from '@sampledge/design-tokens';
@@ -529,11 +530,18 @@ function MyStatusCard({
 }
 
 /** Status reminders: expiring soon, ended, changed by a moderator. Synced to every device. */
-export function StatusAlertSwitches() {
+export function StatusAlertSwitches({
+  only,
+  title = 'Reminders and views',
+}: {
+  /** Just these switches. */
+  only?: readonly (keyof StatusAlerts)[];
+  title?: string;
+}) {
   const net = useNetwork();
   const { data, reload } = useNet<StatusAlerts>('/v1/network/status-settings', ['statuses']);
   const [local, setLocal] = React.useState<StatusAlerts | null>(null);
-  const v = local ?? data ?? { expiringSoon: true, expired: false, durationUpdated: true };
+  const v = local ?? data ?? DEFAULT_STATUS_ALERTS;
   const set = (k: keyof StatusAlerts, on: boolean) => {
     setLocal({ ...v, [k]: on });
     void net
@@ -550,20 +558,26 @@ export function StatusAlertSwitches() {
     ['expiringSoon', 'Expiring soon', '30 minutes before a status of 3 hours or more ends.'],
     ['expired', 'Status ended', 'When a status has disappeared.'],
     ['durationUpdated', 'Duration changed', 'When a moderator changes how long your status lasts.'],
+    [
+      'showViews',
+      'Show that I looked',
+      'People see your name when you look at their status. Off: you only count as a view.',
+    ],
   ];
+  const shown = only ? rows.filter(([k]) => only.includes(k)) : rows;
   return (
     <div
       className="flex flex-col gap-2 rounded-2xl bg-surface-raised p-3"
       data-testid="status-alerts"
     >
-      <p className="text-label text-text">Reminders</p>
-      {rows.map(([k, title, detail]) => (
+      <p className="text-label text-text">{title}</p>
+      {shown.map(([k, name, detail]) => (
         <div key={k} className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-label text-text">{title}</p>
+            <p className="text-label text-text">{name}</p>
             <p className="text-meta text-text-subtle">{detail}</p>
           </div>
-          <Switch label={title} checked={v[k]} onChange={(on) => set(k, on)} />
+          <Switch label={name} checked={v[k]} onChange={(on) => set(k, on)} />
         </div>
       ))}
     </div>

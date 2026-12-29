@@ -13,7 +13,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { profileStrength, type Notification } from '@sampledge/contracts';
+import type { Notification } from '@sampledge/contracts';
 import { Avatar, Skeleton, cn } from '@sampledge/ui';
 import { AnimatedLogo } from '@/components/brand';
 import { useConnect } from '@/lib/connect';
@@ -23,6 +23,8 @@ import { AVAILABILITY_LABEL, useMyStatus } from '@/lib/status';
 import { useStreaks } from '@/lib/streaks';
 import type { useEngine } from '@/lib/engine';
 import { StatusComposer, StatusRail, StatusViewer, onOpenStatus } from '../network/status';
+import { BlueTick } from '../profile/blue-tick';
+import { CompletionCard } from '../profile/completion';
 import { PeopleYouMayKnow } from '../network/suggestions';
 import { SectionIcon, useSectionStyles } from '../section/section-identity';
 import type { ModuleDef, ModuleId } from '../workspace/modules';
@@ -81,11 +83,17 @@ export function ConnectHome({
   return (
     <main
       data-testid="connect-home"
-      className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-24 pt-4 sm:px-6 sm:pt-6 md:pb-8"
+      className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-24 pt-4 sm:px-5 sm:pt-5 md:pb-6"
     >
       <h1 className="sr-only">My Space</h1>
-      <div className="mx-auto flex max-w-6xl flex-col gap-4">
-        <Hero name={name} avatar={avatar} onOpen={onOpen} onStatus={() => setSaying(true)} />
+      <div className="flex flex-col gap-4">
+        <Hero
+          me={me}
+          name={name}
+          avatar={avatar}
+          onOpen={onOpen}
+          onStatus={() => setSaying(true)}
+        />
         <StatusDialog open={saying} onOpenChange={setSaying} />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="home-overview">
           {connect.has('messages') ? (
@@ -133,7 +141,7 @@ export function ConnectHome({
             onAll={() => onOpen('notifications')}
           />
           <div className="flex min-w-0 flex-col gap-4">
-            <Strength profile={profile} onOpen={() => onOpen('profile')} />
+            <CompletionCard />
             {streaks && !(streak.error && !streak.data) ? (
               <Achievements data={streak.data} onOpen={() => onOpen('streaks')} />
             ) : null}
@@ -147,11 +155,13 @@ export function ConnectHome({
 }
 
 function Hero({
+  me,
   name,
   avatar,
   onOpen,
   onStatus,
 }: {
+  me: string;
   name: string;
   avatar?: string | null;
   onOpen: (id: ModuleId) => void;
@@ -192,6 +202,7 @@ function Hero({
             <span className="bg-gradient-to-r from-[#FFE9A8] via-[#FFC94D] to-[#FFE9A8] bg-clip-text text-transparent">
               {name.split(' ')[0]}!
             </span>
+            <BlueTick userId={me} />
           </p>
           <button
             type="button"
@@ -263,13 +274,13 @@ function Tile({
 }
 
 /** The 24-hour statuses of your connections, and yours. */
-function Statuses({ onMessage }: { onMessage: ((userId: string) => void) | null }) {
+export function Statuses({ onMessage }: { onMessage: ((userId: string) => void) | null }) {
   const [composing, setComposing] = React.useState(false);
   const [viewing, setViewing] = React.useState<string | null>(null);
   React.useEffect(() => onOpenStatus(({ authorId }) => setViewing(authorId)), []);
   return (
     <section aria-label="Status" className={card} data-testid="home-statuses">
-      <Head title="Status" hint="From your connections, for 24 hours" />
+      <Head title="Status" hint="Photos, videos and words that stay for 24 hours" />
       <StatusRail onOpen={setViewing} onCompose={() => setComposing(true)} />
       <StatusComposer open={composing} onOpenChange={setComposing} />
       <StatusViewer
@@ -381,43 +392,6 @@ function Activity({
         <Quiet icon={BellRing}>Requests, messages and good news from your people show here.</Quiet>
       )}
     </section>
-  );
-}
-
-function Strength({
-  profile,
-  onOpen,
-}: {
-  profile: Parameters<typeof profileStrength>[0] | null;
-  onOpen: () => void;
-}) {
-  if (!profile) return <Skeleton className="h-28 w-full rounded-3xl" />;
-  const { score, missing } = profileStrength(profile);
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      data-testid="home-strength"
-      className={cn(card, 'text-start hover:shadow-md')}
-    >
-      <span className="flex items-baseline justify-between gap-3">
-        <span className="font-display text-h4 text-text">Your profile</span>
-        <span className="font-display text-h4 tabular-nums text-text">{score}%</span>
-      </span>
-      <span
-        role="progressbar"
-        aria-label="Profile completed"
-        aria-valuenow={score}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        className="mt-2.5 block h-2 overflow-hidden rounded-full bg-surface-raised"
-      >
-        <span className="block h-full rounded-full bg-accent" style={{ width: `${score}%` }} />
-      </span>
-      <span className="mt-2 block text-meta text-text-muted">
-        {missing[0] ? `Next: ${missing[0].label}` : 'Complete. People can find you easily.'}
-      </span>
-    </button>
   );
 }
 

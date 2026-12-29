@@ -48,6 +48,11 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET PATCH', path: '/v1/me/profile/full' },
   // Your own profile, seen as a member or as a connection.
   { methods: READ, path: '/v1/me/profile/preview' },
+  // Work, Social and Spare time, and who has the blue tick.
+  { methods: READ, path: '/v1/me/profile/completion' },
+  { methods: 'POST', path: '/v1/me/profile/completion/celebrated' },
+  { methods: 'GET PUT DELETE', path: '/v1/me/profile/draft' },
+  { methods: READ, path: '/v1/profiles/complete' },
   { methods: 'PUT DELETE', path: '/v1/me/avatar' },
   { methods: 'PUT DELETE', path: '/v1/me/banner' },
   { methods: 'PUT', path: '/v1/me/banner/image' },
@@ -60,6 +65,7 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET PUT', path: '/v1/me/shortcuts' },
   { methods: READ, path: '/v1/me/app-layout' },
   { methods: READ, path: '/v1/me/icons' },
+  { methods: 'PUT DELETE', path: '/v1/me/icons/collections/:id' },
   { methods: ANY, path: '/v1/notifications' },
   { methods: ANY, path: '/v1/notifications/**' },
   { methods: ANY, path: '/v1/push/**' },
@@ -103,7 +109,6 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/network/requests/:id/respond', section: 'network' },
   { methods: READ, path: '/v1/network/connections' },
   { methods: 'DELETE', path: '/v1/network/connections/:id', section: 'network' },
-  { methods: 'PUT', path: '/v1/network/connections/:id/circle', section: 'network' },
   { methods: READ, path: '/v1/network/follows', section: 'network' },
   { methods: 'PUT DELETE', path: '/v1/network/follows/:type/:id', section: 'network' },
   { methods: ANY, path: '/v1/network/follow-requests', section: 'network' },
@@ -112,6 +117,8 @@ const ROUTES: PanelRoute[] = [
   // The 24-hour status: yours, and those of people you are connected with. No comments (they would
   // reach people who are not connected), sharing, groups or other durations.
   { methods: 'GET POST', path: '/v1/network/statuses', section: 'network' },
+  { methods: READ, path: '/v1/network/statuses/discover', section: 'network' },
+  { methods: 'GET PUT', path: '/v1/network/status-settings', section: 'network' },
   { methods: 'POST', path: '/v1/network/status-media', section: 'network' },
   { methods: 'GET PATCH DELETE', path: '/v1/network/statuses/:id', section: 'network' },
   { methods: 'PUT', path: '/v1/network/statuses/:id/view', section: 'network' },
@@ -191,7 +198,7 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PUT', path: '/v1/streaks/locker', section: 'streaks-rewards' },
   { methods: 'PUT', path: '/v1/streaks/prefs', section: 'streaks-rewards' },
   { methods: READ, path: '/v1/rewards/**', section: 'streaks-rewards' },
-  { methods: 'POST', path: '/v1/rewards/redeem', section: 'streaks-rewards' },
+  { methods: 'POST', path: '/v1/rewards/unlock', section: 'streaks-rewards' },
 
   { methods: ANY, path: '/v1/avatar-studio/**', section: 'avatar-studio' },
 

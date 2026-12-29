@@ -1,3 +1,4 @@
+import { NonRedeemable } from '../../rewards/Policy';
 import { Ionicons } from '@expo/vector-icons';
 import {
   anyGameById,
@@ -145,7 +146,9 @@ export function FindOpponentHero({
           </Text>
           <Ionicons name="arrow-forward" size={16} color="#fff" />
         </Pressable>
-      ) : null}
+      ) : (
+        <NonRedeemable onColour style={{ alignSelf: 'center' }} />
+      )}
     </LinearGradient>
   );
 }

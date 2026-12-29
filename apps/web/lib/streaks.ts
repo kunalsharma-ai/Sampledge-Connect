@@ -149,7 +149,7 @@ export function useStreaksApi() {
         ),
       transaction: (id: string) => call<RewardTxn>('GET', `/v1/rewards/transactions/${id}`),
       redeem: (item: string, kind?: StreakId) =>
-        call<RedeemResult>('POST', '/v1/rewards/redeem', { clientId: uuidv7(), item, kind }),
+        call<RedeemResult>('POST', '/v1/rewards/unlock', { clientId: uuidv7(), item, kind }),
       seen: (ids?: string[]) =>
         call<{ ok: true }>('POST', '/v1/streaks/celebrations/seen', ids ? { ids } : {}),
     };

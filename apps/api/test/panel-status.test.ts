@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   PANEL_STATUS_MAX_BYTES,
   SAM_TERMS_VERSION,
+  randomAvatar,
   uuidv7,
   type ConnectionRequest,
   type NetworkStatus,
@@ -10,9 +11,12 @@ import {
   type PanelAnalytics,
   type PanelLaunchTicket,
   type PanelReportQueue,
+  type ProfileCompletion,
   type ProvisionResult,
   type Session,
+  type StatusDiscovery,
   type StatusFeed,
+  type StatusViewerEntry,
   type UploadTicket,
 } from '@sampledge/contracts';
 import { api, device, startHarness, type Harness } from './harness.js';
@@ -150,7 +154,7 @@ beforeAll(async () => {
 afterAll(() => h?.close());
 
 describe('a 24-hour status', () => {
-  it('reaches connections only, for 24 hours, whatever is asked for', async () => {
+  it('reaches connections only unless it is made public, for 24 hours', async () => {
     const s = (await post(ann)).body;
     expect(s).toMatchObject({ audience: 'connections', durationMinutes: 1440 });
     expect(s).toMatchObject({ allowComments: false, allowSharing: false });
@@ -158,7 +162,6 @@ describe('a 24-hour status', () => {
     expect(await seenBy(dan)).toEqual([]);
     expect((await as(dan, 'GET', `/v1/network/statuses/${s.statusId}`)).status).toBe(404);
     for (const over of [
-      { audience: 'public' },
       { audience: 'followers' },
       { expiresInHours: 48 },
       { expiresAt: new Date(Date.now() + 3 * 86_400_000).toISOString() },
@@ -197,6 +200,61 @@ describe('a 24-hour status', () => {
     );
     expect(await seenBy(bob)).toEqual([]);
   });
+  it('made public is found by everybody signed in, and by nobody else', async () => {
+    const found = async (s: Session) =>
+      (await as<StatusDiscovery>(s, 'GET', '/v1/network/statuses/discover')).body.people.flatMap(
+        (p) => p.statuses.map((x) => x.text),
+      );
+    const own = (await post(ann, { text: 'Only for my people' })).body;
+    const photo = await post(ann, {
+      kind: 'image',
+      attachmentId: await upload(ann),
+      text: 'For everyone',
+      audience: 'public',
+    });
+    const s = photo.body;
+    expect(photo.status, JSON.stringify(s)).toBeLessThan(300);
+    // Dan has nothing to do with Ann: the public one, and not a trace of the other.
+    expect(await found(dan)).toEqual(['For everyone']);
+    expect(await seenBy(dan)).toEqual([]);
+    expect((await as(dan, 'GET', `/v1/network/statuses/${own.statusId}`)).status).toBe(404);
+    const seen = await as<NetworkStatus>(dan, 'GET', `/v1/network/statuses/${s.statusId}`);
+    expect(seen.body).toMatchObject({ text: 'For everyone', allowReplies: false });
+    expect((await fetch(h.url + seen.body.media!.url)).status).toBe(200);
+    // Bob is connected: it is in his feed, so it is not offered as something new.
+    expect(await seenBy(bob)).toEqual(['Only for my people', 'For everyone']);
+    expect(await found(bob)).toEqual([]);
+    expect(await found(ann)).toEqual([]);
+    // He may like it. A message still needs a connection.
+    expect((await as(dan, 'PUT', `/v1/network/statuses/${s.statusId}/like`)).status).toBe(200);
+    const reply = { clientMessageId: uuidv7(), text: 'Hello' };
+    expect((await as(dan, 'POST', `/v1/network/statuses/${s.statusId}/reply`, reply)).status).toBe(
+      403,
+    );
+    // Views without a name: counted, and named only for the like.
+    const viewers = () =>
+      as<StatusViewerEntry[]>(ann, 'GET', `/v1/network/statuses/${s.statusId}/viewers`);
+    await as(dan, 'PUT', '/v1/network/status-settings', { showViews: false });
+    expect((await viewers()).body).toHaveLength(1);
+    await as(dan, 'DELETE', `/v1/network/statuses/${s.statusId}/like`);
+    expect((await viewers()).body).toEqual([]);
+    const feed = await as<StatusFeed>(ann, 'GET', '/v1/network/statuses');
+    expect(feed.body.mine.find((x) => x.statusId === s.statusId)?.viewCount).toBe(1);
+    // Neither without an account, nor for somebody she blocked, nor once it has ended.
+    expect((await api(h, 'GET', '/v1/network/statuses/discover', {})).status).toBe(401);
+    await as(ann, 'PUT', `/v1/network/blocks/${dan.user.userId}`);
+    expect(await found(dan)).toEqual([]);
+    expect((await as(dan, 'GET', `/v1/network/statuses/${s.statusId}`)).status).toBe(404);
+    await as(ann, 'DELETE', `/v1/network/blocks/${dan.user.userId}`);
+    expect(await found(dan)).toEqual(['For everyone']);
+    const net = await h.app.get(NetworkTenant).scoped();
+    await net.network_statuses.updateOne(
+      { _id: s.statusId },
+      { $set: { expiresAt: new Date(Date.now() - 1000) } },
+    );
+    expect(await found(dan)).toEqual([]);
+    for (const x of [own, s]) await as(ann, 'DELETE', `/v1/network/statuses/${x.statusId}`);
+  });
   it('takes a photo or a short video up to 10 MB, and nothing else', async () => {
     expect((await ticket(ann, PANEL_STATUS_MAX_BYTES + 1)).status).toBe(400);
     expect((await ticket(ann, 1000, 'audio/mpeg')).status).toBe(400);
@@ -221,6 +279,73 @@ describe('a 24-hour status', () => {
       body: { externalUserId: 'demo-tia' },
     });
     expect(r.status).toBe(403);
+  });
+});
+
+describe('the blue tick', () => {
+  it('comes with the last of the three parts and goes when something is missing', async () => {
+    const mine = async () =>
+      (await as<ProfileCompletion>(cat, 'GET', '/v1/me/profile/completion')).body;
+    const ticked = async () =>
+      (
+        await as<{ userIds: string[] }>(
+          dan,
+          'GET',
+          `/v1/profiles/complete?ids=${cat.user.userId},${ann.user.userId}`,
+        )
+      ).body.userIds;
+    const save = (body: object) => as(cat, 'PATCH', '/v1/me/profile/full', body);
+    const before = await mine();
+    expect(before.complete).toBe(false);
+    expect(before.parts.map((p) => p.id)).toEqual(['work', 'social', 'spare']);
+    expect(before.parts.flatMap((p) => p.missing.map((m) => m.tab))).toContain('avatar');
+    const r = await save({
+      headline: 'Demo teacher',
+      bio: 'I like demo books.',
+      location: 'Demo City',
+      skills: ['Teaching', 'Writing', 'Singing'],
+      interests: ['Books', 'Hiking', 'Chess'],
+      languages: [{ name: 'Hindi', proficiency: 'native' }],
+      education: [
+        {
+          id: randomUUID(),
+          school: 'Demo School',
+          degree: '',
+          field: '',
+          startYear: 2010,
+          endYear: 2014,
+          grade: '',
+          activities: '',
+          description: '',
+        },
+      ],
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const photo = await as(cat, 'PUT', '/v1/me/avatar', {
+      image: `data:image/png;base64,${PNG.toString('base64')}`,
+    });
+    expect(photo.status).toBeLessThan(300);
+    // Everything but the avatar, which is not asked for where MADP has the Avatar Studio off.
+    const almost = await mine();
+    expect(almost.parts.map((p) => p.missing.length)).toEqual([0, 0, 1]);
+    expect(await ticked()).toEqual([]);
+    await admin('PATCH', 'settings', { sectionsOff: ['avatar-studio'] });
+    await expect.poll(async () => (await mine()).complete, { timeout: 15_000 }).toBe(true);
+    await admin('PATCH', 'settings', { sectionsOff: [] });
+    await expect.poll(async () => (await mine()).complete, { timeout: 15_000 }).toBe(false);
+    const saved = await as(cat, 'PUT', '/v1/avatar-studio/me', {
+      spec: randomAvatar(() => 0.3),
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBeLessThan(300);
+    expect(await mine()).toMatchObject({ complete: true, celebrate: true });
+    expect(await ticked()).toEqual([cat.user.userId]);
+    // The congratulations come once.
+    await as(cat, 'POST', '/v1/me/profile/completion/celebrated');
+    expect(await mine()).toMatchObject({ complete: true, celebrate: false });
+    await save({ bio: '' });
+    expect(await ticked()).toEqual([]);
+    await save({ bio: 'Back again' });
+    expect(await mine()).toMatchObject({ complete: true, celebrate: false });
   });
 });
 
@@ -320,5 +445,77 @@ describe('accounts in use', () => {
     ]);
     expect(a).toMatchObject({ never: 1, deleted: 0 });
     expect(JSON.stringify(a)).not.toMatch(/Demo |userId/);
+  });
+});
+
+describe('a profile that is still being filled in', () => {
+  const secret = 'Demo line nobody saw yet';
+  const draft = { step: 'photos', data: { headline: secret } };
+
+  it('is kept as a draft that only its owner gets back', async () => {
+    expect((await as(ann, 'PUT', '/v1/me/profile/draft', draft)).status).toBe(204);
+    expect(
+      (await as<{ draft: unknown }>(ann, 'GET', '/v1/me/profile/draft')).body.draft,
+    ).toMatchObject(draft);
+    expect(
+      (await as<{ draft: unknown }>(bob, 'GET', '/v1/me/profile/draft')).body.draft,
+    ).toBeNull();
+    // A connection reads the published profile, and the owner's own profile is unchanged too.
+    for (const [who, path] of [
+      [bob, `/v1/profiles/${ann.user.userId}`],
+      [bob, `/v1/network/people/${ann.user.userId}`],
+      [ann, `/v1/profiles/${ann.user.userId}`],
+    ] as const)
+      expect(JSON.stringify((await as(who, 'GET', path)).body)).not.toContain(secret);
+  });
+
+  it('is refused when it is no draft, and gone when it is thrown away', async () => {
+    expect(
+      (await as(ann, 'PUT', '/v1/me/profile/draft', { step: 'elsewhere', data: {} })).status,
+    ).toBe(400);
+    const long = { step: 'intro', data: { bio: 'x'.repeat(2_000_000) } };
+    expect((await as(ann, 'PUT', '/v1/me/profile/draft', long)).status).toBeGreaterThanOrEqual(400);
+    expect((await as(ann, 'DELETE', '/v1/me/profile/draft')).status).toBe(204);
+    expect(
+      (await as<{ draft: unknown }>(ann, 'GET', '/v1/me/profile/draft')).body.draft,
+    ).toBeNull();
+  });
+
+  it('takes what somebody does for a living, and no links, featured things or projects', async () => {
+    expect((await as(ann, 'PATCH', '/v1/me/profile/full', { skills: ['Baking'] })).status).toBe(
+      200,
+    );
+    for (const body of [
+      { websites: [{ url: 'https://demo.example.invalid', label: 'Demo' }] },
+      {
+        projects: [
+          {
+            id: 'p1',
+            title: 'Demo project',
+            kind: 'personal',
+            status: 'ongoing',
+            description: '',
+            role: '',
+            outcomes: '',
+            start: null,
+            end: null,
+            skills: [],
+            links: [],
+            media: [],
+            featured: false,
+            experienceId: null,
+          },
+        ],
+      },
+    ])
+      expect(
+        (await as(ann, 'PATCH', '/v1/me/profile/full', body)).status,
+        JSON.stringify(body),
+      ).toBe(403);
+  });
+
+  it('opens Iconverse Studio, without uploads and without rules for others', async () => {
+    const { body } = await as<{ can: unknown }>(ann, 'GET', '/v1/me/icons');
+    expect(body.can).toMatchObject({ customize: true, manage: false });
   });
 });

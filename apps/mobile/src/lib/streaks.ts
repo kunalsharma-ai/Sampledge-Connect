@@ -140,7 +140,7 @@ export function useStreaksApi() {
       transaction: (id: string) =>
         engine.streaks<RewardTxn>('GET', `/v1/rewards/transactions/${id}`),
       redeem: (item: string, kind?: StreakId) =>
-        engine.streaks<RedeemResult>('POST', '/v1/rewards/redeem', {
+        engine.streaks<RedeemResult>('POST', '/v1/rewards/unlock', {
           clientId: uuidv7(),
           item,
           kind,

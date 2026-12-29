@@ -93,6 +93,7 @@ import { useViaApp } from '@/lib/company-apps';
 import { usePartnerApps } from '@/lib/partner-apps';
 import { SideTile } from './chat-dock';
 import { avatarOf, conversationTitle, nameOf, relativeShort } from './helpers';
+import { BlueTick } from '../profile/blue-tick';
 import { useFriendFlames, type FriendFlame } from '@/lib/streaks';
 import { FeatureHelp } from '../feature-help';
 import { ArchiveSettingsDialog } from './chat-spaces';
@@ -1412,6 +1413,7 @@ function Row({
               )}
             >
               {title}
+              {other ? <BlueTick userId={other} /> : null}
             </span>
             {other ? <StatusTag userId={other} /> : null}
             {flame && flame.days > 0 ? (

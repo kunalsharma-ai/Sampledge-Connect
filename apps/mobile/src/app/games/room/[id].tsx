@@ -1,3 +1,4 @@
+import { NonRedeemable } from '../../../components/rewards/Policy';
 import { Ionicons } from '@expo/vector-icons';
 import {
   MatchAfter,
@@ -521,6 +522,9 @@ function RoomScreen() {
           </View>
         ) : null}
         {body}
+        {room.status === 'active' || (room.status === 'finished' && !strangers) ? (
+          <NonRedeemable style={{ alignSelf: 'center' }} />
+        ) : null}
         {withGuests && !match ? <GuestChat room={room} onRoom={setRoom} /> : null}
       </ScrollView>
       {/* Guests can't see the members' chat: a room with guests has one chat for everyone. */}
