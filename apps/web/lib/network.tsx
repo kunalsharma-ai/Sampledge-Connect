@@ -7,12 +7,14 @@ import {
   nextStatusEnd,
   uuidv7,
   type NetworkChangedEvent,
+  type NetworkConfig,
   type NetworkStatus,
   type StatusFeed,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { useAuth } from './auth';
 import { useEngine } from './engine';
+import { setNetworkSection } from './network-section';
 import { noteServerTime, serverNow, useWakeAt } from './server-clock';
 
 /**
@@ -99,10 +101,10 @@ export function useNetwork() {
 
 /** Which cached paths belong to a scope (refetched when it changes). */
 const SCOPE_PATHS: Record<Scope, RegExp> = {
-  profile: /^\/v1\/network\/(me|people|suggestions)/,
-  requests: /^\/v1\/network\/(requests|search|people|suggestions)/,
+  profile: /^\/v1\/network\/(me|people|suggestions|active)/,
+  requests: /^\/v1\/network\/(requests|search|people|suggestions|active|config)/,
   connections:
-    /^\/v1\/network\/(me$|connections|search|people|requests|statuses|suggestions|prospects|invites\/personal)/,
+    /^\/v1\/network\/(me$|connections|search|people|requests|statuses|suggestions|active|prospects|invites\/personal)/,
   follows: /^\/v1\/network\/(me$|follows|search|people|statuses)/,
   blocks: /^\/v1\/network\/(blocks|search|people|connections|follows|recent-searches)/,
   statuses: /^\/v1\/network\/statuses/,
@@ -117,6 +119,8 @@ const SCOPE_PATHS: Record<Scope, RegExp> = {
   prospects: /^\/v1\/network\/(prospects|invites\/personal)/,
   /** Recent People searches under the search bar (docs/discovery.md → Search bar). */
   recentSearches: /^\/v1\/network\/recent-searches/,
+  /** The Console changed the section (docs/network.md → Console settings). */
+  config: /^\/v1\/network\/(config|people|suggestions|active|me$)/,
 };
 
 export function NetworkProvider({ children }: { children: React.ReactNode }) {
@@ -129,7 +133,7 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
   const listeners = React.useRef(new Set<{ scopes: Scope[]; fn: () => void }>());
   const flushing = React.useRef<Promise<void> | null>(null);
 
-  const refresh = React.useCallback(
+  const load = React.useCallback(
     async (path: string) => {
       const token = await getAccessToken().catch(() => null);
       if (!token) return;
@@ -146,6 +150,20 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [db, getAccessToken],
+  );
+  // Many places can want the same answer at once (every card needs the settings): one request and
+  // one write for all, and one more when somebody asked while it was on its way.
+  const loads = React.useRef(new Map<string, { run: Promise<void>; next?: Promise<void> }>());
+  const refresh = React.useCallback(
+    (path: string): Promise<void> => {
+      const at = `${dbName} ${path}`;
+      const now = loads.current.get(at);
+      if (now) return (now.next ??= now.run.then(() => refresh(path)));
+      const run = load(path).finally(() => loads.current.delete(at));
+      loads.current.set(at, { run });
+      return run;
+    },
+    [dbName, load],
   );
 
   const emit = React.useCallback(
@@ -281,8 +299,26 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
     }),
     [db, online, refresh, act, flush],
   );
-  return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
+  return (
+    <NetworkContext.Provider value={value}>
+      <ConfigProvider>{children}</ConfigProvider>
+    </NetworkContext.Provider>
+  );
 }
+
+const ConfigContext = React.createContext<NetworkConfig | undefined>(undefined);
+
+/** Reads the settings once for every card, and keeps the menu's name for the section in step. */
+function ConfigProvider({ children }: { children: React.ReactNode }) {
+  const { data } = useNet<NetworkConfig>('/v1/network/config', ['config', 'requests']);
+  React.useEffect(() => {
+    if (data) setNetworkSection({ enabled: data.enabled, name: data.name, parts: data.parts });
+  }, [data]);
+  return <ConfigContext.Provider value={data}>{children}</ConfigContext.Provider>;
+}
+
+/** The section's name, parts and your weekly requests (GET /v1/network/config). */
+export const useNetworkConfig = (): NetworkConfig | undefined => React.useContext(ConfigContext);
 
 /** Cached GET that refreshes on mount, on matching `network:changed` scopes and when back online. */
 export function useNet<T>(

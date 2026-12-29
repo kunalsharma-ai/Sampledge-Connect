@@ -206,6 +206,10 @@ function RootStack() {
                   options={{ title: t('My Safety & Privacy') }}
                 />
                 <Stack.Screen name="network/to-invite" options={{ title: 'To invite' }} />
+                <Stack.Screen
+                  name="network/privacy"
+                  options={{ title: 'Profile privacy & visibility' }}
+                />
                 <Stack.Screen name="network/profile" options={{ title: 'Network profile' }} />
                 <Stack.Screen name="network/communities/index" options={{ title: 'Communities' }} />
                 <Stack.Screen name="network/communities/[id]" options={{ title: '' }} />

@@ -12,6 +12,7 @@ import {
 import type { SectionId } from '@sampledge/design-tokens';
 import type { Href } from 'expo-router';
 import { useMyEntitlements } from '../components/PlanBits';
+import { useNetworkSection } from '../components/network/Connect';
 import { useTheme } from '../theme/ThemeProvider';
 import { useApp } from './AppProvider';
 import { entryForTile } from './icons';
@@ -147,6 +148,8 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
   const { appearance } = useTheme();
   const business = useBusinessMe();
   const dual = sessionState !== 'demo' && !sessions.isPersonal && !!sessions.primary;
+  // Called what the Console calls it, and gone when it is switched off (docs/network.md).
+  const section = useNetworkSection();
   const people: MenuTile[] =
     network || dual
       ? [
@@ -159,14 +162,18 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
             href: '/live' as Href,
             account: 'network',
           },
-          {
-            key: 'people',
-            title: 'People',
-            icon: 'people',
-            section: 'network',
-            href: '/people',
-            account: 'network',
-          },
+          ...(section.enabled
+            ? [
+                {
+                  key: 'people',
+                  title: section.name,
+                  icon: 'people' as const,
+                  section: 'network' as const,
+                  href: '/people' as Href,
+                  account: 'network' as const,
+                },
+              ]
+            : []),
           {
             key: 'comm',
             title: 'Communities',

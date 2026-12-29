@@ -442,6 +442,8 @@ export interface ApiTransport {
   removeAvatar(): Promise<DirectoryUser>;
   /** Rich profile: someone's (GET /v1/profiles/:id) or yours with privacy ('me'). */
   richProfile(userId: string | 'me'): Promise<RichProfile | MyRichProfile>;
+  /** Your own profile the way somebody else sees it (docs/network.md → Privacy). */
+  profilePreview?(as: 'public' | 'member' | 'connection'): Promise<RichProfile>;
   /** The preview card for a link in a message (GET /v1/link-preview); null when none. */
   linkPreview?(url: string): Promise<LinkPreview | null>;
   /** Recently Deleted, Undo, Delete chat and disappearing messages (docs/messaging.md). */
@@ -920,7 +922,8 @@ export class HttpTransport implements ApiTransport {
   }
 
   network<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!path.startsWith('/v1/network/')) throw new Error(`Not a network path: ${path}`);
+    if (!/^\/v1\/(network\/|connect\/people(\?|$))/.test(path))
+      throw new Error(`Not a network path: ${path}`);
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
@@ -1610,6 +1613,12 @@ export class HttpTransport implements ApiTransport {
       r.preview && r.preview.imageUrl?.startsWith('/')
         ? { ...r.preview, imageUrl: apiUrl(this.base, r.preview.imageUrl) }
         : r.preview,
+    );
+  }
+
+  profilePreview(as: 'public' | 'member' | 'connection'): Promise<RichProfile> {
+    return this.request<RichProfile>('GET', `/v1/me/profile/preview?as=${as}`, undefined).then(
+      (p) => this.withProfileMedia(p),
     );
   }
 

@@ -8,10 +8,46 @@ import { CoverFramingSchema, type CoverInfo } from './profile-cover.js';
  * organization (guests are not connections). docs/profiles.md.
  */
 
-/** Who can see a part of your profile. 'nobody' = only you. */
-export const PROFILE_AUDIENCES = ['everyone', 'connections', 'nobody'] as const;
+/**
+ * Who can see a part of your profile, widest first. 'everyone' includes public pages, 'members'
+ * is anyone signed in to SampConnect, 'nobody' = only you. 'hidden' is only you as well, and
+ * SampConnect doesn't use it for search or suggestions either.
+ */
+export const PROFILE_AUDIENCES = [
+  'everyone',
+  'members',
+  'connections',
+  'nobody',
+  'hidden',
+] as const;
 export const ProfileAudienceSchema = z.enum(PROFILE_AUDIENCES);
 export type ProfileAudience = z.infer<typeof ProfileAudienceSchema>;
+
+export const PROFILE_AUDIENCE_LABELS: Record<ProfileAudience, { label: string; hint: string }> = {
+  everyone: { label: 'Everyone', hint: 'Also people without an account, on pages you share' },
+  members: { label: 'SampConnect users', hint: 'Anyone who is signed in' },
+  connections: { label: 'Connections only', hint: 'People you are connected with' },
+  nobody: { label: 'Only me', hint: 'You see it on your own profile' },
+  hidden: { label: 'Hidden', hint: 'Nobody sees it, and it is not used for suggestions' },
+};
+
+/** The one place that decides whether somebody may see a part with this audience. */
+export function audienceSees(
+  a: ProfileAudience,
+  viewer: { self?: boolean; connection?: boolean; signedIn?: boolean },
+): boolean {
+  if (viewer.self) return true;
+  if (a === 'everyone') return true;
+  if (a === 'members') return viewer.signedIn !== false;
+  return a === 'connections' && !!viewer.connection;
+}
+
+/** The narrowest of several audiences. */
+export const strictestAudience = (...list: ProfileAudience[]): ProfileAudience =>
+  list.reduce<ProfileAudience>(
+    (a, b) => (PROFILE_AUDIENCES.indexOf(b) > PROFILE_AUDIENCES.indexOf(a) ? b : a),
+    'everyone',
+  );
 
 /** Parts of a profile with their own audience. Your name is always visible. */
 export const PROFILE_FIELDS = [
@@ -25,6 +61,7 @@ export const PROFILE_FIELDS = [
   'socials',
   'websites',
   'work',
+  'company',
   'education',
   'skills',
   'languages',
@@ -52,9 +89,10 @@ export const PROFILE_FIELD_LABELS: Record<ProfileField, { label: string; hint: s
   socials: { label: 'Social accounts', hint: 'Instagram, LinkedIn, GitHub and more' },
   websites: { label: 'Websites', hint: 'Your links' },
   work: {
-    label: 'Work',
-    hint: 'Experience, certifications, featured links and open to work',
+    label: 'Profession',
+    hint: 'Your role, experience, certifications and open to work',
   },
+  company: { label: 'Company', hint: 'Where you work, when your profession is shown' },
   education: { label: 'Education', hint: 'Schools, colleges and courses' },
   skills: { label: 'Skills', hint: 'What you are good at' },
   languages: { label: 'Languages', hint: 'Languages you speak' },
@@ -75,6 +113,7 @@ export const ProfilePrivacySchema = z.object({
   socials: ProfileAudienceSchema,
   websites: ProfileAudienceSchema,
   work: ProfileAudienceSchema,
+  company: ProfileAudienceSchema,
   education: ProfileAudienceSchema,
   skills: ProfileAudienceSchema,
   languages: ProfileAudienceSchema,
@@ -96,6 +135,7 @@ export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = {
   socials: 'everyone',
   websites: 'everyone',
   work: 'everyone',
+  company: 'everyone',
   education: 'everyone',
   skills: 'everyone',
   languages: 'everyone',
@@ -1182,7 +1222,8 @@ export interface ProfileStats {
   posts: number;
   followers: number;
   following: number;
-  connections: number;
+  /** null: this person keeps the list of their connections private. */
+  connections: number | null;
 }
 
 /** GET /v1/me/profile/full: your own profile with everything, plus its privacy settings. */

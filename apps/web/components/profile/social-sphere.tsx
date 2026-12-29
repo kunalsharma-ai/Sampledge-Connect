@@ -87,7 +87,7 @@ function Bubble({
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={{ once: true, margin: '-40px' }}
       transition={{ type: 'spring', stiffness: 180, damping: 20 }}
-      className="sc-look-card relative overflow-hidden rounded-[26px] border border-border bg-surface/90 p-5 shadow-sm backdrop-blur"
+      className="sc-look-card relative overflow-hidden rounded-2xl border border-border bg-surface/90 p-4 sm:p-5 shadow-sm backdrop-blur"
       data-testid={testId}
     >
       <span
@@ -95,8 +95,8 @@ function Bubble({
         className="pointer-events-none absolute -right-10 -top-12 size-36 rounded-full opacity-20 blur-2xl"
         style={{ background: 'var(--sc-look-b, var(--sc-color-accent))' }}
       />
-      <h3 className="relative flex items-center gap-2 text-h3 text-text">
-        <span className="text-[22px] leading-none" aria-hidden>
+      <h3 className="relative flex items-center gap-2 text-body font-semibold text-text">
+        <span className="text-[18px] leading-none" aria-hidden>
           {emoji}
         </span>
         {title}
@@ -276,12 +276,8 @@ function HighlightsStrip({
 }) {
   const [open, setOpen] = React.useState<Highlight | null>(null);
   const [editing, setEditing] = React.useState<Highlight | 'new' | null>(null);
-  if (s.hidden.includes('highlights'))
-    return (
-      <Bubble title="Highlights" emoji="✨" testId="social-highlights">
-        <Hidden first={first} what="their highlights" />
-      </Bubble>
-    );
+  // What somebody hides leaves no empty box behind.
+  if (s.hidden.includes('highlights')) return null;
   if (!s.highlights.length && !own) return null;
   return (
     <Bubble
@@ -848,6 +844,7 @@ function FriendsCard({
   audience: SocialAudience | null;
   onAll: () => void;
 }) {
+  if (s.hidden.includes('connections') || (!s.friends.count && !s.isSelf)) return null;
   return (
     <Bubble
       title="Friends"
@@ -862,9 +859,7 @@ function FriendsCard({
         ) : null
       }
     >
-      {s.hidden.includes('connections') ? (
-        <Hidden first={first} what="their friends" />
-      ) : s.friends.count ? (
+      {s.friends.count ? (
         <>
           <p className="mb-3 text-meta text-text-muted">
             {s.friends.count} friend{s.friends.count === 1 ? '' : 's'}
@@ -1017,12 +1012,7 @@ function InterestsCard({
     [s.interests, s.hobbies, s.topics],
   );
   const empty = !s.interests.length && !s.hobbies.length && !s.topics.length;
-  if (s.hidden.includes('interests'))
-    return (
-      <Bubble title="Interests & hobbies" emoji="🎨" testId="social-interests">
-        <Hidden first={first} what="their interests" />
-      </Bubble>
-    );
+  if (s.hidden.includes('interests')) return null;
   if (empty && !own) return null;
   const groups: [string, string[]][] = [
     ['Interests', s.interests],
@@ -1133,12 +1123,7 @@ function CommunitiesCard({
   first: string;
   audience: SocialAudience | null;
 }) {
-  if (s.hidden.includes('communities'))
-    return (
-      <Bubble title="Communities" emoji="🏘️" testId="social-communities">
-        <Hidden first={first} what="their communities" />
-      </Bubble>
-    );
+  if (s.hidden.includes('communities')) return null;
   if (!s.communities.length) return null;
   return (
     <Bubble title="Communities" emoji="🏘️" testId="social-communities" locked={audience}>

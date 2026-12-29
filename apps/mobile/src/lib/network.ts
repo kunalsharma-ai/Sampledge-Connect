@@ -148,11 +148,9 @@ export const pendingFor = (userId: string, pending: readonly PendingNet[]): bool
       ((p.body as Record<string, unknown> | undefined)?.toUserId ?? null) === userId,
   );
 
-/** "@maria.lopez · Globex" */
+/** The headline they wrote, else "@maria.lopez": never a role, workspace or kind of account. */
 export function personLine(p: NetworkPerson): string {
-  return [`@${p.handle}`, p.organizationName ?? (p.kind === 'personal' ? 'Personal' : null)]
-    .filter(Boolean)
-    .join(' · ');
+  return p.headline?.trim() || `@${p.handle}`;
 }
 
 /** Your network profile with the edits still waiting on this device laid over. */

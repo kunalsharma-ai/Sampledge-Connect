@@ -1,7 +1,7 @@
 'use client';
 import { usePresenceLine } from '@/lib/presence';
 import * as React from 'react';
-import { Building2, CloudOff, User, type LucideIcon } from 'lucide-react';
+import { CloudOff, type LucideIcon } from 'lucide-react';
 import type { FeatureHelpId, NetworkPerson } from '@sampledge/contracts';
 import { Avatar, Badge, cn, PersonLink } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
@@ -124,15 +124,9 @@ export function PersonLine({
           >
             <PersonLink userId={person.userId} name={person.displayName} />
           </button>
-          {person.kind === 'work' ? (
-            <Building2 className="size-3.5 shrink-0 text-accent" aria-label="Work account" />
-          ) : (
-            <User className="size-3.5 shrink-0 text-text-subtle" aria-label="Personal account" />
-          )}
         </p>
         <p className="truncate text-meta text-text-subtle">
           @{person.handle}
-          {person.organizationName ? ` · ${person.organizationName}` : ''}
           {person.headline ? ` · ${person.headline}` : ''}
         </p>
         {size === 'lg' ? <PresenceText userId={person.userId} /> : null}

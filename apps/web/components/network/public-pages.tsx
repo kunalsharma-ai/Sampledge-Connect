@@ -3,7 +3,7 @@ import { toApiUrl } from '@/lib/config';
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Building2, Globe, Lock, Megaphone, User, UserPlus, Users } from 'lucide-react';
+import { Globe, Lock, Megaphone, UserPlus, Users } from 'lucide-react';
 import type {
   Community,
   NetworkInvitePreview,
@@ -157,18 +157,8 @@ export function PublicProfilePage({ handle }: { handle: string }) {
                   size="lg"
                 />
               </div>
-              <h1 className="mt-2 flex items-center gap-2 font-display text-h1 text-text">
-                {p.displayName}
-                {p.kind === 'work' ? (
-                  <Building2 className="size-5 text-accent" />
-                ) : (
-                  <User className="size-5 text-text-subtle" />
-                )}
-              </h1>
-              <p className="text-label font-normal text-text-muted">
-                @{p.handle}
-                {p.organizationName ? ` · ${p.organizationName}` : ''}
-              </p>
+              <h1 className="mt-2 font-display text-h2 text-text">{p.displayName}</h1>
+              <p className="text-label font-normal text-text-muted">@{p.handle}</p>
               {p.headline ? <p className="mt-2 text-body text-text">{p.headline}</p> : null}
               {p.bio ? (
                 <p className="mt-2 max-w-2xl whitespace-pre-line text-label font-normal text-text-muted">
@@ -442,10 +432,7 @@ export function NetworkInviteJoin({ token }: { token: string }) {
           <h1 className="mt-3 font-display text-h2 text-text">
             {data.inviter.displayName} invited you to connect
           </h1>
-          <p className="text-label font-normal text-text-muted">
-            @{data.inviter.handle}
-            {data.inviter.organizationName ? ` · ${data.inviter.organizationName}` : ''}
-          </p>
+          <p className="text-label font-normal text-text-muted">@{data.inviter.handle}</p>
         </div>
         {auth.status === 'signed-in' ? (
           <div className="flex flex-col items-center gap-3">

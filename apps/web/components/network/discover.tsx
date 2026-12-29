@@ -3,7 +3,6 @@ import * as React from 'react';
 import {
   BellRing,
   Briefcase,
-  Building2,
   Check,
   Copy,
   ExternalLink,
@@ -14,12 +13,8 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Send,
   SlidersHorizontal,
-  Sparkles,
   Trash2,
-  UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 import {
@@ -48,8 +43,6 @@ import {
   type Prospect,
   type ProspectInvite,
   type ProspectStatus,
-  type SuggestedPerson,
-  type SuggestionReason,
 } from '@sampledge/contracts';
 import {
   Badge,
@@ -67,7 +60,8 @@ import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { newActionId, useNet, useNetwork } from '@/lib/network';
 import { PersonLine, Section, Tabs, errorText } from './ui';
-import { PersonRow } from './people';
+import { MainAction } from './connect';
+import { MoreActions, PeopleBox, PersonItem } from './person-card';
 import { Switch } from './profile';
 import { QrCardView } from '../scan-profile/card-profile';
 import { avatarUrl } from '../workspace/helpers';
@@ -240,7 +234,7 @@ export function DiscoverPeople({
   return (
     <>
       <div
-        className="rounded-xl border border-border bg-surface-glass p-5 shadow-md backdrop-blur-xl"
+        className="rounded-2xl border border-border bg-surface p-3 shadow-sm sm:p-4"
         data-testid="discover-panel"
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -359,44 +353,53 @@ export function DiscoverPeople({
             </div>
           </div>
         ) : null}
-        <p className="mt-3 text-meta text-text-subtle">
-          Search covers everyone on SampConnect, not just your organization. You only find people by
-          what they share with you, and only people who allow it. Exact email or phone lookups live
-          in Contacts.
-          {net.online ? '' : ' You’re offline: search needs a connection.'}
-        </p>
+        {net.online ? null : (
+          <p className="mt-3 text-meta text-text-subtle">
+            You’re offline: search needs a connection.
+          </p>
+        )}
       </div>
 
       {error ? <StateView state="error" title="Search failed" description={error} /> : null}
 
       {asked && page ? (
-        <Section
-          title={
-            busy && !items.length
+        <div className="flex flex-col gap-2">
+          <h2 className="px-1 text-label text-text" aria-live="polite">
+            {busy && !items.length
               ? 'Searching…'
-              : `${page.total} ${page.total === 1 ? 'person' : 'people'}${page.total >= 500 ? '+' : ''}`
-          }
-          action={busy ? <span className="text-meta text-text-subtle">Updating…</span> : null}
-        >
+              : `${page.total}${page.total >= 500 ? '+' : ''} ${page.total === 1 ? 'person' : 'people'}`}
+          </h2>
           {page.total ? <Facets page={page} filters={filters} onPick={setF} /> : null}
-          {items.map((r) => (
-            <PersonRow
-              key={r.person.userId}
-              person={r.person}
-              relationship={r.relationship}
-              onMessage={onMessage}
-              detail={
-                <>
-                  <CardLines card={r.card} matched={r.matched} />
-                  {r.matchedOn && r.matchedOn !== 'name' ? (
-                    <p className="mt-1 text-meta text-text-subtle" data-testid="matched-on">
-                      Matches your search: {PEOPLE_MATCH_LABELS[r.matchedOn]}
-                    </p>
-                  ) : null}
-                </>
-              }
-            />
-          ))}
+          {items.length ? (
+            <PeopleBox label="Results">
+              {items.map((r) => (
+                <PersonItem
+                  key={r.person.userId}
+                  person={r.person}
+                  card={r.card}
+                  relation={r.relationship}
+                  detail={
+                    <>
+                      <CardLines card={r.card} matched={r.matched} />
+                      {r.matchedOn && r.matchedOn !== 'name' ? (
+                        <p className="mt-1 text-[12px] text-text-subtle" data-testid="matched-on">
+                          Matches your search: {PEOPLE_MATCH_LABELS[r.matchedOn]}
+                        </p>
+                      ) : null}
+                    </>
+                  }
+                >
+                  <MainAction
+                    person={r.person}
+                    relation={r.relationship}
+                    onMessage={onMessage}
+                    className="rounded-full"
+                  />
+                  <MoreActions person={r.person} relation={r.relationship} />
+                </PersonItem>
+              ))}
+            </PeopleBox>
+          ) : null}
           {!items.length && !busy ? (
             <StateView
               state="empty"
@@ -416,7 +419,7 @@ export function DiscoverPeople({
               </Button>
             </div>
           ) : null}
-        </Section>
+        </div>
       ) : null}
 
       {asked && outside ? (
@@ -431,8 +434,6 @@ export function DiscoverPeople({
           }
         />
       ) : null}
-
-      {!asked ? <SuggestionCards onMessage={onMessage} /> : null}
 
       <ProspectDialog
         open={!!prospect}
@@ -531,146 +532,6 @@ export function FindOutside({
             <Plus /> Add to To invite
           </Button>
         </div>
-      </div>
-    </section>
-  );
-}
-
-// ─── People you may know ──────────────────────────────────────────────────────
-
-const REASON_ICON: Record<SuggestionReason, typeof Users> = {
-  mutual: Users,
-  invite: Send,
-  follows_you: UserPlus,
-  organization: Building2,
-  company: Building2,
-  school: GraduationCap,
-  industry: Briefcase,
-  title: Briefcase,
-  city: MapPin,
-  skills: Sparkles,
-  country: MapPin,
-  new: Sparkles,
-  explore: Sparkles,
-};
-
-export function SuggestionCards({ onMessage }: { onMessage: (userId: string) => void }) {
-  const { data, loading } = useNet<SuggestedPerson[]>('/v1/network/suggestions', [
-    'connections',
-    'requests',
-    'blocks',
-    'profile',
-  ]);
-  const net = useNetwork();
-  const { toast } = useToast();
-  if (loading && !data) return <StateView state="loading" title="Finding people you may know" />;
-  if (!data?.length)
-    return (
-      <StateView
-        state="empty"
-        title="No suggestions yet"
-        description="Add your company, city, industry and school to your profile, or connect with a few people, and suggestions appear here."
-      />
-    );
-  const act = async (label: string, run: () => Promise<unknown>) => {
-    try {
-      const r = await run();
-      if (r === null) toast({ title: `${label} queued`, description: 'Sends when you’re online.' });
-    } catch (e) {
-      toast({
-        title: `Couldn’t ${label.toLowerCase()}`,
-        description: errorText(e),
-        tone: 'danger',
-      });
-    }
-  };
-  return (
-    <section data-testid="suggestions">
-      <h2 className="mb-2 px-1 text-label text-text">People you may know</h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {data.map((s) => {
-          const Icon = REASON_ICON[s.reasons[0] ?? 'mutual'];
-          const r = s.relationship;
-          return (
-            <article
-              key={s.person.userId}
-              className="relative flex flex-col rounded-xl border border-border bg-surface p-4 shadow-sm"
-            >
-              <button
-                type="button"
-                aria-label={`Not interested in ${s.person.displayName}`}
-                className="absolute right-2 top-2 rounded-sm p-1 text-text-subtle hover:bg-surface-raised hover:text-text"
-                onClick={() =>
-                  void act('Hide', () =>
-                    net.act({
-                      method: 'DELETE',
-                      path: `/v1/network/suggestions/${s.person.userId}`,
-                      label: `Hide ${s.person.displayName}`,
-                      scopes: ['connections'],
-                    }),
-                  )
-                }
-              >
-                <X className="size-4" />
-              </button>
-              <PersonLine person={s.person} />
-              <CardLines card={s.card} />
-              <p className="mt-2 flex items-center gap-1.5 text-meta text-accent">
-                <Icon className="size-3.5" aria-hidden /> {s.reason}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {r.canRequest ? (
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      void act('Connect', () =>
-                        net.act({
-                          method: 'POST',
-                          path: '/v1/network/requests',
-                          body: {
-                            clientActionId: newActionId(),
-                            toUserId: s.person.userId,
-                            circle: 'business',
-                            message: '',
-                          },
-                          label: `Connect with ${s.person.displayName}`,
-                          scopes: ['requests'],
-                        }),
-                      )
-                    }
-                  >
-                    <UserPlus /> Connect
-                  </Button>
-                ) : null}
-                {r.canFollow && !r.following && !r.followRequested ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      void act('Follow', () =>
-                        net.act({
-                          method: 'PUT',
-                          path: `/v1/network/follows/user/${s.person.userId}`,
-                          label: `Follow ${s.person.displayName}`,
-                          scopes: ['follows'],
-                        }),
-                      )
-                    }
-                  >
-                    Follow
-                  </Button>
-                ) : r.following || r.followRequested ? (
-                  <Badge>{r.following ? 'Following' : 'Requested'}</Badge>
-                ) : null}
-                {r.canMessage || (r.colleague && r.workUserId) ? (
-                  <Button size="sm" variant="ghost" onClick={() => onMessage(s.person.userId)}>
-                    Message
-                  </Button>
-                ) : null}
-              </div>
-            </article>
-          );
-        })}
       </div>
     </section>
   );

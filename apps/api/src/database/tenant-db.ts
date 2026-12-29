@@ -554,6 +554,8 @@ export class TenantDb {
       billing_invoices: c('billing_invoices'),
       network_profiles: c('network_profiles'),
       network_requests: c('network_requests'),
+      network_request_weeks: c('network_request_weeks'),
+      network_alerts: c('network_alerts'),
       network_connections: c('network_connections'),
       network_follows: c('network_follows'),
       network_blocks: c('network_blocks'),

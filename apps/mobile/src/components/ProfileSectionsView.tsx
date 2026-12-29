@@ -35,16 +35,19 @@ function Card({
   icon,
   delay,
   testID,
+  hide,
   children,
 }: {
   title: string;
   icon: IconName;
   delay: number;
   testID?: string;
+  hide?: boolean;
   children: React.ReactNode;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  if (hide) return null;
   return (
     <Animated.View
       entering={FadeInDown.delay(delay).duration(350)}
@@ -128,6 +131,8 @@ export function ProfileSectionsView({ p }: { p: RichProfile }) {
   const s = p.sections;
   if (!s) return null;
   const hid = (f: ProfileField) => p.hidden.includes(f);
+  // Visitors never see a card for what is hidden or not filled in.
+  const skip = (f: ProfileField, empty: boolean) => !p.isSelf && (hid(f) || empty);
   const blank = (what: string) => (
     <Text variant="meta" tone="subtle">
       {p.isSelf ? `Add your ${what} in Edit profile.` : `No ${what} yet.`}
@@ -148,7 +153,13 @@ export function ProfileSectionsView({ p }: { p: RichProfile }) {
 
   return (
     <>
-      <Card title="Experience" icon="briefcase-outline" delay={170} testID="profile-experience">
+      <Card
+        title="Experience"
+        icon="briefcase-outline"
+        delay={170}
+        testID="profile-experience"
+        hide={skip('work', !s.experience.length)}
+      >
         {hid('work') ? (
           <Private what="Work details" />
         ) : s.experience.length ? (
@@ -163,8 +174,9 @@ export function ProfileSectionsView({ p }: { p: RichProfile }) {
                 />
                 <Text variant="bodyStrong">{e.title}</Text>
                 <Text>
-                  {e.company}
-                  {e.employmentType ? ` · ${EMPLOYMENT_LABELS[e.employmentType]}` : ''}
+                  {[e.company, e.employmentType ? EMPLOYMENT_LABELS[e.employmentType] : null]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </Text>
                 <Text variant="meta" tone="muted">
                   {experienceSpan(e)}
@@ -185,7 +197,13 @@ export function ProfileSectionsView({ p }: { p: RichProfile }) {
         )}
       </Card>
 
-      <Card title="Education" icon="school-outline" delay={200} testID="profile-education">
+      <Card
+        title="Education"
+        icon="school-outline"
+        delay={200}
+        testID="profile-education"
+        hide={skip('education', !s.education.length)}
+      >
         {hid('education') ? (
           <Private what="Education details" />
         ) : s.education.length ? (
@@ -270,7 +288,7 @@ export function ProfileSectionsView({ p }: { p: RichProfile }) {
       ) : null}
 
       {s.websites.length || hid('websites') ? (
-        <Card title="Websites" icon="link-outline" delay={270}>
+        <Card title="Websites" icon="link-outline" delay={270} hide={skip('websites', false)}>
           {hid('websites') ? (
             <Private what="Websites" />
           ) : (
@@ -293,13 +311,19 @@ export function ProfileSectionsView({ p }: { p: RichProfile }) {
       ) : null}
 
       {s.skills.length || hid('skills') ? (
-        <Card title="Skills" icon="sparkles-outline" delay={290} testID="profile-skills">
+        <Card
+          title="Skills"
+          icon="sparkles-outline"
+          delay={290}
+          testID="profile-skills"
+          hide={skip('skills', false)}
+        >
           {hid('skills') ? <Private what="Skills" /> : <Chips list={s.skills} />}
         </Card>
       ) : null}
 
       {s.languages.length || hid('languages') ? (
-        <Card title="Languages" icon="language-outline" delay={310}>
+        <Card title="Languages" icon="language-outline" delay={310} hide={skip('languages', false)}>
           {hid('languages') ? (
             <Private what="Languages" />
           ) : (
@@ -316,13 +340,13 @@ export function ProfileSectionsView({ p }: { p: RichProfile }) {
       ) : null}
 
       {s.interests.length || hid('interests') ? (
-        <Card title="Interests" icon="heart-outline" delay={330}>
+        <Card title="Interests" icon="heart-outline" delay={330} hide={skip('interests', false)}>
           {hid('interests') ? <Private what="Interests" /> : <Chips list={s.interests} />}
         </Card>
       ) : null}
 
       {personal.length || hid('personal') ? (
-        <Card title="Personal" icon="person-outline" delay={350}>
+        <Card title="Personal" icon="person-outline" delay={350} hide={skip('personal', false)}>
           {hid('personal') ? (
             <Private what="Personal details" />
           ) : (

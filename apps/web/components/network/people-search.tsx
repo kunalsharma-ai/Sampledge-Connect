@@ -197,11 +197,11 @@ export function PeopleSearchBar({
     <div ref={boxRef} className="relative w-full" data-testid="people-search">
       <div
         className={cn(
-          'flex items-center gap-3 rounded-full border bg-surface px-5 shadow-md transition-shadow',
+          'flex items-center gap-3 rounded-full border bg-surface px-4 shadow-sm transition-shadow',
           open ? 'border-accent shadow-lg ring-4 ring-accent/15' : 'border-border',
         )}
       >
-        <Search className="size-5 shrink-0 text-accent" aria-hidden />
+        <Search className="size-[18px] shrink-0 text-text-subtle" aria-hidden />
         <input
           ref={inputRef}
           id="people-search"
@@ -221,7 +221,7 @@ export function PeopleSearchBar({
           onKeyDown={onKey}
           placeholder="Search people by name, @Connect ID, company, designation or skill"
           data-shortcut="app.findHere"
-          className="h-14 min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-subtle focus:outline-none"
+          className="h-11 min-w-0 flex-1 bg-transparent text-label font-normal text-text placeholder:text-text-subtle focus:outline-none"
         />
         {value ? (
           <button

@@ -138,6 +138,7 @@ import {
 } from './chat-mode-toggle';
 import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
 import { NetworkProvider, useNet } from '@/lib/network';
+import { setNetworkSection, useNetworkSection } from '@/lib/network-section';
 import { useMyBlockedIds } from '@/lib/my-safety';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
 import { ChatPersonAvatar } from './chat-person-avatar';
@@ -148,7 +149,8 @@ import { openStatus } from '../network/status';
 import { ConfirmDialog } from '../games/confirm-dialog';
 import { KhDraftSync } from '../knowledge/kh-draft-sync';
 import { khAccount, setKhAccount } from '@/lib/knowledge-account';
-import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
+import { PeopleScreen, type PeopleTab } from '../network/people';
+import { ReportDialog } from '../network/report-dialog';
 import { AccountStatusBar } from '../safety/account-status';
 import { ProtectionNotices } from '../safety/protection-notice';
 import { SafetyReportDialog, SafetySupportListener } from './safety-parts';
@@ -252,6 +254,7 @@ import {
   menuForSide,
   sideOf,
   unifiedMenu,
+  withNetworkSection,
   navEntryOf,
   tabsOf,
   type ModuleDef,
@@ -325,7 +328,6 @@ import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sam
 import { useNotifications } from '@/lib/notifications';
 import { ConnectMobileNav, ConnectNav } from '../connect/nav';
 import { ConnectHome } from '../connect/home';
-import { ConnectNetworkScreen } from '../connect/network';
 import { ConnectCommunitiesScreen, PublishScreen, VibeScreen } from '../connect/screens';
 import { ConnectSettings } from '../connect/settings';
 import { GuideBar, Tour } from '../connect/guide';
@@ -369,6 +371,7 @@ import {
 } from '@/lib/ai';
 import { aiSuggestionId, resolveDueHint } from '@sampledge/contracts';
 import type {
+  NetworkLinkStatus,
   CallMedia,
   Conversation,
   Meeting,
@@ -613,12 +616,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
     [platformRole, canSee, complianceMe, business, myEntitlements, workplace, communicationOnly],
   );
   const connectSections = connect?.sections;
+  const section = useNetworkSection();
   const networkModules = React.useMemo(
     () =>
       connectSections
-        ? connectModules(connectSections)
-        : applySections(NETWORK_MODULES, myEntitlements),
-    [myEntitlements, connectSections],
+        ? withNetworkSection(connectModules(connectSections), section)
+        : withNetworkSection(applySections(NETWORK_MODULES, myEntitlements), section),
+    [myEntitlements, connectSections, section],
   );
   const navModules = network ? networkModules : orgModules;
   // ── One app, both accounts (docs/unified-app.md) ──
@@ -638,12 +642,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (isWorkplace()) return setNetworkAllowed(false);
     let gone = false;
     void getAccessToken()
-      .then((token) =>
-        apiRequest<{ allowed: boolean; linked: boolean }>('GET', '/v1/network/link', { token }),
-      )
+      .then((token) => apiRequest<NetworkLinkStatus>('GET', '/v1/network/link', { token }))
       .then((r) => {
         if (gone) return;
         setNetworkAllowed(r.allowed || r.linked);
+        setNetworkSection(r.section);
         // Already in SampConnect Network: load it next to work (one inbox, one bell).
         if (r.linked) void linkNetwork().catch(() => undefined);
       })
@@ -655,20 +658,27 @@ function WorkspaceInner({ network }: { network: boolean }) {
   /** The menu: the same in both accounts. The network account shows the work account's menu. */
   const menuModules = React.useMemo<ModuleDef[]>(() => {
     if (network && !view.dual) return networkModules;
-    if (!network) return unifiedMenu(orgModules, networkAllowed);
+    if (!network) return withNetworkSection(unifiedMenu(orgModules, networkAllowed), section);
     const ids = workAccount?.menu;
     if (!ids)
-      return unifiedMenu(
-        MODULES.filter((m) => !m.ownerOnly && !m.platformOnly && !m.complianceOnly),
-        true,
+      return withNetworkSection(
+        unifiedMenu(
+          MODULES.filter((m) => !m.ownerOnly && !m.platformOnly && !m.complianceOnly),
+          true,
+        ),
+        section,
       );
-    return applySections(
-      ids
-        .map((id) => MODULES.find((m) => m.id === id) ?? NETWORK_MODULES.find((m) => m.id === id))
-        .filter((m): m is ModuleDef => !!m),
-      myEntitlements,
+    return withNetworkSection(
+      applySections(
+        ids
+          .map((id) => MODULES.find((m) => m.id === id) ?? NETWORK_MODULES.find((m) => m.id === id))
+          .filter((m): m is ModuleDef => !!m),
+        myEntitlements,
+      ),
+      section,
     );
   }, [
+    section,
     network,
     view.dual,
     orgModules,
@@ -1370,7 +1380,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (n.kind.startsWith('birthday_'))
       return openBirthday(n.kind === 'birthday_wish' ? me : n.actorId);
     setPeopleTab(
-      n.kind === 'request' || n.kind === 'follow_request'
+      n.kind === 'request' || n.kind === 'follow_request' || n.kind === 'request_cancelled'
         ? 'requests'
         : n.kind === 'follow' || n.kind === 'follow_accepted'
           ? 'follows'
@@ -2632,13 +2642,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         ) : connect && module === 'communities' ? (
                           <ConnectCommunitiesScreen />
                         ) : connect && module === 'people' ? (
-                          <ConnectNetworkScreen
+                          <PeopleScreen
                             key={peopleTab}
-                            initialTab={
-                              peopleTab === 'requests' || peopleTab === 'connections'
-                                ? peopleTab
-                                : 'discover'
-                            }
+                            initialTab={peopleTab}
                             onMessage={connect.messaging ? (id) => void messagePerson(id) : null}
                           />
                         ) : module === 'network-home' && network ? (

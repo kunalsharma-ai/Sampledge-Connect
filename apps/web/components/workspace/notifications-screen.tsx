@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
-import { useAccountView } from '@/lib/auth';
+import { apiRequest } from '@/lib/api';
+import { useAccountView, useAuth } from '@/lib/auth';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -30,6 +31,7 @@ import {
   Repeat2,
   Stamp,
   UserCheck,
+  UserMinus,
   UserPlus,
   UserRoundPlus,
   Gamepad2,
@@ -73,15 +75,17 @@ import {
   type NotificationTopic,
   type Conversation,
   type Notification,
+  uuidv7,
 } from '@sampledge/contracts';
 import { Check as DoneIcon, X as DismissIcon } from 'lucide-react';
-import { Avatar, Button, StateView, cn } from '@sampledge/ui';
+import { Avatar, Button, StateView, cn, useToast } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useT } from '@sampledge/i18n/react';
 import { useNotificationView, type NotificationsApi } from '@/lib/notifications';
 import { toApiUrl } from '@/lib/config';
 import { LIVE_JOIN_KINDS } from '../notifications/live-alert';
 import { avatarOf, conversationTitle, formatDay, nameOf, relativeShort } from './helpers';
+import { useProfileViewer } from '../profile/profile-viewer';
 import { WORK_KIND_ICON } from './work-ui';
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
@@ -110,6 +114,8 @@ export const NOTIFICATION_KIND: Record<
   // SampConnect Network (issue #143). These three have no conversation.
   request: { icon: UserRoundPlus, verb: 'wants to connect with you' },
   connected: { icon: UserCheck, verb: 'accepted your connection request' },
+  request_cancelled: { icon: UserMinus, verb: 'withdrew their connection request' },
+  connection_removed: { icon: UserMinus, verb: 'removed you as a connection' },
   follow: { icon: UserPlus, verb: 'started following you' },
   follow_request: { icon: UserRoundPlus, verb: 'asked to follow you' },
   follow_accepted: { icon: UserCheck, verb: 'accepted your follow request' },
@@ -408,6 +414,31 @@ export function NotificationsScreen({
     return c.kind === 'dm' ? 'a direct message' : c.kind === 'group' ? title : `#${title}`;
   };
 
+  // Answer a connection request right here (docs/network.md → Asking to connect).
+  const { getAccessToken } = useAuth();
+  const { openProfile } = useProfileViewer();
+  const { toast } = useToast();
+  const [answering, setAnswering] = React.useState<string | null>(null);
+  const answer = async (n: Notification, accept: boolean) => {
+    if (answering) return;
+    setAnswering(n.notificationId);
+    try {
+      const path = `/v1/network/requests/${n.messageId}/respond`;
+      const body = { clientActionId: uuidv7(), accept, circle: 'friends' };
+      if (isOther(n) && other) await other.call('POST', path, body);
+      else await apiRequest('POST', path, { token: await getAccessToken(), body });
+      toast({
+        title: accept ? `You and ${n.actorName ?? 'they'} are connected` : 'Request declined',
+        tone: 'success',
+      });
+    } catch (e) {
+      toast({ title: 'That didn’t work', description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setAnswering(null);
+      void view.reload();
+    }
+  };
+
   const toggleOpen = (id: string) =>
     setOpened((o) => {
       const next = new Set(o);
@@ -520,6 +551,32 @@ export function NotificationsScreen({
             ) : null}
           </span>
         </button>
+        {n.kind === 'request' && !n.doneAt && !sel.on ? (
+          <div className="mb-2 ms-[58px] flex flex-wrap gap-2" data-testid="notif-request-actions">
+            <Button
+              size="sm"
+              disabled={answering === n.notificationId}
+              onClick={() => void answer(n, true)}
+            >
+              {t('Accept')}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={answering === n.notificationId}
+              onClick={() => void answer(n, false)}
+            >
+              {t('Decline')}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => (others ? onOpenOther?.(n) : openProfile(n.actorId))}
+            >
+              {t('View profile')}
+            </Button>
+          </div>
+        ) : null}
         {rest.length ? (
           <button
             type="button"

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { MainAction } from './network/Connect';
 import {
   DISCOVER_FILTER_LABELS,
   PEOPLE_MATCH_LABELS,
@@ -6,7 +7,6 @@ import {
   countryByCode,
   findOutsideLinks,
   searchCountries,
-  uuidv7,
   type DiscoverCard,
   type DiscoverFilter,
   type DiscoverPage,
@@ -385,6 +385,7 @@ const REASON_ICON: Record<SuggestionReason, keyof typeof Ionicons.glyphMap> = {
   title: 'briefcase-outline',
   city: 'location-outline',
   skills: 'sparkles-outline',
+  interests: 'sparkles-outline',
   country: 'location-outline',
   new: 'sparkles-outline',
   explore: 'sparkles-outline',
@@ -424,29 +425,7 @@ export function SuggestionCards() {
             }
             actions={
               <View style={{ gap: 6, alignItems: 'flex-end' }}>
-                {rel.connection === 'outgoing' ? (
-                  <Tag text="Sent" />
-                ) : rel.canRequest ? (
-                  <SmallButton
-                    kind="primary"
-                    icon="person-add"
-                    accessibilityLabel={`Connect with ${s.person.displayName}`}
-                    onPress={() =>
-                      void engine.netAct({
-                        method: 'POST',
-                        path: '/v1/network/requests',
-                        body: {
-                          clientActionId: uuidv7(),
-                          toUserId: s.person.userId,
-                          circle: 'business',
-                          message: '',
-                        },
-                        label: `Connecting with ${s.person.displayName}`,
-                        scopes: ['requests'],
-                      })
-                    }
-                  />
-                ) : null}
+                <MainAction person={s.person} relation={rel} />
                 <SmallButton
                   icon="close"
                   accessibilityLabel={`Not interested in ${s.person.displayName}`}

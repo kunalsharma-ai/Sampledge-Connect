@@ -69,6 +69,12 @@ export default function SettingsHome() {
         ...(network
           ? [
               {
+                icon: 'eye-outline' as IconName,
+                title: 'Profile privacy & visibility',
+                hint: 'Who sees your photo, name, work and connections',
+                href: '/network/privacy' as Href,
+              },
+              {
                 icon: 'at-outline' as IconName,
                 title: 'Connect ID and discovery',
                 hint: 'How people find you',

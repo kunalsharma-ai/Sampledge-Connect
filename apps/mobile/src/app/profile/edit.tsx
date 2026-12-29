@@ -5,7 +5,6 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,6 +15,7 @@ import {
 } from 'react-native';
 import {
   MOOD_SUGGESTIONS,
+  PROFILE_AUDIENCES,
   PROFILE_FIELDS,
   PROFILE_FIELD_LABELS,
   PROFILE_MODES,
@@ -23,7 +23,6 @@ import {
   profileMediaKind,
   type DefaultModeChoice,
   type MyRichProfile,
-  type ProfileAudience,
   type UpdateRichProfile,
 } from '@sampledge/contracts';
 import { Avatar } from '../../components/Avatar';
@@ -41,6 +40,7 @@ import { MODE_LOOK } from '../../components/profile/IdentityToggle';
 import { SideLookEditor } from '../../components/profile/SideLookEditor';
 import { SocialLinksEditor } from '../../components/profile/SocialLinksEditor';
 import { Screen } from '../../components/Screen';
+import { AudienceLine } from '../../components/network/AudiencePick';
 import { NetworkListingRow } from '../../components/InviteBits';
 import { Text } from '../../components/Text';
 import { prepareAvatar, prepareAvatarFile } from '../../lib/avatarImage';
@@ -75,12 +75,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'contact', label: 'Contact' },
   { id: 'social', label: 'External accounts' },
   { id: 'privacy', label: 'Privacy' },
-];
-
-const AUDIENCES: { id: ProfileAudience; label: string }[] = [
-  { id: 'everyone', label: 'Everyone' },
-  { id: 'connections', label: 'Connections' },
-  { id: 'nobody', label: 'Only me' },
 ];
 
 /**
@@ -752,15 +746,13 @@ export default function EditProfile() {
               </Section>
               <Section title="Who can see each part">
                 {PROFILE_FIELDS.map((f) => (
-                  <View key={f} style={{ gap: 6 }}>
-                    <Text variant="bodyStrong">{PROFILE_FIELD_LABELS[f].label}</Text>
-                    <Segmented
-                      label={`Who can see: ${PROFILE_FIELD_LABELS[f].label}`}
-                      options={AUDIENCES}
-                      value={p.privacy[f]}
-                      onChange={(a) => setPrivacy({ privacy: { [f]: a } })}
-                    />
-                  </View>
+                  <AudienceLine
+                    key={f}
+                    {...PROFILE_FIELD_LABELS[f]}
+                    offered={PROFILE_AUDIENCES}
+                    value={p.privacy[f]}
+                    onChange={(a) => setPrivacy({ privacy: { [f]: a } })}
+                  />
                 ))}
               </Section>
             </>

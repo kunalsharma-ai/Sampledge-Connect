@@ -1412,6 +1412,8 @@ export class NotificationsService {
     kind:
       | 'request'
       | 'connected'
+      | 'request_cancelled'
+      | 'connection_removed'
       | 'follow'
       | 'follow_request'
       | 'follow_accepted'

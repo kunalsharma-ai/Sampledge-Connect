@@ -67,6 +67,7 @@ import { SafetyService } from '../safety/safety.service.js';
 import { NetworkService, toPerson } from './network.service.js';
 import { runJob } from '../health/jobs.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { STRANGER, seenBy } from './discovery-index.js';
 import { AuditService } from '../audit/audit.service.js';
 
 /** How often the expiry sweep runs (each pass is a couple of index-served queries). */
@@ -93,6 +94,8 @@ interface Extras {
   lists: Map<string, string>;
   /** Signed media links, fetched for all statuses in one go (keyed by attachment id). */
   media: Map<string, { url: string; expiresAt: string; mimeType: string }>;
+  /** Who is looking, so authors show the photo and name this person may see. */
+  viewer?: Viewer;
 }
 
 const MIME_FOR: Record<Exclude<StatusKind, 'text'>, RegExp> = {
@@ -462,11 +465,16 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     return new Set(rows.map((r) => r.userId));
   }
 
-  private async extras(list: NetworkStatusDoc[], viewerId: string | null): Promise<Extras> {
+  private async extras(
+    list: NetworkStatusDoc[],
+    viewerId: string | null,
+    viewer?: Viewer,
+  ): Promise<Extras> {
     const net = await this.network.net();
     const ids = list.map((s) => s._id);
     const own = list.filter((s) => s.authorId === viewerId).map((s) => s._id);
     const out: Extras = {
+      viewer,
       views: new Map(),
       likes: new Map(),
       reactions: new Map(),
@@ -584,7 +592,9 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     return {
       statusId: s._id,
       clientStatusId: s.clientStatusId,
-      author: toPerson(author),
+      author: x.viewer
+        ? seenBy(x.viewer, author)
+        : toPerson(author, { ...STRANGER, self: own, signedIn: !!viewerId }, viewerId),
       kind: s.kind,
       text: s.text,
       background: s.background as NetworkStatus['background'],
@@ -902,7 +912,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     v.privateAuthors = await this.privateOf(theirs.map((s) => s.authorId));
     const visible = theirs.filter((s) => StatusService.canView(s, v));
     const [x, profiles] = await Promise.all([
-      this.extras([...mine, ...visible], ctx.userId),
+      this.extras([...mine, ...visible], ctx.userId, v),
       net.network_profiles
         .find({ userId: { $in: [ctx.userId, ...visible.map((s) => s.authorId)] } })
         .toArray(),
@@ -920,7 +930,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
             list.map((s) => this.toDto(s, byId.get(id)!, ctx.userId, seen.has(s._id), x)),
           );
           return {
-            person: toPerson(byId.get(id)!),
+            person: seenBy(v, byId.get(id)!),
             statuses,
             unseen: statuses.filter((s) => !s.viewedByMe).length,
             latestAt: statuses.at(-1)!.createdAt,
@@ -963,7 +973,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     const net = await this.network.net();
     const author = await net.network_profiles.findOne({ userId: s.authorId });
     if (!author) throw notFound('Status');
-    const x = await this.extras([s], ctx.userId);
+    const x = await this.extras([s], ctx.userId, await this.viewer(ctx.userId));
     return this.toDto(s, author, ctx.userId, x.mine.has(s._id), x);
   }
 

@@ -100,6 +100,7 @@ import { appLayoutsMigration } from './162-app-layouts.js';
 import { trustSafetyMigration } from './163-trust-safety.js';
 import { safetyLadderMigration } from './164-safety-ladder.js';
 import { recipientProtectionMigration } from './165-recipient-protection.js';
+import { networkRedesignMigration } from './173-network-redesign.js';
 import { liveSocialMigration } from './172-live-social.js';
 import { securityMigration } from './170-security.js';
 import { learningSubjectsMigration } from './171-learning-subjects.js';
@@ -298,6 +299,7 @@ export const MIGRATIONS: Migration[] = [
   liveSocialMigration,
   socialStudioMigration,
   panelNetworkMigration,
+  networkRedesignMigration,
 ];
 
 /**

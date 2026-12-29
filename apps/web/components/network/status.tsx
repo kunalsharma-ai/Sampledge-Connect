@@ -73,7 +73,7 @@ import { relativeShort } from '../workspace/helpers';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { Switch } from './profile';
 import { errorText } from './ui';
-import { ReportDialog } from './people';
+import { ReportDialog } from './report-dialog';
 import { RingChip, StatusRing, ringGradient, ringLabel } from './status-ring';
 import { StudioEditor } from '../studio/studio-editor';
 import {

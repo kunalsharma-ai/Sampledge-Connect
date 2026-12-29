@@ -7,6 +7,8 @@ import type { NetworkChangedEvent } from '@sampledge/contracts';
  */
 const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/network' },
+  // Everybody in the Network, page by page (docs/discovery.md → Everyone).
+  { prefix: '/v1/connect/people', methods: ['GET'] },
   { prefix: '/v1/auth' },
   { prefix: '/v1/me' },
   { prefix: '/v1/users', methods: ['GET'] },
@@ -73,12 +75,13 @@ export const NETWORK_SCOPES: NetworkScope[] = [
   'posts',
   'prospects',
   'recentSearches',
+  'config',
 ];
 
 /** Which cached network lists belong to a scope (refetched when the server says it changed). */
 const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
   profile: /^\/v1\/network\/(me|people|home|suggestions)/,
-  requests: /^\/v1\/network\/(requests|search|people|home|suggestions)/,
+  requests: /^\/v1\/network\/(requests|search|people|home|suggestions|config)/,
   connections:
     /^\/v1\/network\/(me$|connections|search|people|requests|statuses|home|suggestions|prospects|invites\/personal)/,
   follows: /^\/v1\/network\/(me$|follows|search|people|statuses|home)/,
@@ -97,6 +100,8 @@ const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
   prospects: /^\/v1\/network\/(prospects|invites\/personal)/,
   /** Recent People searches under the search bar (docs/discovery.md → Search bar). */
   recentSearches: /^\/v1\/network\/recent-searches/,
+  /** The Console changed the section: its name, parts or limits. */
+  config: /^\/v1\/network\/(config|link|me$|suggestions|active)/,
 };
 
 export const pathInScopes = (path: string, scopes: readonly NetworkScope[]): boolean =>

@@ -188,7 +188,7 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
     pathname: '/(tabs)/people',
     params: {
       tab:
-        n.kind === 'request' || n.kind === 'follow_request'
+        n.kind === 'request' || n.kind === 'follow_request' || n.kind === 'request_cancelled'
           ? 'requests'
           : n.kind === 'follow' || n.kind === 'follow_accepted'
             ? 'followers'

@@ -15,6 +15,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type { SocialLibraryDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { SocialPublishingService, type SocialSpace } from './social-publishing.service.js';
+import { nameOf, photoOf } from '../common/shown-user.js';
 
 type Space = SocialSpace | null;
 
@@ -146,10 +147,8 @@ export class SocialLibraryService {
     return {
       items: rows.map((u) => ({
         userId: u._id,
-        name: u.displayName,
-        avatarUrl: u.avatarKey
-          ? `/v1/avatars/${u.tenantId}/${u.avatarKey}`
-          : (u.linkedAvatarUrl ?? null),
+        name: nameOf(u),
+        avatarUrl: photoOf(u, u.tenantId),
       })),
     };
   }

@@ -18,6 +18,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type { NetworkProfileDoc, RewardProfileDoc, StreakDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { toPerson } from '../network/discovery-index.js';
 import { EngagementService } from './engagement.service.js';
 
 /** Who streaks belong to: the network identity when linked, else the work account. */
@@ -231,7 +232,8 @@ export class StreakPeople {
                       handle: 1,
                       homeTenantId: 1,
                       homeUserId: 1,
-                      'privacy.privateAccount': 1,
+                      privacy: 1,
+                      discovery: 1,
                       suspendedAt: 1,
                       colleaguesOnly: 1,
                     },
@@ -284,8 +286,8 @@ export class StreakPeople {
         };
         for (const p of profiles)
           add(p.userId, {
-            name: p.displayName,
-            avatarUrl: p.avatarUrl ?? null,
+            name: toPerson(p).displayName,
+            avatarUrl: toPerson(p).avatarUrl ?? null,
             handle: p.handle ?? null,
             home:
               p.homeTenantId && p.homeUserId

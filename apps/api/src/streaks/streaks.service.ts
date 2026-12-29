@@ -137,6 +137,7 @@ import {
   type PersonCard,
   type Viewer,
 } from './people.service.js';
+import { nameOf, photoOf } from '../common/shown-user.js';
 
 export type { Owner } from './people.service.js';
 interface Person {
@@ -2354,15 +2355,13 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         .for(tenantId)
         .users.find(
           { _id: { $in: [...new Set(missing)] } },
-          { projection: { displayName: 1, avatarKey: 1, linkedAvatarUrl: 1 } },
+          { projection: { displayName: 1, avatarKey: 1, linkedAvatarUrl: 1, shown: 1 } },
         )
         .toArray();
       for (const u of rows)
         out.set(u._id, {
-          name: u.displayName,
-          avatarUrl: u.avatarKey
-            ? `/v1/avatars/${tenantId}/${u.avatarKey}`
-            : (u.linkedAvatarUrl ?? null),
+          name: nameOf(u),
+          avatarUrl: photoOf(u, tenantId),
         });
     }
     return out;

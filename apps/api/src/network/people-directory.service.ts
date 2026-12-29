@@ -10,12 +10,15 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type { NetworkProfileDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { plainWords, visibleCard } from './discovery-index.js';
+import { NetworkSettingsService } from './network-settings.service.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { NetworkService } from './network.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const POLICY_TTL_MS = 15_000;
+const ACTIVE_MS = 2 * 86_400_000;
 
 /**
  * Everyone in the Network (docs/discovery.md → Everyone): people with a personal account, people
@@ -29,6 +32,8 @@ export class PeopleDirectoryService {
     private readonly network: NetworkService,
     private readonly rateLimit: RateLimitService,
     private readonly db: TenantDb,
+    private readonly console: NetworkSettingsService,
+    private readonly presence: PresenceService,
   ) {}
   private off: { at: number; ids: string[] } | null = null;
 
@@ -45,6 +50,7 @@ export class PeopleDirectoryService {
 
   async people(ctx: TenantContext, query: unknown): Promise<ConnectPeoplePage> {
     const q = parse(ConnectPeopleQuerySchema, query as ConnectPeopleQuery);
+    await this.console.assertPart(ctx.userId, 'discovery');
     await this.rateLimit.consume('network_typeahead', ctx.userId);
     const net = await this.network.assertNetwork(ctx);
     const [blocks, closed] = await Promise.all([
@@ -100,34 +106,8 @@ export class PeopleDirectoryService {
     ]);
     const page = rows.slice(0, q.limit);
     const last = page.at(-1);
-    const [rel, degrees, follows] = await Promise.all([
-      this.network.withRelationships(ctx.userId, page),
-      this.network.degrees(
-        ctx.userId,
-        page.map((p) => p.userId),
-      ),
-      net.network_follows
-        .find({
-          followerId: ctx.userId,
-          targetType: 'user',
-          targetId: { $in: page.map((p) => p.userId) },
-        })
-        .toArray(),
-    ]);
-    const following = new Set(follows.map((f) => f.targetId));
     return {
-      items: page.map((p, i) => {
-        const d = degrees.get(p.userId);
-        return {
-          ...rel[i]!,
-          card: visibleCard(p, ctx.userId, {
-            self: false,
-            connection: d?.degree === 1,
-            following: following.has(p.userId),
-          }),
-          mutual: d?.mutual ?? 0,
-        };
-      }),
+      items: await this.cards(ctx.userId, page),
       total,
       next:
         rows.length > q.limit && last
@@ -139,6 +119,66 @@ export class PeopleDirectoryService {
             ).toString('base64url')
           : null,
     };
+  }
+
+  private async cards(
+    meId: string,
+    page: NetworkProfileDoc[],
+  ): Promise<ConnectPeoplePage['items']> {
+    const rel = await this.network.withRelationships(meId, page);
+    return page.map((p, i) => {
+      const r = rel[i]!.relationship;
+      return {
+        ...rel[i]!,
+        card: visibleCard(p, meId, {
+          self: false,
+          connection: r.connection === 'connected',
+          following: r.following,
+        }),
+        mutual: r.mutualConnections ?? 0,
+      };
+    });
+  }
+
+  /**
+   * GET /v1/network/active: people who were here in the last two days, as far as they show it
+   * (docs/presence.md). Somebody who hides being online and last seen never comes up.
+   */
+  async active(ctx: TenantContext): Promise<ConnectPeoplePage['items']> {
+    const net = await this.network.assertNetwork(ctx);
+    await this.console.assertPart(ctx.userId, 'recentlyActive');
+    const since = new Date(Date.now() - ACTIVE_MS);
+    const [devices, hidden, closed] = await Promise.all([
+      net.devices
+        .find(
+          { lastSeenAt: { $gt: since }, revokedAt: null, userId: { $ne: ctx.userId } } as never,
+          { sort: { lastSeenAt: -1 }, limit: 200, projection: { userId: 1 } },
+        )
+        .toArray(),
+      this.network.hiddenFor(ctx.userId),
+      this.closedOrganizations(),
+    ]);
+    const ids = [...new Set(devices.map((d) => d.userId))].filter((id) => !hidden.has(id));
+    if (!ids.length) return [];
+    const [profiles, views] = await Promise.all([
+      net.network_profiles
+        .find({
+          userId: { $in: ids },
+          suspendedAt: null,
+          colleaguesOnly: { $ne: true },
+          'privacy.discoverableInSearch': { $ne: false },
+          'privacy.discoverableByName': { $ne: false },
+          ...(closed.length ? { homeTenantId: { $nin: closed } } : {}),
+        } as never)
+        .toArray(),
+      this.presence.viewsFor(ctx, ids),
+    ]);
+    const by = new Map(profiles.map((p) => [p.userId, p]));
+    const seen = ids.filter((id) => {
+      const v = views.get(id);
+      return !!v && ((!!v.status && v.status !== 'offline') || !!v.lastSeenAt);
+    });
+    return this.cards(ctx.userId, seen.flatMap((id) => by.get(id) ?? []).slice(0, 24));
   }
 
   private after(cursor: string, newest: boolean): object {

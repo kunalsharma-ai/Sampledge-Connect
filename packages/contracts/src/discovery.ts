@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ClientIdSchema } from './ids.js';
 import { countryByCode } from './phone.js';
+import type { CoverInfo } from './profile-cover.js';
 import type { NetworkPerson, PersonWithRelationship } from './network.js';
 
 /**
@@ -90,6 +91,11 @@ export interface DiscoverCard {
   /** Most recent school or college. */
   school: string | null;
   openToWork: boolean;
+  /** Up to five interests. */
+  interests?: string[];
+  /** Cover photo, a path on the API, with how it is framed. */
+  coverUrl?: string | null;
+  coverFraming?: CoverInfo | null;
 }
 
 export interface DiscoverPerson extends PersonWithRelationship {
@@ -114,6 +120,7 @@ export const PEOPLE_MATCHES = [
   'company',
   'industry',
   'skill',
+  'interest',
   'school',
   'city',
 ] as const;
@@ -125,6 +132,7 @@ export const PEOPLE_MATCH_LABELS: Record<PeopleMatch, string> = {
   company: 'Company',
   industry: 'Industry',
   skill: 'Skill',
+  interest: 'Interest',
   school: 'School',
   city: 'City',
 };
@@ -236,6 +244,7 @@ export const SUGGESTION_REASONS = [
   'title',
   'city',
   'skills',
+  'interests',
   'organization',
   // For members of MADP's panels, when there are few reasons: somebody of the same country, somebody
   // new, or just somebody else. The choice turns every day and is different for each person.

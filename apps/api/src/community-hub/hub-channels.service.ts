@@ -55,6 +55,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { SafetyService } from '../safety/safety.service.js';
+import { nameOf, photoOf } from '../common/shown-user.js';
 
 const PEOPLE_PAGE = 50;
 const DAY = 86_400_000;
@@ -368,11 +369,9 @@ export class HubChannelsService {
   toPerson(u: UserDoc): HubPerson {
     return {
       userId: u._id,
-      name: u.displayName,
+      name: nameOf(u),
       title: u.title,
-      avatarUrl: u.avatarKey
-        ? `/v1/avatars/${u.tenantId}/${u.avatarKey}`
-        : (u.linkedAvatarUrl ?? null),
+      avatarUrl: photoOf(u, u.tenantId),
     };
   }
 
@@ -390,6 +389,7 @@ export class HubChannelsService {
                 title: 1,
                 avatarKey: 1,
                 linkedAvatarUrl: 1,
+                shown: 1,
               },
             },
           )

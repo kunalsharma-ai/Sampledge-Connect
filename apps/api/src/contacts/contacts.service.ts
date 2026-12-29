@@ -9,6 +9,7 @@ import {
   profilePrivacyOf,
   tenantCan,
   splitPhone,
+  shortName,
   toE164,
   type Contact,
   type ContactSource,
@@ -217,7 +218,10 @@ export class ContactsService {
         null);
     return {
       userId: u._id,
-      displayName: net?.displayName ?? u.displayName,
+      displayName:
+        net && !audienceAllows(net.privacy.fullName ?? 'everyone', r)
+          ? shortName(net.displayName)
+          : (net?.displayName ?? u.displayName),
       handle: net?.handle ?? null,
       avatarUrl: audienceAllows(privacy.photo, r) ? avatar : null,
       avatarColor: net?.avatarColor ?? null,
