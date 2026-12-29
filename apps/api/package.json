@@ -36,7 +36,7 @@
     "mmdb-lib": "3.0.5",
     "mongodb": "^7.10.1",
     "node-ical": "^0.27.7",
-    "nodemailer": "^10.6.8",
+    "nodemailer": "^11.4.0",
     "pdfkit": "0.21.0",
     "pino": "^10.4.0",
     "qrcode": "1.5.4",
