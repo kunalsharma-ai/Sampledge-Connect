@@ -39,7 +39,7 @@ import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
-import { ipCountry } from './ip-country.js';
+import { countryOfIp } from '../panel-network/ip-country.js';
 import { LearningService } from './learning.service.js';
 import { readFeed } from './news-feed.js';
 
@@ -139,7 +139,7 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
     return {
       ...(await this.offer(policy)),
       // The address is looked up here and forgotten; only languages leave this function.
-      suggested: learnSuggestLangs(ipCountry(ip), browser, policy),
+      suggested: learnSuggestLangs(await countryOfIp(ip), browser, policy),
       chosen: me.news ?? null,
     };
   }

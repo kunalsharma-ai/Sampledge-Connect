@@ -92,8 +92,8 @@ few hours and keeps the headline, the publisher, its date, the feed's own first 
   an English article in another language's feed is filed under English.
 - The same headline or address is kept once. Older than the days set, blocked words, sexual content and
   pages that are gone (404) are not shown. **Most opened** counts different people, never invented.
-- **Language**: `ip-country.ts` looks the country up in a file that comes with the image
-  (`scripts/learning/build-ip-country.mjs`), offers the languages of that country and forgets it. No
+- **Language**: `panel-network/ip-country.ts` looks the country up in a file that comes with the image
+  (`apps/api/assets/geo`), offers the languages of that country and forgets it. No
   address is stored, sent on or logged, and nobody is told where they seem to be. A choice always wins,
   is kept with the person and works on all devices. Nothing in those languages: English is shown and
   the page says so.

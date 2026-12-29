@@ -2,7 +2,7 @@ import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { csvRows, readCatalogRow, readDoab, readOpenStax, readPerson } from './book-sources.js';
 import { BookTextError, readBook } from './book-text.js';
-import { ipCountry } from './ip-country.js';
+import { countryOfIp } from '../panel-network/ip-country.js';
 import { cleanUrl, readFeed, short } from './news-feed.js';
 
 const rss = (items: string) =>
@@ -44,14 +44,14 @@ describe('news feeds', () => {
 });
 
 describe('country of an address', () => {
-  it('is found without asking anybody', () => {
-    expect(ipCountry('49.36.0.1')).toBe('IN');
-    expect(ipCountry('::ffff:81.2.69.142')).toBe('GB');
-    expect(ipCountry('2401:4900::1')).toBe('IN');
+  it('is found without asking anybody', async () => {
+    expect(await countryOfIp('49.36.0.1')).toBe('IN');
+    expect(await countryOfIp('::ffff:81.2.69.142')).toBe('GB');
+    expect(await countryOfIp('2401:4900::1')).toBe('IN');
   });
-  it('is unknown for private and broken addresses', () => {
+  it('is unknown for private and broken addresses', async () => {
     for (const ip of ['127.0.0.1', '10.0.0.8', '192.168.1.4', '::1', 'fe80::1', 'x', '', null])
-      expect(ipCountry(ip)).toBeNull();
+      expect(await countryOfIp(ip)).toBeNull();
   });
 });
 

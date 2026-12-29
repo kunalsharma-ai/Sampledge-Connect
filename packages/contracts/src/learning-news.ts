@@ -116,6 +116,8 @@ export function learnLangOf(tag: string): LearnLang | null {
 }
 /** Publishers sometimes put an English article into the feed of another language: told by its small words. */
 export function learnLooksEnglish(text: string): boolean {
+  const letters = text.match(/\p{L}/gu)?.length ?? 0;
+  if ((text.match(/\p{Script=Latin}/gu)?.length ?? 0) < letters * 0.9) return false;
   const words = learnNorm(text).split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean); // prettier-ignore
   const n = words.filter((w) => ENGLISH.has(w)).length;
   return n > 1 && n >= words.length * 0.12;
