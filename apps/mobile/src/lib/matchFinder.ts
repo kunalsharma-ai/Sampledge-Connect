@@ -171,6 +171,24 @@ export function MatchFinderHost() {
       sub.remove();
     };
   }, [looking, api, take, setLooking]);
+  // The app was closed during a match and opened again: back into it, while it still goes on.
+  const start = useRef(path);
+  start.current = path;
+  useEffect(() => {
+    let gone = false;
+    void (async () => {
+      const s = await api.match.state();
+      if (s.status !== 'matched' || !s.roomId) return;
+      const room = await api.room(s.roomId);
+      const free = ['/', '/games', '/brain'].includes(start.current);
+      if (gone || mine.current || !free || room.status !== 'active' || room.mySeat === null) return;
+      opened.current = room.roomId;
+      openMatchRoom(room.roomId);
+    })().catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [api, selfId]);
   // On a games screen: counted as online, and asked when somebody waits for this game.
   const here = path.startsWith('/games') || path.startsWith('/brain');
   useEffect(() => {
