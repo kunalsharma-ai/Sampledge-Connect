@@ -385,11 +385,25 @@ export class ModerationService {
   }
 
   /** MADP reviews the reports of its members. Suspending goes through the person in MADP. */
-  async madpQueue(query: unknown): Promise<ModerationQueue> {
-    return this.queue({}, parse(ModerationQuerySchema, query).status);
+  async madpQueue(query: unknown, members: string[]): Promise<ModerationQueue> {
+    return this.queue(this.madpScope(members), parse(ModerationQuerySchema, query).status);
   }
-  async madpAct(by: string, reportId: string, input: unknown): Promise<ModerationReport> {
+  /** Reports by and about members of the panels; everybody else's are SampConnect's own. */
+  private madpScope(members: string[]) {
+    return { $or: [{ subjectUserId: { $in: members } }, { reporterId: { $in: members } }] };
+  }
+  async madpAct(
+    by: string,
+    reportId: string,
+    input: unknown,
+    members: string[],
+  ): Promise<ModerationReport> {
     const { tenantId } = await this.network.ids();
+    const net = await this.network.net();
+    if (
+      !(await net.network_reports.findOne({ _id: reportId, ...this.madpScope(members) } as never))
+    )
+      throw notFound('Report');
     const ctx = { tenantId, userId: by, role: 'member' } as TenantContext;
     return this.act({ kind: 'madp', ctx, name: by }, reportId, input);
   }

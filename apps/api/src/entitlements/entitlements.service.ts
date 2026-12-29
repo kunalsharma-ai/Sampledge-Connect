@@ -225,13 +225,13 @@ export class EntitlementsService {
     // Members of MADP's panels have a fixed set of features and no plans: the rest, calls first of
     // all, is hidden in the app and refused on the server (docs/panel-network.md).
     if (this.cfg.PANEL_NETWORK) {
-      const host = !!(
+      const panel = (
         await t.network_profiles.findOne({ userId: ctx.userId }, { projection: { panel: 1 } })
-      )?.panel?.host;
-      for (const [k, r] of Object.entries(rules))
+      )?.panel;
+      for (const [k, r] of Object.entries(panel ? rules : {}))
         Object.assign(
           r,
-          PANEL_FEATURES.has(k) || (host && PANEL_HOST_FEATURES.has(k))
+          PANEL_FEATURES.has(k) || (panel?.host && PANEL_HOST_FEATURES.has(k))
             ? { access: 'on', hidden: false, limits: [] }
             : { access: 'off', hidden: true },
         );

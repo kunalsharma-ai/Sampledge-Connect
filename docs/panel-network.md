@@ -3,12 +3,36 @@
 SampConnect as one centralized module of MADP: the members of Turn2Opinion, MyFrequentRewards and MyHealthOpinions open
 **Connect** from the menu of their dashboard. Asked for by Kunal on 28 December 2026.
 
-It is a **separate installation** of the same code (`PANEL_NETWORK=true`, its own database), so panel members and the
-people of the public SampConnect never meet. On a normal installation all of this is off and answers 404.
+It is on with `PANEL_NETWORK=true`; without it all of this is off and answers 404.
+
+## One Network
+
+Panel members, people from every workspace and people with a personal account are in **one Network** on one installation
+(Kunal, 29 December 2026: "every users can connect with anyone"). Everybody finds everybody in one list
+([discovery](discovery.md) → Everyone), asks to connect, and writes once the other person has accepted.
+
+The rules below belong to the **person**, not to the installation: they apply to a member (`network_profiles.panel`) and to
+whoever deals with one. Between two people of SampConnect nothing changes.
+
+| Between a member and anybody else                         | Rule                                                                       |
+| --------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Finding each other                                        | Yes, both ways. Teens, people who wait and people who left are never found |
+| Messages                                                  | Only connected; not by following and not by a waiting request              |
+| Files                                                     | MADP's limit (1 MB) both ways, also for a forwarded file                   |
+| Calls                                                     | None, whoever starts                                                       |
+| Following                                                 | Not across; "Connect with this person instead"                             |
+| Posts, statuses, broadcasts, world events, games in rooms | Stay on their own side                                                     |
+| Seeing that somebody is from a panel                      | Never, neither in a list nor in an answer of the API                       |
+
+People from a workspace are in the list once they opened the Social side themselves or their organization lists its members
+(`discovery.md` → Listing work members). An organization with SampConnect Network off is not listed.
+
+MADP's switches, reports, audit and analytics cover its own members only, and MADP can't suspend anybody else. The main
+switch hides or shows all members at once.
 
 ## One account, made by MADP
 
-- Nobody signs up, signs in with a password or gets an invitation here. Those routes do not exist on this installation.
+- A member never signs up, signs in with a password or gets an invitation. Those routes answer them 404.
 - MADP sends its people in batches of up to 200 (`POST /v1/panel-network/admin/people`). The document id is MADP's person
   id, so repeating a batch, or two batches at the same moment, still gives one account per person.
 - One person can have accounts on several panels; each opens the same Connect account.
@@ -37,7 +61,7 @@ as closed accounts (`accountOff`), and a moderator of SampConnect can't lift it.
 
 ## What the server enforces
 
-- **Routes:** `panel-routes.ts` is the complete list of what this installation answers. Anything else is 404, also for
+- **Routes:** `panel-routes.ts` is the complete list of what a member's session may ask. Anything else is 404, also for
   features added to SampConnect later.
 - **Messages:** only between two listed people with an accepted connection. A follow or a waiting request is not enough, a
   request carries no note, and removing the connection closes the chat at once. The same check runs on the live
@@ -56,7 +80,7 @@ as closed accounts (`accountOff`), and a moderator of SampConnect can't lift it.
 ## The 16 sections
 
 Names, order and groups are in `packages/contracts/src/panel-network.ts`. The groups are headings only. MADP switches
-sections per installation and per group of members; a switched-off section also closes its routes.
+sections for everybody and per group of members; a switched-off section also closes its routes.
 
 ## Official content
 
@@ -112,8 +136,10 @@ made by MADP and shown once.
 
 ## Setting it up
 
-1. A new database and `PANEL_NETWORK=true`, `PANEL_NETWORK_KEY=<openssl rand -base64 48>` in `environment/api.env`.
-2. `PANEL_NETWORK=true` in `environment/web.env`, so every address but Connect's leads to Connect.
+1. `PANEL_NETWORK=true`, `PANEL_NETWORK_KEY=<openssl rand -base64 48>` and `PANEL_NETWORK_URL=https://<Connect's address>` in
+   `environment/api.env` of SampConnect.
+2. A second web container from the same image, on that address, with `PANEL_NETWORK=true` and the same API. There every address
+   but Connect's leads to Connect. SampConnect's own web container stays as it is, without the variable.
 3. In MADP: the address, the key, then the three panels. The main switch starts **off**.
 
 Tests: `apps/api/test/panel-network.test.ts`, `panel-content.test.ts`, in a browser `apps/web/e2e/connect.spec.ts`, `apps/api/src/panel-network/panel-network.test.ts`. Migration

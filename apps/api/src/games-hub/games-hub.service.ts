@@ -104,6 +104,7 @@ import {
   type HubGame,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { PanelAccess } from '../panel-network/panel-access.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { GameRoomDoc, GameScoreDoc, GameSoloDoc } from '../database/documents.js';
@@ -184,6 +185,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     private readonly conversations: ConversationsService,
     private readonly lifecycle: MessageLifecycleService,
     private readonly entitlements: EntitlementsService,
+    private readonly panel: PanelAccess,
   ) {}
 
   onModuleInit() {
@@ -1469,7 +1471,10 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
    * team games. With `create: false` chats nobody opened yet are left unmade (cheap no-op).
    */
   private async syncRoomChats(ctx: TenantContext, doc: GameRoomDoc, create: boolean) {
-    const players = this.roomPlayers(doc);
+    // Members of MADP's panels play without the chat (docs/panel-network.md).
+    const joined = this.roomPlayers(doc);
+    const quiet = await this.panel.among(joined.map((m) => m.userId));
+    const players = joined.filter((m) => !quiet.has(m.userId));
     const title = hubGameTitle(doc.game);
     const emoji = HUB_GAME_BY_ID[doc.game]?.emoji ?? '🎮';
     const all = await this.conversations.gameRoomChat(

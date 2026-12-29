@@ -1,16 +1,19 @@
 # Progress: Connect for MADP's panels (branch claude/panel-network-base)
 
-Done, part 1: a separate installation (`PANEL_NETWORK`) run only by MADP: one account per person, states (notice, join,
+Done, part 1: members of MADP's panels (`PANEL_NETWORK`), run only by MADP: one account per person, states (notice, join,
 opt-out, guardian), a closed list of routes, messages only between connections, 1 MB files, no calls, the teen side.
 Migration 171. Docs: panel-network.md. Tests: api/test/panel-network, api/src/panel-network.
 Decisions (Kunal 2026-12-28): 16 sections with fixed names; T2O and MFR adults listed after a notice, MHO by joining.
 Also done: the web view with the 16 sections, paged directory, Vibe, Publish, Communities, reports and numbers for MADP.
+Done, part 2 (Kunal 2026-12-29): one Network for members, workspaces and personal accounts, rules per person instead of per
+installation; People → Everyone (names A to Z, letter bar, one-tap Connect), the same list in SAM Connect. Test: api/test/panel-open.
+Pending: Everyone in the phone app (it finds members by search already); erasure; a load test.
 
 # Progress: Final PR for 29 December, everything together (branch claude/project-thread-7qnj2y, PR #471)
 
 Done: #464, #466 to #470 and #472 in one branch; names follow the brief; face filters follow the Console feature
 `calls.backgrounds`; Vibe Live, Community Hub and avatar screens fixed at phone width; Greetings without a saved avatar.
-Left out: #465 (panels, own installation) and the Dependabot updates.
+Left out: #465 (panels) and the Dependabot updates.
 Pending: real phones, Safari and Firefox; new phone build; build jitsi-web again.
 
 # Progress: Solar Explorer and World Explorer, full screen (branch claude/project-thread-9cxb6w)

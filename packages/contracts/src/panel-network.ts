@@ -3,9 +3,10 @@ import type { DiscoverCard } from './discovery.js';
 import type { ModerationQueue, ModerationReport, PersonWithRelationship } from './network.js';
 
 /**
- * SampConnect as one centralized module of MADP (docs/panel-network.md): a separate installation
- * (PANEL_NETWORK=true) whose people come from MADP. Nobody signs up here, and MADP holds every
- * setting. This file is the contract between MADP, the panels, the API and the web app.
+ * SampConnect as one centralized module of MADP (docs/panel-network.md): its people live in the
+ * same Network as everybody else's (PANEL_NETWORK=true), with rules of their own. They don't sign
+ * up, and MADP holds every setting. This file is the contract between MADP, the panels, the API
+ * and the web app.
  */
 
 /** The 16 sections of Connect, in menu order. The names are fixed (Kunal, 28 December 2026). */
@@ -312,7 +313,7 @@ export interface MyConnect {
   maxFileBytes: number;
 }
 
-/** The Network directory: everyone who is listed, page by page, or only who matches. */
+/** Everyone in the Network, page by page, or only who matches. */
 export const ConnectPeopleQuerySchema = z.object({
   /** Words of the name, the Connect ID, or a detail the person shows to everyone. */
   q: z.string().trim().max(80).default(''),
@@ -320,6 +321,11 @@ export const ConnectPeopleQuerySchema = z.object({
   company: z.string().trim().max(60).default(''),
   interest: z.string().trim().max(60).default(''),
   city: z.string().trim().max(60).default(''),
+  /** Only names that start with it; `#` is every name that starts with none of them. */
+  letter: z
+    .string()
+    .regex(/^([a-z]|#)$/)
+    .optional(),
   sort: z.enum(['name', 'newest']).default('name'),
   cursor: z.string().max(400).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(24),

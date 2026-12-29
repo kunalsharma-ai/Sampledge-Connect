@@ -29,22 +29,25 @@ export class FileSharingService {
     private readonly panel: PanelAccess,
   ) {}
 
-  async policy(tenantId: string): Promise<FileSharingPolicy> {
-    const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { fileSharing: 1 } });
+  async policy(ctx: Pick<TenantContext, 'tenantId' | 'userId'>): Promise<FileSharingPolicy> {
+    const t = await this.db.tenants.findOne(
+      { _id: ctx.tenantId },
+      { projection: { fileSharing: 1 } },
+    );
     const r = FileSharingPolicySchema.safeParse(t?.fileSharing ?? {});
     const policy = r.success ? r.data : DEFAULT_FILE_SHARING_POLICY;
     // Members of MADP's panels: 1 MB, whatever the rules say (docs/panel-network.md).
-    return this.panel.on ? { ...policy, maxFileMb: 1 } : policy;
+    return (await this.panel.isMember(ctx.userId)) ? { ...policy, maxFileMb: 1 } : policy;
   }
 
-  /** The size MADP set for its members' files; no extra rule on other installations. */
-  assertFits(sizeBytes: number): Promise<void> {
-    return this.panel.assertFileFits(sizeBytes);
+  /** The size MADP set for its members' files; no extra rule for everybody else. */
+  assertFits(ctx: TenantContext, sizeBytes: number): Promise<void> {
+    return this.panel.assertFileFits(ctx, sizeBytes);
   }
 
   async state(ctx: TenantContext): Promise<FileSharingState> {
     return {
-      policy: await this.policy(ctx.tenantId),
+      policy: await this.policy(ctx),
       canManage: tenantCan(ctx, 'storage.manage'),
     };
   }

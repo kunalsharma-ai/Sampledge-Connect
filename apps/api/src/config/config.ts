@@ -8,8 +8,9 @@ const EnvSchema = z.object({
   MONGO_DB: z.string().default('sampledge_connect'),
   REDIS_URL: z.string().default('redis://localhost:6379'),
   /**
-   * This installation is Connect for the members of MADP's panels (docs/panel-network.md): people
-   * come only from MADP, nobody signs up or signs in here, and only the panel routes answer.
+   * Members of MADP's panels are part of this SampConnect (docs/panel-network.md). They come only
+   * from MADP, never sign up or sign in, and have their own, shorter list of routes. Nothing changes
+   * for everybody else, except that they and the members find each other in the Network.
    */
   PANEL_NETWORK: z
     .enum(['true', 'false'])
@@ -17,6 +18,8 @@ const EnvSchema = z.object({
     .transform((v) => v === 'true'),
   /** The key MADP runs Connect with (32+ characters). Required when PANEL_NETWORK is on. */
   PANEL_NETWORK_KEY: z.string().min(32).optional(),
+  /** Where members open it: the address of the web container with PANEL_NETWORK=true. */
+  PANEL_NETWORK_URL: z.string().url().optional(),
   /** Ed25519 keys in PKCS8 / SPKI PEM. Required in production. */
   JWT_PRIVATE_KEY: z.string().optional(),
   JWT_PUBLIC_KEY: z.string().optional(),

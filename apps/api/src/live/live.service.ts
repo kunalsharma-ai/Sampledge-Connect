@@ -43,6 +43,7 @@ import { MongoServerError } from 'mongodb';
 import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
 import { CallsService } from '../calls/calls.service.js';
 import type { LiveKitClient, LiveKitWebhookEvent } from '../calls/livekit.js';
+import { PanelAccess } from '../panel-network/panel-access.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -121,6 +122,8 @@ export interface Eyes {
   hidden: Set<string>;
   groups: Set<string>;
   homeTenantId: string | null;
+  /** A member of MADP's panels: sees the broadcasts of the hosts MADP names, and only those. */
+  panel: boolean;
 }
 
 /**
@@ -167,6 +170,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     private readonly realtime: RealtimePublisher,
     private readonly rateLimit: RateLimitService,
     private readonly safety: SafetyService,
+    private readonly panel: PanelAccess,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
@@ -238,6 +242,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       hidden,
       groups: new Set(groups.map((g) => g.conversationId)),
       homeTenantId: me.homeTenantId,
+      panel: !!me.panel,
     };
   }
 
@@ -249,6 +254,8 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
   ): boolean {
     if (l.hostId === e.userId) return true;
     if (!host || e.hidden.has(l.hostId)) return false;
+    // The hosts MADP names broadcast to members of its panels, everybody else to everybody else.
+    if (e.panel !== !!host.panel) return false;
     // Asked by the host: a guest, a moderator, or invited to a private one.
     if (l.invitedUserIds.includes(e.userId)) return true;
     const knows = e.connected.has(l.hostId) || e.following.has(l.hostId);
@@ -275,6 +282,7 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
       l.state === 'live' &&
       !!host &&
       !host.suspendedAt &&
+      e.panel === !!host.panel &&
       l.allow.watchRequests === true &&
       (LIVE_DOOR_AUDIENCES as readonly string[]).includes(l.audience) &&
       !e.hidden.has(l.hostId) &&
@@ -606,12 +614,13 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         !!r && !hidden.has(id) && (r.connection === 'connected' || r.followsYou || r.colleague)
       );
     });
-    if (ok.length !== want.length || !ok.length)
+    const near = await this.panel.besides(hostId, ok);
+    if (near.length !== want.length || !near.length)
       throw new AppError(
         'VALIDATION_FAILED',
         'You can invite your connections, followers and colleagues',
       );
-    return ok;
+    return near;
   }
 
   private async openRoom(lk: LiveKitClient, live: LiveSessionDoc) {
@@ -821,7 +830,8 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
         { known: known.has(id), asked: asked.has(id) },
       );
     });
-    return [...(await this.entitlements.withFeature(l.tenantId, want, 'live.hub'))].slice(
+    const near = await this.panel.besides(l.hostId, want);
+    return [...(await this.entitlements.withFeature(l.tenantId, near, 'live.hub'))].slice(
       0,
       ANNOUNCE_MAX,
     );

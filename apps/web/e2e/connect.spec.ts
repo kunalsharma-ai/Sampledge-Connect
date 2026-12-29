@@ -6,9 +6,12 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
  * with PANEL_NETWORK=true and its key; makes its own demo people, so it can run again and again:
  *   PANEL_NETWORK_KEY=… WEB_URL=http://localhost:8090 API_URL=http://localhost:8090/api \
  *     pnpm --filter @sampledge/web e2e e2e/connect.spec.ts
+ * SAMPCONNECT_URL is the address of SampConnect's own web app on the same API; without it, the
+ * test that looks from that side is left out.
  */
 const MADP = process.env.PANEL_NETWORK_KEY ?? '';
 const API = process.env.API_URL ?? 'http://localhost:8080/api';
+const SAMPCONNECT = process.env.SAMPCONNECT_URL ?? '';
 const RUN = randomUUID().slice(0, 6);
 const OLD = new Date(Date.now() - 20 * 86_400_000).toISOString();
 const keys: Record<string, string> = {};
@@ -238,6 +241,90 @@ test('people connect first and write then; no calls; 1 MB', async ({ browser }) 
   await input.setInputFiles(file(40));
   await ana.getByRole('button', { name: /^Send/ }).last().click();
   await expect(bo.getByText('demo-40.txt').first()).toBeVisible({ timeout: 20_000 });
+});
+
+/** Somebody of SampConnect itself, with a personal account. */
+async function outsider(who: string) {
+  const email = `demo-${who.toLowerCase()}-${RUN}-${randomUUID().slice(0, 4)}@example.invalid`;
+  const password = 'Correct-Horse-9-Battery';
+  const r = await fetch(`${API}/v1/network/public/signup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      displayName: nameOf(who),
+      email,
+      password,
+      device: { deviceId: randomUUID(), name: 'Browser', platform: 'web' },
+    }),
+  });
+  expect(r.ok, await r.clone().text()).toBe(true);
+  const { accessToken } = (await r.json()) as { accessToken: string };
+  const ask = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const x = await fetch(`${API}/v1/network/${path}`, {
+      method,
+      headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    expect(x.ok, `${method} ${path}: ${x.status}`).toBe(true);
+    return (await x.json()) as T;
+  };
+  return { email, password, ask };
+}
+
+test('one list of names for everybody: by letter, in one tap, also outside the panels', async ({
+  browser,
+}) => {
+  const zoe = await outsider('Zoe');
+  const ana = await enter(browser, 'Ana', LISTS, 'network');
+  // A letter shows only the names that start with it; tapping it again shows everybody.
+  await ana.getByTestId('letter-bar').getByRole('button', { name: 'Z', exact: true }).click();
+  await expect(ana.getByRole('heading', { name: /Names with Z/ })).toBeVisible();
+  const rows = ana.getByTestId('connect-person');
+  await expect(rows.first()).toHaveAttribute('aria-label', /^z/i);
+  for (const name of await rows.evaluateAll((l) => l.map((e) => e.getAttribute('aria-label'))))
+    expect(name).toMatch(/^z/i);
+  await ana.getByTestId('letter-bar').getByRole('button', { name: 'All names' }).click();
+  await ana.getByTestId('connect-search').fill(nameOf('Zoe'));
+  const row = rows.filter({ hasText: nameOf('Zoe') });
+  await row.getByRole('button', { name: 'Connect' }).click();
+  await expect(row.getByRole('button', { name: 'Requested' })).toBeDisabled();
+  const { incoming } = await zoe.ask<{ incoming: { requestId: string }[] }>('GET', 'requests');
+  await zoe.ask('POST', `requests/${incoming[0]!.requestId}/respond`, {
+    accept: true,
+    circle: 'friends',
+    clientActionId: randomUUID(),
+  });
+  await expect(row.getByRole('button', { name: 'Message' })).toBeVisible();
+  // As cards it is the same list.
+  await ana.getByRole('button', { name: 'Cards' }).click();
+  await expect(rows.filter({ hasText: nameOf('Zoe') })).toHaveCount(1);
+});
+
+test('SampConnect lists the members too, and connecting works from there', async ({ browser }) => {
+  test.skip(!SAMPCONNECT, 'needs SAMPCONNECT_URL');
+  const yan = await outsider('Yan');
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(`${SAMPCONNECT}/login`);
+  await page.getByRole('tab', { name: 'Personal' }).click();
+  await page.getByLabel(/email/i).first().fill(yan.email);
+  await page.locator('input[type=password]').fill(yan.password);
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/app**');
+  await page.goto(`${SAMPCONNECT}/app?s=people`);
+  await page.getByTestId('letter-bar').getByRole('button', { name: 'B', exact: true }).click();
+  const row = page.getByTestId('connect-person').filter({ hasText: nameOf('Bo') });
+  await row.getByRole('button', { name: 'Connect' }).click();
+  await expect(row.getByRole('button', { name: 'Requested' })).toBeDisabled();
+  // Neither the panel nor what Connect is stands anywhere.
+  await expect(row).not.toContainText(/panel|madp/i);
+
+  const bo = await enter(browser, 'Bo', LISTS, 'network');
+  await bo.getByRole('tab', { name: /Requests/ }).click();
+  await bo
+    .locator('li', { hasText: nameOf('Yan') })
+    .getByRole('button', { name: 'Accept' })
+    .click();
+  await expect(row.getByRole('button', { name: 'Message' })).toBeVisible();
 });
 
 test('a member of a panel that asks first joins, and can leave again', async ({ browser }) => {

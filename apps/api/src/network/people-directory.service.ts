@@ -8,33 +8,51 @@ import {
 import { AppError, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { NetworkProfileDoc } from '../database/documents.js';
-import { plainWords, visibleCard } from '../network/discovery-index.js';
-import { NetworkService } from '../network/network.service.js';
-import { NetworkTenant } from '../network/network-tenant.js';
+import { TenantDb } from '../database/tenant-db.js';
+import { plainWords, visibleCard } from './discovery-index.js';
+import { NetworkService } from './network.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const POLICY_TTL_MS = 15_000;
+
 /**
- * The Network directory (docs/panel-network.md → Directory): every listed member, page by page
- * without an upper limit, or only who matches. Every condition is answered by an index, and a
- * page starts where the last one ended, so page 200 costs the same as page 1.
+ * Everyone in the Network (docs/discovery.md → Everyone): people with a personal account, people
+ * from every organization that allows it and members of MADP's panels, in one list, page by page
+ * without an upper limit, or only who matches. Every condition is answered by an index, and a page
+ * starts where the last one ended, so page 200 costs the same as page 1.
  */
 @Injectable()
-export class PanelDirectoryService {
+export class PeopleDirectoryService {
   constructor(
     private readonly network: NetworkService,
-    private readonly tenant: NetworkTenant,
     private readonly rateLimit: RateLimitService,
+    private readonly db: TenantDb,
   ) {}
+  private off: { at: number; ids: string[] } | null = null;
+
+  /** Organizations that turned SampConnect Network off: their members are not listed. */
+  private async closedOrganizations(): Promise<string[]> {
+    if (this.off && Date.now() - this.off.at < POLICY_TTL_MS) return this.off.ids;
+    const rows = await this.db.raw
+      .collection<{ tenantId: string }>('tenant_settings')
+      .find({ 'networkPolicy.enabled': false }, { projection: { tenantId: 1 } })
+      .toArray();
+    this.off = { at: Date.now(), ids: rows.map((r) => r.tenantId) };
+    return this.off.ids;
+  }
 
   async people(ctx: TenantContext, query: unknown): Promise<ConnectPeoplePage> {
     const q = parse(ConnectPeopleQuerySchema, query as ConnectPeopleQuery);
     await this.rateLimit.consume('network_typeahead', ctx.userId);
-    const net = await this.tenant.scoped();
-    const blocks = await net.network_blocks
-      .find({ $or: [{ userId: ctx.userId }, { blockedUserId: ctx.userId }] })
-      .toArray();
+    const net = await this.network.assertNetwork(ctx);
+    const [blocks, closed] = await Promise.all([
+      net.network_blocks
+        .find({ $or: [{ userId: ctx.userId }, { blockedUserId: ctx.userId }] })
+        .toArray(),
+      this.closedOrganizations(),
+    ]);
     const hidden = blocks.map((b) => (b.userId === ctx.userId ? b.blockedUserId : b.userId));
 
     const wanted = [
@@ -45,9 +63,27 @@ export class PanelDirectoryService {
       ...plainWords(q.city).map((w) => `p:${w}`),
     ].slice(0, 8);
     const base = [
-      { 'panel.state': 'listed', suspendedAt: null, userId: { $nin: [ctx.userId, ...hidden] } },
-      // Listing everyone shows people; who turned search off is only found by their name.
-      ...(wanted.length ? [] : [{ 'privacy.discoverableInSearch': { $ne: false } }]),
+      // Suspended, closed, waiting to join and under 18 all have `suspendedAt`.
+      { suspendedAt: null, userId: { $nin: [ctx.userId, ...hidden] } },
+      { colleaguesOnly: { $ne: true } },
+      ...(closed.length ? [{ homeTenantId: { $nin: closed } }] : []),
+      // Listing everyone shows who may be found by name and in search; who turned one of them off
+      // is only found by the other (discovery-index.ts → directoryWords).
+      ...(wanted.length
+        ? []
+        : [
+            {
+              'privacy.discoverableInSearch': { $ne: false },
+              'privacy.discoverableByName': { $ne: false },
+            },
+          ]),
+      ...(q.letter
+        ? [
+            {
+              'directory.sort': q.letter === '#' ? { $not: /^[a-z]/ } : new RegExp(`^${q.letter}`),
+            },
+          ]
+        : []),
       ...wanted.map((w) => ({ 'directory.words': new RegExp(`^${escapeRe(w)}`) })),
     ];
     const newest = q.sort === 'newest';
@@ -56,7 +92,7 @@ export class PanelDirectoryService {
     const [rows, total] = await Promise.all([
       net.network_profiles
         .find(where(and), {
-          sort: newest ? { 'panel.listedAt': -1, userId: 1 } : { 'directory.sort': 1, userId: 1 },
+          sort: newest ? { 'directory.since': -1, userId: 1 } : { 'directory.sort': 1, userId: 1 },
           limit: q.limit + 1,
         })
         .toArray(),
@@ -97,7 +133,7 @@ export class PanelDirectoryService {
         rows.length > q.limit && last
           ? Buffer.from(
               JSON.stringify([
-                newest ? (last.panel?.listedAt?.getTime() ?? 0) : (last.directory?.sort ?? ''),
+                newest ? (last.directory?.since?.getTime() ?? 0) : (last.directory?.sort ?? ''),
                 last.userId,
               ]),
             ).toString('base64url')
@@ -110,7 +146,7 @@ export class PanelDirectoryService {
       const [value, userId] = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as unknown[];
       if (typeof userId === 'string' && typeof value === (newest ? 'number' : 'string')) {
         const [key, v, op] = newest
-          ? ['panel.listedAt', new Date(value as number), '$lt']
+          ? ['directory.since', new Date(value as number), '$lt']
           : ['directory.sort', value, '$gt'];
         return {
           $or: [

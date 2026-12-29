@@ -586,7 +586,9 @@ export class NetworkPublicController {
     const p = await net.network_profiles.findOne({
       handle: handle.toLowerCase().replace(/^@/, ''),
     });
-    if (!p || p.privacy.profileVisibility !== 'public' || p.suspendedAt) throw notFound('Profile');
+    // Members of MADP's panels have no public page (docs/panel-network.md).
+    if (!p || p.panel || p.privacy.profileVisibility !== 'public' || p.suspendedAt)
+      throw notFound('Profile');
     // A visit from the public page: the visitor is anonymous, never stored (only a salted hash).
     void this.insights.record(
       insight.profileVisit(p.userId, null, anonVisitorKey(req.ip, req.get('user-agent'))),

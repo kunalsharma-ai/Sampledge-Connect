@@ -50,6 +50,21 @@ which gives it the usual privacy. Guests, deactivated members, members who turne
 SampConnect Network**, and organizations with SampConnect Network off are left out. Messages and
 calls with a colleague open in your work account.
 
+## Everyone
+
+People → **Everyone** (the first tab), and Network → Discover in SAM Connect, are the same list
+(`components/network/everyone.tsx`): every name from A to Z with one button beside it, Connect, Accept or Message.
+
+- A bar with the letters jumps to one of them (`#` is everything that doesn't start with A to Z). There are cards instead of
+  names, and Recently joined instead of A to Z, for who prefers that.
+- `GET /v1/connect/people?q=&letter=&sort=name|newest&title=&company=&interest=&city=&limit=&cursor=` answers from indexes
+  (`network_profiles.directory`) with a cursor, so there is no upper limit. Rate limit `network_typeahead`.
+- Who is in it: personal accounts, work accounts that opened the Social side or are listed by their organization, and members
+  of MADP's panels ([panel network](panel-network.md)). Who is not: people with **Find me by name** or **Find me in people
+  search** off, colleagues-only identities, organizations with SampConnect Network off, anybody blocked either way,
+  suspended or under 18.
+- The filters only match what everyone may see, so a search can't tell what a profile hides.
+
 ## People search
 
 People → Find people. A name or Connect ID, plus any of these filters: country, state or region,

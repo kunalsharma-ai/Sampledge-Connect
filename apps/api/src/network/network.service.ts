@@ -737,7 +737,9 @@ export class NetworkService {
   // ─── profile ───────────────────────────────────────────────────────────────
 
   publicUrl(p: NetworkProfileDoc): string | null {
-    return p.privacy.profileVisibility === 'public' ? `${this.webBase}/n/${p.handle}` : null;
+    return p.privacy.profileVisibility === 'public' && !p.panel
+      ? `${this.webBase}/n/${p.handle}`
+      : null;
   }
 
   async counts(userId: string) {
@@ -781,6 +783,7 @@ export class NetworkService {
       texts: [req.handle, req.displayName, req.headline, req.bio],
     });
     const p = await this.requireProfile(ctx.userId);
+    if (p.panel && req.phone) throw forbidden('Contact details can’t be added to a profile here');
     if (req.handle && req.handle !== p.handle)
       await this.assertHandleFree(net, req.handle, ctx.userId);
     const $set: Record<string, unknown> = { updatedAt: new Date() };
@@ -885,10 +888,13 @@ export class NetworkService {
           !blocked &&
           !policyReason &&
           o.privacy.allowRequestsFrom === 'everyone',
-        canFollow: !blocked && o.privacy.allowFollowers && o.userId !== meId,
+        canFollow:
+          !blocked && o.privacy.allowFollowers && o.userId !== meId && !me?.panel === !o.panel,
         // Connections, and your followers (network-rules.ts assertCanDm, issue #199).
         canMessage:
-          (connection === 'connected' || followMe.some((f) => f.followerId === o.userId)) &&
+          (connection === 'connected' ||
+            // With a member of a panel only a connection counts (panel-access.ts).
+            (!me?.panel && !o.panel && followMe.some((f) => f.followerId === o.userId))) &&
           !blocked &&
           !policyReason,
         colleague: !!me?.homeTenantId && o.homeTenantId === me.homeTenantId && o.userId !== meId,
@@ -1060,11 +1066,8 @@ export class NetworkService {
   async sendRequest(ctx: TenantContext, input: unknown): Promise<ConnectionRequest | Connection> {
     const net = await this.assertNetwork(ctx);
     const req = parse(SendConnectionRequestSchema, input);
-    if (this.panel.on) {
-      await this.panel.assertMayAsk(ctx.userId, req.toUserId);
-      // A note on a request would be a message to someone who hasn't accepted yet.
-      req.message = '';
-    }
+    // A note on a request would be a message to someone who hasn't accepted yet.
+    if (await this.panel.assertMayAsk(ctx.userId, req.toUserId)) req.message = '';
     return this.once(ctx, req.clientActionId, async () => {
       if (req.toUserId === ctx.userId)
         throw new AppError('VALIDATION_FAILED', "You can't connect with yourself");
@@ -1131,7 +1134,7 @@ export class NetworkService {
     myCircle: 'business' | 'friends',
   ): Promise<Connection> {
     const net = await this.net();
-    if (this.panel.on) await this.panel.assertMayAsk(me.userId, other.userId);
+    await this.panel.assertMayAsk(me.userId, other.userId);
     const reason = await this.policy.pairBlockedReason(me, other);
     if (reason) throw forbidden(reason);
     const now = new Date();
@@ -1354,6 +1357,8 @@ export class NetworkService {
         this.requireProfile(targetId),
       ]);
       if ((await this.hiddenFor(ctx.userId)).has(targetId)) throw notFound('Person');
+      if (!(await this.panel.sameSide(ctx.userId, targetId)))
+        throw forbidden('Connect with this person instead');
       if (!other.privacy.allowFollowers) throw forbidden('This person does not accept followers');
       const reason = await this.policy.pairBlockedReason(me, other);
       if (reason) throw forbidden(reason);

@@ -55,6 +55,7 @@ import { GuestLinksService } from '../meetings/guest-links.service.js';
 import { MeetingsService } from '../meetings/meetings.service.js';
 import { LinkedIdentity, type Identity } from '../network/linked-identity.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { PanelAccess } from '../panel-network/panel-access.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { SafetyService } from '../safety/safety.service.js';
@@ -88,6 +89,8 @@ export interface WorldViewer {
   admin: boolean;
   groupIds: string[];
   department: string | null;
+  /** A member of MADP's panels: nobody's public events are shown to them (docs/panel-network.md). */
+  closed: boolean;
   /** Organizers hidden because one of you blocked the other. */
   blocked: string[];
 }
@@ -110,6 +113,7 @@ export class WorldEventsService {
     private readonly rateLimit: RateLimitService,
     private readonly linked: LinkedIdentity,
     private readonly network: NetworkTenant,
+    private readonly panel: PanelAccess,
     private readonly audit: AuditService,
     private readonly safety: SafetyService,
     private readonly people: CelebrationsService,
@@ -137,12 +141,13 @@ export class WorldEventsService {
       ctx.role ??
       (await t.memberships.findOne({ userId: ctx.userId }, { projection: { role: 1 } }))?.role;
     const member = !isNetwork && !!role && role !== 'guest';
-    const [groups, user, blocked] = await Promise.all([
+    const [groups, user, blocked, closed] = await Promise.all([
       member
         ? t.member_groups.find({ memberIds: ctx.userId }, { projection: { _id: 1 } }).toArray()
         : [],
       member ? t.users.findOne({ _id: ctx.userId }, { projection: { department: 1 } }) : null,
       this.blockedFor(identities),
+      isNetwork && this.panel.isMember(ctx.userId),
     ]);
     return {
       me: identities[0] ?? { tenantId: ctx.tenantId, userId: ctx.userId },
@@ -152,6 +157,7 @@ export class WorldEventsService {
       admin: member && (role === 'owner' || role === 'admin'),
       groupIds: groups.map((g) => g._id),
       department: user?.department ? lower(user.department) : null,
+      closed,
       blocked,
     };
   }
@@ -177,6 +183,7 @@ export class WorldEventsService {
   }
 
   private visible(v: WorldViewer): Filter<WorldEventDoc> {
+    if (v.closed) return { ownerId: { $in: v.ids } };
     const seen = { status: { $in: SEEN } };
     return {
       $or: [
@@ -280,7 +287,12 @@ export class WorldEventsService {
         .limit(FEED_OURS)
         .toArray(),
       this.col.events
-        .find({ scope: 'public', status: 'live', ...span, ...closed, ...where })
+        .find({
+          $and: [
+            { scope: 'public', status: 'live', ...span, ...closed, ...where },
+            this.visible(v),
+          ],
+        } as Filter<WorldEventDoc>)
         .sort({ score: -1 })
         .limit(FEED_PUBLIC)
         .toArray(),
@@ -620,6 +632,7 @@ export class WorldEventsService {
 
   async home(ctx: TenantContext): Promise<WorldHome> {
     const v = await this.viewer(ctx);
+    if (v.closed) return { now: [], featured: [], trending: [], soon: [], total: 0, countries: [] };
     const now = new Date();
     const open: Filter<WorldEventDoc> = {
       scope: 'public',

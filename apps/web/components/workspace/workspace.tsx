@@ -1214,7 +1214,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     };
   }, [network, view.dual, getAccessToken, engine]);
   // Network notifications without a conversation open the matching People tab (issue #143).
-  const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
+  const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('everyone');
   // Celebrations: birthday reminders open that person's birthday page, wishes open yours.
   const [celebrationFocus, setCelebrationFocus] = React.useState<string | null>(null);
   const [celebrationTab, setCelebrationTab] = React.useState<'overview' | 'achievements'>(

@@ -118,10 +118,19 @@ describe('keys and routes', () => {
     });
     expect(madp.status).toBe(401);
   });
-  it('has no sign-up, no password sign-in and no console', async () => {
-    for (const p of ['/v1/auth/register', '/v1/auth/login', '/v1/network/public/signup'])
-      expect((await api(h, 'POST', p, { body: {} })).status).toBe(404);
-    expect((await api(h, 'GET', '/v1/platform/partners')).status).toBe(404);
+  it('gives members nothing but their own routes, whatever else SampConnect has', async () => {
+    await provision(person('own', { accounts: [{ panel: 'mfr', externalUserId: 'demo-own' }] }));
+    const s = await open('mfr', 'demo-own');
+    for (const p of [
+      '/v1/network/statuses',
+      '/v1/network/communities',
+      '/v1/posts',
+      '/v1/contacts',
+      '/v1/network/invites',
+      '/v1/platform/partners',
+      '/v1/calls/config',
+    ])
+      expect((await as(s, 'GET', p)).status, p).toBe(404);
   });
   it('may be shown inside the panels', async () => {
     const r = await api<{ origins: string[] }>(h, 'GET', '/v1/public/embed-origins');

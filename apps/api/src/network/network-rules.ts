@@ -93,7 +93,7 @@ export class NetworkRules {
   async assertCanDm(ctx: TenantContext, otherId: string): Promise<void> {
     await this.contacts.assertCanMessage(ctx.tenantId, ctx.userId, otherId);
     if (!(await this.isNetwork(ctx.tenantId))) return;
-    if (this.panel.on) return this.panel.assertMayWrite(ctx.userId, otherId);
+    if (await this.panel.assertMayWrite(ctx.userId, otherId)) return;
     if (await this.connected(ctx.userId, otherId)) return;
     if (await this.follows(otherId, ctx.userId)) return;
     throw new AppError(
@@ -109,10 +109,16 @@ export class NetworkRules {
     if (!other) return;
     await this.contacts.assertCanMessage(ctx.tenantId, ctx.userId, other);
     if (!(await this.isNetwork(ctx.tenantId))) return;
-    if (this.panel.on) return this.panel.assertMayWrite(ctx.userId, other);
+    if (await this.panel.assertMayWrite(ctx.userId, other)) return;
     if (await this.connected(ctx.userId, other)) return;
     if ((await this.follows(other, ctx.userId)) || (await this.follows(ctx.userId, other))) return;
     throw forbidden('You are no longer connected with this person');
+  }
+
+  /** Files in a chat with a member of MADP's panels: 1 MB, or what MADP set. */
+  async assertFilesFit(ctx: TenantContext, other: string, sizes: number[]): Promise<void> {
+    if (await this.isNetwork(ctx.tenantId))
+      await this.panel.assertFilesFit(ctx.userId, other, sizes);
   }
 
   /** Before adding people to a conversation. */

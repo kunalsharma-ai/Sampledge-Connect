@@ -208,7 +208,7 @@ describe('Publish', () => {
       'base64',
     );
     expect((await send(Buffer.from('<script>alert(1)</script>'))).status).toBeOneOf([400, 422]);
-    expect((await send(Buffer.concat([png, Buffer.alloc(1024 * 1024)]))).status).toBe(413);
+    expect((await send(Buffer.concat([png, Buffer.alloc(1024 * 1024)]))).status).toBe(400);
     const ok = await send(png);
     expect(ok.status).toBe(201);
     const m = (await ok.json()) as { mediaId: string; url: string };

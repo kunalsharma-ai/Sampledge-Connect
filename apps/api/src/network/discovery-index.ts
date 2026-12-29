@@ -181,7 +181,7 @@ export const plainWords = (s: string): string[] =>
     .filter(Boolean);
 
 /**
- * What the panel directory finds somebody by: only words everyone may see, so a search can never
+ * What the directory of everyone finds somebody by: only words everyone may see, so a search can never
  * give away what the profile hides. `t:`, `c:`, `i:` and `p:` are designation, company, interest
  * and city, for the filters.
  */
@@ -307,8 +307,11 @@ export class DiscoveryIndexer {
         {
           $set: {
             discovery,
-            // Only members of MADP's panels have a directory (docs/panel-network.md).
-            ...(profile.panel ? { directory: directoryWords(profile, discovery) } : {}),
+            directory: {
+              ...directoryWords(profile, discovery),
+              // When they came: for a member of a panel, when they were first listed.
+              since: profile.panel?.listedAt ?? profile.createdAt,
+            },
           } as never,
         },
       );
@@ -327,11 +330,11 @@ export class DiscoveryIndexer {
     if (p) await this.reindex(p.userId);
   }
 
-  /** Indexes profiles that have no index yet (first start after upgrading). */
+  /** Indexes profiles that have no index, or none for the directory, yet (first start after upgrading). */
   async backfill(limit = 2000): Promise<number> {
     const net = await this.network.scoped();
     const rows = await net.network_profiles
-      .find({ discovery: { $exists: false } } as never, { projection: { userId: 1 }, limit })
+      .find({ directory: { $exists: false } } as never, { projection: { userId: 1 }, limit })
       .toArray();
     for (const r of rows) await this.reindex(r.userId);
     return rows.length;

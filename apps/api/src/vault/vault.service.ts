@@ -669,7 +669,7 @@ export class VaultService {
     if (req.folderId) await this.liveFolder(ctx, req.folderId);
     const refused = fileRejectReason(
       { name: req.fileName, size: req.sizeBytes, type: req.mimeType, recording: false },
-      await this.sharing.policy(ctx.tenantId),
+      await this.sharing.policy(ctx),
     );
     if (refused) throw new AppError('VALIDATION_FAILED', refused, { reason: 'file-rules' });
     const ticket = await this.attachments.createScopedUpload(ctx, vaultScope(ctx.userId), req);

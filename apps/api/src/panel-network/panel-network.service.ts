@@ -186,6 +186,21 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const after = await this.store.saveSettings(patch as Partial<PanelNetworkSettings>);
     this.access.forget();
     await this.record(by, 'panel_network.settings', null, { changed: Object.keys(patch) });
+    // Off means nobody sees members any more, wherever people are found; on brings them back.
+    if (before.enabled !== after.enabled) {
+      const net = await this.tenant.scoped();
+      await net.network_profiles.updateMany(
+        after.enabled
+          ? { 'panel.state': 'listed', accountOff: true }
+          : { 'panel.state': 'listed', suspendedAt: null },
+        {
+          $set: after.enabled
+            ? { suspendedAt: null, accountOff: false }
+            : { suspendedAt: new Date(), accountOff: true },
+        },
+      );
+      this.gate.forget();
+    }
     if (before.enabled && !after.enabled) await this.closeAll();
     if (before.noticeDays !== after.noticeDays) await this.recalculate({});
     return after;
@@ -506,6 +521,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const profile = await net.network_profiles.findOne({ userId: doc.userId });
     if (!profile) return state;
     const listed = state === 'listed';
+    const listedAt = profile.panel?.listedAt ?? (listed ? new Date() : null);
     // A suspension by SampConnect's own safety rules stays: only `accountOff` is ours to lift.
     const bySafety = !!profile.suspendedAt && !profile.accountOff;
     await net.network_profiles.updateOne(
@@ -517,11 +533,13 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
             audience: doc.audience,
             groups: doc.groups,
             host: !!doc.host,
-            listedAt: profile.panel?.listedAt ?? (listed ? new Date() : null),
+            listedAt,
           },
+          // New in the Network from the day they are listed, not from the day MADP made the account.
+          ...(listedAt && !profile.panel?.listedAt ? { 'directory.since': listedAt } : {}),
           ...(bySafety
             ? {}
-            : listed
+            : listed && rules.enabled
               ? { suspendedAt: null, accountOff: false }
               : { suspendedAt: profile.suspendedAt ?? new Date(), accountOff: true }),
         },
@@ -662,7 +680,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     });
     return {
       code,
-      url: `${this.network.webBase}/launch#${hash.toString()}`,
+      url: `${(this.cfg.PANEL_NETWORK_URL ?? this.network.webBase).replace(/\/+$/, '')}/launch#${hash.toString()}`,
       expiresAt: new Date(Date.now() + LAUNCH_TTL_S * 1000).toISOString(),
     };
   }

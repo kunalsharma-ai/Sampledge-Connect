@@ -283,6 +283,8 @@ export class MailerService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async attempt(tenantId: string | null, mail: OutgoingMail, category: EmailCategory) {
+    // Members of MADP's panels have no address here (docs/panel-network.md).
+    if (mail.to.email.endsWith('@panel.invalid')) throw new MailError('No email address', false);
     const routes = await this.routes(tenantId, category);
     // Email may be set up in a minute: worth another try later.
     if (!routes.length) throw new MailError(NOT_SET_UP, true);

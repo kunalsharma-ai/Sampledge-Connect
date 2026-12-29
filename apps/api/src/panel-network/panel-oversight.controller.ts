@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
-import { PanelDirectoryService } from './panel-directory.service.js';
+import { PeopleDirectoryService } from '../network/people-directory.service.js';
 import { MadpKeyGuard, actor } from './panel-network.controller.js';
 import { PanelOversightService } from './panel-oversight.service.js';
 
@@ -19,7 +19,7 @@ import { PanelOversightService } from './panel-oversight.service.js';
 @Controller('v1/connect/people')
 @UseGuards(AuthGuard)
 export class ConnectPeopleController {
-  constructor(private readonly svc: PanelDirectoryService) {}
+  constructor(private readonly svc: PeopleDirectoryService) {}
   @Get()
   people(@Ctx() ctx: TenantContext, @Query() q: unknown) {
     return this.svc.people(ctx, q);

@@ -4514,8 +4514,8 @@ export interface NetworkProfileDoc extends TenantOwned {
     /** When they were first listed ("Recently joined"). */
     listedAt?: Date | null;
   };
-  /** Words the panel directory finds them by (panel-directory.service.ts). */
-  directory?: { sort: string; words: string[] };
+  /** The directory of everyone in the Network (people-directory.service.ts). */
+  directory?: { sort: string; words: string[]; since: Date };
 }
 
 export interface NetworkRequestDoc extends TenantOwned {

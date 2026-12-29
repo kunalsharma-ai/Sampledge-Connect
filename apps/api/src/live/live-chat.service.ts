@@ -115,7 +115,8 @@ export class LiveChatService implements OnApplicationShutdown {
       throw forbidden('Live comments aren’t included for your account');
     if (mutedOut(mine?.mutedUntil)) throw forbidden('The host stopped your comments for now');
     // Panel members (docs/panel-network.md): words only, also for a request made by hand.
-    if (req.media && this.panel.on) throw forbidden('Comments are words only here');
+    if (req.media && (await this.panel.isMember(ctx.userId)))
+      throw forbidden('Comments are words only here');
     if (req.media && !isHost && live.allow.media === false)
       throw forbidden('The host doesn’t allow stickers and pictures in comments');
     const words = [

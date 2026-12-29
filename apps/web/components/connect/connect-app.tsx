@@ -121,7 +121,7 @@ function Join({ left }: { left: boolean }) {
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
   const facts = [
-    [Users, 'People here can find your name and your Connect ID, and ask to connect.'],
+    [Users, 'Everyone on SampConnect can find your name and your Connect ID, and ask to connect.'],
     [
       ShieldCheck,
       'Nobody sees your e-mail, phone number, health details, surveys, points or which site you use.',
@@ -139,8 +139,8 @@ function Join({ left }: { left: boolean }) {
           {left ? 'Come back to SAM Connect?' : 'Join SAM Connect'}
         </h1>
         <p className="mt-1 text-body text-text-muted">
-          Your digital engagement space: meet other members, chat with your connections, play and
-          learn. No new password: it opens from your dashboard.
+          Your digital engagement space: meet people, chat with your connections, play and learn. No
+          new password: it opens from your dashboard.
         </p>
         <ul className="mt-5 flex flex-col gap-3">
           {facts.map(([Icon, text]) => (

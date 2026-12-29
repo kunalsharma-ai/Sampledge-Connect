@@ -271,7 +271,15 @@ export class MessagesService {
     const forward = req.forwardOf
       ? await this.prepareForward(ctx, req.forwardOf, req.conversationId, ordered.length)
       : null;
-    if (ordered.length || gif) await this.conversations.assertCanSendFiles(ctx, conversation);
+    if (ordered.length || gif)
+      await this.conversations.assertCanSendFiles(
+        ctx,
+        conversation,
+        ordered.map((f) => f.sizeBytes),
+      );
+    // Copies made by a forward or a GIF have the same limit as an upload.
+    for (const f of [...(forward?.copies ?? []), ...(gif?.copies ?? [])])
+      await this.conversations.assertFileFits(ctx, conversation, f.sizeBytes);
     // Platform safety (docs/safety.md): the one server-side check every chat text goes through.
     const surface = chatSurface(conversation);
     if (surface)

@@ -457,7 +457,7 @@ import {
   PanelNetworkAdminController,
 } from './panel-network/panel-network.controller.js';
 import { PanelNetworkService } from './panel-network/panel-network.service.js';
-import { PanelDirectoryService } from './panel-network/panel-directory.service.js';
+import { PeopleDirectoryService } from './network/people-directory.service.js';
 import { PanelOversightService } from './panel-network/panel-oversight.service.js';
 import {
   ConnectPeopleController,
@@ -1027,7 +1027,7 @@ export class AppModule {
         PanelAccess,
         PanelNetworkService,
         PanelContentService,
-        PanelDirectoryService,
+        PeopleDirectoryService,
         PanelOversightService,
         MadpKeyGuard,
         TasksService,

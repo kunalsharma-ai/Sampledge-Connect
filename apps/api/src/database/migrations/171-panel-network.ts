@@ -18,22 +18,22 @@ export const panelNetworkMigration: Migration = {
       { key: { personId: 1 }, name: 'by_person' },
       { key: { panel: 1 }, name: 'by_panel' },
     ]);
-    // The Network directory: by word, by name and by when somebody joined.
+    // The Network directory: by word, by name and by when somebody joined. Everybody in the Network is in it.
     await db.collection('network_profiles').createIndexes([
       {
-        key: { tenantId: 1, 'panel.state': 1, 'directory.words': 1 },
-        name: 'panel_words',
-        partialFilterExpression: { 'panel.state': 'listed' },
+        key: { tenantId: 1, 'directory.words': 1 },
+        name: 'directory_words',
+        partialFilterExpression: { suspendedAt: null },
       },
       {
-        key: { tenantId: 1, 'panel.state': 1, 'directory.sort': 1, userId: 1 },
-        name: 'panel_by_name',
-        partialFilterExpression: { 'panel.state': 'listed' },
+        key: { tenantId: 1, 'directory.sort': 1, userId: 1 },
+        name: 'directory_by_name',
+        partialFilterExpression: { suspendedAt: null },
       },
       {
-        key: { tenantId: 1, 'panel.state': 1, 'panel.listedAt': -1, userId: 1 },
-        name: 'panel_newest',
-        partialFilterExpression: { 'panel.state': 'listed' },
+        key: { tenantId: 1, 'directory.since': -1, userId: 1 },
+        name: 'directory_newest',
+        partialFilterExpression: { suspendedAt: null },
       },
     ]);
     // Official content: the newest first per place, and what is counted per person.
