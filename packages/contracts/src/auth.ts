@@ -1,5 +1,6 @@
 import { PresenceViewSchema } from './presence.js';
 import { z } from 'zod';
+import { nameWithoutInternalRole, titleWithoutInternalRole } from './internal-roles.js';
 import { DndScheduleSchema, UserStatusSchema } from './status.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { TENANT_PERMISSIONS, TenantRoleSchema } from './permissions.js';
@@ -26,7 +27,7 @@ export const DeviceInfoSchema = z.object({
 export const RegisterTenantRequestSchema = z.object({
   organizationName: z.string().trim().min(2).max(120),
   tenantSlug: TenantSlugSchema,
-  ownerName: z.string().trim().min(1).max(120),
+  ownerName: z.string().trim().min(1).max(120).transform(nameWithoutInternalRole),
   ownerEmail: Email,
   password: Password,
   /** Mobile number in E.164 ("+919876543210"), from the country picker. */
@@ -184,13 +185,13 @@ export type ResetMemberPasswordRequest = z.input<typeof ResetMemberPasswordSchem
 
 export const InviteMemberRequestSchema = z.object({
   email: Email,
-  displayName: z.string().trim().min(1).max(120),
+  displayName: z.string().trim().min(1).max(120).transform(nameWithoutInternalRole),
   /** `guest` is an outside account, not a role (docs/hierarchy.md); the apps don't offer it. */
   role: z.enum(['super_admin', 'admin', 'member', 'guest']),
   /** An admin's powers and teams, as in RoleAssignmentSchema. */
   permissions: z.array(z.enum(TENANT_PERMISSIONS)).max(TENANT_PERMISSIONS.length).optional(),
   groupIds: z.array(z.string().min(1).max(64)).min(1).max(50).nullish(),
-  title: z.string().trim().max(120).nullish(),
+  title: z.string().trim().max(120).nullish().transform(titleWithoutInternalRole),
   department: z.string().trim().max(120).nullish(),
   /**
    * Ignored since 2026-12-24: the person chooses their own password from the emailed link
@@ -261,8 +262,8 @@ const optionalText = (max: number) =>
 /** PATCH /v1/me/profile. Omitted fields stay as they are; empty text or null clears a field. */
 export const UpdateProfileRequestSchema = z
   .object({
-    displayName: z.string().trim().min(1).max(80).optional(),
-    title: optionalText(80),
+    displayName: z.string().trim().min(1).max(80).transform(nameWithoutInternalRole).optional(),
+    title: optionalText(80).transform(titleWithoutInternalRole),
     department: optionalText(80),
     phone: z
       .string()

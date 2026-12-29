@@ -360,7 +360,7 @@ function MemberRow({
           {custom ??
             (view?.status && view.status !== 'available' ? line : null) ??
             u?.title ??
-            u?.role ??
+            (u?.role === 'guest' ? 'Guest' : null) ??
             ''}
         </span>
       </span>
