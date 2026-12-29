@@ -317,8 +317,8 @@ import { ConnectMobileNav, ConnectNav } from '../connect/nav';
 import { ConnectHome } from '../connect/home';
 import { ConnectSettings } from '../connect/settings';
 import { SupportChatView, SupportRows, useSupportChats } from '../connect/support';
-import { connectModules } from '../connect/menu';
-import { tellDashboard, useConnect } from '@/lib/connect';
+import { CONNECT_SETTINGS, connectModules } from '../connect/menu';
+import { hearDashboard, isOpenLink, tellDashboard, useConnect } from '@/lib/connect';
 import { NavRail } from './nav-rail';
 import { Timeline } from './timeline';
 import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
@@ -714,7 +714,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   );
   const sectionTabs = tabsOf(module, sideNav, allowedTab);
   // The one Settings area (docs/settings.md) draws its own grouped tab list.
-  const inSettings = navEntryOf(module, sideNav) === 'settings';
+  // In a panel, Settings has its own pages and menu (connect/settings.tsx).
+  const inSettings = !connect && navEntryOf(module, sideNav) === 'settings';
   const [activeId, setActiveId] = React.useState<string | null>(startPlace.chat);
   // The side menu always starts minimized (icons only) when the app opens; the » button
   // expands it for as long as the app stays open (Kunal, 18 Dec 2026). Not saved.
@@ -2121,9 +2122,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
     userName: directory.get(me)?.displayName ?? session!.user.displayName,
     userAvatar: avatarOf(me, directory),
   };
+  const inPanel = !!connect;
   React.useEffect(() => {
-    if (connect) tellDashboard({ type: 'connect:ready' });
-  }, [connect]);
+    if (!inPanel) return;
+    tellDashboard({ type: 'connect:ready' });
+    // A notification of the dashboard was clicked while this frame is open: go exactly there.
+    return hearDashboard((m) => {
+      if (m.type !== 'connect:open' || !isOpenLink(m.link)) return;
+      const target = targetFromQuery(new URL(m.link, window.location.origin).searchParams);
+      if (target) openTargetRef.current(target);
+    });
+  }, [inPanel]);
   React.useEffect(() => {
     if (connect) tellDashboard({ type: 'connect:unread', count: unreadTotal + support.unread });
   }, [connect, unreadTotal, support.unread]);
@@ -2589,9 +2598,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             onOpenNotification={(n) => openTarget(notificationTargetOf(n, here))}
                             onMessage={connect.messaging ? (id) => void messagePerson(id) : null}
                           />
-                        ) : connect && module === 'settings' ? (
+                        ) : connect && CONNECT_SETTINGS[module] !== undefined ? (
                           <ConnectSettings
-                            onNotifications={() => setModule('settings-notifications')}
+                            key={module}
+                            initial={CONNECT_SETTINGS[module] ?? undefined}
                             onSupport={
                               support.chats[0]
                                 ? () => {
@@ -3933,14 +3943,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   <StateView
                                     state="empty"
                                     title={
-                                      conversations?.length === 0
-                                        ? 'Your workspace is ready. Say the first hello!'
-                                        : 'Who will you connect with today?'
+                                      connect
+                                        ? conversations?.length === 0
+                                          ? 'No messages yet'
+                                          : 'Choose a conversation'
+                                        : conversations?.length === 0
+                                          ? 'Your workspace is ready. Say the first hello!'
+                                          : 'Who will you connect with today?'
                                     }
                                     description={
-                                      conversations?.length === 0
-                                        ? 'Start a direct message, a group, or a channel for your team.'
-                                        : 'Choose a conversation from the list, or press Ctrl+K to jump to one.'
+                                      connect
+                                        ? 'You can write to everybody you are connected with. Find people in Network.'
+                                        : conversations?.length === 0
+                                          ? 'Start a direct message, a group, or a channel for your team.'
+                                          : 'Choose a conversation from the list, or press Ctrl+K to jump to one.'
                                     }
                                   />
                                 </div>

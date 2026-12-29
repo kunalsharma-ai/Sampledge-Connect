@@ -208,21 +208,20 @@ export function MoreActions({
           className="fixed z-[60] min-w-52 rounded-2xl border border-border bg-surface p-1.5 shadow-lg"
         >
           {items.map((i) => (
-            <button
-              key={i.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                close();
-                i.run();
-              }}
-              className={cn(
-                'flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-start text-label font-normal text-text hover:bg-surface-raised',
-                i.line && 'mt-1 border-t border-border',
-              )}
-            >
-              <i.icon className="size-4 text-text-muted" aria-hidden /> {i.label}
-            </button>
+            <React.Fragment key={i.label}>
+              {i.line ? <hr className="mx-2 my-1 border-border" /> : null}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  i.run();
+                }}
+                className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-start text-label font-normal text-text hover:bg-surface-raised"
+              >
+                <i.icon className="size-4 text-text-muted" aria-hidden /> {i.label}
+              </button>
+            </React.Fragment>
           ))}
         </div>
       ) : null}

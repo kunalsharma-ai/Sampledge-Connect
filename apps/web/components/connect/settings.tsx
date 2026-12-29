@@ -6,6 +6,7 @@ import {
   CircleHelp,
   EyeOff,
   Headset,
+  Palette,
   Scale,
   ScrollText,
   ShieldCheck,
@@ -29,9 +30,20 @@ import { ProfilePrivacy } from '../network/profile-privacy';
 import { errorText } from '../network/ui';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { Complaints } from './complaints';
+import { LookPage, NotificationPage } from './preferences';
 import { Questions, TermsSection } from './terms';
 
-type Page = 'profile' | 'privacy' | 'requests' | 'account' | 'terms' | 'faq' | 'complaints';
+export type ConnectSettingsPage =
+  | 'profile'
+  | 'privacy'
+  | 'requests'
+  | 'notifications'
+  | 'look'
+  | 'account'
+  | 'terms'
+  | 'faq'
+  | 'complaints';
+type Page = ConnectSettingsPage;
 const PAGES: { id: Page; label: string; hint: string; icon: LucideIcon; adults?: boolean }[] = [
   { id: 'profile', label: 'Profile', hint: 'What others see first', icon: UserRound, adults: true },
   { id: 'privacy', label: 'Privacy', hint: 'Who finds and sees you', icon: EyeOff, adults: true },
@@ -42,6 +54,8 @@ const PAGES: { id: Page; label: string; hint: string; icon: LucideIcon; adults?:
     icon: UserRoundPlus,
     adults: true,
   },
+  { id: 'notifications', label: 'Notifications', hint: 'Sounds and quiet times', icon: Bell },
+  { id: 'look', label: 'Look', hint: 'Colours and text size', icon: Palette },
   { id: 'faq', label: 'Questions', hint: 'How things work', icon: CircleHelp },
   { id: 'terms', label: 'Terms', hint: 'What you agreed to', icon: ScrollText },
   { id: 'complaints', label: 'Complaints', hint: 'Grievance Officer', icon: Scale },
@@ -50,16 +64,19 @@ const PAGES: { id: Page; label: string; hint: string; icon: LucideIcon; adults?:
 
 /** Settings of a member (docs/panel-network.md → Settings). Teens have no profile or requests. */
 export function ConnectSettings({
-  onNotifications,
+  initial,
   onSupport,
 }: {
-  onNotifications?: () => void;
+  /** The page to open, when something leads straight to it. */
+  initial?: ConnectSettingsPage;
   onSupport?: () => void;
 }) {
   const connect = useConnect()!;
   const teen = connect.audience === 'teen';
   const pages = PAGES.filter((p) => !teen || !p.adults);
-  const [page, setPage] = React.useState<Page>(pages[0]!.id);
+  const [page, setPage] = React.useState<Page>(
+    pages.find((p) => p.id === initial)?.id ?? pages[0]!.id,
+  );
   const top = React.useRef<HTMLDivElement>(null);
   const open = (id: Page) => {
     setPage(id);
@@ -134,7 +151,11 @@ export function ConnectSettings({
             ) : page === 'privacy' ? (
               <ProfilePrivacy />
             ) : page === 'requests' ? (
-              <RequestSettings onNotifications={onNotifications} />
+              <RequestSettings />
+            ) : page === 'notifications' ? (
+              <NotificationPage />
+            ) : page === 'look' ? (
+              <LookPage />
             ) : page === 'faq' ? (
               <div className="flex flex-col gap-3">
                 <Questions />
@@ -193,7 +214,7 @@ function ProfileSettings() {
   );
 }
 
-function RequestSettings({ onNotifications }: { onNotifications?: () => void }) {
+function RequestSettings() {
   const net = useNetwork();
   const { toast } = useToast();
   const { data } = useNet<MyNetworkProfile>('/v1/network/me', ['profile']);
@@ -241,11 +262,6 @@ function RequestSettings({ onNotifications }: { onNotifications?: () => void }) 
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
         Only your connections can write to you, and only text. Files go to the Support Team alone.
       </p>
-      {onNotifications ? (
-        <Button variant="secondary" className="self-start" onClick={onNotifications}>
-          <Bell /> Notifications
-        </Button>
-      ) : null}
       <section aria-label="Blocked people">
         <h3 className="mb-2 flex items-center gap-2 px-1 text-label font-semibold text-text">
           <Ban className="size-4 text-text-muted" aria-hidden /> Blocked people

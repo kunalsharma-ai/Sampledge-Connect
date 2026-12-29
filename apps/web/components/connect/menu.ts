@@ -4,6 +4,7 @@ import {
   type ConnectSection,
   type MyConnect,
 } from '@sampledge/contracts';
+import type { ConnectSettingsPage } from './settings';
 import { NETWORK_MODULES, type ModuleDef, type ModuleId } from '../workspace/modules';
 
 /** Which screen shows each section (docs/panel-network.md → The screen). */
@@ -20,6 +21,13 @@ export const SECTION_MODULE: Record<ConnectSection, ModuleId> = {
   'learning-hub': 'learning',
   network: 'people',
   messages: 'messages',
+};
+
+/** Modules that are a page of Connect's own Settings. */
+export const CONNECT_SETTINGS: Partial<Record<ModuleId, ConnectSettingsPage | null>> = {
+  settings: null,
+  'settings-notifications': 'notifications',
+  'settings-appearance': 'look',
 };
 
 /** Reached from the profile and the bell, not listed in the menu. */

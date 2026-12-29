@@ -36,7 +36,9 @@ export function tellDashboard(
     | { type: 'connect:unread'; count: number }
     | { type: 'connect:expired' }
     /** Something is on the screen, so the dashboard's opening animation can end. */
-    | { type: 'connect:ready' },
+    | { type: 'connect:ready' }
+    /** This browser's notifications belong to the dashboard's address: it is asked, and answers with the state. */
+    | { type: 'connect:notify'; ask: 'state' | 'on' | 'off' },
 ): boolean {
   if (window.parent === window) return false;
   try {
@@ -48,6 +50,47 @@ export function tellDashboard(
     return false;
   }
 }
+
+/** What the dashboard around this frame says, and only that page. */
+export function hearDashboard(on: (message: { type: string } & Record<string, unknown>) => void) {
+  const listen = (e: MessageEvent) => {
+    let from: string | null = null;
+    try {
+      from = sessionStorage.getItem(PARENT_KEY);
+    } catch {
+      /* storage blocked */
+    }
+    if (!from || e.origin !== from || e.source !== window.parent) return;
+    const m = e.data as { type?: unknown } | null;
+    if (m && typeof m === 'object' && typeof m.type === 'string' && m.type.startsWith('connect:'))
+      on(m as { type: string } & Record<string, unknown>);
+  };
+  window.addEventListener('message', listen);
+  return () => window.removeEventListener('message', listen);
+}
+
+export type DashboardAlerts = 'none' | 'off' | 'on' | 'blocked' | 'busy';
+/** Notifications of this browser while the dashboard is closed. `none`: not possible here. */
+export function useDashboardAlerts() {
+  const [state, setState] = React.useState<DashboardAlerts>('none');
+  React.useEffect(() => {
+    const stop = hearDashboard((m) => {
+      if (m.type === 'connect:notify' && ['none', 'off', 'on', 'blocked'].includes(String(m.state)))
+        setState(m.state as DashboardAlerts);
+    });
+    tellDashboard({ type: 'connect:notify', ask: 'state' });
+    return stop;
+  }, []);
+  const ask = (on: boolean) => {
+    setState('busy');
+    tellDashboard({ type: 'connect:notify', ask: on ? 'on' : 'off' });
+  };
+  return { state, ask };
+}
+
+/** The way a notification leads to its chat or request (PanelNewsAlert.open). */
+export const isOpenLink = (v: unknown): v is string =>
+  typeof v === 'string' && v.length <= 600 && /^\/app\?[\w=&%.:-]*$/.test(v);
 
 interface ConnectValue extends MyConnect {
   has(section: ConnectSection): boolean;

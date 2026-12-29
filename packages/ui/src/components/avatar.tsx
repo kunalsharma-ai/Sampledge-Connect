@@ -19,6 +19,12 @@ function hashHue(s: string): number {
   return h % 360;
 }
 
+/** The colours behind somebody's initials: the same wherever they are drawn. */
+export function avatarGradient(name: string): string {
+  const hue = hashHue(name);
+  return `linear-gradient(135deg, hsl(${hue} 62% 52%), hsl(${(hue + 40) % 360} 58% 42%))`;
+}
+
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
@@ -60,7 +66,6 @@ export function Avatar({
   className,
 }: AvatarProps) {
   const opens = useOpensProfile<HTMLSpanElement>(profileId ?? userId, name, profile);
-  const hue = hashHue(name);
   const live = usePresence(presence === undefined ? userId : null);
   const status = presence === undefined ? (live?.status ?? null) : presence;
   const label = presenceLabel ?? (presence === undefined && live ? presenceLabelOf(live) : null);
@@ -88,13 +93,7 @@ export function Avatar({
           sizes[size],
           (out === 'suspended' || out === 'disabled') && 'grayscale',
         )}
-        style={
-          photo
-            ? undefined
-            : {
-                backgroundImage: `linear-gradient(135deg, hsl(${hue} 62% 52%), hsl(${(hue + 40) % 360} 58% 42%))`,
-              }
-        }
+        style={photo ? undefined : { backgroundImage: avatarGradient(name) }}
       >
         {photo ? (
           <img

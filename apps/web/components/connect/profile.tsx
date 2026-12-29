@@ -24,7 +24,7 @@ import {
   type ProfilePeopleKind,
   type RichProfile,
 } from '@sampledge/contracts';
-import { Button, cn } from '@sampledge/ui';
+import { Button, cn, avatarGradient, initials } from '@sampledge/ui';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { MutualButton } from '../network/person-card';
 import { ImageLightbox, ProfileCover } from '../profile/profile-cover';
@@ -326,13 +326,6 @@ export function ConnectProfile({
     interests,
     achievements: awards,
   };
-  const initials = p.displayName
-    .split(/\s+/)
-    .map((w) => w[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
   return (
     <article
       data-testid="connect-profile-page"
@@ -383,8 +376,11 @@ export function ConnectProfile({
                     className="size-24 rounded-full object-cover sm:size-32"
                   />
                 ) : (
-                  <span className="grid size-24 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-2 font-display text-[30px] font-bold text-white sm:size-32 sm:text-[40px]">
-                    {initials}
+                  <span
+                    className="grid size-24 place-items-center rounded-full font-display text-[30px] font-bold text-white sm:size-32 sm:text-[40px]"
+                    style={{ backgroundImage: avatarGradient(p.displayName) }}
+                  >
+                    {initials(p.displayName)}
                   </span>
                 )}
               </button>

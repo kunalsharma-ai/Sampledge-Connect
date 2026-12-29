@@ -37,6 +37,7 @@ import { useAppearance } from '@/lib/appearance';
 import { useLanguageSync } from '@/lib/language-sync';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { AnimatedLogo, BrandFoot, Wordmark } from '../brand';
+import { isConnect } from '@/lib/connect-mode';
 import { openAppearanceStudio } from './appearance-studio';
 import { conversationTitle, relativeShort } from './helpers';
 import { actorOf, iconOf, verbOf, workBadge } from './notifications-screen';
@@ -539,7 +540,11 @@ function NotificationBell({
   const [filter, setFilter] = React.useState<'all' | 'unread'>('all');
   // Notifications outside the app are off on this browser: say so where people look for them.
   const push = useWebPush();
-  const outsideOff = push.state === 'off' || push.state === 'blocked';
+  // In a panel they belong to the dashboard (Settings → Notifications → On this browser).
+  const inPanel = isConnect();
+  const outsideOff = !inPanel && (push.state === 'off' || push.state === 'blocked');
+  const { prefs } = useNotificationPrefs();
+  const quiet = inPanel && !!activeMute(prefs);
   const anchor = React.useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
   const close = React.useCallback(() => setOpen(false), []);
@@ -609,7 +614,11 @@ function NotificationBell({
             transition={{ duration: 0.7 }}
             style={{ transformOrigin: '50% 10%' }}
           >
-            <Bell className="size-[18px]" />
+            {quiet ? (
+              <BellOff className="size-[18px]" data-testid="bell-muted" />
+            ) : (
+              <Bell className="size-[18px]" />
+            )}
           </motion.span>
           {outsideOff && count === 0 ? (
             <span
@@ -703,9 +712,11 @@ function NotificationBell({
                 {filter === 'unread' ? t('You’re all caught up') : t('No notifications yet')}
               </p>
               <p className="mt-1 text-meta text-text-subtle">
-                {t(
-                  'Mentions, replies, messages, connection requests, follows, tasks and approvals show up here.',
-                )}
+                {inPanel
+                  ? 'Messages, connection requests and news from your people show here.'
+                  : t(
+                      'Mentions, replies, messages, connection requests, follows, tasks and approvals show up here.',
+                    )}
               </p>
             </li>
           ) : (
@@ -912,13 +923,14 @@ export function TopBar({
       </button>
       <div className="flex shrink-0 items-center gap-0.5">
         {/* Phones: light/dark is in the colours menu next to it, so the quick toggle steps aside. */}
-        <span className="hidden sm:contents">
+        <span className={connect ? 'contents' : 'hidden sm:contents'}>
           <ModeToggle />
         </span>
-        <ThemeSwitcher />
+        {/* In a panel colours and muting are in Settings: one bell, and no second place for the same. */}
+        {connect ? null : <ThemeSwitcher />}
         <LanguagePicker />
         {shortcut?.(false)}
-        <MuteButton onOpenSettings={onOpenNotificationSettings} />
+        {connect ? null : <MuteButton onOpenSettings={onOpenNotificationSettings} />}
         <NotificationBell
           api={notifications}
           conversations={conversations}

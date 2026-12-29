@@ -52,6 +52,7 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PUT DELETE', path: '/v1/me/banner' },
   { methods: 'PUT', path: '/v1/me/banner/image' },
   { methods: 'GET PUT', path: '/v1/me/status' },
+  { methods: 'PUT', path: '/v1/me/dnd-schedule' },
   { methods: 'GET PUT', path: '/v1/me/presence-settings' },
   { methods: 'GET PUT', path: '/v1/me/notification-prefs' },
   { methods: 'GET PUT', path: '/v1/me/chat-prefs' },
