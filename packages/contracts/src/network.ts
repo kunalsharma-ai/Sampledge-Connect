@@ -592,6 +592,7 @@ export interface NetworkChangedEvent {
     | 'prospects'
     /** Your recent People searches (docs/discovery.md → Search bar). */
     | 'recentSearches'
+    | 'savedSearches'
     /** The Console changed the Network section, or your weekly requests changed. */
     | 'config';
   id?: string;

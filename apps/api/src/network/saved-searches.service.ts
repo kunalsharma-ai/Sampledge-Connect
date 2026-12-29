@@ -45,12 +45,14 @@ export class SavedSearchesService {
       { $set: { name: req.name, at: new Date() } },
       { upsert: true },
     );
+    await this.network.changed([ctx.userId], { scope: 'savedSearches' });
     return this.list(ctx);
   }
 
   async remove(ctx: TenantContext, id: string): Promise<void> {
     const net = await this.network.assertNetwork(ctx);
-    if (/^[a-f0-9]{24}$/.test(id))
-      await net.network_saved_searches.deleteMany({ _id: id, userId: ctx.userId });
+    if (!/^[a-f0-9]{24}$/.test(id)) return;
+    const r = await net.network_saved_searches.deleteMany({ _id: id, userId: ctx.userId });
+    if (r.deletedCount) await this.network.changed([ctx.userId], { scope: 'savedSearches' });
   }
 }

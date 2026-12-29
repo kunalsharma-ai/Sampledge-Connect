@@ -105,7 +105,7 @@ export function PeopleScreen({
       { id: 'discover', label: 'Discover', icon: Compass },
       { id: 'requests', label: 'Requests', icon: Inbox, count: waiting || null, hot: true },
       { id: 'connections', label: 'Connections', icon: UsersRound, count: counts?.connections },
-      ...(parts?.follow && !panel
+      ...(parts?.follow
         ? [
             {
               id: 'follows' as const,
@@ -196,7 +196,7 @@ export function PeopleScreen({
             ) : page === 'requests' ? (
               <>
                 <AllowanceMeter config={config} className="max-w-sm px-1" />
-                <RequestsView data={requests.data} follows={!panel} />
+                <RequestsView data={requests.data} follows />
               </>
             ) : page === 'connections' ? (
               <>

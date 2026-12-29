@@ -179,6 +179,8 @@ export const SaveSearchSchema = z
       .min(1)
       .max(1500)
       .regex(/^[A-Za-z0-9%&=+_.~*\\,-]+$/),
+    /** The app sends one with every change; the search itself says whether it is known. */
+    clientActionId: z.string().max(80).optional(),
   })
   .strict();
 export type SaveSearch = z.input<typeof SaveSearchSchema>;
