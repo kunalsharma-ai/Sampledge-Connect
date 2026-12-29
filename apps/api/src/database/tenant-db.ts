@@ -144,6 +144,9 @@ export class TenantCollection<T extends Owned> {
 
 export type ScopedDb = { [K in keyof TenantCollections]: TenantCollection<TenantCollections[K]> };
 
+/** Tenants whose collections are kept ready. */
+const MAX_SCOPES = 500;
+
 export class TenantDb {
   constructor(private readonly db: Db) {}
 
@@ -456,6 +459,18 @@ export class TenantDb {
    */
   for(tenantId: string): ScopedDb {
     if (!tenantId) throw new Error('tenantId required');
+    // It holds no state besides the tenant's id, so one is kept per tenant: making some 250
+    // collections for every call was a sixth of all the API's work.
+    const kept = this.scopes.get(tenantId);
+    if (kept) return kept;
+    if (this.scopes.size >= MAX_SCOPES) this.scopes.clear();
+    const made = this.scoped(tenantId);
+    this.scopes.set(tenantId, made);
+    return made;
+  }
+
+  private readonly scopes = new Map<string, ScopedDb>();
+  private scoped(tenantId: string): ScopedDb {
     const c = <K extends keyof TenantCollections>(name: K) =>
       new TenantCollection<TenantCollections[K]>(
         this.db.collection<TenantCollections[K]>(name),

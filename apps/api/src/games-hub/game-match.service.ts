@@ -82,6 +82,12 @@ const FIRST_GAMES = ['tictactoe', 'fourinrow', 'brain-quickcalc', 'dots'].filter
   MATCHABLE_IDS.has(g),
 );
 
+/** From this many equally good opponents on, one of them is taken at random. */
+const CROWD = 4;
+type Choice = { gap: number; again: boolean; wanted: boolean };
+const sameChoice = (a: Choice, b: Choice) =>
+  a.wanted === b.wanted && a.again === b.again && Math.floor(a.gap / 50) === Math.floor(b.gap / 50);
+
 const uuidOf = (s: string) => {
   const x = createHash('sha256').update(s).digest('hex');
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-8${x.slice(17, 20)}-${x.slice(20, 32)}`;
@@ -369,8 +375,12 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
             Math.floor(a.gap / 50) - Math.floor(b.gap / 50) ||
             a.s.since.getTime() - b.s.since.getTime(),
         );
+      // Many looking at once: everybody going for the same first one would only collide.
+      const best = found[0];
+      const equal = best && !best.wanted ? found.filter((c) => sameChoice(c, best)).length : 0;
+      const from = equal > CROWD ? randomInt(equal) : 0;
       let lost = false;
-      for (const c of found.slice(0, 8)) {
+      for (const c of [...found.slice(from), ...found.slice(0, from)].slice(0, 8)) {
         const got = await this.offer(tenantId, me, c.s, c.game);
         if (got === 'offered') return true;
         if (got === 'busy-me') return false;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BRAIN_GAMES,
+  COUNTDOWN_MS,
   DIFFICULTIES,
   HUB_GAMES,
   HUB_GAME_BY_ID,
@@ -164,8 +165,9 @@ describe('races', () => {
   it('a player who never starts is out after a minute', () => {
     let r = started(vocab);
     r = act(r, 'a', { begin: true }, 1000);
-    expect(r.deadlineAt).toBe(T0 + QUICK_BEGIN_MS);
-    r = tick(r, QUICK_BEGIN_MS);
+    // The minute counts from the end of 3-2-1.
+    expect(r.deadlineAt).toBe(T0 + COUNTDOWN_MS + QUICK_BEGIN_MS);
+    r = tick(r, COUNTDOWN_MS + QUICK_BEGIN_MS);
     expect((r.state as { runs: { summary: string }[] }).runs[1]!.summary).toBe('Didn’t start');
     expect(r.status).toBe('active');
   });
@@ -182,7 +184,7 @@ describe('races', () => {
       const g = all.find((x) => x.id === id)!;
       expect(RACE_KINDS).toContain(g.room);
       let r = started(g);
-      expect(r.deadlineAt, id).toBe(T0 + QUICK_BEGIN_MS);
+      expect(r.deadlineAt, id).toBe(T0 + COUNTDOWN_MS + QUICK_BEGIN_MS);
       r = act(r, 'a', { begin: true }, 10);
       r = act(r, 'b', { begin: true }, 10);
       r = act(r, 'a', { forfeit: true }, 5000);
