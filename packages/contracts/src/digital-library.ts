@@ -341,7 +341,7 @@ export function libraryMissing(
     age: !!b.age,
     rating: !!b.rating,
     licence: !!licence,
-    source: !!b.source?.name && (!!b.source.url || (o.has && (licence === 'owner' || licence === 'pd' || licence === 'cc0'))), // prettier-ignore
+    source: !!b.source?.name && (!!b.source.url || licence === 'owner' || licence === 'pd' || licence === 'cc0'), // prettier-ignore
     permission: !!b.permission,
     featured: true,
     state: true,

@@ -39,7 +39,7 @@ const send = async <T>(path: string, bytes: Uint8Array, method = 'POST') => {
   const r = await fetch(`${h.url}/v1/panel-network/admin/library${path}`, {
     method,
     headers: { authorization: `Bearer ${MADP}`, 'content-type': 'application/octet-stream', 'x-madp-actor': 'Asha' }, // prettier-ignore
-    body: bytes as BodyInit,
+    body: Buffer.from(bytes),
   });
   return { status: r.status, body: (await r.json()) as T };
 };
@@ -149,7 +149,7 @@ describe('the library that comes with the app', () => {
 
   it('fills the home page: Hindi, every regional language, comics, kids and heritage', async () => {
     const s = (await me<LearnShelves>('GET', 'books/shelves')).body;
-    expect(s.home.map((r) => r.id)).toEqual(['hindi', 'regional', 'international', 'comics', 'kids']); // heritage waits for its texts here
+    expect(s.home.map((r) => r.id)).toEqual(['hindi', 'regional', 'international', 'comics', 'kids', 'heritage']); // prettier-ignore
     expect(s.home[1]!.langs.map((l) => l.id)).toContain('kok');
     expect(s.home[1]!.langs.map((l) => l.id)).not.toContain('hi');
     expect(s.home[3]!.books.every((b) => b.form === 'pages')).toBe(true);
@@ -260,7 +260,7 @@ describe('MADP’s admins', () => {
     expect(await imp.publishDue()).toBe(true);
     const found = (await me<LearnBookList>('GET', 'books?age=kids&form=pages&lang=hi')).body.items;
     expect(found.map((b) => b.id)).toContain(cid);
-    expect((await me<unknown[]>('GET', `books/${cid}/search?q=राजा`)).body).toHaveLength(1);
+    expect((await me<unknown[]>('GET', `books/${cid}/find?q=राजा`)).body).toHaveLength(1);
     await h.app.get(DigitalLibraryService).tidy();
     expect((await me<LearnBookPage>('GET', `books/${cid}`)).body.pages).toHaveLength(3);
   });
