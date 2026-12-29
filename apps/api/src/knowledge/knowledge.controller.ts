@@ -8,16 +8,24 @@ import {
   Post,
   Put,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Response } from 'express';
-import { KH_KINDS, type KhKind, type KhListView } from '@sampledge/contracts';
+import type { Request, Response } from 'express';
+import {
+  KH_KINDS,
+  KH_VOICE_CLIP_MAX_BYTES,
+  type KhKind,
+  type KhListView,
+} from '@sampledge/contracts';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { KnowledgeExportService } from './knowledge-export.service.js';
 import { KnowledgeSharingService } from './knowledge-sharing.service.js';
 import { KnowledgeService } from './knowledge.service.js';
+import { KnowledgeVoiceService } from './knowledge-voice.service.js';
+import { readRawBody } from '../common/raw-body.js';
 
 const VIEWS: KhListView[] = [
   'all',
@@ -40,6 +48,7 @@ export class KnowledgeController {
     private readonly kh: KnowledgeService,
     private readonly sharing: KnowledgeSharingService,
     private readonly exporter: KnowledgeExportService,
+    private readonly voice: KnowledgeVoiceService,
   ) {}
 
   @Get('overview')
@@ -61,6 +70,32 @@ export class KnowledgeController {
   @Get('search')
   search(@Ctx() ctx: TenantContext, @Query('q') q = '', @Query('kind') kind?: string) {
     return this.kh.search(ctx, String(q), kindOf(kind));
+  }
+
+  /** Voice notes: what the organization's own servers add to the browser's speech recognition. */
+  @Get('voice')
+  voiceStatus(@Ctx() ctx: TenantContext) {
+    return this.voice.status(ctx);
+  }
+
+  /** A stretch of speech in, its text out. The sound is never stored. */
+  @Post('voice/transcribe')
+  @HttpCode(200)
+  async voiceText(
+    @Ctx() ctx: TenantContext,
+    @Req() req: Request,
+    @Query('language') language?: string,
+    @Query('to') to?: string,
+  ) {
+    // Never stored or passed to anyone, so not scanned (security/coverage.test.ts).
+    const audio = await readRawBody(req, KH_VOICE_CLIP_MAX_BYTES, { scan: false });
+    return this.voice.transcribe(ctx, audio, req.headers['content-type'], language, to === 'en');
+  }
+
+  @Post('voice/translate')
+  @HttpCode(200)
+  voiceTranslate(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.voice.translate(ctx, body);
   }
 
   @Get('items/:id')

@@ -75,6 +75,7 @@ import { MenuRow, Pop, type KhMenuItem } from './kh-pop';
 import { ShareDialog } from './kh-share';
 import { SaveTemplateDialog } from './kh-templates';
 import { KhToolbar } from './kh-toolbar';
+import { VoiceDialog } from './kh-voice';
 import { VersionsDialog } from './kh-versions';
 
 const sentence = (m: string | null) => (!m || /[.!?]$/.test(m) ? m : `${m}.`);
@@ -158,9 +159,9 @@ function KhPageLoaded({
   const [layout, setLayout] = React.useState<KhLayout>(start.layout);
   const [mode, setMode] = React.useState<Mode>('edit');
   const [full, setFull] = React.useState(false);
-  const [dialog, setDialog] = React.useState<'versions' | 'share' | 'template' | 'move' | null>(
-    null,
-  );
+  const [dialog, setDialog] = React.useState<
+    'versions' | 'share' | 'template' | 'move' | 'voice' | null
+  >(null);
   const [menu, setMenu] = React.useState<'more' | 'export' | 'layout' | null>(null);
   const [comments, setComments] = React.useState(false);
   const [quote, setQuote] = React.useState<string | null>(null);
@@ -480,6 +481,17 @@ function KhPageLoaded({
       );
   };
 
+  /** Dictated text goes where the cursor was; an empty paragraph there makes way for it. */
+  const addSpoken = (spoken: KhDoc) => {
+    if (!editor || !editableRef.current) throw new Error('This note can’t be changed right now.');
+    const { $to, to } = editor.state.selection;
+    const empty = $to.parent.isTextblock && !$to.parent.content.size;
+    editor.commands.insertContentAt(
+      empty && $to.depth === 1 ? { from: $to.before(), to: $to.after() } : to,
+      spoken.content ?? [],
+    );
+  };
+
   // ── What can be done with it ──
 
   const doc = () => (editor ? (editor.getJSON() as KhDoc) : (item.content ?? start.content));
@@ -607,6 +619,7 @@ function KhPageLoaded({
         editor={editor}
         canAttach={canAttach}
         onFind={() => setFindOpen(true)}
+        onVoice={() => setDialog('voice')}
         onPickImage={() => imageInput.current?.click()}
         onPickFile={() => fileInput.current?.click()}
       />
@@ -1025,6 +1038,11 @@ function KhPageLoaded({
         item={item}
         allowEveryone={policy?.shareEveryone !== false}
         onLeft={onGone}
+      />
+      <VoiceDialog
+        open={dialog === 'voice'}
+        onOpenChange={(o) => setDialog(o ? 'voice' : null)}
+        onInsert={addSpoken}
       />
       <SaveTemplateDialog
         open={dialog === 'template'}

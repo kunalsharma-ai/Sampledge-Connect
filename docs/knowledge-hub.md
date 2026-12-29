@@ -72,6 +72,46 @@ browser (`lib/knowledge-export.ts`).
   wrote.
 - Personal accounts have their own separate hub.
 
+## Voice notes
+
+Speak, and the words become a note to check, correct and save. On the web: **Voice note** on the
+Overview and in My Notes, the microphone beside New note, and the microphone in a note's toolbar
+(adds where the cursor is). On the phone: Voice note, Voice page in a section, and Speak instead on
+a page. No paid service, no API key and nothing to install on the server.
+
+**Who turns speech into text**
+
+| Way                                                          | Needs                                             | Where the sound goes                                                                                                |
+| ------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| The browser's own recognition (Web Speech API), default      | Chrome, Edge or Safari, https and a connection    | The browser maker's service (Google, Microsoft, Apple), unless the browser has the language installed on the device |
+| The phone's own recognition (`expo-speech-recognition`, MIT) | An app build made after this change               | Apple's or the phone's speech service; stays on the phone where the language is installed                           |
+| The organization's own Whisper server (web only), optional   | Integrations → Speech-to-text (the one calls use) | That server only. Works in Firefox too, and detects the language                                                    |
+
+- **No sound is stored** by SampConnect: the browser and the phone hand over text only, and clips
+  for the Whisper server (cut at pauses, up to 24 s) stay in memory. The dialog says where the sound
+  goes. Newer Chrome and Edge can keep it on the device: "Keep my voice on this device" downloads
+  the language once.
+- **Languages:** `KH_VOICE_LANGUAGES` (81 with regional variants, 13 of them for India). Recognisers differ and change; one that doesn't
+  know a language says so and we show it. **Detect automatically** exists only with the Whisper
+  server: browsers can't do it.
+- **English notes** from another language: the Whisper server's translate task, else the browser's
+  own translator (desktop Chrome, on the device), else the workspace's translation server
+  (docs/translation.md). On the phone only the last. A sentence that can't be translated is kept as said.
+- **Tidy text** (`addVoice`, contracts `knowledge-voice.ts`): capitals, sentence ends per language,
+  question marks (English, Hindi), a paragraph after a 4 s pause, sentences that go on after a breath. Spoken
+  commands in English and Hindi: new paragraph, new line, bullet point, checklist item, heading,
+  full stop, comma, question mark. Text someone corrected is never changed. `khVoiceDoc` makes the
+  note content (`#` heading, `-` bullet, `[ ]` checklist, `1.` numbers).
+- **Nothing gets lost:** browsers stop by themselves after a silence, so listening starts again
+  until Pause or Stop; unsaved words stay on the device; closing while listening stops first; clips the
+  Whisper server missed can be sent again.
+- Messages cover a blocked or missing microphone, http, no recognition (Firefox, the desktop app),
+  no connection, an unknown language and a speech service that doesn't answer (Brave).
+- Code: web `lib/voice-notes.ts`, `components/knowledge/kh-voice.tsx`; phone `lib/voiceNotes.ts`,
+  `app/knowledge/voice.tsx`; API `knowledge-voice.service.ts`. Tests: contracts
+  `knowledge-voice.test.ts`, API `test/knowledge-voice.test.ts`, web `e2e/knowledge-voice.spec.ts` (a stand-in
+  recogniser: accuracy per language has to be tried by people).
+
 ## Data model
 
 Collection `kh_items` (one document per notebook, section, page or note):
@@ -136,6 +176,9 @@ hourly (Redis lock `kh:jobs:lock`), with their versions, marks and unused files.
 | GET/PUT/...     | `/templates[...]`                  | Library, own templates, favourites, use        |
 | GET             | `/items/:id/export?format=`        | pdf, docx, html, md, txt                       |
 | GET/PUT         | `/policy`                          | Workspace rules (`knowledge.manage`)           |
+| GET             | `/voice`                           | Which of the workspace's servers can help      |
+| POST            | `/voice/transcribe?language=&to=`  | A clip (raw audio) to text; `to=en` translates |
+| POST            | `/voice/translate`                 | Dictated text into another language            |
 
 Errors carry `details.reason`: `disabled` (hub off), `plan` (not in the plan), `locked`,
 `file_rules`, `stale`, `role`, `too_large`, `busy`.

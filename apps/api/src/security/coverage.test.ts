@@ -42,9 +42,12 @@ describe('nothing is stored behind the security gate’s back', () => {
 
   it('reads raw request bodies only through the checked reader', () => {
     expect(filesWith(/for await \([^\n]* of req( as [^)]*)?\)/)).toContain('common/raw-body.ts');
-    // Speech to turn into captions: nobody else ever gets the sound.
+    // Speech to turn into captions or a person's own voice note: it goes to the organization's
+    // speech server and is dropped, so nobody else ever gets the sound. The gate's quarantine
+    // would keep a copy.
     expect(filesWith(/\bscan: false \}/)).toEqual([
       'calls/calls.controller.ts',
+      'knowledge/knowledge.controller.ts',
       'meetings/guests.controller.ts',
     ]);
   });

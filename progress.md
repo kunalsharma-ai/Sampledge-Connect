@@ -1,3 +1,11 @@
+# Progress: Voice notes in the Knowledge Hub (branch claude/project-thread-imma9v)
+
+Done: speak a note on web and phone (81 languages and variants, start, pause, stop, correct, save), tidy text, English notes, optional own
+Whisper server with language detection. No migration. Docs: knowledge-hub.md → Voice notes.
+Tests: contracts/knowledge-voice, api/test/knowledge-voice, e2e/knowledge-voice.
+Decisions: the browser's and phone's own recognition first (free); no sound is stored; the dialog says who hears it.
+Pending: real microphones, Safari, Edge and phones, each language; new phone build.
+
 # Progress: Connect for MADP's panels (branch claude/panel-network-base)
 
 Done, part 1: members of MADP's panels (`PANEL_NETWORK`), run only by MADP: one account per person, states (notice, join,

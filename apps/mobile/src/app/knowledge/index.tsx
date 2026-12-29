@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { KhItemSummary, KhOverview, KhSearchHit, KhTree } from '@sampledge/contracts';
-import { router, Stack } from 'expo-router';
+import { router, Stack, type Href } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Alert,
@@ -108,6 +108,7 @@ function KnowledgeHub() {
     void list.reload();
   };
 
+  const newVoice = () => router.push('/knowledge/voice' as Href);
   const newNote = () => router.push({ pathname: '/knowledge/new', params: { kind: 'note' } });
   const newNotebook = () =>
     router.push({ pathname: '/knowledge/new', params: { kind: 'notebook' } });
@@ -291,6 +292,12 @@ function KnowledgeHub() {
                   <View style={styles.actions}>
                     <QuickAction icon="create-outline" label="New note" onPress={newNote} />
                     <QuickAction
+                      icon="mic-outline"
+                      label="Voice note"
+                      onPress={newVoice}
+                      disabled={policy ? !policy.enabled : false}
+                    />
+                    <QuickAction
                       icon="library-outline"
                       label="New notebook"
                       onPress={newNotebook}
@@ -334,7 +341,10 @@ function KnowledgeHub() {
             ) : tab === 'notes' ? (
               <>
                 {section('My notes', notes, list.data ? 'No notes yet.' : 'Loading…')}
-                <QuickAction icon="add" label="New note" onPress={newNote} />
+                <View style={styles.actions}>
+                  <QuickAction icon="add" label="New note" onPress={newNote} />
+                  <QuickAction icon="mic-outline" label="Voice note" onPress={newVoice} />
+                </View>
               </>
             ) : tab === 'trash' ? (
               <View style={{ gap: space.sm }}>

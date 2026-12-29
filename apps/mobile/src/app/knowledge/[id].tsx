@@ -388,7 +388,25 @@ function KnowledgeItem() {
                 )}
               </Glass>
               {editable ? (
-                <Button title="New page" icon="add" kind="quiet" onPress={() => newChild('page')} />
+                <>
+                  <Button
+                    title="New page"
+                    icon="add"
+                    kind="quiet"
+                    onPress={() => newChild('page')}
+                  />
+                  <Button
+                    title="Voice page"
+                    icon="mic-outline"
+                    kind="quiet"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/knowledge/voice',
+                        params: { notebookId: it.notebookId ?? '', sectionId: it.itemId },
+                      } as Href)
+                    }
+                  />
+                </>
               ) : null}
             </>
           ) : (
@@ -433,6 +451,14 @@ function KnowledgeItem() {
                       setAdding('');
                       void saveContent(content, 'Add text');
                     }}
+                  />
+                  <Button
+                    title="Speak instead"
+                    icon="mic-outline"
+                    kind="quiet"
+                    onPress={() =>
+                      router.push({ pathname: '/knowledge/voice', params: { into: id } } as Href)
+                    }
                   />
                   <Text variant="meta" tone="subtle">
                     Formatting, tables, pictures and version history are in the web editor.

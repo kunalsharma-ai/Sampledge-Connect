@@ -634,6 +634,7 @@ export const FEATURE_HELP = [
     },
     how: [
       'Select New note for a quick note, or Digital notebook to start a notebook.',
+      'Select Voice note, choose your language and speak: your words become a note you check and save.',
       'Add sections and pages, and drag pages to reorder or move them.',
       'Type away: changes save automatically. Ctrl+S keeps a version you can go back to.',
       'Pin or favourite what you use most so it shows on the overview.',
