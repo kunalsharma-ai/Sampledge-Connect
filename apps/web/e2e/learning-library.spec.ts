@@ -427,7 +427,7 @@ test('comics and children: a shelf of their own, pages to turn, zoom and strip',
   await expect(page.getByTestId('book-list')).toContainText('A Story in Pictures');
   await sound(page, 'kids');
 
-  await page.getByTestId('hub-go-books').click();
+  await page.getByRole('button', { name: 'E-Books', exact: true }).first().click();
   await page.getByTestId('book-home-comics').getByRole('button', { name: 'See all 1' }).click();
   await calm(page.getByTestId('book-home-comics-page')).toBeVisible();
   await page.getByTestId('book-list').getByTestId('book-card').click();
