@@ -520,7 +520,7 @@ export function WorkTab({
               <Field
                 label="Key contributions and achievements"
                 htmlFor={`x-${e.id}-a`}
-                hint="One per line. Shown with a trophy on CareerSpace."
+                hint="One per line. Shown with a trophy."
               >
                 <Textarea
                   id={`x-${e.id}-a`}

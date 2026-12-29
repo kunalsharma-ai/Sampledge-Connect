@@ -20,6 +20,9 @@ import {
   type PanelCountryChecks,
   type PanelNetworkCounts,
   type PanelPersonInput,
+  type ConnectPeoplePage,
+  type MyNetworkProfile,
+  type PeopleShelves,
   type ProvisionResult,
   type RichProfile,
   type Session,
@@ -311,12 +314,12 @@ describe('messages', () => {
   });
   it('need an accepted connection: not a follow, not a request that is waiting', async () => {
     expect((await dm(a, b)).status).toBe(403);
-    expect((await as(b, 'PUT', `/v1/network/follows/user/${a.user.userId}`)).status).toBeLessThan(
-      300,
-    );
-    expect((await as(a, 'PUT', `/v1/network/follows/user/${b.user.userId}`)).status).toBeLessThan(
-      300,
-    );
+    // Following is no part of SampConnect in the panels.
+    for (const [from, to] of [
+      [a, b],
+      [b, a],
+    ] as const)
+      expect((await as(from, 'PUT', `/v1/network/follows/user/${to.user.userId}`)).status).toBe(404);
     expect((await dm(a, b)).status).toBe(403);
     const r = await ask(a, b, 'please read this note');
     expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);
@@ -1093,6 +1096,12 @@ describe('people you may know', () => {
       }),
     );
     const [me, two] = [await open('t2o', 'demo-t2o-sg1'), await open('t2o', 'demo-t2o-sg2')];
+    // Living in the same city is said only when both switched Nearby on.
+    expect((await list(me)).map((s) => s.reason)).not.toContain('Also in Porto');
+    for (const x of [me, two])
+      expect((await as(x, 'PATCH', '/v1/network/me', { privacy: { nearby: true } })).status).toBe(
+        200,
+      );
     const seen = await list(me);
     const names = seen.map((s) => s.person.displayName);
     expect(seen[0]).toMatchObject({ person: { displayName: 'Demo sg2' }, reason: 'Also in Porto' });
@@ -1107,5 +1116,120 @@ describe('people you may know', () => {
     const put = await as(me, 'DELETE', `/v1/network/suggestions/${two.user.userId}`);
     expect(put.status).toBeLessThan(300);
     expect((await list(me)).map((s) => s.person.displayName)).not.toContain('Demo sg2');
+  });
+});
+
+describe('Discover: sections, quick filters and how it looks', () => {
+  const people = async (s: Session, q: string) => {
+    const r = await as<ConnectPeoplePage>(s, 'GET', `/v1/connect/people?${q}`);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return r.body.items.map((i) => i.person.displayName).sort();
+  };
+  const shelves = async (s: Session) => {
+    const r = await as<PeopleShelves>(s, 'GET', '/v1/network/shelves');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return r.body;
+  };
+  const names = (l: PeopleShelves['new'] | null) => (l ?? []).map((i) => i.person.displayName);
+  const mine = (s: Session, body: object) => as(s, 'PATCH', '/v1/network/me', body);
+  const profile = async (s: Session, body: object) => {
+    const r = await as(s, 'PATCH', '/v1/me/profile/full', body);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+  };
+  const all: Record<string, Session> = {};
+  beforeAll(async () => {
+    const ids = ['da', 'db', 'dc', 'dd'];
+    await provision(
+      ...ids.map((i) => person(i, { place: { city: 'Coimbra', country: 'PT' } } as never)),
+    );
+    for (const i of ids) all[i] = await open('t2o', `demo-t2o-${i}`);
+    await profile(all.da!, { interests: ['Travel', 'My asthma'] });
+    await profile(all.db!, { interests: ['travel'], industry: 'Agriculture' });
+    await profile(all.dc!, { interests: ['My asthma'] });
+    await profile(all.dd!, {
+      education: [
+        {
+          id: randomUUID(),
+          school: 'Demo Polytechnic',
+          degree: '',
+          field: '',
+          startYear: 2010,
+          endYear: 2014,
+          grade: '',
+          activities: '',
+          description: '',
+        },
+      ],
+    });
+  });
+
+  it('puts everybody in one section, and never brings people together by what they typed', async () => {
+    const s = await shelves(all.da!);
+    const alike = names(s.interests);
+    expect(alike).toContain('Demo db');
+    // An own word about somebody's health is no interest to match people by.
+    expect(alike).not.toContain('Demo dc');
+    const everybody = [s.new, s.interests, s.professionals, s.popular, s.nearby].flatMap((l) =>
+      names(l),
+    );
+    expect(everybody.filter((n, i) => everybody.indexOf(n) !== i)).toEqual([]);
+    expect(everybody).not.toContain('Demo da');
+    expect(JSON.stringify(s)).not.toMatch(/t2o|mfr|mho|@example/);
+  });
+
+  it('shows a city only when both switched Nearby on', async () => {
+    expect((await shelves(all.da!)).nearby).toBeNull();
+    expect(await people(all.da!, 'groups=nearby')).toEqual([]);
+    await mine(all.da!, { privacy: { nearby: true } });
+    expect(names((await shelves(all.da!)).nearby)).toEqual([]);
+    await mine(all.db!, { privacy: { nearby: true } });
+    expect(names((await shelves(all.da!)).nearby)).toEqual(['Demo db']);
+    expect(await people(all.da!, 'groups=nearby')).toEqual(['Demo db']);
+    await mine(all.db!, { privacy: { nearby: false } });
+    expect(await people(all.da!, 'groups=nearby')).toEqual([]);
+  });
+
+  it('filters by work, school and who both know, several at once', async () => {
+    expect(await people(all.da!, 'groups=professionals&industry=Agriculture')).toEqual(['Demo db']);
+    expect(await people(all.da!, 'groups=education&school=polytechnic')).toEqual(['Demo dd']);
+    expect(await people(all.da!, 'groups=education,professionals&school=polytechnic')).toEqual([]);
+    expect((await as(all.da!, 'GET', '/v1/connect/people?groups=health')).status).toBe(400);
+    for (const to of [all.da!, all.dd!]) {
+      const r = await ask(all.db!, to);
+      await as(to, 'POST', `/v1/network/requests/${r.body.requestId}/respond`, {
+        accept: true,
+        circle: 'friends',
+        clientActionId: randomUUID(),
+      });
+    }
+    expect(await people(all.da!, 'groups=mutual')).toEqual(['Demo dd']);
+    // Who she knows already is in no section.
+    const s = await shelves(all.da!);
+    expect(JSON.stringify(s)).not.toContain('Demo db');
+  });
+
+  it('leaves out who stays out of a section, and who was put away', async () => {
+    const seen = async () => {
+      const s = await shelves(all.dc!);
+      return names(s.professionals);
+    };
+    expect(await seen()).toContain('Demo db');
+    await mine(all.db!, { privacy: { hiddenFrom: ['professionals'] } });
+    expect(await seen()).not.toContain('Demo db');
+    expect(await people(all.dc!, 'groups=professionals&q=Demo+db')).toEqual([]);
+    await mine(all.db!, { privacy: { hiddenFrom: [] } });
+    expect(await seen()).toContain('Demo db');
+    await as(all.dc!, 'DELETE', `/v1/network/suggestions/${all.db!.user.userId}`);
+    expect(JSON.stringify(await shelves(all.dc!))).not.toContain('Demo db');
+  });
+
+  it('remembers how somebody likes to look at people', async () => {
+    const look = async () =>
+      (await as<MyNetworkProfile>(all.dd!, 'GET', '/v1/network/me')).body.look;
+    expect(await look()).toEqual({ view: 'grid', topics: [] });
+    await mine(all.dd!, { look: { view: 'list' } });
+    await mine(all.dd!, { look: { topics: ['Travel'] } });
+    expect(await look()).toEqual({ view: 'list', topics: ['Travel'] });
+    expect((await mine(all.dd!, { look: { view: 'wall' } })).status).toBe(400);
   });
 });

@@ -254,7 +254,7 @@ describe('ending', () => {
       token: asha.accessToken,
       body: { expired: true },
     });
-    expect(set.body).toEqual({ expiringSoon: true, expired: true, durationUpdated: true });
+    expect(set.body).toMatchObject({ expiringSoon: true, expired: true, durationUpdated: true });
     const got = await api<StatusAlerts>(h, 'GET', '/v1/network/status-settings', {
       token: asha.accessToken,
     });

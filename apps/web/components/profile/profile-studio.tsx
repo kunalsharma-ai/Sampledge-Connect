@@ -16,7 +16,6 @@ import {
   Plus,
   ShieldCheck,
   Sparkles,
-  UserRound,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -48,7 +47,13 @@ import { useEngine } from '@/lib/engine';
 import { useMyProfile } from '@/lib/profile';
 import { AUDIENCE_ICON, AboutCards, SIMPLE_AUDIENCES } from './about-cards';
 import { AudienceSelect } from './audience-select';
-import { AboutWriter, AwardsEditor, ModesTab, ProjectsEditor, SkillsEditor } from './career-editor';
+import {
+  AboutWriter,
+  AwardsEditor,
+  ProfileLook,
+  ProjectsEditor,
+  SkillsEditor,
+} from './career-editor';
 import { useCompletion } from './completion';
 import { DeviceSwitch } from './device-switch';
 import { IdentityCard, Portrait, ProfileLayout } from './identity-card';
@@ -948,8 +953,8 @@ function StepForm({
             ))}
           </div>
           {isConnect() ? null : (
-            <Extra label="Give CareerSpace and SocialSphere a look of their own">
-              <ModesTab me={p} online={online} onSaved={(v) => me.put(v)} />
+            <Extra label="Colours and links of your profile">
+              <ProfileLook me={p} online={online} onSaved={(v) => me.put(v)} />
             </Extra>
           )}
         </>

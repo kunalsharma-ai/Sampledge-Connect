@@ -2,35 +2,18 @@
 import { StatusAvatarCard } from '@/components/avatar/status';
 import * as React from 'react';
 import { isConnect } from '@/lib/connect-mode';
+import { AnimatePresence, motion } from 'motion/react';
 import {
-  AnimatePresence,
-  motion,
-  useMotionValue,
-  useReducedMotion,
-  useSpring,
-  useTransform,
-} from 'motion/react';
-import {
-  Award,
-  FolderKanban,
-  Milestone,
-  Ban,
   UserCheck,
   Briefcase,
   Building2,
   Cake,
   CalendarDays,
   Camera,
-  Check,
-  Copy,
-  Expand,
   Eye,
   Globe2,
-  Images,
   LayoutGrid,
   Link2,
-  Lock,
-  Mail,
   MapPin,
   MessageCircle,
   Pencil,
@@ -39,21 +22,17 @@ import {
   Settings,
   ShieldCheck,
   User,
-  UserPlus,
   Video,
 } from 'lucide-react';
 import {
-  PROFILE_FIELD_LABELS,
   SOCIAL_LABELS,
   companyHost,
   daysUntilBirthday,
   socialLink,
-  socialSide,
   type CallMedia,
   type ProfilePeopleKind,
   type RichProfile,
   type SocialAccount,
-  type SocialNetwork,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, Skeleton, cn, useTheme, useToast } from '@sampledge/ui';
 import { BlueTick } from './blue-tick';
@@ -68,19 +47,18 @@ import type { EditProfile } from './profile-viewer';
 import { ProfilePostsSection } from '@/components/posts/feed-screen';
 import { birthdayText } from '@/lib/profile';
 import { BioText, StatsRow } from './profile-header';
-import { ProfileBadges, SectionCard } from './profile-sections-view';
-import { ImageLightbox, ProfileCover } from './profile-cover';
+import { ProfileBadges } from './profile-sections-view';
+import { ImageLightbox } from './profile-cover';
 import { SocialIcon, socialTint } from './social-icon';
 import { NetworkBits, type NetworkInfo } from './profile-network';
-import { IdentityToggle, lookStyle } from './identity-toggle';
+import { lookStyle } from './look-style';
 import { CareerSpace, type CareerTab } from './career-space';
 import { SOCIAL_TABS, SOCIAL_TAB_META, SocialSphereView, type SocialTab } from './social-sphere';
-import { SIDE_LINKS } from './social-links-editor';
 import { useSocialSphere } from '@/lib/social-sphere';
-import { useProfileMode } from '@/lib/identity';
 import { usePublicStreaks } from '@/lib/streaks';
 import { FlairChip, frameGradient } from '../streaks/locker';
 import { useCallChoices } from '@/lib/features';
+import { Pills } from '../network/my-network';
 import { MutualButton } from '../network/person-card';
 import { AccountStatusCard } from '../safety/account-status';
 
@@ -88,31 +66,8 @@ export { bannerGradient } from './profile-cover';
 
 const DEGREE_LABEL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
 
-export type ProfileTab =
-  | 'about'
-  | 'overview'
-  | 'posts'
-  | 'links'
-  | 'achievements'
-  | 'qr'
-  | 'portfolio'
-  | 'timeline'
-  | 'credentials'
-  | SocialTab;
+export type ProfileTab = 'about' | 'career' | 'posts' | 'qr' | Exclude<SocialTab, 'overview'>;
 type Tab = ProfileTab;
-const CAREER_ONLY: Tab[] = ['portfolio', 'timeline', 'credentials'];
-const SOCIAL_ONLY: Tab[] = ['posts', 'achievements', ...SOCIAL_TABS];
-/** Older links to the Achievements tab open Streaks & badges (social achievements live there). */
-const tabOf = (t: Tab): Tab => (t === 'achievements' ? 'streaks' : t === 'links' ? 'about' : t);
-
-const rise = {
-  hidden: { opacity: 0, y: 16 },
-  show: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: 0.06 * i, duration: 0.45, ease: [0.22, 1, 0.36, 1] as const },
-  }),
-};
 
 /**
  * A person's profile: Instagram, LinkedIn, X, Facebook and WhatsApp in one. Full-width cover
@@ -262,43 +217,28 @@ function ProfileBody({
   const [celebrating, setCelebrating] = React.useState(false);
   const [viewing, setViewing] = React.useState<'cover' | 'photo' | null>(null);
   const qr = p.isSelf && !!scanProfile;
-  const [tab, setTabRaw] = React.useState<Tab>(
-    initialTab === 'qr' && !qr ? 'about' : tabOf(initialTab ?? 'about'),
-  );
-  const setTab: React.Dispatch<React.SetStateAction<Tab>> = (v) =>
-    setTabRaw((t) => tabOf(typeof v === 'function' ? v(t) : v));
-  React.useEffect(() => {
-    if (initialTab) setTabRaw(initialTab === 'qr' && !qr ? 'about' : tabOf(initialTab));
-  }, [initialTab, qr]);
-  const [mode, setModeRaw] = useProfileMode(p);
-  const showModes = !p.limited && !p.blockedByMe;
-  const social = mode === 'social';
-  // "Preview as visitor": your SocialSphere as someone with no tie to you sees it.
-  const [preview, setPreview] = React.useState(false);
-  const previewing = preview && !!p.isSelf && social;
+  const start = initialTab === 'qr' && !qr ? 'about' : (initialTab ?? 'about');
+  const [tab, setTab] = React.useState<Tab>(start);
+  React.useEffect(() => setTab(start), [start]);
+  const [careerTab, setCareerTab] = React.useState<CareerTab>('overview');
+  // One profile: everything that used to stand on two sides is on it once.
+  const open = !p.limited && !p.blockedByMe;
   const mine = p.isSelf && !asOthers;
-  const sphere = useSocialSphere(showModes && social ? p.userId : null, previewing || !!asOthers);
-  const sideOf = mode === 'career' ? 'career' : 'social';
-  const socials = p.socials.filter(
-    (a) => socialSide(a) === sideOf && (!previewing || !a.audience || a.audience === 'everyone'),
-  );
+  const sphere = useSocialSphere(open ? p.userId : null, !!asOthers);
+  const socials = p.socials;
   const { theme } = useTheme();
-  const look = lookStyle(p.identity?.looks?.[mode], mode, theme);
-  const setMode = (m: typeof mode) => {
-    setModeRaw(m);
-    // A tab that only exists in the other mode falls back to Overview.
-    setTab((t) => ((m === 'career' ? SOCIAL_ONLY : CAREER_ONLY).includes(t) ? 'about' : t));
-  };
+  const own = open ? p.identity : null;
+  const look = lookStyle(own?.looks?.social ?? own?.looks?.career, 'social', theme);
   const tabsRef = React.useRef<HTMLElement>(null);
   const showQr = () => {
     setTab('qr');
     tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-  const modeBanner = showModes ? p.identity?.banners?.[mode] : null;
-  const banner = avatarUrl(modeBanner?.url ?? p.bannerUrl);
-  const bannerFraming = modeBanner?.framing ?? p.bannerFraming;
-  const modeLink = showModes ? p.identity?.links?.[mode] : null;
-  const photo = avatarUrl((showModes ? p.identity?.photos[mode] : null) ?? p.avatarUrl);
+  const spare = p.bannerUrl ? null : (own?.banners?.social ?? own?.banners?.career);
+  const banner = avatarUrl(p.bannerUrl ?? spare?.url ?? null);
+  const bannerFraming = spare ? spare.framing : p.bannerFraming;
+  const links = [own?.links?.social, own?.links?.career].filter((l) => !!l);
+  const photo = avatarUrl(p.avatarUrl ?? own?.photos.social ?? own?.photos.career ?? null);
   // Rewards locker (docs/streaks.md): their frame around the photo and flair beside the name.
   const streaks = usePublicStreaks(p.userId);
   const days = p.birthday ? daysUntilBirthday(p.birthday) : null;
@@ -313,42 +253,44 @@ function ProfileBody({
   const showPosts = !isConnect() && !asOthers && !!p.handle && !p.blockedByMe && !p.limited;
   const s = p.sections;
   const job = s?.experience.find((e) => !e.end);
-  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = !social
-    ? [
-        { id: 'about', label: 'About', icon: <User /> },
-        { id: 'overview', label: 'Career', icon: <Briefcase /> },
-        // Nobody opens an empty page: other people get a tab only when something is in it.
-        ...(p.isSelf || s?.projects?.length
-          ? [{ id: 'portfolio' as const, label: 'Portfolio', icon: <FolderKanban /> }]
-          : []),
-        ...(p.isSelf || s?.experience.length || s?.education.length
-          ? [{ id: 'timeline' as const, label: 'Career timeline', icon: <Milestone /> }]
-          : []),
-        ...(p.isSelf || s?.certifications.length || s?.awards?.length
-          ? [{ id: 'credentials' as const, label: 'Credentials', icon: <Award /> }]
-          : []),
-        ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
-      ]
-    : [
-        ...(previewing ? [] : [{ id: 'about' as const, label: 'About', icon: <User /> }]),
-        { id: 'overview', label: 'Overview', icon: <LayoutGrid /> },
-        ...(showPosts ? [{ id: 'posts' as const, label: 'Posts', icon: <LayoutGrid /> }] : []),
-        ...SOCIAL_TABS.map((id) => ({ id, ...SOCIAL_TAB_META[id] })),
-        ...(qr && !previewing
-          ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }]
-          : []),
-      ];
+  // Nobody opens an empty page: other people get a tab only when something is in it.
+  const career: { id: CareerTab; label: string }[] = [
+    ...(p.isSelf ||
+    s?.careerSummary ||
+    s?.experience.length ||
+    s?.education.length ||
+    s?.skills.length ||
+    s?.projects?.length
+      ? [{ id: 'overview' as const, label: 'Overview' }]
+      : []),
+    ...(p.isSelf || s?.projects?.length ? [{ id: 'portfolio' as const, label: 'Portfolio' }] : []),
+    ...(p.isSelf || s?.experience.length || s?.education.length
+      ? [{ id: 'timeline' as const, label: 'Timeline' }]
+      : []),
+    ...(p.isSelf || s?.certifications.length || s?.awards?.length
+      ? [{ id: 'credentials' as const, label: 'Credentials' }]
+      : []),
+  ];
+  const careerPage = career.some((c) => c.id === careerTab) ? careerTab : career[0]?.id;
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
+    { id: 'about', label: 'About', icon: <User /> },
+    ...(career.length ? [{ id: 'career' as const, label: 'Career', icon: <Briefcase /> }] : []),
+    ...(showPosts ? [{ id: 'posts' as const, label: 'Posts', icon: <LayoutGrid /> }] : []),
+    ...(sphere.data && !sphere.data.linked
+      ? []
+      : SOCIAL_TABS.map((id) => ({ id, ...SOCIAL_TAB_META[id] }))),
+    ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
+  ];
 
   const facts: { icon: React.ReactNode; text: React.ReactNode; key: string }[] = [];
   const role = [p.title, p.department].filter(Boolean).join(' · ');
   // What they put as their work themselves, unless the line under the name already says it.
   const work = [job?.title, job?.company].filter(Boolean).join(' at ');
-  if (!social && (role || (work && work !== p.headline)))
+  if (role || (work && work !== p.headline))
     facts.push({ key: 'role', icon: <Briefcase />, text: role || work });
-  if (!social && p.organizationName)
-    facts.push({ key: 'org', icon: <Building2 />, text: p.organizationName });
+  if (p.organizationName) facts.push({ key: 'org', icon: <Building2 />, text: p.organizationName });
   if (p.location) facts.push({ key: 'loc', icon: <MapPin />, text: p.location });
-  if (!social && p.sections?.websites[0] && !p.hidden.includes('websites')) {
+  if (p.sections?.websites[0] && !p.hidden.includes('websites')) {
     const w = p.sections.websites[0];
     facts.push({
       key: 'web',
@@ -365,7 +307,7 @@ function ProfileBody({
       ),
     });
   }
-  if (social && p.birthday)
+  if (p.birthday)
     facts.push({
       key: 'bday',
       icon: <Cake />,
@@ -409,9 +351,8 @@ function ProfileBody({
     <ProfileLayout
       compact={compact}
       testId="profile-page"
-      data-mode={mode}
       aria-label={`${p.displayName}, profile`}
-      {...(showModes ? look.attrs : {})}
+      {...(own?.looks?.social || own?.looks?.career ? look.attrs : {})}
       card={
         <IdentityCard
           cover={{
@@ -504,15 +445,8 @@ function ProfileBody({
             p.limited ? null : (
               <StatsRow
                 p={p}
-                social={social ? sphere.data : undefined}
                 stats={p.stats ?? null}
-                onOpen={(k) =>
-                  k === 'posts'
-                    ? (setMode('social'), setTab('posts'))
-                    : k === 'friends' || k === 'mutual'
-                      ? setTab('friends')
-                      : onOpenList?.(k)
-                }
+                onOpen={(k) => (k === 'posts' ? setTab('posts') : onOpenList?.(k))}
                 canOpen={!!onOpenList}
               />
             )
@@ -619,8 +553,9 @@ function ProfileBody({
               <MutualButton person={p} count={p.mutualConnections} />
             </p>
           ) : null}
-          {modeLink ? (
+          {links.map((modeLink) => (
             <a
+              key={modeLink.url}
               href={modeLink.url}
               target="_blank"
               rel="noopener noreferrer"
@@ -631,10 +566,10 @@ function ProfileBody({
               <Link2 className="size-4 shrink-0" aria-hidden />
               <span className="truncate">{modeLink.label || companyHost(modeLink.url)}</span>
             </a>
-          ) : null}
+          ))}
           {socials.length && !p.limited ? (
             <div className="mt-3 @4xl:[&_ul]:justify-center">
-              <SocialStrip socials={socials} side={sideOf} />
+              <SocialStrip socials={socials} />
             </div>
           ) : null}
           <AccountStatusCard userId={p.userId} className="mt-3" />
@@ -643,10 +578,7 @@ function ProfileBody({
         </IdentityCard>
       }
     >
-      {mine && onEdit && tab !== 'qr' && !previewing ? <CompletionCard /> : null}
-      {showModes ? (
-        <IdentityToggle mode={mode} onChange={setMode} id={p.userId} looks={p.identity?.looks} />
-      ) : null}
+      {mine && onEdit && tab !== 'qr' ? <CompletionCard /> : null}
       {!p.limited ? (
         <nav
           ref={tabsRef}
@@ -673,52 +605,52 @@ function ProfileBody({
               {t.label}
             </button>
           ))}
-          {mine && social ? (
-            <button
-              type="button"
-              onClick={() => (setPreview((v) => !v), setTab('overview'))}
-              data-testid="social-preview"
-              aria-pressed={previewing}
-              className="ms-auto flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-border px-3.5 text-meta text-text-muted hover:text-text"
-            >
-              <Eye className="size-4" aria-hidden />
-              {previewing ? 'Exit visitor view' : 'As a visitor'}
-            </button>
-          ) : null}
         </nav>
-      ) : null}
-      {previewing ? (
-        <p className="text-meta text-text-muted" data-testid="social-preview-note">
-          This is what someone with no tie to you sees on your SocialSphere.
-        </p>
       ) : null}
       {!p.limited ? (
         <AnimatePresence mode="wait">
           <motion.div
-            key={`${mode}-${tab}`}
+            key={tab}
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.2 }}
-            data-testid={`profile-content-${mode}`}
+            data-testid={`profile-content-${tab}`}
           >
             {tab === 'about' ? (
-              <AboutCards p={p} onEdit={mine ? onEdit : undefined} />
-            ) : mode === 'career' && tab !== 'qr' ? (
-              <CareerSpace
-                p={p}
-                tab={(CAREER_ONLY.includes(tab) ? tab : 'overview') as CareerTab}
-                onTab={(t) => setTab(t)}
-                onEdit={p.isSelf ? onEdit : undefined}
-                onMessage={canTalk ? onMessage : undefined}
-              />
-            ) : tab === 'overview' || (SOCIAL_TABS as readonly Tab[]).includes(tab) ? (
+              <div className="flex flex-col gap-4">
+                <AboutCards p={p} onEdit={mine ? onEdit : undefined} />
+                {sphere.data?.linked ? (
+                  <SocialSphereView
+                    p={p}
+                    tab="overview"
+                    onTab={(t) => t !== 'overview' && setTab(t)}
+                    preview={!!asOthers}
+                    sphere={sphere}
+                    streaks={streaks}
+                  />
+                ) : null}
+              </div>
+            ) : tab === 'career' && careerPage ? (
+              <div className="flex flex-col gap-4">
+                {career.length > 1 ? (
+                  <Pills label="Career" value={careerPage} onChange={setCareerTab} items={career} />
+                ) : null}
+                <CareerSpace
+                  p={p}
+                  tab={careerPage}
+                  onTab={setCareerTab}
+                  onEdit={p.isSelf ? onEdit : undefined}
+                  onMessage={canTalk ? onMessage : undefined}
+                />
+              </div>
+            ) : (SOCIAL_TABS as readonly Tab[]).includes(tab) ? (
               <SocialSphereView
                 p={p}
                 tab={tab as SocialTab}
-                onTab={(t) => setTab(t)}
+                onTab={(t) => setTab(t === 'overview' ? 'about' : t)}
                 onOpenList={onOpenList}
-                preview={previewing}
+                preview={!!asOthers}
                 sphere={sphere}
                 streaks={streaks}
               />
@@ -767,12 +699,12 @@ const host = (u: string) => {
 };
 
 /** Round brand-coloured buttons for each social account (one tap opens it). */
-function SocialStrip({ socials, side }: { socials: SocialAccount[]; side: 'career' | 'social' }) {
+function SocialStrip({ socials }: { socials: SocialAccount[] }) {
   return (
     <ul
       className="flex flex-wrap gap-2"
       data-testid="profile-social-strip"
-      aria-label={SIDE_LINKS[side].title}
+      aria-label="Other profiles"
     >
       {socials.map((s, i) => {
         const href = socialLink(s.network, s.value);

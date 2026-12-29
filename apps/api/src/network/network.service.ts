@@ -18,6 +18,7 @@ import {
   RespondConnectionRequestSchema,
   SendConnectionRequestSchema,
   SetCircleSchema,
+  NetworkLookSchema,
   UpdateNetworkProfileSchema,
   inviteMessages,
   type Connection,
@@ -839,6 +840,7 @@ export class NetworkService {
       email: p.email,
       phone: p.phone,
       privacy: p.privacy,
+      look: NetworkLookSchema.parse(p.look ?? {}),
       home: home ? { tenantName: home.name } : null,
     };
   }
@@ -862,6 +864,7 @@ export class NetworkService {
     // E.164 so Contacts and phone search compare like with like (docs/contacts.md).
     if (req.phone !== undefined) $set.phone = req.phone ? (toE164(req.phone) ?? req.phone) : null;
     if (req.privacy) $set.privacy = { ...p.privacy, ...req.privacy };
+    if (req.look) $set.look = { ...NetworkLookSchema.parse(p.look ?? {}), ...req.look };
     try {
       await net.network_profiles.updateOne({ userId: ctx.userId }, { $set });
     } catch (e) {

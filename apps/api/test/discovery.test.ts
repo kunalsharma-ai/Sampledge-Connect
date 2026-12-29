@@ -317,6 +317,12 @@ describe('colleagues in People search', () => {
 
 describe('people you may know', () => {
   it('gives a reason for each person and can be dismissed', async () => {
+    // The city counts only when both switched Nearby on.
+    for (const p of [ava, ben])
+      await api(h, 'PATCH', '/v1/network/me', {
+        token: p.accessToken,
+        body: { privacy: { nearby: true } },
+      });
     const s = await api<SuggestedPerson[]>(h, 'GET', '/v1/network/suggestions', {
       token: ava.accessToken,
     });
