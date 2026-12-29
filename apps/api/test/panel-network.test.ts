@@ -3,17 +3,26 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  SAM_TERMS_VERSION,
   uuidv7,
   type Connection,
   type ConnectionRequest,
   type Conversation,
+  type AdminGrievance,
+  type AdminGrievancePage,
+  type Grievance,
   type DiscoverPage,
   type MyConnect,
   type MyEntitlements,
   type PanelLaunchTicket,
   type PanelNews,
+  type PanelPushState,
+  type PanelCountryChecks,
   type PanelNetworkCounts,
   type PanelPersonInput,
+  type ConnectPeoplePage,
+  type MyNetworkProfile,
+  type PeopleShelves,
   type ProvisionResult,
   type RichProfile,
   type Session,
@@ -22,13 +31,17 @@ import {
 import { api, connect, device, startHarness, type Harness } from './harness.js';
 import { PanelNetworkService } from '../src/panel-network/panel-network.service.js';
 import { TenantDb } from '../src/database/tenant-db.js';
+import { PushProviders } from '../src/push/push-provider.js';
 import { NetworkTenant } from '../src/network/network-tenant.js';
+import { countryOfIp } from '../src/panel-network/ip-country.js';
+import { PanelStore } from '../src/panel-network/panel-store.js';
 
 /**
  * Connect for the members of MADP's panels (docs/panel-network.md): one account per person, opened
  * from a panel without signing up, messages only between connected people, 1 MB files, no calls, and
- * a teen side without other people.
+ * nothing for teens until MADP switches them on, and then a small side without other people.
  */
+const AGREED = { version: SAM_TERMS_VERSION, acceptedAt: '2026-12-29T00:00:00.000Z' };
 const MADP = 'demo-madp-key-for-tests-only-0123456789';
 const DAY = 86_400_000;
 let h: Harness;
@@ -50,13 +63,13 @@ const provision = async (...people: unknown[]) => {
   expect(r.status).toBe(200);
   return r.body.outcomes;
 };
-const launch = (panel: string, externalUserId: string) =>
+const launch = (panel: string, externalUserId: string, over: object = { terms: AGREED }) =>
   api<PanelLaunchTicket>(h, 'POST', '/v1/panel-network/launch', {
     token: keys[panel],
-    body: { externalUserId },
+    body: { externalUserId, ...over },
   });
-const open = async (panel: string, externalUserId: string): Promise<Session> => {
-  const t = await launch(panel, externalUserId);
+const open = async (panel: string, externalUserId: string, over?: object): Promise<Session> => {
+  const t = await launch(panel, externalUserId, over);
   expect(t.status, JSON.stringify(t.body)).toBe(200);
   const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
     body: { code: t.body.code, device: device('Browser') },
@@ -77,6 +90,8 @@ const ask = (from: Session, to: Session, message = '') =>
     message,
     clientActionId: randomUUID(),
   });
+const reasonOf = (r: { body: unknown }) =>
+  (r.body as { error?: { details?: { reason?: string } } }).error?.details?.reason;
 const dm = (from: Session, to: Session) =>
   as<Conversation>(from, 'POST', '/v1/conversations', {
     kind: 'dm',
@@ -127,7 +142,7 @@ describe('keys and routes', () => {
     await provision(person('own', { accounts: [{ panel: 'mfr', externalUserId: 'demo-own' }] }));
     const s = await open('mfr', 'demo-own');
     for (const p of [
-      '/v1/network/statuses',
+      '/v1/network/status-lists',
       '/v1/network/communities',
       '/v1/posts',
       '/v1/contacts',
@@ -299,12 +314,14 @@ describe('messages', () => {
   });
   it('need an accepted connection: not a follow, not a request that is waiting', async () => {
     expect((await dm(a, b)).status).toBe(403);
-    expect((await as(b, 'PUT', `/v1/network/follows/user/${a.user.userId}`)).status).toBeLessThan(
-      300,
-    );
-    expect((await as(a, 'PUT', `/v1/network/follows/user/${b.user.userId}`)).status).toBeLessThan(
-      300,
-    );
+    // Following is no part of SampConnect in the panels.
+    for (const [from, to] of [
+      [a, b],
+      [b, a],
+    ] as const)
+      expect((await as(from, 'PUT', `/v1/network/follows/user/${to.user.userId}`)).status).toBe(
+        404,
+      );
     expect((await dm(a, b)).status).toBe(403);
     const r = await ask(a, b, 'please read this note');
     expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);
@@ -349,7 +366,7 @@ describe('messages', () => {
     expect(late.ok).toBe(false);
     sock.close();
   });
-  it('refuse files over 1 MB before and during the upload', async () => {
+  it('are words only: no file, picture, GIF or sticker, whichever way it is tried', async () => {
     const r = await ask(a, c);
     await as(c, 'POST', `/v1/network/requests/${r.body.requestId}/respond`, {
       accept: true,
@@ -357,29 +374,35 @@ describe('messages', () => {
       circle: 'friends',
     });
     const conversationId = (await dm(a, c)).body.conversationId;
-    const ticket = (sizeBytes: number, fileName = 'note.txt', mimeType = 'text/plain') =>
-      as<{ uploadId: string }>(a, 'POST', '/v1/uploads', {
-        conversationId,
-        fileName,
-        mimeType,
-        sizeBytes,
-      });
-    expect((await ticket(1024 * 1024 + 1)).status).toBe(400);
-    expect((await ticket(100, 'run.exe', 'application/octet-stream')).status).toBe(400);
-    const ok = await ticket(1024 * 1024);
-    expect(ok.status, JSON.stringify(ok.body)).toBeLessThan(300);
-    const put = (bytes: number) =>
-      fetch(`${h.url}/v1/uploads/${ok.body.uploadId}/content`, {
-        method: 'PUT',
-        headers: { authorization: `Bearer ${a.accessToken}`, 'content-type': 'text/plain' },
-        body: Buffer.alloc(bytes, 97),
-      }).then(
-        (x) => x.status,
-        () => 413,
+    const file = { conversationId, fileName: 'a.txt', mimeType: 'text/plain', sizeBytes: 10 };
+    expect((await as(a, 'POST', '/v1/uploads', file)).status).toBe(404);
+    const send = (extra: object) =>
+      as<{ error?: { details?: { reason?: string } } }>(
+        a,
+        'POST',
+        `/v1/conversations/${conversationId}/messages`,
+        { clientMessageId: uuidv7(), conversationId, content: { text: 'look' }, ...extra },
       );
-    expect(await put(1024 * 1024 + 1)).toBe(413);
-    expect(await put(1024 * 1024)).toBeLessThan(300);
-    // The same limit on every other upload, profile pictures included.
+    const extras: object[] = [
+      { attachmentIds: ['0123456789abcdef01234567'] },
+      { sticker: { pack: 'classic', id: 'hello' } },
+      { gif: { source: 'library', gifId: '0123456789abcdef01234567' } },
+    ];
+    for (const x of extras) expect((await send(x)).status, JSON.stringify(x)).toBeGreaterThan(399);
+    expect((await send(extras[0]!)).body.error?.details?.reason).toBe('text_only');
+    const sock = await connect(h, a.accessToken);
+    const live = await sock.emitWithAck('message:send', {
+      conversationId,
+      clientMessageId: uuidv7(),
+      content: { text: 'look' },
+      attachmentIds: ['0123456789abcdef01234567'],
+    } as never);
+    expect(live.ok).toBe(false);
+    sock.close();
+    expect((await send({ content: { text: 'Hello 😊 https://example.com' } })).status).toBeLessThan(
+      300,
+    );
+    // Every other upload stays under 1 MB, profile pictures included.
     const avatar = await fetch(`${h.url}/v1/me/avatar`, {
       method: 'PUT',
       headers: { authorization: `Bearer ${a.accessToken}`, 'content-type': 'image/png' },
@@ -389,13 +412,6 @@ describe('messages', () => {
       () => 413,
     );
     expect(avatar).toBe(413);
-    // Lower when MADP says so, and off altogether.
-    await admin('PATCH', 'settings', { maxFileBytes: 100 * 1024 });
-    expect((await ticket(200 * 1024)).status).toBe(400);
-    expect((await admin('PATCH', 'settings', { maxFileBytes: 2 * 1024 * 1024 })).status).toBe(400);
-    await admin('PATCH', 'settings', { maxFileBytes: 1024 * 1024, attachments: false });
-    expect((await ticket(100)).status).toBe(403);
-    await admin('PATCH', 'settings', { attachments: true });
   });
   it('have no calls anywhere', async () => {
     const conversationId = (await dm(a, c)).body.conversationId;
@@ -416,25 +432,264 @@ describe('messages', () => {
   });
 });
 
+describe('the terms of the network', () => {
+  it('close everything but the terms and the Support Team until they are accepted', async () => {
+    await provision(person('nora'), person('otto'));
+    const s = await open('t2o', 'demo-t2o-nora', {});
+    const me = (await as<MyConnect>(s, 'GET', '/v1/panel-network/me')).body;
+    expect(me.terms).toEqual({ accepted: false, version: SAM_TERMS_VERSION, at: null });
+    for (const p of ['/v1/network/suggestions', '/v1/conversations', '/v1/network/me'])
+      expect([p, reasonOf(await as(s, 'GET', p))]).toEqual([p, 'terms']);
+    expect(reasonOf(await as(s, 'POST', '/v1/panel-network/me/join'))).toBe('terms');
+    await expect(connect(h, s.accessToken)).rejects.toThrow();
+    expect((await as(s, 'GET', '/v1/connect/support')).status).toBe(200);
+
+    const yes = (body: object) => as<MyConnect>(s, 'POST', '/v1/panel-network/me/terms', body);
+    expect((await yes({ version: SAM_TERMS_VERSION })).status).toBe(400);
+    expect((await yes({ version: SAM_TERMS_VERSION, accepted: false })).status).toBe(400);
+    expect((await yes({ version: '2020-01-01', accepted: true })).status).toBe(409);
+    const ok = await yes({ version: SAM_TERMS_VERSION, accepted: true });
+    expect(ok.body.terms).toMatchObject({ accepted: true, at: expect.any(String) });
+    expect((await as(s, 'GET', '/v1/network/suggestions')).status).toBe(200);
+  });
+  it('are taken over from the panel’s sign-up, but only the version that counts', async () => {
+    const old = { version: '2020-01-01', acceptedAt: AGREED.acceptedAt };
+    const s = await open('t2o', 'demo-t2o-otto', { terms: old });
+    expect((await as(s, 'GET', '/v1/network/suggestions')).status).toBe(403);
+    await open('t2o', 'demo-t2o-otto', { terms: AGREED });
+    const me = (await as<MyConnect>(s, 'GET', '/v1/panel-network/me')).body;
+    expect(me.terms).toEqual({
+      accepted: true,
+      version: SAM_TERMS_VERSION,
+      at: AGREED.acceptedAt,
+    });
+    expect((await as(s, 'GET', '/v1/network/suggestions')).status).toBe(200);
+  });
+  it('ignore a section that is gone, from an older panel or MADP', async () => {
+    const t = await launch('t2o', 'demo-t2o-otto', { section: 'vibe' });
+    expect(t.status).toBe(200);
+    expect(t.body.url).not.toContain('s=');
+    const r = await admin<{ sectionsOff: string[] }>('PATCH', 'settings', {
+      sectionsOff: ['live', 'vibe'],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.sectionsOff).toEqual([]);
+  });
+});
+
+describe('deactivating and deleting', () => {
+  let gus: Session, ida: Session, chat: string;
+  beforeAll(async () => {
+    await provision(person('gus'), person('ida'));
+    gus = await open('t2o', 'demo-t2o-gus');
+    ida = await open('t2o', 'demo-t2o-ida');
+    const r = await ask(gus, ida);
+    await as(ida, 'POST', `/v1/network/requests/${r.body.requestId}/respond`, {
+      accept: true,
+      clientActionId: randomUUID(),
+      circle: 'friends',
+    });
+    chat = (await dm(gus, ida)).body.conversationId;
+    await say(gus, chat, 'Nice to meet you');
+  });
+  const found = async (q: string) =>
+    JSON.stringify((await as(ida, 'GET', `/v1/connect/people?q=${q}`)).body);
+
+  it('deactivate hides, stops messages, and can be taken back', async () => {
+    expect(await found('gus')).toContain('Demo gus');
+    expect((await as(gus, 'POST', '/v1/panel-network/me/leave')).status).toBe(200);
+    expect(await found('gus')).not.toContain('Demo gus');
+    expect((await say(ida, chat, 'hello?')).status).toBe(403);
+    expect((await as(gus, 'POST', '/v1/panel-network/me/join')).status).toBe(200);
+    expect((await say(ida, chat, 'hello again')).status).toBeLessThan(300);
+  });
+  it('delete needs the word, removes the account and leaves messages to who got them', async () => {
+    const del = (body: object) =>
+      as<{ deleted: boolean }>(gus, 'POST', '/v1/panel-network/me/delete', body);
+    expect((await del({})).status).toBe(400);
+    expect((await del({ confirm: 'yes' })).status).toBe(400);
+    const r = await del({ confirm: 'DELETE' });
+    expect(r.body, JSON.stringify(r.body)).toEqual({ deleted: true });
+    expect((await as(gus, 'GET', '/v1/panel-network/me')).status).toBe(401);
+    expect(await found('gus')).not.toContain('Demo gus');
+    expect((await as<Connection[]>(ida, 'GET', '/v1/network/connections')).body).toHaveLength(0);
+    expect((await say(ida, chat, 'x')).status).toBeGreaterThanOrEqual(400);
+    const kept = await as<{ content: { text: string } }[]>(
+      ida,
+      'GET',
+      `/v1/conversations/${chat}/messages`,
+    );
+    expect(kept.body.map((m) => m.content.text)).toContain('Nice to meet you');
+    const users = JSON.stringify((await as(ida, 'GET', '/v1/users')).body);
+    expect(users).not.toContain('Demo gus');
+  });
+  it('is not undone by MADP, only by the person', async () => {
+    const again = await provision(person('gus'));
+    expect(again[0]).toMatchObject({ result: 'unchanged', state: 'off' });
+    const no = await launch('t2o', 'demo-t2o-gus');
+    expect([no.status, reasonOf(no)]).toEqual([403, 'deleted']);
+    const start = await launch('t2o', 'demo-t2o-gus', { startAgain: true });
+    expect([start.status, reasonOf(start)]).toEqual([404, 'not_ready']);
+    expect((await provision(person('gus')))[0]).toMatchObject({ result: 'created' });
+    const fresh = await open('t2o', 'demo-t2o-gus', {});
+    expect(fresh.user.userId).not.toBe(gus.user.userId);
+    const me = (await as<MyConnect>(fresh, 'GET', '/v1/panel-network/me')).body;
+    expect(me.terms.accepted).toBe(false);
+  });
+});
+
+describe('complaints', () => {
+  it('get a ticket and due times, and are answered in MADP', async () => {
+    await provision(person('uma'), person('vic'));
+    // Open before the terms are accepted: complaining needs no agreement.
+    const uma = await open('t2o', 'demo-t2o-uma', {});
+    const vic = await open('t2o', 'demo-t2o-vic');
+    const body = { clientId: randomUUID(), kind: 'privacy', text: 'Please take my photo away.' };
+    const send = () => as<Grievance>(uma, 'POST', '/v1/connect/grievances', body);
+    expect((await as(uma, 'POST', '/v1/connect/grievances', { ...body, text: 'x' })).status).toBe(
+      400,
+    );
+    const [one, two] = await Promise.all([send(), send()]);
+    expect(one.body.ticket).toMatch(/^SC-\d{4}-\d{6}$/);
+    expect(two.body.ticket).toBe(one.body.ticket);
+    const t = one.body;
+    expect(Date.parse(t.ackDueAt) - Date.parse(t.createdAt)).toBe(DAY);
+    expect(Date.parse(t.dueAt) - Date.parse(t.createdAt)).toBe(7 * DAY);
+    const mine = async (s: Session) =>
+      (await as<{ items: Grievance[] }>(s, 'GET', '/v1/connect/grievances')).body.items;
+    expect(await mine(vic)).toEqual([]);
+
+    const desk = (await admin<AdminGrievancePage>('GET', 'grievances')).body;
+    expect(desk.items[0]).toMatchObject({
+      ticket: t.ticket,
+      displayName: 'Demo uma',
+      panel: 't2o',
+    });
+    expect((await admin<AdminGrievancePage>('GET', 'grievances?panels=mfr')).body.total).toBe(0);
+    const answer = (over: object) =>
+      admin<AdminGrievance>('POST', `grievances/${t.ticket}/answers`, {
+        clientId: randomUUID(),
+        text: 'We are looking at it.',
+        ...over,
+      });
+    expect((await answer({})).body).toMatchObject({ state: 'acknowledged' });
+    const news = await api<PanelNews>(h, 'POST', '/v1/panel-network/news', {
+      token: keys.t2o,
+      body: { externalUserId: 'demo-t2o-uma' },
+    });
+    expect(news.body.items).toEqual([
+      {
+        kind: 'support',
+        count: 1,
+        at: expect.any(String),
+        // The team has no name or photo, and the link is the panel's own.
+        alert: expect.objectContaining({ name: null, photo: null, open: null }),
+      },
+    ]);
+    expect((await as<MyConnect>(uma, 'GET', '/v1/panel-network/me')).body.complaintNews).toBe(1);
+    const done = await answer({ text: 'It is gone.', resolve: true });
+    expect(done.body).toMatchObject({ state: 'resolved', overdue: false });
+    const seen = await mine(uma);
+    expect(seen[0]!.replies.map((r) => r.text)).toEqual(['We are looking at it.', 'It is gone.']);
+    // Who answered stays inside MADP.
+    expect(JSON.stringify(seen)).not.toContain('madp:');
+    expect((await as<MyConnect>(uma, 'GET', '/v1/panel-network/me')).body.complaintNews).toBe(0);
+    expect((await as(uma, 'GET', '/v1/panel-network/admin/grievances')).status).toBe(401);
+  });
+  it('belong to the panel the member came in through last', async () => {
+    await provision(
+      person('wes', {
+        accounts: [
+          { panel: 'mfr', externalUserId: 'demo-mfr-wes' },
+          { panel: 't2o', externalUserId: 'demo-t2o-wes' },
+        ],
+      }),
+    );
+    const from = async (panel: string, clientId = randomUUID()) => {
+      const s = await open(panel, `demo-${panel}-wes`);
+      const body = { clientId, kind: 'other', text: `Written on ${panel}, please look.` };
+      const { ticket } = (await as<Grievance>(s, 'POST', '/v1/connect/grievances', body)).body;
+      return (await admin<AdminGrievance>('GET', `grievances/${ticket}`)).body;
+    };
+    const again = randomUUID();
+    const first = await from('t2o', again);
+    expect(first.panel).toBe('t2o');
+    expect((await from('mfr')).panel).toBe('mfr');
+    // The same press again, seen on the other panel, stays one complaint.
+    expect((await from('mfr', again)).ticket).toBe(first.ticket);
+  });
+});
+
 describe('teens', () => {
   const teen = (id: string, over: Partial<PanelPersonInput> = {}) =>
-    person(id, { audience: 'teen', displayName: 'Teen Demo', ...over });
-  it('get nothing without a guardian, and only games against the computer with one', async () => {
-    await provision(teen('t1'), person('grown'));
-    expect((await launch('t2o', 'demo-t2o-t1')).status).toBe(403);
-    // MADP hears of it, so a parent's yes counts within seconds
+    person(id, {
+      audience: 'teen',
+      displayName: 'Teen Demo',
+      guardianConsentAt: new Date().toISOString(),
+      ...over,
+    });
+  const inside = async (id: string) => {
+    const net = await h.app.get(NetworkTenant).scoped();
+    const p = await h.app.get(PanelStore).people.findOne({ _id: id });
+    return { person: p, user: p && (await net.users.findOne({ _id: p.userId })) };
+  };
+  it('get no account while MADP has them off, also with a yes of a parent', async () => {
+    const [r] = await provision(teen('t1'));
+    expect(r).toMatchObject({ result: 'unchanged', state: null, error: null });
+    expect((await inside('demo-t1')).person).toBeNull();
+    expect((await launch('t2o', 'demo-t2o-t1')).status).toBeGreaterThanOrEqual(403);
+  });
+  it('with an account from before are shut out at once, seen by nobody, and nothing is deleted', async () => {
+    await provision(person('old'), person('grown'));
+    const [t, g] = [await open('t2o', 'demo-t2o-old'), await open('t2o', 'demo-t2o-grown')];
+    expect((await ask(t, g)).status).toBeLessThan(300);
+    // As the old build left them: a teen with a yes, the teen side open.
+    const store = h.app.get(PanelStore);
+    await store.people.updateOne(
+      { _id: 'demo-old' },
+      { $set: { audience: 'teen', state: 'teen' as never } },
+    );
+    await provision(teen('old'));
+    const before = await inside('demo-old');
+    expect(before.person).toMatchObject({ state: 'off', userId: t.user.userId });
+    expect(before.user).toBeTruthy();
+    for (const p of ['/v1/panel-network/me', '/v1/games/solo', '/v1/connect/support', '/v1/users'])
+      expect((await as(t, 'GET', p)).status, p).toBeGreaterThanOrEqual(401);
+    await expect(connect(h, t.accessToken)).rejects.toBeTruthy();
+    expect((await launch('t2o', 'demo-t2o-old')).status).toBe(403);
+    // MADP hears nothing of it, and an adult can't find, ask or write to a teen.
+    const door = await admin<{ knocks: { externalUserId: string }[] }>('GET', 'knocks');
+    expect(door.body.knocks.map((k) => k.externalUserId)).not.toContain('demo-t2o-old');
+    const d = await as<DiscoverPage>(g, 'GET', '/v1/network/discover?q=Teen');
+    expect(d.body.items).toEqual([]);
+    expect((await as(g, 'GET', `/v1/network/people/${t.user.userId}`)).status).toBe(404);
+    expect((await dm(g, t)).status).toBe(403);
+    // 18 now: the same account under the rules for adults, and the terms are asked again.
+    await provision(person('old', { noticeAt: null }));
+    const back = await inside('demo-old');
+    expect(back.person).toMatchObject({ state: 'waiting', terms: null, userId: t.user.userId });
+  });
+  it('switched on in MADP wait for a parent, get games and the support team only, and are gone again when it is off', async () => {
+    const on = (over: Partial<PanelPersonInput> = {}) =>
+      teen('t2', { teenAccess: true, photo: { panel: 't2o', path: '/storage/x.png' }, ...over });
+    const [r] = await provision(on({ guardianConsentAt: null }), person('adult'));
+    expect(r).toMatchObject({ result: 'created', state: 'guardian' });
+    expect((await launch('t2o', 'demo-t2o-t2')).status).toBe(403);
     const door = await admin<{ knocks: object[] }>('GET', 'knocks');
     expect(door.body.knocks).toContainEqual(
-      expect.objectContaining({ externalUserId: 'demo-t2o-t1', state: 'guardian' }),
+      expect.objectContaining({ externalUserId: 'demo-t2o-t2', state: 'guardian' }),
     );
-    await provision(teen('t1', { guardianConsentAt: new Date().toISOString() }));
-    const t = await open('t2o', 'demo-t2o-t1');
-    const g = await open('t2o', 'demo-t2o-grown');
+    await provision(on());
+    const t = await open('t2o', 'demo-t2o-t2');
+    const g = await open('t2o', 'demo-t2o-adult');
     const mine = (await as<MyConnect>(t, 'GET', '/v1/panel-network/me')).body;
-    expect(mine).toMatchObject({ state: 'teen', messaging: false, sections: ['publish', 'games'] });
-    expect((await as(t, 'GET', '/v1/games/solo')).status).toBe(200);
+    expect(mine).toMatchObject({ state: 'teen', messaging: false, sections: ['games'] });
+    expect((await inside('demo-t2')).person).toMatchObject({ photo: null, place: null });
+    for (const p of ['/v1/games/solo', '/v1/connect/support'])
+      expect((await as(t, 'GET', p)).status, p).toBe(200);
     for (const p of [
       '/v1/network/discover?q=Demo',
+      '/v1/network/statuses',
       '/v1/conversations',
       '/v1/games/leaderboard',
       `/v1/users/${g.user.userId}`,
@@ -443,12 +698,54 @@ describe('teens', () => {
       expect((await as(t, 'GET', p)).status, p).toBe(403);
     expect((await as(t, 'POST', '/v1/panel-network/me/join')).status).toBe(403);
     await expect(connect(h, t.accessToken)).rejects.toBeTruthy();
-    // Nor can an adult find, ask or write to a teen.
-    const d = await as<DiscoverPage>(g, 'GET', '/v1/network/discover?q=Teen');
-    expect(d.body.items).toEqual([]);
     expect((await as(g, 'GET', `/v1/network/people/${t.user.userId}`)).status).toBe(404);
     expect((await ask(g, t)).status).toBe(404);
     expect((await dm(g, t)).status).toBe(403);
+    const counts = await admin<PanelNetworkCounts>('GET', 'counts');
+    expect(counts.body.byState.teen).toBe(1);
+    // Off again: closed at once, kept, and in no count.
+    await provision(teen('t2'));
+    expect((await as(t, 'GET', '/v1/games/solo')).status).toBeGreaterThanOrEqual(401);
+    expect((await launch('t2o', 'demo-t2o-t2')).status).toBe(403);
+    expect((await inside('demo-t2')).person).toMatchObject({ state: 'off' });
+    expect((await admin<PanelNetworkCounts>('GET', 'counts')).body.byState.teen).toBe(0);
+    await provision(on());
+    expect((await inside('demo-t2')).person).toMatchObject({
+      state: 'teen',
+      userId: t.user.userId,
+    });
+  });
+});
+
+describe('where somebody comes in from', () => {
+  it('is kept as two letters, told to MADP when it is not the country of the profile, and closes nothing', async () => {
+    await provision(
+      person('trip', { place: { country: 'IN', city: null } }),
+      person('home', { place: { country: 'IN', city: null } }),
+      person('blank'),
+    );
+    const from = async (id: string, ip: string) => {
+      const s = await open('t2o', `demo-t2o-${id}`);
+      const svc = h.app.get(PanelNetworkService);
+      await svc.cameFrom(s.user.userId, ip);
+      return s;
+    };
+    const trip = await from('trip', '8.8.8.8');
+    await from('home', '::ffff:49.36.0.1');
+    await from('blank', '49.36.0.1');
+    const r = await admin<PanelCountryChecks>('GET', 'country-checks');
+    expect(r.status).toBe(200);
+    const mine = r.body.items.filter((x) => /demo-(trip|home|blank)$/.test(x.personId));
+    expect(mine.map((x) => [x.personId, x.profile, x.seen]).sort()).toEqual([
+      ['demo-blank', null, 'IN'],
+      ['demo-trip', 'IN', 'US'],
+    ]);
+    expect((await as<MyConnect>(trip, 'GET', '/v1/panel-network/me')).body.state).toBe('listed');
+    const kept = await h.app.get(PanelStore).people.findOne({ _id: 'demo-trip' });
+    expect(JSON.stringify(kept)).not.toContain('8.8.8.8');
+    // A local address says nothing.
+    expect(await countryOfIp('10.0.0.5')).toBeNull();
+    expect(await countryOfIp('not an address')).toBeNull();
   });
 });
 
@@ -640,22 +937,9 @@ describe('the profile of the panel', () => {
       ).toBe('failed');
   });
 
-  it('waits until the person is listed, and keeps a teen to a first name', async () => {
-    await provision(
-      who('pf4', { photo: photo('one'), noticeAt: null }),
-      who('pf5', {
-        audience: 'teen',
-        guardianConsentAt: new Date().toISOString(),
-        photo: photo('one'),
-        place,
-      }),
-    );
+  it('waits until the person is listed', async () => {
+    await provision(who('pf4', { photo: photo('one'), noticeAt: null }));
     expect(await copy()).toBe(0);
-    const teen = await open('photos', 'demo-pf5');
-    const net = await h.app.get(NetworkTenant).scoped();
-    const row = await net.users.findOne({ _id: teen.user.userId });
-    expect(row?.avatarKey ?? null).toBeNull();
-    expect((row?.profileSections as { place?: unknown } | undefined)?.place ?? null).toBeNull();
     const later = await open('photos', 'demo-pf4');
     expect((await as(later, 'POST', '/v1/panel-network/me/join')).status).toBe(200);
     expect(await copy()).toBe(1);
@@ -671,7 +955,7 @@ describe('the bell of the dashboard', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     return Object.fromEntries(r.body.items.map((i) => [i.kind, i.count]));
   };
-  it('says how much waits, and never who or what', async () => {
+  it('says how much waits and who it is from, and never what they wrote', async () => {
     await provision(person('nw1', { displayName: 'Nadia Bell' }), person('nw2'));
     const [a, b] = [await open('t2o', 'demo-t2o-nw1'), await open('t2o', 'demo-t2o-nw2')];
     expect(await news('demo-t2o-nw2')).toEqual({});
@@ -693,7 +977,12 @@ describe('the bell of the dashboard', () => {
       token: keys.t2o,
       body: { externalUserId: 'demo-t2o-nw2' },
     });
-    expect(JSON.stringify(raw.body)).not.toMatch(/secret|Nadia|userId|conversation/);
+    expect(JSON.stringify(raw.body)).not.toMatch(/secret|userId/);
+    const alert = (raw.body as PanelNews).items[0]!.alert!;
+    expect(alert).toMatchObject({ name: 'Nadia Bell' });
+    expect(alert.open).toMatch(/^\/app\?/);
+    expect(alert.open).toContain(c);
+    expect(alert.sound).toMatch(/\/sounds\/[\w-]+\.mp3$/);
     const read = await as(b, 'POST', '/v1/messages/receipts', {
       conversationId: c,
       kind: 'read',
@@ -711,6 +1000,81 @@ describe('the bell of the dashboard', () => {
       });
       expect(r.status).toBe(401);
     }
+  });
+});
+
+describe('notifications while the dashboard is closed', () => {
+  const sent: {
+    endpoint: string;
+    payload: { title: string; body: string; url: string; at: string };
+  }[] = [];
+  const sub = (n: string) => ({
+    endpoint: `https://fcm.googleapis.com/fcm/send/${n}`,
+    keys: { p256dh: 'demo-p256dh-key-0123456789', auth: 'demo-auth-0123' },
+  });
+  const push = async (id: string, body: object, panel = 't2o') => {
+    const r = await api<PanelPushState>(h, 'POST', '/v1/panel-network/push', {
+      token: keys[panel],
+      body: { externalUserId: id, ...body },
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return r.body;
+  };
+  const to = (n: string) => sent.filter((x) => x.endpoint.endsWith(`/${n}`)).map((x) => x.payload);
+  beforeAll(() => {
+    h.app.get(PushProviders).webSender = async (s, payload) => {
+      sent.push({ endpoint: s.endpoint, payload: JSON.parse(String(payload)) });
+    };
+  });
+  it('reach a browser that was turned on, once, without what was written, until it stops', async () => {
+    await provision(person('pu1', { displayName: 'Petra Bell' }), person('pu2'), person('pu3'));
+    const [a, b] = [await open('t2o', 'demo-t2o-pu1'), await open('t2o', 'demo-t2o-pu2')];
+    const me = 'demo-t2o-pu2';
+    expect((await push(me, { action: 'key' })).key).toMatch(/^[\w-]{80,}$/);
+    // Never turned on: opening the dashboard doesn't do it.
+    expect((await push(me, { action: 'keep', subscription: sub('b1') })).on).toBe(false);
+    expect(
+      (await push(me, { action: 'start', subscription: sub('b1'), browser: 'Chrome' })).on,
+    ).toBe(true);
+    expect((await push(me, { action: 'start', subscription: sub('b1') })).on).toBe(true);
+    expect((await push(me, { action: 'keep', subscription: sub('b1') })).on).toBe(true);
+    const { requestId } = (await ask(a, b)).body;
+    await as(b, 'POST', `/v1/network/requests/${requestId}/respond`, {
+      accept: true,
+      circle: 'friends',
+      clientActionId: randomUUID(),
+    });
+    const c = (await dm(a, b)).body.conversationId;
+    expect((await say(a, c, 'private words')).status).toBe(200);
+    await expect.poll(() => to('b1').filter((x) => x.url.includes(c)).length).toBe(1);
+    const got = to('b1').find((x) => x.url.includes(c))!;
+    expect(got.title).toContain('Petra Bell');
+    expect(got.url).toMatch(/^\/app\?/);
+    expect(Date.parse(got.at)).toBeGreaterThan(Date.now() - 60_000);
+    // Somebody else signs in to the dashboard in the same browser: it isn't theirs.
+    expect((await push('demo-t2o-pu3', { action: 'keep', subscription: sub('b1') })).on).toBe(
+      false,
+    );
+    // Signed out: nothing more arrives.
+    await push(me, { action: 'stop', endpoint: sub('b1').endpoint });
+    const n = sent.length;
+    expect((await say(a, c, 'more')).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 700));
+    expect(sent.length).toBe(n);
+    expect((await push(me, { action: 'keep', subscription: sub('b1') })).on).toBe(false);
+  });
+  it('takes only the address of a browser, and only with the panel’s key', async () => {
+    const bad = { ...sub('x'), endpoint: 'https://internal.example.invalid/x' };
+    const ask = (token: string | undefined, subscription: object) =>
+      api(h, 'POST', '/v1/panel-network/push', {
+        ...(token ? { token } : {}),
+        body: { action: 'start', externalUserId: 'demo-t2o-pu2', subscription },
+      });
+    expect((await ask(keys.t2o, bad)).status).toBe(400);
+    expect((await ask(undefined, sub('x'))).status).toBe(401);
+    expect(
+      (await push('demo-t2o-pu2', { action: 'start', subscription: sub('x') }, 'mfr')).on,
+    ).toBe(false);
   });
 });
 
@@ -734,12 +1098,18 @@ describe('people you may know', () => {
       }),
     );
     const [me, two] = [await open('t2o', 'demo-t2o-sg1'), await open('t2o', 'demo-t2o-sg2')];
+    // Living in the same city is said only when both switched Nearby on.
+    expect((await list(me)).map((s) => s.reason)).not.toContain('Also in Porto');
+    for (const x of [me, two])
+      expect((await as(x, 'PATCH', '/v1/network/me', { privacy: { nearby: true } })).status).toBe(
+        200,
+      );
     const seen = await list(me);
     const names = seen.map((s) => s.person.displayName);
     expect(seen[0]).toMatchObject({ person: { displayName: 'Demo sg2' }, reason: 'Also in Porto' });
     expect(seen.find((s) => s.person.displayName === 'Demo sg3')?.reason).toBe('Also in Portugal');
     expect(names.length).toBeGreaterThan(3);
-    expect(new Set(names).size).toBe(names.length);
+    expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
     // Not herself, not who has not joined, not a teen.
     for (const no of ['sg1', 'sg4', 'sg5']) expect(names, no).not.toContain(`Demo ${no}`);
     expect(JSON.stringify(seen)).not.toMatch(/t2o|mfr|mho|@example/);
@@ -748,7 +1118,120 @@ describe('people you may know', () => {
     const put = await as(me, 'DELETE', `/v1/network/suggestions/${two.user.userId}`);
     expect(put.status).toBeLessThan(300);
     expect((await list(me)).map((s) => s.person.displayName)).not.toContain('Demo sg2');
-    const teen = await open('t2o', 'demo-t2o-sg5');
-    expect((await as(teen, 'GET', '/v1/network/suggestions')).status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe('Discover: sections, quick filters and how it looks', () => {
+  const people = async (s: Session, q: string) => {
+    const r = await as<ConnectPeoplePage>(s, 'GET', `/v1/connect/people?${q}`);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return r.body.items.map((i) => i.person.displayName).sort();
+  };
+  const shelves = async (s: Session) => {
+    const r = await as<PeopleShelves>(s, 'GET', '/v1/network/shelves');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return r.body;
+  };
+  const names = (l: PeopleShelves['new'] | null) => (l ?? []).map((i) => i.person.displayName);
+  const mine = (s: Session, body: object) => as(s, 'PATCH', '/v1/network/me', body);
+  const profile = async (s: Session, body: object) => {
+    const r = await as(s, 'PATCH', '/v1/me/profile/full', body);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+  };
+  const all: Record<string, Session> = {};
+  beforeAll(async () => {
+    const ids = ['da', 'db', 'dc', 'dd'];
+    await provision(
+      ...ids.map((i) => person(i, { place: { city: 'Coimbra', country: 'PT' } } as never)),
+    );
+    for (const i of ids) all[i] = await open('t2o', `demo-t2o-${i}`);
+    await profile(all.da!, { interests: ['Travel', 'My asthma'] });
+    await profile(all.db!, { interests: ['travel'], industry: 'Agriculture' });
+    await profile(all.dc!, { interests: ['My asthma'] });
+    await profile(all.dd!, {
+      education: [
+        {
+          id: randomUUID(),
+          school: 'Demo Polytechnic',
+          degree: '',
+          field: '',
+          startYear: 2010,
+          endYear: 2014,
+          grade: '',
+          activities: '',
+          description: '',
+        },
+      ],
+    });
+  });
+
+  it('puts everybody in one section, and never brings people together by what they typed', async () => {
+    const s = await shelves(all.da!);
+    const alike = names(s.interests);
+    expect(alike).toContain('Demo db');
+    // An own word about somebody's health is no interest to match people by.
+    expect(alike).not.toContain('Demo dc');
+    const everybody = [s.new, s.interests, s.professionals, s.popular, s.nearby].flatMap((l) =>
+      names(l),
+    );
+    expect(everybody.filter((n, i) => everybody.indexOf(n) !== i)).toEqual([]);
+    expect(everybody).not.toContain('Demo da');
+    expect(JSON.stringify(s)).not.toMatch(/t2o|mfr|mho|@example/);
+  });
+
+  it('shows a city only when both switched Nearby on', async () => {
+    expect((await shelves(all.da!)).nearby).toBeNull();
+    expect(await people(all.da!, 'groups=nearby')).toEqual([]);
+    await mine(all.da!, { privacy: { nearby: true } });
+    expect(names((await shelves(all.da!)).nearby)).toEqual([]);
+    await mine(all.db!, { privacy: { nearby: true } });
+    expect(names((await shelves(all.da!)).nearby)).toEqual(['Demo db']);
+    expect(await people(all.da!, 'groups=nearby')).toEqual(['Demo db']);
+    await mine(all.db!, { privacy: { nearby: false } });
+    expect(await people(all.da!, 'groups=nearby')).toEqual([]);
+  });
+
+  it('filters by work, school and who both know, several at once', async () => {
+    expect(await people(all.da!, 'groups=professionals&industry=Agriculture')).toEqual(['Demo db']);
+    expect(await people(all.da!, 'groups=education&school=polytechnic')).toEqual(['Demo dd']);
+    expect(await people(all.da!, 'groups=education,professionals&school=polytechnic')).toEqual([]);
+    expect((await as(all.da!, 'GET', '/v1/connect/people?groups=health')).status).toBe(400);
+    for (const to of [all.da!, all.dd!]) {
+      const r = await ask(all.db!, to);
+      await as(to, 'POST', `/v1/network/requests/${r.body.requestId}/respond`, {
+        accept: true,
+        circle: 'friends',
+        clientActionId: randomUUID(),
+      });
+    }
+    expect(await people(all.da!, 'groups=mutual')).toEqual(['Demo dd']);
+    // Who she knows already is in no section.
+    const s = await shelves(all.da!);
+    expect(JSON.stringify(s)).not.toContain('Demo db');
+  });
+
+  it('leaves out who stays out of a section, and who was put away', async () => {
+    const seen = async () => {
+      const s = await shelves(all.dc!);
+      return names(s.professionals);
+    };
+    expect(await seen()).toContain('Demo db');
+    await mine(all.db!, { privacy: { hiddenFrom: ['professionals'] } });
+    expect(await seen()).not.toContain('Demo db');
+    expect(await people(all.dc!, 'groups=professionals&q=Demo+db')).toEqual([]);
+    await mine(all.db!, { privacy: { hiddenFrom: [] } });
+    expect(await seen()).toContain('Demo db');
+    await as(all.dc!, 'DELETE', `/v1/network/suggestions/${all.db!.user.userId}`);
+    expect(JSON.stringify(await shelves(all.dc!))).not.toContain('Demo db');
+  });
+
+  it('remembers how somebody likes to look at people', async () => {
+    const look = async () =>
+      (await as<MyNetworkProfile>(all.dd!, 'GET', '/v1/network/me')).body.look;
+    expect(await look()).toEqual({ view: 'grid', topics: [] });
+    await mine(all.dd!, { look: { view: 'list' } });
+    await mine(all.dd!, { look: { topics: ['Travel'] } });
+    expect(await look()).toEqual({ view: 'list', topics: ['Travel'] });
+    expect((await mine(all.dd!, { look: { view: 'wall' } })).status).toBe(400);
   });
 });

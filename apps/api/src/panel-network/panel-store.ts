@@ -32,12 +32,30 @@ export interface PanelPersonDoc {
   joinedAt: Date | null;
   leftAt: Date | null;
   suspended: { at: Date; reason: string; by: string } | null;
+  /** The SAM Network Terms they agreed to, and where: a panel's sign-up, or here. */
+  terms?: { version: string; at: Date; via: string } | null;
+  /** They deleted their account here. MADP does not make it again; only they can start again. */
+  deletedAt?: Date | null;
+  /** MADP switched SampConnect on for this teen. */
+  teenAccess?: boolean;
+  /** When everything of the account was gone. */
+  erasedAt?: Date | null;
+  /**
+   * The country they last came in from, by their internet address. Only the two letters are kept,
+   * never the address, and nothing is closed by it: MADP looks when it differs from the profile.
+   */
+  seenCountry?: { code: string; at: Date } | null;
   /** Merged into this person in MADP; the account is closed. */
   mergedInto: string | null;
   state: PanelState;
   createdAt: Date;
   updatedAt: Date;
 }
+
+/** For counts and lists: a teen is not in them while SampConnect is off for teens. */
+export const NO_CLOSED_TEENS = {
+  $or: [{ audience: 'adult' as const }, { teenAccess: true }],
+};
 
 /** One panel account. The id is `<panel>:<member id on the panel>`, so it has one owner. */
 export interface PanelAccountDoc {
@@ -46,6 +64,8 @@ export interface PanelAccountDoc {
   externalUserId: string;
   personId: string;
   linkedAt: Date;
+  /** The last time they came in through this panel: a complaint belongs to that one. */
+  openedAt?: Date;
 }
 
 /** Somebody a panel wanted to open SampConnect for and who can't come in yet. Same id as the account. */
@@ -97,7 +117,7 @@ export class PanelStore {
   readonly link: Collection<MadpLinkDoc>;
   private readonly config: Collection<SettingsDoc>;
 
-  constructor(@Inject(MONGO_DB) db: Db) {
+  constructor(@Inject(MONGO_DB) private readonly db: Db) {
     this.people = db.collection('panel_people');
     this.accounts = db.collection('panel_accounts');
     this.knocks = db.collection('panel_knocks');
@@ -115,5 +135,31 @@ export class PanelStore {
     if (Object.keys(patch).length)
       await this.config.updateOne({ _id: 'settings' }, { $set: patch }, { upsert: true });
     return this.settings();
+  }
+
+  /**
+   * An account is deleted: what is left of Publish and Communities. Both sections are gone (29
+   * December 2026) and their data was kept. Likes and votes stay as numbers.
+   */
+  async forgetOldContent(userId: string): Promise<void> {
+    await Promise.all([
+      this.db.collection('connect_community_members').deleteMany({ userId }),
+      this.db.collection('connect_post_marks').deleteMany({ userId }),
+    ]);
+  }
+
+  /**
+   * Panel accounts of teens for whom SampConnect is off. MADP is not shown their old chats and
+   * complaints either; they are back when it is switched on.
+   */
+  async closedTeens(): Promise<string[]> {
+    const people = await this.people
+      .find({ audience: 'teen', teenAccess: { $ne: true } }, { projection: { _id: 1 } })
+      .toArray();
+    if (!people.length) return [];
+    const rows = await this.accounts
+      .find({ personId: { $in: people.map((p) => p._id) } }, { projection: { _id: 1 } })
+      .toArray();
+    return rows.map((r) => r._id);
   }
 }

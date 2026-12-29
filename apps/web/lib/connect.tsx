@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import type { ConnectSection, MyConnect } from '@sampledge/contracts';
+import { SAM_TERMS_VERSION, type ConnectSection, type MyConnect } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { useAuth } from './auth';
 export { isConnect } from './connect-mode';
@@ -36,7 +36,11 @@ export function tellDashboard(
     | { type: 'connect:unread'; count: number }
     | { type: 'connect:expired' }
     /** Something is on the screen, so the dashboard's opening animation can end. */
-    | { type: 'connect:ready' },
+    | { type: 'connect:ready' }
+    /** This browser's notifications belong to the dashboard's address: it is asked, and answers with the state. */
+    | { type: 'connect:notify'; ask: 'state' | 'on' | 'off' }
+    /** The button for full screen is in this app's header; the dashboard does it and says how it stands. */
+    | { type: 'connect:size'; ask: 'state' | 'toggle' | 'gone' },
 ): boolean {
   if (window.parent === window) return false;
   try {
@@ -49,29 +53,100 @@ export function tellDashboard(
   }
 }
 
+/** What the dashboard around this frame says, and only that page. */
+export function hearDashboard(on: (message: { type: string } & Record<string, unknown>) => void) {
+  const listen = (e: MessageEvent) => {
+    let from: string | null = null;
+    try {
+      from = sessionStorage.getItem(PARENT_KEY);
+    } catch {
+      /* storage blocked */
+    }
+    if (!from || e.origin !== from || e.source !== window.parent) return;
+    const m = e.data as { type?: unknown } | null;
+    if (m && typeof m === 'object' && typeof m.type === 'string' && m.type.startsWith('connect:'))
+      on(m as { type: string } & Record<string, unknown>);
+  };
+  window.addEventListener('message', listen);
+  return () => window.removeEventListener('message', listen);
+}
+
+export type DashboardAlerts = 'none' | 'off' | 'on' | 'blocked' | 'busy';
+/** Notifications of this browser while the dashboard is closed. `none`: not possible here. */
+export function useDashboardAlerts() {
+  const [state, setState] = React.useState<DashboardAlerts>('none');
+  React.useEffect(() => {
+    const stop = hearDashboard((m) => {
+      if (m.type === 'connect:notify' && ['none', 'off', 'on', 'blocked'].includes(String(m.state)))
+        setState(m.state as DashboardAlerts);
+    });
+    tellDashboard({ type: 'connect:notify', ask: 'state' });
+    return stop;
+  }, []);
+  const ask = (on: boolean) => {
+    setState('busy');
+    tellDashboard({ type: 'connect:notify', ask: on ? 'on' : 'off' });
+  };
+  return { state, ask };
+}
+
+/** Whether the dashboard shows SampConnect in full screen; null where there is no dashboard that can. */
+export function useDashboardSize() {
+  const [wide, setWide] = React.useState<boolean | null>(null);
+  React.useEffect(() => {
+    const stop = hearDashboard((m) => {
+      if (m.type === 'connect:size') setWide(typeof m.wide === 'boolean' ? m.wide : null);
+    });
+    tellDashboard({ type: 'connect:size', ask: 'state' });
+    return () => {
+      stop();
+      // A screen without this header (the terms, a closed account): the dashboard shows its own button.
+      tellDashboard({ type: 'connect:size', ask: 'gone' });
+    };
+  }, []);
+  return { wide, toggle: () => tellDashboard({ type: 'connect:size', ask: 'toggle' }) };
+}
+
+/** The way a notification leads to its chat or request (PanelNewsAlert.open). */
+export const isOpenLink = (v: unknown): v is string =>
+  typeof v === 'string' && v.length <= 600 && /^\/app\?[\w=&%.:-]*$/.test(v);
+
 interface ConnectValue extends MyConnect {
   has(section: ConnectSection): boolean;
   join(): Promise<void>;
+  /** Deactivate: hidden and out of reach until they come back. */
   leave(): Promise<void>;
+  /** The terms this app shows, after the person ticked the box. */
+  acceptTerms(): Promise<void>;
+  /** Deletes the SampConnect account for good; `confirm` is the word the person typed. */
+  deleteAccount(confirm: string): Promise<void>;
 }
 const Ctx = React.createContext<ConnectValue | null>(null);
 
 /** What is open for this person, or null in every other SampConnect. */
 export const useConnect = () => React.useContext(Ctx);
 
+/** Deleting ends the session too, so this outlives it until the page is opened again. */
+let deletedHere = false;
+export const accountDeleted = () => deletedHere;
+
+type ConnectProblem = 'expired' | 'closed' | 'offline' | 'deleted';
 /** Loads what is open and keeps it current, so a switch in MADP shows without a reload. */
 export function useMyConnect(): {
   value: ConnectValue | null;
-  error: 'expired' | 'closed' | 'offline' | null;
+  error: ConnectProblem | null;
   reload: () => void;
 } {
   const { getAccessToken } = useAuth();
   const [me, setMe] = React.useState<MyConnect | null>(null);
-  const [error, setError] = React.useState<'expired' | 'closed' | 'offline' | null>(null);
+  const [error, setError] = React.useState<ConnectProblem | null>(null);
   const ask = React.useCallback(
-    async (method: 'GET' | 'POST', path: string) => {
+    async (method: 'GET' | 'POST', path: string, body?: unknown) => {
       const token = await getAccessToken().catch(() => null);
-      const v = await apiRequest<MyConnect>(method, `/v1/panel-network/me${path}`, { token });
+      const v = await apiRequest<MyConnect>(method, `/v1/panel-network/me${path}`, {
+        token,
+        body,
+      });
       // The same answer keeps the same object: nothing below draws again.
       setMe((old) => (JSON.stringify(old) === JSON.stringify(v) ? old : v));
       setError(null);
@@ -81,8 +156,14 @@ export function useMyConnect(): {
   const reload = React.useCallback(() => {
     void ask('GET', '').catch((e: unknown) => {
       const status = e instanceof ApiFailure ? e.status : 0;
-      setError(
-        status === 401 ? 'expired' : status === 403 || status === 404 ? 'closed' : 'offline',
+      setError((old) =>
+        old === 'deleted'
+          ? old
+          : status === 401
+            ? 'expired'
+            : status === 403 || status === 404
+              ? 'closed'
+              : 'offline',
       );
     });
   }, [ask]);
@@ -102,8 +183,22 @@ export function useMyConnect(): {
         has: (s) => me.sections.includes(s),
         join: () => ask('POST', '/join'),
         leave: () => ask('POST', '/leave'),
+        acceptTerms: () => ask('POST', '/terms', { version: SAM_TERMS_VERSION, accepted: true }),
+        deleteAccount: async (confirm) => {
+          const token = await getAccessToken().catch(() => null);
+          // Before the answer: the server closes this session first.
+          deletedHere = true;
+          await apiRequest('POST', '/v1/panel-network/me/delete', {
+            token,
+            body: { confirm },
+          }).catch((e: unknown) => {
+            deletedHere = false;
+            throw e;
+          });
+          setError('deleted');
+        },
       },
-    [me, ask],
+    [me, ask, getAccessToken],
   );
   // With an answer in hand, a lost network is shown by the app itself.
   return { value, error: me && error === 'offline' ? null : error, reload };

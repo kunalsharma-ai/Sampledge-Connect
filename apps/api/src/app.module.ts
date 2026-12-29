@@ -280,6 +280,7 @@ import {
 } from './streaks/engagement-admin.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
+import { ProfileCompletionService } from './directory/profile-completion.service.js';
 import { IconsController } from './icons/icons.controller.js';
 import { IconsService } from './icons/icons.service.js';
 import { TextStudioController } from './text-studio/text-studio.controller.js';
@@ -460,6 +461,7 @@ import {
 } from './panel-network/panel-network.controller.js';
 import { MadpLinkController } from './panel-network/madp-link.controller.js';
 import { MadpLinkService } from './panel-network/madp-link.service.js';
+import { PanelAlertsService } from './panel-network/panel-alerts.service.js';
 import { PanelNetworkService } from './panel-network/panel-network.service.js';
 import { NetworkSettingsService } from './network/network-settings.service.js';
 import { PeopleDirectoryService } from './network/people-directory.service.js';
@@ -468,17 +470,14 @@ import {
   ConnectPeopleController,
   PanelOversightController,
 } from './panel-network/panel-oversight.controller.js';
-import { PanelContentService } from './panel-network/panel-content.service.js';
 import {
   ConnectSupportController,
   PanelSupportAdminController,
+  PanelGrievanceAdminController,
+  ConnectGrievanceController,
 } from './panel-network/panel-support.controller.js';
+import { PanelGrievanceService } from './panel-network/panel-grievance.service.js';
 import { PanelSupportService } from './panel-network/panel-support.service.js';
-import {
-  ConnectContentController,
-  ConnectMediaController,
-  PanelContentAdminController,
-} from './panel-network/panel-content.controller.js';
 import { PanelStore } from './panel-network/panel-store.js';
 import { SampAppsService } from './partner/samp-apps.service.js';
 import { AppLayoutsService } from './partner/app-layouts.service.js';
@@ -751,11 +750,10 @@ export class AppModule {
         MyConnectController,
         ConnectPeopleController,
         PanelOversightController,
-        ConnectContentController,
-        ConnectMediaController,
-        PanelContentAdminController,
         ConnectSupportController,
         PanelSupportAdminController,
+        PanelGrievanceAdminController,
+        ConnectGrievanceController,
         AppLayoutsConsoleController,
         MyAppLayoutController,
         ClientAppFrameController,
@@ -940,6 +938,7 @@ export class AppModule {
         AutomationService,
         CampaignsService,
         AvatarStudioService,
+        ProfileCompletionService,
         IconsService,
         TextStudioService,
         KnowledgeService,
@@ -1041,9 +1040,10 @@ export class AppModule {
         PanelStore,
         PanelAccess,
         PanelNetworkService,
+        PanelAlertsService,
         MadpLinkService,
-        PanelContentService,
         PanelSupportService,
+        PanelGrievanceService,
         PeopleDirectoryService,
         NetworkSettingsService,
         PanelOversightService,

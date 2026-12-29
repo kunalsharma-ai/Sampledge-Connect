@@ -115,12 +115,6 @@ export class NetworkRules {
     throw forbidden('You are no longer connected with this person');
   }
 
-  /** Files in a chat with a member of MADP's panels: 1 MB, or what MADP set. */
-  async assertFilesFit(ctx: TenantContext, other: string, sizes: number[]): Promise<void> {
-    if (await this.isNetwork(ctx.tenantId))
-      await this.panel.assertFilesFit(ctx.userId, other, sizes);
-  }
-
   /** Before adding people to a conversation. */
   async assertCanAdd(ctx: TenantContext, c: ConversationDoc, userIds: string[]) {
     if (c.kind === 'group') await this.contacts.assertCanAdd(ctx.tenantId, ctx.userId, userIds);

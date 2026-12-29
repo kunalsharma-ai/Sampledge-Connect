@@ -1,6 +1,7 @@
 'use client';
 import { AnimatedLogo } from '../brand';
 import * as React from 'react';
+import { NonRedeemable } from '../rewards/policy';
 import { ArrowLeft, RotateCcw, Trophy, Medal } from 'lucide-react';
 import {
   BRAIN_CATEGORY_BY_ID,
@@ -193,9 +194,10 @@ function ResultPanel<S>({
         <p className="text-body text-text-muted">{r.summary}</p>
         {r.points > 0 ? (
           <div className="rounded-full bg-accent/10 px-3 py-1 text-label font-semibold text-accent">
-            +{r.points} reward points
+            +{r.points} game points
           </div>
         ) : null}
+        {r.points > 0 ? <NonRedeemable /> : null}
         {r.reward?.lines.length ? (
           <ul className="text-meta text-text-muted">
             {r.reward.lines.map((l) => (

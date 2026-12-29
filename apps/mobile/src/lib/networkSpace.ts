@@ -35,8 +35,11 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/celebrations' },
   { prefix: '/v1/calendy' },
   { prefix: '/v1/journey' },
+  // Streaks and badges on profiles, and the learning pages (docs/streaks.md, docs/learning.md).
+  { prefix: '/v1/streaks' },
+  { prefix: '/v1/rewards' },
+  { prefix: '/v1/learning' },
   // Archived Chats and My Personal Space work in both accounts (docs/chat-spaces.md).
-  { prefix: '/v1/personal-space' },
   { prefix: '/v1/reminders' },
   // Contacts work in both accounts (docs/contacts.md).
   { prefix: '/v1/contacts' },

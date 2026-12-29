@@ -2594,22 +2594,3 @@ html[data-call-screen] [data-testid='notification-banners'][data-position='botto
   top: 5rem;
   bottom: auto;
 }
-
-/* The menu entry the tour of SampConnect is talking about (components/connect/guide.tsx). */
-[data-section-item][data-tour] {
-  box-shadow: 0 0 0 2px #f5b83d;
-  border-radius: 14px;
-  animation: sc-tour 1.4s ease-in-out infinite alternate;
-}
-@keyframes sc-tour {
-  to {
-    box-shadow:
-      0 0 0 3px #f5b83d,
-      0 0 18px 2px color-mix(in srgb, #f5b83d 55%, transparent);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-section-item][data-tour] {
-    animation: none;
-  }
-}

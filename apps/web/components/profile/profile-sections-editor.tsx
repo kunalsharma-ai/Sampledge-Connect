@@ -1,6 +1,24 @@
 'use client';
 import * as React from 'react';
-import { Briefcase, GraduationCap, Link2, Plus, Trash2, X } from 'lucide-react';
+import {
+  BookOpen,
+  Briefcase,
+  Clapperboard,
+  Code,
+  GraduationCap,
+  Laptop,
+  Lightbulb,
+  Link2,
+  Palette,
+  PenTool,
+  Plus,
+  Rocket,
+  Smile,
+  Stethoscope,
+  Trash2,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   EMPLOYMENT_LABELS,
   EMPLOYMENT_TYPES,
@@ -9,7 +27,7 @@ import {
   listCountries,
   LANGUAGE_PROFICIENCIES,
   PROFICIENCY_LABELS,
-  PROFILE_CATEGORIES,
+  type PROFILE_CATEGORIES,
   RELATIONSHIP_LABELS,
   RELATIONSHIP_STATUSES,
   WORKPLACE_TYPES,
@@ -94,7 +112,7 @@ function MonthYearPick({
 }
 
 /** A list of short tags (skills, interests) with add on Enter or comma. */
-function TagInput({
+export function TagInput({
   id,
   label,
   hint,
@@ -186,7 +204,7 @@ function Card({
   );
 }
 
-function SectionTitle({
+export function SectionTitle({
   icon,
   title,
   hint,
@@ -281,7 +299,16 @@ function update<T extends { id: string }>(list: T[], id: string, patch: Partial<
 }
 
 /** Work: experience, certifications, featured links and open to work (LinkedIn-style). */
-export function WorkTab({ value, onChange }: { value: ProfileSections; onChange: Patch }) {
+export function WorkTab({
+  value,
+  onChange,
+  links = true,
+}: {
+  value: ProfileSections;
+  onChange: Patch;
+  /** Off in a panel, where a profile has no links. */
+  links?: boolean;
+}) {
   const exp = value.experience;
   const certs = value.certifications;
   const feat = value.featured;
@@ -362,28 +389,6 @@ export function WorkTab({ value, onChange }: { value: ProfileSections; onChange:
           ) : null}
         </span>
       </label>
-
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Field
-          label="Industry"
-          htmlFor="x-industry"
-          hint="People search and People you may know use it."
-        >
-          <Input
-            id="x-industry"
-            list="x-industries"
-            value={value.industry ?? ''}
-            maxLength={80}
-            placeholder="Fintech, Healthcare, Software…"
-            onChange={(e) => onChange({ industry: e.target.value || null })}
-          />
-          <datalist id="x-industries">
-            {INDUSTRIES.map((i) => (
-              <option key={i} value={i} />
-            ))}
-          </datalist>
-        </Field>
-      </div>
 
       <SectionTitle
         icon={<Briefcase className="size-4" />}
@@ -515,7 +520,7 @@ export function WorkTab({ value, onChange }: { value: ProfileSections; onChange:
               <Field
                 label="Key contributions and achievements"
                 htmlFor={`x-${e.id}-a`}
-                hint="One per line. Shown with a trophy on CareerSpace."
+                hint="One per line. Shown with a trophy."
               >
                 <Textarea
                   id={`x-${e.id}-a`}
@@ -649,48 +654,54 @@ export function WorkTab({ value, onChange }: { value: ProfileSections; onChange:
         <Plus /> Add certification
       </Button>
 
-      <SectionTitle
-        icon={<Link2 className="size-4" />}
-        title="Featured"
-        hint="Up to six links you are proud of: work, articles, case studies."
-      />
-      {feat.map((f) => (
-        <Card
-          key={f.id}
-          onRemove={() => onChange({ featured: feat.filter((x) => x.id !== f.id) })}
-          removeLabel={`Remove ${f.title || 'link'}`}
-        >
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Field label="Title" htmlFor={`f-${f.id}-t`}>
-              <Input
-                id={`f-${f.id}-t`}
-                value={f.title}
-                maxLength={100}
-                onChange={(v) => setFeat(f.id, { title: v.target.value })}
-              />
-            </Field>
-            <Field label="Link" htmlFor={`f-${f.id}-u`}>
-              <Input
-                id={`f-${f.id}-u`}
-                value={f.url}
-                maxLength={300}
-                placeholder="your-site.com/project"
-                onChange={(v) => setFeat(f.id, { url: v.target.value })}
-              />
-            </Field>
-          </div>
-        </Card>
-      ))}
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={feat.length >= 6}
-        onClick={() =>
-          onChange({ featured: [...feat, { id: newId(), title: '', url: '', description: null }] })
-        }
-      >
-        <Plus /> Add featured link
-      </Button>
+      {links ? (
+        <>
+          <SectionTitle
+            icon={<Link2 className="size-4" />}
+            title="Featured"
+            hint="Up to six links you are proud of: work, articles, case studies."
+          />
+          {feat.map((f) => (
+            <Card
+              key={f.id}
+              onRemove={() => onChange({ featured: feat.filter((x) => x.id !== f.id) })}
+              removeLabel={`Remove ${f.title || 'link'}`}
+            >
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Field label="Title" htmlFor={`f-${f.id}-t`}>
+                  <Input
+                    id={`f-${f.id}-t`}
+                    value={f.title}
+                    maxLength={100}
+                    onChange={(v) => setFeat(f.id, { title: v.target.value })}
+                  />
+                </Field>
+                <Field label="Link" htmlFor={`f-${f.id}-u`}>
+                  <Input
+                    id={`f-${f.id}-u`}
+                    value={f.url}
+                    maxLength={300}
+                    placeholder="your-site.com/project"
+                    onChange={(v) => setFeat(f.id, { url: v.target.value })}
+                  />
+                </Field>
+              </div>
+            </Card>
+          ))}
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={feat.length >= 6}
+            onClick={() =>
+              onChange({
+                featured: [...feat, { id: newId(), title: '', url: '', description: null }],
+              })
+            }
+          >
+            <Plus /> Add featured link
+          </Button>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -807,30 +818,94 @@ export function EducationTab({ value, onChange }: { value: ProfileSections; onCh
   );
 }
 
-/** More about you: category, websites, skills, languages, interests and personal details. */
-export function MoreTab({ value, onChange }: { value: ProfileSections; onChange: Patch }) {
-  const sites = value.websites;
-  const langs = value.languages;
+const CATEGORY_CARDS: [(typeof PROFILE_CATEGORIES)[number], LucideIcon][] = [
+  ['Student', GraduationCap],
+  ['Freelancer', Laptop],
+  ['Business', Briefcase],
+  ['Entrepreneur', Rocket],
+  ['Educator', BookOpen],
+  ['Healthcare', Stethoscope],
+  ['Designer', PenTool],
+  ['Software engineer', Code],
+  ['Creator', Clapperboard],
+  ['Artist', Palette],
+  ['Consultant', Lightbulb],
+  ['Personal', Smile],
+];
+
+/** Industry and what kind of profile this is. */
+export function FieldOfWork({ value, onChange }: { value: ProfileSections; onChange: Patch }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2" data-testid="profile-more-tab">
+    <div className="grid gap-3 sm:grid-cols-2">
       <Field
-        label="Category"
-        htmlFor="pm-cat"
-        hint="Shown under your name, like Creator or Designer"
+        label="Industry"
+        htmlFor="x-industry"
+        hint="People search and People you may know use it."
       >
         <Input
-          id="pm-cat"
-          list="pm-cat-list"
-          value={value.category ?? ''}
-          maxLength={60}
-          onChange={(e) => onChange({ category: e.target.value })}
+          id="x-industry"
+          list="x-industries"
+          value={value.industry ?? ''}
+          maxLength={80}
+          placeholder="Fintech, Healthcare, Software…"
+          onChange={(e) => onChange({ industry: e.target.value || null })}
         />
-        <datalist id="pm-cat-list">
-          {PROFILE_CATEGORIES.map((c) => (
-            <option key={c} value={c} />
+        <datalist id="x-industries">
+          {INDUSTRIES.map((i) => (
+            <option key={i} value={i} />
           ))}
         </datalist>
       </Field>
+      <div className="sm:col-span-2">
+        <p className="text-label text-text" id="pm-cat-title">
+          What describes you best?
+        </p>
+        <p className="text-meta text-text-subtle">Shown as a small label under your name.</p>
+        <div
+          role="radiogroup"
+          aria-labelledby="pm-cat-title"
+          className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3"
+        >
+          {CATEGORY_CARDS.map(([c, Icon]) => {
+            const on = value.category === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onChange({ category: on ? null : c })}
+                className={cn(
+                  'flex min-h-11 items-center gap-2 rounded-2xl border px-3 text-start text-meta transition-colors',
+                  on
+                    ? 'border-accent bg-accent-soft font-medium text-text'
+                    : 'border-border text-text-muted hover:border-border-strong hover:text-text',
+                )}
+              >
+                <Icon className={cn('size-4 shrink-0', on && 'text-accent')} aria-hidden />
+                <span className="truncate">{c}</span>
+              </button>
+            );
+          })}
+        </div>
+        <Input
+          id="pm-cat"
+          aria-label="Something else"
+          placeholder="Something else: type it here"
+          className="mt-2"
+          value={CATEGORY_CARDS.some(([c]) => c === value.category) ? '' : (value.category ?? '')}
+          maxLength={60}
+          onChange={(e) => onChange({ category: e.target.value || null })}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Hometown, gender and relationship: all of it optional. */
+export function PersonalFields({ value, onChange }: { value: ProfileSections; onChange: Patch }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
       <Field label="Hometown" htmlFor="pm-home">
         <Input
           id="pm-home"
@@ -871,133 +946,120 @@ export function MoreTab({ value, onChange }: { value: ProfileSections; onChange:
           ))}
         </select>
       </Field>
+    </div>
+  );
+}
 
-      <div className="flex flex-col gap-2 sm:col-span-2">
-        <p className="text-label text-text">Websites</p>
-        {sites.map((w, i) => (
-          <div key={i} className="flex gap-2">
-            <Input
-              aria-label={`Website ${i + 1} label`}
-              className="w-40"
-              placeholder="Label"
-              maxLength={40}
-              value={w.label ?? ''}
-              onChange={(e) =>
-                onChange({
-                  websites: sites.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)),
-                })
-              }
-            />
-            <Input
-              aria-label={`Website ${i + 1} link`}
-              placeholder="your-site.com"
-              maxLength={300}
-              value={w.url}
-              onChange={(e) =>
-                onChange({
-                  websites: sites.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)),
-                })
-              }
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={`Remove website ${i + 1}`}
-              onClick={() => onChange({ websites: sites.filter((_, j) => j !== i) })}
-            >
-              <Trash2 />
-            </Button>
-          </div>
-        ))}
-        <Button
-          variant="secondary"
-          size="sm"
-          className="self-start"
-          disabled={sites.length >= 5}
-          onClick={() => onChange({ websites: [...sites, { url: '', label: null }] })}
-        >
-          <Plus /> Add website
-        </Button>
-      </div>
+export function WebsitesEditor({ value, onChange }: { value: ProfileSections; onChange: Patch }) {
+  const sites = value.websites;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-label text-text">Websites</p>
+      {sites.map((w, i) => (
+        <div key={i} className="flex gap-2">
+          <Input
+            aria-label={`Website ${i + 1} label`}
+            className="w-40"
+            placeholder="Label"
+            maxLength={40}
+            value={w.label ?? ''}
+            onChange={(e) =>
+              onChange({
+                websites: sites.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)),
+              })
+            }
+          />
+          <Input
+            aria-label={`Website ${i + 1} link`}
+            placeholder="your-site.com"
+            maxLength={300}
+            value={w.url}
+            onChange={(e) =>
+              onChange({
+                websites: sites.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)),
+              })
+            }
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Remove website ${i + 1}`}
+            onClick={() => onChange({ websites: sites.filter((_, j) => j !== i) })}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ))}
+      <Button
+        variant="secondary"
+        size="sm"
+        className="self-start"
+        disabled={sites.length >= 5}
+        onClick={() => onChange({ websites: [...sites, { url: '', label: null }] })}
+      >
+        <Plus /> Add website
+      </Button>
+    </div>
+  );
+}
 
-      <div className="sm:col-span-2">
-        <TagInput
-          id="pm-skills"
-          label="Skills"
-          hint="Press Enter after each one."
-          values={value.skills}
-          onChange={(skills) => onChange({ skills })}
-          max={50}
-          placeholder="Figma, Leadership, Python…"
-        />
-      </div>
-      <div className="sm:col-span-2">
-        <TagInput
-          id="pm-interests"
-          label="Interests and hobbies"
-          hint="Press Enter after each one."
-          values={value.interests}
-          onChange={(interests) => onChange({ interests })}
-          max={30}
-          placeholder="Cricket, Travel, Photography…"
-        />
-      </div>
-
-      <div className="flex flex-col gap-2 sm:col-span-2">
-        <p className="text-label text-text">Languages</p>
-        {langs.map((l, i) => (
-          <div key={i} className="flex gap-2">
-            <Input
-              aria-label={`Language ${i + 1}`}
-              placeholder="Language"
-              maxLength={40}
-              value={l.name}
-              onChange={(e) =>
-                onChange({
-                  languages: langs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)),
-                })
-              }
-            />
-            <select
-              aria-label={`Language ${i + 1} level`}
-              className={cn(select, 'w-56')}
-              value={l.proficiency}
-              onChange={(e) =>
-                onChange({
-                  languages: langs.map((x, j) =>
-                    j === i ? { ...x, proficiency: e.target.value as LanguageProficiency } : x,
-                  ),
-                })
-              }
-            >
-              {LANGUAGE_PROFICIENCIES.map((p) => (
-                <option key={p} value={p}>
-                  {PROFICIENCY_LABELS[p]}
-                </option>
-              ))}
-            </select>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={`Remove language ${i + 1}`}
-              onClick={() => onChange({ languages: langs.filter((_, j) => j !== i) })}
-            >
-              <Trash2 />
-            </Button>
-          </div>
-        ))}
-        <Button
-          variant="secondary"
-          size="sm"
-          className="self-start"
-          disabled={langs.length >= 20}
-          onClick={() =>
-            onChange({ languages: [...langs, { name: '', proficiency: 'professional_working' }] })
-          }
-        >
-          <Plus /> Add language
-        </Button>
-      </div>
+export function LanguagesEditor({ value, onChange }: { value: ProfileSections; onChange: Patch }) {
+  const langs = value.languages;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-label text-text">Languages</p>
+      {langs.map((l, i) => (
+        <div key={i} className="flex gap-2">
+          <Input
+            aria-label={`Language ${i + 1}`}
+            placeholder="Language"
+            maxLength={40}
+            value={l.name}
+            onChange={(e) =>
+              onChange({
+                languages: langs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)),
+              })
+            }
+          />
+          <select
+            aria-label={`Language ${i + 1} level`}
+            className={cn(select, 'w-56')}
+            value={l.proficiency}
+            onChange={(e) =>
+              onChange({
+                languages: langs.map((x, j) =>
+                  j === i ? { ...x, proficiency: e.target.value as LanguageProficiency } : x,
+                ),
+              })
+            }
+          >
+            {LANGUAGE_PROFICIENCIES.map((p) => (
+              <option key={p} value={p}>
+                {PROFICIENCY_LABELS[p]}
+              </option>
+            ))}
+          </select>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Remove language ${i + 1}`}
+            onClick={() => onChange({ languages: langs.filter((_, j) => j !== i) })}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ))}
+      <Button
+        variant="secondary"
+        size="sm"
+        className="self-start"
+        disabled={langs.length >= 20}
+        onClick={() =>
+          onChange({ languages: [...langs, { name: '', proficiency: 'professional_working' }] })
+        }
+      >
+        <Plus /> Add language
+      </Button>
     </div>
   );
 }

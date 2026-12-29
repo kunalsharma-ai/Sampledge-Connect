@@ -3,7 +3,7 @@ import type * as React from 'react';
 import { StatusMenu } from './status';
 import { motion } from 'motion/react';
 import { ChevronsLeft, ChevronsRight, ListOrdered, Lock } from 'lucide-react';
-import { Avatar, Badge, Tooltip, cn, ZoneMotion, ZoneScope, useZoneProps } from '@sampledge/ui';
+import { Badge, Tooltip, cn, ZoneMotion, ZoneScope, useZoneProps } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import { AnimatedLogo, BrandFoot } from '../brand';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';

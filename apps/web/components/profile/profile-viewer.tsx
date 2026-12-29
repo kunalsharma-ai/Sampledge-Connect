@@ -5,15 +5,26 @@ import { X } from 'lucide-react';
 import { ProfileOpenerProvider, useZoneSurface } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useMyProfile, useRichProfile } from '@/lib/profile';
-import type { CallMedia, ProfileEditTab, ProfilePeopleKind } from '@sampledge/contracts';
+import {
+  STEP_OF_TAB,
+  type CallMedia,
+  type ProfileEditTab,
+  type ProfilePeopleKind,
+  type ProfileStep,
+} from '@sampledge/contracts';
 import { PeopleListDialog } from './people-list';
+import { PreviewDialog } from '../network/profile-privacy';
 import { useCoverFlow } from './cover-editor';
-import { ProfileEditor } from './profile-editor';
+import { ProfileStudio, type StudioTarget } from './profile-studio';
 import { ProfilePage, type ProfileTab } from './profile-page';
 import { useProfileSafety } from './profile-safety';
+import { BlueTick } from './blue-tick';
+import { CompletionMoment } from './completion';
 import { ProfilePreviewDialog } from './profile-preview';
 import { useOnScreenEvent } from '@/lib/account-events';
 import { useCloseOnCallScreen } from '@/lib/call-screen';
+
+export type EditProfile = (tab?: ProfileEditTab | ProfileStep) => void;
 
 interface Viewer {
   /** Open anyone's full profile (your own opens with an Edit button). */
@@ -23,10 +34,14 @@ interface Viewer {
    * Message / Voice / Video / Share / Connect / Follow, with "View full profile".
    */
   previewProfile(userId: string): void;
-  /** Open the profile editor (optionally on a tab). */
-  editProfile(tab?: ProfileEditTab): void;
+  /** The profile studio: one part of it (the pencil), or every part when none is named. */
+  editProfile: EditProfile;
+  /** "Complete my profile", step by step. */
+  completeProfile(step?: ProfileStep): void;
   /** Someone's followers, following or connections (a sheet over any screen). */
   openPeopleList(userId: string, kind: ProfilePeopleKind): void;
+  /** The Avatar Studio. */
+  openAvatar(): void;
   /** false outside a ProfileViewerProvider (the calls above do nothing there). */
   available: boolean;
 }
@@ -40,7 +55,9 @@ export function useProfileViewer(): Viewer {
       openProfile: () => undefined,
       previewProfile: () => undefined,
       editProfile: () => undefined,
+      completeProfile: () => undefined,
       openPeopleList: () => undefined,
+      openAvatar: () => undefined,
       available: false,
     }
   );
@@ -57,10 +74,15 @@ interface ProfileHandlers {
   onShareProfile?: () => void;
   /** Your own photo or name anywhere: open your full profile screen (where you edit it). */
   onOpenMine?: () => void;
+  onOpenAvatar?: () => void;
+  onOpenSettings?: () => void;
   /** Your user id, to tell your own photo from others'. */
   selfId?: string;
 }
 const HandlersCtx = React.createContext<ProfileHandlers>({});
+
+const stepOf = (t: ProfileEditTab | ProfileStep): ProfileStep =>
+  t in STEP_OF_TAB ? STEP_OF_TAB[t as ProfileEditTab] : (t as ProfileStep);
 
 export function ProfileViewerProvider({
   children,
@@ -69,6 +91,8 @@ export function ProfileViewerProvider({
   onOpenStatus,
   onShareProfile,
   onOpenMine,
+  onOpenAvatar,
+  onOpenSettings,
   selfId,
 }: {
   children: React.ReactNode;
@@ -89,11 +113,9 @@ export function ProfileViewerProvider({
       window.history.replaceState(null, '', window.location.pathname + (rest ? `?${rest}` : ''));
     }
   }, []);
-  const [edit, setEdit] = React.useState<{ tab: Parameters<Viewer['editProfile']>[0] } | null>(
-    null,
-  );
-  const mine = React.useRef({ selfId, onOpenMine });
-  mine.current = { selfId, onOpenMine };
+  const [edit, setEdit] = React.useState<StudioTarget | null>(null);
+  const mine = React.useRef({ selfId, onOpenMine, onOpenAvatar });
+  mine.current = { selfId, onOpenMine, onOpenAvatar };
   const value = React.useMemo<Viewer>(
     () => ({
       openProfile: (id) => {
@@ -102,8 +124,13 @@ export function ProfileViewerProvider({
         else setUserId(id);
       },
       previewProfile: (id) => setPreviewId(id),
-      editProfile: (tab) => setEdit({ tab }),
+      editProfile: (tab) => setEdit(tab ? { mode: 'one', step: stepOf(tab) } : { mode: 'all' }),
+      completeProfile: (step) => setEdit({ mode: 'guided', step }),
       openPeopleList: (id, kind) => setList({ userId: id, kind }),
+      openAvatar: () => {
+        setUserId(null);
+        mine.current.onOpenAvatar?.();
+      },
       available: true,
     }),
     [],
@@ -118,36 +145,35 @@ export function ProfileViewerProvider({
     setEdit(null);
   });
   const handlers = React.useMemo<ProfileHandlers>(
-    () => ({ onMessage, onCall, onOpenStatus, onShareProfile }),
-    [onMessage, onCall, onOpenStatus, onShareProfile],
+    () => ({ onMessage, onCall, onOpenStatus, onShareProfile, onOpenSettings }),
+    [onMessage, onCall, onOpenStatus, onShareProfile, onOpenSettings],
   );
   return (
     <Ctx.Provider value={value}>
       <HandlersCtx.Provider value={handlers}>
         {/* Every photo (Avatar with a userId) and PersonLink below opens that person's card. */}
-        <ProfileOpenerProvider open={value.previewProfile}>{children}</ProfileOpenerProvider>
+        <ProfileOpenerProvider open={value.previewProfile} badge={BlueTick}>
+          {children}
+        </ProfileOpenerProvider>
+        <CompletionMoment />
         <ProfilePreviewDialog
           userId={previewId}
           onClose={() => setPreviewId(null)}
           onMessage={onMessage}
           onCall={onCall}
           onFullProfile={(id) => setUserId(id)}
-          onEdit={previewId === session?.user.userId ? () => setEdit({ tab: 'basics' }) : undefined}
+          onEdit={previewId === session?.user.userId ? () => setEdit({ mode: 'all' }) : undefined}
         />
         <ProfileSheet
           userId={userId}
           onClose={() => setUserId(null)}
-          onEdit={(tab) => setEdit({ tab: tab ?? 'basics' })}
+          onEdit={value.editProfile}
           onMessage={onMessage && ((id) => (setUserId(null), onMessage(id)))}
           onCall={onCall && ((id, m) => (setUserId(null), onCall(id, m)))}
           onOpenStatus={onOpenStatus && ((id) => (setUserId(null), onOpenStatus(id)))}
           onShareProfile={onShareProfile && (() => (setUserId(null), onShareProfile()))}
         />
-        <ProfileEditor
-          open={!!edit}
-          initialTab={edit?.tab ?? 'basics'}
-          onOpenChange={(o) => !o && setEdit(null)}
-        />
+        <ProfileStudio target={edit} onClose={() => setEdit(null)} />
         <PeopleListDialog
           target={list}
           onClose={() => setList(null)}
@@ -180,7 +206,7 @@ function ProfileSheet({
 }: {
   userId: string | null;
   onClose: () => void;
-  onEdit: (tab?: ProfileEditTab) => void;
+  onEdit: Viewer['editProfile'];
 } & ProfileHandlers) {
   const zone = useZoneSurface();
   const { session } = useAuth();
@@ -194,7 +220,7 @@ function ProfileSheet({
         <DialogPrimitive.Overlay className="fixed inset-0 z-[50] bg-black/55 backdrop-blur-sm data-[state=open]:animate-[sc-fade-in_var(--sc-duration-base)_var(--sc-ease-standard)]" />
         <DialogPrimitive.Content
           {...zone}
-          className="fixed inset-x-0 bottom-0 top-[4vh] z-[51] mx-auto w-[min(980px,100vw)] overflow-y-auto rounded-t-3xl bg-bg shadow-lg focus:outline-none sm:top-[5vh] sm:bottom-[5vh] sm:rounded-3xl"
+          className="fixed inset-x-0 bottom-0 top-[4vh] z-[51] mx-auto w-[min(1100px,100vw)] overflow-y-auto rounded-t-3xl bg-bg pt-14 shadow-lg focus:outline-none sm:top-[5vh] sm:bottom-[5vh] sm:rounded-3xl"
           aria-describedby={undefined}
         >
           <DialogPrimitive.Title className="sr-only">
@@ -202,7 +228,7 @@ function ProfileSheet({
           </DialogPrimitive.Title>
           <DialogPrimitive.Close
             aria-label="Close profile"
-            className="absolute right-4 top-4 z-10 rounded-full bg-black/40 p-2 text-white backdrop-blur hover:bg-black/60"
+            className="absolute end-3 top-3 z-10 grid size-10 place-items-center rounded-full border border-border bg-surface text-text-muted shadow-sm hover:text-text"
           >
             <X className="size-4" />
           </DialogPrimitive.Close>
@@ -241,21 +267,25 @@ export function MyProfileScreen({
 } = {}) {
   const me = useMyProfile();
   const { editProfile, openPeopleList } = useProfileViewer();
-  const { onOpenStatus, onShareProfile } = React.useContext(HandlersCtx);
+  const { onOpenStatus, onShareProfile, onOpenSettings } = React.useContext(HandlersCtx);
   const { session } = useAuth();
   const cover = useCoverFlow(me);
+  const [seen, setSeen] = React.useState(false);
   return (
     <div className="h-full overflow-y-auto" data-testid="my-profile-screen">
       <ProfilePage
         profile={me.data}
-        onEdit={(tab) => editProfile(tab ?? 'basics')}
+        onEdit={editProfile}
         onEditCover={me.data?.bannerUrl ? cover.reframe : cover.pick}
         onOpenStatus={onOpenStatus ? () => onOpenStatus(session!.user.userId) : undefined}
         onShareProfile={onShareProfile}
         onOpenList={(kind) => openPeopleList(session!.user.userId, kind)}
         scanProfile={scanProfile}
         initialTab={initialTab}
+        onPreview={() => setSeen(true)}
+        onSettings={onOpenSettings}
       />
+      {seen ? <PreviewDialog onClose={() => setSeen(false)} /> : null}
       {cover.element}
     </div>
   );

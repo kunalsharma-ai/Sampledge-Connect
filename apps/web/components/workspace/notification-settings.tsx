@@ -1,18 +1,10 @@
 'use client';
 import * as React from 'react';
-import { Bell, Pause, Play, Star, Volume2, X } from 'lucide-react';
-import {
-  NOTIFICATION_CATEGORIES,
-  NOTIFICATION_TONES,
-  type NotificationCategory,
-  type ToneChoice,
-} from '@sampledge/contracts';
-import { Avatar, Card, cn, PersonLink } from '@sampledge/ui';
+import { Star, X } from 'lucide-react';
+import { Avatar, cn, PersonLink } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
-import { usePreview } from '@/lib/call-sounds';
 import { useConversations, useEngine } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
-import { Switch } from '../network/profile';
 import { OnlineAlertSettings } from '../team-status/online-alert-settings';
 import { avatarOf, chatLabel, nameOf } from './helpers';
 import { NotifyLevelMenu } from './notify-level-menu';

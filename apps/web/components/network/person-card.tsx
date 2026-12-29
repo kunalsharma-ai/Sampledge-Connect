@@ -2,16 +2,21 @@
 import * as React from 'react';
 import {
   Ban,
+  Bell,
+  BellOff,
   Check,
   EllipsisVertical,
   Flag,
-  Link2,
   MapPin,
   Plus,
+  QrCode,
+  ShieldHalf,
+  ShieldOff,
   UserMinus,
   UserRoundPlus,
   Users,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import type {
   DiscoverCard,
@@ -20,13 +25,16 @@ import type {
   PersonWithRelationship,
   Relationship,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, Skeleton, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, Dialog, DialogContent, Skeleton, cn } from '@sampledge/ui';
+import { BlueTick } from '../profile/blue-tick';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
+import { isConnect } from '@/lib/connect-mode';
 import { useNetworkConfig } from '@/lib/network';
 import { ConfirmDialog } from '../games/confirm-dialog';
-import { FramedImage, bannerGradient } from '../profile/profile-cover';
+import { ShareProfileDialog } from '../profile/share-profile';
+import { bannerGradient } from '../profile/profile-cover';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { MainAction, useAct } from './connect';
 import { ReportDialog } from './report-dialog';
@@ -43,43 +51,70 @@ type OnMessage = ((id: string) => void) | null;
 export const headlineOf = (p: NetworkPerson, card?: DiscoverCard) =>
   p.headline || [card?.title, card?.company].filter(Boolean).join(' at ');
 
-/** Follow, remove, report and block, away from the main button. */
+/**
+ * Everything that is not the main button, in one menu: the same on cards, in lists, on the small
+ * profile card and on the full profile.
+ */
 export function MoreActions({
   person,
   relation,
   onChanged,
   className,
+  size = 'icon-sm',
+  variant = 'ghost',
+  follow: withFollow = true,
 }: {
   person: NetworkPerson;
   relation: Relationship;
   onChanged?: () => void;
   className?: string;
+  size?: 'icon-sm' | 'icon';
+  variant?: 'ghost' | 'secondary';
+  /** false where Follow has its own button. */
+  follow?: boolean;
 }) {
   const act = useAct();
-  const { toast } = useToast();
   const config = useNetworkConfig();
-  const [open, setOpen] = React.useState(false);
-  const [report, setReport] = React.useState(false);
-  const [ask, setAsk] = React.useState<'block' | 'remove' | null>(null);
+  const [at, setAt] = React.useState<React.CSSProperties | null>(null);
+  const [ask, setAsk] = React.useState<'block' | 'remove' | 'restrict' | 'report' | 'share' | null>(
+    null,
+  );
   const ref = React.useRef<HTMLDivElement>(null);
+  const open = !!at;
+  const close = () => setAt(null);
   React.useEffect(() => {
     if (!open) return;
-    const close = (e: PointerEvent | KeyboardEvent) => {
+    const away = (e: Event) => {
       if (
         e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)
       )
-        setOpen(false);
+        close();
     };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', close);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', away);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true });
     return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', close);
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', away);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
     };
   }, [open]);
+  const first = person.displayName.split(' ')[0] ?? person.displayName;
   const follow = relation.following || relation.followRequested;
-  const items = [
-    ...(relation.canFollow || follow
+  const quiet = (kind: 'muted' | 'restricted', on: boolean, done: string) =>
+    act(
+      on ? 'PUT' : 'DELETE',
+      `${kind}/${person.userId}`,
+      `${kind} ${person.displayName}`,
+      ['connections'],
+      undefined,
+      done,
+    ).then(onChanged);
+  const items: { label: string; icon: LucideIcon; run: () => void; line?: boolean }[] = [
+    ...(withFollow && (relation.canFollow || follow)
       ? [
           {
             label: follow ? 'Unfollow' : 'Follow',
@@ -89,90 +124,147 @@ export function MoreActions({
         ]
       : []),
     ...(config?.parts.shareProfile
-      ? [
-          {
-            label: 'Copy profile link',
-            icon: Link2,
-            run: () =>
-              void navigator.clipboard
-                ?.writeText(`${window.location.origin}/n/${person.handle}`)
-                .then(() => toast({ title: 'Profile link copied', tone: 'success' }))
-                .catch(() => undefined),
-          },
-        ]
+      ? [{ label: 'Share profile', icon: QrCode, run: () => setAsk('share') }]
       : []),
+    // A list that doesn't know whether they are muted doesn't offer it.
+    ...(relation.muted === undefined || relation.restricted
+      ? []
+      : [
+          relation.muted
+            ? {
+                label: 'Unmute',
+                icon: Bell,
+                run: () => void quiet('muted', false, `${first} is no longer muted`),
+              }
+            : {
+                label: 'Mute',
+                icon: BellOff,
+                run: () => void quiet('muted', true, `${first} is muted`),
+              },
+        ]),
+    ...(relation.restricted === undefined
+      ? []
+      : relation.restricted
+        ? [
+            {
+              label: 'Lift the restriction',
+              icon: ShieldOff,
+              run: () => void quiet('restricted', false, `${first} is no longer restricted`),
+            },
+          ]
+        : [{ label: 'Restrict', icon: ShieldHalf, run: () => setAsk('restrict') }]),
     ...(relation.connection === 'connected'
       ? [{ label: 'Remove connection', icon: UserMinus, run: () => setAsk('remove') }]
       : []),
-    { label: 'Report', icon: Flag, run: () => setReport(true) },
-    { label: 'Block', icon: Ban, run: () => setAsk('block') },
+    { label: 'Report', icon: Flag, run: () => setAsk('report'), line: true },
+    ...(relation.blocked ? [] : [{ label: 'Block', icon: Ban, run: () => setAsk('block') }]),
   ];
+  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (open) return close();
+    // Fixed to the button, so no card or list around it cuts the menu off.
+    const r = e.currentTarget.getBoundingClientRect();
+    const height = items.length * 40 + 24;
+    setAt({
+      insetInlineEnd: Math.max(
+        8,
+        // On a phone's narrow card it moves in, so its left side stays on the screen.
+        Math.min(
+          document.documentElement.clientWidth - r.right,
+          document.documentElement.clientWidth - 248,
+        ),
+      ),
+      ...(r.bottom + height > window.innerHeight && r.top > height
+        ? { bottom: window.innerHeight - r.top + 4 }
+        : { top: r.bottom + 4 }),
+    });
+  };
+  const [title, text, button] =
+    ask === 'block'
+      ? [
+          `Block ${person.displayName}?`,
+          'You will not see each other any more, and nobody is told.',
+          'Block',
+        ]
+      : ask === 'restrict'
+        ? [
+            `Restrict ${person.displayName}?`,
+            `You get no notifications from ${first}, and ${first} no longer sees when you are online, typing or have read a message. Nobody is told.`,
+            'Restrict',
+          ]
+        : [
+            `Remove ${person.displayName}?`,
+            'You can no longer write to each other until one of you connects again.',
+            'Remove',
+          ];
   return (
     <div ref={ref} className="relative">
       <Button
-        size="icon-sm"
-        variant="ghost"
+        size={size}
+        variant={variant}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`More for ${person.displayName}`}
         className={cn('rounded-full', className)}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
+        data-testid="more-actions"
       >
         <EllipsisVertical />
       </Button>
-      {open ? (
+      {at ? (
         <div
           role="menu"
-          className="absolute end-0 top-full z-20 mt-1 min-w-48 rounded-xl border border-border bg-surface p-1 shadow-lg"
+          style={at}
+          className="fixed z-[60] min-w-52 rounded-2xl border border-border bg-surface p-1.5 shadow-lg"
         >
           {items.map((i) => (
-            <button
-              key={i.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                i.run();
-              }}
-              className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-start text-label font-normal text-text hover:bg-surface-raised"
-            >
-              <i.icon className="size-4 text-text-muted" aria-hidden /> {i.label}
-            </button>
+            <React.Fragment key={i.label}>
+              {i.line ? <hr className="mx-2 my-1 border-border" /> : null}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  i.run();
+                }}
+                className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-start text-label font-normal text-text hover:bg-surface-raised"
+              >
+                <i.icon className="size-4 text-text-muted" aria-hidden /> {i.label}
+              </button>
+            </React.Fragment>
           ))}
         </div>
       ) : null}
-      {report ? (
+      {ask === 'share' ? <ShareProfileDialog person={person} onClose={() => setAsk(null)} /> : null}
+      {ask === 'report' ? (
         <ReportDialog
           targetType="user"
           targetId={person.userId}
           name={person.displayName}
-          blockName={person.displayName}
+          blockName={relation.blocked ? undefined : first}
           open
-          onOpenChange={setReport}
+          onOpenChange={(o) => !o && setAsk(null)}
           onSent={onChanged}
         />
       ) : null}
-      {ask ? (
+      {ask === 'block' || ask === 'remove' || ask === 'restrict' ? (
         <ConfirmDialog
           open
-          title={ask === 'block' ? `Block ${person.displayName}?` : `Remove ${person.displayName}?`}
-          description={
-            ask === 'block'
-              ? 'You will not see each other any more, and nobody is told.'
-              : 'You can no longer write to each other until one of you connects again.'
-          }
-          confirm={ask === 'block' ? 'Block' : 'Remove'}
+          title={title!}
+          description={text!}
+          confirm={button!}
           cancel="Cancel"
           tone="danger"
           onConfirm={async () => {
-            await (ask === 'block'
-              ? act('PUT', `blocks/${person.userId}`, `Block ${person.displayName}`, [
-                  'blocks',
-                  'connections',
-                ])
-              : act('DELETE', `connections/${person.userId}`, `Remove ${person.displayName}`, [
-                  'connections',
-                ]));
+            if (ask === 'restrict') await quiet('restricted', true, `${first} is restricted`);
+            else if (ask === 'block')
+              await act('PUT', `blocks/${person.userId}`, `Block ${person.displayName}`, [
+                'blocks',
+                'connections',
+              ]);
+            else
+              await act('DELETE', `connections/${person.userId}`, `Remove ${person.displayName}`, [
+                'connections',
+              ]);
             setAsk(null);
             onChanged?.();
           }}
@@ -211,7 +303,8 @@ function FollowIcon({
 }) {
   const act = useAct();
   const on = r.following || r.followRequested;
-  if (!r.canFollow && !on) return null;
+  // Following is no part of SampConnect in the panels.
+  if (isConnect() || (!r.canFollow && !on)) return null;
   return (
     <Button
       size="icon-sm"
@@ -227,36 +320,48 @@ function FollowIcon({
   );
 }
 
-/** The cover somebody chose, small, or their own soft colours. */
-function MiniCover({ person, card }: { person: NetworkPerson; card?: DiscoverCard }) {
-  const url = card?.coverUrl ? toApiUrl(card.coverUrl) : null;
-  const f = card?.coverFraming;
+const openRing =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
+
+/** What brings two people together, short: who both know, else why they are suggested. */
+export function Common({
+  person,
+  relation,
+  reason,
+  className,
+}: {
+  person: NetworkPerson;
+  relation: Relationship;
+  reason?: string | null;
+  className?: string;
+}) {
   return (
-    <div
-      aria-hidden
-      className="relative aspect-[3] overflow-hidden rounded-t-[inherit]"
-      style={{ background: bannerGradient(person.displayName + person.userId) }}
-    >
-      {url && f ? (
-        <FramedImage src={url} framing={f} size={f} aspect={3} />
-      ) : url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
+    <div className={cn('min-h-4 text-[12px] leading-4 text-text-muted', className)}>
+      {relation.mutualConnections ? (
+        <MutualButton person={person} count={relation.mutualConnections} short />
+      ) : reason ? (
+        <span className="line-clamp-1">{reason}</span>
       ) : null}
     </div>
   );
 }
 
-/** A discovery card: cover, photo, name, a line about them, what you share, one button. */
-export function PersonTile({
-  person,
-  relation,
-  card,
-  reason,
-  onMessage,
-  onChanged,
-  onDismiss,
-}: {
+/** Puts a suggestion away for good. */
+export function DismissButton({ name, onClick }: { name: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Don’t suggest ${name}`}
+      title="Don’t suggest"
+      onClick={onClick}
+      className="grid size-7 place-items-center rounded-full text-text-subtle transition-colors hover:bg-surface-raised hover:text-text"
+    >
+      <X className="size-3.5" aria-hidden />
+    </button>
+  );
+}
+
+interface CardProps {
   person: NetworkPerson;
   relation: Relationship;
   card?: DiscoverCard;
@@ -266,45 +371,109 @@ export function PersonTile({
   onChanged?: () => void;
   /** Puts a suggestion away for good. */
   onDismiss?: () => void;
-}) {
+}
+
+/** Grid view: a small tile with the photo, the name, one line and one button. */
+export function PersonTile({
+  person,
+  relation,
+  card,
+  reason,
+  onMessage,
+  onChanged,
+  onDismiss,
+}: CardProps) {
   const { openProfile } = useProfileViewer();
-  const line = headlineOf(person, card);
-  const tags = [...(card?.interests ?? []), ...(card?.skills ?? [])].slice(0, 2);
   return (
     <article
       aria-label={person.displayName}
       data-testid={onDismiss ? 'suggestion' : 'connect-person'}
-      className="group relative flex h-full flex-col rounded-2xl border border-border bg-surface shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md motion-reduce:hover:translate-y-0"
+      className="group relative flex h-full min-w-0 flex-col items-center rounded-2xl border border-border bg-surface p-3 pt-4 text-center shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-1 hover:border-border-strong hover:shadow-lg motion-reduce:hover:translate-y-0"
     >
-      <MiniCover person={person} card={card} />
-      <div className="absolute end-1.5 top-1.5 z-10">
+      <span
+        aria-hidden
+        className="absolute inset-x-0 top-0 h-11 rounded-t-[inherit] opacity-30 [mask-image:linear-gradient(#000,transparent)]"
+        style={{ background: bannerGradient(person.displayName + person.userId) }}
+      />
+      <div className="absolute end-1 top-1 z-10">
         {onDismiss ? (
-          <button
-            type="button"
-            aria-label={`Don’t suggest ${person.displayName}`}
-            title="Don’t suggest"
-            onClick={onDismiss}
-            className="grid size-7 place-items-center rounded-full bg-black/35 text-white backdrop-blur transition-colors hover:bg-black/60"
-          >
-            <X className="size-3.5" aria-hidden />
-          </button>
+          <DismissButton name={person.displayName} onClick={onDismiss} />
         ) : (
-          <MoreActions
-            person={person}
-            relation={relation}
-            onChanged={onChanged}
-            className="bg-black/30 text-white backdrop-blur hover:bg-black/55 hover:text-white"
-          />
+          <MoreActions person={person} relation={relation} onChanged={onChanged} />
         )}
       </div>
       <button
         type="button"
         onClick={() => openProfile(person.userId)}
-        className="-mt-8 flex min-w-0 flex-col items-center rounded-2xl px-3 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className={cn('relative flex w-full min-w-0 flex-col items-center rounded-xl', openRing)}
       >
-        <span
+        <Avatar
+          name={person.displayName}
+          src={person.avatarUrl ? toApiUrl(person.avatarUrl) : null}
+          userId={person.userId}
+          profile={false}
+          size="lg"
+          className="transition-transform duration-200 group-hover:scale-105 motion-reduce:group-hover:scale-100 [&>span:first-child]:size-14 [&>span:first-child]:text-body"
+        />
+        <span className="mt-2 line-clamp-1 max-w-full break-all text-label font-semibold text-text">
+          {person.displayName}
+          <BlueTick userId={person.userId} />
+        </span>
+        <span className="line-clamp-1 max-w-full break-words text-[12px] leading-4 text-text-muted">
+          {headlineOf(person, card) || `@${person.handle}`}
+        </span>
+      </button>
+      <Common
+        person={person}
+        relation={relation}
+        reason={reason ?? card?.interests?.[0] ?? card?.skills?.[0] ?? card?.city}
+        className="mt-1 max-w-full"
+      />
+      <div className="mt-auto flex w-full items-center gap-1.5 pt-2.5">
+        <MainAction
+          person={person}
+          relation={relation}
+          onMessage={onMessage}
+          onChanged={onChanged}
+        />
+        {relation.connection !== 'connected' ? (
+          <FollowIcon person={person} relation={relation} onChanged={onChanged} />
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+/** Card view: the same person with room for what they do, where they are and what they like. */
+export function PersonCard({
+  person,
+  relation,
+  card,
+  reason,
+  onMessage,
+  onChanged,
+  onDismiss,
+}: CardProps) {
+  const { openProfile } = useProfileViewer();
+  const tags = [...(card?.interests ?? []), ...(card?.skills ?? [])].slice(0, 4);
+  return (
+    <article
+      aria-label={person.displayName}
+      data-testid={onDismiss ? 'suggestion' : 'connect-person'}
+      className="group relative flex h-full min-w-0 flex-col gap-3 overflow-hidden rounded-2xl border border-border bg-surface p-4 shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-lg motion-reduce:hover:translate-y-0"
+    >
+      <span
+        aria-hidden
+        className="absolute inset-y-0 start-0 w-1"
+        style={{ background: bannerGradient(person.displayName + person.userId) }}
+      />
+      <div className="flex min-w-0 items-start gap-3">
+        <button
+          type="button"
+          tabIndex={-1}
           aria-hidden
-          className="relative rounded-full bg-surface p-[3px] transition-transform duration-200 group-hover:scale-[1.03] motion-reduce:group-hover:scale-100"
+          onClick={() => openProfile(person.userId)}
+          className="shrink-0 rounded-full"
         >
           <Avatar
             name={person.displayName}
@@ -312,53 +481,63 @@ export function PersonTile({
             userId={person.userId}
             profile={false}
             size="lg"
-            className="[&>span:first-child]:size-16 [&>span:first-child]:text-h3"
+            className="[&>span:first-child]:size-14 [&>span:first-child]:text-body"
           />
-        </span>
-        <span className="mt-1.5 line-clamp-1 max-w-full break-all text-label font-semibold text-text">
-          {person.displayName}
-        </span>
-        <span className="mt-0.5 line-clamp-2 min-h-8 max-w-full break-words text-[12.5px] leading-4 text-text-muted">
-          {line || `@${person.handle}`}
-        </span>
-        {card?.location ? (
-          <span className="mt-1 flex max-w-full items-center gap-1 text-[12px] text-text-subtle">
-            <MapPin className="size-3 shrink-0" aria-hidden />
-            <span className="truncate">{card.city || card.location}</span>
-          </span>
-        ) : null}
-        {tags.length ? (
-          <span className="mt-1.5 flex max-w-full flex-wrap justify-center gap-1">
-            {tags.map((s) => (
-              <span
-                key={s}
-                className="max-w-full truncate rounded-full border border-border bg-surface-raised px-2 py-px text-[11px] text-text-muted"
-              >
-                {s}
-              </span>
-            ))}
-          </span>
-        ) : null}
-      </button>
-      <div className="mt-auto px-3 pb-3 pt-2">
-        <div className="mb-2 flex min-h-4 justify-center text-[12px] leading-4 text-text-muted">
-          {relation.mutualConnections ? (
-            <MutualButton person={person} count={relation.mutualConnections} />
-          ) : reason ? (
-            <span className="line-clamp-1">{reason}</span>
+        </button>
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => openProfile(person.userId)}
+            className={cn(
+              'block max-w-full truncate rounded text-start text-label font-semibold text-text hover:underline',
+              openRing,
+            )}
+          >
+            {person.displayName}
+            <BlueTick userId={person.userId} />
+          </button>
+          <p className="line-clamp-2 break-words text-meta text-text-muted">
+            {headlineOf(person, card) || `@${person.handle}`}
+          </p>
+          {card?.location ? (
+            <p className="mt-0.5 flex items-center gap-1 text-[12px] text-text-subtle">
+              <MapPin className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">{card.city || card.location}</span>
+            </p>
           ) : null}
         </div>
-        <div className="flex items-center gap-1.5">
-          <MainAction
-            person={person}
-            relation={relation}
-            onMessage={onMessage}
-            onChanged={onChanged}
-          />
-          {relation.connection !== 'connected' ? (
-            <FollowIcon person={person} relation={relation} onChanged={onChanged} />
-          ) : null}
+        <div className="-me-1.5 -mt-1.5 shrink-0">
+          {onDismiss ? (
+            <DismissButton name={person.displayName} onClick={onDismiss} />
+          ) : (
+            <MoreActions person={person} relation={relation} onChanged={onChanged} />
+          )}
         </div>
+      </div>
+      {tags.length ? (
+        <p className="flex flex-wrap gap-1">
+          {tags.map((s) => (
+            <span
+              key={s}
+              className="max-w-full truncate rounded-full bg-surface-sunken px-2 py-0.5 text-[11.5px] text-text-muted"
+            >
+              {s}
+            </span>
+          ))}
+        </p>
+      ) : null}
+      <div className="mt-auto flex items-center gap-2">
+        <Common person={person} relation={relation} reason={reason} className="min-w-0 flex-1" />
+        <MainAction
+          person={person}
+          relation={relation}
+          onMessage={onMessage}
+          onChanged={onChanged}
+          className="rounded-full"
+        />
+        {relation.connection !== 'connected' ? (
+          <FollowIcon person={person} relation={relation} onChanged={onChanged} />
+        ) : null}
       </div>
     </article>
   );
@@ -371,6 +550,7 @@ export function PersonItem({
   relation,
   detail,
   children,
+  tight,
   testId = 'network-person',
 }: {
   person: NetworkPerson;
@@ -379,6 +559,8 @@ export function PersonItem({
   /** Under the headline (a message, a date). */
   detail?: React.ReactNode;
   children?: React.ReactNode;
+  /** One line on a phone too: the buttons are small there. */
+  tight?: boolean;
   testId?: string;
 }) {
   const { openProfile } = useProfileViewer();
@@ -386,7 +568,10 @@ export function PersonItem({
     <li
       aria-label={person.displayName}
       data-testid={testId}
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:flex-nowrap sm:px-4"
+      className={cn(
+        'flex items-center gap-x-3 gap-y-2 px-3 sm:flex-nowrap sm:px-4',
+        tight ? 'py-2.5' : 'flex-wrap py-3',
+      )}
     >
       <button
         type="button"
@@ -404,13 +589,14 @@ export function PersonItem({
           className="[&>span:first-child]:size-12 [&>span:first-child]:text-label"
         />
       </button>
-      <div className="min-w-0 flex-1 basis-40">
+      <div className={cn('min-w-0 flex-1', !tight && 'basis-40')}>
         <button
           type="button"
           onClick={() => openProfile(person.userId)}
           className="block max-w-full truncate text-start text-label font-semibold text-text hover:underline"
         >
           {person.displayName}
+          <BlueTick userId={person.userId} />
         </button>
         <p className="truncate text-meta text-text-muted">
           {headlineOf(person, card) || `@${person.handle}`}
@@ -439,22 +625,53 @@ export function PeopleBox({ children, label }: { children: React.ReactNode; labe
   );
 }
 
-export function PeopleSkeleton({ tiles }: { tiles?: boolean }) {
-  return tiles ? (
-    <div role="status" aria-label="Loading people" className={TILES}>
-      {Array.from({ length: 8 }, (_, i) => (
-        <Skeleton key={i} className="h-60 rounded-2xl" />
-      ))}
-    </div>
-  ) : (
-    <div role="status" aria-label="Loading people" className="flex flex-col gap-2">
-      {Array.from({ length: 5 }, (_, i) => (
-        <Skeleton key={i} className="h-16 rounded-2xl" />
+/** The shape of what is coming, so nothing jumps when it arrives. */
+export function PeopleSkeleton({ view = 'list' }: { view?: 'grid' | 'list' | 'cards' }) {
+  if (view === 'list')
+    return (
+      <div
+        role="status"
+        aria-label="Loading people"
+        className="divide-y divide-border rounded-2xl border border-border bg-surface"
+      >
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="flex items-center gap-3 px-4 py-3">
+            <Skeleton className="size-12 rounded-full" />
+            <div className="flex flex-1 flex-col gap-2">
+              <Skeleton className="h-3.5 w-32 rounded-full" />
+              <Skeleton className="h-3 w-48 max-w-full rounded-full" />
+            </div>
+            <Skeleton className="h-8 w-20 rounded-full" />
+          </div>
+        ))}
+      </div>
+    );
+  return (
+    <div role="status" aria-label="Loading people" className={view === 'grid' ? TILES : CARDS}>
+      {Array.from({ length: view === 'grid' ? 12 : 6 }, (_, i) => (
+        <div
+          key={i}
+          className={cn(
+            'flex gap-3 rounded-2xl border border-border bg-surface p-4',
+            view === 'grid' && 'flex-col items-center',
+          )}
+        >
+          <Skeleton className="size-14 shrink-0 rounded-full" />
+          <div
+            className={cn('flex w-full min-w-0 flex-col gap-2', view === 'grid' && 'items-center')}
+          >
+            <Skeleton className="h-3.5 w-24 max-w-full rounded-full" />
+            <Skeleton className="h-3 w-32 max-w-full rounded-full" />
+            <Skeleton className="mt-2 h-8 w-full rounded-full" />
+          </div>
+        </div>
       ))}
     </div>
   );
 }
-export const TILES = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4';
+export const TILES =
+  'grid grid-cols-[repeat(auto-fill,minmax(9.25rem,1fr))] gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-3';
+export const CARDS = 'grid grid-cols-[repeat(auto-fill,minmax(min(17.5rem,100%),1fr))] gap-3';
 
 // ─── connections in common ───────────────────────────────────────────────────
 
@@ -463,10 +680,13 @@ export function MutualButton({
   person,
   count,
   className,
+  short,
 }: {
   person: Pick<NetworkPerson, 'userId' | 'displayName'>;
   count: number;
   className?: string;
+  /** “2 mutual”, where there is little room. */
+  short?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   return (
@@ -478,10 +698,11 @@ export function MutualButton({
           'inline-flex items-center gap-1 rounded-sm hover:text-accent hover:underline',
           className,
         )}
+        aria-label={`${count} mutual connection${count === 1 ? '' : 's'} with ${person.displayName}`}
         data-testid="mutual-open"
       >
         <Users className="size-3.5" aria-hidden />
-        {count} mutual connection{count === 1 ? '' : 's'}
+        {short ? `${count} mutual` : `${count} mutual connection${count === 1 ? '' : 's'}`}
       </button>
       {open ? <MutualDialog person={person} onClose={() => setOpen(false)} /> : null}
     </>

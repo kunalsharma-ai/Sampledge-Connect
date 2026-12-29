@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  PERSONAL_SPACE_NAME,
   uuidv7,
   type Attachment,
   type ChatPrefs,
@@ -14,6 +13,7 @@ import {
   type Session,
   type UploadTicket,
 } from '@sampledge/contracts';
+import { TenantDb } from '../src/database/tenant-db.js';
 import { ChatSpacesService } from '../src/chat-spaces/chat-spaces.service.js';
 import {
   api,
@@ -52,34 +52,6 @@ const archive = (s: Session, ids: string[], archived = true) =>
   });
 const mine = async (s: Session, id: string) =>
   (await list(s)).find((c) => c.conversationId === id)!;
-const personal = async (s: Session) =>
-  (await api<Conversation>(h, 'GET', '/v1/personal-space', { token: s.accessToken })).body;
-const upload = async (s: Session, c: string, fileName: string, mimeType: string) => {
-  const bytes = Buffer.from(`bytes of ${fileName}`);
-  const t = await api<UploadTicket>(h, 'POST', '/v1/uploads', {
-    token: s.accessToken,
-    body: {
-      conversationId: c,
-      fileName,
-      mimeType,
-      sizeBytes: bytes.length,
-      sha256: createHash('sha256').update(bytes).digest('hex'),
-    },
-  });
-  await fetch(h.url + t.body.uploadUrl, {
-    method: 'PUT',
-    headers: {
-      authorization: `Bearer ${s.accessToken}`,
-      'content-type': 'application/octet-stream',
-    },
-    body: bytes,
-  });
-  return (
-    await api<Attachment>(h, 'POST', `/v1/uploads/${t.body.uploadId}/complete`, {
-      token: s.accessToken,
-    })
-  ).body;
-};
 
 beforeAll(async () => {
   h = await startHarness();
@@ -296,146 +268,42 @@ describe('Pinned chats', () => {
 });
 
 describe('My Personal Space', () => {
-  let space: Conversation;
-
-  it('exists for everyone, once, with only its owner in it', async () => {
-    space = await personal(owner);
-    expect(space.kind).toBe('personal');
-    expect(space.name).toBe(PERSONAL_SPACE_NAME);
-    expect(space.memberIds).toEqual([owner.user.userId]);
-    expect((await personal(owner)).conversationId).toBe(space.conversationId);
-    const listed = (await list(owner)).filter((c) => c.kind === 'personal');
-    expect(listed.map((c) => c.conversationId)).toEqual([space.conversationId]);
-  });
-
-  it('takes notes, files, edits, deletes and pins', async () => {
-    const note = await text(owner, space.conversationId, 'Call the panel vendor about Q4');
-    expect(note.senderId).toBe(owner.user.userId);
-    const edited = await api<Message>(h, 'PATCH', `/v1/messages/${note.messageId}`, {
+  it('is gone, and what somebody kept there is neither shown nor deleted', async () => {
+    const t = h.app.get(TenantDb).for(owner.tenant.tenantId);
+    const at = new Date();
+    const old = await t.conversations.insertOne({
+      workspaceId: owner.workspaceId,
+      kind: 'personal',
+      name: 'My Personal Space',
+      topic: null,
+      dmKey: `self:${owner.user.userId}`,
+      createdBy: owner.user.userId,
+      createdAt: at,
+      archivedAt: null,
+      lastChangeSequence: 1,
+      lastMessageAt: at,
+    } as never);
+    await t.conversation_members.insertOne({
+      conversationId: old._id,
+      userId: owner.user.userId,
+      role: 'owner',
+      joinedAt: at,
+    } as never);
+    expect((await list(owner)).some((c) => c.kind === 'personal')).toBe(false);
+    for (const p of ['', '/messages'])
+      expect(
+        (await api(h, 'GET', `/v1/conversations/${old._id}${p}`, { token: owner.accessToken }))
+          .status,
+      ).toBe(404);
+    const note = await api(h, 'POST', `/v1/conversations/${old._id}/messages`, {
       token: owner.accessToken,
-      body: { content: { text: 'Call the panel vendor about Q4 pricing', mentions: [] } },
+      body: { clientMessageId: uuidv7(), content: { text: 'note', mentions: [] } },
     });
-    expect(edited.status).toBe(200);
-    const pdf = await upload(owner, space.conversationId, 'brief.pdf', 'application/pdf');
-    await send(owner, space.conversationId, { attachmentIds: [pdf.attachmentId] });
-    const img = await upload(owner, space.conversationId, 'whiteboard.png', 'image/png');
-    await send(owner, space.conversationId, { attachmentIds: [img.attachmentId] });
-    await text(owner, space.conversationId, 'Deck: https://example.com/deck');
-    const gone = await text(owner, space.conversationId, 'scratch');
-    expect(
-      (await api(h, 'DELETE', `/v1/messages/${gone.messageId}`, { token: owner.accessToken }))
-        .status,
-    ).toBe(200);
-    const pin = await api<Message>(h, 'PUT', `/v1/messages/${note.messageId}/pin`, {
-      token: owner.accessToken,
-    });
-    expect(pin.body.pinned).toBeTruthy();
-  });
-
-  it('receives forwards from other chats with their files', async () => {
-    const csv = await upload(ravi, group.conversationId, 'quota.csv', 'text/csv');
-    const src = await send(ravi, group.conversationId, {
-      content: { text: 'quota sheet', mentions: [] },
-      attachmentIds: [csv.attachmentId],
-    });
-    const fwd = await send(owner, space.conversationId, { forwardOf: src.messageId });
-    expect(fwd.metadata.forwarded).toMatchObject({ text: 'quota sheet' });
-    expect(fwd.attachments.map((a) => a.fileName)).toEqual(['quota.csv']);
-  });
-
-  it('filters and searches saved items, and labels them', async () => {
-    const items = (f: string) =>
-      api<{ items: Message[]; labels: { label: string; count: number }[] }>(
-        h,
-        'GET',
-        `/v1/personal-space/items?${f}`,
-        { token: owner.accessToken },
-      );
-    expect(
-      (await items('filter=documents')).body.items.map((m) => m.attachments[0]?.fileName),
-    ).toEqual(['quota.csv', 'brief.pdf']);
-    expect((await items('filter=photos')).body.items).toHaveLength(1);
-    expect((await items('filter=links')).body.items[0]!.content.text).toContain('example.com');
-    expect((await items('filter=pinned')).body.items).toHaveLength(1);
-    expect((await items('q=vendor')).body.items).toHaveLength(1);
-    expect((await items('q=scratch')).body.items).toHaveLength(0); // deleted
-    const oldest = (await items('order=oldest')).body.items[0]!;
-    expect(oldest.content.text).toContain('panel vendor');
-
-    const sock = await connect(h, owner.accessToken);
-    const upd = nextEvent(sock, 'message:updated', (m) => m.messageId === oldest.messageId);
-    const r = await api<Message>(h, 'PUT', `/v1/messages/${oldest.messageId}/labels`, {
-      token: owner.accessToken,
-      body: { labels: ['To do', ' to do ', 'Vendors'] },
-    });
-    expect(r.status).toBe(200);
-    expect(r.body.metadata.labels).toEqual(['To do', 'Vendors']);
-    await upd;
-    sock.disconnect();
-    const byLabel = await items('label=Vendors');
-    expect(byLabel.body.items.map((m) => m.messageId)).toEqual([oldest.messageId]);
-    expect(byLabel.body.labels).toEqual([
-      { label: 'To do', count: 1 },
-      { label: 'Vendors', count: 1 },
-    ]);
-    // Labels are for your Personal Space only.
-    const msg = (
-      await api<Message[]>(h, 'GET', `/v1/conversations/${dm.conversationId}/messages`, {
-        token: owner.accessToken,
-      })
-    ).body[0]!;
-    expect(
-      (
-        await api(h, 'PUT', `/v1/messages/${msg.messageId}/labels`, {
-          token: owner.accessToken,
-          body: { labels: ['x'] },
-        })
-      ).status,
-    ).toBe(400);
-  });
-
-  it('is private: nobody else can find, open, join or post in it', async () => {
-    const id = space.conversationId;
-    expect((await list(ravi)).some((c) => c.conversationId === id)).toBe(false);
-    for (const [m, p, b] of [
-      ['GET', `/v1/conversations/${id}`, undefined],
-      ['GET', `/v1/conversations/${id}/messages`, undefined],
-      ['POST', `/v1/conversations/${id}/join`, undefined],
-      [
-        'POST',
-        `/v1/conversations/${id}/messages`,
-        { clientMessageId: uuidv7(), content: { text: 'hi', mentions: [] } },
-      ],
-    ] as const) {
-      expect((await api(h, m, p, { token: ravi.accessToken, body: b })).status).toBe(404);
-    }
-    const s = await api<SearchResponse>(h, 'GET', '/v1/search?q=vendor', {
-      token: ravi.accessToken,
-    });
-    expect(s.body.messages.items).toHaveLength(0);
-    expect(
-      (
-        await api(h, 'POST', `/v1/conversations/${id}/members`, {
-          token: owner.accessToken,
-          body: { userIds: [ravi.user.userId] },
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await api(h, 'PATCH', `/v1/conversations/${id}`, {
-          token: owner.accessToken,
-          body: { archived: true },
-        })
-      ).status,
-    ).toBe(400);
-    // Ravi has his own, separate space.
-    expect((await personal(ravi)).conversationId).not.toBe(id);
-  });
-
-  it('is never archived and stays in the main list', async () => {
-    const r = await archive(owner, [space.conversationId]);
-    expect(r.body.conversations).toHaveLength(0);
+    expect(note.status).toBe(404);
+    expect((await api(h, 'GET', '/v1/personal-space', { token: owner.accessToken })).status).toBe(
+      404,
+    );
+    expect(await t.conversations.countDocuments({ _id: old._id })).toBe(1);
   });
 });
 
@@ -473,11 +341,12 @@ describe('Reminders', () => {
       token: owner.accessToken,
     });
     expect(listed.body.items.map((x) => x.reminderId)).toEqual([reminder.reminderId]);
+    const ownersOnly = await text(owner, dm.conversationId, 'Only for Ravi');
     // Someone who can't read the message can't set one (and learns nothing).
     const outsider = (
       await api(h, 'POST', '/v1/reminders', {
         token: mia.accessToken,
-        body: { ...body, clientReminderId: uuidv7(), messageId: (await personalNote()).messageId },
+        body: { ...body, clientReminderId: uuidv7(), messageId: ownersOnly.messageId },
       })
     ).status;
     expect(outsider).toBe(404);
@@ -495,7 +364,7 @@ describe('Reminders', () => {
     expect(r.status).toBe(400);
   });
 
-  it('fires once: a card in your Personal Space plus a notification', async () => {
+  it('fires once: a notification that opens the message itself', async () => {
     const sock = await connect(h, owner.accessToken);
     const note = nextEvent(sock, 'notification:new', (n) => n.kind === 'reminder');
     expect(await fire(new Date(Date.now() + 10_000))).toBe(0); // not due yet
@@ -504,22 +373,14 @@ describe('Reminders', () => {
     const n: Notification = await note;
     expect(n.preview).toContain('Check the tracker');
     sock.disconnect();
-    const space = await personal(owner);
-    expect(n.conversationId).toBe(space.conversationId);
-    const card = (
-      await api<Message[]>(h, 'GET', `/v1/conversations/${space.conversationId}/messages`, {
-        token: owner.accessToken,
-      })
-    ).body.find((m) => m.messageId === n.messageId)!;
-    expect(card.metadata.reminder).toMatchObject({
-      reminderId: reminder.reminderId,
-      messageId: target.messageId,
+    expect(n).toMatchObject({
       conversationId: group.conversationId,
+      messageId: target.messageId,
     });
     const fired = await api<{ items: Reminder[] }>(h, 'GET', '/v1/reminders?status=fired', {
       token: owner.accessToken,
     });
-    expect(fired.body.items[0]).toMatchObject({ status: 'fired', cardMessageId: card.messageId });
+    expect(fired.body.items[0]).toMatchObject({ status: 'fired' });
   });
 
   it('snoozes a fired reminder and cancels it', async () => {
@@ -541,17 +402,8 @@ describe('Reminders', () => {
   });
 });
 
-async function personalNote() {
-  const space = await personal(owner);
-  return (
-    await api<Message[]>(h, 'GET', `/v1/conversations/${space.conversationId}/messages`, {
-      token: owner.accessToken,
-    })
-  ).body[0]!;
-}
-
 describe('in the personal (SampConnect Network) account too', () => {
-  it('archives, keeps a Personal Space and fires reminders there', async () => {
+  it('archives and fires reminders there', async () => {
     const link = async (s: Session) =>
       (
         await api<Session>(h, 'POST', '/v1/network/link', {
@@ -589,12 +441,6 @@ describe('in the personal (SampConnect Network) account too', () => {
     expect(found.status).toBe(200);
     expect(found.body.messages.items.map((x) => x.messageId)).toEqual([m.messageId]);
 
-    const space = await personal(a);
-    expect(space.kind).toBe('personal');
-    expect(space.tenantId).toBe(a.tenant.tenantId);
-    const fwd = await send(a, space.conversationId, { forwardOf: m.messageId });
-    expect(fwd.metadata.forwarded).toMatchObject({ text: 'Dinner on Friday?' });
-
     const r = await api<Reminder>(h, 'POST', '/v1/reminders', {
       token: a.accessToken,
       body: {
@@ -605,12 +451,9 @@ describe('in the personal (SampConnect Network) account too', () => {
     });
     expect(r.status).toBe(200);
     expect(await h.app.get(ChatSpacesService).fireDue(new Date(Date.now() + 120_000))).toBe(1);
-    const items = await api<{ items: Message[] }>(
-      h,
-      'GET',
-      '/v1/personal-space/items?filter=reminders',
-      { token: a.accessToken },
-    );
-    expect(items.body.items.some((x) => !!x.metadata.reminder)).toBe(true);
+    const news = await api<{ notifications: Notification[] }>(h, 'GET', '/v1/notifications', {
+      token: a.accessToken,
+    });
+    expect(JSON.stringify(news.body)).toContain(m.messageId);
   });
 });

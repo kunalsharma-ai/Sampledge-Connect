@@ -11,6 +11,9 @@ import {
   type MyNetworkProfile,
   type NetworkPrivacy,
   type ProfileAudience,
+  type ProfileField,
+  type ProfilePeopleList,
+  type ProfileVisibility,
   type RichProfile,
   type UpdateRichProfile,
 } from '@sampledge/contracts';
@@ -26,10 +29,13 @@ import {
 } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { isConnect } from '@/lib/connect-mode';
 import { useNet, useNetwork, useNetworkConfig } from '@/lib/network';
 import { usePresenceSettings } from '@/lib/presence';
 import { useMyProfile } from '@/lib/profile';
 import { AudienceSelect } from '../profile/audience-select';
+import { DeviceSwitch } from '../profile/device-switch';
+import { PeoplePick } from '../profile/people-pick';
 import { ProfilePage } from '../profile/profile-page';
 import { errorText } from './ui';
 
@@ -102,40 +108,45 @@ export function ProfilePrivacy() {
         </Button>
       </section>
 
-      <Box title="Connection requests">
-        <Line
-          label="Accept connection requests"
-          hint="Off: nobody can ask you. Your connections stay."
-        >
-          <Switch
-            checked={mine.privacy.allowRequestsFrom === 'everyone'}
-            onChange={(v) => void setPrivacy({ allowRequestsFrom: v ? 'everyone' : 'nobody' })}
-            label="Accept connection requests"
-          />
-        </Line>
-        {parts?.requiredMessages ? (
+      {isConnect() ? null : (
+        <Box title="Connection requests">
           <Line
-            label="Ask for a message"
-            hint="People have to write why they want to connect before a request reaches you."
-            icon={<MessageSquareText />}
+            label="Accept connection requests"
+            hint="Off: nobody can ask you. Your connections stay."
           >
             <Switch
-              checked={!!mine.privacy.requireMessage}
-              onChange={(v) => void setPrivacy({ requireMessage: v })}
+              checked={mine.privacy.allowRequestsFrom === 'everyone'}
+              onChange={(v) => void setPrivacy({ allowRequestsFrom: v ? 'everyone' : 'nobody' })}
+              label="Accept connection requests"
+            />
+          </Line>
+          {parts?.requiredMessages ? (
+            <Line
               label="Ask for a message"
-            />
-          </Line>
-        ) : null}
-        {parts?.follow ? (
-          <Line label="Allow followers" hint="Followers see what you share with them or everyone.">
-            <Switch
-              checked={!!mine.privacy.allowFollowers}
-              onChange={(v) => void setPrivacy({ allowFollowers: v })}
+              hint="People have to write why they want to connect before a request reaches you."
+              icon={<MessageSquareText />}
+            >
+              <Switch
+                checked={!!mine.privacy.requireMessage}
+                onChange={(v) => void setPrivacy({ requireMessage: v })}
+                label="Ask for a message"
+              />
+            </Line>
+          ) : null}
+          {parts?.follow ? (
+            <Line
               label="Allow followers"
-            />
-          </Line>
-        ) : null}
-      </Box>
+              hint="Followers see what you share with them or everyone."
+            >
+              <Switch
+                checked={!!mine.privacy.allowFollowers}
+                onChange={(v) => void setPrivacy({ allowFollowers: v })}
+                label="Allow followers"
+              />
+            </Line>
+          ) : null}
+        </Box>
+      )}
 
       <Box title="Your whole profile">
         <Line
@@ -145,48 +156,57 @@ export function ProfilePrivacy() {
           <select
             aria-label="Who can open your profile"
             className={SELECT}
-            value={p.visibility.audience === 'selected' ? 'selected' : p.visibility.audience}
+            value={p.visibility.audience}
             disabled={offline || busy === 'visibility'}
             onChange={(e) =>
               void setProfile('visibility', {
-                visibility: { audience: e.target.value as 'everyone' | 'connections' },
+                visibility: { audience: e.target.value as ProfileVisibility['audience'] },
               })
             }
           >
             <option value="everyone">Everyone</option>
             <option value="connections">Connections only</option>
-            {p.visibility.audience === 'selected' ? (
-              <option value="selected">Selected people</option>
-            ) : null}
+            <option value="selected">Selected people</option>
           </select>
         </Line>
-        <Line
-          label="Public page"
-          hint={
-            mine.publicUrl ??
-            'Off: only people signed in to SampConnect can open your profile link.'
-          }
-        >
-          {mine.publicUrl ? (
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Copy your profile link"
-              onClick={() =>
-                void navigator.clipboard
-                  ?.writeText(mine.publicUrl!)
-                  .then(() => toast({ title: 'Link copied', tone: 'success' }))
-              }
-            >
-              <Copy />
-            </Button>
-          ) : null}
-          <Switch
-            checked={mine.privacy.profileVisibility === 'public'}
-            onChange={(v) => void setPrivacy({ profileVisibility: v ? 'public' : 'network' })}
-            label="Public page"
+        <li className="pb-3">
+          <SelectedPeople
+            value={p.visibility.selectedUserIds}
+            disabled={offline || busy === 'visibility'}
+            onChange={(ids) =>
+              void setProfile('visibility', { visibility: { selectedUserIds: ids } })
+            }
           />
-        </Line>
+        </li>
+        {isConnect() ? null : (
+          <Line
+            label="Public page"
+            hint={
+              mine.publicUrl ??
+              'Off: only people signed in to SampConnect can open your profile link.'
+            }
+          >
+            {mine.publicUrl ? (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Copy your profile link"
+                onClick={() =>
+                  void navigator.clipboard
+                    ?.writeText(mine.publicUrl!)
+                    .then(() => toast({ title: 'Link copied', tone: 'success' }))
+                }
+              >
+                <Copy />
+              </Button>
+            ) : null}
+            <Switch
+              checked={mine.privacy.profileVisibility === 'public'}
+              onChange={(v) => void setPrivacy({ profileVisibility: v ? 'public' : 'network' })}
+              label="Public page"
+            />
+          </Line>
+        )}
       </Box>
 
       {PROFILE_PRIVACY_GROUPS.map((g) => (
@@ -207,6 +227,7 @@ export function ProfilePrivacy() {
               );
             }
             const f = r.profile;
+            if (isConnect() && CONTACT.includes(f)) return null;
             const { label, hint } = PROFILE_FIELD_LABELS[f];
             return (
               <Line key={f} label={label} hint={hint}>
@@ -223,35 +244,38 @@ export function ProfilePrivacy() {
         </Box>
       ))}
 
-      <Box title="When you are here">
-        {(
-          [
-            ['showOnline', 'Online status', 'The green dot on your photo'],
-            ['showLastSeen', 'Last seen', '“Last seen today at 10:45” while you are away'],
-            ['showActive', 'Last active', 'Also decides whether you come up in Recently active'],
-          ] as const
-        ).map(([key, label, hint]) => (
-          <Line key={key} label={label} hint={hint}>
-            <select
-              aria-label={`Who can see: ${label}`}
-              className={SELECT}
-              value={presence.settings[key]}
-              onChange={(e) =>
-                presence.setSettings({
-                  ...presence.settings,
-                  [key]: e.target.value as (typeof PRESENCE_AUDIENCES)[number],
-                })
-              }
-            >
-              {PRESENCE_AUDIENCES.map((a) => (
-                <option key={a} value={a}>
-                  {PRESENCE_AUDIENCE_LABEL[a]}
-                </option>
-              ))}
-            </select>
-          </Line>
-        ))}
-      </Box>
+      {/* In a panel it is a page of its own: Status & presence. */}
+      {isConnect() ? null : (
+        <Box title="When you are here">
+          {(
+            [
+              ['showOnline', 'Online status', 'The green dot on your photo'],
+              ['showLastSeen', 'Last seen', '“Last seen today at 10:45” while you are away'],
+              ['showActive', 'Last active', 'Also decides whether you come up in Recently active'],
+            ] as const
+          ).map(([key, label, hint]) => (
+            <Line key={key} label={label} hint={hint}>
+              <select
+                aria-label={`Who can see: ${label}`}
+                className={SELECT}
+                value={presence.settings[key]}
+                onChange={(e) =>
+                  presence.setSettings({
+                    ...presence.settings,
+                    [key]: e.target.value as (typeof PRESENCE_AUDIENCES)[number],
+                  })
+                }
+              >
+                {PRESENCE_AUDIENCES.map((a) => (
+                  <option key={a} value={a}>
+                    {PRESENCE_AUDIENCE_LABEL[a]}
+                  </option>
+                ))}
+              </select>
+            </Line>
+          ))}
+        </Box>
+      )}
 
       <Box title="How people find you">
         <HandleLine me={mine} onSave={(handle) => setNet('handle', { handle })} />
@@ -281,6 +305,9 @@ export function ProfilePrivacy() {
     </div>
   );
 }
+
+/** Never on a profile in a panel. */
+const CONTACT: readonly ProfileField[] = ['contact', 'phone', 'websites', 'socials'];
 
 const SELECT =
   'h-9 w-[12.5rem] rounded-full border border-border bg-surface px-3 text-meta text-text hover:border-border-strong focus:border-accent focus:outline-none disabled:opacity-60';
@@ -319,6 +346,31 @@ function Line({
       </div>
       <div className="flex items-center gap-2">{children}</div>
     </li>
+  );
+}
+
+/** The one list behind every "Selected people" choice: connections you pick. */
+function SelectedPeople({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: string[];
+  disabled: boolean;
+  onChange: (ids: string[]) => void;
+}) {
+  const { data } = useNet<ProfilePeopleList>('/v1/profiles/me/people?kind=connections', [
+    'connections',
+  ]);
+  return (
+    <PeoplePick
+      label="Selected people: your own small circle, for anything you set to “Selected people” below"
+      placeholder="Add a connection by name"
+      people={(data?.items ?? []).map((x) => x.person)}
+      value={value}
+      disabled={disabled}
+      onChange={onChange}
+    />
   );
 }
 
@@ -362,18 +414,29 @@ function HandleLine({
 }
 
 const VIEWS = [
-  ['public', 'Anyone with the link'],
-  ['member', 'Someone on SampConnect'],
-  ['connection', 'A connection'],
+  { id: 'public', label: 'Public', hint: 'Anybody who opens your link, also without signing in' },
+  { id: 'member', label: 'Public', hint: 'Everybody on SampConnect who does not follow you' },
+  { id: 'follower', label: 'Followers', hint: 'People who follow you' },
+  { id: 'connection', label: 'Connections', hint: 'People you are connected with' },
+  { id: 'selected', label: 'Selected people', hint: 'The connections you picked in your privacy' },
+  {
+    id: 'private',
+    label: 'Only you',
+    hint: 'Everything on your profile, also what nobody else sees',
+  },
 ] as const;
+type View = (typeof VIEWS)[number]['id'];
 
 /** Your profile the way somebody else sees it, built by the server with their eyes. */
-function PreviewDialog({ onClose }: { onClose: () => void }) {
+export function PreviewDialog({ onClose }: { onClose: () => void }) {
   const { getAccessToken } = useAuth();
-  const [as, setAs] = React.useState<(typeof VIEWS)[number][0]>('member');
+  const me = useMyProfile();
+  const [as, setAs] = React.useState<View>('member');
+  const [wide, setWide] = React.useState(() => window.innerWidth >= 1024);
   const [data, setData] = React.useState<RichProfile | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   React.useEffect(() => {
+    if (as === 'private') return;
     let live = true;
     setData(null);
     void (async () => {
@@ -390,36 +453,62 @@ function PreviewDialog({ onClose }: { onClose: () => void }) {
       live = false;
     };
   }, [as, getAccessToken]);
+  // Members of a panel are never open to people without an account.
+  const views = VIEWS.filter((v) => !isConnect() || !['public', 'follower'].includes(v.id)).map(
+    (v) => (v.id === 'member' && !isConnect() ? { ...v, label: 'SampConnect users' } : v),
+  );
+  const hidden = as === 'private' ? [] : (data?.hidden ?? []);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        title="Your profile, seen by"
-        className="flex max-h-[90dvh] w-[min(960px,calc(100vw-1.5rem))] max-w-none flex-col"
+        title="Your profile as others see it"
+        className="flex max-h-[90dvh] w-[min(1120px,calc(100vw-1.5rem))] max-w-none flex-col"
       >
-        <div role="radiogroup" aria-label="Seen by" className="flex flex-wrap gap-1.5">
-          {VIEWS.map(([id, label]) => (
+        <div
+          role="radiogroup"
+          aria-label="Seen by"
+          className="-mx-1 flex shrink-0 gap-1 overflow-x-auto rounded-full bg-surface-sunken p-1 scroll-fade-x"
+        >
+          {views.map((v) => (
             <button
-              key={id}
+              key={v.id}
               type="button"
               role="radio"
-              aria-checked={as === id}
-              onClick={() => setAs(id)}
+              aria-checked={as === v.id}
+              onClick={() => setAs(v.id)}
               className={cn(
-                'h-8 rounded-full border px-3 text-meta',
-                as === id
-                  ? 'border-accent bg-accent-soft text-text'
-                  : 'border-border text-text-muted hover:text-text',
+                'h-9 shrink-0 rounded-full px-4 text-meta transition-colors',
+                as === v.id
+                  ? 'bg-surface font-medium text-text shadow-sm'
+                  : 'text-text-muted hover:text-text',
               )}
             >
-              {label}
+              {v.label}
             </button>
           ))}
         </div>
-        <div className="-mx-2 mt-3 min-h-0 flex-1 overflow-y-auto px-2" data-testid="preview-as">
-          {error ? (
+        <div className="mt-2 hidden shrink-0 md:flex">
+          <DeviceSwitch wide={wide} onChange={setWide} />
+        </div>
+        <p className="mt-2 shrink-0 text-meta text-text-muted">
+          {isConnect() && as === 'member'
+            ? 'Everybody on SampConnect you are not connected with'
+            : views.find((v) => v.id === as)?.hint}
+          .
+          {hidden.length
+            ? ` Hidden from them: ${hidden
+                .filter((f) => !isConnect() || !CONTACT.includes(f))
+                .map((f) => PROFILE_FIELD_LABELS[f].label.toLowerCase())
+                .join(', ')}.`
+            : ''}
+        </p>
+        <div className="-mx-2 mt-2 min-h-0 flex-1 overflow-y-auto px-2" data-testid="preview-as">
+          {error && as !== 'private' ? (
             <p className="p-8 text-center text-label font-normal text-text-muted">{error}</p>
           ) : (
-            <ProfilePage profile={data} compact preview />
+            <div className={cn('mx-auto', !wide && 'max-w-[390px]')}>
+              <ProfilePage profile={as === 'private' ? me.data : data} compact preview />
+            </div>
           )}
         </div>
       </DialogContent>

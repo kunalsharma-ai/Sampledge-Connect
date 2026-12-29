@@ -1713,6 +1713,7 @@ export class LocalStore {
     return this.hydrate(rows);
   }
 
+  /** Never My Personal Space, which was taken away: an old copy on the phone is kept, not shown. */
   async listConversations(only?: string): Promise<LocalConversation[]> {
     const rows = await this.db.all<{
       conversation_id: string;
@@ -1754,7 +1755,7 @@ export class LocalStore {
          END AS unread,
          (SELECT COUNT(*) FROM outbox o WHERE o.conversation_id = c.conversation_id) AS pending
        FROM conversations c
-       ${only ? 'WHERE c.conversation_id = ?' : ''}
+       WHERE c.kind != 'personal' ${only ? 'AND c.conversation_id = ?' : ''}
        ORDER BY c.archived_at IS NOT NULL, COALESCE(c.last_message_at, '') DESC`,
       only ? [this.selfId, only] : [this.selfId],
     );

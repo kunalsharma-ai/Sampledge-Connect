@@ -6,7 +6,7 @@ import { rememberEmbedParent } from '@/lib/embed';
 import { launchTarget } from '@/lib/section-url';
 import { apiRequest } from '@/lib/api';
 import { connectTarget } from '@/components/connect/menu';
-import { isConnect, rememberDashboard, tellDashboard } from '@/lib/connect';
+import { isConnect, isOpenLink, rememberDashboard, tellDashboard } from '@/lib/connect';
 import { launchApp } from '@/lib/workplace';
 import type { PartnerCircle } from '@sampledge/contracts';
 
@@ -34,7 +34,12 @@ export function LaunchScreen() {
     const embed = h.get('embed') === '1';
     if (embed) rememberEmbedParent();
     if (connect) rememberDashboard();
-    const to = connect ? connectTarget(h.get('s')) : launchTarget(c, h.get('s'), embed);
+    const link = h.get('o');
+    const to = connect
+      ? isOpenLink(link)
+        ? link
+        : connectTarget(h.get('s'))
+      : launchTarget(c, h.get('s'), embed);
     if (!code) {
       setError('This link is not complete. Open SampConnect again from the app you came from.');
       return;

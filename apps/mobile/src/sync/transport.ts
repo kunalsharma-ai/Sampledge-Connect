@@ -205,8 +205,7 @@ import type {
 
 import { networkAllows } from '../lib/networkSpace';
 /** Paths the chat spaces calls may use (docs/chat-spaces.md). */
-const CHAT_SPACES_PATH =
-  /^\/v1\/(conversations\/my-|personal-space|reminders|me\/chat-prefs|messages\/[^/]+\/labels)/;
+const CHAT_SPACES_PATH = /^\/v1\/(conversations\/my-|reminders|me\/chat-prefs)/;
 
 /** Why a request failed, in terms the offline queue can act on. */
 export interface TaskQuery {
@@ -368,8 +367,8 @@ export interface ApiTransport {
   /** Contacts (`/v1/contacts...`); photo links made absolute. */
   contacts<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /**
-   * Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md): /v1/conversations/my-*,
-   * /v1/personal-space, /v1/reminders, /v1/me/chat-prefs, /v1/messages/:id/labels.
+   * Archived Chats, Favourites and reminders (docs/chat-spaces.md): /v1/conversations/my-*,
+   * /v1/reminders, /v1/me/chat-prefs.
    */
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Games in chats (docs/games.md). */
@@ -1284,7 +1283,7 @@ export class HttpTransport implements ApiTransport {
     return a.attachmentId;
   }
 
-  /** Archived Chats, Favourites and My Personal Space (docs/chat-spaces.md). */
+  /** Archived Chats, Favourites and reminders (docs/chat-spaces.md). */
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!CHAT_SPACES_PATH.test(path)) throw new Error(`Not a chat spaces path: ${path}`);
     return this.request<T>(method, path, body);

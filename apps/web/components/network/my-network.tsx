@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect-mode';
 import { Check, UserPlus, X } from 'lucide-react';
 import type {
   Circle,
@@ -305,6 +306,7 @@ export function ConnectionsView({
 }) {
   const { data, loading } = useNet<Connection[]>('/v1/network/connections', ['connections']);
   const act = useAct();
+  const panel = isConnect();
   const [circle, setCircle] = React.useState<'all' | Circle>('all');
   const [q, setQ] = React.useState('');
   const [sort, setSort] = React.useState<'recent' | 'name'>('recent');
@@ -316,7 +318,11 @@ export function ConnectionsView({
       <StateView
         state="empty"
         title="No connections yet"
-        description="Once somebody accepts, you can write to and call each other."
+        description={
+          panel
+            ? 'Once somebody accepts, you can write to each other.'
+            : 'Once somebody accepts, you can write to and call each other.'
+        }
         action={<Button onClick={onDiscover}>Find people</Button>}
       />
     );
@@ -337,15 +343,18 @@ export function ConnectionsView({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Pills
-          label="Kind of connection"
-          value={circle}
-          onChange={setCircle}
-          items={CIRCLES.map((c) => ({
-            ...c,
-            count: c.id === 'all' ? data.length : data.filter((x) => x.circle === c.id).length,
-          }))}
-        />
+        {/* A member of a panel has one personal account: nothing to sort by business. */}
+        {panel ? null : (
+          <Pills
+            label="Kind of connection"
+            value={circle}
+            onChange={setCircle}
+            items={CIRCLES.map((c) => ({
+              ...c,
+              count: c.id === 'all' ? data.length : data.filter((x) => x.circle === c.id).length,
+            }))}
+          />
+        )}
         <div className="ms-auto flex min-w-0 flex-1 items-center gap-2 sm:max-w-sm">
           <Input
             type="search"
@@ -375,24 +384,29 @@ export function ConnectionsView({
               testId="connection"
               detail={
                 <p className="text-[12px] text-text-subtle">
-                  Connected {agoText(c.connectedAt).toLowerCase()} ·{' '}
-                  <button
-                    type="button"
-                    title={`Move to ${c.circle === 'business' ? 'Friends' : 'Business'}`}
-                    className="hover:text-accent hover:underline"
-                    onClick={() =>
-                      void act(
-                        'PUT',
-                        `connections/${c.person.userId}/circle`,
-                        `Move ${c.person.displayName}`,
-                        ['connections'],
-                        { circle: c.circle === 'business' ? 'friends' : 'business' },
-                        `Moved to ${c.circle === 'business' ? 'Friends' : 'Business'}`,
-                      )
-                    }
-                  >
-                    {c.circle === 'business' ? 'Business' : 'Friends'}
-                  </button>
+                  Connected {agoText(c.connectedAt).toLowerCase()}
+                  {panel ? null : (
+                    <>
+                      {' · '}
+                      <button
+                        type="button"
+                        title={`Move to ${c.circle === 'business' ? 'Friends' : 'Business'}`}
+                        className="hover:text-accent hover:underline"
+                        onClick={() =>
+                          void act(
+                            'PUT',
+                            `connections/${c.person.userId}/circle`,
+                            `Move ${c.person.displayName}`,
+                            ['connections'],
+                            { circle: c.circle === 'business' ? 'friends' : 'business' },
+                            `Moved to ${c.circle === 'business' ? 'Friends' : 'Business'}`,
+                          )
+                        }
+                      >
+                        {c.circle === 'business' ? 'Business' : 'Friends'}
+                      </button>
+                    </>
+                  )}
                 </p>
               }
             >

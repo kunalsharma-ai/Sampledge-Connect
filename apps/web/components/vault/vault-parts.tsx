@@ -31,7 +31,6 @@ import { Avatar, Button, Dialog, DialogContent, Field, Input, cn } from '@sample
 import type { DirectoryEntry } from '@/lib/engine';
 import { toApiUrl } from '@/lib/config';
 import { formatBytes } from '@/lib/uploads';
-import { PersonalSpaceIcon } from '../workspace/chat-spaces';
 import { fileStyle } from '../workspace/draft-tray';
 import { avatarOf, chatLabel, formatDay, nameOf } from '../workspace/helpers';
 
@@ -621,9 +620,7 @@ export function ShareDialog({
                     onClick={() => onPick(c.conversationId)}
                     className="flex w-full items-center gap-3 px-3 py-2 text-start text-label text-text hover:bg-surface-raised"
                   >
-                    {c.kind === 'personal' ? (
-                      <PersonalSpaceIcon me={me} directory={directory} />
-                    ) : other ? (
+                    {other ? (
                       <Avatar
                         name={nameOf(other, directory)}
                         src={avatarOf(other, directory)}

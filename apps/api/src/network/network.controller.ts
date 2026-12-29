@@ -19,6 +19,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { meta } from '../auth/auth.controller.js';
 import { RateLimitService } from '../redis/redis.module.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { NetworkService } from './network.service.js';
 import { StatusService } from './status.service.js';
 import { CommunitiesService } from './communities.service.js';
@@ -60,6 +61,7 @@ export class NetworkController {
     private readonly socialSide: SocialSideService,
     private readonly console: NetworkSettingsService,
     private readonly directory: PeopleDirectoryService,
+    private readonly presence: PresenceService,
   ) {}
 
   // Work session → network session
@@ -208,8 +210,13 @@ export class NetworkController {
 
   // Follows (idempotent PUT/DELETE)
   @Get('suggestions')
-  suggestions(@Ctx() ctx: TenantContext) {
-    return this.discovery.suggestions(ctx);
+  suggestions(@Ctx() ctx: TenantContext, @Query('round') round?: string) {
+    return this.discovery.suggestions(ctx, Math.min(Math.abs(Math.trunc(Number(round) || 0)), 999));
+  }
+  /** The sections of Discover (docs/discovery.md → Discover). */
+  @Get('shelves')
+  shelves(@Ctx() ctx: TenantContext) {
+    return this.directory.shelves(ctx);
   }
   /** "Not interested" on a People you may know card. */
   @Delete('suggestions/:userId')
@@ -263,6 +270,30 @@ export class NetworkController {
   async unblock(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
     await this.network.assertNetwork(ctx);
     return this.protection.unblock(ctx, userId);
+  }
+  // Mute and restrict (docs/network.md → Mute and restrict)
+  @Put('muted/:userId')
+  @HttpCode(204)
+  mute(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.network.quiet(ctx, userId, 'mute', true);
+  }
+  @Delete('muted/:userId')
+  @HttpCode(204)
+  async unmute(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    await this.network.quiet(ctx, userId, 'mute', false);
+    await this.presence.privacyChanged(ctx.tenantId, ctx.userId);
+  }
+  @Put('restricted/:userId')
+  @HttpCode(204)
+  async restrict(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    await this.network.quiet(ctx, userId, 'restrict', true);
+    await this.presence.privacyChanged(ctx.tenantId, ctx.userId);
+  }
+  @Delete('restricted/:userId')
+  @HttpCode(204)
+  async unrestrict(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    await this.network.quiet(ctx, userId, 'restrict', false);
+    await this.presence.privacyChanged(ctx.tenantId, ctx.userId);
   }
   @Post('reports')
   report(@Ctx() ctx: TenantContext, @Body() body: unknown) {
@@ -322,6 +353,10 @@ export class NetworkController {
   @Get('statuses')
   feed(@Ctx() ctx: TenantContext) {
     return this.statuses.feed(ctx);
+  }
+  @Get('statuses/discover')
+  discoverStatuses(@Ctx() ctx: TenantContext, @Query('before') before?: string) {
+    return this.statuses.discover(ctx, before);
   }
   @Post('status-media')
   media(@Ctx() ctx: TenantContext, @Body() body: unknown) {

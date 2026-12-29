@@ -149,7 +149,7 @@ export function useStreaksApi() {
         ),
       transaction: (id: string) => call<RewardTxn>('GET', `/v1/rewards/transactions/${id}`),
       redeem: (item: string, kind?: StreakId) =>
-        call<RedeemResult>('POST', '/v1/rewards/redeem', { clientId: uuidv7(), item, kind }),
+        call<RedeemResult>('POST', '/v1/rewards/unlock', { clientId: uuidv7(), item, kind }),
       seen: (ids?: string[]) =>
         call<{ ok: true }>('POST', '/v1/streaks/celebrations/seen', ids ? { ids } : {}),
     };
@@ -158,18 +158,19 @@ export function useStreaksApi() {
 export type StreaksApi = ReturnType<typeof useStreaksApi>;
 
 /** Your streaks, kept live across devices (`streaks:changed`). */
-export function useStreaks() {
+export function useStreaks(enabled = true) {
   const api = useStreaksApi();
   const [data, setData] = React.useState<StreaksOverview | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const load = React.useCallback(async () => {
+    if (!enabled) return;
     try {
       setData(await api.me());
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [api]);
+  }, [api, enabled]);
   React.useEffect(() => void load(), [load]);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   useEngineChange(['streaks', 'games'], () => {

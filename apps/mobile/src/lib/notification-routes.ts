@@ -113,7 +113,12 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
       ? '/content'
       : { pathname: '/posts/[id]', params: { id: n.postId } };
   // Status duration reminders: My status (an ended one is gone; what's left shows there).
-  if (n.kind === 'status_expiring' || n.kind === 'status_expired' || n.kind === 'status_duration')
+  if (
+    n.kind === 'status_expiring' ||
+    n.kind === 'status_expired' ||
+    n.kind === 'status_duration' ||
+    n.kind === 'status_removed'
+  )
     return { pathname: '/network/status/mine' } as Href;
   // Status: theirs for a new one, yours for likes and comments.
   if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')

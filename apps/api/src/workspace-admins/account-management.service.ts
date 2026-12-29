@@ -731,6 +731,20 @@ export class AccountManagementService {
     return { deleted: true as const };
   }
 
+  /** A member of MADP's panels deletes their own account in the Network (docs/panel-network.md). */
+  async eraseMember(userId: string): Promise<void> {
+    const net = await this.social.networkId();
+    await this.signOutEverywhere(net, userId);
+    await this.social.erase(userId);
+    await this.eraseUser(net, userId);
+    await this.changed(net, userId, false);
+  }
+
+  /** Whether a legal hold keeps this Network account from being deleted. */
+  async memberOnHold(userId: string): Promise<boolean> {
+    return this.onHold({ all: [{ tenantId: await this.social.networkId(), userId }] });
+  }
+
   /** The account row stays as an empty "Deleted user", so old messages and records still resolve. */
   private async eraseUser(tenantId: string, userId: string) {
     const t = this.db.for(tenantId);

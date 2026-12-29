@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, Check, Clock, MessageSquare, PenLine, Send, UserPlus } from 'lucide-react';
+import { isConnect } from '@/lib/connect-mode';
+import { ArrowLeft, Check, Clock, MessageSquare, PenLine, Send, UserPlus, X } from 'lucide-react';
 import {
   allowanceText,
   allowanceUsedUpText,
@@ -162,7 +163,8 @@ export function ConnectDialog({
   const send = useSendRequest(person);
   const [message, setMessage] = React.useState('');
   const [step, setStep] = React.useState<'write' | 'review'>('write');
-  const [circle, setCircle] = React.useState<Circle>('business');
+  const panel = isConnect();
+  const [circle, setCircle] = React.useState<Circle>(panel ? 'friends' : 'business');
   const [busy, setBusy] = React.useState(false);
   React.useEffect(() => {
     if (open) setStep('write');
@@ -290,25 +292,27 @@ export function ConnectDialog({
                 {text}
               </p>
             </div>
-            <div className="flex items-center gap-2 text-meta text-text-muted">
-              Add to
-              {(['business', 'friends'] as const).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={circle === c}
-                  onClick={() => setCircle(c)}
-                  className={cn(
-                    'rounded-full border px-3 py-1 transition-colors',
-                    circle === c
-                      ? 'border-accent bg-accent-soft text-text'
-                      : 'border-border hover:text-text',
-                  )}
-                >
-                  {c === 'business' ? 'Business' : 'Friends'}
-                </button>
-              ))}
-            </div>
+            {panel ? null : (
+              <div className="flex items-center gap-2 text-meta text-text-muted">
+                Add to
+                {(['business', 'friends'] as const).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={circle === c}
+                    onClick={() => setCircle(c)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 transition-colors',
+                      circle === c
+                        ? 'border-accent bg-accent-soft text-text'
+                        : 'border-border hover:text-text',
+                    )}
+                  >
+                    {c === 'business' ? 'Business' : 'Friends'}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setStep('write')} disabled={busy}>
                 <ArrowLeft className="rtl:-scale-x-100" /> Edit
@@ -331,8 +335,9 @@ export function MainAction({
   onMessage,
   onChanged,
   ask = false,
-  size = 'sm',
-  className = 'w-full rounded-full',
+  iconOnly = false,
+  size: wanted = 'sm',
+  className: given = 'w-full rounded-full',
 }: {
   person: NetworkPerson;
   relation: Relationship;
@@ -340,6 +345,8 @@ export function MainAction({
   onChanged?: () => void;
   /** Offer to write something although it isn't asked for (on a profile). */
   ask?: boolean;
+  /** A small round button: the words are read out and shown as a tooltip. */
+  iconOnly?: boolean;
   size?: 'sm' | 'md';
   className?: string;
 }) {
@@ -350,6 +357,17 @@ export function MainAction({
   const [sent, setSent] = React.useState(false);
   const [writing, setWriting] = React.useState<'required' | 'optional' | null>(null);
   const [withdraw, setWithdraw] = React.useState(false);
+  const size = iconOnly ? 'icon-sm' : wanted;
+  // The next step pops in when the state changes, so a press is seen to have worked.
+  const before = React.useRef(r.connection);
+  const className = cn(
+    'min-w-0 active:scale-95',
+    (sent || before.current !== r.connection) &&
+      'animate-[sc-pop-in_220ms_ease-out] motion-reduce:animate-none',
+    iconOnly ? 'shrink-0 rounded-full' : given,
+  );
+  const say = (text: string) =>
+    iconOnly ? <span className="sr-only">{text}</span> : <span className="truncate">{text}</span>;
   // The list caught up (accepted, withdrawn): what it says counts again.
   React.useEffect(() => setSent(false), [r.connection, r.requestId]);
   if (r.connection === 'connected' || (r.colleague && r.workUserId))
@@ -363,36 +381,48 @@ export function MainAction({
           onMessage(person.userId);
         }}
       >
-        <MessageSquare /> Message
+        <MessageSquare /> {say('Message')}
       </Button>
     ) : (
       <Button size={size} className={className} variant="secondary" disabled>
-        <Check /> Connected
+        <Check /> {say('Connected')}
       </Button>
     );
-  if (r.connection === 'incoming' && r.requestId)
+  if (r.connection === 'incoming' && r.requestId) {
+    const answer = async (accept: boolean) => {
+      setBusy(true);
+      await act(
+        'POST',
+        `requests/${r.requestId}/respond`,
+        `${accept ? 'Accept' : 'Decline'} ${person.displayName}`,
+        ['requests', 'connections'],
+        { accept, circle: isConnect() ? 'friends' : 'business' },
+        accept ? `You and ${person.displayName} are connected` : 'Request declined',
+      );
+      setBusy(false);
+      onChanged?.();
+    };
     return (
-      <Button
-        size={size}
-        className={className}
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          await act(
-            'POST',
-            `requests/${r.requestId}/respond`,
-            `Accept ${person.displayName}`,
-            ['requests', 'connections'],
-            { accept: true, circle: 'business' },
-            `You and ${person.displayName} are connected`,
-          );
-          setBusy(false);
-          onChanged?.();
-        }}
-      >
-        <Check /> Accept
-      </Button>
+      <span className={cn('inline-flex items-center gap-1.5', !iconOnly && 'w-full')}>
+        <Button size={size} className={className} disabled={busy} onClick={() => void answer(true)}>
+          <Check /> {say('Accept')}
+        </Button>
+        {iconOnly ? null : (
+          <Button
+            size="icon-sm"
+            variant="secondary"
+            className="shrink-0 rounded-full"
+            disabled={busy}
+            aria-label={`Decline ${person.displayName}`}
+            title="Decline"
+            onClick={() => void answer(false)}
+          >
+            <X />
+          </Button>
+        )}
+      </span>
     );
+  }
   if (sent || r.connection === 'outgoing')
     return (
       <>
@@ -405,7 +435,7 @@ export function MainAction({
           onClick={() => setWithdraw(true)}
           data-testid="connect-pending"
         >
-          <Clock /> Pending
+          <Clock /> {say('Pending')}
         </Button>
         {withdraw && r.requestId ? (
           <WithdrawDialog
@@ -423,7 +453,7 @@ export function MainAction({
     if (r.needsMessage) return setWriting('required');
     if (ask) return setWriting('optional');
     setBusy(true);
-    const x = await send('', 'business');
+    const x = await send('', isConnect() ? 'friends' : 'business');
     setBusy(false);
     if (x === 'message_required') return setWriting('required');
     if (x === 'sent') {
@@ -435,8 +465,8 @@ export function MainAction({
     <>
       {/* A disabled button shows no tooltip of its own: the wrapper says why. */}
       <span
-        title={blocked ?? undefined}
-        className={cn('inline-flex', /w-full/.test(className) && 'w-full')}
+        title={blocked ?? (iconOnly ? 'Connect' : undefined)}
+        className={cn('inline-flex', /w-full/.test(className) && !iconOnly && 'w-full')}
       >
         <Button
           size={size}
@@ -446,7 +476,7 @@ export function MainAction({
           onClick={() => void connect()}
           data-testid="connect"
         >
-          {r.needsMessage ? <PenLine /> : <UserPlus />} Connect
+          {r.needsMessage ? <PenLine /> : <UserPlus />} {say('Connect')}
         </Button>
       </span>
       {writing ? (

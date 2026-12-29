@@ -46,9 +46,6 @@ import {
   inInboxFilter,
   type InboxFilter,
   type InboxOrigin,
-  PERSONAL_SPACE_LABEL,
-  PERSONAL_SPACE_NAME,
-  PERSONAL_SPACE_SUBTITLE,
   type Conversation,
   MAX_PINNED_CHATS,
   type ProfilePeopleList,
@@ -96,9 +93,10 @@ import { useViaApp } from '@/lib/company-apps';
 import { usePartnerApps } from '@/lib/partner-apps';
 import { SideTile } from './chat-dock';
 import { avatarOf, conversationTitle, nameOf, relativeShort } from './helpers';
+import { BlueTick } from '../profile/blue-tick';
 import { useFriendFlames, type FriendFlame } from '@/lib/streaks';
 import { FeatureHelp } from '../feature-help';
-import { ArchiveSettingsDialog, PersonalSpaceIcon } from './chat-spaces';
+import { ArchiveSettingsDialog } from './chat-spaces';
 import { GroupIconView } from './groups/group-icon';
 import { useMyEntitlements } from '../plans/usage';
 import { featureUsable } from '@sampledge/contracts';
@@ -214,7 +212,7 @@ export function ConversationList({
       }));
     if (other && filter === 'all')
       for (const c of other.conversations)
-        if (!c.myDeletedAt && c.kind !== 'personal' && !c.gameRoomId)
+        if (!c.myDeletedAt && !c.gameRoomId)
           out.push({
             c,
             own: false,
@@ -279,14 +277,12 @@ export function ConversationList({
     });
   }, [conversations, here, me, directory, unread, other, filter, originOf, colleagues]);
 
-  const personal =
-    items.find((i) => i.own && i.c.kind === 'personal' && !i.c.myDeletedAt)?.c ?? null;
-  const archivedItems = items.filter((i) => i.c.kind !== 'personal' && !!i.c.myArchivedAt);
+  const archivedItems = items.filter((i) => !!i.c.myArchivedAt);
   const archivedUnread = archivedItems.reduce((n, i) => n + i.count, 0);
   const matches = (i: Item) =>
     !q || conversationTitle(i.c, i.me, i.directory).toLowerCase().includes(q.toLowerCase());
 
-  const joined = items.filter((i) => i.c.myRole !== null && i.c.kind !== 'personal');
+  const joined = items.filter((i) => i.c.myRole !== null);
   const countOf = (f: InboxFilter) =>
     joined.filter((i) => inInboxFilter(i.c, i.origin, f, i.count)).length;
   const counts: Record<InboxFilter, number> & { unreadMessages: number } = {
@@ -319,7 +315,6 @@ export function ConversationList({
           .filter((x) => x.n > 0);
   const appFilter = appCounts.some((x) => x.app === appOn) ? appOn : null;
   const list = (view === 'archived' ? archivedItems : items)
-    .filter((i) => i.c.kind !== 'personal')
     .filter((i) => (view === 'archived' ? true : !i.c.myArchivedAt))
     .filter((i) =>
       view === 'archived' || chipOn === 'all'
@@ -410,12 +405,6 @@ export function ConversationList({
           },
         ];
   const shownSections = sections.filter((s) => s.items.length > 0);
-  const showPersonal =
-    view === 'main' &&
-    filter === 'all' &&
-    (chipOn === 'all' || (chipOn === 'favourites' && !!personal?.myFavouriteAt)) &&
-    !!personal &&
-    (!q || `${PERSONAL_SPACE_NAME} personal notes`.toLowerCase().includes(q.toLowerCase()));
   const showArchivedEntry =
     view === 'main' && filter === 'all' && chipOn === 'all' && archivedItems.length > 0 && !q;
   const pinnedCount = joined.filter((i) => !!i.c.myPinnedAt && !i.c.myArchivedAt).length;
@@ -775,38 +764,8 @@ export function ConversationList({
           </div>
         ) : (
           <>
-            {showPersonal || showArchivedEntry ? (
+            {showArchivedEntry ? (
               <ul className="mb-2 flex flex-col gap-0.5" aria-label="Chat spaces">
-                {showPersonal ? (
-                  <li>
-                    <button
-                      onClick={() => onSelect(personal!.conversationId)}
-                      aria-current={personal!.conversationId === activeId ? 'true' : undefined}
-                      className={cn(
-                        'flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors',
-                        personal!.conversationId === activeId
-                          ? 'border border-border-strong bg-surface-raised shadow-sm'
-                          : 'hover:bg-surface-raised',
-                      )}
-                    >
-                      <PersonalSpaceIcon me={me} directory={directory} />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline justify-between gap-2 text-label text-text">
-                          <span className="truncate">{PERSONAL_SPACE_NAME}</span>
-                          <span className="shrink-0 text-meta text-text-subtle">
-                            {relativeShort(personal!.lastMessageAt)}
-                          </span>
-                        </span>
-                        <span className="flex items-center gap-1.5 truncate text-meta text-text-subtle">
-                          <span className="shrink-0 rounded-full bg-accent-soft px-1.5 text-[10px] font-semibold text-text">
-                            {PERSONAL_SPACE_LABEL}
-                          </span>
-                          <span className="truncate">{PERSONAL_SPACE_SUBTITLE}</span>
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ) : null}
                 {showArchivedEntry ? (
                   <li>
                     <button
@@ -948,7 +907,7 @@ export function ConversationList({
             aria-label={bulkUnread ? 'Mark selected as read' : 'Mark selected as unread'}
             data-testid="bulk-read-toggle"
             onClick={() => {
-              const chosen = selectedItems().filter((i) => i.c.kind !== 'personal');
+              const chosen = selectedItems();
               for (const i of chosen)
                 void actionsOf(i).view(i.c.conversationId, { markedUnread: !bulkUnread });
               toast({
@@ -1282,7 +1241,7 @@ function Row({
   // Only a clearly sideways drag counts, so scrolling the list is untouched.
   const swipe = React.useRef<{ x: number; y: number; on: boolean } | null>(null);
   const [dx, setDx] = React.useState(0);
-  const swipeable = canArchive && !selecting && c.kind !== 'personal';
+  const swipeable = canArchive && !selecting;
   const touch = swipeable
     ? {
         onTouchStart: (e: React.TouchEvent) => {
@@ -1454,6 +1413,7 @@ function Row({
               )}
             >
               {title}
+              {other ? <BlueTick userId={other} /> : null}
             </span>
             {other ? <StatusTag userId={other} /> : null}
             {flame && flame.days > 0 ? (
@@ -1584,7 +1544,7 @@ function Row({
                   </>
                 )}
               </button>
-              {onPin && c.kind !== 'personal' ? (
+              {onPin ? (
                 <button
                   role="menuitem"
                   data-testid="row-pin"
@@ -1598,7 +1558,7 @@ function Row({
                   {c.myPinnedAt ? 'Unpin chat' : 'Pin to top'}
                 </button>
               ) : null}
-              {onView && c.kind !== 'personal' ? (
+              {onView ? (
                 <>
                   <button
                     role="menuitem"
@@ -1643,7 +1603,7 @@ function Row({
                   <PencilLine className="size-4" /> Rename for me
                 </button>
               ) : null}
-              {onSection && c.kind !== 'personal' ? (
+              {onSection ? (
                 <button
                   role="menuitem"
                   data-testid="row-section"
@@ -1679,19 +1639,17 @@ function Row({
               >
                 <Eraser className="size-4" /> Clear chat
               </button>
-              {c.kind === 'personal' ? null : (
-                <button
-                  role="menuitem"
-                  data-testid="row-delete-chat"
-                  onClick={() => {
-                    setMenu(false);
-                    onRemove('delete-chat');
-                  }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-danger hover:bg-surface-raised"
-                >
-                  <Trash2 className="size-4" /> Delete chat
-                </button>
-              )}
+              <button
+                role="menuitem"
+                data-testid="row-delete-chat"
+                onClick={() => {
+                  setMenu(false);
+                  onRemove('delete-chat');
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-danger hover:bg-surface-raised"
+              >
+                <Trash2 className="size-4" /> Delete chat
+              </button>
             </div>,
             document.body,
           )

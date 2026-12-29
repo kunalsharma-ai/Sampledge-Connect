@@ -1,4 +1,5 @@
 'use client';
+import { NonRedeemable } from '../rewards/policy';
 import * as React from 'react';
 import { Lock, Pencil, Share2 } from 'lucide-react';
 import {
@@ -707,6 +708,7 @@ export function AchievementsPage({ j, share }: { j: Journey; share?: Share }) {
           <p className="mt-1 text-meta text-white/85">
             {next - s.xp} XP to level {level + 1}
           </p>
+          <NonRedeemable about="all" onColour className="mt-2" />
         </div>
       </section>
       <Card

@@ -651,6 +651,7 @@ const KIND_CATEGORY: Partial<
   status_expiring: 'stories',
   status_expired: 'stories',
   status_duration: 'stories',
+  status_removed: 'security',
   // Community Hub (docs/community-hub.md)
   hub_post: 'communities',
   hub_notice: 'announcements',

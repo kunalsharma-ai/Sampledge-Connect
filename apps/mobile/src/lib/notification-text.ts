@@ -27,6 +27,7 @@ const VERB: Record<NotificationKind, string> = {
   status_expiring: 'ends in 30 minutes',
   status_expired: 'has ended',
   status_duration: 'was shortened by a moderator',
+  status_removed: 'was taken down',
   // Celebrations (docs/celebrations.md)
   birthday_today: 'has a birthday today 🎉',
   birthday_tomorrow: 'has a birthday coming up tomorrow',
@@ -92,7 +93,7 @@ const VERB: Record<NotificationKind, string> = {
   reward_challenge: '· you finished a challenge',
   reward_climb: '· you climbed the leaderboard',
   level_up: '· you reached a new level',
-  reward_redeemed: '· you redeemed a reward',
+  reward_redeemed: '· you unlocked something with your points',
   reward_expiring: '· last day to restore a streak',
   business_alert: '· from a Business workflow',
   security_sign_in: 'signed in on a new device',

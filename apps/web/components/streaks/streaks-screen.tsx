@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { NonRedeemable, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import { inConnect, isConnect } from '@/lib/connect-mode';
 import {
   Award,
@@ -230,7 +231,11 @@ function StreaksBody({
   const screen = (
     <main className="min-h-0 flex-1 overflow-y-auto" data-testid="streaks-screen">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
+        <RewardsPolicyFirst />
         <Hero data={data} tab={tab} setTab={setTab} />
+        {tab === 'sphere' || tab === 'today' || tab === 'rewards' || tab === 'challenges' ? (
+          <RewardsPolicyCard about={tab === 'challenges' ? 'games' : 'all'} />
+        ) : null}
         {error && !data ? (
           <StateView state="error" title="Streaks didn’t load" description={error} />
         ) : null}
@@ -424,8 +429,9 @@ function Hero({
                   : 'Share a status, play a game or chat with a friend today to start a streak.'
                 : 'Loading…'}
             </p>
+            <NonRedeemable about="all" onColour className="mt-3" />
             {data?.breakMode ? (
-              <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-meta font-semibold">
+              <span className="ms-2 mt-2 inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-meta font-semibold">
                 <PauseCircle className="size-4" /> On a break until {fmtDay(data.breakMode.until)}
               </span>
             ) : null}

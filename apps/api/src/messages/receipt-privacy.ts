@@ -44,6 +44,24 @@ export async function receiptsOffAmong(
   return out;
 }
 
+/** People of this chat who restricted `viewerId`: their receipts look off to them. */
+export async function restrictedBy(
+  db: TenantDb,
+  tenantId: string,
+  viewerId: string,
+  userIds: readonly string[],
+): Promise<string[]> {
+  if (!userIds.length) return [];
+  const docs = await db
+    .for(tenantId)
+    .users.find(
+      { _id: { $in: [...new Set(userIds)] }, restrictedIds: viewerId },
+      { projection: { _id: 1 } },
+    )
+    .toArray();
+  return docs.map((d) => d._id);
+}
+
 export function forgetReceiptsSetting(tenantId: string, userId: string) {
   cache.delete(`${tenantId}:${userId}`);
 }

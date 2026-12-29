@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import {
+  ENGAGEMENT_LEDGER,
   CorrectStreakSchema,
   DecideRecoverySchema,
   OVERALL,
@@ -425,6 +426,7 @@ export class EngagementAdminService {
         const t = this.db.for(tenantId);
         await t.reward_profiles.updateOne({ userId }, { $inc: { lapsed: take, v: 1 } });
         await t.reward_ledger.insertOne({
+          ...ENGAGEMENT_LEDGER,
           userId,
           key: `corr:${uuidv7()}`,
           type: 'corrected',

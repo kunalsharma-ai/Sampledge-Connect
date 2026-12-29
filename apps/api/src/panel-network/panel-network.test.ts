@@ -20,6 +20,7 @@ const adult: StateFacts = {
   leftAt: null,
   suspended: null,
   mergedInto: null,
+  deletedAt: null,
   noticePanel: true,
   accounts: 1,
 };
@@ -42,12 +43,12 @@ describe('who is listed in the Network', () => {
     expect(state({ optedOutAt: at('2027-01-05'), joinedAt: at('2027-01-06') })).toBe('listed');
     expect(state({ optedOutAt: at('2027-01-07'), joinedAt: at('2027-01-06') })).toBe('left');
   });
-  it('never lists a teen, with or without a guardian', () => {
+  it('keeps SampConnect closed for a teen until MADP switches it on, and then waits for a parent', () => {
     const joined = { noticeAt: at('2027-01-01'), joinedAt: at('2027-01-02') };
-    expect(state({ audience: 'teen', ...joined })).toBe('guardian');
-    expect(state({ audience: 'teen', ...joined, guardianConsentAt: at('2027-01-02') })).toBe(
-      'teen',
-    );
+    const yes = { guardianConsentAt: at('2027-01-02') };
+    expect(state({ audience: 'teen', ...joined, ...yes })).toBe('off');
+    expect(state({ audience: 'teen', teenAccess: true, ...joined })).toBe('guardian');
+    expect(state({ audience: 'teen', teenAccess: true, ...joined, ...yes })).toBe('teen');
   });
   it('closes accounts that are inactive, merged, without a panel or suspended', () => {
     const joinedAt = at('2027-01-02');
@@ -60,46 +61,47 @@ describe('who is listed in the Network', () => {
   });
 });
 
-describe('the 16 sections', () => {
+describe('the sections', () => {
   const on = PanelNetworkSettingsSchema.parse({ enabled: true });
   const m = { state: 'listed', audience: 'adult', groups: [] as string[] } as const;
   it('has exactly the names that were asked for', () => {
     expect(CONNECT_SECTIONS.map((s) => s.label)).toEqual([
+      'Messages',
+      'Network',
       'My Space',
       'My Calendar',
       'My Journey',
-      'Live',
-      'Vibe',
       'Streaks & Rewards',
       'Avatar Studio',
-      'Publish',
       'Celebration',
       'Insights',
-      'Communities',
       'Games',
       'Brain Arena',
       'Learning Hub',
-      'Network',
-      'Messages',
     ]);
   });
   it('gives nothing while Connect is off, or before joining', () => {
     expect(
-      sectionsFor(PanelNetworkSettingsSchema.parse({}), { ...m, groups: [], host: false }),
+      sectionsFor(PanelNetworkSettingsSchema.parse({}), { ...m, groups: [], terms: true }),
     ).toEqual([]);
-    expect(sectionsFor(on, { ...m, state: 'waiting', groups: [], host: false })).toEqual([]);
+    expect(sectionsFor(on, { ...m, state: 'waiting', groups: [], terms: true })).toEqual([]);
   });
   it('follows the switches for everyone and for a group', () => {
-    const s = { ...on, sectionsOff: ['games' as const], sectionsOffFor: { g2: ['live' as const] } };
-    expect(sectionsFor(s, { ...m, groups: [], host: false })).toContain('live');
-    expect(sectionsFor(s, { ...m, groups: ['g2'], host: false })).not.toContain('live');
-    expect(sectionsFor(s, { ...m, groups: [], host: false })).not.toContain('games');
+    const s = {
+      ...on,
+      sectionsOff: ['games' as const],
+      sectionsOffFor: { g2: ['insights' as const] },
+    };
+    expect(sectionsFor(s, { ...m, groups: [], terms: true })).toContain('insights');
+    expect(sectionsFor(s, { ...m, groups: ['g2'], terms: true })).not.toContain('insights');
+    expect(sectionsFor(s, { ...m, groups: [], terms: true })).not.toContain('games');
   });
   it('never gives a teen Network or Messages, whatever MADP sets', () => {
-    const s = { ...on, teenSections: ['games' as const, 'messages' as const, 'network' as const] };
-    expect(sectionsFor(s, { state: 'teen', audience: 'teen', groups: [], host: false })).toEqual([
-      'games',
-    ]);
+    const s = { ...on, teenSections: ['games' as const, 'messages' as const] };
+    const teen = { audience: 'teen' as const, groups: [], terms: true };
+    expect(sectionsFor(s, { state: 'off', ...teen })).toEqual([]);
+    expect(sectionsFor(s, { state: 'guardian', ...teen })).toEqual([]);
+    expect(sectionsFor(s, { state: 'teen', ...teen })).toEqual(['games']);
   });
 });
 
@@ -117,9 +119,11 @@ describe('routes', () => {
       ['GET', '/v1/auth/social/start'],
       ['POST', '/v1/network/public/signup'],
       ['POST', '/v1/network/link'],
+      ['POST', '/v1/uploads'],
+      ['GET', '/v1/network/live'],
+      ['GET', '/v1/connect/vibe'],
       ['POST', '/v1/network/invites'],
       ['POST', '/v1/network/posts'],
-      ['POST', '/v1/network/statuses'],
       ['POST', '/v1/network/communities'],
       ['POST', '/v1/games/rooms/r1/chat'],
       ['GET', '/v1/games/admin/overview'],
@@ -130,16 +134,6 @@ describe('routes', () => {
       ['PUT', '/v1/me/email'],
     ] as const)
       expect(panelRouteExists(m, p), `${m} ${p}`).toBe(false);
-  });
-  it('keeps going live for the hosts MADP names', () => {
-    for (const [m, p] of [
-      ['POST', '/v1/network/live'],
-      ['POST', '/v1/network/live/l1/start'],
-      ['POST', '/v1/network/live/events'],
-      ['PUT', '/v1/network/live/l1/stage/request'],
-    ] as const)
-      expect(memberRoute(m, p)?.host, `${m} ${p}`).toBe(true);
-    expect(memberRoute('POST', '/v1/network/live/l1/join')?.host).toBeUndefined();
   });
   it('reads addresses the way the router does', () => {
     expect(routePath('/api/v1/conversations/?x=1')).toBe('/v1/conversations');

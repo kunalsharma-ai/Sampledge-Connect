@@ -36,6 +36,7 @@ const isId = (s: string) => /^[a-f0-9]{24}$/.test(s);
 
 interface Rel {
   connection: boolean;
+  following?: boolean;
   /** Network: a private account you don't follow and aren't connected to. */
   privateLocked: boolean;
 }
@@ -184,6 +185,7 @@ export class ContactsService {
       p,
       {
         connection: connected,
+        following: r.following,
         privateLocked: !!p.privacy.privateAccount && !connected && !r.following,
       },
       {
@@ -205,7 +207,7 @@ export class ContactsService {
   ): Contact {
     const privacy = profilePrivacyOf(u.profilePrivacy);
     const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(u.profileVisibility ?? {}) };
-    const r = { self: false, ...rel };
+    const r = { self: false, selected: vis.selectedUserIds.includes(viewerId), ...rel };
     const limited = profileLimited(vis, viewerId, r);
     const can = (a: (typeof privacy)[keyof typeof privacy]) => !limited && audienceAllows(a, r);
     const raw = (net ? net.phone : u.phone) ?? null;

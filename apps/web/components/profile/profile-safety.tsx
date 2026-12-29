@@ -44,6 +44,8 @@ export function useProfileSafety(p: RichProfile | null, reload: () => void) {
       toast({ title: 'That didn’t work', description: errorText(e), tone: 'danger' });
     }
   };
+  // In the Network the More menu has these (network/person-card.tsx); here only while blocked.
+  if (!work && !p.blockedByMe) return { actions: null, onUnblock: undefined };
   const actions = (
     <>
       <Button

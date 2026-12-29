@@ -33,7 +33,6 @@ export default function CoverFramer() {
     width?: string;
     height?: string;
     /** A CareerSpace or SocialSphere cover (docs/identity.md) instead of the main one. */
-    mode?: 'career' | 'social';
   }>();
   const { engine, selfId } = useWorkspace();
   const me = useRichProfile(selfId);
@@ -84,8 +83,7 @@ export default function CoverFramer() {
     setBusy(true);
     setError(null);
     try {
-      if (fresh && params.mode) await engine.setModeBanner(params.mode, params.uri!, framing);
-      else if (fresh && size) await engine.setCover(params.uri!, size, framing);
+      if (fresh && size) await engine.setCover(params.uri!, size, framing);
       else await engine.frameCover(framing);
       router.back();
     } catch (e) {

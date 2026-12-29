@@ -17,8 +17,6 @@ import {
   Mic,
   MicOff,
   Minimize2,
-  MonitorPlay,
-  MoreHorizontal,
   Pause,
   PhoneCall,
   PhoneOff,
@@ -62,7 +60,6 @@ import {
   type CallBurst,
   type CurrentCall,
 } from '@/lib/calls';
-import { localRecordingSupported } from '@/lib/call-extras';
 import { useRingbackMuted } from '@/lib/call-announcer';
 import { useCallSounds } from '@/lib/call-sounds';
 import type { DirectoryEntry } from '@/lib/engine';

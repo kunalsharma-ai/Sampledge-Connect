@@ -1,13 +1,24 @@
 'use client';
 import * as React from 'react';
-import { EyeOff, Globe, Lock, UserCheck, UsersRound, type LucideIcon } from 'lucide-react';
+import {
+  EyeOff,
+  Globe,
+  ListChecks,
+  Lock,
+  Rss,
+  UserCheck,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react';
 import { PROFILE_AUDIENCE_LABELS, type ProfileAudience } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 
 const ICON: Record<ProfileAudience, LucideIcon> = {
   everyone: Globe,
   members: UsersRound,
+  followers: Rss,
   connections: UserCheck,
+  selected: ListChecks,
   nobody: Lock,
   hidden: EyeOff,
 };

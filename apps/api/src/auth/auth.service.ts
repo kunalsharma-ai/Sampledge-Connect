@@ -609,7 +609,9 @@ export class AuthService {
       t.devices.findOne({ userId, deviceId: device.deviceId }, { projection: { _id: 1 } }),
       t.devices.findOne({ userId }, { projection: { _id: 1 } }),
     ]);
-    const newDevice = !known && !!any;
+    // A panel member signs in on the panel, not here: opening SampConnect from the dashboard is no new sign-in.
+    const fromPanel = method === 'launch' && tenant.slug === NETWORK_TENANT_SLUG;
+    const newDevice = !known && !!any && !fromPanel;
     const issued = await this.sessions.create({
       tenantId,
       userId,

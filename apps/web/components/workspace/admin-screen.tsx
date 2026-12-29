@@ -7,7 +7,6 @@ import {
   Download,
   KeyRound,
   Laptop,
-  MessageSquareX,
   MonitorSmartphone,
   Search,
   ShieldAlert,
@@ -20,29 +19,14 @@ import {
   type AuditCategory,
   type AuditEntry,
   type AuditPage,
-  type InvitationResult,
   type InvitedMember,
-  type TenantRole,
   type UserSummary,
 } from '@sampledge/contracts';
-import {
-  Avatar,
-  Badge,
-  Button,
-  Dialog,
-  DialogContent,
-  Field,
-  Input,
-  StateView,
-  cn,
-  useToast,
-} from '@sampledge/ui';
+import { Badge, Button, Input, StateView, cn } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { useTenantChange } from '@/lib/engine';
 import { API_URL } from '@/lib/config';
-import { InviteOutcome, OpenInvitations } from './invitations';
-import { avatarUrl, relativeShort } from './helpers';
+import { relativeShort } from './helpers';
 import { CallBackgroundsAdmin } from './call-backgrounds-admin';
 import { MessageEditingAdmin } from './message-editing-admin';
 import type { ModuleId } from './modules';

@@ -9,6 +9,8 @@ import {
   Patch,
   Post,
   Put,
+  Query,
+  Req,
   UseGuards,
   type CanActivate,
   type ExecutionContext,
@@ -16,6 +18,7 @@ import {
 import type { Request } from 'express';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import { PanelAlertsService } from './panel-alerts.service.js';
 import { PanelNetworkService } from './panel-network.service.js';
 
 @Injectable()
@@ -79,6 +82,10 @@ export class PanelNetworkAdminController {
   answerKnocks(@Body() body: unknown) {
     return this.svc.answerKnocks(body);
   }
+  @Get('country-checks')
+  countryChecks(@Query() query: unknown) {
+    return this.svc.countryChecks(query);
+  }
   @Post('people/:personId/suspend')
   @HttpCode(200)
   suspend(
@@ -106,14 +113,22 @@ export class PanelLaunchController {
   }
 }
 
-/** A panel asks what waits for its signed-in member, for the bell of its dashboard: numbers only. */
-@Controller('v1/panel-network/news')
+/** What a panel's dashboard tells its signed-in member: the bell, the pop-ups and the browser's notifications. */
+@Controller('v1/panel-network')
 export class PanelNewsController {
-  constructor(private readonly svc: PanelNetworkService) {}
-  @Post()
+  constructor(
+    private readonly svc: PanelNetworkService,
+    private readonly alerts: PanelAlertsService,
+  ) {}
+  @Post('news')
   @HttpCode(200)
   async news(@Headers('authorization') key: string | undefined, @Body() body: unknown) {
-    return this.svc.news(await this.svc.panelOf(key), body);
+    return this.alerts.news(await this.svc.panelOf(key), body);
+  }
+  @Post('push')
+  @HttpCode(200)
+  async push(@Headers('authorization') key: string | undefined, @Body() body: unknown) {
+    return this.alerts.push(await this.svc.panelOf(key), body);
   }
 }
 
@@ -123,7 +138,8 @@ export class PanelNewsController {
 export class MyConnectController {
   constructor(private readonly svc: PanelNetworkService) {}
   @Get()
-  me(@Ctx() ctx: TenantContext) {
+  me(@Ctx() ctx: TenantContext, @Req() req: Request) {
+    void this.svc.cameFrom(ctx.userId, req.ip).catch(() => undefined);
     return this.svc.me(ctx);
   }
   @Post('join')
@@ -135,5 +151,15 @@ export class MyConnectController {
   @HttpCode(200)
   leave(@Ctx() ctx: TenantContext) {
     return this.svc.leave(ctx);
+  }
+  @Post('terms')
+  @HttpCode(200)
+  terms(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.svc.acceptTerms(ctx, body);
+  }
+  @Post('delete')
+  @HttpCode(200)
+  remove(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.svc.deleteMine(ctx, body);
   }
 }

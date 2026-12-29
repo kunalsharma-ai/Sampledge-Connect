@@ -305,7 +305,7 @@ and then the viewer closes.
 **Audiences** are enforced on the server for the feed, single reads, signed media URLs (also
 refused once the status is deleted or expired), comments, likes and notifications:
 
-- _Everyone_ (`public`): also shown on your public page
+- _Public_ (`public`): everyone on SampConnect, and your public page
 - _Connections_ (`connections`)
 - _Connections and followers_ (`followers`)
 - _Only people I pick_ (`selected`): private, never on public pages
@@ -313,7 +313,33 @@ refused once the status is deleted or expired), comments, likes and notification
   composer. They hold up to 20 groups, and members are your connections or followers.
 - _Connections except…_ (`except`)
 
-Blocks hide statuses in both directions.
+Blocks hide statuses in both directions. _Connections_ is chosen each time the composer opens, and above the button it says in
+one sentence who will see the status.
+
+### Public statuses
+
+**Discover**, under the strip of rings, shows public statuses of people you are not connected with and don't follow
+(`GET /v1/network/statuses/discover?before=`, 24 people a page, the newest first; web `network/public-statuses.tsx`). Private
+ones, statuses that are held or were reported, private accounts, blocked people and accounts that are closed or hidden are
+never in it: the server leaves them out, and a single status and its file follow the same rule. Opening one plays on through
+Discover. You can like and react; writing to the person follows the usual rules, and members of MADP's panels need a
+connection first, so they get "See profile and connect" instead of a reply. The phone app has no Discover yet.
+
+### Who looked
+
+The author sees the names of the people who looked. With _Show that I looked_ off (`showViews` in
+`/v1/network/status-settings`) somebody only counts in the number; a like or a reaction always has a name.
+
+### Checking a status
+
+- Words and links go through the content safety filter before the status exists. A refused one is never saved.
+- A photo or video is checked after the upload ([safety](safety.md) → Pictures and videos). Until that is done only its author
+  sees it (`held: 'check'`); blocked ones go at once, and the author is told politely. What is not certain waits for a person,
+  in the same queue as reports.
+- Whoever reports a status doesn't see it again. A status of a panel member is hidden from everybody after one report about
+  indecent content or two of any kind (`held: 'reports'`), until a person decides.
+- The rules are fixed: known words, links and pictures. No AI service is asked, so a picture without words that nobody has
+  reported can't be judged for certain.
 
 **Viewer.** Tap right or left to move between statuses, swipe sideways to change person, swipe
 down to close, and hold to pause. On the web, use the arrow keys, Space and M. Photos show for 6

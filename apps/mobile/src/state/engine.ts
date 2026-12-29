@@ -233,10 +233,8 @@ import {
   DEFAULT_CHAT_PREFS,
   MAX_ARCHIVE_BATCH,
   MAX_PINNED_CHATS,
-  normalizeLabels,
   type ChatPrefs,
   type MessageHit,
-  type PersonalFilter,
   type Reminder,
   type SetSharedChatTheme,
   DEFAULT_COVER_FRAMING,
@@ -354,13 +352,6 @@ const LANGUAGE_KEY = 'language';
 const CHAT_PREFS_KEY = 'chat.prefs';
 const REMINDERS_KEY = 'chat.reminders';
 
-/** GET /v1/personal-space/items (docs/chat-spaces.md). */
-export interface PersonalItemsPage {
-  conversationId: string;
-  items: Message[];
-  nextCursor: number | null;
-  labels: { label: string; count: number }[];
-}
 /** Settings key for the organization's message editing rules (docs/editing.md). */
 const EDITING_KEY = 'messageEditing';
 const CREATIVE_ITEMS_KEY = 'creative.items';
@@ -4078,7 +4069,7 @@ export class ConnectEngine {
     this.events.emit('network', { scope: null });
   }
 
-  // ------------------------------------------------- Archived Chats, Favourites, Personal Space
+  // ------------------------------------------------- Archived Chats, Favourites, reminders
 
   /** Archive or restore chats for you only (offline-safe; others are not told). */
   setMyArchived(ids: readonly string[], archived: boolean): Promise<void> {
@@ -4249,7 +4240,7 @@ export class ConnectEngine {
     return (await this.store.work.pendingChatActs()).some((a) => a.path.startsWith(prefix));
   }
 
-  /** "Remind me" on a message (it is delivered in your Personal Space and notifies you). */
+  /** "Remind me" on a message (it notifies you, and opens the message). */
   async createReminder(input: {
     message: LocalMessage;
     remindAt: Date;
@@ -4322,50 +4313,6 @@ export class ConnectEngine {
       body: { remindAt: at },
       label: 'Snooze',
     });
-  }
-
-  /** Labels on a message in your Personal Space (shown at once, sent when online). */
-  async setLabels(message: LocalMessage, labels: string[]): Promise<void> {
-    if (!message.messageId) throw new Error('Wait until the message is sent.');
-    const clean = normalizeLabels(labels);
-    await this.store.patchMessageMetadata(message.messageId, { labels: clean });
-    await this.queue({
-      kind: 'chat.act',
-      method: 'PUT',
-      path: `/v1/messages/${message.messageId}/labels`,
-      body: { labels: clean },
-      label: 'Labels',
-      conversationId: message.conversationId,
-    });
-  }
-
-  /** Saved items in My Personal Space by type, label or text (cached for offline). */
-  async personalItems(query: {
-    filter?: PersonalFilter;
-    q?: string;
-    label?: string;
-    order?: 'newest' | 'oldest';
-  }): Promise<PersonalItemsPage> {
-    const qs = new URLSearchParams();
-    if (query.filter && query.filter !== 'all') qs.set('filter', query.filter);
-    if (query.q?.trim()) qs.set('q', query.q.trim());
-    if (query.label) qs.set('label', query.label);
-    if (query.order === 'oldest') qs.set('order', 'oldest');
-    qs.set('limit', '100');
-    const path = `/v1/personal-space/items?${qs.toString()}`;
-    const key = `chat.items:${path}`;
-    if (this.online) {
-      try {
-        const page = await this.api.chatSpaces<PersonalItemsPage>('GET', path);
-        await this.store.setSetting(key, JSON.stringify(page));
-        return page;
-      } catch (err) {
-        if (err instanceof TransportError && err.isAuth) void this.handleAuthError(err);
-      }
-    }
-    const raw = await this.store.getSetting(key);
-    if (raw) return JSON.parse(raw) as PersonalItemsPage;
-    throw new Error('Saved items load when you are online.');
   }
 
   /** Message text in your archived chats (needs the server; names are searched on the phone). */

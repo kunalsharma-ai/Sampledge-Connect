@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SAM_TERMS_VERSION } from '@sampledge/contracts';
 import type {
   AdminSupportPage,
   AdminSupportThread,
@@ -18,6 +19,7 @@ import { api, device, startHarness, type Harness } from './harness.js';
  * The chat every panel member has with their panel's team (docs/panel-network.md → Support chat):
  * asked in SampConnect, answered in MADP, under the team's name.
  */
+const AGREED = { version: SAM_TERMS_VERSION, acceptedAt: '2026-12-29T00:00:00.000Z' };
 const MADP = 'demo-madp-key-for-tests-only-0123456789';
 const DAY = 86_400_000;
 const PNG = Buffer.from(
@@ -47,7 +49,7 @@ const person = (id: string, over: Partial<PanelPersonInput> = {}): PanelPersonIn
 const open = async (panel: string, externalUserId: string): Promise<Session> => {
   const t = await api<PanelLaunchTicket>(h, 'POST', '/v1/panel-network/launch', {
     token: keys[panel],
-    body: { externalUserId },
+    body: { externalUserId, terms: AGREED },
   });
   expect(t.status, JSON.stringify(t.body)).toBe(200);
   const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
@@ -75,7 +77,7 @@ const news = async (panel: string, externalUserId: string) =>
   (
     await api<PanelNews>(h, 'POST', '/v1/panel-network/news', {
       token: keys[panel],
-      body: { externalUserId },
+      body: { externalUserId, terms: AGREED },
     })
   ).body.items;
 
@@ -105,7 +107,7 @@ beforeAll(async () => {
         ],
       }),
       person('ben'),
-      person('tia', { audience: 'teen', guardianConsentAt: new Date().toISOString() }),
+      person('tia'),
     ],
   });
   expect(r.status, JSON.stringify(r.body)).toBe(200);
@@ -125,7 +127,7 @@ describe('the member', () => {
     expect((await write(ben, 'mho', 'Hello')).status).toBe(404);
   });
 
-  it('is open to teens', async () => {
+  it('needs no connection', async () => {
     expect((await write(tia, 't2o', 'How do games count?')).status).toBe(200);
     expect((await read(tia, 't2o')).body.messages).toHaveLength(1);
   });
@@ -201,10 +203,21 @@ describe('the team', () => {
     expect((await admin('PATCH', path, { state: 'closed' })).status).toBe(200);
     expect((await read(tia, 't2o')).body.state).toBe('closed');
     const closed = await admin<AdminSupportPage>('GET', 'support?state=closed');
-    expect(closed.body.items.map((x) => x.audience)).toEqual(['teen']);
+    expect(closed.body.items.map((x) => x.externalUserId)).toEqual(['demo-t2o-tia']);
     await write(tia, 't2o', 'One more thing');
     expect((await admin<AdminSupportPage>('GET', 'support?q=tia')).body.items).toHaveLength(1);
     expect((await read(tia, 't2o')).body.state).toBe('open');
+  });
+
+  it('no longer sees the chat of somebody who is a teen, and the teen can not open it', async () => {
+    const teen = { audience: 'teen' as const, guardianConsentAt: new Date().toISOString() };
+    await admin('POST', 'people', { people: [person('tia', teen)] });
+    expect((await admin<AdminSupportPage>('GET', 'support?q=tia')).body.items).toEqual([]);
+    const all = await admin<AdminSupportPage>('GET', 'support?state=all');
+    expect(all.body.items.map((x) => x.externalUserId)).not.toContain('demo-t2o-tia');
+    const path = `support/${encodeURIComponent('t2o:demo-t2o-tia')}`;
+    expect((await admin('GET', path)).status).toBe(404);
+    expect((await read(tia, 't2o')).status).toBeGreaterThanOrEqual(401);
   });
 
   it('is reached with the MADP key only, and sees only the panels asked for', async () => {

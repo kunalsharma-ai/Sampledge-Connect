@@ -1,5 +1,5 @@
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
-import { receiptsOffAmong } from '../messages/receipt-privacy.js';
+import { receiptsOffAmong, restrictedBy } from '../messages/receipt-privacy.js';
 import { Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import {
@@ -502,6 +502,7 @@ export class GroupsService {
       [ctx.userId, ...ids],
       this.entitlements,
     );
+    for (const id of await restrictedBy(this.db, ctx.tenantId, ctx.userId, ids)) off.add(id);
     const byUser = new Map(receipts.map((r) => [r.userId, receiptForViewer(r, ctx.userId, off)]));
     const iso = (d: Date | undefined) => d?.toISOString() ?? null;
     const out: MessageSeenBy = { messageId, read: [], delivered: [], waiting: [] };

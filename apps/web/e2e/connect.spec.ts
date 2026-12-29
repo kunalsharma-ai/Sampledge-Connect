@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { SAM_TERMS_VERSION } from '@sampledge/contracts';
 
 /**
  * SampConnect as a panel member sees it (docs/panel-network.md → The screen). Needs MADP's key: from a
@@ -36,10 +37,20 @@ const id = (who: string) => `demo-e2e-${who}-${RUN}`;
 const nameOf = (who: string) => `${who} Demo${RUN}`;
 
 /** Opens Connect the way a dashboard does: a one-use address from the panel's server. */
-async function enter(browser: Browser, who: string, panel = LISTS, section?: string) {
+async function enter(
+  browser: Browser,
+  who: string,
+  panel = LISTS,
+  section?: string,
+  agreed = true,
+) {
   const { url } = await call<{ url: string }>('POST', 'launch', keys[panel]!, {
     externalUserId: id(who),
     ...(section ? { section } : {}),
+    // What the panel sends for somebody who agreed when they signed up there.
+    ...(agreed
+      ? { terms: { version: SAM_TERMS_VERSION, acceptedAt: new Date().toISOString() } }
+      : {}),
   });
   const page = await (await browser.newContext()).newPage();
   await page.goto(url);
@@ -75,10 +86,16 @@ test.beforeAll(async () => {
     people: [
       adult('Ana'),
       adult('Bo'),
+      adult('Eva'),
+      adult('Lea'),
+      adult('Max'),
+      adult('Nia'),
       adult('Mira', ASKS),
       {
         ...adult('Tim'),
         audience: 'teen',
+        // MADP switched teens on, and a parent said yes.
+        teenAccess: true,
         guardianConsentAt: OLD,
       },
     ],
@@ -95,12 +112,19 @@ test('opens signed in, with the sections in their groups and no other menus', as
   if (isMobile) await page.getByRole('button', { name: 'More' }).last().click();
   const menu = isMobile ? page.getByRole('dialog') : page.getByTestId('connect-nav');
   for (const label of [
-    ...['My Space', 'My Calendar', 'My Journey', 'Live', 'Vibe', 'Streaks & Rewards'],
-    ...['Avatar Studio', 'Publish', 'Celebration', 'Insights', 'Communities', 'Games'],
+    ...['My Space', 'My Calendar', 'My Journey', 'Streaks & Rewards'],
+    ...['Avatar Studio', 'Celebration', 'Insights', 'Games'],
     ...['Brain Arena', 'Learning Hub', 'Network', 'Messages'],
   ])
     await expect(menu.getByRole('button', { name: label }).first()).toBeAttached();
-  await expect(menu.getByText(/^(Work|Business|Feed|Calls)$/)).toHaveCount(0);
+  // Messages first, Network second.
+  const names = await menu.locator('ul button, .grid button').allInnerTexts();
+  expect(names[0]).toMatch(/^Messages/);
+  expect(names[1]).toMatch(/^Network/);
+  // Every section once, and no tour.
+  expect(new Set(names).size).toBe(names.length);
+  await expect(page.getByText(/tour/i)).toHaveCount(0);
+  await expect(menu.getByText(/^(Work|Business|Feed|Calls|Live|Vibe)$/)).toHaveCount(0);
 });
 
 test('every section opens, without an error and without sideways scrolling', async ({
@@ -116,8 +140,8 @@ test('every section opens, without an error and without sideways scrolling', asy
       broken.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`);
   });
   for (const s of [
-    ...['network-home', 'my-calendy', 'journey', 'live', 'vibe', 'streaks', 'avatar', 'publish'],
-    ...['celebrations', 'insights', 'communities', 'games', 'brain', 'learning', 'people'],
+    ...['network-home', 'my-calendy', 'journey', 'streaks', 'avatar'],
+    ...['celebrations', 'insights', 'games', 'brain', 'learning', 'people'],
     ...['messages', 'settings', 'profile', 'notifications'],
   ]) {
     await go(page, s);
@@ -184,6 +208,10 @@ test('the sections do their work: calendar, goals, avatar, a game, learning, own
   ]);
 
   await go(page, 'games');
+  // Once, before the first game: points are for fun and never redeemable (docs/streaks.md).
+  await expect(dialog).toContainText('cannot be redeemed');
+  await page.getByTestId('rewards-policy-ok').click();
+  await expect(dialog).toHaveCount(0);
   await Promise.all([
     saved('POST', '/v1/games/solo'),
     page.getByRole('button', { name: /Sudoku.*played today/ }).click(),
@@ -202,7 +230,7 @@ test('the sections do their work: calendar, goals, avatar, a game, learning, own
   expect(refused).toEqual([]);
 });
 
-test('people connect first and write then; no calls; 1 MB', async ({ browser }) => {
+test('people connect first and write then; no calls; text only', async ({ browser }) => {
   test.setTimeout(120_000);
   const ana = await enter(browser, 'Ana', LISTS, 'network');
   const search = ana.getByTestId('connect-search');
@@ -214,7 +242,7 @@ test('people connect first and write then; no calls; 1 MB', async ({ browser }) 
   await expect(card.getByTestId('connect-pending')).toBeVisible();
 
   const bo = await enter(browser, 'Bo', LISTS, 'network');
-  await bo.getByTestId('network-nav-requests').filter({ visible: true }).click();
+  await bo.getByTestId('network-nav-requests').click();
   await bo.getByRole('button', { name: 'Accept' }).click();
 
   // Without a reload: the card now offers a message.
@@ -231,44 +259,14 @@ test('people connect first and write then; no calls; 1 MB', async ({ browser }) 
   await bo.locator('[data-conversation-item]', { hasText: nameOf('Ana') }).click();
   await expect(bo.getByText(`Hello from ${RUN}`).last()).toBeVisible();
 
-  const file = (kb: number) => ({
-    name: `demo-${kb}.txt`,
-    mimeType: 'text/plain',
-    buffer: Buffer.alloc(kb * 1024, 'a '),
-  });
-  const input = ana.locator('input[type=file]').first();
-  await input.setInputFiles(file(1100));
-  await expect(ana.getByText(/1 MB/).first()).toBeVisible();
-  await input.setInputFiles(file(40));
-  await ana.getByRole('button', { name: /^Send/ }).last().click();
-  await expect(bo.getByText('demo-40.txt').first()).toBeVisible({ timeout: 20_000 });
-  // The "i" steps aside in an open chat only, not in the other sections afterwards.
-  await expect(ana.getByTestId('guide-bar')).toHaveCount(0);
-  await go(ana, 'network-home');
-  await expect(ana.getByTestId('guide-bar')).toBeVisible();
-});
-
-test('who is new gets an "i" for every section and a tour through all of them', async ({
-  browser,
-}) => {
-  const page = await enter(browser, 'Ana');
-  await page.getByTestId('about-section').click();
-  await expect(page.getByRole('dialog')).toContainText('Your start page');
-  await page.getByRole('button', { name: 'Got it' }).click();
-  await page.getByRole('button', { name: 'Start the tour' }).click();
-  const tour = page.getByTestId('tour');
-  await tour.getByRole('button', { name: 'Let’s go' }).click();
-  await expect(tour).toContainText('1 / 17');
-  await tour.getByRole('button', { name: 'Next' }).click();
-  await expect(tour.getByRole('heading', { name: 'My Calendar' })).toBeVisible();
-  await expect(page).toHaveURL(/s=my-calendy/);
-  await tour.getByRole('button', { name: 'End the tour' }).click();
-  await expect(tour).toHaveCount(0);
-  // Offered once, and always there beside the "i".
-  await go(page, 'network-home');
-  await expect(page.getByTestId('connect-home')).toBeVisible();
-  await expect(page.getByTestId('tour-invite')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Take a tour' })).toBeVisible();
+  // Words only: nothing offers a file, and one that is pasted or dropped goes nowhere.
+  for (const absent of ['Attach files', 'GIF', 'Stickers', 'Record a voice message'])
+    await expect(ana.getByRole('button', { name: absent, exact: true }), absent).toHaveCount(0);
+  await ana
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({ name: 'demo.txt', mimeType: 'text/plain', buffer: Buffer.from('demo') });
+  await expect(ana.getByText('Only text can be sent here')).toBeVisible();
 });
 
 test('the support team is asked without a connection and answers from MADP', async ({
@@ -302,10 +300,10 @@ test('the support team is asked without a connection and answers from MADP', asy
   });
   // A teen and somebody who has not joined can ask too.
   const teen = await enter(browser, 'Tim');
-  await teen.getByRole('button', { name: 'Support' }).click();
+  await teen.getByRole('button', { name: 'Support', exact: true }).click();
   await expect(teen.getByTestId('support-chat')).toBeVisible();
   const mira = await enter(browser, 'Mira', ASKS);
-  await mira.getByRole('button', { name: /Ask the support team/ }).click();
+  await mira.getByRole('button', { name: /Ask the support team/i }).click();
   await expect(mira.getByTestId('support-chat')).toBeVisible();
 });
 
@@ -343,7 +341,7 @@ test('one list of names for everybody: by letter, in one tap, also outside the p
   const zoe = await outsider('Zoe');
   const ana = await enter(browser, 'Ana', LISTS, 'network');
   // A letter shows only the names that start with it; tapping it again shows everybody.
-  await ana.getByRole('button', { name: 'Names', exact: true }).click();
+  await ana.getByLabel('Order', { exact: true }).selectOption('name');
   await ana.getByTestId('letter-bar').getByRole('button', { name: 'Z', exact: true }).click();
   await expect(ana.getByRole('heading', { name: /Names with Z/ })).toBeVisible();
   const rows = ana.getByTestId('connect-person');
@@ -362,9 +360,65 @@ test('one list of names for everybody: by letter, in one tap, also outside the p
     clientActionId: randomUUID(),
   });
   await expect(row.getByRole('button', { name: 'Message' })).toBeVisible();
-  // As cards it is the same list.
-  await ana.getByRole('button', { name: 'Cards' }).click();
-  await expect(rows.filter({ hasText: nameOf('Zoe') })).toHaveCount(1);
+  // As a list and as cards it is the same person, and the choice is still there after a reload.
+  for (const view of ['list', 'cards']) {
+    await ana.getByTestId(`view-${view}`).click();
+    await expect(rows.filter({ hasText: nameOf('Zoe') })).toHaveCount(1);
+  }
+  await ana.reload();
+  await expect(ana.getByTestId('view-cards')).toHaveAttribute('aria-pressed', 'true');
+  await ana.getByTestId('view-grid').click();
+});
+
+test('Network: quick filters, more filters, sections and what somebody prefers', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const ana = await enter(browser, 'Ana', LISTS, 'network');
+  // One plain page: no switch between two sides.
+  await expect(ana.getByText(/Social S(pace|phere)|CareerSpace/)).toHaveCount(0);
+  await expect(ana.getByRole('button', { name: /^Follow/ })).toHaveCount(0);
+  await expect(ana.getByTestId('shelf-new')).toBeVisible();
+
+  // A chip finds, "All" clears.
+  await ana.getByTestId('chip-new').click();
+  await expect(ana.getByRole('heading', { name: /^Results/ })).toBeVisible();
+  await expect(ana.getByTestId('shelf-new')).toHaveCount(0);
+  await ana.getByTestId('chip-all').click();
+  await expect(ana.getByTestId('shelf-new')).toBeVisible();
+
+  // The rest is in a panel that opens when asked for.
+  await expect(ana.getByTestId('filters-panel')).toHaveCount(0);
+  await ana.getByTestId('more-filters').click();
+  await ana.getByPlaceholder('Pune').fill('Nowhere at all');
+  await ana.getByTestId('filters-show').click();
+  await expect(ana.getByText('Nobody found')).toBeVisible();
+  await ana.getByRole('button', { name: 'Remove filter Nowhere at all' }).click();
+  await expect(ana.getByTestId('shelf-new')).toBeVisible();
+
+  // Put away for good: not in the row, and not after "other suggestions".
+  const row = ana.getByTestId('suggestions');
+  const first = row.getByTestId('suggestion').first();
+  const name = (await first.getAttribute('aria-label'))!;
+  await first.getByRole('button', { name: `Don’t suggest ${name}` }).click();
+  await expect(row.getByRole('article', { name, exact: true })).toHaveCount(0);
+  await ana.getByTestId('suggestions-refresh').click();
+  await expect(row.getByTestId('suggestion').first()).toBeVisible();
+  await expect(row.getByRole('article', { name, exact: true })).toHaveCount(0);
+
+  // What somebody prefers is kept with the account.
+  await ana.getByTestId('network-settings').click();
+  await ana.getByRole('button', { name: 'Travel', exact: true }).click();
+  await ana.getByTestId('come-up-popular').click();
+  await expect(ana.getByTestId('come-up-popular')).toHaveAttribute('aria-pressed', 'false');
+  await expect(ana.getByText('Saved', { exact: true }).first()).toBeVisible();
+  await ana.reload();
+  await ana.getByTestId('network-settings').click();
+  await expect(ana.getByRole('button', { name: 'Travel', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(ana.getByTestId('come-up-popular')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('SampConnect lists the members too, and connecting works from there', async ({ browser }) => {
@@ -378,7 +432,7 @@ test('SampConnect lists the members too, and connecting works from there', async
   await page.keyboard.press('Enter');
   await page.waitForURL('**/app**');
   await page.goto(`${SAMPCONNECT}/app?s=people`);
-  await page.getByRole('button', { name: 'Names', exact: true }).click();
+  await page.getByLabel('Order', { exact: true }).selectOption('name');
   await page.getByTestId('letter-bar').getByRole('button', { name: 'B', exact: true }).click();
   const row = page.getByTestId('connect-person').filter({ hasText: nameOf('Bo') });
   await row.getByRole('button', { name: 'Connect' }).click();
@@ -387,7 +441,7 @@ test('SampConnect lists the members too, and connecting works from there', async
   await expect(row).not.toContainText(/panel|madp/i);
 
   const bo = await enter(browser, 'Bo', LISTS, 'network');
-  await bo.getByTestId('network-nav-requests').filter({ visible: true }).click();
+  await bo.getByTestId('network-nav-requests').click();
   await bo
     .locator('li', { hasText: nameOf('Yan') })
     .getByRole('button', { name: 'Accept' })
@@ -395,18 +449,258 @@ test('SampConnect lists the members too, and connecting works from there', async
   await expect(row.getByRole('button', { name: 'Message' })).toBeVisible();
 });
 
-test('a member of a panel that asks first joins, and can leave again', async ({ browser }) => {
+const settings = (page: Page, id: string) =>
+  page
+    .locator(`[data-testid=settings-nav-${id}], [data-testid=settings-tab-${id}]`)
+    .filter({ visible: true })
+    .click();
+
+test('nothing opens before the terms; then questions, a complaint, and deleting for good', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await enter(browser, 'Eva', LISTS, undefined, false);
+  await expect(page.getByTestId('connect-terms')).toBeVisible();
+  await expect(page.getByTestId('terms-box')).not.toBeChecked();
+  await expect(page.getByTestId('terms-agree')).toBeDisabled();
+  await page.reload();
+  await expect(page.getByTestId('connect-terms')).toBeVisible();
+  await page.getByTestId('terms-box').check();
+  await page.getByTestId('terms-agree').click();
+  await expect(page.getByTestId('connect-home')).toBeVisible();
+
+  await go(page, 'settings');
+  await settings(page, 'faq');
+  await page.getByRole('searchbox', { name: 'Search the questions' }).fill('attachments');
+  await expect(page.getByTestId('connect-faq').getByRole('heading')).toHaveCount(1);
+  await settings(page, 'terms');
+  await expect(page.getByText(/You agreed to these terms on/)).toBeVisible();
+
+  await settings(page, 'complaints');
+  await expect(page.getByText('Manish Arora')).toBeVisible();
+  await page.getByLabel('What is it about?').selectOption('privacy');
+  await page.getByLabel('What happened?').fill(`Demo complaint ${RUN}`);
+  await page.getByRole('button', { name: 'Send complaint' }).click();
+  const complaint = page.getByTestId('complaint');
+  await expect(complaint).toContainText(/SC-\d{4}-\d{6}/);
+  const ticket = (await complaint.getByRole('heading').innerText()).trim();
+  await call('POST', `admin/grievances/${ticket}/answers`, MADP, {
+    clientId: randomUUID(),
+    text: `Demo solution ${RUN}`,
+    resolve: true,
+  });
+  await page.reload();
+  await settings(page, 'complaints');
+  await expect(complaint).toContainText(`Demo solution ${RUN}`);
+  await expect(complaint).toContainText('Solved');
+
+  await settings(page, 'account');
+  await page.getByRole('button', { name: 'Delete my SampConnect account' }).click();
+  await expect(page.getByTestId('delete-account')).toContainText('Stays as it is');
+  await expect(page.getByTestId('delete-confirm')).toBeDisabled();
+  await page.getByTestId('delete-word').fill('DELETE');
+  await page.getByTestId('delete-confirm').click();
+  await expect(page.getByRole('heading', { name: /account is deleted/ })).toBeVisible();
+  // Opening it again does not bring anything back by itself.
+  const again = await fetch(`${API}/v1/panel-network/launch`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${keys[LISTS]}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ externalUserId: id('Eva') }),
+  });
+  expect(again.status).toBe(403);
+  // Nobody finds her.
+  const ana = await enter(browser, 'Ana', LISTS, 'network');
+  await ana.getByTestId('connect-search').fill(nameOf('Eva'));
+  await expect(ana.getByText('Nobody found')).toBeVisible();
+});
+
+test('a profile is filled in, looked at with other eyes, and suggests alike people', async ({
+  browser,
+}) => {
+  const page = await enter(browser, 'Ana');
+  await go(page, 'profile');
+  await expect(page.getByTestId('connect-profile-page')).toBeVisible();
+  await page.getByTestId('edit-interests').click();
+  const box = page.getByRole('dialog').getByRole('textbox', { name: 'Something else you enjoy' });
+  await box.fill(`Demo hiking ${RUN}`);
+  await box.press('Enter');
+  await page.getByTestId('profile-save').click();
+  await expect(page.getByTestId('profile-block-interests')).toContainText(`Demo hiking ${RUN}`);
+  await page.getByTestId('profile-preview').click();
+  await expect(page.getByTestId('preview-as')).toContainText(`Demo hiking ${RUN}`);
+  await expect(page.getByTestId('preview-as').getByTestId('profile-edit')).toHaveCount(0);
+});
+
+test('somebody new completes the profile step by step, with a draft and own privacy', async ({
+  browser,
+}) => {
+  const page = await enter(browser, 'Nia');
+  await go(page, 'profile');
+  await page.getByTestId('complete-profile').click();
+  await page.getByLabel('You in one line').fill(`Demo baker ${RUN}`);
+  await page.getByTestId('studio-next').click();
+  await page.getByTestId('studio-skip').click();
+  await expect(page.getByTestId('studio-basic')).toBeVisible();
+  await page.getByLabel('Country').selectOption('IN');
+  await page.getByLabel('City').fill('Pune');
+  // Left halfway, nothing is published; the draft is there after a reload.
+  await page.getByTestId('studio-draft').click();
+  await expect(page.getByTestId('profile-studio')).toHaveCount(0);
+  await expect(page.getByTestId('profile-hero')).not.toContainText(`Demo baker ${RUN}`);
+  await page.reload();
+  await page.getByTestId('complete-profile').click();
+  await expect(page.getByLabel('City')).toHaveValue('Pune');
+  for (const step of ['skills', 'experience', 'interests', 'privacy']) {
+    await page.getByTestId('studio-next').click();
+    await expect(page.getByTestId(`studio-${step}`)).toBeVisible();
+  }
+  await page.getByTestId('privacy-location-connections').click();
+  await page.getByTestId('studio-next').click();
+  await expect(page.getByTestId('studio-preview')).toBeVisible();
+  await page.getByTestId('studio-publish').click();
+  await page.getByTestId('studio-done').click();
+  await expect(page.getByTestId('profile-hero')).toContainText(`Demo baker ${RUN}`);
+  // Somebody who is not connected sees the line, not the city.
+  const max = await enter(browser, 'Max', LISTS, 'network');
+  await max.getByTestId('connect-search').fill(nameOf('Nia'));
+  await max
+    .getByTestId('connect-person')
+    .filter({ hasText: nameOf('Nia') })
+    .getByRole('button', { name: `${nameOf('Nia')} Demo baker` })
+    .click();
+  await expect(max.getByTestId('connect-profile-page')).toContainText(`Demo baker ${RUN}`);
+  await expect(max.getByTestId('connect-profile-page')).not.toContainText('Pune');
+});
+
+test('a status is private unless it is made public; public ones are found by everybody', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const share = async (page: Page, words: string, open = false) => {
+    await page.getByRole('button', { name: 'New status' }).first().click();
+    const box = page.getByRole('dialog', { name: 'New status' });
+    await expect(box.getByTestId('audience-connections')).toBeChecked();
+    await expect(box.getByTestId('audience-sentence')).toContainText('only be visible to your');
+    if (open) {
+      await box.getByTestId('audience-public').click();
+      await expect(box.getByTestId('audience-sentence')).toContainText('visible to everyone');
+    }
+    await box.getByLabel('Status text').fill(words);
+    await box.getByRole('button', { name: 'Post status' }).click();
+    await expect(box).toHaveCount(0);
+  };
+  const lea = await enter(browser, 'Lea');
+  await share(lea, `Private ${RUN}`);
+  await share(lea, `Public ${RUN}`, true);
+  const max = await enter(browser, 'Max');
+  const tile = max.getByTestId('public-status').filter({ hasText: nameOf('Lea') });
+  await expect(tile).toHaveCount(1);
+  await expect(tile).toContainText(`Public ${RUN}`);
+  await tile.click();
+  const viewer = max.getByRole('dialog', { name: `${nameOf('Lea')}'s status` });
+  await viewer.getByRole('button', { name: 'Pause' }).click();
+  await expect(viewer).toContainText(`Public ${RUN}`);
+  // One status and not the other; a like, and no message before they are connected.
+  await expect(viewer).not.toContainText(`Private ${RUN}`);
+  await expect(viewer.getByLabel('Reply privately')).toHaveCount(0);
+  await viewer.getByRole('button', { name: 'Like', exact: true }).click();
+  await expect(viewer.getByRole('button', { name: 'Unlike' })).toBeVisible();
+  await viewer.getByRole('button', { name: 'See profile and connect' }).click();
+  await expect(max.getByTestId('connect-profile-page')).toContainText(nameOf('Lea'));
+});
+
+test('the blue tick comes when Work, Social and Spare time are complete', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const page = await enter(browser, 'Lea');
+  const token = page.waitForRequest((r) => r.url().includes('/v1/me/profile/completion'));
+  await page.reload();
+  const auth = (await token).headers().authorization!;
+  const save = async (method: string, path: string, body: unknown) => {
+    const r = await fetch(`${API}/v1/${path}`, {
+      method,
+      headers: { authorization: auth, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(r.ok, `${path}: ${await r.clone().text()}`).toBe(true);
+  };
+  const card = page.getByTestId('profile-completion');
+  await expect(card).toContainText('All done brings the blue tick');
+  await expect(card.getByTestId('part-work')).toContainText('of 3');
+  await save('PATCH', 'me/profile/full', {
+    headline: 'Demo gardener',
+    bio: 'I like demo plants.',
+    location: 'Demo City',
+    skills: ['Gardening', 'Cooking', 'Painting'],
+    interests: ['Plants', 'Hiking', 'Chess'],
+    languages: [{ name: 'Hindi', proficiency: 'native' }],
+    experience: [
+      {
+        id: randomUUID(),
+        title: 'Gardener',
+        company: 'Demo Garden',
+        location: '',
+        employmentType: null,
+        workplace: null,
+        start: { year: 2020, month: 1 },
+        end: null,
+        description: '',
+      },
+    ],
+  });
+  await save('PUT', 'me/avatar', {
+    image:
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  });
+  await page.reload();
+  await expect(card.getByTestId('part-work')).toContainText('Completed');
+  await expect(card.getByTestId('part-social')).toContainText('Completed');
+  // The last step is the avatar, one tap away.
+  await card.getByRole('button', { name: 'Create your avatar' }).click();
+  await page.getByRole('radio', { name: 'Ananya' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await go(page, 'network-home');
+  const moment = page.getByTestId('tick-moment');
+  await expect(moment).toContainText('not an identity check');
+  await page.getByRole('button', { name: 'Great' }).click();
+  await expect(moment).toHaveCount(0);
+  await expect(card).toContainText('Your profile is complete');
+  await page.reload();
+  await expect(card).toContainText('Your profile is complete');
+  await expect(moment).toHaveCount(0);
+  // Others see it in the list and on the profile.
+  const max = await enter(browser, 'Max', LISTS, 'network');
+  await max.getByTestId('connect-search').fill(nameOf('Lea'));
+  const found = max.getByTestId('connect-person').filter({ hasText: nameOf('Lea') });
+  await expect(found.getByTestId('blue-tick')).toBeVisible();
+});
+
+test('sounds, quiet times and the look have settings of their own', async ({ browser }) => {
+  const page = await enter(browser, 'Ana');
+  await go(page, 'settings');
+  await settings(page, 'notifications');
+  await expect(page.getByTestId('connect-notifications').getByRole('switch').first()).toBeVisible();
+  await settings(page, 'look');
+  await expect(page.getByRole('radio', { name: /dark/i }).first()).toBeVisible();
+  await settings(page, 'icons');
+  await expect(page.getByTestId('icon-studio-locked')).toHaveCount(0);
+  // Nothing of the settings lies over something else.
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  expect(wide).toBeLessThanOrEqual(1);
+});
+
+test('a member of a panel that asks first joins, and can deactivate again', async ({ browser }) => {
   const page = await enter(browser, 'Mira', ASKS);
   await expect(page.getByTestId('connect-join')).toBeVisible();
   await page.getByRole('button', { name: 'Join SampConnect' }).click();
   await expect(page.getByTestId('connect-home')).toBeVisible();
   await go(page, 'settings');
-  await page.getByRole('button', { name: 'Leave SampConnect' }).click();
-  await page.getByRole('button', { name: 'Leave', exact: true }).click({ timeout: 8000 });
+  await settings(page, 'account');
+  await page.getByRole('button', { name: 'Deactivate', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Deactivate', exact: true }).click();
   await expect(page.getByRole('heading', { name: /Come back/ })).toBeVisible();
 });
 
-test('teens get games and official updates, and no other people', async ({ browser }) => {
+test('teens, where MADP has them on, get games and no other people', async ({ browser }) => {
   const page = await enter(browser, 'Tim');
   await expect(page.getByTestId('connect-teen')).toBeVisible();
   await expect(page.getByRole('button', { name: /Network|Messages|Search/ })).toHaveCount(0);
@@ -415,8 +709,7 @@ test('teens get games and official updates, and no other people', async ({ brows
     .first()
     .click();
   await expect(page.locator('main')).toContainText(/Memory/);
-  await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByRole('heading', { name: 'Publish' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0);
 });
 
 test('without the dashboard a member gets no sign-in', async ({ page }) => {

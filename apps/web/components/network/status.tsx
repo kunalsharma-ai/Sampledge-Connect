@@ -1,6 +1,7 @@
 'use client';
 import { AnimatedLogo } from '../brand';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Clock,
@@ -8,6 +9,8 @@ import {
   ChevronRight,
   Clapperboard,
   Eye,
+  Globe,
+  UserPlus,
   Flag,
   Heart,
   ImagePlus,
@@ -33,15 +36,17 @@ import {
 } from 'lucide-react';
 import {
   MAX_STATUS_MEDIA_MS,
+  PANEL_STATUS_MAX_BYTES,
+  PANEL_STATUS_MAX_MS,
   STATUS_BACKGROUNDS,
   STATUS_FONTS,
   STATUS_PHOTO_SECONDS,
   STATUS_QUICK_REACTIONS,
   uuidv7,
+  type MyNetworkProfile,
   type NetworkProfile,
   type NetworkStatus,
   type StatusAudience,
-  type StatusFeed,
   type StatusKind,
   type StatusList,
   type StatusViewerEntry,
@@ -70,9 +75,12 @@ import { API_URL, toApiUrl } from '@/lib/config';
 import { prepareStatusImage } from '@/lib/status-media';
 import { useNet, useNetwork, useStatusFeed } from '@/lib/network';
 import { relativeShort } from '../workspace/helpers';
+import { isConnect } from '@/lib/connect-mode';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { Switch } from './profile';
 import { errorText } from './ui';
+import { BlueTick } from '../profile/blue-tick';
+import { PublicStatuses, usePublicStatuses } from './public-statuses';
 import { ReportDialog } from './report-dialog';
 import { RingChip, StatusRing, ringGradient, ringLabel } from './status-ring';
 import { StudioEditor } from '../studio/studio-editor';
@@ -110,7 +118,7 @@ export const AUDIENCE_LABEL: Record<StatusAudience, string> = {
   except: 'My connections except…',
 };
 const AUDIENCE_HINT: Record<StatusAudience, string> = {
-  public: 'Anyone, including your public page',
+  public: 'Everyone on SampConnect, and your public page',
   connections: 'People you’re connected with',
   followers: 'Connections and people who follow you',
   selected: 'Private: only the people you pick',
@@ -147,7 +155,21 @@ const TEXT_SHADOW = '0 1px 2px rgba(0,0,0,0.45), 0 0 12px rgba(0,0,0,0.18)';
 /** How long a video or photo may take to show before we say it couldn't load. */
 const LOAD_TIMEOUT_MS = 30_000;
 
+/** Said before it goes up, so nobody is surprised by who sees it. */
+function audienceSentence(a: StatusAudience, privateAccount: boolean): string {
+  if (a === 'public')
+    return privateAccount
+      ? 'Your account is private, so only your connections and followers will see this status.'
+      : 'Your status will be visible to everyone on SampConnect.';
+  if (a === 'connections') return 'Your status will only be visible to your accepted connections.';
+  if (a === 'followers') return 'Your connections and followers will see this status.';
+  if (a === 'except') return 'Your connections will see it, except the people you left out.';
+  return 'Only the people you chose will see this status.';
+}
+
 function audienceWords(s: NetworkStatus) {
+  // In a panel there are two: everybody, or your connections.
+  if (isConnect()) return s.audience === 'public' ? 'Public' : 'Private';
   const d = s.audienceDetail;
   // Someone else's: say what it means for you, never who else is in the audience.
   if (!d)
@@ -212,96 +234,106 @@ export function StatusRail({
   );
   const myPhoto = me?.avatarUrl ?? session!.user.avatarUrl;
   return (
-    <div className="flex gap-3 overflow-x-auto px-0.5 pb-1 pt-1 scroll-fade-x">
-      <div className="flex w-[76px] shrink-0 flex-col items-center gap-1.5">
-        <span className="relative">
-          <button
-            onClick={mine.length ? () => onOpen(session!.user.userId) : onCompose}
-            data-ring={mine.length ? (mine.some((s) => !s.viewedByMe) ? 'unseen' : 'seen') : 'none'}
-            className="rounded-full transition-transform hover:scale-105 active:scale-95"
-          >
-            {/* The name is in words (not aria-label): the avatar initials are decoration. */}
-            <span className="sr-only">
-              {mine.length ? `My status, ${ringLabel(mine)}` : 'Add a status'}
-            </span>
-            <span aria-hidden className="contents">
-              {mine.length ? (
-                <StatusRing statuses={mine}>
+    <>
+      <div className="flex gap-3 overflow-x-auto px-0.5 pb-1 pt-1 scroll-fade-x">
+        <div className="flex w-[76px] shrink-0 flex-col items-center gap-1.5">
+          <span className="relative">
+            <button
+              onClick={mine.length ? () => onOpen(session!.user.userId) : onCompose}
+              data-ring={
+                mine.length ? (mine.some((s) => !s.viewedByMe) ? 'unseen' : 'seen') : 'none'
+              }
+              className="rounded-full transition-transform hover:scale-105 active:scale-95"
+            >
+              {/* The name is in words (not aria-label): the avatar initials are decoration. */}
+              <span className="sr-only">
+                {mine.length ? `My status, ${ringLabel(mine)}` : 'Add a status'}
+              </span>
+              <span aria-hidden className="contents">
+                {mine.length ? (
+                  <StatusRing statuses={mine}>
+                    <Avatar
+                      name={me?.displayName ?? session!.user.displayName}
+                      src={myPhoto ? toApiUrl(myPhoto) : null}
+                      size="lg"
+                    />
+                  </StatusRing>
+                ) : (
+                  <span className="flex rounded-full border-2 border-dashed border-border-strong p-[3px]">
+                    <Avatar
+                      name={me?.displayName ?? session!.user.displayName}
+                      src={myPhoto ? toApiUrl(myPhoto) : null}
+                      size="lg"
+                    />
+                  </span>
+                )}
+              </span>
+            </button>
+            <button
+              onClick={onCompose}
+              aria-label="New status"
+              title="New status"
+              className="absolute -bottom-0.5 -right-0.5 grid size-6 place-items-center rounded-full border-2 border-bg bg-accent text-accent-fg shadow transition-transform hover:scale-110"
+            >
+              <Plus className="size-3.5" />
+            </button>
+          </span>
+          <span className="w-full truncate text-center text-meta text-text">My status</span>
+          {soonest ? (
+            // The first of your statuses to disappear: tap to extend, shorten or delete.
+            <button
+              type="button"
+              // In a panel every status stays 24 hours: there is nothing to manage but the status itself.
+              onClick={() =>
+                isConnect()
+                  ? onOpen(session!.user.userId)
+                  : openStatus({ authorId: session!.user.userId, manage: true })
+              }
+              className="-mt-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              title={isConnect() ? 'See my status' : 'Manage my statuses'}
+            >
+              <StatusTimer status={soonest} variant="card" />
+            </button>
+          ) : null}
+        </div>
+        <AnimatePresence initial={false}>
+          {(data?.people ?? []).map((p) => (
+            <motion.button
+              layout
+              key={p.person.userId}
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.85 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+              onClick={() => onOpen(p.person.userId)}
+              aria-label={`${p.person.displayName}, ${ringLabel(p.statuses)}`}
+              data-ring={p.unseen ? 'unseen' : 'seen'}
+              data-ring-kind={p.ring}
+              className="flex w-[76px] shrink-0 flex-col items-center gap-1.5"
+            >
+              <span className="rounded-full transition-transform hover:scale-105 active:scale-95">
+                <StatusRing statuses={p.statuses}>
                   <Avatar
-                    name={me?.displayName ?? session!.user.displayName}
-                    src={myPhoto ? toApiUrl(myPhoto) : null}
+                    name={p.person.displayName}
+                    src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
                     size="lg"
                   />
                 </StatusRing>
-              ) : (
-                <span className="flex rounded-full border-2 border-dashed border-border-strong p-[3px]">
-                  <Avatar
-                    name={me?.displayName ?? session!.user.displayName}
-                    src={myPhoto ? toApiUrl(myPhoto) : null}
-                    size="lg"
-                  />
-                </span>
-              )}
-            </span>
-          </button>
-          <button
-            onClick={onCompose}
-            aria-label="New status"
-            title="New status"
-            className="absolute -bottom-0.5 -right-0.5 grid size-6 place-items-center rounded-full border-2 border-bg bg-accent text-accent-fg shadow transition-transform hover:scale-110"
-          >
-            <Plus className="size-3.5" />
-          </button>
-        </span>
-        <span className="w-full truncate text-center text-meta text-text">My status</span>
-        {soonest ? (
-          // The first of your statuses to disappear: tap to extend, shorten or delete.
-          <button
-            type="button"
-            onClick={() => openStatus({ authorId: session!.user.userId, manage: true })}
-            className="-mt-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            title="Manage my statuses"
-          >
-            <StatusTimer status={soonest} variant="card" />
-          </button>
-        ) : null}
+              </span>
+              <span
+                className={cn(
+                  'w-full truncate text-center text-meta',
+                  p.unseen ? 'font-semibold text-text' : 'text-text-subtle',
+                )}
+              >
+                {p.person.displayName.split(' ')[0]}
+              </span>
+            </motion.button>
+          ))}
+        </AnimatePresence>
       </div>
-      <AnimatePresence initial={false}>
-        {(data?.people ?? []).map((p) => (
-          <motion.button
-            layout
-            key={p.person.userId}
-            initial={{ opacity: 0, scale: 0.85 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.85 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-            onClick={() => onOpen(p.person.userId)}
-            aria-label={`${p.person.displayName}, ${ringLabel(p.statuses)}`}
-            data-ring={p.unseen ? 'unseen' : 'seen'}
-            data-ring-kind={p.ring}
-            className="flex w-[76px] shrink-0 flex-col items-center gap-1.5"
-          >
-            <span className="rounded-full transition-transform hover:scale-105 active:scale-95">
-              <StatusRing statuses={p.statuses}>
-                <Avatar
-                  name={p.person.displayName}
-                  src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
-                  size="lg"
-                />
-              </StatusRing>
-            </span>
-            <span
-              className={cn(
-                'w-full truncate text-center text-meta',
-                p.unseen ? 'font-semibold text-text' : 'text-text-subtle',
-              )}
-            >
-              {p.person.displayName.split(' ')[0]}
-            </span>
-          </motion.button>
-        ))}
-      </AnimatePresence>
-    </div>
+      <PublicStatuses onOpen={onOpen} />
+    </>
   );
 }
 
@@ -335,6 +367,7 @@ export function StatusViewer({
   onReplied?: (userId: string) => void;
 }) {
   const { data, reload } = useStatusFeed(['statuses']);
+  const found = usePublicStatuses();
   const viewer = useProfileViewer();
   const { session, getAccessToken } = useAuth();
   const net = useNetwork();
@@ -351,8 +384,10 @@ export function StatusViewer({
         ? []
         : id === me
           ? (data?.mine ?? [])
-          : (data?.people.find((p) => p.person.userId === id)?.statuses ?? []),
-    [data, me],
+          : ([...(data?.people ?? []), ...found.people].find((p) => p.person.userId === id)
+              ?.statuses ?? []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, found.data, me],
   );
   const firstUnseen = (l: NetworkStatus[]) =>
     Math.max(
@@ -366,7 +401,9 @@ export function StatusViewer({
     }
     // Like WhatsApp: open someone with new statuses and it plays through everyone with new
     // ones; open someone you've seen and it plays through the seen ones.
-    const all = data?.people ?? [];
+    // Somebody from Discover plays on through Discover.
+    const known = data?.people ?? [];
+    const all = known.some((p) => p.person.userId === authorId) ? known : found.people;
     const opened = all.find((p) => p.person.userId === authorId);
     const people = all
       .filter((p) => !opened || p.unseen > 0 === opened.unseen > 0)
@@ -382,6 +419,8 @@ export function StatusViewer({
   const s = list[Math.min(i, Math.max(0, list.length - 1))];
   const author = s?.author;
   const own = author?.userId === me;
+  /** Found under Discover: a like is fine, a message needs a connection first. */
+  const stranger = !own && !!who && !data?.people.some((p) => p.person.userId === who);
 
   const [held, setHeld] = React.useState(false);
   const [manualPause, setManualPause] = React.useState(false);
@@ -709,7 +748,8 @@ export function StatusViewer({
   };
   const reactionsTotal = (s.reactions ?? []).reduce((n, r) => n + r.count, 0);
 
-  return (
+  // On the page itself: inside a screen that moves in, the menus would lie on top of it.
+  return createPortal(
     <AnimatePresence>
       <motion.div
         key="viewer"
@@ -799,11 +839,16 @@ export function StatusViewer({
                   style={{ textShadow: TEXT_SHADOW }}
                 >
                   {own ? 'My status' : author.displayName}
+                  {own ? null : <BlueTick userId={author.userId} />}
                 </button>
                 <p className="flex items-center gap-1.5 truncate text-meta text-white/75">
                   {relativeShort(s.createdAt)} ago
                   {s.editedAt ? ' · edited' : ''}
-                  {s.private ? <Lock className="size-3" aria-label="Private" /> : null}
+                  {s.audience === 'public' ? (
+                    <Globe className="size-3 shrink-0" aria-hidden />
+                  ) : s.private || isConnect() ? (
+                    <Lock className="size-3 shrink-0" aria-hidden />
+                  ) : null}
                   <span className="truncate">· {audienceWords(s)}</span>
                 </p>
               </div>
@@ -995,6 +1040,16 @@ export function StatusViewer({
                   {s.text}
                 </p>
               ) : null}
+              {s.held ? (
+                <p
+                  role="status"
+                  className="absolute inset-x-4 top-24 rounded-2xl bg-black/65 px-4 py-3 text-center text-meta text-white"
+                >
+                  {s.held === 'check'
+                    ? 'We are checking this photo or video. Others see it as soon as it is fine.'
+                    : 'Somebody reported this. Only you see it while our team takes a look.'}
+                </p>
+              ) : null}
               {held ? (
                 <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/40 p-3 text-white">
                   <Pause className="size-6" />
@@ -1024,7 +1079,7 @@ export function StatusViewer({
                   className="absolute inset-x-0 bottom-0 z-30 flex max-h-[65%] flex-col rounded-t-3xl border-t border-white/10 bg-neutral-950/95 p-4 text-white backdrop-blur-xl"
                 >
                   <div className="mb-2 flex items-center gap-2">
-                    {own ? (
+                    {own && s.allowComments ? (
                       <div className="flex gap-1 rounded-full bg-white/10 p-0.5 text-meta">
                         {(['activity', 'comments'] as const).map((t) => (
                           <button
@@ -1039,7 +1094,9 @@ export function StatusViewer({
                         ))}
                       </div>
                     ) : (
-                      <p className="text-label">Comments</p>
+                      <p className="text-label">
+                        {own ? `Viewed by ${s.viewCount ?? 0}` : 'Comments'}
+                      </p>
                     )}
                     <button
                       aria-label="Close panel"
@@ -1068,7 +1125,7 @@ export function StatusViewer({
                           ))}
                         </div>
                       ) : null}
-                      <ViewersPanel viewers={viewers} />
+                      <ViewersPanel viewers={viewers} total={s.viewCount ?? 0} />
                     </>
                   ) : (
                     <CommentsPanel
@@ -1103,26 +1160,32 @@ export function StatusViewer({
                     </span>
                   ) : null}
                 </button>
-                <button
-                  onClick={() => setSheet('comments')}
-                  className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
-                >
-                  <MessageCircle className="size-4" /> {s.commentCount}
-                </button>
-                <button
-                  onClick={() => setDialog('share')}
-                  aria-label="Share"
-                  className="rounded-full p-2 hover:bg-white/10"
-                >
-                  <Share2 className="size-4" />
-                </button>
-                <button
-                  onClick={() => setDialog('duration')}
-                  className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
-                  aria-label="Manage duration"
-                >
-                  <Clock className="size-4" /> Duration
-                </button>
+                {isConnect() ? (
+                  <span className="ml-auto" />
+                ) : (
+                  <>
+                    <button
+                      onClick={() => setSheet('comments')}
+                      className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
+                    >
+                      <MessageCircle className="size-4" /> {s.commentCount}
+                    </button>
+                    <button
+                      onClick={() => setDialog('share')}
+                      aria-label="Share"
+                      className="rounded-full p-2 hover:bg-white/10"
+                    >
+                      <Share2 className="size-4" />
+                    </button>
+                    <button
+                      onClick={() => setDialog('duration')}
+                      className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
+                      aria-label="Manage duration"
+                    >
+                      <Clock className="size-4" /> Duration
+                    </button>
+                  </>
+                )}
                 <button
                   onClick={() => setDialog('edit')}
                   className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
@@ -1199,6 +1262,17 @@ export function StatusViewer({
                         </Button>
                       ) : null}
                     </form>
+                  ) : stranger ? (
+                    <Button
+                      variant="ghost"
+                      className="min-w-0 flex-1 rounded-full bg-white/10 text-white hover:bg-white/20"
+                      onClick={() => {
+                        close();
+                        viewer.openProfile(author.userId);
+                      }}
+                    >
+                      <UserPlus /> <span className="truncate">See profile and connect</span>
+                    </Button>
                   ) : (
                     <p className="flex-1 text-meta text-white/50">Replies are off</p>
                   )}
@@ -1212,18 +1286,20 @@ export function StatusViewer({
                       className={cn('size-6', mine.liked && 'fill-[#FF3B5C] text-[#FF3B5C]')}
                     />
                   </button>
-                  <button
-                    aria-label={`Comments (${s.commentCount})`}
-                    onClick={() => setSheet('comments')}
-                    className="relative grid size-10 place-items-center rounded-full text-white hover:bg-white/10"
-                  >
-                    <MessageCircle className="size-6" />
-                    {s.commentCount ? (
-                      <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-white px-1 text-[10px] font-bold text-black">
-                        {s.commentCount}
-                      </span>
-                    ) : null}
-                  </button>
+                  {isConnect() ? null : (
+                    <button
+                      aria-label={`Comments (${s.commentCount})`}
+                      onClick={() => setSheet('comments')}
+                      className="relative grid size-10 place-items-center rounded-full text-white hover:bg-white/10"
+                    >
+                      <MessageCircle className="size-6" />
+                      {s.commentCount ? (
+                        <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-white px-1 text-[10px] font-bold text-black">
+                          {s.commentCount}
+                        </span>
+                      ) : null}
+                    </button>
+                  )}
                   {s.allowSharing ? (
                     <button
                       aria-label="Share"
@@ -1253,6 +1329,8 @@ export function StatusViewer({
             name={`${author.displayName.split(' ')[0]}’s status`}
             open
             onOpenChange={(o) => !o && setDialog(null)}
+            // It is gone for you at once.
+            onSent={close}
           />
         ) : null}
         {dialog === 'edit' ? <EditStatusDialog status={s} onDone={() => setDialog(null)} /> : null}
@@ -1265,7 +1343,8 @@ export function StatusViewer({
           onOpenChange={(o) => setDialog(o ? 'share' : null)}
         />
       </motion.div>
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 
@@ -1368,7 +1447,11 @@ function EditStatusDialog({ status, onDone }: { status: NetworkStatus; onDone: (
     <Dialog open onOpenChange={(o) => !o && onDone()}>
       <DialogContent
         title="Edit status"
-        description="Who sees it stays the same. Change when it disappears from Duration."
+        description={
+          isConnect()
+            ? 'Who sees it and when it disappears stay the same.'
+            : 'Who sees it stays the same. Change when it disappears from Duration.'
+        }
       >
         <form
           className="flex flex-col gap-4"
@@ -1402,8 +1485,8 @@ function EditStatusDialog({ status, onDone }: { status: NetworkStatus; onDone: (
           ) : null}
           <Toggles
             replies={[allowReplies, setAllowReplies]}
-            comments={[allowComments, setAllowComments]}
-            sharing={[allowSharing, setAllowSharing]}
+            comments={isConnect() ? undefined : [allowComments, setAllowComments]}
+            sharing={isConnect() ? undefined : [allowSharing, setAllowSharing]}
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onDone}>
@@ -1485,8 +1568,9 @@ function Toggles({
   sharing,
 }: {
   replies: [boolean, (v: boolean) => void];
-  comments: [boolean, (v: boolean) => void];
-  sharing: [boolean, (v: boolean) => void];
+  /** Not in a panel: a status there has no comments and is never passed on. */
+  comments?: [boolean, (v: boolean) => void];
+  sharing?: [boolean, (v: boolean) => void];
 }) {
   return (
     <div className="flex flex-col gap-2.5 rounded-lg border border-border p-3">
@@ -1496,12 +1580,17 @@ function Toggles({
           ['Allow comments', comments],
           ['Allow sharing', sharing],
         ] as const
-      ).map(([label, [v, set]]) => (
-        <label key={label} className="flex items-center justify-between gap-3 text-label text-text">
-          {label}
-          <Switch checked={v} onChange={set} label={label} />
-        </label>
-      ))}
+      ).map(([label, of]) =>
+        of ? (
+          <label
+            key={label}
+            className="flex items-center justify-between gap-3 text-label text-text"
+          >
+            {label}
+            <Switch checked={of[0]} onChange={of[1]} label={label} />
+          </label>
+        ) : null,
+      )}
     </div>
   );
 }
@@ -1571,11 +1660,13 @@ export function StatusComposer({
   onOpenChange: (o: boolean) => void;
 }) {
   const net = useNetwork();
+  /** In a panel (docs/panel-network.md → Status): 24 hours, private or public, no comments. */
+  const plain = isConnect();
   const { getAccessToken } = useAuth();
   const { toast } = useToast();
   const [kind, setKind] = React.useState<StatusKind>('text');
   /** The text tab as a Text & Status Studio design (docs/text-studio.md). */
-  const [studio, setStudio] = React.useState(true);
+  const [studio, setStudio] = React.useState(!plain);
   const [design, setDesign] = React.useState<StudioDesign | null>(null);
   const [designBg, setDesignBg] = React.useState<File | null>(null);
   const [studioOpen, setStudioOpen] = React.useState(false);
@@ -1597,8 +1688,14 @@ export function StatusComposer({
   const [emoji, setEmoji] = React.useState(false);
   const [groups, setGroups] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const { data: account } = useNet<MyNetworkProfile>(open ? '/v1/network/me' : null, ['profile']);
+  const privateAccount = !!account?.privacy?.privateAccount;
+  // Private is where every new status starts; public is chosen each time.
+  React.useEffect(() => {
+    if (open) setAudience('connections');
+  }, [open]);
   const voice = useVoiceRecorder();
-  const { data: lists } = useNet<StatusList[]>(open ? '/v1/network/status-lists' : null, [
+  const { data: lists } = useNet<StatusList[]>(open && !plain ? '/v1/network/status-lists' : null, [
     'statusLists',
   ]);
   const media = kind === 'audio' ? (voice.file ?? file) : file;
@@ -1628,11 +1725,14 @@ export function StatusComposer({
     (audience !== 'selected' || userIds.length > 0) &&
     (audience !== 'lists' || listIds.length > 0) &&
     (audience !== 'except' || exceptIds.length > 0);
-  const tooLong = (durationMs ?? 0) > MAX_STATUS_MEDIA_MS;
+  const longest = plain ? PANEL_STATUS_MAX_MS : MAX_STATUS_MEDIA_MS;
+  const tooLong = (durationMs ?? 0) > longest;
+  const tooBig = plain && kind === 'video' && (file?.size ?? 0) > PANEL_STATUS_MAX_BYTES;
   const ready =
     (kind === 'text' ? (studio ? !!design : !!text.trim()) : !!media) &&
     audienceOk &&
     !tooLong &&
+    !tooBig &&
     !voice.recording &&
     !(kind === 'video' && unplayable) &&
     durationChoiceValid(duration);
@@ -1714,38 +1814,43 @@ export function StatusComposer({
       >
         <div className="flex flex-col gap-4">
           <div
-            className="grid grid-cols-5 gap-1 rounded-xl border border-border p-1"
+            className={cn(
+              'grid gap-1 rounded-xl border border-border p-1',
+              plain ? 'grid-cols-3' : 'grid-cols-5',
+            )}
             role="tablist"
           >
-            {KIND_TABS.map(([k, label, Icon]) => (
-              <button
-                key={k}
-                role="tab"
-                aria-selected={tab === k}
-                onClick={() => {
-                  setKind(k === 'studio' ? 'text' : k);
-                  setStudio(k === 'studio');
-                  setFile(null);
-                  setDurationMs(null);
-                }}
-                className={cn(
-                  'flex min-w-0 items-center justify-center gap-1 rounded-lg px-1 py-2 text-label transition-colors',
-                  tab === k ? 'text-white shadow' : 'text-text-muted hover:bg-surface-raised',
-                )}
-                style={
-                  tab === k
-                    ? {
-                        background:
-                          k === 'studio'
-                            ? 'linear-gradient(135deg,#FF0080,#7B2FF7 55%,#00D9F5)'
-                            : ringGradient(k),
-                      }
-                    : undefined
-                }
-              >
-                <Icon className="size-4 shrink-0" /> <span className="truncate">{label}</span>
-              </button>
-            ))}
+            {KIND_TABS.filter(([k]) => !plain || !['studio', 'audio'].includes(k)).map(
+              ([k, label, Icon]) => (
+                <button
+                  key={k}
+                  role="tab"
+                  aria-selected={tab === k}
+                  onClick={() => {
+                    setKind(k === 'studio' ? 'text' : k);
+                    setStudio(k === 'studio');
+                    setFile(null);
+                    setDurationMs(null);
+                  }}
+                  className={cn(
+                    'flex min-w-0 items-center justify-center gap-1 rounded-lg px-1 py-2 text-label transition-colors',
+                    tab === k ? 'text-white shadow' : 'text-text-muted hover:bg-surface-raised',
+                  )}
+                  style={
+                    tab === k
+                      ? {
+                          background:
+                            k === 'studio'
+                              ? 'linear-gradient(135deg,#FF0080,#7B2FF7 55%,#00D9F5)'
+                              : ringGradient(k),
+                        }
+                      : undefined
+                  }
+                >
+                  <Icon className="size-4 shrink-0" /> <span className="truncate">{label}</span>
+                </button>
+              ),
+            )}
           </div>
 
           {tab === 'studio' ? (
@@ -1944,92 +2049,165 @@ export function StatusComposer({
           )}
           {tooLong ? (
             <p className="text-meta text-danger">
-              Keep it under 3 minutes ({fmtTime(durationMs ?? 0)} now).
+              Keep it under {plain ? '30 seconds' : '3 minutes'} ({fmtTime(durationMs ?? 0)} now).
+            </p>
+          ) : null}
+          {tooBig ? (
+            <p className="text-meta text-danger" role="alert">
+              A video can be up to 10 MB. Choose a shorter one or save it smaller.
             </p>
           ) : null}
 
-          <Field label="Who can see it" htmlFor="st-audience">
-            <div
-              className="grid grid-cols-2 gap-1.5"
-              role="radiogroup"
-              id="st-audience"
-              aria-label="Who can see it"
-            >
-              {(Object.keys(AUDIENCE_LABEL) as StatusAudience[]).map((a) => (
-                <button
-                  key={a}
-                  type="button"
-                  role="radio"
-                  aria-checked={audience === a}
-                  onClick={() => setAudience(a)}
-                  className={cn(
-                    'flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors',
-                    audience === a
-                      ? 'border-accent bg-accent-soft'
-                      : 'border-border hover:bg-surface-raised',
-                  )}
+          {plain ? (
+            <>
+              <div role="radiogroup" aria-label="Who can see your status?">
+                <p className="mb-1.5 text-label text-text" aria-hidden>
+                  Who can see your status?
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ['connections', 'Private', 'Your connections only', Lock],
+                      ['public', 'Public', 'Everyone on SampConnect', Globe],
+                    ] as const
+                  ).map(([id, label, hint, Icon]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={audience === id}
+                      data-testid={`audience-${id}`}
+                      onClick={() => setAudience(id)}
+                      className={cn(
+                        'flex min-w-0 items-center gap-2.5 rounded-2xl border-2 p-3 text-start transition-colors',
+                        audience === id
+                          ? 'border-accent bg-accent-soft'
+                          : 'border-border hover:bg-surface-raised',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'grid size-9 shrink-0 place-items-center rounded-full',
+                          audience === id
+                            ? 'bg-accent text-accent-fg'
+                            : 'bg-surface-raised text-text-muted',
+                        )}
+                      >
+                        <Icon className="size-4" aria-hidden />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-label text-text">{label}</span>
+                        <span className="block text-meta text-text-muted">{hint}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {kind === 'video' ? (
+                <p className="text-meta text-text-muted">Videos: up to 30 seconds and 10 MB.</p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <Field label="Who can see it" htmlFor="st-audience">
+                <div
+                  className="grid grid-cols-2 gap-1.5"
+                  role="radiogroup"
+                  id="st-audience"
+                  aria-label="Who can see it"
                 >
-                  <span className="flex items-center gap-1 text-label text-text">
-                    {a === 'selected' || a === 'lists' ? <Lock className="size-3.5" /> : null}
-                    {AUDIENCE_LABEL[a]}
-                  </span>
-                  <span className="text-meta text-text-subtle">{AUDIENCE_HINT[a]}</span>
-                </button>
-              ))}
-            </div>
-          </Field>
-          {audience === 'selected' ? (
-            <PeoplePicker value={userIds} onChange={setUserIds} label="Only these people" />
-          ) : audience === 'except' ? (
-            <PeoplePicker value={exceptIds} onChange={setExceptIds} label="Hide from" />
-          ) : audience === 'lists' ? (
-            <div className="flex flex-col gap-1.5">
-              {(lists ?? []).map((l) => {
-                const on = listIds.includes(l.listId);
-                return (
-                  <button
-                    key={l.listId}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    onClick={() =>
-                      setListIds(
-                        on ? listIds.filter((x) => x !== l.listId) : [...listIds, l.listId],
-                      )
-                    }
-                    className={cn(
-                      'flex items-center gap-3 rounded-lg border px-3 py-2 text-left',
-                      on ? 'border-accent bg-accent-soft' : 'border-border',
-                    )}
+                  {(Object.keys(AUDIENCE_LABEL) as StatusAudience[]).map((a) => (
+                    <button
+                      key={a}
+                      type="button"
+                      role="radio"
+                      aria-checked={audience === a}
+                      onClick={() => setAudience(a)}
+                      className={cn(
+                        'flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors',
+                        audience === a
+                          ? 'border-accent bg-accent-soft'
+                          : 'border-border hover:bg-surface-raised',
+                      )}
+                    >
+                      <span className="flex items-center gap-1 text-label text-text">
+                        {a === 'selected' || a === 'lists' ? <Lock className="size-3.5" /> : null}
+                        {AUDIENCE_LABEL[a]}
+                      </span>
+                      <span className="text-meta text-text-subtle">{AUDIENCE_HINT[a]}</span>
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              {audience === 'selected' ? (
+                <PeoplePicker value={userIds} onChange={setUserIds} label="Only these people" />
+              ) : audience === 'except' ? (
+                <PeoplePicker value={exceptIds} onChange={setExceptIds} label="Hide from" />
+              ) : audience === 'lists' ? (
+                <div className="flex flex-col gap-1.5">
+                  {(lists ?? []).map((l) => {
+                    const on = listIds.includes(l.listId);
+                    return (
+                      <button
+                        key={l.listId}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={on}
+                        onClick={() =>
+                          setListIds(
+                            on ? listIds.filter((x) => x !== l.listId) : [...listIds, l.listId],
+                          )
+                        }
+                        className={cn(
+                          'flex items-center gap-3 rounded-lg border px-3 py-2 text-left',
+                          on ? 'border-accent bg-accent-soft' : 'border-border',
+                        )}
+                      >
+                        <span className="text-[20px]">{l.emoji}</span>
+                        <span className="flex-1 text-label text-text">{l.name}</span>
+                        <span className="text-meta text-text-subtle">{l.members.length}</span>
+                      </button>
+                    );
+                  })}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="self-start"
+                    onClick={() => setGroups(true)}
                   >
-                    <span className="text-[20px]">{l.emoji}</span>
-                    <span className="flex-1 text-label text-text">{l.name}</span>
-                    <span className="text-meta text-text-subtle">{l.members.length}</span>
-                  </button>
-                );
-              })}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="self-start"
-                onClick={() => setGroups(true)}
-              >
-                <Settings2 /> {(lists ?? []).length ? 'Manage groups' : 'Create a group'}
-              </Button>
-            </div>
-          ) : null}
-          <div className="flex items-center gap-2 rounded-lg bg-surface-raised px-3 py-2 text-meta text-text-muted">
-            Ring your connections will see: <RingChip tone={tone} />
-          </div>
+                    <Settings2 /> {(lists ?? []).length ? 'Manage groups' : 'Create a group'}
+                  </Button>
+                </div>
+              ) : null}
+              <div className="flex items-center gap-2 rounded-lg bg-surface-raised px-3 py-2 text-meta text-text-muted">
+                Ring your connections will see: <RingChip tone={tone} />
+              </div>
 
-          <Field label="Status duration" htmlFor="st-duration">
-            <StatusDurationPicker value={duration} onChange={setDuration} />
-          </Field>
-          <Toggles
-            replies={[allowReplies, setAllowReplies]}
-            comments={[allowComments, setAllowComments]}
-            sharing={[allowSharing, setAllowSharing]}
-          />
+              <Field label="Status duration" htmlFor="st-duration">
+                <StatusDurationPicker value={duration} onChange={setDuration} />
+              </Field>
+              <Toggles
+                replies={[allowReplies, setAllowReplies]}
+                comments={[allowComments, setAllowComments]}
+                sharing={[allowSharing, setAllowSharing]}
+              />
+            </>
+          )}
+          <p
+            role="status"
+            data-testid="audience-sentence"
+            className="flex items-center gap-2 rounded-xl bg-surface-raised px-3 py-2.5 text-meta text-text"
+          >
+            {audience === 'public' && !privateAccount ? (
+              <Globe className="size-4 shrink-0 text-accent" aria-hidden />
+            ) : (
+              <Lock className="size-4 shrink-0 text-accent" aria-hidden />
+            )}
+            <span>
+              {audienceSentence(audience, privateAccount)}
+              {plain ? ' It disappears after 24 hours.' : ''}
+            </span>
+          </p>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel

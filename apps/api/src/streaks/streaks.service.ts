@@ -9,6 +9,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Redis } from 'ioredis';
 import { MongoServerError } from 'mongodb';
 import {
+  ENGAGEMENT_LEDGER,
   EMPTY_STREAK,
   FRIEND_MILESTONES,
   HUB_GAME_BY_ID,
@@ -524,6 +525,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     let row: RewardLedgerDoc;
     try {
       row = await this.db.for(o.tenantId).reward_ledger.insertOne({
+        ...ENGAGEMENT_LEDGER,
         userId: o.userId,
         key: src.key,
         type: 'earned',
@@ -623,6 +625,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if (granted < wanted)
       await t.reward_ledger
         .insertOne({
+          ...ENGAGEMENT_LEDGER,
           userId: o.userId,
           key: `${row.key}:cap`,
           type: 'over_cap',

@@ -14,6 +14,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import type { UserDoc } from '../database/documents.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { PresenceService } from '../presence/presence.service.js';
+import { SafetyService } from '../safety/safety.service.js';
 
 const validZone = (tz: string) => {
   try {
@@ -36,6 +37,7 @@ export class StatusController {
     private readonly db: TenantDb,
     private readonly realtime: RealtimePublisher,
     private readonly presence: PresenceService,
+    private readonly safety: SafetyService,
   ) {}
 
   private async info(ctx: TenantContext): Promise<PresenceInfo> {
@@ -66,6 +68,8 @@ export class StatusController {
     const s = parse(SetStatusRequestSchema, body);
     if (s.expiresAt && Date.parse(s.expiresAt) <= Date.now())
       throw new AppError('VALIDATION_FAILED', 'Pick a time in the future for the status to clear');
+    // Everybody who can see you reads these words, as on a 24-hour status.
+    if (s.text) await this.safety.check(ctx, { surface: 'status', texts: [s.text] });
     const cleared = s.availability === 'auto' && !s.emoji && !s.text;
     const value: UserDoc['userStatus'] = cleared
       ? null

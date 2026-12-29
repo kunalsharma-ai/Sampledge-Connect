@@ -2,7 +2,6 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import {
   PANEL_FEATURES,
-  PANEL_HOST_FEATURES,
   avatarSticker,
   BUILT_IN_FEATURES,
   FEATURE_CATEGORIES,
@@ -229,7 +228,7 @@ export class EntitlementsService {
       for (const [k, r] of Object.entries(panel ? rules : {}))
         Object.assign(
           r,
-          PANEL_FEATURES.has(k) || (panel?.host && PANEL_HOST_FEATURES.has(k))
+          PANEL_FEATURES.has(k)
             ? { access: 'on', hidden: false, limits: [] }
             : { access: 'off', hidden: true },
         );

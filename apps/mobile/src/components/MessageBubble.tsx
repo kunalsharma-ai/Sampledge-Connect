@@ -21,14 +21,12 @@ import {
   parseFormatting,
   hasBlockFormatting,
   type FormatSpan,
-  reminderCardOf,
   splitCodeBlocks,
   type Appearance,
   avatarReactionOf,
   reactionLabel,
 } from '@sampledge/contracts';
 import { ReactionFace } from './AvatarReaction';
-import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
 import { AvatarArt, useAvatarMotion } from '../lib/avatar';
 import { HtmlCardBubble } from './creative/HtmlBubble';
@@ -160,11 +158,7 @@ function MessageBubbleImpl({
   const avatarMotion = useAvatarMotion();
 
   if (m.messageType === 'system')
-    return reminderCardOf(m) ? (
-      <ReminderCardView message={m} />
-    ) : (
-      <SystemEvent message={m} animate={animate} own={own} senderName={senderName} />
-    );
+    return <SystemEvent message={m} animate={animate} own={own} senderName={senderName} />;
   // ``` snippets are drawn as code blocks; the text around them as usual.
   // While its translation shows, the bubble holds the translation; the message is unchanged.
   const translated =
@@ -624,7 +618,6 @@ function MessageBubbleImpl({
           })}
         </View>
       ) : null}
-      {!deleted ? <MessageLabels message={m} own={own} /> : null}
       {own && m.status === 'failed' && m.error?.startsWith(SAFETY_BLOCKED_PREFIX) ? (
         <Text variant="meta" tone="danger" style={styles.failNote} testID="message-blocked">
           {m.error.slice(SAFETY_BLOCKED_PREFIX.length)} Tap to edit or remove it.

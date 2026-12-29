@@ -1,6 +1,5 @@
 'use client';
 import * as React from 'react';
-import { isConnect } from '@/lib/connect-mode';
 import { AnimatePresence, motion } from 'motion/react';
 import type { CreativeMessage, LoopDraft, LoopType } from '@sampledge/contracts';
 import { LoopComposer } from '../loop/loop-composer';
@@ -31,7 +30,6 @@ import {
   codeFence,
   detectCodeLanguage,
   fileFingerprint,
-  formatLimit,
   clearFormatting,
   insertLink,
   toggleFormatting,
@@ -90,6 +88,8 @@ const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'screen', icon: MonitorUp, label: 'Record your screen' },
 ];
 
+export const TEXT_ONLY = 'Only text can be sent here, so everybody stays safe.';
+
 const BAR_BTN =
   'flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent';
 
@@ -128,9 +128,9 @@ export function Composer({
   onGames: onGamesProp,
   onGreeting: onGreetingProp,
   cardNames,
-  onAvatarSticker,
-  onCreative,
-  onAvatar,
+  onAvatarSticker: onAvatarStickerProp,
+  onCreative: onCreativeProp,
+  onAvatar: onAvatarProp,
   onLoop: onLoopProp,
   loopMe,
   loopKey,
@@ -139,9 +139,15 @@ export function Composer({
   handleRef,
   dropZone = 'self',
   draftKey,
-  gifs,
+  gifs: gifsProp,
   sendMark,
+  textOnly = false,
 }: {
+  /**
+   * Words and emoji only: no files, voice notes, GIFs, stickers or cards. The server refuses them
+   * on the Connect side for everybody (docs/panel-network.md → Text only).
+   */
+  textOnly?: boolean;
   /** On the Send button, in place of its arrow: the app this chat goes to (docs/app-chats.md). */
   sendMark?: React.ReactNode;
   placeholder: string;
@@ -204,9 +210,13 @@ export function Composer({
   const onSchedule = featureShown(features, 'messaging.scheduled') ? onScheduleProp : undefined;
   const onCreatePoll = featureShown(features, 'messaging.polls') ? onCreatePollProp : undefined;
   const onGames = featureShown(features, 'messaging.games') ? onGamesProp : undefined;
-  const onGreeting = featureShown(features, 'messaging.greetings') ? onGreetingProp : undefined;
+  const onGreeting =
+    !textOnly && featureShown(features, 'messaging.greetings') ? onGreetingProp : undefined;
+  const [onAvatarSticker, onCreative, onAvatar, gifs] = textOnly
+    ? []
+    : ([onAvatarStickerProp, onCreativeProp, onAvatarProp, gifsProp] as const);
   const onLoop = featureShown(features, 'messaging.loop') ? onLoopProp : undefined;
-  const voiceNotes = featureShown(features, 'messaging.voice_notes');
+  const voiceNotes = !textOnly && featureShown(features, 'messaging.voice_notes');
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
   // Loop components: the editor takes the place of the box; a saved draft reopens it.
   const [loop, setLoop] = React.useState<{ type: LoopType | null } | null>(null);
@@ -310,6 +320,7 @@ export function Composer({
   /** Files from the picker, a paste or a drop: checked, de-duplicated, then queued. */
   const addFiles = React.useCallback(
     (files: Iterable<File>, asGif?: DraftAttachment['gif']) => {
+      if (textOnly) return setNotice(TEXT_ONLY);
       const current = draftsRef.current;
       const seen = new Set(current.filter((d) => d.state !== 'failed').map((d) => d.fingerprint));
       let duplicates = 0;
@@ -358,12 +369,13 @@ export function Composer({
       setNotice(notes.length ? notes.join(' ') : null);
       if (next.length) setDrafts((ds) => [...ds, ...next]);
     },
-    [policy],
+    [policy, textOnly],
   );
 
   /** A file dragged in from another chat: shared from there, no new upload. */
   const addShared = React.useCallback(
     (f: DraggedFile) => {
+      if (textOnly) return setNotice(TEXT_ONLY);
       const current = draftsRef.current;
       const fingerprint = `shared:${f.attachmentId}`;
       if (current.some((d) => d.fingerprint === fingerprint)) {
@@ -400,7 +412,7 @@ export function Composer({
           }),
       );
     },
-    [conversationId, getAccessToken],
+    [conversationId, getAccessToken, textOnly],
   );
 
   const [recordKind, setRecordKind] = React.useState<ClipKind | null>(null);
@@ -733,7 +745,8 @@ export function Composer({
   };
 
   // "Attach a file" key: the chat box you are looking at (not one hidden behind another).
-  const canAttach = !disabled && !offline && drafts.length < MAX_ATTACHMENTS_PER_MESSAGE;
+  const canAttach =
+    !textOnly && !disabled && !offline && drafts.length < MAX_ATTACHMENTS_PER_MESSAGE;
   useShortcut('chat.attach', () => fileInput.current?.click(), {
     available: () => canAttach && !!ref.current?.getClientRects().length,
   });
@@ -1174,20 +1187,22 @@ export function Composer({
                   </button>
                 </Tooltip>
               ) : null}
-              <Tooltip content={attachBlocked ?? 'Attach photos, videos and files'} side="top">
-                <span>
-                  <button
-                    type="button"
-                    aria-label="Attach files"
-                    data-testid="composer-attach"
-                    disabled={!!attachBlocked}
-                    onClick={() => fileInput.current?.click()}
-                    className={BAR_BTN}
-                  >
-                    <Paperclip className="size-4" />
-                  </button>
-                </span>
-              </Tooltip>
+              {textOnly ? null : (
+                <Tooltip content={attachBlocked ?? 'Attach photos, videos and files'} side="top">
+                  <span>
+                    <button
+                      type="button"
+                      aria-label="Attach files"
+                      data-testid="composer-attach"
+                      disabled={!!attachBlocked}
+                      onClick={() => fileInput.current?.click()}
+                      className={BAR_BTN}
+                    >
+                      <Paperclip className="size-4" />
+                    </button>
+                  </span>
+                </Tooltip>
+              )}
               {onLoop ? (
                 <Tooltip content="Loop components" side="top">
                   <button
@@ -1222,7 +1237,7 @@ export function Composer({
               })}
               <AddMenu
                 items={[
-                  ...RECORD_TOOLS.filter((t) => t.kind !== 'voice' && !isConnect()).map((t) => ({
+                  ...RECORD_TOOLS.filter((t) => t.kind !== 'voice' && !textOnly).map((t) => ({
                     id: t.kind,
                     label: t.label,
                     icon: t.icon,

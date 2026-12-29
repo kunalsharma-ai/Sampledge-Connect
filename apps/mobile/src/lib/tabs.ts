@@ -57,7 +57,6 @@ const HOMES: [TabPath, string[]][] = [
       '/join-group',
       '/saved',
       '/scheduled',
-      '/personal-items',
     ],
   ],
   ['/calls', ['/call', '/call-records']],

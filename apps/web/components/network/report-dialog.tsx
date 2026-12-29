@@ -39,7 +39,11 @@ export function ReportDialog({
         path: '/v1/network/reports',
         body: { clientActionId: newActionId(), targetType, targetId, reason, details, block },
         label: `Report ${name}`,
-        scopes: block ? ['blocks', 'connections', 'statuses'] : [],
+        scopes: block
+          ? ['blocks', 'connections', 'statuses']
+          : targetType === 'status'
+            ? ['statuses']
+            : [],
       });
       toast({
         title: block ? `Reported and blocked ${blockName}` : 'Thanks, we’ve got your report',

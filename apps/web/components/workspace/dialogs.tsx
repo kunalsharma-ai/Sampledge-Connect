@@ -1,15 +1,8 @@
 'use client';
-import { StorageSettingsCard, openManageStorage } from './storage-screen';
-import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
-import { PlanUsageCard } from '../plans/usage';
-import { ChatThemesCard } from './chat-themes';
 import * as React from 'react';
-import { LanguageCard } from '../language-picker';
-import { useT } from '@sampledge/i18n/react';
-import { ProfileCard } from './profile-card';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Hash, Lock, RotateCcw, Trash2, UserPlus, Users } from 'lucide-react';
-import type { Conversation, CreateConversationRequest, UserSummary } from '@sampledge/contracts';
+import type { Conversation, CreateConversationRequest } from '@sampledge/contracts';
 import {
   Avatar,
   Badge,
@@ -20,24 +13,13 @@ import {
   Field,
   Input,
   StateView,
-  ThemePicker,
   cn,
-  useToast,
   PersonLink,
 } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { useOrgBranding } from '@/lib/org-branding';
 import { useEngine } from '@/lib/engine';
-import { CallDiagnosticsCard, CallSoundsCard } from './call-settings';
-import { BrowserNotificationsCard } from './browser-notifications';
-import { NotificationSettingsCard } from './notification-settings';
-import { TwoStepCard } from './two-step-card';
-import { PasswordCard } from './password-card';
-import { SignInMethodsCard } from './sign-in-methods-card';
-import { MyIntegrationsCard } from './my-integrations-card';
 import { avatarUrl, relativeShort } from './helpers';
-import { HelpBadge, openFeatureGuide } from '../feature-help';
 import { GroupIconPicker, GroupIconView, type IconDraft } from './groups/group-icon';
 import { groupsApi } from '@/lib/groups';
 import { StatusTag } from '../safety/account-status';

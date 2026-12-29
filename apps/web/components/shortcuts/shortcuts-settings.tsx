@@ -31,6 +31,7 @@ import {
 } from '@sampledge/contracts';
 import { Button, Switch, cn } from '@sampledge/ui';
 import { useT } from '@sampledge/i18n/react';
+import { isConnect } from '@/lib/connect-mode';
 import { isMac, openShortcutHelp, useShortcutPrefs, useShortcutSync } from '@/lib/shortcuts';
 import { Keys } from './keys';
 import { openShortcutTour, resetShortcutTips } from './shortcut-tips';
@@ -43,6 +44,10 @@ const PROFILES = [
     emoji: c.emoji as string,
   })),
 ];
+
+/** Sections and buttons that a panel does not have. */
+const NOT_IN_PANELS =
+  /^(call\.|chat\.(attach|voice|video)|app\.(contacts|calls|calendar|tasks|files|feed|apps|switchSide)$)/;
 
 /**
  * Settings → Keyboard shortcuts & controls (docs/shortcuts.md): every action with its key, and
@@ -113,6 +118,7 @@ export function ShortcutsSettings() {
   const q = query.trim().toLowerCase();
   const actions = SHORTCUT_ACTIONS.filter(
     (a) =>
+      (!isConnect() || !NOT_IN_PANELS.test(a.id)) &&
       shortcutScope(a.id) === scope &&
       (!q || `${a.label} ${a.hint} ${keys[a.id] ?? ''}`.toLowerCase().includes(q)),
   );
@@ -156,7 +162,9 @@ export function ShortcutsSettings() {
             <span className="min-w-0 flex-1">
               {t('Show a pop-up when a shortcut runs')}
               <span className="block text-meta text-text-subtle">
-                {t('Keys that end or decline a call always ask first.')}
+                {isConnect()
+                  ? t('A short note with what the key did.')
+                  : t('Keys that end or decline a call always ask first.')}
               </span>
             </span>
             <Switch
@@ -185,9 +193,11 @@ export function ShortcutsSettings() {
           <Button size="sm" variant="secondary" onClick={() => openShortcutHelp('app')}>
             <Keys combo={keys['app.shortcuts']} size="sm" /> {t('Keys for this screen')}
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => openShortcutTour()}>
-            <Lightbulb /> {t('Show the tour')}
-          </Button>
+          {isConnect() ? null : (
+            <Button size="sm" variant="secondary" onClick={() => openShortcutTour()}>
+              <Lightbulb /> {t('Show the tour')}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"

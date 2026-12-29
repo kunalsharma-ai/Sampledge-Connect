@@ -27,7 +27,6 @@ import {
   Minimize2,
   MonitorUp,
   Phone,
-  PhoneIncoming,
   PhoneMissed,
   PhoneOff,
   ScreenShareOff,

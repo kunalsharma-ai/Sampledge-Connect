@@ -51,6 +51,7 @@ import { FeatureHelp } from '../feature-help';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { usePresence, usePresenceLine, usePresenceSettings } from '@/lib/presence';
 import { useAuth } from '@/lib/auth';
+import { isConnect } from '@/lib/connect-mode';
 import { SectionIcon } from '../section/section-identity';
 
 /** The badge each choice shows (automatic shows what you are right now). */
@@ -99,6 +100,16 @@ const PRESETS: { emoji: string; text: string; clear: ClearAfter; availability?: 
   { emoji: '🤒', text: 'Out sick', clear: 'today', availability: 'away' },
   { emoji: '🌴', text: 'On vacation', clear: 'week', availability: 'away' },
   { emoji: '🏠', text: 'Working remotely', clear: 'today' },
+];
+
+/** In a panel people are here as themselves, not at work. */
+const CONNECT_PRESETS: typeof PRESETS = [
+  { emoji: '😊', text: 'Happy to chat', clear: 'today', availability: 'available' },
+  { emoji: '🎯', text: 'Busy right now', clear: '1h', availability: 'busy' },
+  { emoji: '🎮', text: 'Playing games', clear: '1h' },
+  { emoji: '📚', text: 'Learning', clear: '4h' },
+  { emoji: '🌴', text: 'On holiday', clear: 'week', availability: 'away' },
+  { emoji: '🎉', text: 'Celebrating', clear: 'today' },
 ];
 
 const EMOJIS = ['💬', '📅', '🎯', '🚗', '🍽️', '🤒', '🌴', '🏠', '✈️', '🎧', '📞', '☕'];
@@ -536,7 +547,11 @@ export function StatusDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title="Set a status"
-        description="People see it next to your name across SampConnect."
+        description={
+          isConnect()
+            ? 'Your connections see it next to your name.'
+            : 'People see it next to your name across SampConnect.'
+        }
       >
         <form
           className="flex flex-col gap-4"
@@ -563,7 +578,7 @@ export function StatusDialog({
             />
           </div>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Suggestions">
-            {PRESETS.map((p) => (
+            {(isConnect() ? CONNECT_PRESETS : PRESETS).map((p) => (
               <button
                 key={p.text}
                 type="button"
@@ -690,7 +705,7 @@ export function QuietHoursCard() {
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <h3 className="text-label text-text">Quiet hours</h3>
-            <FeatureHelp id="presence" size="sm" inDialog />
+            {isConnect() ? null : <FeatureHelp id="presence" size="sm" inDialog />}
           </div>
           <p className="mt-0.5 text-meta text-text-subtle">
             Do not disturb on a schedule. No push notifications during these hours; messages,
@@ -802,7 +817,7 @@ export function StatusCard() {
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <h3 className="text-label text-text">Status</h3>
-          <FeatureHelp id="presence" size="sm" inDialog />
+          {isConnect() ? null : <FeatureHelp id="presence" size="sm" inDialog />}
         </div>
         <p className="truncate text-meta text-text-subtle">
           {custom ? status.text : 'No status message'} ·{' '}
@@ -869,11 +884,12 @@ export function PresencePrivacyCard() {
       <div className="flex min-w-0 items-center gap-2">
         <ShieldCheck className="size-4 text-accent" aria-hidden />
         <h3 className="text-label text-text">Privacy & presence</h3>
-        <FeatureHelp id="presence" size="sm" inDialog />
+        {isConnect() ? null : <FeatureHelp id="presence" size="sm" inDialog />}
       </div>
       <p className="mt-1 text-meta text-text-subtle">
-        Connections are your colleagues here (guests aren’t) or your SampConnect Network
-        connections; contacts are people you have a direct chat with. You always see your own.
+        {isConnect()
+          ? 'Contacts are people you have a chat with. You always see your own.'
+          : 'Connections are your colleagues here (guests aren’t) or your SampConnect Network connections; contacts are people you have a direct chat with. You always see your own.'}
       </p>
       <div className="mt-4 space-y-4">
         {AUDIENCE_ROWS.map((r) => (

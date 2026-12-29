@@ -1,11 +1,11 @@
-import type { ConnectSection } from '@sampledge/contracts';
+import { PANEL_STATUS_MAX_BYTES, type ConnectSection } from '@sampledge/contracts';
 
 /**
  * Everything an installation for panel members answers (docs/panel-network.md → Routes). It is a
  * list of what is allowed: a route that is not here does not exist, so a feature added to
  * SampConnect later stays closed until someone decides otherwise. Calls, call records, sign-up,
- * passwords, invitations, member posts, statuses and communities made by members are missing on
- * purpose, not by accident.
+ * passwords, invitations, posts and communities made by members are missing on purpose, not by
+ * accident.
  *
  * `:x` is one part of the address, `**` anything below it.
  */
@@ -13,12 +13,12 @@ interface PanelRoute {
   methods: string;
   path: string;
   section?: ConnectSection;
-  /** `all`: also before joining. `teen`: also in the limited teen side. */
+  /** `all`: also before joining. `teen`: also in the small teen side. */
   open?: 'all' | 'teen';
-  /** Only for people MADP lets hold official live sessions. */
-  host?: boolean;
   /** The part of the address (1 = "v1") that names a person: must be an accepted connection. */
   connectedTo?: number;
+  /** The largest upload; 1 MB for every other route. */
+  maxBytes?: number;
 }
 
 const READ = 'GET';
@@ -35,20 +35,29 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET POST', path: '/v1/panel-network/me/**', open: 'all' },
   { methods: 'GET', path: '/v1/panel-network/me', open: 'all' },
   { methods: 'POST', path: '/v1/client-errors', open: 'all' },
-  // The chat with the panel's own team is always there, also for teens and before joining.
+  // The chat with the panel's own team is always there, also before joining.
   { methods: READ, path: '/v1/connect/support', open: 'all' },
   { methods: 'GET POST', path: '/v1/connect/support/:panel', open: 'all' },
   { methods: 'POST', path: '/v1/connect/support/:panel/files', open: 'all' },
   { methods: READ, path: '/v1/connect/support/:panel/files/:id', open: 'all' },
+  { methods: 'GET POST', path: '/v1/connect/grievances', open: 'all' },
   { methods: READ, path: '/v1/safety/me', open: 'all' },
 
   // The account, notifications and safety.
   { methods: 'PATCH', path: '/v1/me/profile' },
   { methods: 'GET PATCH', path: '/v1/me/profile/full' },
+  // Your own profile, seen as a member or as a connection.
+  { methods: READ, path: '/v1/me/profile/preview' },
+  // Work, Social and Spare time, and who has the blue tick.
+  { methods: READ, path: '/v1/me/profile/completion' },
+  { methods: 'POST', path: '/v1/me/profile/completion/celebrated' },
+  { methods: 'GET PUT DELETE', path: '/v1/me/profile/draft' },
+  { methods: READ, path: '/v1/profiles/complete' },
   { methods: 'PUT DELETE', path: '/v1/me/avatar' },
   { methods: 'PUT DELETE', path: '/v1/me/banner' },
   { methods: 'PUT', path: '/v1/me/banner/image' },
   { methods: 'GET PUT', path: '/v1/me/status' },
+  { methods: 'PUT', path: '/v1/me/dnd-schedule' },
   { methods: 'GET PUT', path: '/v1/me/presence-settings' },
   { methods: 'GET PUT', path: '/v1/me/notification-prefs' },
   { methods: 'GET PUT', path: '/v1/me/chat-prefs' },
@@ -56,6 +65,7 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET PUT', path: '/v1/me/shortcuts' },
   { methods: READ, path: '/v1/me/app-layout' },
   { methods: READ, path: '/v1/me/icons' },
+  { methods: 'PUT DELETE', path: '/v1/me/icons/collections/:id' },
   { methods: ANY, path: '/v1/notifications' },
   { methods: ANY, path: '/v1/notifications/**' },
   { methods: ANY, path: '/v1/push/**' },
@@ -79,6 +89,8 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/network/reports' },
   { methods: READ, path: '/v1/network/blocks' },
   { methods: 'PUT DELETE', path: '/v1/network/blocks/:id' },
+  { methods: 'PUT DELETE', path: '/v1/network/muted/:id' },
+  { methods: 'PUT DELETE', path: '/v1/network/restricted/:id' },
   { methods: READ, path: '/v1/connect/people', section: 'network' },
   { methods: READ, path: '/v1/network/config', section: 'network' },
   { methods: READ, path: '/v1/network/active', section: 'network' },
@@ -91,19 +103,41 @@ const ROUTES: PanelRoute[] = [
   { methods: ANY, path: '/v1/network/recent-searches/:id', section: 'network' },
   { methods: READ, path: '/v1/network/suggestions', section: 'network' },
   { methods: 'DELETE', path: '/v1/network/suggestions/:id', section: 'network' },
+  { methods: READ, path: '/v1/network/shelves', section: 'network' },
   { methods: READ, path: '/v1/network/people/:id', section: 'network' },
   { methods: 'GET POST', path: '/v1/network/requests', section: 'network' },
   { methods: 'DELETE', path: '/v1/network/requests/:id', section: 'network' },
   { methods: 'POST', path: '/v1/network/requests/:id/respond', section: 'network' },
   { methods: READ, path: '/v1/network/connections' },
   { methods: 'DELETE', path: '/v1/network/connections/:id', section: 'network' },
-  { methods: 'PUT', path: '/v1/network/connections/:id/circle', section: 'network' },
   { methods: READ, path: '/v1/network/follows', section: 'network' },
-  { methods: 'PUT DELETE', path: '/v1/network/follows/:type/:id', section: 'network' },
+  { methods: 'DELETE', path: '/v1/network/follows/:type/:id', section: 'network' },
   { methods: ANY, path: '/v1/network/follow-requests', section: 'network' },
   { methods: ANY, path: '/v1/network/follow-requests/**', section: 'network' },
 
-  // Messages: text, reactions and small files between two connected people. No groups, polls,
+  // The 24-hour status: yours, and those of people you are connected with. No comments (they would
+  // reach people who are not connected), sharing, groups or other durations.
+  { methods: 'GET POST', path: '/v1/network/statuses', section: 'network' },
+  { methods: READ, path: '/v1/network/statuses/discover', section: 'network' },
+  { methods: 'GET PUT', path: '/v1/network/status-settings', section: 'network' },
+  { methods: 'POST', path: '/v1/network/status-media', section: 'network' },
+  { methods: 'GET PATCH DELETE', path: '/v1/network/statuses/:id', section: 'network' },
+  { methods: 'PUT', path: '/v1/network/statuses/:id/view', section: 'network' },
+  { methods: READ, path: '/v1/network/statuses/:id/viewers', section: 'network' },
+  { methods: 'PUT DELETE', path: '/v1/network/statuses/:id/like', section: 'network' },
+  { methods: 'PUT DELETE', path: '/v1/network/statuses/:id/reaction', section: 'network' },
+  { methods: 'POST', path: '/v1/network/statuses/:id/reply', section: 'messages' },
+  // Its photo or video: a ticket for one comes only from status-media above.
+  {
+    methods: 'PUT',
+    path: '/v1/uploads/:id/content',
+    section: 'network',
+    maxBytes: PANEL_STATUS_MAX_BYTES,
+  },
+  { methods: 'POST', path: '/v1/uploads/:id/complete', section: 'network' },
+
+  // Messages: text and reactions between two connected people. Files sent before they were taken
+  // out can still be opened; there is no way to add one. No groups, polls,
   // games in chats, scheduled messages or exports.
   { methods: 'GET POST', path: '/v1/conversations', section: 'messages' },
   { methods: READ, path: '/v1/conversations/deleted', section: 'messages' },
@@ -130,10 +164,6 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/message-editing', section: 'messages' },
   { methods: READ, path: '/v1/file-sharing', section: 'messages' },
   { methods: READ, path: '/v1/bookmarks', section: 'messages' },
-  { methods: 'POST', path: '/v1/uploads', section: 'messages' },
-  { methods: READ, path: '/v1/uploads/:id', section: 'messages' },
-  { methods: 'POST', path: '/v1/uploads/:id/complete', section: 'messages' },
-  { methods: 'PUT', path: '/v1/uploads/:id/content', section: 'messages' },
   { methods: READ, path: '/v1/attachments/:id', section: 'messages' },
   { methods: READ, path: '/v1/attachments/:id/url', section: 'messages' },
   { methods: 'POST', path: '/v1/attachments/urls', section: 'messages' },
@@ -160,27 +190,6 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/journey', section: 'my-journey' },
   { methods: ANY, path: '/v1/journey/**', section: 'my-journey' },
 
-  // Live: everyone watches, only the hosts MADP names plan, start and run a broadcast.
-  { methods: READ, path: '/v1/network/live', section: 'live' },
-  { methods: READ, path: '/v1/network/live/**', section: 'live' },
-  { methods: 'PUT', path: '/v1/network/live/prefs', section: 'live' },
-  { methods: 'POST', path: '/v1/network/live/events/:id/me', section: 'live' },
-  { methods: 'POST', path: '/v1/network/live/:id/join', section: 'live' },
-  { methods: 'POST', path: '/v1/network/live/:id/comments', section: 'live' },
-  { methods: 'DELETE', path: '/v1/network/live/:id/comments/:comment', section: 'live' },
-  { methods: 'PUT', path: '/v1/network/live/:id/comments/:comment/react', section: 'live' },
-  { methods: 'POST', path: '/v1/network/live/:id/questions', section: 'live' },
-  { methods: 'PUT DELETE', path: '/v1/network/live/:id/questions/:q/vote', section: 'live' },
-  { methods: 'POST', path: '/v1/network/live/:id/polls/:poll/vote', section: 'live' },
-  { methods: 'POST', path: '/v1/network/live/replays/:id/url', section: 'live' },
-  { methods: READ, path: '/v1/live-replays/:tenant/:id', section: 'live' },
-  // Whether you hear when a host goes live, and asking the host to let you in. Pictures in
-  // comments stay with the hosts.
-  { methods: 'PUT', path: '/v1/network/live/creators/:id/bell', section: 'live' },
-  { methods: 'PUT DELETE', path: '/v1/network/live/:id/door', section: 'live' },
-  { methods: 'POST', path: '/v1/network/live', section: 'live', host: true },
-  { methods: ANY, path: '/v1/network/live/**', section: 'live', host: true },
-
   // Streaks & Rewards: no public posts or comments.
   { methods: READ, path: '/v1/streaks/**', section: 'streaks-rewards' },
   { methods: 'POST', path: '/v1/streaks/checkin', section: 'streaks-rewards' },
@@ -190,7 +199,7 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PUT', path: '/v1/streaks/locker', section: 'streaks-rewards' },
   { methods: 'PUT', path: '/v1/streaks/prefs', section: 'streaks-rewards' },
   { methods: READ, path: '/v1/rewards/**', section: 'streaks-rewards' },
-  { methods: 'POST', path: '/v1/rewards/redeem', section: 'streaks-rewards' },
+  { methods: 'POST', path: '/v1/rewards/unlock', section: 'streaks-rewards' },
 
   { methods: ANY, path: '/v1/avatar-studio/**', section: 'avatar-studio' },
 
@@ -222,21 +231,6 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/network/insights/hub/sections/:id', section: 'insights' },
   { methods: ANY, path: '/v1/network/insights/hub/goals', section: 'insights' },
   { methods: ANY, path: '/v1/network/insights/hub/goals/**', section: 'insights' },
-
-  // Official content (panel-content.service.ts): read, react, vote, save, join. Which section a
-  // post belongs to is checked there.
-  { methods: READ, path: '/v1/connect/publish', section: 'publish', open: 'teen' },
-  { methods: 'PUT DELETE', path: '/v1/connect/posts/:id/reaction', open: 'teen' },
-  { methods: 'PUT', path: '/v1/connect/posts/:id/vote', open: 'teen' },
-  { methods: 'PUT DELETE', path: '/v1/connect/posts/:id/save', open: 'teen' },
-  { methods: READ, path: '/v1/connect/communities', section: 'communities' },
-  { methods: READ, path: '/v1/connect/communities/:id/posts', section: 'communities' },
-  { methods: 'POST', path: '/v1/connect/communities/:id/join', section: 'communities' },
-  { methods: 'POST', path: '/v1/connect/communities/:id/leave', section: 'communities' },
-  { methods: READ, path: '/v1/connect/vibe', section: 'vibe' },
-  { methods: READ, path: '/v1/connect/vibe/questions', section: 'vibe' },
-  { methods: 'PUT DELETE', path: '/v1/connect/vibe/mood', section: 'vibe' },
-  { methods: 'PUT', path: '/v1/connect/vibe/people/:id/cheer', section: 'vibe', connectedTo: 5 },
 
   // Games against the computer, also for teens.
   { methods: 'GET POST', path: '/v1/games/solo', section: 'games', open: 'teen' },
@@ -279,7 +273,6 @@ const PUBLIC: PanelRoute[] = [
   { methods: READ, path: '/v1/public/embed-origins' },
   { methods: READ, path: '/v1/avatars/:tenant/:key' },
   { methods: READ, path: '/v1/files/:tenant/:id' },
-  { methods: READ, path: '/v1/connect/media/:key' },
   { methods: READ, path: '/v1/system/status' },
   { methods: READ, path: '/health/**' },
 ];
@@ -288,6 +281,7 @@ const PUBLIC: PanelRoute[] = [
 const SERVICES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/panel-network/launch' },
   { methods: 'POST', path: '/v1/panel-network/news' },
+  { methods: 'POST', path: '/v1/panel-network/push' },
   { methods: ANY, path: '/v1/panel-network/admin/**' },
 ];
 

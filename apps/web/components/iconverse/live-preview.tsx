@@ -14,6 +14,7 @@ import { useT } from '@sampledge/i18n/react';
 import { IconPreviewContext, useIconSources } from '@/lib/iconverse';
 import { Segmented } from '../workspace/appearance/controls';
 import { EntryIcon } from './entry-icon';
+import { useStudioIcons } from './member-icons';
 
 type Side = Exclude<IconSide, 'both'>;
 const SIDES: Side[] = ['work', 'connect', 'business'];
@@ -59,17 +60,20 @@ export function LivePreview({
     return getTheme(p[mode]);
   }, [mode, theme, appearance.palette]);
 
-  let menu = menuOf(side);
+  const icons = useStudioIcons();
+  let menu = icons.member ? icons.own.slice(0, 9) : menuOf(side);
   if (focus && isMenuIcon(focus) && focus.kind !== 'side' && !menu.includes(focus))
     menu = [focus, ...menu.slice(0, 8)];
   const current =
     menu.find((e) => e.id === picked) ?? menu.find((e) => e.id === focus?.id) ?? menu[0]!;
-  const tabs = ['nav.content', 'nav.saved']
+  const tabs = (icons.member ? ['nav.messages', 'nav.people'] : ['nav.content', 'nav.saved'])
     .map((id) => iconEntry(id))
     .filter((e): e is IconEntry => !!e);
-  const people = ['Asha Rao', 'Design team', 'Vikram Shah', 'Launch plan'];
+  const people = icons.member
+    ? ['Asha Rao', 'Vikram Shah', 'Meera Nair', 'Daniel Costa']
+    : ['Asha Rao', 'Design team', 'Vikram Shah', 'Launch plan'];
 
-  const switcher = (
+  const switcher = icons.member ? null : (
     <div className="grid grid-cols-3 gap-0.5 rounded-lg border border-border bg-surface p-0.5">
       {SIDES.map((s) => (
         <button
@@ -90,11 +94,14 @@ export function LivePreview({
   );
   const actions = (
     <span className="flex items-center gap-2 text-text-muted">
-      {(compact ? ['phone', 'video', 'search', 'ellipsis'] : ['phone', 'video', 'ellipsis']).map(
-        (g) => (
-          <Small key={g} glyph={g} on={focus} />
-        ),
-      )}
+      {(icons.member
+        ? ['search', 'ellipsis']
+        : compact
+          ? ['phone', 'video', 'search', 'ellipsis']
+          : ['phone', 'video', 'ellipsis']
+      ).map((g) => (
+        <Small key={g} glyph={g} on={focus} />
+      ))}
     </span>
   );
   const chat = (
@@ -132,8 +139,12 @@ export function LivePreview({
         <span className="flex-1 truncate rounded-full bg-surface-sunken px-2 py-1 text-[10px] text-text-subtle">
           {t('Message')}
         </span>
-        <Small glyph="paperclip" on={focus} />
-        <Small glyph="mic" on={focus} />
+        {icons.member ? null : (
+          <>
+            <Small glyph="paperclip" on={focus} />
+            <Small glyph="mic" on={focus} />
+          </>
+        )}
         <Small glyph="send" on={focus} />
       </div>
     </div>

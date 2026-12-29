@@ -29,7 +29,7 @@ import { NetworkTenant } from './network-tenant.js';
  * see: per-field privacy, the profile audience, people it's hidden from, private accounts.
  */
 export interface DiscoveryDoc {
-  v: 2;
+  v: 4;
   updatedAt: Date;
   name: string;
   title: string | null;
@@ -116,7 +116,7 @@ export function buildDiscovery(
   const interests = (s.interests ?? []).slice(0, 40);
   const place = s.place ?? null;
   return {
-    v: 2,
+    v: 4,
     updatedAt: new Date(),
     name: net.displayName.toLowerCase(),
     title: low(title),
@@ -193,7 +193,7 @@ const signedIn = (a: ProfileAudience | undefined) =>
  * and city, for the filters.
  */
 export function directoryWords(
-  p: Pick<NetworkProfileDoc, 'displayName' | 'handle' | 'privacy'>,
+  p: Pick<NetworkProfileDoc, 'displayName' | 'handle' | 'privacy' | 'headline'>,
   x: DiscoveryDoc,
 ): { sort: string; words: string[] } {
   const words = new Set<string>();
@@ -217,16 +217,54 @@ export function directoryWords(
     add('t', [x.title]);
     add('c', [signedIn(x.aud.company) ? x.company : null, x.department]);
   }
+  // The headline is on every card, so what it says finds the card too.
+  if (open && signedIn(x.aud.about)) for (const w of plainWords(p.headline)) words.add(w);
   if (open && signedIn(x.aud.skills)) add('i', x.skills);
   if (open && signedIn(x.aud.interests)) add('i', x.interests);
   if (open && signedIn(x.aud.location)) add('p', [x.city]);
-  return { sort: plainWords(name).join(' '), words: [...words].slice(0, 200) };
+  // Marks for the filters and sections of Discover. They start with a colon, so nothing somebody
+  // types can match one. Somebody who stays out of a section gets no mark for it.
+  const marks: string[] = [];
+  const away = new Set(p.privacy.hiddenFrom ?? []);
+  if (open) {
+    if (signedIn(x.aud.work) && (x.title || x.industry) && !away.has('professionals'))
+      marks.push(':work');
+    if (signedIn(x.aud.work) && x.industry)
+      marks.push(...plainWords(x.industry).map((w) => `:d:${w}`));
+    if (signedIn(x.aud.education) && x.schools.length) {
+      marks.push(':edu');
+      for (const w of x.schools.flatMap((t) => plainWords(t))) marks.push(`:s:${w}`);
+    }
+    if (signedIn(x.aud.location) && x.country) marks.push(`:n:${x.country.toLowerCase()}`);
+    if (signedIn(x.aud.interests) && !away.has('interests'))
+      marks.push(...x.interests.map((t) => `:i:${t}`));
+  }
+  const near = nearMark(p, x);
+  if (near && p.privacy.discoverableInSearch !== false && !p.privacy.privateAccount)
+    marks.push(near);
+  return {
+    sort: plainWords(name).join(' '),
+    words: [...marks.slice(0, 80), ...[...words].slice(0, 200)],
+  };
+}
+
+/**
+ * People near you: one mark per city, only for who switched Nearby on. Switching it on is saying
+ * yes to being shown to others of the same city who did the same, whoever else sees the city.
+ */
+export function nearMark(
+  p: Pick<NetworkProfileDoc, 'privacy'>,
+  x: DiscoveryDoc | null | undefined,
+): string | null {
+  return p.privacy.nearby && x?.city ? `:near:${(x.country ?? '').toLowerCase()}:${x.city}` : null;
 }
 
 export interface ViewerRelation {
   self: boolean;
   connection: boolean;
   following: boolean;
+  /** On this person's list of selected people. */
+  selected?: boolean;
   /** false: no account, on a public page. */
   signedIn?: boolean;
 }
@@ -237,6 +275,16 @@ export const STRANGER: ViewerRelation = { self: false, connection: false, follow
 export const OUTSIDER: ViewerRelation = { ...STRANGER, signedIn: false };
 const allows = (a: ProfileAudience | undefined, r: ViewerRelation) =>
   audienceSees(a ?? 'everyone', r);
+
+/** With whether they were picked by this person, for the parts only selected people see. */
+export const withPick = (
+  x: DiscoveryDoc | null | undefined,
+  r: ViewerRelation,
+  viewerId: string | null,
+): ViewerRelation =>
+  r.selected === undefined && viewerId && x?.selected.includes(viewerId)
+    ? { ...r, selected: true }
+    : r;
 
 /** The viewer gets only the name (and the photo, when that is open to them). */
 function limitedFor(
@@ -261,10 +309,11 @@ function limitedFor(
  */
 export function toPerson(
   p: NetworkProfileDoc,
-  r: ViewerRelation = STRANGER,
+  rel: ViewerRelation = STRANGER,
   viewerId: string | null = null,
 ): NetworkPerson {
   const x = p.discovery;
+  const r = withPick(x, rel, viewerId);
   const limited = limitedFor(p, r, viewerId);
   return {
     userId: p.userId,
@@ -303,9 +352,10 @@ export function seenBy(
 export function visibleCard(
   p: Pick<NetworkProfileDoc, 'userId' | 'privacy'> & { discovery?: DiscoveryDoc | null },
   viewerId: string,
-  r: ViewerRelation,
+  rel: ViewerRelation,
 ): DiscoverCard {
   const x = p.discovery;
+  const r = withPick(x, rel, viewerId);
   const empty: DiscoverCard = {
     title: null,
     company: null,
@@ -422,7 +472,7 @@ export class DiscoveryIndexer {
     const rows = await net.network_profiles
       .find(
         {
-          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 2 } }],
+          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 4 } }],
           $expr: { $ne: ['$handle', { $concat: ['del.', '$userId'] }] },
         } as never,
         { projection: { userId: 1 }, limit },

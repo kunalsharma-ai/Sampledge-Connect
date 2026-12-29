@@ -18,6 +18,7 @@ import {
   RespondConnectionRequestSchema,
   SendConnectionRequestSchema,
   SetCircleSchema,
+  NetworkLookSchema,
   UpdateNetworkProfileSchema,
   inviteMessages,
   type Connection,
@@ -38,6 +39,7 @@ import {
   type Session,
   toE164,
   ClaimPersonalNetworkSchema,
+  readNotificationPrefs,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -70,6 +72,7 @@ import {
   STRANGER,
   toPerson,
   type ViewerRelation,
+  withPick,
 } from './discovery-index.js';
 import { NetworkSettingsService } from './network-settings.service.js';
 import { PanelAccess } from '../panel-network/panel-access.js';
@@ -93,6 +96,8 @@ const INVITE_DAYS = 30;
 const DAY_MS = 86_400_000;
 const SELF: ViewerRelation = { self: true, connection: true, following: true };
 const MUTUAL_PAGE = 30;
+/** Muted people, and restricted ones. */
+const MAX_QUIET = 200;
 /** Withdrawing and asking again this often starts the same waiting time as a decline. */
 const MAX_WITHDRAWALS = 2;
 
@@ -820,10 +825,7 @@ export class NetworkService {
     return {
       ...person,
       bio: aboutOpen ? p.bio : '',
-      counts: {
-        ...counts,
-        connections: this.showsConnections(p, rel) ? counts.connections : null,
-      },
+      counts: this.shownCounts(p, counts, withPick(p.discovery, rel, viewerId)),
       publicUrl: this.publicUrl(p),
     };
   }
@@ -838,6 +840,7 @@ export class NetworkService {
       email: p.email,
       phone: p.phone,
       privacy: p.privacy,
+      look: NetworkLookSchema.parse(p.look ?? {}),
       home: home ? { tenantName: home.name } : null,
     };
   }
@@ -861,6 +864,7 @@ export class NetworkService {
     // E.164 so Contacts and phone search compare like with like (docs/contacts.md).
     if (req.phone !== undefined) $set.phone = req.phone ? (toE164(req.phone) ?? req.phone) : null;
     if (req.privacy) $set.privacy = { ...p.privacy, ...req.privacy };
+    if (req.look) $set.look = { ...NetworkLookSchema.parse(p.look ?? {}), ...req.look };
     try {
       await net.network_profiles.updateOne({ userId: ctx.userId }, { $set });
     } catch (e) {
@@ -926,11 +930,17 @@ export class NetworkService {
         })
         .toArray(),
     ]);
-    const [degrees, waits, mine] = await Promise.all([
+    const [self, degrees, waits, mine] = await Promise.all([
+      net.users.findOne(
+        { _id: meId },
+        { projection: { 'notificationPrefs.content.hiddenSenderIds': 1, restrictedIds: 1 } },
+      ),
       this.degrees(meId, ids),
       this.askAgain(meId, ids),
       me ? this.console.partsOf(me) : null,
     ]);
+    const quiet = (self?.notificationPrefs as { content?: { hiddenSenderIds?: string[] } } | null)
+      ?.content?.hiddenSenderIds;
     const out = new Map<string, Relationship>();
     for (const o of others) {
       const c = conns.find((x) => x.otherUserId === o.userId);
@@ -956,6 +966,8 @@ export class NetworkService {
         mutualConnections: degrees.get(o.userId)?.mutual ?? 0,
         followsYou: followMe.some((f) => f.followerId === o.userId),
         blocked,
+        muted: !!quiet?.includes(o.userId),
+        restricted: !!self?.restrictedIds?.includes(o.userId),
         canRequest:
           !!mine?.enabled &&
           !(connection === 'none' && waits.has(o.userId)) &&
@@ -1007,7 +1019,7 @@ export class NetworkService {
         .find(
           {
             userId: { $in: targets },
-            'privacy.mutualConnections': { $in: ['connections', 'nobody', 'hidden'] },
+            'privacy.mutualConnections': { $nin: ['everyone', 'members', null] },
           } as never,
           { projection: { userId: 1, 'privacy.mutualConnections': 1 } },
         )
@@ -1111,6 +1123,21 @@ export class NetworkService {
   /** Whether this viewer may open the list of somebody's connections (and see how many). */
   showsConnections(p: NetworkProfileDoc, r: ViewerRelation): boolean {
     return audienceSees(p.privacy.connectionList ?? 'everyone', r);
+  }
+
+  /** How many connections, followers and followed people this viewer may know of; null = private. */
+  shownCounts<T extends { connections: number; followers: number; following: number }>(
+    p: NetworkProfileDoc,
+    counts: T,
+    r: ViewerRelation,
+  ) {
+    const follows = audienceSees(p.privacy.followLists ?? 'everyone', r);
+    return {
+      ...counts,
+      connections: this.showsConnections(p, r) ? counts.connections : null,
+      followers: follows ? counts.followers : null,
+      following: follows ? counts.following : null,
+    };
   }
 
   /** GET /v1/network/people/:id/mutual: the people you and somebody else both know. */
@@ -1353,7 +1380,7 @@ export class NetworkService {
           fromUserId: ctx.userId,
           toUserId: other.userId,
           pairKey: key,
-          circle: req.circle,
+          circle: me.panel ? 'friends' : req.circle,
           message: req.message,
           status: 'pending',
           createdAt: new Date(),
@@ -1499,10 +1526,21 @@ export class NetworkService {
     at: Date,
   ) {
     const net = await this.net();
-    for (const [userId, otherUserId, circle] of [
+    // A member of a panel has one personal account: nobody is a business contact there.
+    const members = new Set(
+      (
+        await net.network_profiles
+          .find({ userId: { $in: [a, b] }, panel: { $exists: true, $ne: null } } as never, {
+            projection: { userId: 1 },
+          })
+          .toArray()
+      ).map((p) => p.userId),
+    );
+    for (const [userId, otherUserId, wanted] of [
       [a, b, aCircle],
       [b, a, bCircle],
     ] as const) {
+      const circle = members.has(userId) ? 'friends' : wanted;
       const res = await net.network_connections.updateOne(
         { userId, otherUserId },
         { $setOnInsert: { userId, otherUserId, circle, connectedAt: at } as never },
@@ -2061,6 +2099,41 @@ export class NetworkService {
     const net = await this.assertNetwork(ctx);
     const res = await net.network_blocks.deleteMany({ userId: ctx.userId, blockedUserId: userId });
     if (res.deletedCount) await this.changed([ctx.userId], { scope: 'blocks' });
+  }
+
+  /**
+   * Mute: no notifications from somebody, by the same list as Settings → Notifications → hidden
+   * people. Restrict: muted, and they don't see you online, typing or reading. Neither is told.
+   */
+  async quiet(
+    ctx: TenantContext,
+    userId: string,
+    kind: 'mute' | 'restrict',
+    on: boolean,
+  ): Promise<void> {
+    const net = await this.assertNetwork(ctx);
+    if (userId === ctx.userId) throw new AppError('VALIDATION_FAILED', 'That is you');
+    if (on) await this.requireProfile(userId);
+    const u = await net.users.findOne(
+      { _id: ctx.userId },
+      { projection: { notificationPrefs: 1, restrictedIds: 1 } },
+    );
+    if (!u) throw notFound('Person');
+    const prefs = readNotificationPrefs(u.notificationPrefs);
+    const muted = new Set(prefs.content.hiddenSenderIds);
+    if (on) muted.add(userId);
+    else muted.delete(userId);
+    if (muted.size > MAX_QUIET || (on && (u.restrictedIds?.length ?? 0) >= MAX_QUIET))
+      throw new AppError('VALIDATION_FAILED', `You can do this for up to ${MAX_QUIET} people`);
+    prefs.content.hiddenSenderIds = [...muted];
+    const list = { restrictedIds: userId };
+    await net.users.updateOne({ _id: ctx.userId }, {
+      $set: { notificationPrefs: prefs },
+      // Taking the mute away from a restricted person lifts the restriction as well.
+      ...(on ? (kind === 'restrict' ? { $addToSet: list } : {}) : { $pull: list }),
+    } as never);
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'notification-prefs:changed', { prefs });
+    await this.changed([ctx.userId], { scope: 'connections' });
   }
 
   async blocks(ctx: TenantContext): Promise<NetworkPerson[]> {

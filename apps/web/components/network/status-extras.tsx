@@ -515,9 +515,17 @@ export function CommentsPanel({
 }
 
 /** Who viewed your status, with each person's like and reaction. */
-export function ViewersPanel({ viewers }: { viewers: StatusViewerEntry[] | null }) {
+export function ViewersPanel({
+  viewers,
+  total = 0,
+}: {
+  viewers: StatusViewerEntry[] | null;
+  /** Everybody who looked, also the ones who keep that to themselves. */
+  total?: number;
+}) {
   if (!viewers) return <p className="py-6 text-center text-meta text-white/60">Loading…</p>;
-  if (viewers.length === 0)
+  const unnamed = Math.max(0, total - viewers.length);
+  if (viewers.length === 0 && !unnamed)
     return <p className="py-6 text-center text-meta text-white/60">No views yet</p>;
   return (
     <div className="overflow-y-auto">
@@ -541,6 +549,12 @@ export function ViewersPanel({ viewers }: { viewers: StatusViewerEntry[] | null 
           {v.liked ? <span aria-label="Liked">❤️</span> : null}
         </div>
       ))}
+      {unnamed ? (
+        <p className="py-2 text-center text-meta text-white/60">
+          {viewers.length ? 'And ' : ''}
+          {unnamed} {unnamed === 1 ? 'person who keeps' : 'people who keep'} their views private
+        </p>
+      ) : null}
     </div>
   );
 }

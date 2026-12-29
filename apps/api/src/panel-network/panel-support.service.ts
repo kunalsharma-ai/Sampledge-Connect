@@ -74,10 +74,13 @@ const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
 /**
  * Members ask, their panel's team answers from MADP (docs/panel-network.md → Support chat). It is
  * kept apart from the messages between people: no connection is needed, no other member is ever in
- * it, and it stays open for teens and for who has not joined.
+ * it, and it stays open for who has not joined and for teens who have access.
  */
 @Injectable()
 export class PanelSupportService {
+  /** Told when the team wrote, so the member hears of it with the dashboard closed (PanelAlertsService). */
+  answered: (accountId: string) => void = () => undefined;
+
   private readonly chats: Collection<SupportChatDoc>;
   private readonly messages: Collection<SupportMessageDoc>;
   private readonly files: Collection<SupportFileDoc>;
@@ -98,7 +101,7 @@ export class PanelSupportService {
   // ─── the member ─────────────────────────────────────────────────────────────
 
   /** The member's accounts, one for each panel. */
-  private async mine(ctx: TenantContext): Promise<PanelAccountDoc[]> {
+  async mine(ctx: TenantContext): Promise<PanelAccountDoc[]> {
     const [settings, m] = await Promise.all([
       this.access.settings(),
       this.access.member(ctx.userId),
@@ -238,7 +241,11 @@ export class PanelSupportService {
   async adminList(query: unknown): Promise<AdminSupportPage> {
     const q = parse(SupportListSchema, query);
     const panels = q.panels?.split(',').filter((p) => /^[a-z0-9-]{2,40}$/.test(p));
-    const base: Filter<SupportChatDoc> = q.panels !== undefined ? { panel: { $in: panels } } : {};
+    const teens = await this.store.closedTeens();
+    const base: Filter<SupportChatDoc> = {
+      _id: { $nin: teens },
+      ...(q.panels !== undefined ? { panel: { $in: panels } } : {}),
+    };
     if (q.q) {
       const people = await this.store.people
         .find(
@@ -252,7 +259,7 @@ export class PanelSupportService {
           { projection: { _id: 1 } },
         )
         .toArray();
-      base._id = { $in: accounts.map((a) => a._id) };
+      base._id = { $in: accounts.map((a) => a._id), $nin: teens };
     }
     const where = (s: string): Filter<SupportChatDoc> =>
       s === 'waiting'
@@ -298,7 +305,6 @@ export class PanelSupportService {
         externalUserId: a?.externalUserId ?? c._id.slice(c.panel.length + 1),
         personId: a?.personId ?? '',
         displayName: p?.displayName ?? 'Member',
-        audience: p?.audience ?? 'adult',
         state: c.state,
         waiting: c.waiting,
         unread: c.teamUnread,
@@ -309,7 +315,7 @@ export class PanelSupportService {
 
   private async chat(id: string): Promise<SupportChatDoc> {
     const c = await this.chats.findOne({ _id: id });
-    if (!c) throw notFound('Chat');
+    if (!c || (await this.store.closedTeens()).includes(id)) throw notFound('Chat');
     return c;
   }
 
@@ -447,6 +453,7 @@ export class PanelSupportService {
       } as never,
       { upsert: true },
     );
+    if (from === 'team') this.answered(chatId);
     return doc;
   }
 }

@@ -13,9 +13,9 @@ import { useIconStore } from '@/lib/iconverse';
 import type { IconPackScope } from '@sampledge/contracts';
 import { IconSample } from './collections';
 import { EntryIcon } from './entry-icon';
+import { useStudioIcons } from './member-icons';
 
 type Where = 'app' | 'work' | 'connect' | 'business' | 'some';
-const SIDE_FIRST = ICON_REGISTRY.filter(isMenuIcon);
 
 /** Complete Icon Theme Packs: for the whole app, one side of it, or the sections you tick. */
 export function PacksTab({
@@ -32,15 +32,20 @@ export function PacksTab({
   const allowed = state?.policy.packs;
   const packs = ICON_PACKS.filter((p) => !allowed || allowed.includes(p.id));
   const scope: IconPackScope = where === 'some' ? { ids } : where;
+  const { menu, member } = useStudioIcons();
   const using = (id: string) =>
     where === 'app'
       ? prefs.pack === id && !Object.values(prefs.sides ?? {}).some(Boolean)
       : where !== 'some' && prefs.sides?.[where] === id;
   const places: [Where, string][] = [
     ['app', t('Whole app')],
-    ['work', t('Work')],
-    ['connect', t('Connect')],
-    ['business', t('Business')],
+    ...(member
+      ? []
+      : ([
+          ['work', t('Work')],
+          ['connect', t('Connect')],
+          ['business', t('Business')],
+        ] as [Where, string][])),
     ['some', t('Sections I choose')],
   ];
   return (
@@ -67,7 +72,7 @@ export function PacksTab({
       </div>
       {where === 'some' ? (
         <div className="mb-4 flex max-h-44 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-border bg-surface-sunken p-3">
-          {SIDE_FIRST.map((e) => {
+          {menu.map((e) => {
             const on = ids.includes(e.id);
             return (
               <button

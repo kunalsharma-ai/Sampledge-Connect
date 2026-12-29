@@ -9,7 +9,6 @@ import {
   ZONE_IDS,
   ZONE_LABELS,
   plainZoneStyle,
-  type ZoneBackgroundStyle,
   type ZoneColorKey,
   type ZoneId,
   type ZoneMode,

@@ -185,7 +185,7 @@ export function ChatMoreMenu({
   onTheme?: () => void;
   onExport?: () => void;
   exportBlocked?: string | null;
-  /** One-to-one chats and Personal Space (groups and channels have Files in their info). */
+  /** One-to-one chats (groups and channels have Files in their info). */
   onSharedFiles?: () => void;
 }) {
   const t = useT();
@@ -229,10 +229,9 @@ export function ChatMoreMenu({
     </button>
   );
   const joined = conversation.myRole !== null;
-  const personal = conversation.kind === 'personal';
   const groups = [
     [
-      onSchedule && !personal
+      onSchedule
         ? item(
             t('Schedule a meeting here'),
             CalendarPlus,
@@ -241,7 +240,7 @@ export function ChatMoreMenu({
             scheduleBlocked,
           )
         : null,
-      onSharedFiles && (conversation.kind === 'dm' || personal)
+      onSharedFiles && conversation.kind === 'dm'
         ? item(t('Shared files'), FolderOpen, onSharedFiles, 'menu-files')
         : null,
       onTheme ? item(t('Chat theme'), Paintbrush, onTheme, 'menu-theme') : null,
@@ -250,7 +249,7 @@ export function ChatMoreMenu({
         : null,
     ],
     [
-      joined && !personal
+      joined
         ? item(
             conversation.disappearingSeconds
               ? t('Disappearing messages: {d}', {
@@ -503,7 +502,6 @@ function RemoveChatDialog({
       setBusy(false);
     }
   };
-  const personal = r?.conversation.kind === 'personal';
   const points = clear
     ? [
         t('The messages so far are removed from all your devices.'),
@@ -513,7 +511,7 @@ function RemoveChatDialog({
         t('The chat and its messages are removed from all your devices.'),
         t('A new message brings the chat back, without the old messages.'),
       ];
-  if (!personal) points.push(t('Others keep their messages and aren’t told.'));
+  points.push(t('Others keep their messages and aren’t told.'));
   points.push(t('You can restore it from Recently Deleted for {days} days.', { days }));
   return (
     <Dialog open={!!req} onOpenChange={onOpenChange}>
@@ -558,13 +556,11 @@ function RemoveChatDialog({
             ))}
           </fieldset>
         ) : null}
-        {personal ? null : (
-          <p className="mt-4 text-meta text-text-subtle">
-            {t(
-              'To take back a message for everyone, open its menu and choose Delete, then Delete for everyone.',
-            )}
-          </p>
-        )}
+        <p className="mt-4 text-meta text-text-subtle">
+          {t(
+            'To take back a message for everyone, open its menu and choose Delete, then Delete for everyone.',
+          )}
+        </p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             {t('Cancel')}

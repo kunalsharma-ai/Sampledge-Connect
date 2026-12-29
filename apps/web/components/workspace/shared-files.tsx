@@ -340,7 +340,7 @@ function FileRow({
   );
 }
 
-/** "Shared files" for one-to-one chats and Personal Space (groups have it in Group info). */
+/** "Shared files" for one-to-one chats (groups have it in Group info). */
 export function SharedFilesDialog({
   open,
   onOpenChange,

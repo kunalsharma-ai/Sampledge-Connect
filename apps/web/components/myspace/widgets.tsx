@@ -1,4 +1,5 @@
 'use client';
+import { NonRedeemable } from '../rewards/policy';
 import * as React from 'react';
 import {
   BarChart3,
@@ -1261,6 +1262,7 @@ function GamesBody({ env }: WidgetProps) {
             />
             <Stat label="Wins" value={hub.me.wins} />
           </div>
+          <NonRedeemable className="mt-2" />
           <h3 className="mb-2 mt-4 flex items-center gap-1.5 text-meta font-semibold uppercase tracking-wide text-text-subtle">
             Daily challenges{' '}
             {hub.daily.streak ? (
@@ -1455,6 +1457,7 @@ function StreaksBody({ env }: WidgetProps) {
               </p>
             </div>
           ) : null}
+          <NonRedeemable about="all" className="mt-2" />
           <ul className={cn('mt-3 grid gap-2', env.compact ? 'grid-cols-3' : 'grid-cols-2')}>
             {data.streaks.map((s) => (
               <li key={s.kind}>

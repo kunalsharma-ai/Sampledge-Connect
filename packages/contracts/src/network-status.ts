@@ -148,6 +148,8 @@ export const EditStatusSchema = z
 export type EditStatus = z.input<typeof EditStatusSchema>;
 
 export interface NetworkStatus {
+  /** Only its author sees it: it is being checked, or people reported it. Null once it is fine. */
+  held?: 'check' | 'reports' | null;
   statusId: string;
   clientStatusId: string;
   author: NetworkPerson;
@@ -250,6 +252,18 @@ export interface StatusFeedPerson {
   latestAt: string;
   ring: StatusRingKind;
 }
+
+/**
+ * GET /v1/network/statuses/discover?before=: public statuses of people you are not connected with
+ * and don't follow, newest person first. Nothing private is ever in it, and neither is anything
+ * that is being checked or was reported.
+ */
+export interface StatusDiscovery {
+  people: StatusFeedPerson[];
+  /** Ask again with `before` set to this for older ones; null at the end. */
+  next: string | null;
+}
+export const STATUS_DISCOVERY_PAGE = 24;
 
 /**
  * GET /v1/network/statuses: yours, then people with something new (newest first), then people

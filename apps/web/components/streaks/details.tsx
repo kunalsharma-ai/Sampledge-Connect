@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { NonRedeemable } from '../rewards/policy';
 import {
   AlertCircle,
   CalendarDays,
@@ -148,7 +149,7 @@ function titleOf(d: Detail, c: Ctx): string {
     case 'lifetime':
       return 'Lifetime earnings';
     case 'redeemed':
-      return 'Redeemed rewards';
+      return 'Used in SampConnect';
     case 'pending-list':
       return 'Pending rewards';
     case 'expired-list':
@@ -507,7 +508,7 @@ function PointsDetail({ which }: { which: 'points' | 'lifetime' | 'redeemed' }) 
           <span className="text-title">points</span>
         </p>
         <p className="text-meta opacity-90">
-          {r.lifetime.toLocaleString()} earned − {r.redeemed.toLocaleString()} redeemed ={' '}
+          {r.lifetime.toLocaleString()} earned − {r.redeemed.toLocaleString()} used ={' '}
           {r.available.toLocaleString()} available
         </p>
       </div>
@@ -543,7 +544,7 @@ function PointsDetail({ which }: { which: 'points' | 'lifetime' | 'redeemed' }) 
             <RowButton
               icon={<Gift />}
               tone="#a855f7"
-              title="Redeemed"
+              title="Used in SampConnect"
               sub="Items and freezes you bought"
               value={`−${r.redeemed.toLocaleString()}`}
               onClick={() => open({ kind: 'redeemed' })}
@@ -595,7 +596,7 @@ function CategoryDetail({ id }: { id: RewardCategory }) {
 const HISTORY_TABS: { id: NonNullable<RewardTxnQuery['type']>; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'earned', label: 'Earned' },
-  { id: 'redeemed', label: 'Redeemed' },
+  { id: 'redeemed', label: 'Used' },
   { id: 'pending', label: 'Pending' },
   { id: 'expired', label: 'Expired' },
 ];
@@ -639,6 +640,7 @@ export function HistoryList({ initial }: { initial: RewardTxnQuery }) {
   };
   return (
     <div className="flex flex-col gap-3" data-testid="history-list">
+      <NonRedeemable about="all" className="self-start" />
       {!initial.day ? (
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Transaction type">
           {HISTORY_TABS.map((t) => (
@@ -864,10 +866,10 @@ function OptionDetail({ id }: { id: string }) {
           <span>
             <b>
               {result.status === 'completed'
-                ? 'Redeemed!'
+                ? 'Unlocked!'
                 : result.status === 'pending'
                   ? 'Processing…'
-                  : 'Not redeemed'}
+                  : 'Not unlocked'}
             </b>{' '}
             {result.status === 'completed'
               ? o.kind === 'freeze'
@@ -885,15 +887,15 @@ function OptionDetail({ id }: { id: string }) {
             onClick={() => setConfirm(true)}
             data-testid="redeem-button"
           >
-            <Gift /> Redeem for {o.cost.toLocaleString()} points
+            <Gift /> Unlock for {o.cost.toLocaleString()} points
           </Button>
         </>
       ) : null}
       <ConfirmDialog
         open={confirm}
-        title={`Redeem ${o.title}?`}
+        title={`Unlock ${o.title}?`}
         description={`${o.cost.toLocaleString()} points will be taken from your ${rewards.available.toLocaleString()} available points. Your level doesn’t change.`}
-        confirm="Redeem"
+        confirm="Unlock"
         onClose={() => setConfirm(false)}
         onConfirm={async () => {
           try {
@@ -905,7 +907,7 @@ function OptionDetail({ id }: { id: string }) {
                 r.status === 'completed' ? 'success' : r.status === 'pending' ? 'info' : 'danger',
               title:
                 r.status === 'completed'
-                  ? `Redeemed ${o.title}`
+                  ? `Unlocked ${o.title}`
                   : r.status === 'pending'
                     ? 'Redemption is processing'
                     : 'Redemption unsuccessful',
@@ -1234,7 +1236,7 @@ function LevelDetail() {
             </li>
           ))}
       </ol>
-      <Note>Your level follows lifetime points, so redeeming rewards never lowers it.</Note>
+      <Note>Your level follows lifetime points, so using points never lowers it.</Note>
       {rewards ? (
         <Button variant="secondary" onClick={() => open({ kind: 'points' })}>
           Points breakdown
@@ -1704,7 +1706,7 @@ export function RewardsTab() {
     },
     {
       id: { kind: 'redeemed' },
-      label: 'Redeemed',
+      label: 'Used',
       value: r.redeemed.toLocaleString(),
       icon: <Gift />,
       tone: '#a855f7',
@@ -1791,7 +1793,7 @@ export function RewardsTab() {
 
       <section>
         <div className="mb-2 flex items-baseline justify-between">
-          <h2 className="text-title font-bold text-text">Redeem</h2>
+          <h2 className="text-title font-bold text-text">Unlock with points</h2>
           <span className="text-meta text-text-muted">Cosmetic items and streak freezes</span>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -1817,7 +1819,7 @@ export function RewardsTab() {
                         : 'bg-surface-raised text-text-muted',
                   )}
                 >
-                  {o.owned ? 'Owned' : o.eligible ? 'Redeem' : 'Locked'}
+                  {o.owned ? 'Owned' : o.eligible ? 'Unlock' : 'Locked'}
                 </span>
               </span>
             </button>

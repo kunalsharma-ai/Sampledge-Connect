@@ -32,11 +32,13 @@ import { useT } from '@sampledge/i18n/react';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { NotificationsApi } from '@/lib/notifications';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
-import { useAccountView, useAuth } from '@/lib/auth';
+import { useAccountView } from '@/lib/auth';
 import { useAppearance } from '@/lib/appearance';
 import { useLanguageSync } from '@/lib/language-sync';
+import { FullScreenButton } from '../connect/full-screen';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { AnimatedLogo, BrandFoot, Wordmark } from '../brand';
+import { isConnect } from '@/lib/connect-mode';
 import { openAppearanceStudio } from './appearance-studio';
 import { conversationTitle, relativeShort } from './helpers';
 import { actorOf, iconOf, verbOf, workBadge } from './notifications-screen';
@@ -103,6 +105,8 @@ function Popover({
           className={cn(
             'absolute end-0 top-full z-50 mt-2 origin-top-right rounded-xl border border-border bg-surface-raised shadow-lg outline-none',
             className,
+            // Phones: across the screen (the header is what `fixed` measures from), never past its edge.
+            'max-sm:fixed max-sm:inset-x-3 max-sm:w-auto',
           )}
         >
           {children}
@@ -539,7 +543,11 @@ function NotificationBell({
   const [filter, setFilter] = React.useState<'all' | 'unread'>('all');
   // Notifications outside the app are off on this browser: say so where people look for them.
   const push = useWebPush();
-  const outsideOff = push.state === 'off' || push.state === 'blocked';
+  // In a panel they belong to the dashboard (Settings → Notifications → On this browser).
+  const inPanel = isConnect();
+  const outsideOff = !inPanel && (push.state === 'off' || push.state === 'blocked');
+  const { prefs } = useNotificationPrefs();
+  const quiet = inPanel && !!activeMute(prefs);
   const anchor = React.useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
   const close = React.useCallback(() => setOpen(false), []);
@@ -609,7 +617,11 @@ function NotificationBell({
             transition={{ duration: 0.7 }}
             style={{ transformOrigin: '50% 10%' }}
           >
-            <Bell className="size-[18px]" />
+            {quiet ? (
+              <BellOff className="size-[18px]" data-testid="bell-muted" />
+            ) : (
+              <Bell className="size-[18px]" />
+            )}
           </motion.span>
           {outsideOff && count === 0 ? (
             <span
@@ -703,9 +715,11 @@ function NotificationBell({
                 {filter === 'unread' ? t('You’re all caught up') : t('No notifications yet')}
               </p>
               <p className="mt-1 text-meta text-text-subtle">
-                {t(
-                  'Mentions, replies, messages, connection requests, follows, tasks and approvals show up here.',
-                )}
+                {inPanel
+                  ? 'Messages, connection requests and news from your people show here.'
+                  : t(
+                      'Mentions, replies, messages, connection requests, follows, tasks and approvals show up here.',
+                    )}
               </p>
             </li>
           ) : (
@@ -850,7 +864,10 @@ export function TopBar({
       <div className="relative z-30 flex h-6 w-full shrink-0 items-start">
         <ShowHeaderTab count={count} onShow={() => setShown(true)} />
         {/* Its own place at the end of the strip, so it covers nothing. */}
-        <div className="absolute end-2 top-0 z-40">{shortcut?.(true)}</div>
+        <div className="absolute end-2 top-0 z-40 flex items-center gap-2">
+          {connect ? <FullScreenButton slim /> : null}
+          {shortcut?.(true)}
+        </div>
       </div>
     );
   return (
@@ -912,13 +929,14 @@ export function TopBar({
       </button>
       <div className="flex shrink-0 items-center gap-0.5">
         {/* Phones: light/dark is in the colours menu next to it, so the quick toggle steps aside. */}
-        <span className="hidden sm:contents">
+        <span className={connect ? 'contents' : 'hidden sm:contents'}>
           <ModeToggle />
         </span>
-        <ThemeSwitcher />
+        {/* In a panel colours and muting are in Settings: one bell, and no second place for the same. */}
+        {connect ? null : <ThemeSwitcher />}
         <LanguagePicker />
         {shortcut?.(false)}
-        <MuteButton onOpenSettings={onOpenNotificationSettings} />
+        {connect ? null : <MuteButton onOpenSettings={onOpenNotificationSettings} />}
         <NotificationBell
           api={notifications}
           conversations={conversations}
@@ -928,6 +946,7 @@ export function TopBar({
           onOpenOther={onOpenOtherNotification}
           onSeeAll={onSeeAllNotifications}
         />
+        {connect ? <FullScreenButton /> : null}
         <Tooltip content={t('Hide header')} side="bottom">
           <button
             type="button"

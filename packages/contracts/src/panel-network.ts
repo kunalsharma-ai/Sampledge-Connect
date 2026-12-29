@@ -10,24 +10,23 @@ import type { ModerationQueue, ModerationReport, PersonWithRelationship } from '
  * and the web app.
  */
 
-/** The 16 sections of Connect, in menu order. The names are fixed (Kunal, 28 December 2026). */
+/**
+ * The sections of Connect, in menu order: Messages and Network first (Kunal, 29 December 2026). Live,
+ * Vibe, Publish and Communities were taken out the same day.
+ */
 export const CONNECT_SECTIONS = [
+  { id: 'messages', label: 'Messages', group: 'communication' },
+  { id: 'network', label: 'Network', group: 'communication' },
   { id: 'my-space', label: 'My Space', group: 'personal' },
   { id: 'my-calendar', label: 'My Calendar', group: 'personal' },
   { id: 'my-journey', label: 'My Journey', group: 'personal' },
-  { id: 'live', label: 'Live', group: 'engagement' },
-  { id: 'vibe', label: 'Vibe', group: 'engagement' },
   { id: 'streaks-rewards', label: 'Streaks & Rewards', group: 'engagement' },
   { id: 'avatar-studio', label: 'Avatar Studio', group: 'personal' },
-  { id: 'publish', label: 'Publish', group: 'platform' },
   { id: 'celebration', label: 'Celebration', group: 'engagement' },
   { id: 'insights', label: 'Insights', group: 'personal' },
-  { id: 'communities', label: 'Communities', group: 'engagement' },
   { id: 'games', label: 'Games', group: 'activities' },
   { id: 'brain-arena', label: 'Brain Arena', group: 'activities' },
   { id: 'learning-hub', label: 'Learning Hub', group: 'activities' },
-  { id: 'network', label: 'Network', group: 'communication' },
-  { id: 'messages', label: 'Messages', group: 'communication' },
 ] as const;
 export type ConnectSection = (typeof CONNECT_SECTIONS)[number]['id'];
 export const CONNECT_SECTION_IDS = CONNECT_SECTIONS.map((s) => s.id) as [
@@ -35,29 +34,24 @@ export const CONNECT_SECTION_IDS = CONNECT_SECTIONS.map((s) => s.id) as [
   ...ConnectSection[],
 ];
 export const ConnectSectionSchema = z.enum(CONNECT_SECTION_IDS);
+const GONE: readonly unknown[] = ['live', 'vibe', 'publish', 'communities'];
+/** A list of sections, without the ones that are gone: an older MADP and saved settings name them. */
+const SectionList = z.preprocess(
+  (v) => (Array.isArray(v) ? v.filter((x) => !GONE.includes(x)) : v),
+  z.array(ConnectSectionSchema).max(CONNECT_SECTIONS.length),
+);
 
 /** Headings in the menu. They only group the sections; they are not places of their own. */
 export const CONNECT_GROUPS = {
+  communication: 'Communication',
   personal: 'Personal',
   engagement: 'Engagement',
   activities: 'Activities & Learning',
-  communication: 'Communication',
-  platform: 'Platform Content',
 } as const;
 
-/** On top of these, for the few people MADP lets hold official live sessions. */
-export const PANEL_HOST_FEATURES: ReadonlySet<string> = new Set([
-  'live.broadcast',
-  'live.public',
-  'live.activities',
-  'live.screen',
-  'live.schedule',
-  'live.record',
-]);
-
 /**
- * The features of SampConnect members have. Everything else (calls, voice notes, groups, polls in
- * chats, posting, going live, invitations, exports…) is off and hidden, also when it is added later.
+ * The features of SampConnect members have. Everything else (calls, voice notes, files, stickers,
+ * groups, polls in chats, posting, live, invitations, exports…) is off and hidden, also when it is added later.
  */
 export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'messaging.chat',
@@ -65,10 +59,10 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'messaging.editing',
   'messaging.pins_stars',
   'messaging.archive',
-  'messaging.stickers',
   'messaging.read_receipts',
   'messaging.presence',
   'messaging.search',
+  'personalisation.icon_studio',
   'games.hub',
   'games.library',
   'games.rooms',
@@ -91,9 +85,12 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'journey.plus',
   'social.connections',
   'social.follow',
-  'live.hub',
-  'live.comments',
-  'live.reactions',
+  'social.status',
+  'social.reactions',
+  // Answering a status, which goes into the chat of two connected people.
+  'social.comments',
+  // The photo or video of a status: no other upload route is open to members.
+  'storage.uploads',
   'learning.hub',
   'learning.globe',
   'learning.quiz',
@@ -117,14 +114,19 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'personalisation.profile_banner',
   'notifications.push',
   'notifications.suggestions',
-  'storage.uploads',
 ]);
 
-/** The most a teen can ever get, after a guardian's yes. MADP can only make it less. */
-export const TEEN_CONNECT_SECTIONS: readonly ConnectSection[] = ['games', 'publish'];
+/**
+ * All a teen ever gets, and only where MADP switched teens on and a guardian agreed: no Network, no
+ * messages, nobody who finds them.
+ */
+export const TEEN_CONNECT_SECTIONS: readonly ConnectSection[] = ['games'];
 
 /** No file over 1 MB, whatever the route, the type or the settings. */
 export const PANEL_MAX_FILE_BYTES = 1024 * 1024;
+/** Photo or video of a member's 24-hour status, and how long that video may be. */
+export const PANEL_STATUS_MAX_BYTES = 10 * 1024 * 1024;
+export const PANEL_STATUS_MAX_MS = 30_000;
 
 export const PANEL_ID_PATTERN = /^[a-z][a-z0-9-]{1,23}$/;
 export const PanelIdSchema = z.string().regex(PANEL_ID_PATTERN);
@@ -161,7 +163,12 @@ export const PanelPersonSchema = z.object({
   noticeAt: z.iso.datetime().nullable().default(null),
   /** When the person opted out on a panel. A later "join" in Connect wins over it. */
   optedOutAt: z.iso.datetime().nullable().default(null),
-  /** When a parent or guardian agreed (teens). Without it a teen can't open Connect. */
+  /**
+   * MADP switched SampConnect on for this teen. Off unless it is said: without it no account is
+   * made and one from before stays closed (Kunal, 29 Dec 2026).
+   */
+  teenAccess: z.boolean().default(false),
+  /** When a parent or guardian agreed (teens). Without it a teen can't open SampConnect. */
   guardianConsentAt: z.iso.datetime().nullable().default(null),
   groups: z.array(GroupCode).max(20).default([]),
   /** Where they live, as they told the panel: never more than the country and the city. Adults only. */
@@ -186,7 +193,7 @@ export const PanelPersonSchema = z.object({
     })
     .nullable()
     .default(null),
-  /** MADP lets this person hold official live sessions. Nobody else can start one. */
+  /** No longer used: live sessions were taken out. Kept because an older MADP still sends it. */
   host: z.boolean().default(false),
   /** Ids MADP merged into this person: their account is carried over, never doubled. */
   mergedFrom: z.array(ForeignId).max(20).default([]),
@@ -203,8 +210,9 @@ export const ProvisionPeopleSchema = z.object({
 
 /**
  * `listed`: in the Network. `waiting`: has an account, not listed until they join (or until the
- * notice period ends). `left`: opted out. `teen`: the limited teen side. `guardian`: a teen without
- * a guardian's yes. `suspended`: by a moderator in MADP. `off`: closed.
+ * notice period ends). `left`: opted out. `teen`: the small teen side. `guardian`: a teen without a
+ * guardian's yes. `suspended`: by a moderator in MADP. `off`: closed, also every teen while MADP has
+ * teens switched off.
  */
 export const PANEL_STATES = [
   'listed',
@@ -268,14 +276,16 @@ export const PanelNetworkSettingsSchema = z.object({
   /** The main switch. Off: nobody can open Connect; nothing is deleted. */
   enabled: z.boolean().default(false),
   /** Sections switched off for everyone. */
-  sectionsOff: z.array(ConnectSectionSchema).max(16).default([]),
+  sectionsOff: SectionList.default([]),
   /** Sections switched off for one group of people (docs: neutral codes). */
-  sectionsOffFor: z.record(GroupCode, z.array(ConnectSectionSchema).max(16)).default({}),
-  teenSections: z.array(ConnectSectionSchema).max(16).default(['games', 'publish']),
+  sectionsOffFor: z.record(GroupCode, SectionList).default({}),
+  /** No longer used: teens get TEEN_CONNECT_SECTIONS. Kept because an older MADP still sends it. */
+  teenSections: SectionList.default([]),
   connectionRequests: z.boolean().default(true),
   messaging: z.boolean().default(true),
+  /** No longer used: members write text only. Kept because an older MADP still sends it. */
   attachments: z.boolean().default(true),
-  /** Can be lowered, never raised over 1 MB. */
+  /** For every file a member can add (profile photo, calendar). Can be lowered, never raised over 1 MB. */
   maxFileBytes: z
     .number()
     .int()
@@ -289,9 +299,9 @@ export type PanelNetworkSettings = z.output<typeof PanelNetworkSettingsSchema>;
 export const UpdatePanelNetworkSettingsSchema = z
   .object({
     enabled: z.boolean(),
-    sectionsOff: z.array(ConnectSectionSchema).max(16),
-    sectionsOffFor: z.record(GroupCode, z.array(ConnectSectionSchema).max(16)),
-    teenSections: z.array(ConnectSectionSchema).max(16),
+    sectionsOff: SectionList,
+    sectionsOffFor: z.record(GroupCode, SectionList),
+    teenSections: SectionList,
     connectionRequests: z.boolean(),
     messaging: z.boolean(),
     attachments: z.boolean(),
@@ -335,8 +345,23 @@ export interface PanelView {
 
 export const PanelLaunchSchema = z.object({
   externalUserId: ForeignId,
-  section: ConnectSectionSchema.optional(),
+  /** A section that is gone, or not known here yet, opens the start page. */
+  section: ConnectSectionSchema.optional().catch(undefined),
   deviceName: z.string().trim().min(1).max(80).optional(),
+  /** What the member agreed to when they signed up on the panel (sam-terms.ts). */
+  terms: z
+    .object({ version: z.string().max(20), acceptedAt: z.iso.datetime() })
+    .nullish()
+    .catch(null),
+  /** What a notification was about (PanelNewsAlert.open), opened instead of a section. */
+  open: z
+    .string()
+    .max(600)
+    .regex(/^\/app\?[\w=&%.:-]*$/)
+    .nullish()
+    .catch(null),
+  /** They deleted their SampConnect account and now ask for a new, empty one. */
+  startAgain: z.boolean().default(false),
 });
 export interface PanelLaunchTicket {
   url: string;
@@ -344,16 +369,76 @@ export interface PanelLaunchTicket {
   expiresAt: string;
 }
 
-/** What waits for one member, for the bell of the panel's dashboard: numbers and times, never a name or a text. */
+/** What waits for one member, for the bell and the pop-ups of the panel's dashboard. Never what a message says. */
 export const PanelNewsSchema = z.object({ externalUserId: ForeignId });
+/** The newest thing of its kind that may pop up now, as the member set it up in Notifications and sounds. */
+export interface PanelNewsAlert {
+  /** When it came: each one pops up once. */
+  at: string;
+  /** Who it is from, as the member sees them in SampConnect; null for SampConnect itself. */
+  name: string | null;
+  photo: string | null;
+  /** Opens exactly that chat or request: PanelLaunchSchema.open. */
+  open: string | null;
+  /** Address of the tone, or null for silence. */
+  sound: string | null;
+  /** 0 to 100. */
+  volume: number;
+  /** Seconds it stays; null until it is closed. */
+  seconds: number | null;
+}
 export interface PanelNewsItem {
   kind: 'messages' | 'requests' | 'connected' | 'updates' | 'support';
   count: number;
   /** When the newest one came. */
   at: string;
+  /** null: it only counts (muted, do not disturb, or pop-ups are off). */
+  alert: PanelNewsAlert | null;
 }
 export interface PanelNews {
   items: PanelNewsItem[];
+}
+
+/** The push services of the browsers: nothing else is ever called. */
+const PUSH_HOSTS = [
+  /(^|\.)googleapis\.com$/,
+  /(^|\.)push\.services\.mozilla\.com$/,
+  /(^|\.)push\.apple\.com$/,
+  /(^|\.)notify\.windows\.com$/,
+];
+export const isPushAddress = (v: string): boolean => {
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && !u.port && PUSH_HOSTS.some((h) => h.test(u.hostname));
+  } catch {
+    return false;
+  }
+};
+const PushEndpoint = z.string().max(1000).refine(isPushAddress, 'Not a push address of a browser');
+/**
+ * Notifications of a browser while the dashboard is closed. The browser subscribes on the panel's own address
+ * with the key from `key`; SampConnect sends them itself.
+ */
+export const PanelPushSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('key'), externalUserId: ForeignId }),
+  /** `start`: the member turned it on. `keep`: the dashboard was opened again; a browser they removed stays off. */
+  z.object({
+    action: z.enum(['start', 'keep']),
+    externalUserId: ForeignId,
+    browser: z.string().trim().max(60).default(''),
+    subscription: z.object({
+      endpoint: PushEndpoint,
+      keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
+    }),
+  }),
+  /** Turned off, or signed out of the dashboard. */
+  z.object({ action: z.literal('stop'), externalUserId: ForeignId, endpoint: PushEndpoint }),
+]);
+export interface PanelPushState {
+  /** Browser push is available. */
+  available: boolean;
+  key: string | null;
+  on: boolean;
 }
 
 export const SuspendPanelPersonSchema = z.object({
@@ -364,13 +449,27 @@ export const SuspendPanelPersonSchema = z.object({
 export interface MyConnect {
   state: PanelState;
   audience: 'adult' | 'teen';
-  /** May hold official live sessions. */
-  host: boolean;
   sections: ConnectSection[];
   messaging: boolean;
-  attachments: boolean;
   maxFileBytes: number;
+  /** Agreed to the current SAM Network Terms. Until then only the terms and the Support Team are open. */
+  terms: { accepted: boolean; version: string; at: string | null };
+  /** Answers to their complaints they have not read. */
+  complaintNews: number;
 }
+
+/** The quick filters over the list of everyone (docs/discovery.md → Discover). */
+export const PEOPLE_GROUPS = [
+  'interests',
+  'professionals',
+  'education',
+  'nearby',
+  'new',
+  'mutual',
+] as const;
+export type PeopleGroup = (typeof PEOPLE_GROUPS)[number];
+/** So long somebody counts as a new member. */
+export const NEW_MEMBER_DAYS = 30;
 
 /** Everyone in the Network, page by page, or only who matches. */
 export const ConnectPeopleQuerySchema = z.object({
@@ -380,6 +479,25 @@ export const ConnectPeopleQuerySchema = z.object({
   company: z.string().trim().max(60).default(''),
   interest: z.string().trim().max(60).default(''),
   city: z.string().trim().max(60).default(''),
+  school: z.string().trim().max(60).default(''),
+  industry: z.string().trim().max(60).default(''),
+  /** ISO country code. */
+  country: z
+    .string()
+    .regex(/^[A-Za-z]{2}$/)
+    .optional(),
+  /** Quick filters, several at once: "professionals,mutual". */
+  groups: z
+    .string()
+    .max(120)
+    .default('')
+    .transform((v, ctx) => {
+      const list = [...new Set(v.split(',').filter(Boolean))];
+      if (list.every((g): g is PeopleGroup => (PEOPLE_GROUPS as readonly string[]).includes(g)))
+        return list as PeopleGroup[];
+      ctx.addIssue({ code: 'custom', message: 'Unknown filter' });
+      return z.NEVER;
+    }),
   /** Only names that start with it; `#` is every name that starts with none of them. */
   letter: z
     .string()
@@ -397,6 +515,18 @@ export interface ConnectPeoplePage {
   next: string | null;
 }
 
+/** GET /v1/network/shelves: the sections of Discover, each with a few people and nobody twice. */
+export interface PeopleShelves {
+  new: ConnectPeoplePage['items'];
+  interests: ConnectPeoplePage['items'];
+  professionals: ConnectPeoplePage['items'];
+  popular: ConnectPeoplePage['items'];
+  /** null: this person did not switch Nearby on. */
+  nearby: ConnectPeoplePage['items'] | null;
+  /** The city of the profile, for the switch; null when there is none. */
+  city: string | null;
+}
+
 /** Reports in MADP: closed, or the content removed. Suspending is its own action on the person. */
 export const PanelReportActionSchema = z.object({
   action: z.enum(['dismiss', 'remove_content', 'suspend_user']),
@@ -405,6 +535,12 @@ export const PanelReportActionSchema = z.object({
 export interface PanelReport extends ModerationReport {
   /** MADP's id of the person it is about, to open them there. */
   subjectPersonId: string | null;
+  /** Held by the automatic check, not reported by a person. */
+  automatic: boolean;
+  /** The photo or video of a reported status, as a link that ends within minutes. */
+  media: { url: string; mimeType: string } | null;
+  /** How many other things of this person were taken down before. */
+  removedBefore: number;
 }
 export interface PanelReportQueue {
   reports: PanelReport[];
@@ -420,16 +556,56 @@ export interface PanelAuditEntry {
 }
 /** Totals only, never about one person. */
 export interface PanelAnalytics {
-  days: { day: string; opened: number; connections: number; messages: number; reactions: number }[];
+  days: { day: string; opened: number; connections: number; messages: number }[];
   totals: {
     listed: number;
     connections: number;
     pendingRequests: number;
     messages: number;
-    posts: number;
-    communities: number;
     openReports: number;
   };
+  activity: PanelActivity;
+}
+
+/** How many accounts were used in the last 24 hours, 7 days and 30 days. */
+export interface ActiveCount {
+  accounts: number;
+  day: number;
+  week: number;
+  month: number;
+}
+/** Counts only. Somebody on two panels has one account, and counts once in `all`. */
+export interface PanelActivity {
+  at: string;
+  all: ActiveCount;
+  panels: (ActiveCount & { panel: string; name: string })[];
+  /** Accounts that never opened SampConnect. */
+  never: number;
+  states: Record<PanelState, number>;
+  /** Deleted by the member; no longer part of any number above. */
+  deleted: number;
+}
+
+/** GET /v1/platform/madp/members: the Console's list of who came from MADP. Read only. */
+export const MadpMembersQuerySchema = z.object({
+  q: z.string().trim().max(80).default(''),
+  panel: PanelIdSchema.optional(),
+  state: z.enum([...PANEL_STATES, 'deleted']).optional(),
+  active: z.enum(['day', 'week', 'month', 'never']).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export interface MadpMember {
+  userId: string;
+  name: string;
+  panels: string[];
+  state: PanelState | 'deleted';
+  createdAt: string;
+  lastActiveAt: string | null;
+}
+export interface MadpMembersPage {
+  items: MadpMember[];
+  total: number;
+  pageSize: number;
 }
 
 /** MADP as the SampConnect Console shows it (Connected apps). */
@@ -449,4 +625,12 @@ export interface MadpLinkCode {
   key: string;
   /** Null when the server doesn't know its own address: the Console makes it from the page's. */
   connectionCode: string | null;
+}
+
+/** Members who came in from another country than their panel profile says. For MADP to look at. */
+export interface PanelCountryChecks {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: { personId: string; profile: string | null; seen: string; at: string }[];
 }

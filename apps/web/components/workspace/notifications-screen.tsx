@@ -131,6 +131,7 @@ export const NOTIFICATION_KIND: Record<
   status_expiring: { icon: Timer, verb: 'ends in 30 minutes' },
   status_expired: { icon: Timer, verb: 'has ended' },
   status_duration: { icon: Timer, verb: 'was shortened by a moderator' },
+  status_removed: { icon: ShieldAlert, verb: 'was taken down' },
   // Celebrations (docs/celebrations.md): no conversation; open the birthday page.
   birthday_today: { icon: CakeSlice, verb: 'has a birthday today 🎉' },
   birthday_tomorrow: { icon: CakeSlice, verb: 'has a birthday coming up tomorrow' },
@@ -197,7 +198,7 @@ export const NOTIFICATION_KIND: Record<
   streak_recovered: { icon: Flame, verb: '· your streak is restored' },
   reward_unlocked: { icon: Trophy, verb: '· you unlocked a new badge' },
   level_up: { icon: Trophy, verb: '· you reached a new level' },
-  reward_redeemed: { icon: Trophy, verb: '· you redeemed a reward' },
+  reward_redeemed: { icon: Trophy, verb: '· you unlocked something with your points' },
   reward_expiring: { icon: Flame, verb: '· last day to restore a streak' },
   business_alert: { icon: Zap, verb: '· from a Business workflow' },
   social_published: { icon: SendIcon, verb: '· your post is live everywhere' },

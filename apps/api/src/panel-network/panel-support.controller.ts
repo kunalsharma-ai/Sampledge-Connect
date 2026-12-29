@@ -18,6 +18,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { readRawBody } from '../common/raw-body.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { MadpKeyGuard, actor } from './panel-network.controller.js';
+import { PanelGrievanceService } from './panel-grievance.service.js';
 import { PanelSupportService } from './panel-support.service.js';
 
 /** A file as the sender gave it: shown when it is a picture, saved when it is anything else. */
@@ -99,5 +100,47 @@ export class PanelSupportAdminController {
   @Get(':id/files/:file')
   async file(@Param('id') id: string, @Param('file') file: string, @Res() res: Response) {
     give(res, await this.svc.adminFile(id, file));
+  }
+}
+
+/** The member's complaints to the Grievance Officer (docs/panel-network.md → Complaints). */
+@Controller('v1/connect/grievances')
+@UseGuards(AuthGuard)
+export class ConnectGrievanceController {
+  constructor(private readonly svc: PanelGrievanceService) {}
+
+  @Get()
+  list(@Ctx() ctx: TenantContext) {
+    return this.svc.list(ctx);
+  }
+  @Post()
+  @HttpCode(200)
+  send(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.svc.send(ctx, body);
+  }
+}
+
+/** The Grievance Officer's side, from MADP only. */
+@Controller('v1/panel-network/admin/grievances')
+@UseGuards(MadpKeyGuard)
+export class PanelGrievanceAdminController {
+  constructor(private readonly svc: PanelGrievanceService) {}
+
+  @Get()
+  list(@Query() q: unknown) {
+    return this.svc.adminList(q);
+  }
+  @Get(':ticket')
+  open(@Param('ticket') ticket: string) {
+    return this.svc.adminOpen(ticket);
+  }
+  @Post(':ticket/answers')
+  @HttpCode(200)
+  answer(
+    @Param('ticket') ticket: string,
+    @Body() body: unknown,
+    @Headers('x-madp-actor') by?: string,
+  ) {
+    return this.svc.adminAnswer(ticket, body, actor(by));
   }
 }

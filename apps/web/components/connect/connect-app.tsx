@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, Gamepad2, Headset, LogOut, Megaphone, ShieldCheck, Users } from 'lucide-react';
+import { Gamepad2, Headset, LogOut, Settings, ShieldCheck, Users } from 'lucide-react';
 import { DEFAULT_APPEARANCE, HUB_GAMES, listedHubGames, type HubGame } from '@sampledge/contracts';
 import {
   Button,
@@ -14,20 +14,26 @@ import {
 import { AnimatedLogo, BrandLoader } from '@/components/brand';
 import { AccountScope, useAuth } from '@/lib/auth';
 import { QuietEngineProvider } from '@/lib/engine';
-import { ConnectContext, tellDashboard, useConnect, useMyConnect } from '@/lib/connect';
+import {
+  accountDeleted,
+  ConnectContext,
+  tellDashboard,
+  useConnect,
+  useMyConnect,
+} from '@/lib/connect';
 import { GameArt } from '../games/game-art';
 import { SoloRunner } from '../games/play';
 import { Account } from '../workspace/account';
+import { FullScreenButton } from './full-screen';
 import { ConnectBrand } from './nav';
-import { AboutSection } from './guide';
-import { connectModules } from './menu';
-import { PublishScreen } from './screens';
+import { ConnectSettings } from './settings';
 import { SupportScreen, useSupportChats } from './support';
+import { TermsGate } from './terms';
 
 /**
  * SampConnect inside a member's dashboard (docs/panel-network.md → The screen): who may see what
- * comes from the server, so a person who has not joined, a teen and a closed account never get the
- * full app.
+ * comes from the server, so a person who has not joined, a teen (only where MADP switched teens on)
+ * and a closed account never get the full app.
  */
 export function ConnectApp() {
   const auth = useAuth();
@@ -51,6 +57,7 @@ export function ConnectApp() {
       /* storage blocked: the standard look */
     }
   }, [setAppearance]);
+  if (accountDeleted()) return <Closed reason="deleted" />;
   if (auth.status === 'loading') return <BrandLoader label="Opening SampConnect…" />;
   if (auth.status !== 'signed-in' || auth.expired) return <Closed reason="expired" />;
   return <SignedIn />;
@@ -59,11 +66,12 @@ export function ConnectApp() {
 function SignedIn() {
   const { value, error, reload } = useMyConnect();
   // The full app says so itself, once it is drawn (workspace.tsx).
-  const ready = !!error || (!!value && value.state !== 'listed');
+  const ready = !!error || (!!value && (value.state !== 'listed' || !value.terms.accepted));
   React.useEffect(() => {
     if (ready) tellDashboard({ type: 'connect:ready' });
   }, [ready]);
-  if (error === 'expired' || error === 'closed') return <Closed reason={error} />;
+  if (error === 'expired' || error === 'closed' || error === 'deleted')
+    return <Closed reason={error} />;
   if (!value)
     return error ? (
       <Page>
@@ -79,14 +87,16 @@ function SignedIn() {
     );
   return (
     <ConnectContext value={value}>
-      {value.state === 'listed' ? (
+      {!['listed', 'waiting', 'left', 'teen'].includes(value.state) ? (
+        <Closed reason="closed" />
+      ) : !value.terms.accepted ? (
+        <Terms />
+      ) : value.state === 'listed' ? (
         <Account slot="current" />
       ) : value.state === 'waiting' || value.state === 'left' ? (
         <Join left={value.state === 'left'} />
-      ) : value.state === 'teen' ? (
-        <TeenConnect />
       ) : (
-        <Closed reason="closed" />
+        <TeenConnect />
       )}
     </ConnectContext>
   );
@@ -96,25 +106,49 @@ const Page = ({ children }: { children: React.ReactNode }) => (
   <main className="flex min-h-dvh items-center justify-center p-4 sm:p-6">{children}</main>
 );
 
-function Closed({ reason }: { reason: 'expired' | 'closed' }) {
+/** The terms come before everything, also before joining. A question first is always possible. */
+function Terms() {
+  const support = useSupportChats(true);
+  const [asking, setAsking] = React.useState(false);
+  return asking ? (
+    <div className="flex h-dvh">
+      <SupportScreen
+        chats={support.chats}
+        reload={support.reload}
+        onBack={() => setAsking(false)}
+      />
+    </div>
+  ) : (
+    <TermsGate onSupport={() => setAsking(true)} support={support.unread} />
+  );
+}
+
+function Closed({ reason }: { reason: 'expired' | 'closed' | 'deleted' }) {
   // The dashboard around this frame asks for a fresh way in by itself.
   const [told, setTold] = React.useState(false);
   React.useEffect(() => {
     if (reason === 'expired') setTold(tellDashboard({ type: 'connect:expired' }));
+    if (reason === 'deleted') tellDashboard({ type: 'connect:unread', count: 0 });
   }, [reason]);
   return (
     <Page>
       <div role="alert" className="flex max-w-sm flex-col items-center gap-3 text-center">
         <AnimatedLogo mode="intro" className="size-20" />
         <h1 className="font-display text-h2 text-text">
-          {reason === 'expired' ? 'Open SampConnect again' : 'SampConnect is closed for now'}
+          {reason === 'expired'
+            ? 'Open SampConnect again'
+            : reason === 'deleted'
+              ? 'Your SampConnect account is deleted'
+              : 'SampConnect is closed for now'}
         </h1>
         <p className="text-label font-normal text-text-muted">
-          {reason === 'closed'
-            ? 'It is not open for your account at the moment. Your dashboard works as always.'
-            : told
-              ? 'One moment, your dashboard is opening it again.'
-              : 'For your safety, SampConnect opens from your dashboard. Go back there and choose SampConnect.'}
+          {reason === 'deleted'
+            ? 'Nobody can find you or write to you any more. Your dashboard, surveys and rewards are as before.'
+            : reason === 'closed'
+              ? 'It is not open for your account at the moment. Your dashboard works as always.'
+              : told
+                ? 'One moment, your dashboard is opening it again.'
+                : 'For your safety, SampConnect opens from your dashboard. Go back there and choose SampConnect.'}
         </p>
       </div>
     </Page>
@@ -136,7 +170,10 @@ function Join({ left }: { left: boolean }) {
       ShieldCheck,
       'Nobody sees your e-mail, phone number, health details, surveys, points or which site you use.',
     ],
-    [LogOut, 'You can leave at any time in Settings. You then disappear from the Network at once.'],
+    [
+      LogOut,
+      'You can deactivate or delete your SampConnect account at any time in Settings. Your dashboard account does not change.',
+    ],
   ] as const;
   if (asking)
     return (
@@ -209,20 +246,21 @@ const TEEN_GAMES = listedHubGames(HUB_GAMES).filter(
   (g) => g.modes.includes('solo') || g.modes.includes('computer'),
 );
 
-/** Teens: games against the computer, official updates and the support team. No other people. */
+/** Teens: games against the computer and the support team. No other people. */
 function TeenConnect() {
   const connect = useConnect()!;
-  const [tab, setTab] = React.useState<'games' | 'publish' | 'support' | null>(null);
+  const [tab, setTab] = React.useState<'games' | 'support' | 'settings' | null>(null);
   const [game, setGame] = React.useState<HubGame | null>(null);
-  const tabs = [
-    { id: 'games' as const, label: 'Games', icon: Gamepad2 },
-    { id: 'publish' as const, label: 'Publish', icon: Megaphone },
-  ].filter((t) => connect.has(t.id));
+  const tabs = [{ id: 'games' as const, label: 'Games', icon: Gamepad2 }].filter((t) =>
+    connect.has(t.id),
+  );
   const support = useSupportChats(true);
-  const all = [...tabs, { id: 'support' as const, label: 'Support', icon: Headset }];
-  const about = connectModules(connect.sections);
+  const all = [
+    ...tabs,
+    { id: 'support' as const, label: 'Support', icon: Headset },
+    { id: 'settings' as const, label: 'Settings', icon: Settings },
+  ];
   const open = all.find((t) => t.id === tab)?.id ?? all[0]!.id;
-  const section = about.find((m) => m.id === open);
   return (
     <AccountScope slot="current">
       <QuietEngineProvider>
@@ -256,17 +294,13 @@ function TeenConnect() {
                 </button>
               ))}
             </nav>
+            <FullScreenButton />
           </header>
-          {section ? (
-            <div className="border-b border-border bg-surface px-3 py-0.5 sm:px-6">
-              <AboutSection module={section} words />
-            </div>
-          ) : null}
           <div className="flex min-h-0 flex-1">
             {open === 'support' ? (
               <SupportScreen chats={support.chats} reload={support.reload} />
-            ) : open === 'publish' ? (
-              <PublishScreen />
+            ) : open === 'settings' ? (
+              <ConnectSettings onSupport={() => setTab('support')} />
             ) : game ? (
               <main className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-6">
                 <div className="mx-auto max-w-3xl">

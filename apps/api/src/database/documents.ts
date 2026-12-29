@@ -476,6 +476,10 @@ export interface UserDoc extends TenantOwned {
    * (`/v1/avatars/<home tenant>/<key>`), shown while the network account has none (issue #143).
    */
   linkedAvatarUrl?: string | null;
+  /** The congratulations for a complete profile were shown (docs/profiles.md → Blue tick). */
+  completeCelebratedAt?: Date | null;
+  /** Filled in and not published (docs/profiles.md → Draft). Never part of any profile. */
+  profileDraft?: { step: string; data: string; savedAt: Date } | null;
   /** Network accounts: who sees the photo and the full name, when that isn't everyone. */
   shown?: import('../common/shown-user.js').ShownDoc;
   /** Availability and custom status (PUT /v1/me/status). */
@@ -534,6 +538,8 @@ export interface UserDoc extends TenantOwned {
     readReceipts?: boolean;
     awayAfterMinutes: number;
   } | null;
+  /** People who don't see this person online, typing or reading (docs/network.md → Restrict). */
+  restrictedIds?: string[];
   /**
    * Chat settings (PUT /v1/me/chat-prefs). keepArchived absent = keep chats archived;
    * showFilters absent = filter chips hidden.
@@ -3282,6 +3288,9 @@ export interface StreakBoardSnapshotDoc {
 }
 /** One rewards wallet row (docs/streaks.md → Rewards wallet). */
 export interface RewardLedgerDoc extends TenantOwned {
+  /** Always the engagement ledger, never redeemable (rewards-policy.ts). */
+  ledger: import('@sampledge/contracts').EngagementLedger['ledger'];
+  redeemable: import('@sampledge/contracts').EngagementLedger['redeemable'];
   userId: string;
   /** Unique per person: the same credit or redemption is written once. */
   key: string;
@@ -4480,6 +4489,8 @@ export interface NetworkProfileDoc extends TenantOwned {
   emailDomain: string | null;
   phone: string | null;
   privacy: import('@sampledge/contracts').NetworkPrivacy;
+  /** How they look through people (view, interests first). */
+  look?: import('@sampledge/contracts').NetworkLook;
   avatarColor: string;
   /** `/v1/avatars/...`: the network account's photo, else its organization photo. */
   avatarUrl?: string | null;
@@ -4512,9 +4523,11 @@ export interface NetworkProfileDoc extends TenantOwned {
   panel?: {
     state: import('@sampledge/contracts').PanelState;
     audience: 'adult' | 'teen';
+    /** MADP switched SampConnect on for this teen. */
+    teenAccess?: boolean;
     groups: string[];
-    /** MADP lets them hold official live sessions. */
-    host?: boolean;
+    /** The version of the SAM Network Terms they agreed to. */
+    terms?: string | null;
     /** When they were first listed ("Recently joined"). */
     listedAt?: Date | null;
   };
@@ -4711,6 +4724,13 @@ export interface NetworkStatusDoc extends TenantOwned {
   sweepAt?: Date | null;
   /** Due for the "expiring soon" reminder; removed once handled. Partial index. */
   soonAt?: Date | null;
+  /**
+   * Only the author sees it: `check` while its photo or video is checked or waits for a person,
+   * `reports` once people reported it (docs/network.md → Checking a status).
+   */
+  held?: 'check' | 'reports' | null;
+  /** People who reported it: gone for them at once. */
+  hiddenFrom?: string[];
   /** The end time was changed after posting: when, and by whom (the author or a moderator). */
   expiryUpdatedAt?: Date | null;
   expiryUpdatedBy?: string | null;

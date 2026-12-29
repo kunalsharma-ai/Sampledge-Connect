@@ -4,7 +4,7 @@ import { extensionOf } from './file-sharing.js';
 /**
  * The chat every member of MADP's panels has with their panel's team (docs/panel-network.md →
  * Support chat): "T2O Support Team" and so on. The team answers in MADP, under the team's name.
- * It needs no connection and is open to teens and to people who have not joined yet.
+ * It needs no connection and is open to people who have not joined yet.
  */
 export const PANEL_SUPPORT_TEXT_MAX = 2000;
 /** Files somebody would send with a question. Nothing that can run. */
@@ -91,7 +91,6 @@ export interface AdminSupportChat {
   /** MADP's own person id. */
   personId: string;
   displayName: string;
-  audience: 'adult' | 'teen';
   state: 'open' | 'closed';
   waiting: boolean;
   unread: number;
