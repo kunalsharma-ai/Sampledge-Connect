@@ -113,7 +113,7 @@ function HubSearch({ news, books }: { news: boolean; books: boolean }) {
   const find = (where: 'news' | 'books') => q.trim() && go[where]({ q: q.trim() });
   return (
     <form role="search" className="flex w-full flex-wrap gap-2 md:w-auto" onSubmit={(e) => { e.preventDefault(); find('books'); }}>
-      <input type="search" aria-label="Search news and e-books" value={q} maxLength={80} onChange={(e) => setQ(e.target.value)} placeholder="Search news and e-books" data-testid="hub-search" className="h-10 min-w-0 flex-1 basis-52 rounded-full border border-input-border bg-input px-4 text-body text-text placeholder:text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:w-64" />
+      <input type="search" aria-label="Search news and e-books" value={q} maxLength={80} onChange={(e) => setQ(e.target.value)} placeholder="Search news and e-books" data-testid="hub-search" className="h-10 min-w-0 flex-1 basis-52 rounded-full max-sm:basis-full border border-input-border bg-input px-4 text-body text-text placeholder:text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:w-64" />
       <Button type="submit" variant="secondary" disabled={!q.trim()} data-testid="hub-search-books"><BookOpen aria-hidden /> E-books</Button>
       {news ? <Button type="button" variant="secondary" disabled={!q.trim()} onClick={() => find('news')} data-testid="hub-search-news"><Newspaper aria-hidden /> News</Button> : null}
     </form>

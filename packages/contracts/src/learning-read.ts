@@ -307,7 +307,7 @@ export type LearnCollection = z.infer<typeof LearnCollectionSchema>;
 const col = (id: string, name: string, text: string, art: string, genre: LearnGenre | null, words = ''): LearnCollection => ({ id, name, text, art, books: [], genre, words, on: true }); // prettier-ignore
 const LEARN_COLLECTIONS: readonly LearnCollection[] = [
   col('great-novels', 'Great novels of the world', 'Stories that never went out of print', 'rose', 'classics'),
-  col('detectives', 'Detectives and secrets', 'Clues, foggy streets and clever minds', 'magnifier', 'mystery'),
+  col('detectives', 'Detectives and secrets', 'Clues, foggy streets and clever minds', 'magnifier', null, 'detective'),
   col('voyages', 'Voyages and adventures', 'Across seas, deserts and ice', 'ship', 'adventure'),
   col('for-children', 'For young readers', 'Fairy tales and friends to grow up with', 'carousel', 'children'),
   col('great-lives', 'Great lives', 'Biographies and memoirs', 'crown', 'biography'),

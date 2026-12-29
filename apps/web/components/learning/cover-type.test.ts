@@ -19,5 +19,6 @@ describe('letters of a cover', () => {
         if (!t.lines.length || t.lines.length * t.step > 38.01 || t.size < 4) bad.push(`${id} ${face} ${t.size}`); // prettier-ignore
       }
     expect(bad).toEqual([]);
-  });
+    // 5,374 titles in six faces: a slow machine needs longer than the usual five seconds.
+  }, 60_000);
 });

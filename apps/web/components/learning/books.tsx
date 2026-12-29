@@ -180,7 +180,7 @@ export function CollectionCard({ c }: { c: LearnShelves['collections'][number] }
       <span className="min-w-0 flex-1 self-center">
         <span className="block font-serif text-[1.3rem] font-semibold leading-tight">{c.name}</span>
         <span className="mt-1 line-clamp-2 block text-label font-normal text-white/90">{c.text}</span>
-        <span className="mt-2 block text-meta font-normal text-white/90">{learnNumber(c.n)} books</span>
+        <span className="mt-2 block text-meta font-normal text-white/90">{learnNumber(c.n)} {c.n === 1 ? 'book' : 'books'}</span>
       </span>
       <span aria-hidden className="flex w-[46%] shrink-0 items-end justify-end">
         {c.books.slice(0, 3).map((b, i) => <span key={b.id} className={cn('w-[46%]', i && '-ml-[22%]')} style={{ zIndex: 3 - i, scale: String(1 - i * 0.09), transformOrigin: '50% 100%' }}><Cover book={b} sizes="90px" /></span>)}
@@ -587,7 +587,7 @@ export function CollectionPage({ id }: { id: string }) {
     return <StateView state="error" title="This collection is not here" description={error} action={<Button onClick={again}>Try again</Button>} />; // prettier-ignore
   return (
     <div className="lh-page mx-auto w-full max-w-7xl space-y-9 px-4 pb-14 pt-5 md:px-6" data-testid="learn-page-collection">
-      {c ? <BookWindow books={c.books} title={c.name} text={`${c.text ? `${c.text}. ` : ''}${learnNumber(c.n)} books.`} /> : <Waiting className="h-80" />}
+      {c ? <BookWindow books={c.books} title={c.name} text={`${c.text ? `${c.text}. ` : ''}${learnNumber(c.n)} ${c.n === 1 ? 'book' : 'books'}.`} /> : <Waiting className="h-80" />}
       <ul className={GRID}>{c ? c.books.map((b) => <li key={b.id} className="min-w-0"><BookCard book={b} /></li>) : <Waiting n={6} className="aspect-[2/3]" />}</ul>
     </div>
   ); // prettier-ignore
