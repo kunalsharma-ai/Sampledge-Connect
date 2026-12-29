@@ -36,6 +36,11 @@ switch hides or shows all members at once.
 - MADP sends its people in batches of up to 200 (`POST /v1/panel-network/admin/people`). The document id is MADP's person
   id, so repeating a batch, or two batches at the same moment, still gives one account per person.
 - One person can have accounts on several panels; each opens the same Connect account.
+- A member who opens SampConnect before the account exists gets 404 `not_ready`, and stands in
+  `GET /v1/panel-network/admin/knocks` until MADP makes the account. MADP looks every few seconds. When it makes none it
+  says why (`POST …/knocks/answers`: `held` or `left_out`), and the panel hears that reason instead of `not_ready`. A teen
+  whose parent's yes has not arrived is told to MADP the same way. A row holds the panel and member id only and is gone
+  after a day.
 - `mergedFrom` carries the account over when MADP merges two people. If both already had one, the older id's account closes
   (its chats and connections are not joined together).
 - Every row has its own outcome (`created`, `updated`, `unchanged`, `failed` with a reason). `dryRun: true` counts and
@@ -149,6 +154,7 @@ made by MADP and shown once.
 | `GET /v1/panel-network/admin/panels`, `PUT …/:panel`         | MADP   | Panels, their addresses, `join` or `notice`       |
 | `POST /v1/panel-network/admin/panels/:panel/key`             | MADP   | A new key for the panel                           |
 | `POST /v1/panel-network/admin/people`                        | MADP   | Accounts, with `dryRun`                           |
+| `GET /v1/panel-network/admin/knocks`, `POST …/answers`       | MADP   | Who waits at the door, and why                    |
 | `POST /v1/panel-network/admin/people/:id/suspend`, `restore` | MADP   | Moderation                                        |
 | `GET /v1/panel-network/admin/counts`                         | MADP   | People per state and per panel                    |
 | `GET /v1/panel-network/admin/reports`, `POST …/:id/action`   | MADP   | Reports from members and what was decided         |

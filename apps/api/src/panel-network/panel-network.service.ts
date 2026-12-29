@@ -11,6 +11,7 @@ import { MongoServerError } from 'mongodb';
 import type { Redis } from 'ioredis';
 import { ZodError } from 'zod';
 import {
+  AnswerKnocksSchema,
   DEFAULT_APPEARANCE,
   DEFAULT_NETWORK_PRIVACY,
   PANEL_MAX_FILE_BYTES,
@@ -26,6 +27,7 @@ import {
   personalReadCursor,
   type MyConnect,
   type NotificationKind,
+  type PanelKnock,
   type PanelLaunchTicket,
   type PanelNetworkCounts,
   type PanelNetworkSettings,
@@ -60,6 +62,8 @@ import { PanelSupportService } from './panel-support.service.js';
 
 const DAY_MS = 86_400_000;
 const LAUNCH_TTL_S = 60;
+/** After this long MADP looks again at somebody it left out. */
+const KNOCK_AGAIN_MS = 5 * 60_000;
 /** The panels write "99+" from here on. */
 const NEWS_CAP = 100;
 const PANEL_KEY_PREFIX = 'scpn_';
@@ -463,6 +467,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     await this.ensureAccount(doc);
     await this.takeOver(doc, before);
     await this.settle(doc, panels, settings);
+    await this.store.knocks.deleteMany({ _id: { $in: ids } });
     for (const id of new Set([...movedFrom, ...merged.map((m) => m._id)])) {
       const other = await this.store.people.findOne({ _id: id });
       if (other) await this.settle(other, panels, settings);
@@ -825,8 +830,9 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const person = account && (await this.store.people.findOne({ _id: account.personId }));
     if (!person)
       throw new AppError('NOT_FOUND', 'This account is still being prepared for SampConnect', {
-        reason: 'not_ready',
+        reason: (await this.knock(panel._id, req.externalUserId, 'missing')) ?? 'not_ready',
       });
+    if (person.state === 'guardian') await this.knock(panel._id, req.externalUserId, 'guardian');
     if (['off', 'guardian', 'suspended'].includes(person.state))
       throw new AppError('FORBIDDEN', 'SampConnect is not open for this account', {
         reason: person.state,
@@ -856,6 +862,54 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       url: `${this.network.webBase}/launch#${hash.toString()}`,
       expiresAt: new Date(Date.now() + LAUNCH_TTL_S * 1000).toISOString(),
     };
+  }
+
+  /** Keeps that somebody stands at the door, for MADP. Returns why MADP left them out, if it said so. */
+  private async knock(panel: string, externalUserId: string, state: PanelKnock['state']) {
+    const id = `${panel}:${externalUserId}`;
+    const now = new Date();
+    const had = await this.store.knocks.findOne({ _id: id });
+    const fresh =
+      !!had?.answer &&
+      had.state === state &&
+      now.getTime() - (had.answeredAt?.getTime() ?? 0) < KNOCK_AGAIN_MS;
+    if (fresh) return had!.answer;
+    await this.store.knocks.updateOne(
+      { _id: id },
+      { $set: { panel, externalUserId, state, at: now, answer: null, answeredAt: null } },
+      { upsert: true },
+    );
+    return null;
+  }
+
+  /** Who waits at the door, the longest first. */
+  async knocks(): Promise<{ knocks: PanelKnock[] }> {
+    const rows = await this.store.knocks
+      .find({ answer: null }, { sort: { at: 1 }, limit: 100 })
+      .toArray();
+    return {
+      knocks: rows.map((r) => ({
+        panel: r.panel,
+        externalUserId: r.externalUserId,
+        state: r.state,
+        at: r.at.toISOString(),
+      })),
+    };
+  }
+
+  /** MADP looked and makes no account: the member is told instead of waiting for nothing. */
+  async answerKnocks(body: unknown): Promise<{ answered: number }> {
+    const { answers } = parse(AnswerKnocksSchema, body);
+    const now = new Date();
+    const r = await this.store.knocks.bulkWrite(
+      answers.map((a) => ({
+        updateOne: {
+          filter: { _id: `${a.panel}:${a.externalUserId}` },
+          update: { $set: { answer: a.reason, answeredAt: now } },
+        },
+      })),
+    );
+    return { answered: r.matchedCount };
   }
 
   /**

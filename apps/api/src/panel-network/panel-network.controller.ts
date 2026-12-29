@@ -70,6 +70,15 @@ export class PanelNetworkAdminController {
   people(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
     return this.svc.provision(body, actor(by));
   }
+  @Get('knocks')
+  knocks() {
+    return this.svc.knocks();
+  }
+  @Post('knocks/answers')
+  @HttpCode(200)
+  answerKnocks(@Body() body: unknown) {
+    return this.svc.answerKnocks(body);
+  }
   @Post('people/:personId/suspend')
   @HttpCode(200)
   suspend(
