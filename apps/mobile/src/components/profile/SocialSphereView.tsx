@@ -43,16 +43,17 @@ import { Avatar } from '../Avatar';
 import { Button } from '../Button';
 import { Text } from '../Text';
 
-type Tab = 'overview' | 'highlights' | 'activity' | 'friends' | 'streaks';
+type Tab = 'overview' | 'career' | 'highlights' | 'activity' | 'friends' | 'streaks';
 const TABS: [Tab, string][] = [
-  ['overview', 'Overview'],
+  ['overview', 'About'],
+  ['career', 'Career'],
   ['highlights', 'Highlights'],
   ['activity', 'My activity'],
   ['friends', 'Friends'],
   ['streaks', 'Streaks & badges'],
 ];
 
-/** SocialSphere data for a profile (the header uses it too). */
+/** Highlights, friends, streaks and more for a profile (the header uses it too). */
 export function useSocialSphere(userId: string, self: boolean, preview: boolean, on: boolean) {
   const { engine } = useWorkspace();
   const [data, setData] = useState<SocialSphere | null>(null);
@@ -74,72 +75,98 @@ export function useSocialSphere(userId: string, self: boolean, preview: boolean,
 }
 
 /**
- * SocialSphere on the phone (docs/identity.md → SocialSphere): highlights, friends, activity,
- * interests, communities, streaks and social achievements. Nothing professional shows here.
+ * The profile's pages on the phone, one plain list of tabs (docs/identity.md): about, career,
+ * highlights, activity, friends, streaks and badges. Empty pages have no tab for visitors.
  */
 export function SocialSphereView({
   p,
   look,
   sphere,
   preview,
+  career,
 }: {
   p: RichProfile;
   look: ModeLook;
   sphere: ReturnType<typeof useSocialSphere>;
   preview: boolean;
+  /** The career page, when there is something to show on it. */
+  career?: ReactNode;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const [tab, setTab] = useState<Tab>('overview');
+  useEffect(() => {
+    if (!career) setTab((t) => (t === 'career' ? 'overview' : t));
+  }, [career]);
   const { data, error, reload, setData } = sphere;
   const first = p.displayName.split(' ')[0] ?? p.displayName;
   const accent = modeColors(look).colors[1];
+  const linked = !!data?.linked;
+  const tabs = TABS.filter(([id]) =>
+    id === 'overview' ? true : id === 'career' ? !!career : linked,
+  );
+  const bar = (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: 6 }}
+    >
+      {tabs.map(([id, label]) => (
+        <Pressable
+          key={id}
+          onPress={() => setTab(id)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: tab === id }}
+          testID={`social-tab-${id}`}
+          style={[
+            styles.pill,
+            {
+              backgroundColor: tab === id ? accent : c.surfaceRaised,
+              borderColor: tab === id ? accent : c.border,
+            },
+          ]}
+        >
+          <Text variant="label" style={{ color: tab === id ? '#fff' : c.text }}>
+            {label}
+          </Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+  if (tab === 'career' && career)
+    return (
+      <View style={{ gap: space.md }} testID="social-career">
+        {bar}
+        {career}
+      </View>
+    );
   if (!data)
     return (
-      <Text tone="subtle" style={{ padding: space.md }}>
-        {error ?? 'Loading…'}
-      </Text>
-    );
-  if (!data.linked)
-    return (
-      <Card emoji="🌈" title="SocialSphere">
-        <Text tone="subtle">
-          {data.isSelf
-            ? 'Set up your Network profile (Social side) to share highlights, friends and activity here.'
-            : `${first} hasn’t set up their social side yet.`}
+      <View style={{ gap: space.md }}>
+        {bar}
+        <Text tone="subtle" style={{ padding: space.md }}>
+          {error ?? 'Loading…'}
         </Text>
-      </Card>
+      </View>
+    );
+  if (!linked)
+    return (
+      <View style={{ gap: space.md }}>
+        {tabs.length > 1 ? bar : null}
+        <Card emoji="🌈" title="About">
+          <Text tone="subtle">
+            {data.isSelf
+              ? 'Set up your Network profile to share highlights, friends and activity here.'
+              : `${first} hasn’t added anything here yet.`}
+          </Text>
+        </Card>
+      </View>
     );
   const own = data.isSelf;
   const aud = (s: SocialSection) => (own ? (data.privacy?.[s] ?? null) : null);
   return (
     <View style={{ gap: space.md }} testID={`social-${tab}`}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 6 }}
-      >
-        {TABS.map(([id, label]) => (
-          <Pressable
-            key={id}
-            onPress={() => setTab(id)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === id }}
-            testID={`social-tab-${id}`}
-            style={[
-              styles.pill,
-              {
-                backgroundColor: tab === id ? accent : c.surfaceRaised,
-                borderColor: tab === id ? accent : c.border,
-              },
-            ]}
-          >
-            <Text variant="label" style={{ color: tab === id ? '#fff' : c.text }}>
-              {label}
-            </Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+      {bar}
       {tab === 'overview' ? (
         <>
           <Highlights

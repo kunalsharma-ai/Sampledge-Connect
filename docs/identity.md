@@ -1,47 +1,22 @@
-# CareerSpace and SocialSphere
+# Work and social on one profile
 
-One account, one profile, two sides:
+One account, one profile, one page. There used to be two sides with a switch between them
+(CareerSpace and SocialSphere). Kunal had it removed on 2026-12-29: "Please make it simple." The names
+live on only in the code and the stored fields.
 
-- **CareerSpace** ("Build Your Professional Identity"): career summary, experience with key
-  contributions, skills used and company logos, education, skills with top pins, groups and
-  endorsements, portfolio projects, career timeline, certifications and awards.
-- **SocialSphere** ("Express Your Social Identity"): the social profile (stats, posts, status,
-  interests). Stage 2 adds highlights, content tabs, streaks and badges, friends and close friends.
+Tabs on the web: About, Career (overview, portfolio, timeline, credentials), Posts, Highlights, My
+activity, Friends, Streaks & badges and, on your own, Scan Profile. Other people get a tab only when
+something is in it. A profile in a panel has no tabs ([panel network](panel-network.md)).
 
-A toggle sits under the profile header (web `components/profile/identity-toggle.tsx`, phone
-`components/profile/IdentityToggle.tsx`). There is no separate menu item: profiles still open from a
-photo or name, and your own from the account card.
+## Photo, cover, links and look
 
-## Which side opens first
+There is one photo and one cover: the main ones. Where somebody had set one only for a side, it is shown
+when there is no main one; nothing stored was deleted, and the calls (`/v1/me/mode-photo`,
+`/v1/me/mode-banner`, `modes.defaultMode`) still answer for older apps.
 
-`modes.defaultMode` is `auto`, `career` or `social`. With `auto`, you, colleagues in your workspace
-and connections land on CareerSpace, everyone else on SocialSphere (`landingMode` in
-`packages/contracts/src/identity.ts`). The server sends the answer as `identity.landing`. Visitors can
-always switch; the web remembers their choice for the session.
-
-## Photos per side
-
-Each side shows your main photo unless you upload one just for that side
-(`PUT /v1/me/mode-photo/career|social`, raw PNG/JPEG/WebP). `DELETE` goes back to the main photo.
-The server sends the links as `identity.photos`. Avatar Studio avatars can be used by rasterising
-them and uploading through the same call (planned once Avatar Studio merges).
-
-## Each side's own cover, link and look
-
-Settings → Edit profile → CareerSpace & SocialSphere has a card per side:
-
-- **Cover**: `PUT /v1/me/mode-banner/career|social?x=&y=&zoom=&fit=` (raw picture, framed like the
-  main cover); `DELETE` goes back to the main cover. Sent as `identity.banners` (follows the
-  **Cover photo** audience).
-- **Link**: a button under your name on that side (`modes.link`, sent as `identity.links`, follows
-  the **Websites** audience).
-- **Look** (`modes.look`): 12 palettes (`MODE_PALETTES`), your own accent, cards (soft, glass,
-  outline, bold colour), corners (rounded, sharp, extra round) and a background pattern, plus 11
-  ready-made looks (`MODE_LOOK_PRESETS`). Web applies it with CSS variables on the profile
-  (`lookStyle`, `.sc-look` rules in globals.css); the phone colours the toggle, cover bar, link,
-  CareerSpace cards and draws the pattern (`LookPattern`).
-
-Visitors see whichever side is open with its own photo, cover, link and look.
+Edit profile → Photos → **Colours and links of your profile** has up to two link buttons (`modes.link`,
+follows the **Websites** audience) and one look (`modes.look.social`, else `career`): 12 palettes, your own
+accent, cards, corners, a pattern and ready-made looks (`MODE_LOOK_PRESETS`).
 
 ## Privacy
 
@@ -73,15 +48,7 @@ usual `PUT /v1/uploads/:id/content` and `POST /v1/uploads/:id/complete`. Saving 
 every new file is your own finished upload; files you remove are erased (storage quota is freed).
 Viewers get signed links in `media`.
 
-## SocialSphere
-
-SocialSphere is the social side only. It never shows a job title, company, headline, education,
-skills or professional stats: those live in CareerSpace. The social header shows the photo,
-cover, name, @handle, bio, mood, birthday, followers, following, friends and mutual friends (your
-own profile shows live stories instead of mutual), and only the social handles.
-
-Tabs: Overview, Posts, Highlights, My activity, Friends, Streaks & badges, Social handles and
-(your own) Scan Profile.
+## Friends and highlights
 
 - **Friends** are connections plus people who follow each other. Visitors also see mutual friends.
 - **Highlights** are saved moments (travel, occasions, friends, family, ...): a title, emoji, ring
@@ -97,20 +64,17 @@ Tabs: Overview, Posts, Highlights, My activity, Friends, Streaks & badges, Socia
   insights** (your own, counted from what you did).
 - **Who sees what**: each part has Everyone / Friends & connections / Only me. Activity and
   social stats start as Only me. Colleagues count as connections.
-- **Preview as visitor** (your own SocialSphere) reloads it as someone with no tie to you, with
-  handles limited to Everyone.
+- **Preview** (your own profile) shows all of it with somebody else's eyes, built by the server.
 
 Data lives with your Network identity (`social_spheres`, `social_highlights`, migration
 106-social-sphere). Writes need a Network profile.
 
 ## External accounts
 
-Professional and social accounts are kept apart. CareerSpace shows **Professional Networks &
-External Profiles** (LinkedIn, GitHub, Behance, Dribbble, Medium, ResearchGate, ORCID, portfolio,
-company site); SocialSphere shows **Social Media & Social Handles** (Instagram, Snapchat, WhatsApp,
-Facebook, TikTok, YouTube, Threads, Pinterest, Reddit, Discord, Telegram, Twitch, BeReal, Tumblr).
-X, a website and a custom link ask which side they belong to and can be moved; the same platform
-can be on both sides as separate accounts. Nothing is copied between sides.
+One list on the profile, professional profiles (LinkedIn, GitHub, Behance, a portfolio, company
+site) and social handles (Instagram, WhatsApp, YouTube, Discord) together. The editor keeps them in
+two groups; X, a website and a custom link can be moved between the groups. Each account has its own
+audience.
 
 Each account has a handle or https link, an optional note, a custom name (custom links) and its
 own audience (Everyone / Friends / Only me). The server only sends a handle to people its audience
@@ -127,7 +91,7 @@ sign-in with the platform, no verification claim) and open with `noopener norefe
 | `PUT /v1/me/endorsements/:userId`           | Endorse one of their skills                                                                                          |
 | `DELETE /v1/me/endorsements/:userId/:skill` | Take an endorsement back                                                                                             |
 | `POST /v1/ai/profile-writer`                | Polish a summary or headline (`{text: null}` without a model)                                                        |
-| `GET /v1/profiles/:id/social`               | SocialSphere summary (`?preview=1`: your own, as a visitor)                                                          |
+| `GET /v1/profiles/:id/social`               | Highlights, friends, streaks and more (`?preview=1`: your own, as a visitor)                                         |
 | `GET /v1/profiles/:id/social/activity`      | Activity page (`kind`, `since`, `before`, `limit`, `preview`)                                                        |
 | `PATCH /v1/me/social`                       | Section audiences, interests, hobbies, topics                                                                        |
 | `POST /v1/me/social/highlights`             | New highlight; `PATCH`/`DELETE .../:id` edit or delete, `PUT .../order` reorder                                      |
@@ -136,8 +100,8 @@ sign-in with the platform, no verification claim) and open with `noopener norefe
 
 ## Stages
 
-1. Modes, CareerSpace, portfolio, awards, endorsements, writer. 2. SocialSphere and external
-   accounts per side (done). 3.
+1. Career, portfolio, awards, endorsements, writer. 2. Social pages and external
+   accounts (done). 3.
    Recommendations, post labels, privacy dashboard, preview as visitor. 4. Insights per side,
    share cards and QR, cross-posting with approval. 5. Profile Complete tick and Identity Verified
    badge. Plan: https://claude.ai/artifact/4ADazVq7dDr1p4zmKFcaiC

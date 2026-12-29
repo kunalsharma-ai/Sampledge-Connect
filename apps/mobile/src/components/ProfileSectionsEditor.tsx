@@ -864,7 +864,7 @@ export type ProfileFile = {
 };
 
 /**
- * CareerSpace editor: career summary (guided "Help me write" + optional AI polish), top skills
+ * Career editor: career summary (guided "Help me write" + optional AI polish), top skills
  * and skill groups, portfolio projects with files and links, and awards. docs/identity.md.
  */
 export function CareerSections({
@@ -914,7 +914,7 @@ export function CareerSections({
     <>
       <SectionCard title="Career summary">
         <Field
-          label="About (CareerSpace)"
+          label="About your work"
           value={s.careerSummary ?? null}
           multiline
           maxLength={3000}
@@ -1179,7 +1179,7 @@ export function CareerSections({
                 size={20}
                 color={c.accent}
               />
-              <Text>Feature at the top of CareerSpace (up to 3)</Text>
+              <Text>Feature at the top of Career (up to 3)</Text>
             </Pressable>
             {s.experience.length ? (
               <Chips

@@ -1,7 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import {
@@ -15,14 +13,11 @@ import {
   MODE_PATTERN_LABELS,
   MODE_SHAPES,
   MODE_SHAPE_LABELS,
-  PROFILE_MODE_INFO,
   companyHost,
   modeColors,
   type ModeLook,
   type MyRichProfile,
-  type ProfileMode,
 } from '@sampledge/contracts';
-import { prepareCoverFile } from '../../lib/bannerImage';
 import { useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -30,6 +25,9 @@ import { Avatar } from '../Avatar';
 import { Button } from '../Button';
 import { Text } from '../Text';
 import { ProfileCover } from './ProfileCover';
+
+/** The two links; stored where each always was, so nothing is lost. */
+const SIDES = ['social', 'career'] as const;
 
 /** Accent colours you can pick instead of the palette's own (phones have no colour wheel). */
 const ACCENTS = [
@@ -46,17 +44,15 @@ const ACCENTS = [
 ];
 
 /**
- * One side's own cover, link and look on the phone (same as the web's SideLook): live preview,
+ * The profile's look and links on the phone (same as the web's ProfileLook): live preview,
  * ready-made looks, palettes, accent, cards, corners and background. docs/identity.md.
  */
 export function SideLookEditor({
-  mode,
   me,
   offline,
   onDone,
   onError,
 }: {
-  mode: ProfileMode;
   me: MyRichProfile;
   offline: boolean;
   onDone: (text: string) => void;
@@ -65,35 +61,28 @@ export function SideLookEditor({
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
-  const info = PROFILE_MODE_INFO[mode];
-  const saved = me.modes?.look?.[mode] ?? DEFAULT_MODE_LOOKS[mode];
-  const savedLink = me.modes?.link?.[mode] ?? null;
+  const saved = me.modes?.look?.social ?? me.modes?.look?.career ?? DEFAULT_MODE_LOOKS.social;
+  const savedLinks = SIDES.map((m) => ({
+    url: me.modes?.link?.[m]?.url ?? '',
+    label: me.modes?.link?.[m]?.label ?? '',
+  }));
   const [look, setLook] = useState<ModeLook>(saved);
-  const [url, setUrl] = useState(savedLink?.url ?? '');
-  const [label, setLabel] = useState(savedLink?.label ?? '');
+  const [links, setLinks] = useState(savedLinks);
+  const setLink = (n: number, v: Partial<(typeof links)[number]>) =>
+    setLinks((all) => all.map((l, i) => (i === n ? { ...l, ...v } : l)));
   const [busy, setBusy] = useState<string | null>(null);
   const colors = modeColors(look);
-  const ownBanner = me.identity?.banners?.[mode] ?? null;
   const dirty =
     JSON.stringify(look) !== JSON.stringify(saved) ||
-    url.trim() !== (savedLink?.url ?? '') ||
-    label.trim() !== (savedLink?.label ?? '');
+    links.some(
+      (l, i) => l.url.trim() !== savedLinks[i]!.url || l.label.trim() !== savedLinks[i]!.label,
+    );
   const input = [
     typeScale.body,
     styles.input,
     { color: c.text, backgroundColor: c.surfaceSunken, borderColor: c.border },
   ];
 
-  const pickCover = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
-    const a = r.canceled ? null : r.assets[0];
-    if (!a) return;
-    const f = await prepareCoverFile(a.uri, a.width, a.height);
-    router.push({
-      pathname: '/profile/cover',
-      params: { uri: f.uri, width: String(f.width), height: String(f.height), mode },
-    });
-  };
   const run = async (key: string, fn: () => Promise<void>, text: string) => {
     setBusy(key);
     try {
@@ -111,11 +100,16 @@ export function SideLookEditor({
       () =>
         engine.updateRichProfile({
           modes: {
-            look: { [mode]: look },
-            link: { [mode]: url.trim() ? { url: url.trim(), label: label.trim() || null } : null },
+            look: { social: look },
+            link: Object.fromEntries(
+              SIDES.map((m, i) => {
+                const url = links[i]!.url.trim();
+                return [m, url ? { url, label: links[i]!.label.trim() || null } : null];
+              }),
+            ),
           },
         }),
-      `${info.name} look saved`,
+      'Your profile look is saved',
     );
 
   const chips = <K extends string>(
@@ -159,31 +153,27 @@ export function SideLookEditor({
   return (
     <View
       style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
-      testID={`side-look-${mode}`}
+      testID="profile-look"
     >
       {/* Live preview */}
       <View>
         <ProfileCover
-          uri={ownBanner?.url ?? me.bannerUrl}
-          framing={ownBanner?.framing ?? me.bannerFraming}
-          seed={me.displayName + mode}
-          testID={`side-look-cover-${mode}`}
+          uri={me.bannerUrl}
+          framing={me.bannerFraming}
+          seed={me.displayName}
+          testID="profile-look-cover"
         >
           <LinearGradient
             colors={['transparent', 'rgba(0,0,0,0.55)']}
             style={StyleSheet.absoluteFill}
           />
           <View style={styles.previewRow}>
-            <Avatar
-              name={me.displayName}
-              uri={me.identity?.photos[mode] ?? me.avatarUrl}
-              size={44}
-            />
+            <Avatar name={me.displayName} uri={me.avatarUrl} size={44} />
             <View style={{ gap: 3 }}>
               <Text variant="bodyStrong" style={{ color: '#fff' }}>
-                {info.name}
+                {me.displayName}
               </Text>
-              {url.trim() ? (
+              {links[0]!.url.trim() ? (
                 <LinearGradient
                   colors={colors.colors}
                   start={{ x: 0, y: 0 }}
@@ -192,7 +182,7 @@ export function SideLookEditor({
                 >
                   <Ionicons name="link" size={12} color={colors.ink} />
                   <Text variant="meta" style={{ color: colors.ink, fontWeight: '700' }}>
-                    {label.trim() || companyHost(url) || url}
+                    {links[0]!.label.trim() || companyHost(links[0]!.url) || links[0]!.url}
                   </Text>
                 </LinearGradient>
               ) : null}
@@ -208,76 +198,45 @@ export function SideLookEditor({
       </View>
 
       <View style={{ padding: space.lg, gap: space.md }}>
-        <Text variant="heading">{info.name}</Text>
-        <Text variant="meta" tone="muted">
-          {ownBanner ? 'This side has its own cover.' : 'This side uses your main cover.'}
-        </Text>
-        <View style={styles.wrap}>
-          <Button
-            title={ownBanner ? 'Change cover' : 'Add a cover for this side'}
-            kind="quiet"
-            icon="image-outline"
-            disabled={offline || !!busy}
-            onPress={() => void pickCover().catch(onError)}
-          />
-          {ownBanner ? (
-            <Button
-              title="Use main cover"
-              kind="quiet"
-              icon="refresh-outline"
-              busy={busy === 'cover'}
-              disabled={offline}
-              onPress={() =>
-                void run(
-                  'cover',
-                  () => engine.setModeBanner(mode, null),
-                  `${info.name} uses your main cover`,
-                )
-              }
+        <Text variant="heading">Links on your profile</Text>
+        {links.map((l, i) => (
+          <View key={SIDES[i]} style={{ gap: 6 }}>
+            <TextInput
+              value={l.url}
+              onChangeText={(url) => setLink(i, { url })}
+              autoCapitalize="none"
+              keyboardType="url"
+              maxLength={300}
+              placeholder={i ? 'https://your-portfolio.com' : 'https://linktr.ee/you'}
+              placeholderTextColor={c.textSubtle}
+              accessibilityLabel={`Link ${i + 1}`}
+              style={input}
+              testID={`profile-link-${i + 1}`}
             />
-          ) : null}
-        </View>
-
-        <Text variant="label" tone="muted">
-          Link on {info.name}
-        </Text>
-        <TextInput
-          value={url}
-          onChangeText={setUrl}
-          autoCapitalize="none"
-          keyboardType="url"
-          maxLength={300}
-          placeholder={mode === 'career' ? 'https://your-portfolio.com' : 'https://linktr.ee/you'}
-          placeholderTextColor={c.textSubtle}
-          accessibilityLabel={`Link on ${info.name}`}
-          style={input}
-          testID={`mode-link-${mode}`}
-        />
-        <TextInput
-          value={label}
-          onChangeText={setLabel}
-          maxLength={40}
-          placeholder={mode === 'career' ? 'Button text: Portfolio' : 'Button text: My links'}
-          placeholderTextColor={c.textSubtle}
-          accessibilityLabel="Button text"
-          style={input}
-        />
-        {url.trim() ? (
-          <Pressable onPress={() => void Linking.openURL(url.trim())}>
-            <Text variant="meta" tone="accent">
-              Test the link
-            </Text>
-          </Pressable>
-        ) : null}
+            <TextInput
+              value={l.label}
+              onChangeText={(label) => setLink(i, { label })}
+              maxLength={40}
+              placeholder={i ? 'Button text: Portfolio' : 'Button text: My links'}
+              placeholderTextColor={c.textSubtle}
+              accessibilityLabel={`Button text ${i + 1}`}
+              style={input}
+            />
+            {l.url.trim() ? (
+              <Pressable onPress={() => void Linking.openURL(l.url.trim())}>
+                <Text variant="meta" tone="accent">
+                  Test the link
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
 
         <Text variant="label" tone="muted">
           Ready-made looks
         </Text>
         <View style={styles.wrap}>
-          {[
-            ...MODE_LOOK_PRESETS.filter((x) => x.for === mode),
-            ...MODE_LOOK_PRESETS.filter((x) => x.for !== mode),
-          ].map((x) => {
+          {MODE_LOOK_PRESETS.map((x) => {
             const on = JSON.stringify(x.look) === JSON.stringify(look);
             return (
               <Pressable
@@ -285,7 +244,7 @@ export function SideLookEditor({
                 onPress={() => setLook(x.look)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
-                testID={`look-preset-${mode}-${x.id}`}
+                testID={`look-preset-${x.id}`}
                 style={[styles.preset, { borderColor: on ? colors.accent : c.border }]}
               >
                 <LinearGradient
@@ -367,12 +326,11 @@ export function SideLookEditor({
             disabled={!dirty}
             onPress={() => {
               setLook(saved);
-              setUrl(savedLink?.url ?? '');
-              setLabel(savedLink?.label ?? '');
+              setLinks(savedLinks);
             }}
           />
           <Button
-            title={`Save ${info.name} look`}
+            title="Save"
             icon="checkmark"
             busy={busy === 'save'}
             disabled={!dirty}

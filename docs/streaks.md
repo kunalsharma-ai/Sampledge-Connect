@@ -129,9 +129,16 @@ Settings → who sees my achievements (see StreakSphere), show badges, appear on
 - **Community challenge**: `GET /v1/streaks/communities/:id` (members only). Weekly goal `clamp(members × 2, 10, 70)` member-days; a day keeps the community streak with 2+ (small) or 3+ active members. Counts come from the `scomm:<communityId>` Redis hash (one per member per group per day, real messages of 15+ characters). Shown above Groups on web and phone.
 - Only the account on screen shows celebrations (both accounts stay mounted).
 
+## Not redeemable
+
+Every point, streak, badge, bonus and referral reward earned in SampConnect is **non-redeemable, without exception** (Kunal, 2026-12-29). It has no cash value, can't be paid out, transferred or turned into survey rewards, and never enters the reward wallet of a panel. What points do is unlock things inside SampConnect: frames, effects and streak freezes.
+
+- The words live in `packages/contracts` (`REWARDS_POLICY_*`, `GAME_REWARDS_*`, `NON_REDEEMABLE_LABEL`); the web draws them with `components/rewards/policy.tsx`: the card, the small label beside every balance (`NonRedeemable`), and the notice at the first opening (`RewardsPolicyFirst`, once per account and version, never during a game).
+- The ledger `reward_ledger` stays in SampConnect's own database. No route pays out, transfers or converts points, and nothing about points is sent to MADP or to a panel.
+
 ## Rewards wallet
 
-Points are the XP you earn. They are **redeemable only for cosmetic items and streak freezes** (Kunal, 2026-12-17); spending never lowers your level, which follows lifetime points.
+Points are the XP you earn. They **unlock only cosmetic items and streak freezes** (Kunal, 2026-12-17); spending never lowers your level, which follows lifetime points.
 
 - Ledger `reward_ledger` (migration 111): one row per credit or spend with a unique `key`, `type` (earned / redeemed / refunded / over_cap), `status` (completed / pending / failed), category (daily, game, streak, achievement, bonus, referral), title, detail, reason and a `ref` to what it came from. A credit inserts a pending row first (a duplicate key means it was already credited), then credits the profile (`recentKeys` guards retries) and completes the row; the streaks sweep reconciles anything left pending. Points over the daily cap are recorded as `over_cap` ("expired").
 - Extra points: badges (`BADGE_POINTS` by rarity), streak milestones, weekly bonus (5 active days, 50 points), referral (100 when someone you invited joins), daily check-in streak (`login` kind, counted once a day when the app is open).

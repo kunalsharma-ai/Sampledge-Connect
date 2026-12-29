@@ -24,17 +24,15 @@ import {
   daysUntilBirthday,
   profileStrength,
   socialLink,
-  socialSide,
   type NetworkStatus,
   type ProfileEditTab,
-  type ProfileMode,
   type RichProfile,
   type SocialNetwork,
 } from '@sampledge/contracts';
 import { ImageViewer, ProfileCover } from './profile/ProfileCover';
 import { CareerSpaceView } from './profile/CareerSpaceView';
 import { SocialSphereView, useSocialSphere } from './profile/SocialSphereView';
-import { IdentityToggle, LookPattern } from './profile/IdentityToggle';
+import { LookPattern } from './profile/LookPattern';
 import { StatusRing } from './StatusRing';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -42,6 +40,7 @@ import { Avatar } from './Avatar';
 import { Button } from './Button';
 import { ProfileBadges, ProfileSectionsView } from './ProfileSectionsView';
 import { Text } from './Text';
+import { useWorkspace } from '../state/AppProvider';
 import { useCallChoices } from '../lib/features';
 import { openAddress } from '../lib/openAddress';
 
@@ -125,6 +124,19 @@ const host = (u: string) => {
   }
 };
 
+/** Nobody opens an empty page: other people get Career only when something is in it. */
+const hasCareer = (p: RichProfile) =>
+  p.isSelf ||
+  !!(
+    p.sections?.careerSummary ||
+    p.sections?.experience.length ||
+    p.sections?.education.length ||
+    p.sections?.skills.length ||
+    p.sections?.projects?.length ||
+    p.sections?.certifications.length ||
+    p.sections?.awards?.length
+  );
+
 /**
  * A person's profile, Instagram + LinkedIn + X + WhatsApp style (the same as the web): framed
  * cover at 3:1 (tap for the whole picture), photo with an animated ring or their status ring,
@@ -167,25 +179,34 @@ export function RichProfileView({
   const c = theme.colors;
   const [viewing, setViewing] = useState<'cover' | 'photo' | null>(null);
   const [bioOpen, setBioOpen] = useState(false);
-  // CareerSpace | SocialSphere: opens where the owner (or 'auto') says, visitors can switch.
-  const [mode, setMode] = useState<ProfileMode>(p.identity?.landing ?? 'social');
-  useEffect(() => setMode(p.identity?.landing ?? 'social'), [p.userId, p.identity?.landing]);
-  const showModes = !p.limited && !p.blockedByMe;
-  const social = mode === 'social';
-  // "Preview as visitor": your SocialSphere as someone with no tie to you sees it.
-  const [preview, setPreview] = useState(false);
-  const previewing = preview && !!p.isSelf && social;
-  const sphere = useSocialSphere(p.userId, !!p.isSelf, previewing, showModes && social);
-  const side = social ? 'social' : 'career';
-  const socials = p.socials.filter(
-    (a) => socialSide(a) === side && (!previewing || !a.audience || a.audience === 'everyone'),
-  );
-  // Each side's own cover, link and look (docs/identity.md).
-  const look = p.identity?.looks?.[mode] ?? DEFAULT_MODE_LOOKS[mode];
+  const open = !p.limited && !p.blockedByMe;
+  // "Preview as visitor": your profile as someone with no tie to you sees it.
+  const { engine } = useWorkspace();
+  const [preview, setPreview] = useState<RichProfile | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const togglePreview = () => {
+    setPreviewError(null);
+    if (preview) return setPreview(null);
+    engine
+      .profilePreview('public')
+      .then((v) => setPreview({ ...v, isSelf: false }))
+      .catch((e: unknown) =>
+        setPreviewError(e instanceof Error ? e.message : 'The preview could not load.'),
+      );
+  };
+  const previewing = !!preview && !!p.isSelf;
+  const seen = previewing ? preview : p;
+  const sphere = useSocialSphere(p.userId, !!p.isSelf, previewing, open);
+  const socials = seen.socials;
+  // One look for the whole profile (docs/identity.md).
+  const look = p.identity?.looks?.social ?? DEFAULT_MODE_LOOKS.social;
   const lookColors = modeColors(look);
-  const modeBanner = showModes ? p.identity?.banners?.[mode] : null;
-  const bannerUrl = modeBanner?.url ?? p.bannerUrl;
-  const modeLink = showModes ? p.identity?.links?.[mode] : null;
+  const spare = p.bannerUrl ? null : (p.identity?.banners?.social ?? p.identity?.banners?.career);
+  const bannerUrl = p.bannerUrl ?? spare?.url ?? null;
+  const links = open
+    ? [seen.identity?.links?.social, seen.identity?.links?.career].filter((l) => !!l)
+    : [];
+  const photoUrl = p.avatarUrl ?? p.identity?.photos.social ?? p.identity?.photos.career ?? null;
   const days = p.birthday ? daysUntilBirthday(p.birthday) : null;
   const first = p.displayName.split(' ')[0];
   const hasStatus = !!statuses?.length && !!onOpenStatus;
@@ -205,18 +226,17 @@ export function RichProfileView({
       href: `tel:${p.phone.replace(/[^+\d]/g, '')}`,
     });
   const facts: { icon: keyof typeof Ionicons.glyphMap; text: string; href?: string }[] = [];
-  if (!social && (p.title || p.department))
+  if (p.title || p.department)
     facts.push({
       icon: 'briefcase-outline',
       text: [p.title, p.department].filter(Boolean).join(' · '),
     });
-  if (!social && p.organizationName)
-    facts.push({ icon: 'business-outline', text: p.organizationName });
+  if (p.organizationName) facts.push({ icon: 'business-outline', text: p.organizationName });
   if (p.location) facts.push({ icon: 'location-outline', text: p.location });
   const site = p.sections?.websites[0];
-  if (!social && site && !p.hidden.includes('websites'))
+  if (site && !p.hidden.includes('websites'))
     facts.push({ icon: 'globe-outline', text: site.label || host(site.url), href: site.url });
-  if (social && p.birthday)
+  if (p.birthday)
     facts.push({
       icon: 'gift-outline',
       text:
@@ -229,7 +249,7 @@ export function RichProfileView({
       text: `Joined ${new Date(p.joinedAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`,
     });
   const s = p.sections;
-  const sd = social && showModes ? sphere.data : null;
+  const sd = open && sphere.data?.linked ? sphere.data : null;
   const stats = sd
     ? [
         ['Followers', sd.followers, 'followers'],
@@ -281,14 +301,13 @@ export function RichProfileView({
       <Ionicons name={icon} size={19} color={c.text} />
     </Pressable>
   );
-  const modePhoto = showModes ? p.identity?.photos[mode] : null;
-  const photo = <Avatar name={p.displayName} uri={modePhoto || p.avatarUrl} size={104} />;
+  const photo = <Avatar name={p.displayName} uri={photoUrl} size={104} />;
   return (
     <View style={{ gap: space.md }}>
       <Animated.View entering={FadeInDown.duration(400)} style={card}>
         <ProfileCover
           uri={bannerUrl}
-          framing={modeBanner?.framing ?? p.bannerFraming}
+          framing={spare?.framing ?? p.bannerFraming}
           seed={p.displayName + p.userId}
           onPress={() => setViewing('cover')}
         >
@@ -356,12 +375,12 @@ export function RichProfileView({
           {mutual ? <View style={{ marginTop: 6 }}>{mutual}</View> : null}
           <ProfileBadges p={p} />
           <AccountStatusCard userId={p.userId} />
-          {p.headline && !social ? (
+          {p.headline ? (
             <Text style={{ marginTop: space.xs, fontWeight: '600' }} testID="profile-headline">
               {p.headline}
             </Text>
           ) : null}
-          {p.bio && !p.limited && social ? (
+          {p.bio && !p.limited ? (
             <Pressable
               onPress={() => setBioOpen((v) => !v)}
               accessibilityRole="button"
@@ -376,11 +395,12 @@ export function RichProfileView({
               </Text>
             </Pressable>
           ) : null}
-          {modeLink ? (
+          {links.map((link) => (
             <Pressable
-              onPress={() => void openAddress(modeLink.url)}
+              key={link.url}
+              onPress={() => void openAddress(link.url)}
               accessibilityRole="link"
-              testID="profile-mode-link"
+              testID="profile-link"
               style={{
                 alignSelf: 'flex-start',
                 marginTop: 6,
@@ -396,11 +416,11 @@ export function RichProfileView({
               >
                 <Ionicons name="link" size={14} color={lookColors.ink} />
                 <Text variant="label" style={{ color: lookColors.ink }} numberOfLines={1}>
-                  {modeLink.label || companyHost(modeLink.url)}
+                  {link.label || companyHost(link.url)}
                 </Text>
               </LinearGradient>
             </Pressable>
-          ) : null}
+          ))}
           {facts.length && !p.limited ? (
             <View style={styles.facts}>
               {facts.map((f) => (
@@ -637,32 +657,34 @@ export function RichProfileView({
         </Animated.View>
       ) : null}
 
-      {showModes ? (
+      {open && p.isSelf ? (
         <View style={{ gap: space.xs }}>
-          <IdentityToggle mode={mode} onChange={setMode} looks={p.identity?.looks} />
-          {p.isSelf && social ? (
-            <Pressable
-              onPress={() => setPreview((v) => !v)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: previewing }}
-              testID="social-preview"
-              style={[
-                styles.previewBtn,
-                {
-                  borderColor: previewing ? c.accent : c.border,
-                  backgroundColor: previewing ? alpha(c.accent, 0.14) : c.surfaceRaised,
-                },
-              ]}
-            >
-              <Ionicons name="eye-outline" size={16} color={c.text} />
-              <Text variant="label">
-                {previewing ? 'Exit visitor preview' : 'Preview as visitor'}
-              </Text>
-            </Pressable>
+          <Pressable
+            onPress={togglePreview}
+            accessibilityRole="button"
+            accessibilityState={{ selected: previewing }}
+            testID="profile-preview"
+            style={[
+              styles.previewBtn,
+              {
+                borderColor: previewing ? c.accent : c.border,
+                backgroundColor: previewing ? alpha(c.accent, 0.14) : c.surfaceRaised,
+              },
+            ]}
+          >
+            <Ionicons name="eye-outline" size={16} color={c.text} />
+            <Text variant="label">
+              {previewing ? 'Exit visitor preview' : 'Preview as visitor'}
+            </Text>
+          </Pressable>
+          {previewError ? (
+            <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+              {previewError}
+            </Text>
           ) : null}
           {previewing ? (
             <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
-              This is what someone with no tie to you sees on your SocialSphere.
+              This is what someone with no tie to you sees below.
             </Text>
           ) : null}
           <LinearGradient
@@ -676,37 +698,34 @@ export function RichProfileView({
 
       {!p.limited ? (
         <>
-          {!p.bio && !showModes && p.isSelf ? (
+          {!p.bio && !open && p.isSelf ? (
             <Animated.View entering={FadeInDown.delay(80).duration(350)} style={[card, styles.pad]}>
               <Text variant="heading">✨ About</Text>
               <Text tone="subtle">Add a bio so people know what you do.</Text>
             </Animated.View>
           ) : null}
 
-          {mode === 'career' && showModes ? (
+          {open ? (
             <View style={{ gap: space.md }}>
               <LookPattern look={look} />
-              <CareerSpaceView
+              <SocialSphereView
                 p={p}
                 look={look}
-                onEdit={onEdit ? () => onEdit('career') : undefined}
+                sphere={sphere}
+                preview={previewing}
+                career={
+                  hasCareer(seen) ? (
+                    <CareerSpaceView
+                      p={seen}
+                      look={look}
+                      onEdit={onEdit && !previewing ? () => onEdit('career') : undefined}
+                    />
+                  ) : null
+                }
               />
             </View>
           ) : (
-            <View style={{ borderRadius: radius.xl, overflow: 'hidden', gap: space.md }}>
-              {showModes ? (
-                <LinearGradient
-                  colors={[alpha(lookColors.colors[0], 0.16), alpha(lookColors.colors[2], 0.04)]}
-                  style={StyleSheet.absoluteFill}
-                />
-              ) : null}
-              {showModes ? <LookPattern look={look} /> : null}
-              {showModes ? (
-                <SocialSphereView p={p} look={look} sphere={sphere} preview={previewing} />
-              ) : (
-                <ProfileSectionsView p={p} />
-              )}
-            </View>
+            <ProfileSectionsView p={p} />
           )}
 
           {rows.length && !previewing ? (
@@ -741,11 +760,7 @@ export function RichProfileView({
             entering={FadeInDown.delay(200).duration(350)}
             style={[card, styles.pad, !socials.length && !p.isSelf && { display: 'none' }]}
           >
-            <Text variant="heading">
-              {social
-                ? 'Social Media & Social Handles'
-                : 'Professional Networks & External Profiles'}
-            </Text>
+            <Text variant="heading">Social accounts and links</Text>
             {socials.length ? (
               socials.map((x, i) => {
                 const href = socialLink(x.network, x.value);
@@ -781,9 +796,7 @@ export function RichProfileView({
                 {p.hidden.includes('socials')
                   ? 'Social accounts are private.'
                   : p.isSelf
-                    ? social
-                      ? 'Add Instagram, Snapchat, WhatsApp and more.'
-                      : 'Add LinkedIn, GitHub, your portfolio and more.'
+                    ? 'Add Instagram, WhatsApp, LinkedIn, your portfolio and more.'
                     : 'Nothing added here yet.'}
               </Text>
             )}
@@ -791,7 +804,7 @@ export function RichProfileView({
         </>
       ) : null}
       <ImageViewer
-        uri={viewing === 'cover' ? bannerUrl : viewing === 'photo' ? p.avatarUrl : null}
+        uri={viewing === 'cover' ? bannerUrl : viewing === 'photo' ? photoUrl : null}
         title={
           viewing === 'cover'
             ? `${p.displayName}’s cover photo`
