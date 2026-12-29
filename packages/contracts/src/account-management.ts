@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nameWithoutInternalRole, titleWithoutInternalRole } from './internal-roles.js';
 import type { TenantPermission } from './permissions.js';
 import { RoleAssignmentSchema, type OrgStanding, type UserCapacity } from './workspace-admins.js';
 
@@ -83,8 +84,8 @@ export const AccountActionSchema = z.discriminatedUnion('action', [
     action: z.literal('edit'),
     reason: Reason,
     department: z.string().trim().max(120).nullable().optional(),
-    displayName: z.string().trim().min(1).max(120).optional(),
-    title: z.string().trim().max(120).nullable().optional(),
+    displayName: z.string().trim().min(1).max(120).transform(nameWithoutInternalRole).optional(),
+    title: z.string().trim().max(120).nullable().optional().transform(titleWithoutInternalRole),
     email: z.string().trim().toLowerCase().email().max(254).optional(),
   }),
 ]);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nameWithoutInternalRole, titleWithoutInternalRole } from './internal-roles.js';
 import { TENANT_PERMISSIONS, type TenantPermission } from './permissions.js';
 import { RoleAssignmentSchema } from './workspace-admins.js';
 import type { AccountState } from './account-management.js';
@@ -146,9 +147,9 @@ export const CONSOLE_DECISION_REASON = 'console_decision';
 
 /** POST /v1/platform/orgs/:tenantId/accounts — they get an activation link by email. */
 export const ConsoleCreateAccountSchema = z.object({
-  displayName: z.string().trim().min(1).max(120),
+  displayName: z.string().trim().min(1).max(120).transform(nameWithoutInternalRole),
   email: z.string().trim().toLowerCase().email().max(254),
-  title: z.string().trim().max(120).nullish(),
+  title: z.string().trim().max(120).nullish().transform(titleWithoutInternalRole),
   department: z.string().trim().max(120).nullish(),
   assign: RoleAssignmentSchema,
   lockRole: z.boolean().default(false),

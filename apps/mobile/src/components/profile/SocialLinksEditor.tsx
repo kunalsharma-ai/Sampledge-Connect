@@ -25,8 +25,8 @@ const AUDIENCE: Record<(typeof SOCIAL_ACCOUNT_AUDIENCES)[number], string> = {
 };
 
 /**
- * One side's external accounts (docs/identity.md → External accounts): CareerSpace's
- * professional profiles or SocialSphere's social handles. `value` is the whole list; only this
+ * One side's external accounts (docs/identity.md → External accounts): your
+ * professional profiles or your social handles. `value` is the whole list; only this
  * side's accounts are shown and changed. Nothing is copied between sides; X, a website or a
  * custom link can move to the other side.
  */
@@ -95,9 +95,7 @@ export function SocialLinksEditor({
   return (
     <View style={{ gap: space.sm }} testID={`social-links-editor-${side}`}>
       <Text variant="meta" tone="muted">
-        {side === 'career'
-          ? 'Shown on CareerSpace only. Use the arrows to reorder.'
-          : 'Shown on SocialSphere only. Use the arrows to reorder.'}
+        Shown on your profile. Use the arrows to reorder.
       </Text>
       {mine.length === 0 ? (
         <View style={[styles.empty, { borderColor: c.border }]}>
@@ -218,7 +216,7 @@ export function SocialLinksEditor({
                   style={[styles.chip, { borderColor: c.border }]}
                 >
                   <Text variant="meta" tone="accent">
-                    Move to {side === 'career' ? 'SocialSphere' : 'CareerSpace'}
+                    Move to {side === 'career' ? 'social' : 'professional'}
                   </Text>
                 </Pressable>
               ) : null}

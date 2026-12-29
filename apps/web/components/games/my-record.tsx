@@ -1,4 +1,5 @@
 'use client';
+import { NonRedeemable } from '../rewards/policy';
 import {
   DIFFICULTY_LABELS,
   OUTCOME_LABELS,
@@ -127,6 +128,7 @@ export function RecordCard({ stats }: { stats: GameStats }) {
           <span className="text-label font-bold tabular-nums">+{best.points}</span>
         </div>
       ) : null}
+      <NonRedeemable className="mt-3" />
       <p className="mt-3 text-meta text-text-muted">
         Win rate is games won out of games completed, draws included. Games left early on your own
         are shown but don’t change it. Leaving a match against people counts as a loss.

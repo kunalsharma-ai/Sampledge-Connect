@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  nameWithoutInternalRole,
+  titleWithoutInternalRole,
+  withoutInternalRole,
+} from './internal-roles.js';
 import { CoverFramingSchema, type CoverInfo } from './profile-cover.js';
 
 /**
@@ -525,7 +530,9 @@ export type Website = z.infer<typeof WebsiteSchema>;
 export const ExperienceSchema = z
   .object({
     id: ItemId,
-    title: req(100),
+    title: req(100)
+      .transform(withoutInternalRole)
+      .pipe(z.string().min(1, 'Write your job title, for example “Research lead”')),
     company: req(100),
     employmentType: z.enum(EMPLOYMENT_TYPES).nullable(),
     location: opt(100),
@@ -1262,8 +1269,8 @@ const text = (max: number) =>
 /** PATCH /v1/me/profile/full. Omitted fields stay; empty text or null clears. */
 export const UpdateRichProfileSchema = z
   .object({
-    displayName: z.string().trim().min(1).max(80).optional(),
-    headline: text(160),
+    displayName: z.string().trim().min(1).max(80).transform(nameWithoutInternalRole).optional(),
+    headline: text(160).transform(titleWithoutInternalRole),
     bio: text(1000),
     mood: MoodSchema.nullable().optional(),
     pronouns: text(30),

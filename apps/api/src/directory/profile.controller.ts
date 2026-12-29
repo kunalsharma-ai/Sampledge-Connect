@@ -23,6 +23,7 @@ import {
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import { shownRole } from '../workspace-admins/workspace-admins.service.js';
 import { toUserSummary } from '../auth/auth.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -75,7 +76,7 @@ export class ProfileController {
       t.memberships.findOne({ userId }),
     ]);
     if (!user || !membership) throw notFound('User');
-    return toUserSummary(user, membership.role, { self: true });
+    return toUserSummary(user, shownRole(ctx, userId, membership.role), { self: true });
   }
 
   private changed(ctx: TenantContext, fields: string[]) {

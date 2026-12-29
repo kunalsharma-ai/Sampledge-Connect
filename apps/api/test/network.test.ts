@@ -738,7 +738,15 @@ describe('communities', () => {
       `/v1/network/communities/${c.body.communityId}/members`,
       { token: raviNet.accessToken },
     );
-    expect(members.body.map((m) => m.role)).toEqual(['owner', 'moderator', 'member']);
+    // Who runs it is only for those who run it (docs/role-privacy.md).
+    expect(members.body.map((m) => m.role)).toEqual(['member', 'member', 'member']);
+    const seen = await api<{ role: string }[]>(
+      h,
+      'GET',
+      `/v1/network/communities/${c.body.communityId}/members`,
+      { token: gloriaNet.accessToken },
+    );
+    expect(seen.body.map((m) => m.role)).toEqual(['owner', 'moderator', 'member']);
 
     // Invite link for a private community.
     const priv = await api<{ communityId: string }>(h, 'POST', '/v1/network/communities', {

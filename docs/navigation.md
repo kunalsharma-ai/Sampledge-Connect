@@ -29,8 +29,7 @@ else lives, and which areas only the workspace owner can open.
 Kunal 2026-12-16 (evening): the switch reads **Work | Connect** and the Connect side's Home is
 **MySpace** ([home.md → MySpace](home.md#myspace)). Only the labels changed: internal ids stay
 `social`, `home` and `network-home`, so saved sides, `/app?s=home` links and notifications keep
-working (`/app?s=myspace` and `/app?s=connect` also open it). SocialSphere/CareerSpace (profile
-modes) are unrelated names.
+working (`/app?s=myspace` and `/app?s=connect` also open it).
 
 Kunal (2026-12-16): Work is a calm, Teams-like place to talk and get work done; Social is for
 engagement, recognition and community. The switch sits where the Work ⇄ Network switch used to

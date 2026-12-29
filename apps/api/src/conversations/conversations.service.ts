@@ -360,7 +360,8 @@ export class ConversationsService {
             },
           }
         : {}),
-      ...(grouped ? { adminIds, ownerId: adminIds[0] ?? null } : {}),
+      // Who runs a group is for those who run it (docs/role-privacy.md).
+      ...(grouped && isGroupAdmin(mine?.role) ? { adminIds, ownerId: adminIds[0] ?? null } : {}),
       ...(grouped && c.icon
         ? {
             icon:

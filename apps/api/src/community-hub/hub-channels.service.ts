@@ -651,13 +651,15 @@ export class HubChannelsService {
         .conversation_members.findOne({ conversationId: id, userId: ctx.userId }),
     ]);
     const person = await this.people(ctx, admins);
+    const manages = !!channel!.can.manage;
     const owner = await this.db
       .for(ctx.tenantId)
       .conversation_members.findOne({ conversationId: id, role: 'owner' });
     return {
       ...channel!,
-      owner: owner ? person(owner.userId) : null,
-      admins: admins.map(person),
+      // Who runs a channel is for those who run it (docs/role-privacy.md).
+      owner: owner && manages ? person(owner.userId) : null,
+      admins: manages ? admins.map(person) : [],
       rules: x.page.rules,
       chatNotify: member ? (member.notifyLevel ?? 'all') : null,
     };
@@ -673,6 +675,7 @@ export class HubChannelsService {
     // Guests only see the people of channels they are in, as in the chat itself.
     if (ctx.role === 'guest' && f.list === 'followers') throw forbidden();
     const { members, followers } = (await this.followersOf(ctx.tenantId, [x])).get(id)!;
+    const manages = this.can(ctx, x).manage;
     const ids = f.list === 'members' ? [...members.keys()] : [...followers];
     const offset = Number(f.cursor) || 0;
     const rows = await this.db
@@ -688,9 +691,13 @@ export class HubChannelsService {
       )
       .toArray();
     return {
-      items: rows
-        .slice(0, PEOPLE_PAGE)
-        .map((u) => ({ ...this.toPerson(u), role: members.get(u._id) ?? null })),
+      items: rows.slice(0, PEOPLE_PAGE).map((u) => {
+        const role = members.get(u._id) ?? null;
+        return {
+          ...this.toPerson(u),
+          role: role && u._id !== ctx.userId && !manages ? ('member' as const) : role,
+        };
+      }),
       next: rows.length > PEOPLE_PAGE ? String(offset + PEOPLE_PAGE) : null,
     };
   }

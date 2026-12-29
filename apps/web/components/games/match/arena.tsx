@@ -160,7 +160,7 @@ export function FindOpponentHero({
             <button
               type="button"
               onClick={onArena}
-              className="flex items-center gap-1 underline-offset-4 hover:underline"
+              className="flex min-h-8 items-center gap-1 px-1 underline-offset-4 hover:underline"
               data-testid="open-arena"
             >
               Gaming Arena: players and rooms <ArrowRight className="size-4" />
@@ -172,7 +172,7 @@ export function FindOpponentHero({
             <button
               type="button"
               onClick={other.go}
-              className="flex items-center gap-1 underline-offset-4 hover:underline"
+              className="flex min-h-8 items-center gap-1 px-1 underline-offset-4 hover:underline"
             >
               Play with everyone on SampConnect <ArrowRight className="size-4" />
             </button>

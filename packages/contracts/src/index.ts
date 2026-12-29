@@ -1,6 +1,7 @@
 export * from './api-url.js';
 export * from './ids.js';
 export * from './permissions.js';
+export * from './internal-roles.js';
 export * from './messages.js';
 export * from './receipts.js';
 export * from './conversations.js';

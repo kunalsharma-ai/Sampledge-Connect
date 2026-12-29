@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nameWithoutInternalRole, titleWithoutInternalRole } from './internal-roles.js';
 import { BILLING_INTERVALS } from './billing.js';
 import { ConnectClientAppSchema, type ClientAppView } from './client-apps.js';
 import { PartnerAppKeySchema } from './partner-apps.js';
@@ -51,10 +52,10 @@ export const ClientCompanySchema = z.object({
 export const CreateClientSchema = z.object({
   company: ClientCompanySchema,
   owner: z.object({
-    name: z.string().trim().min(1).max(120),
+    name: z.string().trim().min(1).max(120).transform(nameWithoutInternalRole),
     email: z.string().trim().toLowerCase().email().max(254),
     phone: optText(32),
-    title: optText(120),
+    title: optText(120).transform(titleWithoutInternalRole),
   }),
   billingContact: z
     .object({ name: optText(120), email: optEmail, phone: optText(32) })
