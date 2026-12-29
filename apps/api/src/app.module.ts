@@ -573,6 +573,7 @@ import { DiscoveryIndexer } from './network/discovery-index.js';
 import { DiscoveryService } from './network/discovery.service.js';
 import { ProspectsService } from './network/prospects.service.js';
 import { RecentSearchesService } from './network/recent-searches.service.js';
+import { SavedSearchesService } from './network/saved-searches.service.js';
 import { StatusService } from './network/status.service.js';
 import { SocialAccounts } from './network/social-accounts.service.js';
 import { CommunitiesService } from './network/communities.service.js';
@@ -1113,6 +1114,7 @@ export class AppModule {
         DiscoveryService,
         ProspectsService,
         RecentSearchesService,
+        SavedSearchesService,
         MinutesService,
         { provide: AI_SETTINGS_SOURCE, useValue: new SwappableSettingsSource() },
         PushProviders,

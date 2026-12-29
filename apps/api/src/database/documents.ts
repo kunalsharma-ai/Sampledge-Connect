@@ -4475,6 +4475,7 @@ export interface TenantCollections {
   network_prospects: NetworkProspectDoc;
   network_suggestion_dismissals: NetworkSuggestionDismissalDoc;
   network_recent_searches: NetworkRecentSearchDoc;
+  network_saved_searches: NetworkSavedSearchDoc;
   network_statuses: NetworkStatusDoc;
   network_status_views: NetworkStatusViewDoc;
   network_status_comments: NetworkStatusCommentDoc;
@@ -4711,6 +4712,15 @@ export interface NetworkRecentSearchDoc extends TenantOwned {
   query: string | null;
   personId: string | null;
   clientActionId: string | null;
+  at: Date;
+}
+
+/** A saved search (saved-searches.service.ts). */
+export interface NetworkSavedSearchDoc extends TenantOwned {
+  userId: string;
+  kind: 'people' | 'jobs';
+  name: string;
+  query: string;
   at: Date;
 }
 

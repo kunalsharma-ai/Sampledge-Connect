@@ -99,6 +99,10 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PUT DELETE', path: '/v1/network/muted/:id' },
   { methods: 'PUT DELETE', path: '/v1/network/restricted/:id' },
   { methods: READ, path: '/v1/connect/people', section: 'network' },
+  { methods: READ, path: '/v1/connect/people/setup', section: 'network' },
+  { methods: READ, path: '/v1/connect/people/options', section: 'network' },
+  { methods: 'GET POST', path: '/v1/network/saved-searches' },
+  { methods: 'DELETE', path: '/v1/network/saved-searches/:id' },
   { methods: READ, path: '/v1/network/config', section: 'network' },
   { methods: READ, path: '/v1/network/active', section: 'network' },
   { methods: READ, path: '/v1/network/people/:id/mutual', section: 'network' },
@@ -118,7 +122,8 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/network/connections' },
   { methods: 'DELETE', path: '/v1/network/connections/:id', section: 'network' },
   { methods: READ, path: '/v1/network/follows', section: 'network' },
-  { methods: 'DELETE', path: '/v1/network/follows/:type/:id', section: 'network' },
+  // People only: what is followed there are profiles, and following opens no chat.
+  { methods: 'PUT DELETE', path: '/v1/network/follows/user/:id', section: 'network' },
   { methods: ANY, path: '/v1/network/follow-requests', section: 'network' },
   { methods: ANY, path: '/v1/network/follow-requests/**', section: 'network' },
 

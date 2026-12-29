@@ -15,6 +15,8 @@ import {
   type Experience,
   type NetworkPerson,
   type OpenToWork,
+  readSearch,
+  type PeopleSegment,
   type Place,
   type ProfileAudience,
   type ProfilePrivacy,
@@ -34,7 +36,7 @@ import { NetworkTenant } from './network-tenant.js';
  * see: per-field privacy, the profile audience, people it's hidden from, private accounts.
  */
 export interface DiscoveryDoc {
-  v: 5;
+  v: 6;
   updatedAt: Date;
   name: string;
   title: string | null;
@@ -50,6 +52,8 @@ export interface DiscoveryDoc {
   openToWork: boolean;
   /** Attributes, the main one first, and the status badge (docs/profiles.md). */
   attributes: ShownAttribute[];
+  /** Other words people look for these attributes with. */
+  attributeWords: string[];
   badge: (ShownBadge & { until: Date | null }) | null;
   /** Lines of the basic information open to everyone. */
   basics: Partial<Record<BasicFieldId, string>>;
@@ -80,6 +84,7 @@ export interface IndexedIdentity {
   badgeAudience: 'everyone' | 'connections';
   badgeUntil: Date | null;
   basics: ShownBasic[];
+  words: string[];
 }
 
 const low = (s: string | null | undefined) => (s && s.trim() ? s.trim().toLowerCase() : null);
@@ -145,7 +150,7 @@ export function buildDiscovery(
       s.availability.jobSearch !== 'closed' &&
       ['everyone', 'members'].includes(privacy.availability));
   return {
-    v: 5,
+    v: 6,
     updatedAt: new Date(),
     name: net.displayName.toLowerCase(),
     title: low(title),
@@ -160,6 +165,7 @@ export function buildDiscovery(
     schools: schools.map((x) => x.toLowerCase()),
     openToWork: lookingForWork,
     attributes: identity?.attributes ?? [],
+    attributeWords: identity?.words ?? [],
     badge: identity?.badge ? { ...identity.badge, until: identity.badgeUntil } : null,
     basics: Object.fromEntries((identity?.basics ?? []).map((b) => [b.id, b.value])),
     d: {
@@ -253,9 +259,15 @@ export function directoryWords(
   }
   // The headline is on every card, so what it says finds the card too.
   if (open && signedIn(x.aud.about)) for (const w of plainWords(p.headline)) words.add(w);
+  const who = open && signedIn(x.aud.attributes) ? x.attributes : [];
+  if (who.length) add('t', [...who.map((a) => a.label), ...x.attributeWords]);
+  // What they opened of their basic information (docs/profiles.md): the work and the language.
+  if (open)
+    for (const id of ['occupation', 'jobLevel', 'specialisation', 'department'] as const)
+      if (x.basics[id]) add('t', [x.basics[id]]);
   if (open && signedIn(x.aud.skills)) add('i', x.skills);
   if (open && signedIn(x.aud.interests)) add('i', x.interests);
-  if (open && signedIn(x.aud.location)) add('p', [x.city]);
+  if (open && signedIn(x.aud.location)) add('p', [x.city, x.region]);
   // Marks for the filters and sections of Discover. They start with a colon, so nothing somebody
   // types can match one. Somebody who stays out of a section gets no mark for it.
   const marks: string[] = [];
@@ -273,13 +285,63 @@ export function directoryWords(
     if (signedIn(x.aud.interests) && !away.has('interests'))
       marks.push(...x.interests.map((t) => `:i:${t}`));
   }
+  if (open) {
+    marks.push(...segmentsOf(p, x, who).map((g) => `:g:${g}`));
+    marks.push(...who.map((a) => `:a:${a.id}`));
+    if (who.some((a) => a.credential === 'verified')) marks.push(':verified');
+    // When a badge ends is looked at by the search itself.
+    if (x.badge && x.aud.badge === 'everyone')
+      marks.push(
+        ...[
+          ...x.badge.meanings.filter((m) => m !== 'none'),
+          // Own words can say the same: "Hiring sales people".
+          ...(x.badge.meanings.length
+            ? []
+            : readSearch(x.badge.text).terms.flatMap((t) => t.status ?? [])),
+        ].map((m) => `:b:${m}`),
+      );
+    if (x.openToWork && signedIn(x.aud.work)) marks.push(':w:open_to_work');
+    if (signedIn(x.aud.location) && x.country) {
+      const c = x.country.toLowerCase();
+      if (x.region) marks.push(`:r:${c}:${x.region}`);
+      if (x.city) marks.push(`:c:${c}:${x.city}`);
+    }
+    const industry = (signedIn(x.aud.work) ? x.industry : null) ?? x.basics.industry?.toLowerCase();
+    if (industry) marks.push(`:ind:${industry}`);
+    if (x.basics.experience) marks.push(`:e:${x.basics.experience.toLowerCase()}`);
+    if (x.basics.preferredLanguage)
+      marks.push(
+        ...x.basics.preferredLanguage.split(',').map((l) => `:l:${l.trim().toLowerCase()}`),
+      );
+    if (signedIn(x.aud.skills)) marks.push(...x.skills.slice(0, 25).map((k) => `:k:${k}`));
+    if (signedIn(x.aud.interests)) marks.push(...x.interests.slice(0, 25).map((k) => `:k:${k}`));
+  }
   const near = nearMark(p, x);
   if (near && p.privacy.discoverableInSearch !== false && !p.privacy.privateAccount)
     marks.push(near);
   return {
     sort: plainWords(name).join(' '),
-    words: [...marks.slice(0, 80), ...[...words].slice(0, 200)],
+    words: [...[...new Set(marks)].slice(0, 160), ...[...words].slice(0, 200)],
   };
+}
+
+/**
+ * The tabs of the Network somebody stands in, from what everybody may see on their profile. Being a
+ * caregiver or a patient is only ever their own word, given with a clear yes (docs/profiles.md →
+ * Attributes); the panel somebody comes from never says anything here.
+ */
+export function segmentsOf(
+  p: Pick<NetworkProfileDoc, 'privacy'>,
+  x: Pick<DiscoveryDoc, 'title' | 'industry' | 'aud'>,
+  shown: ShownAttribute[],
+): PeopleSegment[] {
+  const groups = new Set<PeopleSegment>(shown.map((a) => a.group));
+  if (signedIn(x.aud.work) && (x.title || x.industry) && !groups.has('healthcare'))
+    groups.add('professional');
+  if (p.privacy.hiddenFrom?.includes('professionals')) groups.delete('professional');
+  // Everybody else is simply a consumer, also somebody who would rather not say.
+  if (!groups.has('professional') && !groups.has('healthcare')) groups.add('consumer');
+  return [...groups];
 }
 
 /**
@@ -528,7 +590,7 @@ export class DiscoveryIndexer {
     const rows = await net.network_profiles
       .find(
         {
-          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 5 } }],
+          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 6 } }],
           $expr: { $ne: ['$handle', { $concat: ['del.', '$userId'] }] },
         } as never,
         { projection: { userId: 1 }, limit },

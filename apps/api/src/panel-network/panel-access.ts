@@ -355,13 +355,6 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
     return true;
   }
 
-  /** What is published stays on its own side: members don't follow others, nor others them. */
-  async sameSide(a: string, b: string): Promise<boolean> {
-    if (!this.on) return true;
-    const [x, y] = await Promise.all([this.member(a), this.member(b)]);
-    return !x === !y;
-  }
-
   /** Of these people, the ones on the same side as `userId`. */
   async besides(userId: string, ids: string[]): Promise<string[]> {
     if (!this.on || !ids.length) return ids;

@@ -314,14 +314,15 @@ describe('messages', () => {
   });
   it('need an accepted connection: not a follow, not a request that is waiting', async () => {
     expect((await dm(a, b)).status).toBe(403);
-    // Following is no part of SampConnect in the panels.
+    // Following each other opens no chat.
     for (const [from, to] of [
       [a, b],
       [b, a],
     ] as const)
-      expect((await as(from, 'PUT', `/v1/network/follows/user/${to.user.userId}`)).status).toBe(
-        404,
-      );
+      expect(
+        (await as(from, 'PUT', `/v1/network/follows/user/${to.user.userId}`)).status,
+      ).toBeLessThan(300);
+    expect((await dm(b, a)).status).toBe(403);
     expect((await dm(a, b)).status).toBe(403);
     const r = await ask(a, b, 'please read this note');
     expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);

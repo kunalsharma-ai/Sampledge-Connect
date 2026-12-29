@@ -39,6 +39,8 @@ import {
   type ShownBadge,
   type ShownBasic,
   type VerificationRequest,
+  PEOPLE_FILTERS,
+  PEOPLE_SEGMENTS,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -158,6 +160,9 @@ export class ProfileIdentityService {
         badgeAudience: user.profileIdentity?.badge?.audience ?? 'everyone',
         badgeUntil: user.profileIdentity?.badge?.expiresAt ?? null,
         basics: this.openBasics(user, { self: false, connection: false }),
+        words: [user.profileIdentity?.primary, ...(user.profileIdentity?.secondary ?? [])].flatMap(
+          (id) => o.attributes.find((a) => a.id === id && a.active)?.words ?? [],
+        ),
       };
     };
   }
@@ -173,6 +178,8 @@ export class ProfileIdentityService {
       badgesOn: doc?.badgesOn ?? true,
       customBadges: doc?.customBadges ?? true,
       verificationOn: doc?.verificationOn ?? true,
+      segments: doc?.segments ?? [...PEOPLE_SEGMENTS],
+      peopleFilters: doc?.peopleFilters ?? [...PEOPLE_FILTERS],
     });
     this.cached = { at: Date.now(), value };
     return value;

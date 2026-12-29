@@ -24,6 +24,14 @@ export class ConnectPeopleController {
   people(@Ctx() ctx: TenantContext, @Query() q: unknown) {
     return this.svc.people(ctx, q);
   }
+  @Get('setup')
+  setup(@Ctx() ctx: TenantContext) {
+    return this.svc.setup(ctx);
+  }
+  @Get('options')
+  options(@Ctx() ctx: TenantContext, @Query() q: unknown) {
+    return this.svc.options(ctx, q);
+  }
 }
 
 /** Reports, the log and the numbers, for MADP only. */

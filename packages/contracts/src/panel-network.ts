@@ -1,3 +1,4 @@
+import { PeopleFilterShape } from './people-search.js';
 import { z } from 'zod';
 import { nameWithoutInternalRole } from './internal-roles.js';
 import type { DiscoverCard } from './discovery.js';
@@ -473,6 +474,7 @@ export const NEW_MEMBER_DAYS = 30;
 
 /** Everyone in the Network, page by page, or only who matches. */
 export const ConnectPeopleQuerySchema = z.object({
+  ...PeopleFilterShape,
   /** Words of the name, the Connect ID, or a detail the person shows to everyone. */
   q: z.string().trim().max(80).default(''),
   title: z.string().trim().max(60).default(''),
@@ -503,7 +505,8 @@ export const ConnectPeopleQuerySchema = z.object({
     .string()
     .regex(/^([a-z]|#)$/)
     .optional(),
-  sort: z.enum(['name', 'newest']).default('name'),
+  /** `best`: who fits the words most, by their name and what they are. */
+  sort: z.enum(['name', 'newest', 'best']).default('name'),
   cursor: z.string().max(400).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(24),
 });

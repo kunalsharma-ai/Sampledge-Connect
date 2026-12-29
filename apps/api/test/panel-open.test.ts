@@ -243,11 +243,16 @@ describe('connecting across', () => {
       [max, pia],
     ] as const) {
       expect((await dm(from, to)).status).toBe(403);
-      // Following would open messages in SampConnect, so it stays on its own side.
-      expect((await as(from, 'PUT', `/v1/network/follows/user/${to.user.userId}`)).status).toBe(
-        // A member of a panel has no such route at all.
-        from === wade ? 403 : 404,
-      );
+      // Following each other opens no chat with a member of a panel.
+      for (const [x, y] of [
+        [from, to],
+        [to, from],
+      ] as const)
+        expect(
+          (await as(x, 'PUT', `/v1/network/follows/user/${y.user.userId}`)).status,
+        ).toBeLessThan(300);
+      expect((await dm(from, to)).status).toBe(403);
+      expect((await dm(to, from)).status).toBe(403);
       const r = await ask(from, to, 'read this before you say yes');
       expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);
       expect(r.body.message ?? '').toBe('');
@@ -258,7 +263,7 @@ describe('connecting across', () => {
         'GET',
         `/v1/network/people/${to.user.userId}`,
       );
-      expect(rel.body.relationship).toMatchObject({ canMessage: false, canFollow: false });
+      expect(rel.body.relationship).toMatchObject({ canMessage: false });
       expect((await accept(to, r.body.requestId)).status).toBe(200);
       const c = await dm(from, to);
       expect(c.status, JSON.stringify(c.body)).toBeLessThan(300);

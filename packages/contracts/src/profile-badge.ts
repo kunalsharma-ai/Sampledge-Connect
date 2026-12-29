@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { AttributeSchema, type Attribute, type MyAttributes } from './profile-attributes.js';
+import {
+  ATTRIBUTE_GROUPS,
+  AttributeSchema,
+  type Attribute,
+  type MyAttributes,
+} from './profile-attributes.js';
 import { titleWithoutInternalRole } from './internal-roles.js';
 
 /**
@@ -150,6 +155,9 @@ export const ProfileOptionsSchema = z.object({
   customBadges: z.boolean(),
   /** People may ask to have a title checked. */
   verificationOn: z.boolean(),
+  /** The tabs and filters of the Network (people-search.ts). */
+  segments: z.array(z.enum(ATTRIBUTE_GROUPS)).max(ATTRIBUTE_GROUPS.length),
+  peopleFilters: z.array(z.string().max(40)).max(40),
 });
 export type ProfileOptions = z.infer<typeof ProfileOptionsSchema>;
 export const UpdateProfileOptionsSchema = ProfileOptionsSchema.partial().strict();

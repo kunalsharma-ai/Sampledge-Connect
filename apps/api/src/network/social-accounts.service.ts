@@ -102,6 +102,7 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'network_blocks',
       'network_connections',
       'network_recent_searches',
+      'network_saved_searches',
       'network_suggestion_dismissals',
       'network_status_comments',
     ],
