@@ -24,7 +24,7 @@ export const gameMatchingMigration: Migration = {
         key: { tenantId: 1, 'match.code': 1 },
         name: 'code',
         unique: true,
-        partialFilterExpression: { 'match.code': { $type: 'string' } },
+        partialFilterExpression: { 'match.code': { $gt: '' } },
       },
       {
         key: { tenantId: 1, 'match.listed': 1, status: 1, activityAt: -1 },
