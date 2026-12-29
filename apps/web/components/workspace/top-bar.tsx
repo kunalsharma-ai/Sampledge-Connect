@@ -104,6 +104,8 @@ function Popover({
           className={cn(
             'absolute end-0 top-full z-50 mt-2 origin-top-right rounded-xl border border-border bg-surface-raised shadow-lg outline-none',
             className,
+            // Phones: across the screen (the header is what `fixed` measures from), never past its edge.
+            'max-sm:fixed max-sm:inset-x-3 max-sm:w-auto',
           )}
         >
           {children}

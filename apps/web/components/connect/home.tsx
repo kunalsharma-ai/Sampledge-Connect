@@ -330,7 +330,7 @@ function Activity({
   onOpen: (n: Notification) => void;
   onAll: () => void;
 }) {
-  const newest = items?.filter((n) => !n.archivedAt).slice(0, 5);
+  const newest = items?.filter((n) => !n.archivedAt && !n.doneAt).slice(0, 5);
   return (
     <section aria-label="Recent activity" className={card} data-testid="home-activity">
       <Head

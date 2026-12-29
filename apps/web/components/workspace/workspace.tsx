@@ -712,7 +712,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     (m: ModuleDef) => navModules.some((x) => x.id === m.id),
     [navModules],
   );
-  const sectionTabs = tabsOf(module, sideNav, allowedTab);
+  const sectionTabs = connect ? [] : tabsOf(module, sideNav, allowedTab);
   // The one Settings area (docs/settings.md) draws its own grouped tab list.
   // In a panel, Settings has its own pages and menu (connect/settings.tsx).
   const inSettings = !connect && navEntryOf(module, sideNav) === 'settings';

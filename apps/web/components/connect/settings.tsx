@@ -83,12 +83,20 @@ export function ConnectSettings({
     top.current?.scrollTo({ top: 0 });
   };
   const now = pages.find((p) => p.id === page)!;
+  const row = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    // Phones: the open page's name is always in view.
+    row.current
+      ?.querySelector('[aria-selected=true]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [page]);
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="connect-settings">
       <header className="shrink-0 border-b border-border px-4 py-3 sm:px-6">
         <h1 className="font-display text-h3 text-text">Settings</h1>
       </header>
       <div
+        ref={row}
         role="tablist"
         aria-label="Settings"
         className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-3 py-2 lg:hidden"
