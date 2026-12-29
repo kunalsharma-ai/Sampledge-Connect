@@ -82,6 +82,16 @@ export class PanelNetworkAdminController {
   answerKnocks(@Body() body: unknown) {
     return this.svc.answerKnocks(body);
   }
+  /** Who joined and still waits for the answers of their panel's basic profile. */
+  @Get('basics/wanted')
+  basicsWanted() {
+    return this.svc.basicsWanted();
+  }
+  @Post('basics')
+  @HttpCode(200)
+  basics(@Body() body: unknown) {
+    return this.svc.takeBasics(body);
+  }
   @Get('country-checks')
   countryChecks(@Query() query: unknown) {
     return this.svc.countryChecks(query);

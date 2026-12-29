@@ -480,6 +480,43 @@ export interface UserDoc extends TenantOwned {
   completeCelebratedAt?: Date | null;
   /** Filled in and not published (docs/profiles.md → Draft). Never part of any profile. */
   profileDraft?: { step: string; data: string; savedAt: Date } | null;
+  /**
+   * Basic information (docs/profiles.md → Basic information): the panel's answers, the person's own
+   * and the changes, encrypted. Which audience a line has is not a secret and stands beside it.
+   */
+  profileBasics?: {
+    sealed: string;
+    audiences: Partial<Record<string, 'everyone' | 'connections' | 'nobody'>>;
+    panelAt: Date | null;
+  } | null;
+  /** Attributes and the status badge (docs/profiles.md → Attributes, Status badge). */
+  profileIdentity?: {
+    primary?: string | null;
+    secondary?: string[];
+    autoHeadline?: boolean;
+    /** "Yes, show this about me", for a caregiver or patient attribute. */
+    sensitiveOkAt?: Date | null;
+    verification?: Record<
+      string,
+      {
+        state: 'waiting' | 'verified' | 'refused';
+        note: string;
+        askedAt: Date;
+        decidedAt: Date | null;
+        decidedBy: string | null;
+        answer: string | null;
+      }
+    >;
+    badge?: {
+      kind: string;
+      text: string | null;
+      style: 'pill' | 'ring' | 'ribbon' | 'outline';
+      color: string;
+      audience: 'everyone' | 'connections';
+      on: boolean;
+      expiresAt: Date | null;
+    } | null;
+  } | null;
   /** Network accounts: who sees the photo and the full name, when that isn't everyone. */
   shown?: import('../common/shown-user.js').ShownDoc;
   /** Availability and custom status (PUT /v1/me/status). */

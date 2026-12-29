@@ -52,6 +52,13 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/me/profile/completion' },
   { methods: 'POST', path: '/v1/me/profile/completion/celebrated' },
   { methods: 'GET PUT DELETE', path: '/v1/me/profile/draft' },
+  // Basic information, attributes and the status badge.
+  { methods: 'GET PATCH', path: '/v1/me/basics' },
+  { methods: READ, path: '/v1/me/basics/history' },
+  { methods: READ, path: '/v1/me/profile/identity' },
+  { methods: 'PUT', path: '/v1/me/profile/attributes' },
+  { methods: 'POST', path: '/v1/me/profile/attributes/:id/verify' },
+  { methods: 'PUT DELETE', path: '/v1/me/profile/badge' },
   { methods: READ, path: '/v1/profiles/complete' },
   { methods: 'PUT DELETE', path: '/v1/me/avatar' },
   { methods: 'PUT DELETE', path: '/v1/me/banner' },

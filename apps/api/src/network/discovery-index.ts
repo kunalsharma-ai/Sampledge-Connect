@@ -8,6 +8,8 @@ import {
   formatPlace,
   shortName,
   sortExperience,
+  type BasicFieldId,
+  type CareerAvailability,
   type DiscoverCard,
   type Education,
   type Experience,
@@ -17,6 +19,9 @@ import {
   type ProfileAudience,
   type ProfilePrivacy,
   type ProfileVisibility,
+  type ShownAttribute,
+  type ShownBadge,
+  type ShownBasic,
 } from '@sampledge/contracts';
 import type { NetworkProfileDoc, UserDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -29,7 +34,7 @@ import { NetworkTenant } from './network-tenant.js';
  * see: per-field privacy, the profile audience, people it's hidden from, private accounts.
  */
 export interface DiscoveryDoc {
-  v: 4;
+  v: 5;
   updatedAt: Date;
   name: string;
   title: string | null;
@@ -43,6 +48,11 @@ export interface DiscoveryDoc {
   interests: string[];
   schools: string[];
   openToWork: boolean;
+  /** Attributes, the main one first, and the status badge (docs/profiles.md). */
+  attributes: ShownAttribute[];
+  badge: (ShownBadge & { until: Date | null }) | null;
+  /** Lines of the basic information open to everyone. */
+  basics: Partial<Record<BasicFieldId, string>>;
   d: Omit<DiscoverCard, 'location'>;
   aud: {
     location: ProfileAudience;
@@ -55,10 +65,21 @@ export interface DiscoveryDoc {
     about: ProfileAudience;
     banner: ProfileAudience;
     photo: ProfileAudience;
+    attributes: ProfileAudience;
+    badge: 'everyone' | 'connections';
   };
   vis: ProfileVisibility['audience'];
   selected: string[];
   hiddenFrom: string[];
+}
+
+/** What {@link ProfileIdentityService} adds to somebody's index. */
+export interface IndexedIdentity {
+  attributes: ShownAttribute[];
+  badge: ShownBadge | null;
+  badgeAudience: 'everyone' | 'connections';
+  badgeUntil: Date | null;
+  basics: ShownBasic[];
 }
 
 const low = (s: string | null | undefined) => (s && s.trim() ? s.trim().toLowerCase() : null);
@@ -91,6 +112,7 @@ export function buildDiscovery(
     'displayName' | 'headline' | 'organizationName' | 'privacy' | 'kind'
   >,
   home: { profilePrivacy?: Partial<ProfilePrivacy> | null } | null = null,
+  identity: IndexedIdentity | null = null,
 ): DiscoveryDoc {
   const s = (user.profileSections ?? {}) as {
     experience?: Experience[];
@@ -100,6 +122,7 @@ export function buildDiscovery(
     openToWork?: OpenToWork | null;
     place?: Place | null;
     industry?: string | null;
+    availability?: CareerAvailability | null;
   };
   const privacy = { ...DEFAULT_PROFILE_PRIVACY, ...(user.profilePrivacy ?? {}) };
   const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
@@ -115,8 +138,14 @@ export function buildDiscovery(
   const skills = (s.skills ?? []).slice(0, 50);
   const interests = (s.interests ?? []).slice(0, 40);
   const place = s.place ?? null;
+  // Career preferences count once they are open to every member; "Open to work" always did.
+  const lookingForWork =
+    !!s.openToWork?.enabled ||
+    (!!s.availability &&
+      s.availability.jobSearch !== 'closed' &&
+      ['everyone', 'members'].includes(privacy.availability));
   return {
-    v: 4,
+    v: 5,
     updatedAt: new Date(),
     name: net.displayName.toLowerCase(),
     title: low(title),
@@ -129,7 +158,10 @@ export function buildDiscovery(
     skills: skills.map((x) => x.toLowerCase()),
     interests: interests.map((x) => x.toLowerCase()),
     schools: schools.map((x) => x.toLowerCase()),
-    openToWork: !!s.openToWork?.enabled,
+    openToWork: lookingForWork,
+    attributes: identity?.attributes ?? [],
+    badge: identity?.badge ? { ...identity.badge, until: identity.badgeUntil } : null,
+    basics: Object.fromEntries((identity?.basics ?? []).map((b) => [b.id, b.value])),
     d: {
       title: title?.trim() || null,
       company: company?.trim() || null,
@@ -141,7 +173,7 @@ export function buildDiscovery(
       skills: skills.slice(0, 5),
       interests: interests.slice(0, 5),
       school: schools[0] ?? null,
-      openToWork: !!s.openToWork?.enabled,
+      openToWork: lookingForWork,
       coverUrl:
         user.bannerKey && user.tenantId ? `/v1/avatars/${user.tenantId}/${user.bannerKey}` : null,
       coverFraming: user.bannerKey
@@ -162,6 +194,8 @@ export function buildDiscovery(
       about: privacy.about,
       banner: privacy.banner,
       photo: photoAudience(user, home),
+      attributes: privacy.attributes,
+      badge: identity?.badgeAudience ?? 'everyone',
     },
     vis: vis.audience,
     selected: vis.selectedUserIds,
@@ -348,6 +382,17 @@ export function seenBy(
   );
 }
 
+/** The status badge as this viewer sees it, gone once its time is over. */
+export function badgeNow(
+  x: Pick<DiscoveryDoc, 'badge' | 'aud'>,
+  r: ViewerRelation,
+): ShownBadge | null {
+  if (!x.badge || (x.badge.until && x.badge.until.getTime() <= Date.now())) return null;
+  if (!allows(x.aud.badge, r)) return null;
+  const { text, style, color, meanings } = x.badge;
+  return { text, style, color, meanings };
+}
+
 /** The card a viewer may see: hidden parts are null. Mirrors RichProfileController.build. */
 export function visibleCard(
   p: Pick<NetworkProfileDoc, 'userId' | 'privacy'> & { discovery?: DiscoveryDoc | null },
@@ -371,6 +416,8 @@ export function visibleCard(
     openToWork: false,
     coverUrl: null,
     coverFraming: null,
+    attributes: [],
+    badge: null,
   };
   if (!x) return empty;
   if (limitedFor(p, r, viewerId)) return empty;
@@ -391,6 +438,8 @@ export function visibleCard(
     interests: allows(x.aud.interests, r) ? (x.d.interests ?? []) : [],
     coverUrl: allows(x.aud.banner, r) ? (x.d.coverUrl ?? null) : null,
     coverFraming: allows(x.aud.banner, r) ? (x.d.coverFraming ?? null) : null,
+    attributes: allows(x.aud.attributes, r) ? (x.attributes ?? []) : [],
+    badge: badgeNow(x, r),
   };
   card.location = formatPlace(card);
   return card;
@@ -403,6 +452,8 @@ export const erasedHandle = (userId: string) => `del.${userId}`;
 @Injectable()
 export class DiscoveryIndexer {
   private readonly log = new Logger('DiscoveryIndexer');
+  /** Set by ProfileIdentityService: attributes, badge and opened basic information. */
+  identityOf: ((user: UserDoc) => Promise<IndexedIdentity>) | null = null;
 
   constructor(
     private readonly db: TenantDb,
@@ -428,7 +479,12 @@ export class DiscoveryIndexer {
               },
             )
           : null;
-      const discovery = buildDiscovery(user, profile, home);
+      const discovery = buildDiscovery(
+        user,
+        profile,
+        home,
+        this.identityOf ? await this.identityOf(user) : null,
+      );
       await net.network_profiles.updateOne(
         // Not if they were erased while this was being built.
         { userId, handle: { $ne: erasedHandle(userId) } },
@@ -472,7 +528,7 @@ export class DiscoveryIndexer {
     const rows = await net.network_profiles
       .find(
         {
-          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 4 } }],
+          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 5 } }],
           $expr: { $ne: ['$handle', { $concat: ['del.', '$userId'] }] },
         } as never,
         { projection: { userId: 1 }, limit },

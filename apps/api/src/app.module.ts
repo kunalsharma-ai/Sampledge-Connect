@@ -69,6 +69,11 @@ import { OrgPurgeWorker } from './platform/org-purge.worker.js';
 import { DirectoryController } from './directory/directory.controller.js';
 import { AvatarsController, ProfileController } from './directory/profile.controller.js';
 import { RichProfileController } from './directory/rich-profile.controller.js';
+import {
+  ProfileIdentityController,
+  ProfileOptionsAdminController,
+} from './directory/profile-identity.controller.js';
+import { ProfileIdentityService } from './directory/profile-identity.service.js';
 import { ContactsController } from './contacts/contacts.controller.js';
 import { ContactsService } from './contacts/contacts.service.js';
 import { AppearanceController } from './directory/appearance.controller.js';
@@ -614,6 +619,7 @@ export class AppModule {
         DirectoryController,
         ProfileController,
         RichProfileController,
+        ProfileIdentityController,
         ContactsController,
         AppearanceController,
         LanguageController,
@@ -744,6 +750,7 @@ export class AppModule {
         LaunchController,
         ClientAppsConsoleController,
         PanelNetworkAdminController,
+        ProfileOptionsAdminController,
         MadpLinkController,
         PanelLaunchController,
         PanelNewsController,
@@ -939,6 +946,7 @@ export class AppModule {
         CampaignsService,
         AvatarStudioService,
         ProfileCompletionService,
+        ProfileIdentityService,
         IconsService,
         TextStudioService,
         KnowledgeService,

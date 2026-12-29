@@ -13,6 +13,7 @@ import { ZodError, z } from 'zod';
 import {
   AcceptTermsSchema,
   AnswerKnocksSchema,
+  PanelBasicsPushSchema,
   DEFAULT_APPEARANCE,
   DEFAULT_NETWORK_PRIVACY,
   DeleteMyConnectSchema,
@@ -27,6 +28,8 @@ import {
   UpdatePanelNetworkSettingsSchema,
   UpsertPanelSchema,
   type MyConnect,
+  type PanelBasicsAnswer,
+  type PanelBasicsWanted,
   type PanelCountryChecks,
   type PanelKnock,
   type PanelLaunchTicket,
@@ -56,6 +59,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { PanelAccess, sectionsFor } from './panel-access.js';
 import { NO_CLOSED_TEENS, PanelStore, type PanelDoc, type PanelPersonDoc } from './panel-store.js';
+import { ProfileIdentityService } from '../directory/profile-identity.service.js';
 import { AccountManagementService } from '../workspace-admins/account-management.service.js';
 import { PanelGrievanceService } from './panel-grievance.service.js';
 import { countryOfIp } from './ip-country.js';
@@ -129,6 +133,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     @Inject(REDIS) private readonly redis: Redis,
     private readonly store: PanelStore,
     private readonly access: PanelAccess,
+    private readonly identity: ProfileIdentityService,
     private readonly tenant: NetworkTenant,
     private readonly network: NetworkService,
     private readonly gate: NetworkGate,
@@ -496,6 +501,47 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       if (other) await this.settle(other, panels, settings);
     }
     return { ...outcome, state: (await this.store.people.findOne({ _id: doc._id }))!.state };
+  }
+
+  /**
+   * Members who agreed to the terms and are in. Nobody else's answers come here: MADP makes accounts
+   * for people who never opened SampConnect, and their basic profile stays where it is.
+   */
+  private readonly inside: Filter<PanelPersonDoc> = {
+    state: 'listed',
+    audience: 'adult',
+    'terms.version': { $type: 'string' },
+  };
+
+  async basicsWanted(): Promise<PanelBasicsWanted> {
+    const rows = await this.store.people
+      .find({ ...this.inside, basicsAt: null }, { projection: { _id: 1 } })
+      .limit(200)
+      .toArray();
+    return { personIds: rows.map((r) => r._id) };
+  }
+
+  async takeBasics(body: unknown): Promise<PanelBasicsAnswer> {
+    const { people } = parse(PanelBasicsPushSchema, body);
+    const inside = new Map(
+      (
+        await this.store.people
+          .find({ ...this.inside, _id: { $in: people.map((p) => p.personId) } })
+          .toArray()
+      ).map((d) => [d._id, d]),
+    );
+    const outcomes: PanelBasicsAnswer['outcomes'] = [];
+    for (const p of people) {
+      const doc = inside.get(p.personId);
+      if (!doc) {
+        outcomes.push({ personId: p.personId, result: 'not_joined' });
+        continue;
+      }
+      const result = await this.identity.takePanel(doc.userId, p.fields);
+      await this.store.people.updateOne({ _id: doc._id }, { $set: { basicsAt: new Date() } });
+      outcomes.push({ personId: p.personId, result });
+    }
+    return { outcomes };
   }
 
   /** They deleted their account here: MADP's list never brings it back. */
@@ -1150,6 +1196,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
         photo: null,
         photoKey: null,
         photoDue: false,
+        basicsAt: null,
       },
       'self',
       'deleted',
