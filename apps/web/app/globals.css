@@ -279,12 +279,6 @@ svg {
 .sc-logo:is(.sc-logo--intro, .sc-logo--celebrate) .sc-logo__person--right {
   animation-name: sc-logo-in-right;
 }
-/* The hand that goes over the other arm moves with its person, and shows once they meet. */
-.sc-logo:is(.sc-logo--intro, .sc-logo--celebrate) .sc-logo__link {
-  animation:
-    sc-logo-in-left 0.8s 0.2s cubic-bezier(0.3, 1.5, 0.5, 1) both,
-    sc-logo-link 0.55s step-end;
-}
 .sc-logo--celebrate .sc-logo__tile {
   animation:
     sc-logo-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both,
@@ -352,11 +346,6 @@ svg {
   from {
     opacity: 0;
     transform: translateX(46px) rotate(14deg);
-  }
-}
-@keyframes sc-logo-link {
-  from {
-    visibility: hidden;
   }
 }
 @keyframes sc-logo-nod {

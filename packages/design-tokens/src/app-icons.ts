@@ -301,12 +301,12 @@ export function appIconSvg(
   if (d.outline)
     // The outline of a stroke: the stroke with a thinner one cut out of it.
     defs.push(
-      `<mask id="${p}ol" maskUnits="userSpaceOnUse" x="-10" y="-10" width="140" height="140"><rect x="-10" y="-10" width="140" height="140" fill="#FFFFFF"/>${logoPeople('#000000', '#000000', { grow: -10 })}</mask>`,
+      `<mask id="${p}ol" maskUnits="userSpaceOnUse" x="-10" y="-10" width="140" height="140"><rect x="-10" y="-10" width="140" height="140" fill="#FFFFFF"/>${logoPeople('#000000', '#000000', { grow: -8 })}</mask>`,
     );
   const mark = d.outline
     ? `<g mask="url(#${p}ol)">${logoPeople(l, r)}</g>`
     : d.finish === 'sticker'
-      ? logoPeople('#FFFFFF', '#FFFFFF', { grow: 11 }) + logoPeople(l, r)
+      ? logoPeople('#FFFFFF', '#FFFFFF', { grow: 10 }) + logoPeople(l, r)
       : logoPeople(l, r, { gap: d.left.join() === d.right.join() });
   // The mark is ~70% of the tile; Android adaptive icons keep only the middle 66%: shrink to fit.
   const scale = opts.safe ? 0.29 : 0.44;

@@ -135,7 +135,7 @@ function LightLogo({ size, land }: { size: number; land: number }) {
               <stop offset="1" stopColor="#fff" stopOpacity="0" />
             </linearGradient>
           </defs>
-          {(['left', 'right'] as const).map((side) => (
+          {(['right', 'left'] as const).map((side) => (
             <g key={side}>
               <path
                 className="wg-c"
@@ -150,10 +150,6 @@ function LightLogo({ size, land }: { size: number; land: number }) {
               <circle className="wg-head" {...G[side].head} fill={`url(#${side[0]}${id})`} />
             </g>
           ))}
-          <g className="wg-head" fill="none">
-            <path d={G.link.body} stroke={`url(#l${id})`} strokeWidth={G.width} />
-            <circle {...G.link.hand} fill={`url(#l${id})`} />
-          </g>
           <g mask={`url(#c${id})`}>
             <rect
               className="wg-sheen"

@@ -82,16 +82,6 @@ function Arms({ side, id }: { side: Side; id: string }) {
   );
 }
 
-/** The left person's hand over the right one's arm: this links them. */
-function Link({ id }: { id: string }) {
-  return (
-    <>
-      <Path d={GEO.link.body} fill="none" stroke={`url(#l${id})`} strokeWidth={GEO.width} />
-      <Circle {...GEO.link.hand} fill={`url(#l${id})`} />
-    </>
-  );
-}
-
 /** Static logo; `tile` false draws the people alone. */
 export function LogoMark({
   size = 40,
@@ -124,11 +114,10 @@ export function LogoMark({
         />
       ) : null}
       <G transform={tile ? LOGO_ON_TILE : undefined}>
-        <Arms side="left" id={id} />
-        <Circle {...GEO.left.head} fill={`url(#l${id})`} />
         <Arms side="right" id={id} />
         <Circle {...GEO.right.head} fill={`url(#r${id})`} />
-        <Link id={id} />
+        <Arms side="left" id={id} />
+        <Circle {...GEO.left.head} fill={`url(#l${id})`} />
       </G>
     </Svg>
   );
@@ -190,7 +179,6 @@ export function AnimatedLogo({
   const entering = mode !== 'loading' && !reducedMotion;
   const tile = useSharedValue(entering ? 0 : 1);
   const meet = useSharedValue(entering ? 0 : 1);
-  const link = useSharedValue(entering ? 0 : 1);
   const nodLeft = useSharedValue(0);
   const nodRight = useSharedValue(0);
   const halo = useSharedValue(0);
@@ -215,7 +203,6 @@ export function AnimatedLogo({
     if (!loading) {
       tile.value = withSpring(1, { damping: 10, stiffness: 170 });
       meet.value = withDelay(150, withSpring(1, { damping: 11, stiffness: 130 }));
-      link.value = withDelay(420, withTiming(1, { duration: 60 }));
     }
     nodLeft.value = nod(loading ? 0 : 1300);
     nodRight.value = nod(loading ? 280 : 1550);
@@ -232,9 +219,9 @@ export function AnimatedLogo({
       );
     halo.value = withRepeat(withTiming(1, { duration: 2400 }), -1, true);
     return () => {
-      for (const s of [tile, meet, link, nodLeft, nodRight, halo, hop]) cancelAnimation(s);
+      for (const s of [tile, meet, nodLeft, nodRight, halo, hop]) cancelAnimation(s);
     };
-  }, [mode, reducedMotion, tile, meet, link, nodLeft, nodRight, halo, hop]);
+  }, [mode, reducedMotion, tile, meet, nodLeft, nodRight, halo, hop]);
 
   const unit = (size / 120) * (withTile ? 0.8 : 1);
   const tileStyle = useAnimatedStyle(() =>
@@ -261,13 +248,6 @@ export function AnimatedLogo({
     transform: [
       { translateX: (1 - meet.value) * 46 * unit },
       { rotate: `${(1 - meet.value) * 14}deg` },
-    ],
-  }));
-  const linkStyle = useAnimatedStyle(() => ({
-    opacity: link.value,
-    transform: [
-      { translateX: (1 - meet.value) * -46 * unit },
-      { rotate: `${(1 - meet.value) * -14}deg` },
     ],
   }));
   const leftHead = useAnimatedStyle(() => ({
@@ -299,14 +279,6 @@ export function AnimatedLogo({
       ) : null}
       <Animated.View style={[StyleSheet.absoluteFill, tileStyle]}>
         {withTile ? <Tile size={size} variant={variant} id={id} /> : null}
-        <Animated.View style={[StyleSheet.absoluteFill, leftStyle]}>
-          <Layer {...layer} id={`${id}a`} style={{}}>
-            <Arms side="left" id={`${id}a`} />
-          </Layer>
-          <Layer {...layer} id={`${id}b`} style={leftHead}>
-            <Circle {...GEO.left.head} fill={`url(#l${id}b)`} />
-          </Layer>
-        </Animated.View>
         <Animated.View style={[StyleSheet.absoluteFill, rightStyle]}>
           <Layer {...layer} id={`${id}c`} style={{}}>
             <Arms side="right" id={`${id}c`} />
@@ -315,9 +287,14 @@ export function AnimatedLogo({
             <Circle {...GEO.right.head} fill={`url(#r${id}d)`} />
           </Layer>
         </Animated.View>
-        <Layer {...layer} id={`${id}e`} style={linkStyle}>
-          <Link id={`${id}e`} />
-        </Layer>
+        <Animated.View style={[StyleSheet.absoluteFill, leftStyle]}>
+          <Layer {...layer} id={`${id}a`} style={{}}>
+            <Arms side="left" id={`${id}a`} />
+          </Layer>
+          <Layer {...layer} id={`${id}b`} style={leftHead}>
+            <Circle {...GEO.left.head} fill={`url(#l${id}b)`} />
+          </Layer>
+        </Animated.View>
       </Animated.View>
     </View>
   );

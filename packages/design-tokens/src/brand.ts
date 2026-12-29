@@ -14,21 +14,15 @@ export const BRAND = {
 
 export const LOGO_GEOMETRY = {
   viewBox: '0 0 120 120',
-  /** The person on the left: arms as one stroke, and the head. */
-  left: { body: 'M20 60 A25 25 0 0 0 70 60', head: { cx: 42, cy: 32, r: 13 } },
-  /** The person on the right, drawn on top of the left one. */
-  right: { body: 'M50 60 A25 25 0 0 0 100 60', head: { cx: 78, cy: 32, r: 13 } },
-  /**
-   * The left person's hand again, drawn last in the left colours: it goes over the right arm,
-   * so the arms are linked (under on one side, over on the other). A flat-ended stroke with a
-   * round hand.
-   */
-  link: { body: 'M57 81.5 A25 25 0 0 0 70 60', hand: { cx: 70, cy: 60, r: 8 } },
-  width: 16,
+  /** The person on the left: arms as one stroke, and the head. Drawn last, whole, on top. */
+  left: { body: 'M17 57 V59 A29 29 0 0 0 75 59 V57', head: { cx: 41, cy: 31, r: 13 } },
+  /** The person on the right, drawn first: one arm passes behind the left person's. */
+  right: { body: 'M45 57 V59 A29 29 0 0 0 103 59 V57', head: { cx: 79, cy: 31, r: 13 } },
+  width: 13,
   /** Length of an arms stroke, for dash animations where pathLength isn't available. */
-  length: 78.6,
+  length: 95.1,
   /** Where the arms meet. */
-  hands: { cx: 60, cy: 72 },
+  hands: { cx: 60, cy: 84 },
   /** The middle of the drawing (the head side is lighter), for centring it on tiles. */
   middle: { cx: 60, cy: 56 },
   /** The gradient line of each person (userSpaceOnUse). */
@@ -158,14 +152,12 @@ export function logoPeople(
     const f = LOGO_GEOMETRY[side];
     return `<g${classes ? ` class="${side}"` : ''}><path d="${f.body}" fill="none" stroke="${paint}" stroke-width="${width + grow}" stroke-linecap="round"/><circle${classes ? ' class="head"' : ''} cx="${f.head.cx}" cy="${f.head.cy}" r="${f.head.r + grow / 2}" fill="${paint}"/></g>`;
   };
-  const { body, hand } = LOGO_GEOMETRY.link;
-  const link = `<g${classes ? ' class="left link"' : ''}><path d="${body}" fill="none" stroke="${left}" stroke-width="${width + grow}"/><circle cx="${hand.cx}" cy="${hand.cy}" r="${hand.r + grow / 2}" fill="${left}"/></g>`;
   if (gap) {
     // The right arm passes behind the left one with a little space around it.
-    const cut = `<mask id="weave" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120"><rect width="120" height="120" fill="#fff"/><path d="${LOGO_GEOMETRY.left.body}" fill="none" stroke="#000" stroke-width="${width + 8}" stroke-linecap="round"/></mask>`;
-    return `${cut}${one('left', left)}<g mask="url(#weave)">${one('right', right)}</g>`;
+    const cut = `<mask id="weave" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120"><rect width="120" height="120" fill="#fff"/><path d="${LOGO_GEOMETRY.left.body}" fill="none" stroke="#000" stroke-width="${width + 5}" stroke-linecap="round"/></mask>`;
+    return `${cut}<g mask="url(#weave)">${one('right', right)}</g>${one('left', left)}`;
   }
-  return one('left', left) + one('right', right) + link;
+  return one('right', right) + one('left', left);
 }
 
 /** The transform that puts the mark on a 120 x 120 tile. */
@@ -193,14 +185,12 @@ export function logoSvg(
 .left,.right,circle{transform-box:view-box}
 .left{animation:in-l .8s .1s cubic-bezier(.3,1.5,.5,1) both}
 .right{animation:in-r .8s .1s cubic-bezier(.3,1.5,.5,1) both}
-.link{animation:in-l .8s .1s cubic-bezier(.3,1.5,.5,1) both,show .9s step-end}
 .left>.head{animation:nod 2s 1.3s ease-in-out infinite}
 .right>.head{animation:nod 2s 1.55s ease-in-out infinite}
 @keyframes in-l{from{transform:translateX(-46px) rotate(-14deg);opacity:0}}
 @keyframes in-r{from{transform:translateX(46px) rotate(14deg);opacity:0}}
-@keyframes show{0%{visibility:hidden}50%{visibility:visible}}
 @keyframes nod{0%,60%,100%{transform:none}30%{transform:translateY(-7px)}}
-@media (prefers-reduced-motion:reduce){.left,.right,.link,.head{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.left,.right,.head{animation:none!important}}
 </style>
 `;
   const stops = (c: [string, string]) =>

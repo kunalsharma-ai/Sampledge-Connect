@@ -429,7 +429,7 @@ function LightLogo({
       <Animated.View style={[StyleSheet.absoluteFill, turn]}>
         <Svg width={size} height={size} viewBox={GEO.viewBox}>
           <PeopleColours v={v} id="wa" />
-          {(['left', 'right'] as const).map((side) => (
+          {(['right', 'left'] as const).map((side) => (
             <G key={side}>
               <AnimatedPath
                 d={GEO[side].body}
@@ -451,13 +451,11 @@ function LightLogo({
             </G>
           ))}
         </Svg>
-        <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: '50% 60%' }, heads]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: '50% 70%' }, heads]}>
           <Svg width={size} height={size} viewBox={GEO.viewBox}>
             <PeopleColours v={v} id="wh" />
             <Circle {...GEO.left.head} fill="url(#wh-left)" />
             <Circle {...GEO.right.head} fill="url(#wh-right)" />
-            <Path d={GEO.link.body} fill="none" stroke="url(#wh-left)" strokeWidth={GEO.width} />
-            <Circle {...GEO.link.hand} fill="url(#wh-left)" />
           </Svg>
         </Animated.View>
       </Animated.View>

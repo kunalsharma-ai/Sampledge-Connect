@@ -58,7 +58,7 @@ function People({ gid, animated }: { gid: string; animated?: boolean }) {
   const cls = (name: string) => (animated ? name : undefined);
   return (
     <>
-      {(['left', 'right'] as const).map((side) => (
+      {(['right', 'left'] as const).map((side) => (
         <g key={side} className={cls(`sc-logo__person sc-logo__person--${side}`)}>
           <path
             d={G[side].body}
@@ -74,10 +74,6 @@ function People({ gid, animated }: { gid: string; animated?: boolean }) {
           />
         </g>
       ))}
-      <g className={cls('sc-logo__person sc-logo__link')}>
-        <path d={G.link.body} fill="none" stroke={`url(#l${gid})`} strokeWidth={G.width} />
-        <circle {...G.link.hand} fill={`url(#l${gid})`} />
-      </g>
     </>
   );
 }
