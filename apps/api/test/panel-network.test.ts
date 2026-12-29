@@ -16,6 +16,7 @@ import {
   type MyEntitlements,
   type PanelLaunchTicket,
   type PanelNews,
+  type PanelPushState,
   type PanelNetworkCounts,
   type PanelPersonInput,
   type ProvisionResult,
@@ -26,6 +27,7 @@ import {
 import { api, connect, device, startHarness, type Harness } from './harness.js';
 import { PanelNetworkService } from '../src/panel-network/panel-network.service.js';
 import { TenantDb } from '../src/database/tenant-db.js';
+import { PushProviders } from '../src/push/push-provider.js';
 import { NetworkTenant } from '../src/network/network-tenant.js';
 
 /**
@@ -888,6 +890,81 @@ describe('the bell of the dashboard', () => {
       });
       expect(r.status).toBe(401);
     }
+  });
+});
+
+describe('notifications while the dashboard is closed', () => {
+  const sent: {
+    endpoint: string;
+    payload: { title: string; body: string; url: string; at: string };
+  }[] = [];
+  const sub = (n: string) => ({
+    endpoint: `https://fcm.googleapis.com/fcm/send/${n}`,
+    keys: { p256dh: 'demo-p256dh-key-0123456789', auth: 'demo-auth-0123' },
+  });
+  const push = async (id: string, body: object, panel = 't2o') => {
+    const r = await api<PanelPushState>(h, 'POST', '/v1/panel-network/push', {
+      token: keys[panel],
+      body: { externalUserId: id, ...body },
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return r.body;
+  };
+  const to = (n: string) => sent.filter((x) => x.endpoint.endsWith(`/${n}`)).map((x) => x.payload);
+  beforeAll(() => {
+    h.app.get(PushProviders).webSender = async (s, payload) => {
+      sent.push({ endpoint: s.endpoint, payload: JSON.parse(payload) });
+    };
+  });
+  it('reach a browser that was turned on, once, without what was written, until it stops', async () => {
+    await provision(person('pu1', { displayName: 'Nadia Bell' }), person('pu2'), person('pu3'));
+    const [a, b] = [await open('t2o', 'demo-t2o-pu1'), await open('t2o', 'demo-t2o-pu2')];
+    const me = 'demo-t2o-pu2';
+    expect((await push(me, { action: 'key' })).key).toMatch(/^[\w-]{80,}$/);
+    // Never turned on: opening the dashboard doesn't do it.
+    expect((await push(me, { action: 'keep', subscription: sub('b1') })).on).toBe(false);
+    expect(
+      (await push(me, { action: 'start', subscription: sub('b1'), browser: 'Chrome' })).on,
+    ).toBe(true);
+    expect((await push(me, { action: 'start', subscription: sub('b1') })).on).toBe(true);
+    expect((await push(me, { action: 'keep', subscription: sub('b1') })).on).toBe(true);
+    const { requestId } = (await ask(a, b)).body;
+    await as(b, 'POST', `/v1/network/requests/${requestId}/respond`, {
+      accept: true,
+      circle: 'friends',
+      clientActionId: randomUUID(),
+    });
+    const c = (await dm(a, b)).body.conversationId;
+    expect((await say(a, c, 'private words')).status).toBe(200);
+    await expect.poll(() => to('b1').filter((x) => x.url.includes(c)).length).toBe(1);
+    const got = to('b1').find((x) => x.url.includes(c))!;
+    expect(got.title).toContain('Nadia Bell');
+    expect(got.url).toMatch(/^\/app\?/);
+    expect(Date.parse(got.at)).toBeGreaterThan(Date.now() - 60_000);
+    // Somebody else signs in to the dashboard in the same browser: it isn't theirs.
+    expect((await push('demo-t2o-pu3', { action: 'keep', subscription: sub('b1') })).on).toBe(
+      false,
+    );
+    // Signed out: nothing more arrives.
+    await push(me, { action: 'stop', endpoint: sub('b1').endpoint });
+    const n = sent.length;
+    expect((await say(a, c, 'more')).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 700));
+    expect(sent.length).toBe(n);
+    expect((await push(me, { action: 'keep', subscription: sub('b1') })).on).toBe(false);
+  });
+  it('takes only the address of a browser, and only with the panel’s key', async () => {
+    const bad = { ...sub('x'), endpoint: 'https://internal.example.invalid/x' };
+    const ask = (token: string | undefined, subscription: object) =>
+      api(h, 'POST', '/v1/panel-network/push', {
+        ...(token ? { token } : {}),
+        body: { action: 'start', externalUserId: 'demo-t2o-pu2', subscription },
+      });
+    expect((await ask(keys.t2o, bad)).status).toBe(400);
+    expect((await ask(undefined, sub('x'))).status).toBe(401);
+    expect(
+      (await push('demo-t2o-pu2', { action: 'start', subscription: sub('x') }, 'mfr')).on,
+    ).toBe(false);
   });
 });
 

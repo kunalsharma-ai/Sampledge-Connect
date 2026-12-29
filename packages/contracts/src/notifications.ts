@@ -520,6 +520,8 @@ export type WebPushConfig = z.infer<typeof WebPushConfigSchema>;
 export interface WebPushPayload {
   title: string;
   body: string;
+  /** When the server sent it. A panel's dashboard says nothing twice that came before (docs/panel-network.md). */
+  at: string;
   /** Settings category (notification-prefs.ts) and the tone the app should play, if any. */
   category?: string;
   sound?: string | null;

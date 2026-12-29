@@ -388,6 +388,7 @@ export class PanelAlertsService {
       {
         $set: { ...set, revokedAt: null, revokedReason: null },
         $setOnInsert: {
+          _id,
           deviceId: _id,
           platform: 'web',
           signInMethod: PANEL_PUSH,

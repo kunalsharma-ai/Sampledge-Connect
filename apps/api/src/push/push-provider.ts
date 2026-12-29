@@ -227,6 +227,7 @@ export function webPayload(m: PushMessage): WebPushPayload {
   return {
     title: m.title,
     body: m.body,
+    at: new Date().toISOString(),
     url: webUrl(d),
     tag:
       typeof d.tag === 'string'
