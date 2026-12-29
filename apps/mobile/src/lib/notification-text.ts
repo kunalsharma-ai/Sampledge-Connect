@@ -53,6 +53,7 @@ const VERB: Record<NotificationKind, string> = {
   game_start: 'started the game',
   game_turn: 'made a move. It’s your turn',
   game_result: 'finished a game with you',
+  game_waiting: 'has players waiting for an opponent',
   game_daily: 'has new daily challenges for you',
   game_achievement: 'gave you a new badge',
   game_points: 'added your game points',

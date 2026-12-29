@@ -74,6 +74,7 @@ const NOTICES: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   'game_turn',
   'game_result',
   'game_daily',
+  'game_waiting',
   'game_achievement',
   'game_points',
   'game_rank',

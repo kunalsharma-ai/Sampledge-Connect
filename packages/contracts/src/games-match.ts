@@ -46,6 +46,8 @@ export const HERE_MS = 10_000;
 /** Shown as reconnecting after this, and out of the match after MATCH_GONE_MS. */
 export const MATCH_AWAY_MS = 25_000;
 export const MATCH_GONE_MS = 60_000;
+/** 3-2-1 before a match begins; the room's `startedAt` is when it ends. */
+export const COUNTDOWN_MS = 3_500;
 /** Time for one turn; games that need more thought get more. */
 export const matchTurnMs = (kind: string): number =>
   ({ chess: 180_000, fleet: 120_000, wordguess: 120_000, teamsudoku: 300_000 })[kind] ?? 60_000;

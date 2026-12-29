@@ -146,6 +146,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   game_start: 'game-controller',
   game_turn: 'game-controller',
   game_result: 'trophy',
+  game_waiting: 'game-controller',
   game_daily: 'game-controller',
   game_achievement: 'trophy',
   game_points: 'trophy',

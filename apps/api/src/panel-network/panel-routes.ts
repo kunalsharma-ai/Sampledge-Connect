@@ -230,6 +230,11 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/games/solo/:id/finish', section: 'games', open: 'teen' },
   { methods: 'POST', path: '/v1/games/solo/:id/restart', section: 'games', open: 'teen' },
   // The rest of Games, without any chat (it would reach people who are not connected).
+  // Playing with people one doesn't know (docs/multiplayer.md). Which of the two sections a game
+  // belongs to, and that only listed adults come in, is checked for every match itself.
+  { methods: READ, path: '/v1/games/match' },
+  { methods: READ, path: '/v1/games/match/**' },
+  { methods: 'POST', path: '/v1/games/match/**' },
   { methods: READ, path: '/v1/games/**', section: 'games' },
   { methods: 'POST', path: '/v1/games/challenges', section: 'games' },
   { methods: 'POST', path: '/v1/games/quick', section: 'games' },
@@ -238,6 +243,8 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/games/rooms/:id/report', section: 'games' },
   { methods: 'PUT', path: '/v1/games/me/favourites', section: 'games' },
   { methods: 'PUT', path: '/v1/games/me/prefs', section: 'games' },
+  // The name other players see instead of who somebody is; checked like the chat of a match.
+  { methods: 'PUT', path: '/v1/games/me/name' },
   { methods: 'POST', path: '/v1/games/missions/claim', section: 'games' },
   { methods: 'POST', path: '/v1/games/mystery/open', section: 'games' },
   { methods: 'POST', path: '/v1/games/feed/:id/cheer', section: 'games' },

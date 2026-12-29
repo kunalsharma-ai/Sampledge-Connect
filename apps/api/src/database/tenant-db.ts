@@ -359,6 +359,14 @@ export class TenantDb {
     return this.db.collection<TenantCollections['game_shares']>('game_shares').findOne({ code });
   }
 
+  /** Finding an opponent, across tenants (sweep). */
+  get gameOffersDue(): Collection<TenantCollections['game_offers']> {
+    return this.db.collection<TenantCollections['game_offers']>('game_offers');
+  }
+  get gameSeekersAll(): Collection<TenantCollections['game_seekers']> {
+    return this.db.collection<TenantCollections['game_seekers']>('game_seekers');
+  }
+
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
     return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
   }
@@ -599,6 +607,9 @@ export class TenantDb {
       personal_plans: c('personal_plans'),
       game_rooms: c('game_rooms'),
       game_solo: c('game_solo'),
+      game_seekers: c('game_seekers'),
+      game_offers: c('game_offers'),
+      game_meets: c('game_meets'),
       game_scores: c('game_scores'),
       game_matches: c('game_matches'),
       game_teams: c('game_teams'),

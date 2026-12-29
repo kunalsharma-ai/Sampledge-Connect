@@ -175,6 +175,7 @@ export const NOTIFICATION_KIND: Record<
   game_start: { icon: Gamepad2, verb: 'started the game' },
   game_turn: { icon: Gamepad2, verb: 'made a move. It’s your turn' },
   game_result: { icon: Trophy, verb: 'finished a game with you' },
+  game_waiting: { icon: Gamepad2, verb: 'has players waiting for an opponent' },
   game_daily: { icon: Gamepad2, verb: 'has new daily challenges for you' },
   game_achievement: { icon: Trophy, verb: 'gave you a new badge' },
   game_points: { icon: Trophy, verb: 'added your game points' },

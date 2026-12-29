@@ -43,7 +43,7 @@ import { TILE_TABLES } from './games-tiles.js';
 import { RACE_SKIES } from './games-racing.js';
 import { BRAIN_BATTLE_RULES } from './brain-battle.js';
 import { RACE_KINDS, RACE_RULES, setRaceBook, setRaceRules } from './games-race.js';
-import { MATCH_AWAY_MS, type RoomMatchView, type RoomMatch } from './games-match.js';
+import { COUNTDOWN_MS, MATCH_AWAY_MS, type RoomMatchView, type RoomMatch } from './games-match.js';
 import { brainGame, brainRules } from './brain-registry.js';
 import { ARCADE_RULES } from './games-arcade.js';
 import { SPORTS_RULES } from './games-sports.js';
@@ -2725,10 +2725,16 @@ export function applyRoomAction(
     n.members.forEach(
       (m) => (m.seat = n.seats.indexOf(m.userId) >= 0 ? n.seats.indexOf(m.userId) : null),
     );
-    n.state = rules.setup(n.seats.length, seededRandom(n.seed), { now: ms, settings: n.settings });
-    n.startedAt = at;
+    // A match counts down first: its clocks start when the countdown ends.
+    const wait = n.match ? COUNTDOWN_MS : 0;
+    n.state = rules.setup(n.seats.length, seededRandom(n.seed), {
+      now: ms + wait,
+      settings: n.settings,
+    });
+    n.startedAt = new Date(ms + wait).toISOString();
     events.push('started');
     settle();
+    if (n.turnAt && n.status === 'active') n.turnAt += wait;
   };
   const leaveMidGame = (userId: string, how: 'left' | 'removed' | 'time' | 'gone') => {
     const seat = n.seats.indexOf(userId);
@@ -3414,6 +3420,8 @@ export interface MyGames {
     points: number;
     summary: string;
     with: string[];
+    /** Player names of people you met in a match (their ids open nothing). */
+    withNames?: Record<string, string>;
     at: string;
   }[];
   /** Unfinished games you can resume, last played first. */

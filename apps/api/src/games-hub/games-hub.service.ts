@@ -63,6 +63,13 @@ import {
   newRoom,
   addComputer,
   computerLevel,
+  computerMoves,
+  againstComputer,
+  matchTextProblem,
+  moveTextProblem,
+  RACE_KINDS,
+  matchTurnMs,
+  type RoomMatch,
   isAccount,
   maxComputers,
   roomComputersOk,
@@ -104,6 +111,7 @@ import {
   type HubGame,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { PlayerMask } from './match-mask.js';
 import { PanelAccess } from '../panel-network/panel-access.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -127,6 +135,12 @@ import { runJob } from '../health/jobs.js';
 import { toPerson } from '../network/discovery-index.js';
 import { photoOf } from '../common/shown-user.js';
 
+/** Account ids in an answer (tenant-db.ts newId). */
+const USER_ID = /(?<![0-9a-f])[0-9a-f]{24}(?![0-9a-f])/g;
+/** Who a person lets invite them (My preferences → Who may invite me). */
+const takesInvite = (p: GamePrefs, reason: InviteReason | undefined) =>
+  p.invites !== 'nobody' &&
+  (p.invites !== 'connections' || reason === 'connection' || reason === 'colleague');
 const SWEEP_MS = 10_000;
 const SEEN_EVERY_MS = 20_000;
 const DAY_MS = 86_400_000;
@@ -168,6 +182,11 @@ export const ALL_GAME_IDS = [...HUB_GAMES, ...BRAIN_GAMES].map((g) => g.id);
 export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger('GamesHub');
   private timer: NodeJS.Timeout | null = null;
+  readonly mask: PlayerMask;
+  /** Told when a match started or ended (game-match.service.ts). */
+  onMatch:
+    ((tenantId: string, doc: GameRoomDoc, what: 'started' | 'finished') => Promise<void>) | null =
+    null;
 
   constructor(
     private readonly db: TenantDb,
@@ -188,7 +207,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     private readonly lifecycle: MessageLifecycleService,
     private readonly entitlements: EntitlementsService,
     private readonly panel: PanelAccess,
-  ) {}
+  ) {
+    this.mask = new PlayerMask(cfg);
+  }
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sweep() directly
@@ -290,7 +311,61 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         .set(this.namesKey(ctx.tenantId), JSON.stringify(names), 'EX', 60)
         .catch(() => {});
     }
-    return { names, mine: names[ctx.userId] ?? null };
+    const mine = names[ctx.userId] ?? null;
+    // On the Network a gaming name is what strangers in a match see: only people you know come
+    // with who they are (docs/multiplayer.md → What strangers see).
+    if (await this.network.isNetwork(ctx.tenantId)) {
+      const { reasons } = await this.invitePool(ctx);
+      names = Object.fromEntries(
+        Object.entries(names).filter(([id]) => id === ctx.userId || reasons.has(id)),
+      );
+    }
+    return { names, mine };
+  }
+
+  /** The gaming names of these people (only those who set one). */
+  private async playerNames(tenantId: string, ids: string[]): Promise<Map<string, string>> {
+    const rows = await this.db
+      .for(tenantId)
+      .game_prefs.find(
+        { userId: { $in: ids }, gamerKey: { $gt: '' } },
+        { projection: { userId: 1, gamerName: 1 } },
+      )
+      .toArray();
+    return new Map(rows.map((r) => [r.userId, r.gamerName!]));
+  }
+
+  /**
+   * On the Network, takes the account ids of people who play under a gaming name out of boards and
+   * lists for everybody who doesn't know them, so the name a stranger saw in a match never leads
+   * to who they are (docs/multiplayer.md → What strangers see).
+   */
+  async hideStrangers<T>(ctx: TenantContext, body: T): Promise<T> {
+    if (!body || typeof body !== 'object' || !(await this.network.isNetwork(ctx.tenantId)))
+      return body;
+    let text = JSON.stringify(body);
+    const ids = [...new Set(text.match(USER_ID) ?? [])].filter((x) => x !== ctx.userId);
+    if (!ids.length) return body;
+    const named = await this.playerNames(ctx.tenantId, ids);
+    if (!named.size) return body;
+    const { reasons } = await this.invitePool(ctx, [...named.keys()]);
+    const strangers = new Map<string, string>();
+    for (const [u, name] of named)
+      if (!reasons.has(u)) {
+        const id = this.mask.id(ctx.userId, u);
+        strangers.set(id, name);
+        text = text.replaceAll(u, id);
+      }
+    if (!strangers.size) return body;
+    // A row about them keeps only the name they play under.
+    return JSON.parse(text, (_k, v: unknown) => {
+      const o = v as Record<string, unknown> | null;
+      const name = o && typeof o === 'object' ? strangers.get(String(o.userId)) : undefined;
+      if (!o || name === undefined) return v;
+      for (const k of ['name', 'displayName']) if (k in o) o[k] = name;
+      for (const k of ['avatarUrl', 'title', 'department']) if (k in o) o[k] = null;
+      return o;
+    }) as T;
   }
 
   /** Set or clear your gaming name: checked words, unique in the workspace. */
@@ -305,7 +380,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       );
     } else {
       const name = cleanGamerName(req.name);
-      const problem = gamerNameProblem(name);
+      const problem = gamerNameProblem(name) ?? matchTextProblem(name);
       if (problem) throw new AppError('VALIDATION_FAILED', problem);
       try {
         await t.game_prefs.updateOne(
@@ -615,10 +690,15 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
             .toArray()
         : Promise.resolve([]),
       t.game_prefs
-        .find({ userId: { $in: ids }, 'prefs.invites': 'nobody' }, { projection: { userId: 1 } })
+        .find(
+          { userId: { $in: ids }, 'prefs.invites': { $in: ['nobody', 'connections'] } },
+          { projection: { userId: 1, 'prefs.invites': 1 } },
+        )
         .toArray(),
     ]);
-    const off = new Set(closed.map((c) => c.userId));
+    const off = new Set(
+      closed.filter((c) => !takesInvite(c.prefs, reasons.get(c.userId))).map((c) => c.userId),
+    );
     const prof = new Map(profiles.map((p) => [p.userId, p]));
     const needle = (q ?? '').trim().replace(/^@/, '').toLowerCase();
     const order: InviteReason[] = ['connection', 'colleague', 'follower', 'chat'];
@@ -672,16 +752,20 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
           : 'Someone you picked can’t be invited',
       );
     const closed = await t.game_prefs
-      .find({ userId: { $in: want }, 'prefs.invites': 'nobody' }, { projection: { userId: 1 } })
+      .find(
+        { userId: { $in: want }, 'prefs.invites': { $in: ['nobody', 'connections'] } },
+        { projection: { userId: 1, 'prefs.invites': 1 } },
+      )
       .toArray();
-    if (closed.length) throw forbidden('Someone you picked isn’t taking game invites');
+    if (closed.some((c) => !takesInvite(c.prefs, reasons.get(c.userId))))
+      throw forbidden('Someone you picked isn’t taking game invites');
   }
 
   // ---------------------------------------------------------------- rooms
 
   view(doc: GameRoomDoc, viewer: string): RoomView {
     const link = doc.guestLink;
-    return {
+    const view: RoomView = {
       ...roomView(doc._id, doc, viewer, new Date()),
       competition: doc.competition ?? null,
       ...(link
@@ -692,6 +776,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
           }
         : {}),
     };
+    return this.mask.view(doc, viewer, view);
   }
 
   /** Each member gets their own view (hidden hands stay hidden). */
@@ -778,6 +863,21 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       now,
     });
     for (let k = 0; k < req.computers; k++) addComputer(record, newId(), now);
+    // Members of MADP's panels have no other chat in a game: the one of a match, with its filter.
+    const people = [ctx.userId, ...invite];
+    if ((await this.panel.among(people)).size)
+      record.match = {
+        source: 'invite',
+        code: null,
+        listed: false,
+        rated: false,
+        players: {},
+        known: people.flatMap((a, i) => people.slice(i + 1).map((b) => [a, b] as [string, string])),
+        chat: [],
+        again: [],
+        connect: [],
+        nextRoomId: null,
+      };
     let doc: GameRoomDoc;
     try {
       doc = await t.game_rooms.insertOne({
@@ -802,6 +902,72 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       this.log.warn(`invite notify failed: ${String(e)}`),
     );
     return this.view(doc, ctx.userId);
+  }
+
+  /**
+   * A room for people who may not know each other (docs/multiplayer.md): two who were matched, or
+   * one that is found in the Gaming Arena or joined with its code. Everything about who may play
+   * was checked by the caller.
+   */
+  async createMatchRoom(
+    tenantId: string,
+    hostId: string,
+    o: {
+      clientId: string;
+      game: HubGame;
+      mode: 'two' | 'group';
+      settings: Record<string, unknown>;
+      max: number;
+      match: RoomMatch;
+      lobbyMs: number;
+    },
+  ): Promise<GameRoomDoc> {
+    const t = this.db.for(tenantId);
+    const mine = { clientId: o.clientId, hostId };
+    const again = await t.game_rooms.findOne(mine);
+    if (again) return again;
+    const brain = brainGame(o.game.id);
+    if (brain)
+      await this.brainPacks.prepare(
+        tenantId,
+        battleRulesId(brain.id, battleVariant(brain, o.settings.variant)),
+        true,
+      );
+    const now = new Date();
+    const record = newRoom({
+      game: o.game,
+      mode: o.mode,
+      hostId,
+      visibility: 'private',
+      invite: [],
+      settings: { ...o.settings, quick: true },
+      max: o.max,
+      teamNames: ['Team Blue', 'Team Orange'],
+      title: null,
+      seed: randomInt(2 ** 31),
+      now,
+    });
+    record.match = o.match;
+    record.turnMs = matchTurnMs(record.kind);
+    record.deadlineAt = now.getTime() + o.lobbyMs;
+    try {
+      const doc = await t.game_rooms.insertOne({
+        ...record,
+        clientId: o.clientId,
+        memberIds: [hostId],
+        open: false,
+        endedDate: null,
+        competition: null,
+      });
+      this.broadcast(tenantId, doc);
+      return doc;
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) {
+        const won = await t.game_rooms.findOne(mine);
+        if (won) return won;
+      }
+      throw e;
+    }
   }
 
   private async notifyInvites(
@@ -922,9 +1088,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Marks you as here (reconnection), at most every 20 seconds. */
-  async seen(tenantId: string, doc: GameRoomDoc, userId: string) {
+  async seen(tenantId: string, doc: GameRoomDoc, userId: string, every = SEEN_EVERY_MS) {
     const m = doc.members.find((x) => x.userId === userId && x.status === 'joined');
-    if (!m || (m.seenAt && Date.now() - Date.parse(m.seenAt) < SEEN_EVERY_MS)) return;
+    if (!m || (m.seenAt && Date.now() - Date.parse(m.seenAt) < every)) return;
     const at = new Date().toISOString();
     m.seenAt = at;
     await this.db
@@ -956,6 +1122,20 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         ctx,
         (req.userIds ?? []).filter((u) => u !== ctx.userId),
       );
+    // Among people who don't know each other (docs/multiplayer.md).
+    if (doc.match && doc.match.source !== 'invite') {
+      if (req.action === 'rematch' || req.action === 'invite')
+        throw new AppError('CONFLICT', 'That isn’t possible in this game');
+      if (req.userId) {
+        const real = this.mask.real(doc, ctx.userId, req.userId);
+        if (!real) throw notFound('Player');
+        req.userId = real;
+      }
+      if (req.action === 'move' && !RACE_KINDS.includes(doc.kind)) {
+        const problem = moveTextProblem(req.move);
+        if (problem) throw new AppError('VALIDATION_FAILED', problem);
+      }
+    }
     if (req.action === 'rematch') return this.rematch(ctx, doc);
     // Brain battles on a workspace content pack: load that exact version before replaying.
     if (doc.kind === 'brainbattle' && doc.state)
@@ -1003,6 +1183,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         guestKeys: _k,
         guestChat: _c,
         nextRoomId: _n,
+        // Chat and votes of a match, the same.
+        match: _m,
         ...r
       } = out.room as GameRoomDoc;
       const set: Partial<GameRoomDoc> = {
@@ -1035,6 +1217,15 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     events: RoomEvent[],
     touched: string[],
   ) {
+    if (doc.match && events.includes('started')) await this.onMatch?.(tenantId, doc, 'started');
+    // A match with people from anywhere is played on the spot: nothing goes to the bell.
+    if (doc.match && doc.match.source !== 'invite') {
+      if (events.includes('finished') && before.status !== 'finished') {
+        await this.onMatch?.(tenantId, doc, 'finished');
+        await this.recordRoom(tenantId, doc);
+      }
+      return;
+    }
     const title = hubGameTitle(doc.game);
     const names = await this.roomNames(tenantId, doc, [actorId]);
     const who = names.get(actorId) ?? 'Someone';
@@ -1681,7 +1872,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
       // Workspace content packs: only a published version from this workspace.
       await this.brainPacks.prepare(ctx.tenantId, `${game.id}/${variant}`, true);
-    } else if (game.variants?.length && req.mode === 'solo') {
+    } else if (game.variants?.length && (req.mode === 'solo' || !computerMoves(game))) {
       variant = req.daily ? game.variants[0]!.id : (req.variant ?? game.variants[0]!.id);
       if (!game.variants.some((v) => v.id === variant))
         throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
@@ -1731,7 +1922,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         clientId: req.clientId,
         game: game.id,
         rules:
-          req.mode === 'computer'
+          req.mode === 'computer' && computerMoves(game)
             ? `vs:${game.id}${req.computers > 1 ? `/${req.computers + 1}` : ''}`
             : soloRulesId(game, variant),
         mode: req.mode,
@@ -1925,10 +2116,12 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         'VALIDATION_FAILED',
         'This game can’t be scored: the clock doesn’t add up',
       );
-    const st = replay.status;
+    // Games without a moving computer: its score is the mark to beat.
+    const race = d.mode === 'computer' && !d.rules.startsWith('vs:');
+    const st = race ? againstComputer(d.rules, d.difficulty, replay.status) : replay.status;
     if (!st.done && !req.abandon) throw new AppError('CONFLICT', 'Finish the game first');
     const won = st.done && st.won;
-    const draw = d.mode === 'computer' && st.done && !st.won && st.score > 0;
+    const draw = d.mode === 'computer' && !race && st.done && !st.won && st.score > 0;
     const mode: HubMode | 'daily' = d.daily ? 'daily' : d.mode;
     const now = new Date();
     // Points come from the game's reward rules (Console → Game rewards): difficulty, accuracy,
@@ -2074,6 +2267,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       ).map((p) => p.userId),
     );
     const names = await this.roomNames(tenantId, doc, doc.seats);
+    const strangers = new Map(doc.seats.map((u) => [u, this.mask.strangers(doc, u)]));
     // Only accounts have statistics. Beating computers or guests (anyone can open a guest link)
     // counts as a game against the computer, so it can't be used to collect points.
     const accounts = doc.seats.filter((u) =>
@@ -2139,7 +2333,18 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         points: reward.total,
         team,
         daily: null,
-        with: accounts.filter((x) => x !== u),
+        with: accounts
+          .filter((x) => x !== u)
+          .map((x) => (strangers.get(u)?.includes(x) ? this.mask.id(u, x) : x)),
+        ...(strangers.get(u)?.length
+          ? {
+              withNames: Object.fromEntries(
+                strangers
+                  .get(u)!
+                  .map((x) => [this.mask.id(u, x), doc.match?.players[x]?.name ?? 'Player']),
+              ),
+            }
+          : {}),
         sourceId: doc._id,
         summary: r.reason,
         perfect: false,
@@ -2161,6 +2366,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       : null;
     const winnerNames = r.winners.map((u) => names.get(u) ?? 'Someone');
     for (const u of accounts) {
+      // The result is on the screen of a match; nothing goes to the bell.
+      if (doc.match && doc.match.source !== 'invite') {
+        await this.checkAchievements(tenantId, u);
+        continue;
+      }
       const won = outcomes.get(u) === 'win';
       const line =
         doc.mode === 'teams' && r.winningTeams.length
@@ -2393,6 +2603,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         points: h.points,
         summary: h.summary,
         with: h.with,
+        ...(h.withNames ? { withNames: h.withNames } : {}),
         at: h.at.toISOString(),
       })),
       saved,
@@ -2447,6 +2658,14 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       .toArray();
     let rank = 0;
     let prev: number | null = null;
+    // On the Network the board comes with the names people play under (match-people.ts).
+    const names =
+      by === '$userId' && (await this.network.isNetwork(ctx.tenantId))
+        ? await this.playerNames(
+            ctx.tenantId,
+            rows.map((r) => r._id),
+          )
+        : null;
     return rows.map((r, i) => {
       const key = sortBy === 'best' ? r.best : r.points;
       if (key !== prev) rank = i + 1;
@@ -2454,6 +2673,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       return {
         rank,
         id: r._id,
+        ...(names?.has(r._id) ? { name: names.get(r._id)! } : {}),
         points: r.points,
         wins: r.wins,
         played: r.played,

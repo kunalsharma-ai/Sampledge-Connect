@@ -41,6 +41,7 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'message_hides',
       'achievements',
       'game_solo',
+      'game_seekers',
       'game_scores',
       'game_achievements',
       'game_prefs',
@@ -149,6 +150,7 @@ const THEIRS: [field: string, tables: Table[]][] = [
   ['followerId', ['network_follows', 'network_follow_requests']],
   ['targetId', ['network_follows', 'network_follow_requests']],
   ['members', ['friend_streaks']],
+  ['users', ['game_meets', 'game_offers']],
 ];
 
 export async function socialSides(
