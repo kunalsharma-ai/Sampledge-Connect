@@ -87,6 +87,7 @@ export class KnowledgeController {
     @Query('language') language?: string,
     @Query('to') to?: string,
   ) {
+    // Never stored or passed to anyone, so not scanned (security/coverage.test.ts).
     const audio = await readRawBody(req, KH_VOICE_CLIP_MAX_BYTES, { scan: false });
     return this.voice.transcribe(ctx, audio, req.headers['content-type'], language, to === 'en');
   }
