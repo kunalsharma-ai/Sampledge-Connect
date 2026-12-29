@@ -35,6 +35,7 @@ import { useAuth } from '@/lib/auth';
 import { withLogoUrls } from '@/lib/partner-apps';
 import { errorText } from './api';
 import { AppLayoutButton } from './app-layout';
+import { MadpCard } from './madp-card';
 import { SampApps } from './samp-apps';
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString() : 'Never');
@@ -135,6 +136,7 @@ export function PartnersTab({ online }: { online: boolean }) {
               reload={load}
             />
           ))}
+          <MadpCard online={online} req={req} />
         </div>
       </section>
       <CompanyMatches online={online} req={req} onDecided={load} />

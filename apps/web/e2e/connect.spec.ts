@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 /**
- * SampConnect as a panel member sees it (docs/panel-network.md → The screen). Needs an installation
- * with PANEL_NETWORK=true and its key; makes its own demo people, so it can run again and again:
- *   PANEL_NETWORK_KEY=… WEB_URL=http://localhost:8090 API_URL=http://localhost:8090/api \
+ * SampConnect as a panel member sees it (docs/panel-network.md → The screen). Needs MADP's key: from a
+ * connection code of the Console, or PANEL_NETWORK=true with PANEL_NETWORK_KEY on the API. Makes its own
+ * demo people, so it can run again and again:
+ *   PANEL_NETWORK_KEY=… WEB_URL=http://localhost:8080 API_URL=http://localhost:8080/api \
  *     pnpm --filter @sampledge/web e2e e2e/connect.spec.ts
  * SAMPCONNECT_URL is the address of SampConnect's own web app on the same API; without it, the
  * test that looks from that side is left out.
@@ -416,8 +417,8 @@ test('teens get games and official updates, and no other people', async ({ brows
   await expect(page.getByRole('heading', { name: 'Publish' })).toBeVisible();
 });
 
-test('without the dashboard there is no sign-in', async ({ page }) => {
-  await page.goto('/login');
+test('without the dashboard a member gets no sign-in', async ({ page }) => {
+  await page.goto('/app?connect=1');
   await expect(page.getByRole('heading', { name: 'Open SampConnect again' })).toBeVisible();
   await expect(page.locator('input[type=password]')).toHaveCount(0);
 });

@@ -30,6 +30,18 @@ describe('launchApp', () => {
     );
   });
 
+  it('keeps a member of a panel apart from this browser’s own SampConnect', async () => {
+    const own = async (path: string, hash: string, k: Map<string, string>) =>
+      (await frame(path, hash, k)).ownName('auth');
+    expect(await own('/launch', '#code=x&connect=1', kept)).toBe('auth@madp');
+    expect(await own('/app', '', kept)).toBe('auth@madp');
+    // Another tab of the same browser, and a tab that was opened from the member's page.
+    expect(await own('/app', '', new Map())).toBe('auth');
+    const copy = new Map(kept);
+    expect(await own('/launch', '#code=y', copy)).toBe('auth');
+    expect(await own('/app', '', copy)).toBe('auth');
+  });
+
   it('leaves the full SampConnect as it was', async () => {
     expect((await frame('/app', '', kept)).ownName('auth')).toBe('auth');
     await frame('/launch', '#code=x&app=sampforce', kept);

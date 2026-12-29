@@ -156,6 +156,9 @@ From then on the app creates each client's SampConnect organization and accounts
 
 **What the full SampConnect shows when an app opens it:** choose it per app with **Features** ([app-layout.md](app-layout.md)).
 
+**MADP** has a card of its own in the same place, with the same kind of code. It opens SampConnect to the members of its panels,
+not to companies: [panel-network.md](panel-network.md) → Setting it up.
+
 **An app that is not in the list yet:** add it under **Connected apps → Samp apps → Add an app**, with its name, logo, colour and sound ([app-chats.md](app-chats.md) → Adding an app).
 
 **One company in several Samp apps:** it shares one SampConnect organization, so its people can chat with each other. When the second app creates the company, the SampConnect Console asks once under **Connected apps → Same company?** ([company-chat.md](company-chat.md)). A company that already has two separate organizations stays as it is.

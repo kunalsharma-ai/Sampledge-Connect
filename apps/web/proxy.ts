@@ -87,18 +87,7 @@ ${help}
   );
 }
 
-/**
- * An installation for the members of MADP's panels (docs/panel-network.md): only Connect itself is
- * there. Sign-in, sign-up, the console and the public pages lead to Connect, which explains that it
- * opens from the dashboard.
- */
-const PANEL_NETWORK = process.env.PANEL_NETWORK === 'true';
-const PANEL_PAGES =
-  /^\/(app|launch|app-icon|build-version|manifest\.webmanifest)(\/|$)|\.[a-z0-9]{2,12}$/i;
-
 export async function proxy(request: NextRequest) {
-  if (PANEL_NETWORK && !PANEL_PAGES.test(request.nextUrl.pathname))
-    return NextResponse.redirect(new URL('/app?connect=1', request.url));
   const never = NEVER_FRAMED.test(request.nextUrl.pathname);
   let value = never ? "'none'" : await ancestors();
   const parent = never ? null : framedBy(request);

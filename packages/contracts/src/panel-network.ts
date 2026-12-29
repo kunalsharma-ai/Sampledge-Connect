@@ -4,7 +4,7 @@ import type { ModerationQueue, ModerationReport, PersonWithRelationship } from '
 
 /**
  * SampConnect as one centralized module of MADP (docs/panel-network.md): its people live in the
- * same Network as everybody else's (PANEL_NETWORK=true), with rules of their own. They don't sign
+ * same Network as everybody else's, with rules of their own. They don't sign
  * up, and MADP holds every setting. This file is the contract between MADP, the panels, the API
  * and the web app.
  */
@@ -405,4 +405,23 @@ export interface PanelAnalytics {
     communities: number;
     openReports: number;
   };
+}
+
+/** MADP as the SampConnect Console shows it (Connected apps). */
+export interface MadpLinkView {
+  /** `waiting`: a code was made and MADP has not used it yet. */
+  state: 'none' | 'waiting' | 'connected';
+  createdAt: string | null;
+  lastUsedAt: string | null;
+  /** MADP's main switch for its members. */
+  open: boolean;
+  people: number;
+  panels: { panel: string; name: string; enabled: boolean; lastUsedAt: string | null }[];
+}
+export interface MadpLinkCode {
+  link: MadpLinkView;
+  /** Shown once. */
+  key: string;
+  /** Null when the server doesn't know its own address: the Console makes it from the page's. */
+  connectionCode: string | null;
 }

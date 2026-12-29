@@ -1,4 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationShutdown,
+  type OnModuleInit,
+} from '@nestjs/common';
 import {
   CONNECT_SECTION_IDS,
   PANEL_MAX_FILE_BYTES,
@@ -120,8 +126,10 @@ const NOTICES: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
  * server; the web app only hides what this would refuse. Does nothing while `on` is false.
  */
 @Injectable()
-export class PanelAccess {
-  readonly on: boolean;
+export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
+  private readonly log = new Logger('PanelAccess');
+  private linked: boolean;
+  private timer: NodeJS.Timeout | null = null;
   private readonly members = new Map<string, { at: number; member: PanelMember | null }>();
   private current: { at: number; settings: PanelNetworkSettings } | null = null;
 
@@ -130,7 +138,34 @@ export class PanelAccess {
     private readonly store: PanelStore,
     private readonly network: NetworkTenant,
   ) {
-    this.on = cfg.PANEL_NETWORK;
+    this.linked = cfg.PANEL_NETWORK;
+  }
+
+  /**
+   * From the first time MADP was connected in the Console, and for good: the members it made stay
+   * protected by these rules when it is disconnected.
+   */
+  get on(): boolean {
+    return this.linked;
+  }
+
+  async onModuleInit() {
+    // Not caught: starting without knowing would leave the members unprotected.
+    await this.refresh();
+    this.timer = setInterval(
+      () => void this.refresh().catch((e) => this.log.warn(`link: ${String(e)}`)),
+      TTL_MS,
+    );
+    this.timer.unref();
+  }
+  onApplicationShutdown() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /** Another server of this installation may have been the one that was asked for the first code. */
+  async refresh(): Promise<boolean> {
+    if (!this.linked && (await this.store.link.findOne({ _id: 'link' }))) this.linked = true;
+    return this.linked;
   }
 
   async settings(): Promise<PanelNetworkSettings> {
