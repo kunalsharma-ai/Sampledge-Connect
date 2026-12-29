@@ -15,7 +15,8 @@ Code: `packages/contracts/src/jobs.ts`, `apps/api/src/jobs/`, `apps/web/componen
 | What                                          | Who                                                                              |
 | --------------------------------------------- | -------------------------------------------------------------------------------- |
 | An open job                                   | Every adult in SampConnect. Never teens, never the open internet                 |
-| A closed, expired or removed job              | Whoever posted it, and people who applied. Not in lists, search or by address    |
+| A closed or expired job                       | Whoever posted it, and people who applied. Not in lists or search                |
+| A job that was taken down                     | Only whoever posted it, with the reason                                          |
 | An application and its CV                     | The person who posted that job, and the one who applied                          |
 | How many applied                              | The person who posted it, and MADP as a number                                   |
 | A phone number or e-mail address in a comment | The one who wrote it and the person who posted the job; others read `•••`        |
@@ -25,8 +26,9 @@ People who blocked each other don't meet here either. There is no filter for gen
 
 ## Files
 
-- **CV**: PDF or Word, up to 3 MB, only with an application. Taking the application back deletes it.
-- **Documents of a job**: up to three, 3 MB each, added and removed by the person who posted it, nobody else.
+- **CV**: PDF or Word, up to 3 MB, only with an application. Taking the application back deletes it. A Word file has
+  to be saved to be read, because a browser can't show it.
+- **Documents of a job**: up to three, PDF or pictures, 3 MB each, added and removed by the person who posted it, nobody else.
 - The type is read from the bytes; programs are refused. Files are opened through the signed-in member's own request, so an
   address that is passed on opens nothing. What a screen shows can still be photographed.
 
