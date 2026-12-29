@@ -100,7 +100,10 @@ import { appLayoutsMigration } from './162-app-layouts.js';
 import { trustSafetyMigration } from './163-trust-safety.js';
 import { safetyLadderMigration } from './164-safety-ladder.js';
 import { recipientProtectionMigration } from './165-recipient-protection.js';
+import { liveSocialMigration } from './172-live-social.js';
 import { securityMigration } from './170-security.js';
+import { learningSubjectsMigration } from './171-learning-subjects.js';
+import { socialStudioMigration } from './171-social-studio.js';
 import { creativeStudioMigration } from './163-creative-studio.js';
 import { communityAnnouncementsMigration } from './165-community-announcements.js';
 import { companySocialMigration } from './166-company-social.js';
@@ -290,6 +293,9 @@ export const MIGRATIONS: Migration[] = [
   appChatsMigration,
   sampAppsMigration,
   securityMigration,
+  learningSubjectsMigration,
+  liveSocialMigration,
+  socialStudioMigration,
 ];
 
 /**

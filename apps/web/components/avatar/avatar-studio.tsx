@@ -11,6 +11,7 @@ import {
   X,
   Redo2,
   RotateCcw,
+  Send,
   Save,
   Shirt,
   Shuffle,
@@ -72,15 +73,21 @@ import {
   type AvatarPrivacy,
   type AvatarPose,
   type AvatarSpec,
+  type AvatarStickerInfo,
   type AvatarStudioState,
+  avatarPacksAllowed,
   featureUsable,
   AVATAR_STATUSES,
+  avatar3dFrom2d,
+  randomAvatar3d,
+  withBody3d,
   AVATAR_STATUS_DURATIONS,
   avatarStatusInfo,
   avatarStatusSticker,
   avatarStatusUntil,
   type AvatarStatusDuration,
 } from '@sampledge/contracts';
+import { SendGreetingDialog } from './send-greeting';
 import { useMyEntitlements } from '@/components/plans/usage';
 import {
   Switch,
@@ -92,7 +99,9 @@ import {
   cn,
   useToast,
 } from '@sampledge/ui';
+import { useT } from '@sampledge/i18n/react';
 import { useAuth } from '@/lib/auth';
+import { Create3d, Editor3d } from './studio-3d';
 import {
   AvatarImage,
   avatarPng,
@@ -131,17 +140,25 @@ const CATS: { id: Cat; label: string; simple?: boolean }[] = [
   { id: 'looks', label: 'Saved looks' },
 ];
 
+/** Where the shortcuts lead in the 3D studio. */
+const PART_3D: Partial<Record<Cat, string>> = {
+  clothing: 'outfits',
+  expressions: 'expressions',
+  poses: 'moves',
+  festival: 'festival',
+};
+
 const TABS: { id: Tab; label: string; icon: typeof Smile }[] = [
   { id: 'studio', label: 'Studio', icon: WandSparkles },
   { id: 'looks', label: 'Saved looks', icon: Shirt },
-  { id: 'stickers', label: 'Reactions', icon: Smile },
+  { id: 'stickers', label: 'Greetings', icon: Smile },
   { id: 'status', label: 'Status', icon: Activity },
   { id: 'history', label: 'History', icon: History },
   { id: 'privacy', label: 'Privacy', icon: Lock },
 ];
 
 /** Undo/redo for the draft. */
-function useDraft() {
+export function useDraft() {
   const [state, setState] = React.useState<{
     past: AvatarSpec[];
     now: AvatarSpec | null;
@@ -198,7 +215,12 @@ function useDraft() {
  * layers, keep saved looks and history, use it as your profile picture, send it as stickers,
  * and choose who sees it. The recipe is drawn on this device; the server keeps only JSON.
  */
-export function AvatarStudio() {
+export function AvatarStudio({
+  directChat,
+}: {
+  /** Your chat with somebody, started when there is none yet. */
+  directChat: (userId: string) => Promise<string | null>;
+}) {
   const { data, error, setData } = useAvatarStudio();
   const studioOn = featureUsable(useMyEntitlements({ skipUsage: true }), 'avatar.studio');
   const api = useAvatarApi();
@@ -210,17 +232,31 @@ export function AvatarStudio() {
   const [cat, setCat] = React.useState<Cat>('face');
   const [busy, setBusy] = React.useState<string | null>(null);
   const [creating, setCreating] = React.useState(false);
+  const [part, setPart] = React.useState('people');
+  const t = useT();
+  // null = not known yet. Devices without 3D keep the drawn studio.
+  const [with3d, setWith3d] = React.useState<boolean | null>(null);
+  React.useEffect(() => {
+    import('@/lib/avatar3d/snapshot')
+      .then((m) => setWith3d(m.can3d()))
+      .catch(() => setWith3d(false));
+  }, []);
+  const no3d = React.useCallback(() => setWith3d(false), []);
 
   // Load the saved avatar into the editor once, and again when another device changes it while
   // there are no unsaved edits here.
   const saved = data?.avatar ?? null;
   const dirty = !!d.draft && !sameAvatar(d.draft, saved);
+  const keepDrawn = React.useRef(false);
   const dirtyRef = React.useRef(dirty);
   dirtyRef.current = dirty;
   React.useEffect(() => {
     if (saved && !dirtyRef.current) d.reset(saved);
+    // A drawn avatar is offered in 3D straight away. Nothing changes until it is saved.
+    if (saved && !saved.body3d && with3d && !keepDrawn.current && !dirtyRef.current)
+      d.set(withBody3d(saved, avatar3dFrom2d(saved)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saved && JSON.stringify(saved)]);
+  }, [saved && JSON.stringify(saved), with3d]);
 
   // Keyboard: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z or Ctrl+Y redo.
   React.useEffect(() => {
@@ -264,9 +300,11 @@ export function AvatarStudio() {
   const privacy = data?.privacy;
   const simple = !!privacy?.simpleMode;
   const shown = d.draft ?? saved;
+  const in3d = !!d.draft?.body3d && with3d === true;
+  const offered = in3d && !!saved && !saved.body3d;
 
   if (error && !data)
-    return <StateView state="error" title="Avatar Studio didn’t load" description={error} />;
+    return <StateView state="error" title="3D Avatar Studio didn’t load" description={error} />;
 
   return (
     <main className="min-h-0 flex-1 overflow-y-auto" data-testid="avatar-studio">
@@ -277,11 +315,12 @@ export function AvatarStudio() {
             data-testid="avatar-studio-off"
             className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-small text-text"
           >
-            Avatar Studio is switched off in this workspace, so changes can’t be saved. You can
+            3D Avatar Studio is switched off in this workspace, so changes can’t be saved. You can
             still change your privacy, download your avatar or delete it (Privacy tab).
           </p>
         ) : null}
         <Hero
+          small={tab === 'studio' && (in3d || (!saved && !d.draft))}
           spec={shown}
           moodExpression={mood?.moodExpression ?? null}
           usedAsPhoto={!!data?.usedAsPhoto}
@@ -289,6 +328,7 @@ export function AvatarStudio() {
           onEdit={(c) => {
             setTab('studio');
             setCat(c);
+            setPart(PART_3D[c] ?? 'people');
           }}
           onUseAsPhoto={
             shown
@@ -314,19 +354,21 @@ export function AvatarStudio() {
           <div className="h-96 animate-pulse rounded-2xl bg-surface-raised" aria-busy="true" />
         ) : !saved && !d.draft && !creating ? (
           <CreateView
+            in3d={with3d !== false}
             onPick={(s) => {
               d.reset(null);
               d.set(s);
               setCreating(true);
               setTab('studio');
               setCat('face');
+              setPart('people');
             }}
           />
         ) : (
           <>
             <nav
               className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1 scroll-fade-x"
-              aria-label="Avatar Studio"
+              aria-label="3D Avatar Studio"
             >
               {TABS.map((t) => (
                 <button
@@ -346,7 +388,78 @@ export function AvatarStudio() {
                 </button>
               ))}
             </nav>
-            {tab === 'studio' && d.draft ? (
+            {tab === 'studio' && offered ? (
+              <div
+                role="status"
+                data-testid="avatar-upgrade"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-accent/40 bg-accent-soft px-4 py-3"
+              >
+                <Sparkles className="size-5 shrink-0 text-accent" aria-hidden />
+                <p className="min-w-0 flex-1 basis-60 text-small">
+                  <span className="font-semibold">{t('Meet your avatar in 3D.')}</span>{' '}
+                  {t(
+                    'We kept your skin, hair, clothes and glasses. Save to use it everywhere, or keep the drawn one.',
+                  )}
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    keepDrawn.current = true;
+                    d.reset(saved);
+                  }}
+                >
+                  {t('Keep the drawn one')}
+                </Button>
+              </div>
+            ) : null}
+            {tab === 'studio' && d.draft && !d.draft.body3d && with3d ? (
+              <Button
+                variant="secondary"
+                className="self-start"
+                onClick={() => d.set(withBody3d(d.draft!, avatar3dFrom2d(d.draft!)))}
+              >
+                <Sparkles aria-hidden /> {t('Turn my avatar into 3D')}
+              </Button>
+            ) : null}
+            {tab === 'studio' && d.draft?.body3d && with3d === false ? (
+              <p
+                role="status"
+                className="rounded-xl border border-border bg-surface px-4 py-3 text-small"
+              >
+                {t(
+                  'This device can’t show 3D, so you see the drawn version of your avatar here. Your 3D avatar is safe and shows on other devices.',
+                )}
+              </p>
+            ) : null}
+            {tab === 'studio' && d.draft && in3d ? (
+              <Editor3d
+                spec={d.draft}
+                onChange={d.set}
+                tab={part}
+                setTab={setPart}
+                moving={privacy?.animate !== false}
+                onFail={no3d}
+                actions={
+                  <Actions3d
+                    d={d}
+                    dirty={dirty || !saved}
+                    busy={busy}
+                    onSave={save}
+                    onDiscard={() => {
+                      if (saved && !saved.body3d) keepDrawn.current = true;
+                      d.reset(saved);
+                      if (!saved) setCreating(false);
+                    }}
+                    looks={data.looks.length}
+                    onSaveLook={(name) =>
+                      run('look', () => api.addLook(name, d.draft!), `Saved “${name}”`)
+                    }
+                  />
+                }
+              />
+            ) : null}
+            {tab === 'studio' && d.draft && !d.draft.body3d && with3d !== null ? (
               <Editor
                 d={d}
                 cat={cat}
@@ -369,7 +482,22 @@ export function AvatarStudio() {
             {tab === 'looks' ? (
               <LooksPanel data={data} run={run} onEdit={(s) => (d.set(s), setTab('studio'))} />
             ) : null}
-            {tab === 'stickers' && saved ? <StickersPanel spec={saved} /> : null}
+            {tab === 'stickers' && saved ? (
+              <StickersPanel spec={saved} directChat={directChat} />
+            ) : null}
+            {tab === 'stickers' && !saved ? (
+              <Empty icon={Smile} title={t('Save your avatar first')}>
+                {t('Your greetings are drawn with your saved avatar.')}
+                <Button
+                  className="mx-auto mt-4 flex"
+                  loading={busy === 'save'}
+                  disabled={!d.draft || !studioOn}
+                  onClick={() => void save()}
+                >
+                  {t('Save my avatar')}
+                </Button>
+              </Empty>
+            ) : null}
             {tab === 'status' ? <StatusPanel data={data} run={run} /> : null}
             {tab === 'history' ? <HistoryPanel data={data} run={run} /> : null}
             {tab === 'privacy' && privacy ? <PrivacyPanel data={data} run={run} /> : null}
@@ -380,9 +508,97 @@ export function AvatarStudio() {
   );
 }
 
+/** Undo, surprise, discard and save, under the live 3D avatar. */
+export function Actions3d({
+  d,
+  dirty,
+  busy,
+  onSave,
+  onDiscard,
+  looks,
+  onSaveLook,
+}: {
+  d: ReturnType<typeof useDraft>;
+  dirty: boolean;
+  busy: string | null;
+  onSave: () => void;
+  onDiscard: () => void;
+  looks: number;
+  onSaveLook: (name: string) => void;
+}) {
+  const t = useT();
+  const [lookOpen, setLookOpen] = React.useState(false);
+  const s = d.draft!;
+  return (
+    <div className="flex items-center gap-1.5 sm:gap-2">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t('Undo')}
+        title={t('Undo')}
+        disabled={!d.canUndo}
+        onClick={d.undo}
+      >
+        <Undo2 aria-hidden />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t('Redo')}
+        title={t('Redo')}
+        disabled={!d.canRedo}
+        onClick={d.redo}
+      >
+        <Redo2 aria-hidden />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t('Surprise me')}
+        title={t('Surprise me')}
+        onClick={() => d.set(withBody3d(s, randomAvatar3d()))}
+      >
+        <Shuffle aria-hidden />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t('Discard changes')}
+        title={t('Discard changes')}
+        disabled={!dirty}
+        onClick={onDiscard}
+      >
+        <RotateCcw aria-hidden />
+      </Button>
+      <span className="flex-1" />
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={looks >= MAX_AVATAR_LOOKS}
+        onClick={() => setLookOpen(true)}
+        aria-label={t('Save as a look')}
+        title={t('Save as a look')}
+      >
+        <Shirt aria-hidden /> <span className="hidden sm:inline">{t('Save as a look')}</span>
+      </Button>
+      <Button
+        size="sm"
+        onClick={onSave}
+        disabled={!dirty}
+        loading={busy === 'save'}
+        data-testid="avatar-save"
+      >
+        <Save aria-hidden /> {t('Save')}
+      </Button>
+      <SaveLookDialog open={lookOpen} onOpenChange={setLookOpen} onSave={onSaveLook} />
+    </div>
+  );
+}
+
 // ─── hero ─────────────────────────────────────────────────────────────────────
 
 function Hero({
+  small,
   spec,
   moodExpression,
   usedAsPhoto,
@@ -391,6 +607,8 @@ function Hero({
   onUseAsPhoto,
   onDownload,
 }: {
+  /** One slim line: the live avatar below is the hero. */
+  small: boolean;
   spec: AvatarSpec | null;
   moodExpression: AvatarSpec['expression'] | null;
   usedAsPhoto: boolean;
@@ -401,90 +619,122 @@ function Hero({
 }) {
   const motion = useAvatarMotion();
   const festival = upcomingFestivalPacks()[0] ?? null;
-  return (
-    <section
-      className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-7"
-      style={{ background: 'linear-gradient(135deg,#0B4F40 0%,#1F8A70 45%,#5B4FD9 100%)' }}
+  const t = useT();
+  const slim = (
+    <header
+      className={cn(
+        'flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-4 py-3 text-white shadow-md sm:px-5',
+        !small && 'sm:hidden',
+      )}
+      style={{ background: 'linear-gradient(120deg,#0B4F40 0%,#1F8A70 45%,#5B4FD9 100%)' }}
     >
-      <div
-        className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-white/10 blur-2xl"
-        aria-hidden
-      />
-      <div className="relative flex flex-col items-center gap-6 sm:flex-row">
-        <div className="shrink-0 rounded-[2rem] bg-white/15 p-2 shadow-xl ring-1 ring-white/25 backdrop-blur">
-          {spec ? (
-            <AvatarImage
-              spec={spec}
-              size={220}
-              nameplate
-              animate={motion ? 'idle' : 'none'}
-              idPrefix="hero"
-              alt={describeAvatar(spec)}
-              className="rounded-[1.6rem]"
-            />
-          ) : (
-            <div className="flex size-[220px] items-center justify-center rounded-[1.6rem] bg-white/10">
-              <UserRound className="size-20 opacity-70" aria-hidden />
+      <div className="min-w-0 flex-1 basis-56">
+        <h1 className="text-title font-black leading-tight">{t('3D Avatar Studio')}</h1>
+        <p className="text-small text-white/85">{t('Your Identity. Your Avatar. Your World.')}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {onUseAsPhoto ? (
+          <HeroButton onClick={onUseAsPhoto} icon={Camera} busy={busy === 'photo'} solid>
+            {t('Use as profile picture')}
+          </HeroButton>
+        ) : null}
+        {onDownload ? (
+          <HeroButton onClick={onDownload} icon={Download}>
+            {t('Download')}
+          </HeroButton>
+        ) : null}
+      </div>
+    </header>
+  );
+  if (small) return slim;
+  // On a phone the big card would push the open tab off the screen.
+  return (
+    <>
+      {slim}
+      <section
+        className="relative hidden overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:block sm:p-7"
+        style={{ background: 'linear-gradient(135deg,#0B4F40 0%,#1F8A70 45%,#5B4FD9 100%)' }}
+      >
+        <div
+          className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-white/10 blur-2xl"
+          aria-hidden
+        />
+        <div className="relative flex flex-col items-center gap-6 sm:flex-row">
+          <div className="shrink-0 rounded-[2rem] bg-white/15 p-2 shadow-xl ring-1 ring-white/25 backdrop-blur">
+            {spec ? (
+              <AvatarImage
+                spec={spec}
+                size={220}
+                nameplate
+                animate={motion ? 'idle' : 'none'}
+                idPrefix="hero"
+                alt={describeAvatar(spec)}
+                className="rounded-[1.6rem]"
+              />
+            ) : (
+              <div className="flex size-[220px] items-center justify-center rounded-[1.6rem] bg-white/10">
+                <UserRound className="size-20 opacity-70" aria-hidden />
+              </div>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col items-center gap-3 text-center sm:items-start sm:text-left">
+            <span className="rounded-full bg-white/15 px-3 py-1 text-meta font-semibold uppercase tracking-wider">
+              {t('3D Avatar Studio')}
+            </span>
+            <h1 className="text-display font-black leading-tight">
+              Your Identity. Your Avatar. Your World.
+            </h1>
+            <p className="max-w-xl text-body text-white/85">
+              Design an avatar that is unmistakably you, wear it across SampConnect, and send it as
+              stickers in any chat.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
+              {usedAsPhoto ? (
+                <Chip>
+                  <Check className="size-3.5" aria-hidden /> Your profile picture
+                </Chip>
+              ) : null}
+              {moodExpression ? (
+                <Chip>
+                  <Sparkles className="size-3.5" aria-hidden /> Mood avatar on
+                </Chip>
+              ) : null}
             </div>
-          )}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col items-center gap-3 text-center sm:items-start sm:text-left">
-          <span className="rounded-full bg-white/15 px-3 py-1 text-meta font-semibold uppercase tracking-wider">
-            Avatar Studio
-          </span>
-          <h1 className="text-display font-black leading-tight">
-            Your Identity. Your Avatar. Your World.
-          </h1>
-          <p className="max-w-xl text-body text-white/85">
-            Design an avatar that is unmistakably you, wear it across SampConnect, and send it as
-            stickers in any chat.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
-            {usedAsPhoto ? (
-              <Chip>
-                <Check className="size-3.5" aria-hidden /> Your profile picture
-              </Chip>
-            ) : null}
-            {moodExpression ? (
-              <Chip>
-                <Sparkles className="size-3.5" aria-hidden /> Mood avatar on
-              </Chip>
+            {spec ? (
+              <div className="flex flex-wrap justify-center gap-2 pt-1 sm:justify-start">
+                <HeroButton onClick={() => onEdit('face')} icon={WandSparkles}>
+                  Edit avatar
+                </HeroButton>
+                <HeroButton onClick={() => onEdit('clothing')} icon={Shirt}>
+                  Change outfit
+                </HeroButton>
+                <HeroButton onClick={() => onEdit('expressions')} icon={Smile}>
+                  Expressions
+                </HeroButton>
+                <HeroButton onClick={() => onEdit('poses')} icon={Sparkles}>
+                  Poses & motion
+                </HeroButton>
+                {festival ? (
+                  <HeroButton onClick={() => onEdit('festival')} icon={PartyPopper}>
+                    {festival.emoji} {festival.name} look
+                  </HeroButton>
+                ) : null}
+                {onUseAsPhoto ? (
+                  <HeroButton onClick={onUseAsPhoto} icon={Camera} busy={busy === 'photo'} solid>
+                    Use as profile picture
+                  </HeroButton>
+                ) : null}
+                {onDownload ? (
+                  <HeroButton onClick={onDownload} icon={Download}>
+                    Download
+                  </HeroButton>
+                ) : null}
+              </div>
             ) : null}
           </div>
-          {spec ? (
-            <div className="flex flex-wrap justify-center gap-2 pt-1 sm:justify-start">
-              <HeroButton onClick={() => onEdit('face')} icon={WandSparkles}>
-                Edit avatar
-              </HeroButton>
-              <HeroButton onClick={() => onEdit('clothing')} icon={Shirt}>
-                Change outfit
-              </HeroButton>
-              <HeroButton onClick={() => onEdit('expressions')} icon={Smile}>
-                Expressions
-              </HeroButton>
-              <HeroButton onClick={() => onEdit('poses')} icon={Sparkles}>
-                Poses & motion
-              </HeroButton>
-              {festival ? (
-                <HeroButton onClick={() => onEdit('festival')} icon={PartyPopper}>
-                  {festival.emoji} {festival.name} look
-                </HeroButton>
-              ) : null}
-              {onUseAsPhoto ? (
-                <HeroButton onClick={onUseAsPhoto} icon={Camera} busy={busy === 'photo'} solid>
-                  Use as profile picture
-                </HeroButton>
-              ) : null}
-              {onDownload ? (
-                <HeroButton onClick={onDownload} icon={Download}>
-                  Download
-                </HeroButton>
-              ) : null}
-            </div>
-          ) : null}
         </div>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
 
@@ -529,7 +779,22 @@ function HeroButton({
 
 // ─── create ───────────────────────────────────────────────────────────────────
 
-function CreateView({ onPick }: { onPick: (s: AvatarSpec) => void }) {
+function CreateView({ onPick, in3d }: { onPick: (s: AvatarSpec) => void; in3d: boolean }) {
+  const t = useT();
+  const [drawn, setDrawn] = React.useState(false);
+  if (in3d && !drawn)
+    return (
+      <>
+        <Create3d onPick={onPick} />
+        <button
+          type="button"
+          onClick={() => setDrawn(true)}
+          className="self-center text-small font-semibold text-text-muted underline hover:text-text"
+        >
+          {t('Prefer a drawn avatar?')}
+        </button>
+      </>
+    );
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
       <section className="rounded-2xl border border-border bg-surface p-5">
@@ -1555,10 +1820,19 @@ function LooksPanel({
   );
 }
 
-function StickersPanel({ spec }: { spec: AvatarSpec }) {
+function StickersPanel({
+  spec,
+  directChat,
+}: {
+  spec: AvatarSpec;
+  directChat: (userId: string) => Promise<string | null>;
+}) {
   const motion = useAvatarMotion();
   const [filter, setFilter] = React.useState<string>('all');
   const [query, setQuery] = React.useState('');
+  const [sending, setSending] = React.useState<AvatarStickerInfo | null>(null);
+  const rights = useMyEntitlements({ skipUsage: true });
+  const t = useT();
   const list = query.trim()
     ? searchAvatarStickers(query)
     : filter === 'all'
@@ -1582,13 +1856,15 @@ function StickersPanel({ spec }: { spec: AvatarSpec }) {
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-title font-bold">Your avatar reactions</h2>
+          <h2 className="text-title font-bold">{t('Greetings and stickers')}</h2>
           <p className="mt-1 text-small text-text-muted">
-            {AVATAR_STICKERS.length} reactions drawn with your avatar,{' '}
-            {AVATAR_STICKERS.filter((x) => x.motion).length} of them animated. Send them with the{' '}
-            <UserRound className="inline size-4 align-text-bottom" aria-label="avatar" /> button in
-            the message box. Sent stickers keep the look you had when you sent them. Tap one to
-            download it.
+            {t(
+              'Your avatar in {count} greetings, {moving} of them moving. Tap one to send it with your own words. In a chat, use the avatar button in the message box.',
+              {
+                count: AVATAR_STICKERS.length,
+                moving: AVATAR_STICKERS.filter((x) => x.motion).length,
+              },
+            )}
           </p>
         </div>
         <label className="flex h-9 w-full items-center gap-2 rounded-md border border-border bg-surface-raised px-2 sm:w-64">
@@ -1665,11 +1941,9 @@ function StickersPanel({ spec }: { spec: AvatarSpec }) {
           <button
             key={st.id}
             type="button"
-            title={`Download “${st.caption}”`}
-            aria-label={`Download sticker ${st.caption}`}
-            onClick={async () =>
-              downloadFile(`avatar-${st.id}.png`, await avatarPng(spec, 512, { sticker: st }))
-            }
+            title={st.caption}
+            aria-label={t('Send “{caption}”', { caption: st.caption })}
+            onClick={() => setSending(st)}
             className="group relative rounded-xl border border-border bg-surface-raised p-1 transition hover:-translate-y-0.5 hover:border-accent motion-reduce:transition-none motion-reduce:hover:translate-y-0"
           >
             <AvatarImage
@@ -1692,13 +1966,24 @@ function StickersPanel({ spec }: { spec: AvatarSpec }) {
                 <Play className="size-3 fill-current" />
               </span>
             ) : null}
-            <Download
+            <Send
               className="absolute right-1.5 top-1.5 size-4 text-text-muted opacity-0 group-hover:opacity-100"
               aria-hidden
             />
           </button>
         ))}
       </div>
+      {sending ? (
+        <SendGreetingDialog
+          spec={spec}
+          sticker={sending}
+          directChat={directChat}
+          canSend={
+            featureUsable(rights, 'avatar.stickers') && avatarPacksAllowed(rights, sending.packs)
+          }
+          onClose={() => setSending(null)}
+        />
+      ) : null}
     </section>
   );
 }
@@ -1997,7 +2282,7 @@ function PrivacyPanel({ data, run }: { data: AvatarStudioState; run: Run }) {
           >
             <Download aria-hidden /> Export (JSON)
           </Button>
-          {data.avatar ? (
+          {data.avatar && !data.avatar.body3d ? (
             <Button
               variant="secondary"
               onClick={() =>

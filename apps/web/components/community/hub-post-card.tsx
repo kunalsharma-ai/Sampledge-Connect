@@ -20,10 +20,13 @@ import {
   MessageCircle,
   MoreHorizontal,
   PencilLine,
+  PartyPopper,
   Pin,
   PinOff,
   Repeat2,
+  Rocket,
   RotateCcw,
+  Siren,
   ThumbsUp,
   Trash2,
   Vote,
@@ -32,6 +35,7 @@ import {
 } from 'lucide-react';
 import {
   SOCIAL_PLATFORM_BY_ID,
+  HUB_CHEER_KINDS,
   HUB_POST_KIND_INFO,
   HUB_REACTIONS,
   SAFETY_REPORT_REASONS,
@@ -75,6 +79,9 @@ export const KIND_ICON: Record<HubPostKind, LucideIcon> = {
   event: CalendarDays,
   notice: Megaphone,
   idea: Lightbulb,
+  launch: Rocket,
+  milestone: Flag,
+  celebration: PartyPopper,
 };
 
 export interface PostHandlers {
@@ -378,32 +385,48 @@ function ReactButton({
         }
       />
       {open && post.can.react ? (
-        <div
-          role="group"
-          aria-label="Reactions"
-          className="sc-hub-in absolute bottom-full left-0 z-30 mb-1 flex gap-0.5 rounded-full border border-border bg-surface p-1.5 shadow-lg"
-        >
-          {HUB_REACTIONS.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              title={r.label}
-              aria-label={r.label}
-              aria-pressed={mine === r.id}
-              onClick={() => {
-                setOpen(false);
-                onReact(mine === r.id ? null : r.id);
-              }}
-              className={cn(
-                'flex size-10 items-center justify-center rounded-full text-[22px] transition-transform hover:-translate-y-1 hover:scale-125 focus-visible:ring-2 focus-visible:ring-accent',
-                mine === r.id && 'bg-accent-soft',
-              )}
-            >
-              {r.emoji}
-            </button>
-          ))}
-        </div>
+        <ReactionBar
+          mine={mine}
+          onPick={(r) => {
+            setOpen(false);
+            onReact(r);
+          }}
+        />
       ) : null}
+    </div>
+  );
+}
+
+/** Every reaction in one row above what is reacted to; it fits the narrowest phone. */
+export function ReactionBar({
+  mine,
+  onPick,
+}: {
+  mine: HubReaction | null;
+  onPick: (r: HubReaction | null) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Reactions"
+      className="sc-hub-in absolute bottom-full left-0 z-30 mb-1 flex rounded-full border border-border bg-surface p-1.5 shadow-lg"
+    >
+      {HUB_REACTIONS.map((r) => (
+        <button
+          key={r.id}
+          type="button"
+          title={r.label}
+          aria-label={r.label}
+          aria-pressed={mine === r.id}
+          onClick={() => onPick(mine === r.id ? null : r.id)}
+          className={cn(
+            'flex size-8 items-center justify-center rounded-full text-[19px] transition-transform hover:-translate-y-1 hover:scale-125 focus-visible:ring-2 focus-visible:ring-accent min-[440px]:size-10 min-[440px]:text-[22px]',
+            mine === r.id && 'bg-accent-soft',
+          )}
+        >
+          {r.emoji}
+        </button>
+      ))}
     </div>
   );
 }
@@ -562,6 +585,7 @@ export function HubPostCard({
     );
 
   const Kind = KIND_ICON[post.kind];
+  const cheer = HUB_CHEER_KINDS.includes(post.kind);
   const tone = post.announcement && hubAnnouncement(post.announcement.category).tone;
   const shift = Number(!!me.reaction) - Number(!!post.me.reaction);
   const reactions = post.counts.reactions + shift;
@@ -583,11 +607,26 @@ export function HubPostCard({
       className={cn(
         CARD,
         'sc-hub-in',
+        cheer && 'sc-hub-cheer',
         tone === 'urgent' && 'border-danger ring-1 ring-danger',
         tone === 'strong' && 'border-warning',
         post.status === 'removed' && 'border-dashed',
       )}
     >
+      {tone === 'urgent' ? (
+        <p className="flex items-center gap-2 rounded-t-[15px] bg-[#B91C1C] px-4 py-2 text-label font-semibold text-white">
+          <Siren className="size-4 shrink-0" aria-hidden />
+          Urgent notice
+        </p>
+      ) : cheer ? (
+        <p
+          data-kind={post.kind}
+          className="sc-hub-ribbon relative flex items-center gap-2.5 overflow-hidden rounded-t-[15px] px-4 py-2.5 text-label font-semibold text-white"
+        >
+          <Kind className="size-5 shrink-0" aria-hidden />
+          {HUB_POST_KIND_INFO[post.kind].label}
+        </p>
+      ) : null}
       {post.pinned ? (
         <p className="flex items-center gap-1.5 px-4 pt-3 text-meta text-text-subtle">
           <Pin className="size-3.5" aria-hidden /> Pinned
@@ -615,15 +654,14 @@ export function HubPostCard({
                 <span aria-hidden>·</span>
               </>
             )}
-            <span
-              className={cn(
-                'inline-flex items-center gap-1',
-                tone === 'urgent' && 'font-semibold text-danger',
-              )}
-            >
-              <Kind className="size-3.5" aria-hidden /> {HUB_POST_KIND_INFO[post.kind].label}
-            </span>
-            <span aria-hidden>·</span>
+            {cheer || tone === 'urgent' ? null : (
+              <>
+                <span className="inline-flex items-center gap-1">
+                  <Kind className="size-3.5" aria-hidden /> {HUB_POST_KIND_INFO[post.kind].label}
+                </span>
+                <span aria-hidden>·</span>
+              </>
+            )}
             <time
               dateTime={post.publishedAt ?? post.createdAt}
               title={new Date(post.publishedAt ?? post.createdAt).toLocaleString()}

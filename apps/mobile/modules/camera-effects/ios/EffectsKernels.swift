@@ -34,6 +34,16 @@ constant int P_BGRECT = 22;    // offset x, y, scale x, y
 constant int P_SHIFT = 26;     // 8 x (cx, cy, dx, dy)
 constant int P_RADII = 58;     // 8
 constant int P_EYES = 66;      // 2 x (cx, cy, r)
+constant int P_SPLIT = 72;
+constant int P_FADE = 73;
+constant int P_TINT = 74;
+constant int P_BULGEN = 75;
+constant int P_BULGE = 76;     // 4 x (cx, cy, r, k)
+constant int P_ARTON = 92;     // face filters: pictures laid on the face (artMap)
+constant int P_SCENEON = 93;
+constant int P_CELL = 94;
+constant int P_ARTU = 95;      // 3
+constant int P_ARTV = 98;      // 3
 
 constexpr sampler lin(coord::normalized, filter::linear, address::clamp_to_edge);
 constant float3 LUM = float3(0.299, 0.587, 0.114);
@@ -64,6 +74,15 @@ float2 magnify(float2 p, float2 c, float r, float k) {
   return c + d * (1.0 - k * (1.0 - t * t));
 }
 
+// Face shapes: like magnify, with a softer edge; a negative k makes the part smaller.
+float2 bulge(float2 p, float2 c, float r, float k) {
+  float2 d = p - c;
+  float t = length(d) / r;
+  if (t >= 1.0) return p;
+  float q = 1.0 - t * t;
+  return c + d * (1.0 - k * q * q);
+}
+
 float3 grade(float3 c, float2 img, constant float *P) {
   c = clamp(c, 0.0, 1.0);
   if (P[P_LOW] > 0.0) c = pow(c, float3(1.0 / (1.0 + P[P_LOW] * 0.8)));
@@ -76,6 +95,10 @@ float3 grade(float3 c, float2 img, constant float *P) {
                         dot(c, float3(0.349, 0.686, 0.168)),
                         dot(c, float3(0.272, 0.534, 0.131)));
   c = mix(c, sepia, P[P_SEPIA]);
+  c += mix(float3(-0.07, 0.015, 0.075), float3(0.085, 0.02, -0.07),
+           smoothstep(0.15, 0.8, dot(c, LUM))) * P[P_SPLIT];
+  c += float3(0.07, -0.055, 0.05) * P[P_TINT];
+  c = mix(c, c * 0.8 + float3(0.13, 0.12, 0.135), P[P_FADE]);
   c *= 1.0 - P[P_VIG] * 0.6 * smoothstep(0.3, 0.8, length(img - 0.5));
   return clamp(c, 0.0, 1.0);
 }
@@ -97,6 +120,8 @@ kernel void effects(texture2d<float, access::sample> y [[texture(0)]],
                     texture2d<float, access::sample> mask [[texture(3)]],
                     texture2d<float, access::sample> blurred [[texture(4)]],
                     texture2d<float, access::sample> bg [[texture(5)]],
+                    texture2d<float, access::sample> art [[texture(6)]],
+                    texture2d<float, access::sample> scene [[texture(7)]],
                     constant float *P [[buffer(0)]],
                     uint2 gid [[thread_position_in_grid]]) {
   if (gid.x >= out.get_width() || gid.y >= out.get_height()) return;
@@ -106,6 +131,12 @@ kernel void effects(texture2d<float, access::sample> y [[texture(0)]],
   float2 img0 = (float2(gid) + 0.5) / res;
   float2 p = img0 * res;
 
+  int bulgeN = int(P[P_BULGEN]);
+  for (int i = 0; i < 4; i++) {
+    if (i >= bulgeN) break;
+    int at = P_BULGE + i * 4;
+    p = bulge(p, float2(P[at], P[at + 1]), P[at + 2], P[at + 3]);
+  }
   float2 move = float2(0.0);
   float weight = 0.0;
   int shiftN = int(P[P_SHIFTN]);
@@ -172,6 +203,23 @@ kernel void effects(texture2d<float, access::sample> y [[texture(0)]],
       b = bg.sample(lin, r).rgb;
     }
     c = mix(b, c, m);
+  }
+
+  if (P[P_ARTON] > 0.5 || P[P_SCENEON] > 0.5) {
+    // Looked up where the face shape took this point from, so a filter bends with the face.
+    float2 a = float2(P[P_ARTU] * p.x + P[P_ARTU + 1] * p.y + P[P_ARTU + 2],
+                      P[P_ARTV] * p.x + P[P_ARTV + 1] * p.y + P[P_ARTV + 2]);
+    if (a.x > 0.0 && a.x < 1.0 && a.y > 0.0 && a.y < 1.0) {
+      if (P[P_ARTON] > 0.5) {
+        float4 s = art.sample(lin, a);
+        c = c * (1.0 - s.a) + s.rgb;
+      }
+      if (P[P_SCENEON] > 0.5) {
+        float2 cell = float2(fmod(P[P_CELL], 5.0), floor(P[P_CELL] / 5.0));
+        float4 s = scene.sample(lin, (cell + clamp(a, 0.004, 0.996)) / 5.0);
+        c = c * (1.0 - s.a) + s.rgb;
+      }
+    }
   }
   out.write(float4(c, 1.0), gid);
 }

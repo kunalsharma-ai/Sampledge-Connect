@@ -1,8 +1,9 @@
-# Learning Hub
+# My Learning Hub
 
-The world inside SampConnect, on the **Connect** side only: a 3D globe anybody can turn, a page for
+A place to be curious inside SampConnect, on the **Connect** side only: 18 subjects with facts, things to
+try, short readings and quizzes, and next to them the world: a 3D globe anybody can turn, a page for
 every country, region and city, a library of heritage, food, culture, history, people, nature,
-inventions, science and space, and quizzes, learning paths and badges to practise with.
+inventions, science and space, and quizzes, learning journeys and badges to practise with.
 
 ## Rules
 
@@ -17,7 +18,8 @@ inventions, science and space, and quizzes, learning paths and badges to practis
   alone: no workspace admin and no console can read it. The server also counts how often a category or
   a country is opened, without a name.
 - **Nothing pretended.** "Popular this week" needs at least `LEARN_TREND_LEAST` real opens; points and
-  badges come only from rounds the server marked; paths are not certificates.
+  badges come only from rounds the server marked. A certificate says that a journey was finished here and
+  that it is not an accredited qualification.
 
 ## Parts
 
@@ -30,12 +32,13 @@ inventions, science and space, and quizzes, learning paths and badges to practis
 | Library records, kinds, planets, topics                | `packages/contracts/src/learning-library.ts`                         |
 | Quizzes, streaks, badges, what is kept per person      | `packages/contracts/src/learning-me.ts`                              |
 | Facts, paths, articles and corrections                 | `learning-facts.ts`, `learning-paths.ts`, `learning-content.ts`      |
-| API, migration 160                                     | `apps/api/src/learning/`                                             |
+| API, migrations 160 and 171                            | `apps/api/src/learning/`                                             |
+| The 18 subjects' text                                  | `scripts/learning/subjects/`, built into `data/subjects/`            |
 | Screens                                                | `apps/web/components/learning/`                                      |
 | Console                                                | `apps/web/components/platform/learning-desk.tsx`, `learning-tab.tsx` |
 | Phone                                                  | `apps/mobile/src/app/learning/`                                      |
 
-`LEARN_MODULES` lists the 20 categories. `learning-screen.tsx` holds which page is open and leads
+`LEARN_MODULES` lists the 18 subjects and the 20 explorers and collections. `learning-screen.tsx` holds which page is open and leads
 from one to the other; every page is a component of its own.
 
 ### Design
@@ -51,6 +54,23 @@ One system, in `kit.tsx` and `kit.css`; pages add no colours and no animations o
 - Each category has its own layout from these parts: a mosaic of monuments, a timeline of states, a
   year of holidays, bars that compare mountains, a solar system, cards that turn.
 
+### Subjects
+
+`subjects.tsx`. Each of the 18 (`LEARN_SUBJECTS`) has the same parts: facts, an illustration to move
+(`labs.tsx`), two readings, an infographic, word cards, a quiz of ten from twelve questions, a **quick
+session** (facts, the illustration, words, one after the other) and a **journey** of six steps
+(`LEARN_PARTS`) that ends with the quiz. `subject-art.tsx` holds one drawing per subject.
+
+- The text is in `scripts/learning/subjects/*.mjs`. Every fact, reading and chart names its source;
+  `build-subjects.mjs` refuses one without, and prints how much there is. Knowledge cards are our own
+  words. Figures that change carry their year.
+- To add a fact: write it in the subject's file, run `build-subjects.mjs`, then `build-bank.mjs`, and raise
+  `LEARN_DATA_VERSION`. Ids are what people saved, so they never change.
+- **Fact of the day**, the day's session, quiz and illustration come from the date (`learnOfDay`), the same for
+  everybody. **Picked for you** is worked out on the device from interests, what was opened and what
+  was read, and says why each card is there.
+- `share-card.tsx` draws a fact or a certificate as a picture on the device; nothing is uploaded.
+
 ### Library
 
 `shelves.tsx`, `space.tsx`, `science.tsx` and the window in `library.tsx`. A record is a name, a short
@@ -60,15 +80,21 @@ UNESCO's own list may not be copied. Things in a disputed area carry no country 
 Without a picture under a free licence a drawing in the category's colours takes its place; with one,
 its maker and licence stand under it. **Report a mistake** sends a correction to the console.
 
-### Quizzes, paths and yours
+### Quizzes, journeys and yours
 
 - A round is ten questions made from `bank.json` by `learnRound`: the same seed gives the same round.
   Signed in, the server makes and marks it (`learning.service.ts`), so the right answers never reach
   the page first. Without an account people practise on the device and nothing is counted.
 - The daily challenge is one seed per date, the same for everybody, once a day.
+- The **weekly challenge** has one question from each subject, one seed per week from Monday. It can be left and
+  goes on where it stopped, because the server keeps the round.
+- The **Knowledge leaderboard** counts right answers in the daily and weekly challenges of the month. Nobody
+  is on it until they join (`prefs.board`), it follows the audience of a person's achievements, and
+  leaving takes them off at once.
 - Finished rounds count for the days in a row, points, badges and SampConnect streaks.
-- A path (`LEARN_PATHS`) leads to pages, topics and quizzes; a quiz step needs `LEARN_PASS` of ten.
-- **My learning** has saved things, history (can be switched off, which empties it), goal, interests
+- A journey (`LEARN_PATHS`) leads to pages, topics and quizzes; a quiz step needs `LEARN_PASS` of ten.
+- A finished journey has a certificate; its name and date come from the server.
+- **My progress** has saved things, certificates, history (can be switched off, which empties it), goal, interests
   and results. It follows the person to every device and is erased with the account.
 
 ### World Explorer
@@ -79,7 +105,33 @@ globe paints a sharp patch for the part on screen once the view rests, and stops
 nothing moves. Without WebGL 2, or with the feature `learning.globe` off, people get the flat map.
 Keyboard: arrows, `+`, `-`, `0`, Enter. With reduced motion nothing flies or spins.
 
-### Solar System
+- **Country markers** (`globe-marks.ts`): every country and territory beats in the colour of its continent
+  (`continents.ts`). Pressing one opens it, also on islands too small to hit.
+- **Population towers**: heights are to scale with the World Bank's figures, and a line on screen says so.
+- **Continents**, **Tour** (all UN members and observers in a new order every time) and **Surprise me** are in
+  the row below.
+- A place opens a small card: capital, people, area and facts one at a time, each with its source.
+  `learnAbout` in `learning-facts.ts` works them out from the records by one set of rules for all places, and
+  leaves a sentence out when its figure is missing. **Read more** opens the panel.
+
+Clouds, satellites, trails and the sky are decoration, and the menu says so.
+
+### Full screen
+
+World Explorer and Solar Explorer fill the screen, over the app's menus. `immersive.tsx` and `immersive.css` are
+the shared frame:
+
+- `Immersive` covers the window (below calls and dialogs). The button top right goes on to the browser's own
+  full screen where there is one.
+- Bar, buttons, card, row and panel are areas of **one grid**, so they can't lie on each other. A panel takes
+  the place of the card, and on phones also of the row. Phones on their side have a grid of their own.
+- Everything can go: the eye button (or `H` in space) leaves only the picture; Escape brings the controls back.
+- `useInset` measures what is covered, and `view-inset.ts` moves the picture's middle to the open part. Names
+  are not written under a panel.
+
+The tests measure this at every step (`overlaps` in `learning-hub.helper.ts`).
+
+### Solar Explorer
 
 Planets, moons, the galaxy and beyond in 3D: [solar-system.md](solar-system.md).
 
@@ -112,7 +164,8 @@ sights nearby, money and languages of its country.
 ### The phone
 
 The phone's screen shows the web page `/world` in a web view, so the globe and the facts are the
-same. The app passes its look and switches in the address, and the page answers `games` or `leave`.
+same. The app passes its look and switches in the address, and the page answers `games` or `leave`. `full` and
+`window` tell it that an explorer opened or closed: the app then hides its bar and keeps the notch clear.
 Back goes back inside the hub first. For what is personal the page asks the app, which makes the
 request as the signed-in person: the page never gets a token, and `lib/learnBridge.ts` lets through
 nothing but `/v1/learning/`.
@@ -130,6 +183,7 @@ picture (56 to 527 KB); cities, rivers and the night picture load when used.
 | `data/regions/*.json`, `data/regions.json`, `data/coverage.json` | `scripts/learning/build-regions.mjs`                           | ISO 3166-2, CLDR, geoBoundaries, Natural Earth, GeoNames                                           |
 | `data/<shelf>.json`, `data/places/*.json`, `data/symbols.json`   | `build-culture.mjs`, `build-knowledge.mjs`, `build-places.mjs` | Wikidata                                                                                           |
 | `data/pictures.json`, `pics/*.webp`                              | `build-pictures.mjs`                                           | Wikimedia Commons: public domain, CC0, CC BY and CC BY-SA only                                     |
+| `data/subjects/*.json`                                           | `build-subjects.mjs`                                           | our own text, with a source for every fact, reading and chart                                      |
 | `data/{bank,facts,search,highlights}.json`                       | `build-bank.mjs` (last)                                        | the files above                                                                                    |
 | `img/*.webp`                                                     | `scripts/learning/build-imagery.mjs`                           | NASA Blue Marble and Black Marble                                                                  |
 
@@ -139,8 +193,8 @@ the derived file stays open under the same licence.
 
 ## Console
 
-Feature management: `learning.hub` (the section), `learning.globe` (3D) and `learning.quiz` (quizzes and
-paths), for everybody, a plan or one client. Features & modules → **Learning Hub**, for people with
+Feature management: `learning.hub` (the section), `learning.globe` (3D) and `learning.quiz` (quizzes,
+challenges, journeys' quiz step and the leaderboard), for everybody, a plan or one client. Features & modules → **My Learning Hub**, for people with
 `content.manage`:
 
 - **Look and first page**: names, texts, colours, order and visibility of the categories, own
@@ -162,7 +216,8 @@ fetched in the background, so there are no failed updates to repair while people
 record, licence, picture, fact, question and path, neutral areas, and the regions of every country).
 `apps/api/test/learning.test.ts` covers marking, privacy, articles and permissions,
 `apps/mobile/src/lib/learnBridge.test.ts` what the page may ask the app, and
-`apps/web/e2e/learning-hub.spec.ts` (and `learning-globe.spec.ts` for the 3D globe) runs the app: both maps, search, the same page for countries from
+`apps/web/e2e/learning-hub.spec.ts` (`learning-globe.spec.ts` for the 3D globe,
+`learning-subjects.spec.ts` for the subjects, a journey to its certificate, the weekly challenge and the leaderboard) runs the app: both maps, search, the same page for countries from
 six continents, every category, a saved thing, a round and a path.
 
 ## Not yet

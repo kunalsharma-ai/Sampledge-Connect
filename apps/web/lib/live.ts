@@ -7,9 +7,12 @@ import {
   liveKept,
   liveKeptKey,
   liveLinkPath,
+  liveReactionOf,
   mergeLiveComments,
   type LiveComment,
+  type LiveCommentMedia,
   type LiveCommentPage,
+  type LiveListName,
   type LiveReaction,
   type LiveReactionCounts,
   type LiveView,
@@ -109,7 +112,7 @@ export const liveError = (e: unknown): string =>
 export function useLiveData<T>(
   path: string | null,
   every = 0,
-  list?: { liveId: string; of: 'questions' | 'guests' },
+  list?: { liveId: string; of: LiveListName },
 ) {
   const later = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   React.useEffect(() => () => clearTimeout(later.current ?? undefined), []);
@@ -224,6 +227,33 @@ export function useLivePicture(live: {
   return url;
 }
 
+/** A picture in a comment. */
+export function useCommentPicture(liveId: string, pictureId: string) {
+  const { getAccessToken } = useAuth();
+  const [got, setGot] = React.useState<{ url: string | null; failed: boolean }>({
+    url: null,
+    failed: false,
+  });
+  React.useEffect(() => {
+    let on = true;
+    let made: string | null = null;
+    void (async () => {
+      const r = await fetch(`${API_URL}${LIVE_PATH}/${liveId}/pictures/${pictureId}`, {
+        headers: { authorization: `Bearer ${await getAccessToken()}` },
+      }).catch(() => null);
+      const blob = r?.ok ? await r.blob().catch(() => null) : null;
+      if (!on) return;
+      if (blob) made = URL.createObjectURL(blob);
+      setGot({ url: made, failed: !blob });
+    })();
+    return () => {
+      on = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [liveId, pictureId, getAccessToken]);
+  return got;
+}
+
 export interface LiveRoom {
   live: LiveView | null;
   comments: LiveComment[];
@@ -237,7 +267,9 @@ export interface LiveRoom {
   /** The host put you out. */
   removed: boolean;
   setLive(v: LiveView): void;
-  say(text: string, replyTo: LiveComment | null): Promise<void>;
+  say(text: string, replyTo: LiveComment | null, media?: LiveCommentMedia | null): Promise<void>;
+  /** Your emoji under a comment; the same one again takes it back. */
+  reactTo(c: LiveComment, kind: LiveReaction): Promise<void>;
   /** Written here, not on the server yet. */
   waiting: readonly WaitingComment[];
   unwait(clientCommentId: string): void;
@@ -305,6 +337,7 @@ export function useLiveRoom(liveId: string): LiveRoom {
         api.req<LiveComment>('POST', `/${liveId}/comments`, {
           clientCommentId: c.clientCommentId,
           text: c.text,
+          media: c.media,
           replyTo: c.replyTo?.commentId ?? null,
         }),
       sent: (c) => add([c]),
@@ -337,18 +370,27 @@ export function useLiveRoom(liveId: string): LiveRoom {
     if (e.what === 'status') setLive((v) => (v ? { ...v, ...e.status } : v));
     else if (e.what === 'viewers') setLive((v) => (v ? { ...v, viewers: e.viewers } : v));
     else if (e.what === 'comments') add(e.comments);
+    else if (e.what === 'reacts')
+      setComments((have) =>
+        have.map((c) => {
+          const now = e.reacts.find((x) => x.commentId === c.commentId);
+          return now ? { ...c, reacts: now.counts } : c;
+        }),
+      );
     else if (e.what === 'removed')
       setComments((have) => have.filter((c) => !e.commentIds.includes(c.commentId)));
     else if (e.what === 'reactions') {
       const counts = { ...e.counts };
-      for (const [k, n] of Object.entries(mine.current) as [LiveReaction, number][]) {
+      for (const [k, n] of Object.entries(mine.current)) {
         const own = Math.min(n, counts[k] ?? 0);
         counts[k] = (counts[k] ?? 0) - own;
         mine.current[k] = n - own;
       }
       for (const fn of reactors.current) fn(counts);
     } else if (e.what === 'you') {
-      if (e.you.what === 'removed') setRemoved(true);
+      if (e.you.what === 'let_in') void enter();
+      else if (e.you.what === 'declined') return;
+      else if (e.you.what === 'removed') setRemoved(true);
       else {
         const you: LiveYouEvent = e.you;
         setLive((v) =>
@@ -364,16 +406,16 @@ export function useLiveRoom(liveId: string): LiveRoom {
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   React.useEffect(() => () => clearTimeout(timer.current ?? undefined), []);
   const react = React.useCallback(
-    (kind: LiveReaction) => {
+    (picked: LiveReaction) => {
+      const kind = liveReactionOf(picked);
       const w = waiting.current;
-      if (Object.values(w).reduce((a, b) => a + (b ?? 0), 0) >= LIVE_REACT_BURST) return;
+      if (Object.values(w).reduce((a, b) => a + b, 0) >= LIVE_REACT_BURST) return;
       w[kind] = (w[kind] ?? 0) + 1;
       mine.current[kind] = (mine.current[kind] ?? 0) + 1;
       for (const fn of reactors.current) fn({ [kind]: 1 });
       timer.current ??= setTimeout(() => {
         timer.current = null;
-        for (const [k, n] of Object.entries(waiting.current) as [LiveReaction, number][])
-          engine.reactLive(liveId, k, n);
+        for (const [k, n] of Object.entries(waiting.current)) engine.reactLive(liveId, k, n);
         waiting.current = {};
       }, 1_000);
     },
@@ -394,7 +436,29 @@ export function useLiveRoom(liveId: string): LiveRoom {
     away,
     removed,
     setLive,
-    say: (text, replyTo) => outbox.current!.say(text, replyTo),
+    say: (text, replyTo, media) => outbox.current!.say(text, replyTo, media ?? null),
+    reactTo: async (c, picked) => {
+      const kind = c.myReact === liveReactionOf(picked) ? null : liveReactionOf(picked);
+      const set = (from: string | null, to: string | null) =>
+        setComments((have) =>
+          have.map((x) => {
+            if (x.commentId !== c.commentId) return x;
+            const reacts = { ...x.reacts };
+            if (from && reacts[from]) reacts[from] -= 1;
+            if (from && !reacts[from]) delete reacts[from];
+            if (to) reacts[to] = (reacts[to] ?? 0) + 1;
+            return { ...x, reacts, myReact: to };
+          }),
+        );
+      const had = c.myReact ?? null;
+      set(had, kind);
+      try {
+        await api.req('PUT', `/${liveId}/comments/${c.commentId}/react`, { kind });
+      } catch (e) {
+        set(kind, had);
+        throw e;
+      }
+    },
     waiting: unsent,
     unwait: (id) => outbox.current?.drop(id),
     unsay: async (commentId) => {

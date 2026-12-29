@@ -1,51 +1,65 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import type { LiveMay, useBroadcast } from '../../calls/useLiveMedia';
-import { StageButton } from './LiveBits';
+import { StageButton, type StageTool } from './LiveBits';
+import { LiveEffectsButton } from './LiveEffects';
 
 export type Broadcast = ReturnType<typeof useBroadcast>;
 
 /** Microphone, camera and, on Android, this phone's screen. */
-export function DeviceButtons({
-  host,
-  may = { mic: true, cam: true, screen: false },
-  onError,
-}: {
-  host: Broadcast;
-  may?: LiveMay;
-  onError?: (e: unknown) => void;
-}) {
+export function deviceTools(
+  host: Broadcast,
+  may: LiveMay = { mic: true, cam: true, screen: false },
+  onError?: (e: unknown) => void,
+): StageTool[] {
   const mic = host.micOn && may.mic;
   const cam = host.camOn && may.cam;
+  return [
+    {
+      icon: mic ? 'mic' : 'mic-off',
+      caption: 'Mic',
+      label: !may.mic ? 'The host muted you' : mic ? 'Turn microphone off' : 'Turn microphone on',
+      off: !mic,
+      onPress: () => may.mic && void host.setMic(!host.micOn),
+    },
+    {
+      icon: cam ? 'videocam' : 'videocam-off',
+      caption: 'Camera',
+      label: !may.cam
+        ? 'The host turned your camera off'
+        : cam
+          ? 'Turn camera off'
+          : 'Turn camera on',
+      off: !cam,
+      onPress: () => may.cam && void host.setCam(!host.camOn),
+    },
+    {
+      icon: 'camera-reverse-outline',
+      caption: 'Flip',
+      label: 'Switch camera',
+      onPress: () => void host.flip().catch(() => undefined),
+    },
+    ...(may.screen && host.canShare
+      ? [
+          {
+            icon: 'phone-portrait-outline' as const,
+            caption: 'Screen',
+            label: host.sharing ? 'Stop sharing your screen' : 'Share your screen',
+            off: host.sharing,
+            onPress: () => void host.share(!host.sharing).catch(onError),
+          },
+        ]
+      : []),
+  ];
+}
+/** The same in a row, while you look at yourself before going on. */
+export function DeviceButtons({ host }: { host: Broadcast }) {
   return (
     <>
-      <StageButton
-        icon={mic ? 'mic' : 'mic-off'}
-        label={!may.mic ? 'The host muted you' : mic ? 'Turn microphone off' : 'Turn microphone on'}
-        off={!mic}
-        onPress={() => may.mic && void host.setMic(!host.micOn)}
-      />
-      <StageButton
-        icon={cam ? 'videocam' : 'videocam-off'}
-        label={
-          !may.cam ? 'The host turned your camera off' : cam ? 'Turn camera off' : 'Turn camera on'
-        }
-        off={!cam}
-        onPress={() => may.cam && void host.setCam(!host.camOn)}
-      />
-      <StageButton
-        icon="camera-reverse-outline"
-        label="Switch camera"
-        onPress={() => void host.flip().catch(() => undefined)}
-      />
-      {may.screen && host.canShare ? (
-        <StageButton
-          icon="phone-portrait-outline"
-          label={host.sharing ? 'Stop sharing your screen' : 'Share your screen'}
-          off={host.sharing}
-          onPress={() => void host.share(!host.sharing).catch(onError)}
-        />
-      ) : null}
+      {deviceTools(host).map((t) => (
+        <StageButton key={t.caption} {...t} caption={undefined} />
+      ))}
+      <LiveEffectsButton where="setup" />
     </>
   );
 }

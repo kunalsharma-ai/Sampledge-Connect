@@ -15,12 +15,16 @@ import {
   type LiveCommunityRoom,
   type LiveConsoleView,
   type LiveCreator,
+  type LiveDoor,
+  type LiveDoorQueue,
   type LiveEvent,
   type LiveEventPage,
   type LiveExplore,
   type LiveJoin,
   type LiveMinePage,
   type LivePage,
+  type LivePrefs,
+  type LivePulse,
   type LiveQuestion,
   type LiveReplay,
   type LiveReplayPage,
@@ -1237,6 +1241,199 @@ describe('Explore, creators and numbers', () => {
     expect(
       (await api(h, 'GET', '/v1/platform/live/report', { token: host.accessToken })).status,
     ).toBe(403);
+  });
+});
+
+describe('comments with more in them', () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const upload = (s: Session, id: string, data: Buffer) =>
+    fetch(`${h.url}/v1/network/live/${id}/pictures`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${s.accessToken}`, 'content-type': 'image/png' },
+      body: new Uint8Array(data),
+    });
+  const picture = (s: Session, id: string, pictureId: string) =>
+    fetch(`${h.url}/v1/network/live/${id}/pictures/${pictureId}`, {
+      headers: { authorization: `Bearer ${s.accessToken}` },
+    }).then((r) => r.status);
+  const sendPicture = (s: Session, id: string, pictureId: string) =>
+    call<LiveComment>(s, 'POST', `/${id}/comments`, {
+      clientCommentId: randomUUID(),
+      text: '',
+      media: { kind: 'picture', pictureId, width: 1, height: 1 },
+    });
+
+  it('takes pictures only while the host allows them, and deletes them with the comment', async () => {
+    const { id } = await goLive(host);
+    expect((await upload(fan, id, Buffer.from('not a picture'))).status).toBe(400);
+    const { pictureId } = (await (await upload(fan, id, png)).json()) as { pictureId: string };
+    // Not sent yet: only theirs, and nobody else can send it.
+    expect(await picture(stranger, id, pictureId)).toBe(404);
+    expect((await sendPicture(stranger, id, pictureId)).status).toBe(404);
+    const c = await sendPicture(fan, id, pictureId);
+    expect(c.status).toBe(201);
+    expect(c.body.media).toMatchObject({ kind: 'picture', pictureId });
+    expect(await picture(stranger, id, pictureId)).toBe(200);
+    const reply = (await say(host, id, 'Nice one', c.body.commentId)).body;
+    expect(reply.replyTo?.text).not.toBe('');
+    await call(host, 'DELETE', `/${id}/comments/${c.body.commentId}`);
+    expect(await picture(fan, id, pictureId)).toBe(404);
+    await call(host, 'PATCH', `/${id}`, { allow: { media: false } });
+    expect((await upload(fan, id, png)).status).toBe(403);
+    // Empty comments are still refused.
+    expect((await say(fan, id, ' ')).status).toBe(400);
+  });
+
+  it('lets each person react to a comment with one emoji', async () => {
+    const { id } = await goLive(host);
+    const { commentId } = (await say(fan, id, 'Who is here?')).body;
+    const fs = await socket(fan);
+    await fs.emitWithAck('live:enter', { liveId: id });
+    const react = (s: Session, kind: string | null) =>
+      call(s, 'PUT', `/${id}/comments/${commentId}/react`, { kind });
+    const got = nextEvent(fs, 'live:comment_reacts');
+    expect((await react(stranger, 'heart')).status).toBe(204);
+    await react(stranger, '🦄');
+    await react(host, '🦄');
+    expect((await got).reacts).toEqual([{ commentId, counts: { '🦄': 2 } }]);
+    const mine = async (s: Session) =>
+      (await call<LiveCommentPage>(s, 'GET', `/${id}/comments`)).body.comments[0];
+    expect(await mine(host)).toMatchObject({ reacts: { '🦄': 2 }, myReact: '🦄' });
+    expect(await mine(fan)).toMatchObject({ myReact: null });
+    await react(host, null);
+    expect((await mine(host))?.reacts).toEqual({ '🦄': 1 });
+    expect((await react(host, 'words')).status).toBe(400);
+  });
+
+  it('counts any emoji, and shows the host who cheers most', async () => {
+    const { id } = await goLive(host);
+    await watch(fan, id);
+    const fs = await socket(fan);
+    await fs.emitWithAck('live:enter', { liveId: id });
+    const got = nextEvent(fs, 'live:reactions');
+    fs.emit('live:react', { liveId: id, kind: '🦄', n: 3 });
+    expect((await got).counts).toEqual({ '🦄': 3 });
+    await say(fan, id, 'Lovely');
+    await wait(300);
+    const p = (await call<LivePulse>(host, 'GET', `/${id}/pulse`)).body;
+    expect(p).toMatchObject({ viewers: 1, comments: 1, reactionTotal: 3, uniqueViewers: 1 });
+    expect(p.fans).toMatchObject([{ person: { userId: fan.user.userId }, comments: 1, taps: 3 }]);
+    expect((await call(fan, 'GET', `/${id}/pulse`)).status).not.toBe(200);
+  });
+});
+
+describe('the door', () => {
+  const door = (s: Session, id: string, method = 'GET') =>
+    call<LiveDoor & Err>(s, method, `/${id}/door`);
+  const bells = async (s: Session, id: string) =>
+    (
+      await api<NotificationPage>(h, 'GET', '/v1/notifications', { token: s.accessToken })
+    ).body.items.filter((x) => x.liveId === id);
+
+  it('stays hidden unless the host lets people ask', async () => {
+    const { id } = await goLive(host, { audience: 'connections' });
+    expect((await door(stranger, id)).status).toBe(404);
+    expect((await call<LivePage>(stranger, 'GET')).body.doors).toEqual([]);
+    await end(host, id);
+    const p = await goLive(host, {
+      audience: 'private',
+      invitedUserIds: [fan.user.userId],
+      allow: { watchRequests: true },
+    } as Partial<CreateLiveRequest>);
+    expect((await door(stranger, p.id)).status).toBe(404);
+  });
+
+  it('lets somebody ask, and only the host decides', async () => {
+    const { id } = await goLive(host, {
+      audience: 'connections',
+      allow: { watchRequests: true },
+    } as Partial<CreateLiveRequest>);
+    // They see that there is something, not the broadcast itself.
+    expect(await seen(stranger, id)).toBe(false);
+    expect((await call<LivePage>(stranger, 'GET')).body.doors).toMatchObject([
+      { liveId: id, state: 'none' },
+    ]);
+    expect((await call<LivePage>(fan, 'GET')).body.doors).toEqual([]);
+    expect((await call(stranger, 'POST', `/${id}/join`)).status).toBe(404);
+
+    expect((await door(stranger, id, 'PUT')).body.state).toBe('asked');
+    expect((await door(stranger, id, 'PUT')).body.state).toBe('asked');
+    expect((await bells(host, id)).map((x) => x.kind)).toEqual(['live_watch_request']);
+    expect(
+      (await call<{ viewers: LiveViewer[] }>(host, 'GET', `/${id}/viewers`)).body.viewers,
+    ).toEqual([]);
+    const asked = (await call<LiveDoorQueue>(host, 'GET', `/${id}/door/asked`)).body.asked;
+    expect(asked.map((a) => a.person.userId)).toEqual([stranger.user.userId]);
+    expect((await call(fan, 'GET', `/${id}/door/asked`)).status).toBe(403);
+    expect(
+      (await call(fan, 'POST', `/${id}/door/${stranger.user.userId}`, { accept: true })).status,
+    ).toBe(403);
+
+    await door(other, id, 'PUT');
+    await call(host, 'POST', `/${id}/door/${other.user.userId}`, { accept: false });
+    expect((await door(other, id)).body.state).toBe('declined');
+    expect((await door(other, id, 'PUT')).status).toBe(403);
+    expect((await call(other, 'POST', `/${id}/join`)).status).toBe(404);
+
+    const ss = await socket(stranger);
+    const you = nextEvent(ss, 'live:you');
+    const left = await call<LiveDoorQueue>(host, 'POST', `/${id}/door/${stranger.user.userId}`, {
+      accept: true,
+    });
+    expect(left.body.asked).toEqual([]);
+    expect((await you).what).toBe('let_in');
+    expect((await call(stranger, 'POST', `/${id}/join`)).status).toBe(200);
+    expect((await bells(stranger, id)).map((x) => x.kind)).toEqual(['live_watch_accepted']);
+  });
+
+  it('invites more people while on air', async () => {
+    const { id } = await goLive(host, { audience: 'private', invitedUserIds: [fan.user.userId] });
+    expect(
+      (await call(host, 'POST', `/${id}/invite`, { userIds: [stranger.user.userId] })).status,
+    ).toBe(400);
+    expect(await seen(mate, id)).toBe(false);
+    expect(
+      (await call(host, 'POST', `/${id}/invite`, { userIds: [mate.user.userId] })).status,
+    ).toBe(200);
+    expect(await seen(mate, id)).toBe(true);
+    expect((await bells(mate, id)).map((x) => x.kind)).toEqual(['live_invite']);
+  });
+
+  it('tells colleagues too, and everyone chooses what they hear', async () => {
+    const heard = async (s: Session, id: string) => (await bells(s, id)).length > 0;
+    const choose = (s: Session, alerts: LivePrefs['alerts']) =>
+      call(s, 'PUT', '/prefs', { alerts });
+    const bell = (s: Session, b: string) =>
+      call(s, 'PUT', `/creators/${host.user.userId}/bell`, { bell: b });
+    const a = await goLive(host);
+    expect(await heard(mate, a.id)).toBe(true);
+    expect(await heard(stranger, a.id)).toBe(false);
+    await end(host, a.id);
+    // The alert doesn't go on saying "is live".
+    expect(JSON.stringify((await bells(mate, a.id))[0])).toContain('Ended');
+
+    await choose(mate, 'off');
+    expect((await call<LivePrefs>(mate, 'GET', '/prefs')).body.alerts).toBe('off');
+    await choose(stranger, 'everyone');
+    const b = await goLive(host);
+    expect(await heard(mate, b.id)).toBe(false);
+    expect(await heard(stranger, b.id)).toBe(true);
+    await end(host, b.id);
+
+    await choose(stranger, 'known');
+    await bell(stranger, 'on');
+    await bell(fan, 'off');
+    const c = await goLive(host);
+    expect(await heard(stranger, c.id)).toBe(true);
+    expect(await heard(fan, c.id)).toBe(false);
+    expect((await call<LiveView>(stranger, 'GET', `/${c.id}`)).body.bell).toBe('on');
+    await end(host, c.id);
+    await bell(fan, 'default');
+    await bell(stranger, 'default');
+    await choose(mate, 'known');
   });
 });
 

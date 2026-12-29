@@ -3,9 +3,11 @@ import * as React from 'react';
 import { ArrowRight, Bookmark, Flame, History, Medal, Star, Trash2 } from 'lucide-react';
 import {
   LEARN_BADGES,
+  LEARN_HOME,
   LEARN_LEVELS,
   LEARN_PATHS,
   LEARN_QUIZZES,
+  isLearnSubject,
   learnItemKey,
   learnNumber,
   type LearnItem,
@@ -15,8 +17,10 @@ import { localDay } from '@/lib/games-hub';
 import { Flag } from '../brain/geo/geo-visuals';
 import { Count, LearnPage, Reveal, Ring, Section, Tabs, useKit } from './kit';
 import { useMine } from './me';
+import { KnowledgeBoard } from './board';
 import { PathCard } from './paths';
 import { SELECT } from './shelves';
+import { CertificateButton } from './subjects';
 
 /** My learning (docs/learning-hub.md → Yours): only this person sees it. */
 const lastDays = (n: number) => {
@@ -37,7 +41,9 @@ const WHAT: Record<LearnItem['kind'], string> = {
   topic: 'Science',
   fact: 'Facts',
   article: 'Articles',
-  space: 'Solar System',
+  space: 'Solar Explorer',
+  subject: 'Subjects',
+  read: 'Readings',
 };
 
 export function ItemRow({
@@ -109,11 +115,14 @@ export function MyLearningPage({
   const saved = me.saved.filter((s) => !kind || s.kind === kind);
   const kinds = [...new Set(me.saved.map((s) => s.kind))];
   const paths = LEARN_PATHS.filter((p) => me.paths[p.id]?.length);
+  const finished = LEARN_PATHS.filter((p) => me.finished[p.id]);
+  const nameOf = (p: { id: string; label: string }) =>
+    categories.find((c) => c.id === p.id)?.label ?? p.label;
   const have = new Map(me.badges.map((b) => [b.id, b.at]));
   return (
     <LearnPage
       category="paths"
-      title="My learning"
+      title="My progress"
       text={
         call
           ? 'Your results, saved things and badges. Only you can see this page.'
@@ -274,8 +283,31 @@ export function MyLearningPage({
         </ul>
       </Section>
 
+      {finished.length ? (
+        <Section
+          title="Certificates"
+          text="Journeys you finished. For yourself and to share; not an accredited qualification."
+        >
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {finished.map((p) => (
+              <li
+                key={p.id}
+                className="lh-card flex flex-wrap items-center justify-between gap-3 p-4"
+              >
+                <span className="text-body font-semibold text-text">{nameOf(p)}</span>
+                <CertificateButton id={p.id} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
+      <Section title={LEARN_HOME.board}>
+        <KnowledgeBoard />
+      </Section>
+
       {paths.length ? (
-        <Section title="Your paths">
+        <Section title="Your journeys">
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {paths.map((p) => (
               <li key={p.id}>
@@ -302,10 +334,12 @@ export function MyLearningPage({
               <li key={r.at} className="flex items-center justify-between gap-3 p-3 text-label">
                 <span className="min-w-0">
                   <span className="block truncate text-text">
-                    {r.daily ? 'Daily challenge' : LEARN_QUIZZES[r.quiz].label}
+                    {r.daily ? 'Daily challenge' : nameOf({ id: r.quiz, ...LEARN_QUIZZES[r.quiz] })}
                   </span>
                   <span className="block text-meta font-normal text-text-muted">
-                    {LEARN_LEVELS[r.level].label},{' '}
+                    {r.quiz === 'weekly' || isLearnSubject(r.quiz)
+                      ? ''
+                      : `${LEARN_LEVELS[r.level].label}, `}
                     {new Date(r.at).toLocaleDateString('en', { day: 'numeric', month: 'long' })}
                   </span>
                 </span>

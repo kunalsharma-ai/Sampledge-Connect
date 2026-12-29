@@ -2,9 +2,11 @@ import {
   LIVE_CATEGORIES,
   type LiveCategory,
   type LiveExplore,
+  type LivePage,
   type LivePrefs,
+  type LiveView,
 } from '@sampledge/contracts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useAttempt, useLiveData, useLiveSend } from '../../state/useLive';
 import { space } from '../../theme/themes';
@@ -23,12 +25,23 @@ import {
   RoomCard,
 } from './LiveCards';
 import { CategoryFilter, SearchField, SwitchRow } from './LiveFields';
+import { AlertsSheet, DoorCard } from './LiveSocial';
 
 export function Explore() {
   const got = useLiveData<LiveExplore>('/explore', 30_000);
   const [category, setCategory] = useState<LiveCategory | null>(null);
   const [q, setQ] = useState('');
   const [prefs, setPrefs] = useState(false);
+  const [alerts, setAlerts] = useState(false);
+  const [asked, setAsked] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setAsked(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  // Explore holds only the top of each list; a search looks through everything that is on.
+  const found = useLiveData<LivePage>(
+    asked ? `?q=${encodeURIComponent(asked)}${category ? `&category=${category}` : ''}` : null,
+  ).data;
   const { data } = got;
   if (!data) return <ListState of={got} what="Explore" />;
   const has = (t: string) => t.toLowerCase().includes(q.trim().toLowerCase());
@@ -43,26 +56,41 @@ export function Explore() {
   const creators = category
     ? []
     : data.creators.filter((c) => has(`${c.person.displayName} ${c.person.handle}`));
-  const onAir = (
+  const searching = !!asked && !!q.trim();
+  const doors = pick(searching ? (found?.doors ?? []) : data.doors, hosted);
+  const onAir: { title: string; hint?: string; list: LiveView[] }[] = (
     [
-      ['Popular now', 'By the people watching at this moment', data.trending],
+      ['Trending now', 'By the people watching at this moment', data.trending],
       ['People you follow', undefined, data.following],
-      ['For you', 'From your categories and connections', data.forYou],
+      ['Recommended for you', 'From your categories and connections', data.forYou],
     ] as const
   )
     .map(([title, hint, list]) => ({ title, hint, list: pick(list, hosted) }))
-    .filter((s) => s.list.length);
-  const nothing = ![onAir, upcoming, rooms, replays, watched, creators].some((l) => l.length);
+    .filter((s) => !searching && s.list.length);
+  if (searching && found?.items.length)
+    onAir.push({ title: 'Live now', hint: undefined, list: found.items });
+  const nothing = ![onAir, doors, upcoming, rooms, replays, watched, creators].some(
+    (l) => l.length,
+  );
   return (
     <View style={{ gap: space.lg }}>
       <SearchField value={q} onChange={setQ} label="Search Explore" />
       <CategoryFilter value={category} onChange={setCategory} live={data.categories} />
-      <Button
-        kind="quiet"
-        icon="options-outline"
-        title="What Explore shows me"
-        onPress={() => setPrefs(true)}
-      />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+        <Button
+          kind="quiet"
+          icon="options-outline"
+          title="What Explore shows me"
+          onPress={() => setPrefs(true)}
+        />
+        <Button
+          kind="quiet"
+          icon="notifications-outline"
+          title="Alerts"
+          onPress={() => setAlerts(true)}
+        />
+      </View>
+      {alerts ? <AlertsSheet onClose={() => setAlerts(false)} /> : null}
       {onAir.map((s) => (
         <LiveSection key={s.title} title={s.title} hint={s.hint}>
           {s.list.map((l) => (
@@ -70,6 +98,13 @@ export function Explore() {
           ))}
         </LiveSection>
       ))}
+      {doors.length ? (
+        <LiveSection title="Ask to watch" hint="For other people, but the host lets you ask">
+          {doors.map((d) => (
+            <DoorCard key={d.liveId} door={d} />
+          ))}
+        </LiveSection>
+      ) : null}
       {upcoming.length ? (
         <LiveSection title="Coming up">
           {upcoming.map((e) => (
@@ -123,7 +158,7 @@ export function Explore() {
             body:
               category || q
                 ? 'Try another category or search.'
-                : 'Broadcasts, plans, rooms and creators appear here as people start using VibeLive.',
+                : 'Broadcasts, plans, rooms and creators appear here as people start using Vibe Live.',
           }
         }
       />

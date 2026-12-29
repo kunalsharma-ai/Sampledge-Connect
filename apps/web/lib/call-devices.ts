@@ -11,6 +11,8 @@ export interface DevicePrefs {
   audiooutput?: string;
   /** Video quality for my camera on this device (docs/calls.md → Call quality). */
   videoQuality?: string;
+  /** Face filters do less here, to save the battery (docs/camera-filters.md). */
+  filterSaver?: boolean;
   /** Old versions saved blur here; it is moved to the account once. */
   blur?: boolean;
 }

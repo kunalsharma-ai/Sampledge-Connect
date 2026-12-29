@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
+import { liveToJoin } from './liveAlerts';
 import { NOTIFICATION_TONES, pushChannelFor, toneSoundFile } from '@sampledge/contracts';
 
 export type PushPermission = 'granted' | 'denied' | 'undetermined' | 'unsupported';
@@ -97,6 +98,15 @@ export function setForegroundSpace(space: 'work' | 'network' | null): void {
   foregroundSpace = space;
 }
 
+/** Somebody goes live: the app shows its own card, with Join, over whichever account is open. */
+const livePush = new Set<() => void>();
+export function onLivePush(cb: () => void): () => void {
+  livePush.add(cb);
+  return () => void livePush.delete(cb);
+}
+const isLive = (data: Record<string, unknown> | undefined) =>
+  liveToJoin({ kind: String(data?.kind), liveId: data?.liveId as string | undefined });
+
 /**
  * Whether the OS shows a push that arrives while the app is open. The account on screen has
  * a live connection and shows its own in-app banner, so its pushes stay quiet. A push from
@@ -123,7 +133,10 @@ export function onPushOpened(
 ): () => void {
   Notifications.setNotificationHandler({
     handleNotification: async (n) => {
-      const other = showsWhileOpen(n.request.content.data as Record<string, unknown> | undefined);
+      const data = n.request.content.data as Record<string, unknown> | undefined;
+      const card = livePush.size > 0 && isLive(data);
+      if (card) for (const cb of livePush) cb();
+      const other = !card && showsWhileOpen(data);
       return {
         shouldShowBanner: other,
         shouldShowList: other,

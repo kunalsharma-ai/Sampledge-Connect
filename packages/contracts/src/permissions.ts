@@ -44,7 +44,7 @@ export const TENANT_PERMISSIONS = [
   'voice.manage', // Your Voice: answer submissions, moderate ideas, settings (docs/your-voice.md)
   'security.view', // see security incidents of the people they look after, and escalate them (docs/security.md)
   'security.manage', // decide on held files and links, and make the workspace's security rules stricter
-  'community.manage', // Teams & Channels: company channels, settings, reported posts (docs/community-hub.md)
+  'community.manage', // Community Hub: company channels, settings, reported posts (docs/community-hub.md)
   'directory.read',
   'conversation.dm.create',
   'conversation.group.create',
@@ -257,7 +257,7 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
     group: 'Organization',
   },
   'community.manage': {
-    label: 'Run Teams & Channels: company channels, settings and reported posts',
+    label: 'Run Community Hub: company channels, settings and reported posts',
     group: 'Organization',
   },
   'voice.manage': {

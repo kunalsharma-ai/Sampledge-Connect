@@ -80,6 +80,7 @@ import type { DirectoryEntry } from '@/lib/engine';
 import { useT } from '@sampledge/i18n/react';
 import { useNotificationView, type NotificationsApi } from '@/lib/notifications';
 import { toApiUrl } from '@/lib/config';
+import { LIVE_JOIN_KINDS } from '../notifications/live-alert';
 import { avatarOf, conversationTitle, formatDay, nameOf, relativeShort } from './helpers';
 import { WORK_KIND_ICON } from './work-ui';
 import { FeatureHelp } from '../feature-help';
@@ -140,7 +141,7 @@ export const NOTIFICATION_KIND: Record<
   post_mention: { icon: AtSign, verb: 'mentioned you in a post' },
   post_published: { icon: CalendarCheck, verb: 'Your scheduled post is live' },
   post_failed: { icon: CircleAlert, verb: 'Your scheduled post couldn’t be posted' },
-  // Teams & Channels (docs/community-hub.md): the server names the channel in `headline`.
+  // Community Hub (docs/community-hub.md): the server names the channel in `headline`.
   hub_post: { icon: Newspaper, verb: 'posted in a channel' },
   hub_notice: { icon: CircleAlert, verb: 'posted an announcement' },
   hub_published: { icon: Newspaper, verb: 'published your scheduled post' },
@@ -196,6 +197,7 @@ export const NOTIFICATION_KIND: Record<
   social_published: { icon: SendIcon, verb: '· your post is live everywhere' },
   social_failed: { icon: SendIcon, verb: '· some of your posts didn’t publish' },
   social_action: { icon: SendIcon, verb: '· finish your post in the app' },
+  social_review: { icon: SendIcon, verb: '· post approval' },
   // My Calendar (docs/my-calendy.md): the words are in the preview.
   calendar_reminder: { icon: CalendarHeart, verb: '· reminder from My Calendar' },
   calendar_event: { icon: CalendarHeart, verb: 'announced an event' },
@@ -218,7 +220,9 @@ export const NOTIFICATION_KIND: Record<
   live_invite: { icon: Radio, verb: 'invited you to watch live' },
   live_guest_invite: { icon: Radio, verb: 'invited you on screen in their broadcast' },
   live_guest_request: { icon: Radio, verb: 'asks to join your broadcast' },
-  live_moderator: { icon: Radio, verb: 'made you a moderator on VibeLive' },
+  live_watch_request: { icon: Radio, verb: 'asks to watch your broadcast' },
+  live_watch_accepted: { icon: Radio, verb: 'lets you watch their broadcast' },
+  live_moderator: { icon: Radio, verb: 'made you a moderator on Vibe Live' },
   live_mention: { icon: Radio, verb: 'mentioned you in their broadcast' },
   live_event: { icon: Radio, verb: 'planned a broadcast' },
   live_reminder: { icon: Radio, verb: '· the broadcast starts soon' },
@@ -503,6 +507,13 @@ export function NotificationsScreen({
             {n.doneAt ? (
               <span className="inline-flex items-center gap-0.5 rounded-full bg-success/12 px-1.5 text-meta text-success">
                 <DoneIcon className="size-3" /> {n.doneLabel ?? 'Done'}
+              </span>
+            ) : LIVE_JOIN_KINDS.has(n.kind) ? (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#D81B4A] px-3 py-1 text-meta font-semibold text-white"
+                data-testid="notif-live-join"
+              >
+                <span className="sc-live-pulse size-1.5 rounded-full bg-white" aria-hidden /> Join
               </span>
             ) : !n.readAt ? (
               <span aria-label="Unread" className="size-2 rounded-full bg-accent" />

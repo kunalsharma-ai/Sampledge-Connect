@@ -43,6 +43,13 @@ export class CallBackgroundsController {
     return this.backgrounds.setAppearance(ctx, body);
   }
 
+  /** My favourite face filters, the same on every device. */
+  @Put('me/camera-filters/favourites')
+  @UseGuards(AuthGuard)
+  favourites(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.backgrounds.setFilterFavourites(ctx, body);
+  }
+
   /** Adds one of my own backgrounds (raw image/png, image/jpeg or image/webp body, 2 MB) and selects it. */
   @Post('me/call-backgrounds')
   @UseGuards(AuthGuard)

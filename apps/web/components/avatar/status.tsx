@@ -56,6 +56,7 @@ export function AvatarNameBadge({
           size={size}
           alt={label}
           lazy
+          className={shown.spec.body3d && !shown.status ? 'rounded-full' : undefined}
         />
       </span>
     </>

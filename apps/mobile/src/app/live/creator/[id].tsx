@@ -1,5 +1,6 @@
 import { liveCategoryLabel, liveCount, type LiveCreator } from '@sampledge/contracts';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
@@ -12,6 +13,7 @@ import {
   ReplayCard,
   RoomCard,
 } from '../../../components/live/LiveCards';
+import { BELL_ICON, BellSheet } from '../../../components/live/LiveSocial';
 import { Tag, useMessagePerson } from '../../../components/NetworkBits';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
@@ -27,6 +29,7 @@ function Creator() {
   const got = useLiveData<LiveCreator>(`/creators/${id}`, 30_000);
   const { message } = useMessagePerson();
   const { error, busy, run } = useAttempt();
+  const [bell, setBell] = useState(false);
   const c = got.data;
   if (!c)
     return (
@@ -83,6 +86,12 @@ function Creator() {
                 })
               }
             />
+            <Button
+              kind="quiet"
+              icon={BELL_ICON[c.bell]}
+              title={c.bell === 'on' ? 'Alerts on' : c.bell === 'off' ? 'Alerts off' : 'Alerts'}
+              onPress={() => setBell(true)}
+            />
             {rel.canMessage ? (
               <Button kind="quiet" title="Message" onPress={() => void message(id)} />
             ) : null}
@@ -92,6 +101,14 @@ function Creator() {
               onPress={() => router.push({ pathname: '/network/person/[id]', params: { id } })}
             />
           </View>
+        ) : null}
+        {bell ? (
+          <BellSheet
+            host={c.person}
+            bell={c.bell}
+            onChange={() => setTimeout(() => void got.reload(), 300)}
+            onClose={() => setBell(false)}
+          />
         ) : null}
         {error ? <Text tone="danger">{error}</Text> : null}
         {c.live ? (

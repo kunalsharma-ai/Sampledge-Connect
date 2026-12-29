@@ -4,6 +4,7 @@ import {
   AVATAR_STICKER_PACKS,
   STICKERS,
   STICKER_PACKS,
+  MAX_STICKER_WORDS,
   avatarSticker,
   avatarStickerText,
   avatarPacksAllowed,
@@ -14,6 +15,7 @@ import {
   pushStickerSearch,
   searchAvatarStickers,
   searchStickers,
+  sentSticker,
   stickerAnimation,
   stickerById,
   stickerText,
@@ -89,6 +91,7 @@ export default function StickerPicker() {
   const prefs = appearance.stickers ?? EMPTY;
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
+  const [words, setWords] = useState('');
   const [mode, setMode] = useState<'library' | 'avatar'>(
     params.mode === 'avatar' || reactTo ? 'avatar' : 'library',
   );
@@ -156,6 +159,9 @@ export default function StickerPicker() {
       : [];
   const animateAll = mode === 'avatar' && currentView === 'animated' && !q;
 
+  // Your own words in place of the captions (not for reactions).
+  const own = (!reactTo && words.trim()) || undefined;
+
   const send = async (ref: string) => {
     if (!conversationId && !reactTo) return;
     setBusy(true);
@@ -175,8 +181,8 @@ export default function StickerPicker() {
       if (isAvatarRef(ref)) {
         const id = avatarIdOf(ref);
         if (look)
-          await engine.send(conversationId, avatarStickerText(id), {
-            avatarSticker: { sticker: id, look },
+          await engine.send(conversationId, avatarStickerText(id, own), {
+            avatarSticker: { sticker: id, look, ...(own ? { words: own } : {}) },
             replyTo,
           });
       } else await engine.send(conversationId, stickerText(ref), { sticker: { id: ref }, replyTo });
@@ -196,7 +202,7 @@ export default function StickerPicker() {
   const chipText = (on: boolean) => ({ color: on ? c.onAccent : c.text });
 
   const renderTile = (ref: string) => {
-    const info = isAvatarRef(ref) ? avatarSticker(avatarIdOf(ref)) : null;
+    const info = isAvatarRef(ref) ? sentSticker({ sticker: avatarIdOf(ref), words: own }) : null;
     const def = info ? null : stickerById(ref);
     const caption = info?.caption ?? def?.caption ?? '';
     const fav = prefs.favourites.includes(ref);
@@ -286,6 +292,20 @@ export default function StickerPicker() {
           </Pressable>
         ) : null}
       </View>
+      {mode === 'avatar' && look && !noLook && !reactTo ? (
+        <View style={[styles.search, { borderColor: c.border }]}>
+          <Ionicons name="text-outline" size={16} color={c.textMuted} />
+          <TextInput
+            value={words}
+            onChangeText={setWords}
+            maxLength={MAX_STICKER_WORDS}
+            placeholder="Your own words, like “Welcome, Meera!”"
+            placeholderTextColor={c.textSubtle}
+            accessibilityLabel="Your own words"
+            style={{ flex: 1, color: c.text, paddingVertical: 8 }}
+          />
+        </View>
+      ) : null}
       {!q && mode === 'avatar' && look && prefs.searches?.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
           <Ionicons name="time-outline" size={14} color={c.textMuted} />

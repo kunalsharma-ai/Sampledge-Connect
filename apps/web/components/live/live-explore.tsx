@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Award, MessageSquare, SlidersHorizontal, UserPlus } from 'lucide-react';
+import { Award, Bell, MessageSquare, SlidersHorizontal, UserPlus } from 'lucide-react';
 import {
   LIVE_CATEGORIES,
   liveCategoryLabel,
@@ -8,6 +8,7 @@ import {
   type LiveCategory,
   type LiveCreator,
   type LiveExplore,
+  type LivePage,
   type LivePrefs,
 } from '@sampledge/contracts';
 import { Avatar, Badge, Button, Dialog, DialogContent, Switch, useToast } from '@sampledge/ui';
@@ -16,8 +17,10 @@ import { liveError, useLiveApi, useLiveData } from '@/lib/live';
 import { useNetwork } from '@/lib/network';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { CARD } from './go-live';
+import { AlertsDialog, BELL_ICON, BellDialog } from './live-alerts';
 import {
   CreatorCard,
+  DoorCard,
   EventCard,
   GRID,
   LiveCard,
@@ -38,6 +41,16 @@ export function ExploreTab({ nav }: { nav: LiveNav }) {
   const [category, setCategory] = React.useState<LiveCategory | null>(null);
   const [q, setQ] = React.useState('');
   const [prefs, setPrefs] = React.useState(false);
+  const [alerts, setAlerts] = React.useState(false);
+  const [asked, setAsked] = React.useState('');
+  React.useEffect(() => {
+    const t = setTimeout(() => setAsked(q.trim()), 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  // Explore holds only the top of each list; a search looks through everything that is on.
+  const { data: found } = useLiveData<LivePage>(
+    asked ? `?${new URLSearchParams({ q: asked, ...(category ? { category } : {}) })}` : null,
+  );
   if (!data)
     return error ? (
       <LiveState
@@ -64,13 +77,23 @@ export function ExploreTab({ nav }: { nav: LiveNav }) {
   const creators = category
     ? []
     : data.creators.filter((c) => has(c.person.displayName, c.person.handle));
-  const nothing = ![trending, upcoming, rooms, replays, watched, creators].some((l) => l.length);
+  const hits = asked && q.trim() ? (found?.items ?? []) : null;
+  const doors = pick(
+    asked ? (found?.doors ?? []) : data.doors,
+    (x) => `${x.title} ${x.host.displayName}`,
+  );
+  const nothing = ![hits ?? [], doors, trending, upcoming, rooms, replays, watched, creators].some(
+    (l) => l.length,
+  );
   return (
     <div className="mx-auto max-w-6xl space-y-8" data-testid="live-explore">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <LiveSearch value={q} onChange={setQ} label="Search Explore" />
-          <Button variant="secondary" className="ms-auto" onClick={() => setPrefs(true)}>
+          <Button variant="secondary" className="ms-auto" onClick={() => setAlerts(true)}>
+            <Bell /> Alerts
+          </Button>
+          <Button variant="secondary" onClick={() => setPrefs(true)}>
             <SlidersHorizontal /> My choices
           </Button>
         </div>
@@ -89,8 +112,18 @@ export function ExploreTab({ nav }: { nav: LiveNav }) {
           ))}
         </div>
       </div>
-      {trending.length ? (
-        <Section title="Popular now" hint="By the people watching at this moment">
+      {alerts ? <AlertsDialog onClose={() => setAlerts(false)} /> : null}
+      {hits?.length ? (
+        <Section title="Live now">
+          <div className={GRID}>
+            {hits.map((l) => (
+              <LiveCard key={l.liveId} live={l} onOpen={() => nav.watch(l.liveId)} />
+            ))}
+          </div>
+        </Section>
+      ) : null}
+      {!hits && trending.length ? (
+        <Section title="Trending now" hint="By the people watching at this moment">
           <div className={GRID}>
             {trending.map((l) => (
               <LiveCard key={l.liveId} live={l} onOpen={() => nav.watch(l.liveId)} />
@@ -98,7 +131,7 @@ export function ExploreTab({ nav }: { nav: LiveNav }) {
           </div>
         </Section>
       ) : null}
-      {following.length ? (
+      {!hits && following.length ? (
         <Section title="People you follow">
           <div className={GRID}>
             {following.map((l) => (
@@ -107,11 +140,20 @@ export function ExploreTab({ nav }: { nav: LiveNav }) {
           </div>
         </Section>
       ) : null}
-      {forYou.length ? (
-        <Section title="For you" hint="From your categories and connections">
+      {!hits && forYou.length ? (
+        <Section title="Recommended for you" hint="From your categories and connections">
           <div className={GRID}>
             {forYou.map((l) => (
               <LiveCard key={l.liveId} live={l} onOpen={() => nav.watch(l.liveId)} />
+            ))}
+          </div>
+        </Section>
+      ) : null}
+      {doors.length ? (
+        <Section title="Ask to watch" hint="For other people, but the host lets you ask">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {doors.map((d) => (
+              <DoorCard key={d.liveId} door={d} onOpen={() => nav.watch(d.liveId)} />
             ))}
           </div>
         </Section>
@@ -172,7 +214,7 @@ export function ExploreTab({ nav }: { nav: LiveNav }) {
           description={
             category || q
               ? 'Try another category or search.'
-              : 'Broadcasts, plans, rooms and creators appear here as people start using VibeLive.'
+              : 'Broadcasts, plans, rooms and creators appear here as people start using Vibe Live.'
           }
         />
       ) : null}
@@ -285,6 +327,7 @@ export function CreatorPage({
   const { openProfile } = useProfileViewer();
   const net = useNetwork();
   const { toast } = useToast();
+  const [bell, setBell] = React.useState(false);
   if (!c)
     return error ? (
       <LiveState
@@ -297,6 +340,7 @@ export function CreatorPage({
       <div className="h-64 animate-pulse rounded-2xl bg-surface-raised" role="status" />
     );
   const rel = c.relationship;
+  const BellNow = BELL_ICON[c.bell];
   const on = !!rel && (rel.following || rel.followRequested);
   return (
     <div className="mx-auto max-w-6xl space-y-8" data-testid="live-creator-page">
@@ -362,6 +406,14 @@ export function CreatorPage({
                   <UserPlus />{' '}
                   {rel.following ? 'Following' : rel.followRequested ? 'Requested' : 'Follow'}
                 </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => setBell(true)}
+                  data-testid="live-creator-bell"
+                >
+                  <BellNow />{' '}
+                  {c.bell === 'on' ? 'Alerts on' : c.bell === 'off' ? 'Alerts off' : 'Alerts'}
+                </Button>
                 <Button variant="secondary" onClick={() => onMessage(c.person.userId)}>
                   <MessageSquare /> Message
                 </Button>
@@ -373,6 +425,14 @@ export function CreatorPage({
           </div>
         </div>
       </div>
+      {bell ? (
+        <BellDialog
+          host={c.person}
+          bell={c.bell}
+          onChange={() => setTimeout(() => void reload(), 300)}
+          onClose={() => setBell(false)}
+        />
+      ) : null}
       {c.live ? (
         <Section title="Live now">
           <div className={GRID}>

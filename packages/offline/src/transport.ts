@@ -203,7 +203,7 @@ export type ChangeEvent =
   | { type: 'sampApps' }
   /** Public ideas or a team's Your Voice settings changed (docs/your-voice.md). */
   | ({ type: 'voice' } & VoiceChangedEvent)
-  /** Teams & Channels: a post, channel or the hub's settings changed (docs/community-hub.md). */
+  /** Community Hub: a post, channel or the hub's settings changed (docs/community-hub.md). */
   | ({ type: 'hub' } & HubChangedEvent)
   /** Security & Compliance changed (people with compliance access; docs/compliance.md). */
   | { type: 'compliance'; area: ComplianceChangedEvent['area'] }
@@ -242,7 +242,7 @@ export type ChangeEvent =
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */
   | { type: 'notificationDone'; messageId: string; doneLabel: string }
   /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
-  | { type: 'social'; scope: 'accounts' | 'posts'; postId?: string; company?: boolean }
+  | { type: 'social'; scope: 'accounts' | 'posts' | 'library'; postId?: string; company?: boolean }
   /** VibeLive (docs/vibelive.md): the broadcast this device has open, or who is live. */
   | ({ type: 'live' } & LiveChange)
   | { type: 'reconnected' }
@@ -639,6 +639,9 @@ export class HttpSocketTransport implements Transport {
     );
     s.on('live:reactions', (e) =>
       this.handlers?.onChange?.({ type: 'live', what: 'reactions', ...e }),
+    );
+    s.on('live:comment_reacts', (e) =>
+      this.handlers?.onChange?.({ type: 'live', what: 'reacts', ...e }),
     );
     s.on('live:lists', (e) => this.handlers?.onChange?.({ type: 'live', what: 'lists', ...e }));
     s.on('live:you', (you) =>

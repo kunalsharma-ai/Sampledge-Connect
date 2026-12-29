@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { deleteLocalFile } from '../lib/localFiles';
 import type { UploadFile } from '../sync/transport';
 
-/** Where a section's screens read from (Your Voice, Teams & Channels). Keep it stable (useMemo). */
+/** Where a section's screens read from (Your Voice, Community Hub). Keep it stable (useMemo). */
 export interface RemoteSource {
   /** The copy kept on this phone. */
   cached<T>(path: string): Promise<T | undefined>;

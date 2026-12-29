@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { CalendarClock, ChevronDown, ImagePlus, Paperclip, Plus, X } from 'lucide-react';
+import { CalendarClock, ImagePlus, Paperclip, Plus, Siren, X } from 'lucide-react';
 import {
   HUB_ADMIN_KINDS,
   HUB_ANNOUNCEMENTS,
@@ -12,6 +12,7 @@ import {
   HUB_TITLE_MAX,
   hubPostProblem,
   hubScheduleProblem,
+  isUrgentAnnouncement,
   type HubAnnouncementCategory,
   uuidv7,
   type HubChannel,
@@ -25,7 +26,6 @@ import { toApiUrl } from '@/lib/config';
 import { useEngine } from '@/lib/engine';
 import { formatBytes } from '@/lib/uploads';
 import { errorText } from '../network/ui';
-import { MenuItem, PopMenu } from '../posts/bits';
 import { PeoplePicker, selectClass } from '../workspace/work-ui';
 import { useWorldList } from '@/lib/world';
 import { EventCard, whenText } from '../calendy/world-card';
@@ -141,10 +141,17 @@ export function HubComposer({
 
   const channel = channels.find((c) => c.channelId === channelId) ?? null;
   const people = useNameable(channelId || null, channel?.visibility !== 'invite');
-  const kinds = HUB_WRITE_KINDS.filter((k) => !HUB_ADMIN_KINDS.includes(k) || channel?.can.manage);
+  const kinds = HUB_WRITE_KINDS.filter(
+    (k) => !HUB_ADMIN_KINDS.includes(k) || channel?.can.announce,
+  );
   React.useEffect(() => {
-    if (channel && HUB_ADMIN_KINDS.includes(kind) && !channel.can.manage) setKind('update');
+    if (channel && HUB_ADMIN_KINDS.includes(kind) && !channel.can.announce) setKind('update');
   }, [channel, kind]);
+  const urgent = isUrgentAnnouncement(notice.category);
+  React.useEffect(() => {
+    // Another channel, where this person may not send urgent notices.
+    if (urgent && channel && !channel.can.urgent) setNotice((n) => ({ ...n, category: 'general' }));
+  }, [urgent, channel]);
 
   const comingUp = useWorldList<WorldEvent>(
     kind === 'event' && !live ? '/discover?list=work&limit=50' : null,
@@ -291,11 +298,11 @@ export function HubComposer({
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4">
           {live ? null : (
             <div className="flex flex-wrap items-center gap-2">
-              <label className="flex min-w-0 flex-1 items-center gap-2 text-label text-text-muted">
+              <label className="flex min-w-48 flex-1 items-center gap-2 text-label text-text-muted">
                 {channel ? <ChannelIcon channel={channel} size={28} /> : null}
                 <span className="sr-only">Channel</span>
                 <select
-                  className={cn(selectClass, 'min-w-40')}
+                  className={cn(selectClass, 'min-w-0')}
                   value={channelId}
                   onChange={(e) => setChannelId(e.target.value)}
                 >
@@ -308,33 +315,21 @@ export function HubComposer({
                 </select>
               </label>
               {start.repost ? null : (
-                <PopMenu
-                  trigger={({ open, toggle }) => (
-                    <Button
-                      variant="secondary"
-                      aria-haspopup="menu"
-                      aria-expanded={open}
-                      onClick={toggle}
-                    >
-                      <Kind /> {HUB_POST_KIND_INFO[kind].label} <ChevronDown />
-                    </Button>
-                  )}
-                >
-                  {(close) =>
-                    kinds.map((k) => (
-                      <MenuItem
-                        key={k}
-                        icon={KIND_ICON[k]}
-                        onClick={() => {
-                          setKind(k);
-                          close();
-                        }}
-                      >
+                <label className="flex items-center gap-2 text-text-muted">
+                  <Kind className="size-[18px] shrink-0 text-accent" aria-hidden />
+                  <span className="sr-only">Kind of post</span>
+                  <select
+                    className={cn(selectClass, 'w-auto')}
+                    value={kind}
+                    onChange={(e) => setKind(e.target.value as HubPostKind)}
+                  >
+                    {kinds.map((k) => (
+                      <option key={k} value={k}>
                         {HUB_POST_KIND_INFO[k].label}
-                      </MenuItem>
-                    ))
-                  }
-                </PopMenu>
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
             </div>
           )}
@@ -465,7 +460,9 @@ export function HubComposer({
               {live ? null : (
                 <>
                   <div role="radiogroup" aria-label="Kind" className="flex flex-wrap gap-1.5">
-                    {HUB_ANNOUNCEMENTS.map((a) => (
+                    {HUB_ANNOUNCEMENTS.filter(
+                      (a) => a.tone !== 'urgent' || channel?.can.urgent,
+                    ).map((a) => (
                       <button
                         key={a.id}
                         type="button"
@@ -483,6 +480,13 @@ export function HubComposer({
                       </button>
                     ))}
                   </div>
+                  {urgent ? (
+                    <p className="flex gap-2 rounded-lg bg-danger/10 px-3 py-2 text-label font-normal text-text">
+                      <Siren className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
+                      Everyone it is for is told at once, also people who muted the channel or
+                      turned on do not disturb. It stays on top of their screen until they read it.
+                    </p>
+                  ) : null}
                   <label className="block text-label text-text">
                     Who it is for
                     <select

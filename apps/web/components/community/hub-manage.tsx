@@ -5,11 +5,13 @@ import {
   COMMUNITY_SECTIONS,
   HUB_HISTORY,
   HUB_LIMIT_INFO,
+  HUB_POWERS,
   HUB_RULES_MAX,
   HUB_RULE_ACTIONS,
   HUB_RULE_ACTION_INFO,
   SAFETY_REPORT_REASON_LABELS,
   uuidv7,
+  type HubPowerWho,
   type HubReportItem,
   type HubRuleAction,
   type HubSettings,
@@ -603,6 +605,38 @@ export function HubSettingsForm({ frame, onSaved }: { frame: HubFrame; onSaved: 
             <option value="admins">Admins only</option>
           </select>
         </label>
+        <fieldset>
+          <legend className="text-label text-text">Who can do what</legend>
+          <p className="mb-2 text-meta text-text-subtle">
+            People who manage the whole hub can always do all of this.
+          </p>
+          <ul className="divide-y divide-border rounded-xl border border-border">
+            {HUB_POWERS.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
+                <span className="min-w-44 flex-1">
+                  <span className="block text-label text-text">{p.label}</span>
+                  <span className="block text-meta text-text-subtle">{p.hint}</span>
+                </span>
+                <select
+                  className={cn(selectClass, 'w-56')}
+                  aria-label={p.label}
+                  value={s.powers[p.id]}
+                  onChange={(e) =>
+                    setS({
+                      ...s,
+                      powers: { ...s.powers, [p.id]: e.target.value as HubPowerWho },
+                    })
+                  }
+                >
+                  <option value="admins">
+                    {p.id === 'links' ? 'Company channel admins' : 'Channel admins'}
+                  </option>
+                  <option value="managers">Only hub managers</option>
+                </select>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
         <label className="block">
           <span className="mb-1 block text-label text-text">Community guidelines</span>
           <Textarea

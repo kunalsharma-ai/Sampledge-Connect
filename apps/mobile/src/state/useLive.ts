@@ -3,9 +3,12 @@ import {
   LIVE_REACT_BURST,
   LiveCommentOutbox,
   isRetryable,
+  liveReactionOf,
   mergeLiveComments,
   type LiveComment,
+  type LiveCommentMedia,
   type LiveCommentPage,
+  type LiveListName,
   type LiveReaction,
   type LiveReactionCounts,
   type LiveView,
@@ -89,7 +92,7 @@ export function useAttempt() {
 export function useLiveData<T>(
   path: string | null,
   every = 0,
-  list?: { liveId: string; of: 'questions' | 'guests' },
+  list?: { liveId: string; of: LiveListName },
 ) {
   const { engine } = useWorkspace();
   const { liveId, of } = list ?? {};
@@ -185,6 +188,25 @@ export function useLivePicture(live: {
   return source;
 }
 
+/** A picture somebody put in a comment. */
+export function useCommentPicture(liveId: string, pictureId: string) {
+  const { engine } = useWorkspace();
+  const [source, setSource] = useState<{ uri: string; headers: Record<string, string> } | null>(
+    null,
+  );
+  useEffect(() => {
+    let on = true;
+    void engine.livePicture(`/${liveId}/pictures/${pictureId}`).then(
+      (s) => on && setSource(s),
+      () => undefined,
+    );
+    return () => {
+      on = false;
+    };
+  }, [engine, liveId, pictureId]);
+  return source;
+}
+
 /** Whole seconds until then, down to 0. */
 export function useLeft(iso: string | null): number {
   const [now, setNow] = useState(Date.now());
@@ -218,7 +240,9 @@ export interface LiveRoom {
   away: boolean;
   removed: boolean;
   setLive(v: LiveView): void;
-  say(text: string, replyTo: LiveComment | null): Promise<void>;
+  say(text: string, replyTo: LiveComment | null, media?: LiveCommentMedia | null): Promise<void>;
+  /** Your reaction to a comment; the same one again takes it back. */
+  reactTo(c: LiveComment, kind: LiveReaction): Promise<void>;
   /** Written here, not on the server yet. */
   waiting: readonly WaitingComment[];
   unwait(clientCommentId: string): void;
@@ -275,6 +299,7 @@ export function useLiveRoom(liveId: string | null): LiveRoom {
           clientCommentId: c.clientCommentId,
           text: c.text,
           replyTo: c.replyTo?.commentId ?? null,
+          media: c.media,
         }),
       sent: (c) => add([c]),
       changed: setUnsent,
@@ -321,10 +346,19 @@ export function useLiveRoom(liveId: string | null): LiveRoom {
           return setLive((v) => (v ? { ...v, viewers: e.viewers } : v));
         case 'comments':
           return add(e.comments);
+        case 'reacts':
+          return setComments((have) =>
+            have.map((c) => {
+              const now = e.reacts.find((x) => x.commentId === c.commentId);
+              return now ? { ...c, reacts: now.counts } : c;
+            }),
+          );
         case 'removed':
           return setComments((have) => have.filter((c) => !e.commentIds.includes(c.commentId)));
         case 'you':
           if (e.you.what === 'removed') return setRemoved(true);
+          if (e.you.what === 'let_in') return void enter();
+          if (e.you.what === 'declined') return;
           return setLive((v) =>
             v ? { ...v, mutedUntil: e.you.mutedUntil, ...(e.you.me ? { me: e.you.me } : {}) } : v,
           );
@@ -364,7 +398,30 @@ export function useLiveRoom(liveId: string | null): LiveRoom {
     away,
     removed,
     setLive,
-    say: async (text, replyTo) => outbox.current?.say(text, replyTo),
+    say: async (text, replyTo, media) => outbox.current?.say(text, replyTo, media ?? null),
+    reactTo: async (c, picked) => {
+      const kind = liveReactionOf(picked);
+      const was = c.myReact ?? null;
+      const to = was === kind ? null : kind;
+      const put = (from: LiveReaction | null, next: LiveReaction | null) =>
+        setComments((have) =>
+          have.map((x) => {
+            if (x.commentId !== c.commentId) return x;
+            const reacts = { ...x.reacts };
+            if (from && reacts[from]) reacts[from] -= 1;
+            if (from && !reacts[from]) delete reacts[from];
+            if (next) reacts[next] = (reacts[next] ?? 0) + 1;
+            return { ...x, reacts, myReact: next };
+          }),
+        );
+      put(was, to);
+      try {
+        await engine.live('PUT', `/${liveId}/comments/${c.commentId}/react`, { kind: to });
+      } catch (e) {
+        put(to, was);
+        throw e;
+      }
+    },
     waiting: unsent,
     unwait: (id) => outbox.current?.drop(id),
     unsay: async (commentId) => {
@@ -376,8 +433,9 @@ export function useLiveRoom(liveId: string | null): LiveRoom {
       setComments((have) => have.filter((c) => c.author.userId !== userId));
     },
     react: useCallback(
-      (kind) => {
-        if (!liveId) return;
+      (picked) => {
+        const kind = liveReactionOf(picked);
+        if (!liveId || !kind) return;
         const w = waiting.current;
         if (Object.values(w).reduce((a, b) => a + (b ?? 0), 0) >= LIVE_REACT_BURST) return;
         w[kind] = (w[kind] ?? 0) + 1;

@@ -1,4 +1,4 @@
-import type { CallAppearance } from '@sampledge/contracts';
+import { MAX_BULGES, type CallAppearance, type FaceBulge } from '@sampledge/contracts';
 
 // The look numbers are shared with the phone apps (their camera runs the same math natively).
 export { lookParams, type LookParams } from '@sampledge/contracts';
@@ -6,6 +6,10 @@ export { lookParams, type LookParams } from '@sampledge/contracts';
 export interface Point {
   x: number;
   y: number;
+}
+
+export interface Point3 extends Point {
+  z: number;
 }
 
 /** At most this many points are moved (jaw and nose sides). */
@@ -103,4 +107,62 @@ export function faceWarps(
     }
 
   return { shifts, radii, eyes, eyeScale: (a.eyes / 100) * 0.14 };
+}
+
+// ---------- face shapes (filters) ----------
+
+const MOUTH = [61, 291] as const;
+const CHIN = 152;
+
+/** Bulges in pixels, [cx, cy, r, k] each, for the shader (docs/camera-filters.md). */
+export function faceBulges(
+  lm: ArrayLike<Point>,
+  w: number,
+  h: number,
+  shape: readonly FaceBulge[],
+): number[] {
+  const px = (i: number): Point => ({ x: lm[i]!.x * w, y: lm[i]!.y * h });
+  const mid = (i: number, j: number): Point => {
+    const a = px(i);
+    const b = px(j);
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  const width = dist(px(CHEEK_LEFT), px(CHEEK_RIGHT));
+  if (width < 20) return [];
+  const where: Record<FaceBulge['at'], () => Point> = {
+    leftEye: () => mid(EYE_LEFT[0]!, EYE_LEFT[1]!),
+    rightEye: () => mid(EYE_RIGHT[0]!, EYE_RIGHT[1]!),
+    mouth: () => mid(MOUTH[0], MOUTH[1]),
+    nose: () => px(NOSE_TIP),
+    face: () => px(NOSE_TIP),
+    chin: () => px(CHIN),
+  };
+  return shape.slice(0, MAX_BULGES).flatMap((b) => {
+    const c = where[b.at]();
+    return [c.x, c.y, b.r * width, b.k];
+  });
+}
+
+/** Where a point of the camera picture ends up after the bulges (the shader goes the other way). */
+export function bulged(p: Point, bulges: readonly number[]): Point {
+  let { x, y } = p;
+  // The shader looks points up from the last bulge to the first; undo them in that order.
+  for (let i = bulges.length - 4; i >= 0; i -= 4) {
+    const [cx, cy, r, k] = bulges.slice(i, i + 4) as [number, number, number, number];
+    const d = Math.hypot(x - cx, y - cy);
+    if (d >= r || d === 0) continue;
+    const want = d / r;
+    // Grows steadily with t, so halving finds it.
+    let lo = 0;
+    let hi = 1;
+    for (let n = 0; n < 14; n++) {
+      const t = (lo + hi) / 2;
+      if (t * (1 - k * (1 - t * t) ** 2) < want) lo = t;
+      else hi = t;
+    }
+    const s = (lo * r) / d;
+    x = cx + (x - cx) * s;
+    y = cy + (y - cy) * s;
+  }
+  return { x, y };
 }

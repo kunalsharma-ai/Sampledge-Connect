@@ -1,13 +1,19 @@
 import type { LearnLevel, LearnQuizId } from './learning-me.js';
-import type { LearnModuleId } from './learning.js';
+import { LEARN_SUBJECTS, type LearnModuleId, type LearnSubjectId } from './learning.js';
 
 /**
  * Learning Paths (docs/learning-hub.md → Paths): short courses made of what the hub already has.
  * Reading a step ticks it off; a quiz step is ticked off by the server when enough answers are
- * right. Finishing a path is a personal goal, not a certificate, and the app never says it is one.
+ * right. Every subject has a path of its own, called its journey. A finished path gives a card with
+ * the person's name and the date; the card says that it is not an accredited qualification.
  */
+export const LEARN_PARTS = ['session', 'read-1', 'lab', 'chart', 'read-2'] as const;
+export type LearnPart = (typeof LEARN_PARTS)[number];
 export type LearnStep =
-  { page: LearnModuleId } | { topic: string } | { quiz: LearnQuizId; level: LearnLevel };
+  | { page: LearnModuleId }
+  | { topic: string }
+  | { quiz: LearnQuizId; level: LearnLevel }
+  | { subject: LearnSubjectId; part: LearnPart };
 export interface LearnLesson {
   id: string;
   label: string;
@@ -43,7 +49,31 @@ const topic = (id: string, label: string, text: string): LearnLesson => ({
   text,
   open: { topic: id },
 });
+const PART: Record<LearnPart, [label: string, text: string]> = {
+  session: ['Quick session', 'Tap through the facts and cards, about two minutes'],
+  'read-1': ['First reading', 'Three minutes, in plain words'],
+  lab: ['Try it yourself', 'An illustration you can move'],
+  chart: ['The picture in numbers', 'One infographic, with its source'],
+  'read-2': ['Second reading', 'Three minutes, a step deeper'],
+};
+/** The journey of a subject has the subject's id. */
+const journey = (s: (typeof LEARN_SUBJECTS)[number]): LearnPath => ({
+  id: s.id,
+  label: s.label,
+  text: s.text,
+  look: s.id,
+  lessons: [
+    ...LEARN_PARTS.map((part) => ({
+      id: part,
+      label: PART[part][0],
+      text: PART[part][1],
+      open: { subject: s.id, part },
+    })),
+    quiz('quiz', s.id, 'intermediate', 'Subject quiz'),
+  ],
+});
 export const LEARN_PATHS: readonly LearnPath[] = [
+  ...LEARN_SUBJECTS.map(journey),
   {
     id: 'world-basics', label: 'World basics', look: 'countries',
     text: 'Find your way around the globe: countries, flags and capitals.',

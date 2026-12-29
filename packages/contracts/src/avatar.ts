@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { AVATAR_STICKER_IDS, avatarSticker } from './avatar-library.js';
+import { AVATAR_STICKER_IDS, avatarSticker, type AvatarStickerInfo } from './avatar-library.js';
+import { Avatar3dSpecSchema, describeAvatar3d, flatFrom3d, type Avatar3dSpec } from './avatar3d.js';
 import { ServerIdSchema } from './ids.js';
 import type { AvatarStatusChoice, AvatarStatusId } from './avatar-status.js';
 
@@ -448,6 +449,8 @@ export const AvatarSpecSchema = z.object({
     .pipe(z.string().max(AVATAR_NAMEPLATE_MAX))
     .nullable()
     .default(null),
+  /** The realistic 3D person (avatar3d.ts). The fields above stay as the flat version of it. */
+  body3d: Avatar3dSpecSchema.nullable().default(null),
 });
 export type AvatarSpec = z.infer<typeof AvatarSpecSchema>;
 
@@ -576,6 +579,7 @@ const base: Omit<AvatarSpec, 'skin' | 'hair' | 'hairColor' | 'top' | 'topColor'>
   expression: 'happy',
   pose: 'portrait',
   nameplate: null,
+  body3d: null,
 };
 
 /** Ready-made starting points for "Create my avatar"; everything stays editable. */
@@ -721,6 +725,12 @@ export const AVATAR_STARTERS: { id: string; name: string; spec: AvatarSpec }[] =
 ];
 
 export const DEFAULT_AVATAR: AvatarSpec = AVATAR_STARTERS[0]!.spec;
+/** Puts the 3D person on an avatar and keeps its drawn version close to it. */
+export const withBody3d = (spec: AvatarSpec, body3d: Avatar3dSpec): AvatarSpec => ({
+  ...spec,
+  ...(flatFrom3d(body3d) as Partial<AvatarSpec>),
+  body3d,
+});
 
 /** Every option list the editor offers for a field, for "Surprise me" and validation. */
 const pick = <T>(list: readonly T[], r: () => number): T => list[Math.floor(r() * list.length)]!;
@@ -762,6 +772,7 @@ export function randomAvatar(random: () => number = Math.random): AvatarSpec {
 
 /** Short description for screen readers and image alt text. */
 export function describeAvatar(spec: AvatarSpec): string {
+  if (spec.body3d) return describeAvatar3d(spec.body3d);
   const name = <T extends string>(list: readonly Opt<T>[], id: T) =>
     list.find((o) => o.id === id)?.name.toLowerCase() ?? id;
   const parts = [
@@ -814,7 +825,11 @@ export function expressionForMood(mood: { emoji: string; text: string | null } |
 // ---------------------------------------------------------------------------- stickers
 
 export * from './avatar-library.js';
+export * from './avatar3d.js';
 export * from './avatar-status.js';
+
+/** Longer greetings would no longer be readable under the avatar. */
+export const MAX_STICKER_WORDS = 28;
 
 /**
  * Sent with a chat message as `metadata.avatarSticker`. The message text is the caption with
@@ -824,15 +839,58 @@ export * from './avatar-status.js';
 export const AvatarStickerMessageSchema = z.object({
   sticker: z.enum(AVATAR_STICKER_IDS),
   look: AvatarSpecSchema,
+  /** The sender's own words in place of the sticker's caption (greetings). */
+  words: z.string().trim().min(1).max(MAX_STICKER_WORDS).optional(),
 });
+
 export type AvatarStickerMessage = z.infer<typeof AvatarStickerMessageSchema>;
 export function avatarStickerOf(m: { metadata?: Record<string, unknown> }) {
   const r = AvatarStickerMessageSchema.safeParse(m.metadata?.avatarSticker);
   return r.success ? r.data : null;
 }
-export function avatarStickerText(id: string) {
+export function avatarStickerText(id: string, words?: string) {
   const s = avatarSticker(id);
-  return s ? `${s.emoji} ${s.caption}` : '';
+  return s ? `${s.emoji} ${words ?? s.caption}` : '';
+}
+/** The sticker as sent: with the sender's own words when there are any. */
+export function sentSticker(m: Pick<AvatarStickerMessage, 'sticker' | 'words'>) {
+  const s = avatarSticker(m.sticker);
+  return s && m.words ? { ...s, caption: m.words } : s;
+}
+
+/** One picture of a 3D avatar, drawn by the web app's 3D engine (lib/avatar3d/snapshot.ts). */
+export interface AvatarShot {
+  spec: Avatar3dSpec;
+  pose: AvatarPose;
+  expression: AvatarExpression;
+  /** 'none' = a still picture. */
+  motion: AvatarAnimation;
+  /** Head and shoulders, or from the waist up with room for effects (stickers). */
+  view: 'portrait' | 'sticker';
+  hat?: 'party-hat' | 'santa-hat' | null;
+}
+/** The picture of a 3D avatar these options ask for; null for a drawn one. */
+export function avatarShot(
+  spec: AvatarSpec,
+  o: {
+    sticker?: AvatarStickerInfo | null;
+    pose?: AvatarPose;
+    expression?: AvatarExpression;
+    animate?: AvatarAnimation;
+    cutout?: boolean;
+  },
+): AvatarShot | null {
+  if (!spec.body3d) return null;
+  const hat = o.sticker?.hat;
+  return {
+    spec: spec.body3d,
+    pose: o.sticker?.pose ?? o.pose ?? spec.pose,
+    expression: o.sticker?.expression ?? o.expression ?? spec.expression,
+    // Breathing is too small to see in a picture; it only moves in the studio.
+    motion: !o.animate || o.animate === 'idle' ? 'none' : o.animate,
+    view: o.sticker || o.cutout ? 'sticker' : 'portrait',
+    hat: hat === 'party-hat' || hat === 'santa-hat' ? hat : null,
+  };
 }
 
 /** How each sticker moves when animations are on ('none' = a still sticker). */

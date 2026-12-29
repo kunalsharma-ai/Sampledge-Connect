@@ -38,6 +38,7 @@ import {
   creativeText,
   type SafetyScreen,
   findLinks,
+  avatarStickerText,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -190,8 +191,12 @@ export class MessagesService {
         'VALIDATION_FAILED',
         'An avatar sticker can’t also be a forward or a card',
       );
-    if (req.avatarSticker)
+    if (req.avatarSticker) {
       await this.entitlements.checkAvatarSticker(ctx, req.avatarSticker.sticker);
+      // Own words on a sticker are its text too, so the safety check and search read them.
+      if (req.avatarSticker.words)
+        req.content.text = avatarStickerText(req.avatarSticker.sticker, req.avatarSticker.words);
+    }
     if (req.sticker) {
       if (req.forwardOf || req.greeting || req.avatarSticker || attachmentIds.length)
         throw new AppError(

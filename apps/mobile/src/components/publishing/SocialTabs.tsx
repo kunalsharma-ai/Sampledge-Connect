@@ -1,22 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  SOCIAL_CATEGORIES,
   SOCIAL_DELIVERY_LABELS,
   SOCIAL_FORMAT_INFO,
   SOCIAL_PLATFORMS,
   SOCIAL_PLATFORM_BY_ID,
   SOCIAL_SUPPORT_INFO,
+  SOCIAL_METRICS,
+  canMoveSocialPost,
+  socialEngagement,
+  socialReports,
   type ConnectedSocialAccount,
-  type SocialAnalytics,
   type SocialDeliveryStatus,
   type SocialListTab,
+  type SocialMetrics,
   type SocialPlatformDef,
   type SocialPostStatus,
   type SocialPostView,
 } from '@sampledge/contracts';
 import * as Clipboard from 'expo-clipboard';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Image,
@@ -29,14 +33,18 @@ import {
   View,
 } from 'react-native';
 import { Button } from '../Button';
+import { ChoiceButton } from '../calendar/Fields';
+import { Field } from '../ChannelBits';
 import { Chips } from '../Chips';
 import { PlatformMark } from '../SocialMark';
 import { Text } from '../Text';
+import { MovePage } from './SocialBits';
 import { confirmThen } from '../../lib/confirm';
 import {
   compact,
   runPublishingConnect,
   useSocialApi,
+  useSocialLive,
   useSocialOverview,
   useSocialPosts,
   useSocialSpace,
@@ -66,6 +74,13 @@ const DELIVERY_TONE: Record<SocialDeliveryStatus, string> = {
   needs_action: '#D97706',
   canceled: '#64748B',
 };
+
+/** The numbers a platform gave, in one line; nothing for the ones it didn't. */
+export const metricLine = (m: SocialMetrics) =>
+  SOCIAL_METRICS.flatMap(({ id, label }) => {
+    const n = m[id];
+    return n == null ? [] : [`${compact(n)} ${label.toLowerCase()}`];
+  }).join(' · ');
 
 export function Pill({ label, color }: { label: string; color: string }) {
   return (
@@ -112,22 +127,73 @@ export function Posts({
   onOpenHubPost?: (postId: string) => void;
   start?: SocialListTab;
 }) {
+  const api = useSocialApi();
   const [tab, setTab] = useState<SocialListTab>(start);
-  const { data, error } = useSocialPosts(tab);
+  const [q, setQ] = useState('');
+  const [words, setWords] = useState('');
+  const [category, setCategory] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setWords(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  const { data, error } = useSocialPosts(tab, { q: words, category });
+  // Posts other people asked me to look at (personal posts only).
+  const personal = !onOpenHubPost;
+  const readAsked = useCallback(
+    () => (personal ? api.reviews() : Promise.resolve({ items: [] })),
+    [api, personal],
+  );
+  const asked = useSocialLive(readAsked, ['posts']).data?.items ?? [];
+  const ask = tab === 'all' || tab === 'review' ? asked : [];
+  const finding = !!words || !!category;
   const tabs = LIST_TABS.filter((t) => t.key !== 'review' || waiting !== undefined).map((t) =>
     t.key === 'review' && waiting ? { ...t, label: `${t.label} (${waiting})` } : t,
   );
   return (
     <View style={{ gap: space.md }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+        <View style={{ flex: 1 }}>
+          <Field label="Search posts" value={q} onChangeText={setQ} />
+        </View>
+        <ChoiceButton
+          title="Category"
+          value={category}
+          active={!!category}
+          options={[
+            { id: '', label: 'Every category' },
+            ...[
+              ...new Set([
+                ...SOCIAL_CATEGORIES,
+                ...(data?.items.flatMap((p) => (p.category ? [p.category] : [])) ?? []),
+              ]),
+            ].map((x) => ({ id: x, label: x })),
+          ]}
+          onPick={setCategory}
+        />
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <Chips options={tabs} selected={[tab]} onToggle={setTab} label="Show" />
       </ScrollView>
       {error && !data ? <Text tone="danger">{error}</Text> : null}
+      {ask.length ? (
+        <>
+          <Text variant="bodyStrong">People ask you to read</Text>
+          {ask.map((p) => (
+            <PostCard key={p.id} post={p} />
+          ))}
+        </>
+      ) : null}
       {data && !data.items.length ? (
         <Text tone="muted">
-          {tab === 'review'
-            ? 'Nothing waits for approval.'
-            : 'Nothing here yet. Tap “Create a post” to publish.'}
+          {finding
+            ? 'Nothing found. Try other words.'
+            : tab === 'review'
+              ? ask.length
+                ? 'None of your own posts waits for approval.'
+                : 'Nothing waits for approval.'
+              : ask.length
+                ? 'You have no posts of your own yet.'
+                : 'Nothing here yet. Tap “Create a post” to publish.'}
         </Text>
       ) : null}
       {data?.items.map((p) => (
@@ -165,18 +231,15 @@ export function PostCard({
   const st = POST_STATUS[post.status];
   const co = post.company;
   // A company post is changed by its author and the managers; my own always by me.
-  const mine = co?.can.edit ?? true;
-  const write = (params: { id: string; copy?: string }) => {
+  const mine = co?.can.edit ?? !post.approval?.mine;
+  const [moving, setMoving] = useState(false);
+  const write = (params: { id: string; copy?: string; words?: string }) => {
     onLeave?.();
     router.push({ pathname: compose, params });
   };
   const m0 = post.media[0];
   const t = post.totals;
-  const stats = [
-    t.views != null ? `${compact(t.views)} views` : null,
-    t.likes != null ? `${compact(t.likes)} likes` : null,
-    t.comments != null ? `${compact(t.comments)} comments` : null,
-  ].filter(Boolean);
+  const stats = metricLine(t);
   const failed = mine
     ? post.deliveries.filter((d) => d.status === 'failed' && d.error?.retryable).length
     : 0;
@@ -203,16 +266,21 @@ export function PostCard({
             <Pill label={st.label} color={st.tone} />
             <Text variant="meta" tone="muted">
               {SOCIAL_FORMAT_INFO[post.format].label}
-              {post.status === 'scheduled' && post.scheduledAt
+              {['scheduled', 'draft'].includes(post.status) && post.scheduledAt
                 ? ` · ${when(post.scheduledAt)}`
                 : ''}
             </Text>
           </View>
           {post.title ? <Text variant="bodyStrong">{post.title}</Text> : null}
           <Text numberOfLines={3}>{post.caption || 'No caption'}</Text>
-          {stats.length ? (
+          {stats || post.category ? (
             <Text variant="meta" tone="muted">
-              {stats.join(' · ')}
+              {[post.category, stats].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
+          {post.approval?.mine ? (
+            <Text variant="meta" tone="muted">
+              By {post.approval.author.name}
             </Text>
           ) : null}
           {co ? (
@@ -232,7 +300,9 @@ export function PostCard({
           ) : null}
         </View>
       </View>
-      {co?.review ? <Review post={post} /> : null}
+      {co?.review || post.approval?.state ? (
+        <Review post={post} onUse={mine ? (words) => write({ id: post.id, words }) : undefined} />
+      ) : null}
       <View style={{ gap: 8, marginTop: space.sm }}>
         {post.deliveries.map((d) => (
           <View key={d.id} style={[styles.delivery, { borderTopColor: c.border }]}>
@@ -306,7 +376,15 @@ export function PostCard({
             onPress={() => write({ id: post.id })}
           />
         ) : null}
-        {post.status !== 'draft' ? (
+        {mine && canMoveSocialPost(post.status) ? (
+          <Button
+            kind="quiet"
+            icon="calendar-outline"
+            title={post.scheduledAt ? 'Move' : 'Plan a day'}
+            onPress={() => setMoving(true)}
+          />
+        ) : null}
+        {mine && post.status !== 'draft' ? (
           <Button
             kind="quiet"
             icon="copy-outline"
@@ -353,30 +431,58 @@ export function PostCard({
           />
         ) : null}
       </View>
+      {moving ? <MovePage post={post} onClose={() => setMoving(false)} /> : null}
     </Card>
   );
 }
 
-/** Where a company post stands with the managers, and their answer. */
-function Review({ post }: { post: SocialPostView }) {
+/** Where a post stands with the people who read it first, and their answer. */
+function Review({
+  post,
+  onUse,
+}: {
+  post: SocialPostView;
+  /** Opens the post with the suggested words. */
+  onUse?: (words: string) => void;
+}) {
   const c = useTheme().theme.colors;
   const api = useSocialApi();
   const [note, setNote] = useState<string | null>(null);
   const [read, setRead] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { review: r, can } = post.company!;
-  if (!r) return null;
+  const [words, setWords] = useState(post.caption);
+  const r = post.company?.review ?? post.approval;
+  if (!r?.state) return null;
+  const can = { review: post.company?.can.review ?? !!post.approval?.mine };
+  const who = post.approval?.reviewers.map((p) => p.name).join(', ');
+  const suggestion = note !== null && words.trim() !== post.caption.trim() ? words.trim() : '';
   if (r.state !== 'waiting')
     return r.state === 'changes' || post.status !== 'published' ? (
-      <Text variant="meta" tone="muted" style={{ marginTop: space.sm }}>
-        {r.state === 'approved' ? 'Approved' : 'Changes asked'} by {r.byName ?? 'a manager'}
-        {r.note ? `: “${r.note}”` : ''}
-      </Text>
+      <View style={{ marginTop: space.sm, gap: space.sm }}>
+        <Text variant="meta" tone="muted">
+          {r.state === 'approved' ? 'Approved' : 'Changes asked'} by {r.byName ?? 'a manager'}
+          {r.note ? `: “${r.note}”` : ''}
+        </Text>
+        {r.suggestion && r.state === 'changes' ? (
+          <View style={[styles.steps, { backgroundColor: c.surfaceSunken, gap: 6 }]}>
+            <Text variant="label">Suggested words</Text>
+            <Text>{r.suggestion}</Text>
+            {onUse ? (
+              <Button
+                kind="quiet"
+                icon="create-outline"
+                title="Use these words"
+                onPress={() => onUse(r.suggestion)}
+              />
+            ) : null}
+          </View>
+        ) : null}
+      </View>
     ) : null;
   const decide = async (decision: 'approve' | 'changes') => {
     setBusy(true);
     try {
-      await api.review(post.id, { decision, note: note ?? '', seen: post.updatedAt });
+      await api.review(post.id, { decision, note: note ?? '', suggestion, seen: post.updatedAt });
     } catch (e) {
       Alert.alert('Couldn’t do that', (e as Error).message);
     }
@@ -392,7 +498,9 @@ function Review({ post }: { post: SocialPostView }) {
       <Text variant="label">
         {can.review
           ? 'Read it, then approve it or ask for changes.'
-          : 'A manager reads this before it goes out.'}
+          : who
+            ? `Waits for ${who}. It goes out once one of them approves it.`
+            : 'A manager reads this before it goes out.'}
       </Text>
       {post.scheduledAt ? (
         <Text variant="meta" tone="muted">
@@ -415,20 +523,25 @@ function Review({ post }: { post: SocialPostView }) {
               ))
             : null}
           {note !== null ? (
-            <TextInput
-              value={note}
-              onChangeText={setNote}
-              maxLength={500}
-              multiline
-              autoFocus
-              placeholder="What should change?"
-              placeholderTextColor={c.textSubtle}
-              accessibilityLabel="What should change?"
-              style={[
-                styles.input,
-                { borderColor: c.border, color: c.text, backgroundColor: c.surface },
-              ]}
-            />
+            <>
+              <Field
+                label="What should change?"
+                value={note}
+                onChangeText={setNote}
+                maxLength={500}
+                multiline
+                autoCorrect
+                autoFocus
+              />
+              <Field
+                label="Or change the words yourself, as a suggestion"
+                value={words}
+                onChangeText={setWords}
+                maxLength={10_000}
+                multiline
+                autoCorrect
+              />
+            </>
           ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {note === null ? (
@@ -446,7 +559,7 @@ function Review({ post }: { post: SocialPostView }) {
                 <Button
                   title="Send back"
                   busy={busy}
-                  disabled={!note.trim()}
+                  disabled={!note.trim() && !suggestion}
                   onPress={() => void decide('changes')}
                 />
                 <Button kind="quiet" title="Cancel" onPress={() => setNote(null)} />
@@ -835,19 +948,47 @@ function DirectConnect({
 
 // ─── analytics ──────────────────────────────────────────────────────────────
 
+const TRENDS = [
+  { key: 'posts', label: 'Posts' },
+  { key: 'views', label: 'Views' },
+  { key: 'engagement', label: 'Engagement' },
+] as const;
+
+/** Only what the platforms themselves report; a number nobody gives says "Unavailable". */
 export function Analytics() {
   const api = useSocialApi();
   const { theme } = useTheme();
   const c = theme.colors;
   const [days, setDays] = useState<'7' | '30' | '90'>('30');
-  const [a, setA] = useState<SocialAnalytics | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    api.analytics(Number(days)).then(setA, (e: Error) => setError(e.message));
-  }, [api, days]);
-  const max = Math.max(1, ...(a?.byPlatform.map((p) => p.posts) ?? [1]));
+  const [trend, setTrend] = useState<(typeof TRENDS)[number]['key']>('posts');
+  const load = useCallback(() => api.analytics(Number(days)), [api, days]);
+  const { data: a, error } = useSocialLive(load, []);
+  const on = a?.byPlatform.map((p) => p.platform) ?? [];
+  const tiles: [string, number | null, string][] = a
+    ? [
+        ['Posts published', a.trend.reduce((n, d) => n + d.posts, 0), ''],
+        ['Engagement', socialEngagement(a.totals), 'No platform reported any yet'],
+        ...SOCIAL_METRICS.map((m): [string, number | null, string] => [
+          m.label,
+          a.totals[m.id] ?? null,
+          on.some((p) => socialReports(p, m.id))
+            ? 'Not reported yet'
+            : on.length
+              ? 'Your platforms don’t share this'
+              : 'Nothing published in this time',
+        ]),
+      ]
+    : [];
+  const known = a?.trend.some((d) => d[trend] !== null) ?? false;
+  const max = Math.max(1, ...(a?.trend.map((d) => d[trend] ?? 0) ?? []));
+  const short = (d: string) =>
+    new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    });
   return (
-    <View style={{ gap: space.md }}>
+    <View style={{ gap: space.md }} testID="social-analytics">
       <Chips
         options={[
           { key: '7', label: 'Last 7 days' },
@@ -862,16 +1003,7 @@ export function Analytics() {
       {a ? (
         <>
           <View style={styles.statGrid}>
-            {(
-              [
-                ['Posts', a.totals.posts],
-                ['Published', a.totals.published],
-                ['Views', a.totals.views],
-                ['Likes', a.totals.likes],
-                ['Comments', a.totals.comments],
-                ['Shares', a.totals.shares],
-              ] as [string, number | null][]
-            ).map(([l, v]) => (
+            {tiles.map(([l, v, why]) => (
               <View
                 key={l}
                 style={[
@@ -882,62 +1014,155 @@ export function Analytics() {
                 <Text variant="meta" tone="muted">
                   {l}
                 </Text>
-                <Text variant="title">{compact(v)}</Text>
+                {v !== null ? (
+                  <Text variant="title">{compact(v)}</Text>
+                ) : (
+                  <>
+                    <Text variant="label" tone="muted">
+                      Unavailable
+                    </Text>
+                    <Text variant="meta" tone="subtle">
+                      {why}
+                    </Text>
+                  </>
+                )}
               </View>
             ))}
           </View>
           <Card>
             <Text variant="bodyStrong" style={{ marginBottom: 8 }}>
-              By platform
+              Day by day
             </Text>
-            {a.byPlatform.map((p) => (
-              <View
-                key={p.platform}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4 }}
-              >
-                <PlatformMark id={p.platform} size={22} />
-                <Text variant="label" style={{ width: 90 }} numberOfLines={1}>
-                  {SOCIAL_PLATFORM_BY_ID[p.platform].name}
-                </Text>
-                <View style={[styles.bar, { backgroundColor: c.surfaceSunken }]}>
-                  <LinearGradient
-                    colors={['#F43F5E', '#A855F7']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={{ width: `${(p.posts / max) * 100}%`, height: '100%', borderRadius: 4 }}
-                  />
+            <Chips label="Show" options={[...TRENDS]} selected={[trend]} onToggle={setTrend} />
+            {known ? (
+              <>
+                <View
+                  style={styles.bars}
+                  accessible
+                  accessibilityLabel={a.trend
+                    .filter((d) => d[trend])
+                    .map((d) => `${short(d.day)}: ${d[trend]}`)
+                    .join(', ')}
+                >
+                  {a.trend.map((d) => (
+                    <View
+                      key={d.day}
+                      style={{
+                        flex: 1,
+                        height: Math.max(2, ((d[trend] ?? 0) / max) * 110),
+                        backgroundColor: d[trend] ? c.accent : c.border,
+                        borderTopLeftRadius: 3,
+                        borderTopRightRadius: 3,
+                      }}
+                    />
+                  ))}
                 </View>
-                <Text variant="meta" tone="muted">
-                  {p.posts} {p.posts === 1 ? 'post' : 'posts'}
-                  {p.likes != null ? ` · ${compact(p.likes)} likes` : ''}
-                </Text>
-              </View>
-            ))}
-            <Text variant="meta" tone="muted" style={{ marginTop: 8 }}>
-              Numbers come from each platform’s API. LinkedIn, Telegram and Discord don’t share them
-              with apps.
-            </Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text variant="meta" tone="subtle">
+                    {short(a.trend[0]!.day)}
+                  </Text>
+                  <Text variant="meta" tone="subtle">
+                    Most in a day: {compact(max)}
+                  </Text>
+                  <Text variant="meta" tone="subtle">
+                    {short(a.trend.at(-1)!.day)}
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <Text tone="muted" style={{ paddingVertical: space.lg }}>
+                Unavailable: no platform reported this for the chosen time.
+              </Text>
+            )}
           </Card>
           <Card>
-            <Text variant="bodyStrong" style={{ marginBottom: 8 }}>
-              Top posts
-            </Text>
+            <Text variant="bodyStrong">Follower growth</Text>
+            {a.followers.map((f) => {
+              const to = f.points.at(-1)!.followers;
+              const diff = to - f.points[0]!.followers;
+              return (
+                <View key={f.accountId} style={styles.line}>
+                  <PlatformMark id={f.platform} size={24} />
+                  <View style={{ flex: 1 }}>
+                    <Text variant="label" numberOfLines={1}>
+                      {f.name}
+                    </Text>
+                    <Text variant="meta" tone="muted">
+                      {to.toLocaleString()} followers
+                      {f.points.length > 1
+                        ? ` · ${diff > 0 ? '+' : ''}${diff.toLocaleString()} since ${short(f.points[0]!.day)}`
+                        : ' · growth shows after a few days'}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+            {a.followers.length ? null : (
+              <Text variant="label" tone="muted" style={{ paddingTop: space.sm }}>
+                Unavailable: none of your platforms has reported a follower number yet.
+              </Text>
+            )}
+          </Card>
+          {a.byAccount.length ? (
+            <Card>
+              <Text variant="bodyStrong">By account</Text>
+              {a.byAccount.map((r) => {
+                const missing = SOCIAL_METRICS.filter((m) => !socialReports(r.platform, m.id));
+                return (
+                  <View key={r.accountId} style={styles.line}>
+                    <PlatformMark id={r.platform} size={24} />
+                    <View style={{ flex: 1 }}>
+                      <Text variant="label" numberOfLines={1}>
+                        {r.name} · {r.posts} {r.posts === 1 ? 'post' : 'posts'}
+                      </Text>
+                      <Text variant="meta" tone="muted">
+                        {metricLine(r) || 'No numbers yet'}
+                      </Text>
+                      {missing.length ? (
+                        <Text variant="meta" tone="subtle">
+                          Unavailable: {missing.map((m) => m.label.toLowerCase()).join(', ')}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                );
+              })}
+            </Card>
+          ) : null}
+          <Card>
+            <Text variant="bodyStrong">Best posts</Text>
             {a.top.map((t, i) => (
               <Pressable
                 key={i}
-                onPress={() => t.remoteUrl && void Linking.openURL(t.remoteUrl)}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4 }}
+                disabled={!t.remoteUrl}
+                onPress={() => void Linking.openURL(t.remoteUrl!)}
+                accessibilityRole={t.remoteUrl ? 'link' : undefined}
+                style={styles.line}
               >
-                <PlatformMark id={t.platform} size={22} />
-                <Text variant="label" style={{ flex: 1 }} numberOfLines={1}>
-                  {t.caption}
-                </Text>
-                <Text variant="meta" tone="muted">
-                  {compact(t.metrics.views)} views
-                </Text>
+                <PlatformMark id={t.platform} size={24} />
+                <View style={{ flex: 1 }}>
+                  <Text variant="label" numberOfLines={1}>
+                    {t.caption || 'Post without words'}
+                  </Text>
+                  <Text variant="meta" tone="muted">
+                    {metricLine(t.metrics)}
+                  </Text>
+                </View>
+                {t.remoteUrl ? (
+                  <Ionicons name="open-outline" size={16} color={c.textMuted} />
+                ) : null}
               </Pressable>
             ))}
+            {a.top.length ? null : (
+              <Text variant="label" tone="muted" style={{ paddingTop: space.sm }}>
+                No numbers yet.
+              </Text>
+            )}
           </Card>
+          <Text variant="meta" tone="subtle">
+            Every number comes from the platforms themselves. SampConnect never estimates.
+            “Unavailable” means that the platform doesn’t give this number to apps.
+          </Text>
         </>
       ) : null}
     </View>
@@ -973,10 +1198,12 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: 12, paddingVertical: 10 },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   statTile: {
-    width: '31%',
+    flexGrow: 1,
+    flexBasis: '46%',
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 10,
   },
-  bar: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
+  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 1, height: 116, marginTop: space.md },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: space.md },
 });

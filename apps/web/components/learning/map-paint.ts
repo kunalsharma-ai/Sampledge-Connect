@@ -1,3 +1,4 @@
+import { NO_INSET, type Inset } from './view-inset';
 import type {
   LearnBox,
   LearnCity,
@@ -23,6 +24,9 @@ export interface MapLayers {
   cities: boolean;
   nature: boolean;
   night: boolean;
+  /** On the globe only: a beating point on every country, and towers as high as its people are many. */
+  markers?: boolean;
+  towers?: boolean;
 }
 export interface MapWindow {
   west: number;
@@ -388,6 +392,8 @@ export function drawOver(
     /** The chosen country (or region) stands above the ground: where its points are on screen. */
     raised?: Project;
     raisedRegion?: Project;
+    /** Pixels from each side that lie under panels: no names there. */
+    covered?: Inset;
     colours?: [string, string];
   },
 ) {
@@ -474,6 +480,7 @@ export function drawOver(
       );
   }
 
+  const edge = o.covered ?? NO_INSET;
   const taken: [number, number, number, number][] = [];
   const lightText = o.style === 'satellite' || o.dark;
   const text = (
@@ -496,7 +503,8 @@ export function drawOver(
       x0 + w + 3,
       y + size * 0.6,
     ];
-    if (b[0] < 0 || b[2] > width || b[1] < 0 || b[3] > height) return false;
+    if (b[0] < edge.left || b[2] > width - edge.right) return false;
+    if (b[1] < edge.top || b[3] > height - edge.bottom) return false;
     if (taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])) return false;
     taken.push(b);
     g.textAlign = 'left';

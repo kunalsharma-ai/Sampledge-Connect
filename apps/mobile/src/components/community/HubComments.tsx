@@ -1,5 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { HubComment, HubPost } from '@sampledge/contracts';
+import {
+  HUB_REACTIONS,
+  hubReaction,
+  type HubComment,
+  type HubPost,
+  type HubReaction,
+} from '@sampledge/contracts';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { confirmThen } from '../../lib/confirm';
@@ -19,7 +25,7 @@ import {
   useSheet,
   type IconName,
 } from './HubBits';
-import { useReport } from './HubPostCard';
+import { HubMedia, ReactionPicker, useReport } from './HubPostCard';
 
 /** One comment with its replies under it. */
 export function HubCommentRow({
@@ -42,10 +48,18 @@ export function HubCommentRow({
   const { show, sheet } = useSheet();
   const { report, sheet: reasons } = useReport();
   const [open, setOpen] = useState(!!focusId && c.replies > 0);
-  const [draft, setDraft] = useState<boolean | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [draft, setDraft] = useState<{ reaction: HubReaction | null } | null>(null);
   useEffect(() => setDraft(null), [c]);
-  const liked = draft ?? c.me.liked;
-  const likes = c.likes + Number(liked) - Number(c.me.liked);
+  const reaction = (draft ?? c.me).reaction;
+  const mine = hubReaction(reaction);
+  const total = c.likes + Number(!!reaction) - Number(!!c.me.reaction);
+  const top = HUB_REACTIONS.filter((r) => c.byReaction[r.id] || r.id === reaction).slice(0, 3);
+  const react = async (next: HubReaction | null) => {
+    setPicker(false);
+    setDraft({ reaction: next });
+    if (!(await tryTo(act.reactComment(c.commentId, next), 'That didn’t work'))) setDraft(null);
+  };
   const replies = useHubComments(post.postId, c.commentId, open && !inner);
   const more = () =>
     show(c.author.name, [
@@ -139,32 +153,37 @@ export function HubCommentRow({
                   Hidden until a moderator decides. Only its author and they can see it.
                 </Text>
               ) : null}
-              <HubText text={c.text} mentions={c.mentions} />
+              {c.text ? <HubText text={c.text} mentions={c.mentions} /> : null}
+              <HubMedia files={c.media} />
             </>
           )}
         </View>
+        {picker ? <ReactionPicker now={reaction} onPick={(r) => void react(r)} /> : null}
         <View style={styles.under}>
           {c.gone || !post.can.react ? null : (
             <Pressable
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel={liked ? 'Unlike' : 'Like'}
-              accessibilityState={{ selected: liked }}
-              onPress={async () => {
-                setDraft(!liked);
-                if (!(await tryTo(act.likeComment(c.commentId, !liked), 'Couldn’t like it')))
-                  setDraft(null);
-              }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+              accessibilityLabel={mine ? `Take back ${mine.label}` : 'Like'}
+              accessibilityHint="Hold for more reactions"
+              accessibilityState={{ selected: !!mine }}
+              onPress={() => void react(mine ? null : 'like')}
+              onLongPress={() => setPicker(!picker)}
             >
-              <Ionicons
-                name={liked ? 'heart' : 'heart-outline'}
-                size={15}
-                color={liked ? col.danger : col.textMuted}
-              />
-              <Text variant="label" tone={liked ? 'danger' : 'muted'}>
-                {likes || 'Like'}
+              <Text variant="label" tone={mine ? 'accent' : 'muted'}>
+                {mine ? `${mine.emoji} ${mine.label}` : 'Like'}
               </Text>
+            </Pressable>
+          )}
+          {c.gone || !post.can.react ? null : (
+            <Pressable
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="More reactions"
+              accessibilityState={{ expanded: picker }}
+              onPress={() => setPicker(!picker)}
+            >
+              <Ionicons name="happy-outline" size={17} color={col.textMuted} />
             </Pressable>
           )}
           {c.gone || !post.can.comment ? null : (
@@ -185,6 +204,11 @@ export function HubCommentRow({
               onPress={() => setOpen(!open)}
             >
               {open ? 'Hide replies' : count(c.replies, 'reply', 'replies')}
+            </Text>
+          ) : null}
+          {total ? (
+            <Text variant="meta" tone="muted" style={{ marginLeft: 'auto' }}>
+              {top.map((r) => r.emoji).join('')} {total}
             </Text>
           ) : null}
         </View>
@@ -220,5 +244,10 @@ export function HubCommentRow({
 
 const styles = StyleSheet.create({
   bubble: { borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm },
-  under: { flexDirection: 'row', gap: space.lg, paddingLeft: space.md },
+  under: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.lg,
+    paddingLeft: space.md,
+  },
 });

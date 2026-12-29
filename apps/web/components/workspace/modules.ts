@@ -453,12 +453,12 @@ export const MODULES: ModuleDef[] = [
   // Social publishing to your own accounts (docs/social-publishing.md).
   {
     id: 'publishing',
-    label: 'Publishing',
+    label: 'Social Studio',
     tabLabel: 'Publish everywhere',
     icon: Send,
     built: true,
   },
-  { id: 'channels', label: 'Teams & Channels', icon: Hash, built: true },
+  { id: 'channels', label: 'Community Hub', icon: Hash, built: true },
   { id: 'meetings', label: 'Calendar & Meetings', icon: CalendarClock, built: true },
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare, built: true },
@@ -498,10 +498,10 @@ export const MODULES: ModuleDef[] = [
   // Streaks, XP and rewards (docs/streaks.md): on the Social side.
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
-  { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
+  { id: 'avatar', label: '3D Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
-  // Learning Hub (docs/learning-hub.md).
-  { id: 'learning', label: 'Learning Hub', icon: Earth, built: true },
+  // My Learning Hub (docs/learning-hub.md).
+  { id: 'learning', label: 'My Learning Hub', icon: Earth, built: true },
   // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   // Work's own figures (docs/analytics.md): on the Work side only, never in Connect's Insights.
@@ -576,7 +576,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Social publishing to your own accounts (docs/social-publishing.md).
   {
     id: 'publishing',
-    label: 'Publishing',
+    label: 'Social Studio',
     tabLabel: 'Publish everywhere',
     icon: Send,
     built: true,
@@ -587,16 +587,16 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'vault', label: 'Vault', icon: Vault, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   // VibeLive (docs/vibelive.md; Kunal 2026-12-27: on the Connect side only).
-  { id: 'live', label: 'VibeLive', icon: Radio, built: true },
+  { id: 'live', label: 'Vibe Live', icon: Radio, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
   { id: 'brain', label: 'Brain Arena', tabLabel: 'Brain & Skills Arena', icon: Brain, built: true },
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
-  { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
+  { id: 'avatar', label: '3D Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
-  { id: 'learning', label: 'Learning Hub', icon: Earth, built: true },
+  { id: 'learning', label: 'My Learning Hub', icon: Earth, built: true },
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   {
     id: 'content',
@@ -746,7 +746,7 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'games',
   // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
   'brain',
-  // Learning Hub (docs/learning-hub.md): the world, on the Connect side only.
+  // My Learning Hub (docs/learning-hub.md): the world, on the Connect side only.
   'learning',
   'people',
   // Your Voice (docs/your-voice.md).

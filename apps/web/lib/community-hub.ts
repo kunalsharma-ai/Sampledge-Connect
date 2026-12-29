@@ -33,7 +33,9 @@ import {
   type HubReportRequest,
   type HubSearchQuery,
   type HubSearchResult,
+  type HubReaction,
   type HubSettings,
+  type HubUrgent,
   type UpdateHubBrandRequest,
   type UpdateHubCampaignRequest,
   type UpdateHubChannelRequest,
@@ -51,7 +53,7 @@ import { useLiveList, useLiveRead } from './live-read';
 import { imageSize, putBytes } from './uploads';
 
 /**
- * Teams & Channels on the web (docs/community-hub.md). Reads follow `hub:changed`, which carries
+ * Community Hub on the web (docs/community-hub.md). Reads follow `hub:changed`, which carries
  * ids only: a new or removed post reloads the list, a reaction or an edit just that post. What
  * people do goes to the server at once so a refusal is seen, and waits in the device's queue
  * when there is no connection.
@@ -59,7 +61,7 @@ import { imageSize, putBytes } from './uploads';
 const KEY = 'hub|';
 const HUB = '/v1/hub';
 
-/** What is on screen in Teams & Channels: a menu entry, or one channel, post or #topic. */
+/** What is on screen in Community Hub: a menu entry, or one channel, post or #topic. */
 export interface HubFocus {
   view: string;
   channelId?: string | null;
@@ -139,6 +141,10 @@ export function useHubFeed(query: string) {
   });
   return list;
 }
+
+/** Urgent announcements I haven't read yet, for the strip above every screen. */
+export const useHubUrgent = (on: boolean) =>
+  useHubRead<HubUrgent>(on ? '/urgent' : null, ['urgent', 'list', 'post']);
 
 export const useHubComments = (postId: string, parentId: string | null, on = true) =>
   useLiveList<HubComment, HubListPage<HubComment>>(
@@ -327,8 +333,10 @@ export function useHubActions() {
       updateComment: (id: string, text: string, mentionIds: string[]) =>
         now<HubComment>('PATCH', `${HUB}/comments/${id}`, { text, mentionIds }),
       deleteComment: (id: string) => now<void>('DELETE', `${HUB}/comments/${id}`),
-      likeComment: (id: string, liked: boolean) =>
-        send<HubComment>(`like|${id}`, 'PUT', `/comments/${id}/me`, 'Like a comment', { liked }),
+      reactComment: (id: string, reaction: HubReaction | null) =>
+        send<HubComment>(`like|${id}`, 'PUT', `/comments/${id}/me`, 'React to a comment', {
+          reaction,
+        }),
 
       createChannel: (b: CreateHubChannelRequest) =>
         now<HubChannelPage>('POST', `${HUB}/channels`, b),

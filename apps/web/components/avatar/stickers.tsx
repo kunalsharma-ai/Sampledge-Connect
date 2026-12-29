@@ -9,6 +9,7 @@ import {
   Star,
   TrendingUp,
   UserRound,
+  Type,
   X,
 } from 'lucide-react';
 import {
@@ -18,6 +19,7 @@ import {
   STICKERS,
   STICKER_PACKS,
   STICKER_TONE_COLORS,
+  MAX_STICKER_WORDS,
   avatarSticker,
   avatarStickerText,
   avatarPacksAllowed,
@@ -27,6 +29,7 @@ import {
   pushStickerSearch,
   searchAvatarStickers,
   searchStickers,
+  sentSticker,
   stickerAnimation,
   stickerById,
   stickerText,
@@ -39,6 +42,7 @@ import {
   type StickerPrefs,
 } from '@sampledge/contracts';
 import { Dialog, DialogContent, Tooltip, cn } from '@sampledge/ui';
+import { useT } from '@sampledge/i18n/react';
 import { AvatarImage, useAvatarApi, useAvatarMotion, useAvatarStudio } from '@/lib/avatar';
 import { useAppearance } from '@/lib/appearance';
 import { useMyEntitlements } from '@/components/plans/usage';
@@ -87,6 +91,7 @@ export function StickerDialog({
   onSend,
   onCreateAvatar,
   mode: initialMode = 'library',
+  ownWords = true,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -94,7 +99,10 @@ export function StickerDialog({
   onCreateAvatar?: () => void;
   /** Which side opens first; `avatar` also hides the library (comments, Avatar button). */
   mode?: 'library' | 'avatar' | 'avatar-only';
+  /** Offers your own words in place of the captions (not for reactions). */
+  ownWords?: boolean;
 }) {
+  const t = useT();
   const { data } = useAvatarStudio();
   const look = data?.avatar ?? null;
   const motion = useAvatarMotion();
@@ -111,6 +119,7 @@ export function StickerDialog({
   const { appearance, choose } = useAppearance();
   const prefs = appearance.stickers ?? EMPTY_PREFS;
   const [query, setQuery] = React.useState('');
+  const [words, setWords] = React.useState('');
   const [mode, setMode] = React.useState<'library' | 'avatar'>(
     initialMode === 'library' ? 'library' : 'avatar',
   );
@@ -121,6 +130,7 @@ export function StickerDialog({
   React.useEffect(() => {
     if (!open) return;
     setQuery('');
+    setWords('');
     setMode(initialMode === 'library' ? 'library' : 'avatar');
   }, [open, initialMode]);
 
@@ -140,7 +150,11 @@ export function StickerDialog({
     choose({ stickers: next });
     if (isAvatarRef(ref)) {
       const id = avatarId(ref);
-      if (look) await onSend(avatarStickerText(id), { avatarSticker: { sticker: id, look } });
+      const own = words.trim() || undefined;
+      if (look)
+        await onSend(avatarStickerText(id, own), {
+          avatarSticker: { sticker: id, look, ...(own ? { words: own } : {}) },
+        });
     } else await onSend(stickerText(ref), { sticker: { id: ref } });
   };
   const toggleFav = (ref: string) => choose({ stickers: toggleFavouriteSticker(prefs, ref) });
@@ -220,7 +234,9 @@ export function StickerDialog({
     >
       {list.map((ref) => {
         const fav = prefs.favourites.includes(ref);
-        const info = isAvatarRef(ref) ? avatarSticker(avatarId(ref)) : null;
+        const info = isAvatarRef(ref)
+          ? sentSticker({ sticker: avatarId(ref), words: words.trim() || undefined })
+          : null;
         const def = info ? null : stickerById(ref);
         const caption = info?.caption ?? def?.caption ?? '';
         return (
@@ -366,6 +382,20 @@ export function StickerDialog({
               </button>
             ) : null}
           </label>
+          {mode === 'avatar' && ownWords && !noAvatar ? (
+            <label className="flex items-center gap-2 rounded-md border border-border bg-surface px-2">
+              <Type className="size-4 text-text-muted" aria-hidden />
+              <input
+                value={words}
+                onChange={(e) => setWords(e.target.value)}
+                maxLength={MAX_STICKER_WORDS}
+                placeholder={t('Your own words, for example “Welcome, Meera!”')}
+                aria-label={t('Your own words')}
+                data-testid="sticker-words"
+                className="h-9 min-w-0 flex-1 bg-transparent text-small outline-none"
+              />
+            </label>
+          ) : null}
           {!q && mode === 'avatar' && searches.length && look ? (
             <div
               className="flex flex-wrap items-center gap-1.5"
@@ -544,8 +574,11 @@ export function AvatarStickerDialog({
   onOpenChange,
   onSend,
   onCreateAvatar,
+  ownWords,
 }: {
   open: boolean;
+  /** See StickerDialog. */
+  ownWords?: boolean;
   onOpenChange: (o: boolean) => void;
   onSend: (text: string, sticker: AvatarStickerMessage) => void | Promise<void>;
   onCreateAvatar?: () => void;
@@ -556,6 +589,7 @@ export function AvatarStickerDialog({
       onOpenChange={onOpenChange}
       onCreateAvatar={onCreateAvatar}
       mode="avatar-only"
+      ownWords={ownWords}
       onSend={(text, choice) =>
         'avatarSticker' in choice ? onSend(text, choice.avatarSticker) : undefined
       }
@@ -627,7 +661,7 @@ export function AvatarStickerView({
   pending?: boolean;
   className?: string;
 }) {
-  const info = avatarSticker(sticker.sticker);
+  const info = sentSticker(sticker);
   const motion = useAvatarMotion();
   if (!info) return null;
   return (

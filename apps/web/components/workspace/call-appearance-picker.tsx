@@ -7,11 +7,9 @@ import {
   CALL_LOOK_FILTERS,
   DEFAULT_CALL_APPEARANCE,
   isNeutralAppearance,
-  usesFaceShaping,
   type CallAppearance,
 } from '@sampledge/contracts';
-import type { Room } from 'livekit-client';
-import { useFaceStatus } from '@/lib/call-backgrounds';
+import type { FaceStatus } from '@/lib/call-backgrounds';
 import { lookParams } from '@/lib/camera-look';
 
 type Key = Exclude<keyof CallAppearance, 'filter'>;
@@ -74,24 +72,29 @@ const FACE_TEXT = {
 } as const;
 
 export function AppearancePicker({
-  room,
+  face,
+  part = 'all',
   appearance,
   onChange,
   supported,
   camOn,
 }: {
-  room: Room | null;
+  /** Whether face shaping has found my face. */
+  face: FaceStatus;
+  /** Only the one-tap looks, or only the sliders. */
+  part?: 'all' | 'looks' | 'sliders';
   appearance: CallAppearance;
   onChange: (patch: Partial<CallAppearance>) => void;
   supported: boolean | null;
   camOn: boolean;
 }) {
   const off = supported === false;
-  const face = useFaceStatus(room, camOn && usesFaceShaping(appearance));
   return (
     <section aria-label="Appearance" className="space-y-3" data-testid="appearance-picker">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-label text-white">Appearance</p>
+        <p className="text-label text-white">
+          {part === 'looks' ? 'Colours' : part === 'sliders' ? 'Beauty and light' : 'Appearance'}
+        </p>
         <p className="text-meta text-white/50">
           {off
             ? 'Not supported in this browser.'
@@ -100,62 +103,68 @@ export function AppearancePicker({
               : 'Runs on this device, not on a server.'}
         </p>
       </div>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={off}
-          data-testid="appearance-enhance"
-          onClick={() => onChange(CALL_APPEARANCE_ENHANCE)}
-          className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-meta font-medium text-white hover:opacity-90 disabled:opacity-40"
-        >
-          <Wand2 className="size-3.5" /> Enhance
-        </button>
-        <button
-          type="button"
-          disabled={off || isNeutralAppearance(appearance)}
-          data-testid="appearance-reset"
-          onClick={() => onChange(DEFAULT_CALL_APPEARANCE)}
-          className="flex h-9 items-center justify-center gap-1.5 rounded-md border border-white/15 px-3 text-meta text-white/80 hover:bg-white/10 disabled:opacity-40"
-        >
-          <RotateCcw className="size-3.5" /> Reset
-        </button>
-      </div>
-
-      <div>
-        <p className="pb-1.5 text-meta font-medium uppercase tracking-wide text-white/50">Looks</p>
-        <div className="grid grid-cols-5 gap-1.5">
-          {CALL_LOOK_FILTERS.map((f) => {
-            const on = appearance.filter === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={on}
-                aria-label={f.name}
-                title={f.name}
-                disabled={off}
-                data-testid={`look-${f.id}`}
-                onClick={() => onChange({ filter: f.id })}
-                className={cn(
-                  'group flex flex-col items-center gap-1 rounded-md p-1 text-[11px] leading-tight text-white/75 disabled:opacity-40',
-                  on ? 'bg-white/10 text-white' : 'hover:bg-white/5',
-                )}
-              >
-                <span
-                  className={cn(
-                    'block size-10 rounded-full border-2 bg-[radial-gradient(circle_at_50%_38%,#f1c7a6_0,#d99a74_28%,#6b4a3a_29%,#2f4f6f_60%,#9fb7c9_100%)]',
-                    on ? 'border-accent' : 'border-white/15',
-                  )}
-                  style={{ filter: swatchFilter(f.id) }}
-                />
-                <span className="w-full truncate text-center">{f.name}</span>
-              </button>
-            );
-          })}
+      {part !== 'looks' ? (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={off}
+            data-testid="appearance-enhance"
+            onClick={() => onChange(CALL_APPEARANCE_ENHANCE)}
+            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-meta font-medium text-white hover:opacity-90 disabled:opacity-40"
+          >
+            <Wand2 className="size-3.5" /> Enhance
+          </button>
+          <button
+            type="button"
+            disabled={off || isNeutralAppearance(appearance)}
+            data-testid="appearance-reset"
+            onClick={() => onChange(DEFAULT_CALL_APPEARANCE)}
+            className="flex h-9 items-center justify-center gap-1.5 rounded-md border border-white/15 px-3 text-meta text-white/80 hover:bg-white/10 disabled:opacity-40"
+          >
+            <RotateCcw className="size-3.5" /> Reset
+          </button>
         </div>
-      </div>
+      ) : null}
 
-      {GROUPS.map((g) => (
+      {part !== 'sliders' ? (
+        <div>
+          <p className="pb-1.5 text-meta font-medium uppercase tracking-wide text-white/50">
+            Looks
+          </p>
+          <div className="grid grid-cols-5 gap-1.5">
+            {CALL_LOOK_FILTERS.map((f) => {
+              const on = appearance.filter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={on}
+                  aria-label={f.name}
+                  title={f.name}
+                  disabled={off}
+                  data-testid={`look-${f.id}`}
+                  onClick={() => onChange({ filter: f.id })}
+                  className={cn(
+                    'group flex flex-col items-center gap-1 rounded-md p-1 text-[11px] leading-tight text-white/75 disabled:opacity-40',
+                    on ? 'bg-white/10 text-white' : 'hover:bg-white/5',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'block size-10 rounded-full border-2 bg-[radial-gradient(circle_at_50%_38%,#f1c7a6_0,#d99a74_28%,#6b4a3a_29%,#2f4f6f_60%,#9fb7c9_100%)]',
+                      on ? 'border-accent' : 'border-white/15',
+                    )}
+                    style={{ filter: swatchFilter(f.id) }}
+                  />
+                  <span className="w-full truncate text-center">{f.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {(part === 'looks' ? [] : GROUPS).map((g) => (
         <div key={g.title} className="space-y-1.5">
           <p className="text-meta font-medium uppercase tracking-wide text-white/50">{g.title}</p>
           {g.note ? <p className="text-meta text-white/45">{g.note}</p> : null}

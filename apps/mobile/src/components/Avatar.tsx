@@ -39,7 +39,7 @@ export function Avatar({
 }) {
   const { theme } = useTheme();
   const [failed, setFailed] = useState<string | null>(null);
-  // Channels wear the Teams & Channels section look (docs/section-looks.md).
+  // Channels wear the Community Hub section look (docs/section-looks.md).
   const channelLook = useSectionLook('channels');
   if (uri && !channel && failed !== uri)
     return (

@@ -64,8 +64,10 @@
 .sc-live-in {
   animation: sc-live-in 0.25s ease-out;
 }
-.sc-live-fade {
-  mask-image: linear-gradient(to bottom, transparent, #000 28%);
+@media (width < 64rem) {
+  .sc-live-fade {
+    mask-image: linear-gradient(to bottom, transparent, #000 28%);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .sc-live-float {
@@ -75,5 +77,13 @@
   .sc-live-ring,
   .sc-live-in {
     animation: none;
+  }
+}
+@media (width >= 64rem) {
+  body[data-live-on]:dir(ltr) [data-testid='notification-banners'][data-align='right'] {
+    margin-right: var(--live-side, 0px);
+  }
+  body[data-live-on]:dir(rtl) [data-testid='notification-banners'][data-align='left'] {
+    margin-left: var(--live-side, 0px);
   }
 }

@@ -1,3 +1,61 @@
+# Progress: Final PR for 29 December, everything together (branch claude/project-thread-7qnj2y, PR #471)
+
+Done: #464, #466 to #470 and #472 in one branch; names follow the brief; face filters follow the Console feature
+`calls.backgrounds`; Vibe Live, Community Hub and avatar screens fixed at phone width; Greetings without a saved avatar.
+Left out: #465 (panels, own installation) and the Dependabot updates.
+Pending: real phones, Safari and Firefox; new phone build; build jitsi-web again.
+
+# Progress: Solar Explorer and World Explorer, full screen (branch claude/project-thread-9cxb6w)
+
+Done: both explorers fill the screen on web and phone; menu, card, panel and rows float in one grid and can all be
+hidden; tours, sky colours, country markers, population towers, facts with sources for all 250 places. No migration.
+Docs: learning-hub.md → Full screen, solar-system.md → Screen. Tests: contracts learning.test.ts, e2e learning-*.
+Pending: real phones.
+
+# Progress: My Learning Hub, 18 subjects and a new first page (branch claude/project-thread-j6t373)
+
+Done: 18 subjects (facts, illustration to move, readings, infographic, word cards, quiz, quick session, journey with
+certificate), Fact of the day, weekly challenge, opt-in Knowledge leaderboard, Picked for you, share cards, new first page, new
+name. Migration 171. Docs: learning-hub.md. Tests: contracts learning*.test.ts, api/test/learning, e2e learning-subjects.
+Decisions: the leaderboard is off until a person joins; journeys give a certificate that says it is no accredited qualification.
+Pending: a person who knows each subject should read the texts once; real phones; full-screen world and Solar System are another thread.
+
+# Progress: Face filters for live and video calls (branch claude/project-thread-1zpnpb)
+
+Done: 71 face filters, 9 new looks, one Filters panel on web and phone, both call engines, guest page, ringing screen,
+VibeLive (`LiveEffectsButton`), favourites on the account, private preview, battery saver. No migration, no switch.
+Docs: camera-filters.md. Tests: contracts/camera-filters, web/camera-look, filters/quality, api/call-backgrounds, e2e/camera-filters.
+Decisions: what is worn is never saved; the phone uses pictures of the web's models; a live background is for that broadcast only.
+Pending: VibeLive's stage and setup screens mount the button in their own redesign; build jitsi-web again; try on real phones (iPhone code not compiled yet).
+
+# Progress: VibeLive alerts, asking to watch, richer comments (branch claude/project-thread-0rjuvu)
+
+Done, web and phone: live card with Join in every account, alert choices and a bell per person, Ask to watch, invite
+while on air, any emoji as reaction (also on comments), stickers, GIFs, pictures, @names and comment filters, live
+numbers, achievement pictures, new live screen. Migration 172. Docs: vibelive.md.
+Tests: api/test/live.test.ts, contracts live.test.ts.
+Decision: "Others may ask to watch" starts on for followers and connections; the host can switch it off.
+Pending: camera filters (own thread fills components/live/live-effects.tsx and LiveEffects.tsx); real phones, Safari, Firefox.
+
+# Progress: Community Hub and Social Studio (branch claude/project-thread-rb7hck)
+
+Done: Teams & Channels is Community Hub, Publishing is Social Studio (web and phone, addresses unchanged). Hub: company
+cover, urgent notices that stay until read, launches/milestones/celebrations, files, emoji and nine reactions in comments,
+link cards, "Who can do what". Studio: overview, library, adapt, where it fits, calendar with moving, categories,
+approval by a colleague, analytics with "Unavailable". Migration 171. Docs: community-hub.md, company-social.md,
+social-publishing.md. Tests: api/test/social-studio, community-*, company-social; contracts/social-studio.
+Decisions: the company's space reuses the same screens (`SocialSpaceProvider`); no paid service added.
+Pending: real platform connections need app keys and live accounts; a check on real phones.
+
+# Progress: 3D Avatar Studio (branch claude/project-thread-vuojxa)
+
+Done: realistic full-body 3D avatars (people, face, hair, beards, clothes, extras, prints, poses, expressions, places),
+live studio, greetings with own words, pictures in chats, comments, lists and status, camera-off avatar in calls and
+VibeLive; web and phone. No migration. Docs: avatar-studio.md → 3D avatars, avatar-3d-assets.md (all CC0).
+Tests: contracts avatar3d.test.ts, api/test/avatar-studio.test.ts.
+Decisions: a drawn avatar changes only when its owner saves the 3D one; pictures are drawn on the viewer's device.
+Pending: real phones and graphics cards, avatar as a moving camera picture (after the camera filters PR), translations.
+
 # Progress: Connected apps, one code per app (branch claude/project-thread-uvbtuk)
 
 Done: Console tab "Connected apps" (was Partner links): a card per app, Connect gives one connection code `scc1_`

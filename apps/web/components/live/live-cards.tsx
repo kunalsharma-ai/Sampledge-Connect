@@ -5,6 +5,7 @@ import {
   CalendarClock,
   Check,
   Clock,
+  DoorOpen,
   Play,
   Radio,
   Repeat,
@@ -19,14 +20,15 @@ import {
   type LiveCategory,
   type LiveCommunityRoom,
   type LiveCreatorCard,
+  type LiveDoor,
   type LiveEvent,
   type LivePast,
   type LiveReplay,
   type LiveView,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Input, cn } from '@sampledge/ui';
+import { Avatar, Badge, Button, Input, cn, useToast } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
-import { useLivePicture, useSince } from '@/lib/live';
+import { liveError, useLiveApi, useLivePicture, useSince } from '@/lib/live';
 import { AudienceTag, CATEGORY_LOOK, LiveBadge, ViewerCount } from './live-ui';
 
 /** What VibeLive's pages are built from: one card for each kind of thing. */
@@ -147,6 +149,157 @@ export function LiveCard({ live, onOpen }: { live: LiveView; onOpen: () => void 
         </span>
       </span>
     </button>
+  );
+}
+
+/** The face of whoever is live, in the ring everybody knows. */
+export function LiveFace({ live, onOpen }: { live: LiveView; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="group flex w-[84px] shrink-0 flex-col items-center gap-2 rounded-2xl py-1 focus-visible:outline-2 focus-visible:outline-accent"
+      aria-label={`${live.isHost ? 'Your broadcast' : live.host.displayName}: ${live.title}. ${live.viewers} watching`}
+      data-testid="live-face"
+    >
+      <span className="relative rounded-full bg-gradient-to-br from-[#FF8A5C] via-[#E0245E] to-[#7A1FA2] p-[3px] transition-transform group-hover:scale-105 motion-reduce:transition-none">
+        <span className="sc-live-ring absolute inset-0 rounded-full border-2 border-[#E0245E]" />
+        <span className="block rounded-full bg-bg p-[2px]">
+          <Avatar
+            name={live.host.displayName}
+            src={face(live.host.avatarUrl)}
+            size="lg"
+            profile={false}
+          />
+        </span>
+        <LiveBadge className="absolute -bottom-2 left-1/2 -translate-x-1/2 border-2 border-bg px-1.5 py-0.5 text-[10px]" />
+      </span>
+      <span className="w-full truncate text-center text-meta text-text">
+        {live.isHost ? 'You' : live.host.displayName}
+      </span>
+    </button>
+  );
+}
+
+/** The broadcast most people watch, large. */
+export function LiveHero({ live, onOpen }: { live: LiveView; onOpen: () => void }) {
+  const seconds = useSince(live.startedAt);
+  const picture = useLivePicture(live);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        'group relative flex min-h-[260px] w-full flex-col justify-end overflow-hidden rounded-3xl bg-gradient-to-br text-start text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-[340px]',
+        CATEGORY_LOOK[live.category],
+      )}
+      data-testid="live-hero"
+    >
+      {picture ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={picture}
+          alt=""
+          className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
+        />
+      ) : (
+        <Radio
+          className="absolute end-[8%] top-1/2 size-32 -translate-y-1/2 text-white/25"
+          aria-hidden
+        />
+      )}
+      <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/20" />
+      <span className="absolute inset-x-0 top-0 flex items-center gap-1.5 p-4">
+        <LiveBadge />
+        <ViewerCount n={live.viewers} />
+        <Chip end>{liveDuration(seconds)}</Chip>
+      </span>
+      <span className="relative flex flex-wrap items-end gap-3 p-4 sm:gap-4 sm:p-6">
+        <span className="rounded-full bg-gradient-to-br from-[#FF8A5C] to-[#7A1FA2] p-[3px]">
+          <Avatar
+            name={live.host.displayName}
+            src={face(live.host.avatarUrl)}
+            size="lg"
+            profile={false}
+          />
+        </span>
+        <span className="min-w-40 flex-1">
+          <span className="line-clamp-2 font-display text-h2 text-white">{live.title}</span>
+          <span className="block text-label font-normal text-white/90">
+            {live.isHost ? 'You' : live.host.displayName}, {liveCategoryLabel(live.category)}
+          </span>
+        </span>
+        <span className="inline-flex h-11 items-center gap-2 rounded-full bg-[#D81B4A] px-5 text-label font-semibold text-white shadow-lg group-hover:bg-[#B9123C]">
+          <Play className="size-4 fill-current" aria-hidden />
+          {live.isHost ? 'Back to my broadcast' : 'Join live'}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** A broadcast for other people whose host lets you ask to come in. */
+export function DoorCard({ door, onOpen }: { door: LiveDoor; onOpen: () => void }) {
+  const api = useLiveApi();
+  const { toast } = useToast();
+  const [d, setD] = React.useState(door);
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => setD(door), [door]);
+  const ask = (on: boolean) => {
+    setBusy(true);
+    void api
+      .req<LiveDoor>(on ? 'PUT' : 'DELETE', `/${d.liveId}/door`)
+      .then(setD)
+      .catch((e) => toast({ title: liveError(e), tone: 'danger' }))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <article
+      className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 shadow-sm"
+      data-testid="live-door-card"
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-start focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <span className="relative shrink-0 rounded-full bg-gradient-to-br from-[#FF8A5C] via-[#E0245E] to-[#7A1FA2] p-[2.5px]">
+          <Avatar
+            name={d.host.displayName}
+            src={face(d.host.avatarUrl)}
+            size="md"
+            profile={false}
+          />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-label font-semibold text-text">{d.title}</span>
+          <span className="block truncate text-meta text-text-muted">
+            {d.host.displayName}, {liveCategoryLabel(d.category)}
+          </span>
+        </span>
+      </button>
+      {d.state === 'declined' ? (
+        <span className="text-meta text-text-muted">Not this time</span>
+      ) : (
+        <Button
+          size="sm"
+          variant={d.state === 'asked' ? 'secondary' : 'primary'}
+          loading={busy}
+          onClick={() => ask(d.state !== 'asked')}
+          data-testid="live-door-ask"
+        >
+          {d.state === 'asked' ? (
+            <>
+              <Check /> Asked
+            </>
+          ) : (
+            <>
+              <DoorOpen /> Ask to watch
+            </>
+          )}
+        </Button>
+      )}
+    </article>
   );
 }
 

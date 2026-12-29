@@ -195,6 +195,7 @@ import { LiveInsightsService } from './live/live-insights.service.js';
 import { LiveRecordingsService } from './live/live-recordings.service.js';
 import { LiveRoomsService } from './live/live-rooms.service.js';
 import { LiveStageService } from './live/live-stage.service.js';
+import { LiveDoorService } from './live/live-door.service.js';
 import { LiveService } from './live/live.service.js';
 import { LiveSettingsService } from './live/live-settings.service.js';
 import { VoiceDeskService } from './voice/voice-desk.service.js';
@@ -328,6 +329,7 @@ import {
   SocialPublishingCallbackController,
   SocialPublishingController,
 } from './social-publishing/social-publishing.controller.js';
+import { SocialLibraryService } from './social-publishing/social-library.service.js';
 import { SocialPublishingService } from './social-publishing/social-publishing.service.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
 import { CreativeController } from './creative/creative.controller.js';
@@ -844,6 +846,7 @@ export class AppModule {
         VoiceIdeasService,
         LiveSettingsService,
         LiveService,
+        LiveDoorService,
         LiveChatService,
         LiveStageService,
         LiveActivitiesService,
@@ -924,6 +927,7 @@ export class AppModule {
         VaultJobs,
         SocialSphereService,
         SocialPublishingService,
+        SocialLibraryService,
         GreetingsService,
         CreativeService,
         HubChannelsService,

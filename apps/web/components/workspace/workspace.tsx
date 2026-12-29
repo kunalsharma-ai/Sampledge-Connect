@@ -10,6 +10,7 @@ import {
   LearningSection,
   VoiceScreen,
   HubScreen,
+  HubUrgentBar,
   PublishingScreen,
   AvatarStudio,
   CelebrationsScreen,
@@ -107,6 +108,7 @@ import {
   takePendingOpen,
   peekPendingOpen,
   clearPendingOpen,
+  hasPendingOpen,
   PENDING_OPEN_EVENT,
   useAccountEntry,
 } from '@/lib/accounts';
@@ -676,7 +678,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule(network ? 'network-home' : isCommunicationOnly() ? 'messages' : 'home');
   }, [module, navModules, network, platformRole, complianceMe, business.loaded, loadedAccess]);
   // The menu of the open side; tabs and the highlighted entry follow it (Files is a tab of
-  // Teams & Channels in Work, its own entry in Social).
+  // Community Hub in Work, its own entry in Social).
   // Your own order of the sections (docs/navigation.md → "Your menu order").
   const canArrangeMenu = featureUsable(myEntitlements, MENU_ORDER_FEATURE);
   const { appearance: look } = useTheme();
@@ -732,7 +734,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [scheduleIn, setScheduleIn] = React.useState<string | null>(null);
   const [liveId, setLiveId] = React.useState<string | null>(null);
   const liveOpened = React.useCallback(() => setLiveId(null), []);
-  // Teams & Channels (docs/community-hub.md): the hub, or the chat behind a channel.
+  // Community Hub (docs/community-hub.md): the hub, or the chat behind a channel.
   const hubShown = featureShown(myEntitlements, 'community.hub') && !network;
   const [hubFocus, setHubFocus] = useHubFocus();
   const [hubChat, setHubChat] = React.useState(() => {
@@ -1571,8 +1573,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
   React.useEffect(() => {
     if (!strayChat || !activeId) return;
     setActiveId(null);
+    // Coming here to open something else (Join on a live alert): the chat in the address is only
+    // what the other account showed last, so it must not take the screen back.
+    if (hasPendingOpen(here) || (module !== 'messages' && module !== 'channels')) return;
     openTargetRef.current({ space: there, type: 'message', conversationId: activeId });
-  }, [strayChat, activeId, there]);
+  }, [strayChat, activeId, there, here, module]);
   /** A chat picked in this account's list: the newest pick wins over anything still queued. */
   const selectChat = React.useCallback((id: string) => {
     clearPendingOpen();
@@ -1770,7 +1775,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (first) setActiveId(first);
   }, [conversations, activeId, module]);
 
-  // Teams & Channels shows channels only: don't keep a direct or personal chat open there.
+  // Community Hub shows channels only: don't keep a direct or personal chat open there.
   React.useEffect(() => {
     if (module !== 'channels' || onHub || !conversations) return;
     const next = channelToShow(conversations, activeId, window.innerWidth >= 1024);
@@ -2458,6 +2463,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     </div>
                   ) : null}
                   {chromeOff ? null : <SystemNotices />}
+                  {chromeOff || !hubShown ? null : <HubUrgentBar on={view.visible} go={openHub} />}
                   {chromeOff ? null : (
                     <TopBar
                       section={
@@ -2563,7 +2569,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             }
                           />
                         ) : module === 'avatar' ? (
-                          <AvatarStudio />
+                          <AvatarStudio directChat={(id) => dmWith(id, true)} />
                         ) : module === 'streaks' ? (
                           <StreaksScreen
                             focus={streaksFocus}

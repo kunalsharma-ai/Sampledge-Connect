@@ -15,7 +15,7 @@ import {
 } from './social-publishing.js';
 
 /**
- * The company's own social media in Teams & Channels (docs/company-social.md). It uses the
+ * The company's own social media in Community Hub (docs/company-social.md). It uses the
  * Publishing engine (social-publishing.ts) with accounts that belong to the workspace instead of
  * a person, under /v1/hub/social. Personal accounts never show here and the other way round.
  */
@@ -55,10 +55,12 @@ export const SocialReviewSchema = z
   .object({
     decision: z.enum(['approve', 'changes']),
     note: z.string().trim().max(500).default(''),
+    /** Asking for changes: other words for the caption, which the author can take over. */
+    suggestion: z.string().trim().max(10_000).default(''),
     /** The post's `updatedAt` as the manager saw it, so nobody approves words they haven't read. */
     seen: z.string().datetime(),
   })
-  .refine((r) => r.decision === 'approve' || r.note.length > 0, {
+  .refine((r) => r.decision === 'approve' || !!r.note || !!r.suggestion, {
     message: 'Say what should change',
     path: ['note'],
   });
@@ -66,7 +68,7 @@ export type SocialReviewRequest = z.input<typeof SocialReviewSchema>;
 
 // ─── calendar ───────────────────────────────────────────────────────────────
 
-/** GET /v1/hub/social/calendar: company posts that go out, or went out, in this time. */
+/** GET …/calendar: posts that go out, are planned or went out in this time. */
 export const SocialCalendarQuerySchema = z
   .object({ from: z.string().datetime(), to: z.string().datetime() })
   .refine((q) => {
@@ -209,7 +211,8 @@ export interface HubBrand {
   handles: { platform: SocialPlatformId; handle: string }[];
   /** Announcements marked important or kept on top. */
   featured: HubPost[];
-  can: { edit: boolean };
+  /** `links`: only the social media links. */
+  can: { edit: boolean; links: boolean };
 }
 
 /** Where a post in a channel was also published, for the people who read it here. */

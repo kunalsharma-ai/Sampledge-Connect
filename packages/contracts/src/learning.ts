@@ -7,7 +7,7 @@ import type { GeoContinent } from './brain-geo-data.js';
 import type { LearnTopo } from './learning-map.js';
 
 /** Raise after every rebuild of apps/web/public/learn: browsers keep the files until it changes. */
-export const LEARN_DATA_VERSION = 2;
+export const LEARN_DATA_VERSION = 3;
 export const LEARN_FILES = {
   world: '/learn/geo/world.json',
   physical: '/learn/geo/physical.json',
@@ -427,11 +427,12 @@ export function learnOfDay<T>(list: readonly T[], date: string, salt = 0): T | u
 
 // ─── modules ────────────────────────────────────────────────────────────────
 
-export type LearnGroup = 'explore' | 'cultures' | 'knowledge' | 'practice';
+export type LearnGroup = 'subjects' | 'explore' | 'cultures' | 'knowledge' | 'practice';
 export const LEARN_GROUPS: Record<LearnGroup, string> = {
+  subjects: 'The 18 subjects',
   explore: 'Explore the world',
   cultures: 'People and cultures',
-  knowledge: 'Science and knowledge',
+  knowledge: 'Collections to look things up',
   practice: 'Learn and practise',
 };
 export interface LearnModule {
@@ -440,27 +441,91 @@ export interface LearnModule {
   text: string;
   group: LearnGroup;
 }
+/** What My Learning Hub teaches (docs/learning-hub.md → Subjects), in the order it is shown. */
+export const LEARN_SUBJECTS = [
+  { id: 'sub-science', label: 'Science and Technology', text: 'Light, atoms, chips and the machines built on them', group: 'subjects' },
+  { id: 'sub-space', label: 'Space and Astronomy', text: 'Dark matter, distant worlds and dust from an asteroid', group: 'subjects' },
+  { id: 'sub-geography', label: 'World Geography', text: 'The deepest, driest, highest and youngest places', group: 'subjects' },
+  { id: 'sub-history', label: 'History and Civilizations', text: 'Lost scripts, long roads and the first cities', group: 'subjects' },
+  { id: 'sub-ai', label: 'AI and Innovation', text: 'How machines learn, and where they go wrong', group: 'subjects' },
+  { id: 'sub-body', label: 'Human Body and Biology', text: 'What your heart, bones and cells do all day', group: 'subjects' },
+  { id: 'sub-nature', label: 'Nature and Wildlife', text: 'Record breakers with feathers, fur and roots', group: 'subjects' },
+  { id: 'sub-ocean', label: 'Ocean and Marine Life', text: 'From sunlit reefs to seven miles down', group: 'subjects' },
+  { id: 'sub-mind', label: 'Psychology and Behaviour', text: 'Why we forget, follow and misjudge', group: 'subjects' },
+  { id: 'sub-business', label: 'Business and Entrepreneurship', text: 'How ideas turn into companies that last', group: 'subjects' },
+  { id: 'sub-finance', label: 'Finance and Economics', text: 'Interest, prices and where money came from', group: 'subjects' },
+  { id: 'sub-maths', label: 'Mathematics and Logic', text: 'Puzzles, patterns and surprising proofs', group: 'subjects' },
+  { id: 'sub-cultures', label: 'Countries and Cultures', text: 'Languages, feasts and customs people share', group: 'subjects' },
+  { id: 'sub-inventions', label: 'Inventions and Discoveries', text: 'The accidents and hard work behind things', group: 'subjects' },
+  { id: 'sub-general', label: 'General Knowledge', text: 'Good answers to questions that keep coming up', group: 'subjects' },
+  { id: 'sub-future', label: 'Future Technologies', text: 'Fusion, quantum computers and life off Earth', group: 'subjects' },
+  { id: 'sub-environment', label: 'Environmental Awareness', text: 'What is changing, and what already works', group: 'subjects' },
+  { id: 'sub-growth', label: 'Communication and Growth', text: 'Listen, speak, learn and build habits', group: 'subjects' },
+] as const satisfies readonly LearnModule[]; // prettier-ignore
+export type LearnSubjectId = (typeof LEARN_SUBJECTS)[number]['id'];
+export const isLearnSubject = (id: string): id is LearnSubjectId =>
+  LEARN_SUBJECTS.some((s) => s.id === id);
+
+export type LearnRef = [name: string, url: string];
+/** One card: a headline, two or three sentences and where they were checked. */
+export interface LearnSubjectFact {
+  /** `sub-ocean:3` */
+  id: string;
+  title: string;
+  text: string;
+  src: LearnRef[];
+}
+export interface LearnRead {
+  /** `sub-ocean:light` */
+  id: string;
+  title: string;
+  min: number;
+  lead: string;
+  parts: [heading: string, text: string][];
+  src: LearnRef[];
+}
+/** `/learn/data/subjects/<id>.json`, built by scripts/learning/build-subjects.mjs. */
+export interface LearnSubject {
+  id: LearnSubjectId;
+  facts: LearnSubjectFact[];
+  reads: LearnRead[];
+  /** Knowledge cards: definitions in our own words. */
+  terms: [word: string, meaning: string][];
+  chart: { title: string; src: LearnRef[] } & (
+    | { kind: 'bars'; unit?: string; rows: [string, number][] }
+    | { kind: 'time'; rows: [string, string][] }
+  );
+  /** The interactive illustration (apps/web/components/learning/labs.tsx). */
+  lab: string;
+}
+/** `/learn/data/subjects/index.json`: enough for the first page, search and suggestions. */
+export interface LearnSubjectIndex {
+  facts: (LearnSubjectFact & { subject: LearnSubjectId })[];
+  reads: (Pick<LearnRead, 'id' | 'title' | 'lead' | 'min'> & { subject: LearnSubjectId })[];
+}
+
 export const LEARN_MODULES = [
-  { id: 'globe', label: 'World Explorer', text: 'Turn the globe and open any country', group: 'explore' },
+  ...LEARN_SUBJECTS,
+  { id: 'globe', label: 'World Explorer', text: 'Turn the whole world in 3D and open any country', group: 'explore' },
   { id: 'countries', label: 'Countries', text: 'Every country and territory, with sources', group: 'explore' },
   { id: 'flags', label: 'Flags of the World', text: 'All flags, by continent', group: 'explore' },
   { id: 'atlas', label: 'World Atlas', text: 'Relief, terrain, rivers and mountain ranges', group: 'explore' },
   { id: 'time', label: 'World Clock', text: 'Compare time zones and daylight saving', group: 'explore' },
   { id: 'heritage', label: 'Monuments & Heritage', text: 'Landmarks and World Heritage sites', group: 'explore' },
-  { id: 'history', label: 'History & Civilizations', text: 'Events and empires on a timeline', group: 'cultures' },
-  { id: 'culture', label: 'Culture & Traditions', text: 'Clothing, music, dance and customs', group: 'cultures' },
+  { id: 'history', label: 'History Timeline', text: 'Events and empires on a timeline', group: 'cultures' },
+  { id: 'culture', label: 'Traditions', text: 'Clothing, music, dance and customs', group: 'cultures' },
   { id: 'food', label: 'Food & Spices', text: 'Dishes, ingredients and where spices grow', group: 'cultures' },
   { id: 'languages', label: 'Languages', text: 'Where every language is spoken', group: 'cultures' },
   { id: 'people', label: 'Famous People', text: 'Scientists, artists, explorers and more', group: 'cultures' },
   { id: 'money', label: 'Currency', text: 'Every currency and where it is used', group: 'cultures' },
-  { id: 'science', label: 'Science & Technology', text: 'From atoms to artificial intelligence', group: 'knowledge' },
-  { id: 'solar', label: 'Solar System', text: 'Fly from the Sun to the edge of the universe in 3D', group: 'knowledge' },
-  { id: 'space', label: 'Space & Astronomy', text: 'Moons, stars, galaxies and probes to look up', group: 'knowledge' },
-  { id: 'nature', label: 'Nature & Wildlife', text: 'Habitats, animals and conservation', group: 'knowledge' },
-  { id: 'inventions', label: 'Inventions', text: 'Who made what, and when', group: 'knowledge' },
+  { id: 'science', label: 'Elements & Big Ideas', text: 'The periodic table and topics in plain words', group: 'knowledge' },
+  { id: 'solar', label: 'Solar Explorer', text: 'Fly from the Sun to the edge of the universe in 3D', group: 'knowledge' },
+  { id: 'space', label: 'Space Library', text: 'Moons, stars, galaxies and probes to look up', group: 'knowledge' },
+  { id: 'nature', label: 'Species & Places', text: 'Habitats, animals and conservation', group: 'knowledge' },
+  { id: 'inventions', label: 'Inventions Timeline', text: 'Who made what, and when', group: 'knowledge' },
   { id: 'facts', label: 'Amazing Facts', text: 'Short facts with their source', group: 'knowledge' },
   { id: 'challenges', label: 'Geography Games', text: 'Maps, capitals and flags in Brain Arena', group: 'practice' },
-  { id: 'daily', label: 'Daily Challenges', text: 'A new question every day', group: 'practice' },
-  { id: 'paths', label: 'Learning Paths', text: 'Short courses that remember your place', group: 'practice' },
+  { id: 'daily', label: 'Quizzes & Challenges', text: 'Daily, weekly and by subject', group: 'practice' },
+  { id: 'paths', label: 'Learning Journeys', text: 'Short courses that remember your place', group: 'practice' },
 ] as const satisfies readonly LearnModule[]; // prettier-ignore
 export type LearnModuleId = (typeof LEARN_MODULES)[number]['id'];

@@ -31,11 +31,11 @@ export function SolarInvite({
       <div className="grid items-center gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-8">
         <div className="space-y-3">
           <h2 id="solar-invite" className="text-h1 text-white">
-            <Words text="Explore the Solar System in 3D" />
+            <Words text="Solar Explorer" />
           </h2>
           <p className="max-w-md text-body text-slate-200">
-            See where every planet is today, visit moons and missions, and travel on to the edge of
-            the universe.
+            The Solar System in 3D, full screen. See where every planet is today, visit moons and
+            missions, and travel on to the edge of the universe.
           </p>
           <Button
             size="lg"
@@ -43,7 +43,7 @@ export function SolarInvite({
             data-testid="solar-invite-open"
             className="bg-white text-[#2a1a6e] hover:bg-violet-100"
           >
-            <Orbit aria-hidden /> Open the Solar System <ArrowRight aria-hidden />
+            <Orbit aria-hidden /> Open Solar Explorer <ArrowRight aria-hidden />
           </Button>
         </div>
         <div>

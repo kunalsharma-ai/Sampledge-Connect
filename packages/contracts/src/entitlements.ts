@@ -187,7 +187,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     key: 'messaging.channels',
     label: 'Create channels',
     category: 'messaging',
-    description: 'Start new channels in Teams & Channels',
+    description: 'Start new channels in Community Hub',
     audiences: BOTH,
     units: USES,
     dependsOn: ['messaging.groups'],
@@ -383,7 +383,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   }),
   f({
     key: 'social.publishing',
-    label: 'Social publishing',
+    label: 'Social Studio: publishing',
     category: 'social',
     description: 'Publish one post to Instagram, YouTube, X, LinkedIn, TikTok and more at once',
     audiences: BOTH,
@@ -654,9 +654,9 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   }),
   f({
     key: 'calls.backgrounds',
-    label: 'Call backgrounds and effects',
+    label: 'Face filters, backgrounds and effects',
     category: 'calls',
-    description: 'Blur, photo backgrounds and camera looks',
+    description: 'Face filters, blur, photo backgrounds and camera looks in calls and Vibe Live',
     audiences: BOTH,
   }),
   f({
@@ -782,12 +782,12 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: BOTH,
   }),
 
-  // Teams & Channels, the community hub (docs/community-hub.md)
+  // Community Hub, the community hub (docs/community-hub.md)
   f({
     key: 'community.hub',
-    label: 'Community hub',
+    label: 'Community Hub',
     category: 'workspace',
-    description: 'Channel pages, followers, discovery and the company feed in Teams & Channels',
+    description: 'Channel pages, followers, discovery and the company feed in Community Hub',
     audiences: ['workspace'],
   }),
   f({
@@ -982,7 +982,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   }),
   f({
     key: 'learning.hub',
-    label: 'Learning Hub',
+    label: 'My Learning Hub',
     category: 'social',
     description:
       'Explore every country and territory: maps, flags, capitals, languages, currencies',
@@ -990,9 +990,9 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   }),
   f({
     key: 'learning.globe',
-    label: '3D globe',
+    label: 'World Explorer in 3D',
     category: 'social',
-    description: 'The 3D globe in Learning Hub; without it people see the flat map',
+    description: 'The 3D globe in My Learning Hub; without it people see the flat map',
     audiences: BOTH,
     dependsOn: ['learning.hub'],
   }),
@@ -1000,7 +1000,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     key: 'learning.quiz',
     label: 'Quizzes and learning paths',
     category: 'social',
-    description: 'Quiz rounds, the daily challenge and learning paths in Learning Hub',
+    description: 'Quiz rounds, the daily challenge and learning journeys in My Learning Hub',
     audiences: BOTH,
     dependsOn: ['learning.hub'],
   }),
@@ -1022,7 +1022,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   // VibeLive (docs/vibelive.md). A rule on somebody's workspace counts for them too.
   f({
     key: 'live.hub',
-    label: 'VibeLive',
+    label: 'Vibe Live',
     category: 'social',
     description: 'Watch live broadcasts on the Connect side',
     audiences: BOTH,
@@ -1282,7 +1282,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   // Avatar Studio (docs/avatar-studio.md → Admin controls)
   f({
     key: 'avatar.studio',
-    label: 'Avatar Studio',
+    label: '3D Avatar Studio',
     category: 'personalisation',
     description: 'Create and edit a personal avatar (looks, poses, profile picture)',
     audiences: BOTH,

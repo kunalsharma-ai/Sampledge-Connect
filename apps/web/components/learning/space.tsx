@@ -218,7 +218,7 @@ export function SpacePage({ onBack, onSolar }: { onBack: () => void; onSolar: ()
       tools={
         <div className="space-y-3">
           <Button onClick={onSolar} className="lh-fill hover:opacity-90" data-testid="open-solar">
-            <Orbit aria-hidden /> Fly through the Solar System in 3D
+            <Orbit aria-hidden /> Fly through space in Solar Explorer
           </Button>
           <p className="text-label font-normal text-white/85">
             Press a planet. Distances and sizes in this picture are not to scale; further down they

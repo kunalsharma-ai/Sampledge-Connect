@@ -36,3 +36,7 @@ export function setForegroundSpace(_space: 'work' | 'network' | null): void {}
 export function showsWhileOpen(_data: Record<string, unknown> | undefined): boolean {
   return false;
 }
+
+export function onLivePush(_cb: () => void): () => void {
+  return () => undefined;
+}

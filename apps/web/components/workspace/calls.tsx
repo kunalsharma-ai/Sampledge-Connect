@@ -33,6 +33,7 @@ import {
   ScreenShareOff,
   Users,
   Video,
+  VenetianMask,
   VideoOff,
   WifiOff,
   X,
@@ -51,6 +52,7 @@ import {
   type Call,
   type CallSystemMetadata,
   type Conversation,
+  wearsFilters,
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
 import { Avatar, Button, Tooltip, cn, useToast } from '@sampledge/ui';
@@ -71,7 +73,16 @@ import { useLiveCaptions } from '@/lib/captions';
 import { notepad, useNotepad } from '@/lib/call-notepad';
 import { CallNotepad } from './call-notepad';
 import { MinutesButton } from './minutes';
-import { useMemberCallBackground } from '@/lib/call-backgrounds';
+import { CameraOffAvatar } from '../avatar/camera-off';
+import {
+  roomCamera,
+  useApplyEffects,
+  useEffectsStatus,
+  useMemberCallBackground,
+} from '@/lib/call-backgrounds';
+import { useFilters, useHoldFilters } from '@/lib/camera-filters';
+import { jitsiCameraNote, useJitsiCamera } from '@/lib/jitsi-camera';
+import { FiltersDock } from '@/components/filters/filter-panel';
 import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
 import {
   liveTranscriptOn,
@@ -360,15 +371,17 @@ export function Tile({
       {cam ? (
         <TrackVideo track={cam} mirror={isLocal} />
       ) : (
-        <div className="flex flex-col items-center gap-2">
-          <Avatar
-            name={p.name || nameOf(p.identity, directory)}
-            src={avatarOf(p.identity, directory)}
-            size="lg"
-            userId={p.identity}
-          />
-          {!compact ? <span className="text-meta text-text-subtle">Camera off</span> : null}
-        </div>
+        <CameraOffAvatar userId={p.identity} name={name} speaking={speaking}>
+          <div className="flex flex-col items-center gap-2">
+            <Avatar
+              name={p.name || nameOf(p.identity, directory)}
+              src={avatarOf(p.identity, directory)}
+              size="lg"
+              userId={p.identity}
+            />
+            {!compact ? <span className="text-meta text-text-subtle">Camera off</span> : null}
+          </div>
+        </CameraOffAvatar>
       )}
       <div className="absolute inset-x-2 bottom-2 flex items-center gap-1.5">
         <span className="flex min-w-0 items-center gap-1.5 rounded-md bg-black/55 px-2 py-1 text-meta text-white backdrop-blur">
@@ -530,7 +543,7 @@ export function CallStage({
   const [confirmEnd, setConfirmEnd] = React.useState(false);
   const [chatOpen, setChatOpen] = React.useState(false);
   const [chatSeen, setChatSeen] = React.useState(0);
-  const [side, setSide] = React.useState<null | 'people' | 'add'>(null);
+  const [side, setSide] = React.useState<null | 'people' | 'add' | 'filters'>(null);
   const pad = useNotepad();
   const [layout, setLayout] = React.useState<CallLayout>('grid');
   const [pinned, setPinned] = React.useState<string | null>(null);
@@ -552,6 +565,14 @@ export function CallStage({
   const chatUnread = Math.max(0, chatCount - chatSeen);
   const elapsed = useElapsed(talkingSince(cur?.call));
   const backgrounds = useMemberCallBackground();
+  const filters = useFilters();
+  const [filterError, setFilterError] = React.useState<string | null>(null);
+  useHoldFilters(!!cur, 'call');
+  useApplyEffects(cur?.room ?? null, filters, setFilterError);
+  const filterStatus = useEffectsStatus(
+    cur ? roomCamera(cur.room) : null,
+    side === 'filters' && !!cur?.room.localParticipant.isCameraEnabled,
+  );
   useCallRecordingController(cur ?? null, me, directory);
   const recView = useCallRecordingView();
   const captions = useLiveCaptions(cur?.room ?? null, {
@@ -819,7 +840,12 @@ export function CallStage({
       <ShareNotice text={cur.shareNotice} />
       <SwitchedNotice cur={cur} me={me} directory={directory} />
 
-      <div className="relative flex min-h-0 flex-1 gap-3 p-3 sm:p-4">
+      <div
+        className={cn(
+          'relative flex min-h-0 flex-1 gap-3 p-3 sm:p-4',
+          side === 'filters' && 'max-sm:flex-col',
+        )}
+      >
         {share && sharer ? (
           <>
             <div className="relative min-w-0 flex-[3] overflow-hidden rounded-xl border border-white/10 bg-black">
@@ -956,6 +982,14 @@ export function CallStage({
               />
             </div>
           </div>
+        ) : side === 'filters' ? (
+          <FiltersDock
+            ctl={backgrounds}
+            camOn={lp.isCameraEnabled}
+            status={filterStatus}
+            error={filterError}
+            onClose={() => setSide(null)}
+          />
         ) : null}
         {remotes.length === 0 && !share ? (
           <CallingOverlay
@@ -998,6 +1032,17 @@ export function CallStage({
             onClick={() => void calls.toggleCamera()}
           >
             {lp.isCameraEnabled ? <Video /> : <VideoOff />}
+          </ControlButton>
+        ) : null}
+        {(cur.can.video || lp.isCameraEnabled) && featureShown(features, 'calls.backgrounds') ? (
+          <ControlButton
+            on={side === 'filters' || wearsFilters(filters.worn) ? true : undefined}
+            label="Face filters, beauty and backgrounds"
+            onClick={() => setSide((x) => (x === 'filters' ? null : 'filters'))}
+          >
+            <VenetianMask
+              className={cn((side === 'filters' || wearsFilters(filters.worn)) && 'text-accent')}
+            />
           </ControlButton>
         ) : null}
         {cur.can.screenShare || lp.isScreenShareEnabled ? (
@@ -1198,6 +1243,9 @@ export function JitsiCallStage({
   const url = j?.join.url ?? null;
   const voice = useJitsiVoice(frame, url);
   const [voiceOpen, setVoiceOpen] = React.useState(false);
+  const backgrounds = useMemberCallBackground();
+  const camera = useJitsiCamera(frame, url, backgrounds);
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
   const features = useFeatures();
   // Loads my saved settings, so the noise cancellation level follows my other devices.
   useVoiceEffectPrefs();
@@ -1209,6 +1257,7 @@ export function JitsiCallStage({
     setLoaded(false);
     setChatOpen(false);
     setVoiceOpen(false);
+    setFiltersOpen(false);
     setConfirmEnd(false);
   }, [url]);
 
@@ -1329,6 +1378,22 @@ export function JitsiCallStage({
               </a>
             </Tooltip>
           ) : null}
+          {call.media !== 'audio' && featureShown(features, 'calls.backgrounds') ? (
+            <Tooltip content="Face filters, beauty and backgrounds">
+              <button
+                onClick={() => setFiltersOpen((o) => !o)}
+                aria-label="Face filters, beauty and backgrounds"
+                aria-expanded={filtersOpen}
+                className={cn(
+                  'rounded-md p-2 text-white/80 hover:bg-white/10',
+                  filtersOpen && 'bg-white/10 text-white',
+                )}
+                data-testid="jitsi-filters"
+              >
+                <VenetianMask className="size-4" />
+              </button>
+            </Tooltip>
+          ) : null}
           <Tooltip content="Voice effects and noise cancellation">
             <button
               onClick={() => setVoiceOpen((o) => !o)}
@@ -1401,7 +1466,12 @@ export function JitsiCallStage({
           </Button>
         </header>
         <LobbyPanel call={call} onDecide={(id, allow) => void calls.decideGuest(id, allow)} />
-        <div className="relative flex min-h-0 flex-1 gap-3 p-2 sm:p-3">
+        <div
+          className={cn(
+            'relative flex min-h-0 flex-1 gap-3 p-2 sm:p-3',
+            filtersOpen && 'max-sm:flex-col',
+          )}
+        >
           <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl border border-white/10 bg-black">
             {!loaded ? (
               <p className="absolute inset-0 flex items-center justify-center text-meta text-white/60">
@@ -1421,6 +1491,15 @@ export function JitsiCallStage({
               data-testid="jitsi-frame"
             />
           </div>
+          {filtersOpen ? (
+            <FiltersDock
+              ctl={backgrounds}
+              camOn={camera.on}
+              status={camera.status}
+              error={jitsiCameraNote(camera, loaded)}
+              onClose={() => setFiltersOpen(false)}
+            />
+          ) : null}
           {voiceOpen ? (
             <div
               className="absolute right-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-[min(420px,calc(100%-1.5rem))] space-y-3 overflow-y-auto rounded-2xl border border-white/15 bg-[#0d1424]/95 p-3 shadow-2xl backdrop-blur"

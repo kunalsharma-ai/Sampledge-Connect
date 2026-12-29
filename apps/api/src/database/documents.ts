@@ -1171,7 +1171,7 @@ export interface NotificationDoc extends TenantOwned {
   /** Your Voice: the submission or public idea to open. */
   voiceId?: string | null;
   liveId?: string | null;
-  /** Teams & Channels: the post and comment, or the channel, to open. */
+  /** Community Hub: the post and comment, or the channel, to open. */
   hubPostId?: string | null;
   hubCommentId?: string | null;
   hubChannelId?: string | null;
@@ -2117,6 +2117,8 @@ export interface CallBackgroundPrefDoc extends TenantOwned {
   imageKey?: string | null;
   /** How they look on camera (CallAppearance); absent = as the camera sees it. */
   appearance?: Record<string, unknown> | null;
+  /** Favourite face filters (FaceFilterId). What is worn is never saved. */
+  filterFavourites?: string[] | null;
   /** Ringtones, volume, vibration and mute for incoming calls (CallSoundPrefs). */
   sounds?: Record<string, unknown> | null;
   /** Own voice changer presets, favourites and recents (VoiceEffectPrefs). */
@@ -2435,6 +2437,11 @@ export interface LiveViewerDoc extends TenantOwned {
   /** Invited for the Audience Spotlight: this long. */
   spotlightSeconds?: number | null;
   wasGuest?: boolean;
+  /** Asked to watch a broadcast that isn't for them (live-door.service.ts). */
+  door?: 'none' | 'asked' | 'declined' | 'in';
+  doorAt?: Date;
+  /** Reactions they sent. */
+  taps?: number;
 }
 export interface LiveQuestionDoc extends TenantOwned {
   liveId: string;
@@ -2555,7 +2562,9 @@ export interface LiveReplayViewDoc extends TenantOwned {
 /** Somebody's own choices for Explore, and whether the team features them. */
 export interface LiveCreatorDoc extends TenantOwned {
   userId: string;
-  prefs?: import('@sampledge/contracts').LivePrefs;
+  prefs?: Partial<import('@sampledge/contracts').LivePrefs>;
+  /** By broadcaster: hear when they go live, or don't, whatever `prefs.alerts` says. */
+  bells?: Record<string, 'on' | 'off'>;
   featured?: boolean;
 }
 export interface LiveCommentDoc extends TenantOwned {
@@ -2563,9 +2572,20 @@ export interface LiveCommentDoc extends TenantOwned {
   userId: string;
   clientCommentId: string;
   text: string;
+  media?: import('@sampledge/contracts').LiveCommentMedia | null;
   replyTo: { commentId: string; userId: string; name: string; text: string } | null;
+  /** By person: one emoji each. */
+  reacts?: Record<string, string>;
   createdAt: Date;
   deletedAt: Date | null;
+}
+/** A picture sent with a live comment. Nobody sees it before its comment is there. */
+export interface LivePictureDoc extends TenantOwned {
+  liveId: string;
+  userId: string;
+  key: string;
+  commentId: string | null;
+  at: Date;
 }
 /** Somebody the SampConnect team doesn't let go live. */
 export interface LiveSuspensionDoc extends TenantOwned {
@@ -2953,18 +2973,35 @@ export interface SocialAccountDoc extends TenantOwned {
   lastPublishedAt: Date | null;
   /** Belongs to the workspace, not to `userId` (who connected it). */
   company?: boolean;
-  /** Company accounts: followers as the platform last reported them (null = it doesn't say). */
+  /** Followers as the platform last reported them (null = it doesn't say). */
   followers?: number | null;
   syncedAt?: Date | null;
 }
 
-/** A company account's followers on one day, for growth. Only what the platform reported. */
+/** An account's followers on one day, for growth. Only what the platform reported. */
 export interface SocialStatDoc extends TenantOwned {
   accountId: string;
   platform: import('@sampledge/contracts').SocialPlatformId;
   /** YYYY-MM-DD (UTC). */
   day: string;
   followers: number;
+}
+
+/** Something kept for later posts (docs/social-publishing.md → Library). */
+export interface SocialLibraryDoc extends TenantOwned {
+  userId: string;
+  /** Shared by everyone who publishes for the company. */
+  company?: boolean;
+  clientId: string;
+  kind: import('@sampledge/contracts').SocialLibraryKind;
+  name: string;
+  text: string;
+  hashtags: string[];
+  media: import('@sampledge/contracts').SocialMediaMeta | null;
+  category: string | null;
+  uses: number;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface SocialPostDoc extends TenantOwned {
@@ -2974,9 +3011,15 @@ export interface SocialPostDoc extends TenantOwned {
   review?: {
     state: 'waiting' | 'approved' | 'changes';
     note: string;
+    suggestion?: string;
     byId: string | null;
     at: Date;
   } | null;
+  /** Personal posts: the people its author asked to look at it first. */
+  reviewerIds?: string[];
+  category?: string | null;
+  /** A draft's planned day came and its author was told. */
+  remindedAt?: Date | null;
   /** The hub channel it also shows in, and the post there once it is out. */
   hubChannelId?: string | null;
   hubPostId?: string | null;
@@ -3448,7 +3491,7 @@ export interface OccasionThemesDoc {
 // Learning Hub (docs/learning-hub.md → API). Global: a person's record is keyed by the person.
 export interface LearnMeDoc extends Omit<
   import('@sampledge/contracts').LearnMe,
-  'streak' | 'countries'
+  'streak' | 'countries' | 'weeklyDone' | 'finished'
 > {
   _id: string;
   streak: import('@sampledge/contracts').LearnStreakState;
@@ -3459,8 +3502,15 @@ export interface LearnMeDoc extends Omit<
   tally: Pick<
     import('@sampledge/contracts').LearnTally,
     'answered' | 'right' | 'rounds' | 'perfect' | 'dailies' | 'expert'
-  >;
+  > & { weeklies?: number };
   quizzes: string[];
+  /** Not set before the 18 subjects existed, like the three below. */
+  weeklyDone?: string | null;
+  finished?: Record<string, string>;
+  /** Right answers in the daily and weekly challenges, by month (YYYY-MM). */
+  challenge?: Record<string, number>;
+  /** The account on the leaderboard; set when somebody joins it. */
+  owner?: { tenantId: string; userId: string };
   /** The last day with an answer, for the console's totals. */
   lastDay?: Date;
   createdAt: Date;
@@ -3478,7 +3528,9 @@ export interface LearnRoundDoc {
   /** The questions are made again from this, so answers are never stored next to them. */
   seed: string;
   answers: boolean[];
-  createdAt: Date;
+  /** It goes away two days after this; a weekly challenge goes away at `until` instead. */
+  createdAt?: Date;
+  until?: Date;
 }
 export interface LearnSeenDoc {
   _id: string;
@@ -4206,6 +4258,7 @@ export interface TenantCollections {
   social_posts: SocialPostDoc;
   social_deliveries: SocialDeliveryDoc;
   social_stats: SocialStatDoc;
+  social_library: SocialLibraryDoc;
   streaks: StreakDoc;
   streak_marks: StreakMarkDoc;
   reward_profiles: RewardProfileDoc;
@@ -4320,6 +4373,7 @@ export interface TenantCollections {
   live_sessions: LiveSessionDoc;
   live_viewers: LiveViewerDoc;
   live_comments: LiveCommentDoc;
+  live_pictures: LivePictureDoc;
   live_suspensions: LiveSuspensionDoc;
   live_questions: LiveQuestionDoc;
   live_polls: LivePollDoc;
@@ -5590,7 +5644,7 @@ export interface JourneyShareDoc extends TenantOwned {
   createdAt: Date;
 }
 
-// ---- Teams & Channels, the community hub (docs/community-hub.md) ----
+// ---- Community Hub, the community hub (docs/community-hub.md) ----
 // Followers, votes, views and reactions are one row per person, so nothing counts twice.
 
 /** The page around a channel; `_id` is the conversation's id. A channel without one has defaults. */
@@ -5700,17 +5754,25 @@ export interface HubCommentDoc extends TenantOwned {
   authorId: string;
   text: string;
   mentionIds: string[];
+  media?: HubPostDoc['media'];
+  /** Every reaction, and how many of each; rows from before the other reactions only have likes. */
   likes: number;
+  byReaction?: Partial<Record<import('@sampledge/contracts').HubReaction, number>>;
   replies: number;
   createdAt: Date;
   editedAt: Date | null;
   goneAt: Date | null;
   /** Gone for now: its words, until a moderator decides. */
-  hidden?: { text: string; mentionIds: string[]; at: Date } | null;
+  hidden?: {
+    text: string;
+    mentionIds: string[];
+    media?: HubPostDoc['media'];
+    at: Date;
+  } | null;
 }
 
 export interface HubReactionDoc extends TenantOwned {
-  /** A post, or a comment (then always `like`). */
+  /** A post or a comment. */
   targetId: string;
   postId: string;
   channelId: string;

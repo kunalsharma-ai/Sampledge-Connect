@@ -56,12 +56,12 @@ export function defaultChatOf(conversations: readonly Conversation[]): string | 
   return (rows.find((c) => !c.myMarkedUnreadAt) ?? rows[0])?.conversationId ?? null;
 }
 
-/** A chat Teams & Channels may keep open: a channel you are in that you haven't deleted. */
+/** A chat Community Hub may keep open: a channel you are in that you haven't deleted. */
 const openableChannel = (c: Conversation) =>
   c.kind.startsWith('channel') && !c.myDeletedAt && !c.myArchivedAt && c.myRole !== null;
 
 /**
- * The chat Teams & Channels shows. It keeps the open chat when that is a channel it may show,
+ * The chat Community Hub shows. It keeps the open chat when that is a channel it may show,
  * otherwise the most recent such channel (on wide screens), or none.
  *
  * Never a channel you deleted: "Delete chat" closes a deleted chat, so picking it here again

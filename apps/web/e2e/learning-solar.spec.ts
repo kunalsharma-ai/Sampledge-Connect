@@ -1,10 +1,18 @@
 /**
- * Solar System & Space (docs/solar-system.md → Tests), signed in and drawn in 3D by software. The
+ * Solar Explorer (docs/solar-system.md → Tests), signed in and drawn in 3D by software. The
  * last test has no 3D at all: everything must still work on the flat map.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { LEARN_LEVELS, SOLAR_PLANETS, SOLAR_QUIZZES } from '@sampledge/contracts';
-import { calm, openHub, ownWorkspace, SHOTS } from './learning-hub.helper';
+import {
+  calm,
+  fillsTheScreen,
+  openHub,
+  overlaps,
+  ownWorkspace,
+  readMore,
+  SHOTS,
+} from './learning-hub.helper';
 
 const DRAW = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 test.use({ launchOptions: { executablePath: process.env.CHROMIUM_PATH, args: DRAW } });
@@ -22,7 +30,17 @@ const ONE = 'one size is enough here';
 
 const solar = (page: Page) => page.getByTestId('learn-solar');
 const panel = (page: Page) => page.getByTestId('solar-panel');
-const section = (page: Page, name: string) => solar(page).getByRole('navigation', { name: 'Space sections' }).filter({ visible: true }).getByRole('button', { name, exact: true }).click(); // prettier-ignore
+/** Chooses a part of space from the menu; its words are in the panel, opened when they are not. */
+const section = async (page: Page, name: string, words = true) => {
+  await page.getByTestId('solar-menu').click();
+  await solar(page).getByRole('navigation', { name: 'Space sections' }).getByRole('button', { name, exact: true }).click(); // prettier-ignore
+  if (words) await read(page);
+};
+const read = async (page: Page) => {
+  if (await page.getByTestId('xp-more').count()) return readMore(page);
+  if (!(await panel(page).count())) await page.getByTestId('solar-info').filter({ visible: true }).click(); // prettier-ignore
+  await expect(panel(page)).toBeVisible();
+};
 const row = (page: Page, name: string | RegExp) =>
   panel(page).getByRole('button', { name }).first().click();
 const shot = async (page: Page, name: string, wait = 3500) => {
@@ -43,21 +61,11 @@ async function openSolar(page: Page) {
 }
 /** The parts of the page stand beside each other, and nothing is wider than its place. */
 async function tidy(page: Page, what: string) {
+  expect(await overlaps(page), what).toEqual([]);
   const wrong = await page.evaluate(() => {
-    const parts = ['.sol-nav', '.sol-bar', '.sol-stage', '.sol-tools', '.sol-panel']
-      .map((q) => [q, document.querySelector(q)!] as const)
-      .filter(([, e]) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
     const out: string[] = [];
-    for (const [q, e] of parts) {
-      if (e.scrollWidth > e.clientWidth + 1) out.push(`${q} is too wide`);
-      const a = e.getBoundingClientRect();
-      if (a.right > innerWidth + 1 || a.bottom > innerHeight + 1) out.push(`${q} leaves the screen`);
-      for (const [r, f] of parts) {
-        const b = f.getBoundingClientRect();
-        if (q < r && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push(`${q} covers ${r}`);
-      }
-    }
-    const box = document.querySelector('[data-testid=solar-panel]')!;
+    const box = document.querySelector('[data-testid=solar-panel]');
+    if (!box) return out;
     if (box.scrollWidth > box.clientWidth + 1) out.push('the words are too wide');
     // Words and buttons of the panel: no two of them on the same spot.
     const bits = [...box.querySelectorAll('button, h2, h3, dt, dd, p')].filter((e) => !e.closest('.sr-only') && e.getClientRects().length);
@@ -84,17 +92,15 @@ test('from the hub to the first planet, and back out', async ({ page }) => {
     .getByRole('option', { name: /^Saturn/ })
     .first()
     .click();
-  await expect(page.getByTestId('solar-body').getByRole('heading', { name: 'Saturn', exact: true })).toBeVisible(); // prettier-ignore
-  await solar(page)
-    .getByRole('button', { name: 'Learning Hub' })
-    .filter({ visible: true })
-    .first()
-    .click();
+  await expect(page.getByTestId('solar-card')).toContainText('Saturn');
+  await solar(page).getByRole('button', { name: 'Back to the Learning Hub' }).click();
   await page.getByTestId('solar-invite-open').click();
   await calm(solar(page).locator('canvas').first()).toBeVisible();
   await expect(page.getByTestId('solar-scale')).toHaveText('Overview: not to scale');
+  await fillsTheScreen(page, 'learn-solar');
   await tidy(page, 'the first page');
   await shot(page, '01-solar-system', 7000);
+  await read(page);
   await row(page, /^Neptune/);
   await page.getByTestId('solar-body').getByRole('button', { name: 'Explore more' }).click();
   await shot(page, '04-neptune-close');
@@ -143,7 +149,11 @@ test('the Sun, moons, small and dwarf worlds, the galaxy and what lies beyond', 
     await tidy(page, name);
     if (pic) await shot(page, pic);
   };
-  await section(page, 'The Sun');
+  await section(page, 'The Sun', false);
+  await expect(page.getByTestId('solar-card')).toContainText('Source:');
+  await tidy(page, 'the card of the Sun');
+  await shot(page, '05-sun-card');
+  await read(page);
   await expect(page.getByTestId('solar-body')).toContainText('About 4.6 billion years');
   await shot(page, '05-sun');
   await visit('The Sun', 'Solar flares', 'flare');
@@ -166,7 +176,7 @@ test('the Sun, moons, small and dwarf worlds, the galaxy and what lies beyond', 
   expect(errors).toEqual([]);
 });
 
-test('distances, comparing, missions, discovering and the controls', async ({ page }) => {
+test('distances, comparing, missions, discovering and the controls', async ({ page }, info) => {
   const errors = await openSolar(page);
   await section(page, 'Distance Calculator');
   const km = page.getByTestId('solar-distance-km');
@@ -209,7 +219,7 @@ test('distances, comparing, missions, discovering and the controls', async ({ pa
   await tidy(page, 'discovering');
   await shot(page, '18-discover', 800);
 
-  await section(page, 'Solar System');
+  await section(page, 'Solar System', false);
   const date = page.getByTestId('solar-date');
   await page.getByTestId('solar-play').click();
   const still = await date.textContent();
@@ -217,11 +227,14 @@ test('distances, comparing, missions, discovering and the controls', async ({ pa
   expect(await date.textContent()).toBe(still);
   await page.getByTestId('solar-play').click();
   await calm(date).not.toHaveText(still!);
+  // On a phone the scale is with the other view options.
+  const small = info.project.name === 'phone';
+  if (small) await page.getByTestId('solar-options').click();
   await page.getByRole('radio', { name: 'True scale' }).click();
   await expect(page.getByTestId('solar-scale')).toHaveText('True to scale');
   await shot(page, '19-true-scale');
   await page.getByRole('radio', { name: 'Overview' }).click();
-  await page.getByTestId('solar-options').click();
+  if (!small) await page.getByTestId('solar-options').click();
   for (const name of ['Constellations', 'Paths', 'Names']) await page.getByRole('checkbox', { name }).click(); // prettier-ignore
   await tidy(page, 'view options');
   await page.getByRole('radio', { name: 'Simple' }).click();
@@ -231,6 +244,33 @@ test('distances, comparing, missions, discovering and the controls', async ({ pa
   await picture.focus();
   for (const key of ['ArrowLeft', 'ArrowUp', '+', '-', 'Shift+ArrowRight', '0']) await picture.press(key); // prettier-ignore
   for (const name of ['Zoom in', 'Zoom out', 'Reset the view']) await page.getByRole('button', { name }).click(); // prettier-ignore
+  expect(errors).toEqual([]);
+});
+
+test('the tour, the small card and nothing but the picture', async ({ page }) => {
+  const errors = await openSolar(page);
+  const card = page.getByTestId('solar-card');
+  await page.getByTestId('solar-tour').click();
+  await expect(card).toContainText('Sun');
+  await card.getByRole('button', { name: 'Pause the tour' }).click();
+  await card.getByRole('button', { name: 'Next stop' }).click();
+  await expect(card.getByRole('status')).toContainText('Stop 2 of');
+  await tidy(page, 'the tour');
+  await shot(page, '25-tour', 6000);
+  await card.getByRole('button', { name: 'Stop the tour' }).click();
+  await page.getByTestId('xp-hide').filter({ visible: true }).click();
+  await expect(page.locator('.xp-hud')).toHaveCount(0);
+  await shot(page, '26-only-the-picture');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.xp-hud')).toBeVisible();
+  // On its side, a phone still has a place for everything.
+  if (test.info().project.name === 'phone') {
+    await page.setViewportSize({ width: 740, height: 360 });
+    await fillsTheScreen(page, 'learn-solar');
+    await tidy(page, 'on its side');
+    await read(page);
+    await tidy(page, 'on its side, reading');
+  }
   expect(errors).toEqual([]);
 });
 
@@ -273,6 +313,7 @@ test('without 3D, the flat map shows the same planets and every page still works
     await expect(solar(page)).toContainText('can’t show 3D');
     await shot(page, '24-without-3d', 800);
     await flat.getByRole('button', { name: 'Mars' }).click();
+    await read(page);
     await expect(page.getByTestId('solar-body').getByRole('heading', { name: 'Mars' })).toBeVisible();
     await section(page, 'Planet Comparison');
     await expect(flat.getByRole('button', { name: 'Earth' })).toBeVisible();

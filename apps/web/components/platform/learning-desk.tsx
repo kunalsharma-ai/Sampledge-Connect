@@ -80,11 +80,11 @@ export function LearningTab({ online, canEdit }: { online: boolean; canEdit: boo
   return (
     <div className="space-y-5" data-testid="learning-desk">
       <p className="max-w-3xl text-label font-normal text-text-muted">
-        Everything people see in the Learning Hub, on web and phone. To switch the hub or its 3D
+        Everything people see in My Learning Hub, on web and phone. To switch the hub or its 3D
         globe on or off, for everybody, a plan or one client, open Feature management.
       </p>
       {canEdit ? (
-        <div role="tablist" aria-label="Learning Hub" className="flex flex-wrap gap-2">
+        <div role="tablist" aria-label="My Learning Hub" className="flex flex-wrap gap-2">
           {(Object.keys(PARTS) as Part[]).map((p) => (
             <button
               key={p}
@@ -313,7 +313,7 @@ function Look({ call, online }: { call: Call; online: boolean }) {
       const v = await call<LearnPolicyView>('PUT', 'policy', draft);
       setData(v);
       setDraft(v.policy);
-      toast({ title: 'Saved. Every open Learning Hub follows now.' });
+      toast({ title: 'Saved. Every open hub follows now.' });
     } catch (e) {
       toast({ title: errorText(e), tone: 'danger' });
     } finally {

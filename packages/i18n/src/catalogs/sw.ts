@@ -379,7 +379,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'Teal na aqua',
   'Teammates use this to sign in': 'Wenzako hutumia hii kuingia',
   'Teams & channels': 'Timu na vituo',
-  'Teams & Channels': 'Timu na Chaneli',
+  'Community Hub': 'Kitovu cha Jumuiya',
   'Terms of Service': 'Masharti ya Huduma',
   'That code didn’t work.': 'Msimbo huo haukufanya kazi.',
   'That doesn’t look like an email address.': 'Hiyo haionekani kama anwani ya barua pepe.',

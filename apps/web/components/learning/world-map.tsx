@@ -12,6 +12,7 @@ import {
 import { StateView, Button, cn, useTheme } from '@sampledge/ui';
 import { loadCities, loadPhysical, loadWorld, useLoaded, useRegions } from '@/lib/learning';
 import { prefersReducedMotion } from '@/lib/motion-pref';
+import { NO_INSET, type Inset } from './view-inset';
 import { Flag } from '../brain/geo/geo-visuals';
 import {
   PICTURE_OF,
@@ -91,6 +92,7 @@ export function WorldMap({
   sky = 'space',
   effects = 'rich',
   clouds = true,
+  inset = NO_INSET,
   className,
 }: {
   countries: LearnCountry[];
@@ -111,6 +113,8 @@ export function WorldMap({
   sky?: SkyThemeId;
   effects?: EffectLevel;
   clouds?: boolean;
+  /** What floating panels cover. */
+  inset?: Inset;
   className?: string;
 }) {
   const { theme } = useTheme();
@@ -238,6 +242,7 @@ export function WorldMap({
     }
   }, [ready, paths, nature]);
   React.useEffect(() => engine.current?.set({}), [ready, cities, regions]);
+  React.useEffect(() => engine.current?.inset(inset), [ready, inset]);
 
   // Asked to go somewhere before the map (or the region's borders) was ready: go once it is.
   const pending = React.useRef<Parameters<WorldMapHandle['go']>[0]>(null);

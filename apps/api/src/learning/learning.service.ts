@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
   LEARN_BADGES,
+  LEARN_CIRCLES,
+  LEARN_CLASSIC_QUIZZES,
   LEARN_LEVELS,
   LEARN_PASS,
   LEARN_PATHS,
@@ -13,13 +15,19 @@ import {
   StartLearnRoundSchema,
   DEFAULT_LEARN_PREFS,
   learnDayBefore,
+  isLearnSubject,
   learnItemKey,
+  learnLevelOf,
   learnPathDone,
   learnRound,
   learnStreakNext,
   learnStreakNow,
+  learnWeekOf,
   uuidv7,
   type LearnBank,
+  type LearnBoard,
+  type LearnCertificate,
+  type LearnCircle,
   type LearnMarked,
   type LearnMe,
   type LearnRoundView,
@@ -34,6 +42,7 @@ import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { LearnMeDoc, LearnRoundDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { StreakPeople, ownerKey } from '../streaks/people.service.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 import { BANK_JSON } from './bank.js';
 
@@ -41,6 +50,9 @@ const SAVED_MOST = 500;
 const RECENT_MOST = 24;
 const RESULTS_MOST = 30;
 const DAYS_KEPT = 60;
+const BOARD_READ = 1000;
+const BOARD_SHOWN = 50;
+const DAY = 86_400_000;
 const LessonSchema = z.object({ path: z.string().max(40), lesson: z.string().max(40) }).strict();
 
 let bank: LearnBank | null = null;
@@ -65,6 +77,7 @@ export class LearningService {
   constructor(
     private readonly db: TenantDb,
     private readonly streaks: StreaksService,
+    private readonly people: StreakPeople,
   ) {}
 
   private get c() {
@@ -76,7 +89,8 @@ export class LearningService {
   }
   /** The record, made at the first look. */
   private async mine(ctx: TenantContext): Promise<LearnMeDoc> {
-    const id = await this.owner(ctx);
+    const owner = await this.streaks.ownerOf(ctx.tenantId, ctx.userId);
+    const id = owner.userId;
     const have = await this.c.me.findOne({ _id: id });
     if (have) return have;
     // Got a SampConnect profile after starting to learn: what was there moves along.
@@ -98,6 +112,7 @@ export class LearningService {
       quizzes: [],
       createdAt: now,
       ...old,
+      ...(old?.owner ? { owner } : {}),
       _id: id,
       updatedAt: now,
     };
@@ -129,6 +144,8 @@ export class LearningService {
       badges: m.badges,
       paths: m.paths,
       dailyDone: m.dailyDone,
+      weeklyDone: m.weeklyDone ?? null,
+      finished: m.finished ?? {},
       countries: m.countries.length,
     };
   }
@@ -209,6 +226,7 @@ export class LearningService {
           prefs: { ...DEFAULT_LEARN_PREFS, ...m.prefs, ...p },
           updatedAt: new Date(),
           ...(p.history === false ? { recent: [] } : {}),
+          ...(p.board ? { owner: await this.streaks.ownerOf(ctx.tenantId, ctx.userId) } : {}),
         },
       },
     );
@@ -228,6 +246,15 @@ export class LearningService {
     return { ok: true };
   }
 
+  /** Only for a journey the server saw finished. */
+  async certificate(ctx: TenantContext, id: string): Promise<LearnCertificate> {
+    const path = LEARN_PATHS.find((p) => p.id === id);
+    const at = (await this.mine(ctx)).finished?.[id];
+    if (!path || !at) throw notFound('Finished journey');
+    const card = await this.people.card(await this.streaks.ownerOf(ctx.tenantId, ctx.userId));
+    return { name: card?.name ?? '', label: path.label, at };
+  }
+
   // ─── rounds ───────────────────────────────────────────────────────────────
 
   private questions(r: Pick<LearnRoundDoc, 'quiz' | 'level' | 'seed'>) {
@@ -243,28 +270,40 @@ export class LearningService {
     const step = LEARN_PATHS.find((p) => p.id === q.path)?.lessons.find((l) => l.id === q.lesson);
     const forStep = step && 'quiz' in step.open ? step.open : null;
     if ((q.path || q.lesson) && !forStep) throw notFound('Step');
+    const quiz = q.daily ? 'mixed' : (forStep?.quiz ?? q.quiz);
+    const week = quiz === 'weekly' ? learnWeekOf(day) : null;
+    if (week && m.weeklyDone && m.weeklyDone >= week)
+      throw new AppError('CONFLICT', 'You have done this week’s challenge. The next one starts on Monday.'); // prettier-ignore
     const doc: LearnRoundDoc = {
-      _id: uuidv7(),
+      // One id per challenge: whoever leaves it goes on where they stopped, and can't start over.
+      _id: week ? `week-${week}-${m._id}` : q.daily ? `day-${day}-${m._id}` : uuidv7(),
       owner: m._id,
-      quiz: q.daily ? 'mixed' : (forStep?.quiz ?? q.quiz),
-      level: q.daily ? 'intermediate' : (forStep?.level ?? q.level),
+      quiz,
+      level: q.daily ? 'intermediate' : learnLevelOf(quiz, forStep?.level ?? q.level),
       daily: q.daily,
       day,
       path: forStep ? q.path! : null,
       lesson: forStep ? q.lesson! : null,
       // The daily one is the same for everybody on that date.
-      seed: q.daily ? `daily ${day}` : randomBytes(9).toString('base64url'),
+      seed: week ? `weekly ${week}` : q.daily ? `daily ${day}` : randomBytes(9).toString('base64url'), // prettier-ignore
       answers: [],
-      createdAt: new Date(),
+      ...(week
+        ? { until: new Date(Date.parse(`${week}T00:00:00Z`) + 9 * DAY) }
+        : { createdAt: new Date() }),
     };
     const questions = this.questions(doc);
-    await this.c.rounds.insertOne(doc);
+    let done: boolean[] = [];
+    if (week || q.daily) {
+      await this.c.rounds.updateOne({ _id: doc._id }, { $setOnInsert: doc }, { upsert: true });
+      done = (await this.c.rounds.findOne({ _id: doc._id }))?.answers ?? [];
+    } else await this.c.rounds.insertOne(doc);
     return {
       id: doc._id,
       quiz: doc.quiz,
       level: doc.level,
       daily: doc.daily,
       questions: questions.map(({ right: _r, why: _w, ...x }) => x),
+      ...(done.length ? { done } : {}),
     };
   }
 
@@ -324,6 +363,7 @@ export class LearningService {
     const right = answers.filter(Boolean).length;
     const total = answers.length;
     const passed = !!r.path && right >= LEARN_PASS;
+    const weekly = r.quiz === 'weekly';
     await this.c.me.updateOne(
       { _id: owner },
       {
@@ -332,6 +372,9 @@ export class LearningService {
           'tally.perfect': right === total ? 1 : 0,
           'tally.dailies': r.daily ? 1 : 0,
           'tally.expert': r.level === 'expert' && right >= 8 ? 1 : 0,
+          'tally.weeklies': weekly ? 1 : 0,
+          // Only what is the same for everybody counts on the leaderboard.
+          ...(weekly || r.daily ? { [`challenge.${r.day.slice(0, 7)}`]: right } : {}),
         },
         $addToSet: {
           quizzes: r.quiz,
@@ -353,7 +396,11 @@ export class LearningService {
             $slice: RESULTS_MOST,
           },
         },
-        ...(r.daily ? { $max: { dailyDone: r.day } } : {}),
+        ...(r.daily
+          ? { $max: { dailyDone: r.day } }
+          : weekly
+            ? { $max: { weeklyDone: learnWeekOf(r.day) } }
+            : {}),
       },
     );
     return {
@@ -369,13 +416,24 @@ export class LearningService {
   private async award(owner: string): Promise<string[]> {
     const m = await this.c.me.findOne({ _id: owner });
     if (!m) return [];
+    const finished = LEARN_PATHS.filter((p) => learnPathDone(p, m.paths[p.id]));
+    const dated = finished.filter((p) => !m.finished?.[p.id]);
+    if (dated.length)
+      await this.c.me.updateOne(
+        { _id: owner },
+        { $set: Object.fromEntries(dated.map((p) => [`finished.${p.id}`, new Date().toISOString()])) }, // prettier-ignore
+      );
+    const classic = new Set<string>(LEARN_CLASSIC_QUIZZES);
     const tally: LearnTally = {
       ...m.tally,
+      weeklies: m.tally.weeklies ?? 0,
       best: m.streak.best,
       saved: m.saved.length,
       countries: m.countries.length,
-      paths: LEARN_PATHS.filter((p) => learnPathDone(p, m.paths[p.id])).length,
-      quizzes: m.quizzes.length,
+      paths: finished.length,
+      journeys: finished.filter((p) => isLearnSubject(p.id)).length,
+      quizzes: m.quizzes.filter((q) => classic.has(q)).length,
+      subjects: m.quizzes.filter(isLearnSubject).length,
       worlds: m.worlds?.length ?? 0,
       space: m.quizzes.filter((q) => q in SOLAR_QUIZZES).length,
     };
@@ -390,6 +448,53 @@ export class LearningService {
       if (r.modifiedCount) out.push(b.id);
     }
     return out;
+  }
+
+  // ─── knowledge leaderboard ────────────────────────────────────────────────
+
+  /**
+   * This month's right answers in the daily and weekly challenges, of the people who joined. Who
+   * sees whom follows the same rule as the streak boards (people.service.ts): blocks, private
+   * accounts and what each organization shows outside count here too.
+   */
+  async board(ctx: TenantContext, circle: unknown, day: unknown): Promise<LearnBoard> {
+    const which = parse(z.enum(Object.keys(LEARN_CIRCLES) as [LearnCircle]).catch('mine'), circle);
+    const month = this.day(day).slice(0, 7);
+    const m = await this.mine(ctx);
+    const joined = !!m.prefs.board;
+    const key = `challenge.${month}`;
+    const [rows, viewer] = await Promise.all([
+      this.c.me
+        .find(
+          { 'prefs.board': true, [key]: { $gt: 0 } },
+          { projection: { owner: 1, challenge: 1 }, sort: { [key]: -1 }, limit: BOARD_READ },
+        )
+        .toArray(),
+      this.streaks
+        .ownerOf(ctx.tenantId, ctx.userId)
+        .then((owner) => this.people.viewer(ctx, owner)),
+    ]);
+    const known = rows.filter((r) => r.owner);
+    const cards = await this.people.cards(known.map((r) => ownerKey(r.owner!)));
+    const out: LearnBoard['rows'] = [];
+    for (const r of known) {
+      const card = cards.get(ownerKey(r.owner!));
+      if (!card || !this.people.listed(viewer, card, which === 'everyone')) continue;
+      const f = this.people.facts(viewer, card);
+      if (which === 'mine' && !f.self && !f.connected && !f.colleague) continue;
+      const score = r.challenge![month]!;
+      const { userId, name, avatarUrl, handle, me } = this.people.person(viewer, card);
+      const last = out.at(-1);
+      // Equal scores share a place.
+      const rank = last?.score === score ? last.rank : out.length + 1;
+      out.push({ userId, name, avatarUrl, handle, me, rank, score });
+    }
+    return {
+      month,
+      joined,
+      score: m.challenge?.[month] ?? 0,
+      rows: out.filter((r, i) => i < BOARD_SHOWN || r.me),
+    };
   }
 
   // ─── what is popular ──────────────────────────────────────────────────────

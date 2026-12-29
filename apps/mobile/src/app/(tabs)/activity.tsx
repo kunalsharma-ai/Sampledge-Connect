@@ -20,6 +20,7 @@ import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { liveToJoin } from '../../lib/liveAlerts';
 import type { LocalNotification } from '../../db/store';
 import { notificationHref } from '../../lib/notification-routes';
 import { notificationSays } from '../../lib/notification-text';
@@ -151,6 +152,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   social_published: 'megaphone',
   social_failed: 'alert-circle',
   social_action: 'hand-left',
+  social_review: 'checkmark-done-circle',
   streak_friend: 'flame',
   streak_digest: 'flame',
   streak_near: 'flame',
@@ -550,6 +552,14 @@ function Activity() {
                       {item.preview}
                     </Text>
                   ) : null}
+                  {liveToJoin(item) && !item.doneAt ? (
+                    <View style={styles.join}>
+                      <Ionicons name="play" size={13} color="#fff" />
+                      <Text variant="label" style={{ color: '#fff' }}>
+                        {t('Join')}
+                      </Text>
+                    </View>
+                  ) : null}
                   {rest.length ? (
                     <Pressable
                       onPress={() =>
@@ -775,6 +785,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  join: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    minHeight: 32,
+    marginTop: 4,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: '#D81B4A',
+  },
   dot: { width: 8, height: 8, borderRadius: 4 },
   empty: {
     flex: 1,

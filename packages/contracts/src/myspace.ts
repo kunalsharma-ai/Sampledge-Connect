@@ -125,7 +125,7 @@ export const MYSPACE_WIDGETS: readonly MySpaceWidgetInfo[] = [
   },
   {
     id: 'avatar',
-    title: 'Avatar Studio',
+    title: '3D Avatar Studio',
     emoji: '🧑‍🎨',
     hint: 'Your avatar, looks and stickers',
     column: 'side',

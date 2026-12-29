@@ -23,17 +23,17 @@ screen at 320, 390 and 430 px. Flow = also used step by step there. Device = on 
 
 ## Talk
 
-| Feature                                                                                                                                                            | Status  | Checked | Gaps / next                                                                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chats: replies, reactions, edit, delete, pin, star, forward, schedule                                                                                              | Full    | Preview |                                                                                                                                             |
-| Chat list                                                                                                                                                          | Full    | Flow    | Rows of the other account show their real last message; tapping their photo opens the chat                                                  |
-| Files, photos, voice, video                                                                                                                                        | Partial | Preview | No pause and resume of one upload (file-sharing.md)                                                                                         |
-| Typing                                                                                                                                                             | Full    | Flow    | Also "Recording…" and "Uploading a file…", phone and web                                                                                    |
-| Teams & Channels: feed, channels, announcements, events, scheduling, company social media and page, moderation, analytics, search, leaderboard, campaigns, library | Full    | Preview | [community-hub.md](community-hub.md)                                                                                                        |
-| Groups and channels, roles, invite links                                                                                                                           | Full    | Preview |                                                                                                                                             |
-| Voice and video calls                                                                                                                                              | Partial | Flow    | SampConnect calls go on while you use the app; Jitsi calls end when their screen closes; no system call screen (CallKit, ConnectionService) |
-| Call log, recordings, transcripts, minutes                                                                                                                         | Full    | Preview |                                                                                                                                             |
-| Contacts, team status                                                                                                                                              | Full    | Preview |                                                                                                                                             |
+| Feature                                                                                                                                                         | Status  | Checked | Gaps / next                                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chats: replies, reactions, edit, delete, pin, star, forward, schedule                                                                                           | Full    | Preview |                                                                                                                                             |
+| Chat list                                                                                                                                                       | Full    | Flow    | Rows of the other account show their real last message; tapping their photo opens the chat                                                  |
+| Files, photos, voice, video                                                                                                                                     | Partial | Preview | No pause and resume of one upload (file-sharing.md)                                                                                         |
+| Typing                                                                                                                                                          | Full    | Flow    | Also "Recording…" and "Uploading a file…", phone and web                                                                                    |
+| Community Hub: feed, channels, announcements, events, scheduling, company social media and page, moderation, analytics, search, leaderboard, campaigns, library | Full    | Preview | [community-hub.md](community-hub.md)                                                                                                        |
+| Groups and channels, roles, invite links                                                                                                                        | Full    | Preview |                                                                                                                                             |
+| Voice and video calls                                                                                                                                           | Partial | Flow    | SampConnect calls go on while you use the app; Jitsi calls end when their screen closes; no system call screen (CallKit, ConnectionService) |
+| Call log, recordings, transcripts, minutes                                                                                                                      | Full    | Preview |                                                                                                                                             |
+| Contacts, team status                                                                                                                                           | Full    | Preview |                                                                                                                                             |
 
 ## Work
 
@@ -49,17 +49,17 @@ screen at 320, 390 and 430 px. Flow = also used step by step there. Device = on 
 
 ## Social
 
-| Feature                                       | Status        | Checked | Gaps / next                                       |
-| --------------------------------------------- | ------------- | ------- | ------------------------------------------------- |
-| Feed, posts, reels, my content                | Full          | Preview |                                                   |
-| Stories                                       | Full          | Preview |                                                   |
-| People, requests, followers, invites          | Full          | Preview |                                                   |
-| Communities                                   | Full          | Preview |                                                   |
-| My Calendar, celebrations                     | Full          | Preview |                                                   |
-| Publishing, Avatar Studio, streaks, insights  | Full          | Preview |                                                   |
-| Games, Brain Arena                            | Partial       |         | Owner editors and the control centre are web only |
-| Your Voice (feedback)                         | Partial       | Preview | Team numbers and settings are web only            |
-| VibeLive, Learning Hub, new Games, My Journey | Other threads |         | Connect already has a place for them              |
+| Feature                                         | Status        | Checked | Gaps / next                                       |
+| ----------------------------------------------- | ------------- | ------- | ------------------------------------------------- |
+| Feed, posts, reels, my content                  | Full          | Preview |                                                   |
+| Stories                                         | Full          | Preview |                                                   |
+| People, requests, followers, invites            | Full          | Preview |                                                   |
+| Communities                                     | Full          | Preview |                                                   |
+| My Calendar, celebrations                       | Full          | Preview |                                                   |
+| Social Studio, Avatar Studio, streaks, insights | Full          | Preview |                                                   |
+| Games, Brain Arena                              | Partial       |         | Owner editors and the control centre are web only |
+| Your Voice (feedback)                           | Partial       | Preview | Team numbers and settings are web only            |
+| VibeLive, Learning Hub, new Games, My Journey   | Other threads |         | Connect already has a place for them              |
 
 ## You and your workspace
 
