@@ -1,292 +1,234 @@
 'use client';
 import * as React from 'react';
+import { ArrowRight, Check, Plus, Search, SlidersHorizontal, UserRoundCog } from 'lucide-react';
 import {
-  ArrowRight,
-  Atom,
-  Briefcase,
-  Check,
-  ChartLine,
-  Cpu,
-  Earth,
-  ExternalLink,
-  Flag as FlagIcon,
-  GraduationCap,
-  HeartPulse,
-  Landmark,
-  Languages,
-  Leaf,
-  Megaphone,
-  Newspaper,
-  Plane,
-  Rocket,
-  Search,
-  SlidersHorizontal,
-  Sprout,
-  Star,
-  Telescope,
-  Trophy,
-  type LucideIcon,
-} from 'lucide-react';
-import {
-  LEARN_HOME,
   LEARN_LANGS,
-  LEARN_NEWS_CATS,
-  learnNewsFresh,
   learnNewsLangs,
-  learnRtl,
   type LearnLang,
   type LearnNewsCat,
+  type LearnNewsHome,
   type LearnNewsItem,
   type LearnNewsPage,
-  type LearnNewsPrefs,
-  type LearnNewsStart,
-  type LearnPaletteId,
 } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent, StateView, Switch, cn } from '@sampledge/ui';
+import { Button, StateView, cn } from '@sampledge/ui';
 import { query, useAsk, useSettled } from './ask';
-import { Backdrop, LearnPage, Reveal, Section, Shelf, Tabs, Waiting, paletteVars, useKit } from './kit'; // prettier-ignore
-import { ReportButton } from './library';
+import { Scene } from './cover';
+import { Personalise, countryName, langName, useFollow } from './follow';
+import { Reveal, Section, Shelf, Waiting } from './kit';
 import { useMine } from './me';
+import { useReading } from './reading';
 import { SELECT } from './shelves';
+import { CatTile, StoryLead, StoryLine, StoryRow, StoryTile, catScene, newsTime } from './story';
 
 /**
- * Daily Global News (docs/learning-hub.md → News). A headline, a few lines, who wrote it and when;
- * the article itself is read at the publisher's. No pictures: feeds rarely say who owns them.
+ * Daily Global News (docs/learning-hub.md → News): a front page, a page for every category, and a
+ * search. Pictures are free ones from our own server, or our own drawings; see story.tsx.
  */
-const LOOK: Record<LearnNewsCat, [LucideIcon, LearnPaletteId]> = {
-  world: [Earth, 'ocean'],
-  national: [FlagIcon, 'saffron'],
-  business: [Briefcase, 'midnight'],
-  finance: [ChartLine, 'mint'],
-  startups: [Rocket, 'sunset'],
-  marketing: [Megaphone, 'coral'],
-  technology: [Cpu, 'electric'],
-  science: [Atom, 'violet'],
-  space: [Telescope, 'cosmos'],
-  health: [HeartPulse, 'rose'],
-  education: [GraduationCap, 'teal'],
-  careers: [Briefcase, 'amber'],
-  politics: [Landmark, 'bronze'],
-  environment: [Leaf, 'forest'],
-  agriculture: [Sprout, 'emerald'],
-  travel: [Plane, 'sky'],
-  culture: [Star, 'plum'],
-  sports: [Trophy, 'reef'],
-};
-const look = (i: LearnNewsItem) => LOOK[i.cats[0] ?? 'world'];
-const langName = (l: LearnLang) => LEARN_LANGS[l][0];
-
-/** "3 hours ago" for today, the date after that. */
-export function newsTime(iso: string, now = Date.now()): string {
-  const min = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
-  if (min < 60) return min < 2 ? 'Just now' : `${min} minutes ago`;
-  if (min < 24 * 60) return min < 120 ? '1 hour ago' : `${Math.floor(min / 60)} hours ago`;
-  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); // prettier-ignore
+export { newsTime };
+export const SignIn = ({ what }: { what: string }) => (
+  <StateView state="empty" title={`Sign in to open ${what}`} />
+);
+export interface NewsFind {
+  cat?: LearnNewsCat;
+  q?: string;
+  topic?: string;
+  country?: string;
 }
-const full = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' });
-
-export function NewsCard({
-  item: i,
-  big,
-  plain,
-}: {
-  item: LearnNewsItem;
-  big?: boolean;
-  plain?: boolean;
-}) {
-  // prettier-ignore
+export function NewsPage({ find }: { find: NewsFind }) {
   const { call } = useMine();
-  const [Icon, palette] = look(i);
-  const dir = learnRtl(i.lang) ? 'rtl' : 'ltr';
-  const fresh = learnNewsFresh(i);
+  const { start } = useReading();
+  const s = start.data;
+  const front = !find.cat && find.q === undefined && !find.topic && !find.country;
+  if (!call) return <SignIn what="the news" />;
+  if (start.error)
+    return <StateView state="error" title="The news could not be loaded" description={start.error} action={<Button onClick={start.again}>Try again</Button>} />; // prettier-ignore
+  if (s && !s.on) return <StateView state="empty" title="News is switched off right now" />;
   return (
-    <article
-      style={paletteVars(palette)}
-      className={cn('lh lh-card lh-press flex w-full flex-col', big && 'lg:flex-row')}
-      data-testid="news-card"
-    >
-      <div
-        className={cn(
-          'lh-hero flex shrink-0 items-center justify-between gap-3 px-4',
-          big ? 'min-h-24 py-4 lg:w-[34%] lg:flex-col lg:items-start lg:p-7' : 'h-14',
-        )}
-      >
-        <Backdrop kind={big ? 'waves' : 'dots'} />
-        <span className="flex min-w-0 items-center gap-2 text-label text-white">
-          <Icon aria-hidden className={cn('lh-wag shrink-0', big ? 'size-8' : 'size-5')} />
-          <span className="truncate">{LEARN_NEWS_CATS[i.cats[0] ?? 'world']}</span>
-        </span>
-        <span className="flex shrink-0 gap-1.5">
-          {i.featured ? (
-            <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-meta text-white">
-              Editor’s pick
-            </span>
-          ) : null}
-          {fresh ? (
-            <span className="rounded-full bg-white px-2.5 py-0.5 text-meta text-[var(--lh-deep)]">
-              New
-            </span>
-          ) : null}
-        </span>
-      </div>
-      <div className={cn('flex min-w-0 flex-1 flex-col gap-2 p-4', big && 'lg:p-7')}>
-        <h3
-          lang={i.lang}
-          dir={dir}
-          className={cn('break-words text-text', big ? 'text-h2' : 'line-clamp-4 text-h3')}
-        >
-          <a
-            href={i.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => void call?.('POST', `/v1/learning/news/${i.id}/open`).catch(() => undefined)} // prettier-ignore
-            className="outline-none after:absolute after:inset-0 focus-visible:after:rounded-[1.25rem] focus-visible:after:ring-2 focus-visible:after:ring-ring"
-          >
-            {i.title}
-          </a>
-        </h3>
-        {i.text ? (
-          <p
-            lang={i.lang}
-            dir={dir}
-            className={cn('break-words text-body text-text-muted', big ? 'line-clamp-5' : 'line-clamp-3')} // prettier-ignore
-          >
-            {i.text}
-          </p>
-        ) : null}
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2">
-          <p className="min-w-0 text-meta font-normal text-text-muted">
-            <span className="font-semibold text-text">{i.sourceName}</span>
-            <br />
-            {i.publishedAt ? (
-              <time dateTime={i.publishedAt} title={full(i.publishedAt)}>
-                {newsTime(i.publishedAt)}
-              </time>
-            ) : (
-              <span title="The publisher gives no date">Found {newsTime(i.seenAt).toLowerCase()}</span> // prettier-ignore
-            )}
-            {i.lang === 'en' ? null : ` · ${langName(i.lang)}`}
-          </p>
-          <span className="lh-text flex items-center gap-1 text-label">
-            Read <ExternalLink aria-hidden className="size-3.5" />
-            <span className="sr-only">(opens the publisher’s page)</span>
-          </span>
-        </div>
-        {plain ? null : (
-          // Above the link that covers the card.
-          <div className="relative z-10 -mb-2 -ml-3 w-fit max-w-full">
-            <ReportButton about={i.title.slice(0, 100)} item={`news:${i.id}`} label="Report" />
-          </div>
-        )}
-      </div>
-    </article>
-  );
-}
-
-/** Which languages the news is in: a suggestion until somebody chooses. */
-function LanguageChoice({
-  start,
-  onChange,
-  onClose,
-}: {
-  start: LearnNewsStart;
-  onChange: (p: LearnNewsPrefs) => void;
-  onClose: () => void;
-}) {
-  const [langs, setLangs] = React.useState<LearnLang[]>(
-    start.chosen?.langs.length ? start.chosen.langs : start.suggested.slice(0, 2),
-  );
-  const [english, setEnglish] = React.useState(start.chosen?.english ?? false);
-  // The suggested ones first, then those with the most news.
-  const list = [...start.langs].sort(
-    (a, b) =>
-      Number(start.suggested.includes(b.id)) - Number(start.suggested.includes(a.id)) || b.n - a.n,
-  );
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        title="Languages of your news"
-        description="Choose one or more. Your choice is kept and works on all your devices."
-        className="max-w-2xl"
-      >
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Languages">
-          {list.map(({ id, n }) => {
-            const on = langs.includes(id);
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={on}
-                disabled={!on && langs.length >= 12}
-                onClick={() => setLangs(on ? langs.filter((x) => x !== id) : [...langs, id])}
-                className={cn(
-                  'flex min-h-11 items-center gap-2 rounded-full border px-4 text-label',
-                  on
-                    ? 'border-transparent bg-button text-button-fg'
-                    : 'border-border bg-surface text-text hover:border-border-strong',
-                )}
-              >
-                {on ? <Check aria-hidden className="size-4" /> : null}
-                <span lang={id}>{langName(id)}</span>
-                <span className={cn('text-meta font-normal', !on && 'text-text-muted')}>
-                  {id === 'en' ? '' : `${LEARN_LANGS[id][1]}, `}
-                  {n ? n : 'none now'}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {langs.includes('en') || !start.langs.some((l) => l.id === 'en') ? null : (
-          <label className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-border p-3 text-label text-text">
-            Also show world news in English
-            <Switch label="Also show world news in English" checked={english} onChange={setEnglish} />
-          </label>
-        )}
-        <p className="mt-4 text-meta font-normal text-text-muted">
-          Every article stays in the language it was written in. Nothing is translated by a machine.
-        </p>
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          {start.chosen ? (
-            <Button variant="ghost" onClick={() => onChange({ langs: [], english: true })}>
-              Use the suggestion again
-            </Button>
-          ) : null}
-          <Button
-            disabled={!langs.length}
-            onClick={() => onChange({ langs, english: english && !langs.includes('en') })}
-            data-testid="news-langs-save"
-          >
-            Save
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <div className="lh-page mx-auto w-full max-w-7xl px-4 pb-14 pt-5 md:px-6" data-testid="learn-page-news">
+      {front ? <Front /> : <Find key={JSON.stringify(find)} find={find} />}
+    </div>
   ); // prettier-ignore
 }
 
-const SignIn = ({ what }: { what: string }) => (
-  <StateView state="empty" title={`Sign in to open ${what}`} />
-);
-export { SignIn };
-
-export function NewsPage({ q: first = '', onBack }: { q?: string; onBack: () => void }) {
-  const { call } = useMine();
-  const start = useAsk<LearnNewsStart>('news/start');
-  const [cat, setCat] = React.useState<LearnNewsCat | ''>('');
-  const [sort, setSort] = React.useState<'new' | 'top'>('new');
+/** Languages and what somebody follows, one press away and always saying what is chosen. */
+export function MineButton({ onSaved, dark }: { onSaved?: () => void; dark?: boolean }) {
+  const { start } = useReading();
+  const [open, setOpen] = React.useState(false);
+  const s = start.data;
+  if (!s) return null;
+  const langs = learnNewsLangs(s);
+  return (
+    <>
+      <Button size="sm" variant={dark ? 'ghost' : 'secondary'} onClick={() => setOpen(true)} data-testid="news-langs" className={cn('h-auto min-h-10 max-w-full whitespace-normal py-1.5 text-left', dark && 'border border-white/35 text-white hover:bg-white/15 hover:text-white')}>
+        <UserRoundCog aria-hidden /> {langs.slice(0, 2).map(langName).join(', ')}{langs.length > 2 ? ` +${langs.length - 2}` : ''} · Personalise
+      </Button>
+      {open ? <Personalise start={s} onDone={(saved) => { setOpen(false); if (saved) { start.again(); onSaved?.(); } }} /> : null}
+    </>
+  ); // prettier-ignore
+}
+export function NewsSearch({ first = '', className }: { first?: string; className?: string }) {
+  const { news } = useReading();
   const [word, setWord] = React.useState(first);
+  return (
+    <form role="search" className={cn('relative min-w-0', className)} onSubmit={(e) => { e.preventDefault(); if (word.trim()) news({ q: word.trim() }); }}>
+      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
+      <input type="search" aria-label="Search the news" value={word} maxLength={80} onChange={(e) => setWord(e.target.value)} placeholder="Search the news" data-testid="news-search" className="h-10 w-full rounded-full border border-input-border bg-input pl-9 pr-4 text-body text-text placeholder:text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+    </form>
+  ); // prettier-ignore
+}
+export const Instead = ({ lang }: { lang?: string }) => {
+  const { start } = useReading();
+  const langs = start.data ? learnNewsLangs(start.data) : [];
+  return lang ? (
+    <p role="status" className="lh-soft rounded-2xl px-4 py-3 text-label text-text" data-testid="news-instead">
+      There is no news in {langs.map(langName).join(' or ')} right now. These are in {LEARN_LANGS[lang as LearnLang][1]}, as they were written.
+    </p>
+  ) : null;
+}; // prettier-ignore
+const More = ({ onClick, children = 'See all' }: { onClick: () => void; children?: React.ReactNode }) => (
+  <Button size="sm" variant="ghost" onClick={onClick}>{children} <ArrowRight aria-hidden /></Button>
+); // prettier-ignore
+export { More };
+
+/** Follow a category or a topic. */
+function FollowButton({ cat, topic }: { cat?: LearnNewsCat; topic?: string }) {
+  const { follow, toggleCat, toggleTopic } = useFollow();
+  if (!follow) return null;
+  const on = cat ? follow.cats.includes(cat) : follow.topics.includes(topic!);
+  return (
+    <Button size="sm" aria-pressed={on} onClick={() => void (cat ? toggleCat(cat) : toggleTopic(topic!))} data-testid="news-follow" className="bg-white text-black hover:bg-white/90">
+      {on ? <Check aria-hidden /> : <Plus aria-hidden />} {on ? 'Following' : 'Follow'}
+    </Button>
+  ); // prettier-ignore
+}
+
+/** The six stories on top: one large, the others beside and under it. */
+export function TopStories({ list }: { list: LearnNewsItem[] }) {
+  const [a, ...rest] = list;
+  if (!a) return null;
+  const side = rest.slice(0, 3);
+  const under = rest.slice(3);
+  return (
+    <div data-testid="news-top">
+      <div className="grid gap-x-8 gap-y-7 lg:grid-cols-[minmax(0,1fr)_23rem]">
+        <StoryLead item={a} />
+        {side.length ? (
+          <ul className="flex flex-col justify-between gap-6 lg:gap-0">
+            {side.map((x) => <li key={x.id} className="flex lg:border-t lg:border-border lg:pt-4 lg:first:border-0 lg:first:pt-0"><StoryRow item={x} /></li>)}
+          </ul>
+        ) : null}
+      </div>
+      {under.length ? (
+        <ul className={cn('mt-8 grid gap-x-8 gap-y-7', under.length > 1 && 'sm:grid-cols-2')}>
+          {under.map((x) => <li key={x.id} className="flex"><StoryRow item={x} /></li>)}
+        </ul>
+      ) : null}
+    </div>
+  ); // prettier-ignore
+}
+const NEAR_TEXT = 'A hint from your connection. Choose your countries under Personalise.';
+
+function Front() {
+  const { news, cat, start } = useReading();
+  const home = useAsk<LearnNewsHome>('news/home');
+  const h = home.data;
+  const s = start.data;
+  const counts = new Map(s?.cats.map((c) => [c.id, c.n]));
+  return (
+    <>
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-border pb-4">
+        <div>
+          <p className="text-meta font-normal text-text-muted">
+            {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+            {s?.updatedAt ? ` · updated ${newsTime(s.updatedAt).toLowerCase()}` : ''}
+          </p>
+          <h1 className="font-serif text-[1.9rem] font-semibold leading-tight text-text md:text-[2.4rem]">Daily Global News</h1>
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
+          <NewsSearch className="flex-1 basis-48 md:w-60 md:flex-none" />
+          <MineButton onSaved={home.again} />
+        </div>
+      </header>
+      {home.error ? (
+        <StateView state="error" title="The news could not be loaded" description={home.error} action={<Button onClick={home.again}>Try again</Button>} />
+      ) : !h ? (
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_23rem]"><Waiting className="h-[25rem] lg:h-[31rem]" /><Waiting className="h-[25rem] lg:h-[31rem]" /></div>
+      ) : !h.top.length ? (
+        <StateView state="empty" title="No news yet" description="The first stories are on their way. Look again in a few minutes, or choose another language." />
+      ) : (
+        <div className="space-y-14 pt-6">
+          <div className="space-y-4"><Instead lang={h.instead} /><h2 className="sr-only">Today’s top stories</h2><TopStories list={h.top} /></div>
+          {h.breaking.length > 2 ? (
+            <Section title="Just in" text="The newest of the last 24 hours" data-testid="news-breaking">
+              <Shelf label="Just in">{h.breaking.map((x) => <li key={x.id} className="flex w-64 border-l-2 border-border pl-4"><StoryLine item={x} /></li>)}</Shelf>
+            </Section>
+          ) : null}
+          {h.forYou.length ? (
+            <Section title="Recommended for you" text={h.why === 'follow' ? 'From what you follow' : 'From the kinds of stories you open'} data-testid="news-for-you">
+              <ul className="grid gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">{h.forYou.slice(0, 4).map((x, i) => <Reveal as="li" key={x.id} i={i} className="flex"><StoryTile item={x} /></Reveal>)}</ul>
+            </Section>
+          ) : null}
+          {h.trending.length ? (
+            <Section title="Trending now" text="What people here really opened this week" data-testid="news-trending">
+              <ol className="grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">{h.trending.slice(0, 6).map((x, i) => <li key={x.id} className="flex"><StoryLine item={x} n={i + 1} /></li>)}</ol>
+            </Section>
+          ) : null}
+          <Section title="Find your subject">
+            <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4" data-testid="news-cats">
+              {(s?.cats ?? []).map((c, i) => <Reveal as="li" key={c.id} i={i % 4} className="flex"><CatTile id={c.id} note={`${c.n} ${c.n === 1 ? 'story' : 'stories'}`} onOpen={() => news({ cat: c.id })} /></Reveal>)}
+            </ul>
+          </Section>
+          {h.near.map((n) => (
+            <Section key={n.country} title={`From ${countryName(n.country)}`} text={n.guess ? NEAR_TEXT : undefined} action={<More onClick={() => news({ country: n.country })} />} data-testid="news-near">
+              <ul className="grid gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">{n.items.slice(0, 4).map((x, i) => <Reveal as="li" key={x.id} i={i} className="flex"><StoryTile item={x} /></Reveal>)}</ul>
+            </Section>
+          ))}
+          {h.cats.map((c, i) => (
+            <Section key={c.id} title={cat(c.id)} action={<More onClick={() => news({ cat: c.id })}>{(counts.get(c.id) ?? 0) > c.items.length ? `All ${counts.get(c.id)}` : 'Open'}</More>}>
+              <CatBlock items={c.items} way={i % 3} />
+            </Section>
+          ))}
+          <Credits />
+        </div>
+      )}
+    </>
+  ); // prettier-ignore
+}
+/** Three ways to set a category, so the page doesn't repeat itself. */
+export function CatBlock({ items: l, way }: { items: LearnNewsItem[]; way: number }) {
+  if (l.length < 3 || way === 1)
+    return <ul className="grid gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">{l.slice(0, 4).map((x) => <li key={x.id} className="flex"><StoryTile item={x} /></li>)}</ul>; // prettier-ignore
+  return (
+    <div className={cn('grid gap-x-8 gap-y-7', way ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]' : 'lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]')}>
+      <div className={cn('flex', way && 'lg:order-2')}><StoryTile item={l[0]!} tall text /></div>
+      <ul className="flex flex-col gap-6">{l.slice(1, 5).map((x) => <li key={x.id} className="flex border-t border-border pt-5 first:border-0 first:pt-0"><StoryRow item={x} /></li>)}</ul>
+    </div>
+  ); // prettier-ignore
+}
+const Credits = () => (
+  <p className="border-t border-border pt-4 text-meta font-normal text-text-muted">
+    Every story names its publisher and date. Whole articles are here only where their licence allows it; the others show their first lines and open at the publisher. Pictures without a free licence are replaced by our own artwork.
+  </p>
+); // prettier-ignore
+
+/** One category, topic, country or search. */
+function Find({ find }: { find: NewsFind }) {
+  const { call } = useMine();
+  const { start, cat: nameOf } = useReading();
+  const s = start.data;
+  const [cat, setCat] = React.useState<LearnNewsCat | ''>(find.cat ?? '');
+  const [sort, setSort] = React.useState<'new' | 'top'>('new');
+  const [word, setWord] = React.useState(find.q ?? '');
   const [more, setMore] = React.useState(false);
-  const [country, setCountry] = React.useState('');
+  const [country, setCountry] = React.useState(find.country ?? '');
   const [source, setSource] = React.useState('');
+  const [topic, setTopic] = React.useState(find.topic ?? '');
   const [from, setFrom] = React.useState('');
   const [to, setTo] = React.useState('');
-  const [picking, setPicking] = React.useState(false);
   const [oops, setOops] = React.useState('');
   const q = useSettled(word.trim());
-  const s = start.data;
   const langs = s ? learnNewsLangs(s) : [];
-  const ask = { langs: langs.join(','), cat, country, source, from, to, sort, q };
+  const ask = { langs: langs.join(','), cat, country, source, topic, from, to, sort, q };
   const key = JSON.stringify(ask);
   const page = useAsk<LearnNewsPage>(s?.on ? `news${query(ask)}` : null);
 
@@ -312,148 +254,75 @@ export function NewsPage({ q: first = '', onBack }: { q?: string; onBack: () => 
     ...(extra?.items ?? []).filter((x) => !known.has(x.id)),
   ];
   const hasMore = extra ? extra.more : !!page.data?.more;
-  const filtered = !!(cat || country || source || from || to || q);
   const clear = () => {
     setCat('');
     setCountry('');
     setSource('');
+    setTopic('');
     setFrom('');
     setTo('');
     setWord('');
-    setSort('new'); // prettier-ignore
+    setSort('new');
   };
-  const choose = (p: LearnNewsPrefs) => {
-    setPicking(false);
-    call?.('PATCH', '/v1/learning/news/prefs', p).then(
-      () => {
-        setOops('');
-        start.again();
-      },
-      (e: Error) => setOops(e.message),
-    );
-  };
-  const countryName = React.useMemo(() => new Intl.DisplayNames(['en'], { type: 'region' }), []);
-
+  const title = topic ? topic : cat ? nameOf(cat) : country ? `From ${countryName(country)}` : q ? `“${q}”` : 'All news'; // prettier-ignore
   return (
-    <LearnPage
-      category="news"
-      onBack={onBack}
-      tools={
-        s?.on ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              size="sm"
-              onClick={() => setPicking(true)}
-              data-testid="news-langs"
-              className="h-auto min-h-9 bg-white py-1.5 text-[var(--lh-deep)] hover:bg-white/90"
-            >
-              <Languages aria-hidden />
-              <span className="whitespace-normal text-left">
-                {langs.slice(0, 3).map(langName).join(', ')}
-                {langs.length > 3 ? ` and ${langs.length - 3} more` : ''}
-              </span>
-            </Button>
-            <p className="text-meta font-normal text-white/90">
-              {s.chosen ? 'Your choice' : 'Suggested for you. You can change it.'}
-              {s.updatedAt ? ` Updated ${newsTime(s.updatedAt).toLowerCase()}.` : ''}
-            </p>
+    <>
+      <header className="relative isolate flex min-h-44 flex-col justify-end overflow-hidden rounded-2xl p-5 text-white md:min-h-56 md:p-8">
+        <Scene {...catScene(cat || 'world')} place="end" eager sizes="260px" className="!absolute inset-0 -z-20" />
+        <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-black/85 via-black/45 to-transparent" />
+        <h1 className="max-w-[65%] break-words font-serif text-[1.8rem] font-semibold leading-tight md:text-[2.4rem]">{title}</h1>
+        {cat || topic ? <div className="mt-3"><FollowButton cat={topic ? undefined : cat || undefined} topic={topic || undefined} /></div> : null}
+      </header>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <label className="relative min-w-0 flex-1 basis-56">
+          <span className="sr-only">Search the news</span>
+          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
+          <input type="search" value={word} maxLength={80} onChange={(e) => setWord(e.target.value)} placeholder="Search the news" data-testid="news-search" className="h-10 w-full rounded-full border border-input-border bg-input pl-9 pr-4 text-body text-text placeholder:text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        </label>
+        <select aria-label="Category" value={cat} onChange={(e) => setCat(e.target.value as LearnNewsCat)} className={cn(SELECT, 'h-10')}>
+          <option value="">All categories</option>
+          {(s?.cats ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as 'new')} className={cn(SELECT, 'h-10')}>
+          <option value="new">Latest first</option>
+          <option value="top">Most opened this week</option>
+        </select>
+        <Button variant="secondary" aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal aria-hidden /> Filters</Button>
+        <MineButton />
+      </div>
+      {more ? (
+        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Pick label="Country" value={country} onChange={setCountry} all="All countries" list={(s?.countries ?? []).map((c) => [c, countryName(c)])} />
+          <Pick label="Source" value={source} onChange={setSource} all="All sources" list={(s?.sources ?? []).map((x) => [x.id, x.name])} />
+          <DayPick label="From" value={from} max={to} onChange={setFrom} />
+          <DayPick label="To" value={to} min={from} onChange={setTo} />
+        </div>
+      ) : null}
+      {oops ? <p role="alert" className="mt-3 text-label text-danger">{oops}</p> : null}
+      <div className="mt-7 space-y-6">
+        <Instead lang={page.data?.instead} />
+        {page.error ? (
+          <StateView state="error" title="The news could not be loaded" description={page.error} action={<Button onClick={page.again}>Try again</Button>} />
+        ) : !page.data ? (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"><Waiting n={6} className="h-72" /></div>
+        ) : items.length ? (
+          <div aria-busy={page.stale} className={cn('transition-opacity', page.stale && 'opacity-60')}>
+            <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3" data-testid="news-list">
+              {items.map((x, i) => <Reveal as="li" key={x.id} i={i % 3} className="flex min-w-0"><StoryTile item={x} text /></Reveal>)}
+            </ul>
+            {hasMore ? <div className="mt-8 flex justify-center"><Button variant="secondary" onClick={loadOlder} disabled={loading}>{loading ? 'Loading…' : 'Show more'}</Button></div> : null}
           </div>
-        ) : null
-      }
-    >
-      {picking && s ? <LanguageChoice start={s} onChange={choose} onClose={() => setPicking(false)} /> : null}
-      {oops ? <p role="alert" className="text-label text-danger">{oops}</p> : null}
-      {!call ? (
-        <SignIn what="the news" />
-      ) : start.error ? (
-        <StateView state="error" title="The news could not be loaded" description={start.error} action={<Button onClick={start.again}>Try again</Button>} />
-      ) : s && !s.on ? (
-        <StateView state="empty" title="News is switched off right now" />
-      ) : (
-        <>
-          <div className="space-y-3">
-            <Tabs
-              label="Kinds of news"
-              value={cat}
-              onChange={setCat}
-              tabs={[
-                { id: '' as const, label: 'All', icon: <Newspaper aria-hidden /> },
-                ...(s?.cats ?? []).map(({ id }) => {
-                  const Icon = LOOK[id][0];
-                  return { id, label: LEARN_NEWS_CATS[id], icon: <Icon aria-hidden /> };
-                }),
-              ]}
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="relative min-w-0 flex-1 basis-56">
-                <span className="sr-only">Search the news</span>
-                <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
-                <input
-                  type="search"
-                  value={word}
-                  maxLength={80}
-                  onChange={(e) => setWord(e.target.value)}
-                  placeholder="Search the news"
-                  data-testid="news-search"
-                  className="h-10 w-full rounded-full border border-input-border bg-input pl-9 pr-4 text-body text-text placeholder:text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-              </label>
-              <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as 'new')} className={cn(SELECT, 'h-10')}>
-                <option value="new">Latest first</option>
-                <option value="top">Most opened this week</option>
-              </select>
-              <Button variant="secondary" aria-expanded={more} onClick={() => setMore(!more)}>
-                <SlidersHorizontal aria-hidden /> Filters
-              </Button>
-            </div>
-            {more ? (
-              <div className="lh-card grid gap-3 p-4 grid-cols-2 lg:grid-cols-4">
-                <Pick label="Country" value={country} onChange={setCountry} all="All countries" list={(s?.countries ?? []).map((c) => [c, countryName.of(c) ?? c])} />
-                <Pick label="Source" value={source} onChange={setSource} all="All sources" list={(s?.sources ?? []).map((x) => [x.id, x.name])} />
-                <DayPick label="From" value={from} max={to} onChange={setFrom} />
-                <DayPick label="To" value={to} min={from} onChange={setTo} />
-              </div>
-            ) : null}
-          </div>
-          {page.data?.instead ? (
-            <p role="status" className="lh-soft rounded-2xl px-4 py-3 text-label text-text" data-testid="news-instead">
-              There is no {filtered ? 'such ' : ''}news in {langs.map(langName).join(' or ')} right now. These are in {LEARN_LANGS[page.data.instead][1]}, as they were written.
-            </p>
-          ) : null}
-          {page.error ? (
-            <StateView state="error" title="The news could not be loaded" description={page.error} action={<Button onClick={page.again}>Try again</Button>} />
-          ) : !page.data ? (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3"><Waiting n={6} className="h-64" /></div>
-          ) : items.length ? (
-            <div aria-busy={page.stale} className={cn('transition-opacity', page.stale && 'opacity-60')}>
-              {filtered || items.length < 4 ? null : (
-                <Reveal className="mb-4"><NewsCard item={items[0]!} big /></Reveal>
-              )}
-              <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" data-testid="news-list">
-                {(filtered || items.length < 4 ? items : items.slice(1)).map((x, i) => (
-                  <Reveal as="li" key={x.id} i={i % 3} className="flex min-w-0"><NewsCard item={x} /></Reveal>
-                ))}
-              </ul>
-              {hasMore ? (
-                <div className="mt-6 flex justify-center">
-                  <Button variant="secondary" onClick={loadOlder} disabled={loading}>{loading ? 'Loading…' : 'Show more'}</Button>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <StateView
-              state="empty"
-              title={sort === 'top' ? 'Nothing was opened often enough yet' : 'No news found'}
-              description={sort === 'top' ? 'This list fills from what people here really open.' : 'Try another word, category or language.'}
-              action={filtered || sort === 'top' ? <Button onClick={clear}>Show all news</Button> : <Button onClick={() => setPicking(true)}>Choose languages</Button>}
-            />
-          )}
-          <p className="text-meta font-normal text-text-muted">
-            Headlines and first lines come from the publishers’ own free feeds, with their name and date. The full article is on their site.
-          </p>
-        </>
-      )}
-    </LearnPage>
+        ) : (
+          <StateView
+            state="empty"
+            title={sort === 'top' ? 'Nothing was opened often enough yet' : 'No news found'}
+            description={sort === 'top' ? 'This list fills from what people here really open.' : 'Try another word, category or language.'}
+            action={<Button onClick={clear}>Show all news</Button>}
+          />
+        )}
+        <Credits />
+      </div>
+    </>
   ); // prettier-ignore
 }
 
@@ -499,47 +368,4 @@ function DayPick({
       <input type="date" value={value} min={min || undefined} max={max || new Date().toISOString().slice(0, 10)} onChange={(e) => onChange(e.target.value)} className={cn(SELECT, 'mt-1 w-full')} />
     </label>
   ); // prettier-ignore
-}
-
-/** On the first page: the newest few. Nothing at all while there is nothing. */
-export function NewsHome({ onOpen }: { onOpen: () => void }) {
-  const on = useKit().categories.some((c) => c.id === 'news' && c.on);
-  const { data, error } = useAsk<LearnNewsPage>(on ? 'news' : null);
-  const { call } = useMine();
-  if (!on || !call || error || (data && !data.items.length)) return null;
-  // One publisher after the other, so a busy one doesn't fill the row.
-  const seen = new Map<string, number>();
-  const list = (data?.items ?? [])
-    .map((x) => {
-      const n = seen.get(x.sourceName) ?? 0;
-      seen.set(x.sourceName, n + 1);
-      return { x, n };
-    })
-    .sort((a, b) => Number(b.x.featured) - Number(a.x.featured) || a.n - b.n)
-    .slice(0, 9)
-    .map(({ x }) => x);
-  return (
-    <Section
-      title={LEARN_HOME.news}
-      text="From free public sources around the world, in your languages"
-      data-testid="learn-home-news"
-      action={
-        <Button size="sm" variant="secondary" onClick={onOpen}>
-          All news <ArrowRight aria-hidden />
-        </Button>
-      }
-    >
-      <Shelf label={LEARN_HOME.news}>
-        {data ? (
-          list.map((x) => (
-            <li key={x.id} className="flex w-[min(20rem,82vw)]">
-              <NewsCard item={x} plain />
-            </li>
-          ))
-        ) : (
-          <Waiting n={3} className="h-60 w-80 shrink-0" />
-        )}
-      </Shelf>
-    </Section>
-  );
 }

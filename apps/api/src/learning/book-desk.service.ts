@@ -109,6 +109,13 @@ export class LearnBookDeskService {
     ]);
     return { items: await this.withReports(rows), total };
   }
+  /** One book, by its id: the console shows what a collection is made of. */
+  async row(ctx: TenantContext, id: string): Promise<LearnBookRow> {
+    await this.assert(ctx);
+    const row = await this.c.books.findOne({ _id: id });
+    if (!row) throw notFound('Book');
+    return (await this.withReports([row]))[0]!;
+  }
   private async withReports(rows: LearnBookDoc[]): Promise<LearnBookRow[]> {
     const open = await this.c.reports
       .aggregate<{ _id: string; n: number }>([

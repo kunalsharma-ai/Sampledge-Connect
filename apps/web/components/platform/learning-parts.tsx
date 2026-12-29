@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
+import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { Button, StateView } from '@sampledge/ui';
+import type { LearnCountry } from '@sampledge/contracts';
 import { errorText, usePlatformChange } from './api';
 
 /** What the parts of the console's Learning Hub desk share. */
@@ -41,3 +43,84 @@ export const NotYet = ({ error, retry }: { error: string; retry: () => void }) =
   ) : (
     <StateView state="loading" title="Loading…" />
   );
+
+export const move = <T,>(list: T[], i: number, d: -1 | 1) => {
+  const next = [...list];
+  const [x] = next.splice(i, 1);
+  next.splice(i + d, 0, x!);
+  return next;
+};
+/** Moves one line of a list up or down. */
+export function Order({
+  i,
+  n,
+  name,
+  onMove,
+}: {
+  i: number;
+  n: number;
+  name: string;
+  onMove: (d: -1 | 1) => void;
+}) {
+  return (
+    <span className="flex">
+      <Button
+        size="icon"
+        variant="ghost"
+        disabled={!i}
+        aria-label={`Move ${name} up`}
+        onClick={() => onMove(-1)}
+      >
+        <ArrowUp aria-hidden />
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        disabled={i === n - 1}
+        aria-label={`Move ${name} down`}
+        onClick={() => onMove(1)}
+      >
+        <ArrowDown aria-hidden />
+      </Button>
+    </span>
+  );
+}
+
+export function CountryPick({
+  label,
+  countries,
+  onPick,
+}: {
+  label: string;
+  countries: LearnCountry[];
+  onPick: (code: string) => void;
+}) {
+  return (
+    <select
+      aria-label={label}
+      className={select}
+      value=""
+      onChange={(e) => e.target.value && onPick(e.target.value)}
+    >
+      <option value="">{label}</option>
+      {countries.map((c) => (
+        <option key={c.code} value={c.code}>
+          {c.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+export const Tag = ({ name, onRemove }: { name: string; onRemove: () => void }) => (
+  <li className="flex items-center gap-1 rounded-full border border-border bg-surface-raised py-1 pl-3 pr-1 text-label text-text">
+    {name}
+    <button
+      type="button"
+      aria-label={`Remove ${name}`}
+      onClick={onRemove}
+      className="flex size-7 items-center justify-center rounded-full hover:bg-surface"
+    >
+      <X aria-hidden className="size-4" />
+    </button>
+  </li>
+);

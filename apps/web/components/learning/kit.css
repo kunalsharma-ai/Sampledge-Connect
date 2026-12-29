@@ -551,9 +551,8 @@ svg.lh-pattern {
     transform: translateY(-4px);
   }
 }
+/* Words can be marked, for highlights; copying them is stopped in the reader. */
 .lh-book-text {
-  user-select: none;
-  -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
 @media print {

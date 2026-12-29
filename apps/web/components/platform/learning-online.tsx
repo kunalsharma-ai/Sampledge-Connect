@@ -66,7 +66,7 @@ import {
 import { loadCountries, useLoaded } from '@/lib/learning';
 import { query, useSettled } from '../learning/ask';
 import { errorText } from './api';
-import { NotYet, card, select, useDesk, when, type Call } from './learning-parts';
+import { CountryPick, NotYet, Tag, card, select, useDesk, when, type Call } from './learning-parts';
 
 /** Console → Learning Hub → News and E-books (docs/learning-hub.md → Console). */
 interface Props {
@@ -74,12 +74,12 @@ interface Props {
   online: boolean;
 }
 const langName = (l: LearnLang) => LEARN_LANGS[l][1];
-const Text = ({ children }: { children: React.ReactNode }) => (
+export const Text = ({ children }: { children: React.ReactNode }) => (
   <p className="mt-1 max-w-3xl text-label font-normal text-text-muted">{children}</p>
 );
 
 /** The policy as somebody is changing it, and the bar that saves it. */
-function useDraft<P extends object, D extends { policy: P }>(
+export function useDraft<P extends object, D extends { policy: P }>(
   path: string,
   call: Call,
   desk: D | null,
@@ -123,7 +123,7 @@ function useDraft<P extends object, D extends { policy: P }>(
   return { draft, set: (p: Partial<P>) => setDraft((d) => (d ? { ...d, ...p } : d)), dirty, bar };
 }
 /** Runs one action and says when it did not work. */
-function useAct(call: Call, after: () => void) {
+export function useAct(call: Call, after: () => void) {
   const { toast } = useToast();
   return (method: string, path: string, body?: unknown, said?: string) =>
     call(method, path, body).then(
@@ -139,7 +139,7 @@ function useAct(call: Call, after: () => void) {
     );
 }
 /** Pressed = on. */
-function Chips<T extends string>({
+export function Chips<T extends string>({
   label,
   list,
   on,
@@ -210,7 +210,7 @@ function Num({
     </Field>
   );
 }
-function Choose<T extends string>({
+export function Choose<T extends string>({
   label,
   value,
   list,
@@ -240,6 +240,106 @@ function Choose<T extends string>({
         ))}
       </select>
     </Field>
+  );
+}
+/** Other names for a fixed list; an empty one keeps the standard name. */
+function Names<T extends string>({
+  title,
+  list,
+  names,
+  onChange,
+}: {
+  title: string;
+  list: readonly (readonly [T, string])[];
+  names: Partial<Record<T, string>>;
+  onChange: (n: Partial<Record<T, string>>) => void;
+}) {
+  return (
+    <details className="mt-4">
+      <summary className="cursor-pointer text-label text-text">{title}</summary>
+      <ul className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+        {list.map(([id, name]) => (
+          <li key={id}>
+            <Written
+              label={name}
+              value={names[id] ?? ''}
+              most={40}
+              onPut={(v) => {
+                const next = { ...names };
+                if (v.length > 1) next[id] = v;
+                else delete next[id];
+                onChange(next);
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+/** A line that counts once it is left, so that half a word is never sent. */
+function Written({
+  label,
+  value,
+  most,
+  hint,
+  onPut,
+}: {
+  label: string;
+  value: string;
+  most: number;
+  hint?: string;
+  onPut: (v: string) => void;
+}) {
+  const id = React.useId();
+  const [text, setText] = React.useState(value);
+  React.useEffect(() => setText(value), [value]);
+  return (
+    <Field label={label} htmlFor={id} hint={hint}>
+      <Input
+        id={id}
+        value={text}
+        maxLength={most}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => text.trim() !== value && onPut(text.trim())}
+      />
+    </Field>
+  );
+}
+/** Countries where a part of the hub is not offered. */
+function OffCountries({
+  what,
+  value,
+  onChange,
+}: {
+  what: string;
+  value: readonly string[];
+  onChange: (c: string[]) => void;
+}) {
+  const countries = useLoaded(loadCountries).data ?? [];
+  return (
+    <>
+      <h3 className="mt-5 text-label text-text">Countries without {what}</h3>
+      <Text>
+        By where the connection comes from. Everybody else sees it; the country is not kept.
+      </Text>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <CountryPick
+          label="Add a country"
+          countries={countries.filter((c) => !value.includes(c.code))}
+          onPick={(code) => onChange([...value, code])}
+        />
+        <ul className="contents">
+          {value.map((c) => (
+            <Tag
+              key={c}
+              name={countries.find((x) => x.code === c)?.name ?? c}
+              onRemove={() => onChange(value.filter((x) => x !== c))}
+            />
+          ))}
+        </ul>
+      </div>
+    </>
   );
 }
 const LANGS = LEARN_LANG_IDS.map((l) => [l, langName(l)] as const);
@@ -287,8 +387,9 @@ export function NewsDesk({ call, online }: Props) {
           <div>
             <h2 className="text-h3 text-text">Daily Global News</h2>
             <Text>
-              Free public feeds only: headline, publisher, date, a few lines and the link to the
-              original. {desk.lastRunAt ? `Last read ${when(desk.lastRunAt)}.` : 'Not read yet.'}
+              Free public feeds only. The whole article is shown here where its licence allows that;
+              for all others the headline, a few lines and the link to the original.{' '}
+              {desk.lastRunAt ? `Last read ${when(desk.lastRunAt)}.` : 'Not read yet.'}
             </Text>
           </div>
           <Switch label="Show news" checked={draft.on} onChange={(on) => set({ on })} />
@@ -341,6 +442,43 @@ export function NewsDesk({ call, online }: Props) {
           list={CATS}
           on={LEARN_NEWS_CAT_IDS.filter((c) => !draft.hiddenCats.includes(c))}
           onChange={(on) => set({ hiddenCats: LEARN_NEWS_CAT_IDS.filter((c) => !on.includes(c)) })}
+        />
+        <Names
+          title="Other names for the categories"
+          list={CATS}
+          names={draft.names}
+          onChange={(names) => set({ names })}
+        />
+        <details className="mt-4">
+          <summary className="cursor-pointer text-label text-text">
+            Words that put an English article in a category
+          </summary>
+          <Text>Besides the standard ones. With a comma between them.</Text>
+          <ul className="mt-3 grid gap-x-4 gap-y-3 md:grid-cols-2">
+            {CATS.map(([c, name]) => (
+              <li key={c}>
+                <Written
+                  label={name}
+                  value={(draft.words[c] ?? []).join(', ')}
+                  most={2000}
+                  onPut={(v) => {
+                    const list = [...new Set(v.split(',').map((w) => w.trim()))]
+                      .filter((w) => w.length > 1 && w.length <= 40)
+                      .slice(0, 60);
+                    const words = { ...draft.words };
+                    if (list.length) words[c] = list;
+                    else delete words[c];
+                    set({ words });
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        </details>
+        <OffCountries
+          what="news"
+          value={draft.offCountries}
+          onChange={(offCountries) => set({ offCountries })}
         />
       </section>
 
@@ -563,6 +701,8 @@ function AddSource({
     licence: '',
     terms: '',
     summary: true,
+    whole: false,
+    pictures: 'none' as LearnNewsSource['pictures'],
   });
   const [tried, setTried] = React.useState<(Tried & { feed: string }) | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -656,6 +796,24 @@ function AddSource({
               onChange={(summary) => put({ summary })}
             />
           </div>
+          <div className="flex items-center justify-between gap-3 text-label text-text">
+            <span aria-hidden>The licence allows the whole article here</span>
+            <Switch
+              label="The licence allows the whole article here"
+              checked={s.whole}
+              onChange={(yes) => put({ whole: yes })}
+            />
+          </div>
+          <Choose
+            label="Its pictures"
+            value={s.pictures}
+            list={[
+              ['none', 'None, our own 3D picture instead'],
+              ['free', 'Only those whose caption names a free licence'],
+              ['all', 'All, the publisher owns them and allows it'],
+            ]}
+            onChange={(pictures) => put({ pictures })}
+          />
           {error ? (
             <p role="alert" className="text-meta text-danger">
               {error}
@@ -917,6 +1075,17 @@ export function BooksDesk({ call, online }: Props) {
           list={GENRES}
           on={LEARN_GENRE_IDS.filter((g) => !draft.hiddenGenres.includes(g))}
           onChange={(on) => set({ hiddenGenres: LEARN_GENRE_IDS.filter((g) => !on.includes(g)) })}
+        />
+        <Names
+          title="Other names for the genres"
+          list={GENRES}
+          names={draft.names}
+          onChange={(names) => set({ names })}
+        />
+        <OffCountries
+          what="the library"
+          value={draft.offCountries}
+          onChange={(offCountries) => set({ offCountries })}
         />
       </section>
       {bar(online)}

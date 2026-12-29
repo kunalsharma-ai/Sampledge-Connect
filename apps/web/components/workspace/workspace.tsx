@@ -2694,9 +2694,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               );
                             }}
                           />
-                        ) : module === 'learning' ? (
+                        ) : module === 'learning' || module === 'reading' ? (
                           <div className="flex min-h-0 min-w-0 flex-1 flex-col pb-16 md:pb-0">
                             <LearningSection
+                              key={module}
+                              hub={module === 'reading' ? 'knowledge' : 'discovery'}
                               onOpenBrain={
                                 navModules.some((m) => m.id === 'brain' && !m.locked)
                                   ? () => selectModule('brain')
@@ -4678,25 +4680,31 @@ function MobileNavBody({
                 {label}
               </button>
             ))}
-            {rest.map((m) => (
-              <button
-                key={m.id}
-                onClick={() => {
-                  setMore(false);
-                  onSelect(m.id);
-                }}
-                data-section-item={m.id}
-                aria-current={active === m.id ? 'page' : undefined}
-                className={cn(
-                  'flex min-h-20 py-2 flex-col items-center justify-center gap-1.5 rounded-lg px-1 text-center text-[12px]',
-                  active === m.id
-                    ? 'bg-accent-soft font-semibold text-text ring-1 ring-accent'
-                    : 'text-text hover:bg-surface',
-                )}
-              >
-                <SectionIcon section={m.id} icon={m.icon} size={34} interactive />
-                <span className="line-clamp-2 leading-tight">{t(m.label)}</span>
-              </button>
+            {rest.map((m, i) => (
+              <React.Fragment key={m.id}>
+                {m.group && m.group !== rest[i - 1]?.group ? (
+                  <p className="col-span-3 px-1 pb-0.5 pt-2 text-meta text-text-subtle">
+                    {t(m.group)}
+                  </p>
+                ) : null}
+                <button
+                  onClick={() => {
+                    setMore(false);
+                    onSelect(m.id);
+                  }}
+                  data-section-item={m.id}
+                  aria-current={active === m.id ? 'page' : undefined}
+                  className={cn(
+                    'flex min-h-20 py-2 flex-col items-center justify-center gap-1.5 rounded-lg px-1 text-center text-[12px]',
+                    active === m.id
+                      ? 'bg-accent-soft font-semibold text-text ring-1 ring-accent'
+                      : 'text-text hover:bg-surface',
+                  )}
+                >
+                  <SectionIcon section={m.id} icon={m.icon} size={34} interactive />
+                  <span className="line-clamp-2 leading-tight">{t(m.label)}</span>
+                </button>
+              </React.Fragment>
             ))}
             {onArrange ? (
               <button

@@ -3518,6 +3518,8 @@ export interface LearnMeDoc extends Omit<
   owner?: { tenantId: string; userId: string };
   /** Languages for the news, when the person chose them. */
   news?: import('@sampledge/contracts').LearnNewsPrefs | null;
+  /** Categories, countries, topics and genres they follow. */
+  follow?: import('@sampledge/contracts').LearnFollow;
   /** The last day with an answer, for the console's totals. */
   lastDay?: Date;
   createdAt: Date;
@@ -3598,6 +3600,74 @@ export interface LearnNewsDoc {
   opens: number;
   /** Headline and lines without accents, for search. */
   find: string;
+  author: string;
+  topics: string[];
+  /** Words that can be read here: in `learn_news_texts` when `whole`, else `text`. */
+  words: number;
+  whole: boolean;
+  picture: import('../learning/news-body.js').FeedPicture | null;
+}
+/** A whole article under a free licence, one with an article. */
+export interface LearnNewsTextDoc {
+  _id: string;
+  blocks: import('@sampledge/contracts').LearnBlock[];
+  pictures: { after: number; picture: import('../learning/news-body.js').FeedPicture }[];
+}
+/** A free picture of an article, kept here so that no reader's address goes to the publisher. */
+export interface LearnPictureDoc {
+  _id: string;
+  url: string;
+  /** Empty until somebody looks at it. */
+  type: string;
+  data: import('mongodb').Binary | null;
+  tries: number;
+  triedAt: Date | null;
+  usedAt: Date;
+}
+/** One person and one article. Only that person can read it. */
+export interface LearnNewsMineDoc {
+  _id: string;
+  owner: string;
+  news: string;
+  title: string;
+  cats: import('@sampledge/contracts').LearnNewsCat[];
+  words: number;
+  saved: boolean;
+  at: number;
+  percent: number;
+  done: boolean;
+  openedAt: Date | null;
+  updatedAt: Date;
+}
+/** A highlight or a note. Only its owner can read it: no console route opens this. */
+export interface LearnNoteDoc {
+  _id: string;
+  owner: string;
+  kind: import('@sampledge/contracts').LearnReadKind;
+  item: string;
+  title: string;
+  part: number;
+  partTitle: string;
+  scope: import('@sampledge/contracts').LearnScope;
+  from: number;
+  to: number;
+  quote: string;
+  ink: import('@sampledge/contracts').LearnInk | null;
+  text: string;
+  book: string | null;
+  find: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface LearnListDoc {
+  _id: string;
+  owner: string;
+  kind: 'notebook' | 'list';
+  name: string;
+  ink: import('@sampledge/contracts').LearnInk;
+  items: { kind: import('@sampledge/contracts').LearnReadKind; item: string }[];
+  createdAt: Date;
+  updatedAt: Date;
 }
 export interface LearnFeedDoc {
   _id: string;
@@ -3607,7 +3677,7 @@ export interface LearnFeedDoc {
   error: string;
 }
 export interface LearnSettingsDoc {
-  _id: 'news' | 'books';
+  _id: 'news' | 'books' | 'knowledge';
   policy: unknown;
   updatedAt: Date | null;
   updatedBy: string | null;

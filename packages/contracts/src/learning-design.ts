@@ -6,7 +6,13 @@ import {
   type SpaceMission,
 } from './learning-space.js';
 import { z } from 'zod';
-import { LEARN_MODULES, type LearnGroup, type LearnModuleId } from './learning.js';
+import {
+  LEARN_HUB_IDS,
+  LEARN_MODULES,
+  type LearnGroup,
+  type LearnHubId,
+  type LearnModuleId,
+} from './learning.js';
 
 /**
  * The Learning Hub's look and what the console decides about it (docs/learning-hub.md → Design and
@@ -146,6 +152,9 @@ export const LEARN_HOME = {
   stories: 'From the SampConnect team',
 } as const;
 export type LearnHomeId = keyof typeof LEARN_HOME;
+/** Which hub's first page a section stands on. */
+export const learnHomeHub = (id: LearnHomeId): LearnHubId =>
+  id === 'news' || id === 'books' ? 'knowledge' : 'discovery';
 const HOME_IDS = Object.keys(LEARN_HOME) as LearnHomeId[];
 
 export const LEARN_MOTIONS = { full: 'Full', calm: 'Calm', off: 'Off' } as const;
@@ -179,6 +188,8 @@ export const LearnOwnCategorySchema = z
     text: z.string().trim().max(120).default(''),
     palette: Palette.default('ocean'),
     on: z.boolean().default(true),
+    /** Where it stands in My Library. */
+    hub: z.enum(LEARN_HUB_IDS).default('discovery'),
   })
   .strict();
 export type LearnOwnCategory = z.infer<typeof LearnOwnCategorySchema>;
@@ -283,6 +294,7 @@ export interface LearnCategory {
   label: string;
   text: string;
   group: LearnGroup;
+  hub: LearnHubId;
   palette: LearnPaletteId;
   backdrop: LearnBackdrop;
   floats: string;
@@ -299,6 +311,7 @@ export function learnCategories(policy: LearnPolicy): LearnCategory[] {
         id: m.id,
         module: m.id,
         group: m.group,
+        hub: (m.group === 'reading' ? 'knowledge' : 'discovery') as LearnHubId,
         label: own?.label || m.label,
         text: own?.text || m.text,
         palette: own?.palette ?? look.palette,
@@ -307,7 +320,7 @@ export function learnCategories(policy: LearnPolicy): LearnCategory[] {
     }),
     ...policy.own.map((c) => ({
       ...c,
-      group: 'knowledge' as const,
+      group: c.hub === 'knowledge' ? ('reading' as const) : ('knowledge' as const),
       backdrop: 'dots' as const,
       floats: '',
     })),
@@ -319,13 +332,13 @@ export function learnCategories(policy: LearnPolicy): LearnCategory[] {
   return all.map((c, i) => ({ c, i })).sort((a, b) => place(a.c.id) - place(b.c.id) || a.i - b.i).map((x) => x.c); // prettier-ignore
 }
 /** The first page's sections in the console's order, without the ones it switched off. */
-export function learnHome(policy: LearnPolicy): LearnHomeId[] {
+export function learnHome(policy: LearnPolicy, hub?: LearnHubId): LearnHomeId[] {
   const list = [...policy.home];
   // A section that is newer than the console's order comes after the one it normally follows.
   for (const [i, id] of HOME_IDS.entries())
     if (!list.some((h) => h.id === id))
       list.splice(list.findIndex((h) => h.id === HOME_IDS[i - 1]) + 1, 0, { id, on: true });
-  return list.filter((h) => h.on).map((h) => h.id);
+  return list.filter((h) => h.on && (!hub || learnHomeHub(h.id) === hub)).map((h) => h.id);
 }
 export const learnBannerShown = (b: LearnPolicy['banner'], today: string) =>
   b.on && !!b.title && (!b.until || today <= b.until);

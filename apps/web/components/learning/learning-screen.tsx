@@ -9,7 +9,7 @@ import {
   type LearnCity,
   type LearnContinent,
   type LearnCountry,
-  type LearnGenre,
+  type LearnHubId,
   type LearnHit,
   type LearnItem,
   type LearnShelf,
@@ -27,23 +27,28 @@ import {
   type SearchRow,
 } from '@/lib/learning';
 import { ArticleList, ArticlePage, OwnCategoryPage } from './articles';
-import { BookPage, BooksPage, LibraryPage } from './books';
+import { ArticleView } from './article';
+import { BookPage, BooksPage, CollectionPage, type BookFind } from './books';
 import { CityPage, cityId } from './city-page';
 import { CountryPage, HERO_BUTTON, type CountryTab } from './country-page';
 import { useLearnDesk } from './desk';
 import { Explorer, surprise, type Focus } from './explorer';
 import { FactsPage } from './facts';
 import { Gallery } from './gallery';
-import { Home } from './home';
+import { Home, InteractivePage, WorldLanding } from './home';
+import { HubBar, type HubEntry } from './hub-bar';
 import { KitRoot, Section, useKit } from './kit';
+import { KnowledgeHome } from './knowledge';
 import { LearnSearch } from './learn-ui';
 import { LibraryWindow, useLibrary } from './library';
 import { LearnMine, useMine, type LearnCall } from './me';
 import { MyLearningPage } from './my-learning';
-import { NewsPage } from './news';
+import { MyReadingPage } from './my-reading';
+import { NewsPage, type NewsFind } from './news';
 import { PathPage, PathsPage } from './paths';
 import { QuizPage, Round, type RoundAsk } from './quiz';
-import { Reader } from './reader';
+import { Reader, type Place } from './reader';
+import { ReadingRoot, type ReadingWays } from './reading';
 import { SciencePage } from './science';
 import { ShelfPage } from './shelves';
 import { SpacePage } from './space';
@@ -66,22 +71,27 @@ type View =
   | { at: 'round'; ask: RoundAsk }
   | { at: 'subject'; id: LearnSubjectId; start?: string }
   | { at: 'session'; id: LearnSubjectId }
-  | { at: 'news'; q?: string }
-  | { at: 'books'; q?: string; genre?: LearnGenre; author?: string }
-  | { at: 'library' }
-  | { at: 'reader'; id: string; start?: { part: number; at: number } }
-  | { at: 'path' | 'own' | 'article' | 'read' | 'book'; id: string };
+  | { at: 'world' | 'interactive' }
+  | { at: 'news'; find?: NewsFind }
+  | { at: 'story'; id: string; letter?: number }
+  | { at: 'books'; find?: BookFind }
+  | { at: 'reading'; tab?: string }
+  | { at: 'reader'; id: string; start?: Place }
+  | { at: 'collection' | 'path' | 'own' | 'article' | 'read' | 'book'; id: string };
 
 const VIEWS: View['at'][] = [
   'home', 'globe', 'countries', 'flags', 'time', 'languages', 'money', 'country', 'city', 'shelf',
   'space', 'science', 'facts', 'daily', 'paths', 'path', 'mine', 'own', 'article',
-  'solar', 'subject', 'session', 'read', 'news', 'books', 'book', 'reader', 'library',
+  'solar', 'subject', 'session', 'read', 'world', 'interactive',
 ]; // prettier-ignore
-const KEEP = 'sc.learn.view';
-const kept = (): View => {
+/** Pages of the Knowledge Hub; `own` and `article` belong to both. */
+const READING: View['at'][] = ['home', 'news', 'story', 'books', 'book', 'collection', 'reader', 'reading', 'own', 'article']; // prettier-ignore
+const views = (hub: LearnHubId) => (hub === 'knowledge' ? READING : VIEWS);
+const keep = (hub: LearnHubId) => (hub === 'knowledge' ? 'sc.learn.reading' : 'sc.learn.view');
+const kept = (hub: LearnHubId): View => {
   try {
-    const v = JSON.parse(sessionStorage.getItem(KEEP) ?? 'null') as View | null;
-    if (v && VIEWS.includes(v.at)) return v;
+    const v = JSON.parse(sessionStorage.getItem(keep(hub)) ?? 'null') as View | null;
+    if (v && views(hub).includes(v.at)) return v;
   } catch {
     // Private windows may refuse storage; start on the first page.
   }
@@ -91,6 +101,7 @@ const isShelf = (id: string): id is ShelfId =>
   id in LEARN_LIBRARY && id !== 'space' && id !== 'science';
 
 interface ScreenProps {
+  hub: LearnHubId;
   /** Asks the server as the signed-in person; null without an account. */
   call: LearnCall | null;
   onOpenBrain?: () => void;
@@ -99,7 +110,7 @@ interface ScreenProps {
   globe?: boolean;
   quiz?: boolean;
 }
-/** Learning Hub (docs/learning-hub.md): explore the world, on the Connect side. */
+/** One hub of My Library (docs/learning-hub.md → Two hubs): to read, or to explore. */
 export function LearningScreen(p: ScreenProps) {
   const desk = useLearnDesk(p.call);
   return (
@@ -117,7 +128,7 @@ interface DeskProps {
   seen: (topic: string) => void;
 }
 function Hub(p: ScreenProps & DeskProps) {
-  const [trail, setTrail] = React.useState<View[]>(() => [kept()]);
+  const [trail, setTrail] = React.useState<View[]>(() => [kept(p.hub)]);
   const view = trail.at(-1)!;
   const { data: countries, error, retry } = useLoaded(loadCountries);
   const byCode = React.useMemo(
@@ -128,12 +139,13 @@ function Hub(p: ScreenProps & DeskProps) {
     // A round is over when the page closes; the person comes back to where it was started.
     if (view.at === 'round') return;
     try {
-      sessionStorage.setItem(KEEP, JSON.stringify(view));
+      sessionStorage.setItem(keep(p.hub), JSON.stringify(view));
     } catch {
       // Not kept; a refresh starts on the first page.
     }
-  }, [view]);
+  }, [view, p.hub]);
   const go = (v: View) => setTrail((t) => [...t.slice(-30), v]);
+  const root = (v: View) => setTrail([v]);
   const back = () => setTrail((t) => (t.length > 1 ? t.slice(0, -1) : [{ at: 'home' }]));
   const { onLeave } = p;
   React.useEffect(() => {
@@ -143,16 +155,18 @@ function Hub(p: ScreenProps & DeskProps) {
     return () => window.removeEventListener('learn:back', on);
   });
 
+  if (p.hub === 'knowledge')
+    return <Knowledge {...p} view={view} go={go} root={root} back={back} byCode={byCode} />;
   if (!countries)
     return error ? (
       <StateView
         state="error"
-        title={inConnect('My Learning Hub could not be loaded')}
+        title="The Discovery Hub could not be loaded"
         description="Check your connection and try again."
         action={<Button onClick={retry}>Try again</Button>}
       />
     ) : (
-      <StateView state="loading" title={inConnect('Opening My Learning Hub…')} />
+      <StateView state="loading" title="Opening the Discovery Hub…" />
     );
   return (
     <LibraryWindow
@@ -167,6 +181,7 @@ function Hub(p: ScreenProps & DeskProps) {
         byCode={byCode}
         view={view}
         go={go}
+        root={root}
         back={back}
         onTab={(tab) =>
           setTrail((t) => [...t.slice(0, -1), { ...(t.at(-1) as View & { at: 'country' }), tab }])
@@ -176,9 +191,125 @@ function Hub(p: ScreenProps & DeskProps) {
   );
 }
 
+/** Starts every new page at its top. */
+function useTop(where: string) {
+  const page = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (page.current) page.current.scrollTop = 0;
+  }, [where]);
+  return page;
+}
+
+function Knowledge({
+  view,
+  go,
+  root,
+  back,
+  articles,
+  byCode,
+}: DeskProps & {
+  view: View;
+  go: (v: View) => void;
+  root: (v: View) => void;
+  back: () => void;
+  byCode: Map<string, LearnCountry>;
+}) {
+  const { categories } = useKit();
+  const find = JSON.stringify(view);
+  const page = useTop(find);
+  const on = (id: string) => categories.some((c) => c.id === id && c.on);
+  const own = categories.filter((c) => c.on && !c.module && c.hub === 'knowledge');
+  const ways = React.useMemo<ReadingWays>(
+    () => ({
+      story: (id, letter) => go({ at: 'story', id, letter }),
+      book: (id) => go({ at: 'book', id }),
+      read: (id, part, at = 0, letter) =>
+        go({ at: 'reader', id, ...(part === undefined ? {} : { start: { part, at, letter } }) }),
+      news: (f) => go({ at: 'news', find: f }),
+      books: (f) => go({ at: 'books', find: f }),
+      collection: (id) => go({ at: 'collection', id }),
+      mine: (tab) => go({ at: 'reading', tab }),
+    }),
+    // `go` only changes the trail.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const entries: HubEntry[] = [
+    { id: 'home', label: 'Home', go: () => root({ at: 'home' }) },
+    ...(on('news') ? [{ id: 'news', label: 'Daily News', go: () => root({ at: 'news' }) }] : []),
+    ...(on('books') ? [{ id: 'books', label: 'E-Books', go: () => root({ at: 'books' }) }] : []),
+    ...own.map((c) => ({ id: c.id, label: c.label, go: () => root({ at: 'own', id: c.id }) })),
+    { id: 'reading', label: 'My Reading', go: () => root({ at: 'reading' }) },
+  ];
+  const article = view.at === 'article' ? articles.find((a) => a.id === view.id) : undefined;
+  const at =
+    view.at === 'story' ? 'news'
+    : view.at === 'book' || view.at === 'collection' ? 'books'
+    : view.at === 'own' ? view.id
+    : view.at === 'article' ? (article?.category ?? '')
+    : view.at; // prettier-ignore
+  const closed = (view.at === 'news' || view.at === 'story' ? !on('news') : ['books', 'book', 'collection', 'reader'].includes(view.at) && !on('books')); // prettier-ignore
+  const body = () => {
+    if (closed) return <KnowledgeHome />;
+    switch (view.at) {
+      case 'news':
+        return <NewsPage find={view.find ?? {}} />;
+      case 'story':
+        return <ArticleView key={find} id={view.id} letter={view.letter} onBack={back} />;
+      case 'books':
+        return <BooksPage key={find} find={view.find ?? {}} />;
+      case 'book':
+        return <BookPage key={view.id} id={view.id} onBack={back} />;
+      case 'collection':
+        return <CollectionPage key={view.id} id={view.id} />;
+      case 'reading':
+        return <MyReadingPage key={find} tab={view.tab} />;
+      case 'own':
+        return (
+          <OwnCategoryPage
+            id={view.id}
+            articles={articles}
+            onBack={back}
+            onArticle={(id) => go({ at: 'article', id })}
+          />
+        );
+      case 'article':
+        if (article)
+          return (
+            <ArticlePage
+              article={article}
+              byCode={byCode}
+              onBack={back}
+              onCountry={() => undefined}
+            />
+          );
+    }
+    return <KnowledgeHome />;
+  };
+  return (
+    <ReadingRoot ways={ways}>
+      {view.at === 'reader' && !closed ? (
+        <Reader key={find} id={view.id} start={view.start} onBack={back} />
+      ) : (
+        <>
+          <HubBar hub="knowledge" entries={entries} at={at} />
+          <div
+            ref={page}
+            className="relative min-h-0 flex-1 overflow-y-auto overflow-x-clip"
+            data-testid="learning-hub"
+          >
+            {body()}
+          </div>
+        </>
+      )}
+    </ReadingRoot>
+  );
+}
+
 function Pages({
   view,
   go,
+  root,
   back,
   onTab,
   countries,
@@ -193,6 +324,7 @@ function Pages({
   DeskProps & {
     view: View;
     go: (v: View) => void;
+    root: (v: View) => void;
     back: () => void;
     onTab: (t: CountryTab) => void;
     countries: LearnCountry[];
@@ -208,13 +340,9 @@ function Pages({
   const globe = useFeatureShown('learning.globe') && allowed;
   const quiz = useFeatureShown('learning.quiz') && mayQuiz;
 
-  // A new page starts at its top.
-  const page = React.useRef<HTMLDivElement>(null);
   const where = `${view.at} ${'code' in view ? view.code : 'id' in view ? view.id : 'shelf' in view ? view.shelf : 'city' in view ? cityId(view.city) : ''}`;
-  React.useEffect(() => {
-    if (page.current) page.current.scrollTop = 0;
-    setOops('');
-  }, [where]);
+  const page = useTop(where);
+  React.useEffect(() => setOops(''), [where]);
 
   // What was opened: for the person's own list, and as a plain count without a name.
   const notes = React.useRef({ visit, seen });
@@ -241,9 +369,8 @@ function Pages({
         'article',
         'read',
         'session',
-        'book',
-        'reader',
-        'library',
+        'world',
+        'interactive',
       ].includes(view.at)
     )
       // prettier-ignore
@@ -252,9 +379,6 @@ function Pages({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [where]);
 
-  const toBook = (id: string) => go({ at: 'book', id });
-  const toReader = (id: string, part?: number, at = 0) =>
-    go({ at: 'reader', id, ...(part === undefined ? {} : { start: { part, at } }) });
   const toCountry = (code: string) => go({ at: 'country', code });
   const toCity = (city: LearnCity) => go({ at: 'city', city });
   const lucky = () => void surprise(countries).then((focus) => go({ at: 'globe', focus }));
@@ -276,7 +400,7 @@ function Pages({
       go({ at: id });
     else if (id === 'solar') toSolar();
     else if (id === 'science' || id === 'facts') go({ at: id });
-    else if (id === 'daily' || id === 'paths' || id === 'news' || id === 'books') go({ at: id });
+    else if (id === 'daily' || id === 'paths') go({ at: id });
     else if (id === 'challenges') onOpenBrain?.();
     else if (isShelf(id)) go({ at: 'shelf', shelf: id });
     else if (categories.some((c) => c.id === id && !c.module)) go({ at: 'own', id });
@@ -377,21 +501,62 @@ function Pages({
       </React.Suspense>
     );
 
-  if (view.at === 'reader')
-    return (
-      <Reader
-        key={`${view.id} ${JSON.stringify(view.start)}`}
-        id={view.id}
-        start={view.start}
-        onBack={back}
-      />
-    );
-
   const backButton = (
     <Button size="sm" variant="ghost" onClick={back} className={HERO_BUTTON}>
       <ArrowLeft aria-hidden /> Back
     </Button>
   );
+  const home: React.ComponentProps<typeof Home> = {
+    countries,
+    byCode,
+    globe,
+    canPlay: !!onOpenBrain,
+    canQuiz: quiz,
+    search: (
+      <LearnSearch
+        index={index}
+        onOpen={hit}
+        onThing={row}
+        onFocus={needCities}
+        onDark
+        className="w-full max-w-lg"
+      />
+    ),
+    articles,
+    trending,
+    onCountry: toCountry,
+    onCity: toCity,
+    onGlobe: (focus) => go({ at: 'globe', focus }),
+    onSurprise: lucky,
+    onCategory: category,
+    onArticle: (id) => go({ at: 'article', id }),
+    onItem: item,
+    onRound: round,
+    onPath: path,
+    onRead: (id) => go({ at: 'read', id }),
+    onLab: (id) => go({ at: 'subject', id, start: 'lab' }),
+    onSession: (id) => go({ at: 'session', id }),
+    onMine: () => go({ at: 'mine' }),
+    onWorld: () => go({ at: 'world' }),
+    onInteractive: () => go({ at: 'interactive' }),
+  };
+  const first = () => <Home {...home} />;
+  const on = (id: string) => categories.some((c) => c.id === id && c.on);
+  const entries: HubEntry[] = [
+    { id: 'home', label: 'Home', go: () => root({ at: 'home' }) },
+    ...(['globe', 'countries', 'atlas', 'heritage'].some(on) ? [{ id: 'world', label: 'Explore World', go: () => root({ at: 'world' }) }] : []),
+    ...(on('solar') ? [{ id: 'solar', label: 'Solar System', go: () => category('solar') }] : []),
+    ...(on('facts') ? [{ id: 'facts', label: 'Amazing Facts', go: () => root({ at: 'facts' }) }] : []),
+    { id: 'interactive', label: 'Interactive', go: () => root({ at: 'interactive' }) },
+    { id: 'mine', label: 'My Progress', go: () => root({ at: 'mine' }) },
+  ]; // prettier-ignore
+  const at = ['home', 'facts', 'mine', 'world', 'interactive'].includes(view.at)
+    ? view.at
+    : ['daily', 'paths', 'path', 'round', 'subject', 'session', 'read'].includes(view.at)
+      ? 'interactive'
+      : ['space', 'science', 'own', 'article'].includes(view.at)
+        ? ''
+        : 'world';
   const render = () => {
     if (!quiz && ['daily', 'paths', 'path', 'round'].includes(view.at)) return first();
     switch (view.at) {
@@ -479,42 +644,10 @@ function Pages({
         );
       case 'daily':
         return <QuizPage onBack={back} onRound={round} />;
-      case 'news':
-        return <NewsPage key={view.q} q={view.q} onBack={back} />;
-      case 'books':
-        return (
-          <BooksPage
-            key={JSON.stringify(view)}
-            q={view.q}
-            genre={view.genre}
-            author={view.author}
-            onBack={back}
-            onBook={toBook}
-            onRead={toReader}
-            onLibrary={() => go({ at: 'library' })}
-          />
-        );
-      case 'book':
-        return (
-          <BookPage
-            key={view.id}
-            id={view.id}
-            onBack={back}
-            onRead={(part) => toReader(view.id, part)}
-            onAuthor={(author) => go({ at: 'books', author })}
-            onGenre={(genre) => go({ at: 'books', genre })}
-            onLibrary={() => go({ at: 'library' })}
-          />
-        );
-      case 'library':
-        return (
-          <LibraryPage
-            onBack={back}
-            onBook={toBook}
-            onRead={toReader}
-            onBooks={() => go({ at: 'books' })}
-          />
-        );
+      case 'world':
+        return <WorldLanding {...home} />;
+      case 'interactive':
+        return <InteractivePage {...home} />;
       case 'round':
         return <Round key={JSON.stringify(view.ask)} ask={view.ask} onLeave={back} />;
       case 'paths':
@@ -597,43 +730,6 @@ function Pages({
     }
     return first();
   };
-  const first = () => (
-    <Home
-      countries={countries}
-      byCode={byCode}
-      globe={globe}
-      canPlay={!!onOpenBrain}
-      canQuiz={quiz}
-      search={
-        <LearnSearch
-          index={index}
-          onOpen={hit}
-          onThing={row}
-          onWide={(at, q) => go({ at, q })}
-          onFocus={needCities}
-          onDark
-          className="w-full max-w-lg"
-        />
-      }
-      articles={articles}
-      trending={trending}
-      onCountry={toCountry}
-      onCity={toCity}
-      onGlobe={(focus) => go({ at: 'globe', focus })}
-      onSurprise={lucky}
-      onCategory={category}
-      onArticle={(id) => go({ at: 'article', id })}
-      onItem={item}
-      onRound={round}
-      onPath={path}
-      onRead={(id) => go({ at: 'read', id })}
-      onLab={(id) => go({ at: 'subject', id, start: 'lab' })}
-      onSession={(id) => go({ at: 'session', id })}
-      onMine={() => go({ at: 'mine' })}
-      onBook={toBook}
-      onReadBook={toReader}
-    />
-  );
   // What the team wrote about this category or country stands under its page.
   const about =
     view.at === 'country'
@@ -646,28 +742,31 @@ function Pages({
             ? articles.filter((a) => a.category === view.at)
             : [];
   return (
-    <div
-      ref={page}
-      className="min-h-0 flex-1 overflow-y-auto overflow-x-clip"
-      data-testid="learning-hub"
-    >
-      {oops ? (
-        <p
-          role="alert"
-          className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-7xl rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-label text-text"
-        >
-          {oops}
-        </p>
-      ) : null}
-      {render()}
-      {about.length ? (
-        <Section
-          title={inConnect('From the SampConnect team')}
-          className="mx-auto w-full max-w-7xl px-4 pb-8 md:px-6"
-        >
-          <ArticleList list={about.slice(0, 6)} onArticle={(id) => go({ at: 'article', id })} />
-        </Section>
-      ) : null}
-    </div>
+    <>
+      <HubBar hub="discovery" entries={entries} at={at} />
+      <div
+        ref={page}
+        className="relative min-h-0 flex-1 overflow-y-auto overflow-x-clip"
+        data-testid="learning-hub"
+      >
+        {oops ? (
+          <p
+            role="alert"
+            className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-7xl rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-label text-text"
+          >
+            {oops}
+          </p>
+        ) : null}
+        {render()}
+        {about.length ? (
+          <Section
+            title={inConnect('From the SampConnect team')}
+            className="mx-auto w-full max-w-7xl px-4 pb-8 md:px-6"
+          >
+            <ArticleList list={about.slice(0, 6)} onArticle={(id) => go({ at: 'article', id })} />
+          </Section>
+        ) : null}
+      </div>
+    </>
   );
 }

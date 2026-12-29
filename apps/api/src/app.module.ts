@@ -297,7 +297,12 @@ import { LearningService } from './learning/learning.service.js';
 import { LearnBookDeskService } from './learning/book-desk.service.js';
 import { LearnBookImport } from './learning/book-import.service.js';
 import { LearnBooksService } from './learning/books.service.js';
-import { LearnLibraryAdminController, LearnLibraryController } from './learning/library.controller.js'; // prettier-ignore
+import {
+  LearnLibraryAdminController,
+  LearnLibraryController,
+  LearnPicturesController,
+} from './learning/library.controller.js';
+import { LearnReadService } from './learning/read.service.js';
 import { LearnNewsService } from './learning/news.service.js';
 import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
 import { CalendyService } from './calendy/calendy.service.js';
@@ -705,6 +710,7 @@ export class AppModule {
         CreativeLibraryAdminController,
         LearningController,
         LearningAdminController,
+        LearnPicturesController,
         LearnLibraryController,
         LearnLibraryAdminController,
         PublicWorldEventController,
@@ -957,6 +963,7 @@ export class AppModule {
         LearningService,
         LearningConsoleService,
         LearnNewsService,
+        LearnReadService,
         LearnBooksService,
         LearnBookImport,
         LearnBookDeskService,

@@ -9,69 +9,90 @@ import {
   List,
   Maximize,
   Minimize,
+  NotebookPen,
   Search,
   Trash2,
   Type,
   X,
 } from 'lucide-react';
 import {
+  LEARN_INKS,
+  learnBlockText,
+  learnLetters,
   learnRtl,
-  type LearnBlock,
   type LearnBookPage as BookFull,
   type LearnBookPart,
   type LearnFound,
   type LearnMark,
+  type LearnNote,
   type LearnReadingRow,
 } from '@sampledge/contracts';
 import { Button, StateView, cn } from '@sampledge/ui';
 import { useAsk } from './ask';
 import { byline } from './books';
+import { Cover, Opening } from './cover';
+import {
+  Block,
+  NoteList,
+  NoteSheet,
+  PickedTools,
+  starts as startsOf,
+  useNotes,
+  usePicked,
+  type Draft,
+} from './marking';
 import { useMine } from './me';
+import { useKit } from './kit';
 
 /**
  * The reader (docs/learning-hub.md → Books → Reader). A place in a book is a chapter and how far
  * into its letters, so it is the same on every screen and with every size of letters.
  */
-const LOOKS = {
+export const LOOKS = {
   light: ['Light', '#ffffff', '#1c1917', '#57534e', '#e7e5e4'],
   sepia: ['Sepia', '#f6ecd6', '#3b2a1a', '#6b543b', '#dccba6'],
   dark: ['Dark', '#14161b', '#e7e5e4', '#a8a29e', '#33363d'],
 } as const;
-const SIZES = [15, 17, 19, 21, 24, 28, 32];
-const SPACES = [1.4, 1.65, 1.9, 2.2];
-interface Settings {
+export const SIZES = [15, 17, 19, 21, 24, 28, 32];
+export const SPACES = [1.4, 1.65, 1.9, 2.2];
+/** Name, widest line, room at the sides of a small screen. */
+export const MARGINS = [
+  ['Narrow', '54em', '0.75rem'],
+  ['Normal', '40em', '1.25rem'],
+  ['Wide', '31em', '2.25rem'],
+] as const;
+export interface Settings {
   look: keyof typeof LOOKS;
   size: number;
   space: number;
   serif: boolean;
+  margin: number;
 }
 const KEY = 'sc.learn.reader';
-const START: Settings = { look: 'light', size: 2, space: 1, serif: true };
-const keptSettings = (): Settings => {
+const START: Settings = { look: 'light', size: 2, space: 1, serif: true, margin: 1 };
+export const keptSettings = (): Settings => {
   try {
     const s = { ...START, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>) };
-    if (s.look in LOOKS && SIZES[s.size] && SPACES[s.space]) return s;
+    if (s.look in LOOKS && SIZES[s.size] && SPACES[s.space] && MARGINS[s.margin]) return s;
   } catch {
     // The standard look then.
   }
   return START;
 };
-interface Place {
+export function keepSettings(s: Settings) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    // Kept until the page is closed.
+  }
+}
+export interface Place {
   part: number;
   at: number;
+  /** A place in letters instead: where a highlight begins. */
+  letter?: number;
 }
-type Panel = 'contents' | 'search' | 'marks' | 'look';
-const lengthOf = (b: LearnBlock) => b.s.reduce((n, s) => n + s.length, 0) + 1;
-
-const Words = ({ s }: { s: string[] }) => s.map((t, i) => (i % 2 ? <em key={i}>{t}</em> : <React.Fragment key={i}>{t}</React.Fragment>)); // prettier-ignore
-const Block = React.memo(function Block({ b }: { b: LearnBlock }) {
-  if (b.t === 'r') return <hr className="mx-auto my-[2em] w-1/3 border-current opacity-30" />;
-  if (b.t === 'h') return <h3 className="mb-[0.8em] mt-[1.8em] text-center font-bold"><Words s={b.s} /></h3>; // prettier-ignore
-  if (b.t === 'v') return <p className="my-[1.2em] whitespace-pre-line pl-[1.5em] text-left"><Words s={b.s} /></p>; // prettier-ignore
-  if (b.t === 'q') return <blockquote className="my-[1em] border-l-2 border-current/30 pl-[1.2em]"><Words s={b.s} /></blockquote>; // prettier-ignore
-  return <p className="my-[0.9em]"><Words s={b.s} /></p>; // prettier-ignore
-});
-
+type Panel = 'contents' | 'search' | 'marks' | 'notes' | 'look';
 export function Reader({ id, start, onBack }: { id: string; start?: Place; onBack: () => void }) {
   const { call } = useMine();
   const at = encodeURIComponent(id);
@@ -105,7 +126,10 @@ function Open({
   const [place, setPlace] = React.useState<Place & { hit?: string }>(() => ({
     part: Math.min(start.part, b.parts - 1),
     at: start.at,
+    letter: start.letter,
   }));
+  const { motion } = useKit();
+  const [opening, setOpening] = React.useState(motion === 'full' && start.letter === undefined);
   const [part, setPart] = React.useState<LearnBookPart | null>(null);
   const [error, setError] = React.useState('');
   const [panel, setPanel] = React.useState<Panel | null>(null);
@@ -121,11 +145,7 @@ function Open({
   const change = (p: Partial<Settings>) => {
     const next = { ...set, ...p };
     setSet(next);
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {
-      // Kept until the book is closed.
-    }
+    keepSettings(next);
   };
 
   // ── chapters ──
@@ -153,11 +173,14 @@ function Open({
     };
   }, [place, load, again]);
   const shown = part?.n === place.part ? part : null;
-  const starts = React.useMemo(() => {
-    let n = 0;
-    const list = (shown?.blocks ?? []).map((x) => (n += lengthOf(x)) - lengthOf(x));
-    return { list, all: Math.max(1, n) };
-  }, [shown]);
+  const starts = React.useMemo(() => startsOf(shown?.blocks ?? []), [shown]);
+
+  // ── highlights and notes ──
+  const notes = useNotes('book', b.id);
+  const ofPart = React.useMemo(() => notes.list.filter((n) => n.part === place.part), [notes.list, place.part]); // prettier-ignore
+  const { picked, drop } = usePicked(text, shown);
+  const [draft, setDraft] = React.useState<Draft | null>(null);
+  const openNote = React.useCallback((note: LearnNote) => setDraft({ note }), []);
 
   // ── where somebody is ──
   const here = React.useRef<Place>(place);
@@ -172,7 +195,7 @@ function Open({
       const r = kids[i]!.getBoundingClientRect();
       if (r.bottom <= top) continue;
       const into = r.top < top ? (top - r.top) / Math.max(1, r.height) : 0;
-      return Math.min(1, (starts.list[i]! + into * lengthOf(shown.blocks[i]!)) / starts.all);
+      return Math.min(1, (starts.list[i]! + into * learnLetters(shown.blocks[i]!)) / starts.all);
     }
     return 1;
   }, [shown, starts]);
@@ -187,7 +210,7 @@ function Open({
       let i = starts.list.length - 1;
       while (i > 0 && starts.list[i]! > letter) i--;
       const r = kids[i]!.getBoundingClientRect();
-      const into = (letter - starts.list[i]!) / lengthOf(shown.blocks[i]!);
+      const into = (letter - starts.list[i]!) / learnLetters(shown.blocks[i]!);
       box.scrollTop += r.top + into * r.height - box.getBoundingClientRect().top - 7;
     },
     [shown, starts],
@@ -195,14 +218,16 @@ function Open({
   // The chapter is on the page: go to the place before anybody sees another one.
   React.useLayoutEffect(() => {
     if (!shown) return;
-    goTo(place.at);
-    here.current = { part: place.part, at: place.at };
-    setNow(place.at);
-    if (place.hit) page.current!.scrollTop -= page.current!.clientHeight / 3;
+    const to = place.letter === undefined ? place.at : Math.min(1, place.letter / starts.all);
+    goTo(to);
+    here.current = { part: place.part, at: to };
+    setNow(to);
+    if (place.hit || place.letter !== undefined)
+      page.current!.scrollTop -= page.current!.clientHeight / 3;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, place]);
   // Other letters or another width: the same words stay on top.
-  React.useLayoutEffect(() => goTo(here.current.at), [set.size, set.space, set.serif]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useLayoutEffect(() => goTo(here.current.at), [set.size, set.space, set.serif, set.margin]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => {
     const box = page.current;
     if (!box) return;
@@ -240,10 +265,10 @@ function Open({
   }, [save]);
 
   // ── moving ──
-  const toPart = (n: number, x = 0, hit?: string) => {
+  const toPart = (n: number, x = 0, hit?: string, letter?: number) => {
     if (n < 0 || n >= b.parts) return;
     setPanel((p) => (window.innerWidth < 1024 ? null : p));
-    setPlace({ part: n, at: x, hit });
+    setPlace({ part: n, at: x, hit, letter });
   };
   const turn = (d: 1 | -1) => {
     const box = page.current;
@@ -258,7 +283,8 @@ function Open({
   turning.current = turn;
   React.useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.target as Element).closest?.('input, select, textarea, [role=tablist]')) return;
+      if ((e.target as Element).closest?.('input, select, textarea, [role=tablist], [role=dialog]'))
+        return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') turning.current(1);
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') turning.current(-1);
@@ -283,11 +309,16 @@ function Open({
   /** The place is kept first, so the page behind already shows it; a slow line doesn't hold it up. */
   const leave = () =>
     void Promise.race([save(), new Promise((ok) => setTimeout(ok, 800))]).then(onBack);
+  /** The paragraph at the top of the page. */
+  const topPara = (at: number) => {
+    let i = starts.list.length - 1;
+    while (i > 0 && starts.list[i]! > at * starts.all) i--;
+    return i;
+  };
   const mark = () => {
     const p = { part: place.part, at: look() };
     const letter = p.at * starts.all;
-    let i = starts.list.length - 1;
-    while (i > 0 && starts.list[i]! > letter) i--;
+    const i = topPara(p.at);
     const words = (shown?.blocks[i]?.s.join('') ?? '').replace(/\s+/g, ' ');
     const from = Math.max(0, Math.round(letter - (starts.list[i] ?? 0)));
     const first = words
@@ -307,6 +338,31 @@ function Open({
       () => setMarks((l) => l.filter((x) => x.id !== m.id)),
       (e: Error) => setSaid(e.message),
     );
+  const highlight = (i: keyof typeof LEARN_INKS) => {
+    if (!picked) return;
+    const { from, to } = picked;
+    drop();
+    notes.add({ part: place.part, scope: 'words', from, to, ink: i }).then(
+      () => setSaid('Highlight kept in My Reading'),
+      (e: Error) => setSaid(e.message),
+    );
+  };
+  const write = (scope: 'words' | 'page' | 'part' | 'all') => {
+    const at = here.current.at;
+    const i = topPara(at);
+    const words = shown?.blocks[i] ? learnBlockText(shown.blocks[i]!) : '';
+    const spot =
+      scope === 'words' && picked
+        ? { from: picked.from, to: picked.to }
+        : scope === 'words'
+          ? { from: starts.list[i]!, to: starts.list[i]! + Math.min(words.length, 2000) }
+          : scope === 'page'
+            ? { from: Math.round(at * starts.all), to: Math.round(at * starts.all) }
+            : { from: 0, to: 0 };
+    const quote = scope === 'words' ? (picked?.text ?? words) : '';
+    drop();
+    setDraft({ new: { part: scope === 'all' ? 0 : place.part, scope, ...spot }, quote });
+  };
   const no = (e: React.SyntheticEvent) => e.preventDefault();
   const rtl = learnRtl(b.lang);
   const before = b.contents.slice(0, place.part).reduce((n, c) => n + c.words, 0);
@@ -337,6 +393,7 @@ function Open({
         {Tool('contents', 'Contents', <List aria-hidden />)}
         {Tool('search', 'Search in this book', <Search aria-hidden />)}
         <span className="max-sm:hidden">{Tool('marks', 'Bookmarks', <BookMarked aria-hidden />)}</span>
+        {Tool('notes', 'Highlights and notes', <NotebookPen aria-hidden />)}
         {Tool('look', 'Letters and colours', <Type aria-hidden />)}
         <button type="button" className={tool} onClick={mark} disabled={!shown} aria-label="Bookmark this place" title="Bookmark this place" data-testid="reader-mark">
           <Bookmark aria-hidden />
@@ -360,7 +417,8 @@ function Open({
             here.current = { part: place.part, at: x };
             setNow(x);
           }}
-          className="min-w-0 flex-1 overflow-y-auto overscroll-contain px-5 outline-none sm:px-8"
+          style={{ paddingInline: MARGINS[set.margin]![2] }}
+          className="min-w-0 flex-1 overflow-y-auto overscroll-contain outline-none"
         >
           {error ? (
             <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center text-body">
@@ -377,12 +435,23 @@ function Open({
               onCut={no}
               onContextMenu={no}
               onDragStart={no}
-              className={cn('lh-book-text mx-auto max-w-[40em] py-8', set.serif ? 'font-serif' : 'font-sans')}
-              style={{ fontSize: SIZES[set.size], lineHeight: SPACES[set.space] }}
+              className={cn('lh-book-text mx-auto py-8', set.serif ? 'font-serif' : 'font-sans')}
+              style={{ fontSize: SIZES[set.size], lineHeight: SPACES[set.space], maxWidth: MARGINS[set.margin]![1] }}
             >
+              {place.part === 0 ? (
+                <div className="mb-[2.5em] flex flex-col items-center gap-4 border-b border-[var(--rd-edge)] pb-[2em] text-center font-sans">
+                  <div className="w-40"><Cover book={b} live sizes="160px" /></div>
+                  <p className="text-body font-semibold">{b.title}</p>
+                  <p className="text-label font-normal text-[var(--rd-soft)]">{byline(b)}{b.year ? `, ${b.year}` : ''}</p>
+                </div>
+              ) : null}
               <h2 className="mb-[1em] break-words text-center text-[1.35em] font-bold leading-snug">{shown.title}</h2>
               <div ref={text} data-testid="reader-text" className="break-words">
-                {shown.blocks.map((x, i) => <div key={i} className={cn('flow-root', place.hit && starts.list[i]! <= place.at * starts.all && place.at * starts.all < starts.list[i]! + lengthOf(x) && 'rounded-md outline-2 outline-offset-4 outline-[var(--rd-soft)]')}><Block b={x} /></div>)}
+                {shown.blocks.map((x, i) => {
+                  const found = place.letter ?? (place.hit ? place.at * starts.all : -1);
+                  const from = starts.list[i]!;
+                  return <div key={i} data-from={from} className={cn('flow-root', from <= found && found < from + learnLetters(x) && 'lh-found')}><Block b={x} from={from} notes={ofPart} onNote={openNote} /></div>;
+                })}
               </div>
               {place.part + 1 === b.parts ? (
                 <p className="mt-[3em] border-t border-[var(--rd-edge)] pt-[1em] text-center text-[0.8em] text-[var(--rd-soft)]">
@@ -393,7 +462,7 @@ function Open({
           )}
         </div>
         {panel ? (
-          <Side title={{ contents: 'Contents', search: 'Search in this book', marks: 'Bookmarks', look: 'Letters and colours' }[panel]} onClose={() => setPanel(null)}>
+          <Side title={{ contents: 'Contents', search: 'Search in this book', marks: 'Bookmarks', notes: 'Highlights and notes', look: 'Letters and colours' }[panel]} onClose={() => setPanel(null)}>
             {panel === 'contents' ? (
               <>
                 <Button size="sm" variant="ghost" className="mb-2 text-inherit hover:bg-[var(--rd-edge)] hover:text-inherit sm:hidden" onClick={() => setPanel('marks')}><Bookmark aria-hidden /> Bookmarks ({marks.length})</Button>
@@ -421,6 +490,19 @@ function Open({
               ) : (
                 <p className="p-2 text-label font-normal">Press the bookmark at the top to keep the place you are at.</p>
               )
+            ) : panel === 'notes' ? (
+              <>
+                <div className="mb-3 grid grid-cols-2 gap-2 p-1">
+                  {([['words', 'Mark this paragraph'], ['page', 'Note on this page'], ['part', 'Note on this chapter'], ['all', 'Note on the book']] as const).map(([scope, label]) => (
+                    <button key={scope} type="button" disabled={!shown} data-testid={`note-on-${scope}`} onClick={() => write(scope)} className="min-h-11 rounded-xl border border-[var(--rd-edge)] px-2 py-1.5 text-label font-normal hover:bg-[var(--rd-edge)]">{label}</button>
+                  ))}
+                </div>
+                {notes.list.length ? (
+                  <NoteList notes={notes.list} soft="text-[var(--rd-soft)]" onEdit={openNote} onOpen={(n) => toPart(n.part, 0, undefined, n.from)} />
+                ) : (
+                  <p className="p-2 text-label font-normal">Mark words in the text, then pick a colour or write a note. Only you can see them.</p>
+                )}
+              </>
             ) : panel === 'search' ? (
               <Find id={b.id} onOpen={(f) => toPart(f.part, f.at, f.hit)} />
             ) : (
@@ -434,6 +516,11 @@ function Open({
                 </Choice>
                 <Step label="Size of the letters" value={`${SIZES[set.size]}`} down={set.size > 0 ? () => change({ size: set.size - 1 }) : null} up={set.size < SIZES.length - 1 ? () => change({ size: set.size + 1 }) : null} />
                 <Step label="Space between lines" value={`${SPACES[set.space]}`} down={set.space > 0 ? () => change({ space: set.space - 1 }) : null} up={set.space < SPACES.length - 1 ? () => change({ space: set.space + 1 }) : null} />
+                <Choice label="Margins">
+                  {MARGINS.map(([l], i) => (
+                    <button key={l} type="button" aria-pressed={set.margin === i} onClick={() => change({ margin: i })} className={cn('h-12 flex-1 rounded-xl border-2', set.margin === i ? 'border-current' : 'border-[var(--rd-edge)]')}>{l}</button>
+                  ))}
+                </Choice>
                 <Choice label="Kind of letters">
                   {([[true, 'Book', 'font-serif'], [false, 'Plain', 'font-sans']] as const).map(([v, l, f]) => (
                     <button key={l} type="button" aria-pressed={set.serif === v} onClick={() => change({ serif: v })} className={cn('h-12 flex-1 rounded-xl border-2', f, set.serif === v ? 'border-current' : 'border-[var(--rd-edge)]')}>{l}</button>
@@ -444,8 +531,12 @@ function Open({
             )}
           </Side>
         ) : null}
-        {said ? <p role="status" className="absolute bottom-4 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--rd-ink)] px-5 py-2 text-label text-[var(--rd-paper)]">{said}</p> : null}
+        {said ? <p role="status" className="absolute bottom-4 left-1/2 z-30 max-w-[90%] truncate -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--rd-ink)] px-5 py-2 text-label text-[var(--rd-paper)]">{said}</p> : null}
       </div>
+
+      {picked && !draft ? <PickedTools picked={picked} onInk={highlight} onNote={() => write('words')} onClose={drop} /> : null}
+      {draft ? <NoteSheet draft={draft} notes={notes} onClose={() => setDraft(null)} onSaid={setSaid} /> : null}
+      {opening ? <Opening book={b} onDone={() => setOpening(false)} /> : null}
 
       <footer className="border-t border-[var(--rd-edge)]">
         <div role="progressbar" aria-label="How far you are in the book" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-1 bg-[var(--rd-edge)]">

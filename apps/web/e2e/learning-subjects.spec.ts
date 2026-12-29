@@ -1,5 +1,5 @@
 /**
- * The 18 subjects of My Learning Hub (docs/learning-hub.md → Subjects) in the real app: finding one,
+ * The 18 subjects of the Discovery Hub (docs/learning-hub.md → Subjects) in the real app: finding one,
  * its page, the quick session, a reading, the share card, the journey with its certificate, the
  * weekly challenge and the leaderboard.
  */

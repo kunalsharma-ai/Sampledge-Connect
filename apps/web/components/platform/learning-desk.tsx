@@ -1,21 +1,11 @@
 'use client';
 import * as React from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  Eye,
-  EyeOff,
-  Pencil,
-  Plus,
-  Save,
-  Trash2,
-  Undo2,
-  X,
-} from 'lucide-react';
+import { Eye, EyeOff, Pencil, Plus, Save, Trash2, Undo2 } from 'lucide-react';
 import {
   LEARN_DAILY,
   LEARN_EFFECTS,
   LEARN_HOME,
+  LEARN_HUBS,
   LEARN_MOTIONS,
   LEARN_NEXT,
   LEARN_PALETTES,
@@ -28,9 +18,9 @@ import {
   type LearnArticleInput,
   type LearnArticleRow,
   type LearnCategory,
-  type LearnCountry,
   type LearnEffect,
   type LearnHomeId,
+  type LearnHubId,
   type LearnMotion,
   type LearnPaletteId,
   type LearnPolicy,
@@ -50,12 +40,25 @@ import { KitRoot, paletteVars } from '../learning/kit';
 import { errorText } from './api';
 import { ConfirmDialog } from './confirm-dialog';
 import { BooksDesk, NewsDesk } from './learning-online';
-import { NotYet, card, select, useDesk, when, type Call } from './learning-parts';
+import { KnowledgeDesk } from './learning-knowledge';
+import {
+  CountryPick,
+  NotYet,
+  Order,
+  Tag,
+  card,
+  move,
+  select,
+  useDesk,
+  when,
+  type Call,
+} from './learning-parts';
 import { SpaceNumbers } from './learning-space';
 import { LearningCoverage } from './learning-tab';
 
 const PARTS = {
   look: 'Look and first page',
+  knowledge: 'Knowledge Hub',
   news: 'News',
   books: 'E-books',
   articles: 'Articles',
@@ -78,11 +81,12 @@ export function LearningTab({ online, canEdit }: { online: boolean; canEdit: boo
   return (
     <div className="space-y-5" data-testid="learning-desk">
       <p className="max-w-3xl text-label font-normal text-text-muted">
-        Everything people see in My Learning Hub, on web and phone. To switch the hub or its 3D
-        globe on or off, for everybody, a plan or one client, open Feature management.
+        Everything people see in the two hubs of My Library, the Knowledge Hub and the Discovery
+        Hub, on web and phone and inside the panels. To switch them or the 3D globe on or off, for
+        everybody, a plan or one client, open Feature management.
       </p>
       {canEdit ? (
-        <div role="tablist" aria-label="My Learning Hub" className="flex flex-wrap gap-2">
+        <div role="tablist" aria-label="My Library" className="flex flex-wrap gap-2">
           {(Object.keys(PARTS) as Part[]).map((p) => (
             <button
               key={p}
@@ -104,6 +108,8 @@ export function LearningTab({ online, canEdit }: { online: boolean; canEdit: boo
       ) : null}
       {part === 'look' ? (
         <Look call={call} online={online} />
+      ) : part === 'knowledge' ? (
+        <KnowledgeDesk call={call} online={online} />
       ) : part === 'news' ? (
         <NewsDesk call={call} online={online} />
       ) : part === 'books' ? (
@@ -123,46 +129,6 @@ export function LearningTab({ online, canEdit }: { online: boolean; canEdit: boo
 
 // ─── look and first page ────────────────────────────────────────────────────
 
-const move = <T,>(list: T[], i: number, d: -1 | 1) => {
-  const next = [...list];
-  const [x] = next.splice(i, 1);
-  next.splice(i + d, 0, x!);
-  return next;
-};
-function Order({
-  i,
-  n,
-  name,
-  onMove,
-}: {
-  i: number;
-  n: number;
-  name: string;
-  onMove: (d: -1 | 1) => void;
-}) {
-  return (
-    <span className="flex">
-      <Button
-        size="icon"
-        variant="ghost"
-        disabled={!i}
-        aria-label={`Move ${name} up`}
-        onClick={() => onMove(-1)}
-      >
-        <ArrowUp aria-hidden />
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        disabled={i === n - 1}
-        aria-label={`Move ${name} down`}
-        onClick={() => onMove(1)}
-      >
-        <ArrowDown aria-hidden />
-      </Button>
-    </span>
-  );
-}
 function PalettePick({
   value,
   label,
@@ -194,45 +160,6 @@ function PalettePick({
     </span>
   );
 }
-function CountryPick({
-  label,
-  countries,
-  onPick,
-}: {
-  label: string;
-  countries: LearnCountry[];
-  onPick: (code: string) => void;
-}) {
-  return (
-    <select
-      aria-label={label}
-      className={select}
-      value=""
-      onChange={(e) => e.target.value && onPick(e.target.value)}
-    >
-      <option value="">{label}</option>
-      {countries.map((c) => (
-        <option key={c.code} value={c.code}>
-          {c.name}
-        </option>
-      ))}
-    </select>
-  );
-}
-const Tag = ({ name, onRemove }: { name: string; onRemove: () => void }) => (
-  <li className="flex items-center gap-1 rounded-full border border-border bg-surface-raised py-1 pl-3 pr-1 text-label text-text">
-    {name}
-    <button
-      type="button"
-      aria-label={`Remove ${name}`}
-      onClick={onRemove}
-      className="flex size-7 items-center justify-center rounded-full hover:bg-surface"
-    >
-      <X aria-hidden className="size-4" />
-    </button>
-  </li>
-);
-
 function Look({ call, online }: { call: Call; online: boolean }) {
   const { data: view, setData, error, load } = useDesk<LearnPolicyView>(call, 'policy');
   const [draft, setDraft] = React.useState<LearnPolicy | null>(null);
@@ -242,6 +169,7 @@ function Look({ call, online }: { call: Call; online: boolean }) {
   const cities = useLoaded(loadCities).data;
   const [town, setTown] = React.useState('');
   const [name, setName] = React.useState('');
+  const [hub, setHub] = React.useState<LearnHubId>('discovery');
   const [day, setDay] = React.useState<{ date: string; kind: keyof typeof LEARN_DAILY }>({ date: today(), kind: 'country' }); // prettier-ignore
   React.useEffect(() => {
     if (view) setDraft((d) => d ?? view.policy);
@@ -294,7 +222,7 @@ function Look({ call, online }: { call: Call; online: boolean }) {
   return (
     <div className="space-y-5 pb-20">
       <section className={card}>
-        <h2 className="text-h3 text-text">Categories</h2>
+        <h2 className="text-h3 text-text">Categories of both hubs</h2>
         <p className="mt-1 text-label font-normal text-text-muted">
           Order, words, colours and visibility. An empty name or text uses the standard one.
         </p>
@@ -373,7 +301,7 @@ function Look({ call, online }: { call: Call; online: boolean }) {
             set({
               own: [
                 ...draft.own,
-                { id: slug, label: name.trim(), text: '', palette: 'ocean', on: true },
+                { id: slug, label: name.trim(), text: '', palette: 'ocean', hub, on: true },
               ],
             });
             setName('');
@@ -387,6 +315,18 @@ function Look({ call, online }: { call: Call; online: boolean }) {
             onChange={(e) => setName(e.target.value)}
             className="max-w-xs"
           />
+          <select
+            aria-label="Hub of the new category"
+            className={select}
+            value={hub}
+            onChange={(e) => setHub(e.target.value as LearnHubId)}
+          >
+            {(Object.keys(LEARN_HUBS) as LearnHubId[]).map((h) => (
+              <option key={h} value={h}>
+                {LEARN_HUBS[h].label}
+              </option>
+            ))}
+          </select>
           <Button
             type="submit"
             size="sm"
@@ -419,7 +359,7 @@ function Look({ call, online }: { call: Call; online: boolean }) {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <section className={card}>
-          <h2 className="text-h3 text-text">First page</h2>
+          <h2 className="text-h3 text-text">First page of the Discovery Hub</h2>
           <p className="mt-1 text-label font-normal text-text-muted">
             “Popular this week” only shows when enough people really opened something.
           </p>

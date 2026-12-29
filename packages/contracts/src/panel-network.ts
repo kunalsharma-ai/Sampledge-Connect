@@ -25,7 +25,8 @@ export const CONNECT_SECTIONS = [
   { id: 'insights', label: 'Insights', group: 'personal' },
   { id: 'games', label: 'Games', group: 'activities' },
   { id: 'brain-arena', label: 'Brain Arena', group: 'activities' },
-  { id: 'learning-hub', label: 'Learning Hub', group: 'activities' },
+  { id: 'knowledge-hub', label: 'Knowledge Hub', group: 'library' },
+  { id: 'discovery-hub', label: 'Discovery Hub', group: 'library' },
 ] as const;
 export type ConnectSection = (typeof CONNECT_SECTIONS)[number]['id'];
 export const CONNECT_SECTION_IDS = CONNECT_SECTIONS.map((s) => s.id) as [
@@ -35,8 +36,15 @@ export const CONNECT_SECTION_IDS = CONNECT_SECTIONS.map((s) => s.id) as [
 export const ConnectSectionSchema = z.enum(CONNECT_SECTION_IDS);
 const GONE: readonly unknown[] = ['live', 'vibe', 'publish', 'communities'];
 /** A list of sections, without the ones that are gone: an older MADP and saved settings name them. */
+/** Learning Hub became Knowledge Hub and Discovery Hub: its old name means both of them. */
+const SPLIT: Record<string, readonly ConnectSection[]> = {
+  'learning-hub': ['knowledge-hub', 'discovery-hub'],
+};
 const SectionList = z.preprocess(
-  (v) => (Array.isArray(v) ? v.filter((x) => !GONE.includes(x)) : v),
+  (v) =>
+    Array.isArray(v)
+      ? [...new Set(v.filter((x) => !GONE.includes(x)).flatMap((x) => SPLIT[x as string] ?? [x]))]
+      : v,
   z.array(ConnectSectionSchema).max(CONNECT_SECTIONS.length),
 );
 
@@ -45,7 +53,8 @@ export const CONNECT_GROUPS = {
   communication: 'Communication',
   personal: 'Personal',
   engagement: 'Engagement',
-  activities: 'Activities & Learning',
+  activities: 'Activities',
+  library: 'My Library',
 } as const;
 
 /**
@@ -344,7 +353,10 @@ export interface PanelView {
 export const PanelLaunchSchema = z.object({
   externalUserId: ForeignId,
   /** A section that is gone, or not known here yet, opens the start page. */
-  section: ConnectSectionSchema.optional().catch(undefined),
+  section: z
+    .preprocess((v) => SPLIT[v as string]?.[0] ?? v, ConnectSectionSchema)
+    .optional()
+    .catch(undefined),
   deviceName: z.string().trim().min(1).max(80).optional(),
   /** What the member agreed to when they signed up on the panel (sam-terms.ts). */
   terms: z

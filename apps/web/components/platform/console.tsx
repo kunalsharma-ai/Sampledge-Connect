@@ -227,7 +227,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'f-ai', label: 'AI features', needs: 'overview.view' },
   { id: 'f-personalisation', label: 'Themes, icons & looks', needs: 'overview.view' },
   { id: 'f-platform', label: 'Storage & uploads', needs: 'overview.view' },
-  { id: 'learning', label: 'My Learning Hub', needs: 'overview.view' },
+  { id: 'learning', label: 'My Library', needs: 'overview.view' },
   { id: 'games', label: 'Game rewards', needs: 'games.manage' },
   { id: 'engagement', label: 'Streaks & rewards', needs: 'engagement.manage' },
   { id: 'journey', label: 'My Journey', needs: 'engagement.manage' },

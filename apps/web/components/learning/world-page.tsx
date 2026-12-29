@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
+import { LEARN_HUBS, LEARN_HUB_IDS, type LearnHubId } from '@sampledge/contracts';
 import { useTheme } from '@sampledge/ui';
+import { Scene } from './cover';
 import { LearningScreen } from './learning-screen';
 import type { LearnCall } from './me';
 
@@ -36,13 +38,15 @@ function phoneCall(phone: Phone): LearnCall {
 }
 
 /**
- * What the phone app shows inside its Learning Hub screen. The app passes its look and switches in
+ * What the phone app shows for My Library. The app passes its look and switches in
  * the address, and gets told when to open the Brain Arena or leave (the Back button).
  */
 export function WorldPage() {
   const { appearance, setAppearance } = useTheme();
   const [at, setAt] = React.useState<{
     phone?: Phone;
+    /** An app from before the two hubs doesn't say which: then the page asks. */
+    hub: LearnHubId | null;
     call: LearnCall | null;
     globe: boolean;
     quiz: boolean;
@@ -56,6 +60,7 @@ export function WorldPage() {
     if (phone && (mode === 'dark' || mode === 'light')) setAppearance({ ...appearance, mode });
     setAt({
       phone,
+      hub: LEARN_HUB_IDS.find((h) => h === q.get('hub')) ?? null,
       // An older app can't ask for the page; then the hub works without the personal part.
       call: phone && q.get('me') === '1' ? phoneCall(phone) : null,
       globe: q.get('globe') !== '0',
@@ -65,10 +70,12 @@ export function WorldPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!at) return null;
+  if (!at.hub) return <Chooser onPick={(hub) => setAt({ ...at, hub })} />;
   const tell = (type: string) => at.phone?.postMessage(type);
   return (
     <main className="flex h-dvh flex-col bg-bg">
       <LearningScreen
+        hub={at.hub}
         call={at.call}
         globe={at.globe}
         quiz={at.quiz}
@@ -77,4 +84,24 @@ export function WorldPage() {
       />
     </main>
   );
+}
+
+function Chooser({ onPick }: { onPick: (h: LearnHubId) => void }) {
+  const art = {
+    knowledge: { hero: 'openbook', side: ['lamp'], scene: 'shelves', tone: 'cocoa' },
+    discovery: { hero: 'globe', side: ['rocket'], scene: 'space', tone: 'royal' },
+  } as const;
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col justify-center gap-4 bg-bg p-4">
+      <h1 className="text-h1 text-text">My Library</h1>
+      {LEARN_HUB_IDS.map((h) => (
+        <button key={h} type="button" onClick={() => onPick(h)} data-testid={`pick-${h}`} className="relative isolate flex h-52 flex-col justify-end overflow-hidden rounded-3xl p-5 text-left text-white outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Scene {...art[h]} place="end" eager className="!absolute inset-0 -z-20" />
+          <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-tr from-black/90 via-black/40 to-transparent" />
+          <span className="text-h2 text-white">{LEARN_HUBS[h].label}</span>
+          <span className="text-label font-normal text-white/90">{LEARN_HUBS[h].text}</span>
+        </button>
+      ))}
+    </main>
+  ); // prettier-ignore
 }

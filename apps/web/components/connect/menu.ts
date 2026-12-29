@@ -18,7 +18,8 @@ export const SECTION_MODULE: Record<ConnectSection, ModuleId> = {
   insights: 'insights',
   games: 'games',
   'brain-arena': 'brain',
-  'learning-hub': 'learning',
+  'knowledge-hub': 'reading',
+  'discovery-hub': 'learning',
   network: 'people',
   messages: 'messages',
 };
@@ -86,4 +87,6 @@ export function connectTarget(section: string | null): string {
 export const SECTION_HINT: Partial<Record<ModuleId, string>> = {
   people: 'Discover & connect',
   messages: 'Chat with your connections',
+  reading: 'Daily news and e-books',
+  learning: 'World, space and facts',
 };

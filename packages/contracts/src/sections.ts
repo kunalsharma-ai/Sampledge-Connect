@@ -61,8 +61,10 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'games', label: 'Games', side: 'social', features: ['games.hub'] },
   { id: 'brain', label: 'Brain Arena', side: 'social', features: ['brain.arena'] },
   { id: 'people', label: 'Network', side: 'social', features: ['professional.discovery'] },
-  // My Learning Hub (docs/learning-hub.md): the globe, every country, facts about the world.
-  { id: 'learning', label: 'My Learning Hub', side: 'social', features: ['learning.hub'] },
+  // My Library (docs/learning-hub.md): the globe, every country, facts about the world.
+  // My Library: two sections, one switch in the plans.
+  { id: 'reading', label: 'Knowledge Hub', side: 'social', features: ['learning.hub'] },
+  { id: 'learning', label: 'Discovery Hub', side: 'social', features: ['learning.hub'] },
   // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
   { id: 'voice', label: 'Your Voice', side: 'social', features: ['voice.hub'] },
   // Business shows only to people with a Business seat; these can hide a module for everyone.

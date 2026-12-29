@@ -67,6 +67,7 @@ import {
   Workflow,
   AppWindow,
   Brain,
+  BookOpenText,
   Earth,
   LibraryBig,
   Vault,
@@ -115,6 +116,7 @@ export type ModuleId =
   | 'celebrations'
   | 'help'
   | 'voice'
+  | 'reading'
   | 'learning'
   | 'profile'
   | 'scan-profile'
@@ -180,6 +182,8 @@ export interface ModuleDef {
    * name in the side bar, like WhatsApp, Instagram, Facebook and X).
    */
   hidden?: boolean;
+  /** Entries next to each other with the same group stand under one heading (My Library). */
+  group?: string;
   /**
    * Shown as a tab inside another entry instead of its own menu item (My content inside Feed,
    * Recordings inside Vault, Billing inside Workspace admin...). The menu highlights the parent.
@@ -511,8 +515,9 @@ export const MODULES: ModuleDef[] = [
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: '3D Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
-  // My Learning Hub (docs/learning-hub.md).
-  { id: 'learning', label: 'My Learning Hub', icon: Earth, built: true },
+  // My Library (docs/learning-hub.md).
+  { id: 'reading', label: 'Knowledge Hub', icon: BookOpenText, built: true, group: 'My Library' },
+  { id: 'learning', label: 'Discovery Hub', icon: Earth, built: true, group: 'My Library' },
   // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   // Work's own figures (docs/analytics.md): on the Work side only, never in Connect's Insights.
@@ -605,7 +610,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: '3D Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
-  { id: 'learning', label: 'My Learning Hub', icon: Earth, built: true },
+  { id: 'reading', label: 'Knowledge Hub', icon: BookOpenText, built: true, group: 'My Library' },
+  { id: 'learning', label: 'Discovery Hub', icon: Earth, built: true, group: 'My Library' },
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   {
     id: 'content',
@@ -710,6 +716,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'scan-profile',
       'games',
       'brain',
+      'reading',
       'learning',
       'streaks',
       'journey',
@@ -769,11 +776,12 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'games',
   // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
   'brain',
-  // My Learning Hub (docs/learning-hub.md): the world, on the Connect side only.
-  'learning',
   'people',
   // Your Voice (docs/your-voice.md).
   'voice',
+  // My Library (docs/learning-hub.md → Two hubs): last, under its own heading.
+  'reading',
+  'learning',
 ];
 
 /**

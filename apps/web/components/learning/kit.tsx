@@ -81,13 +81,15 @@ export function KitRoot({ policy, children }: { policy: LearnPolicy; children: R
         data-lh-tilt={policy.effects.tilt && motion === 'full' ? 'on' : 'off'}
         onPointerMove={(e) => {
           if (e.pointerType !== 'mouse' || motion === 'off') return;
-          const card = (e.target as Element).closest<HTMLElement>('.lh-press');
+          const card = (e.target as Element).closest<HTMLElement>('.lh-press, .cv-tilt');
           if (!card) return;
           const r = card.getBoundingClientRect();
           const x = (e.clientX - r.left) / r.width;
           const y = (e.clientY - r.top) / r.height;
           card.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
           card.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
+          card.style.setProperty('--px', (0.5 - x).toFixed(2));
+          card.style.setProperty('--py', (0.5 - y).toFixed(2));
           card.style.setProperty('--ry', `${((x - 0.5) * 9).toFixed(1)}deg`);
           card.style.setProperty('--rx', `${((0.5 - y) * 9).toFixed(1)}deg`);
         }}
@@ -549,7 +551,7 @@ export function Tabs<T extends string>({
           tabIndex={t.id === value ? 0 : -1}
           onClick={(e) => {
             onChange(t.id);
-            e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' });
           }}
           className={cn(
             'flex h-10 items-center gap-2 whitespace-nowrap rounded-full px-4 text-label transition-colors [&_svg]:size-4',

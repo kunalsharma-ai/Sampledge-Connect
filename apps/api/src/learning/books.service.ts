@@ -4,6 +4,7 @@ import type { Redis } from 'ioredis';
 import {
   DEFAULT_LEARN_BOOK_POLICY,
   LEARN_BOOK_PAGE,
+  LEARN_GENRES,
   LEARN_GENRE_IDS,
   LEARN_MARKS_MOST,
   LEARN_TREND_LEAST,
@@ -21,6 +22,7 @@ import {
   type LearnBookPart,
   type LearnBookPolicy,
   type LearnBookStart,
+  type LearnCollection,
   type LearnFound,
   type LearnGenre,
   type LearnLang,
@@ -35,6 +37,7 @@ import type { LearnBookDoc, LearnReadingDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { REDIS } from '../redis/redis.module.js';
+import { countryOfIp } from '../panel-network/ip-country.js';
 import { LearningService } from './learning.service.js';
 
 const TTL_MS = 10_000;
@@ -116,7 +119,23 @@ export class LearnBooksService {
 
   // ─── finding a book ───────────────────────────────────────────────────────
 
-  async start(): Promise<LearnBookStart> {
+  /** Where rights stand in the way, the console closes the library by country. */
+  async away(ip: string | null): Promise<boolean> {
+    const { policy } = await this.settings();
+    if (!policy.offCountries.length) return false;
+    const c = await countryOfIp(ip);
+    return !!c && policy.offCountries.includes(c);
+  }
+  async open(ip: string | null) {
+    if (await this.away(ip)) throw notFound('Library');
+  }
+  async start(ip: string | null = null): Promise<LearnBookStart> {
+    const v = await this.offer();
+    return (await this.away(ip))
+      ? { on: false, total: 0, here: 0, genres: [], langs: [], featured: [], fresh: [], mostRead: [] }
+      : v;
+  } // prettier-ignore
+  private async offer(): Promise<LearnBookStart> {
     if (this.startCache && Date.now() - this.startCache.at < START_MS) return this.startCache.v;
     const { policy } = await this.settings();
     const match = this.visible(policy);
@@ -148,7 +167,7 @@ export class LearnBooksService {
       on: policy.on,
       total,
       here,
-      genres: genres.filter((g) => !policy.hiddenGenres.includes(g._id)).map((g) => ({ id: g._id, n: g.n })), // prettier-ignore
+      genres: genres.filter((g) => !policy.hiddenGenres.includes(g._id)).map((g) => ({ id: g._id, name: policy.names[g._id] ?? LEARN_GENRES[g._id], n: g.n })), // prettier-ignore
       langs: langs.map((l) => ({ id: l._id, n: l.n })),
       featured,
       fresh,
@@ -156,6 +175,58 @@ export class LearnBooksService {
     };
     this.startCache = { at: Date.now(), v };
     return v;
+  }
+
+  /** A collection of the console: its own list in its own order, or a genre and words. */
+  async shelf(x: Pick<LearnCollection, 'books' | 'genre' | 'words'>, most: number) {
+    const { policy } = await this.settings();
+    const and: Filter<LearnBookDoc>[] = [this.visible(policy)];
+    if (!policy.on) return { n: 0, books: [] };
+    if (x.books.length) and.push({ _id: { $in: x.books } });
+    else {
+      if (x.genre) and.push({ genres: x.genre });
+      for (const w of learnNorm(x.words).split(' ').filter(Boolean)) and.push({ find: { $regex: escape(w) } }); // prettier-ignore
+    }
+    const [n, rows] = await Promise.all([
+      this.c.books.countDocuments({ $and: and }),
+      this.c.books.find({ $and: and }, { sort: { featured: -1, rank: 1, _id: 1 }, limit: x.books.length || most }).toArray(), // prettier-ignore
+    ]);
+    if (x.books.length) rows.sort((a, b) => x.books.indexOf(a._id) - x.books.indexOf(b._id));
+    return { n, books: rows.slice(0, most).map(bookView) };
+  }
+  /** By the genres somebody follows, else those of the books in their library; never one they have. */
+  async forYou(ctx: TenantContext, follow: readonly LearnGenre[], most: number) {
+    const { policy } = await this.settings();
+    const mine = await this.c.reading
+      .find(
+        { owner: await this.learning.owner(ctx) },
+        { sort: { updatedAt: -1 }, limit: LIBRARY_MOST, projection: { book: 1 } },
+      ) // prettier-ignore
+      .toArray();
+    let genres = [...follow];
+    if (!genres.length && mine.length) {
+      const read = await this.c.books.find({ _id: { $in: mine.slice(0, 40).map((m) => m.book) } }, { projection: { genres: 1 } }).toArray(); // prettier-ignore
+      const n = new Map<LearnGenre, number>();
+      for (const b of read) for (const g of b.genres) n.set(g, (n.get(g) ?? 0) + 1);
+      genres = [...n].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g]) => g); // prettier-ignore
+    }
+    if (!policy.on || !genres.length) return { list: [], why: null };
+    const have = mine.map((m) => m.book);
+    // A few of each, in turn, so one genre doesn't push the others out.
+    const shelves = await Promise.all(
+      genres.slice(0, 6).map((g) =>
+        this.c.books
+          .find(
+            { $and: [this.visible(policy), { genres: g, _id: { $nin: have } }] },
+            { sort: { featured: -1, rank: 1, _id: 1 }, limit: most },
+          ) // prettier-ignore
+          .toArray(),
+      ),
+    );
+    const list: LearnBookDoc[] = [];
+    for (let i = 0; i < most; i++)
+      for (const s of shelves) if (s[i] && !list.some((b) => b._id === s[i]!._id)) list.push(s[i]!);
+    return { list: list.slice(0, most).map(bookView), why: follow.length ? ('follow' as const) : ('read' as const) }; // prettier-ignore
   }
 
   async list(query: unknown): Promise<LearnBookList> {
@@ -195,7 +266,7 @@ export class LearnBooksService {
     return { items: rows.map(bookView), total };
   }
 
-  private async one(id: string): Promise<LearnBookDoc> {
+  async one(id: string): Promise<LearnBookDoc> {
     const { policy } = await this.settings();
     const d = policy.on && (await this.c.books.findOne({ ...this.visible(policy), _id: id }));
     if (!d) throw notFound('Book');

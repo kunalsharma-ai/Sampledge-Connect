@@ -218,7 +218,7 @@ export interface LearnBookStart {
   on: boolean;
   total: number;
   here: number;
-  genres: { id: LearnGenre; n: number }[];
+  genres: { id: LearnGenre; name: string; n: number }[];
   langs: { id: LearnLang; n: number }[];
   featured: LearnBook[];
   fresh: LearnBook[];
@@ -276,6 +276,13 @@ export const LearnBookPolicySchema = z
   .object({
     on: z.boolean().default(true),
     hiddenGenres: z.array(z.enum(LEARN_GENRE_IDS)).max(LEARN_GENRE_IDS.length).default([]),
+    /** Other names for genres. */
+    names: z.partialRecord(z.enum(LEARN_GENRE_IDS), z.string().trim().min(2).max(40)).default({}),
+    /** Countries (from the connection) where the library is not offered. */
+    offCountries: z
+      .array(z.string().regex(/^[A-Z]{2}$/))
+      .max(250)
+      .default([]),
     /** New classics and new open-access books looked up every week; they wait for approval. */
     classicsAWeek: z.number().int().min(0).max(200).default(40),
     linksAWeek: z.number().int().min(0).max(500).default(100),

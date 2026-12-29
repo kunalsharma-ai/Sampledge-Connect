@@ -1,11 +1,13 @@
 'use client';
 import * as React from 'react';
 import {
-  ArrowRight,
+  ArrowLeft,
   BookMarked,
   BookOpen,
   CheckCheck,
+  Clock,
   ExternalLink,
+  FolderPlus,
   Heart,
   History,
   LibraryBig,
@@ -16,31 +18,35 @@ import {
 import {
   LEARN_AGES,
   LEARN_BOOK_PAGE,
-  LEARN_GENRES,
-  LEARN_HOME,
+  LEARN_GENRE_ART,
   LEARN_LANGS,
   LEARN_LICENCES,
   LEARN_READING,
+  learnCover,
+  learnLookScene,
+  learnLookTone,
   learnNumber,
-  learnRtl,
   type LearnBook,
   type LearnBookList,
   type LearnBookPage as BookFull,
-  type LearnBookStart,
   type LearnGenre,
   type LearnPaletteId,
   type LearnReadingRow,
+  type LearnShelves,
 } from '@sampledge/contracts';
 import { Button, StateView, cn } from '@sampledge/ui';
 import { query, useAsk, useSettled } from './ask';
-import { Backdrop, LearnPage, Press, Reveal, Section, Shelf, Tabs, Waiting, paletteVars, useKit } from './kit'; // prettier-ignore
+import { Cover, Scene, toneVars } from './cover';
+import { Press, Reveal, Section, Shelf, Tabs, Waiting, paletteVars } from './kit';
 import { Out, ReportButton } from './library';
+import { ListPicker } from './lists';
 import { useMine } from './me';
+import { useReading } from './reading';
 import { Pick, SignIn, newsTime } from './news';
 import { SELECT } from './shelves';
 
 /** Free E-Book Library (docs/learning-hub.md → Books): finding a book, its page and one's own shelves. */
-const GENRE_LOOK: Record<LearnGenre, LearnPaletteId> = {
+export const GENRE_LOOK: Record<LearnGenre, LearnPaletteId> = {
   classics: 'bronze', fiction: 'violet', mystery: 'midnight', adventure: 'saffron', fantasy: 'cosmos',
   poetry: 'rose', children: 'candy', biography: 'amber', history: 'bronze', geography: 'reef',
   culture: 'coral', philosophy: 'plum', psychology: 'violet', growth: 'sunset', business: 'midnight',
@@ -48,49 +54,14 @@ const GENRE_LOOK: Record<LearnGenre, LearnPaletteId> = {
   science: 'ocean', maths: 'teal', health: 'rose', environment: 'forest', politics: 'bronze',
   education: 'teal', language: 'sky', reference: 'midnight', arts: 'plum', hobbies: 'saffron',
 }; // prettier-ignore
-const PATTERNS = ['rays', 'dots', 'grid', 'waves', 'arcs', 'leaves'] as const;
-const sum = (s: string) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
 export const byline = (b: Pick<LearnBook, 'authors'>) =>
   b.authors.length > 2 ? `${b.authors[0]} and others` : b.authors.join(' and ');
 /** 230 words a minute. */
-const long = (words: number) => {
+export const long = (words: number) => {
   const min = Math.max(1, Math.round(words / 230));
   return min < 60 ? `${min} min` : `${Math.round(min / 60)} h`;
 };
-const shortTitle = (t: string) => t.split(/[:;]/)[0]!.trim();
-
-/** A drawn cover in the colours of its genre: no picture is taken from anywhere. */
-export function Cover({ book: b, className }: { book: LearnBook; className?: string }) {
-  const title = shortTitle(b.title);
-  return (
-    <span
-      aria-hidden
-      style={paletteVars(GENRE_LOOK[b.genres[0]!])}
-      className={cn(
-        'lh lh-hero lh-cover flex aspect-[2/3] w-full shrink-0 flex-col justify-between rounded-l-sm rounded-r-xl py-[9%] pl-[14%] pr-[8%] text-left',
-        className,
-      )}
-    >
-      <Backdrop kind={PATTERNS[sum(b.id) % PATTERNS.length]!} />
-      <span
-        lang={b.lang}
-        dir={learnRtl(b.lang) ? 'rtl' : 'ltr'}
-        className={cn(
-          'line-clamp-5 break-words font-serif font-bold leading-tight text-white',
-          title.length > 42 ? 'text-[length:9cqw]' : title.length > 18 ? 'text-[length:11cqw]' : 'text-[length:14cqw]', // prettier-ignore
-        )}
-      >
-        {title}
-      </span>
-      <span className="space-y-[4cqw]">
-        <span className="block h-px w-1/3 bg-[var(--lh-bright)]" />
-        <span className="line-clamp-2 break-words text-[length:7.5cqw] leading-tight text-white">
-          {byline(b)}
-        </span>
-      </span>
-    </span>
-  );
-}
+export const shortTitle = (t: string) => t.split(/[:;]/)[0]!.trim();
 
 export function BookCard({
   book: b,
@@ -101,88 +72,135 @@ export function BookCard({
   book: LearnBook;
   note?: string;
   percent?: number;
-  onOpen: (id: string) => void;
+  onOpen?: (id: string) => void;
 }) {
-  // prettier-ignore
+  const { book } = useReading();
   return (
     <button
       type="button"
-      onClick={() => onOpen(b.id)}
+      onClick={() => (onOpen ?? book)(b.id)}
       style={paletteVars(GENRE_LOOK[b.genres[0]!])}
-      className="lh lh-book flex w-full min-w-0 flex-col gap-2.5 rounded-xl p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="lh cv-tilt flex w-full min-w-0 flex-col rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4"
       data-testid="book-card"
     >
       <Cover book={b} />
       {percent === undefined ? null : (
-        <span className="block h-1.5 w-full overflow-hidden rounded-full bg-surface-raised">
+        <span className="mt-3 block h-1 w-full overflow-hidden rounded-full bg-border">
           <span className="lh-line block h-full rounded-full" style={{ width: `${percent}%` }} />
         </span>
       )}
-      <span className="min-w-0">
-        <span lang={b.lang} className="line-clamp-2 break-words text-label text-text">
-          {b.title}
-        </span>
-        <span className="mt-0.5 line-clamp-1 break-words text-meta font-normal text-text-muted">
-          {note ?? byline(b)}
-        </span>
-        <span className="lh-text mt-1 flex items-center gap-1 text-meta">
-          {b.parts ? (
-            <>
-              <BookOpen aria-hidden className="size-3.5 shrink-0" /> Read here, {long(b.words)}
-            </>
-          ) : (
-            <>
-              <ExternalLink aria-hidden className="size-3.5 shrink-0" />{' '}
-              <span className="truncate">On {b.source.name}</span>
-            </>
-          )}
-        </span>
+      <span lang={b.lang} className="mt-3 line-clamp-2 break-words text-label leading-snug text-text">{shortTitle(b.title)}</span>
+      <span className="mt-0.5 line-clamp-1 break-words text-meta font-normal text-text-muted">{note ?? byline(b)}</span>
+      <span className="mt-1 flex items-center gap-1 text-meta font-normal text-text-muted">
+        {b.parts ? <>Read here · {long(b.words)}</> : <><ExternalLink aria-hidden className="size-3 shrink-0" /> <span className="truncate">{b.source.name}</span></>}
       </span>
     </button>
-  );
+  ); // prettier-ignore
 }
-const Row = ({
-  label,
-  list,
-  onBook,
-}: {
-  label: string;
-  list: LearnBook[];
-  onBook: (id: string) => void;
-}) =>
-  // prettier-ignore
+/** Books stand on the shelf: covers of one size, one floor line. */
+export const BookRow = ({ label, list }: { label: string; list: LearnBook[] }) => (
   <Shelf label={label}>
     {list.map((b) => (
-      <li key={b.id} className="w-36 md:w-40">
-        <BookCard book={b} onOpen={onBook} />
+      <li key={b.id} className="w-36 md:w-[10.5rem]">
+        <BookCard book={b} />
       </li>
     ))}
-  </Shelf>;
-const GRID = 'grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6';
-const reading = (rows: LearnReadingRow[] | null) =>
+  </Shelf>
+);
+export const GRID = 'grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6';
+export const reading = (rows: LearnReadingRow[] | null) =>
   (rows ?? []).filter((r) => r.openedAt && !r.done && r.book.parts);
 
-export function BooksPage({
-  q: first = '',
-  genre: startGenre,
-  author: startAuthor,
-  onBack,
-  onBook,
-  onRead,
-  onLibrary,
+/** The window of the shop: a few books standing, the middle one in front. */
+export function BookWindow({
+  books,
+  title,
+  text,
+  action,
 }: {
+  books: LearnBook[];
+  title: string;
+  text: string;
+  action?: React.ReactNode;
+}) {
+  const { book } = useReading();
+  const list = books.slice(0, 5);
+  const mid = list[0];
+  // From the left: 4th, 2nd, 1st, 3rd, 5th.
+  const order = [3, 1, 0, 2, 4].filter((i) => list[i]);
+  return (
+    <section style={{ ...toneVars('cocoa', 'shelves'), ...paletteVars('midnight') }} className="lh relative isolate overflow-hidden rounded-3xl bg-[var(--cv-d)] text-white" data-testid="book-window">
+      <span aria-hidden className="cv-scene -z-20 opacity-60" />
+      <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-black/85 via-black/45 to-black/10 max-lg:bg-gradient-to-b" />
+      <div className="grid items-end gap-8 px-5 pt-7 md:px-9 md:pt-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+        <div className="min-w-0 pb-2 lg:pb-12">
+          <h1 className="font-serif text-[1.9rem] font-semibold leading-tight md:text-[2.4rem]">{title}</h1>
+          <p className="mt-2 max-w-md text-body text-white/90">{text}</p>
+          {action ? <div className="mt-5">{action}</div> : null}
+        </div>
+        {mid ? (
+          <ul aria-label="Books in the window" className="flex min-w-0 items-end justify-center [perspective:1200px]">
+            {order.map((i) => {
+              const b = list[i]!;
+              const far = Math.abs(order.indexOf(i) - order.indexOf(0));
+              return (
+                <li key={b.id} className={cn('relative -mx-2 shrink-0 md:-mx-1', far === 0 ? 'z-20 w-[31%] max-w-52' : far === 1 ? 'z-10 w-[22%] max-w-40' : 'w-[15%] max-w-32 max-md:hidden')}>
+                  <button type="button" onClick={() => book(b.id)} className="cv-tilt block w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-white">
+                    <Cover book={b} eager live={far === 0} sizes="200px" />
+                    <span className="sr-only">{shortTitle(b.title)}, {byline(b)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : <Waiting className="h-64 opacity-30" />}
+      </div>
+      <span aria-hidden className="block h-4 bg-gradient-to-b from-white/30 to-white/5" />
+    </section>
+  ); // prettier-ignore
+}
+export function GenreTile({ id, n, onOpen }: { id: LearnGenre; n: number; onOpen: () => void }) {
+  const { genre } = useReading();
+  return (
+    <button type="button" onClick={onOpen} data-testid={`book-genre-${id}`} className="cv-tilt relative isolate flex h-32 w-full flex-col justify-end overflow-hidden rounded-2xl p-3.5 text-left text-white outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+      <Scene hero={LEARN_GENRE_ART[id]} scene={learnLookScene(id)} tone={learnLookTone(id)} place="end" sizes="140px" className="cv-slow !absolute inset-0 -z-20" />
+      <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-tr from-black/85 via-black/40 to-transparent" />
+      <span className="max-w-[58%] break-words text-label leading-tight">{genre(id)}</span>
+      <span className="text-meta font-normal text-white/90">{learnNumber(n)} {n === 1 ? 'book' : 'books'}</span>
+    </button>
+  ); // prettier-ignore
+}
+export function CollectionCard({ c }: { c: LearnShelves['collections'][number] }) {
+  const { collection } = useReading();
+  const look = learnCover(c.books[0]!);
+  return (
+    <button type="button" onClick={() => collection(c.id)} data-testid={`book-collection-${c.id}`} style={toneVars(look.tone, look.scene)} className="relative isolate flex h-52 w-full items-end gap-4 overflow-hidden rounded-2xl bg-[var(--cv-d)] p-4 text-left text-white outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+      <span aria-hidden className="cv-scene -z-20" />
+      <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-black/85 via-black/55 to-black/15" />
+      <span className="min-w-0 flex-1 self-center">
+        <span className="block font-serif text-[1.3rem] font-semibold leading-tight">{c.name}</span>
+        <span className="mt-1 line-clamp-2 block text-label font-normal text-white/90">{c.text}</span>
+        <span className="mt-2 block text-meta font-normal text-white/90">{learnNumber(c.n)} books</span>
+      </span>
+      <span aria-hidden className="flex w-[46%] shrink-0 items-end justify-end">
+        {c.books.slice(0, 3).map((b, i) => <span key={b.id} className={cn('w-[46%]', i && '-ml-[22%]')} style={{ zIndex: 3 - i, scale: String(1 - i * 0.09), transformOrigin: '50% 100%' }}><Cover book={b} sizes="90px" /></span>)}
+      </span>
+    </button>
+  ); // prettier-ignore
+}
+
+export interface BookFind {
   q?: string;
   genre?: LearnGenre;
   author?: string;
-  onBack: () => void;
-  onBook: (id: string) => void;
-  onRead: (id: string) => void;
-  onLibrary: () => void;
-}) {
-  // prettier-ignore
+}
+export function BooksPage({ find }: { find: BookFind }) {
   const { call } = useMine();
-  const start = useAsk<LearnBookStart>('books/start');
+  const { library: start, mine: openMine, genre: genreName, read } = useReading();
+  const shop = useAsk<LearnShelves>('books/shelves');
   const mine = useAsk<LearnReadingRow[]>('library');
+  const { q: first = '', genre: startGenre, author: startAuthor } = find;
+  const onRead = (id: string) => read(id);
   const [word, setWord] = React.useState(first);
   const [genre, setGenre] = React.useState<LearnGenre | ''>(startGenre ?? '');
   const [author, setAuthor] = React.useState(startAuthor ?? '');
@@ -204,6 +222,7 @@ export function BooksPage({
   const key = JSON.stringify(ask);
   React.useEffect(() => setPage(0), [key]);
   const s = start.data;
+  const w = shop.data;
   const list = useAsk<LearnBookList>(s?.on ? `books${query({ ...ask, page })}` : null);
   const top = React.useRef<HTMLDivElement>(null);
   const plain = !Object.entries(ask).some(([k, v]) => k !== 'sort' && v);
@@ -227,22 +246,7 @@ export function BooksPage({
     top.current?.scrollIntoView({ block: 'start' });
   };
   return (
-    <LearnPage
-      category="books"
-      onBack={onBack}
-      tools={
-        s?.on ? (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-            <Button onClick={onLibrary} data-testid="my-library" className="bg-white text-[var(--lh-deep)] hover:bg-white/90">
-              <LibraryBig aria-hidden /> My Library
-            </Button>
-            <p className="text-label font-normal text-white">
-              {learnNumber(s.total)} free books: {learnNumber(s.here)} to read here, {learnNumber(s.total - s.here)} on their own sites
-            </p>
-          </div>
-        ) : null
-      }
-    >
+    <div className="lh-page mx-auto w-full max-w-7xl space-y-8 px-4 pb-14 pt-5 md:px-6" data-testid="learn-page-books">
       {!call ? (
         <SignIn what="the library" />
       ) : start.error ? (
@@ -251,6 +255,14 @@ export function BooksPage({
         <StateView state="empty" title="The library is closed right now" />
       ) : (
         <>
+          {plain ? (
+            <BookWindow
+              books={s?.featured.length ? s.featured : (s?.fresh ?? [])}
+              title="Free E-Book Library"
+              text={s ? `${learnNumber(s.total)} free books: ${learnNumber(s.here)} to read right here, ${learnNumber(s.total - s.here)} on their own sites.` : ' '}
+              action={<Button onClick={() => openMine('books')} data-testid="my-library" className="bg-white text-black hover:bg-white/90"><LibraryBig aria-hidden /> My books</Button>}
+            />
+          ) : null}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <label className="relative min-w-0 flex-1 basis-56">
@@ -264,7 +276,7 @@ export function BooksPage({
             </div>
             {open ? (
               <div className="lh-card grid grid-cols-2 gap-3 p-4 lg:grid-cols-4">
-                <Pick label="Genre" value={genre} onChange={(v) => setGenre(v as LearnGenre)} all="All genres" list={(s?.genres ?? []).map((g) => [g.id, `${LEARN_GENRES[g.id]} (${g.n})`])} />
+                <Pick label="Genre" value={genre} onChange={(v) => setGenre(v as LearnGenre)} all="All genres" list={(s?.genres ?? []).map((g) => [g.id, `${g.name} (${g.n})`])} />
                 <Pick label="Language" value={lang} onChange={setLang} all="All languages" list={(s?.langs ?? []).map((l) => [l.id, `${LEARN_LANGS[l.id][0]} (${l.n})`])} />
                 <Pick label="Where to read" value={where} onChange={setWhere} all="Everywhere" list={[['here', 'In our reader'], ['there', 'On the source’s site']]} />
                 <Pick label="Licence" value={licence} onChange={setLicence} all="All licences" list={Object.entries(LEARN_LICENCES).map(([id, l]) => [id, l.name])} />
@@ -286,40 +298,44 @@ export function BooksPage({
           </div>
 
           {plain ? (
-            <div className="space-y-9">
+            <div className="space-y-12">
               {now.length ? (
                 <Section title="Continue reading"><Continue rows={now} onRead={onRead} /></Section>
               ) : null}
+              {w?.forYou.length ? (
+                <Section title="Recommended for you" text={w.why === 'follow' ? 'From the kinds of books you like' : 'From what you have opened'} data-testid="book-for-you"><BookRow label="Recommended for you" list={w.forYou} /></Section>
+              ) : null}
               {s?.featured.length ? (
-                <Section title="Editor’s picks" text="Chosen by hand, a good place to begin"><Row label="Editor’s picks" list={s.featured} onBook={onBook} /></Section>
+                <Section title="Editor’s picks" text="Chosen by hand, a good place to begin"><BookRow label="Editor’s picks" list={s.featured} /></Section>
               ) : s ? null : <Waiting className="h-64" />}
+              {w?.collections.length ? (
+                <Section title="Popular collections">
+                  <ul className="grid gap-4 md:grid-cols-2" data-testid="book-collections">{w.collections.map((c, i) => <Reveal as="li" key={c.id} i={i % 2} className="flex"><CollectionCard c={c} /></Reveal>)}</ul>
+                </Section>
+              ) : null}
+              {s?.mostRead.length ? (
+                <Section title="Trending" text="Opened by the most people here"><BookRow label="Trending" list={s.mostRead} /></Section>
+              ) : null}
               {s?.genres.length ? (
                 <Section title="Find your genre">
                   <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5" data-testid="book-genres">
                     {s.genres.map((g, i) => (
                       <Reveal as="li" key={g.id} i={i % 5} className="flex">
-                        <button type="button" onClick={() => { setGenre(g.id); top.current?.scrollIntoView({ block: 'start' }); }} style={paletteVars(GENRE_LOOK[g.id])} className="lh lh-hero lh-press flex min-h-20 w-full flex-col justify-end rounded-2xl p-3.5">
-                          <Backdrop kind={PATTERNS[i % PATTERNS.length]!} />
-                          <span className="break-words text-label leading-tight text-white">{LEARN_GENRES[g.id]}</span>
-                          <span className="text-meta font-normal text-white/90">{learnNumber(g.n)} {g.n === 1 ? 'book' : 'books'}</span>
-                        </button>
+                        <GenreTile id={g.id} n={g.n} onOpen={() => { setGenre(g.id); top.current?.scrollIntoView({ block: 'start' }); }} />
                       </Reveal>
                     ))}
                   </ul>
                 </Section>
               ) : null}
-              {s?.mostRead.length ? (
-                <Section title="Most read here" text="By how many people opened them"><Row label="Most read here" list={s.mostRead} onBook={onBook} /></Section>
-              ) : null}
               {s?.fresh.length ? (
-                <Section title="Recently added"><Row label="Recently added" list={s.fresh} onBook={onBook} /></Section>
+                <Section title="Recently added"><BookRow label="Recently added" list={s.fresh} /></Section>
               ) : null}
             </div>
           ) : null}
 
           <div ref={top} className="scroll-mt-4">
             <Section
-              title={genre ? LEARN_GENRES[genre] : plain ? 'All books' : 'Found for you'}
+              title={genre ? genreName(genre) : plain ? 'All books' : 'Found for you'}
               text={list.data ? `${learnNumber(list.data.total)} ${list.data.total === 1 ? 'book' : 'books'}` : ' '}
               action={
                 <span className="flex flex-wrap gap-2">
@@ -340,7 +356,7 @@ export function BooksPage({
               ) : list.data.items.length ? (
                 <>
                   <ul className={cn(GRID, 'transition-opacity', list.stale && 'opacity-60')} data-testid="book-list" aria-busy={list.stale}>
-                    {list.data.items.map((b) => <li key={b.id} className="min-w-0"><BookCard book={b} onOpen={onBook} /></li>)}
+                    {list.data.items.map((b) => <li key={b.id} className="min-w-0"><BookCard book={b} /></li>)}
                   </ul>
                   {pages > 1 ? (
                     <nav aria-label="Pages of the list" className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -357,7 +373,7 @@ export function BooksPage({
           </div>
         </>
       )}
-    </LearnPage>
+    </div>
   ); // prettier-ignore
 }
 function Text({
@@ -381,13 +397,19 @@ function Text({
   ); // prettier-ignore
 }
 
-function Continue({ rows, onRead }: { rows: LearnReadingRow[]; onRead: (id: string) => void }) {
+export function Continue({
+  rows,
+  onRead,
+}: {
+  rows: LearnReadingRow[];
+  onRead: (id: string) => void;
+}) {
   return (
     <Shelf label="Continue reading">
       {rows.slice(0, 12).map((r) => (
         <li key={r.book.id} className="flex w-[min(21rem,82vw)]">
           <Press onClick={() => onRead(r.book.id)} className="flex flex-row items-center gap-4 p-3" style={paletteVars(GENRE_LOOK[r.book.genres[0]!])} data-testid="book-continue">
-            <span className="lh-cover-box w-16 shrink-0"><Cover book={r.book} /></span>
+            <span className="w-16 shrink-0"><Cover book={r.book} sizes="70px" /></span>
             <span className="min-w-0 flex-1">
               <span className="line-clamp-2 break-words text-label text-text">{shortTitle(r.book.title)}</span>
               <span className="line-clamp-1 text-meta font-normal text-text-muted">{byline(r.book)}</span>
@@ -403,33 +425,26 @@ function Continue({ rows, onRead }: { rows: LearnReadingRow[]; onRead: (id: stri
 
 // ─── one book ───────────────────────────────────────────────────────────────
 
-export function BookPage({
-  id,
-  onBack,
-  onRead,
-  onAuthor,
-  onGenre,
-  onLibrary,
-}: {
-  id: string;
-  onBack: () => void;
-  onRead: (part?: number) => void;
-  onAuthor: (name: string) => void;
-  onGenre: (g: LearnGenre) => void;
-  onLibrary: () => void;
-}) {
-  // prettier-ignore
+export function BookPage({ id, onBack }: { id: string; onBack: () => void }) {
   const { call } = useMine();
+  const { read, books, genre, mine: openMine } = useReading();
   const at = encodeURIComponent(id);
   const { data: b, error, again } = useAsk<BookFull>(`books/${at}`);
   const mine = useAsk<{ row: LearnReadingRow | null }>(`library/${at}`);
+  const first = b?.genres[0];
+  const more = useAsk<LearnBookList>(
+    first ? `books${query({ genre: first, lang: b!.lang })}` : null,
+  );
   const [oops, setOops] = React.useState('');
+  const [listing, setListing] = React.useState(false);
   const row = mine.data?.row;
+  const back = <Button size="sm" variant="ghost" onClick={onBack} className="-ml-2 text-inherit hover:bg-current/10 hover:text-inherit"><ArrowLeft aria-hidden /> Back</Button>; // prettier-ignore
   if (!b)
     return (
-      <LearnPage category="books" title={error ? 'This book is not here' : ' '} text=" " onBack={onBack}>
-        {!call ? <SignIn what="the library" /> : error ? <StateView state="error" title="This book could not be opened" description={error} action={<Button onClick={again}>Try again</Button>} /> : <Waiting className="h-80" />}
-      </LearnPage>
+      <div className="mx-auto w-full max-w-7xl space-y-5 p-4 md:p-6" data-testid="learn-page-books">
+        {back}
+        {!call ? <SignIn what="the library" /> : error ? <StateView state="error" title="This book could not be opened" description={error} action={<Button onClick={again}>Try again</Button>} /> : <Waiting className="h-96" />}
+      </div>
     ); // prettier-ignore
   const shelve = (p: { saved?: boolean; favourite?: boolean; done?: boolean }) =>
     call?.('PATCH', `/v1/learning/library/${at}`, p).then(
@@ -438,6 +453,9 @@ export function BookPage({
     );
   const here = b.rules.read === 'here';
   const licence = LEARN_LICENCES[b.licence];
+  const look = learnCover(b);
+  // Library catalogues list what a book is about; other books come with a description.
+  const topics = b.text.startsWith('About: ') ? b.text.slice(7).replace(/\.$/, '').split('; ').slice(0, 8) : []; // prettier-ignore
   const facts: [string, React.ReactNode][] = [
     ['Licence', licence.url ? <Out href={licence.url}>{licence.name}</Out> : licence.name],
     ['Source', <Out key="s" href={b.source.url}>{b.source.name}</Out>],
@@ -448,80 +466,112 @@ export function BookPage({
     ...(b.level ? [['Reading level', LEARN_READING[b.level]] as [string, string]] : []),
     ...(b.words ? [['Length', `${learnNumber(b.words)} words, about ${long(b.words)}`] as [string, string]] : []),
   ]; // prettier-ignore
+  const others = (more.data?.items ?? []).filter((x) => x.id !== b.id).slice(0, 14);
   return (
-    <LearnPage
-      category="books"
-      title={b.title.length > 90 ? shortTitle(b.title) : b.title}
-      text={byline(b) || b.source.name}
-      onBack={onBack}
-      art={<div className="lh-cover-box mx-auto w-44 lg:w-56"><Cover book={b} className="shadow-2xl" /></div>}
-      tools={
-        <div className="flex flex-wrap gap-2">
-          {here ? (
-            <Button size="lg" onClick={() => onRead()} data-testid="book-read" className="bg-white text-[var(--lh-deep)] hover:bg-white/90">
-              <BookOpen aria-hidden /> {row?.openedAt && !row.done ? `Continue, ${row.percent}%` : row?.done ? 'Read again' : 'Start reading'}
-            </Button>
-          ) : (
-            <Button size="lg" asChild className="bg-white text-[var(--lh-deep)] hover:bg-white/90">
-              <a href={b.source.url} target="_blank" rel="noopener noreferrer" data-testid="book-there" onClick={() => void call?.('POST', `/v1/learning/library/${at}/progress`, { part: 0, at: 0 }).then(mine.again, () => undefined)}>
-                <ExternalLink aria-hidden /> Read on {b.source.name}
-              </a>
-            </Button>
-          )}
-          <Toggle on={!!row?.saved} onClick={() => shelve({ saved: !row?.saved })} icon={<BookMarked aria-hidden />} yes="Saved" no="Save" />
-          <Toggle on={!!row?.favourite} onClick={() => shelve({ favourite: !row?.favourite })} icon={<Heart aria-hidden />} yes="Favourite" no="Favourite" />
-          <Toggle on={!!row?.done} onClick={() => shelve({ done: !row?.done })} icon={<CheckCheck aria-hidden />} yes="Finished" no="Mark as finished" />
-        </div>
-      }
-    >
-      {oops ? <p role="alert" className="text-label text-danger">{oops}</p> : null}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-4">
-          {b.text ? (
-            <section className="lh-card p-5">
-              <h2 className="text-h3 text-text">What it is about</h2>
-              <p lang={here ? 'en' : b.lang} className="mt-2 break-words text-body text-text">{b.text.replace(/^About: /, '')}</p>
-            </section>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            {b.genres.map((g) => <button key={g} type="button" onClick={() => onGenre(g)} className="lh-soft lh-text min-h-9 rounded-full px-3.5 text-label">{LEARN_GENRES[g]}</button>)}
-            {b.authors.slice(0, 4).map((a) => <button key={a} type="button" onClick={() => onAuthor(a)} className="min-h-9 rounded-full border border-border bg-surface px-3.5 text-label text-text hover:border-border-strong">More by {a}</button>)}
-          </div>
-          {b.contents.length > 1 ? (
-            <section className="lh-card p-5">
-              <h2 className="text-h3 text-text">Contents</h2>
-              <ol className="mt-2 max-h-96 divide-y divide-border overflow-y-auto" data-testid="book-contents">
-                {b.contents.map((c) => (
-                  <li key={c.n}>
-                    <button type="button" onClick={() => onRead(c.n)} className="flex min-h-11 w-full items-center gap-3 py-2 text-left text-label font-normal text-text hover:text-[var(--lh-accent)]">
-                      <span className="w-8 shrink-0 text-right tabular-nums text-text-muted">{c.n + 1}</span>
-                      <span className="min-w-0 break-words">{c.title}</span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
-        </div>
-        <aside className="lh-card space-y-4 p-5">
-          <dl className="space-y-2.5">
-            {facts.map(([k, v]) => (
-              <div key={k} className="flex flex-wrap justify-between gap-x-4 text-label">
-                <dt className="font-normal text-text-muted">{k}</dt>
-                <dd className="min-w-0 break-words text-right text-text">{v}</dd>
+    <div className="lh-page pb-14" data-testid="learn-page-books" style={{ ...paletteVars(GENRE_LOOK[b.genres[0]!]) }}>
+      <header style={toneVars(look.tone, look.scene)} className="relative isolate overflow-hidden bg-[var(--cv-d)] text-white">
+        <span aria-hidden className="cv-scene -z-20 scale-110 blur-[3px]" />
+        <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-black/90 via-black/75 to-black/45 max-md:bg-black/75" />
+        <div className="mx-auto max-w-7xl px-4 pb-9 pt-4 md:px-6 md:pb-12">
+          {back}
+          <div className="mt-4 grid items-center gap-8 md:grid-cols-[17rem_minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-14">
+            <div className="cv-tilt mx-auto w-52 md:w-full"><Cover book={b} live eager sizes="320px" /></div>
+            <div className="min-w-0 max-md:text-center">
+              <h1 lang={b.lang} className="break-words font-serif text-[1.8rem] font-semibold leading-[1.14] md:text-[2.6rem]">{b.title.length > 90 ? shortTitle(b.title) : b.title}</h1>
+              <p className="mt-2 text-h3 font-normal text-white/90">{byline(b) || b.source.name}</p>
+              <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-label font-normal text-white/90 max-md:justify-center">
+                <span>{genre(b.genres[0]!)}</span>
+                {b.words ? <span className="flex items-center gap-1.5"><Clock aria-hidden className="size-4" /> {long(b.words)} to read</span> : null}
+                {b.contents.length > 1 ? <span>{b.contents.length} chapters</span> : null}
+                <span>{LEARN_LANGS[b.lang][0]}</span>
+              </p>
+              {row?.openedAt && here ? (
+                <div className="mt-5 max-w-sm max-md:mx-auto">
+                  <span className="block h-1.5 overflow-hidden rounded-full bg-white/25"><span className="block h-full rounded-full bg-white" style={{ width: `${row.percent}%` }} /></span>
+                  <p className="mt-1 text-meta font-normal text-white/90">{row.done ? 'You have finished it' : `${row.percent}% read`}</p>
+                </div>
+              ) : null}
+              <div className="mt-6 flex flex-wrap gap-2 max-md:justify-center">
+                {here ? (
+                  <Button size="lg" onClick={() => read(b.id)} data-testid="book-read" className="bg-white text-black hover:bg-white/90">
+                    <BookOpen aria-hidden /> {row?.openedAt && !row.done ? 'Continue reading' : row?.done ? 'Read again' : 'Read now'}
+                  </Button>
+                ) : (
+                  <Button size="lg" asChild className="bg-white text-black hover:bg-white/90">
+                    <a href={b.source.url} target="_blank" rel="noopener noreferrer" data-testid="book-there" onClick={() => void call?.('POST', `/v1/learning/library/${at}/progress`, { part: 0, at: 0 }).then(mine.again, () => undefined)}>
+                      <ExternalLink aria-hidden /> Read on {b.source.name}
+                    </a>
+                  </Button>
+                )}
+                <Toggle on={!!row?.saved} onClick={() => shelve({ saved: !row?.saved })} icon={<BookMarked aria-hidden />} yes="Saved" no="Save" />
+                <Toggle on={!!row?.favourite} onClick={() => shelve({ favourite: !row?.favourite })} icon={<Heart aria-hidden />} yes="Favourite" no="Favourite" />
+                <Toggle on={!!row?.done} onClick={() => shelve({ done: !row?.done })} icon={<CheckCheck aria-hidden />} yes="Finished" no="Mark as finished" />
+                <Button size="lg" variant="ghost" aria-expanded={listing} onClick={() => setListing(!listing)} className="border border-white/35 text-white hover:bg-white/15 hover:text-white"><FolderPlus aria-hidden /> Lists</Button>
               </div>
-            ))}
-          </dl>
-          <p className="border-t border-border pt-3 text-meta font-normal text-text-muted" data-testid="book-rules">
-            {b.rules.why}{here ? ' Copying, printing and downloading are switched off in our reader.' : ''}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="ghost" onClick={onLibrary}><LibraryBig aria-hidden /> My Library</Button>
-            <ReportButton about={b.title.slice(0, 100)} item={`book:${b.id}`} label="Report this book" />
+            </div>
           </div>
-        </aside>
+        </div>
+      </header>
+      <div className="mx-auto max-w-7xl space-y-12 px-4 pt-8 md:px-6">
+        {oops ? <p role="alert" className="text-label text-danger">{oops}</p> : null}
+        {listing ? <ListPicker kind="book" item={b.id} onSaid={(x) => setOops(x)} quiet /> : null}
+        <div className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="min-w-0 space-y-10">
+            {topics.length ? (
+              <section>
+                <h2 className="text-h3 text-text">What you will find in it</h2>
+                <ul className="mt-3 flex flex-wrap gap-2">
+                  {topics.map((t) => <li key={t}><button type="button" onClick={() => books({ q: t })} className="min-h-9 rounded-full border border-border px-3.5 text-left text-label font-normal text-text hover:border-border-strong">{t}</button></li>)}
+                </ul>
+              </section>
+            ) : b.text ? (
+              <section>
+                <h2 className="text-h3 text-text">What it is about</h2>
+                <p lang={b.lang} className="mt-2 max-w-prose break-words text-body leading-relaxed text-text">{b.text}</p>
+              </section>
+            ) : null}
+            {b.contents.length > 1 ? (
+              <section>
+                <h2 className="text-h3 text-text">Contents</h2>
+                <ol className="mt-2 max-h-[27rem] divide-y divide-border overflow-y-auto pr-2" data-testid="book-contents">
+                  {b.contents.map((c) => (
+                    <li key={c.n}>
+                      <button type="button" onClick={() => read(b.id, c.n)} className="flex min-h-11 w-full items-center gap-4 py-2 text-left text-label font-normal text-text hover:text-[var(--lh-accent)]">
+                        <span className="w-7 shrink-0 text-right tabular-nums text-text-muted">{c.n + 1}</span>
+                        <span className="min-w-0 flex-1 break-words">{c.title}</span>
+                        <span className="shrink-0 text-meta font-normal text-text-muted">{long(c.words)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
+          </div>
+          <aside className="space-y-5">
+            <dl className="divide-y divide-border border-y border-border">
+              {facts.map(([k, v]) => (
+                <div key={k} className="flex flex-wrap justify-between gap-x-4 py-2.5 text-label">
+                  <dt className="font-normal text-text-muted">{k}</dt>
+                  <dd className="min-w-0 break-words text-right text-text">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-meta font-normal text-text-muted" data-testid="book-rules">
+              {b.rules.why}{here ? ' Copying, printing and downloading are switched off in our reader.' : ''} The cover is our own artwork, not the publisher’s.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {b.genres.map((g) => <button key={g} type="button" onClick={() => books({ genre: g })} className="lh-soft lh-text min-h-9 rounded-full px-3.5 text-label">{genre(g)}</button>)}
+              {b.authors.slice(0, 4).map((a) => <button key={a} type="button" onClick={() => books({ author: a })} className="min-h-9 rounded-full border border-border px-3.5 text-left text-label text-text hover:border-border-strong">More by {a}</button>)}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="ghost" onClick={() => openMine('books')}><LibraryBig aria-hidden /> My books</Button>
+              <ReportButton about={b.title.slice(0, 100)} item={`book:${b.id}`} label="Report this book" />
+            </div>
+          </aside>
+        </div>
+        {others.length > 3 ? <Section title={`More in ${genre(b.genres[0]!)}`}><BookRow label="More like this" list={others} /></Section> : null}
       </div>
-    </LearnPage>
+    </div>
   ); // prettier-ignore
 }
 const Toggle = ({ on, onClick, icon, yes, no }: { on: boolean; onClick: () => void; icon: React.ReactNode; yes: string; no: string }) => (
@@ -529,6 +579,19 @@ const Toggle = ({ on, onClick, icon, yes, no }: { on: boolean; onClick: () => vo
     {icon} {on ? yes : no}
   </Button>
 ); // prettier-ignore
+
+/** Every book of one collection. */
+export function CollectionPage({ id }: { id: string }) {
+  const { data: c, error, again } = useAsk<LearnShelves['collections'][number]>(`books/collections/${id}`); // prettier-ignore
+  if (error)
+    return <StateView state="error" title="This collection is not here" description={error} action={<Button onClick={again}>Try again</Button>} />; // prettier-ignore
+  return (
+    <div className="lh-page mx-auto w-full max-w-7xl space-y-9 px-4 pb-14 pt-5 md:px-6" data-testid="learn-page-collection">
+      {c ? <BookWindow books={c.books} title={c.name} text={`${c.text ? `${c.text}. ` : ''}${learnNumber(c.n)} books.`} /> : <Waiting className="h-80" />}
+      <ul className={GRID}>{c ? c.books.map((b) => <li key={b.id} className="min-w-0"><BookCard book={b} /></li>) : <Waiting n={6} className="aspect-[2/3]" />}</ul>
+    </div>
+  ); // prettier-ignore
+}
 
 // ─── my library ─────────────────────────────────────────────────────────────
 
@@ -549,19 +612,11 @@ const EMPTY: Record<ShelfId, string> = {
   marks: 'In the reader, press the bookmark to keep a place.',
   history: 'Books you open stand here. Only you can see this.',
 };
-export function LibraryPage({
-  onBack,
-  onBook,
-  onRead,
-  onBooks,
-}: {
-  onBack: () => void;
-  onBook: (id: string) => void;
-  onRead: (id: string, part?: number, at?: number) => void;
-  onBooks: () => void;
-}) {
-  // prettier-ignore
+/** Reading now, saved, favourites, finished, bookmarks: a tab of My Reading. */
+export function MyBooks() {
   const { call } = useMine();
+  const { read: onRead, book: onBook, books } = useReading();
+  const onBooks = () => books();
   const { data: rows, error, again } = useAsk<LearnReadingRow[]>('library');
   const [shelf, setShelf] = React.useState<ShelfId>('reading');
   const [oops, setOops] = React.useState('');
@@ -580,12 +635,7 @@ export function LibraryPage({
     );
   const list = on[shelf];
   return (
-    <LearnPage
-      category="books"
-      title="My Library"
-      text="Your books, places and bookmarks. They follow you to every device, and only you can see them."
-      onBack={onBack}
-    >
+    <div className="space-y-6">
       {!call ? (
         <SignIn what="your library" />
       ) : error ? (
@@ -635,48 +685,6 @@ export function LibraryPage({
           )}
         </>
       )}
-    </LearnPage>
+    </div>
   ); // prettier-ignore
-}
-
-/** On the first page: go on reading, or start with a pick. */
-export function BooksHome({
-  onOpen,
-  onBook,
-  onRead,
-}: {
-  onOpen: () => void;
-  onBook: (id: string) => void;
-  onRead: (id: string) => void;
-}) {
-  // prettier-ignore
-  const on = useKit().categories.some((c) => c.id === 'books' && c.on);
-  const { call } = useMine();
-  const start = useAsk<LearnBookStart>(on ? 'books/start' : null);
-  const mine = useAsk<LearnReadingRow[]>(on ? 'library' : null);
-  const s = start.data;
-  if (!on || !call || start.error || (s && (!s.on || !s.total))) return null;
-  const now = reading(mine.data);
-  const list = s ? (s.featured.length ? s.featured : s.fresh) : [];
-  return (
-    <Section
-      title={LEARN_HOME.books}
-      text={s ? `${learnNumber(s.total)} books, free for everybody` : ' '}
-      data-testid="learn-home-books"
-      action={
-        <Button size="sm" variant="secondary" onClick={onOpen}>
-          All books <ArrowRight aria-hidden />
-        </Button>
-      }
-    >
-      <div className="space-y-4">
-        {now.length ? <Continue rows={now} onRead={onRead} /> : null}
-        {s ? (
-          <Row label="Books to begin with" list={list} onBook={onBook} />
-        ) : (
-          <Waiting className="h-64" />
-        )}
-      </div>
-    </Section>
-  );
 }

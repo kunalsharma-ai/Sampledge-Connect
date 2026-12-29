@@ -35,6 +35,11 @@ import type {
   LearnFeedDoc,
   LearnMeDoc,
   LearnNewsDoc,
+  LearnNewsTextDoc,
+  LearnPictureDoc,
+  LearnNewsMineDoc,
+  LearnNoteDoc,
+  LearnListDoc,
   LearnPolicyDoc,
   LearnReadingDoc,
   LearnReportDoc,
@@ -292,6 +297,11 @@ export class TenantDb {
       books: this.db.collection<LearnBookDoc>('learn_books'),
       bookParts: this.db.collection<LearnBookPartDoc>('learn_book_parts'),
       reading: this.db.collection<LearnReadingDoc>('learn_reading'),
+      newsTexts: this.db.collection<LearnNewsTextDoc>('learn_news_texts'),
+      pictures: this.db.collection<LearnPictureDoc>('learn_pictures'),
+      newsMine: this.db.collection<LearnNewsMineDoc>('learn_news_mine'),
+      notes: this.db.collection<LearnNoteDoc>('learn_notes'),
+      lists: this.db.collection<LearnListDoc>('learn_lists'),
     };
   }
 

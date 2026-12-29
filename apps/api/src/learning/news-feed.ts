@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { DomUtils, parseDocument } from 'htmlparser2';
-import { learnNorm } from '@sampledge/contracts';
+import { learnNorm, type LearnNewsSource } from '@sampledge/contracts';
+import { readBody, type FeedBody } from './news-body.js';
 
 /** Reading RSS 2.0, RSS 1.0 and Atom (docs/learning-hub.md → News). No network here. */
 export interface FeedEntry {
@@ -13,6 +14,8 @@ export interface FeedEntry {
   url: string;
   labels: string[];
   at: Date | null;
+  author: string;
+  body: FeedBody;
 }
 type El = NonNullable<ReturnType<typeof DomUtils.findOne>>;
 
@@ -59,7 +62,14 @@ export function cleanUrl(raw: string, base: string): string | null {
 }
 const hash = (s: string) => createHash('sha256').update(s).digest('base64url').slice(0, 22);
 
-export function readFeed(body: Buffer, feed: string, lang: string): FeedEntry[] {
+const SUMMARY = { whole: false, pictures: 'none' } as const;
+export function readFeed(
+  body: Buffer,
+  feed: string,
+  lang: string,
+  /** What the publisher's licence allows beyond a headline and some lines. */
+  may: Pick<LearnNewsSource, 'whole' | 'pictures'> = SUMMARY,
+): FeedEntry[] {
   // Some servers send it packed without being asked.
   const raw = body[0] === 0x1f && body[1] === 0x8b ? gunzipSync(body, { maxOutputLength: 12_000_000 }) : body; // prettier-ignore
   const doc = parseDocument(raw.toString('utf8'), { xmlMode: true });
@@ -88,6 +98,14 @@ export function readFeed(body: Buffer, feed: string, lang: string): FeedEntry[] 
     if (!url || title.length < 6) continue;
     const at = new Date(get('pubDate', 'published', 'dc:date', 'updated').replace(/ Z$/, ' GMT'));
     const text = plain(get('description', 'summary', 'content:encoded', 'content'));
+    const who = kids
+      .filter((k) => k.name === 'dc:creator' || k.name === 'author')
+      .map((k) => {
+        const name = k.children.find((c): c is El => 'name' in c && c.name === 'name');
+        // "Johan Linåker, Adjunct Assistant Professor in Computer Science, Lund University"
+        return squash(DomUtils.textContent(name ?? k)).replace(/^\S+@\S+ \((.+)\)$/, '$1');
+      });
+    const picture = /^APOD\b/.test(title);
     out.push({
       id: hash(url),
       same: hash(`${lang} ${learnNorm(title)}`),
@@ -101,6 +119,9 @@ export function readFeed(body: Buffer, feed: string, lang: string): FeedEntry[] 
         .filter(Boolean)
         .slice(0, 30),
       at: Number.isNaN(at.getTime()) ? null : at,
+      author: short(who.filter(Boolean).slice(0, 3).join('; '), 160),
+      // The picture of the day often belongs to the photographer who sent it in.
+      body: readBody(get('content:encoded', 'content'), picture ? SUMMARY : may),
     });
   }
   return out;

@@ -1,0 +1,84 @@
+/* Highlights and notes (docs/learning-hub.md → Highlights and notes). */
+[data-ink='yellow'] {
+  --ink: 234 179 8;
+}
+[data-ink='green'] {
+  --ink: 34 170 94;
+}
+[data-ink='blue'] {
+  --ink: 56 140 248;
+}
+[data-ink='pink'] {
+  --ink: 236 72 153;
+}
+[data-ink='violet'] {
+  --ink: 139 92 246;
+}
+
+mark[data-ink] {
+  color: inherit;
+  background: rgb(var(--ink) / 0.3);
+  /* A line as well, so a mark is not told by its colour alone. */
+  box-shadow: inset 0 -0.13em 0 rgb(var(--ink) / 0.95);
+  border-radius: 0.15em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+mark[data-note] {
+  cursor: pointer;
+}
+mark[data-note]:hover {
+  background: rgb(var(--ink) / 0.42);
+}
+mark[data-note]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+/* Has words of one's own. Drawn, not text: the letters of the page are counted. */
+mark[data-written]::after {
+  content: '';
+  display: inline-block;
+  width: 0.42em;
+  height: 0.42em;
+  margin-left: 0.12em;
+  border-radius: 50%;
+  vertical-align: super;
+  background: rgb(var(--ink));
+}
+.lh-ink > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(var(--ink));
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.85);
+}
+.lh-ink[aria-pressed='true'] > span {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px rgb(var(--ink));
+}
+.lh-ink:hover > span {
+  transform: scale(1.12);
+}
+.lh-tools {
+  background: #1c1b22;
+  color: #fff;
+  box-shadow: 0 12px 34px -8px rgb(0 0 0 / 0.6);
+}
+
+/* The paragraph a note leads to, for a moment. */
+@keyframes lh-found {
+  from {
+    background: rgb(234 179 8 / 0.35);
+  }
+}
+.lh-found {
+  border-radius: 0.4em;
+  outline: 2px solid currentColor;
+  outline-offset: 0.35em;
+  animation: lh-found 1.8s ease-out;
+}

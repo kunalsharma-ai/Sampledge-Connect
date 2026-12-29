@@ -356,6 +356,12 @@ describe('books', () => {
   it('reports reach the console with the book', async () => {
     await call(mia, 'POST', '/v1/learning/reports', { about: 'The Boat', item: 'book:pg-10', text: 'A chapter is missing' }); // prettier-ignore
     const rows = (await call<{ items: LearnBookRow[] }>(staff, 'GET', '/v1/platform/learning/books/rows?state=published&q=boat')).body.items; // prettier-ignore
+    const one = await call<LearnBookRow>(
+      staff,
+      'GET',
+      `/v1/platform/learning/books/rows/${rows[0]!.id}`,
+    );
+    expect(one.body.title).toBe(rows[0]!.title);
     expect(rows[0]!.openReports).toBe(1);
   });
 
