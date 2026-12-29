@@ -159,13 +159,21 @@ test('the sections do their work: calendar, goals, avatar, a game, learning, own
   await go(page, 'journey');
   await page.getByRole('button', { name: 'First goal' }).first().click();
   await dialog.getByPlaceholder('Run a half marathon').fill(`Demo goal ${RUN}`);
-  await dialog.getByRole('button', { name: 'Create goal' }).click();
+  // The window closes before the answer is there, so the reload waits for the answer.
+  await Promise.all([
+    saved('POST', '/v1/journey/goals'),
+    dialog.getByRole('button', { name: 'Create goal' }).click(),
+  ]);
   await expect(dialog).toHaveCount(0);
   await page.reload();
   await expect(page.getByText(`Demo goal ${RUN}`).first()).toBeAttached();
 
   await go(page, 'avatar');
-  await page.getByRole('button', { name: /Start from avatar 1/ }).click();
+  await page.getByRole('radio', { name: 'Ananya' }).click();
+  await Promise.all([
+    saved('PUT', '/v1/avatar-studio/me'),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
+  ]);
   await Promise.all([
     saved('PUT', '/v1/me/avatar'),
     page.getByRole('button', { name: 'Use as profile picture' }).click(),
