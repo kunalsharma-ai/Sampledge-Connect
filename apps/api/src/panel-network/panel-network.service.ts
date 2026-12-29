@@ -7,9 +7,9 @@ import {
 } from '@nestjs/common';
 import argon2 from 'argon2';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { MongoServerError } from 'mongodb';
+import { MongoServerError, type Filter } from 'mongodb';
 import type { Redis } from 'ioredis';
-import { ZodError } from 'zod';
+import { ZodError, z } from 'zod';
 import {
   AcceptTermsSchema,
   AnswerKnocksSchema,
@@ -27,6 +27,7 @@ import {
   UpdatePanelNetworkSettingsSchema,
   UpsertPanelSchema,
   type MyConnect,
+  type PanelCountryChecks,
   type PanelKnock,
   type PanelLaunchTicket,
   type PanelNetworkCounts,
@@ -54,13 +55,16 @@ import { DiscoveryIndexer } from '../network/discovery-index.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { PanelAccess, sectionsFor } from './panel-access.js';
-import { PanelStore, type PanelDoc, type PanelPersonDoc } from './panel-store.js';
+import { NO_CLOSED_TEENS, PanelStore, type PanelDoc, type PanelPersonDoc } from './panel-store.js';
 import { AccountManagementService } from '../workspace-admins/account-management.service.js';
 import { PanelGrievanceService } from './panel-grievance.service.js';
+import { countryOfIp } from './ip-country.js';
 import { PanelSupportService } from './panel-support.service.js';
 
 const DAY_MS = 86_400_000;
 const LAUNCH_TTL_S = 60;
+const CHECKS_PAGE = 50;
+const PageQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(100_000).default(1) });
 /** After this long MADP looks again at somebody it left out. */
 const KNOCK_AGAIN_MS = 5 * 60_000;
 const PANEL_KEY_PREFIX = 'scpn_';
@@ -73,6 +77,7 @@ export type StateFacts = Pick<
   | 'noticeAt'
   | 'optedOutAt'
   | 'guardianConsentAt'
+  | 'teenAccess'
   | 'joinedAt'
   | 'leftAt'
   | 'suspended'
@@ -85,6 +90,8 @@ export type StateFacts = Pick<
 };
 
 export function stateOf(f: StateFacts, noticeDays: number, now = Date.now()): PanelState {
+  // Teens only where MADP switched them on, whatever a parent said (Kunal, 29 Dec 2026).
+  if (f.audience === 'teen' && !f.teenAccess) return 'off';
   if (!f.active || f.mergedInto || f.deletedAt || f.accounts === 0) return 'off';
   if (f.suspended) return 'suspended';
   if (f.audience === 'teen') return f.guardianConsentAt ? 'teen' : 'guardian';
@@ -380,9 +387,13 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const carried = found ? null : alive;
     const before = found ?? carried;
     const teen = p.audience === 'teen';
+    // No account is made for a teen while teens are off. One from before is only closed.
+    if (teen && !p.teenAccess && !before)
+      return { personId: p.personId, result: 'unchanged', state: null, movedFrom, error: null };
     const facts = {
       displayName: p.displayName,
       audience: p.audience,
+      teenAccess: teen && p.teenAccess,
       active: p.active,
       noticeAt: date(p.noticeAt),
       optedOutAt: date(p.optedOutAt),
@@ -394,6 +405,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       photo: teen ? null : p.photo,
       mergedInto: null,
     };
+    const grownUp = !teen && before?.audience === 'teen';
     const newPhoto = photoId(before?.photo) !== photoId(facts.photo);
     const state = stateOf(
       {
@@ -413,6 +425,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       found.displayName === facts.displayName &&
       found.audience === facts.audience &&
       found.active === facts.active &&
+      !!found.teenAccess === facts.teenAccess &&
       found.mergedInto === null &&
       sameTime(found.noticeAt, facts.noticeAt) &&
       sameTime(found.optedOutAt, facts.optedOutAt) &&
@@ -441,6 +454,8 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       {
         $set: {
           ...facts,
+          // Now 18: what they agreed to as a teen does not count.
+          ...(grownUp ? { terms: null } : {}),
           ...(newPhoto ? { photoDue: true, photoTries: 0 } : {}),
           updatedAt: now,
         },
@@ -449,7 +464,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
           joinedAt: carried?.joinedAt ?? null,
           leftAt: carried?.leftAt ?? null,
           suspended: carried?.suspended ?? null,
-          terms: carried?.terms ?? null,
+          ...(grownUp ? {} : { terms: carried?.terms ?? null }),
           state: carried?.state ?? 'off',
           photoKey: carried?.photoKey ?? null,
           createdAt: now,
@@ -750,6 +765,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
           panel: {
             state,
             audience: doc.audience,
+            teenAccess: doc.teenAccess === true,
             groups: doc.groups,
             terms: doc.terms?.version ?? null,
             listedAt,
@@ -806,7 +822,10 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
   async counts(): Promise<PanelNetworkCounts> {
     const [states, panels, matched] = await Promise.all([
       this.store.people
-        .aggregate<{ _id: PanelState; n: number }>([{ $group: { _id: '$state', n: { $sum: 1 } } }])
+        .aggregate<{ _id: PanelState; n: number }>([
+          { $match: NO_CLOSED_TEENS },
+          { $group: { _id: '$state', n: { $sum: 1 } } },
+        ])
         .toArray(),
       this.store.accounts
         .aggregate<{ _id: string; n: number }>([{ $group: { _id: '$panel', n: { $sum: 1 } } }])
@@ -885,6 +904,10 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       throw new AppError('NOT_FOUND', 'This account is still being prepared for SampConnect', {
         reason: (await this.knock(panel._id, req.externalUserId, 'missing')) ?? 'not_ready',
       });
+    if (person.audience === 'teen' && !person.teenAccess)
+      throw new AppError('FORBIDDEN', 'SampConnect is not open for this account', {
+        reason: 'off',
+      });
     if (person.state === 'guardian') await this.knock(panel._id, req.externalUserId, 'guardian');
     if (['off', 'guardian', 'suspended'].includes(person.state))
       throw new AppError('FORBIDDEN', 'SampConnect is not open for this account', {
@@ -898,6 +921,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       agreed.getTime() < Date.now() + DAY_MS
     )
       await this.agree(person._id, agreed, panel._id);
+    await this.store.accounts.updateOne({ _id: account!._id }, { $set: { openedAt: new Date() } });
     const tenantId = await this.tenant.id();
     const code = randomBytes(32).toString('base64url');
     // Read by LaunchController.exchange. The device list says "Connect", never which panel.
@@ -1001,6 +1025,55 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
         at: m.terms ? (person?.terms?.at.toISOString() ?? null) : null,
       },
       complaintNews: news?.count ?? 0,
+    };
+  }
+
+  /** Notes the country somebody comes in from, at most once a day while it stays the same. */
+  async cameFrom(userId: string, ip: string | undefined): Promise<void> {
+    const code = await countryOfIp(ip);
+    if (!code) return;
+    await this.store.people.updateOne(
+      {
+        userId,
+        mergedInto: null,
+        audience: 'adult',
+        $or: [
+          { 'seenCountry.code': { $ne: code } },
+          { 'seenCountry.at': { $lt: new Date(Date.now() - DAY_MS) } },
+        ],
+      },
+      { $set: { seenCountry: { code, at: new Date() } } },
+    );
+  }
+  /** For MADP: who came in from another country than the profile on their panel says. */
+  async countryChecks(query: unknown): Promise<PanelCountryChecks> {
+    const { page } = parse(PageQuerySchema, query);
+    const where: Filter<PanelPersonDoc> = {
+      mergedInto: null,
+      deletedAt: null,
+      audience: 'adult',
+      'seenCountry.code': { $exists: true },
+      $expr: { $ne: ['$seenCountry.code', '$place.country'] },
+    };
+    const [total, rows] = await Promise.all([
+      this.store.people.countDocuments(where),
+      this.store.people
+        .find(where, { projection: { place: 1, seenCountry: 1 } })
+        .sort({ 'seenCountry.at': -1, _id: 1 })
+        .skip((page - 1) * CHECKS_PAGE)
+        .limit(CHECKS_PAGE)
+        .toArray(),
+    ]);
+    return {
+      total,
+      page,
+      pageSize: CHECKS_PAGE,
+      items: rows.map((r) => ({
+        personId: r._id,
+        profile: r.place?.country ?? null,
+        seen: r.seenCountry!.code,
+        at: r.seenCountry!.at.toISOString(),
+      })),
     };
   }
 

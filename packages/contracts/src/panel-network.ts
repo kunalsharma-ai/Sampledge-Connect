@@ -114,7 +114,10 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'notifications.suggestions',
 ]);
 
-/** The most a teen can ever get, after a guardian's yes. MADP can only make it less. */
+/**
+ * All a teen ever gets, and only where MADP switched teens on and a guardian agreed: no Network, no
+ * messages, nobody who finds them.
+ */
 export const TEEN_CONNECT_SECTIONS: readonly ConnectSection[] = ['games'];
 
 /** No file over 1 MB, whatever the route, the type or the settings. */
@@ -158,7 +161,12 @@ export const PanelPersonSchema = z.object({
   noticeAt: z.iso.datetime().nullable().default(null),
   /** When the person opted out on a panel. A later "join" in Connect wins over it. */
   optedOutAt: z.iso.datetime().nullable().default(null),
-  /** When a parent or guardian agreed (teens). Without it a teen can't open Connect. */
+  /**
+   * MADP switched SampConnect on for this teen. Off unless it is said: without it no account is
+   * made and one from before stays closed (Kunal, 29 Dec 2026).
+   */
+  teenAccess: z.boolean().default(false),
+  /** When a parent or guardian agreed (teens). Without it a teen can't open SampConnect. */
   guardianConsentAt: z.iso.datetime().nullable().default(null),
   groups: z.array(GroupCode).max(20).default([]),
   /** Where they live, as they told the panel: never more than the country and the city. Adults only. */
@@ -200,8 +208,9 @@ export const ProvisionPeopleSchema = z.object({
 
 /**
  * `listed`: in the Network. `waiting`: has an account, not listed until they join (or until the
- * notice period ends). `left`: opted out. `teen`: the limited teen side. `guardian`: a teen without
- * a guardian's yes. `suspended`: by a moderator in MADP. `off`: closed.
+ * notice period ends). `left`: opted out. `teen`: the small teen side. `guardian`: a teen without a
+ * guardian's yes. `suspended`: by a moderator in MADP. `off`: closed, also every teen while MADP has
+ * teens switched off.
  */
 export const PANEL_STATES = [
   'listed',
@@ -268,7 +277,8 @@ export const PanelNetworkSettingsSchema = z.object({
   sectionsOff: SectionList.default([]),
   /** Sections switched off for one group of people (docs: neutral codes). */
   sectionsOffFor: z.record(GroupCode, SectionList).default({}),
-  teenSections: SectionList.default(['games']),
+  /** No longer used: teens get TEEN_CONNECT_SECTIONS. Kept because an older MADP still sends it. */
+  teenSections: SectionList.default([]),
   connectionRequests: z.boolean().default(true),
   messaging: z.boolean().default(true),
   /** No longer used: members write text only. Kept because an older MADP still sends it. */
@@ -523,7 +533,6 @@ export interface PanelActivity {
   at: string;
   all: ActiveCount;
   panels: (ActiveCount & { panel: string; name: string })[];
-  audiences: Record<'adult' | 'teen', ActiveCount>;
   /** Accounts that never opened SampConnect. */
   never: number;
   states: Record<PanelState, number>;
@@ -535,7 +544,6 @@ export interface PanelActivity {
 export const MadpMembersQuerySchema = z.object({
   q: z.string().trim().max(80).default(''),
   panel: PanelIdSchema.optional(),
-  audience: z.enum(['adult', 'teen']).optional(),
   state: z.enum([...PANEL_STATES, 'deleted']).optional(),
   active: z.enum(['day', 'week', 'month', 'never']).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
@@ -543,8 +551,6 @@ export const MadpMembersQuerySchema = z.object({
 export interface MadpMember {
   userId: string;
   name: string;
-  /** A teen's first name only, as everywhere. */
-  audience: 'adult' | 'teen';
   panels: string[];
   state: PanelState | 'deleted';
   createdAt: string;
@@ -573,4 +579,12 @@ export interface MadpLinkCode {
   key: string;
   /** Null when the server doesn't know its own address: the Console makes it from the page's. */
   connectionCode: string | null;
+}
+
+/** Members who came in from another country than their panel profile says. For MADP to look at. */
+export interface PanelCountryChecks {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: { personId: string; profile: string | null; seen: string; at: string }[];
 }

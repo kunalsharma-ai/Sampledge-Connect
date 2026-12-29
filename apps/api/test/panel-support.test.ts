@@ -107,7 +107,7 @@ beforeAll(async () => {
         ],
       }),
       person('ben'),
-      person('tia', { audience: 'teen', guardianConsentAt: new Date().toISOString() }),
+      person('tia'),
     ],
   });
   expect(r.status, JSON.stringify(r.body)).toBe(200);
@@ -127,7 +127,7 @@ describe('the member', () => {
     expect((await write(ben, 'mho', 'Hello')).status).toBe(404);
   });
 
-  it('is open to teens', async () => {
+  it('needs no connection', async () => {
     expect((await write(tia, 't2o', 'How do games count?')).status).toBe(200);
     expect((await read(tia, 't2o')).body.messages).toHaveLength(1);
   });
@@ -203,10 +203,21 @@ describe('the team', () => {
     expect((await admin('PATCH', path, { state: 'closed' })).status).toBe(200);
     expect((await read(tia, 't2o')).body.state).toBe('closed');
     const closed = await admin<AdminSupportPage>('GET', 'support?state=closed');
-    expect(closed.body.items.map((x) => x.audience)).toEqual(['teen']);
+    expect(closed.body.items.map((x) => x.externalUserId)).toEqual(['demo-t2o-tia']);
     await write(tia, 't2o', 'One more thing');
     expect((await admin<AdminSupportPage>('GET', 'support?q=tia')).body.items).toHaveLength(1);
     expect((await read(tia, 't2o')).body.state).toBe('open');
+  });
+
+  it('no longer sees the chat of somebody who is a teen, and the teen can not open it', async () => {
+    const teen = { audience: 'teen' as const, guardianConsentAt: new Date().toISOString() };
+    await admin('POST', 'people', { people: [person('tia', teen)] });
+    expect((await admin<AdminSupportPage>('GET', 'support?q=tia')).body.items).toEqual([]);
+    const all = await admin<AdminSupportPage>('GET', 'support?state=all');
+    expect(all.body.items.map((x) => x.externalUserId)).not.toContain('demo-t2o-tia');
+    const path = `support/${encodeURIComponent('t2o:demo-t2o-tia')}`;
+    expect((await admin('GET', path)).status).toBe(404);
+    expect((await read(tia, 't2o')).status).toBeGreaterThanOrEqual(401);
   });
 
   it('is reached with the MADP key only, and sees only the panels asked for', async () => {

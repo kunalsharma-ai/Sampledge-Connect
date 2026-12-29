@@ -42,9 +42,7 @@ export function sectionsFor(s: PanelNetworkSettings, m: PanelMember): ConnectSec
   if (!s.enabled || (m.state !== 'listed' && m.state !== 'teen')) return [];
   const off = new Set([...s.sectionsOff, ...m.groups.flatMap((g) => s.sectionsOffFor[g] ?? [])]);
   return CONNECT_SECTION_IDS.filter(
-    (x) =>
-      !off.has(x) &&
-      (m.state === 'listed' || (TEEN_CONNECT_SECTIONS.includes(x) && s.teenSections.includes(x))),
+    (x) => !off.has(x) && (m.state === 'listed' || TEEN_CONNECT_SECTIONS.includes(x)),
   );
 }
 
@@ -183,8 +181,14 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
           audience: p.panel.audience,
           groups: p.panel.groups,
           terms: p.panel.terms === SAM_TERMS_VERSION,
-          // Suspended by the safety rules of SampConnect itself, not by MADP.
-          state: p.suspendedAt && !p.accountOff ? 'suspended' : p.panel.state,
+          // A teen only where MADP switched teens on, also with an account from before that.
+          // Suspended: by the safety rules of SampConnect itself, not by MADP.
+          state:
+            p.panel.audience === 'teen' && !p.panel.teenAccess
+              ? 'off'
+              : p.suspendedAt && !p.accountOff
+                ? 'suspended'
+                : p.panel.state,
         }
       : null;
     if (this.members.size > 20_000) this.members.clear();
@@ -241,7 +245,9 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
     const route = memberRoute(method, path);
     this.assertSmall(headers, route?.maxBytes);
     if (!route) throw notFound('Page');
-    if (route.open === 'all') return true;
+    // Without access or a guardian's yes a teen has nothing at all, not even the support chat.
+    if (route.open === 'all' && (member.audience !== 'teen' || member.state === 'teen'))
+      return true;
     this.assertTerms(member);
     if (!settings.enabled) throw forbidden('SampConnect is closed right now');
     if (member.state !== 'listed' && !(member.state === 'teen' && route.open === 'teen'))

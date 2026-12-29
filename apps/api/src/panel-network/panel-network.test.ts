@@ -43,12 +43,12 @@ describe('who is listed in the Network', () => {
     expect(state({ optedOutAt: at('2027-01-05'), joinedAt: at('2027-01-06') })).toBe('listed');
     expect(state({ optedOutAt: at('2027-01-07'), joinedAt: at('2027-01-06') })).toBe('left');
   });
-  it('never lists a teen, with or without a guardian', () => {
+  it('keeps SampConnect closed for a teen until MADP switches it on, and then waits for a parent', () => {
     const joined = { noticeAt: at('2027-01-01'), joinedAt: at('2027-01-02') };
-    expect(state({ audience: 'teen', ...joined })).toBe('guardian');
-    expect(state({ audience: 'teen', ...joined, guardianConsentAt: at('2027-01-02') })).toBe(
-      'teen',
-    );
+    const yes = { guardianConsentAt: at('2027-01-02') };
+    expect(state({ audience: 'teen', ...joined, ...yes })).toBe('off');
+    expect(state({ audience: 'teen', teenAccess: true, ...joined })).toBe('guardian');
+    expect(state({ audience: 'teen', teenAccess: true, ...joined, ...yes })).toBe('teen');
   });
   it('closes accounts that are inactive, merged, without a panel or suspended', () => {
     const joinedAt = at('2027-01-02');
@@ -97,10 +97,11 @@ describe('the sections', () => {
     expect(sectionsFor(s, { ...m, groups: [], terms: true })).not.toContain('games');
   });
   it('never gives a teen Network or Messages, whatever MADP sets', () => {
-    const s = { ...on, teenSections: ['games' as const, 'messages' as const, 'network' as const] };
-    expect(sectionsFor(s, { state: 'teen', audience: 'teen', groups: [], terms: true })).toEqual([
-      'games',
-    ]);
+    const s = { ...on, teenSections: ['games' as const, 'messages' as const] };
+    const teen = { audience: 'teen' as const, groups: [], terms: true };
+    expect(sectionsFor(s, { state: 'off', ...teen })).toEqual([]);
+    expect(sectionsFor(s, { state: 'guardian', ...teen })).toEqual([]);
+    expect(sectionsFor(s, { state: 'teen', ...teen })).toEqual(['games']);
   });
 });
 
@@ -123,7 +124,6 @@ describe('routes', () => {
       ['GET', '/v1/connect/vibe'],
       ['POST', '/v1/network/invites'],
       ['POST', '/v1/network/posts'],
-      ['POST', '/v1/network/statuses'],
       ['POST', '/v1/network/communities'],
       ['POST', '/v1/games/rooms/r1/chat'],
       ['GET', '/v1/games/admin/overview'],

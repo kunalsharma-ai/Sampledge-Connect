@@ -31,8 +31,8 @@ import { TermsGate } from './terms';
 
 /**
  * SampConnect inside a member's dashboard (docs/panel-network.md → The screen): who may see what
- * comes from the server, so a person who has not joined, a teen and a closed account never get the
- * full app.
+ * comes from the server, so a person who has not joined, a teen (only where MADP switched teens on)
+ * and a closed account never get the full app.
  */
 export function ConnectApp() {
   const auth = useAuth();
