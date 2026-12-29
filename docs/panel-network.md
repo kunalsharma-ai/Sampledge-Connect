@@ -3,7 +3,7 @@
 SampConnect as one centralized module of MADP: the members of Turn2Opinion, MyFrequentRewards and MyHealthOpinions open
 **Connect** from the menu of their dashboard. Asked for by Kunal on 28 December 2026.
 
-It is on with `PANEL_NETWORK=true`; without it all of this is off and answers 404.
+It is on once a Console Admin connects MADP with one code (Setting it up); before that all of it answers 404.
 
 ## One Network
 
@@ -140,7 +140,7 @@ from MADP have none.
 
 ## API
 
-MADP's key is `PANEL_NETWORK_KEY`; the header `X-Madp-Actor` names the admin for the audit log. Each panel has its own key,
+MADP's key is in the connection code (`scmadp_…`, kept here only as a hash); the header `X-Madp-Actor` names the admin for the audit log. Each panel has its own key,
 made by MADP and shown once.
 
 | Route                                                        | Who    | What                                              |
@@ -163,11 +163,19 @@ made by MADP and shown once.
 
 ## Setting it up
 
-1. `PANEL_NETWORK=true`, `PANEL_NETWORK_KEY=<openssl rand -base64 48>` and `PANEL_NETWORK_URL=https://<Connect's address>` in
-   `environment/api.env` of SampConnect.
-2. A second web container from the same image, on that address, with `PANEL_NETWORK=true` and the same API. There every address
-   but Connect's leads to Connect. SampConnect's own web container stays as it is, without the variable.
-3. In MADP: the address, the key, then the three panels. The main switch starts **off**.
+No server settings, no second container and no second address (Kunal, 29 December 2026).
 
-Tests: `apps/api/test/panel-network.test.ts`, `panel-content.test.ts`, `panel-support.test.ts`, in a browser `apps/web/e2e/connect.spec.ts`, `apps/api/src/panel-network/panel-network.test.ts`. Migration
+1. SampConnect **Console → Platform configuration → Connected apps → MADP → Connect**: copy the code. It is shown once.
+2. **MADP → SampConnect → Settings**: paste it and press **Connect**. MADP then sets up its three panels here, gives each its own
+   key and sends it to the panel. Everything is still closed for members.
+3. In MADP: switch on the panels, then the main switch.
+
+- Members open on SampConnect's normal address. Connect keeps its own session (`name@madp` in `lib/workplace.ts`), so
+  somebody who also uses SampConnect in the same browser stays signed in there.
+- **New connection code** replaces the old one at once; accounts, panels and their keys stay. **Disconnect** closes
+  Connect for all members and refuses MADP's key; nothing is deleted, and the rules for members keep applying.
+- Routes for the card: `GET /v1/platform/madp`, `POST` and `DELETE …/code` (`integrations.manage`, in the Console's audit log).
+- `PANEL_NETWORK=true` with `PANEL_NETWORK_KEY` does the same without the Console, for tests and local work only.
+
+Tests: `apps/api/test/panel-network.test.ts`, `panel-content.test.ts`, `panel-support.test.ts`, `madp-link.test.ts`, in a browser `apps/web/e2e/connect.spec.ts`, `apps/api/src/panel-network/panel-network.test.ts`. Migration
 `171-panel-network`.

@@ -1,16 +1,16 @@
-/** Whether this page is SampConnect in a panel (lib/connect.tsx). On its own, so lib/api.ts can ask too. */
+/**
+ * Whether this page is SampConnect in a panel (lib/connect.tsx). On its own, so lib/api.ts can ask too. Kept for this
+ * tab or frame only: the same address also serves everybody else's SampConnect, in the same browser too.
+ */
 const KEY = 'sampconnect.connect';
 let marked: boolean | null = null;
 
 const store = (get: (s: Storage) => string | null | void): string | null => {
-  for (const s of ['localStorage', 'sessionStorage'] as const)
-    try {
-      const v = get(window[s]);
-      if (v) return v;
-    } catch {
-      /* storage blocked */
-    }
-  return null;
+  try {
+    return get(sessionStorage) || null;
+  } catch {
+    return null; // storage blocked
+  }
 };
 
 export function isConnect(): boolean {
@@ -20,6 +20,9 @@ export function isConnect(): boolean {
     new URLSearchParams(window.location.hash.slice(1)).get('connect') === '1' ||
     new URLSearchParams(window.location.search).get('connect') === '1';
   if (said) store((s) => s.setItem(KEY, '1'));
+  // A tab opened from the member's page starts with a copy of its storage; another way in ends that.
+  else if (window.location.pathname === '/launch' && /[#&]code=/.test(window.location.hash))
+    store((s) => s.removeItem(KEY));
   marked = said || store((s) => s.getItem(KEY)) === '1';
   return marked;
 }

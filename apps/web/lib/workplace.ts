@@ -1,3 +1,4 @@
+import { isConnect } from './connect-mode';
 import { CLIENT_APP_REF, isPartnerAppKey, type PartnerProduct } from '@sampledge/contracts';
 
 /**
@@ -119,8 +120,12 @@ export function launchApp(): PartnerProduct | null {
   return launchedIn;
 }
 
-/** A store, lock or channel name of this tab or frame: its own inside a Samp app, unchanged everywhere else. */
+/**
+ * A store, lock or channel name of this tab or frame: its own inside a Samp app and in a panel of MADP (the browser may
+ * hold the same person's own SampConnect too), unchanged everywhere else.
+ */
 export function ownName(name: string): string {
+  if (isConnect()) return `${name}@madp`;
   const app = launchApp();
   return app ? `${name}@${app}` : name;
 }

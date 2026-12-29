@@ -133,15 +133,14 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
   ) {}
 
   onModuleInit() {
-    if (!this.access.on || this.cfg.NODE_ENV === 'test') return;
+    if (this.cfg.NODE_ENV === 'test') return;
     // Notice periods end by themselves.
-    this.timer = setInterval(
-      () =>
-        void this.recalculate({ state: 'waiting' })
-          .catch((e) => this.log.warn(`recalculate: ${String(e)}`))
-          .then(() => this.copyPhotos()),
-      60 * 60_000,
-    );
+    this.timer = setInterval(() => {
+      if (!this.access.on) return;
+      void this.recalculate({ state: 'waiting' })
+        .catch((e) => this.log.warn(`recalculate: ${String(e)}`))
+        .then(() => this.copyPhotos());
+    }, 60 * 60_000);
     this.timer.unref();
   }
   onApplicationShutdown() {
@@ -150,23 +149,30 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
 
   // ─── who is calling ─────────────────────────────────────────────────────────
 
-  private bearer(header: string | undefined): string {
-    if (!this.access.on) throw notFound('Page');
+  private async bearer(header: string | undefined): Promise<string> {
+    if (!this.access.on && !(await this.access.refresh())) throw notFound('Page');
     if (!header?.startsWith('Bearer ')) throw new AppError('UNAUTHENTICATED', 'Missing key');
     return header.slice(7).trim();
   }
 
   /** MADP itself. */
-  assertMadp(header: string | undefined): void {
-    const given = Buffer.from(hashKey(this.bearer(header)));
-    const real = Buffer.from(hashKey(this.cfg.PANEL_NETWORK_KEY ?? ''));
-    if (!this.cfg.PANEL_NETWORK_KEY || !timingSafeEqual(given, real))
-      throw new AppError('UNAUTHENTICATED', 'Wrong key');
+  async assertMadp(header: string | undefined): Promise<void> {
+    const given = hashKey(await this.bearer(header));
+    const is = (hash: string) =>
+      hash.length === given.length && timingSafeEqual(Buffer.from(given), Buffer.from(hash));
+    if (this.cfg.PANEL_NETWORK_KEY && is(hashKey(this.cfg.PANEL_NETWORK_KEY))) return;
+    const link = await this.store.link.findOne({ _id: 'link' });
+    if (!link?.keyHash || !is(link.keyHash)) throw new AppError('UNAUTHENTICATED', 'Wrong key');
+    if (!link.lastUsedAt || Date.now() - link.lastUsedAt.getTime() > 60_000)
+      await this.store.link.updateOne(
+        { _id: 'link', keyHash: link.keyHash },
+        { $set: { lastUsedAt: new Date() } },
+      );
   }
 
   /** A panel's own server. MADP's key is not a panel's key. */
   async panelOf(header: string | undefined): Promise<PanelDoc> {
-    const key = this.bearer(header);
+    const key = await this.bearer(header);
     const panel = key.startsWith(PANEL_KEY_PREFIX)
       ? await this.store.panels.findOne({ keyHash: hashKey(key) })
       : null;
@@ -847,7 +853,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     });
     return {
       code,
-      url: `${(this.cfg.PANEL_NETWORK_URL ?? this.network.webBase).replace(/\/+$/, '')}/launch#${hash.toString()}`,
+      url: `${this.network.webBase}/launch#${hash.toString()}`,
       expiresAt: new Date(Date.now() + LAUNCH_TTL_S * 1000).toISOString(),
     };
   }

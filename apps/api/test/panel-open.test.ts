@@ -111,7 +111,7 @@ beforeAll(async () => {
   h = await startHarness({
     PANEL_NETWORK: 'true',
     PANEL_NETWORK_KEY: MADP,
-    PANEL_NETWORK_URL: 'https://connect.example.invalid',
+    PUBLIC_WEB_URL: 'https://connect.example.invalid',
   });
   await admin('PUT', 'panels/mho', {
     name: 'MHO',

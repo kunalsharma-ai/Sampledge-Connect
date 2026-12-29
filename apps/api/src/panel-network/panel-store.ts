@@ -59,6 +59,16 @@ export interface PanelDoc {
   updatedAt: Date;
 }
 
+/** MADP's own key, made in the Console (Connected apps → MADP). */
+export interface MadpLinkDoc {
+  _id: 'link';
+  keyHash: string | null;
+  keyPrefix: string | null;
+  createdAt: Date;
+  createdBy: string;
+  lastUsedAt: Date | null;
+}
+
 type SettingsDoc = { _id: 'settings' } & Partial<PanelNetworkSettings>;
 
 /** The collections of the panel network (migration 171). */
@@ -67,12 +77,15 @@ export class PanelStore {
   readonly people: Collection<PanelPersonDoc>;
   readonly accounts: Collection<PanelAccountDoc>;
   readonly panels: Collection<PanelDoc>;
+  /** Exists from the first connection code on, also after MADP was disconnected. */
+  readonly link: Collection<MadpLinkDoc>;
   private readonly config: Collection<SettingsDoc>;
 
   constructor(@Inject(MONGO_DB) db: Db) {
     this.people = db.collection('panel_people');
     this.accounts = db.collection('panel_accounts');
     this.panels = db.collection('panel_panels');
+    this.link = db.collection('panel_settings');
     this.config = db.collection('panel_settings');
   }
 

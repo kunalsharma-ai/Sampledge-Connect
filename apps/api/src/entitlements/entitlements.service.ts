@@ -22,7 +22,6 @@ import {
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { BillingPlanDoc, FeatureCatalogueDoc } from '../database/documents.js';
-import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -71,7 +70,6 @@ export class EntitlementsService {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly network: NetworkTenant,
     private readonly realtime: RealtimePublisher,
-    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
   // ─── catalogue ────────────────────────────────────────────────────────────
@@ -224,7 +222,7 @@ export class EntitlementsService {
         }
     // Members of MADP's panels have a fixed set of features and no plans: the rest, calls first of
     // all, is hidden in the app and refused on the server (docs/panel-network.md).
-    if (this.cfg.PANEL_NETWORK) {
+    if (await this.network.isNetwork(ctx.tenantId)) {
       const panel = (
         await t.network_profiles.findOne({ userId: ctx.userId }, { projection: { panel: 1 } })
       )?.panel;

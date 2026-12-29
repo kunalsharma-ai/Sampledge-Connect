@@ -71,6 +71,8 @@ export const UpdatePartnerSchema = z.object({
  * as secret as the key inside it. Apps may also send the code itself as their Bearer key.
  */
 export const CONNECTION_CODE_PREFIX = 'scc1_';
+/** MADP's key (docs/panel-network.md) travels in the same kind of code as the Samp apps' keys. */
+export const MADP_KEY_PREFIX = 'scmadp_';
 
 const toB64Url = (s: string) => {
   const bytes = new TextEncoder().encode(s);
@@ -98,7 +100,11 @@ export function readConnectionCode(code: string): { apiUrl: string; partnerKey: 
       k?: unknown;
     };
     if (typeof v.u !== 'string' || !/^https?:\/\//i.test(v.u)) return null;
-    if (typeof v.k !== 'string' || !v.k.startsWith(PARTNER_KEY_PREFIX)) return null;
+    if (
+      typeof v.k !== 'string' ||
+      !(v.k.startsWith(PARTNER_KEY_PREFIX) || v.k.startsWith(MADP_KEY_PREFIX))
+    )
+      return null;
     return { apiUrl: v.u, partnerKey: v.k };
   } catch {
     return null;

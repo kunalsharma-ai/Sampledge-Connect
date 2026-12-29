@@ -457,6 +457,8 @@ import {
   PanelNewsController,
   PanelNetworkAdminController,
 } from './panel-network/panel-network.controller.js';
+import { MadpLinkController } from './panel-network/madp-link.controller.js';
+import { MadpLinkService } from './panel-network/madp-link.service.js';
 import { PanelNetworkService } from './panel-network/panel-network.service.js';
 import { PeopleDirectoryService } from './network/people-directory.service.js';
 import { PanelOversightService } from './panel-network/panel-oversight.service.js';
@@ -741,6 +743,7 @@ export class AppModule {
         LaunchController,
         ClientAppsConsoleController,
         PanelNetworkAdminController,
+        MadpLinkController,
         PanelLaunchController,
         PanelNewsController,
         MyConnectController,
@@ -1035,6 +1038,7 @@ export class AppModule {
         PanelStore,
         PanelAccess,
         PanelNetworkService,
+        MadpLinkService,
         PanelContentService,
         PanelSupportService,
         PeopleDirectoryService,

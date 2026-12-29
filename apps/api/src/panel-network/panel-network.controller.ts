@@ -21,8 +21,8 @@ import { PanelNetworkService } from './panel-network.service.js';
 @Injectable()
 export class MadpKeyGuard implements CanActivate {
   constructor(private readonly svc: PanelNetworkService) {}
-  canActivate(context: ExecutionContext): boolean {
-    this.svc.assertMadp(context.switchToHttp().getRequest<Request>().headers.authorization);
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    await this.svc.assertMadp(context.switchToHttp().getRequest<Request>().headers.authorization);
     return true;
   }
 }
