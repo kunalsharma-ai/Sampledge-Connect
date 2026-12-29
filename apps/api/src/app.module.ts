@@ -295,6 +295,11 @@ import { KnowledgeSharingService } from './knowledge/knowledge-sharing.service.j
 import { LearningAdminController, LearningController } from './learning/learning.controller.js';
 import { LearningConsoleService } from './learning/learning-console.service.js';
 import { LearningService } from './learning/learning.service.js';
+import {
+  DigitalLibraryController,
+  LearnBookPicturesController,
+} from './learning/digital-library.controller.js';
+import { DigitalLibraryService } from './learning/digital-library.service.js';
 import { LearnBookDeskService } from './learning/book-desk.service.js';
 import { LearnBookImport } from './learning/book-import.service.js';
 import { LearnBooksService } from './learning/books.service.js';
@@ -712,6 +717,8 @@ export class AppModule {
         LearningController,
         LearningAdminController,
         LearnPicturesController,
+        LearnBookPicturesController,
+        DigitalLibraryController,
         LearnLibraryController,
         LearnLibraryAdminController,
         PublicWorldEventController,
@@ -968,6 +975,7 @@ export class AppModule {
         LearnReadService,
         LearnBooksService,
         LearnBookImport,
+        DigitalLibraryService,
         LearnBookDeskService,
         CalendarFilesService,
         CalendarMail,

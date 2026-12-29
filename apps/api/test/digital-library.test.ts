@@ -1,0 +1,315 @@
+import { zipSync, strToU8 } from 'fflate';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  type LearnBookList,
+  type LearnBookPage,
+  type LearnBookPart,
+  type LearnBookStart,
+  type LearnNote,
+  type LearnNotePage,
+  type LearnReadingRow,
+  type LearnShelves,
+  type LibraryBookPage,
+  type LibraryBulkRow,
+  type LibraryDesk,
+  type LibraryList,
+  type LibraryLogRow,
+  type LibraryMoved,
+  type LibraryReport,
+  type Session,
+} from '@sampledge/contracts';
+import { TenantDb } from '../src/database/tenant-db.js';
+import { LearnBookImport } from '../src/learning/book-import.service.js';
+import { LearnBooksService } from '../src/learning/books.service.js';
+import { DigitalLibraryService } from '../src/learning/digital-library.service.js';
+import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+
+/** Digital Library Management (docs/learning-hub.md → Digital library): MADP's side and the reader's. */
+const MADP = 'demo-madp-key-for-tests-only-0123456789';
+let h: Harness;
+let mia: Session;
+let desk: LibraryDesk;
+
+const admin = <T>(method: string, path = '', body?: unknown) =>
+  api<T>(h, method, `/v1/panel-network/admin/library${path}`, {
+    token: MADP,
+    ...(body === undefined ? {} : { body }),
+  });
+const send = async <T>(path: string, bytes: Uint8Array, method = 'POST') => {
+  const r = await fetch(`${h.url}/v1/panel-network/admin/library${path}`, {
+    method,
+    headers: { authorization: `Bearer ${MADP}`, 'content-type': 'application/octet-stream', 'x-madp-actor': 'Asha' }, // prettier-ignore
+    body: bytes as BodyInit,
+  });
+  return { status: r.status, body: (await r.json()) as T };
+};
+const me = <T>(method: string, path: string, body?: unknown) =>
+  api<T>(h, method, `/v1/learning/${path}`, { token: mia.accessToken, ...(body === undefined ? {} : { body }) }); // prettier-ignore
+const book = (more: Record<string, unknown> = {}) => ({
+  title: 'पंच परमेश्वर',
+  subtitle: 'The Holy Panchayat',
+  authors: ['Premchand'],
+  text: 'दो मित्रों और न्याय की कहानी।',
+  genres: ['fiction'],
+  lang: 'hi',
+  licence: 'pd',
+  source: { name: 'Our own edition', url: '' },
+  age: 'general',
+  rating: 'all',
+  ...more,
+});
+const page = (title: string, ...paras: string[]) =>
+  `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title><script>alert(1)</script></head><body><h2>${title}</h2>${paras.map((p) => `<p>${p}</p>`).join('')}</body></html>`;
+const FILL = 'जुम्मन शेख और अलगू चौधरी में गाढ़ी मित्रता थी। साझे में खेती होती थी, कुछ लेन-देन में भी साझा था। '; // prettier-ignore
+const epub = (chapters: string[], title = 'पंच परमेश्वर') =>
+  Buffer.from(zipSync({
+    mimetype: [strToU8('application/epub+zip'), { level: 0 }],
+    'META-INF/container.xml': strToU8('<container><rootfiles><rootfile full-path="OEBPS/book.opf"/></rootfiles></container>'),
+    'OEBPS/book.opf': strToU8(`<package><metadata><dc:title>${title}</dc:title><dc:creator>Premchand</dc:creator><dc:language>hi</dc:language><meta name="cover" content="c"/></metadata><manifest><item id="c" href="c.png" media-type="image/png"/>${chapters.map((_, i) => `<item id="p${i}" href="p%20${i}.xhtml" media-type="application/xhtml+xml"/>`).join('')}</manifest><spine>${chapters.map((_, i) => `<itemref idref="p${i}"/>`).join('')}</spine></package>`),
+    'OEBPS/c.png': PNG,
+    ...Object.fromEntries(chapters.map((c, i) => [`OEBPS/p ${i}.xhtml`, strToU8(c)])),
+  })); // prettier-ignore
+/** One red dot. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64'); // prettier-ignore
+
+beforeAll(async () => {
+  h = await startHarness(
+    { PANEL_NETWORK: 'true', PANEL_NETWORK_KEY: MADP },
+    { strictSecurity: true },
+  );
+  const t = await registerTenant(h);
+  mia = await inviteAndLogin(h, t.session, t.slug, 'Mia Chen');
+  h.app.get(LearnBookImport).readStarter = () => null;
+}, 60_000);
+afterAll(() => h.close());
+
+describe('the library that comes with the app', () => {
+  it('brings in whole books of many languages, comics and stories, once', async () => {
+    const imp = h.app.get(LearnBookImport);
+    expect(await imp.seedWorld()).toBe(true);
+    expect(await imp.seedWorld()).toBe(false);
+    // One language is enough here; every text of every language is looked at below.
+    const db = h.app.get(TenantDb).learning;
+    await db.books.updateMany({ _id: { $regex: '^ws-(?!th-)' } }, { $set: { state: 'hidden' } });
+    expect(await imp.shipped()).toBe(true);
+    expect(await imp.shipped()).toBe(false);
+    const start = (await me<LearnBookStart>('GET', 'books/start')).body;
+    expect(start.langs.length).toBeGreaterThan(30);
+    expect(start.langs[0]!.id).toBe('hi');
+    expect(start.langs.find((l) => l.id === 'ks')).toMatchObject({ rtl: true, region: 'india' });
+    expect(start.ages.find((a) => a.id === 'kids')!.n).toBeGreaterThan(1500);
+
+    const thai = (await me<LearnBookList>('GET', 'books?lang=th&form=text')).body.items;
+    expect(thai).toHaveLength(4);
+    const b = (await me<LearnBookPage>('GET', `books/${thai[0]!.id}`)).body;
+    expect(b.rules).toMatchObject({ read: 'here', copy: true });
+    expect(b.credit).toContain('Wikisource');
+    const p = await me<LearnBookPart>('GET', `books/${b.id}/parts/0`);
+    expect(p.body.blocks.length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('has a text for every book that promises one', async () => {
+    const imp = h.app.get(LearnBookImport);
+    const world = imp.readWorld()!;
+    for (const lang of new Set(world.books.flatMap((b) => b.text ?? []))) {
+      const texts = await imp.readTexts(lang);
+      for (const b of world.books.filter((x) => x.text === lang)) {
+        const parts = texts[b.id];
+        expect(parts?.length, b.id).toBeGreaterThan(0);
+        const words = parts!.reduce((n, p) => n + p.words, 0);
+        expect(words, b.id).toBeGreaterThan(800);
+        const raw = JSON.stringify(parts);
+        expect(raw, b.id).not.toMatch(/\{\{|\[\[|<\/?(ref|div|span)\b/);
+      }
+    }
+  }, 120_000);
+
+  it('turns the pages of a comic, taking each from its source once', async () => {
+    const comic = (await me<LearnBookList>('GET', 'books?lang=hi&form=pages')).body;
+    expect(comic.total).toBe(2);
+    const b = (await me<LearnBookPage>('GET', 'books/pc-hi-01')).body;
+    expect(b).toMatchObject({ form: 'pages', licence: 'cc-by', rules: { read: 'here', copy: true } });
+    expect(b.pages).toHaveLength(4);
+    expect(b.cover).toBe(b.pages[0]!.id);
+    const asked: string[] = [];
+    h.app.get(LearnBooksService).fetchPicture = async (url) => {
+      asked.push(url);
+      return PNG;
+    };
+    for (let i = 0; i < 2; i++) {
+      const r = await fetch(`${h.url}/v1/learning/books/pictures/${b.pages[1]!.id}`);
+      expect(r.status).toBe(200);
+      expect(r.headers.get('content-type')).toBe('image/png');
+    }
+    expect(asked).toEqual([expect.stringContaining('/low-res/hi_Pepper-and-Carrot_by-David-Revoy_E01P01.jpg')]); // prettier-ignore
+    expect((await fetch(`${h.url}/v1/learning/books/pictures/nope`)).status).toBe(404);
+    const half = await me<{ percent: number }>('POST', 'library/pc-hi-01/progress', { part: 2, at: 0 }); // prettier-ignore
+    expect(half.body.percent).toBe(50);
+  });
+
+  it('fills the home page: Hindi, every regional language, comics, kids and heritage', async () => {
+    const s = (await me<LearnShelves>('GET', 'books/shelves')).body;
+    expect(s.home.map((r) => r.id)).toEqual(['hindi', 'regional', 'international', 'comics', 'kids']); // heritage waits for its texts here
+    expect(s.home[1]!.langs.map((l) => l.id)).toContain('kok');
+    expect(s.home[1]!.langs.map((l) => l.id)).not.toContain('hi');
+    expect(s.home[3]!.books.every((b) => b.form === 'pages')).toBe(true);
+    await me('PUT', 'follow', { langs: ['ta'] });
+    await me('PATCH', 'follow', { langs: ['ta'] });
+    const t = (await me<LearnShelves>('GET', 'books/shelves')).body;
+    expect(t.home[1]!.langs[0]!.id).toBe('ta');
+  });
+});
+
+describe('MADP’s admins', () => {
+  let id = '';
+  it('are let in by the key alone', async () => {
+    const r = await api(h, 'GET', '/v1/panel-network/admin/library', { token: mia.accessToken });
+    expect(r.status).toBe(401);
+    desk = (await admin<LibraryDesk>('GET')).body;
+    expect(desk.total).toBeGreaterThan(2000);
+    expect(desk.langs.find((l) => l.id === 'mni')).toMatchObject({ n: 0, on: true });
+  });
+
+  it('make a language, a genre and a subgenre without a developer', async () => {
+    expect((await admin('PUT', '/shelves/langs/bho', { own: 'भोजपुरी', name: 'Bhojpuri', region: 'india' })).status).toBe(200); // prettier-ignore
+    expect((await admin('PUT', '/shelves/genres/indian-folk-tales', { name: 'Indian Folk Tales', look: 'folktales' })).status).toBe(200); // prettier-ignore
+    const r = await admin<LibraryDesk>('PUT', '/shelves/genres/moral-stories', { name: 'Moral Stories', parent: 'indian-folk-tales', look: 'children' }); // prettier-ignore
+    expect(r.body.genres.find((g) => g.id === 'moral-stories')).toMatchObject({ parent: 'indian-folk-tales', on: true, n: 0 }); // prettier-ignore
+    expect((await admin('PUT', '/shelves/genres/again', { name: 'Moral stories' })).status).toBe(409);
+    expect((await admin('PUT', '/shelves/ages/kids-bedtime', { name: 'Bedtime' })).status).toBe(200);
+  });
+
+  it('add a draft that says what is missing, and can’t publish it before that', async () => {
+    expect((await admin('POST', '/books', { book: book({ lang: 'xx' }) })).status).toBe(400);
+    expect((await admin('POST', '/books', { book: book({ isbn: '9780000000001' }) })).status).toBe(400); // prettier-ignore
+    const r = await admin<LibraryBookPage>('POST', '/books', { book: book({ genres: ['moral-stories'], text: '' }) }); // prettier-ignore
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    id = r.body.id;
+    expect(r.body).toMatchObject({ state: 'draft', genres: ['indian-folk-tales', 'moral-stories'], look: 'folktales' }); // prettier-ignore
+    expect(r.body.missing).toEqual(['Description', 'Book File']);
+    const m = await admin<LibraryMoved>('POST', '/move', { ids: [id], to: 'published' });
+    expect(m.body).toMatchObject({ moved: [], stayed: [{ why: ['Description', 'Book File'] }] });
+    expect((await me('GET', `books/${id}`)).status).toBe(404);
+    const twin = await admin('POST', '/books', { book: book() });
+    expect(twin.status).toBe(409);
+  });
+
+  it('upload an EPUB: chapters, cover, nothing that runs', async () => {
+    const r = await send<{ book: LibraryBookPage; about: { title: string } }>(`/books/${id}/file?format=epub`, epub([page('भाग १', FILL.repeat(4), 'खाला ने कहा, मेरी जायदाद लौटा दो।'), page('भाग २', FILL.repeat(3), 'पंच में परमेश्वर वास करते हैं।')])); // prettier-ignore
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.about.title).toBe('पंच परमेश्वर');
+    expect(r.body.book).toMatchObject({ parts: 2, coverOwn: true, missing: ['Description'] });
+    expect(r.body.book.contents.map((c) => c.title)).toEqual(['भाग १', 'भाग २']);
+    const p = await admin<LearnBookPart>('GET', `/books/${id}/parts/0`);
+    expect(JSON.stringify(p.body)).not.toContain('alert');
+    expect((await send(`/books/${id}/file?format=epub`, Buffer.from('not a zip at all'))).status).toBe(400); // prettier-ignore
+    await admin('PATCH', `/books/${id}`, { text: 'न्याय की कहानी' });
+    const m = await admin<LibraryMoved>('POST', '/move', { ids: [id], to: 'published' });
+    expect(m.body.moved).toEqual([id]);
+    const shown = (await me<LearnBookPage>('GET', `books/${id}`)).body;
+    expect(shown.rules).toMatchObject({ read: 'here', copy: false });
+    // Nobody outside learns who added it or what the permission says.
+    expect(JSON.stringify(shown)).not.toMatch(/Asha|madp|"by"|permission/i);
+  });
+
+  it('replace the file, and every highlight, note, bookmark and place stays', async () => {
+    const quote = 'पंच में परमेश्वर वास करते हैं।';
+    const part = (await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body;
+    const text = part.blocks.map((b) => b.s.join('')).join('\n');
+    const from = text.indexOf(quote);
+    const n = await me<LearnNote>('POST', 'notes', { kind: 'book', item: id, part: 1, scope: 'words', from, to: from + quote.length, text: 'सबसे सुंदर पंक्ति' }); // prettier-ignore
+    expect(n.status, JSON.stringify(n.body)).toBe(200 + (n.status % 100));
+    await me('POST', `library/${id}/progress`, { part: 1, at: 0.5 });
+    await me('POST', `library/${id}/marks`, { part: 0, at: 0.9, text: 'खाला ने कहा' });
+    const r = await send<{ book: LibraryBookPage }>(`/books/${id}/file?format=html`, Buffer.from(`<html><body><h1>नई भूमिका</h1><p>${FILL.repeat(2)}</p><h1>भाग १</h1><p>${FILL.repeat(5)}</p><p>खाला ने कहा, मेरी जायदाद लौटा दो।</p><h1>भाग २</h1><p>सुनो। ${quote}</p><p>${FILL}</p></body></html>`)); // prettier-ignore
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.book.contents).toHaveLength(3);
+    const notes = (await me<LearnNotePage>('GET', `notes?item=${id}`)).body.items;
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ part: 2, partTitle: 'भाग २', scope: 'words', text: 'सबसे सुंदर पंक्ति' }); // prettier-ignore
+    const now = (await me<LearnBookPart>('GET', `books/${id}/parts/2`)).body;
+    expect(now.blocks.map((b) => b.s.join('')).join('\n').slice(notes[0]!.from, notes[0]!.to)).toBe(quote); // prettier-ignore
+    const row = (await me<{ row: LearnReadingRow }>('GET', `library/${id}`)).body.row;
+    expect(row.part).toBe(2);
+    expect(row.marks[0]!.part).toBe(1);
+  });
+
+  it('keep the licence honest', async () => {
+    expect((await admin('PATCH', `/books/${id}`, { licence: 'cc-by-nc' })).status).toBe(400);
+    const nc = await admin<LibraryBookPage>('POST', '/books', { book: book({ title: 'केवल कड़ी', licence: 'cc-by-nc-nd', source: { name: 'Somewhere', url: 'https://books.example.org/1' } }) }); // prettier-ignore
+    expect(nc.body.missing).toEqual([]);
+    expect((await send(`/books/${nc.body.id}/file?format=html`, Buffer.from(page('x', FILL)))).status).toBe(400); // prettier-ignore
+    const own = await admin<LibraryBookPage>('POST', '/books', { book: book({ title: 'नई किताब', licence: 'owner' }) }); // prettier-ignore
+    expect(own.body.missing).toContain('Rights holder and their permission');
+  });
+
+  it('upload a comic page by page, schedule it, and it appears at its time', async () => {
+    const c = await admin<LibraryBookPage>('POST', '/books', { book: book({ title: 'चित्रकथा', genres: ['comics'], licence: 'owner', holder: 'Our studio', permission: 'Letter of 2 December', age: 'kids-bedtime' }) }); // prettier-ignore
+    const cid = c.body.id;
+    for (const n of [0, 1, 2]) expect((await send(`/books/${cid}/pages/${n}?set=one`, PNG)).status).toBe(200); // prettier-ignore
+    expect((await send(`/books/${cid}/pages/3?set=one`, Buffer.from('<svg onload=alert(1)>'))).status).toBe(400); // prettier-ignore
+    expect((await admin('POST', `/books/${cid}/pages`, { set: 'one', count: 4 })).status).toBe(400);
+    const done = await admin<LibraryBookPage>('POST', `/books/${cid}/pages`, { set: 'one', count: 3, texts: ['एक था राजा'] }); // prettier-ignore
+    expect(done.body).toMatchObject({ form: 'pages', missing: [], parts: 3 });
+    expect((await admin('POST', '/move', { ids: [cid], to: 'scheduled', at: '2020-01-01T00:00:00Z' })).status).toBe(400); // prettier-ignore
+    const at = new Date(Date.now() + 3_600_000).toISOString();
+    expect((await admin<LibraryMoved>('POST', '/move', { ids: [cid], to: 'scheduled', at })).body.moved).toEqual([cid]); // prettier-ignore
+    const imp = h.app.get(LearnBookImport);
+    expect(await imp.publishDue()).toBe(false);
+    await h.app.get(TenantDb).learning.books.updateOne({ _id: cid }, { $set: { publishAt: new Date() } }); // prettier-ignore
+    expect(await imp.publishDue()).toBe(true);
+    const found = (await me<LearnBookList>('GET', 'books?age=kids&form=pages&lang=hi')).body.items;
+    expect(found.map((b) => b.id)).toContain(cid);
+    expect((await me<unknown[]>('GET', `books/${cid}/search?q=राजा`)).body).toHaveLength(1);
+    await h.app.get(DigitalLibraryService).tidy();
+    expect((await me<LearnBookPage>('GET', `books/${cid}`)).body.pages).toHaveLength(3);
+  });
+
+  it('add many at once from a sheet, after a look at what is wrong', async () => {
+    const books = [
+      book({ title: 'सेवा' }),
+      book({ title: 'सेवा' }),
+      book({ title: 'बिना भाषा', lang: undefined }),
+      book({ title: 'पंच परमेश्वर' }),
+      book({ title: 'ईदगाह', genres: ['nothing'] }),
+    ];
+    const dry = await admin<{ rows: LibraryBulkRow[]; added: number }>('POST', '/bulk', { books });
+    expect(dry.body.added).toBe(0);
+    expect(dry.body.rows.map((r) => r.errors.length)).toEqual([0, 1, 1, 1, 1]);
+    expect(dry.body.rows[3]!.twin?.id).toBe(id);
+    const wet = await admin<{ rows: LibraryBulkRow[]; added: number }>('POST', '/bulk', { books, dry: false }); // prettier-ignore
+    expect(wet.body.added).toBe(1);
+    const drafts = (await admin<LibraryList>('GET', '/books?state=draft&q=सेवा')).body;
+    expect(drafts.items.map((b) => b.title)).toEqual(['सेवा']);
+  });
+
+  it('see a report, settle it, unpublish, archive, remove and bring back; the log knows it all', async () => {
+    await me('POST', 'reports', { about: 'पंच परमेश्वर', item: `book:${id}`, text: 'A page is missing' }); // prettier-ignore
+    const [r] = (await admin<LibraryReport[]>('GET', '/reports')).body;
+    expect(r).toMatchObject({ book: id, text: 'A page is missing' });
+    expect((await admin<LibraryList>('GET', '/books?reported=yes')).body.total).toBe(1);
+    await admin('PATCH', `/reports/${r!.id}`, { open: false, note: 'Checked' });
+    expect((await admin<LibraryReport[]>('GET', '/reports')).body).toHaveLength(0);
+    for (const to of ['hidden', 'archived', 'removed', 'draft', 'published'])
+      expect((await admin<LibraryMoved>('POST', '/move', { ids: [id], to })).body.moved, to).toEqual([id]); // prettier-ignore
+    // Taken away and brought back: what the reader wrote is still there.
+    expect((await me<LearnNotePage>('GET', `notes?item=${id}`)).body.items).toHaveLength(1);
+    const log = (await admin<{ items: LibraryLogRow[] }>('GET', `/log?book=${id}`)).body.items;
+    expect(log.map((l) => l.action)).toEqual(expect.arrayContaining(['added', 'file added', 'file replaced', 'edited', 'remove', 'report settled'])); // prettier-ignore
+    expect(log.some((l) => l.by === 'Asha')).toBe(true);
+  });
+
+  it('switch shelves off, and delete only empty ones', async () => {
+    expect((await admin('DELETE', '/shelves/genres/indian-folk-tales')).status).toBe(409);
+    expect((await admin('DELETE', '/shelves/langs/bho')).status).toBe(200);
+    await admin('PUT', '/shelves/langs/kok', { own: 'कोंकणी', name: 'Konkani', region: 'india', on: false }); // prettier-ignore
+    expect((await me<LearnBookStart>('GET', 'books/start')).body.langs.map((l) => l.id)).not.toContain('kok'); // prettier-ignore
+    expect((await me<LearnBookList>('GET', 'books?lang=kok')).body.total).toBe(0);
+    const t = await admin<LibraryDesk>('PUT', '/template', { must: ['authors', 'isbn'], off: ['edition'] }); // prettier-ignore
+    expect(t.body.template.must).toContain('isbn');
+    expect((await admin<LibraryBookPage>('GET', `/books/${id}`)).body.missing).toEqual(['ISBN']);
+    const cols = desk.collections.map((c) => (c.id === 'comics' ? { ...c, name: 'Chitrakatha' } : c)); // prettier-ignore
+    expect((await admin('PUT', '/collections', { collections: cols })).status).toBe(200);
+    expect((await me<LearnShelves>('GET', 'books/shelves')).body.home.map((x) => x.name)).toContain('Chitrakatha'); // prettier-ignore
+  });
+});

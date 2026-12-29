@@ -1,11 +1,18 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common'; // prettier-ignore
 import { existsSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { gunzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { brotliDecompress, gunzipSync } from 'node:zlib';
 import type { Redis } from 'ioredis';
-import type { LearnBookPolicy } from '@sampledge/contracts';
+import {
+  LearnBookInputSchema,
+  uuidv7,
+  type LearnBlock,
+  type LearnBookInput,
+  type LearnBookPolicy,
+} from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
-import type { LearnBookDoc } from '../database/documents.js';
+import type { LearnBookDoc, LearnBookPicDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { runJob } from '../health/jobs.js';
 import { assertFetchableUrl, getOnce, safeFetch } from '../link-previews/safe-fetch.js';
@@ -25,7 +32,25 @@ const BOOK_BYTES = 9_000_000;
 /** No new books are looked for while this many wait for an answer. */
 const QUEUE_MOST = 400;
 const LINK_DAYS = 30;
+const SHIPPED = 'Text of our own: ';
 const STARTER = new URL('../../assets/learning/books.json.gz', import.meta.url);
+/** Books in many languages, comics and children's stories, and the texts of the books among them. */
+const WORLD = new URL('../../assets/learning/library.json.gz', import.meta.url);
+const textsOf = (lang: string) => new URL(`../../assets/learning/texts/${lang}.json.br`, import.meta.url); // prettier-ignore
+type ShippedText = Record<string, { title: string; words: number; blocks: LearnBlock[] }[]>;
+export interface WorldBooks {
+  version: number;
+  books: {
+    id: string;
+    book: Partial<LearnBookInput> & Pick<LearnBookInput, 'title' | 'genres' | 'lang' | 'licence' | 'source'>; // prettier-ignore
+    featured?: boolean;
+    rank: number;
+    /** Language whose file holds the text. */
+    text?: string;
+    /** Pages of a comic, at their source. */
+    pages?: string[];
+  }[];
+}
 
 export interface StarterBooks {
   version: number;
@@ -99,6 +124,9 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
   async step(): Promise<boolean> {
     const { policy } = await this.books.settings();
     if (!policy.on) return false;
+    if (await this.publishDue()) return true;
+    if (await this.seedWorld()) return true;
+    if (await this.shipped()) return true;
     if (await this.seed()) return true;
     if (await this.fetchNext()) return true;
     const d = await this.c.settings.findOne({ _id: 'books' }, { projection: { lastRunAt: 1 } });
@@ -147,6 +175,114 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
     this.log.log(`${list.books.length} books on the first list`);
     return true;
   }
+  // ─── books of many languages, comics, children's stories ─────────────────
+
+  readWorld = (): WorldBooks | null =>
+    existsSync(WORLD)
+      ? (JSON.parse(gunzipSync(readFileSync(WORLD)).toString('utf8')) as WorldBooks)
+      : null;
+  readTexts = async (lang: string): Promise<ShippedText> =>
+    JSON.parse(
+      (await promisify(brotliDecompress)(readFileSync(textsOf(lang)))).toString('utf8'),
+    ) as ShippedText;
+  private worldVersion: number | null = null;
+  async seedWorld(): Promise<boolean> {
+    const d = await this.c.settings.findOne({ _id: 'books' }, { projection: { world: 1 } });
+    if (this.worldVersion !== null && d?.world === this.worldVersion) return false;
+    const list = this.readWorld();
+    if (!list) return false;
+    this.worldVersion = list.version;
+    if (d?.world === list.version) return false;
+    const have = new Set(await this.c.books.distinct('_id', { _id: { $in: list.books.map((b) => b.id) } })); // prettier-ignore
+    const fresh = list.books.filter((b) => !have.has(b.id));
+    for (let i = 0; i < fresh.length; i += 200) {
+      const pics: LearnBookPicDoc[] = [];
+      const docs = fresh.slice(i, i + 200).map((b) => {
+        const book = LearnBookInputSchema.parse(b.book);
+        const doc = this.doc({ id: b.id, book }, { starter: true, rank: b.rank, featured: !!b.featured }); // prettier-ignore
+        // Its text lies in our own files: `shipped` brings it in.
+        if (b.text) return { ...doc, state: 'waiting' as const, note: SHIPPED + b.text };
+        if (!b.pages) return doc;
+        const now = new Date();
+        const own = b.pages.map((url, n) => ({ _id: uuidv7(), book: b.id, set: 'source', n, type: '', w: 0, h: 0, data: null, url, tries: 0, triedAt: null, createdAt: now })); // prettier-ignore
+        pics.push(...own);
+        return {
+          ...doc,
+          cover: own[0]!._id,
+          pages: own.map((p) => ({ id: p._id, w: 0, h: 0 })),
+          parts: own.map((_, n) => ({ n, title: `Page ${n + 1}`, words: 0 })),
+        };
+      });
+      if (pics.length) {
+        await this.c.bookPics.deleteMany({ book: { $in: docs.map((d) => d._id) } });
+        await this.c.bookPics.insertMany(pics);
+        // So that search, bookmarks and notes find every page.
+        await this.c.bookParts.deleteMany({ book: { $in: docs.map((d) => d._id) } });
+        await this.c.bookParts.insertMany(pics.map((p) => ({ _id: `${p.book}:${p.n}`, book: p.book, n: p.n, title: `Page ${p.n + 1}`, blocks: [] }))); // prettier-ignore
+      }
+      await this.c.books.insertMany(docs);
+    }
+    await this.c.settings.updateOne(
+      { _id: 'books' },
+      {
+        $set: { world: list.version },
+        $setOnInsert: { policy: {}, updatedAt: null, updatedBy: null },
+      },
+      { upsert: true },
+    );
+    this.changed();
+    this.log.log(`${fresh.length} books of many languages added`);
+    return true;
+  }
+  /** Brings in the texts that come with the app, one language at a time. */
+  async shipped(): Promise<boolean> {
+    const next = await this.c.books.findOne({ state: 'waiting', note: { $regex: `^${SHIPPED}` } }, { sort: { rank: 1 } }); // prettier-ignore
+    if (!next) return false;
+    const lang = next.note.slice(SHIPPED.length);
+    const texts = await this.readTexts(lang);
+    const waiting = await this.c.books.find({ state: 'waiting', note: SHIPPED + lang }).toArray();
+    for (const d of waiting) {
+      const parts = texts[d._id];
+      if (!parts?.length) {
+        await this.c.books.updateOne({ _id: d._id }, { $set: { state: 'failed', note: 'Its text is missing' } }); // prettier-ignore
+        continue;
+      }
+      await this.c.bookParts.deleteMany({ book: d._id });
+      for (let i = 0; i < parts.length; i += 50)
+        await this.c.bookParts.insertMany(parts.slice(i, i + 50).map((p, k) => ({ _id: `${d._id}:${i + k}`, book: d._id, n: i + k, title: p.title, blocks: p.blocks }))); // prettier-ignore
+      await this.c.books.updateOne(
+        { _id: d._id, state: 'waiting' },
+        {
+          $set: {
+            state: 'published',
+            note: '',
+            parts: parts.map((p, n) => ({ n, title: p.title, words: p.words })),
+            words: parts.reduce((n, p) => n + p.words, 0),
+            triedAt: new Date(),
+            addedAt: new Date(),
+          },
+        },
+      );
+    }
+    this.changed();
+    return true;
+  }
+  /** Books whose hour has come. */
+  async publishDue(): Promise<boolean> {
+    const now = new Date();
+    const due = await this.c.books.find({ state: 'scheduled', publishAt: { $lte: now } }, { limit: 100 }).toArray(); // prettier-ignore
+    for (const d of due) {
+      const r = await this.c.books.updateOne(
+        { _id: d._id, state: 'scheduled' },
+        { $set: { state: 'published', addedAt: now, publishAt: null, changedAt: now } },
+      );
+      if (r.modifiedCount)
+        await this.c.libraryLog.insertOne({ _id: uuidv7(), at: now, by: 'schedule', action: 'published', book: d._id, title: d.title, detail: 'Its time had come' }); // prettier-ignore
+    }
+    if (due.length) this.changed();
+    return due.length > 0;
+  }
+
   doc(f: FoundBook, o: Partial<LearnBookDoc> = {}): LearnBookDoc {
     const now = new Date();
     const kept = f.id.startsWith('pg-');
@@ -178,6 +314,7 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
     const d = await this.c.books.findOne(
       {
         state: 'waiting',
+        _id: /^pg-/,
         $or: [{ triedAt: null }, { triedAt: { $lt: new Date(now - 3 * 3_600_000) } }],
       },
       { sort: { featured: -1, rank: 1, _id: 1 } },
@@ -284,7 +421,7 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
       if (++n % 1000 === 0) await new Promise((ok) => setImmediate(ok));
       if (have.has(`pg-${r[0]}`)) continue;
       const f = readCatalogRow(r, year);
-      if (!f || !policy.langs.includes(f.book.lang)) continue;
+      if (!f || !(policy.langs as string[]).includes(f.book.lang)) continue;
       // Known works first; low numbers are the ones volunteers chose first.
       const known = f.book.genres.includes('classics') ? 0 : 40_000;
       found.push({ f, score: known + Number(r[0]) });
@@ -303,7 +440,7 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
     let added = 0;
     for (let page = 0; url && page < 12 && added < policy.linksAWeek; page++) {
       const { books, next } = readDoab((await this.fetchBytes(url, 5_000_000)).toString('utf8'));
-      const wanted = books.filter((b) => policy.langs.includes(b.book.lang) && b.book.text);
+      const wanted = books.filter((b) => (policy.langs as string[]).includes(b.book.lang) && b.book.text);
       added += await this.add(wanted.slice(0, policy.linksAWeek - added));
       url = next ? doabUrl(since, next) : null;
       if (url && this.cfg.NODE_ENV !== 'test') await new Promise((ok) => setTimeout(ok, 3000));
@@ -324,7 +461,7 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
   /** One link a minute at most: each is looked at about once a month. */
   async tryLink() {
     const d = await this.c.books.findOne(
-      { state: 'published', words: 0, triedAt: { $lt: new Date(Date.now() - LINK_DAYS * DAY) } },
+      { state: 'published', 'parts.0': { $exists: false }, triedAt: { $lt: new Date(Date.now() - LINK_DAYS * DAY) } },
       { sort: { triedAt: 1 }, projection: { source: 1, linkOk: 1 } },
     );
     if (!d) return;

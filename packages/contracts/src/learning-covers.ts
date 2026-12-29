@@ -1,4 +1,4 @@
-import type { LearnGenre } from './learning-books.js';
+import { isLearnBaseGenre, type LearnBaseGenre } from './learning-books.js';
 import type { LearnNewsCat } from './learning-news.js';
 import { learnNorm } from './learning-search.js';
 
@@ -231,7 +231,7 @@ type Look = readonly [
   tones: readonly LearnTone[],
   faces: readonly LearnFace[],
 ];
-const LOOKS: Record<LearnGenre, Look> = {
+const LOOKS: Record<LearnBaseGenre, Look> = {
   classics: [['rose', 'quill', 'envelope', 'candle', 'watch', 'gables', 'teacup', 'frame', 'violin', 'key', 'umbrella', 'lantern'], ['hall', 'curtain', 'arch', 'window', 'village', 'paper'], ['wine', 'gold', 'cream', 'midnight', 'cocoa', 'jade', 'blush'], ['classic', 'roman', 'elegant']],
   fiction: [['envelope', 'key', 'umbrella', 'openbook', 'rose', 'train', 'suitcase', 'teacup', 'gables', 'moonstar', 'lamp', 'watch'], ['window', 'village', 'hills', 'clouds', 'skyline', 'curtain'], ['plum', 'sunset', 'royal', 'teal', 'peach', 'sapphire', 'lilac'], ['elegant', 'classic', 'modern']],
   mystery: [['magnifier', 'pipe', 'key', 'lantern', 'candle', 'nightmoon', 'watch', 'umbrella', 'lock'], ['night', 'window', 'hall', 'forest', 'skyline', 'ruins'], ['midnight', 'steel', 'graphite', 'crimson', 'royal', 'jade'], ['bold', 'classic', 'roman']],
@@ -239,6 +239,9 @@ const LOOKS: Record<LearnGenre, Look> = {
   fantasy: [['dragon', 'castle', 'wizardhat', 'potion', 'emerald', 'sword', 'lamp', 'moonstar', 'gate'], ['crystals', 'forest', 'night', 'clouds', 'ruins', 'peaks'], ['royal', 'orchid', 'pine', 'plum', 'lagoon', 'midnight', 'lilac'], ['roman', 'classic', 'elegant']],
   poetry: [['quill', 'rose', 'moonstar', 'bird', 'butterfly', 'lotus', 'violin', 'dove', 'leaf', 'sunrise'], ['ribbons', 'clouds', 'leaves', 'paper', 'hills', 'curtain'], ['blush', 'orchid', 'wine', 'lilac', 'jade', 'sunset', 'peach'], ['elegant', 'classic']],
   children: [['teddy', 'carousel', 'balloon', 'rabbit', 'blocks', 'gingerhouse', 'fox', 'elephant', 'cake', 'butterfly', 'bear', 'bird'], ['confetti', 'clouds', 'village', 'hills', 'spheres', 'forest'], ['sky', 'butter', 'mint', 'peach', 'lilac', 'blush', 'lagoon', 'orchid'], ['playful', 'modern']],
+  folktales: [['elephant', 'tiger', 'fox', 'bird', 'tree', 'lantern', 'lamp', 'moonstar', 'rabbit', 'butterfly'], ['forest', 'village', 'hills', 'night', 'leaves', 'clouds'], ['ember', 'moss', 'butter', 'jade', 'sunset', 'orchid', 'teal'], ['playful', 'classic', 'elegant']],
+  mythology: [['lotus', 'lamp', 'temple', 'sunrise', 'scroll', 'gate', 'moonstar', 'column', 'leaf'], ['rays', 'arch', 'peaks', 'clouds', 'leaves', 'hall'], ['gold', 'ember', 'wine', 'royal', 'midnight', 'sunset', 'jade'], ['roman', 'elegant', 'classic']],
+  comics: [['bubbles', 'rocket', 'mask', 'robot', 'dragon', 'target', 'camera', 'palette', 'megaphone'], ['rays', 'confetti', 'skyline', 'space', 'cubes', 'spheres'], ['crimson', 'butter', 'sky', 'orchid', 'sunset', 'sapphire', 'lagoon'], ['playful', 'bold']],
   biography: [['quill', 'watch', 'frame', 'crown', 'openbook', 'horse', 'column', 'envelope', 'stairs'], ['hall', 'window', 'arch', 'podium', 'rays', 'steps'], ['cocoa', 'steel', 'gold', 'sand', 'sapphire', 'pine'], ['classic', 'modern', 'roman']],
   history: [['scroll', 'hourglass', 'column', 'castle', 'cannon', 'shield', 'amphora', 'crown', 'helmet', 'pyramid'], ['ruins', 'arch', 'dunes', 'hall', 'paper', 'village'], ['rust', 'gold', 'cocoa', 'sand', 'crimson', 'moss', 'cream'], ['roman', 'classic', 'bold']],
   geography: [['globe', 'compass', 'pin', 'mountain', 'suitcase', 'ship', 'balloon', 'train', 'flagglobe'], ['hills', 'peaks', 'ocean', 'dunes', 'clouds', 'village'], ['lagoon', 'pine', 'sky', 'ember', 'sand', 'teal'], ['modern', 'bold', 'classic']],
@@ -387,9 +390,11 @@ export function learnCover(b: {
   id: string;
   title: string;
   text: string;
-  genres: readonly LearnGenre[];
+  genres: readonly string[];
+  look?: LearnBaseGenre;
 }): LearnCover {
-  return PICKED[b.id] ?? compose(`${b.id} 2`, [b.title, b.text], LOOKS[b.genres[0] ?? 'reference']);
+  const look = b.look ?? b.genres.find(isLearnBaseGenre) ?? 'reference';
+  return PICKED[b.id] ?? compose(`${b.id} 2`, [b.title, b.text], LOOKS[look]);
 }
 export const learnCoverKey = (c: LearnCover) =>
   [c.hero, ...c.side, c.scene, c.tone, c.layout, c.face, c.trim, c.flip].join(' ');
@@ -398,7 +403,7 @@ export const learnCoverKey = (c: LearnCover) =>
 const NOT_IN_NEWS: ReadonlySet<LearnArt> = new Set<LearnArt>(['castle', 'dragon', 'wizardhat', 'potion', 'nightmoon', 'skull', 'teddy', 'carousel', 'rabbit', 'cards', 'cannon', 'helmet', 'chest', 'island', 'moonstar', 'rose', 'balloon']); // prettier-ignore
 
 /** News wears the clothes of the genre nearest to its category. */
-const NEWS_LOOKS: Record<LearnNewsCat, LearnGenre> = {
+const NEWS_LOOKS: Record<LearnNewsCat, LearnBaseGenre> = {
   world: 'geography', national: 'politics', business: 'business', finance: 'finance',
   startups: 'growth', marketing: 'marketing', technology: 'technology', science: 'science',
   space: 'ai', health: 'health', education: 'education', careers: 'business',
@@ -411,17 +416,17 @@ export const LEARN_CAT_ART: Record<LearnNewsCat, LearnArt> = {
   education: 'gradcap', careers: 'stairs', environment: 'leaf', agriculture: 'wheat', politics: 'ballot',
   culture: 'mask', sports: 'target', travel: 'suitcase',
 }; // prettier-ignore
-export const LEARN_GENRE_ART: Record<LearnGenre, LearnArt> = {
+export const LEARN_GENRE_ART: Record<LearnBaseGenre, LearnArt> = {
   classics: 'rose', fiction: 'openbook', mystery: 'magnifier', adventure: 'compass', fantasy: 'dragon',
-  poetry: 'quill', children: 'teddy', biography: 'frame', history: 'hourglass', geography: 'globe',
+  poetry: 'quill', children: 'teddy', folktales: 'elephant', mythology: 'lotus', comics: 'bubbles', biography: 'frame', history: 'hourglass', geography: 'globe',
   culture: 'mask', philosophy: 'column', psychology: 'brain', growth: 'stairs', business: 'briefcase',
   marketing: 'megaphone', finance: 'coins', technology: 'laptop', ai: 'aichip', engineering: 'gears',
   science: 'atom', maths: 'pisign', health: 'stethoscope', environment: 'tree', politics: 'scales',
   education: 'gradcap', language: 'letters', reference: 'books', arts: 'palette', hobbies: 'chefpot',
 }; // prettier-ignore
-export const learnLookTone = (g: LearnGenre): LearnTone => LOOKS[g][2][0]!;
-export const learnLookScene = (g: LearnGenre): LearnScene => LOOKS[g][1][0]!;
-export const learnCatLook = (c: LearnNewsCat): LearnGenre => NEWS_LOOKS[c];
+export const learnLookTone = (g: LearnBaseGenre): LearnTone => LOOKS[g][2][0]!;
+export const learnLookScene = (g: LearnBaseGenre): LearnScene => LOOKS[g][1][0]!;
+export const learnCatLook = (c: LearnNewsCat): LearnBaseGenre => NEWS_LOOKS[c];
 /** A picture for an article that has none of its own. Only English words are read. */
 export function learnNewsArt(i: {
   id: string;

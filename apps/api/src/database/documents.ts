@@ -3684,19 +3684,23 @@ export interface LearnFeedDoc {
   error: string;
 }
 export interface LearnSettingsDoc {
-  _id: 'news' | 'books' | 'knowledge';
+  _id: 'news' | 'books' | 'knowledge' | 'library';
   policy: unknown;
   updatedAt: Date | null;
   updatedBy: string | null;
   lastRunAt?: Date | null;
   lastFetchAt?: Date | null;
   error?: string;
-  /** Version of the starter list that is in the library. */
+  /** Version of the starter list that is in the library, and of the one of many languages. */
   starter?: number;
+  world?: number;
 }
 
 /** Free E-Book Library (docs/learning-hub.md → Books). */
-export interface LearnBookDoc extends LearnBookInput {
+type LearnBookLater = 'subtitle' | 'country' | 'edition' | 'isbn' | 'rating' | 'credit' | 'holder' | 'permission'; // prettier-ignore
+/** The fields that came later are not in every book. */
+export interface LearnBookDoc
+  extends Omit<LearnBookInput, LearnBookLater>, Partial<Pick<LearnBookInput, LearnBookLater>> {
   _id: string;
   state: import('@sampledge/contracts').LearnBookState;
   /** Chosen for the first library: published by itself once the checks are passed. */
@@ -3715,6 +3719,46 @@ export interface LearnBookDoc extends LearnBookInput {
   createdAt: Date;
   /** When it was published. */
   addedAt: Date;
+  changedAt?: Date;
+  /** For state `scheduled`. */
+  publishAt?: Date | null;
+  /** The person or the MADP admin who added it. */
+  by?: string;
+  /** What it is drawn like, and its direction, worked out from the shelves when it is saved. */
+  look?: import('@sampledge/contracts').LearnBaseGenre;
+  rtl?: boolean;
+  /** Its own cover and, for a comic, its pages: ids in learn_book_pics. */
+  cover?: string | null;
+  pages?: import('@sampledge/contracts').LearnBookPic[];
+  /** Fingerprint of the file, so nobody adds it twice. */
+  hash?: string;
+}
+/** A page of a comic or a cover. `data` is there once somebody has looked at it. */
+export interface LearnBookPicDoc {
+  _id: string;
+  book: string;
+  /** Pages of one upload share it; the book points at them once all have arrived. */
+  set: string;
+  n: number;
+  type: string;
+  w: number;
+  h: number;
+  data: import('mongodb').Binary | null;
+  /** Where a page of a free comic is taken from. */
+  url: string | null;
+  tries: number;
+  triedAt: Date | null;
+  createdAt: Date;
+}
+/** What the admins did in the library (docs/learning-hub.md → Digital library). */
+export interface LearnLibraryLogDoc {
+  _id: string;
+  at: Date;
+  by: string;
+  action: string;
+  book: string | null;
+  title: string;
+  detail: string;
 }
 export interface LearnBookPartDoc {
   _id: string;

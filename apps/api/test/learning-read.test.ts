@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_LEARN_KNOWLEDGE_POLICY,
+  LearnCollectionSchema,
   DEFAULT_LEARN_NEWS_POLICY,
   learnSlice,
   type LearnBookPart,
@@ -322,7 +323,7 @@ describe('the shop window', () => {
         { id: 'now', title: 'Read this week', text: '', art: 'books', to: 'books', target: '', from: null, until: null, on: true },
         { id: 'past', title: 'Over', text: '', art: 'books', to: 'none', target: '', from: null, until: '2020-01-01', on: true },
       ],
-      collections: [{ id: 'mine', name: 'By hand', text: '', art: 'ship', books: ['pg-12', 'pg-10'], genre: null, words: '', on: true }],
+      collections: [LearnCollectionSchema.parse({ id: 'mine', name: 'By hand', art: 'ship', books: ['pg-12', 'pg-10'] })],
     }; // prettier-ignore
     const put = await api(h, 'PUT', at, { token: staff.accessToken, body: policy });
     expect(put.status, JSON.stringify(put.body)).toBe(200);

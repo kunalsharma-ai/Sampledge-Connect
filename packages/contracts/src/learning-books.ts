@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LearnLangSchema, type LearnLang } from './learning-news.js';
+import { LEARN_LANGS, LearnLangSchema } from './learning-news.js';
 
 /**
  * Free E-Book Library (docs/learning-hub.md → Books). What may be done with a book follows from its
@@ -20,6 +20,8 @@ export const LEARN_LICENCES = {
   'cc-by-nc-nd': { name: 'CC BY-NC-ND', url: 'https://creativecommons.org/licenses/by-nc-nd/4.0/' },
   /** Listed as open access; the exact licence is on the publisher's page. */
   open: { name: 'Open access', url: '' },
+  /** The rights holder let us show it, in writing, or it is our own. */
+  owner: { name: 'With the rights holder’s permission', url: '' },
 } as const satisfies Record<string, { name: string; url: string }>;
 export type LearnLicence = keyof typeof LEARN_LICENCES;
 export const LEARN_LICENCE_IDS = Object.keys(LEARN_LICENCES) as [LearnLicence, ...LearnLicence[]];
@@ -32,30 +34,33 @@ export interface LearnBookRules {
   download: boolean;
   why: string;
 }
+/** What may be kept in our library and read inside the app. Non-commercial licences may not. */
+const KEEP: Readonly<Partial<Record<LearnLicence, Pick<LearnBookRules, 'copy' | 'print' | 'download' | 'why'>>>> = {
+  pd: { copy: false, print: false, download: false, why: 'Nobody owns the rights to this text. Our edition is for reading here.' },
+  cc0: { copy: false, print: false, download: false, why: 'Nobody owns the rights to this text. Our edition is for reading here.' },
+  'cc-by': { copy: true, print: true, download: true, why: 'Free to read, copy and share, as long as its makers are named.' },
+  'cc-by-sa': { copy: true, print: true, download: true, why: 'Free to read, copy and share under the same licence, as long as its makers are named.' },
+  'cc-by-nd': { copy: true, print: true, download: true, why: 'Free to read and share unchanged, as long as its makers are named.' },
+  owner: { copy: false, print: false, download: false, why: 'Shown here with the permission of the rights holder.' },
+}; // prettier-ignore
+export const learnMayKeep = (licence: LearnLicence) => !!KEEP[licence];
 /**
- * Only a work nobody owns may be kept here with copying switched off. Creative Commons licences
- * forbid technical measures that stop people from doing what the licence allows, so those books
- * open on their own site, where all of it stays possible. `kept`: its text is in our library.
+ * Creative Commons licences forbid technical measures that stop people from doing what the licence
+ * allows: such a book is read here with copying left open, or on its own site. `kept`: its text or
+ * its pages are in our library.
  */
 export function learnBookRules(licence: LearnLicence, kept = true): LearnBookRules {
-  const free = licence === 'pd' || licence === 'cc0';
-  if (free && kept)
-    return {
-      read: 'here',
-      copy: false,
-      print: false,
-      download: false,
-      why: 'Nobody owns the rights to this text. Our edition is for reading here.',
-    };
+  const here = KEEP[licence];
+  if (here && kept) return { read: 'here', ...here };
   return {
     read: 'there',
     copy: true,
     print: true,
     download: true,
     why:
-      licence === 'open'
+      licence === 'open' || licence === 'owner'
         ? 'Free to read on the source’s site, where its licence says what else you may do.'
-        : free
+        : licence === 'pd' || licence === 'cc0'
           ? 'Nobody owns the rights to this book. It opens on the source’s own site.'
           : 'The licence lets you download and share this book, so it opens on the source’s own site.',
   };
@@ -71,6 +76,9 @@ export const LEARN_GENRES = {
   fantasy: 'Fantasy & Science Fiction',
   poetry: 'Poetry & Drama',
   children: 'Children & Young Readers',
+  folktales: 'Folk Tales & Fables',
+  mythology: 'Epics & Mythology',
+  comics: 'Comics & Graphic Stories',
   biography: 'Biographies',
   history: 'History',
   geography: 'Geography & Travel',
@@ -95,15 +103,73 @@ export const LEARN_GENRES = {
   arts: 'Arts & Music',
   hobbies: 'Cooking, Craft & Hobbies',
 } as const;
-export type LearnGenre = keyof typeof LEARN_GENRES;
-export const LEARN_GENRE_IDS = Object.keys(LEARN_GENRES) as [LearnGenre, ...LearnGenre[]];
+/** One of the genres that come with the app. */
+export type LearnBaseGenre = keyof typeof LEARN_GENRES;
+export const LEARN_GENRE_IDS = Object.keys(LEARN_GENRES) as [LearnBaseGenre, ...LearnBaseGenre[]];
+/** Admins add genres of their own (digital-library.ts), so a genre is any short id. */
+export type LearnGenre = string;
+export const LearnGenreSchema = z.string().regex(/^[a-z0-9-]{2,40}$/);
+export const isLearnBaseGenre = (g: string): g is LearnBaseGenre => Object.hasOwn(LEARN_GENRES, g);
+/** A genre's name; one an admin added is told by its id until the library has answered. */
+export const learnGenreName = (g: string) =>
+  isLearnBaseGenre(g) ? LEARN_GENRES[g] : g.charAt(0).toUpperCase() + g.slice(1).replace(/-/g, ' ');
 
+// ─── languages of books ─────────────────────────────────────────────────────
+
+/** The languages of the news and more. Admins add others. */
+export const LEARN_BOOK_LANGS = {
+  ...LEARN_LANGS,
+  as: ['অসমীয়া', 'Assamese'],
+  ml: ['മലയാളം', 'Malayalam'],
+  kn: ['ಕನ್ನಡ', 'Kannada'],
+  sa: ['संस्कृतम्', 'Sanskrit'],
+  ks: ['کٲشُر', 'Kashmiri'],
+  kok: ['कोंकणी', 'Konkani'],
+  sd: ['سنڌي', 'Sindhi'],
+  brx: ['बरʼ', 'Bodo'],
+  doi: ['डोगरी', 'Dogri'],
+  mai: ['मैथिली', 'Maithili'],
+  mni: ['ꯃꯤꯇꯩ ꯂꯣꯟ', 'Manipuri'],
+  sat: ['ᱥᱟᱱᱛᱟᱲᱤ', 'Santali'],
+  th: ['ไทย', 'Thai'],
+  vi: ['Tiếng Việt', 'Vietnamese'],
+  ro: ['Română', 'Romanian'],
+} as const satisfies Record<string, readonly [own: string, english: string]>;
+export type LearnBaseBookLang = keyof typeof LEARN_BOOK_LANGS;
+export type LearnBookLang = string;
+export const LearnBookLangSchema = z.string().regex(/^[a-z]{2,3}(-[A-Za-z]{2,8})?$/);
+/** The languages of India, in the order of the shelves. */
+export const LEARN_INDIA_LANGS: readonly string[] = ['hi', 'bn', 'ta', 'te', 'mr', 'gu', 'pa', 'ml', 'kn', 'or', 'as', 'ur', 'sa', 'ks', 'kok', 'ne', 'sd', 'brx', 'doi', 'mai', 'mni', 'sat']; // prettier-ignore
+export const learnBookLangName = (l: string): readonly [own: string, english: string] =>
+  Object.hasOwn(LEARN_BOOK_LANGS, l) ? LEARN_BOOK_LANGS[l as LearnBaseBookLang] : [l, l];
+
+// ─── readers ────────────────────────────────────────────────────────────────
+
+/**
+ * An age group is one of the three, or one inside it: `kids-6` counts as `kids` everywhere. Those
+ * admins add are built the same way.
+ */
 export const LEARN_AGES = {
   kids: 'Children (up to 12)',
+  'kids-3': 'Ages 3 to 5',
+  'kids-6': 'Ages 6 to 8',
+  'kids-9': 'Ages 9 to 12',
   young: 'Young readers (12 and up)',
   general: 'General readers',
 } as const;
-export type LearnAge = keyof typeof LEARN_AGES;
+export type LearnAge = string;
+export const LearnAgeSchema = z.string().regex(/^(kids|young|general)(-[a-z0-9-]{1,30})?$/);
+export const learnAgeBase = (a: string) => a.split('-')[0] as 'kids' | 'young' | 'general';
+export const learnAgeName = (a: string) =>
+  Object.hasOwn(LEARN_AGES, a) ? LEARN_AGES[a as keyof typeof LEARN_AGES] : LEARN_AGES[learnAgeBase(a)]; // prettier-ignore
+/** Who may see it without a second thought. Nothing for adults only comes into the library. */
+export const LEARN_RATINGS = {
+  all: 'Suitable for everybody',
+  guide: 'Parents may want to look first',
+  '12': 'From 12 years',
+  '16': 'From 16 years',
+} as const;
+export type LearnRating = keyof typeof LEARN_RATINGS;
 export const LEARN_READING = { easy: 'Easy', medium: 'Medium', hard: 'Advanced' } as const;
 export type LearnReading = keyof typeof LEARN_READING;
 
@@ -133,38 +199,77 @@ export const learnPublicDomain = (died: readonly (number | null)[], year: number
 
 export const LEARN_BOOK_STATES = {
   waiting: 'Being fetched',
+  draft: 'Draft',
   review: 'Waiting for approval',
+  scheduled: 'Scheduled',
   published: 'Published',
-  hidden: 'Hidden',
+  hidden: 'Unpublished',
+  archived: 'Archived',
+  removed: 'Removed',
   failed: 'Did not pass the checks',
 } as const;
 export type LearnBookState = keyof typeof LEARN_BOOK_STATES;
 
 const Https = z.string().trim().max(500).regex(/^https:\/\/[^\s/]+\.[^\s]+$/, 'Give a full https:// address'); // prettier-ignore
 const Year = z.number().int().min(-3000).max(2200);
+/** ISBN-10 or ISBN-13 with a right check digit. */
+export function learnIsbn(v: string): boolean {
+  const s = v.replace(/[\s-]/g, '').toUpperCase();
+  if (/^\d{9}[\dX]$/.test(s))
+    return [...s].reduce((n, c, i) => n + (c === 'X' ? 10 : +c) * (10 - i), 0) % 11 === 0;
+  return /^97[89]\d{10}$/.test(s) && [...s].reduce((n, c, i) => n + +c * (i % 2 ? 3 : 1), 0) % 10 === 0; // prettier-ignore
+}
 export const LearnBookInputSchema = z
   .object({
     title: z.string().trim().min(1).max(300),
     authors: z.array(z.string().trim().min(1).max(160)).max(12).default([]),
     text: z.string().trim().max(600).default(''),
-    genres: z.array(z.enum(LEARN_GENRE_IDS)).min(1).max(4),
-    lang: LearnLangSchema,
+    genres: z.array(LearnGenreSchema).min(1).max(6),
+    lang: LearnBookLangSchema,
     publisher: z.string().trim().max(160).default(''),
     year: Year.nullable().default(null),
     licence: z.enum(LEARN_LICENCE_IDS),
     /** Where the book comes from, and where a linked one is read. */
-    source: z.object({ name: z.string().trim().min(2).max(120), url: Https }).strict(),
-    age: z.enum(Object.keys(LEARN_AGES) as [LearnAge, ...LearnAge[]]).default('general'),
+    source: z
+      .object({ name: z.string().trim().min(2).max(160), url: z.union([z.literal(''), Https]).default('') })
+      .strict(),
+    age: LearnAgeSchema.default('general'),
     level: z
       .enum(Object.keys(LEARN_READING) as [LearnReading, ...LearnReading[]])
       .nullable()
       .default(null),
+    /** The title in English, or the second line of the title page. */
+    subtitle: z.string().trim().max(300).default(''),
+    /** ISO code of the country it comes from. */
+    country: z.union([z.literal(''), z.string().regex(/^[A-Z]{2}$/)]).default(''),
+    edition: z.string().trim().max(120).default(''),
+    isbn: z.string().trim().max(20).refine((v) => !v || learnIsbn(v), 'This is not a valid ISBN').default(''),
+    rating: z.enum(Object.keys(LEARN_RATINGS) as [LearnRating, ...LearnRating[]]).default('all'),
+    /** Translators, artists and whoever else the licence wants named. */
+    credit: z.string().trim().max(600).default(''),
+    /** Who owns the rights, and what their permission is: a letter, a contract, a date. */
+    holder: z.string().trim().max(200).default(''),
+    permission: z.string().trim().max(600).default(''),
   })
   .strict(); // prettier-ignore
 export type LearnBookInput = z.infer<typeof LearnBookInputSchema>;
 
-export interface LearnBook extends LearnBookInput {
+/** text: chapters to read, pages: pictures to turn (comics, PDF), link: read at its source. */
+export type LearnForm = 'text' | 'pages' | 'link';
+export const LEARN_FORMS: Record<LearnForm, string> = {
+  text: 'E-book',
+  pages: 'Comic or picture book',
+  link: 'On its own site',
+};
+/** What everybody may see of a book. The rights holder's letter stays with the admins. */
+export interface LearnBook extends Omit<LearnBookInput, 'permission'> {
   id: string;
+  form: LearnForm;
+  /** Its own cover, by id of the picture; else the app draws one. */
+  cover: string | null;
+  /** The genre of the app it is drawn like. */
+  look: LearnBaseGenre;
+  rtl: boolean;
   featured: boolean;
   addedAt: string;
   /** Read here only: how long it is. */
@@ -175,6 +280,13 @@ export interface LearnBookPage extends LearnBook {
   rules: LearnBookRules;
   /** Table of contents; empty for a linked book. */
   contents: { n: number; title: string; words: number }[];
+  /** The pages of a comic, in order. */
+  pages: LearnBookPic[];
+}
+export interface LearnBookPic {
+  id: string;
+  w: number;
+  h: number;
 }
 /**
  * A paragraph as it is drawn. Every second string of `s` is in italics. h: heading, p: paragraph,
@@ -193,13 +305,16 @@ export interface LearnBookPart {
 export const LearnBookQuerySchema = z
   .object({
     q: z.string().trim().max(80).optional(),
-    genre: z.enum(LEARN_GENRE_IDS).optional(),
-    lang: LearnLangSchema.optional(),
+    genre: LearnGenreSchema.optional(),
+    lang: LearnBookLangSchema.optional(),
+    region: z.enum(['india', 'world']).optional(),
+    form: z.enum(['text', 'pages', 'link']).optional(),
+    publisher: z.string().trim().max(160).optional(),
     subject: z.string().trim().max(80).optional(),
     author: z.string().trim().max(160).optional(),
     licence: z.enum(LEARN_LICENCE_IDS).optional(),
     read: z.enum(['here', 'there']).optional(),
-    age: z.enum(['kids', 'young', 'general']).optional(),
+    age: LearnAgeSchema.optional(),
     level: z.enum(['easy', 'medium', 'hard']).optional(),
     from: z.coerce.number().pipe(Year).optional(),
     to: z.coerce.number().pipe(Year).optional(),
@@ -218,8 +333,9 @@ export interface LearnBookStart {
   on: boolean;
   total: number;
   here: number;
-  genres: { id: LearnGenre; name: string; n: number }[];
-  langs: { id: LearnLang; n: number }[];
+  genres: { id: string; name: string; n: number; look: LearnBaseGenre; parent: string | null }[];
+  langs: { id: string; own: string; name: string; rtl: boolean; region: 'india' | 'world'; n: number }[];
+  ages: { id: string; name: string; n: number }[];
   featured: LearnBook[];
   fresh: LearnBook[];
   /** Opened by at least LEARN_TREND_LEAST different people; empty until then. */
@@ -275,9 +391,9 @@ export interface LearnFound {
 export const LearnBookPolicySchema = z
   .object({
     on: z.boolean().default(true),
-    hiddenGenres: z.array(z.enum(LEARN_GENRE_IDS)).max(LEARN_GENRE_IDS.length).default([]),
+    hiddenGenres: z.array(LearnGenreSchema).max(300).default([]),
     /** Other names for genres. */
-    names: z.partialRecord(z.enum(LEARN_GENRE_IDS), z.string().trim().min(2).max(40)).default({}),
+    names: z.record(LearnGenreSchema, z.string().trim().min(2).max(40)).default({}),
     /** Countries (from the connection) where the library is not offered. */
     offCountries: z
       .array(z.string().regex(/^[A-Z]{2}$/))
@@ -306,6 +422,11 @@ export interface LearnBookRow extends LearnBook {
   readers: number;
   openReports: number;
   linkOk: boolean;
+  permission: string;
+  publishAt: string | null;
+  createdAt: string;
+  /** Who added it, for the admins only. */
+  by: string;
 }
 export interface LearnBookDesk {
   policy: LearnBookPolicy;
@@ -320,7 +441,7 @@ export const LearnBookDeskQuerySchema = z
   .object({
     state: z.enum(Object.keys(LEARN_BOOK_STATES) as [LearnBookState, ...LearnBookState[]]),
     q: z.string().trim().max(80).optional(),
-    genre: z.enum(LEARN_GENRE_IDS).optional(),
+    genre: LearnGenreSchema.optional(),
     page: z.coerce.number().int().min(0).max(1000).default(0),
   })
   .strict();
