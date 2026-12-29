@@ -97,6 +97,8 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'post_saves',
       'post_hashtag_sets',
       'network_actions',
+      'network_request_weeks',
+      'network_alerts',
       'network_blocks',
       'network_connections',
       'network_recent_searches',

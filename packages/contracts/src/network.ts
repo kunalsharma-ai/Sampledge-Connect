@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { DeviceInfoSchema } from './auth.js';
 import { CountryCodeSchema, PhoneE164Schema } from './phone.js';
+import { ProfileAudienceSchema } from './profile.js';
 import type { NetworkStatus } from './network-status.js';
 
 /**
@@ -63,6 +64,14 @@ export const NetworkPrivacySchema = z.object({
   discoverableInSearch: z.boolean().optional(),
   /** Show me in "People you may know". */
   showInSuggestions: z.boolean().optional(),
+  /** People have to write a message with their connection request. */
+  requireMessage: z.boolean().optional(),
+  /** Who sees your full name. Others see "Priya S.". */
+  fullName: ProfileAudienceSchema.optional(),
+  /** Who sees the list of your connections. */
+  connectionList: ProfileAudienceSchema.optional(),
+  /** Who sees which connections you have in common (both people have to allow it). */
+  mutualConnections: ProfileAudienceSchema.optional(),
 });
 export type NetworkPrivacy = z.infer<typeof NetworkPrivacySchema>;
 
@@ -73,10 +82,15 @@ export const DEFAULT_NETWORK_PRIVACY: NetworkPrivacy = {
   profileVisibility: 'network',
   allowRequestsFrom: 'everyone',
   allowFollowers: true,
-  showOrganization: true,
+  // Only what somebody puts in their own profile is shown.
+  showOrganization: false,
   privateAccount: false,
   discoverableInSearch: true,
   showInSuggestions: true,
+  requireMessage: false,
+  fullName: 'everyone',
+  connectionList: 'everyone',
+  mutualConnections: 'everyone',
 };
 
 /** Public part of a profile: what search results and other people see. */
@@ -121,6 +135,10 @@ export interface Relationship {
   followsYou: boolean;
   blocked: boolean;
   canRequest: boolean;
+  /** They ask for a message with a connection request. */
+  needsMessage?: boolean;
+  /** You asked before: when you may ask again. */
+  askAgainAt?: string | null;
   canFollow: boolean;
   canMessage: boolean;
   /**
@@ -144,7 +162,11 @@ export interface NetworkColleague {
 
 export interface NetworkProfile extends NetworkPerson {
   bio: string;
-  counts: { connections: number; followers: number; following: number };
+  counts: {
+    /** null: they keep the list private. */ connections: number | null;
+    followers: number;
+    following: number;
+  };
   publicUrl: string | null;
 }
 
@@ -181,6 +203,8 @@ export interface NetworkLinkStatus {
   handle: string | null;
   /** Your organization lists members in SampConnect Network, and whether you opted out. */
   listing?: import('./discovery.js').NetworkListing;
+  /** What the Console calls the section, and whether this person has it. */
+  section?: { enabled: boolean; name: string };
 }
 
 export const LinkNetworkRequestSchema = z.object({
@@ -230,7 +254,8 @@ export const SendConnectionRequestSchema = z.object({
   ...Action,
   toUserId: ServerIdSchema,
   circle: CircleSchema.default('business'),
-  message: z.string().trim().max(300).default(''),
+  /** The Console sets the real maximum (network-console.ts). */
+  message: z.string().trim().max(1000).default(''),
 });
 export type SendConnectionRequest = z.input<typeof SendConnectionRequestSchema>;
 
@@ -252,6 +277,8 @@ export interface ConnectionRequest {
   circle: Circle;
   status: 'pending' | 'accepted' | 'declined' | 'cancelled';
   createdAt: string;
+  /** When it was answered or withdrawn. */
+  respondedAt?: string | null;
 }
 
 export interface Connection {
@@ -525,7 +552,9 @@ export interface NetworkChangedEvent {
     /** Your private "To invite" list (docs/discovery.md). */
     | 'prospects'
     /** Your recent People searches (docs/discovery.md → Search bar). */
-    | 'recentSearches';
+    | 'recentSearches'
+    /** The Console changed the Network section, or your weekly requests changed. */
+    | 'config';
   id?: string;
 }
 

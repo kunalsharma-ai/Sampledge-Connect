@@ -33,6 +33,7 @@ import { WorkCardsService } from '../work/work-cards.service.js';
 import { KnowledgeAccess } from './knowledge-access.js';
 import { KnowledgeService } from './knowledge.service.js';
 import { SafetyService } from '../safety/safety.service.js';
+import { nameOf, photoOf } from '../common/shown-user.js';
 
 const ID = /^[0-9a-f]{24}$/;
 const MAX_SHARES = 200;
@@ -68,17 +69,15 @@ export class KnowledgeSharingService {
       .for(tenantId)
       .users.find(
         { _id: { $in: [...new Set(ids)] } },
-        { projection: { displayName: 1, avatarKey: 1, linkedAvatarUrl: 1 } },
+        { projection: { displayName: 1, avatarKey: 1, linkedAvatarUrl: 1, shown: 1 } },
       )
       .toArray();
     return new Map(
       rows.map((u) => [
         u._id,
         {
-          name: u.displayName,
-          avatarUrl: u.avatarKey
-            ? `/v1/avatars/${tenantId}/${u.avatarKey}`
-            : (u.linkedAvatarUrl ?? null),
+          name: nameOf(u),
+          avatarUrl: photoOf(u, tenantId),
         },
       ]),
     );
@@ -222,7 +221,7 @@ export class KnowledgeSharingService {
             _id: known ? { $in: known.filter((k) => k !== ctx.userId) } : { $ne: ctx.userId },
             ...(rx ? { displayName: rx } : {}),
           } as never,
-          { projection: { displayName: 1, title: 1, avatarKey: 1, linkedAvatarUrl: 1 } },
+          { projection: { displayName: 1, title: 1, avatarKey: 1, linkedAvatarUrl: 1, shown: 1 } },
         )
         .sort({ displayName: 1 })
         .limit(20)
@@ -242,9 +241,7 @@ export class KnowledgeSharingService {
         id: u._id,
         name: u.displayName,
         detail: u.title ?? (network ? 'Connection' : 'Member'),
-        avatarUrl: u.avatarKey
-          ? `/v1/avatars/${ctx.tenantId}/${u.avatarKey}`
-          : (u.linkedAvatarUrl ?? null),
+        avatarUrl: photoOf(u, ctx.tenantId),
       });
     for (const g of groups)
       out.push({

@@ -476,6 +476,8 @@ export interface UserDoc extends TenantOwned {
    * (`/v1/avatars/<home tenant>/<key>`), shown while the network account has none (issue #143).
    */
   linkedAvatarUrl?: string | null;
+  /** Network accounts: who sees the photo and the full name, when that isn't everyone. */
+  shown?: import('../common/shown-user.js').ShownDoc;
   /** Availability and custom status (PUT /v1/me/status). */
   userStatus?: {
     availability: 'auto' | 'available' | 'busy' | 'dnd' | 'away' | 'brb' | 'offline';
@@ -4416,6 +4418,8 @@ export interface TenantCollections {
   billing_invoices: BillingInvoiceDoc;
   network_profiles: NetworkProfileDoc;
   network_requests: NetworkRequestDoc;
+  network_request_weeks: NetworkRequestWeekDoc;
+  network_alerts: NetworkAlertDoc;
   network_connections: NetworkConnectionDoc;
   network_follows: NetworkFollowDoc;
   network_blocks: NetworkBlockDoc;
@@ -4516,6 +4520,10 @@ export interface NetworkProfileDoc extends TenantOwned {
   };
   /** The directory of everyone in the Network (people-directory.service.ts). */
   directory?: { sort: string; words: string[]; since: Date };
+  /** The Console paused this person's connection requests until then. */
+  requestsPausedUntil?: Date | null;
+  /** The job title that was copied into the headline when the profile was made, until 173. */
+  copiedHeadline?: string;
 }
 
 export interface NetworkRequestDoc extends TenantOwned {
@@ -4528,6 +4536,28 @@ export interface NetworkRequestDoc extends TenantOwned {
   status: 'pending' | 'accepted' | 'declined' | 'cancelled';
   createdAt: Date;
   respondedAt: Date | null;
+}
+
+/** How many requests somebody sent in one week (docs/network.md → Weekly limit). */
+export interface NetworkRequestWeekDoc extends TenantOwned {
+  userId: string;
+  /** First day of the week, "2026-12-28", in the Console's time zone. */
+  week: string;
+  sent: number;
+  /** Tries after the limit was reached. */
+  refused?: number;
+  at: Date;
+}
+
+/** Something unusual about somebody's requests, for the Console. Never the text. */
+export interface NetworkAlertDoc extends TenantOwned {
+  userId: string;
+  kind: import('@sampledge/contracts').NetworkAlertKind;
+  /** One row per person, kind and day. */
+  day: string;
+  count: number;
+  firstAt: Date;
+  lastAt: Date;
 }
 
 /** One row per direction, so each side keeps its own circle. */

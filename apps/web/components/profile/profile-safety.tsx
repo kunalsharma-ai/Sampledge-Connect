@@ -6,7 +6,7 @@ import { Button, Dialog, DialogContent, useToast } from '@sampledge/ui';
 import { useMySafetyActions } from '@/lib/my-safety';
 import { useNetworkOptional } from '@/lib/network';
 import { SafetyReportDialog } from '../workspace/safety-parts';
-import { ReportDialog } from '../network/people';
+import { ReportDialog } from '../network/report-dialog';
 import { errorText } from '../network/ui';
 
 /**

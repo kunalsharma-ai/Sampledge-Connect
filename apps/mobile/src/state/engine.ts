@@ -3965,15 +3965,32 @@ export class ConnectEngine {
     return raw ? (JSON.parse(raw) as T) : undefined;
   }
 
+  private readonly netLoads = new Map<string, { run: Promise<void>; next?: Promise<void> }>();
+
   /**
    * Reads a network path from the server and caches it; offline (or refused) it keeps the
    * cached copy. Returns what is cached afterwards.
    */
   async netLoad<T>(path: string): Promise<T | undefined> {
+    // Every card asks for the settings: one request for all, and one more when somebody asked
+    // while it was on its way.
+    const now = this.netLoads.get(path);
+    if (now) await (now.next ??= now.run.then(() => this.netFetch(path)));
+    else await this.netFetch(path);
+    return this.netCached<T>(path);
+  }
+
+  private netFetch(path: string): Promise<void> {
+    const run = this.netFetchNow(path).finally(() => this.netLoads.delete(path));
+    this.netLoads.set(path, { run });
+    return run;
+  }
+
+  private async netFetchNow(path: string): Promise<void> {
     if (this.online) {
       try {
         const sentAt = Date.now();
-        const value = await this.api.network<T>('GET', path);
+        const value = await this.api.network<unknown>('GET', path);
         // The status feed carries the server clock: countdowns use it (lib/server-clock.ts).
         const serverTime = (value as { serverTime?: unknown } | null)?.serverTime;
         if (typeof serverTime === 'string') noteServerTime(serverTime, sentAt, Date.now());
@@ -3983,7 +4000,6 @@ export class ConnectEngine {
           await this.store.deleteSetting(netKey(path));
       }
     }
-    return this.netCached<T>(path);
   }
 
   /** Search needs the server (people choose who can find them); it is not cached. */
@@ -3996,6 +4012,43 @@ export class ConnectEngine {
   /** People search with filters (docs/discovery.md): needs the server, not cached. */
   netDiscover<T>(query: string): Promise<T> {
     return this.serverAction(() => this.api.network<T>('GET', `/v1/network/discover?${query}`));
+  }
+
+  /** Everybody in the Network, page by page (docs/discovery.md → Everyone). */
+  netPeople<T>(query: string): Promise<T> {
+    return this.serverAction(() => this.api.network<T>('GET', `/v1/connect/people?${query}`));
+  }
+
+  /** A further page of a Network list (not kept offline). */
+  netPage<T>(path: string): Promise<T> {
+    return this.serverAction(() => this.api.network<T>('GET', path));
+  }
+
+  /**
+   * One Network change with its answer: a refusal keeps its reason (docs/network.md → Asking to
+   * connect). Without a connection it waits in the queue like every other change: 'queued'.
+   */
+  async netSend(
+    input: Omit<Extract<ActionInput, { kind: 'net.act' }>, 'kind'>,
+  ): Promise<'sent' | 'queued'> {
+    if (this.online) {
+      try {
+        await this.api.network(input.method, input.path, input.body);
+        void this.refreshNetwork(input.scopes);
+        return 'sent';
+      } catch (err) {
+        if (!(err instanceof TransportError)) throw err;
+        if (err.isAuth) void this.handleAuthError(err);
+        // The server may have it already: the queue sends the same clientActionId again.
+        if (err.kind !== 'network') throw err;
+      }
+    }
+    await this.netAct(input);
+    return 'queued';
+  }
+
+  profilePreview(as: 'public' | 'member' | 'connection') {
+    return this.serverAction(() => this.api.profilePreview!(as));
   }
 
   /** The People search bar's suggestions as you type (docs/discovery.md → Search bar). */

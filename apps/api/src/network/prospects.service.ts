@@ -8,6 +8,7 @@ import {
 import { MongoServerError } from 'mongodb';
 import type { Redis } from 'ioredis';
 import {
+  CONSOLE_TENANT_SLUG,
   CreateProspectSchema,
   InviteProspectSchema,
   UpdateProspectSchema,
@@ -22,6 +23,7 @@ import type { NetworkProspectDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS } from '../redis/redis.module.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { NetworkSettingsService } from './network-settings.service.js';
 import { NetworkService, toPerson } from './network.service.js';
 import { NetworkTenant } from './network-tenant.js';
 import { runJob } from '../health/jobs.js';
@@ -46,6 +48,7 @@ export class ProspectsService implements OnModuleInit, OnApplicationShutdown {
     private readonly network: NetworkService,
     private readonly networkTenant: NetworkTenant,
     private readonly notifications: NotificationsService,
+    private readonly console: NetworkSettingsService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -295,10 +298,25 @@ export class ProspectsService implements OnModuleInit, OnApplicationShutdown {
 
   /** Every organization that lists its members (Administration → SampConnect Network). */
   async listAllMembers(): Promise<number> {
-    const rows = await this.db.raw
-      .collection<{ tenantId: string }>('tenant_settings')
-      .find({ 'networkPolicy.listMembers': true } as never, { projection: { tenantId: 1 } })
-      .toArray();
+    const { listEveryone } = await this.console.current();
+    const rows = listEveryone
+      ? (
+          await this.db.tenants
+            .find(
+              {
+                _id: { $ne: await this.networkTenant.id() },
+                // SampConnect's own team is never part of the Network.
+                slug: { $ne: CONSOLE_TENANT_SLUG },
+                status: 'active',
+              } as never,
+              { projection: { _id: 1 } },
+            )
+            .toArray()
+        ).map((t) => ({ tenantId: t._id }))
+      : await this.db.raw
+          .collection<{ tenantId: string }>('tenant_settings')
+          .find({ 'networkPolicy.listMembers': true } as never, { projection: { tenantId: 1 } })
+          .toArray();
     let n = 0;
     for (const r of rows) {
       try {

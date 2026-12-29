@@ -620,6 +620,8 @@ const KIND_CATEGORY: Partial<
   post_mention: 'mentions',
   request: 'connections',
   connected: 'connections',
+  request_cancelled: 'connections',
+  connection_removed: 'connections',
   follow: 'followers',
   follow_request: 'followers',
   follow_accepted: 'followers',

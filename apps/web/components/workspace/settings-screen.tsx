@@ -4,6 +4,7 @@ import { ListOrdered, Search } from 'lucide-react';
 import { Button, Card, cn, ZonePanel } from '@sampledge/ui';
 import { MENU_ORDER_FEATURE, featureUsable } from '@sampledge/contracts';
 import { openArrangeMenu } from '@/lib/menu-order';
+import { ProfilePrivacy } from '../network/profile-privacy';
 import { useT } from '@sampledge/i18n/react';
 import { ProfileCard } from './profile-card';
 import { PlanUsageCard, useMyEntitlements } from '../plans/usage';
@@ -203,6 +204,7 @@ export const PERSONAL_PANEL_IDS = [
   'settings-notifications',
   'settings-calls',
   'settings-privacy',
+  'settings-profile-privacy',
   'settings-security',
   'settings-safety',
   'settings-threats',
@@ -219,6 +221,10 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
   'settings-privacy': [
     'Status and privacy',
     'Your status, working hours and time zone, quiet hours, and who sees when you’re online or last seen.',
+  ],
+  'settings-profile-privacy': [
+    'Profile privacy & visibility',
+    'Who sees each part of your profile, who can write to you, and how your profile looks to others.',
   ],
   'settings-safety': [
     'My Safety & Privacy',
@@ -318,6 +324,10 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
               <QuietHoursCard />
               <PresencePrivacyCard />
             </>
+          ) : tab === 'settings-profile-privacy' ? (
+            <div className="mt-4">
+              <ProfilePrivacy />
+            </div>
           ) : tab === 'settings-safety' ? (
             <MySafetyPanel />
           ) : tab === 'settings-security' ? (

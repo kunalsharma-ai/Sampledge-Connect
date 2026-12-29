@@ -63,7 +63,7 @@ const CONNECT: Nav[] = [
   ['games', 'Games', 'gamepad-2', 'gamepad-play', 'game-controller'],
   ['brain', 'Brain Arena', 'brain', 'brain-spark', 'bulb'],
   ['learning', 'My Learning Hub', 'earth', 'globe-spin', 'earth'],
-  ['people', 'People', 'user-round-plus', 'people-wave', 'person-add'],
+  ['people', 'Network', 'user-round-plus', 'people-wave', 'person-add'],
 ];
 const BUSINESS: Nav[] = [
   ['business-inbox', 'Business Inbox', 'inbox', 'inbox-drop', 'mail'],
@@ -91,6 +91,13 @@ const TABS: Nav[] = [
   ['content', 'My content', 'layout-grid', 'dashboard-live', 'albums'],
   ['recordings', 'Recordings', 'clapperboard', 'video-live', 'videocam'],
   ['settings-privacy', 'Status and privacy', 'eye-off', 'shield-check-live', 'eye-off'],
+  [
+    'settings-profile-privacy',
+    'Profile privacy & visibility',
+    'scan-eye',
+    'shield-check-live',
+    'eye',
+  ],
   [
     'settings-safety',
     'My Safety & Privacy',

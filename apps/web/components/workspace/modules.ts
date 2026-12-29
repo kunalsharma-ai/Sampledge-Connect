@@ -33,6 +33,7 @@ import {
   ShieldAlert,
   Shapes,
   HardDrive,
+  ScanEye,
   ShieldCheck,
   Crown,
   TrendingUp,
@@ -130,6 +131,7 @@ export type ModuleId =
   | 'settings-notifications'
   | 'settings-calls'
   | 'settings-privacy'
+  | 'settings-profile-privacy'
   | 'settings-security'
   | 'settings-safety'
   | 'settings-threats'
@@ -215,6 +217,8 @@ const tab = (
   const { group, ...rest } = d;
   return { ...rest, built: true, hidden: true, parent: 'settings', settingsGroup: group };
 };
+/** What the Network section is called until the Console names it. */
+const NETWORK_LABEL = 'Network';
 export const PERSONAL_SETTINGS: ModuleDef[] = [
   {
     id: 'settings',
@@ -231,6 +235,14 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
     label: 'Status and privacy',
     hint: 'Status, working hours, time zone, quiet hours, who sees you online',
     icon: EyeOff,
+    group: 'account',
+  }),
+  // Who sees each part of your profile in the Network (docs/network.md): only with a Network.
+  tab({
+    id: 'settings-profile-privacy',
+    label: 'Profile privacy & visibility',
+    hint: 'Who sees your photo, name, work, links and connections',
+    icon: ScanEye,
     group: 'account',
   }),
   tab({
@@ -588,7 +600,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'knowledge', label: 'Knowledge Hub', icon: LibraryBig, built: true },
   // Each account has its own Vault (docs/vault.md).
   { id: 'vault', label: 'Vault', icon: Vault, built: true },
-  { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
+  { id: 'people', label: NETWORK_LABEL, icon: UserRoundPlus, built: true },
   // VibeLive (docs/vibelive.md; Kunal 2026-12-27: on the Connect side only).
   { id: 'live', label: 'Vibe Live', icon: Radio, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
@@ -640,10 +652,26 @@ export function tabsOf(
  * account is on screen; `ACCOUNT_OF` says which account renders an entry.
  */
 const NETWORK_ENTRIES: ModuleId[] = ['people', 'live', 'communities'];
+/**
+ * The Network section as the Console set it (docs/network.md → Console settings): its name, and
+ * out of the menu when it is switched off. A name the workspace chose itself stays.
+ */
+export function withNetworkSection(
+  list: ModuleDef[],
+  section: { enabled: boolean; name: string },
+): ModuleDef[] {
+  return list
+    .filter((m) => m.id !== 'people' || section.enabled)
+    .map((m) =>
+      m.id === 'people' && m.label === NETWORK_LABEL ? { ...m, label: section.name } : m,
+    );
+}
+
 export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDef[] {
   const out: ModuleDef[] = [];
   for (const m of org) {
     if (m.id === 'client-inbox') continue;
+    if (m.id === 'settings-profile-privacy' && !networkAllowed) continue;
     out.push(m);
     if (m.id === 'contacts' && networkAllowed)
       for (const id of NETWORK_ENTRIES) out.push(NETWORK_MODULES.find((n) => n.id === id)!);
@@ -660,7 +688,7 @@ export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDe
  * only; the network account was refused with a 403).
  */
 export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
-  if (id === 'people' || id === 'communities' || id === 'live' || id === 'network-home')
+  if (['people', 'communities', 'live', 'network-home', 'settings-profile-privacy'].includes(id))
     return 'network';
   if (
     [

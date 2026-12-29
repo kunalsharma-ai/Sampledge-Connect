@@ -5,7 +5,6 @@ import {
   Archive,
   ArchiveRestore,
   Bookmark,
-  Building2,
   CalendarClock,
   Copy,
   CopyPlus,
@@ -58,7 +57,7 @@ import { useNet } from '@/lib/network';
 import { POSTS, postLink, shortAgo, usePostActions } from '@/lib/posts';
 import { trackPostImpression, trackShare } from '@/lib/insights';
 import { errorText } from '../network/ui';
-import { ReportDialog } from '../network/people';
+import { ReportDialog } from '../network/report-dialog';
 import { Clamp, MenuItem, PopMenu, RichText } from './bits';
 import { PostBody } from './media';
 import { EmojiButton } from '../workspace/emoji-picker';
@@ -94,9 +93,6 @@ function Author({ person, onPerson }: { person: NetworkPerson; onPerson?: (id: s
       <span className="min-w-0">
         <span className="flex items-center gap-1 truncate text-label text-text hover:underline">
           <PersonLink userId={person.userId} name={person.displayName} />
-          {person.kind === 'work' ? (
-            <Building2 className="size-3.5 shrink-0 text-accent" aria-label="Work account" />
-          ) : null}
         </span>
         <span className="block truncate text-meta text-text-subtle">
           {person.headline || `@${person.handle}`}

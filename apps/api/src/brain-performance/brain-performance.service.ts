@@ -43,6 +43,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { GameRanksService } from '../games-hub/game-ranks.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { nameOf, photoOf } from '../common/shown-user.js';
 
 const SCOPE_ORDER: PerfBoardScope[] = [...PERF_BOARD_SCOPES];
 const RUN_LIMIT = 3000;
@@ -636,6 +637,7 @@ export class BrainPerformanceService {
             department: 1,
             avatarKey: 1,
             linkedAvatarUrl: 1,
+            shown: 1,
             tenantId: 1,
           },
         },
@@ -651,10 +653,8 @@ export class BrainPerformanceService {
         return {
           rank: i + 1,
           userId: r.userId,
-          name: u.displayName,
-          avatarUrl: u.avatarKey
-            ? `/v1/avatars/${u.tenantId}/${u.avatarKey}`
-            : (u.linkedAvatarUrl ?? null),
+          name: nameOf(u),
+          avatarUrl: photoOf(u, u.tenantId),
           department: u.department ?? null,
           team: teamOf(r.userId),
           score: Math.round(score(r)),

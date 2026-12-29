@@ -7,7 +7,6 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Briefcase,
   Building2,
-  Check,
   Clock,
   Copy,
   Lock,
@@ -17,8 +16,6 @@ import {
   Phone,
   Share2,
   Sparkles,
-  UserCheck,
-  UserPlus,
   UserRound,
   Video,
   X,
@@ -32,13 +29,14 @@ import {
 } from '@sampledge/contracts';
 import { Avatar, Button, Skeleton, cn, useToast, useZoneSurface } from '@sampledge/ui';
 import { useRichProfile } from '@/lib/profile';
-import { useNet, useNetwork, useNetworkOptional, newActionId, useStatusFeed } from '@/lib/network';
+import { useNet, useNetworkOptional, useStatusFeed } from '@/lib/network';
 import { usePresenceLine } from '@/lib/presence';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { StatusRing } from '../network/status-ring';
 import { StatusViewer } from '../network/status';
-import { ConnectDialog } from '../network/people';
-import { errorText } from '../network/ui';
+import { MainAction, useAct } from '../network/connect';
+import { MutualButton } from '../network/person-card';
+import { ConnectNote } from './profile-network';
 import { ProfileCover } from './profile-cover';
 import { useProfileSafety } from './profile-safety';
 import { SocialIcon, socialTint } from './social-icon';
@@ -87,7 +85,7 @@ export function ProfilePreviewDialog({
             >
               <motion.div
                 data-testid="profile-preview"
-                className="max-h-[92dvh] w-[min(440px,100vw)] overflow-y-auto rounded-t-[28px] bg-bg shadow-2xl ring-1 ring-border sm:rounded-[28px]"
+                className="max-h-[92dvh] w-[min(400px,100vw)] overflow-y-auto rounded-t-3xl bg-bg shadow-2xl ring-1 ring-border sm:rounded-3xl"
                 initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: 24 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 16 }}
@@ -256,7 +254,10 @@ function Card({
 
   const stats: { label: string; value: React.ReactNode }[] = counts
     ? [
-        { label: 'Connections', value: counts.connections },
+        // Null: they keep their connections to themselves.
+        ...(counts.connections === null
+          ? []
+          : [{ label: 'Connections', value: counts.connections }]),
         { label: 'Followers', value: counts.followers },
         { label: 'Following', value: counts.following },
       ]
@@ -292,7 +293,6 @@ function Card({
           label: 'Message',
           icon: MessageCircle,
           run: () => onMessage(p.userId),
-          tone: 'from-[#22c55e] to-[#0f766e]',
         }
       : null,
     callable && choices.voice
@@ -301,7 +301,6 @@ function Card({
           label: 'Voice',
           icon: Phone,
           run: () => onCall!(p.userId, 'audio'),
-          tone: 'from-[#38bdf8] to-[#2563eb]',
         }
       : null,
     callable && choices.video
@@ -310,7 +309,6 @@ function Card({
           label: 'Video',
           icon: Video,
           run: () => onCall!(p.userId, 'video'),
-          tone: 'from-[#a855f7] to-[#6d28d9]',
         }
       : null,
     isConnect()
@@ -320,7 +318,6 @@ function Card({
           label: 'Share',
           icon: Share2,
           run: () => void share(),
-          tone: 'from-[#f59e0b] to-[#ea580c]',
         },
     p.isSelf && onEdit
       ? {
@@ -328,7 +325,6 @@ function Card({
           label: 'Edit',
           icon: Pencil,
           run: onEdit,
-          tone: 'from-[#64748b] to-[#334155]',
         }
       : null,
   ].filter((x): x is NonNullable<typeof x> => !!x);
@@ -393,7 +389,7 @@ function Card({
                 <PreviewAvatar p={p} photo={photo} />
               </StatusRing>
             ) : (
-              <span className="block rounded-full bg-[conic-gradient(from_120deg,#22c55e,#38bdf8,#a855f7,#f59e0b,#22c55e)] p-[3px] shadow-[0_12px_30px_-10px_rgba(0,0,0,.6)]">
+              <span className="block rounded-full shadow-md">
                 <span className="block rounded-full bg-bg p-[3px]">
                   <PreviewAvatar p={p} photo={photo} />
                 </span>
@@ -422,7 +418,7 @@ function Card({
 
         {/* Name */}
         <motion.div {...fade(0)} className="mt-3">
-          <h2 className="flex flex-wrap items-center gap-x-2 font-display text-h2 leading-tight text-text">
+          <h2 className="flex flex-wrap items-center gap-x-2 text-[19px] font-semibold leading-tight text-text">
             {p.displayName}
             {relationship?.degree ? (
               <span className="rounded-full bg-accent-soft px-2 py-0.5 text-meta font-semibold text-accent">
@@ -458,9 +454,7 @@ function Card({
             ) : null}
           </p>
           {p.headline || p.title ? (
-            <p className="mt-1.5 text-label text-text">
-              {p.headline ?? [p.title, p.organizationName].filter(Boolean).join(' · ')}
-            </p>
+            <p className="mt-1.5 text-label font-normal text-text">{p.headline ?? p.title}</p>
           ) : null}
           <AccountStatusCard userId={p.userId} className="mt-3" />
           {!p.limited ? <StatusAvatarCard userId={p.userId} className="mt-3 w-fit" /> : null}
@@ -468,28 +462,18 @@ function Card({
 
         {/* Counts */}
         {stats.length ? (
-          <motion.dl
-            {...fade(1)}
-            style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}
-            className="mt-4 grid overflow-hidden rounded-2xl border border-border bg-surface-raised/70 shadow-sm"
-          >
-            {stats.map((s, i) => (
-              <div
-                key={s.label}
-                className={cn('px-2 py-2.5 text-center', i > 0 && 'border-l border-border')}
-              >
-                <dd className="truncate font-display text-h3 text-text">{s.value}</dd>
-                <dt className="text-[11px] font-medium uppercase tracking-wide text-text-subtle">
-                  {s.label}
-                </dt>
+          <motion.dl {...fade(1)} className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-meta">
+            {stats.map((s) => (
+              <div key={s.label} className="flex items-baseline gap-1">
+                <dd className="font-semibold text-text">{s.value}</dd>
+                <dt className="text-text-muted">{counts ? s.label.toLowerCase() : s.label}</dt>
               </div>
             ))}
           </motion.dl>
         ) : null}
         {relationship?.mutualConnections ? (
           <p className="mt-2 text-meta text-text-muted" data-testid="preview-mutual">
-            {relationship.mutualConnections} mutual connection
-            {relationship.mutualConnections === 1 ? '' : 's'}
+            <MutualButton person={p} count={relationship.mutualConnections} />
             {relationship.followsYou ? ' · Follows you' : ''}
           </p>
         ) : relationship?.followsYou ? (
@@ -523,11 +507,7 @@ function Card({
         {/* Details */}
         <motion.ul {...fade(3)} className="mt-3 flex flex-wrap gap-1.5 text-meta text-text-muted">
           {p.location ? <Chip icon={<MapPin />}>{p.location}</Chip> : null}
-          {p.organizationName || networkPerson?.organizationName ? (
-            <Chip icon={<Building2 />}>
-              {p.organizationName ?? networkPerson?.organizationName}
-            </Chip>
-          ) : null}
+          {p.organizationName ? <Chip icon={<Building2 />}>{p.organizationName}</Chip> : null}
           {p.title && p.headline ? <Chip icon={<Briefcase />}>{p.title}</Chip> : null}
           {p.timeZone && counts ? (
             <Chip icon={<Clock />}>
@@ -592,8 +572,7 @@ function Card({
             >
               <span
                 className={cn(
-                  'grid size-12 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-[0_10px_24px_-10px_rgba(0,0,0,.7)] ring-1 ring-white/15 [&>svg]:size-5',
-                  a.tone,
+                  'grid size-10 place-items-center rounded-full bg-accent-soft text-accent transition-colors group-hover:bg-accent group-hover:text-accent-fg [&>svg]:size-[18px]',
                 )}
               >
                 <a.icon />
@@ -658,87 +637,41 @@ function Chip({ icon, children }: { icon: React.ReactNode; children: React.React
   );
 }
 
-/** Connect and Follow, as on People (personal space). */
+/** Connect and Follow, the same as on their full profile. */
 function ConnectFollow({ person, r }: { person: NetworkProfile; r: Relationship }) {
-  const net = useNetwork();
-  const { toast } = useToast();
-  const [connectOpen, setConnectOpen] = React.useState(false);
-  const act = async (label: string, run: () => Promise<unknown>) => {
-    try {
-      const res = await run();
-      toast({
-        title: res === null ? `${label} queued` : `${label} done`,
-        description: res === null ? 'It will be sent when you’re back online.' : undefined,
-        tone: res === null ? 'info' : 'success',
-      });
-    } catch (e) {
-      toast({
-        title: `Couldn’t ${label.toLowerCase()}`,
-        description: errorText(e),
-        tone: 'danger',
-      });
-    }
-  };
+  const act = useAct();
   const following = r.following || r.followRequested;
   return (
-    <div className="mt-3 grid grid-cols-2 gap-2">
-      {r.connection === 'connected' ? (
-        <Button variant="secondary" className="rounded-2xl" disabled>
-          <UserCheck /> Connected
-        </Button>
-      ) : r.connection === 'outgoing' ? (
-        <Button variant="secondary" className="rounded-2xl" disabled>
-          <Check /> Request sent
-        </Button>
-      ) : r.connection === 'incoming' && r.requestId ? (
-        <Button
-          className="rounded-2xl"
-          onClick={() =>
-            act('Accept', () =>
-              net.act({
-                method: 'POST',
-                path: `/v1/network/requests/${r.requestId}/respond`,
-                body: { clientActionId: newActionId(), accept: true, circle: 'business' },
-                label: `Accept ${person.displayName}`,
-                scopes: ['requests', 'connections'],
-              }),
-            )
-          }
-        >
-          <Check /> Accept request
-        </Button>
-      ) : r.canRequest ? (
-        <Button
-          className="rounded-2xl"
-          onClick={() => setConnectOpen(true)}
-          data-testid="preview-connect"
-        >
-          <UserPlus /> Connect
-        </Button>
-      ) : (
-        <span />
-      )}
+    <div className="mt-4 flex flex-wrap gap-2">
+      {r.connection !== 'connected' ? (
+        <MainAction
+          person={person}
+          relation={{ ...r, colleague: false }}
+          onMessage={null}
+          ask
+          size="md"
+          className="flex-1 rounded-full"
+        />
+      ) : null}
       {r.canFollow || following ? (
         <Button
-          variant={following ? 'secondary' : 'primary'}
-          className="rounded-2xl"
-          data-testid="preview-follow"
+          variant="secondary"
+          className="flex-1 rounded-full"
           onClick={() =>
-            act(following ? 'Unfollow' : 'Follow', () =>
-              net.act({
-                method: following ? 'DELETE' : 'PUT',
-                path: `/v1/network/follows/user/${person.userId}`,
-                label: `${following ? 'Unfollow' : 'Follow'} ${person.displayName}`,
-                scopes: ['follows'],
-              }),
+            void act(
+              following ? 'DELETE' : 'PUT',
+              `follows/user/${person.userId}`,
+              `${following ? 'Unfollow' : 'Follow'} ${person.displayName}`,
+              ['follows'],
             )
           }
+          title={r.followRequested ? 'Tap to cancel your request' : undefined}
         >
           {r.privateAccount && !r.following ? <Lock /> : null}
           {r.following ? 'Following' : r.followRequested ? 'Requested' : 'Follow'}
         </Button>
       ) : null}
-      <ConnectDialog person={person} open={connectOpen} onOpenChange={setConnectOpen} />
+      <ConnectNote relation={r} />
     </div>
   );
 }

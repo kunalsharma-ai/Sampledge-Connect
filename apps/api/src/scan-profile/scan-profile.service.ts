@@ -5,6 +5,7 @@ import { MongoServerError } from 'mongodb';
 import {
   DEFAULT_CARD_SHOW,
   profilePrivacyOf,
+  shortName,
   DEFAULT_QR_DESIGN,
   DEFAULT_SHARE_MESSAGE,
   INSIGHT_RANGES,
@@ -344,8 +345,11 @@ export class ScanProfileService {
   ): Promise<PublicCard> {
     const s = this.settingsOf(card);
     const privacy = profilePrivacyOf(o.user.profilePrivacy);
-    // Your profile's "Only me" always wins; anything else shows when you switch it on here.
-    const may = (a: ProfileAudience) => a !== 'nobody';
+    // The card is opened by people without an account; SampConnect users only means signed in.
+    const may = (a: ProfileAudience) => a === 'everyone';
+    // Email and phone are off until the owner puts them on the card on purpose, so "Connections
+    // only" on the profile doesn't stop that; anything stricter does.
+    const mayGive = (a: ProfileAudience) => a === 'everyone' || a === 'connections';
     const { user, net, linked } = o;
     const avatarUrl = user.avatarKey
       ? `/v1/avatars/${user.tenantId}/${user.avatarKey}`
@@ -362,7 +366,10 @@ export class ScanProfileService {
       code: card.code,
       url: scanProfileUrl(this.webBase, card.code),
       kind: net ? net.kind : 'work',
-      displayName: net?.displayName ?? user.displayName,
+      displayName:
+        net && !may(net.privacy.fullName ?? 'everyone')
+          ? shortName(net.displayName)
+          : (net?.displayName ?? user.displayName),
       avatarUrl: s.show.photo && may(privacy.photo) ? avatarUrl : null,
       bannerUrl:
         s.show.cover && may(privacy.banner) && user.bannerKey
@@ -374,8 +381,8 @@ export class ScanProfileService {
       organizationName: s.show.organization ? org : null,
       bio: s.show.bio && may(privacy.about) ? bio : null,
       location: s.show.location && may(privacy.location) ? (user.location ?? null) : null,
-      email: s.show.email && may(privacy.contact) ? email : null,
-      phone: s.show.phone && may(privacy.phone) ? phone : null,
+      email: s.show.email && mayGive(privacy.contact) ? email : null,
+      phone: s.show.phone && mayGive(privacy.phone) ? phone : null,
       socials:
         s.show.socials && may(privacy.socials)
           ? ((user.socials ?? []) as SocialAccount[]).filter(
@@ -392,6 +399,9 @@ export class ScanProfileService {
 
   /** The owner's photo as a data URL, for the centre of the QR code. */
   private async photoDataUrl(user: UserDoc, net: NetworkProfileDoc | null): Promise<string | null> {
+    // The code is meant to be shown around.
+    if ((net?.discovery?.aud.photo ?? profilePrivacyOf(user.profilePrivacy).photo) !== 'everyone')
+      return null;
     const url = user.avatarKey
       ? `/v1/avatars/${user.tenantId}/${user.avatarKey}`
       : ((user as UserDoc & { linkedAvatarUrl?: string | null }).linkedAvatarUrl ??

@@ -48,6 +48,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { Avatar, PersonAvatar } from './Avatar';
 import { AccountStatusCard } from './safety/AccountStatus';
 import { SocialGlyph } from './RichProfileView';
+import { MainAction } from './network/Connect';
 import { StatusRing } from './StatusRing';
 import { Text } from './Text';
 import { ProfileOpenerContext } from './PersonLink';
@@ -209,7 +210,7 @@ function Card({
 }) {
   const { theme, motion } = useTheme();
   const c = theme.colors;
-  const { engine, selfId } = useWorkspace();
+  const { engine } = useWorkspace();
   const { conversations } = useConversations();
   const inNetwork = useInNetwork();
   const view = usePresence(p.isSelf ? null : p.userId);
@@ -343,10 +344,12 @@ function Card({
 
   const stats = counts
     ? [
-        { label: 'Connections', value: String(counts.connections) },
-        { label: 'Followers', value: String(counts.followers) },
-        { label: 'Following', value: String(counts.following) },
+        { label: 'Connections', value: counts.connections },
+        { label: 'Followers', value: counts.followers },
+        { label: 'Following', value: counts.following },
       ]
+        .filter((x) => x.value)
+        .map((x) => ({ ...x, value: String(x.value) }))
     : [
         p.department ? { label: 'Department', value: p.department } : null,
         p.timeZone
@@ -597,19 +600,20 @@ function Card({
 
         {r && !p.isSelf && !blocked ? (
           <View style={styles.row2}>
-            {r.connection === 'connected' ? (
-              <Chip label="Connected" icon="checkmark-circle" />
-            ) : r.connection === 'outgoing' ? (
-              <Chip label="Request sent" icon="time-outline" />
-            ) : (
-              <Chip
-                label={r.connection === 'incoming' ? 'Respond' : 'Connect'}
-                icon="person-add"
-                primary
-                onPress={full}
-                testID="preview-connect"
-              />
-            )}
+            <MainAction
+              person={{
+                userId: p.userId,
+                handle: p.handle ?? '',
+                displayName: p.displayName,
+                headline: p.headline ?? '',
+                kind: 'personal',
+                organizationName: null,
+                avatarColor: '',
+                avatarUrl: p.avatarUrl,
+              }}
+              relation={r}
+              ask
+            />
             {r.canFollow || r.following || r.followRequested ? (
               <Chip
                 label={r.following ? 'Following' : r.followRequested ? 'Requested' : 'Follow'}

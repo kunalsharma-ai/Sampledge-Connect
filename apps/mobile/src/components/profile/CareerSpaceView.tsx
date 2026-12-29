@@ -69,15 +69,18 @@ function Card({
   icon,
   delay = 0,
   testID,
+  hide,
   children,
 }: {
   title: string;
   icon: IconName;
   delay?: number;
   testID?: string;
+  hide?: boolean;
   children: ReactNode;
 }) {
   const L = useLook();
+  if (hide) return null;
   return (
     <Animated.View
       entering={FadeInDown.delay(delay).duration(350)}
@@ -172,6 +175,8 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
   const first = p.displayName.split(' ')[0];
   const media = p.media ?? {};
   const hidden = (f: ProfileField) => p.hidden.includes(f);
+  // Visitors never see a card for what is hidden or not filled in.
+  const skip = (f: ProfileField, empty: boolean) => !p.isSelf && (hidden(f) || empty);
   const projects = s?.projects ?? [];
   const awards = s?.awards ?? [];
   const timeline = useMemo(() => (s ? careerTimeline(s) : []), [s]);
@@ -240,7 +245,7 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
 
   const overview = (
     <>
-      <Card title="About" icon="person-outline">
+      <Card title="About" icon="person-outline" hide={skip('about', !(s?.careerSummary || p.bio))}>
         {hidden('about') ? (
           <Empty text={`${first} keeps this private.`} />
         ) : s?.careerSummary || p.bio ? (
@@ -258,7 +263,13 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
           {projects.filter((x) => x.featured).map(projectCard)}
         </Card>
       ) : null}
-      <Card title="Experience" icon="briefcase-outline" delay={80} testID="career-experience">
+      <Card
+        title="Experience"
+        icon="briefcase-outline"
+        delay={80}
+        testID="career-experience"
+        hide={skip('work', !s?.experience.length)}
+      >
         {hidden('work') ? (
           <Empty text="Experience is private" />
         ) : !s?.experience.length ? (
@@ -266,7 +277,7 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
         ) : (
           s.experience.map((e) => (
             <View key={e.id} style={styles.entry}>
-              <Logo uri={e.logoId ? media[e.logoId]?.url : undefined} name={e.company} />
+              <Logo uri={e.logoId ? media[e.logoId]?.url : undefined} name={e.company || e.title} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="bodyStrong">{e.title}</Text>
                 <Text variant="meta">
@@ -298,7 +309,12 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
           ))
         )}
       </Card>
-      <Card title="Education" icon="school-outline" delay={120}>
+      <Card
+        title="Education"
+        icon="school-outline"
+        delay={120}
+        hide={skip('education', !s?.education.length)}
+      >
         {hidden('education') ? (
           <Empty text="Education is private" />
         ) : !s?.education.length ? (
@@ -320,7 +336,13 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
           ))
         )}
       </Card>
-      <Card title="Skills" icon="flash-outline" delay={160} testID="career-skills">
+      <Card
+        title="Skills"
+        icon="flash-outline"
+        delay={160}
+        testID="career-skills"
+        hide={skip('skills', !s?.skills.length)}
+      >
         {hidden('skills') ? (
           <Empty text="Skills are private" />
         ) : !s?.skills.length ? (
@@ -443,7 +465,11 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
 
   const credentials = (
     <>
-      <Card title="Certifications" icon="ribbon-outline">
+      <Card
+        title="Certifications"
+        icon="ribbon-outline"
+        hide={skip('skills', !s?.certifications.length)}
+      >
         {hidden('skills') ? (
           <Empty text="Certifications are private" />
         ) : s?.certifications.length ? (
@@ -470,7 +496,12 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
           <Empty text="No certifications yet." />
         )}
       </Card>
-      <Card title="Awards & recognition" icon="trophy-outline" delay={40}>
+      <Card
+        title="Awards & recognition"
+        icon="trophy-outline"
+        delay={40}
+        hide={skip('awards', !awards.length)}
+      >
         {hidden('awards') ? (
           <Empty text="Awards are private" />
         ) : awards.length ? (
@@ -500,6 +531,28 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
     </>
   );
 
+  // A visitor gets no tab that has nothing in it.
+  const filled: Record<(typeof TABS)[number][0], boolean> = {
+    overview: true,
+    portfolio: !hidden('projects') && projects.length > 0,
+    timeline: timeline.length > 0,
+    credentials:
+      (!hidden('skills') && !!s?.certifications.length) || (!hidden('awards') && awards.length > 0),
+  };
+  const tabs = TABS.filter(([k]) => p.isSelf || filled[k]);
+  const nothing =
+    !p.isSelf &&
+    tabs.length === 1 &&
+    skip('about', !(s?.careerSummary || p.bio)) &&
+    skip('work', !s?.experience.length) &&
+    skip('education', !s?.education.length) &&
+    skip('skills', !s?.skills.length);
+  if (nothing)
+    return (
+      <Text tone="subtle" style={{ textAlign: 'center', padding: space.lg }}>
+        {first} hasn’t added anything here yet.
+      </Text>
+    );
   return (
     <View style={{ gap: space.md }} testID="career-space">
       <ScrollView
@@ -507,7 +560,7 @@ function CareerSpaceBody({ p, onEdit }: { p: RichProfile; onEdit?: () => void })
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 6 }}
       >
-        {TABS.map(([k, label]) => (
+        {tabs.map(([k, label]) => (
           <Pressable
             key={k}
             onPress={() => setTab(k)}

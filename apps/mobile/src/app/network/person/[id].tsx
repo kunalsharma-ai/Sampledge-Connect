@@ -2,7 +2,6 @@ import { StatusLine } from '../../../components/StatusLine';
 import {
   REPORT_REASONS,
   uuidv7,
-  type Circle,
   type ConnectionRequest,
   type NetworkProfile,
   type Relationship,
@@ -11,36 +10,24 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Avatar, PersonAvatar } from '../../../components/Avatar';
+import { PersonAvatar } from '../../../components/Avatar';
 import { FlairChip, FrameRing } from '../../../components/streaks/Locker';
 import { usePublicStreaks } from '../../../lib/streaks';
 import { Button } from '../../../components/Button';
 import { Chips } from '../../../components/Chips';
 import { Glass } from '../../../components/Glass';
-import {
-  DegreeTags,
-  Empty,
-  Field,
-  QueuedTag,
-  Tag,
-  useMessagePerson,
-} from '../../../components/NetworkBits';
+import { Empty, Field, QueuedTag } from '../../../components/NetworkBits';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
-import {
-  CIRCLE_LABEL,
-  count,
-  pendingFor,
-  personLine,
-  withPendingRelationship,
-} from '../../../lib/network';
+import { pendingFor, personLine, withPendingRelationship } from '../../../lib/network';
 import { confirmThen } from '../../../lib/confirm';
-import { trackProfileLink } from '../../../lib/insights';
 import type { NetworkScope } from '../../../lib/networkSpace';
 import { useWorkspace } from '../../../state/AppProvider';
 import { useNet, useNetPending, useStatusFeed } from '../../../state/useNetwork';
 import { shareLink } from '../../../lib/shareLink';
 import { useRichProfile } from '../../../state/hooks';
+import { MainAction } from '../../../components/network/Connect';
+import { MutualButton } from '../../../components/network/PersonCard';
 import { RichProfileView } from '../../../components/RichProfileView';
 import { ProfilePosts } from '../../../components/posts/ProfilePosts';
 import { space } from '../../../theme/themes';
@@ -69,10 +56,7 @@ export default function NetworkPerson() {
   const pending = useNetPending();
   const rich = useRichProfile(id);
   const statusFeed = useStatusFeed();
-  const { message, busy: opening, error: messageError } = useMessagePerson();
-  const [panel, setPanel] = useState<'connect' | 'report' | null>(null);
-  const [circle, setCircle] = useState<Circle>('business');
-  const [note, setNote] = useState('');
+  const [panel, setPanel] = useState<'report' | null>(null);
   const [reason, setReason] = useState<(typeof REPORT_REASONS)[number]>('spam');
   const [details, setDetails] = useState('');
   const [reported, setReported] = useState(false);
@@ -115,6 +99,48 @@ export default function NetworkPerson() {
   const confirm = (title: string, text: string, go: () => void) =>
     confirmThen(title, text, title.split(' ')[0]!, go);
 
+  const follows = r.following || r.followRequested;
+  const buttons = r.blocked ? null : (
+    <>
+      <MainAction
+        person={p}
+        relation={{ ...r, requestId: r.requestId ?? incoming?.requestId ?? null }}
+        ask
+        wide
+      />
+      {r.connection === 'incoming' && (r.requestId ?? incoming?.requestId) ? (
+        <Button
+          title="Decline"
+          kind="quiet"
+          onPress={() =>
+            act(
+              'POST',
+              `/v1/network/requests/${r.requestId ?? incoming!.requestId}/respond`,
+              `Declining ${p.displayName}`,
+              ['requests'],
+              { clientActionId: uuidv7(), accept: false },
+            )
+          }
+        />
+      ) : null}
+      {r.canFollow || follows ? (
+        <Button
+          title={r.following ? 'Following' : r.followRequested ? 'Requested' : 'Follow'}
+          kind="quiet"
+          accessibilityLabel={`${follows ? 'Unfollow' : 'Follow'} ${p.displayName}`}
+          onPress={() =>
+            act(
+              follows ? 'DELETE' : 'PUT',
+              `/v1/network/follows/user/${p.userId}`,
+              `${follows ? 'Unfollowing' : 'Following'} ${p.displayName}`,
+              ['follows'],
+            )
+          }
+        />
+      ) : null}
+      {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
+    </>
+  );
   return (
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: '' }} />
@@ -135,32 +161,15 @@ export default function NetworkPerson() {
                   ? () => void shareLink(p.publicUrl!, `${p.displayName} on SampConnect`)
                   : undefined
               }
+              mutual={<MutualButton person={p} count={r.mutualConnections ?? 0} />}
+              actions={buttons}
             />
-            <View style={styles.hero}>
-              <View style={styles.tags}>
-                {r.connection === 'connected' && r.circle ? (
-                  <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
-                ) : null}
-                {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
-                <DegreeTags degree={r.degree} mutual={r.mutualConnections} />
-                {r.following && r.connection !== 'connected' ? (
-                  <Tag text="Following · connect to chat" />
-                ) : null}
-                {r.followsYou ? <Tag text="Follows you" /> : null}
-                {r.blocked ? <Tag text="Blocked" /> : null}
-                {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
-              </View>
-              <Text variant="meta" tone="subtle">
-                {count(p.counts.connections, 'connection')} ·{' '}
-                {count(p.counts.followers, 'follower')}
-              </Text>
-            </View>
           </>
         ) : (
           <>
             <View style={styles.hero}>
               <FrameRing id={streaks?.frame} size={104}>
-                <PersonAvatar userId={p.userId} name={p.displayName} size={104} />
+                <PersonAvatar userId={p.userId} name={p.displayName} uri={p.avatarUrl} size={104} />
               </FrameRing>
               <Text variant="title" style={{ textAlign: 'center' }}>
                 {p.displayName}
@@ -171,23 +180,7 @@ export default function NetworkPerson() {
                 {personLine(p)}
               </Text>
               {p.headline ? <Text style={{ textAlign: 'center' }}>{p.headline}</Text> : null}
-              <View style={styles.tags}>
-                {r.connection === 'connected' && r.circle ? (
-                  <Tag accent text={`Connected · ${CIRCLE_LABEL[r.circle]}`} />
-                ) : null}
-                {r.connection === 'outgoing' ? <Tag text="Request sent" /> : null}
-                <DegreeTags degree={r.degree} mutual={r.mutualConnections} />
-                {r.following && r.connection !== 'connected' ? (
-                  <Tag text="Following · connect to chat" />
-                ) : null}
-                {r.followsYou ? <Tag text="Follows you" /> : null}
-                {r.blocked ? <Tag text="Blocked" /> : null}
-                {pendingFor(p.userId, pending) ? <QueuedTag /> : null}
-              </View>
-              <Text variant="meta" tone="subtle">
-                {count(p.counts.connections, 'connection')} ·{' '}
-                {count(p.counts.followers, 'follower')}
-              </Text>
+              <MutualButton person={p} count={r.mutualConnections ?? 0} />
             </View>
 
             {p.bio ? (
@@ -198,157 +191,17 @@ export default function NetworkPerson() {
           </>
         )}
 
-        <View style={{ gap: space.sm }}>
-          {r.connection === 'connected' ? (
-            <Button
-              title="Message"
-              icon="chatbubble-outline"
-              busy={opening}
-              onPress={() => {
-                trackProfileLink(p.userId, 'message');
-                void message(p.userId);
-              }}
-            />
-          ) : null}
-          {r.connection === 'incoming' && (r.requestId ?? incoming?.requestId) ? (
-            <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <Button
-                title="Accept"
-                icon="checkmark"
-                style={{ flex: 1 }}
-                onPress={() =>
-                  act(
-                    'POST',
-                    `/v1/network/requests/${r.requestId ?? incoming!.requestId}/respond`,
-                    `Accepting ${p.displayName}`,
-                    ['requests', 'connections'],
-                    {
-                      clientActionId: uuidv7(),
-                      accept: true,
-                      circle: incoming?.circle ?? 'business',
-                    },
-                  )
-                }
-              />
-              <Button
-                title="Decline"
-                kind="quiet"
-                style={{ flex: 1 }}
-                onPress={() =>
-                  act(
-                    'POST',
-                    `/v1/network/requests/${r.requestId ?? incoming!.requestId}/respond`,
-                    `Declining ${p.displayName}`,
-                    ['requests'],
-                    { clientActionId: uuidv7(), accept: false },
-                  )
-                }
-              />
-            </View>
-          ) : null}
-          {r.connection === 'outgoing' && r.requestId ? (
-            <Button
-              title="Withdraw request"
-              kind="quiet"
-              onPress={() =>
-                act(
-                  'DELETE',
-                  `/v1/network/requests/${r.requestId}`,
-                  `Withdrawing your request to ${p.displayName}`,
-                  ['requests'],
-                )
-              }
-            />
-          ) : null}
-          {r.connection === 'none' && r.canRequest && !r.blocked ? (
-            <Button
-              title="Connect"
-              icon="person-add-outline"
-              onPress={() => setPanel(panel === 'connect' ? null : 'connect')}
-            />
-          ) : null}
-          {messageError ? (
-            <Text tone="danger" variant="label">
-              {messageError}
-            </Text>
-          ) : null}
-        </View>
-
-        {panel === 'connect' && r.connection === 'none' ? (
-          <Glass style={{ padding: space.lg, gap: space.md }}>
-            <Text variant="heading">Connect with {p.displayName}</Text>
+        {r.connection === 'incoming' && incoming?.message ? (
+          <Glass style={{ padding: space.lg, gap: space.xs }}>
             <Text variant="meta" tone="muted">
-              Free to send. Once they accept, you can message and call each other.
+              {p.displayName.split(' ')[0]} wrote with their request
             </Text>
-            <Text variant="label" tone="muted">
-              Add to
-            </Text>
-            <Chips
-              label="Add to"
-              options={[
-                { key: 'business', label: 'Business' },
-                { key: 'friends', label: 'Friends' },
-              ]}
-              selected={[circle]}
-              onToggle={setCircle}
-            />
-            <Field
-              label="Note (optional)"
-              value={note}
-              onChangeText={setNote}
-              maxLength={300}
-              multiline
-              placeholder="Hi Maria, we met at…"
-            />
-            <Button
-              title="Send request"
-              onPress={() => {
-                act(
-                  'POST',
-                  '/v1/network/requests',
-                  `Connection request to ${p.displayName}`,
-                  ['requests', 'connections'],
-                  { clientActionId: uuidv7(), toUserId: p.userId, circle, message: note.trim() },
-                );
-                setPanel(null);
-                setNote('');
-              }}
-            />
+            <Text>{incoming.message}</Text>
           </Glass>
         ) : null}
+        {rich ? null : <View style={{ flexDirection: 'row', gap: space.sm }}>{buttons}</View>}
 
         <Glass>
-          {r.canFollow || r.following || r.followRequested ? (
-            <Row
-              title={
-                r.following
-                  ? 'Unfollow'
-                  : r.followRequested
-                    ? 'Requested · cancel'
-                    : r.privateAccount
-                      ? 'Request to follow'
-                      : 'Follow'
-              }
-              hint={
-                r.following
-                  ? 'You see their public and follower updates.'
-                  : r.followRequested
-                    ? 'Waiting for them to approve you.'
-                    : r.privateAccount
-                      ? 'Their account is private: they approve each follower.'
-                      : 'See their public updates without connecting.'
-              }
-              onPress={() => {
-                const off = r.following || r.followRequested;
-                act(
-                  off ? 'DELETE' : 'PUT',
-                  `/v1/network/follows/user/${p.userId}`,
-                  `${off ? 'Unfollowing' : 'Following'} ${p.displayName}`,
-                  ['follows'],
-                );
-              }}
-            />
-          ) : null}
           {r.connection === 'connected' ? (
             <>
               <Row

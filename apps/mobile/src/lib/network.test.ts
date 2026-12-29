@@ -137,7 +137,8 @@ describe('SampConnect Network on the phone', () => {
     );
     expect(conns.map((c) => [c.person.userId, c.circle])).toEqual([['m1', 'friends']]);
     expect(pendingFor('m1', [act('PUT', '/v1/network/connections/m1/circle')])).toBe(true);
-    expect(personLine(m)).toBe('@maria.lopez · Globex');
+    expect(personLine({ ...m, headline: '' })).toBe('@maria.lopez');
+    expect(personLine({ ...m, headline: 'Sales lead' })).toBe('Sales lead');
   });
 
   it('merges profile and privacy edits still waiting', () => {

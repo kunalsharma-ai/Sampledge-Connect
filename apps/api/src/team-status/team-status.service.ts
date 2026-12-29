@@ -25,6 +25,7 @@ import { NetworkTenant } from '../network/network-tenant.js';
 import { PresenceService, type PresenceBase } from '../presence/presence.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { isDnd, statusOf } from '../auth/auth.service.js';
+import { photoOf } from '../common/shown-user.js';
 
 /** At most this many "online now" pop-ups per person per window, however many people sign in. */
 export const ONLINE_ALERT_CAP = 6;
@@ -126,9 +127,7 @@ export class TeamStatusService implements OnModuleInit, OnApplicationShutdown {
       members.push({
         userId: u._id,
         displayName: u.displayName,
-        avatarUrl: u.avatarKey
-          ? `/v1/avatars/${u.tenantId}/${u.avatarKey}`
-          : (u.linkedAvatarUrl ?? null),
+        avatarUrl: photoOf(u, u.tenantId),
         title: headline.get(u._id) ?? u.headline ?? u.title ?? null,
         department: isNetwork ? null : (u.department ?? null),
         statusEmoji: s?.emoji ?? null,
@@ -247,9 +246,7 @@ export class TeamStatusService implements OnModuleInit, OnApplicationShutdown {
     );
     const now = new Date();
     const space: OnlineAlertEvent['space'] = isNetwork ? 'network' : 'work';
-    const avatarUrl = user.avatarKey
-      ? `/v1/avatars/${user.tenantId}/${user.avatarKey}`
-      : (user.linkedAvatarUrl ?? null);
+    const avatarUrl = photoOf(user, user.tenantId);
     const pushTo: string[] = [];
     for (const { v, prefs } of wanted) {
       const vb = bases.get(v._id);

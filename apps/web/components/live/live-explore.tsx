@@ -357,10 +357,7 @@ export function CreatorPage({
           />
           <div className="min-w-0 flex-1 space-y-1">
             <h2 className="font-display text-h2 text-text">{c.person.displayName}</h2>
-            <p className="text-meta text-text-muted">
-              @{c.person.handle}
-              {c.person.organizationName ? `, ${c.person.organizationName}` : ''}
-            </p>
+            <p className="text-meta text-text-muted">@{c.person.handle}</p>
             {c.bio ? <p className="text-label font-normal text-text">{c.bio}</p> : null}
             <p className="flex flex-wrap gap-x-4 text-meta text-text-muted">
               <span>

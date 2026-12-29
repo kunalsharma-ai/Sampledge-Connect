@@ -20,6 +20,7 @@ import {
   ThumbsUp,
   Trophy,
   Video,
+  Heart,
 } from 'lucide-react';
 import {
   AWARD_KIND_LABELS,
@@ -108,29 +109,31 @@ export function CareerSpace({
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_330px]" data-testid="careerspace">
       <div className="flex min-w-0 flex-col gap-4">
-        <SectionCard
-          title="About"
-          icon={<Sparkles />}
-          tone="work"
-          testId="career-about"
-          action={
-            p.isSelf && onEdit ? (
-              <EditLink onClick={() => onEdit('career')} label="Edit About" />
-            ) : null
-          }
-        >
-          {s.careerSummary ? (
-            <ClampText text={s.careerSummary} />
-          ) : (
-            <p className="text-label font-normal text-text-subtle">
-              {p.hidden.includes('about')
-                ? 'Private.'
-                : p.isSelf
-                  ? 'Write a professional summary: your background, expertise and what you want next. “Help me write” makes it quick.'
-                  : 'No professional summary yet.'}
-            </p>
-          )}
-        </SectionCard>
+        {s.careerSummary || p.isSelf ? (
+          <SectionCard
+            title="About"
+            icon={<Sparkles />}
+            tone="work"
+            testId="career-about"
+            action={
+              p.isSelf && onEdit ? (
+                <EditLink onClick={() => onEdit('career')} label="Edit About" />
+              ) : null
+            }
+          >
+            {s.careerSummary ? (
+              <ClampText text={s.careerSummary} />
+            ) : (
+              <p className="text-label font-normal text-text-subtle">
+                {p.hidden.includes('about')
+                  ? 'Private.'
+                  : p.isSelf
+                    ? 'Write a professional summary: your background, expertise and what you want next. “Help me write” makes it quick.'
+                    : 'No professional summary yet.'}
+              </p>
+            )}
+          </SectionCard>
+        ) : null}
         {featured.length ? (
           <SectionCard
             title="Featured projects"
@@ -151,12 +154,28 @@ export function CareerSpace({
             </div>
           </SectionCard>
         ) : null}
-        <ExperienceTimeline p={p} onEdit={onEdit} onOpenProject={setOpen} />
+        {s.experience.length || p.isSelf ? (
+          <ExperienceTimeline p={p} onEdit={onEdit} onOpenProject={setOpen} />
+        ) : null}
         <EducationTimeline p={p} onEdit={onEdit} />
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <Snapshot p={p} onTab={onTab} onMessage={onMessage} />
         <SkillsCard p={p} onEdit={onEdit} />
+        {s.interests.length ? (
+          <SectionCard title="Interests" icon={<Heart />} tone="skills" testId="career-interests">
+            <div className="flex flex-wrap gap-1.5">
+              {s.interests.map((i) => (
+                <span
+                  key={i}
+                  className="rounded-full bg-surface-raised px-3 py-1 text-meta text-text"
+                >
+                  {i}
+                </span>
+              ))}
+            </div>
+          </SectionCard>
+        ) : null}
       </div>
       <ProjectDialog p={p} project={open} onClose={() => setOpen(null)} />
     </div>
@@ -246,7 +265,9 @@ function Snapshot({
       {now ? (
         <p className="mt-2 text-body font-semibold">
           {now.title}
-          <span className="font-normal text-white/75"> at {now.company}</span>
+          {now.company ? (
+            <span className="font-normal text-white/75"> at {now.company}</span>
+          ) : null}
         </p>
       ) : p.title ? (
         <p className="mt-2 text-body font-semibold">{p.title}</p>
@@ -338,7 +359,8 @@ function CompanyLogo({
         style={{ width: size, height: size }}
       />
     );
-  const hue = [...e.company].reduce((n, c) => n + c.charCodeAt(0), 0) % 360;
+  const name = e.company || e.title;
+  const hue = [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 360;
   return (
     <span
       aria-hidden
@@ -349,7 +371,7 @@ function CompanyLogo({
         background: `linear-gradient(135deg, hsl(${hue} 55% 38%), hsl(${(hue + 40) % 360} 60% 50%))`,
       }}
     >
-      {e.company.trim().slice(0, 2).toUpperCase()}
+      {name.trim().slice(0, 2).toUpperCase()}
     </span>
   );
 }
@@ -416,8 +438,8 @@ function ExperienceTimeline({
                     )}
                     {e.employmentType ? (
                       <span className="text-text-muted">
-                        {' '}
-                        · {EMPLOYMENT_LABELS[e.employmentType]}
+                        {e.company ? ' · ' : ''}
+                        {EMPLOYMENT_LABELS[e.employmentType]}
                       </span>
                     ) : null}
                   </p>
@@ -871,7 +893,7 @@ function ProjectDialog({
               {x.start
                 ? ` · ${monthYearText(x.start)}${x.end ? ` – ${monthYearText(x.end)}` : x.status === 'ongoing' ? ' – now' : ''}`
                 : ''}
-              {job ? ` · ${job.title}, ${job.company}` : ''}
+              {job ? ` · ${[job.title, job.company].filter(Boolean).join(', ')}` : ''}
             </p>
             {x.media.filter((m) => m.kind !== 'document' && media[m.attachmentId]).length ? (
               <div className="grid gap-2 sm:grid-cols-2">

@@ -124,6 +124,8 @@ import { BrainPacksService } from '../brain-arena/brain-packs.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { runJob } from '../health/jobs.js';
+import { toPerson } from '../network/discovery-index.js';
+import { photoOf } from '../common/shown-user.js';
 
 const SWEEP_MS = 10_000;
 const SEEN_EVERY_MS = 20_000;
@@ -588,6 +590,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
               tenantId: 1,
               avatarKey: 1,
               linkedAvatarUrl: 1,
+              shown: 1,
             },
           },
         )
@@ -604,7 +607,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
                   headline: 1,
                   avatarUrl: 1,
                   organizationName: 1,
-                  'privacy.showOrganization': 1,
+                  privacy: 1,
+                  discovery: 1,
                 },
               },
             )
@@ -622,18 +626,19 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       .filter((u) => !off.has(u._id))
       .map((u) => {
         const p = prof.get(u._id);
+        const seen = p
+          ? toPerson(p, {
+              self: false,
+              connection: reasons.get(u._id) === 'connection',
+              following: false,
+            })
+          : null;
         return {
           userId: u._id,
-          displayName: p?.displayName || u.displayName,
+          displayName: seen?.displayName || u.displayName,
           handle: p?.handle ?? null,
-          title: p
-            ? p.headline || (p.privacy?.showOrganization ? p.organizationName : null) || null
-            : (u.title ?? null),
-          avatarUrl:
-            p?.avatarUrl ??
-            (u.avatarKey
-              ? `/v1/avatars/${u.tenantId}/${u.avatarKey}`
-              : (u.linkedAvatarUrl ?? null)),
+          title: seen ? seen.headline || null : (u.title ?? null),
+          avatarUrl: seen ? (seen.avatarUrl ?? null) : photoOf(u, u.tenantId),
           reason: reasons.get(u._id)!,
         };
       })
