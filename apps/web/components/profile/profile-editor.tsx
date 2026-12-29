@@ -344,7 +344,7 @@ export function ProfileEditor({
 
             {tab === 'contact' ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                {/* SAM Connect profiles carry no way to reach someone outside it. */}
+                {/* Profiles in a panel carry no way to reach someone outside it. */}
                 {isConnect() ? null : (
                   <>
                     <EmailField me={me} online={online} />

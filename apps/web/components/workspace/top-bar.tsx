@@ -27,7 +27,6 @@ import {
 import { PALETTES, PALETTE_IDS, THEMES, getTheme, paletteTheme } from '@sampledge/design-tokens';
 import { Avatar, Tooltip, cn, useTheme, type AppearanceChoice } from '@sampledge/ui';
 import { useConnect } from '@/lib/connect';
-import { ConnectMark } from '../connect/nav';
 import { useShortcut } from '@/lib/shortcuts';
 import { useT } from '@sampledge/i18n/react';
 import type { DirectoryEntry } from '@/lib/engine';
@@ -841,7 +840,7 @@ export function TopBar({
   useLanguageSync();
   // Kunal 2026-12-18: the header starts hidden every time the app opens; the small tab at the
   // top shows it until the app is closed. Deliberately not saved, like the side menu.
-  // SAM Connect starts with it: the bell is how a member sees what is new.
+  // SampConnect in a panel starts with it: the bell is how a member sees what is new.
   const connect = useConnect();
   const [shown, setShown] = React.useState(!!connect);
   const count = useBellCount(notifications);
@@ -862,7 +861,7 @@ export function TopBar({
       {sectionId ? <SectionAmbientArt section={sectionKeyFor(sectionId)} inBar /> : null}
       <span className="flex items-center gap-2 md:hidden">
         {connect ? (
-          <ConnectMark className="size-7 shrink-0" />
+          <LogoMark className="size-8 shrink-0" />
         ) : (
           <OrgLogo
             className="size-7 shrink-0 rounded-md object-contain"
@@ -871,12 +870,9 @@ export function TopBar({
         )}
       </span>
       {sectionIcon && sectionId ? (
-        <SectionIcon
-          section={sectionId}
-          icon={sectionIcon}
-          size={26}
-          className="hidden sm:inline-flex"
-        />
+        <span className="hidden sm:contents">
+          <SectionIcon section={sectionId} icon={sectionIcon} size={26} />
+        </span>
       ) : null}
       {/* Narrow windows show the section alone: "SampConnect / Messages" was cut to "Samp…"
       and the section name disappeared behind the buttons. The title gives way first (it
@@ -884,7 +880,7 @@ export function TopBar({
       <p className="min-w-[4.5rem] max-w-[45%] truncate text-label text-text">
         <span className="hidden xl:inline">
           <span className="font-display font-semibold">
-            {connect ? 'SAM Connect' : displayName}
+            {connect ? 'SampConnect' : displayName}
           </span>
           <span className="mx-1.5 text-text-subtle" aria-hidden>
             /

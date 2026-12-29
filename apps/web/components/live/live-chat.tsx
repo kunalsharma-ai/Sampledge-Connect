@@ -595,7 +595,7 @@ export function LiveComposer({
   const off = !live.isHost && !live.allow.comments;
   const muted = !live.isHost && !!live.mutedUntil;
   const blocked = off || muted;
-  // SAM Connect: words, emoji and reactions. Its chats have no stickers, GIFs or pictures from here either.
+  // SampConnect in a panel: words, emoji and reactions. Its chats have no stickers, GIFs or pictures from here either.
   const media = !isConnect() && (live.isHost || live.allow.media);
   const tell = (e: unknown) =>
     toast({

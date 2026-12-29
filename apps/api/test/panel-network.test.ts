@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   uuidv7,
@@ -16,6 +18,7 @@ import {
   type Session,
 } from '@sampledge/contracts';
 import { api, connect, device, startHarness, type Harness } from './harness.js';
+import { PanelNetworkService } from '../src/panel-network/panel-network.service.js';
 import { TenantDb } from '../src/database/tenant-db.js';
 import { NetworkTenant } from '../src/network/network-tenant.js';
 
@@ -481,4 +484,138 @@ describe('a normal SampConnect', () => {
       await plain.close();
     }
   }, 60_000);
+});
+
+describe('the profile of the panel', () => {
+  // The panel's own site: two photos, a redirect, and something that is not a picture.
+  const png = (n: number) =>
+    Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(40, n)]);
+  const files: Record<string, Buffer> = {
+    '/storage/1/images/one.png': png(1),
+    '/storage/1/images/two.png': png(2),
+    '/storage/1/images/page.png': Buffer.from('<!doctype html><title>no</title>'),
+    '/storage/1/images/big.png': Buffer.concat([png(1), Buffer.alloc(1024 * 1024)]),
+  };
+  const site = createServer((req, res) => {
+    if (req.url === '/storage/1/images/moved.png')
+      return res.writeHead(302, { location: '/storage/1/images/one.png' }).end();
+    const f = files[req.url ?? ''];
+    res.writeHead(f ? 200 : 404).end(f);
+  });
+  const photo = (name: string) => ({ panel: 'photos', path: `/storage/1/images/${name}.png` });
+  const noticeAt = new Date(Date.now() - 20 * DAY).toISOString();
+  const who = (id: string, over: Partial<PanelPersonInput> = {}) =>
+    person(id, {
+      accounts: [{ panel: 'photos', externalUserId: `demo-${id}` }],
+      noticeAt,
+      ...over,
+    });
+  const copy = () => h.app.get(PanelNetworkService).copyPhotos();
+  const mine = async (s: Session) =>
+    (await as<RichProfile>(s, 'GET', `/v1/profiles/${s.user.userId}`)).body;
+  const place = { country: 'IN', city: 'Pune' };
+
+  beforeAll(async () => {
+    await new Promise<void>((r) => site.listen(0, r));
+    const { port } = site.address() as AddressInfo;
+    const p = await admin('PUT', 'panels/photos', {
+      name: 'Photos',
+      origins: [`http://localhost:${port}`],
+      enabled: true,
+      listing: 'notice',
+    });
+    expect(p.status, JSON.stringify(p.body)).toBe(200);
+    keys.photos = (await admin<{ key: string }>('POST', 'panels/photos/key')).body.key;
+  });
+  afterAll(() => void site.close());
+
+  it('fills name, photo and city, and shows them to others', async () => {
+    await provision(
+      who('pf1', { displayName: 'Asha Devi', place, photo: photo('one') }),
+      who('pf2', { displayName: 'Ben Okoro' }),
+    );
+    expect(await copy()).toBe(1);
+    const [a, b] = [await open('photos', 'demo-pf1'), await open('photos', 'demo-pf2')];
+    const seen = (await as<RichProfile>(b, 'GET', `/v1/profiles/${a.user.userId}`)).body;
+    expect(seen.displayName).toBe('Asha Devi');
+    expect(seen.sections.place).toMatchObject(place);
+    expect(seen.avatarUrl).toMatch(/^\/v1\/avatars\//);
+    expect(JSON.stringify(seen)).not.toMatch(/storage|localhost/);
+    const file = await fetch(`${h.url}${seen.avatarUrl}`);
+    expect(Buffer.from(await file.arrayBuffer()).equals(files['/storage/1/images/one.png']!)).toBe(
+      true,
+    );
+  });
+
+  it('follows the panel until the person changes it here', async () => {
+    const s = await open('photos', 'demo-pf1');
+    const first = (await mine(s)).avatarUrl;
+    const next = { displayName: 'Asha Rao', place: { country: 'IN', city: 'Delhi' } };
+    const [o] = await provision(who('pf1', { ...next, photo: photo('two') }));
+    expect(o!.result).toBe('updated');
+    expect(await copy()).toBe(1);
+    const now = await mine(s);
+    expect(now).toMatchObject({ displayName: 'Asha Rao', sections: { place: next.place } });
+    expect(now.avatarUrl).not.toBe(first);
+    expect((await provision(who('pf1', { ...next, photo: photo('two') })))[0]!.result).toBe(
+      'unchanged',
+    );
+
+    // Now their own name and place, and no photo at all.
+    expect((await as(s, 'PATCH', '/v1/network/me', { displayName: 'Ash' })).status).toBe(200);
+    const own = { country: 'FR', region: null, city: 'Lyon' };
+    const r = await as(s, 'PATCH', '/v1/me/profile/full', { place: own });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect((await as(s, 'DELETE', '/v1/me/avatar')).status).toBe(200);
+    await provision(who('pf1', { displayName: 'Asha V', place, photo: photo('one') }));
+    expect(await copy()).toBe(0);
+    expect(await mine(s)).toMatchObject({
+      displayName: 'Ash',
+      avatarUrl: null,
+      sections: { place: own },
+    });
+  });
+
+  it('takes the photo away when the panel has none any more', async () => {
+    await provision(who('pf3', { photo: photo('one'), place }));
+    await copy();
+    const s = await open('photos', 'demo-pf3');
+    expect((await mine(s)).avatarUrl).toBeTruthy();
+    await provision(who('pf3'));
+    await copy();
+    expect(await mine(s)).toMatchObject({ avatarUrl: null, sections: { place: null } });
+  });
+
+  it('copies only real pictures from that address, and gives up after five tries', async () => {
+    for (const name of ['page', 'big', 'moved', 'missing'])
+      await provision(who(`pf-${name}`, { photo: photo(name) }));
+    for (let i = 0; i < 6; i++) expect(await copy()).toBe(0);
+    const s = await open('photos', 'demo-pf-moved');
+    expect((await mine(s)).avatarUrl ?? null).toBeNull();
+    for (const path of ['https://evil.invalid/a.png', '/storage/../etc/a.png', '/api/v1/me'])
+      expect(
+        (await provision(who('pf-bad', { photo: { panel: 'photos', path } })))[0]!.result,
+      ).toBe('failed');
+  });
+
+  it('waits until the person is listed, and keeps a teen to a first name', async () => {
+    await provision(
+      who('pf4', { photo: photo('one'), noticeAt: null }),
+      who('pf5', {
+        audience: 'teen',
+        guardianConsentAt: new Date().toISOString(),
+        photo: photo('one'),
+        place,
+      }),
+    );
+    expect(await copy()).toBe(0);
+    const teen = await open('photos', 'demo-pf5');
+    const net = await h.app.get(NetworkTenant).scoped();
+    const row = await net.users.findOne({ _id: teen.user.userId });
+    expect(row?.avatarKey ?? null).toBeNull();
+    expect((row?.profileSections as { place?: unknown } | undefined)?.place ?? null).toBeNull();
+    const later = await open('photos', 'demo-pf4');
+    expect((await as(later, 'POST', '/v1/panel-network/me/join')).status).toBe(200);
+    expect(await copy()).toBe(1);
+  });
 });

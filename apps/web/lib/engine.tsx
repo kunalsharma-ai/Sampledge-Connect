@@ -59,7 +59,7 @@ export function useEngine() {
  */
 /**
  * For screens that need a directory but must never open the live connection or load people: the teen
- * side of SAM Connect (docs/panel-network.md → Teens).
+ * side of SampConnect in a panel (docs/panel-network.md → Teens).
  */
 export function QuietEngineProvider({ children }: { children: React.ReactNode }) {
   const [value] = React.useState(() => ({ directory: new Map() }) as unknown as EngineContextValue);

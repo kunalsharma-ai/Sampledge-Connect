@@ -10,6 +10,7 @@ import {
   type ConnectVibe,
 } from '@sampledge/contracts';
 import { Avatar, Button, cn, useToast } from '@sampledge/ui';
+import { AnimatedLogo } from '@/components/brand';
 import { useConnect, useConnectApi, useConnectData } from '@/lib/connect';
 import { toApiUrl } from '@/lib/config';
 import { SectionIcon } from '../section/section-identity';
@@ -184,7 +185,7 @@ export function ConnectHome({
       <div className="mx-auto grid max-w-6xl gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <section
           aria-label="You"
-          className="relative overflow-hidden rounded-3xl bg-[linear-gradient(120deg,#4338CA,#A21CAF_55%,#C2410C)] p-5 text-white sm:p-7 xl:col-span-2"
+          className="relative overflow-hidden rounded-3xl bg-[linear-gradient(120deg,#0B4F3B,#0F6B4F_45%,#0F766E)] p-5 text-white sm:p-7 xl:col-span-2"
         >
           {[
             ['-top-16 end-10 size-52', 8],
@@ -199,6 +200,7 @@ export function ConnectHome({
             />
           ))}
           <div className="relative flex flex-wrap items-center gap-4">
+            <AnimatedLogo mode="intro" className="order-first size-14 sm:order-last sm:size-20" />
             <span className="rounded-full bg-white/25 p-1">
               <Avatar name={name} src={avatar ?? null} size="lg" />
             </span>
@@ -206,12 +208,14 @@ export function ConnectHome({
               <p className="break-words font-display text-h2 font-bold">
                 {greeting()}, {name.split(' ')[0]}!
               </p>
-              <p className="text-label font-normal text-white/90">Your digital engagement space</p>
+              <p className="text-label font-normal text-white/90">
+                Welcome to SampConnect, your digital engagement space
+              </p>
             </div>
             <button
               type="button"
               onClick={() => onOpen('profile')}
-              className="min-h-11 rounded-full bg-white px-5 text-label font-semibold text-[#4338CA] hover:bg-white/90"
+              className="min-h-11 rounded-full bg-white px-5 text-label font-semibold text-[#0F6B4F] hover:bg-white/90"
             >
               My profile
             </button>

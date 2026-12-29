@@ -6,7 +6,7 @@ Migration 171. Docs: panel-network.md. Tests: api/test/panel-network, api/src/pa
 Decisions (Kunal 2026-12-28): 16 sections with fixed names; T2O and MFR adults listed after a notice, MHO by joining.
 Also done: the web view with the 16 sections, paged directory, Vibe, Publish, Communities, reports and numbers for MADP.
 Done, part 2 (Kunal 2026-12-29): one Network for members, workspaces and personal accounts, rules per person instead of per
-installation; People → Everyone (names A to Z, letter bar, one-tap Connect), the same list in SAM Connect. Test: api/test/panel-open.
+installation; People → Everyone (names A to Z, letter bar, one-tap Connect), the same list in the panels' dashboards. Test: api/test/panel-open.
 Pending: Everyone in the phone app (it finds members by search already); erasure; a load test.
 
 # Progress: Final PR for 29 December, everything together (branch claude/project-thread-7qnj2y, PR #471)

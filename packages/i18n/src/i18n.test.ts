@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES, matchLanguage } from '@sampledge/contracts';
-import { createTranslator, format, placeholders, setProductName } from './translate.js';
+import { createTranslator, format, placeholders } from './translate.js';
 import { createFormatters, intlLocaleFor } from './format.js';
 import { CATALOG_LANGUAGES, loadCatalog } from './catalogs/index.js';
 import { activate, getActive, t } from './runtime.js';
@@ -97,15 +97,5 @@ describe('catalogs', () => {
 
   it('the key list is sorted and unique', () => {
     expect([...new Set(keys)].sort((a, b) => a.localeCompare(b, 'en'))).toEqual(keys);
-  });
-});
-
-describe('product name', () => {
-  it('is the one of the installation, also in sentences made before', () => {
-    const t = createTranslator({ 'Welcome to SampConnect': 'SampConnect में आपका स्वागत है' }, 'hi');
-    setProductName('SAM Connect');
-    expect(t('Welcome to SampConnect')).toBe('SAM Connect में आपका स्वागत है');
-    setProductName('SampConnect');
-    expect(t('Welcome to SampConnect')).toBe('SampConnect में आपका स्वागत है');
   });
 });

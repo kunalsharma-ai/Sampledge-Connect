@@ -19,7 +19,7 @@ import { clearReturnTo, rememberReturnTo } from '@/lib/section-url';
 const noChange = () => () => {};
 
 export default function AppPage() {
-  // SAM Connect in a member's dashboard never shows sign-in, plans or the Work side.
+  // SampConnect in a panel's dashboard never shows sign-in, plans or the Work side.
   // The server can't know (the address part after # and storage are the browser's), so it draws the
   // neutral start screen.
   const connect = React.useSyncExternalStore(noChange, isConnect, () => null);

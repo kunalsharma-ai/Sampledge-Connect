@@ -828,7 +828,7 @@ function CreateView({ onPick, in3d }: { onPick: (s: AvatarSpec) => void; in3d: b
           <Shuffle aria-hidden /> Surprise me
         </Button>
       </section>
-      {/* SAM Connect makes avatars by hand only: no photo is ever sent away. */}
+      {/* SampConnect in a panel makes avatars by hand only: no photo is ever sent away. */}
       {isConnect() ? null : (
         <section className="flex flex-col gap-3 rounded-2xl border border-dashed border-border-strong bg-surface p-5">
           <div className="flex size-11 items-center justify-center rounded-xl bg-accent/10 text-accent">

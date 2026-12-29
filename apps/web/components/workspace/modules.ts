@@ -110,7 +110,7 @@ export type ModuleId =
   | 'games'
   | 'streaks'
   | 'live'
-  // SAM Connect only (components/connect/menu.ts).
+  // SampConnect in a panel only (components/connect/menu.ts).
   | 'vibe'
   | 'publish'
   | 'avatar'

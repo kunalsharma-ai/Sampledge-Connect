@@ -1,4 +1,4 @@
-/** Whether this page is SAM Connect (lib/connect.tsx). On its own, so lib/api.ts can ask too. */
+/** Whether this page is SampConnect in a panel (lib/connect.tsx). On its own, so lib/api.ts can ask too. */
 const KEY = 'sampconnect.connect';
 let marked: boolean | null = null;
 
@@ -25,7 +25,7 @@ export function isConnect(): boolean {
 }
 
 /**
- * What the app asks for on every start and SAM Connect does not have (panel-routes.ts in the API):
+ * What the app asks for on every start and SampConnect in a panel does not have (panel-routes.ts in the API):
  * answered here, so thousands of members don't each send a dozen requests that are refused.
  */
 const ABSENT =
@@ -33,9 +33,8 @@ const ABSENT =
 export const absentInConnect = (method: string, path: string) =>
   method === 'GET' && ABSENT.test(path) && isConnect();
 
-/** Shared texts name the product and its sections; members of the panels know them by these names. */
+/** Shared texts name some sections differently; members of the panels know them by these names. */
 const NAMES: [RegExp, string][] = [
-  [/SampConnect/g, 'SAM Connect'],
   [/My Learning Hub/g, 'Learning Hub'],
   [/3D Avatar Studio/g, 'Avatar Studio'],
   [/Vibe Live/g, 'Live'],

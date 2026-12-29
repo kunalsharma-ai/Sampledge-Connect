@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 /**
- * SAM Connect as a panel member sees it (docs/panel-network.md → The screen). Needs an installation
+ * SampConnect as a panel member sees it (docs/panel-network.md → The screen). Needs an installation
  * with PANEL_NETWORK=true and its key; makes its own demo people, so it can run again and again:
  *   PANEL_NETWORK_KEY=… WEB_URL=http://localhost:8090 API_URL=http://localhost:8090/api \
  *     pnpm --filter @sampledge/web e2e e2e/connect.spec.ts
@@ -90,7 +90,7 @@ test('opens signed in, with the sections in their groups and no other menus', as
 }) => {
   const page = await enter(browser, 'Ana');
   await expect(page.getByTestId('connect-home')).toBeVisible();
-  await expect(page).toHaveTitle(/SAM Connect/);
+  await expect(page).toHaveTitle(/SampConnect/);
   if (isMobile) await page.getByRole('button', { name: 'More' }).last().click();
   const menu = isMobile ? page.getByRole('dialog') : page.getByTestId('connect-nav');
   for (const label of [
@@ -330,10 +330,10 @@ test('SampConnect lists the members too, and connecting works from there', async
 test('a member of a panel that asks first joins, and can leave again', async ({ browser }) => {
   const page = await enter(browser, 'Mira', ASKS);
   await expect(page.getByTestId('connect-join')).toBeVisible();
-  await page.getByRole('button', { name: 'Join Connect' }).click();
+  await page.getByRole('button', { name: 'Join SampConnect' }).click();
   await expect(page.getByTestId('connect-home')).toBeVisible();
   await go(page, 'settings');
-  await page.getByRole('button', { name: 'Leave Connect' }).click();
+  await page.getByRole('button', { name: 'Leave SampConnect' }).click();
   await page.getByRole('button', { name: 'Leave', exact: true }).click({ timeout: 8000 });
   await expect(page.getByRole('heading', { name: /Come back/ })).toBeVisible();
 });
@@ -353,6 +353,6 @@ test('teens get games and official updates, and no other people', async ({ brows
 
 test('without the dashboard there is no sign-in', async ({ page }) => {
   await page.goto('/login');
-  await expect(page.getByRole('heading', { name: 'Open Connect again' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Open SampConnect again' })).toBeVisible();
   await expect(page.locator('input[type=password]')).toHaveCount(0);
 });

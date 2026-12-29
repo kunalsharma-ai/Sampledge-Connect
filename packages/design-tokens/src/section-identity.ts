@@ -236,7 +236,7 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     motion: 'sparkle',
     scene: 'confetti',
   },
-  // SAM Connect's own sections (docs/panel-network.md).
+  // Sections only in MADP's panels (docs/panel-network.md).
   vibe: {
     vibe: 'Coral to violet, a heartbeat',
     work: { from: '#DB2777', via: '#F43F5E', to: '#FB923C' },

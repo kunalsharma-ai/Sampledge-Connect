@@ -6,7 +6,7 @@ import { useAuth } from './auth';
 export { isConnect } from './connect-mode';
 
 /**
- * SAM Connect: SampConnect as MADP's panels show it to their members (docs/panel-network.md → The
+ * SampConnect as MADP's panels show it to their members (docs/panel-network.md → The
  * screen). The launch address says so (`connect=1`), and the web server sends every other address of
  * such an installation to `/app?connect=1` (proxy.ts). What is open for the person comes from the
  * server, which checks every request again.

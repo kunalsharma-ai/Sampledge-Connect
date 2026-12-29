@@ -18,6 +18,13 @@ export interface PanelPersonDoc {
   optedOutAt: Date | null;
   guardianConsentAt: Date | null;
   groups: string[];
+  /** What the panel's profile said last. The person's own changes here always win over it. */
+  place?: { country: string | null; city: string | null } | null;
+  photo?: { panel: string; path: string } | null;
+  /** The copy of that photo (`avatarKey`), and whether a new one still has to be fetched. */
+  photoKey?: string | null;
+  photoDue?: boolean;
+  photoTries?: number;
   host?: boolean;
   /** Pressed Join or Leave inside Connect. */
   joinedAt: Date | null;

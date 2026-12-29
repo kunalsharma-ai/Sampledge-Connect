@@ -208,14 +208,14 @@ export class PanelAccess {
     const route = memberRoute(method, path);
     if (!route) throw notFound('Page');
     if (route.open === 'all') return true;
-    if (!settings.enabled) throw forbidden('Connect is closed right now');
+    if (!settings.enabled) throw forbidden('SampConnect is closed right now');
     if (member.state !== 'listed' && !(member.state === 'teen' && route.open === 'teen'))
       throw forbidden(
         member.state === 'teen'
-          ? 'This is not part of Connect for teens'
+          ? 'This is not part of SampConnect for teens'
           : member.state === 'waiting' || member.state === 'left'
-            ? 'Join Connect first'
-            : 'Connect is not open for this account',
+            ? 'Join SampConnect first'
+            : 'SampConnect is not open for this account',
       );
     if (route.section && !sectionsFor(settings, member).includes(route.section))
       throw forbidden('This section is switched off');
@@ -248,7 +248,7 @@ export class PanelAccess {
     const [settings, member] = await Promise.all([this.settings(), this.member(ctx.userId)]);
     if (!member) return false;
     if (!settings.enabled || member.state !== 'listed')
-      throw forbidden('Connect is not open for this account');
+      throw forbidden('SampConnect is not open for this account');
     return true;
   }
 

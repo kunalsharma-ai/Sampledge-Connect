@@ -104,7 +104,7 @@ const FOCUS = [
   { id: 'team', label: 'Team' },
   { id: 'shared', label: 'Shared' },
 ] as const;
-/** SAM Connect has no organization, team or shared calendars. */
+/** SampConnect in a panel has no organization, team or shared calendars. */
 const FOCUS_HERE = () =>
   FOCUS.filter((f) => !isConnect() || !['organization', 'team', 'shared'].includes(f.id));
 type Focus = (typeof FOCUS)[number]['id'];

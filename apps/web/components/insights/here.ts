@@ -2,7 +2,7 @@ import * as c from '@sampledge/contracts';
 import { isConnect } from '@/lib/connect-mode';
 
 /**
- * What Insights counts on this page. SAM Connect has no calls, groups, own posts or statuses, so
+ * What Insights counts on this page. SampConnect in a panel has no calls, groups, own posts or statuses, so
  * their sections and figures are left out there; everywhere else nothing changes.
  */
 const NOT_IN_CONNECT = new Set<c.HubSectionId>([

@@ -11,7 +11,7 @@ import {
 import { Button, StateView, cn, useToast } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { useConnectApi, useConnectPages } from '@/lib/connect';
-import { ConnectMark } from './nav';
+import { LogoMark } from '../brand';
 
 const REACTION_NAME: Record<ConnectReaction, string> = {
   '👍': 'Like',
@@ -166,7 +166,7 @@ export function PostCard({
       className="rounded-3xl border border-border bg-surface shadow-sm"
     >
       <header className="flex items-center gap-3 px-4 pt-4 sm:px-5">
-        <ConnectMark className="size-10 shrink-0" />
+        <LogoMark className="size-10 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1 text-label font-semibold text-text">
             <span className="truncate">{source}</span>

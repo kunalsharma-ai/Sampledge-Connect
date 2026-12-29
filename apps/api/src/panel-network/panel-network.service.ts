@@ -13,6 +13,7 @@ import { ZodError } from 'zod';
 import {
   DEFAULT_APPEARANCE,
   DEFAULT_NETWORK_PRIVACY,
+  PANEL_MAX_FILE_BYTES,
   PANEL_STATES,
   PanelIdSchema,
   PanelLaunchSchema,
@@ -28,6 +29,7 @@ import {
   type PanelPerson,
   type PanelState,
   type PanelView,
+  type Place,
   type ProvisionOutcome,
   type ProvisionResult,
 } from '@sampledge/contracts';
@@ -38,6 +40,7 @@ import { newId } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ARGON2_OPTIONS } from '../auth/auth.service.js';
 import { SessionService } from '../auth/session.service.js';
+import { sniff } from '../directory/profile.controller.js';
 import { hashKey } from '../integrations/signing.js';
 import { NetworkService, colorFor } from '../network/network.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
@@ -86,6 +89,12 @@ export function stateOf(f: StateFacts, noticeDays: number, now = Date.now()): Pa
 const date = (s: string | null) => (s ? new Date(s) : null);
 const sameTime = (a: Date | null, b: Date | null) =>
   (a?.getTime() ?? null) === (b?.getTime() ?? null);
+type Where = { country?: string | null; city?: string | null; region?: string | null } | null;
+const samePlace = (a: Where | undefined, b: Where | undefined) =>
+  (a?.country ?? null) === (b?.country ?? null) &&
+  (a?.city ?? null) === (b?.city ?? null) &&
+  (a?.region ?? null) === (b?.region ?? null);
+const photoId = (p: PanelPersonDoc['photo']) => (p ? `${p.panel}:${p.path}` : null);
 
 /**
  * Connect for the members of MADP's panels (docs/panel-network.md): MADP hands over its people,
@@ -119,9 +128,9 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     // Notice periods end by themselves.
     this.timer = setInterval(
       () =>
-        void this.recalculate({ state: 'waiting' }).catch((e) =>
-          this.log.warn(`recalculate: ${String(e)}`),
-        ),
+        void this.recalculate({ state: 'waiting' })
+          .catch((e) => this.log.warn(`recalculate: ${String(e)}`))
+          .then(() => this.copyPhotos()),
       60 * 60_000,
     );
     this.timer.unref();
@@ -153,7 +162,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       ? await this.store.panels.findOne({ keyHash: hashKey(key) })
       : null;
     if (!panel) throw new AppError('UNAUTHENTICATED', 'Wrong key');
-    if (!panel.enabled) throw forbidden('Connect is switched off for this panel');
+    if (!panel.enabled) throw forbidden('SampConnect is switched off for this panel');
     if (!panel.lastUsedAt || Date.now() - panel.lastUsedAt.getTime() > 60_000)
       void this.store.panels.updateOne({ _id: panel._id }, { $set: { lastUsedAt: new Date() } });
     return panel;
@@ -320,6 +329,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
         unchanged: count('unchanged'),
         failed: count('failed'),
       });
+      if (this.cfg.NODE_ENV !== 'test') void this.copyPhotos();
     }
     return { dryRun, outcomes };
   }
@@ -345,6 +355,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     // MADP merged somebody who already has an account into a person who has none: it is theirs now.
     const carried = found ? null : (merged[0] ?? null);
     const before = found ?? carried;
+    const teen = p.audience === 'teen';
     const facts = {
       displayName: p.displayName,
       audience: p.audience,
@@ -354,8 +365,12 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       guardianConsentAt: date(p.guardianConsentAt),
       groups: [...new Set(p.groups)].sort(),
       host: p.host,
+      // A teen's city or photo never comes here.
+      place: teen || !(p.place?.country || p.place?.city) ? null : p.place,
+      photo: teen ? null : p.photo,
       mergedInto: null,
     };
+    const newPhoto = photoId(before?.photo) !== photoId(facts.photo);
     const state = stateOf(
       {
         ...facts,
@@ -380,6 +395,8 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       sameTime(found.guardianConsentAt, facts.guardianConsentAt) &&
       found.groups.join() === facts.groups.join() &&
       !!found.host === facts.host &&
+      samePlace(found.place, facts.place) &&
+      !newPhoto &&
       mine.length === ids.length &&
       mine.every((a) => ids.includes(a._id)) &&
       merged.every((m) => m.mergedInto === p.personId);
@@ -396,13 +413,18 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const doc = (await this.store.people.findOneAndUpdate(
       { _id: p.personId },
       {
-        $set: { ...facts, updatedAt: now },
+        $set: {
+          ...facts,
+          ...(newPhoto ? { photoDue: true, photoTries: 0 } : {}),
+          updatedAt: now,
+        },
         $setOnInsert: {
           userId: carried?.userId ?? newId(),
           joinedAt: carried?.joinedAt ?? null,
           leftAt: carried?.leftAt ?? null,
           suspended: carried?.suspended ?? null,
           state: carried?.state ?? 'off',
+          photoKey: carried?.photoKey ?? null,
           createdAt: now,
         },
       },
@@ -424,12 +446,148 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       else await this.store.people.updateOne({ _id: m._id }, { $set: { mergedInto: p.personId } });
     }
     await this.ensureAccount(doc);
+    await this.takeOver(doc, before);
     await this.settle(doc, panels, settings);
     for (const id of new Set([...movedFrom, ...merged.map((m) => m._id)])) {
       const other = await this.store.people.findOne({ _id: id });
       if (other) await this.settle(other, panels, settings);
     }
     return { ...outcome, state: (await this.store.people.findOne({ _id: doc._id }))!.state };
+  }
+
+  /**
+   * The profile starts as it is on the panel: name, city and country (and the photo, see copyPhotos).
+   * Something new on the panel is taken over too, but only while the person has not changed it here.
+   */
+  private async takeOver(doc: PanelPersonDoc, before: PanelPersonDoc | null): Promise<void> {
+    const net = await this.tenant.scoped();
+    const { userId } = doc;
+    const [user, profile] = await Promise.all([
+      net.users.findOne({ _id: userId }),
+      net.network_profiles.findOne({ userId }),
+    ]);
+    if (!user || !profile) return;
+    const set: Record<string, unknown> = {};
+    if (before && before.displayName !== doc.displayName) {
+      if (profile.displayName === before.displayName) {
+        await net.network_profiles.updateOne(
+          { userId },
+          { $set: { displayName: doc.displayName, updatedAt: new Date() } },
+        );
+        set.displayName = doc.displayName;
+      }
+    }
+    const now = (user.profileSections as { place?: Place | null } | undefined)?.place ?? null;
+    if (samePlace(now, before?.place) && !samePlace(now, doc.place))
+      set['profileSections.place'] = doc.place ? { ...doc.place, region: null } : null;
+    if (!Object.keys(set).length) return;
+    await net.users.updateOne({ _id: userId }, { $set: set });
+    await this.indexer.reindex(userId);
+  }
+
+  private copying: Promise<number> | null = null;
+
+  /**
+   * Copies the profile photos that are new on a panel, for people the Network shows. One run at a time;
+   * a photo that can't be read is tried again with the hourly round, five times in all.
+   */
+  copyPhotos(): Promise<number> {
+    this.copying ??= this.copyDue().finally(() => (this.copying = null));
+    return this.copying;
+  }
+
+  private async copyDue(): Promise<number> {
+    const panels = new Map((await this.store.panels.find({}).toArray()).map((p) => [p._id, p]));
+    let copied = 0;
+    let after = '';
+    for (;;) {
+      const due = await this.store.people
+        .find({ photoDue: true, _id: { $gt: after }, $or: [{ state: 'listed' }, { photo: null }] })
+        .sort({ _id: 1 })
+        .limit(8)
+        .toArray();
+      if (!due.length) return copied;
+      after = due.at(-1)!._id;
+      const done = await Promise.all(
+        due.map((d) =>
+          this.copyPhoto(d, panels).catch((e) => {
+            this.log.warn(`photo: ${String(e)}`);
+            return false;
+          }),
+        ),
+      );
+      copied += done.filter(Boolean).length;
+    }
+  }
+
+  private async copyPhoto(doc: PanelPersonDoc, panels: Map<string, PanelDoc>): Promise<boolean> {
+    const net = await this.tenant.scoped();
+    const { userId, photo } = doc;
+    // Only while the row still asks for this photo: MADP may have sent another one meanwhile.
+    const finish = (set: Partial<PanelPersonDoc>) =>
+      this.store.people.updateOne({ _id: doc._id, photo: photo ?? null }, { $set: set });
+    const user = await net.users.findOne({ _id: userId }, { projection: { avatarKey: 1 } });
+    // Their own photo here, or ours taken away by them: theirs to decide.
+    if (!user || (user.avatarKey ?? null) !== (doc.photoKey ?? null)) {
+      await finish({ photoDue: false });
+      return false;
+    }
+    let key: string | null = null;
+    if (photo) {
+      const image = await this.readPhoto(panels.get(photo.panel), photo.path);
+      if (!image) {
+        const photoTries = (doc.photoTries ?? 0) + 1;
+        await finish({ photoTries, photoDue: photoTries < 5 });
+        return false;
+      }
+      key = randomBytes(16).toString('hex');
+      await net.user_avatars.insertOne({
+        _id: key,
+        userId,
+        ...image,
+        size: image.data.length,
+        createdAt: new Date(),
+      });
+    }
+    const res = await net.users.updateOne(
+      { _id: userId, avatarKey: user.avatarKey ?? null },
+      { $set: { avatarKey: key } },
+    );
+    if (!res.matchedCount) {
+      // They chose a photo at this very moment.
+      if (key) await net.user_avatars.deleteMany({ _id: key });
+      return false;
+    }
+    if (user.avatarKey) await net.user_avatars.deleteMany({ _id: user.avatarKey });
+    await this.store.people.updateOne({ _id: doc._id }, { $set: { photoKey: key } });
+    await finish({ photoDue: false });
+    await this.network.syncAvatar(await this.tenant.id(), userId);
+    return !!key;
+  }
+
+  /** From the panel's own site only: MADP registered that address, and a redirect is not followed. */
+  private async readPhoto(panel: PanelDoc | undefined, path: string) {
+    const origin = panel?.enabled ? panel.origins[0] : undefined;
+    if (!origin) return null;
+    try {
+      const res = await fetch(new URL(path, origin), {
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok || !res.body) return null;
+      const parts: Uint8Array[] = [];
+      let size = 0;
+      for await (const part of res.body as unknown as AsyncIterable<Uint8Array>) {
+        size += part.length;
+        if (size > PANEL_MAX_FILE_BYTES) return null;
+        parts.push(part);
+      }
+      const data = Buffer.concat(parts);
+      const mimeType = sniff(data);
+      return mimeType ? { data, mimeType } : null;
+    } catch {
+      return null;
+    }
   }
 
   private byNotice(p: PanelDoc | undefined): boolean {
@@ -645,17 +803,17 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
   async launch(panel: PanelDoc, body: unknown): Promise<PanelLaunchTicket> {
     const req = parse(PanelLaunchSchema, body);
     await this.rateLimit.consume('module_api', `panel:${panel._id}`);
-    if (!(await this.access.settings()).enabled) throw forbidden('Connect is closed right now');
+    if (!(await this.access.settings()).enabled) throw forbidden('SampConnect is closed right now');
     const account = await this.store.accounts.findOne({
       _id: `${panel._id}:${req.externalUserId}`,
     });
     const person = account && (await this.store.people.findOne({ _id: account.personId }));
     if (!person)
-      throw new AppError('NOT_FOUND', 'This account is still being prepared for Connect', {
+      throw new AppError('NOT_FOUND', 'This account is still being prepared for SampConnect', {
         reason: 'not_ready',
       });
     if (['off', 'guardian', 'suspended'].includes(person.state))
-      throw new AppError('FORBIDDEN', 'Connect is not open for this account', {
+      throw new AppError('FORBIDDEN', 'SampConnect is not open for this account', {
         reason: person.state,
       });
     const tenantId = await this.tenant.id();
@@ -667,7 +825,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
         tenantId,
         userId: person.userId,
         module: 'connect',
-        deviceName: req.deviceName ?? 'Connect',
+        deviceName: req.deviceName ?? 'SampConnect',
       }),
       'EX',
       LAUNCH_TTL_S,
@@ -718,9 +876,11 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const doc = await this.store.people.findOne({ userId: ctx.userId, mergedInto: null });
     if (!doc) throw notFound('Person');
     if (!['listed', 'waiting', 'left'].includes(doc.state))
-      throw forbidden('Connect is not open for this account');
+      throw forbidden('SampConnect is not open for this account');
     const now = new Date();
     await this.change(doc._id, what === 'join' ? { joinedAt: now } : { leftAt: now }, 'self', what);
+    // Listed from now on, so the photo of their panel profile can come too.
+    if (what === 'join' && this.cfg.NODE_ENV !== 'test') void this.copyPhotos();
     return this.me(ctx);
   }
 }

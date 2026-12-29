@@ -533,7 +533,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     return null;
   });
   const side = useMenuSide();
-  // SAM Connect inside MADP's panels (docs/panel-network.md): its own 16 sections and menu.
+  // SampConnect inside MADP's panels (docs/panel-network.md): its own 16 sections and menu.
   const connect = useConnect();
   const [module, setModule] = React.useState<ModuleId>(() => {
     const s = startPlace.section;
@@ -830,7 +830,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (stranger) void refreshDirectory().catch(() => undefined);
   }, [stranger, refreshDirectory]);
   // The Work and Social side of the open chat (docs/messaging.md → Work and Social mode).
-  // SAM Connect has one kind of chat, so nothing is said about Work and Social sides.
+  // SampConnect in a panel has one kind of chat, so nothing is said about Work and Social sides.
   const foundSides = useChatSides(active, here, me, view.dual);
   const sides = connect ? null : foundSides;
   const t = useT();

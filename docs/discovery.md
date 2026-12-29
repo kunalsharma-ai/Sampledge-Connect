@@ -52,7 +52,7 @@ calls with a colleague open in your work account.
 
 ## Everyone
 
-People → **Everyone** (the first tab), and Network → Discover in SAM Connect, are the same list
+People → **Everyone** (the first tab), and Network → Discover in the panels' dashboards, are the same list
 (`components/network/everyone.tsx`): every name from A to Z with one button beside it, Connect, Accept or Message.
 
 - A bar with the letters jumps to one of them (`#` is everything that doesn't start with A to Z). There are cards instead of

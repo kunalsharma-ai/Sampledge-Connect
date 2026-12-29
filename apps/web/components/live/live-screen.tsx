@@ -119,7 +119,7 @@ export function LiveScreen({
               : nav.room(o.id),
       );
   }, [openId, onOpened, api, nav]);
-  // SAM Connect: official broadcasts only, so just the hosts MADP named see how to start one.
+  // SampConnect in a panel: official broadcasts only, so just the hosts MADP named see how to start one.
   const connect = useConnect();
   const mayHost = !connect || connect.host;
   const [share, setShare] = React.useState<LiveAchievement | null>(null);

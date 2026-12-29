@@ -56,7 +56,7 @@ export function connectModules(sections: MyConnect['sections']): ModuleDef[] {
     ...HIDDEN.map((id) => ({
       ...find(id),
       ...(id === 'settings'
-        ? { label: 'Settings', tabLabel: 'Your Connect', hint: 'Your place in Connect' }
+        ? { label: 'Settings', tabLabel: 'Your SampConnect', hint: 'Your place in SampConnect' }
         : id === 'notifications'
           ? { label: 'Notifications' }
           : {}),

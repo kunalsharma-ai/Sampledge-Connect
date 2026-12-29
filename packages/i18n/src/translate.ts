@@ -115,18 +115,8 @@ export function format(message: string, vars: Vars | undefined, locale: string):
 
 export type TFunction = (source: string, vars?: Vars) => string;
 
-const PRODUCT = 'SampConnect';
-let product = PRODUCT;
-/** What the app calls itself in every translated sentence (SAM Connect inside MADP's panels). */
-export function setProductName(name: string) {
-  product = name;
-}
-
 export function createTranslator(catalog: Catalog | null, locale: string): TFunction {
-  return (source, vars) => {
-    const text = format(catalog?.[source] || source, vars, locale);
-    return product === PRODUCT ? text : text.replaceAll(PRODUCT, product);
-  };
+  return (source, vars) => format(catalog?.[source] || source, vars, locale);
 }
 
 /** The {placeholders} a message uses, for catalog checks. */

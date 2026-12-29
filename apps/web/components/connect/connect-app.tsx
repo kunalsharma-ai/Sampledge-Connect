@@ -2,7 +2,6 @@
 import * as React from 'react';
 import { ArrowLeft, Gamepad2, LogOut, Megaphone, ShieldCheck, Users } from 'lucide-react';
 import { DEFAULT_APPEARANCE, HUB_GAMES, listedHubGames, type HubGame } from '@sampledge/contracts';
-import { setProductName } from '@sampledge/i18n';
 import {
   Button,
   MODE_STORAGE_KEY,
@@ -12,30 +11,28 @@ import {
   useTheme,
   useToast,
 } from '@sampledge/ui';
-import { BrandLoader } from '@/components/brand';
+import { AnimatedLogo, BrandLoader, LogoMark } from '@/components/brand';
 import { AccountScope, useAuth } from '@/lib/auth';
 import { QuietEngineProvider } from '@/lib/engine';
 import { ConnectContext, tellDashboard, useConnect, useMyConnect } from '@/lib/connect';
 import { GameArt } from '../games/game-art';
 import { SoloRunner } from '../games/play';
 import { Account } from '../workspace/account';
-import { ConnectMark } from './nav';
+import { ConnectBrand } from './nav';
 import { PublishScreen } from './screens';
 
 /**
- * SAM Connect inside a member's dashboard (docs/panel-network.md → The screen): who may see what
+ * SampConnect inside a member's dashboard (docs/panel-network.md → The screen): who may see what
  * comes from the server, so a person who has not joined, a teen and a closed account never get the
  * full app.
  */
 export function ConnectApp() {
   const auth = useAuth();
-  // Before anything below is drawn.
-  React.useState(() => setProductName('SAM Connect'));
   const { setAppearance } = useTheme();
   React.useEffect(() => {
     // The page's own title is written again after the first draw, so ours is kept, not set once.
     const name = () => {
-      if (document.title !== 'SAM Connect') document.title = 'SAM Connect';
+      if (document.title !== 'SampConnect') document.title = 'SampConnect';
     };
     name();
     const seen = new MutationObserver(name);
@@ -51,7 +48,7 @@ export function ConnectApp() {
       /* storage blocked: the standard look */
     }
   }, [setAppearance]);
-  if (auth.status === 'loading') return <BrandLoader label="Opening Connect…" />;
+  if (auth.status === 'loading') return <BrandLoader label="Opening SampConnect…" />;
   if (auth.status !== 'signed-in' || auth.expired) return <Closed reason="expired" />;
   return <SignedIn />;
 }
@@ -64,13 +61,13 @@ function SignedIn() {
       <Page>
         <StateView
           state="offline"
-          title="Connect can’t be reached"
+          title="SampConnect can’t be reached"
           description="Check your internet connection, then try again."
           action={<Button onClick={reload}>Try again</Button>}
         />
       </Page>
     ) : (
-      <BrandLoader label="Opening Connect…" />
+      <BrandLoader label="Opening SampConnect…" />
     );
   return (
     <ConnectContext value={value}>
@@ -100,16 +97,16 @@ function Closed({ reason }: { reason: 'expired' | 'closed' }) {
   return (
     <Page>
       <div role="alert" className="flex max-w-sm flex-col items-center gap-3 text-center">
-        <ConnectMark className="size-16" />
+        <AnimatedLogo mode="intro" className="size-20" />
         <h1 className="font-display text-h2 text-text">
-          {reason === 'expired' ? 'Open Connect again' : 'Connect is closed for now'}
+          {reason === 'expired' ? 'Open SampConnect again' : 'SampConnect is closed for now'}
         </h1>
         <p className="text-label font-normal text-text-muted">
           {reason === 'closed'
             ? 'It is not open for your account at the moment. Your dashboard works as always.'
             : told
               ? 'One moment, your dashboard is opening it again.'
-              : 'For your safety, Connect opens from your dashboard. Go back there and choose Connect.'}
+              : 'For your safety, SampConnect opens from your dashboard. Go back there and choose SampConnect.'}
         </p>
       </div>
     </Page>
@@ -121,7 +118,10 @@ function Join({ left }: { left: boolean }) {
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
   const facts = [
-    [Users, 'Everyone on SampConnect can find your name and your Connect ID, and ask to connect.'],
+    [
+      Users,
+      'Your name, photo and city come from your dashboard. Everyone on SampConnect can find you by name and ask to connect.',
+    ],
     [
       ShieldCheck,
       'Nobody sees your e-mail, phone number, health details, surveys, points or which site you use.',
@@ -134,9 +134,9 @@ function Join({ left }: { left: boolean }) {
         data-testid="connect-join"
         className="w-full max-w-lg rounded-3xl border border-border bg-surface p-6 shadow-lg sm:p-8"
       >
-        <ConnectMark className="size-14" />
+        <AnimatedLogo mode="intro" className="size-20" />
         <h1 className="mt-4 font-display text-h1 text-text">
-          {left ? 'Come back to SAM Connect?' : 'Join SAM Connect'}
+          {left ? 'Come back to SampConnect?' : 'Join SampConnect'}
         </h1>
         <p className="mt-1 text-body text-text-muted">
           Your digital engagement space: meet people, chat with your connections, play and learn. No
@@ -165,7 +165,7 @@ function Join({ left }: { left: boolean }) {
             setBusy(false);
           }}
         >
-          {busy ? 'One moment…' : left ? 'Join again' : 'Join Connect'}
+          {busy ? 'One moment…' : left ? 'Join again' : 'Join SampConnect'}
         </Button>
         <p className="mt-3 text-center text-meta text-text-subtle">
           Not now? Just go back to your dashboard. Nothing changes there.
@@ -194,13 +194,8 @@ function TeenConnect() {
       <QuietEngineProvider>
         <div className="flex h-dvh flex-col" data-testid="connect-teen">
           <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-border bg-surface px-3 py-2 sm:px-6">
-            <ConnectMark className="size-10" />
-            <div className="min-w-0 flex-1">
-              <p className="font-display text-[15px] font-extrabold tracking-wide text-text">
-                SAM CONNECT
-              </p>
-              <p className="text-[11.5px] text-text-muted">Your digital engagement space</p>
-            </div>
+            <LogoMark className="size-11 drop-shadow-md" />
+            <ConnectBrand className="flex-1" />
             <nav aria-label="Sections" className="flex gap-1">
               {tabs.map((t) => (
                 <button

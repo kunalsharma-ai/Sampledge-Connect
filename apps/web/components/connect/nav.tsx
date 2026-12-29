@@ -4,31 +4,20 @@ import { motion } from 'motion/react';
 import { ChevronsLeft, ChevronsRight, LayoutGrid, Settings } from 'lucide-react';
 import { Avatar, Dialog, DialogContent, Tooltip, cn } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
+import { LogoMark } from '../brand';
 import { SectionIcon, useSectionStyles } from '../section/section-identity';
 import type { ModuleDef, ModuleId } from '../workspace/modules';
 import { SECTION_HINT, connectGroups } from './menu';
 
-/** The mark of SAM Connect: two people, one link. */
-export function ConnectMark({ className }: { className?: string }) {
-  const id = React.useId();
+/** Name and logo of SampConnect, for the head of Connect's own pages. */
+export function ConnectBrand({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 40 40" className={className} aria-hidden>
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#6366F1" />
-          <stop offset=".55" stopColor="#D946EF" />
-          <stop offset="1" stopColor="#FB923C" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx="12" fill={`url(#${id})`} />
-      <path
-        d="M14 25.5a5.5 5.5 0 0 1 0-11h4m4 0h4a5.5 5.5 0 0 1 0 11h-4M15.5 20h9"
-        fill="none"
-        stroke="#fff"
-        strokeWidth="3.2"
-        strokeLinecap="round"
-      />
-    </svg>
+    <span className={cn('block min-w-0 whitespace-nowrap', className)}>
+      <span className="block font-display text-[17px] font-extrabold tracking-tight text-text">
+        Samp<span className="sc-brand-text">Connect</span>
+      </span>
+      <span className="block text-[11.5px] text-text-muted">Your digital engagement space</span>
+    </span>
   );
 }
 
@@ -97,7 +86,7 @@ export function ConnectNav({ modules, active, onSelect, badges, userName, userAv
   };
   return (
     <motion.nav
-      aria-label="SAM Connect"
+      aria-label="SampConnect"
       data-testid="connect-nav"
       data-open={open ? '' : undefined}
       initial={false}
@@ -106,15 +95,8 @@ export function ConnectNav({ modules, active, onSelect, badges, userName, userAv
       className="relative z-20 hidden h-full shrink-0 flex-col overflow-hidden border-e border-border bg-surface md:flex"
     >
       <div className="flex h-[72px] shrink-0 items-center gap-3 px-4">
-        <ConnectMark className="size-11 shrink-0" />
-        {open ? (
-          <div className="min-w-0 whitespace-nowrap">
-            <p className="font-display text-[15px] font-extrabold tracking-wide text-text">
-              SAM CONNECT
-            </p>
-            <p className="text-[11.5px] text-text-muted">Your digital engagement space</p>
-          </div>
-        ) : null}
+        <LogoMark className="size-11 shrink-0 drop-shadow-md" />
+        {open ? <ConnectBrand /> : null}
       </div>
       <div
         className={cn(
@@ -278,7 +260,7 @@ export function ConnectMobileNav({
     <>
       <Dialog open={more} onOpenChange={setMore}>
         <DialogContent
-          title="SAM Connect"
+          title="SampConnect"
           description="Your digital engagement space"
           data-testid="connect-more"
           className="bottom-0 left-0 top-auto max-h-[86dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:hidden"

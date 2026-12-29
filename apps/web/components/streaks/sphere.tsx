@@ -410,7 +410,7 @@ export function PostCard({
             onPick={(r) => void act(async () => onChange(await api.react(p.id, r)))}
           />
         ) : null}
-        {/* SAM Connect: only the team writes in public, so people react and nothing more. */}
+        {/* SampConnect in a panel: only the team writes in public, so people react and nothing more. */}
         {!isConnect() && (p.can.comment || p.commentCount) ? (
           <Button
             size="sm"

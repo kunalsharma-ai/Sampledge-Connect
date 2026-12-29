@@ -40,6 +40,10 @@ switch hides or shows all members at once.
   (its chats and connections are not joined together).
 - Every row has its own outcome (`created`, `updated`, `unchanged`, `failed` with a reason). `dryRun: true` counts and
   writes nothing.
+- The profile starts as it is on the panel: name, photo, city and country, nothing else. MADP sends them with the person
+  (`place`, `photo`); the photo is copied from the panel's own address (at most 1 MB, no redirects) once the person is
+  listed, so its address never shows a panel. A change on the panel is taken over until the person changes that part
+  here; then theirs stays. A teen has only a first name.
 - No e-mail address, phone number, panel name or health category is stored on the account. Groups are neutral codes
   (`g3`); MADP alone knows what they mean. `panel_accounts` holds the member id per panel, needed to open Connect, and no
   route ever returns it.

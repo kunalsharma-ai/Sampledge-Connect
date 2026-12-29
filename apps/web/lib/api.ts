@@ -81,7 +81,10 @@ async function send<T>(
   opts: { token?: string | null; body?: unknown; timeoutMs?: number; keepalive?: boolean },
 ): Promise<T> {
   if (absentInConnect(method, path))
-    throw new ApiFailure(404, { code: 'NOT_FOUND', message: 'This is not part of SAM Connect.' });
+    throw new ApiFailure(404, {
+      code: 'NOT_FOUND',
+      message: 'This is not part of SampConnect here.',
+    });
   const since = Date.now();
   let waitingFor: string | null = null;
   try {

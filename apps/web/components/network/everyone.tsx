@@ -36,7 +36,7 @@ import { LoadMore } from '../connect/posts';
 
 /**
  * Everyone in the Network (docs/discovery.md → Everyone): all names from A to Z, a letter bar, one
- * search box and one button for each person. The same list in SampConnect and in SAM Connect.
+ * search box and one button for each person. The same list in SampConnect's own app and in the panels' dashboards.
  */
 
 /** Sends one change, says so when it had to wait for the network, and shows a refusal. */
@@ -714,7 +714,6 @@ export function Everyone({
                     <React.Fragment key={p.person.userId}>
                       {starts ? (
                         <li
-                          role="presentation"
                           className={cn(
                             'col-span-full mt-1 flex items-center gap-3 px-1 text-label font-bold text-accent after:h-px after:flex-1 after:bg-border',
                             // A few people per letter would leave wide screens half empty.

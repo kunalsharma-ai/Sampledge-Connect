@@ -146,7 +146,7 @@ const GroupCode = z.string().regex(/^g[0-9]{1,4}$/, 'Use a neutral code such as 
 export const PanelPersonSchema = z.object({
   /** MADP's id of the person: the identity everything here hangs on. */
   personId: ForeignId,
-  /** Used when the account is made. A name the person chose here later is kept. */
+  /** The name on the panel. A new one there is taken over, unless the person chose their own here. */
   displayName: z.string().trim().min(1).max(80),
   audience: z.enum(['adult', 'teen']),
   /** False: closed or blocked in MADP. */
@@ -163,6 +163,28 @@ export const PanelPersonSchema = z.object({
   /** When a parent or guardian agreed (teens). Without it a teen can't open Connect. */
   guardianConsentAt: z.iso.datetime().nullable().default(null),
   groups: z.array(GroupCode).max(20).default([]),
+  /** Where they live, as they told the panel: never more than the country and the city. Adults only. */
+  place: z
+    .object({
+      country: z
+        .string()
+        .regex(/^[A-Z]{2}$/)
+        .nullable(),
+      city: z.string().trim().min(1).max(80).nullable(),
+    })
+    .nullable()
+    .default(null),
+  /** Their profile photo on the panel's own site. It is copied, so nobody sees where it came from. */
+  photo: z
+    .object({
+      panel: PanelIdSchema,
+      path: z
+        .string()
+        .max(300)
+        .regex(/^\/storage\/[A-Za-z0-9_\-/]+\.(webp|png|jpe?g)$/i),
+    })
+    .nullable()
+    .default(null),
   /** MADP lets this person hold official live sessions. Nobody else can start one. */
   host: z.boolean().default(false),
   /** Ids MADP merged into this person: their account is carried over, never doubled. */
