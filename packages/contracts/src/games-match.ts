@@ -1,0 +1,389 @@
+/**
+ * Playing with people you don't know (docs/multiplayer.md): Find an Opponent, the Gaming Arena,
+ * rooms by code and the chat inside a match. One engine for Games and Brain Arena. What strangers
+ * see of each other is a player card (player name, avatar, results in games) and nothing else.
+ */
+import { z } from 'zod';
+import type { AvatarSpec } from './avatar.js';
+import { brainGame } from './brain-registry.js';
+import { DEFAULT_RATING, skillTierFor, type SkillTier } from './game-competition.js';
+import { ClientIdSchema, ServerIdSchema } from './ids.js';
+import { DIFFICULTIES, type Difficulty } from './games-solo.js';
+import { gamerNameKey, isRudeKey, isRudeWord, type HubGame } from './games-hub.js';
+
+// ---------------------------------------------------------------- which games
+
+/** Played with your connections or people who have the room's code, never with a stranger. */
+export const CLOSE_GAMES: readonly string[] = ['sketch', 'truths', 'guesswho', 'thisorthat'];
+/** Made by one company for its own people. */
+export const COMPANY_GAMES: readonly string[] = ['brain-orgquiz', 'brain-orgtyping'];
+
+type Playable = Pick<HubGame, 'id' | 'room' | 'modes' | 'retired'>;
+/** Can two people who don't know each other be matched in this game? */
+export const matchableGame = (g: Playable | null | undefined): boolean =>
+  !!g?.room &&
+  !g.retired &&
+  g.modes.includes('two') &&
+  !CLOSE_GAMES.includes(g.id) &&
+  !COMPANY_GAMES.includes(g.id);
+/** Can it be played in a room others find in the Gaming Arena, or join by code? */
+export const roomGame = (g: Playable | null | undefined, open: boolean): boolean =>
+  !!g?.room &&
+  !g.retired &&
+  !COMPANY_GAMES.includes(g.id) &&
+  (!open || !CLOSE_GAMES.includes(g.id)) &&
+  g.modes.some((m) => m === 'two' || m === 'group');
+
+// ---------------------------------------------------------------- the clock of a match
+
+/** Time to accept a match that was found. */
+export const OFFER_MS = 15_000;
+/** The device says "still looking" this often, and is taken off the list after SEEK_GONE_MS. */
+export const SEEK_BEAT_MS = 3_000;
+export const SEEK_GONE_MS = 12_000;
+/** In a match the device says "still here" this often. */
+export const HERE_MS = 10_000;
+/** Shown as reconnecting after this, and out of the match after MATCH_GONE_MS. */
+export const MATCH_AWAY_MS = 25_000;
+export const MATCH_GONE_MS = 60_000;
+/** Time for one turn; games that need more thought get more. */
+export const matchTurnMs = (kind: string): number =>
+  ({ chess: 180_000, fleet: 120_000, wordguess: 120_000, teamsudoku: 300_000 })[kind] ?? 60_000;
+
+// ---------------------------------------------------------------- player cards
+
+export interface PlayerAvatar {
+  /** Drawn from your player id when you have not made an avatar. */
+  emoji: string;
+  from: string;
+  to: string;
+  /** The avatar you made in Avatar Studio (without its nameplate). */
+  spec?: AvatarSpec | null;
+  /** Your photo: only when you switched it on for games. */
+  photo?: string | null;
+}
+export interface PlayerRecord {
+  rating: number;
+  tier: SkillTier;
+  played: number;
+  wins: number;
+  losses: number;
+  draws: number;
+}
+/** What another player sees of you. */
+export interface PlayerCard {
+  name: string;
+  avatar: PlayerAvatar;
+  /** In the game this card is about. */
+  record: PlayerRecord;
+}
+export const NEW_PLAYER: PlayerRecord = {
+  rating: DEFAULT_RATING,
+  tier: skillTierFor(DEFAULT_RATING),
+  played: 0,
+  wins: 0,
+  losses: 0,
+  draws: 0,
+};
+
+const ADJECTIVES = [
+  'Brave', 'Swift', 'Lucky', 'Clever', 'Mighty', 'Cosmic', 'Golden', 'Silent', 'Rapid', 'Happy',
+  'Royal', 'Sunny', 'Turbo', 'Epic', 'Smart', 'Bold', 'Jolly', 'Magic', 'Super', 'Cool',
+]; // prettier-ignore
+const ANIMALS: [string, string][] = [
+  ['Tiger', '🐯'], ['Panda', '🐼'], ['Falcon', '🦅'], ['Fox', '🦊'], ['Lion', '🦁'],
+  ['Koala', '🐨'], ['Dolphin', '🐬'], ['Owl', '🦉'], ['Wolf', '🐺'], ['Rabbit', '🐰'],
+  ['Penguin', '🐧'], ['Turtle', '🐢'], ['Unicorn', '🦄'], ['Dragon', '🐲'], ['Octopus', '🐙'],
+  ['Peacock', '🦚'], ['Elephant', '🐘'], ['Parrot', '🦜'], ['Shark', '🦈'], ['Bee', '🐝'],
+]; // prettier-ignore
+const COLOURS: [string, string][] = [
+  ['#6366F1', '#A855F7'], ['#0EA5E9', '#22D3EE'], ['#F97316', '#FACC15'], ['#EC4899', '#F43F5E'],
+  ['#10B981', '#84CC16'], ['#8B5CF6', '#EC4899'], ['#14B8A6', '#3B82F6'], ['#EF4444', '#F97316'],
+]; // prettier-ignore
+/** A player name and avatar made from a number, the same every time. */
+export function madeUpPlayer(seed: number): { name: string; avatar: PlayerAvatar } {
+  const n = seed >>> 0;
+  const [animal, emoji] = ANIMALS[n % ANIMALS.length]!;
+  const [from, to] = COLOURS[Math.floor(n / 20) % COLOURS.length]!;
+  const adj = ADJECTIVES[Math.floor(n / 160) % ADJECTIVES.length]!;
+  return {
+    name: `${adj} ${animal} ${1000 + (Math.floor(n / 3200) % 9000)}`,
+    avatar: { emoji, from, to },
+  };
+}
+
+// ---------------------------------------------------------------- looking for an opponent
+
+export const FindOpponentRequestSchema = z.object({
+  /** null = any game. */
+  game: z.string().min(1).max(40).nullable().default(null),
+  difficulty: z.enum(DIFFICULTIES).optional(),
+  /** Play this waiting player from the Gaming Arena, when they are still free. */
+  wants: z.string().max(64).optional(),
+  /** Only Brain Arena games or only Games when no game is named. */
+  section: z.enum(['games', 'brain']).optional(),
+});
+export type FindOpponentRequest = z.input<typeof FindOpponentRequestSchema>;
+export const AnswerOfferRequestSchema = z.object({
+  offerId: ServerIdSchema,
+  accept: z.boolean(),
+});
+
+export interface MatchOffer {
+  offerId: string;
+  game: string;
+  expiresAt: number;
+  me: PlayerCard;
+  them: PlayerCard;
+  accepted: boolean;
+  theyAccepted: boolean;
+}
+/** Where you are in finding an opponent. The same on all your devices. */
+export interface MatchFinder {
+  status: 'idle' | 'searching' | 'offered' | 'matched';
+  game: string | null;
+  difficulty: Difficulty | null;
+  /** When you started looking (epoch ms). */
+  since: number | null;
+  /** Other players waiting now for a game you would play. */
+  waiting: number;
+  offer: MatchOffer | null;
+  /** The room, once both accepted. */
+  roomId: string | null;
+  /** Why the last match did not happen; the search goes on. */
+  note: 'declined' | 'expired' | null;
+  serverNow: number;
+}
+
+/** How far apart two ratings may be after this long: close first, wider as you wait. */
+export const ratingWindow = (waitedMs: number) =>
+  100 + Math.floor(Math.max(0, waitedMs) / 1000) * 50;
+/** Until then you don't get somebody you just played. */
+export const REPEAT_AFTER_MS = 10_000;
+
+// ---------------------------------------------------------------- the Gaming Arena
+
+export interface ArenaSeeker {
+  /** Only good for "Play" next to them. */
+  key: string;
+  name: string;
+  avatar: PlayerAvatar;
+  game: string | null;
+  tier: SkillTier;
+  since: number;
+}
+export interface ArenaRoom {
+  roomId: string;
+  game: string;
+  mode: 'two' | 'group';
+  status: 'lobby' | 'active';
+  host: { name: string; avatar: PlayerAvatar };
+  players: number;
+  max: number;
+  since: number;
+}
+export interface GamingArena {
+  /** Real numbers, of this moment. */
+  online: number;
+  searching: number;
+  playing: number;
+  games: { game: string; playing: number; searching: number; rooms: number }[];
+  seekers: ArenaSeeker[];
+  rooms: ArenaRoom[];
+  me: { card: PlayerCard; available: boolean; lastGame: string | null };
+  serverNow: number;
+}
+export interface ArenaTopRow {
+  rank: number;
+  name: string;
+  avatar: PlayerAvatar;
+  record: PlayerRecord;
+  me: boolean;
+}
+export interface MatchHistoryRow {
+  id: string;
+  game: string;
+  result: 'win' | 'loss' | 'draw';
+  against: { name: string; avatar: PlayerAvatar };
+  ratingChange: number | null;
+  at: string;
+}
+export interface MyMatches {
+  record: Omit<PlayerRecord, 'rating' | 'tier'>;
+  games: ({ game: string } & PlayerRecord)[];
+  history: MatchHistoryRow[];
+}
+/** Connections and colleagues, with what they are doing in games. */
+export interface PlayFriend {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  state: 'available' | 'playing' | 'online' | 'offline';
+  /** The game they are in, when they are playing. */
+  game: string | null;
+}
+
+export const OpenRoomRequestSchema = z.object({
+  clientId: ClientIdSchema,
+  game: z.string().min(1).max(40),
+  mode: z.enum(['two', 'group']).default('two'),
+  /** On the list of the Gaming Arena; otherwise only with its code. */
+  open: z.boolean().default(false),
+  difficulty: z.enum(DIFFICULTIES).optional(),
+  variant: z.string().max(40).optional(),
+  maxPlayers: z.number().int().min(2).max(12).optional(),
+});
+export type OpenRoomRequest = z.input<typeof OpenRoomRequestSchema>;
+export const JoinRoomRequestSchema = z.union([
+  z.object({ roomId: ServerIdSchema }),
+  z.object({ code: z.string().trim().min(4).max(12) }),
+]);
+export type JoinRoomRequest = z.input<typeof JoinRoomRequestSchema>;
+
+/** Letters and digits nobody mixes up when reading them out. */
+export const ROOM_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const ROOM_CODE_LENGTH = 6;
+export const cleanRoomCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+// ---------------------------------------------------------------- inside a match
+
+export const MATCH_CHAT_MAX = 160;
+export const MATCH_CHAT_KEEP = 60;
+export const QUICK_MESSAGES = [
+  'Hi! 👋',
+  'Good luck!',
+  'Nice move!',
+  'Well played!',
+  'Your turn',
+  'That was close!',
+  'One more?',
+  'Thanks for the game!',
+] as const;
+export const MATCH_REACTIONS = ['👍', '😂', '😮', '🔥', '👏', '😅', '❤️', '🤝'] as const;
+
+export interface MatchMessage {
+  id: string;
+  /** A member's id in this room. */
+  by: string;
+  text: string;
+  /** Only an emoji: shown large. */
+  big?: boolean;
+  at: string;
+}
+/** Kept with the room; members only ever see `RoomMatchView`. */
+export interface RoomMatch {
+  source: 'random' | 'open' | 'code' | 'invite';
+  /** Joins without being invited, by this code. */
+  code: string | null;
+  /** On the Gaming Arena's list. */
+  listed: boolean;
+  /** Counts for the players' rating. */
+  rated: boolean;
+  /** Player name and avatar by user id. */
+  players: Record<string, { name: string; avatar: PlayerAvatar }>;
+  /** Pairs who know each other: they see real names. */
+  known: [string, string][];
+  chat: MatchMessage[];
+  /** Who wants to play again, and who wants to connect. */
+  again: string[];
+  connect: string[];
+  /** The rematch. */
+  nextRoomId: string | null;
+}
+export interface RoomMatchView {
+  source: RoomMatch['source'];
+  /** For the players only, while the room is open. */
+  code: string | null;
+  listed: boolean;
+  rated: boolean;
+  /** Player cards by the ids in this view. */
+  players: Record<string, { name: string; avatar: PlayerAvatar }>;
+  chat: MatchMessage[];
+  again: string[];
+  /** 'mine': you asked. 'both': you are connected now. Never says that only the other one asked. */
+  connect: 'none' | 'mine' | 'both' | null;
+  nextRoomId: string | null;
+  /** When the player whose turn it is runs out of time (epoch ms). */
+  turnAt: number | null;
+}
+
+export const MatchChatRequestSchema = z.object({ text: z.string().trim().min(1).max(400) });
+export const MatchVoteRequestSchema = z.object({ what: z.enum(['again', 'connect']) });
+export const MatchPersonRequestSchema = z.object({ userId: ServerIdSchema });
+
+// ---------------------------------------------------------------- words in a match
+
+const DIGIT_WORDS: Record<string, string> = {
+  zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7',
+  eight: '8', nine: '9', ek: '1', do: '2', teen: '3', char: '4', chaar: '4', paanch: '5',
+  panch: '5', chhe: '6', che: '6', saat: '7', sat: '7', aath: '8', ath: '8', nau: '9',
+  shunya: '0',
+}; // prettier-ignore
+/** The digits a text holds in a row, also spelled out, in other scripts or with dots between. */
+function digitRuns(text: string): string[] {
+  const plain = [...text.normalize('NFKC')]
+    .map((c) => {
+      if (!/\p{Nd}/u.test(c)) return c;
+      let zero = c.codePointAt(0)!;
+      while (/\p{Nd}/u.test(String.fromCodePoint(zero - 1)) && c.codePointAt(0)! - zero < 9) zero--;
+      return /\d/.test(c) ? c : String(c.codePointAt(0)! - zero);
+    })
+    .join('')
+    .toLowerCase()
+    .replace(/[a-z]+/g, (w) => DIGIT_WORDS[w] ?? w);
+  return plain.match(/\d(?:[^\p{L}\d]{0,3}\d)*/gu)?.map((r) => r.replace(/\D/g, '')) ?? [];
+}
+const LINK =
+  /(https?:|www\.|\S@\S|(^|\s)@[\w.]{3,}|\b[\w-]+\s*(\.|\(dot\)|\sdot\s)\s*(com|in|net|org|me|co|io|app|ly|link|gg|xyz|info|biz|site|online|live|shop|store|tv|us|uk)\b)/iu;
+const ELSEWHERE =
+  /\b(whats?\s?app|watsapp|wapp|telegram|tele\s?gram|insta(gram)?|snap\s?chat|snap\s?id|discord|facebook|fb|messenger|signal\s?app|wechat|skype|gmail|hotmail|yahoo|e-?mail|phone\s?(no|number)|mobile\s?(no|number)|my\s?number|your\s?number|mera\s?number|apna\s?number|number\s?(do|de|bhej))\b/iu;
+
+/**
+ * Why a line can't be sent to somebody you don't know, or null. `before`: what you wrote just
+ * before, so a phone number sent in pieces is found as well. The same check on the device and
+ * the server; the server adds the safety rules of the whole app.
+ */
+export function matchTextProblem(text: string, before: readonly string[] = []): string | null {
+  if (text.length > MATCH_CHAT_MAX) return `Up to ${MATCH_CHAT_MAX} characters`;
+  if (digitRuns(text).some((r) => r.length >= 7)) return 'Phone numbers can’t be shared in a match';
+  // The pieces: lines that are nothing but a few digits.
+  const pieces: string[] = [];
+  for (const line of [text, ...[...before].reverse()]) {
+    const d = digitRuns(line).join('');
+    if (d.length < 2 || line.replace(/[\d\s.+-]/g, '').length > 6) break;
+    pieces.push(d);
+  }
+  if (pieces.length > 1 && pieces.join('').length >= 8)
+    return 'Phone numbers can’t be shared in a match';
+  const t = text.normalize('NFKC');
+  if (LINK.test(t)) return 'Links and addresses can’t be shared in a match';
+  if (ELSEWHERE.test(t))
+    return 'Contact details can’t be shared here. Press Connect after the match instead';
+  // Words, and letters with spaces between them ("f u c k").
+  const words = t.split(/[^\p{L}\p{N}@$!|*]+/u).filter(Boolean);
+  const joined = (max: number) =>
+    words
+      .map((w) => ([...w].length <= max ? w : ' '))
+      .join('')
+      .split(/\s+/);
+  const key = (w: string) => gamerNameKey(w.replace(/(.)\1{2,}/gu, '$1'));
+  if (
+    [...words, ...joined(1)].map(key).some((k) => isRudeKey(k) || isRudeWord(k)) ||
+    joined(2).map(key).some(isRudeKey)
+  )
+    return 'Please keep it friendly: that word isn’t allowed';
+  return null;
+}
+/** Texts typed as part of a move (Word chain…): checked like the chat. */
+export function moveTextProblem(move: unknown): string | null {
+  if (typeof move === 'string') return move.length > 2 ? matchTextProblem(move) : null;
+  if (move && typeof move === 'object')
+    for (const v of Object.values(move)) {
+      const p = moveTextProblem(v);
+      if (p) return p;
+    }
+  return null;
+}
+
+/** The section of the app a game belongs to. */
+export const sectionOfGame = (id: string): 'games' | 'brain' => (brainGame(id) ? 'brain' : 'games');

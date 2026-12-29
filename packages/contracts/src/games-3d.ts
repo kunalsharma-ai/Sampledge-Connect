@@ -26,6 +26,7 @@ import {
   type SoloStatus,
 } from './games-solo.js';
 import type { RoomRules } from './games-party.js';
+import { raceAfterRun, raceDeadline, raceTick } from './games-race.js';
 import { CANVAS_RULES } from './games-canvas.js';
 
 const fail = (msg: string): never => {
@@ -1218,6 +1219,8 @@ export interface ArenaState {
   began: (number | null)[];
   out: number[];
   over: boolean;
+  /** Made by Find an Opponent: the short clock of games-race.ts. */
+  quick?: boolean;
 }
 const arenaScores = (s: ArenaState) => s.runs.map((r) => r?.score ?? 0);
 const arenaWaiting = (s: ArenaState) =>
@@ -1240,6 +1243,7 @@ export const arena: RoomRules<ArenaState> = {
       began: Array(seats).fill(null),
       out: [],
       over: false,
+      ...(opts?.settings?.quick ? { quick: true } : {}),
     };
   },
   toMove: (s) => (s.over ? [] : arenaWaiting(s)),
@@ -1258,7 +1262,7 @@ export const arena: RoomRules<ArenaState> = {
     }
     if (move?.forfeit) {
       n.runs[seat] = { score: 0, won: false, summary: 'Gave up' };
-      if (!arenaWaiting(n).length) n.over = true;
+      raceAfterRun(n, at);
       return n;
     }
     if (move?.live !== undefined) {
@@ -1290,16 +1294,11 @@ export const arena: RoomRules<ArenaState> = {
       summary: replay.status.summary,
     };
     n.live[seat] = replay.status.score;
-    if (!arenaWaiting(n).length) n.over = true;
+    raceAfterRun(n, at);
     return n;
   },
-  deadline: (s) => (s.over ? null : s.ends),
-  tick(s, now) {
-    if (s.over || now < s.ends) return s;
-    const n = clone(s);
-    n.over = true;
-    return n;
-  },
+  deadline: raceDeadline,
+  tick: raceTick,
   drop(s, seat) {
     const n = clone(s);
     n.out.push(seat);

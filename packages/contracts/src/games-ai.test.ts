@@ -5,6 +5,7 @@ import {
   BOT_THINK_MS,
   DIFFICULTIES,
   HUB_GAMES,
+  computerMoves,
   ROOM_RULES,
   botMove,
   botSeat,
@@ -24,7 +25,7 @@ import {
  * strength matrix (many games per level, against a random player and the Medium computer) is
  * games-ai.matrix.test.ts, run on demand.
  */
-const VS_GAMES = HUB_GAMES.filter((g) => g.modes.includes('computer'));
+const VS_GAMES = HUB_GAMES.filter(computerMoves);
 /** Searches deep enough that whole games on the top levels belong in the matrix run. */
 const HEAVY = new Set(['chess', 'connect4', 'checkers', 'flip', 'seedsow']);
 

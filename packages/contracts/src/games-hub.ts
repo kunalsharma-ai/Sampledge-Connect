@@ -42,6 +42,8 @@ import { DASH_THEMES } from './games-action.js';
 import { TILE_TABLES } from './games-tiles.js';
 import { RACE_SKIES } from './games-racing.js';
 import { BRAIN_BATTLE_RULES } from './brain-battle.js';
+import { RACE_KINDS, RACE_RULES, setRaceBook, setRaceRules } from './games-race.js';
+import { MATCH_AWAY_MS, type RoomMatchView, type RoomMatch } from './games-match.js';
 import { brainGame, brainRules } from './brain-registry.js';
 import { ARCADE_RULES } from './games-arcade.js';
 import { SPORTS_RULES } from './games-sports.js';
@@ -199,13 +201,15 @@ export const ROOM_RULES = {
   ...ARENA_RULES,
   ...BRAIN_BATTLE_RULES,
   ...STRATEGY_ROOM_RULES,
+  ...RACE_RULES,
 } as Record<string, GameRules & Partial<Pick<RoomRules, 'scene'>>>;
 export type RoomKind =
   | keyof typeof GAME_RULES
   | keyof typeof PARTY_RULES
   | keyof typeof ARENA_RULES
   | keyof typeof BRAIN_BATTLE_RULES
-  | keyof typeof STRATEGY_ROOM_RULES;
+  | keyof typeof STRATEGY_ROOM_RULES
+  | keyof typeof RACE_RULES;
 
 export interface HubGame {
   id: string;
@@ -329,7 +333,7 @@ const canvasGame = (
     addedAt: x.addedAt ?? '2026-12-23',
   });
 
-export const HUB_GAMES: HubGame[] = [
+const GAME_LIST: HubGame[] = [
   // Action (2026-12-27, docs/games-action.md).
   canvasGame({
     id: 'templedash',
@@ -1955,6 +1959,30 @@ export const HUB_GAMES: HubGame[] = [
   }),
 ];
 
+/** Group games that are just as good for two. */
+const ALSO_FOR_TWO = ['quiz', 'wordchain', 'scramblebattle', 'teamsudoku'];
+/** Is the computer an opponent that moves here (games-ai.ts), or a score to beat? */
+export const computerMoves = (g: Pick<HubGame, 'room'>): boolean => !!g.room && !!BOTS[g.room];
+/**
+ * Every game can be played with somebody (docs/multiplayer.md): the ones for one person as a race
+ * on the same puzzle, and against the computer everywhere you can play alone.
+ */
+function withOpponents(x: HubGame): HubGame {
+  const modes = new Set(x.modes);
+  const race = !!x.solo && !x.room;
+  if (race) modes.add('two').add('group');
+  if (ALSO_FOR_TWO.includes(x.id)) modes.add('two');
+  if (x.solo && !computerMoves(x)) modes.add('computer');
+  return {
+    ...x,
+    modes: HUB_MODES.filter((m) => modes.has(m)),
+    ...(race
+      ? { room: 'race' as const, players: { min: 2, max: 8 }, settings: { game: x.id } }
+      : {}),
+  };
+}
+export const HUB_GAMES: HubGame[] = GAME_LIST.map(withOpponents);
+
 export const HUB_GAME_BY_ID: Record<string, HubGame> = Object.fromEntries(
   HUB_GAMES.map((x) => [x.id, x]),
 );
@@ -2174,7 +2202,7 @@ export function soloRules(id: string): SoloRules | null {
     // `vs:ludo` = you and one computer, `vs:ludo/4` = a table of four.
     const [name, table] = id.slice(3).split('/');
     const game = HUB_GAME_BY_ID[name!];
-    if (!game?.room || !game.modes.includes('computer')) return null;
+    if (!game?.room || !computerMoves(game) || !game.modes.includes('computer')) return null;
     const seats = table === undefined ? 2 : Number(table);
     if (!Number.isInteger(seats) || seats < 2 || seats > 1 + maxComputers(game)) return null;
     return versusRules(game.room, seats);
@@ -2202,6 +2230,20 @@ export function soloRules(id: string): SoloRules | null {
     null
   );
 }
+
+/** One of a game's ways to play that a race can use (your own photo stays yours: not in Jigdi). */
+const raceVariant = (g: HubGame, asked: unknown): string | null => {
+  const all = (g.variants ?? []).filter((v) => v.id !== 'custom');
+  return (all.find((v) => v.id === asked) ?? all[0])?.id ?? null;
+};
+setRaceRules(soloRules);
+setRaceBook((game, variant) => {
+  const g = HUB_GAME_BY_ID[game];
+  if (!g?.solo) return null;
+  const id = soloRulesId(g, raceVariant(g, variant));
+  const rules = soloRules(id);
+  return rules ? { id, rules } : null;
+});
 
 /** Replays a single-player log. Throws GameMoveError on an illegal or out-of-order action. */
 export function replaySolo(
@@ -2277,8 +2319,9 @@ export interface RoomMember {
   /**
    * Not an account: a computer the host added, or a friend who came in by the room's guest link
    * (docs/game-guests.md). Their id means nothing outside this room; `name` is what to show.
+   * `player` is only in views: somebody you don't know (docs/multiplayer.md).
    */
-  kind?: 'computer' | 'guest';
+  kind?: 'computer' | 'guest' | 'player';
   name?: string;
 }
 export const isAccount = (m: Pick<RoomMember, 'kind'>) => !m.kind;
@@ -2325,6 +2368,10 @@ export interface RoomRecord {
   activityAt: string;
   /** When the computer whose turn it is moves (epoch ms). */
   computerAt?: number | null;
+  /** Matches with somebody you don't know: time for one turn, and when this one ends. */
+  turnMs?: number | null;
+  turnAt?: number | null;
+  match?: RoomMatch | null;
 }
 
 export const RoomResultSchema = z.object({
@@ -2377,6 +2424,8 @@ export interface RoomView {
   nextRoomId?: string | null;
   /** Competitive match (challenge, team battle, tournament): what it's played for. */
   competition?: import('./game-competition.js').RoomCompetition | null;
+  /** Players who may not know each other (docs/multiplayer.md). */
+  match?: RoomMatchView | null;
 }
 
 export const ROOM_ACTIONS = [
@@ -2606,7 +2655,14 @@ export function applyRoomAction(
   req: RoomActionRequest,
   now: Date,
   /** Set by the server: a guest coming in by the room's link, or the id for a new computer. */
-  extra: { guest?: { name: string }; newId?: string } = {},
+  extra: {
+    guest?: { name: string };
+    newId?: string;
+    /** Let in by the server: from the Gaming Arena or with the room's code. */
+    open?: boolean;
+    /** With `tick`: players whose connection is gone. */
+    gone?: string[];
+  } = {},
 ): { room: RoomRecord; events: RoomEvent[]; touched: string[] } {
   const rules = ROOM_RULES[r.kind]!;
   const n: RoomRecord = clone(r);
@@ -2637,7 +2693,16 @@ export function applyRoomAction(
       n.computerAt = ms + COMPUTER_MOVE_MS;
       n.deadlineAt = Math.min(n.deadlineAt, n.computerAt);
     }
+    if (n.turnMs && !RACE_KINDS.includes(n.kind)) {
+      // Placing the fleet is one turn, however often it is shuffled.
+      const placing = n.kind === 'fleet' && (n.state as { phase?: string }).phase === 'place';
+      if (!placing || !n.turnAt) n.turnAt = ms + n.turnMs;
+      n.deadlineAt = Math.min(n.deadlineAt, n.turnAt);
+    }
   };
+  /** Nobody won and nobody lost. */
+  const noGame = (reason: string, leftBy: string | null = null) =>
+    finish({ winners: [], draw: true, scores: null, reason }, leftBy, true);
   /** The seat to move when it's a computer's. */
   const computerTurn = (): number | null => {
     const robots = n.members.filter((m) => m.kind === 'computer' && m.status === 'joined');
@@ -2665,8 +2730,11 @@ export function applyRoomAction(
     events.push('started');
     settle();
   };
-  const leaveMidGame = (userId: string, how: 'left' | 'removed') => {
+  const leaveMidGame = (userId: string, how: 'left' | 'removed' | 'time' | 'gone') => {
     const seat = n.seats.indexOf(userId);
+    // Found each other, and one is off before it began: no win to give away.
+    if (n.match && n.match.source !== 'invite' && n.seats.length === 2 && n.moves < 2)
+      return noGame('a player left before it began', userId);
     const rest = n.members.filter((m) => m.status === 'joined' && m.userId !== userId);
     // Computers don't play on among themselves once the last person has gone.
     const people = rest.some((m) => m.kind !== 'computer');
@@ -2691,12 +2759,30 @@ export function applyRoomAction(
         reason:
           how === 'removed'
             ? 'a player was removed'
-            : others.length === 1
-              ? 'resigned'
-              : 'a player left',
+            : how === 'time'
+              ? 'ran out of time'
+              : how === 'gone'
+                ? 'lost the connection'
+                : others.length === 1
+                  ? 'resigned'
+                  : 'a player left',
       },
       userId,
     );
+  };
+
+  /** These players are out: their turn ran out, or their connection. */
+  const dropOut = (users: string[], how: 'time' | 'gone') => {
+    const still = n.seats.filter((u) =>
+      n.members.some((m) => m.userId === u && m.status === 'joined'),
+    );
+    if (still.every((u) => users.includes(u)))
+      return noGame(how === 'time' ? 'nobody played' : 'everybody left');
+    for (const u of users) {
+      if (n.status !== 'active') return;
+      n.members.find((m) => m.userId === u)!.status = 'left';
+      leaveMidGame(u, how);
+    }
   };
 
   switch (req.action) {
@@ -2704,7 +2790,8 @@ export function applyRoomAction(
       if (n.status !== 'lobby') err('This game has already started');
       if (me?.status === 'joined') return { room: r, events, touched };
       if (me?.status === 'removed') err('The host removed you from this room');
-      if (!me && n.visibility !== 'public' && !extra.guest) err('This room is invite-only');
+      if (!me && n.visibility !== 'public' && !extra.guest && !extra.open)
+        err('This room is invite-only');
       if (joinedOf(n).length >= n.max) err('This room is full');
       if (me) {
         me.status = 'joined';
@@ -2876,6 +2963,36 @@ export function applyRoomAction(
         break;
       }
       if (n.status !== 'active') return { room: r, events, touched };
+      const gone = (extra.gone ?? []).filter((u) =>
+        n.members.some((m) => m.userId === u && m.status === 'joined' && n.seats.includes(u)),
+      );
+      if (gone.length) {
+        if (RACE_KINDS.includes(n.kind)) {
+          // Their own screen went away: whoever finished keeps the score.
+          const open = rules.toMove(n.state as never).map((s) => n.seats[s]!);
+          const lost = gone.filter((u) => open.includes(u));
+          if (!lost.length) return { room: r, events, touched };
+          for (const u of lost)
+            if (!rules.outcome(n.state as never))
+              n.state = rules.play(
+                n.state as never,
+                n.seats.indexOf(u),
+                { forfeit: true, at: ms },
+                ms,
+              );
+          settle();
+        } else dropOut(gone, 'gone');
+        events.push('moved');
+        break;
+      }
+      if (n.turnAt && n.turnAt <= ms && !RACE_KINDS.includes(n.kind)) {
+        dropOut(
+          rules.toMove(n.state as never).map((s) => n.seats[s]!),
+          'time',
+        );
+        events.push('moved');
+        break;
+      }
       if (n.computerAt && n.computerAt <= ms) {
         const seat = computerTurn();
         if (seat !== null) {
@@ -2943,7 +3060,9 @@ export function roomView(roomId: string, r: RoomRecord, viewer: string, now: Dat
     teamNames: r.teamNames,
     members: r.members.map((m) => ({
       ...m,
-      away: m.status === 'joined' && (!m.seenAt || ms - Date.parse(m.seenAt) > AWAY_MS),
+      away:
+        m.status === 'joined' &&
+        (!m.seenAt || ms - Date.parse(m.seenAt) > (r.match ? MATCH_AWAY_MS : AWAY_MS)),
     })),
     status: r.status,
     seats: r.seats,
@@ -3306,7 +3425,16 @@ export const GamePrefsSchema = z.object({
   /** Show me on leaderboards (others still see their own). */
   leaderboards: z.boolean().default(true),
   /** Let people invite me to games. */
-  invites: z.enum(['everyone', 'nobody']).default('everyone'),
+  invites: z.enum(['everyone', 'connections', 'nobody']).default('everyone'),
+  /**
+   * Ready to play (docs/multiplayer.md → Available to play), apart from being online: others see
+   * you as available, and you are asked when somebody is waiting for the game you are playing.
+   */
+  available: z.boolean().default(true),
+  /** Players who don't know you see your photo instead of your avatar. */
+  showPhoto: z.boolean().default(false),
+  /** Tell me, at most once a day, when players are waiting for a game. */
+  matchNudges: z.boolean().default(true),
   /** Tell me what each finished game earned (quiet, no pop-up on the phone). */
   pointAlerts: z.boolean().default(true),
   /** Tell me when I enter the top 10, reach #1 or someone overtakes me. */
@@ -3392,6 +3520,9 @@ const GAMER_NAME_RESERVED = [
   'official',
   'staff',
 ];
+/** Rude words, on the form of `gamerNameKey`: inside a longer word, or only as a whole word. */
+export const isRudeKey = (key: string) => GAMER_NAME_BLOCKED.some((w) => key.includes(w));
+export const isRudeWord = (key: string) => GAMER_NAME_BLOCKED_WORDS.includes(key);
 /** Why a gaming name can't be used, or null when it can (same check on the device and server). */
 export function gamerNameProblem(raw: string): string | null {
   const name = raw.trim().replace(/\s+/g, ' ');
@@ -3401,11 +3532,7 @@ export function gamerNameProblem(raw: string): string | null {
     return 'Use letters, numbers, spaces, dots, dashes or underscores, starting with a letter or number';
   const key = gamerNameKey(name);
   const words = name.split(/[\s._-]+/).map(gamerNameKey);
-  if (
-    GAMER_NAME_BLOCKED.some((w) => key.includes(w)) ||
-    words.some((w) => GAMER_NAME_BLOCKED_WORDS.includes(w))
-  )
-    return 'That name isn’t allowed. Pick another one';
+  if (isRudeKey(key) || words.some(isRudeWord)) return 'That name isn’t allowed. Pick another one';
   if (GAMER_NAME_RESERVED.some((w) => key === w || key.startsWith(w)))
     return 'That name is reserved. Pick another one';
   return null;
