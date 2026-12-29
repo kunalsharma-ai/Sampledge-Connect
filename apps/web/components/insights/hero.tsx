@@ -18,7 +18,7 @@ import {
 import { INSIGHT_LOOKS } from '@sampledge/design-tokens';
 import { cn } from '@sampledge/ui';
 import { isConnect } from '@/lib/connect-mode';
-import { LogoMark } from '../brand';
+import { AnimatedLogo } from '../brand';
 import { SectionAmbientArt } from '../section/section-ambient';
 import { Ring } from './charts';
 import { sideTrends } from './here';
@@ -85,7 +85,7 @@ export function Hero({
         <div className="min-w-0 flex-1 basis-80">
           <div className="flex items-center gap-3">
             {id === 'overview' && !isConnect() ? (
-              <LogoMark className="size-12 shrink-0 drop-shadow-lg" />
+              <AnimatedLogo mode="intro" className="size-14 shrink-0" />
             ) : (
               <HubIcon section={id} size={48} />
             )}

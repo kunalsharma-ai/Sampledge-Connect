@@ -14,7 +14,7 @@ import {
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { radius, space } from '../../theme/themes';
-import { LogoMark } from '../AnimatedLogo';
+import { AnimatedLogo } from '../AnimatedLogo';
 import { RingM } from '../InsightCharts';
 import { Text } from '../Text';
 import { HubTile, LiveDot, Orb, Vivid, Wave, useVivid } from './look';
@@ -73,7 +73,11 @@ export function Hero({
         <Orb color={v.glow} size={300} still={still} style={{ left: 20, bottom: -190 }} />
         {wave && box.w ? <Wave values={wave} width={box.w} height={box.h * 0.45} /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          {id === 'overview' ? <LogoMark size={46} /> : <HubTile section={id} size={46} />}
+          {id === 'overview' ? (
+            <AnimatedLogo size={50} mode="intro" />
+          ) : (
+            <HubTile section={id} size={46} />
+          )}
           <View style={{ flex: 1 }}>
             <Text variant="title" accessibilityRole="header" style={fg}>
               {info.label}

@@ -10,7 +10,7 @@ import {
 } from '@sampledge/contracts';
 import { router, Stack } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { FadeInRight } from 'react-native-reanimated';
 import { Button } from '../../components/Button';
 import {
@@ -31,6 +31,7 @@ import { useHubActions, useHubRead } from '../../state/useCommunityHub';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const STEPS = ['Kind', 'Details', 'Look', 'Rules', 'People'];
 const ACCESS: Record<HubVisibility, string> = {
@@ -69,7 +70,7 @@ function NewChannel() {
     return (
       <Screen edges={['bottom']}>
         <Stack.Screen options={{ title: 'Create a channel' }} />
-        <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />
+        <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
       </Screen>
     );
   const next = async () => {

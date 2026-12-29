@@ -1,7 +1,7 @@
 import type { HubHome } from '@sampledge/contracts';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/ChannelBits';
 import { tryTo } from '../../components/community/HubBits';
@@ -12,6 +12,7 @@ import { useDirectory } from '../../state/hooks';
 import { useHubActions, useHubRead } from '../../state/useCommunityHub';
 import { space } from '../../theme/themes';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 /** People who run a channel give a colleague a badge. */
 function GiveBadge() {
@@ -65,7 +66,7 @@ function GiveBadge() {
           />
         </View>
       ) : (
-        <ActivityIndicator style={{ marginTop: space.xxl }} />
+        <LogoLoader style={{ marginTop: space.xxl }} />
       )}
     </Screen>
   );

@@ -6,7 +6,7 @@ import {
 import { useT } from '@sampledge/i18n/react';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
@@ -17,6 +17,7 @@ import { count, withPendingProfile } from '../../lib/network';
 import { useWorkspace } from '../../state/AppProvider';
 import { useNet, useNetPending } from '../../state/useNetwork';
 import { space } from '../../theme/themes';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 type Draft = { handle: string; displayName: string; headline: string; bio: string; phone: string };
 
@@ -46,7 +47,7 @@ export default function NetworkProfileScreen() {
     return (
       <Screen edges={['bottom']}>
         {loading ? (
-          <ActivityIndicator style={{ marginTop: space.xl }} />
+          <LogoLoader style={{ marginTop: space.xl }} />
         ) : (
           <NotLoaded
             offlineBody={t('Open this once you’re online.')}

@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedLogo } from '../brand';
 import * as React from 'react';
 import {
   Archive,
@@ -1051,10 +1052,11 @@ export function EmptyState({
     <div className="grid flex-1 place-items-center p-8">
       <div className="max-w-sm text-center">
         <div
-          className="mx-auto mb-3 grid size-16 place-items-center rounded-2xl bg-accent/10 text-[30px]"
+          className="relative mx-auto mb-3 grid size-16 place-items-center rounded-2xl bg-accent/10 text-[30px]"
           aria-hidden
         >
           📝
+          <AnimatedLogo mode="intro" className="sc-sign absolute -bottom-2 -end-3 size-9" />
         </div>
         <h3 className="font-display text-h3 text-text">{title}</h3>
         <p className="mt-1 text-label text-text-muted">{text}</p>

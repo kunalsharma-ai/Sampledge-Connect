@@ -2,7 +2,6 @@ import { BOOKING_FORMAT_LABELS, BOOKING_FORMATS, type BookingPage } from '@sampl
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -32,6 +31,7 @@ import { useWorkspace } from '../../state/AppProvider';
 import { useBookingPages, usePeopleChoices } from '../../state/hooks';
 import { radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 type Form = Pick<
   BookingPage,
@@ -134,7 +134,7 @@ export default function BookingPageEditor() {
             This booking page is not on this phone. It may have been deleted.
           </Text>
         ) : (
-          <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+          <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
         )}
       </Screen>
     );

@@ -1,193 +1,52 @@
 'use client';
 import * as React from 'react';
 import { useReducedMotion } from 'motion/react';
-import { cn } from '@sampledge/ui';
-import { BRAND, LOGO_GEOMETRY, logoVariant, type LogoVariant } from '@sampledge/design-tokens';
+import { AnimatedLogo, cn, LogoMark } from '@sampledge/ui';
+
+export { AnimatedLogo, LogoMark };
 
 /**
- * The official SampConnect logo: green speech bubble, white "S", gold dot (shapes and
- * colours from @sampledge/design-tokens BRAND / LOGO_GEOMETRY / LOGO_VARIANTS). Every logo
- * in the web app comes from this file.
+ * The logo with the name: "Samp" stays quiet, "Connect" is bold and green. `animated`: the
+ * people link arms, the letters of Connect jump in one by one, and a gold light runs along them
+ * now and then. Sized by the font size (22px unless set).
  */
-const G = LOGO_GEOMETRY;
-
-function MarkShapes({ v, gid, sClass }: { v: LogoVariant; gid: string; sClass?: string }) {
-  return (
-    <>
-      <path className="sc-logo__bubble" d={G.bubble} fill={`url(#b${gid})`} />
-      <path
-        className={sClass}
-        d={G.s}
-        fill="none"
-        stroke={v.s}
-        strokeWidth={G.sWidth}
-        strokeLinecap="round"
-        pathLength={100}
-      />
-    </>
-  );
-}
-
-function Gradients({ v, gid }: { v: LogoVariant; gid: string }) {
-  return (
-    <>
-      <linearGradient id={`t${gid}`} x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor={v.tile[0]} />
-        <stop offset="1" stopColor={v.tile[1]} />
-      </linearGradient>
-      <linearGradient id={`b${gid}`} x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor={v.bubble[0]} />
-        <stop offset="1" stopColor={v.bubble[1]} />
-      </linearGradient>
-    </>
-  );
-}
-
-/** Static logo. `tile` draws the rounded app-icon tile behind the bubble. */
-export function LogoMark({
-  className,
-  variant = 'classic',
-  tile = true,
-}: {
-  className?: string;
-  variant?: string;
-  tile?: boolean;
-}) {
-  const gid = React.useId().replace(/:/g, '');
-  const v = logoVariant(variant);
-  return (
-    <svg viewBox={G.viewBox} className={cn('size-8', className)} aria-hidden>
-      <defs>
-        <Gradients v={v} gid={gid} />
-      </defs>
-      {tile ? (
-        <rect
-          width="120"
-          height="120"
-          rx="34"
-          fill={`url(#t${gid})`}
-          stroke="rgba(6,40,29,0.12)"
-          strokeWidth="1.5"
-        />
-      ) : null}
-      <g transform={tile ? 'translate(15 15) scale(0.75)' : undefined}>
-        <MarkShapes v={v} gid={gid} />
-        <circle
-          cx={G.dot.cx}
-          cy={G.dot.cy}
-          r={G.dot.r}
-          fill={v.dot}
-          stroke={v.dotRing}
-          strokeWidth={G.dot.ring}
-        />
-      </g>
-    </svg>
-  );
-}
-
-/**
- * Animated logo for loading states, sign-in and the welcome greeting.
- * - `intro`: the tile pops in, the bubble grows from its tail, the S writes itself and the
- *   gold dot drops in with a bounce; then a soft shine passes now and then.
- * - `loading`: a light runs along the S, the bubble breathes and the dot sends out ripples,
- *   for as long as the work takes (no minimum time).
- * - `celebrate`: intro, then the bubble keeps a gentle bounce (welcome greeting).
- * SVG + CSS transforms/opacity only; everything holds still under prefers-reduced-motion.
- */
-export function AnimatedLogo({
-  className,
-  mode = 'loading',
-  label,
-  variant = 'classic',
-}: {
-  className?: string;
-  mode?: 'intro' | 'loading' | 'celebrate';
-  /** Accessible name; omit when a visible label sits next to it. */
-  label?: string;
-  variant?: string;
-}) {
-  const gid = React.useId().replace(/:/g, '');
-  const v = logoVariant(variant);
-  return (
-    <svg
-      viewBox="-14 -14 148 148"
-      className={cn('sc-logo size-14 overflow-visible', `sc-logo--${mode}`, className)}
-      role={label ? 'img' : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-    >
-      <defs>
-        <Gradients v={v} gid={gid} />
-        <linearGradient id={`s${gid}`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#fff" stopOpacity="0" />
-          <stop offset="0.5" stopColor="#fff" stopOpacity="0.55" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
-        <radialGradient id={`h${gid}`}>
-          <stop offset="0" stopColor={BRAND.greenBright} stopOpacity="0.9" />
-          <stop offset="0.6" stopColor={BRAND.mint} stopOpacity="0.35" />
-          <stop offset="1" stopColor={BRAND.gold} stopOpacity="0" />
-        </radialGradient>
-        <clipPath id={`c${gid}`}>
-          <rect width="120" height="120" rx="34" />
-        </clipPath>
-      </defs>
-      <circle className="sc-logo__halo" cx="60" cy="60" r="70" fill={`url(#h${gid})`} />
-      <g className="sc-logo__tile">
-        <rect
-          width="120"
-          height="120"
-          rx="34"
-          fill={`url(#t${gid})`}
-          stroke="rgba(6,40,29,0.12)"
-          strokeWidth="1.5"
-        />
-        <g clipPath={`url(#c${gid})`}>
-          <rect
-            className="sc-logo__sheen"
-            x="-70"
-            y="-10"
-            width="46"
-            height="140"
-            fill={`url(#s${gid})`}
-          />
-        </g>
-        <g transform="translate(15 15) scale(0.75)">
-          <g className="sc-logo__bubble-wrap">
-            <MarkShapes v={v} gid={gid} sClass="sc-logo__s" />
-          </g>
-          <circle
-            className="sc-logo__ripple"
-            cx={G.dot.cx}
-            cy={G.dot.cy}
-            r={G.dot.r}
-            fill="none"
-            stroke={v.dot}
-            strokeWidth="3"
-          />
-          <circle
-            className="sc-logo__dot"
-            cx={G.dot.cx}
-            cy={G.dot.cy}
-            r={G.dot.r}
-            fill={v.dot}
-            stroke={v.dotRing}
-            strokeWidth={G.dot.ring}
-          />
-        </g>
-      </g>
-    </svg>
-  );
-}
-
 export function Wordmark({ className, animated }: { className?: string; animated?: boolean }) {
   return (
-    <span className={cn('inline-flex items-center gap-2.5', className)}>
-      {animated ? <AnimatedLogo mode="intro" className="size-9" /> : <LogoMark />}
-      <span className="font-display text-[17px] font-bold tracking-tight text-text">
-        Samp<span className="sc-brand-text font-semibold">Connect</span>
+    <span
+      dir="ltr"
+      className={cn(
+        'sc-wordmark inline-flex items-center whitespace-nowrap font-display text-[22px] leading-tight text-text',
+        animated && 'sc-wordmark--in',
+        className,
+      )}
+    >
+      <span className="sr-only">SampConnect</span>
+      <span aria-hidden className="inline-flex items-center">
+        {animated ? (
+          <AnimatedLogo mode="intro" tile={false} className="sc-wordmark__mark" />
+        ) : (
+          <LogoMark tile={false} className="sc-wordmark__mark" />
+        )}
+        <span className="sc-wordmark__samp">Samp</span>
+        {[...'Connect'].map((l, i) => (
+          <span key={i} className="sc-wordmark__l" style={{ '--i': i } as React.CSSProperties}>
+            {l}
+          </span>
+        ))}
       </span>
     </span>
+  );
+}
+
+/**
+ * The name at the foot of a menu or panel, so SampConnect signs every part of the app.
+ * Hidden for an organization that uses its own brand (`data-own-brand`, lib/org-branding.tsx).
+ */
+export function BrandFoot({ className }: { className?: string }) {
+  return (
+    <div className={cn('sc-sign flex shrink-0 items-center justify-center py-2.5', className)}>
+      <Wordmark animated className="text-[14px]" />
+    </div>
   );
 }
 

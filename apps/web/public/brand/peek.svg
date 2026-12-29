@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><style>
+.p{animation:up 1.1s cubic-bezier(.3,1.5,.5,1) both}.r{animation-delay:.18s}
+.h{animation:nod 6s 2s ease-in-out infinite}.r .h{animation-delay:2.3s}
+@keyframes up{from{transform:translateY(70px)}}
+@keyframes nod{0%,14%,100%{transform:none}7%{transform:translateY(-8px)}}
+@media (prefers-reduced-motion:reduce){.p,.h{animation:none}}
+</style><g opacity=".34"><g class="p r"><path d="M45 57 V59 A29 29 0 0 0 103 59 V57" fill="none" stroke="#FF9A35" stroke-width="13" stroke-linecap="round"/><circle class="h" cx="79" cy="31" r="13" fill="#FFB845"/></g><g class="p"><path d="M17 57 V59 A29 29 0 0 0 75 59 V57" fill="none" stroke="#14A07A" stroke-width="13" stroke-linecap="round"/><circle class="h" cx="41" cy="31" r="13" fill="#22C795"/></g></g></svg>

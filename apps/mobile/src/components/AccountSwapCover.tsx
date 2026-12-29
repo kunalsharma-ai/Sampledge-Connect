@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSwappingAccount } from '../lib/accountSwitch';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
-import { LogoMark } from './AnimatedLogo';
+import { AnimatedLogo } from './AnimatedLogo';
 import { Text } from './Text';
 
 /** A quiet "Opening…" page, shown instead of the sign-in form and closing screens underneath. */
@@ -16,7 +16,7 @@ export function OpeningPage() {
       accessibilityLiveRegion="polite"
       testID="account-swap"
     >
-      <LogoMark size={48} />
+      <AnimatedLogo size={72} />
       <Text tone="muted">{t('Opening…')}</Text>
     </View>
   );

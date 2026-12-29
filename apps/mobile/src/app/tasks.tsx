@@ -2,14 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Approval, Board, Task, TaskStatus, WorkReport } from '@sampledge/contracts';
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import type { LocalApproval, LocalTask } from '../db/work';
 import { withVoiceShortcut } from '../components/voice/VoiceShortcut';
 import { Glass } from '../components/Glass';
@@ -23,6 +16,7 @@ import { conversationTitle, useConversations, usePeople, useWorkList } from '../
 import { iconInk, alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { withSection } from '../ui/section';
+import { AnimatedLogo, EmptyIcon, LogoLoader, useOwnBrand } from '../components/AnimatedLogo';
 
 type Section = 'overview' | 'mine' | 'created' | 'watching' | 'approvals' | 'boards' | 'reports';
 type ApprovalTab = 'waiting' | 'requested' | 'watching' | 'decided';
@@ -54,6 +48,7 @@ const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
  * from the copy on this phone and work offline; boards and reports need a connection once.
  */
 export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
+  const ownBrand = useOwnBrand();
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine, selfId } = useWorkspace();
@@ -342,7 +337,7 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
                     month: 'long',
                   })}
                 </Text>
-                <Text variant="title">{greeting()}</Text>
+                <Text variant="title">{greeting()}!</Text>
                 <Text variant="meta" tone="muted">
                   {[
                     overdue.length ? `${overdue.length} overdue` : null,
@@ -350,9 +345,10 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
                     waiting.length ? `${waiting.length} waiting on you` : null,
                   ]
                     .filter(Boolean)
-                    .join(' · ') || 'You’re all caught up.'}
+                    .join(' · ') || 'You’re all caught up. Great things happen together.'}
                 </Text>
               </View>
+              {ownBrand ? null : <AnimatedLogo size={44} mode="celebrate" />}
             </Glass>
             <View style={styles.kpis}>
               <Kpi
@@ -480,7 +476,7 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
             </ScrollView>
             <DoneToggle on={showDone} onChange={setShowDone} label="Show finished" />
             {taskList.items === null ? (
-              <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+              <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
             ) : groups.length === 0 ? (
               <Empty
                 icon="checkbox-outline"
@@ -594,7 +590,7 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
 
         {section === 'boards' ? (
           boards.items === null ? (
-            <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+            <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
           ) : boards.items.length === 0 ? (
             <Empty
               icon="albums-outline"
@@ -723,10 +719,9 @@ function DoneToggle({
 }
 
 function Empty({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) {
-  const { theme } = useTheme();
   return (
     <View style={styles.empty}>
-      <Ionicons name={icon} size={30} color={theme.colors.textSubtle} />
+      <EmptyIcon icon={icon} size={30} />
       <Text tone="muted" style={{ textAlign: 'center' }}>
         {text}
       </Text>
@@ -784,7 +779,7 @@ function Reports({ r, loading }: { r: WorkReport | null; loading: boolean }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const color = useStatusColor();
-  if (loading) return <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />;
+  if (loading) return <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />;
   if (!r)
     return <Empty icon="cloud-offline-outline" text="Reports need a connection the first time." />;
   const byStatus = STATUS_ORDER.map((s) => ({ s, n: r.tasks.byStatus[s] ?? 0 }));

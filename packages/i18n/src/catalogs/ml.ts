@@ -471,6 +471,17 @@ const catalog: Catalog = {
   'Planned maintenance': 'ആസൂത്രിത അറ്റകുറ്റപ്പണി',
   'SampConnect will be updated from {start} to {end}.':
     'SampConnect {start} മുതൽ {end} വരെ അപ്‌ഡേറ്റ് ചെയ്യും.',
+  'New day, new connections. Say hello to someone.': 'പുതിയ ദിവസം, പുതിയ ബന്ധങ്ങൾ. ആരോടെങ്കിലും ഹലോ പറയൂ.',
+  'Small hellos turn into big things.': 'ചെറിയ ഹലോകൾ വലിയ കാര്യങ്ങളാകും.',
+  'Your people are here. Let’s make today shine.':
+    'നിങ്ങളുടെ ആളുകൾ ഇവിടെയുണ്ട്. ഇന്നത്തെ ദിവസം തിളക്കമുള്ളതാക്കാം.',
+  'Keep going, great things are happening.': 'മുന്നോട്ട് പോകൂ, നല്ല കാര്യങ്ങൾ നടക്കുന്നു.',
+  'Time to relax and catch up with your people.': 'വിശ്രമിക്കാനും നിങ്ങളുടെ ആളുകളോട് സംസാരിക്കാനുമുള്ള സമയം.',
+  'Quiet night, close friends. Everything is ready.': 'ശാന്തമായ രാത്രി, അടുത്ത സുഹൃത്തുക്കൾ. എല്ലാം തയ്യാർ.',
+  'Together again. Pick up right where you left off.': 'വീണ്ടും ഒന്നിച്ച്. നിർത്തിയിടത്തുനിന്ന് തുടരൂ.',
+  'We missed you, {name}!': 'നിങ്ങളെ മിസ് ചെയ്തു, {name}!',
+  'So glad you’re here, {name}!': 'നിങ്ങൾ വന്നതിൽ സന്തോഷം, {name}!',
+  'Together, we connect.': 'ഒന്നിച്ച്, നമ്മൾ ബന്ധപ്പെടുന്നു.',
 };
 
 export default catalog;

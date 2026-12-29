@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { LogOut } from 'lucide-react';
 import { CONSOLE_TENANT_SLUG, type PlatformMe } from '@sampledge/contracts';
 import { Button, StateView } from '@sampledge/ui';
-import { BrandLoader, LogoMark } from '@/components/brand';
+import { BrandLoader, AnimatedLogo } from '@/components/brand';
 import { PlatformConsole } from '@/components/platform/console';
 import { errorText, usePlatformApi, usePlatformChange } from '@/components/platform/api';
 import { ApiFailure } from '@/lib/api';
@@ -108,7 +108,7 @@ function CenterCard({ children }: { children: React.ReactNode }) {
         animate={{ opacity: 1, y: 0 }}
         className="sc-console-glass w-full max-w-xl rounded-[28px] p-7 sm:p-9"
       >
-        <LogoMark className="mb-5 size-11" />
+        <AnimatedLogo mode="intro" className="mb-5 size-16" />
         {children}
       </motion.div>
     </main>

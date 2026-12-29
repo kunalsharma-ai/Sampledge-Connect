@@ -1,4 +1,5 @@
 'use client';
+import { AnimatedLogo } from '../brand';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -10,7 +11,6 @@ import {
   Flag,
   Heart,
   ImagePlus,
-  Loader2,
   Lock,
   MessageCircle,
   Mic,
@@ -955,7 +955,7 @@ export function StatusViewer({
                   aria-label="Loading status"
                   className="pointer-events-none absolute left-1/2 top-1/2 grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/45 text-white"
                 >
-                  <Loader2 className="size-7 animate-spin" aria-hidden />
+                  <AnimatedLogo className="size-12" />
                 </span>
               ) : null}
               {loadState === 'failed' || (s.kind !== 'text' && !s.media) ? (

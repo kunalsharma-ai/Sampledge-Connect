@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, View } from 'react-native';
@@ -15,6 +14,7 @@ import { useCalls, useMeetings, useNow, usePeople } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { EmptyIcon } from '../../components/AnimatedLogo';
 
 /** Your meetings, day by day, from the copy on this phone (refreshed when online). */
 function Meetings() {
@@ -176,7 +176,7 @@ function Meetings() {
         ListEmptyComponent={
           loading ? undefined : (
             <View style={styles.empty}>
-              <Ionicons name="calendar-clear-outline" size={36} color={c.textSubtle} />
+              <EmptyIcon icon="calendar-clear-outline" />
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 {day
                   ? 'Nothing scheduled that day.'

@@ -8,14 +8,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  type ScrollViewInstance,
-  View,
-} from 'react-native';
+import { Pressable, RefreshControl, ScrollView, type ScrollViewInstance, View } from 'react-native';
 import Svg, { Polygon, Polyline } from 'react-native-svg';
 import { Avatar } from '../components/Avatar';
 import { BarsM, DonutM, HBarsM, HeatmapM, RingM, useViz } from '../components/InsightCharts';
@@ -30,6 +23,7 @@ import { usePeople, useTenantRole } from '../state/hooks';
 import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { useSectionLook, withSection } from '../ui/section';
+import { LogoLoader } from '../components/AnimatedLogo';
 
 type Figure = Exclude<keyof AnalyticsResponse['daily'][number], 'date'>;
 
@@ -275,7 +269,7 @@ function WorkAnalytics() {
         ) : error ? (
           <Text tone="muted">{error}</Text>
         ) : (
-          <ActivityIndicator style={{ marginTop: space.xxl }} color={c.accent} />
+          <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
         )}
       </ScrollView>
     </Screen>

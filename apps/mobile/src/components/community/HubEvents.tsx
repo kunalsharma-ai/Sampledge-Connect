@@ -7,7 +7,7 @@ import {
 } from '@sampledge/contracts';
 import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 import { todayYmd } from '../../state/useCalendy';
 import { useWorldActions, useWorldEvent, useWorldList } from '../../state/useWorld';
 import { space } from '../../theme/themes';
@@ -18,6 +18,7 @@ import { EventCard } from '../calendar/EventBits';
 import { ChoiceButton } from '../calendar/Fields';
 import { Text } from '../Text';
 import { PillButton, PillTabs, count, tryTo } from './HubBits';
+import { LogoLoader } from '../AnimatedLogo';
 
 /**
  * Events in Community Hub are the calendar's shared events (docs/global-calendar.md): they
@@ -117,7 +118,7 @@ export function HubEvents({ canCreate }: { canCreate: boolean }) {
             <Button title="Try again" onPress={() => void list.reload()} />
           </EmptyState>
         ) : (
-          <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />
+          <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
         )
       }
     />

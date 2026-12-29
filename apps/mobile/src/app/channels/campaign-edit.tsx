@@ -9,7 +9,7 @@ import {
 } from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/ChannelBits';
 import { Chips } from '../../components/Chips';
@@ -21,6 +21,7 @@ import { useHubActions, useHubCampaign, useHubRead } from '../../state/useCommun
 import { space } from '../../theme/themes';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 /** Start a campaign, or change one. */
 function CampaignEdit() {
@@ -38,7 +39,7 @@ function CampaignEdit() {
       ) : missing ? (
         <EmptyState icon="megaphone" title="This campaign isn’t available" />
       ) : (
-        <ActivityIndicator style={{ marginTop: space.xxl }} />
+        <LogoLoader style={{ marginTop: space.xxl }} />
       )}
     </Screen>
   );

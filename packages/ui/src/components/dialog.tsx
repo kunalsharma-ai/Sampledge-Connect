@@ -5,6 +5,7 @@ import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import { X } from 'lucide-react';
 import { cn } from '../cn.js';
 import { useZoneSurface } from '../zone.js';
+import { AnimatedLogo } from './logo.js';
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -44,6 +45,11 @@ export function DialogContent({
         style={{ ...zone.style, ...props.style }}
       >
         <DialogPrimitive.Title className={cn('pe-10 text-h2 text-text', titleClassName)}>
+          <AnimatedLogo
+            mode="intro"
+            tile={false}
+            className="sc-sign -mt-1 me-2 inline-block size-[1.35em] align-middle"
+          />
           {title}
         </DialogPrimitive.Title>
         {description ? (

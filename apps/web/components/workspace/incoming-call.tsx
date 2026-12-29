@@ -37,7 +37,7 @@ import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useEmbedRinging } from '@/lib/embed';
 import { useAnnounceCallScreen } from '@/lib/call-screen';
-import { LogoMark } from '../brand';
+import { Wordmark } from '../brand';
 import { TrackVideo } from './calls';
 import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
 import { useCallChoices, useFeatureShown } from '@/lib/features';
@@ -186,18 +186,7 @@ export function IncomingCall({
 
             {/* Top: brand and what kind of call */}
             <div className="relative z-10 flex w-full max-w-3xl items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <motion.span
-                  animate={reduce ? undefined : { rotate: [0, -8, 8, -4, 0], scale: [1, 1.06, 1] }}
-                  transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 0.8 }}
-                  className="inline-flex"
-                >
-                  <LogoMark className="size-9 drop-shadow-[0_0_14px_rgba(255,255,255,0.35)]" />
-                </motion.span>
-                <span className="font-display text-[17px] font-bold tracking-tight">
-                  Samp<span className="font-semibold text-white/70">Connect</span>
-                </span>
-              </div>
+              <Wordmark animated className="text-[24px] text-white [color-scheme:dark]" />
               <div className="flex items-center gap-2">
                 {kind === 'business' ? (
                   <span className="inline-flex items-center gap-1 rounded-full border border-[#F5B83D]/60 bg-[#F5B83D]/15 px-2.5 py-1 text-meta text-[#FCD58A]">

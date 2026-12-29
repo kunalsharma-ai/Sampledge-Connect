@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { CircleAlert, CloudOff, Inbox, LoaderCircle, ShieldAlert, CircleCheck } from 'lucide-react';
 import { cn } from '../cn.js';
+import { AnimatedLogo } from './logo.js';
 
 export type ViewState = 'loading' | 'empty' | 'error' | 'success' | 'permission-denied' | 'offline';
 
@@ -16,9 +17,17 @@ const DEFAULTS: Record<
   offline: { icon: CloudOff, title: "You're offline", tone: 'text-warning' },
 };
 
+/** The states that show the logo, and how it moves there. */
+const LOGO_MODE: Partial<Record<ViewState, 'loading' | 'intro' | 'celebrate'>> = {
+  loading: 'loading',
+  empty: 'intro',
+  success: 'celebrate',
+};
+
 /**
  * Standard screen state. Every screen renders one of these for its
- * loading, empty, error, success, permission-denied and offline cases.
+ * loading, empty, error, success, permission-denied and offline cases. The first ones show the
+ * animated logo; problems keep their own sign. An organization with its own brand gets icons.
  */
 export function StateView({
   state,
@@ -35,6 +44,7 @@ export function StateView({
 }) {
   const d = DEFAULTS[state];
   const Icon = d.icon;
+  const logo = LOGO_MODE[state];
   return (
     <div
       role={state === 'error' ? 'alert' : 'status'}
@@ -44,8 +54,10 @@ export function StateView({
         className,
       )}
     >
+      {logo ? <AnimatedLogo mode={logo} className="sc-sign my-1 size-16" /> : null}
       <span
         className={cn(
+          logo && 'sc-unsign',
           'sc-state-icon flex size-12 items-center justify-center rounded-xl border border-border bg-surface-raised',
           d.tone,
         )}

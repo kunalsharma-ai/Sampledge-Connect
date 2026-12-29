@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import { ChevronsLeft, ChevronsRight, ListOrdered, Lock } from 'lucide-react';
 import { Badge, Tooltip, cn, ZoneMotion, ZoneScope, useZoneProps } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
-import { LogoMark } from '../brand';
+import { AnimatedLogo, BrandFoot } from '../brand';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { MODULES, type ModuleDef, type ModuleId } from './modules';
 import { useT } from '@sampledge/i18n/react';
@@ -92,7 +92,7 @@ function NavRailBody({
       <div className="flex h-[60px] items-center gap-3 px-[18px]">
         <OrgLogo
           className="size-9 shrink-0 rounded-lg object-contain"
-          fallback={<LogoMark className="size-9 shrink-0" />}
+          fallback={<AnimatedLogo mode="intro" className="size-9 shrink-0" />}
         />
         {expanded ? (
           <div className="min-w-0">
@@ -246,6 +246,7 @@ function NavRailBody({
           })}
         </ul>
       </div>
+      {expanded ? <BrandFoot className="pb-1" /> : null}
       <div className="flex flex-col gap-1 border-t border-border p-3">
         <div className={cn('flex items-center gap-1 rounded-md', expanded ? '' : 'justify-center')}>
           <StatusMenu

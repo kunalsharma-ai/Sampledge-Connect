@@ -1,6 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { Loader2 } from 'lucide-react';
+import { AnimatedLogo } from '../brand';
 
 /**
  * Sections that load when they are first opened, not with the app (docs/navigation.md →
@@ -16,7 +16,7 @@ function SectionLoading() {
       aria-label="Loading"
       className="flex min-h-0 flex-1 items-center justify-center text-text-muted"
     >
-      <Loader2 className="size-6 animate-spin" aria-hidden />
+      <AnimatedLogo className="size-16" />
     </div>
   );
 }

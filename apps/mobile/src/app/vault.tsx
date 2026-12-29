@@ -21,7 +21,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   Linking,
@@ -52,6 +51,7 @@ import { useVault } from '../state/useVault';
 import { alpha, fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { useSectionLook, withSection } from '../ui/section';
+import { LogoLoader, EmptyIcon } from '../components/AnimatedLogo';
 
 type Icon = keyof typeof Ionicons.glyphMap;
 const VIEWS: { key: VaultView; label: string }[] = [
@@ -531,7 +531,7 @@ function VaultScreen() {
           list.data ? (
             shownFolders.length ? undefined : (
               <View style={styles.empty}>
-                <Ionicons name="lock-closed-outline" size={36} color={c.textSubtle} />
+                <EmptyIcon icon="lock-closed-outline" />
                 <Text tone="muted" style={{ textAlign: 'center' }}>
                   {!plain ? 'No files match.' : folder ? 'This folder is empty.' : EMPTY[view]}
                 </Text>
@@ -542,7 +542,7 @@ function VaultScreen() {
               {list.error ?? 'Open this list once while connected to see it offline.'}
             </Text>
           ) : (
-            <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+            <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
           )
         }
       />

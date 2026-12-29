@@ -1,6 +1,6 @@
 /**
- * SampConnect app icons: colour and style variations of the official logo (the green speech
- * bubble with a white S and a gold dot). The artwork for each id is drawn by `appIconSvg` in
+ * SampConnect app icons: colour and style variations of the official logo (Together:
+ * two people linking arms). The artwork for each id is drawn by `appIconSvg` in
  * @sampledge/design-tokens; PNGs for the phones and the web are generated from it
  * (scripts/generate-app-icons.mjs).
  *
@@ -25,35 +25,35 @@ export const APP_ICONS = [
     native: null,
     name: 'Original',
     group: 'classic',
-    description: 'The official logo: green bubble on white',
+    description: 'The official logo: a green and an orange person on white',
   },
   {
     id: 'brand',
     native: 'Brand',
     name: 'Brand green',
     group: 'classic',
-    description: 'White bubble on SampConnect green',
+    description: 'White and gold on SampConnect green',
   },
   {
     id: 'dark',
     native: 'Dark',
     name: 'Dark mode',
     group: 'classic',
-    description: 'Green bubble on deep night green',
+    description: 'Green and orange on deep night green',
   },
   {
     id: 'light',
     native: 'Light',
     name: 'Mint white',
     group: 'classic',
-    description: 'Soft mint tile, green bubble',
+    description: 'Soft mint tile, deep green and orange',
   },
   {
     id: 'black',
     native: 'Black',
     name: 'Black',
     group: 'classic',
-    description: 'Jet black with a white bubble',
+    description: 'Jet black with white and gold',
   },
   {
     id: 'minimal',
@@ -67,7 +67,7 @@ export const APP_ICONS = [
     native: 'Mono',
     name: 'Monochrome',
     group: 'classic',
-    description: 'Charcoal bubble on white',
+    description: 'Charcoal and grey on white',
   },
   {
     id: 'green',
@@ -81,14 +81,14 @@ export const APP_ICONS = [
     native: 'Mint',
     name: 'Mint',
     group: 'colour',
-    description: 'Mint tile, brand green bubble',
+    description: 'Mint tile, brand green and white',
   },
   {
     id: 'forest',
     native: 'Forest',
     name: 'Forest',
     group: 'colour',
-    description: 'Deep forest with a mint bubble',
+    description: 'Deep forest with mint and gold',
   },
   { id: 'blue', native: 'Blue', name: 'Blue', group: 'colour', description: 'Bright royal blue' },
   {
@@ -96,7 +96,7 @@ export const APP_ICONS = [
     native: 'Sky',
     name: 'Sky',
     group: 'colour',
-    description: 'Pale sky with an ocean bubble',
+    description: 'Pale sky with ocean blue and orange',
   },
   { id: 'purple', native: 'Purple', name: 'Purple', group: 'colour', description: 'Rich violet' },
   {
@@ -104,7 +104,7 @@ export const APP_ICONS = [
     native: 'Lavender',
     name: 'Lavender',
     group: 'colour',
-    description: 'Soft lilac with a violet bubble',
+    description: 'Soft lilac with violet and orange',
   },
   { id: 'teal', native: 'Teal', name: 'Teal', group: 'colour', description: 'Calm teal' },
   { id: 'red', native: 'Red', name: 'Red', group: 'colour', description: 'Bold red' },
@@ -121,7 +121,7 @@ export const APP_ICONS = [
     native: 'Lemon',
     name: 'Sunshine',
     group: 'colour',
-    description: 'Brand gold with a green bubble',
+    description: 'Brand gold with green and coral',
   },
   {
     id: 'sunset',
@@ -156,14 +156,14 @@ export const APP_ICONS = [
     native: 'Gold',
     name: 'Gold premium',
     group: 'premium',
-    description: 'Black tile, polished gold bubble',
+    description: 'Black tile, polished gold',
   },
   {
     id: 'emerald-gold',
     native: 'EmeraldGold',
     name: 'Emerald & gold',
     group: 'premium',
-    description: 'Brand green with a gold bubble',
+    description: 'Brand green with polished gold',
   },
   {
     id: 'silver',
@@ -184,7 +184,7 @@ export const APP_ICONS = [
     native: 'Depth',
     name: '3D',
     group: 'premium',
-    description: 'Raised bubble with light and shadow',
+    description: 'Raised figures with light and shadow',
   },
   {
     id: 'neon',
@@ -226,7 +226,7 @@ export const APP_ICONS = [
     native: 'Carbon',
     name: 'Carbon',
     group: 'premium',
-    description: 'Carbon weave with a green bubble',
+    description: 'Carbon weave with green and gold',
   },
   {
     id: 'rainbow',

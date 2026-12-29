@@ -1,14 +1,16 @@
 /**
- * Draws the pictures used in emails (apps/api/assets/email/*.png) from the shapes below.
+ * Draws the pictures used in emails (apps/api/assets/email/*.png, logo.gif) from the shapes below.
  * They are transparent and sit on the coloured top of the email, so they suit any brand colour.
  *
- *   node apps/api/scripts/render-email-art.mjs [name …]     needs Playwright with Chromium
+ *   node apps/api/scripts/render-email-art.mjs [name …]     needs Playwright with Chromium, and ffmpeg
  *
  * Run it only after changing a drawing; the PNGs are committed.
  */
-import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -101,13 +103,14 @@ const person = (x, y, s, color, ring = '#FFFFFF') =>
     s,
     `<g ${SH}>${dot(0, 0, 44, ring)}</g><clipPath id="p${x}${y}"><circle r="38"/></clipPath><g clip-path="url(#p${x}${y})">${dot(0, 0, 38, `url(#${color})`)}${dot(0, -8, 14, '#FFF')}<ellipse cx="0" cy="34" rx="26" ry="22" fill="#FFF"/></g>`,
   );
-/** The official SampConnect speech bubble. */
-const bubble = (x, y, s) =>
+/** The official SampConnect logo (LOGO_GEOMETRY in design-tokens) on its white tile. */
+const LOGO_PEOPLE = `<linearGradient id="sc-l" gradientUnits="userSpaceOnUse" x1="24" y1="16" x2="62" y2="96"><stop offset="0" stop-color="#2BDCA6"/><stop offset="1" stop-color="#0A8060"/></linearGradient><linearGradient id="sc-r" gradientUnits="userSpaceOnUse" x1="52" y1="16" x2="98" y2="92"><stop offset="0" stop-color="#FFCB52"/><stop offset="1" stop-color="#FF8A2E"/></linearGradient><path d="M45 57 V59 A29 29 0 0 0 103 59 V57" fill="none" stroke="url(#sc-r)" stroke-width="13" stroke-linecap="round"/><circle cx="79" cy="31" r="13" fill="url(#sc-r)"/><path d="M17 57 V59 A29 29 0 0 0 75 59 V57" fill="none" stroke="url(#sc-l)" stroke-width="13" stroke-linecap="round"/><circle cx="41" cy="31" r="13" fill="url(#sc-l)"/>`;
+const logoTile = (x, y, s) =>
   g(
     x,
     y,
     s,
-    `<g transform="translate(-60 -56)"><path ${SH} d="M60 12 C 90 12, 108 30, 108 54 C 108 78, 90 94, 62 94 C 56 94, 50 93, 45 91 L 22 104 L 29 85 C 18 77, 12 66, 12 54 C 12 30, 30 12, 60 12 Z" fill="#0F6B4F" stroke="#FFFFFF" stroke-width="7" paint-order="stroke"/><path d="M73 38 C 69 31, 49 30, 47 40 C 45 50, 75 49, 73 61 C 71 72, 51 72, 46 65" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round"/><circle cx="92" cy="24" r="11" fill="#F5B83D" stroke="#FFFFFF" stroke-width="4"/></g>`,
+    `<g transform="translate(-52 -52) scale(0.867)"><rect ${SH} width="120" height="120" rx="34" fill="#FFFFFF"/><g transform="translate(12 15.2) scale(0.8)">${LOGO_PEOPLE}</g></g>`,
   );
 /** A speech bubble without a logo, for organizations that hide the SampConnect name. */
 const plainBubble = (x, y, s) =>
@@ -230,7 +233,7 @@ const art = {
     key(296, 222, 0.72, -20),
   team:
     scene(1) +
-    bubble(240, 150, 1.62) +
+    logoTile(240, 150, 1.62) +
     person(130, 104, 0.76, 'blue') +
     person(352, 128, 0.8, 'violet') +
     person(142, 212, 0.62, 'gold'),
@@ -247,7 +250,7 @@ const art = {
       `${box(130, 76, 54, 132, 10, '#DCE5EE')}${[92, 114, 136, 158].map((y, i) => box(140, y, 34, 10, 5, i === 1 ? 'url(#green)' : '#AEBECE')).join('')}${[104, 138, 172].map((y, i) => line(`M202 ${y} H332`, '#CBD7E3', 8) + `<g ${S1}>${dot([300, 236, 276][i], y, 12, ['url(#green)', 'url(#gold)', 'url(#blue)'][i])}</g>`).join('')}`,
     ),
   'invitation-new':
-    scene() + envelope(`${bubble(240, 104, 0.52)}`) + badge(328, 84, 'green', 'redo', 1.05),
+    scene() + envelope(`${logoTile(240, 104, 0.52)}`) + badge(328, 84, 'green', 'redo', 1.05),
   'invitation-new-plain':
     scene() + envelope(letterLines(82)) + badge(328, 84, 'green', 'redo', 1.05),
   'invitation-ended':
@@ -300,7 +303,7 @@ const art = {
     badge(326, 204, 'green', 'check', 1.1),
   connect:
     scene(1) +
-    `${line('M160 150 H320', '#FFFFFF', 7, 'stroke-dasharray="1 16"')}${person(140, 150, 1.28, 'blue')}${person(340, 150, 1.28, 'violet')}${bubble(240, 144, 0.92)}`,
+    `${line('M160 150 H320', '#FFFFFF', 7, 'stroke-dasharray="1 16"')}${person(140, 150, 1.28, 'blue')}${person(340, 150, 1.28, 'violet')}${logoTile(240, 148, 0.78)}`,
   problem:
     scene() +
     screen(pulse('#E5484D', 'M154 150 H196 L210 114 L228 182 L244 104 L260 164 L270 150 H326')) +
@@ -332,8 +335,11 @@ const art = {
     `${line('M96 236 C140 262 176 226 204 196', '#FFFFFF', 5, 'stroke-dasharray="1 13"')}${plane(256, 138, 1.12)}`,
 };
 
-/** The official logo on white, for the top of the email. */
-const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 6 106 102" width="132" height="127"><path d="M60 12 C 90 12, 108 30, 108 54 C 108 78, 90 94, 62 94 C 56 94, 50 93, 45 91 L 22 104 L 29 85 C 18 77, 12 66, 12 54 C 12 30, 30 12, 60 12 Z" fill="#0F6B4F"/><path d="M73 38 C 69 31, 49 30, 47 40 C 45 50, 75 49, 73 61 C 71 72, 51 72, 46 65" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round"/><circle cx="92" cy="24" r="10" fill="#F5B83D" stroke="#FFFFFF" stroke-width="3"/></svg>`;
+/**
+ * The official logo on white, for the top of the email: whole for a while, then it takes a bow
+ * (two balls bounce in, the arms link) and stays. It starts whole for apps that show one frame.
+ */
+const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 6 104 100" width="132" height="127">${LOGO_PEOPLE}</svg>`;
 
 const only = process.argv.slice(2);
 const browser = await chromium.launch();
@@ -351,5 +357,57 @@ for (const [name, body] of Object.entries(art))
     W,
     H,
   );
-await shoot('logo', logo, 132, 127);
+if (!only.length || only.includes('logo')) {
+  const dir = mkdtempSync(join(tmpdir(), 'logo-'));
+  await page.setViewportSize({ width: 132, height: 127 });
+  await page.setContent(`<style>*{margin:0}body{background:#fff}svg{display:block}</style>${logo}`);
+  const L = 95.1;
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const fall = (t) => {
+    // drop, one bounce, rest
+    if (t < 0.5) return -75 * (1 - (t / 0.5) ** 2);
+    const u = (t - 0.5) / 0.5;
+    return -24 * 4 * u * (1 - u);
+  };
+  const FRAMES = 34; // 20 a second: 1.7 s of motion
+  for (let f = 0; f < FRAMES; f++) {
+    const s = f / 20;
+    await page.evaluate(
+      ({ heads, reach, L, nod }) => {
+        // Drawn right person first, then left.
+        document.querySelectorAll('svg circle').forEach((c, i) => {
+          c.setAttribute('transform', `translate(0 ${heads[i] + nod[i]})`);
+        });
+        document.querySelectorAll('svg path').forEach((p, i) => {
+          p.setAttribute('stroke-dasharray', `${L} 300`);
+          p.setAttribute('stroke-dashoffset', String((i ? 1 : -1) * L * (1 - reach)));
+          p.setAttribute('stroke-opacity', reach > 0.02 ? '1' : '0');
+        });
+      },
+      {
+        heads: [fall(clamp((s - 0.12) / 0.6)), fall(clamp(s / 0.6))],
+        nod: [1.3, 1.1].map((at) => -7 * Math.sin(Math.PI * clamp((s - at) / 0.32))),
+        reach: 1 - (1 - clamp((s - 0.6) / 0.4)) ** 2,
+        L,
+      },
+    );
+    await page.screenshot({ path: join(dir, `${String(f).padStart(3, '0')}.png`) });
+  }
+  const list = [FRAMES - 1, ...Array(FRAMES).keys(), FRAMES - 1]
+    .map((f, i, a) => {
+      const hold = i === 0 ? 1.2 : i === a.length - 1 ? 5 : 0.05;
+      return `file '${String(f).padStart(3, '0')}.png'\nduration ${hold}`;
+    })
+    .join('\n');
+  writeFileSync(
+    join(dir, 'list.txt'),
+    `${list}\nfile '${String(FRAMES - 1).padStart(3, '0')}.png'\n`,
+  );
+  execFileSync('ffmpeg', [
+    ...['-y', '-loglevel', 'error', '-f', 'concat', '-i', join(dir, 'list.txt')],
+    ...['-vf', 'split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none'],
+    ...['-fps_mode', 'passthrough', '-loop', '2', join(out, 'logo.gif')],
+  ]);
+  rmSync(dir, { recursive: true });
+}
 await browser.close();

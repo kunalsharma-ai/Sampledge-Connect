@@ -457,6 +457,16 @@ const catalog: Catalog = {
   'Planned maintenance': '计划维护',
   'SampConnect will be updated from {start} to {end}.':
     'SampConnect 将于 {start} 至 {end} 进行更新。',
+  'New day, new connections. Say hello to someone.': '新的一天，新的联系。跟某人打个招呼吧。',
+  'Small hellos turn into big things.': '小小的问候，成就大大的精彩。',
+  'Your people are here. Let’s make today shine.': '你在乎的人都在这里。让今天闪闪发光。',
+  'Keep going, great things are happening.': '继续加油，美好的事情正在发生。',
+  'Time to relax and catch up with your people.': '放松一下，和大家聊聊近况。',
+  'Quiet night, close friends. Everything is ready.': '宁静的夜晚，亲近的朋友。一切就绪。',
+  'Together again. Pick up right where you left off.': '又在一起了。从上次的地方继续吧。',
+  'We missed you, {name}!': '我们想你了，{name}！',
+  'So glad you’re here, {name}!': '很高兴你来了，{name}！',
+  'Together, we connect.': '在一起，心相连。',
 };
 
 export default catalog;

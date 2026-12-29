@@ -475,6 +475,17 @@ const catalog: Catalog = {
   'Planned maintenance': 'Matengenezo yaliyopangwa',
   'SampConnect will be updated from {start} to {end}.':
     'SampConnect itasasishwa kuanzia {start} hadi {end}.',
+  'New day, new connections. Say hello to someone.': 'Siku mpya, miunganisho mipya. Msalimie mtu.',
+  'Small hellos turn into big things.': 'Salamu ndogo huwa mambo makubwa.',
+  'Your people are here. Let’s make today shine.': 'Watu wako wapo hapa. Tuifanye leo ing’ae.',
+  'Keep going, great things are happening.': 'Endelea, mambo mazuri yanatokea.',
+  'Time to relax and catch up with your people.': 'Wakati wa kupumzika na kuzungumza na watu wako.',
+  'Quiet night, close friends. Everything is ready.':
+    'Usiku mtulivu, marafiki wa karibu. Kila kitu kiko tayari.',
+  'Together again. Pick up right where you left off.': 'Pamoja tena. Endelea pale ulipoishia.',
+  'We missed you, {name}!': 'Tulikukosa, {name}!',
+  'So glad you’re here, {name}!': 'Tunafurahi uko hapa, {name}!',
+  'Together, we connect.': 'Pamoja, tunaungana.',
 };
 
 export default catalog;

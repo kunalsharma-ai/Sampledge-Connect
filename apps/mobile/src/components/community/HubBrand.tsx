@@ -7,7 +7,7 @@ import {
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { ActivityIndicator, Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useHubRead } from '../../state/useCommunityHub';
 import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -18,6 +18,7 @@ import { Text } from '../Text';
 import { Cover, FollowButton, HubCard, PillButton, count, openChannel } from './HubBits';
 import { HubFeed } from './HubFeed';
 import { HubPostCard } from './HubPostCard';
+import { LogoLoader } from '../AnimatedLogo';
 
 /**
  * The company's own page (docs/company-social.md): who it is, where to follow it here and on
@@ -36,7 +37,7 @@ export function HubBrandPage({ home }: { home: HubHome }) {
         <Button title="Try again" onPress={() => void reload()} />
       </EmptyState>
     ) : (
-      <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />
+      <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
     );
   const channel = home.channels.find((x) => x.channelId === b.channel?.channelId);
   const top = (

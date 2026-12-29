@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { formatMoney, type PlatformOverview, type PlatformPermission } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
-import { LogoMark } from '../brand';
+import { AnimatedLogo } from '../brand';
 
 const fmt = (v: number) => v.toLocaleString();
 
@@ -279,7 +279,7 @@ export function CommandCentre({
             aria-hidden
           >
             <div className="absolute inset-2 rounded-full bg-emerald-400/30 blur-2xl" />
-            <LogoMark className="relative size-20 drop-shadow-[0_14px_30px_rgba(16,185,129,0.6)]" />
+            <AnimatedLogo mode="celebrate" className="relative size-24" />
           </motion.div>
         </div>
         <dl className="relative mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">

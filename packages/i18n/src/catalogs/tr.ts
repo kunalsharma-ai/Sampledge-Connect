@@ -473,6 +473,18 @@ const catalog: Catalog = {
   'Planned maintenance': 'Planlı bakım',
   'SampConnect will be updated from {start} to {end}.':
     'SampConnect {start} ile {end} arasında güncellenecek.',
+  'New day, new connections. Say hello to someone.':
+    'Yeni gün, yeni bağlantılar. Birine merhaba de.',
+  'Small hellos turn into big things.': 'Küçük merhabalar büyük şeylere dönüşür.',
+  'Your people are here. Let’s make today shine.': 'Sevdiklerin burada. Hadi bugünü parlatalım.',
+  'Keep going, great things are happening.': 'Böyle devam, harika şeyler oluyor.',
+  'Time to relax and catch up with your people.': 'Dinlenme ve sevdiklerinle sohbet zamanı.',
+  'Quiet night, close friends. Everything is ready.': 'Sakin gece, yakın dostlar. Her şey hazır.',
+  'Together again. Pick up right where you left off.':
+    'Yeniden birlikteyiz. Kaldığın yerden devam et.',
+  'We missed you, {name}!': 'Seni özledik, {name}!',
+  'So glad you’re here, {name}!': 'İyi ki buradasın, {name}!',
+  'Together, we connect.': 'Birlikte bağlanıyoruz.',
 };
 
 export default catalog;

@@ -16,6 +16,7 @@ import { openInAccount } from '../../lib/accountSwitch';
 import { netErrorText } from '../../components/NetworkBits';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { BrandFoot } from '../../components/AnimatedLogo';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 interface Item {
@@ -463,6 +464,7 @@ export default function SettingsHome() {
             </Pressable>
           </Glass>
         )}
+        <BrandFoot />
       </ScrollView>
     </Screen>
   );

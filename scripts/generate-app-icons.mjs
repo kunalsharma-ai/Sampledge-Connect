@@ -8,11 +8,13 @@
  *   apps/web/public/app-icons/<id>-maskable-512.png    PWA maskable icon
  * and the phone app's default home-screen icon from the "original" design:
  *   apps/mobile/assets/icon.png, android-icon-{foreground,background,monochrome}.png
+ * the native splash picture (splash-icon.png), the phone web favicon, and the web favicon files
+ * apps/web/public/icon.svg and public/apps/sampconnect.svg.
  * Run after `pnpm build` in packages/design-tokens:
  *   node scripts/generate-app-icons.mjs
  * Needs Playwright (Chromium) on the machine: set PLAYWRIGHT_MODULE if it isn't resolvable.
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +36,7 @@ const page = await browser.newPage({ deviceScaleFactor: 1 });
 async function render(svg, size, file) {
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(
-    `<html><body style="margin:0;background:transparent">${svg.replace('<svg ', `<svg width="${size}" height="${size}" `)}</body></html>`,
+    `<html><body style="margin:0;background:transparent">${svg.replace(/<svg ([^>]*?) width="\d+" height="\d+"/, '<svg $1').replace('<svg ', `<svg width="${size}" height="${size}" `)}</body></html>`,
   );
   await page.locator('svg').first().screenshot({ path: file, omitBackground: true });
 }
@@ -76,12 +78,15 @@ await render(
   1024,
   path.join(assets, 'android-icon-background.png'),
 );
-const g = tokens.LOGO_GEOMETRY;
 await render(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><mask id="k"><rect x="-200" y="-200" width="500" height="500" fill="#FFFFFF"/><path d="${g.s}" fill="none" stroke="#000000" stroke-width="${g.sWidth}" stroke-linecap="round"/></mask></defs><g transform="translate(32 32) scale(0.27) translate(-60 -58)"><path d="${g.bubble}" fill="#FFFFFF" mask="url(#k)"/><circle cx="${g.dot.cx}" cy="${g.dot.cy}" r="${g.dot.r}" fill="#FFFFFF"/></g></svg>`,
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g transform="translate(32 32) scale(0.29) translate(-60 -57)">${tokens.logoMonoSvg().replace(/<\/?svg[^>]*>/g, '')}</g></svg>`,
   1024,
   path.join(assets, 'android-icon-monochrome.png'),
 );
+await render(tokens.logoSvg('classic', { size: 1024 }), 1024, path.join(assets, 'splash-icon.png'));
+await render(tokens.logoSvg('classic', { size: 48 }), 48, path.join(assets, 'favicon.png'));
+for (const f of ['icon.svg', 'apps/sampconnect.svg'])
+  writeFileSync(path.join(root, 'apps/web/public', f), `${tokens.logoSvg('classic')}\n`);
 console.log('default icon');
 await browser.close();
 
@@ -94,12 +99,13 @@ try {
   console.log('sharp not found: PNGs left uncompressed');
 }
 if (sharp) {
-  const { readdirSync, writeFileSync } = await import('node:fs');
+  const { readdirSync } = await import('node:fs');
   for (const f of [
     'icon.png',
     'android-icon-foreground.png',
     'android-icon-background.png',
     'android-icon-monochrome.png',
+    'splash-icon.png',
   ]) {
     const file = path.join(assets, f);
     writeFileSync(

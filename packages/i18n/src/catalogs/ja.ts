@@ -479,6 +479,18 @@ const catalog: Catalog = {
   'Planned maintenance': 'メンテナンスの予定',
   'SampConnect will be updated from {start} to {end}.':
     'SampConnect は {start} から {end} まで更新を行います。',
+  'New day, new connections. Say hello to someone.':
+    '新しい一日、新しいつながり。誰かに声をかけてみましょう。',
+  'Small hellos turn into big things.': '小さな「こんにちは」が大きなことにつながります。',
+  'Your people are here. Let’s make today shine.': 'みんながここにいます。今日を輝く一日に。',
+  'Keep going, great things are happening.': 'その調子。素敵なことが起きています。',
+  'Time to relax and catch up with your people.':
+    'ひと息ついて、みんなの近況をチェックしましょう。',
+  'Quiet night, close friends. Everything is ready.': '静かな夜、近くにいる仲間。準備は万端です。',
+  'Together again. Pick up right where you left off.': 'また一緒に。続きから始めましょう。',
+  'We missed you, {name}!': '{name}さん、会いたかったです！',
+  'So glad you’re here, {name}!': '{name}さん、来てくれてうれしいです！',
+  'Together, we connect.': '一緒に、つながろう。',
 };
 
 export default catalog;

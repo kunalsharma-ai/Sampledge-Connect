@@ -482,6 +482,20 @@ const catalog: Catalog = {
   'Planned maintenance': 'Nakaplanong maintenance',
   'SampConnect will be updated from {start} to {end}.':
     'Ia-update ang SampConnect mula {start} hanggang {end}.',
+  'New day, new connections. Say hello to someone.':
+    'Bagong araw, bagong koneksyon. Mag-hello sa isang tao.',
+  'Small hellos turn into big things.': 'Ang maliliit na hello ay nagiging malalaking bagay.',
+  'Your people are here. Let’s make today shine.':
+    'Nandito ang mga tao mo. Pasikatin natin ang araw na ito.',
+  'Keep going, great things are happening.': 'Tuloy lang, may magagandang nangyayari.',
+  'Time to relax and catch up with your people.': 'Oras na para mag-relax at makipagkumustahan.',
+  'Quiet night, close friends. Everything is ready.':
+    'Tahimik na gabi, malalapit na kaibigan. Handa na ang lahat.',
+  'Together again. Pick up right where you left off.':
+    'Magkasama ulit. Ituloy kung saan ka huminto.',
+  'We missed you, {name}!': 'Na-miss ka namin, {name}!',
+  'So glad you’re here, {name}!': 'Masaya kaming nandito ka, {name}!',
+  'Together, we connect.': 'Sama-sama, konektado tayo.',
 };
 
 export default catalog;

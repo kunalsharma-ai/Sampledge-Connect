@@ -184,6 +184,15 @@ export function OrgBrandingProvider({ children }: { children: React.ReactNode })
     desktopApp()?.setWorkspace?.(workspace ? workspace.organizationName : null);
   }, [displayName, visible, workspace]);
 
+  // Its own app name, or no "with SampConnect": the logo's signature stays off panels and pop-ups.
+  const ownBrand = !!workspace && (workspace.hidePoweredBy || !!workspace.appName);
+  React.useEffect(() => {
+    if (!visible) return;
+    const root = document.documentElement;
+    root.toggleAttribute('data-own-brand', ownBrand);
+    return () => root.removeAttribute('data-own-brand');
+  }, [ownBrand, visible]);
+
   const value = React.useMemo(
     () => ({
       branding,

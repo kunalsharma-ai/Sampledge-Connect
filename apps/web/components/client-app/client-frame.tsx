@@ -8,7 +8,7 @@ import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { rememberEmbedParent } from '@/lib/embed';
 import { CLIENT_FRAME, CLIENT_SIGN_IN, rememberClientFrame } from '@/lib/workplace';
-import { BrandLoader, LogoMark } from '../brand';
+import { BrandLoader, AnimatedLogo } from '../brand';
 
 /** What the sign-in window hands to the frame that opened it. */
 export const CLIENT_TICKET = 'sampconnect:client-ticket';
@@ -147,7 +147,7 @@ export function ClientFrame({ id }: { id: string }) {
   if (!error && !ask) return <BrandLoader label="Opening the chat…" />;
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
-      <LogoMark className="size-14" />
+      <AnimatedLogo mode="intro" className="size-16" />
       {error ? (
         <p role="alert" className="max-w-xs text-body text-text">
           {error}

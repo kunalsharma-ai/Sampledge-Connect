@@ -19,6 +19,7 @@ import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 const CATEGORY_LABEL: Record<AuditCategory, string> = {
   'sign-in': 'Sign-in',
@@ -216,7 +217,7 @@ function AuditScreen() {
               Nothing recorded for this filter.
             </Text>
           ) : !blocked ? (
-            <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+            <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
           ) : undefined
         }
         ListFooterComponent={

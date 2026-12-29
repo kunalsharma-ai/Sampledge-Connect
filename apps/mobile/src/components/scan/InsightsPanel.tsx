@@ -6,7 +6,7 @@ import {
   type InsightRange,
 } from '@sampledge/contracts';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -14,6 +14,7 @@ import { Chips } from '../Chips';
 import { Glass } from '../Glass';
 import { Text } from '../Text';
 import { useInsights } from './useScan';
+import { LogoLoader } from '../AnimatedLogo';
 
 const RANGE_LABEL: Record<InsightRange, string> = {
   '7d': '7 days',
@@ -79,7 +80,7 @@ export function InsightsPanel() {
 
   if (!data)
     return loading ? (
-      <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+      <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
     ) : (
       <Text tone="muted">Insights need a connection the first time.</Text>
     );

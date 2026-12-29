@@ -462,6 +462,16 @@ const catalog: Catalog = {
   'Expected back: {time}.': 'คาดว่าจะกลับมา: {time}',
   'Planned maintenance': 'การบำรุงรักษาตามแผน',
   'SampConnect will be updated from {start} to {end}.': 'SampConnect จะอัปเดตตั้งแต่ {start} ถึง {end}',
+  'New day, new connections. Say hello to someone.': 'วันใหม่ ความสัมพันธ์ใหม่ ลองทักทายใครสักคน',
+  'Small hellos turn into big things.': 'คำทักทายเล็ก ๆ กลายเป็นเรื่องยิ่งใหญ่ได้',
+  'Your people are here. Let’s make today shine.': 'คนของคุณอยู่ที่นี่ มาทำให้วันนี้สดใสกัน',
+  'Keep going, great things are happening.': 'ไปต่อเลย เรื่องดี ๆ กำลังเกิดขึ้น',
+  'Time to relax and catch up with your people.': 'ได้เวลาผ่อนคลายและพูดคุยกับคนของคุณ',
+  'Quiet night, close friends. Everything is ready.': 'คืนที่เงียบสงบ เพื่อนใกล้ชิด ทุกอย่างพร้อมแล้ว',
+  'Together again. Pick up right where you left off.': 'ได้อยู่ด้วยกันอีกครั้ง ทำต่อจากที่ค้างไว้ได้เลย',
+  'We missed you, {name}!': 'เราคิดถึงคุณ {name}!',
+  'So glad you’re here, {name}!': 'ดีใจที่คุณอยู่ที่นี่ {name}!',
+  'Together, we connect.': 'เราเชื่อมต่อไปด้วยกัน',
 };
 
 export default catalog;

@@ -411,7 +411,14 @@ html[data-section-colors='off'] .sc-hero-bg {
 
 /* ---------- Screen headers and empty states inside a section ---------- */
 [data-section] .sc-screen-header {
-  background-image: linear-gradient(90deg, var(--sec-soft), transparent 65%);
+  background-image: var(--sc-peek, none), linear-gradient(90deg, var(--sec-soft), transparent 65%);
+  background-repeat: no-repeat;
+  background-size:
+    62px 62px,
+    auto;
+  background-position:
+    56% calc(100% + 24px),
+    0 0;
 }
 [data-section] [data-state='empty'] .sc-state-icon {
   position: relative;

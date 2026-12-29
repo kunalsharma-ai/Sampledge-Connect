@@ -58,6 +58,7 @@ import { useNet, useNetPending } from '../../../state/useNetwork';
 import { alpha, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { withSection } from '../../../ui/section';
+import { LogoLoader } from '../../../components/AnimatedLogo';
 
 type Tab = 'groups' | 'members' | 'invite' | 'reports' | 'settings';
 type Method = 'POST' | 'PUT' | 'DELETE' | 'PATCH';
@@ -97,7 +98,7 @@ function CommunityPage() {
       <Screen edges={['bottom']}>
         <Stack.Screen options={{ title: '' }} />
         {loading ? (
-          <ActivityIndicator style={{ marginTop: space.xl }} />
+          <LogoLoader style={{ marginTop: space.xl }} />
         ) : (
           <Empty
             icon="people-circle-outline"

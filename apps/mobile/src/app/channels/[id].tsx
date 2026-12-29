@@ -47,6 +47,7 @@ import { fonts, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
+import { LogoLoader } from '../../components/AnimatedLogo';
 
 type Tab = 'posts' | 'library' | 'about' | 'members' | 'followers';
 
@@ -73,7 +74,7 @@ function ChannelScreen() {
             body="It was removed, it is private and you aren’t in it, or you’re offline."
           />
         ) : (
-          <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />
+          <LogoLoader color={c.accent} style={{ marginTop: space.xxl }} />
         )}
       </Screen>
     );

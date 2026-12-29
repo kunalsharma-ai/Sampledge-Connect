@@ -33,6 +33,7 @@ import { chatLabel, useConversations, usePeople } from '../state/hooks';
 import { alpha, fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { withSection } from '../ui/section';
+import { LogoLoader, EmptyIcon } from '../components/AnimatedLogo';
 
 const PAGE = 40;
 
@@ -452,7 +453,7 @@ function ChatFiles() {
         ListEmptyComponent={
           !showingPhone || blocked ? (
             <View style={styles.empty}>
-              <Ionicons name="folder-open-outline" size={36} color={c.textSubtle} />
+              <EmptyIcon icon="folder-open-outline" />
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 {filtered
                   ? 'No files match.'
@@ -462,7 +463,7 @@ function ChatFiles() {
               </Text>
             </View>
           ) : (
-            <ActivityIndicator color={c.accent} style={{ marginTop: space.xl }} />
+            <LogoLoader color={c.accent} style={{ marginTop: space.xl }} />
           )
         }
         ListFooterComponent={next && loading ? <ActivityIndicator color={c.accent} /> : undefined}

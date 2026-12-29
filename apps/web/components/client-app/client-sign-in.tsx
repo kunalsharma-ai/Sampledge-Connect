@@ -6,7 +6,7 @@ import { Button } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { rememberReturnTo } from '@/lib/section-url';
-import { BrandLoader, LogoMark } from '../brand';
+import { BrandLoader, AnimatedLogo } from '../brand';
 import { CLIENT_TICKET } from './client-frame';
 
 /**
@@ -55,7 +55,7 @@ export function ClientSignIn({ id }: { id: string }) {
   if (!error && !done) return <BrandLoader label="Opening the chat in your app…" />;
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
-      <LogoMark className="size-14" />
+      <AnimatedLogo mode="intro" className="size-16" />
       {done ? (
         <p role="status" className="text-body text-text">
           You’re signed in. You can close this window.

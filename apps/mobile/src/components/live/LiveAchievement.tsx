@@ -10,6 +10,7 @@ import {
   type LiveMilestoneNumbers,
   type MyNetworkProfile,
 } from '@sampledge/contracts';
+import { BRAND, logoPeople } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -118,7 +119,7 @@ function cardSvg(
 <rect width="${W}" height="${H}" fill="url(#bg)"/>
 <g transform="translate(${W / 2} 420)" fill="#fff" opacity="0.055">${rays}</g>
 <circle cx="${W / 2}" cy="420" r="420" fill="url(#glow)"/><g opacity="0.75">${confetti}</g>
-<g transform="translate(66 52) scale(0.56)"><path fill="${ink}" d="M60 12 C 90 12, 108 30, 108 54 C 108 78, 90 94, 62 94 C 56 94, 50 93, 45 91 L 22 104 L 29 85 C 18 77, 12 66, 12 54 C 12 30, 30 12, 60 12 Z"/><path fill="none" stroke="${look.via}" stroke-width="11" stroke-linecap="round" d="M73 38 C 69 31, 49 30, 47 40 C 45 50, 75 49, 73 61 C 71 72, 51 72, 46 65"/><circle cx="92" cy="24" r="11" fill="#F5B83D"/></g>
+<g transform="translate(62 50) scale(0.56)">${logoPeople(ink, BRAND.gold)}</g>
 ${text(140, 97, 38, 'SampConnect', { anchor: 'start' })}${text(W - 72, 95, 32, 'Vibe Live', { anchor: 'end' })}
 <circle cx="${W / 2}" cy="420" r="178" fill="#fff" fill-opacity="0.16" stroke="#fff" stroke-opacity="0.7" stroke-width="6"/>
 ${text(W / 2, 486, 190, m.emoji)}
