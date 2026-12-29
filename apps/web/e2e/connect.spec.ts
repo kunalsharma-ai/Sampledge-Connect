@@ -242,8 +242,7 @@ test('people connect first and write then; no calls; text only', async ({ browse
   await expect(card.getByTestId('connect-pending')).toBeVisible();
 
   const bo = await enter(browser, 'Bo', LISTS, 'network');
-  await bo.getByTestId('side-space').click();
-  await bo.getByTestId('network-nav-requests').filter({ visible: true }).click();
+  await bo.getByTestId('network-nav-requests').click();
   await bo.getByRole('button', { name: 'Accept' }).click();
 
   // Without a reload: the card now offers a message.
@@ -342,7 +341,7 @@ test('one list of names for everybody: by letter, in one tap, also outside the p
   const zoe = await outsider('Zoe');
   const ana = await enter(browser, 'Ana', LISTS, 'network');
   // A letter shows only the names that start with it; tapping it again shows everybody.
-  await ana.getByRole('button', { name: 'Names', exact: true }).click();
+  await ana.getByLabel('Order', { exact: true }).selectOption('name');
   await ana.getByTestId('letter-bar').getByRole('button', { name: 'Z', exact: true }).click();
   await expect(ana.getByRole('heading', { name: /Names with Z/ })).toBeVisible();
   const rows = ana.getByTestId('connect-person');
@@ -361,9 +360,65 @@ test('one list of names for everybody: by letter, in one tap, also outside the p
     clientActionId: randomUUID(),
   });
   await expect(row.getByRole('button', { name: 'Message' })).toBeVisible();
-  // As cards it is the same list.
-  await ana.getByRole('button', { name: 'Cards' }).click();
-  await expect(rows.filter({ hasText: nameOf('Zoe') })).toHaveCount(1);
+  // As a list and as cards it is the same person, and the choice is still there after a reload.
+  for (const view of ['list', 'cards']) {
+    await ana.getByTestId(`view-${view}`).click();
+    await expect(rows.filter({ hasText: nameOf('Zoe') })).toHaveCount(1);
+  }
+  await ana.reload();
+  await expect(ana.getByTestId('view-cards')).toHaveAttribute('aria-pressed', 'true');
+  await ana.getByTestId('view-grid').click();
+});
+
+test('Network: quick filters, more filters, sections and what somebody prefers', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const ana = await enter(browser, 'Ana', LISTS, 'network');
+  // One plain page: no switch between two sides.
+  await expect(ana.getByText(/Social S(pace|phere)|CareerSpace/)).toHaveCount(0);
+  await expect(ana.getByRole('button', { name: /^Follow/ })).toHaveCount(0);
+  await expect(ana.getByTestId('shelf-new')).toBeVisible();
+
+  // A chip finds, "All" clears.
+  await ana.getByTestId('chip-new').click();
+  await expect(ana.getByRole('heading', { name: /^Results/ })).toBeVisible();
+  await expect(ana.getByTestId('shelf-new')).toHaveCount(0);
+  await ana.getByTestId('chip-all').click();
+  await expect(ana.getByTestId('shelf-new')).toBeVisible();
+
+  // The rest is in a panel that opens when asked for.
+  await expect(ana.getByTestId('filters-panel')).toHaveCount(0);
+  await ana.getByTestId('more-filters').click();
+  await ana.getByPlaceholder('Pune').fill('Nowhere at all');
+  await ana.getByTestId('filters-show').click();
+  await expect(ana.getByText('Nobody found')).toBeVisible();
+  await ana.getByRole('button', { name: 'Remove filter Nowhere at all' }).click();
+  await expect(ana.getByTestId('shelf-new')).toBeVisible();
+
+  // Put away for good: not in the row, and not after "other suggestions".
+  const row = ana.getByTestId('suggestions');
+  const first = row.getByTestId('suggestion').first();
+  const name = (await first.getAttribute('aria-label'))!;
+  await first.getByRole('button', { name: `Don’t suggest ${name}` }).click();
+  await expect(row.getByRole('article', { name, exact: true })).toHaveCount(0);
+  await ana.getByTestId('suggestions-refresh').click();
+  await expect(row.getByTestId('suggestion').first()).toBeVisible();
+  await expect(row.getByRole('article', { name, exact: true })).toHaveCount(0);
+
+  // What somebody prefers is kept with the account.
+  await ana.getByTestId('network-settings').click();
+  await ana.getByRole('button', { name: 'Travel', exact: true }).click();
+  await ana.getByTestId('come-up-popular').click();
+  await expect(ana.getByTestId('come-up-popular')).toHaveAttribute('aria-pressed', 'false');
+  await expect(ana.getByText('Saved', { exact: true }).first()).toBeVisible();
+  await ana.reload();
+  await ana.getByTestId('network-settings').click();
+  await expect(ana.getByRole('button', { name: 'Travel', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(ana.getByTestId('come-up-popular')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('SampConnect lists the members too, and connecting works from there', async ({ browser }) => {
@@ -377,7 +432,7 @@ test('SampConnect lists the members too, and connecting works from there', async
   await page.keyboard.press('Enter');
   await page.waitForURL('**/app**');
   await page.goto(`${SAMPCONNECT}/app?s=people`);
-  await page.getByRole('button', { name: 'Names', exact: true }).click();
+  await page.getByLabel('Order', { exact: true }).selectOption('name');
   await page.getByTestId('letter-bar').getByRole('button', { name: 'B', exact: true }).click();
   const row = page.getByTestId('connect-person').filter({ hasText: nameOf('Bo') });
   await row.getByRole('button', { name: 'Connect' }).click();
@@ -386,8 +441,7 @@ test('SampConnect lists the members too, and connecting works from there', async
   await expect(row).not.toContainText(/panel|madp/i);
 
   const bo = await enter(browser, 'Bo', LISTS, 'network');
-  await bo.getByTestId('side-space').click();
-  await bo.getByTestId('network-nav-requests').filter({ visible: true }).click();
+  await bo.getByTestId('network-nav-requests').click();
   await bo
     .locator('li', { hasText: nameOf('Yan') })
     .getByRole('button', { name: 'Accept' })

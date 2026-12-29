@@ -30,12 +30,12 @@ type Side = 'career' | 'social';
 export const SIDE_LINKS: Record<Side, { title: string; info: string; empty: string }> = {
   career: {
     title: 'Professional Networks & External Profiles',
-    info: 'Shown on CareerSpace only: LinkedIn, GitHub, Behance, your portfolio and more.',
+    info: 'LinkedIn, GitHub, Behance, your portfolio and more.',
     empty: 'No professional profiles yet. Add LinkedIn, GitHub or your portfolio.',
   },
   social: {
     title: 'Social Media & Social Handles',
-    info: 'Shown on SocialSphere only: Instagram, Snapchat, WhatsApp, TikTok and more.',
+    info: 'Instagram, Snapchat, WhatsApp, TikTok and more.',
     empty: 'No social handles yet. Add Instagram, Snapchat or WhatsApp.',
   },
 };
@@ -360,10 +360,10 @@ function Row({
             type="button"
             onClick={() => onEdit({ side: side === 'career' ? 'social' : 'career' })}
             className="flex items-center gap-1 rounded-lg px-2 py-1 text-meta text-text-muted hover:bg-surface-sunken hover:text-text"
-            title="Show this account on the other side instead"
+            title="List it with the other ones instead"
           >
             <ArrowLeftRight className="size-3.5" aria-hidden />
-            Move to {side === 'career' ? 'SocialSphere' : 'CareerSpace'}
+            Move to {side === 'career' ? 'social' : 'professional'}
           </button>
         ) : null}
       </div>

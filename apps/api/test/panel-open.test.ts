@@ -245,7 +245,8 @@ describe('connecting across', () => {
       expect((await dm(from, to)).status).toBe(403);
       // Following would open messages in SampConnect, so it stays on its own side.
       expect((await as(from, 'PUT', `/v1/network/follows/user/${to.user.userId}`)).status).toBe(
-        403,
+        // A member of a panel has no such route at all.
+        from === wade ? 403 : 404,
       );
       const r = await ask(from, to, 'read this before you say yes');
       expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);

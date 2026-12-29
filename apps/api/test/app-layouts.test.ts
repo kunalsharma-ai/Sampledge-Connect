@@ -85,13 +85,13 @@ describe('a Samp app', () => {
 
   it('hides for every client, one client has its own, and everything comes back', async () => {
     const [a, g] = [await signIn(acme), await signIn(globex)];
-    const all = await layout('sampforce', { ...ALL, hidden: ['games', 'live'] });
+    const all = await layout('sampforce', { ...ALL, hidden: ['games', 'journey'] });
     expect(all.status).toBe(200);
     expect(all.body.clients.map((c) => [c.name, c.own])).toEqual([
       ['Acme Research', false],
       ['Globex Insights', false],
     ]);
-    expect((await mine(a, 'sampforce')).hidden).toEqual(['games', 'live']);
+    expect((await mine(a, 'sampforce')).hidden).toEqual(['games', 'journey']);
     // Another app, or none, is untouched.
     expect(await mine(a, 'samptrek')).toEqual({ connect: true, hidden: [] });
     expect(await mine(a, '')).toEqual({ connect: true, hidden: [] });
@@ -99,14 +99,14 @@ describe('a Samp app', () => {
     const one = await layout('sampforce', { ...ALL, connect: false, tenantId: acme.tenantId });
     expect(one.body).toMatchObject({ inherited: false, layout: { connect: false, hidden: [] } });
     expect(await mine(a, 'sampforce')).toEqual({ connect: false, hidden: [] });
-    expect((await mine(g, 'sampforce')).hidden).toEqual(['games', 'live']);
+    expect((await mine(g, 'sampforce')).hidden).toEqual(['games', 'journey']);
 
     const back = await as<AppLayoutView>(
       operator,
       'DELETE',
       `/v1/platform/app-layouts/sampforce/clients/${acme.tenantId}`,
     );
-    expect(back.body).toMatchObject({ inherited: true, layout: { hidden: ['games', 'live'] } });
+    expect(back.body).toMatchObject({ inherited: true, layout: { hidden: ['games', 'journey'] } });
     await layout('sampforce', ALL);
     expect(await mine(a, 'sampforce')).toEqual({ connect: true, hidden: [] });
   });

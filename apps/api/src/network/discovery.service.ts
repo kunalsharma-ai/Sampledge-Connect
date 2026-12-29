@@ -37,6 +37,7 @@ import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkSettingsService } from './network-settings.service.js';
 import {
   DiscoveryIndexer,
+  nearMark,
   visibleCard,
   type DiscoveryDoc,
   type ViewerRelation,
@@ -435,7 +436,7 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
 
   // ─── People you may know ────────────────────────────────────────────────────
 
-  async suggestions(ctx: TenantContext): Promise<SuggestedPerson[]> {
+  async suggestions(ctx: TenantContext, round = 0): Promise<SuggestedPerson[]> {
     const net = await this.network.assertNetwork(ctx);
     await this.console.assertPart(ctx.userId, 'suggestions');
     const me = await this.network.requireProfile(ctx.userId);
@@ -477,7 +478,7 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
         if (d.mutual) mutual.set(id, d.mutual);
     }
     const like: object[] = [];
-    // Members of MADP's panels are matched on what they have in common openly, their city, and on
+    // Members of MADP's panels are matched on their city (when both switched Nearby on), and on
     // who they know. Never on work, school or anything else from a profile.
     const member = await this.panels.isMember(ctx.userId);
     const x = member
@@ -491,10 +492,12 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
           interests: [],
         }
       : withoutHidden(me.discovery);
+    // Living in the same place brings two people together only when both switched Nearby on.
+    const near = nearMark(me, me.discovery);
     if (x?.company) like.push({ 'discovery.company': x.company });
     if (x?.industry) like.push({ 'discovery.industry': x.industry });
     if (x?.title) like.push({ 'discovery.title': x.title });
-    if (x?.city) like.push({ 'discovery.city': x.city });
+    if (near) like.push({ 'directory.words': near });
     if (x?.schools.length) like.push({ 'discovery.schools': { $in: x.schools } });
     if (x?.interests?.length) like.push({ 'discovery.interests': { $in: x.interests } });
     if (x?.skills.length) like.push({ 'discovery.skills': { $in: x.skills } });
@@ -543,7 +546,7 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
       if (followerSet.has(p.userId)) reasons.push('follows_you');
       if (!member && sameText(card.industry, x?.industry)) reasons.push('industry');
       if (!member && sameText(card.title, x?.title)) reasons.push('title');
-      if (sameText(card.city, x?.city)) reasons.push('city');
+      if (near && p.directory?.words.includes(near)) reasons.push('city');
       const shared = card.skills.filter((s) => x?.skills.includes(s.toLowerCase())).length;
       if (shared >= 2) reasons.push('skills');
       const fun = (card.interests ?? []).filter((s) =>
@@ -565,10 +568,17 @@ export class DiscoveryService implements OnModuleInit, OnApplicationShutdown {
     const day = new Date().toISOString().slice(0, 10);
     const place = new Map(scored.map((s) => [s, turn(`${ctx.userId}:${s.p.userId}:${day}`)]));
     scored.sort((a, b) => b.score - a.score || place.get(a)! - place.get(b)!);
-    const top = scored.slice(0, 30);
+    // "Refresh" turns the page: the next people, and from the start again after the last ones.
+    const from = scored.length > 30 ? (round * 30) % scored.length : 0;
+    const top = [...scored.slice(from), ...scored.slice(0, from)].slice(0, 30);
     if (member && top.length < MEMBER_SUGGESTIONS) {
       for (const s of top) skip.add(s.p.userId);
-      const more = await this.others(me, skip, MEMBER_SUGGESTIONS - top.length, day);
+      const more = await this.others(
+        me,
+        skip,
+        MEMBER_SUGGESTIONS - top.length,
+        round ? `${day}:${round}` : day,
+      );
       for (const p of more) {
         if (!(await this.orgAllows(p, orgCache)) || (await this.policy.pairBlockedReason(me, p)))
           continue;
@@ -714,7 +724,7 @@ function reasonText(
     case 'title':
       return `Also a ${card.title}`;
     case 'city':
-      return `Also in ${card.city}`;
+      return card.city ? `Also in ${card.city}` : 'Near you';
     case 'skills':
       return 'Shares your skills';
     case 'country':
