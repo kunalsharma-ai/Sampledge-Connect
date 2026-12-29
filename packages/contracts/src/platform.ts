@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nameWithoutInternalRole } from './internal-roles.js';
 import { AuditQuerySchema, type AdminOverview, type AuditEntry } from './admin.js';
 import { AssignPlanRequestSchema, type Invoice, type Subscription } from './billing.js';
 import type { OrgStanding } from './workspace-admins.js';
@@ -291,7 +292,7 @@ const slug = z
 export const CreatePlatformOrgSchema = z.object({
   name: z.string().trim().min(2).max(120),
   slug,
-  ownerName: z.string().trim().min(1).max(120),
+  ownerName: z.string().trim().min(1).max(120).transform(nameWithoutInternalRole),
   ownerEmail: z.string().trim().toLowerCase().email().max(254),
   /** Ignored since 2026-12-24: the Console Admin gets an activation link by email instead. */
   temporaryPassword: z.string().max(200).optional(),

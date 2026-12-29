@@ -100,6 +100,7 @@ import { appLayoutsMigration } from './162-app-layouts.js';
 import { trustSafetyMigration } from './163-trust-safety.js';
 import { safetyLadderMigration } from './164-safety-ladder.js';
 import { recipientProtectionMigration } from './165-recipient-protection.js';
+import { internalRolesMigration } from './191-internal-roles.js';
 import { panelKnocksMigration } from './174-panel-knocks.js';
 import { learningLibraryMigration } from './176-learning-library.js';
 import { learningReadingMigration } from './177-learning-reading.js';
@@ -312,6 +313,7 @@ export const MIGRATIONS: Migration[] = [
   learningReadingMigration,
   publicStatusesMigration,
   rewardsPolicyMigration,
+  internalRolesMigration,
 ];
 
 /**

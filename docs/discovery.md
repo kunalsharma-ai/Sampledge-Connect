@@ -50,15 +50,40 @@ which gives it the usual privacy. Guests, deactivated members, members who turne
 SampConnect Network**, and organizations with SampConnect Network off are left out. Messages and
 calls with a colleague open in your work account.
 
+## Discover
+
+Network opens on Discover: one plain page, the same here and in the panels' dashboards. There is no
+switch between two sides (Kunal, 2026-12-29); beside it stand only Requests and Connections, and here
+also followers, invites, blocked people and privacy.
+
+- **Finding** (`components/network/filters.tsx`): one search box, quick filters as chips (Interests,
+  Professionals, Education, Location, New members, Mutual connections; several at once), and a
+  **More filters** panel with order, interest or skill, role, school, city, industry and country. Filters
+  in use stand below as chips that take themselves away.
+- **Sections** (`components/network/suggestions.tsx`), while nothing is asked: who wants to connect,
+  recently active, people you may know, new members, your interests, professionals, topics to
+  browse, popular and near you. Each looks different, and `GET /v1/network/shelves` puts everybody in one
+  section at most, without who somebody knows already or put away.
+- **Near you** is off until somebody switches it on (`privacy.nearby`), goes by the city of the profile
+  only, and shows only people who switched it on too.
+- **Popular** counts connections (three or more) of people whose connection list is open, every ten
+  minutes. The number is never sent.
+- **Your interests** uses the topics chosen in _Your Network, your way_, else the interests of the
+  profile. For members of MADP's panels only interests the app itself offers count, never a word
+  somebody typed about themselves.
+- **Your Network, your way** (`components/network/preferences.tsx`): how people are shown, topics, who can
+  find and ask you, near you, and which sections you come up in (`privacy.hiddenFrom`). The view and
+  topics are `look` of `PATCH /v1/network/me`, so they follow you to every device.
+
 ## Everyone
 
-Network → Discover → **Everyone**, here and in the panels' dashboards, is one list
-(`components/network/everyone.tsx`): every name from A to Z with one button beside it, Connect, Accept or Message.
+Below the sections is **Everyone** (`components/network/everyone.tsx`) as Grid, List or Cards, page after
+page.
 
-- A bar with the letters jumps to one of them (`#` is everything that doesn't start with A to Z). There are cards instead of
-  names, and Recently joined instead of A to Z, for who prefers that.
-- `GET /v1/connect/people?q=&letter=&sort=name|newest&title=&company=&interest=&city=&limit=&cursor=` answers from indexes
-  (`network_profiles.directory`) with a cursor, so there is no upper limit. Rate limit `network_typeahead`.
+- Sorted A to Z it has a bar with the letters (`#` is everything that doesn't start with A to Z).
+- `GET /v1/connect/people?q=&letter=&sort=name|newest&title=&company=&interest=&school=&industry=&city=&country=&groups=&limit=&cursor=`
+  answers from indexes (`network_profiles.directory`) with a cursor, so there is no upper limit.
+  `groups` is a list of `PEOPLE_GROUPS`. Rate limit `network_typeahead`.
 - Who is in it: personal accounts, every member of every workspace while the Console has **List everybody** on, and members
   of MADP's panels ([panel network](panel-network.md)). Who is not: people with **Find me by name** or **Find me in people
   search** off, colleagues-only identities, organizations with SampConnect Network off, anybody blocked either way,
@@ -120,7 +145,8 @@ Candidates are friends of friends, people who follow you, people from your invit
 with your company, organization, school, industry, designation or city (who allow search).
 Reasons use only what you may see on their profile. People who turned off **Show me in People
 you may know** (`showInSuggestions`) never appear. `DELETE /v1/network/suggestions/:userId` is
-"Not interested".
+"Not interested". `?round=1`, `2`… brings the next ones (the refresh button). The city is a reason only
+between two people who both switched **Near you** on.
 
 ## Find them outside
 

@@ -24,6 +24,7 @@ import { parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb } from '../database/tenant-db.js';
 import type { AttachmentDoc, MeetingDoc, MessageDoc, UserDoc } from '../database/documents.js';
+import { shownRole } from '../workspace-admins/workspace-admins.service.js';
 import { toUserSummary } from '../auth/auth.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { WorkStore } from '../integrations/collections.js';
@@ -407,7 +408,7 @@ export class SearchService {
       items: kept.map((u) => {
         const presence = views.get(u._id) ?? null;
         return {
-          ...toUserSummary(u, roles.get(u._id) ?? 'member', {
+          ...toUserSummary(u, shownRole(ctx, u._id, roles.get(u._id) ?? 'member'), {
             self: u._id === ctx.userId,
             showAvailability: !!presence?.status,
           }),

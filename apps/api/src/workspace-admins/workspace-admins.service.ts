@@ -10,12 +10,14 @@ import {
   TENANT_PERMISSIONS,
   TENANT_PERMISSION_INFO,
   orgRoleOf,
+  publicRole,
   tenantCan,
   type RoleAssignment,
   type RolePermissions,
   type SuperAdminRow,
   type SuperAdminsOverview,
   type TenantPermission,
+  type TenantRole,
   type WorkspaceAccess,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -43,6 +45,18 @@ export function consoleLocked(m: Pick<MembershipDoc, 'consoleLock'>): boolean {
 export function effectivePermissions(ctx: TenantContext): TenantPermission[] {
   return TENANT_PERMISSIONS.filter((p) => tenantCan(ctx, p));
 }
+
+/**
+ * Somebody's role as this caller may know it (docs/role-privacy.md): their own, and everybody's for
+ * those who manage people here. Everybody else learns at most that a person is a guest.
+ */
+export function shownRole(ctx: TenantContext, userId: string, role: TenantRole): TenantRole {
+  return userId === ctx.userId || seesRoles(ctx) ? role : publicRole(role);
+}
+export const seesRoles = (ctx: TenantContext): boolean =>
+  (['members.manage', 'members.invite', 'admins.delegate'] as const).some((p) =>
+    mayManagePeople(ctx, p),
+  );
 
 /** Holds this power over people, for everyone or for their own teams. */
 export function mayManagePeople(ctx: TenantContext, p: TenantPermission): boolean {

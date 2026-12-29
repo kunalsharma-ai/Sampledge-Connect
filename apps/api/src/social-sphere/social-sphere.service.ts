@@ -369,7 +369,7 @@ export class SocialSphereService {
         slug: c.slug,
         name: c.name,
         avatarColor: c.avatarColor,
-        role: role.get(c._id) ?? 'member',
+        role: self ? (role.get(c._id) ?? 'member') : ('member' as const),
         members: n.get(c._id) ?? 0,
       }))
       .sort((a, b) => b.members - a.members);

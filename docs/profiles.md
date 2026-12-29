@@ -146,7 +146,7 @@ private".
 | `GET /v1/profiles/:userId/people?kind=&q=` | Followers, following or connections (`me` for yours)                                                            |
 | `PUT /v1/me/email`                         | Change the sign-in email (`currentPassword` required)                                                           |
 
-CareerSpace / SocialSphere calls (modes, endorsements, portfolio uploads) are in docs/identity.md.
+Career and social page calls (look and links, endorsements, portfolio uploads) are in docs/identity.md.
 
 Network profiles also carry `stats` (posts, followers, following, connections).
 
