@@ -34,7 +34,7 @@ import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 import { useGamesApi } from '@/lib/games-hub';
 import { ConfirmDialog } from '../confirm-dialog';
-import { useFinder } from './finder';
+import { openMatchRoom, useFinder } from './finder';
 import { PlayerFace } from './player-face';
 import './match.css';
 
@@ -53,6 +53,14 @@ export function useMatchHere(room: RoomView | null, setRoom: SetRoom, me: string
   const on =
     !!room?.match && inIt && (room.status === 'active' || room.status === 'lobby' || !!room.result);
   const id = room?.roomId;
+  const game = room?.game;
+  // A reload in the middle of a match comes back to it; leaving the screen forgets it.
+  const playing = on && room?.status === 'active';
+  React.useEffect(() => {
+    if (!playing || !id || !game) return;
+    openMatchRoom.set({ roomId: id, game });
+    return () => openMatchRoom.set(null);
+  }, [playing, id, game]);
   React.useEffect(() => {
     if (!on || !id) return;
     const beat = () =>

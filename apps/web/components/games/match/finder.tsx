@@ -28,6 +28,7 @@ export type Section = 'games' | 'brain';
 /** How often a screen of Games or Brain Arena says somebody is here. */
 const PING_MS = 30_000;
 const MINE = 'sc.match.mine';
+const ROOM = 'sc.match.room';
 const lastKey = (s: Section) => `sc.match.game.${s}`;
 
 interface Finder {
@@ -83,6 +84,31 @@ const session = {
   },
 };
 
+/** The match on this tab's screen, so that a reload opens it again. */
+export const openMatchRoom = {
+  get: (): { roomId: string; game: string } | null => {
+    try {
+      const v = JSON.parse(window.sessionStorage.getItem(ROOM) ?? 'null') as {
+        roomId?: unknown;
+        game?: unknown;
+      } | null;
+      return typeof v?.roomId === 'string' && typeof v.game === 'string'
+        ? { roomId: v.roomId, game: v.game }
+        : null;
+    } catch {
+      return null;
+    }
+  },
+  set: (v: { roomId: string; game: string } | null) => {
+    try {
+      if (v) window.sessionStorage.setItem(ROOM, JSON.stringify(v));
+      else window.sessionStorage.removeItem(ROOM);
+    } catch {
+      // private window: the match is still under My games
+    }
+  },
+};
+
 export function MatchProvider({
   section,
   onRoom,
@@ -125,10 +151,15 @@ export function MatchProvider({
     },
     [setLooking],
   );
+  React.useEffect(() => {
+    const was = openMatchRoom.get();
+    if (was) roomRef.current(was.roomId, was.game);
+  }, []);
   // A reload in the middle of a search carries on with it.
   React.useEffect(() => {
     if (!session.get()) return;
     mine.current = true;
+    setSmall(true); // in the corner: you were on your way to another page
     setLookingState(true);
     void api.match
       .state()
