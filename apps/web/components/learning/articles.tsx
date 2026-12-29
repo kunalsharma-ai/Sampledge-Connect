@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import type { LearnArticle, LearnCountry } from '@sampledge/contracts';
 import { StateView } from '@sampledge/ui';
 import { Flag } from '../brain/geo/geo-visuals';
@@ -61,7 +62,7 @@ export function ArticlePage({
             month: 'long',
             year: 'numeric',
           })}
-          . Written by the SampConnect team.
+          {inConnect('. Written by the SampConnect team.')}
         </p>
         <ReportButton about={a.title} item={`article:${a.id}`} />
       </article>
@@ -90,7 +91,9 @@ export function OwnCategoryPage({
         <StateView
           state="empty"
           title="Nothing here yet"
-          description="The SampConnect team hasn’t published anything in this category."
+          description={inConnect(
+            'The SampConnect team hasn’t published anything in this category.',
+          )}
         />
       )}
     </LearnPage>

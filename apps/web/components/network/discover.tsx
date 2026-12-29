@@ -549,6 +549,9 @@ const REASON_ICON: Record<SuggestionReason, typeof Users> = {
   title: Briefcase,
   city: MapPin,
   skills: Sparkles,
+  country: MapPin,
+  new: Sparkles,
+  explore: Sparkles,
 };
 
 export function SuggestionCards({ onMessage }: { onMessage: (userId: string) => void }) {

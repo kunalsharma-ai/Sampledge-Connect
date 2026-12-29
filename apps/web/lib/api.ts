@@ -1,3 +1,4 @@
+import { absentInConnect } from './connect-mode';
 import {
   TWO_STEP_REQUIRED,
   isMaintenanceError,
@@ -79,6 +80,11 @@ async function send<T>(
   path: string,
   opts: { token?: string | null; body?: unknown; timeoutMs?: number; keepalive?: boolean },
 ): Promise<T> {
+  if (absentInConnect(method, path))
+    throw new ApiFailure(404, {
+      code: 'NOT_FOUND',
+      message: 'This is not part of SampConnect here.',
+    });
   const since = Date.now();
   let waitingFor: string | null = null;
   try {

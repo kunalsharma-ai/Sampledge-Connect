@@ -1,3 +1,4 @@
+import { PanelAccess } from '../panel-network/panel-access.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { MongoBulkWriteError, MongoServerError } from 'mongodb';
 import {
@@ -200,6 +201,7 @@ export class NotificationsService {
     private readonly entitlements: EntitlementsService,
     private readonly appLinks: AppLinksService,
     private readonly contacts: ContactRules,
+    private readonly panel: PanelAccess,
   ) {}
 
   /**
@@ -1425,6 +1427,7 @@ export class NotificationsService {
   ): Promise<void> {
     const actorId = actor.userId;
     if (userId === actorId && !extra.self) return;
+    if (!(await this.panel.notified(tenantId, [userId], kind)).length) return;
     const t = this.db.for(tenantId);
     let d: NotificationDoc;
     try {
@@ -1474,7 +1477,7 @@ export class NotificationsService {
     const tenantId = await this.network.id();
     const t = this.db.for(tenantId);
     const now = new Date();
-    for (const userId of new Set(userIds)) {
+    for (const userId of new Set(await this.panel.notified(tenantId, userIds, kind))) {
       if (userId === actor.userId) continue;
       // Replace any earlier one, so the newest version sits at the top of the inbox.
       await t.notifications.deleteMany({ userId, messageId: key });
@@ -1692,7 +1695,11 @@ export class NotificationsService {
       push: { title: string; body: string; data: Record<string, unknown> } | null;
     },
   ): Promise<void> {
-    const targets = [...new Set(userIds)].filter(Boolean);
+    const targets = await this.panel.notified(
+      tenantId,
+      [...new Set(userIds)].filter(Boolean),
+      e.kind,
+    );
     if (!targets.length) return;
     const t = this.db.for(tenantId);
     const now = new Date();

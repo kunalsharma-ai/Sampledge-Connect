@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import { createPortal } from 'react-dom';
 import {
   AudioLines,
@@ -508,7 +509,7 @@ function Closed({
         <p className="text-[14px] text-white/75">
           It may have ended, or it is only for certain people. {error}
         </p>
-        <Button onClick={onClose}>Back to Vibe Live</Button>
+        <Button onClick={onClose}>{inConnect('Back to Vibe Live')}</Button>
       </>
     );
   const ask = (on: boolean) => {
@@ -546,7 +547,7 @@ function Closed({
           </Button>
         )}
         <Button variant="ghost" className="text-white" onClick={onClose}>
-          Back to Vibe Live
+          {inConnect('Back to Vibe Live')}
         </Button>
       </div>
     </div>
@@ -995,7 +996,7 @@ export function WatchStage({
                   </p>
                 ) : null}
                 {live || room.error || room.away ? (
-                  <Button onClick={onClose}>Back to Vibe Live</Button>
+                  <Button onClick={onClose}>{inConnect('Back to Vibe Live')}</Button>
                 ) : null}
               </>
             )}
@@ -1345,7 +1346,7 @@ function HostSettings({
           [
             'watchRequests',
             'Others may ask to watch',
-            'People it isn’t for see the title in Vibe Live. You decide who comes in.',
+            inConnect('People it isn’t for see the title in Vibe Live. You decide who comes in.'),
           ] as const,
         ]
       : []),

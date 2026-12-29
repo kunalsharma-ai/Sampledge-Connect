@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import {
   ArrowRight,
   Bookmark,
@@ -137,7 +138,7 @@ export function Home(p: HomeProps) {
         <div className="relative z-20 flex min-w-0 flex-col justify-center gap-4 p-6 md:p-10 lg:w-[54%]">
           <h1 className="flex items-center gap-2 text-display-lg text-white">
             <span>
-              <Words text="My Learning Hub" />
+              <Words text={inConnect('My Learning Hub')} />
             </span>
             <FeatureHelp id="learning-hub" />
           </h1>
@@ -845,7 +846,7 @@ function Featured({ byCode, today, onCountry, onCity }: Part) {
       title={LEARN_HOME.featured}
       text={
         chosen.length || towns.length
-          ? 'Chosen by the SampConnect team'
+          ? inConnect('Chosen by the SampConnect team')
           : 'Another choice every day, from all over the world'
       }
     >

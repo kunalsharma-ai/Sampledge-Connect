@@ -323,6 +323,15 @@ import { useAppLayout } from '@/lib/app-layout';
 import { useAppLayoutSync } from '@/lib/app-layout-sync';
 import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sampledge/contracts';
 import { useNotifications } from '@/lib/notifications';
+import { ConnectMobileNav, ConnectNav } from '../connect/nav';
+import { ConnectHome } from '../connect/home';
+import { ConnectNetworkScreen } from '../connect/network';
+import { ConnectCommunitiesScreen, PublishScreen, VibeScreen } from '../connect/screens';
+import { ConnectSettings } from '../connect/settings';
+import { GuideBar, Tour } from '../connect/guide';
+import { SupportChatView, SupportRows, useSupportChats } from '../connect/support';
+import { connectModules } from '../connect/menu';
+import { tellDashboard, useConnect } from '@/lib/connect';
 import { NavRail } from './nav-rail';
 import { Timeline } from './timeline';
 import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
@@ -463,7 +472,11 @@ function NetworkRequestCount({ onCount }: { onCount: (n: number) => void }) {
 /** When Back/Forward last moved between places: the account it brings on screen adds no step. */
 /** A section id from a link or Back: work sections and SampConnect Network ones (People,
  * Communities...) both count, so /app?s=people opens People instead of Home. */
-const SECTION_IDS = new Set<string>([...MODULES, ...NETWORK_MODULES].map((m) => m.id));
+const SECTION_IDS = new Set<string>([
+  ...[...MODULES, ...NETWORK_MODULES].map((m) => m.id),
+  'vibe',
+  'publish',
+]);
 const isSectionId = (id: string | null | undefined): id is ModuleId => !!id && SECTION_IDS.has(id);
 
 let lastPopAt = 0;
@@ -474,7 +487,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const { session, primary, getAccessToken, enterNetwork, enterWork, linkNetwork, scope } =
     useAuth();
   const previewing = scope === 'preview';
-  const { engine, db, state, directory, signOut } = useEngine();
+  const { engine, db, state, directory, refreshDirectory, signOut } = useEngine();
   const { toast } = useToast();
   // Daily check-in streak: counted once a day while the app is open (docs/streaks.md).
   useDailyCheckin();
@@ -522,6 +535,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     return null;
   });
   const side = useMenuSide();
+  // SampConnect inside MADP's panels (docs/panel-network.md): its own 16 sections and menu.
+  const connect = useConnect();
   const [module, setModule] = React.useState<ModuleId>(() => {
     const s = startPlace.section;
     // A section of the other account opens there (see the start effect below), not here.
@@ -529,6 +544,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (s && theirs && (theirs === 'current' || theirs === (network ? 'network' : 'work')))
       return s as ModuleId;
     if (startPlace.chat && !s) return 'messages';
+    if (connect) return 'network-home';
     if (isCommunicationOnly()) return 'messages';
     // Work opens on Messages, Social on Home.
     if (getMenuSide() === 'work') return 'messages';
@@ -596,9 +612,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
       ),
     [platformRole, canSee, complianceMe, business, myEntitlements, workplace, communicationOnly],
   );
+  const connectSections = connect?.sections;
   const networkModules = React.useMemo(
-    () => applySections(NETWORK_MODULES, myEntitlements),
-    [myEntitlements],
+    () =>
+      connectSections
+        ? connectModules(connectSections)
+        : applySections(NETWORK_MODULES, myEntitlements),
+    [myEntitlements, connectSections],
   );
   const navModules = network ? networkModules : orgModules;
   // ── One app, both accounts (docs/unified-app.md) ──
@@ -674,6 +694,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (!network && def?.ownerOnly && loadedAccess === undefined) return;
     if (!network && (def?.business || def?.id === 'business-access') && !business.loaded) return;
     replaceNextPlace.current = true;
+    if (connectSections) {
+      const first = connectModules(connectSections).find((m) => !m.hidden)?.id ?? 'profile';
+      return void (first !== module && setModule(first));
+    }
     // The communication-only view has no MySpace: anything else falls back to Messages.
     setModule(network ? 'network-home' : isCommunicationOnly() ? 'messages' : 'home');
   }, [module, navModules, network, platformRole, complianceMe, business.loaded, loadedAccess]);
@@ -794,13 +818,34 @@ function WorkspaceInner({ network }: { network: boolean }) {
     [conversations, aiTasksCreated, isAiDismissed, setAiDismissed],
   );
   const openConversation = React.useCallback((id: string) => {
+    setSupportPanel(null);
     setModule('messages');
     setActiveId(id);
   }, []);
 
-  const active = conversations?.find((c) => c.conversationId === activeId) ?? null;
+  // The chat with the panel's team (docs/panel-network.md → Support chat), and the tour.
+  const support = useSupportChats(!!connect);
+  const [supportPanel, setSupportPanel] = React.useState<string | null>(null);
+  const [touring, setTouring] = React.useState(false);
+  const supportChat =
+    module === 'messages' || module === 'network-home'
+      ? support.chats.find((c) => c.panel === supportPanel)
+      : undefined;
+  const active = supportChat
+    ? null
+    : (conversations?.find((c) => c.conversationId === activeId) ?? null);
+  // Somebody you connected with a moment ago: their name and picture, once per person.
+  const stranger =
+    network && active?.kind === 'dm' && directory.size
+      ? (active.memberIds.find((id) => id !== me && !directory.has(id)) ?? null)
+      : null;
+  React.useEffect(() => {
+    if (stranger) void refreshDirectory().catch(() => undefined);
+  }, [stranger, refreshDirectory]);
   // The Work and Social side of the open chat (docs/messaging.md → Work and Social mode).
-  const sides = useChatSides(active, here, me, view.dual);
+  // SampConnect in a panel has one kind of chat, so nothing is said about Work and Social sides.
+  const foundSides = useChatSides(active, here, me, view.dual);
+  const sides = connect ? null : foundSides;
   const t = useT();
   // The app switch of a direct chat: a separate chat in each Samp app the other person uses (docs/app-chats.md).
   const dock = useAppDock(active, sides, here, me, conversations, unread);
@@ -1182,7 +1227,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     };
   }, [network, view.dual, getAccessToken, engine]);
   // Network notifications without a conversation open the matching People tab (issue #143).
-  const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
+  const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('everyone');
   // Celebrations: birthday reminders open that person's birthday page, wishes open yours.
   const [celebrationFocus, setCelebrationFocus] = React.useState<string | null>(null);
   const [celebrationTab, setCelebrationTab] = React.useState<'overview' | 'achievements'>(
@@ -1581,6 +1626,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   /** A chat picked in this account's list: the newest pick wins over anything still queued. */
   const selectChat = React.useCallback((id: string) => {
     clearPendingOpen();
+    setSupportPanel(null);
     setActiveId(id);
   }, []);
   // Opening a conversation clears its notifications. The last chat stays chosen behind other
@@ -1892,6 +1938,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
     // The menu entry always opens the hub, also from one of its chats.
     if (m === 'channels') setHubChat(false);
+    setSupportPanel(null);
     setModule(m);
   };
   const selectModuleRef = React.useRef(selectModule);
@@ -2085,6 +2132,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
 
   // MySpace, the Connect side's social dashboard (docs/home.md → MySpace).
+  const connectNav = {
+    modules: networkModules,
+    active: navEntryOf(module, networkModules),
+    onSelect: selectModule,
+    badges: { messages: unreadTotal + support.unread, people: requestCount },
+    userName: directory.get(me)?.displayName ?? session!.user.displayName,
+    userAvatar: avatarOf(me, directory),
+  };
+  React.useEffect(() => {
+    if (connect) tellDashboard({ type: 'connect:ready' });
+  }, [connect]);
+  React.useEffect(() => {
+    if (connect) tellDashboard({ type: 'connect:unread', count: unreadTotal + support.unread });
+  }, [connect, unreadTotal, support.unread]);
   const mySpaceProps: Omit<MySpaceProps, 'network'> = {
     me,
     conversations: conversations ?? [],
@@ -2397,7 +2458,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 inSettings={inSettings}
                 className="flex h-[var(--app-height,100dvh)] overflow-hidden"
               >
-                {chromeOff ? null : (
+                {chromeOff ? null : connect ? (
+                  <ConnectNav {...connectNav} />
+                ) : (
                   <NavRail
                     active={navEntryOf(module, sideNav)}
                     onSelect={selectModule}
@@ -2500,6 +2563,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   {sectionTabs.length && !inSettings ? (
                     <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
                   ) : null}
+                  {connect &&
+                  !chromeOff &&
+                  !supportChat &&
+                  !(module === 'messages' && active) &&
+                  !touring &&
+                  mod ? (
+                    <GuideBar module={mod} onTour={() => setTouring(true)} />
+                  ) : null}
                   {/* Ctrl+A outside a text field selects this pane only (docs/select-all.md). */}
                   <div
                     ref={sectionBodyRef}
@@ -2529,6 +2600,47 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               }
                             />
                           </main>
+                        ) : connect && supportChat && module === 'network-home' ? (
+                          <SupportChatView
+                            key={supportChat.panel}
+                            chat={supportChat}
+                            onBack={() => setSupportPanel(null)}
+                            onChanged={support.reload}
+                          />
+                        ) : connect && module === 'network-home' ? (
+                          <ConnectHome
+                            me={me}
+                            support={support.chats}
+                            onSupport={(panel) => {
+                              if (connect.has('messages')) setModule('messages');
+                              setSupportPanel(panel);
+                            }}
+                            onTour={() => setTouring(true)}
+                            name={connectNav.userName}
+                            avatar={connectNav.userAvatar}
+                            modules={networkModules}
+                            unread={unreadTotal}
+                            requests={requestCount}
+                            onOpen={selectModule}
+                          />
+                        ) : module === 'publish' ? (
+                          <PublishScreen />
+                        ) : module === 'vibe' ? (
+                          <VibeScreen />
+                        ) : connect && module === 'settings' ? (
+                          <ConnectSettings />
+                        ) : connect && module === 'communities' ? (
+                          <ConnectCommunitiesScreen />
+                        ) : connect && module === 'people' ? (
+                          <ConnectNetworkScreen
+                            key={peopleTab}
+                            initialTab={
+                              peopleTab === 'requests' || peopleTab === 'connections'
+                                ? peopleTab
+                                : 'discover'
+                            }
+                            onMessage={connect.messaging ? (id) => void messagePerson(id) : null}
+                          />
                         ) : module === 'network-home' && network ? (
                           <MySpaceScreen {...mySpaceProps} network />
                         ) : module === 'people' && network ? (
@@ -3115,7 +3227,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             <div
                               className={cn(
                                 'relative h-full min-w-0 pb-16 md:pb-0 lg:block lg:w-[var(--sc-list-w)] lg:shrink-0',
-                                active ? 'hidden' : 'block w-full',
+                                active || supportChat ? 'hidden' : 'block w-full',
                                 active && (listHidden || focusOn) && 'lg:hidden',
                               )}
                               style={{ ['--sc-list-w' as string]: `${listW}px` }}
@@ -3142,8 +3254,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 <div className="min-h-0 flex-1">
                                   <ConversationList
                                     conversations={conversations}
-                                    activeId={activeId}
+                                    activeId={supportChat ? null : activeId}
                                     onSelect={selectChat}
+                                    top={
+                                      connect && module === 'messages' ? (
+                                        <SupportRows
+                                          chats={support.chats}
+                                          active={supportChat?.panel ?? null}
+                                          onOpen={setSupportPanel}
+                                        />
+                                      ) : null
+                                    }
                                     onDropFiles={dropOnChat}
                                     me={me}
                                     directory={directory}
@@ -3163,8 +3284,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             <main
                               {...(active ? chatDrop.dropProps : {})}
                               className={cn(
-                                'relative min-w-0 flex-1 flex-col pb-16 md:pb-0 lg:flex',
-                                active ? 'flex' : 'hidden',
+                                'relative min-w-0 flex-1 flex-col md:pb-0 lg:flex',
+                                // Connect hides its bottom bar while a chat is open
+                                connect && (active || supportChat) ? 'pb-0' : 'pb-16',
+                                active || supportChat ? 'flex' : 'hidden',
                                 (dock || insideApp) && 'sc-side',
                               )}
                               style={
@@ -3184,7 +3307,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   : undefined
                               }
                             >
-                              {active ? (
+                              {supportChat ? (
+                                <SupportChatView
+                                  key={supportChat.panel}
+                                  chat={supportChat}
+                                  onBack={() => setSupportPanel(null)}
+                                  onChanged={support.reload}
+                                />
+                              ) : active ? (
                                 <>
                                   {dock ? (
                                     <>
@@ -4106,6 +4236,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       </SettingsFrame>
                     </SectionErrorBoundary>
                   </div>
+                  {connect && touring ? (
+                    <Tour
+                      me={me}
+                      modules={networkModules.filter((m) => !m.hidden)}
+                      team={support.chats.length === 1 ? support.chats[0]!.name : 'Support Team'}
+                      onGo={selectModule}
+                      onClose={() => setTouring(false)}
+                    />
+                  ) : null}
                 </SectionFrame>
 
                 <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
@@ -4124,7 +4263,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   conversations={conversations ?? []}
                   onOpen={(t) => openTargetRef.current(t)}
                 />
-                <PushPrompt />
+                {connect ? null : <PushPrompt />}
                 <OnlineAlerts onMessage={(id) => void messagePerson(id)} />
                 <CallStage
                   conversations={conversations ?? []}
@@ -4205,26 +4344,33 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     onOpen={() => selectModule('live')}
                   />
                 ) : null}
-                <MobileNav
-                  onArrange={canArrangeMenu ? () => setArranging(true) : undefined}
-                  userName={directory.get(me)?.displayName ?? session!.user.displayName}
-                  userAvatar={avatarOf(me, directory) ?? undefined}
-                  network={network && !view.dual}
-                  modules={sideMenu}
-                  side={side}
-                  switcher={sideSwitcher(true, 'py-0.5')}
-                  active={module}
-                  onSelect={selectModule}
-                  unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
-                  notificationCount={
-                    notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
-                  }
-                  missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
-                  isAdmin={isAdmin}
-                  canSee={canSee}
-                  platform={!!platformRole}
-                  compliance={!!complianceMe}
-                />
+                {connect ? (
+                  <ConnectMobileNav
+                    {...connectNav}
+                    hidden={!!supportChat || (module === 'messages' && !!active)}
+                  />
+                ) : (
+                  <MobileNav
+                    onArrange={canArrangeMenu ? () => setArranging(true) : undefined}
+                    userName={directory.get(me)?.displayName ?? session!.user.displayName}
+                    userAvatar={avatarOf(me, directory) ?? undefined}
+                    network={network && !view.dual}
+                    modules={sideMenu}
+                    side={side}
+                    switcher={sideSwitcher(true, 'py-0.5')}
+                    active={module}
+                    onSelect={selectModule}
+                    unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
+                    notificationCount={
+                      notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
+                    }
+                    missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
+                    isAdmin={isAdmin}
+                    canSee={canSee}
+                    platform={!!platformRole}
+                    compliance={!!complianceMe}
+                  />
+                )}
 
                 <NewConversationDialog
                   open={dialog === 'new'}
@@ -4345,7 +4491,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     <ShortcutTour onOpenSettings={() => selectModule('settings-shortcuts')} />
                     <ShortcutToast />
                     <ShortcutConfirm />
-                    {previewing ? null : (
+                    {previewing || connect ? null : (
                       <ShortcutTips
                         section={module}
                         onChangeTips={(tips) => saveShortcuts({ ...getShortcutPrefs(), tips })}

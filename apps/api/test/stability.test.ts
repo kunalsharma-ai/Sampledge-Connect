@@ -55,6 +55,7 @@ describe('exact lookups use their own index, not a read of the whole workspace',
     ['an app signing in', 'applications', { 'oidc.clientId': 'x' }],
     ['a repeated task request', 'tasks', { tenantId: T, requestKey: 'x' }],
     ['a delivery report', 'marketing_sends', { providerMessageId: 'x' }],
+    ['a panel opening Connect', 'panel_panels', { keyHash: 'x' }],
   ];
   it.each(cases)('%s', async (_name, collection, filter) => {
     const plan = await db.collection(collection).find(filter).explain('queryPlanner');

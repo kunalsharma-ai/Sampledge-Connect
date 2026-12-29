@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import { Copy, Download, Forward, Newspaper, Share2 } from 'lucide-react';
 import {
   LIVE_CARD_LOOKS,
@@ -137,7 +138,7 @@ async function drawCard(
   c.textBaseline = 'middle';
   c.font = `800 38px ${FONT}`;
   c.textAlign = 'start';
-  c.fillText('SampConnect', 140, 84);
+  c.fillText(inConnect('SampConnect'), 140, 84);
   // The logo: the speech bubble with its dot.
   c.save();
   c.translate(66, 52);
@@ -154,10 +155,10 @@ async function drawCard(
   c.restore();
   c.textAlign = 'end';
   c.font = `700 32px ${FONT}`;
-  c.fillText('Vibe Live', W - 72, 84);
+  c.fillText(inConnect('Vibe Live'), W - 72, 84);
   c.beginPath();
   c.fillStyle = '#FF3B6B';
-  c.arc(W - 72 - c.measureText('Vibe Live').width - 26, 84, 10, 0, Math.PI * 2);
+  c.arc(W - 72 - c.measureText(inConnect('Vibe Live')).width - 26, 84, 10, 0, Math.PI * 2);
   c.fill();
   // The medal.
   c.beginPath();
@@ -320,7 +321,7 @@ export function AchievementDialog({
       on = false;
     };
   }, [a, m, look, name, face]);
-  const words = `${m.title} on Vibe Live: ${a.title}`;
+  const words = inConnect(`${m.title} on Vibe Live: `) + a.title;
   const file = () =>
     new Promise<File>((done, fail) =>
       canvas.current!.toBlob(

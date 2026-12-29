@@ -1,6 +1,7 @@
 'use client';
 import { AvatarNameBadge } from '@/components/avatar/status';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect';
 import { AlarmClock, CakeSlice, ChevronLeft, ChevronRight, PartyPopper } from 'lucide-react';
 import {
   BIRTHDAY_THEMES,
@@ -399,7 +400,9 @@ export function CelebrationsScreen({
         <SectionAmbientArt section="celebrations" />
         <SectionIcon section="celebrations" icon={CakeSlice} size={36} interactive />
         <div className="flex min-w-0 shrink-0 items-center gap-2">
-          <h1 className="whitespace-nowrap font-display text-h3 text-text">Celebrations</h1>
+          <h1 className="whitespace-nowrap font-display text-h3 text-text">
+            {isConnect() ? 'Celebration' : 'Celebrations'}
+          </h1>
           <FeatureHelp id="celebrations" />
         </div>
         {!person ? (

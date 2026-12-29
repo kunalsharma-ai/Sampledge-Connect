@@ -4,6 +4,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type { ConversationDoc } from '../database/documents.js';
 import { ContactRules } from './contact-rules.js';
 import { NetworkTenant } from './network-tenant.js';
+import { PanelAccess } from '../panel-network/panel-access.js';
 
 /**
  * Rules the shared conversation code enforces. Personal blocks and My Safety & Privacy
@@ -13,12 +14,14 @@ import { NetworkTenant } from './network-tenant.js';
  *  - sending in one: connected, or either of you follows the other (so whoever was messaged
  *    can always answer);
  * and members can only be added to community groups if they are in that community.
+ * For members of MADP's panels only an accepted connection counts (docs/panel-network.md).
  */
 @Injectable()
 export class NetworkRules {
   constructor(
     private readonly network: NetworkTenant,
     readonly contacts: ContactRules,
+    private readonly panel: PanelAccess,
   ) {}
 
   async isNetwork(tenantId: string) {
@@ -90,6 +93,7 @@ export class NetworkRules {
   async assertCanDm(ctx: TenantContext, otherId: string): Promise<void> {
     await this.contacts.assertCanMessage(ctx.tenantId, ctx.userId, otherId);
     if (!(await this.isNetwork(ctx.tenantId))) return;
+    if (await this.panel.assertMayWrite(ctx.userId, otherId)) return;
     if (await this.connected(ctx.userId, otherId)) return;
     if (await this.follows(otherId, ctx.userId)) return;
     throw new AppError(
@@ -105,9 +109,16 @@ export class NetworkRules {
     if (!other) return;
     await this.contacts.assertCanMessage(ctx.tenantId, ctx.userId, other);
     if (!(await this.isNetwork(ctx.tenantId))) return;
+    if (await this.panel.assertMayWrite(ctx.userId, other)) return;
     if (await this.connected(ctx.userId, other)) return;
     if ((await this.follows(other, ctx.userId)) || (await this.follows(ctx.userId, other))) return;
     throw forbidden('You are no longer connected with this person');
+  }
+
+  /** Files in a chat with a member of MADP's panels: 1 MB, or what MADP set. */
+  async assertFilesFit(ctx: TenantContext, other: string, sizes: number[]): Promise<void> {
+    if (await this.isNetwork(ctx.tenantId))
+      await this.panel.assertFilesFit(ctx.userId, other, sizes);
   }
 
   /** Before adding people to a conversation. */

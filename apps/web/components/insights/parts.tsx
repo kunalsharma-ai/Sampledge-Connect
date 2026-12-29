@@ -14,7 +14,6 @@ import {
   defaultGranularity,
   hubChange,
   hubMetric,
-  hubSections,
   hubUpdates,
   hubValueText,
   rollupSeries,
@@ -39,6 +38,7 @@ import {
   TrendChart,
   fmtNum,
 } from './charts';
+import { hubSections } from './here';
 import { HUB_ICONS, Look, useOffScreen } from './look';
 
 /** Building blocks every Analytics & Insights section uses (docs/insights.md). */

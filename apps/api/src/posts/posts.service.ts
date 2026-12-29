@@ -64,6 +64,7 @@ import {
   type UploadTicket,
   avatarStickerText,
 } from '@sampledge/contracts';
+import { PanelAccess } from '../panel-network/panel-access.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import { NetworkPolicyService } from '../network/network-policy.service.js';
 import { ContentPolicyService } from './content-policy.service.js';
@@ -183,6 +184,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     private readonly streaks: StreaksService,
     private readonly safety: SafetyService,
     private readonly entitlements: EntitlementsService,
+    private readonly panel: PanelAccess,
   ) {
     this.insights.registerSubject('post', {
       load: async (ids, viewerId) => {
@@ -1420,8 +1422,9 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Whether this person may see the post now (Home's "new posts"). */
-  canSeePost(p: PostDoc, userId: string): Promise<boolean> {
-    return this.canSee(p, userId);
+  async canSeePost(p: PostDoc, userId: string): Promise<boolean> {
+    // Members of MADP's panels have no posts (docs/panel-network.md).
+    return !(await this.panel.isMember(userId)) && (await this.canSee(p, userId));
   }
 
   /** For reports: the post if this person can see it now. */

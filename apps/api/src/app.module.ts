@@ -449,6 +449,33 @@ import {
   ClientAppSignInController,
 } from './client-apps/client-apps.controller.js';
 import { ClientAppsService } from './client-apps/client-apps.service.js';
+import { PanelAccess } from './panel-network/panel-access.js';
+import {
+  MadpKeyGuard,
+  MyConnectController,
+  PanelLaunchController,
+  PanelNewsController,
+  PanelNetworkAdminController,
+} from './panel-network/panel-network.controller.js';
+import { PanelNetworkService } from './panel-network/panel-network.service.js';
+import { PeopleDirectoryService } from './network/people-directory.service.js';
+import { PanelOversightService } from './panel-network/panel-oversight.service.js';
+import {
+  ConnectPeopleController,
+  PanelOversightController,
+} from './panel-network/panel-oversight.controller.js';
+import { PanelContentService } from './panel-network/panel-content.service.js';
+import {
+  ConnectSupportController,
+  PanelSupportAdminController,
+} from './panel-network/panel-support.controller.js';
+import { PanelSupportService } from './panel-network/panel-support.service.js';
+import {
+  ConnectContentController,
+  ConnectMediaController,
+  PanelContentAdminController,
+} from './panel-network/panel-content.controller.js';
+import { PanelStore } from './panel-network/panel-store.js';
 import { SampAppsService } from './partner/samp-apps.service.js';
 import { AppLayoutsService } from './partner/app-layouts.service.js';
 import {
@@ -713,6 +740,17 @@ export class AppModule {
         SampAppsController,
         LaunchController,
         ClientAppsConsoleController,
+        PanelNetworkAdminController,
+        PanelLaunchController,
+        PanelNewsController,
+        MyConnectController,
+        ConnectPeopleController,
+        PanelOversightController,
+        ConnectContentController,
+        ConnectMediaController,
+        PanelContentAdminController,
+        ConnectSupportController,
+        PanelSupportAdminController,
         AppLayoutsConsoleController,
         MyAppLayoutController,
         ClientAppFrameController,
@@ -994,6 +1032,14 @@ export class AppModule {
         WorkplaceService,
         PartnerSupportService,
         PartnerKeyGuard,
+        PanelStore,
+        PanelAccess,
+        PanelNetworkService,
+        PanelContentService,
+        PanelSupportService,
+        PeopleDirectoryService,
+        PanelOversightService,
+        MadpKeyGuard,
         TasksService,
         ApprovalsService,
         ProjectsService,

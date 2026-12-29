@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import { Copy, Download, Share2 } from 'lucide-react';
 import { LEARN_PALETTES, type LearnPaletteId, type LearnSubjectId } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent } from '@sampledge/ui';
@@ -116,7 +117,7 @@ async function draw(card: ShareCard, art: SVGSVGElement | null): Promise<HTMLCan
   c.fillText(lines(c, card.foot, W - 180)[0]!, 90, H - 126);
   c.font = `700 30px ${font}`;
   c.globalAlpha = 1;
-  c.fillText('SampConnect · My Learning Hub', 90, H - 84);
+  c.fillText(inConnect('SampConnect · My Learning Hub'), 90, H - 84);
   return canvas;
 }
 

@@ -7,7 +7,6 @@ import {
   hubMetric,
   hubUpdates,
   hubValueText,
-  sideTrends,
   smoothPath,
   type HubLiveChange,
   type HubMetricId,
@@ -18,9 +17,11 @@ import {
 } from '@sampledge/contracts';
 import { INSIGHT_LOOKS } from '@sampledge/design-tokens';
 import { cn } from '@sampledge/ui';
+import { isConnect } from '@/lib/connect-mode';
 import { LogoMark } from '../brand';
 import { SectionAmbientArt } from '../section/section-ambient';
 import { Ring } from './charts';
+import { sideTrends } from './here';
 import { HubIcon, useOffScreen } from './look';
 import { ChangePill, longDate } from './parts';
 
@@ -83,7 +84,7 @@ export function Hero({
       <div className="flex flex-wrap items-center gap-x-8 gap-y-5">
         <div className="min-w-0 flex-1 basis-80">
           <div className="flex items-center gap-3">
-            {id === 'overview' ? (
+            {id === 'overview' && !isConnect() ? (
               <LogoMark className="size-12 shrink-0 drop-shadow-lg" />
             ) : (
               <HubIcon section={id} size={48} />

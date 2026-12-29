@@ -43,6 +43,7 @@ import {
   type UploadTicket,
   avatarStickerText,
 } from '@sampledge/contracts';
+import { PanelAccess } from '../panel-network/panel-access.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type {
@@ -138,6 +139,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     private readonly safety: SafetyService,
     private readonly entitlements: EntitlementsService,
     private readonly audit: AuditService,
+    private readonly panel: PanelAccess,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {
     // Insights can check a status's owner and visibility (for shares reported by clients).
@@ -879,6 +881,8 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
   async feedFor(userId: string): Promise<StatusFeed> {
     const net = await this.network.net();
     const ctx = { userId };
+    // Members of MADP's panels have no statuses (docs/panel-network.md).
+    if (await this.panel.isMember(userId)) return { mine: [], people: [] };
     const v = await this.viewer(ctx.userId);
     const authors = [...new Set([...v.connected, ...v.following])].filter(
       (id) => !v.hidden.has(id),

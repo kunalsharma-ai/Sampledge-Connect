@@ -106,6 +106,7 @@ export class WorldModerationService {
       admin: false,
       groupIds: [],
       department: null,
+      closed: false,
       blocked: [],
     };
   }

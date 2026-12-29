@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import {
   Atom,
   BookOpen,
@@ -245,7 +246,7 @@ export function LearnSearch({
         aria-expanded={open}
         aria-controls={`${id}-list`}
         aria-activedescendant={open && hits.length ? `${id}-${at}` : undefined}
-        aria-label="Search My Learning Hub"
+        aria-label={inConnect('Search My Learning Hub')}
         autoComplete="off"
         value={q}
         placeholder={placeholder}

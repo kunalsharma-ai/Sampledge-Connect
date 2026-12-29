@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect-mode';
 import { AnimatePresence, motion } from 'motion/react';
 import type { CreativeMessage, LoopDraft, LoopType } from '@sampledge/contracts';
 import { LoopComposer } from '../loop/loop-composer';
@@ -1221,7 +1222,7 @@ export function Composer({
               })}
               <AddMenu
                 items={[
-                  ...RECORD_TOOLS.filter((t) => t.kind !== 'voice').map((t) => ({
+                  ...RECORD_TOOLS.filter((t) => t.kind !== 'voice' && !isConnect()).map((t) => ({
                     id: t.kind,
                     label: t.label,
                     icon: t.icon,
@@ -1467,6 +1468,7 @@ function AddMenu({ items }: { items: AddItem[] }) {
       document.removeEventListener('keydown', key);
     };
   }, [open]);
+  if (!items.length) return null;
   return (
     <div ref={ref} className="relative">
       <Tooltip content="Add" side="top">

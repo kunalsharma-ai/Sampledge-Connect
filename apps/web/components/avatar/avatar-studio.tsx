@@ -1,5 +1,7 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
+import { isConnect } from '@/lib/connect-mode';
 import {
   Camera,
   Check,
@@ -304,7 +306,13 @@ export function AvatarStudio({
   const offered = in3d && !!saved && !saved.body3d;
 
   if (error && !data)
-    return <StateView state="error" title="3D Avatar Studio didn’t load" description={error} />;
+    return (
+      <StateView
+        state="error"
+        title={inConnect('3D Avatar Studio didn’t load')}
+        description={error}
+      />
+    );
 
   return (
     <main className="min-h-0 flex-1 overflow-y-auto" data-testid="avatar-studio">
@@ -315,8 +323,9 @@ export function AvatarStudio({
             data-testid="avatar-studio-off"
             className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-small text-text"
           >
-            3D Avatar Studio is switched off in this workspace, so changes can’t be saved. You can
-            still change your privacy, download your avatar or delete it (Privacy tab).
+            {inConnect('3D Avatar Studio')} is switched off in this workspace, so changes can’t be
+            saved. You can still change your privacy, download your avatar or delete it (Privacy
+            tab).
           </p>
         ) : null}
         <Hero
@@ -368,7 +377,7 @@ export function AvatarStudio({
           <>
             <nav
               className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1 scroll-fade-x"
-              aria-label="3D Avatar Studio"
+              aria-label={inConnect('3D Avatar Studio')}
             >
               {TABS.map((t) => (
                 <button
@@ -629,7 +638,7 @@ function Hero({
       style={{ background: 'linear-gradient(120deg,#0B4F40 0%,#1F8A70 45%,#5B4FD9 100%)' }}
     >
       <div className="min-w-0 flex-1 basis-56">
-        <h1 className="text-title font-black leading-tight">{t('3D Avatar Studio')}</h1>
+        <h1 className="text-title font-black leading-tight">{inConnect(t('3D Avatar Studio'))}</h1>
         <p className="text-small text-white/85">{t('Your Identity. Your Avatar. Your World.')}</p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -679,14 +688,14 @@ function Hero({
           </div>
           <div className="flex min-w-0 flex-1 flex-col items-center gap-3 text-center sm:items-start sm:text-left">
             <span className="rounded-full bg-white/15 px-3 py-1 text-meta font-semibold uppercase tracking-wider">
-              {t('3D Avatar Studio')}
+              {inConnect(t('3D Avatar Studio'))}
             </span>
             <h1 className="text-display font-black leading-tight">
               Your Identity. Your Avatar. Your World.
             </h1>
             <p className="max-w-xl text-body text-white/85">
-              Design an avatar that is unmistakably you, wear it across SampConnect, and send it as
-              stickers in any chat.
+              Design an avatar that is unmistakably you, wear it across {inConnect('SampConnect')},
+              and send it as stickers in any chat.
             </p>
             <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
               {usedAsPhoto ? (
@@ -819,25 +828,30 @@ function CreateView({ onPick, in3d }: { onPick: (s: AvatarSpec) => void; in3d: b
           <Shuffle aria-hidden /> Surprise me
         </Button>
       </section>
-      <section className="flex flex-col gap-3 rounded-2xl border border-dashed border-border-strong bg-surface p-5">
-        <div className="flex size-11 items-center justify-center rounded-xl bg-accent/10 text-accent">
-          <ImageUp className="size-5" aria-hidden />
-        </div>
-        <h2 className="text-title font-bold">Upload a photo and create my avatar</h2>
-        <p className="text-small text-text-muted">
-          Photo-to-avatar needs an image AI service, which your workspace owner can add in Settings
-          → Integrations. It isn’t set up yet, so for now please build your avatar by hand: it takes
-          about a minute.
-        </p>
-        <ul className="list-disc space-y-1 pl-5 text-small text-text-muted">
-          <li>Only photos of yourself, with your clear consent each time.</li>
-          <li>Your photo is deleted after the avatar is made, and you can delete every version.</li>
-          <li>Never used to imitate anyone else.</li>
-        </ul>
-        <Button variant="outline" disabled className="mt-auto">
-          <Lock aria-hidden /> Not available yet
-        </Button>
-      </section>
+      {/* SampConnect in a panel makes avatars by hand only: no photo is ever sent away. */}
+      {isConnect() ? null : (
+        <section className="flex flex-col gap-3 rounded-2xl border border-dashed border-border-strong bg-surface p-5">
+          <div className="flex size-11 items-center justify-center rounded-xl bg-accent/10 text-accent">
+            <ImageUp className="size-5" aria-hidden />
+          </div>
+          <h2 className="text-title font-bold">Upload a photo and create my avatar</h2>
+          <p className="text-small text-text-muted">
+            Photo-to-avatar needs an image AI service, which your workspace owner can add in
+            Settings → Integrations. It isn’t set up yet, so for now please build your avatar by
+            hand: it takes about a minute.
+          </p>
+          <ul className="list-disc space-y-1 pl-5 text-small text-text-muted">
+            <li>Only photos of yourself, with your clear consent each time.</li>
+            <li>
+              Your photo is deleted after the avatar is made, and you can delete every version.
+            </li>
+            <li>Never used to imitate anyone else.</li>
+          </ul>
+          <Button variant="outline" disabled className="mt-auto">
+            <Lock aria-hidden /> Not available yet
+          </Button>
+        </section>
+      )}
     </div>
   );
 }

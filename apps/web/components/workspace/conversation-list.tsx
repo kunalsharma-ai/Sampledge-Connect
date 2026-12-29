@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { useConnect } from '@/lib/connect';
 import { isFileDrag, readDrop, type DropPayload } from './chat-drop';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
@@ -118,6 +119,7 @@ export function ConversationList({
   onMessagePerson,
   onOpenOther,
   onDropFiles,
+  top,
 }: {
   conversations: Conversation[] | undefined;
   activeId: string | null;
@@ -134,6 +136,8 @@ export function ConversationList({
   onOpenOther?: (conversationId: string) => void;
   /** Files dropped on a chat in the list: open it with them ready to send (docs/file-sharing.md). */
   onDropFiles?: (conversationId: string, payload: DropPayload) => void;
+  /** Always first in the list, whatever is searched or filtered. */
+  top?: React.ReactNode;
 }) {
   // Admin switch (Settings → Plans): own sections and names for chats (docs/messaging.md).
   const t = useT();
@@ -158,6 +162,7 @@ export function ConversationList({
   const chipsShown = chatPrefs.showFilters === true;
   const { toast } = useToast();
   const { state, db, engine } = useEngine();
+  const connect = useConnect();
   const account = useAccountView();
   const here = account.space;
   // One inbox (docs/unified-app.md): chats of your other account sit in the same list, by time.
@@ -761,6 +766,7 @@ export function ConversationList({
         </p>
       ) : null}
       <div className="flex-1 overflow-y-auto px-2 pb-4">
+        {view === 'main' ? top : null}
         {conversations === undefined ? (
           <div className="space-y-2 px-2">
             {Array.from({ length: 6 }, (_, i) => (
@@ -845,7 +851,7 @@ export function ConversationList({
                         directory={i.directory}
                         own={i.own}
                         origin={i.origin}
-                        showOrigin={account.dual || i.origin === 'external'}
+                        showOrigin={!connect && (account.dual || i.origin === 'external')}
                         whoIs={whoIs(i)}
                         app={via || i.c.kind !== 'dm' ? null : (appFilter ?? latestApp(i))}
                         active={[i, ...(i.twins ?? [])].some(

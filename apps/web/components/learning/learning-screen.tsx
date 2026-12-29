@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import { ArrowLeft } from 'lucide-react';
 import {
   LEARN_LIBRARY,
@@ -138,12 +139,12 @@ function Hub(p: ScreenProps & DeskProps) {
     return error ? (
       <StateView
         state="error"
-        title="My Learning Hub could not be loaded"
+        title={inConnect('My Learning Hub could not be loaded')}
         description="Check your connection and try again."
         action={<Button onClick={retry}>Try again</Button>}
       />
     ) : (
-      <StateView state="loading" title="Opening My Learning Hub…" />
+      <StateView state="loading" title={inConnect('Opening My Learning Hub…')} />
     );
   return (
     <LibraryWindow
@@ -587,7 +588,7 @@ function Pages({
       {render()}
       {about.length ? (
         <Section
-          title="From the SampConnect team"
+          title={inConnect('From the SampConnect team')}
           className="mx-auto w-full max-w-7xl px-4 pb-8 md:px-6"
         >
           <ArticleList list={about.slice(0, 6)} onArticle={(id) => go({ at: 'article', id })} />

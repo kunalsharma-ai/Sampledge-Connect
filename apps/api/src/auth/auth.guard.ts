@@ -62,7 +62,7 @@ export class AuthGuard implements CanActivate {
       throw new AppError('UNAUTHENTICATED', 'Missing bearer token');
     req.ctx = await this.sessions.resolve(header.slice(7));
     // Network sessions reach only network-safe routes (docs/network.md).
-    await this.network.check(req.ctx, req.method, req.originalUrl ?? req.url);
+    await this.network.check(req.ctx, req.method, req.originalUrl ?? req.url, req.headers);
     // SampConnect's preview: reading only, never anything private (docs/console-control.md).
     if (req.ctx.preview) {
       await this.preview.check(req.ctx, req.method, req.originalUrl ?? req.url);

@@ -13,9 +13,7 @@ import {
 } from 'lucide-react';
 import {
   hubDataSections,
-  hubSections,
   metricOnSide,
-  sideMetrics,
   MAX_SAVED_REPORTS,
   hubChange,
   hubMetric,
@@ -38,7 +36,9 @@ import {
   useSavedReports,
   type InsightsSelection,
 } from '@/lib/insights';
+import { isConnect } from '@/lib/connect-mode';
 import { Panel, longDate } from './parts';
+import { hubSections, sectionHere, sideMetrics } from './here';
 import { PeriodPicker } from './period-picker';
 
 /** Reports & exports: choose what goes in, look at it, download, print or keep the setup. */
@@ -78,8 +78,9 @@ export function ReportsSection({
   const make = useReportRun(side);
   const { toast } = useToast();
 
-  const every = hubDataSections(side);
+  const every = hubDataSections(side).filter(sectionHere);
   const labelOf = (id: HubDataSectionId) => hubSections(side).find((s) => s.id === id)!.label;
+  const available = [...new Set(sections.flatMap((s) => [...sideMetrics(s, side)]))];
   const config: ReportConfig = {
     side,
     period: period.period,
@@ -87,12 +88,12 @@ export function ReportsSection({
     tz: localZone(),
     weekStartsOn: 1,
     sections,
-    metrics,
+    // None chosen means all of them: here, all that exist on this page.
+    metrics: !metrics.length && isConnect() ? available : metrics,
     compare,
   };
   const name =
     title.trim() || (sections.length === 1 ? labelOf(sections[0]!) : 'Analytics & Insights');
-  const available = [...new Set(sections.flatMap((s) => [...sideMetrics(s, side)]))];
   const blocked = !online || !access?.canExport || !sections.length;
   // Any change makes the shown preview out of date.
   const changed =

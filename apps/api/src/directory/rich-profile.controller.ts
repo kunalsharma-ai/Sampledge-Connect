@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Inject,
   Param,
   Patch,
   Post,
@@ -145,6 +146,8 @@ export function profileLimited(
  * so search and cards stay in step). Every change emits `directory:updated` (and
  * `network:changed` in the Network) so every device of everyone who can see it refreshes.
  */
+const CONTACT_FIELDS: ProfileField[] = ['contact', 'phone', 'websites', 'socials'];
+
 @Controller('v1')
 @UseGuards(AuthGuard)
 export class RichProfileController {
@@ -216,7 +219,9 @@ export class RichProfileController {
     const privacy = profilePrivacyOf(user.profilePrivacy);
     const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
     const limited = profileLimited(vis, ctx.userId, rel);
-    const can = (f: ProfileField) => !limited && audienceAllows(privacy[f], rel);
+    // Nobody sees contact details of members of MADP's panels (docs/panel-network.md).
+    const can = (f: ProfileField) =>
+      !limited && !(net?.panel && CONTACT_FIELDS.includes(f)) && audienceAllows(privacy[f], rel);
     // A limited profile still shows the photo when its own audience allows (like a private account).
     const canPhoto = (!rel.blocked || !!rel.blockedByMe) && audienceAllows(privacy.photo, rel);
     const hidden = PROFILE_FIELDS.filter((f) => !(f === 'photo' ? canPhoto : can(f)));
@@ -513,6 +518,14 @@ export class RichProfileController {
   async update(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<MyRichProfile> {
     const req = parse(UpdateRichProfileSchema, body);
     const { network, user, net } = await this.load(ctx, ctx.userId);
+    if (
+      net?.panel &&
+      (req.phone ||
+        req.socials?.length ||
+        req.websites?.length ||
+        Object.values(req.modes?.link ?? {}).some(Boolean))
+    )
+      throw forbidden('Contact details can’t be added to a profile here');
     const t = this.db.for(ctx.tenantId);
     const $set: Record<string, unknown> = {};
     const netSet: Record<string, unknown> = {};

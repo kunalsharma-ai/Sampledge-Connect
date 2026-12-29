@@ -171,6 +171,46 @@ export function buildDiscovery(
   };
 }
 
+/** "José Núñez" and "jose nunez" are the same to somebody who searches. */
+export const plainWords = (s: string): string[] =>
+  s
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/**
+ * What the directory of everyone finds somebody by: only words everyone may see, so a search can never
+ * give away what the profile hides. `t:`, `c:`, `i:` and `p:` are designation, company, interest
+ * and city, for the filters.
+ */
+export function directoryWords(
+  p: Pick<NetworkProfileDoc, 'displayName' | 'handle' | 'privacy'>,
+  x: DiscoveryDoc,
+): { sort: string; words: string[] } {
+  const words = new Set<string>();
+  if (p.privacy.discoverableByName !== false) {
+    for (const w of [...plainWords(p.displayName), ...plainWords(p.handle)]) words.add(w);
+    words.add(p.handle.toLowerCase());
+  }
+  const open =
+    p.privacy.discoverableInSearch !== false &&
+    !p.privacy.privateAccount &&
+    x.vis === 'everyone' &&
+    !x.hiddenFrom.length;
+  const add = (tag: string, texts: (string | null)[]) => {
+    for (const w of texts.flatMap((t) => plainWords(t ?? ''))) words.add(w).add(`${tag}:${w}`);
+  };
+  if (open && x.aud.work === 'everyone') {
+    add('t', [x.title]);
+    add('c', [x.company, x.department]);
+  }
+  if (open && x.aud.skills === 'everyone') add('i', x.skills);
+  if (open && x.aud.location === 'everyone') add('p', [x.city]);
+  return { sort: plainWords(p.displayName).join(' '), words: [...words].slice(0, 200) };
+}
+
 export interface ViewerRelation {
   self: boolean;
   connection: boolean;
@@ -228,6 +268,9 @@ export function visibleCard(
   return card;
 }
 
+/** The handle an erased account is left with (SocialAccountsService.erase). */
+export const erasedHandle = (userId: string) => `del.${userId}`;
+
 /** Keeps `network_profiles.discovery` in step with profiles (docs/discovery.md). */
 @Injectable()
 export class DiscoveryIndexer {
@@ -246,7 +289,8 @@ export class DiscoveryIndexer {
         net.users.findOne({ _id: userId }),
         net.network_profiles.findOne({ userId }),
       ]);
-      if (!user || !profile) return;
+      // An erased person stays as an empty "Deleted user", in no search and no list.
+      if (!user || !profile || profile.handle === erasedHandle(userId)) return;
       const home =
         profile.homeTenantId && profile.homeUserId
           ? await this.db.for(profile.homeTenantId).users.findOne(
@@ -262,7 +306,20 @@ export class DiscoveryIndexer {
             )
           : null;
       const discovery = buildDiscovery(user, profile, home);
-      await net.network_profiles.updateOne({ userId }, { $set: { discovery } as never });
+      await net.network_profiles.updateOne(
+        // Not if they were erased while this was being built.
+        { userId, handle: { $ne: erasedHandle(userId) } },
+        {
+          $set: {
+            discovery,
+            directory: {
+              ...directoryWords(profile, discovery),
+              // When they came: for a member of a panel, when they were first listed.
+              since: profile.panel?.listedAt ?? profile.createdAt,
+            },
+          } as never,
+        },
+      );
     } catch (e) {
       this.log.warn(`reindex ${userId}: ${String(e)}`);
     }
@@ -278,11 +335,17 @@ export class DiscoveryIndexer {
     if (p) await this.reindex(p.userId);
   }
 
-  /** Indexes profiles that have no index yet (first start after upgrading). */
+  /** Indexes profiles that have no index, or none for the directory, yet (first start after upgrading). */
   async backfill(limit = 2000): Promise<number> {
     const net = await this.network.scoped();
     const rows = await net.network_profiles
-      .find({ discovery: { $exists: false } } as never, { projection: { userId: 1 }, limit })
+      .find(
+        {
+          directory: { $exists: false },
+          $expr: { $ne: ['$handle', { $concat: ['del.', '$userId'] }] },
+        } as never,
+        { projection: { userId: 1 }, limit },
+      )
       .toArray();
     for (const r of rows) await this.reindex(r.userId);
     return rows.length;

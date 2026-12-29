@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect-mode';
 import { ShareButton, SharedLinks } from './share-dialog';
 import { ChessOptions, readChessChoice, type ChessChoice } from './chess-options';
 import { LookPicker } from './look-picker';
@@ -413,8 +414,8 @@ function HubHeader({
           </div>
           <h1 className="mt-1 text-display font-black leading-tight">Play, puzzle and compete</h1>
           <p className="mt-1 max-w-xl text-body opacity-90">
-            Daily challenges, quick brain games and real multiplayer with your colleagues and
-            friends.
+            Daily challenges, quick brain games and real multiplayer with{' '}
+            {isConnect() ? 'your connections' : 'your colleagues and friends'}.
           </p>
         </div>
         {me ? (

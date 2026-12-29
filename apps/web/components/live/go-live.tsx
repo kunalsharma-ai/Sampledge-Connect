@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import {
   CalendarPlus,
   Camera,
@@ -856,7 +857,9 @@ function Studio({
                     [
                       'watchRequests',
                       'Others may ask to watch',
-                      'People it isn’t for see the title in Vibe Live. You decide who comes in.',
+                      inConnect(
+                        'People it isn’t for see the title in Vibe Live. You decide who comes in.',
+                      ),
                     ] as const,
                   ]
                 : []),

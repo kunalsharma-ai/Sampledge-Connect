@@ -3,7 +3,6 @@ import * as React from 'react';
 import { CalendarClock, Pause, Pencil, Play, Plus, Target, Trash2 } from 'lucide-react';
 import {
   GOAL_METRICS,
-  hubSections,
   metricOnSide,
   MAX_GOALS,
   addDays,
@@ -19,6 +18,7 @@ import {
 import { Badge, Button, Card, Dialog, DialogContent, Skeleton, cn, useToast } from '@sampledge/ui';
 import { useGoals, useHubAction } from '@/lib/insights';
 import { Ring } from './charts';
+import { hubSections, metricHere } from './here';
 import { Empty, longDate } from './parts';
 
 /** Goals & performance: targets that real activity moves (docs/insights.md → Goals). */
@@ -282,7 +282,9 @@ function GoalForm({
   const today = new Date().toLocaleDateString('en-CA');
   const metrics = GOAL_METRICS.filter(
     (m) =>
-      metricOnSide(m, side) && (side === 'work' || linked || !SOCIAL.has(hubMetric(m).section)),
+      metricHere(m) &&
+      metricOnSide(m, side) &&
+      (side === 'work' || linked || !SOCIAL.has(hubMetric(m).section)),
   );
   const [metric, setMetric] = React.useState<HubMetricId>(goal?.metric ?? metrics[0]!);
   const [target, setTarget] = React.useState(String(goal?.target ?? 10));

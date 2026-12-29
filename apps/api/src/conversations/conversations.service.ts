@@ -197,10 +197,19 @@ export class ConversationsService {
   }
 
   /** Before files go into a direct chat (My Safety & Privacy of the other person). */
-  async assertCanSendFiles(ctx: TenantContext, c: ConversationDoc): Promise<void> {
+  async assertCanSendFiles(ctx: TenantContext, c: ConversationDoc, sizes: number[]): Promise<void> {
     if (c.kind !== 'dm') return;
     const other = (await this.memberIds(ctx.tenantId, c._id)).find((id) => id !== ctx.userId);
-    if (other) await this.networkRules.contacts.assertCanSendFiles(ctx.tenantId, ctx.userId, other);
+    if (!other) return;
+    await this.networkRules.contacts.assertCanSendFiles(ctx.tenantId, ctx.userId, other);
+    await this.networkRules.assertFilesFit(ctx, other, sizes);
+  }
+
+  /** The same size rule before a byte is uploaded. */
+  async assertFileFits(ctx: TenantContext, c: ConversationDoc, size: number): Promise<void> {
+    if (c.kind !== 'dm') return;
+    const other = (await this.memberIds(ctx.tenantId, c._id)).find((id) => id !== ctx.userId);
+    if (other) await this.networkRules.assertFilesFit(ctx, other, [size]);
   }
 
   /** An edit reaches the other person like a new message, so a block stops it too. */

@@ -23,11 +23,6 @@ import {
   SIDE_LEAD,
   goalTitle,
   hubMetric,
-  hubSections,
-  sideMetrics,
-  sideSectionFigures,
-  sideStack,
-  sideTrends,
   type HubDataSectionId,
   type HubFinding,
   type HubGap,
@@ -40,6 +35,7 @@ import { useAuth } from '@/lib/auth';
 import { useGoals, useInsights, type InsightsSelection } from '@/lib/insights';
 import { AchievementsTimeline } from '../celebrations/achievements';
 import { CalendarGrid, HourHeatmap, Ring, fmtNum } from './charts';
+import { hubSections, sideMetrics, sideSectionFigures, sideStack, sideTrends } from './here';
 import { ContentBrowser, StoryList } from './content';
 import { GroupsPanel } from './groups';
 import { HUB_ICONS, HubIcon, Look } from './look';

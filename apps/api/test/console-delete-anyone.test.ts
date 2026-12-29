@@ -12,6 +12,7 @@ import {
   type PlatformAuditPage,
   type Session,
 } from '@sampledge/contracts';
+import { DiscoveryIndexer } from '../src/network/discovery-index.js';
 import {
   activate,
   api,
@@ -194,6 +195,13 @@ describe('personal accounts', () => {
       await db.collection('network_profiles').findOne({ userId: id }),
     ]);
     expect(left).not.toMatch(/asha/i);
+    // Nor does the next start put them back in the list of names.
+    const indexer = h.app.get(DiscoveryIndexer);
+    await indexer.backfill();
+    await indexer.reindex(id);
+    expect(await db.collection('network_profiles').findOne({ userId: id })).not.toHaveProperty(
+      'directory',
+    );
     expect(await db.collection('posts').countDocuments({ _id: hers as never })).toBe(0);
     expect(await db.collection('post_comments').countDocuments({ authorId: id })).toBe(0);
     expect(await db.collection('posts').countDocuments({ _id: his as never })).toBe(1);

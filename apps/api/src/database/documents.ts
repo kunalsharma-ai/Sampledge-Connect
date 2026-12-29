@@ -4501,6 +4501,21 @@ export interface NetworkProfileDoc extends TenantOwned {
    * they open it themselves, which gives it the usual privacy.
    */
   colleaguesOnly?: boolean;
+  /**
+   * A member of one of MADP's panels (docs/panel-network.md). MADP decides the state; anything but
+   * `listed` is also `accountOff`, so every place that hides closed accounts hides them too.
+   */
+  panel?: {
+    state: import('@sampledge/contracts').PanelState;
+    audience: 'adult' | 'teen';
+    groups: string[];
+    /** MADP lets them hold official live sessions. */
+    host?: boolean;
+    /** When they were first listed ("Recently joined"). */
+    listedAt?: Date | null;
+  };
+  /** The directory of everyone in the Network (people-directory.service.ts). */
+  directory?: { sort: string; words: string[]; since: Date };
 }
 
 export interface NetworkRequestDoc extends TenantOwned {

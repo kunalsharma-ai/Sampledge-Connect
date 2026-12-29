@@ -33,13 +33,15 @@ import { LiveChatService } from '../live/live-chat.service.js';
 const SUSPENDED = { $type: 'date' } as const;
 const clip = (s: string, n = 600) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-/** Who is acting on a report: a platform operator, or a moderator of one community. */
+/** Who is acting on a report: a platform operator, MADP (docs/panel-network.md), or a moderator of one community. */
 type Moderator =
   | { kind: 'platform'; ctx: TenantContext; name: string }
+  | { kind: 'madp'; ctx: TenantContext; name: string }
   | { kind: 'community'; ctx: TenantContext; name: string; community: CommunityDoc };
 
 const ALLOWED: Record<Moderator['kind'], ModerationActionKind[]> = {
   platform: ['dismiss', 'remove_content', 'suspend_user', 'suspend_community'],
+  madp: ['dismiss', 'remove_content'],
   community: ['dismiss', 'remove_content', 'ban_from_community'],
 };
 
@@ -382,6 +384,47 @@ export class ModerationService {
     return this.act(await this.operator(ctx), reportId, input);
   }
 
+  /** MADP reviews the reports of its members. Suspending goes through the person in MADP. */
+  async madpQueue(query: unknown, members: string[]): Promise<ModerationQueue> {
+    return this.queue(this.madpScope(members), parse(ModerationQuerySchema, query).status);
+  }
+  /** Reports by and about members of the panels; everybody else's are SampConnect's own. */
+  private madpScope(members: string[]) {
+    return { $or: [{ subjectUserId: { $in: members } }, { reporterId: { $in: members } }] };
+  }
+  async madpAct(
+    by: string,
+    reportId: string,
+    input: unknown,
+    members: string[],
+  ): Promise<ModerationReport> {
+    const { tenantId } = await this.network.ids();
+    const net = await this.network.net();
+    if (
+      !(await net.network_reports.findOne({ _id: reportId, ...this.madpScope(members) } as never))
+    )
+      throw notFound('Report');
+    const ctx = { tenantId, userId: by, role: 'member' } as TenantContext;
+    return this.act({ kind: 'madp', ctx, name: by }, reportId, input);
+  }
+  /** Closes every open report about somebody who was suspended in MADP. */
+  async madpSuspended(by: string, reportId: string, note: string): Promise<string> {
+    const net = await this.network.net();
+    const r = await net.network_reports.findOne({ _id: reportId });
+    if (!r) throw notFound('Report');
+    if (!r.subjectUserId) throw new AppError('VALIDATION_FAILED', 'No one to suspend');
+    await net.network_reports.updateMany(
+      { subjectUserId: r.subjectUserId, status: 'open' },
+      {
+        $set: {
+          status: 'actioned',
+          resolution: { action: 'suspend_user', note, byName: by, at: new Date() },
+        },
+      },
+    );
+    return r.subjectUserId;
+  }
+
   /** A platform moderator shortens a status (docs/network.md → Duration and countdown). */
   async statusExpiry(ctx: TenantContext, statusId: string, input: unknown) {
     await this.operator(ctx);
@@ -413,15 +456,15 @@ export class ModerationService {
               r.targetId,
               mod.ctx.userId,
             );
-          } else if (r.targetType === 'status' && mod.kind === 'platform') {
+          } else if (r.targetType === 'status' && mod.kind !== 'community') {
             await this.statuses.removeAsModerator(r.targetId, mod.ctx.userId);
-          } else if (r.targetType === 'post' && mod.kind === 'platform') {
+          } else if (r.targetType === 'post' && mod.kind !== 'community') {
             await this.posts.removeAsModerator(r.targetId, mod.ctx.userId);
-          } else if (r.targetType === 'comment' && mod.kind === 'platform') {
+          } else if (r.targetType === 'comment' && mod.kind !== 'community') {
             await this.posts.removeCommentAsModerator(r.targetId);
-          } else if (r.targetType === 'live' && mod.kind === 'platform') {
+          } else if (r.targetType === 'live' && mod.kind !== 'community') {
             await this.live.finish(net, r.targetId, 'moderator');
-          } else if (r.targetType === 'live_comment' && mod.kind === 'platform') {
+          } else if (r.targetType === 'live_comment' && mod.kind !== 'community') {
             await this.liveChat.removeAsModerator(net, r.targetId);
           } else
             throw new AppError(
@@ -561,7 +604,13 @@ export class ModerationService {
     const { tenantId } = await this.network.ids();
     const target = { type: r.targetType, id: r.targetId };
     const metadata = { reportId: r._id ?? null, note, by: mod.kind };
-    await this.audit.record({ tenantId, actorId: mod.ctx.userId, action, target, metadata });
+    await this.audit.record({
+      tenantId,
+      actorId: mod.kind === 'madp' ? null : mod.ctx.userId,
+      action,
+      target,
+      metadata: mod.kind === 'madp' ? { ...metadata, by: mod.name } : metadata,
+    });
     if (mod.kind === 'platform') {
       await this.audit.record({
         tenantId: mod.ctx.tenantId,

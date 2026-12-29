@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect-mode';
 import {
   AtSign,
   Clock,
@@ -594,7 +595,8 @@ export function LiveComposer({
   const off = !live.isHost && !live.allow.comments;
   const muted = !live.isHost && !!live.mutedUntil;
   const blocked = off || muted;
-  const media = live.isHost || live.allow.media;
+  // SampConnect in a panel: words, emoji and reactions. Its chats have no stickers, GIFs or pictures from here either.
+  const media = !isConnect() && (live.isHost || live.allow.media);
   const tell = (e: unknown) =>
     toast({
       title: e instanceof Error && !('error' in e) ? e.message : liveError(e),

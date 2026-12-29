@@ -1,0 +1,192 @@
+'use client';
+import * as React from 'react';
+import type { ConnectSection, MyConnect } from '@sampledge/contracts';
+import { ApiFailure, apiRequest } from './api';
+import { useAuth } from './auth';
+export { isConnect } from './connect-mode';
+
+/**
+ * SampConnect as MADP's panels show it to their members (docs/panel-network.md → The
+ * screen). The launch address says so (`connect=1`), and the web server sends every other address of
+ * such an installation to `/app?connect=1` (proxy.ts). What is open for the person comes from the
+ * server, which checks every request again.
+ */
+const PARENT_KEY = 'sampconnect.connect-parent';
+/** Remembers the dashboard around this frame, so only that page is told anything. */
+export function rememberDashboard() {
+  if (window.parent === window) return;
+  const list = (window.location as Location & { ancestorOrigins?: DOMStringList }).ancestorOrigins;
+  let origin = list?.[0] ?? '';
+  if (!origin && document.referrer)
+    try {
+      origin = new URL(document.referrer).origin;
+    } catch {
+      /* no address: nothing is told */
+    }
+  if (/^https?:\/\/[^/]+$/.test(origin) && origin !== window.location.origin)
+    try {
+      sessionStorage.setItem(PARENT_KEY, origin);
+    } catch {
+      /* storage blocked */
+    }
+}
+
+/** A number or a word for the dashboard around this frame; never a name or a message. */
+export function tellDashboard(
+  message:
+    | { type: 'connect:unread'; count: number }
+    | { type: 'connect:expired' }
+    /** Something is on the screen, so the dashboard's opening animation can end. */
+    | { type: 'connect:ready' },
+): boolean {
+  if (window.parent === window) return false;
+  try {
+    const origin = sessionStorage.getItem(PARENT_KEY);
+    if (!origin) return false;
+    window.parent.postMessage(message, origin);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface ConnectValue extends MyConnect {
+  has(section: ConnectSection): boolean;
+  join(): Promise<void>;
+  leave(): Promise<void>;
+}
+const Ctx = React.createContext<ConnectValue | null>(null);
+
+/** What is open for this person, or null in every other SampConnect. */
+export const useConnect = () => React.useContext(Ctx);
+
+/** Loads what is open and keeps it current, so a switch in MADP shows without a reload. */
+export function useMyConnect(): {
+  value: ConnectValue | null;
+  error: 'expired' | 'closed' | 'offline' | null;
+  reload: () => void;
+} {
+  const { getAccessToken } = useAuth();
+  const [me, setMe] = React.useState<MyConnect | null>(null);
+  const [error, setError] = React.useState<'expired' | 'closed' | 'offline' | null>(null);
+  const ask = React.useCallback(
+    async (method: 'GET' | 'POST', path: string) => {
+      const token = await getAccessToken().catch(() => null);
+      const v = await apiRequest<MyConnect>(method, `/v1/panel-network/me${path}`, { token });
+      // The same answer keeps the same object: nothing below draws again.
+      setMe((old) => (JSON.stringify(old) === JSON.stringify(v) ? old : v));
+      setError(null);
+    },
+    [getAccessToken],
+  );
+  const reload = React.useCallback(() => {
+    void ask('GET', '').catch((e: unknown) => {
+      const status = e instanceof ApiFailure ? e.status : 0;
+      setError(
+        status === 401 ? 'expired' : status === 403 || status === 404 ? 'closed' : 'offline',
+      );
+    });
+  }, [ask]);
+  React.useEffect(() => {
+    reload();
+    const id = setInterval(() => document.visibilityState === 'visible' && reload(), 60_000);
+    window.addEventListener('focus', reload);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', reload);
+    };
+  }, [reload]);
+  const value = React.useMemo<ConnectValue | null>(
+    () =>
+      me && {
+        ...me,
+        has: (s) => me.sections.includes(s),
+        join: () => ask('POST', '/join'),
+        leave: () => ask('POST', '/leave'),
+      },
+    [me, ask],
+  );
+  // With an answer in hand, a lost network is shown by the app itself.
+  return { value, error: me && error === 'offline' ? null : error, reload };
+}
+
+export const ConnectContext = Ctx;
+
+/** One request of a Connect screen, with the person's session. */
+export function useConnectApi() {
+  const { getAccessToken } = useAuth();
+  return React.useCallback(
+    async <T,>(method: string, path: string, body?: unknown): Promise<T> =>
+      apiRequest<T>(method, `/v1/connect/${path}`, { token: await getAccessToken(), body }),
+    [getAccessToken],
+  );
+}
+
+/** Loads one thing for a screen: the data, whether it failed, and a way to ask again. */
+export function useConnectData<T>(path: string) {
+  const api = useConnectApi();
+  const [data, setData] = React.useState<T | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const load = React.useCallback(async () => {
+    try {
+      setData(await api<T>('GET', path));
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [api, path]);
+  React.useEffect(() => {
+    setData(null);
+    void load();
+  }, [load]);
+  return { data, setData, error, reload: load };
+}
+
+/** A list that grows page by page (`next` is the cursor of the following page). */
+export function useConnectPages<T, P extends { items: T[]; next: string | null }>(path: string) {
+  const api = useConnectApi();
+  const [items, setItems] = React.useState<T[] | null>(null);
+  const [first, setFirst] = React.useState<P | null>(null);
+  const [next, setNext] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  // An answer for an older search must never replace a newer one.
+  const run = React.useRef(0);
+  const load = React.useCallback(
+    async (cursor: string | null) => {
+      const id = cursor ? run.current : ++run.current;
+      setBusy(true);
+      try {
+        const sep = path.includes('?') ? '&' : '?';
+        const p = await api<P>(
+          'GET',
+          cursor ? `${path}${sep}cursor=${encodeURIComponent(cursor)}` : path,
+        );
+        if (id !== run.current) return;
+        if (!cursor) setFirst(p);
+        setItems((old) => (cursor && old ? [...old, ...p.items] : p.items));
+        setNext(p.next);
+        setError(null);
+      } catch (e) {
+        if (id === run.current) setError((e as Error).message);
+      } finally {
+        if (id === run.current) setBusy(false);
+      }
+    },
+    [api, path],
+  );
+  React.useEffect(() => {
+    setItems(null);
+    setNext(null);
+    void load(null);
+  }, [load]);
+  return {
+    items,
+    setItems,
+    first,
+    error,
+    busy,
+    more: next ? () => void load(next) : null,
+    reload: React.useCallback(() => load(null), [load]),
+  };
+}

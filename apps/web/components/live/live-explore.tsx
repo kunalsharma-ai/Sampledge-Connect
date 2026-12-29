@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import { Award, Bell, MessageSquare, SlidersHorizontal, UserPlus } from 'lucide-react';
 import {
   LIVE_CATEGORIES,
@@ -214,7 +215,9 @@ export function ExploreTab({ nav }: { nav: LiveNav }) {
           description={
             category || q
               ? 'Try another category or search.'
-              : 'Broadcasts, plans, rooms and creators appear here as people start using Vibe Live.'
+              : inConnect(
+                  'Broadcasts, plans, rooms and creators appear here as people start using Vibe Live.',
+                )
           }
         />
       ) : null}

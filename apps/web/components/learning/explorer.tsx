@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import {
   ArrowLeft,
   Box,
@@ -388,7 +389,7 @@ export function Explorer({
       ) : (
         <div className="xp-hud" data-panel={panel ? '' : undefined}>
           <header className="xp-top relative z-10">
-            <Tool label="Back to My Learning Hub" onClick={onBack}>
+            <Tool label={inConnect('Back to My Learning Hub')} onClick={onBack}>
               <ArrowLeft aria-hidden />
             </Tool>
             <h1 className="xp-large xp-glass flex h-11 shrink-0 items-center rounded-2xl px-4 text-label font-semibold text-white">

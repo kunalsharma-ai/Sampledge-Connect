@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import { motion, useReducedMotion } from 'motion/react';
 import { BellOff, Clock, Play, X } from 'lucide-react';
 import type { NotificationLook } from '@sampledge/contracts';
@@ -75,7 +76,7 @@ export function LiveAlert({
       .then(() =>
         toast({
           title: `You won’t hear when ${live.name} goes live`,
-          description: 'Change it on their page in Vibe Live.',
+          description: inConnect('Change it on their page in Vibe Live.'),
           tone: 'success',
         }),
       )

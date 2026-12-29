@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect, isConnect } from '@/lib/connect-mode';
 import { Flag, Forward, MessageCircle, SmilePlus, Sparkles, Trash2, X } from 'lucide-react';
 import {
   ACHIEVEMENT_COMMENT_MAX,
@@ -189,8 +190,8 @@ function VisibilityNote({
       data-testid="visibility-note"
     >
       <p className="min-w-0 flex-1 basis-64 text-label text-text">
-        Your streaks, badges and level are visible to <b>{who.inline}</b>. What you did stays
-        private: only the counts are shown.
+        Your streaks, badges and level are visible to <b>{inConnect(who.inline)}</b>. What you did
+        stays private: only the counts are shown.
       </p>
       <div className="flex gap-2">
         <Button size="sm" onClick={onVisible}>
@@ -409,7 +410,8 @@ export function PostCard({
             onPick={(r) => void act(async () => onChange(await api.react(p.id, r)))}
           />
         ) : null}
-        {p.can.comment || p.commentCount ? (
+        {/* SampConnect in a panel: only the team writes in public, so people react and nothing more. */}
+        {!isConnect() && (p.can.comment || p.commentCount) ? (
           <Button
             size="sm"
             variant="ghost"
@@ -420,9 +422,11 @@ export function PostCard({
             {p.commentCount ? ` (${p.commentCount})` : ''}
           </Button>
         ) : null}
-        <Button size="sm" variant="ghost" onClick={() => sphere.share(p)}>
-          <Forward /> Share
-        </Button>
+        {isConnect() ? null : (
+          <Button size="sm" variant="ghost" onClick={() => sphere.share(p)}>
+            <Forward /> Share
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"

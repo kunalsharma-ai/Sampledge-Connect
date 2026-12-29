@@ -125,7 +125,11 @@ export class AttachmentsService {
 
   async createUpload(ctx: TenantContext, input: unknown): Promise<UploadTicket> {
     const req = parse(CreateUploadRequestSchema, input);
-    await this.conversations.authorize(ctx, req.conversationId, 'message.send');
+    const { conversation } = await this.conversations.authorize(
+      ctx,
+      req.conversationId,
+      'message.send',
+    );
     if (req.recording && !CLIP_TYPES[req.recording].test(req.mimeType.toLowerCase())) {
       throw new AppError(
         'VALIDATION_FAILED',
@@ -137,9 +141,11 @@ export class AttachmentsService {
     // File sharing rules (docs/file-sharing.md): size, kinds of files, blocked extensions.
     const refused = fileRejectReason(
       { name: req.fileName, size: req.sizeBytes, type: req.mimeType, recording: !!req.recording },
-      await this.sharing.policy(ctx.tenantId),
+      await this.sharing.policy(ctx),
     );
     if (refused) throw new AppError('VALIDATION_FAILED', refused, { reason: 'file-rules' });
+    await this.sharing.assertFits(ctx, req.sizeBytes);
+    await this.conversations.assertFileFits(ctx, conversation, req.sizeBytes);
     await this.rateLimit.consume('upload', `${ctx.tenantId}:${ctx.userId}`);
     // Storage quotas (docs/storage-quotas.md): refused before a byte is sent.
     await this.quota.assertCanStore(ctx.tenantId, ctx.userId, req.sizeBytes);

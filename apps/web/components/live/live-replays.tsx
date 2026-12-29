@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import { Download, Pencil, Play, Share2, Trash2 } from 'lucide-react';
 import {
   LIVE_REPLAY_AUDIENCES,
@@ -180,7 +181,7 @@ export function MyReplays({ nav, on }: { nav: LiveNav; on: boolean }) {
         description={
           on
             ? 'Press Record while you are live. Everyone on screen is asked first.'
-            : 'Recording is switched off by the SampConnect team.'
+            : inConnect('Recording is switched off by the SampConnect team.')
         }
       />
     );

@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect-mode';
 import {
   Ban,
   Check,
@@ -50,10 +51,12 @@ import {
   errorText,
 } from './ui';
 import { ProfileCard } from './profile';
+import { Everyone } from './everyone';
 import { DiscoverPeople, InviteHub, ToInviteList } from './discover';
 import { PeopleSearchBar } from './people-search';
 
 export type PeopleTab =
+  | 'everyone'
   | 'find'
   | 'requests'
   | 'connections'
@@ -71,7 +74,7 @@ type Tab = PeopleTab;
  */
 export function PeopleScreen({
   onMessage,
-  initialTab = 'find',
+  initialTab = 'everyone',
 }: {
   onMessage: (userId: string) => void;
   initialTab?: Tab;
@@ -145,6 +148,7 @@ export function PeopleScreen({
               value={tab}
               onChange={setTab}
               items={[
+                { id: 'everyone', label: 'Everyone' },
                 { id: 'find', label: 'Find people' },
                 { id: 'requests', label: 'Requests', count: requests.data?.incoming.length },
                 { id: 'connections', label: 'Connections' },
@@ -162,9 +166,12 @@ export function PeopleScreen({
           <div
             className={cn(
               'mx-auto flex flex-col gap-4',
-              tab === 'find' || tab === 'invite' || tab === 'toinvite' ? 'max-w-5xl' : 'max-w-3xl',
+              tab === 'everyone' || tab === 'find' || tab === 'invite' || tab === 'toinvite'
+                ? 'max-w-5xl'
+                : 'max-w-3xl',
             )}
           >
+            {tab === 'everyone' ? <Everyone onMessage={onMessage} search={false} /> : null}
             {tab === 'find' ? (
               <DiscoverPeople
                 onMessage={onMessage}
@@ -522,7 +529,11 @@ export function ReportDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title={`Report ${name}`}
-        description="Reports go to the SampConnect team, and to the community’s moderators for messages in a community. No one is told who reported."
+        description={
+          isConnect()
+            ? 'Our team reads every report. No one is told who reported.'
+            : 'Reports go to the SampConnect team, and to the community’s moderators for messages in a community. No one is told who reported.'
+        }
       >
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-1.5">
@@ -1058,7 +1069,7 @@ function Invite() {
   );
 }
 
-function Blocked() {
+export function Blocked() {
   const { data } = useNet<NetworkPerson[]>('/v1/network/blocks', ['blocks']);
   const net = useNetwork();
   return (

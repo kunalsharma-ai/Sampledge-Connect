@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import {
+  PANEL_FEATURES,
+  PANEL_HOST_FEATURES,
   avatarSticker,
   BUILT_IN_FEATURES,
   FEATURE_CATEGORIES,
@@ -20,6 +22,7 @@ import {
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { BillingPlanDoc, FeatureCatalogueDoc } from '../database/documents.js';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -68,6 +71,7 @@ export class EntitlementsService {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly network: NetworkTenant,
     private readonly realtime: RealtimePublisher,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
   // ─── catalogue ────────────────────────────────────────────────────────────
@@ -218,6 +222,20 @@ export class EntitlementsService {
           r.access = 'locked';
           r.reason = 'plan';
         }
+    // Members of MADP's panels have a fixed set of features and no plans: the rest, calls first of
+    // all, is hidden in the app and refused on the server (docs/panel-network.md).
+    if (this.cfg.PANEL_NETWORK) {
+      const panel = (
+        await t.network_profiles.findOne({ userId: ctx.userId }, { projection: { panel: 1 } })
+      )?.panel;
+      for (const [k, r] of Object.entries(panel ? rules : {}))
+        Object.assign(
+          r,
+          PANEL_FEATURES.has(k) || (panel?.host && PANEL_HOST_FEATURES.has(k))
+            ? { access: 'on', hidden: false, limits: [] }
+            : { access: 'off', hidden: true },
+        );
+    }
     const cached: CachedSource = {
       audience: src.audience,
       source: src.source,

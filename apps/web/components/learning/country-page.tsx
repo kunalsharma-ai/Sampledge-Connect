@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import {
   Building2, Globe, Landmark, Leaf, Map as MapIcon, Palette, ScrollText, Shuffle, Sparkles,
   UsersRound, Utensils,
@@ -689,7 +690,7 @@ function Marks({ code }: { code: string }) {
             {m.name}, {m.place}
           </p>
           <p className="px-4 pb-4 text-label font-normal text-text-muted">
-            {m.fact} Illustration drawn for SampConnect.
+            {m.fact} {inConnect('Illustration drawn for SampConnect.')}
           </p>
         </Reveal>
       ))}

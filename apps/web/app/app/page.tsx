@@ -9,12 +9,25 @@ import { Account } from '@/components/workspace/account';
 import { SideTransitionLayer } from '@/components/workspace/side-transition';
 import { TwoStepGate } from '@/components/workspace/two-step-gate';
 import { PlanExpiryGate } from '@/components/workspace/plan-expiry-gate';
+import { ConnectApp } from '@/components/connect/connect-app';
 import { useAuth } from '@/lib/auth';
+import { isConnect } from '@/lib/connect';
 import { browserSessionEnded } from '@/lib/remember-me';
 import { clientFrame } from '@/lib/workplace';
 import { clearReturnTo, rememberReturnTo } from '@/lib/section-url';
 
+const noChange = () => () => {};
+
 export default function AppPage() {
+  // SampConnect in a panel's dashboard never shows sign-in, plans or the Work side.
+  // The server can't know (the address part after # and storage are the browser's), so it draws the
+  // neutral start screen.
+  const connect = React.useSyncExternalStore(noChange, isConnect, () => null);
+  if (connect === null) return <BrandLoader label="Opening…" />;
+  return connect ? <ConnectApp /> : <FullApp />;
+}
+
+function FullApp() {
   const auth = useAuth();
   const router = useRouter();
   const endedChecked = React.useRef(false);

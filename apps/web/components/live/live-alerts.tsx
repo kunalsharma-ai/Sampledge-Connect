@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import { Bell, BellOff, BellRing } from 'lucide-react';
 import {
   LIVE_ALERTS,
@@ -42,7 +43,7 @@ export function Choices<T extends string>({
           data-testid={`choice-${x.id}`}
         >
           <span className="block text-label text-text">{x.label}</span>
-          <span className="block text-meta text-text-muted">{x.hint}</span>
+          <span className="block text-meta text-text-muted">{inConnect(x.hint)}</span>
         </button>
       ))}
     </div>

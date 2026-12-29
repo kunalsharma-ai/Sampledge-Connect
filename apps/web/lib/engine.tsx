@@ -57,6 +57,15 @@ export function useEngine() {
  * Owns the identity's IndexedDB and the sync engine for the signed-in user.
  * Everything renders from IndexedDB (live queries), so the UI is identical online and offline.
  */
+/**
+ * For screens that need a directory but must never open the live connection or load people: the teen
+ * side of SampConnect in a panel (docs/panel-network.md → Teens).
+ */
+export function QuietEngineProvider({ children }: { children: React.ReactNode }) {
+  const [value] = React.useState(() => ({ directory: new Map() }) as unknown as EngineContextValue);
+  return <EngineContext.Provider value={value}>{children}</EngineContext.Provider>;
+}
+
 /** Work that must reach the server before this device is cleared; answers how much could not. */
 export const beforeSignOut = new Set<(ms: number) => Promise<number>>();
 export class UnsentNotesError extends Error {

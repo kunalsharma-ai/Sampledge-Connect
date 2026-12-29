@@ -110,6 +110,9 @@ export type ModuleId =
   | 'games'
   | 'streaks'
   | 'live'
+  // SampConnect in a panel only (components/connect/menu.ts).
+  | 'vibe'
+  | 'publish'
   | 'avatar'
   | 'publishing'
   | 'celebrations'
@@ -733,6 +736,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'feed',
   // VibeLive (docs/vibelive.md).
   'live',
+  'vibe',
+  'publish',
   // Streaks, XP and rewards (docs/streaks.md).
   'streaks',
   // Avatar Studio (docs/avatar-studio.md).

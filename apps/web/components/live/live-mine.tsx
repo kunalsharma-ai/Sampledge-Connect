@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import {
   ArrowLeft,
   Bell,
@@ -142,7 +143,7 @@ export function Summary({ s }: { s: LiveSummary }) {
     <div className="space-y-4" data-testid="live-summary">
       <p className="text-label font-normal text-text-muted">
         {liveWhen(s.startedAt)}, {liveDuration(s.durationSeconds)} long.{' '}
-        {s.endReason ? `${END_REASON[s.endReason]}.` : ''}
+        {s.endReason ? `${inConnect(END_REASON[s.endReason])}.` : ''}
       </p>
       <Tiles
         items={[
